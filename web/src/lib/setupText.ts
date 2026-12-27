@@ -10,8 +10,9 @@ import { isPort, readListen, writeListen, type Listen } from './listen'
 export interface Draft {
   /** The words of the command. */
   shell: string[]
-  /** One more agent, run by a wrapper. */
-  wrapper: { name: string; harness: Harness; command: string[] } | null
+  /** One more agent, run by a wrapper. As the default it takes the place of defaultAgent, under
+   *  whatever name it gets. */
+  wrapper: { name: string; harness: Harness; command: string[]; isDefault: boolean } | null
   defaultAgent: string
   permissions: string
   browser: boolean
@@ -107,7 +108,8 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     if (value !== old) put(path.split('.'), labelOf(path), value as string | boolean, is)
   }
   const onOff = (value: boolean) => (value ? 'on' : 'off')
-  choose('default_agent', draft.defaultAgent, settings.default_agent, draft.defaultAgent)
+  const defaultAgent = wrapper?.isDefault ? wrapper.name : draft.defaultAgent
+  choose('default_agent', defaultAgent, settings.default_agent, defaultAgent)
   choose('permissions', draft.permissions, settings.permissions, wordOf(draft.permissions))
   choose('alerts.browser', draft.browser, settings.alerts.browser, onOff(draft.browser))
   choose('alerts.phone', draft.phone, settings.alerts.phone, onOff(draft.phone))

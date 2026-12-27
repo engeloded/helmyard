@@ -205,6 +205,40 @@ describe('SetupPage', () => {
     expect(text).toContain('default_agent: work')
   })
 
+  it('keeps the wrapper as the default while it is renamed, and only then', async () => {
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(0)
+    press('Add a wrapper')
+    const name = (value: string) => fireEvent.change(screen.getByLabelText('Name'), { target: { value } })
+    const isDefault = () => screen.getByLabelText('Default agent')
+    // On the way past the name of the default agent, the wrapper does not take its place.
+    name('claude')
+    name('claude2')
+    expect(isDefault()).toHaveValue('claude')
+    fireEvent.change(isDefault(), { target: { value: 'claude2' } })
+    name('claude')
+    name('')
+    name('team')
+    expect(isDefault()).toHaveValue('team')
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router' } })
+    press('Next')
+    await screen.findByRole('region', { name: 'Permissions' })
+    for (let i = 0; i < 6; i++) press('Next')
+    press('Finish')
+    await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
+    expect(api.saveConfig.mock.calls[0][0]).toContain('default_agent: team')
+  })
+
+  it('goes back to the default from before when the wrapper is left out', async () => {
+    await openAt(0)
+    fireEvent.change(screen.getByLabelText('Default agent'), { target: { value: 'codex' } })
+    press('Add a wrapper')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'work' } })
+    fireEvent.change(screen.getByLabelText('Default agent'), { target: { value: 'work' } })
+    press('Leave the wrapper out')
+    expect(screen.getByLabelText('Default agent')).toHaveValue('codex')
+  })
+
   it('stays at the agents where the daemon does not take the wrapper, and says why', async () => {
     api.validateConfig.mockResolvedValue({ valid: false, problems: [{ path: 'agents.work.command', reason: 'router was not found' }], warnings: [], settings: null, changed: [] })
     await openAt(0)

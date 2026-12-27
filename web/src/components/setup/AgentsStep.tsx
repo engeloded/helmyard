@@ -22,6 +22,11 @@ interface Props {
 export function AgentsStep({ info, settings, fields, draft, onChange }: Props) {
   const { wrapper } = draft
   const setWrapper = (change: Partial<NonNullable<Draft['wrapper']>>) => onChange({ ...draft, wrapper: { ...wrapper!, ...change } })
+  // While a new name is typed it can be that of another agent, so the choice is not kept as a name.
+  const setDefault = (name: string) => {
+    if (wrapper && name === wrapper.name && !settings.agents.some((agent) => agent.name === name)) setWrapper({ isDefault: true })
+    else onChange({ ...draft, defaultAgent: name, wrapper: wrapper && { ...wrapper, isDefault: false } })
+  }
   const names = [...settings.agents.map((agent) => agent.name), ...(wrapper?.name ? [wrapper.name] : [])]
   return (
     <div className="space-y-5">
@@ -64,20 +69,20 @@ export function AgentsStep({ info, settings, fields, draft, onChange }: Props) {
               onSet={(next) => setWrapper({ command: Array.isArray(next) ? next.map(String) : [] })}
             />
           </div>
-          <Button variant="ghost" size="sm" onClick={() => onChange({ ...draft, wrapper: null, defaultAgent: draft.defaultAgent === wrapper.name ? settings.default_agent : draft.defaultAgent })}>
+          <Button variant="ghost" size="sm" onClick={() => onChange({ ...draft, wrapper: null })}>
             Leave the wrapper out
           </Button>
         </div>
       ) : (
         <div className="space-y-1">
           <p className="text-muted-foreground">Do you start an agent through a script or a tool of your own? Add it under its own name.</p>
-          <Button variant="outline" size="sm" className="gap-1" onClick={() => onChange({ ...draft, wrapper: { name: '', harness: 'claude', command: [] } })}>
+          <Button variant="outline" size="sm" className="gap-1" onClick={() => onChange({ ...draft, wrapper: { name: '', harness: 'claude', command: [], isDefault: false } })}>
             <Plus aria-hidden="true" className="h-4 w-4" />
             Add a wrapper
           </Button>
         </div>
       )}
-      <SetupField fields={fields} path="default_agent" value={draft.defaultAgent} choices={names} onSet={(next) => onChange({ ...draft, defaultAgent: typeof next === 'string' ? next : settings.default_agent })} />
+      <SetupField fields={fields} path="default_agent" value={wrapper?.isDefault ? wrapper.name : draft.defaultAgent} choices={names} onSet={(next) => setDefault(typeof next === 'string' ? next : settings.default_agent)} />
       {info.agents.some(({ harness, program }) => harness === 'codex' && program) && (
         <CodexUpdates skips={draft.codexSkipsUpdates} onChange={(codexSkipsUpdates) => onChange({ ...draft, codexSkipsUpdates })} />
       )}
