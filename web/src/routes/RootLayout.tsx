@@ -12,6 +12,7 @@ import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import { InstallNudge } from '@/components/InstallNudge'
 import { NewWindowButton } from '@/components/NewWindowButton'
+import { NewWindowMenu } from '@/components/NewWindowMenu'
 import { CommandPalette } from '@/components/palette/CommandPalette'
 import { NotificationBell } from '@/components/advanced/NotificationBell'
 import { ModeToggle } from '@/components/ui/mode-toggle'
@@ -191,7 +192,7 @@ function Shell() {
                   <NotificationBell />
                   {!showMobileShell && (
                     <>
-                      <NewWindowButton label="Open in new window" installedOnly />
+                      <NewWindowMenu narrow={fillsPage} />
                       <ModeToggle />
                       <LogoutButton toast={toast} />
                       <InstallAppButton {...installPrompt} />
