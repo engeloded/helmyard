@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"os/user"
 	"strings"
 	"time"
 )
@@ -37,6 +39,7 @@ func (c loginCode) print(w io.Writer) {
 	for _, link := range c.Links {
 		fmt.Fprintln(w, " ", link)
 	}
+	c.sayHowFromElsewhere(w)
 	if goos != "darwin" {
 		return
 	}
@@ -46,6 +49,31 @@ func (c loginCode) print(w io.Writer) {
 				"Use Chrome or Firefox, or add this line to /etc/hosts, which every user of this Mac can read:\n  127.0.0.1 %s\n",
 				at.Hostname())
 		}
+	}
+}
+
+// sayHowFromElsewhere tells whoever has no browser here how to open the link of this machine on
+// another computer: over SSH, or on a machine without a screen.
+func (c loginCode) sayHowFromElsewhere(w io.Writer) {
+	headless := goos == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == ""
+	if os.Getenv("SSH_CONNECTION") == "" && !headless {
+		return
+	}
+	for _, link := range c.Links {
+		at, err := url.Parse(link)
+		if err != nil || !strings.HasSuffix(at.Hostname(), ".helmyard.localhost") {
+			continue
+		}
+		to := "USER@THIS-MACHINE"
+		if who, err := user.Current(); err == nil {
+			if host, err := os.Hostname(); err == nil {
+				to = who.Username + "@" + host
+			}
+		}
+		fmt.Fprintf(w, "A .localhost link opens only on this machine. To open it from another computer, run there\n"+
+			"  ssh -L %[1]s:127.0.0.1:%[1]s %[2]s\n"+
+			"and leave it running, then open the link in Chrome or Firefox on that computer.\n", at.Port(), to)
+		return
 	}
 }
 

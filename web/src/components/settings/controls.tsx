@@ -199,8 +199,10 @@ function CommandControl({ id, describedBy, value, placeholder, onSet }: Omit<Con
         placeholder={placeholder}
         onChange={(e) => {
           setDraft(e.target.value)
-          const next = splitCommand(e.target.value).words
-          if (!same(next, words)) set(next)
+          const next = splitCommand(e.target.value)
+          // With a quote that is not closed it stays one line, which the daemon refuses.
+          if (next.open) onSet(e.target.value)
+          else if (typeof value === 'string' || !same(next.words, words)) set(next.words)
         }}
         {...plainInput}
       />

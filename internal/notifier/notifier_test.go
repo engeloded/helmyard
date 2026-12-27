@@ -160,7 +160,7 @@ func TestADamagedStateStartsOver(t *testing.T) {
 func TestAHelperWithALiveParentDoesNotAlertForATurnEnd(t *testing.T) {
 	r := newRig(t)
 	r.sessions = []store.Session{{ID: "top", State: store.StateRunning}, {ID: "row", ParentSessionID: "top", State: store.StateRunning}}
-	if waits := r.see(time.Hour, ask(marker.Message, "w", "")); len(waits) != 1 || waits[0].Name != "session in repo" {
+	if waits := r.see(time.Hour, ask(marker.Message, "w", "")); len(waits) != 1 || waits[0].Name != "session in repo #row" {
 		t.Fatal(waits)
 	}
 	r.see(0, ask(marker.Message, "w", ""))

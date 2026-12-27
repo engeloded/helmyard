@@ -47,7 +47,7 @@ export function Dock({ place, onNew, onResume, className }: { place: DockPlace; 
                 className={cn(buttonVariants({ variant: 'ghost' }), item, active && 'bg-accent')}
               >
                 <Icon aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
-                <span className={nav.quiet && !thumb ? 'sr-only' : word}>{nav.label}</span>
+                <span className={word}>{nav.label}</span>
               </Link>
             </Tip>
           )

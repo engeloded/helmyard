@@ -9,15 +9,20 @@ const EFFORTS: Record<string, string> = { xhigh: 'extra high' }
 export const effortName = (effort: string) => EFFORTS[effort] ?? effort
 
 /** setupLine says what a session runs with: the agent, its model, the effort and what it may do. */
-export const setupLine = (setup: AgentSetup | null, harness?: SessionHarness) =>
-  [harness && AGENTS[harness], setup?.model, setup?.effort && effortName(setup.effort), setup?.mode && nameShown(setup.mode)].filter(Boolean).join(' · ')
+export const setupLine = (setup: AgentSetup | null, harness?: SessionHarness, agent?: string) =>
+  [harness && (ownName(harness, agent) ?? AGENTS[harness]), setup?.model, setup?.effort && effortName(setup.effort), setup?.mode && nameShown(setup.mode)].filter(Boolean).join(' · ')
 
 /** setupParts are for a narrow line, the most important first. The agent stands in while nothing
  *  else is known. */
-export const setupParts = (setup: AgentSetup | null, harness: SessionHarness) => {
+export const setupParts = (setup: AgentSetup | null, harness: SessionHarness, agent?: string) => {
   const known = [setup?.model, setup?.effort && effortName(setup.effort), setup?.mode && nameShown(setup.mode)].filter((part): part is string => Boolean(part))
+  const own = ownName(harness, agent)
+  if (own) return [own, ...known]
   return setup?.model ? known : [AGENTS[harness], ...known]
 }
+
+/** The name of an agent that the user configured. The built-in ones are named as their programs. */
+const ownName = (harness: SessionHarness, agent?: string) => (agent && agent !== harness ? agent : undefined)
 
 /** addSetup is what the conversation tells after a page that follows it. An agent that was started
  *  again can run with something else, in a conversation that is as long as it was. */

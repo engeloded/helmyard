@@ -10,7 +10,7 @@ import { renderInRouter } from './renderInRouter'
 const api = vi.hoisted(() => ({
   getSetup: vi.fn(), finishSetup: vi.fn(), getHooks: vi.fn(), installHooks: vi.fn(), approveHooks: vi.fn(),
   getConfig: vi.fn(), validateConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), testNtfy: vi.fn(),
-  getFolders: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
+  getFolders: vi.fn(), getAgentVersions: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
 }))
 const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
 vi.mock('../api/client', () => api)
@@ -50,6 +50,7 @@ beforeEach(() => {
   api.finishSetup.mockResolvedValue(undefined)
   api.getFolders.mockResolvedValue({ path: '/', folders: [], truncated: false })
   shell.healthz = null
+  api.getAgentVersions.mockResolvedValue([])
   api.getEditorSetup.mockResolvedValue({ supported: false })
 })
 
@@ -261,6 +262,25 @@ describe('SetupPage', () => {
     expect(text).toContain('work:\n    harness: claude')
     expect(text).toContain('my work')
     expect(text).toContain('default_agent: work')
+  })
+
+  it('names the version of an agent, and warns of one that is newer than tested', async () => {
+    api.getAgentVersions.mockResolvedValue([{ harness: 'claude', program: '/bin/claude', version: '9.0.0', tested: '2.1.0', newer: true, agents: ['claude'] }])
+    await openAt(0)
+    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this Helmyard: Chat may misread it.')).toBeInTheDocument()
+  })
+
+  it('does not go on with a command of which a quote is not closed', async () => {
+    await openAt(0)
+    press('Add a wrapper')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'work' } })
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router --profile "my' } })
+    expect(screen.getByLabelText('Command')).toHaveValue('router --profile "my')
+    expect(screen.getByRole('alert')).toHaveTextContent('has a quote that is not closed')
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router --profile "my"' } })
+    expect(screen.getByLabelText('Command')).toHaveValue('router --profile "my"')
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
   })
 
   it('keeps the wrapper as the default while it is renamed, and only then', async () => {
