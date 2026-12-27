@@ -70,7 +70,8 @@ type Options struct {
 	Service service.Runner
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
-	// Tasks is the ticket engine, whose boards are published on a cycle; nil for none of it.
+	// Tasks is the ticket engine, whose boards are published on a cycle if the configuration turns them on; nil for
+	// none of it.
 	Tasks *tasks.Tasks
 
 	// The rest is set by tests only; the zero values are the host's own.
@@ -97,7 +98,7 @@ type Daemon struct {
 	jira       *jira.Cache // nil when tasks are off
 	api        *api.Server
 	updates    *update.Watcher  // nil for a build from the source
-	publisher  *tasks.Publisher // nil without the ticket engine
+	publisher  *tasks.Publisher // nil without the ticket engine, or when it is off
 	pruned     time.Time
 	asked      asked
 	startups   startups
@@ -142,7 +143,7 @@ func Start(ctx context.Context, opts Options) (*Daemon, error) {
 		return nil, err
 	}
 	d := &Daemon{dataDir: opts.DataDir, store: ledger, updates: opts.Updates}
-	if opts.Tasks != nil {
+	if opts.Tasks != nil && opts.Config.Experimental.Tasks {
 		d.publisher = &tasks.Publisher{Tasks: opts.Tasks}
 	}
 	if err := d.start(ctx, opts); err != nil {
