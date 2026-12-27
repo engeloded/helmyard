@@ -74,7 +74,7 @@ warns, and you have to type `unchecked`. Your signature then says no more than t
 - **At each release** put the new version in `site/index.html`, in two places: `softwareVersion` in the structured data, and the
   line under the install command.
 - **When the release changes what the site describes** (install, login, setup, commands, Chat, alerts, remote access), update the
-  text too and redo the pictures it affects. Take pictures only from the demo sandbox, `web/demo/site-media.sh`, never from a
+  text too and redo the pictures it affects. Take pictures only from the demo sandbox, `web/demo/make-media.sh`, never from a
   real Helmyard.
 
 ## Replace a key

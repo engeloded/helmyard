@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check [what is missing](https://github.com/engeloded/helmyard#what-is-missing) first, it may already be planned.
+        Check [what is missing](https://github.com/engeloded/helmyard/blob/develop/docs/roadmap.md) first, it may already be planned.
         Issues are public, so leave out private information.
   - type: textarea
     id: problem

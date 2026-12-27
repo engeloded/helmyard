@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Makes the screenshots and the clip of the README anew, into docs/media.
+# Makes the pictures and the clips of the website anew, into site/img and site/video, and the clip of the
+# README, which has captions. That one is uploaded to GitHub by hand: a README plays no committed video.
+# site/img/share.png is not among them. Look at every picture and clip before you commit it.
 #
 # Needs Linux with bubblewrap, tmux, git, python3, ffmpeg, a built program ("make build") and
 # Playwright's Chromium ("cd web && npx playwright install chromium").
@@ -30,33 +32,43 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv --hostname devbox
   --setenv TZ "${DEMO_TZ:-UTC}" --setenv PLAYWRIGHT_BROWSERS_PATH /opt/browsers \
   -- /opt/node/bin/node node_modules/@playwright/test/cli.js test -c demo/playwright.config.ts "$@"
 
-media=$repo/docs/media
-mkdir -p "$media"
-# Only PNG, JPEG and GIF: GitHub's app for phones shows nothing else of a README.
-for png in "$work"/out/*.png; do
+img=$repo/site/img
+# A picture that the website has, in the size it has there. The first picture of a clip is its poster.
+for webp in "$img"/*.webp; do
+  name=$(basename "${webp%.webp}")
+  png=$work/out/$name.png
   [ -e "$png" ] || continue
-  ffmpeg -v error -y -i "$png" -q:v 3 -pix_fmt yuvj420p "$media/$(basename "${png%.png}").jpg"
+  size=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0:s=x "$webp")
+  ffmpeg -v error -y -i "$png" -vf "scale=$size:flags=lanczos" -c:v libwebp -quality 82 "$webp"
 done
 
-# A clip of the parts of one shape: each part is its caption above its pictures.
-clip() { # kind, width of a picture, its height, caption's height, width of the GIF
-  local kind=$1 parts=$work/$1.txt part out
+# A clip of the parts of one shape, with or without the caption of each part above its pictures.
+clip() { # the file, kind, width of a picture, its height, caption's height or nothing
+  local file=$1 kind=$2 parts=$work/$2$5.txt part out at=0
   [ -d "$work/out/frames/$kind" ] || return 0
   for part in "$work/out/frames/$kind"/*/; do
-    out=$work/$kind-$(basename "$part").mp4
-    ffmpeg -v error -y -f concat -safe 0 -i "$part/list.txt" -loop 1 -i "$part/caption.png" -filter_complex \
-      "[0:v]fps=15,scale=$2:$3:flags=lanczos,setsar=1[picture];[1:v]fps=15,scale=$2:$4,setsar=1[caption];[caption][picture]vstack=shortest=1,format=yuv420p" \
-      -c:v libx264 -crf 14 -preset fast "$out"
+    out=$work/$kind$5-$(basename "$part").mp4
+    if [ -n "$5" ]; then
+      ffmpeg -v error -y -f concat -safe 0 -i "$part/list.txt" -loop 1 -i "$part/caption.png" -filter_complex \
+        "[0:v]fps=15,scale=$3:$4:flags=lanczos,setsar=1[picture];[1:v]fps=15,scale=$3:$5,setsar=1[caption];[caption][picture]vstack=shortest=1,format=yuv420p" \
+        -c:v libx264 -crf 14 -preset fast "$out"
+    else
+      ffmpeg -v error -y -f concat -safe 0 -i "$part/list.txt" -vf "fps=15,scale=$3:$4:flags=lanczos,setsar=1,format=yuv420p" \
+        -c:v libx264 -crf 14 -preset fast "$out"
+      # The buttons below the phone on the start page seek to these times.
+      echo "$kind: a part starts at $at seconds (data-at in site/index.html)"
+      at=$(python3 -c 'import sys; print(round(float(sys.argv[1]) + float(sys.argv[2]), 3))' "$at" \
+        "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out")")
+    fi
     echo "file $out" >>"$parts"
   done
   ffmpeg -v error -y -f concat -safe 0 -i "$parts" \
-    -c:v libx264 -crf 24 -preset veryslow -pix_fmt yuv420p -movflags +faststart -an "$media/$kind.mp4"
-  # GitHub does not show a committed video inside a README, but it does a GIF.
-  ffmpeg -v error -y -i "$media/$kind.mp4" -filter_complex \
-    "fps=8,scale=$5:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
-    -loop 0 "$media/$kind.gif"
+    -c:v libx264 -crf 24 -preset veryslow -pix_fmt yuv420p -movflags +faststart -an "$file"
 }
-clip phone 780 1240 140 480
-clip desk 1280 800 80 1120
-
-du -h "$media"/*
+for kind in phone desk; do
+  if [ "$kind" = phone ]; then size='780 1520'; else size='1400 874'; fi
+  # shellcheck disable=SC2086 # two numbers
+  clip "$repo/site/video/$kind.mp4" "$kind" $size ''
+  [ -e "$repo/site/video/$kind.mp4" ] && ffmpeg -v error -y -i "$repo/site/video/$kind.mp4" -frames:v 1 -c:v libwebp -quality 82 "$img/$kind-poster.webp"
+done
+clip "$repo/web/demo/readme-clip.mp4" desk 1280 800 80

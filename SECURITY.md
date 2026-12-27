@@ -62,6 +62,8 @@ What this does not cover:
 
 ## Third parties
 
+- Helmyard has no telemetry and no server of its own. If an agent uses its own endpoint, Helmyard asks that endpoint which
+  models it has.
 - Helmyard asks GitHub every few hours for a new release. The request says nothing about you or your machine, and
   `updates: { check: false }` turns it off.
 - VS Code in the browser is optional and is Microsoft's program. It downloads its server from Microsoft when first
