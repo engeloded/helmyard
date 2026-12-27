@@ -777,6 +777,8 @@ export interface ModelChosen {
   outcome: 'changed' | 'kept' | 'unconfirmed' | 'open' | 'refused'
   /** Why nothing was typed. */
   reason?: ChatRefusal
+  /** What the agent has after the change, absent when that is not known. */
+  effort?: string
 }
 
 export interface ChatModesOffered {

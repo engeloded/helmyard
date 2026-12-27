@@ -100,6 +100,9 @@ type Models struct {
 	NextKey func(rows []string, want ModelChoice) (key string, chooses bool)
 	// MenuShown reports that the menu, or what it asks after a choice, is on the screen.
 	MenuShown func(rows []string) bool
+	// MenuEffort is the effort that a choice of the model at the cursor takes along, "" when the menu
+	// does not tell. It is nil for an agent whose screen tells the effort after the choice.
+	MenuEffort func(rows []string, model Model) string
 	// Chosen reports that the agent says on the screen that it runs with the choice now, in this
 	// session only.
 	Chosen func(rows []string, want ModelChoice) bool

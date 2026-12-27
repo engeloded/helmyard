@@ -28,7 +28,7 @@ import { SubagentBar, SubagentList, SubagentState } from './ChatSubagents'
 import { ChatAgent, countRunning, openedNow, OpenSubagent, subagentOf, useSubagents, type Subagent } from './subagentList'
 import { ChatPlanCard } from './ChatPlan'
 import { RunningButton, RunningList, useRunning } from './ChatRunning'
-import { setupLine, useAgentSetup } from './chatSetup'
+import { useAgentSetup } from './chatSetup'
 import { isOnlyPage } from './ChatServers'
 import { ChatDialog, ChatQuestions, ChatSaid } from './ChatWaiting'
 import { isShellLine } from './shellLine'
@@ -584,7 +584,6 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
                   <ChatModels
                     sessionId={sessionId}
                     setup={setup}
-                    line={setupLine(setup)}
                     open={modelsOpen}
                     onOpen={setModelsOpen}
                     blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : working || runs ? 'The agent works. You can change the model when it is done.' : null}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Cpu } from 'lucide-react'
 import { chooseChatModel, getChatModels } from '@/api/client'
 import type { AgentModel, AgentSetup, ChatRefusal, ModelChosen } from '@/api/types'
@@ -35,14 +35,59 @@ function problemOf({ outcome, reason }: ModelChosen): string {
 
 const isSame = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
 
-/** The one that runs. Some lists have a model twice, such as also as the default. */
-export const currentOf = (models: AgentModel[], model: string | undefined) => models.find((m) => isSame(m.name, model)) ?? models.find((m) => isSame(m.runs, model))
+/** A model without what a gateway or a provider adds to its name. */
+const bare = (model: string) =>
+  model
+    .toLowerCase()
+    .replace(/^.*\//, '')
+    .replace(/\[[^\]]*\]$|\s*\(1m context\)$/, '')
+    .replace(/-\d{8}$/, '')
+    .replace(/^claude[- ]/, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+
+/** The one that runs. Some lists have a model twice, such as also as the default. A gateway can list
+ *  it by another name than it answers with: that counts only when a single entry fits. */
+export function currentOf(models: AgentModel[], model: string | undefined, modelId?: string): AgentModel | undefined {
+  const named = models.find((m) => isSame(m.name, model)) ?? models.find((m) => isSame(m.id, modelId)) ?? models.find((m) => isSame(m.runs, model))
+  if (named) return named
+  const wanted = [model, modelId].flatMap((name) => (name ? [bare(name)] : []))
+  const alike = models.filter((m) => [m.id, m.name, m.runs].some((name) => wanted.includes(bare(name))))
+  if (alike.length > 0) return alike.length === 1 ? alike[0] : undefined
+  // "From gateway (claude-sonnet-5-5)"
+  const told = models.filter((m) => modelId && m.description?.toLowerCase().includes(`(${modelId.toLowerCase()})`))
+  return told.length === 1 ? told[0] : undefined
+}
+
+/** useInSight scrolls a list to its current entry when it opens, and again while the list gets its
+ *  size, until the user takes hold of it. */
+function useInSight() {
+  const stop = useRef<() => void>(() => {})
+  return useCallback((list: HTMLElement | null) => {
+    stop.current()
+    stop.current = () => {}
+    if (!list) return
+    const show = () => {
+      const entry = list.querySelector('[aria-checked="true"]')?.getBoundingClientRect()
+      const frame = list.getBoundingClientRect()
+      if (entry && (entry.top < frame.top || entry.bottom > frame.bottom)) list.scrollTop += (entry.top + entry.bottom - frame.top - frame.bottom) / 2
+    }
+    const sizes = new ResizeObserver(show)
+    const end = () => {
+      sizes.disconnect()
+      HOLDS.forEach((type) => list.removeEventListener(type, end))
+    }
+    HOLDS.forEach((type) => list.addEventListener(type, end, { passive: true }))
+    stop.current = end
+    sizes.observe(list)
+    show()
+  }, [])
+}
+
+const HOLDS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 
 interface ChatModelsProps {
   sessionId: string
   setup: AgentSetup
-  /** What the session runs with, in one line. */
-  line: string
   open: boolean
   onOpen: (open: boolean) => void
   /** Why nothing can be changed now, null when it can. */
@@ -55,7 +100,7 @@ interface ChatModelsProps {
 /** ChatModels is the button for the model of a session, with the list that its agent offers: a
  *  sheet under a finger, a menu elsewhere. It stays open after a choice, for the next one. The
  *  agent's own menu opens only for a choice. */
-export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNotice, onMode }: ChatModelsProps) {
+export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, onMode }: ChatModelsProps) {
   const touch = useCoarsePointer()
   const [models, setModels] = useState<AgentModel[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -66,7 +111,9 @@ export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNo
   const [applied, setApplied] = useState(false)
   /** The choice that the agent took, until the conversation tells what it runs with. */
   const [taken, setTaken] = useState<{ model: AgentModel; effort?: string } | null>(null)
-  useEffect(() => setTaken(null), [setup.model, setup.effort])
+  // Claude's answer to the choice names the model, but not always the effort.
+  useEffect(() => setTaken((last) => (last && currentOf([last.model], setup.model, setup.model_id) && (!setup.effort || setup.effort === last.effort) ? last : null)), [setup.model, setup.model_id, setup.effort])
+  const inSight = useInSight()
   const isOpen = useRef(open)
   isOpen.current = open
 
@@ -104,23 +151,31 @@ export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNo
     setProblem(null)
     notice(null) // of the choice before
     let failed: string | null
+    let has = effort
     try {
       const result = await (sure ? chooseChatModel(sessionId, model.id, effort, true) : chooseChatModel(sessionId, model.id, effort))
       failed = result.outcome === 'changed' ? null : problemOf(result)
+      has = result.effort ?? effort
     } catch (error) {
       failed = error instanceof TypeError ? 'The connection was lost, so it is not known whether the model was changed.' : errorMessage(error)
     }
     setChoosing(null)
     setAsked(null)
     if (failed === null) {
-      setTaken({ model, effort })
+      setTaken({ model, effort: has })
       notice({ text: `${sure ? model.name : model.runs}${effort ? ` with ${effortName(effort)} effort` : ''}, in this session only.`, calm: true })
     } else if (isOpen.current) setProblem(failed)
     else onNotice({ text: failed })
   }
 
-  const current = taken?.model ?? currentOf(models ?? [], setup.model)
-  const effortNow = taken?.effort ?? setup.effort
+  const running = currentOf(models ?? [], setup.model, setup.model_id)
+  // The list can have been read again since the choice.
+  const current = taken ? (models?.find((m) => m.id === taken.model.id) ?? taken.model) : running
+  // The effort of the model before says nothing about the one that was chosen.
+  const effortNow = taken?.effort ?? (taken && current !== running ? undefined : setup.effort)
+  const modelNow = taken && current !== running ? taken.model.runs : setup.model
+  const hasEfforts = (current?.efforts?.length ?? 0) > 1
+  const now = modelNow ? [modelNow, effortNow ? `${effortName(effortNow)} effort` : hasEfforts && 'default effort'].filter(Boolean).join(' · ') : 'not known yet'
   const name = setup.model ?? 'Model'
   const button = (
     <Tip label="Change the model or the permission mode">
@@ -134,6 +189,12 @@ export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNo
         <span className="hidden max-w-36 truncate md:inline">{name}</span>
       </Button>
     </Tip>
+  )
+  const nowLine = (
+    <p data-model-now className="min-w-0 break-words text-sm">
+      <span className="text-muted-foreground">Current: </span>
+      <span className="font-medium">{now}</span>
+    </p>
   )
   const list = (Item: typeof SheetItem) => (
     <>
@@ -159,7 +220,7 @@ export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNo
       )}
       {!asked && models && models.length > 0 && (
         // The efforts below stay in sight. Where that leaves less than two models, all of it scrolls.
-        <div data-models className={cn('overflow-y-auto', models.length > 2 ? 'min-h-[6.5rem]' : 'shrink-0')}>
+        <div ref={inSight} data-models className={cn('overflow-y-auto', models.length > 2 ? 'min-h-[6.5rem]' : 'shrink-0')}>
           {models.map((m) => (
             <Item key={m.id} checked={m === current} disabled={off} onChoose={() => void choose(m)}>
               <span className="min-w-0 flex-1">
@@ -172,10 +233,12 @@ export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNo
           ))}
         </div>
       )}
-      {!asked && current && (current.efforts?.length ?? 0) > 1 && (
+      {!asked && current && hasEfforts && (
         <div role="group" aria-label={`Effort of ${current.runs}`} className="shrink-0 border-t border-border px-2 pb-1 pt-2">
           <p className="pb-1.5 text-[13px] text-muted-foreground" aria-hidden="true">Effort of {current.runs}</p>
           <div className="flex flex-wrap gap-1.5">
+            {/* Which level that is the agent has not told. It is no choice. */}
+            {!effortNow && <span className="flex items-center rounded-md border border-ring bg-accent px-3 py-1 text-[13px] font-medium">default</span>}
             {current.efforts?.map((effort) => (
               <Item key={effort} chip checked={effort === effortNow} disabled={off} onChoose={() => void choose(current, effort)}>
                 {choosing?.effort === effort ? 'Changing…' : effortName(effort)}
@@ -194,8 +257,10 @@ export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNo
       <Sheet open={open} onOpenChange={onOpen}>
         <SheetTrigger asChild>{button}</SheetTrigger>
         <SheetContent side="bottom" className="flex max-h-[85dvh] flex-col gap-0 overflow-y-auto rounded-t-xl px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4">
-          <SheetTitle className="px-2 pr-12 text-base">Model</SheetTitle>
-          <p className="px-2 pr-12 pt-0.5 text-sm">{line}</p>
+          <div className="sticky -top-4 z-10 -mt-4 shrink-0 bg-card px-2 pb-1 pr-12 pt-4">
+            <SheetTitle className="text-base">Model</SheetTitle>
+            {nowLine}
+          </div>
           <SheetDescription className="px-2 pb-2 pt-1 text-[13px]">{hint}</SheetDescription>
           {list(SheetItem)}
         </SheetContent>
@@ -206,6 +271,7 @@ export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNo
     <DropdownMenu open={open} onOpenChange={onOpen}>
       <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" aria-label="Model" className="max-h-[min(34rem,var(--radix-dropdown-menu-content-available-height))] flex w-80 flex-col overflow-y-auto">
+        <div className="sticky -top-1 z-10 -mx-1 -mt-1 shrink-0 border-b border-border bg-popover px-3 py-2">{nowLine}</div>
         <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{hint}</p>
         {list(MenuItem)}
       </DropdownMenuContent>

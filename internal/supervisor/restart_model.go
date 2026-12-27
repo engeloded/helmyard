@@ -69,7 +69,7 @@ func (s *Supervisor) RestartWithModel(ctx context.Context, id, modelID, effort s
 	if err := s.restart(ctx, row, restartWith{model: modelID, effort: effort, mode: now.mode}); err != nil {
 		return ModelResult{}, err
 	}
-	return ModelResult{Outcome: ModelChanged}, nil
+	return ModelResult{Outcome: ModelChanged, Effort: effort}, nil
 }
 
 type nowWith struct {

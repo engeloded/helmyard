@@ -170,7 +170,7 @@ func TestRestartWithAModelNotNow(t *testing.T) {
 		"a mode that no session is started with": {inMode("don't ask"), store.RefusedUnchecked},
 	} {
 		view.view = c.view
-		if got, err := r.RestartWithModel(ctx, row.ID, "team/fast-1", ""); err != nil || got != (ModelResult{ModelRefused, c.want}) {
+		if got, err := r.RestartWithModel(ctx, row.ID, "team/fast-1", ""); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: c.want}) {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 	}
@@ -180,7 +180,7 @@ func TestRestartWithAModelNotNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	sayTo(file.Path, strings.TrimSpace(claudeWorking))
-	if got, err := r.RestartWithModel(ctx, row.ID, "team/fast-1", ""); err != nil || got != (ModelResult{ModelRefused, store.RefusedBusy}) {
+	if got, err := r.RestartWithModel(ctx, row.ID, "team/fast-1", ""); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) {
 		t.Errorf("it works: %+v, %v", got, err)
 	}
 	sayTo(file.Path, turnEnded)
@@ -195,14 +195,14 @@ func TestRestartWithAModelNotNow(t *testing.T) {
 	if err := os.WriteFile(process, []byte(strings.Replace(string(idle), "{", `{"status":"busy",`, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := r.RestartWithModel(ctx, row.ID, "team/fast-1", ""); err != nil || got != (ModelResult{ModelRefused, store.RefusedBusy}) {
+	if got, err := r.RestartWithModel(ctx, row.ID, "team/fast-1", ""); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) {
 		t.Errorf("a shell line runs: %+v, %v", got, err)
 	}
 	if err := os.WriteFile(process, idle, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r.lines.line = map[string]*heldLine{row.ID: {WaitingLine: WaitingLine{ID: "m"}}}
-	if got, err := r.RestartWithModel(ctx, row.ID, "team/fast-1", ""); err != nil || got != (ModelResult{ModelRefused, store.RefusedBusy}) {
+	if got, err := r.RestartWithModel(ctx, row.ID, "team/fast-1", ""); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) {
 		t.Errorf("a shell line waits: %+v, %v", got, err)
 	}
 	r.lines.line = nil
