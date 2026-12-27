@@ -1,7 +1,7 @@
 # Helmyard Tasks: design
 
 **Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `helmyard tasks` and
-`helmyard taskctl` only say how to turn it on. That includes `taskctl mcp`, so an MCP server that an agent already has
+`helmyard taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
 registered does not start. One that runs goes on until its session ends. Turning it off deletes nothing.
 
 An optional part of Helmyard: a ticket board in Markdown files (or SQLite), for people on the command line and for agents

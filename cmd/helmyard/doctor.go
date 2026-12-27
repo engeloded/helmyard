@@ -74,8 +74,8 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// doctorHost is what doctor looks at on this machine, and the data folder. The ticket engine
-// is looked at only when the configuration, nil when it is refused, turns it on.
+// doctorHost is what doctor looks at on this machine, and the data folder. The configuration
+// is nil when it is refused: then nobody knows about the ticket board, and it is not looked at.
 func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -99,7 +99,8 @@ func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 		ProcDir: "/proc",
 		Program: program, Version: version, Commit: commit, HookFiles: hooks.DefaultFiles(home, os.Getenv),
 	}
-	if cfg != nil && cfg.Experimental.Tasks {
+	if cfg != nil {
+		h.TasksOff = !cfg.Experimental.Tasks
 		if h.Tasks, err = tasksOf(home, os.Getenv, io.Discard); err != nil {
 			return nil, "", err
 		}

@@ -49,9 +49,10 @@ func TestTasksCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The ticket board is off until the configuration turns it on, also where it is installed.
+	// What is there can still be seen and removed.
 	refused := func() {
 		t.Helper()
-		for _, args := range [][]string{{"tasks"}, {"tasks", "install", "--mcp"}, {"tasks", "status"}, {"tasks", "uninstall"},
+		for _, args := range [][]string{{"tasks"}, {"tasks", "install", "--mcp"},
 			{"taskctl"}, {"taskctl", "--help"}, {"taskctl", "list"}, {"taskctl", "mcp"}} {
 			code, out := call(binary, args...)
 			if code != exitFailed || strings.Count(out, "\n") != 1 || !strings.Contains(out, "experimental: { tasks: true }") {
@@ -69,6 +70,11 @@ func TestTasksCommands(t *testing.T) {
 		}
 	}
 	refused()
+	for _, args := range [][]string{{"tasks", "status"}, {"tasks", "uninstall"}} {
+		if code, out := call(binary, args...); code != exitOK || !strings.Contains(out, "not installed") {
+			t.Errorf("%q: %d %s", args, code, out)
+		}
+	}
 	configure("experimental: { jira: true }\n")
 	refused()
 	if _, err := os.Stat(filepath.Join(home, ".local", "share", "helmyard", "tasks")); err == nil {
@@ -77,6 +83,10 @@ func TestTasksCommands(t *testing.T) {
 	configure("experimental: { tasks: maybe }\n")
 	if code, out := call(binary, "taskctl", "list"); code != exitFailed || !strings.Contains(out, "config.yaml:1") {
 		t.Errorf("a broken configuration: %d %s", code, out)
+	}
+	configure("listen: nonsense\nexperimental: { tasks: true }\n")
+	if code, out := call(binary, "taskctl", "list"); code != exitFailed || !strings.Contains(out, "config.yaml:1") || strings.Contains(out, "tasks: true") {
+		t.Errorf("an error elsewhere: %d %s", code, out)
 	}
 	configure("experimental: { tasks: true }\n")
 	if _, out := call(binary, "--help"); !strings.Contains(out, "helmyard tasks install") || !strings.Contains(out, "helmyard taskctl") {
@@ -119,7 +129,6 @@ func TestTasksCommands(t *testing.T) {
 	}
 	configure("")
 	refused()
-	configure("experimental: { tasks: true }\n")
 	for _, step := range []struct {
 		code int
 		says string
@@ -127,7 +136,7 @@ func TestTasksCommands(t *testing.T) {
 	}{
 		{exitOK, "installed, with Python", []string{"tasks", "status"}}, // turned off, it kept all
 		{exitOK, "not installed", []string{"tasks", "uninstall"}},
-		{exitFailed, "helmyard tasks install", []string{"taskctl", "list"}},
+		{exitFailed, "experimental: { tasks: true }", []string{"taskctl", "list"}},
 	} {
 		if code, out := call(binary, step.args...); code != step.code || !strings.Contains(out, step.says) {
 			t.Errorf("%q: %d %s", step.args, code, out)
@@ -141,19 +150,19 @@ func TestTasksCommands(t *testing.T) {
 	}
 }
 
-func TestDoctorKnowsTheTicketEngineOnlyWhenItIsOn(t *testing.T) {
+func TestDoctorKnowsWhetherTheTicketEngineIsOn(t *testing.T) {
 	editorHome(t)
 	on := &config.Config{}
 	on.Experimental.Tasks = true
 	for _, c := range []struct {
-		cfg  *config.Config
-		want bool
-	}{{nil, false}, {&config.Config{}, false}, {on, true}} {
+		cfg       *config.Config
+		want, off bool
+	}{{nil, false, false}, {&config.Config{}, true, true}, {on, true, false}} {
 		h, _, err := doctorHost(c.cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if (h.Tasks != nil) != c.want {
+		if (h.Tasks != nil) != c.want || h.TasksOff != c.off {
 			t.Errorf("%+v: %v", c.cfg, h.Tasks)
 		}
 	}

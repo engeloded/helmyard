@@ -15,6 +15,25 @@ type fakeTasks struct {
 
 func (f fakeTasks) Status() (tasks.Status, error) { return f.status, f.err }
 
+func TestTasksSwitchedOff(t *testing.T) {
+	for _, c := range []struct {
+		is   fakeTasks
+		want string
+	}{
+		{fakeTasks{}, ""},
+		{fakeTasks{status: tasks.Status{Installed: true, Missing: true}},
+			"ok tasks: installed, but switched off in config.yaml; helmyard tasks uninstall removes it"},
+	} {
+		got := ""
+		for _, check := range (&Host{Tasks: c.is, TasksOff: true}).tasks() {
+			got = check.String()
+		}
+		if got != strings.Join(strings.Fields(c.want), " ") {
+			t.Errorf("%+v: %q", c.is, got)
+		}
+	}
+}
+
 func TestTasks(t *testing.T) {
 	if got := (&Host{}).tasks(); got != nil {
 		t.Errorf("%v", got)

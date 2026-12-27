@@ -120,7 +120,7 @@ func (s *Supervisor) goBack(ctx context.Context, to recipient, ref MessageRef) (
 		}
 		return true, "", nil
 	}
-	if shown, err := s.input.View(ctx, to.pane); err != nil || !r.isOpen(shown) {
+	if shown, err := s.input.View(ctx, to.pane); err != nil || r.stageOf(shown) == stageNone {
 		return false, "", errUnproven
 	}
 	r.leave(ctx)
