@@ -217,6 +217,14 @@ def recipes(a, prompt):
     a.say("Done. Change the number of guests and every amount follows, rounded to eggs, spoons and cups you can measure.", end=True)
 
 
+def photos(a, _prompt):
+    a.user("Remove the photos that are there twice.")
+    a.read("sorter/clean.py", 41)
+    a.say("I found 212 photos that are exact copies. I can move them to the trash folder.")
+    a.waits("dialog", "Claude needs your permission to use Bash")
+    a.dialog({"permission": "python sorter/clean.py --copies --to trash/"})
+
+
 def notes(a, _prompt):
     a.user("Tidy up the README.")
     a.say("I grouped the setup steps and fixed two broken links.", end=True)
@@ -261,7 +269,7 @@ def main():
     if kind == "codex":
         keep = trails(args)  # noqa: F841, the open file says whose conversation it is
     else:
-        parts = {"bakery-orders": bakery, "bike-shop": bikes, "recipe-box": recipes, "notes": notes}
+        parts = {"bakery-orders": bakery, "bike-shop": bikes, "recipe-box": recipes, "notes": notes, "photo-sorter": photos}
         if project in parts:
             parts[project](Claude(args), prompt)
     signal.signal(signal.SIGWINCH, draw)

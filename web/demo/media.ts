@@ -1,12 +1,13 @@
 import { chromium, devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
+import { startDaemon, stopDaemon } from '../e2e/daemon'
 import { showTerminal } from '../e2e/helpers'
 import { code, makeWorld } from './world'
 
 const OUT = '/out'
-// Small windows at two pixels a point: a README is often read on a phone, where it is about 390 points wide.
-// With the caption of 70 points this is the shape of the clip: 390 by 690.
-const PHONE = { viewport: { width: 390, height: 620 }, deviceScaleFactor: 2, userAgent: devices['iPhone 13'].userAgent, isMobile: true, hasTouch: true }
+// The clip is 390 by 760 points; the start page shows it in the frame of a phone.
+const PHONE = { viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, userAgent: devices['iPhone 13'].userAgent, isMobile: true, hasTouch: true }
 
 type World = Awaited<ReturnType<typeof makeWorld>>
 
@@ -60,7 +61,6 @@ async function showPointer(context: BrowserContext, touch: boolean) {
     })
   }, touch)
 }
-
 
 /** The two clips: upright for a phone, wide for a computer. */
 const CAPTIONS = { phone: { width: 390, height: 70, font: 22 }, desk: { width: 1280, height: 80, font: 30 } }
@@ -138,7 +138,6 @@ async function still(page: Page, name: string) {
 const SCREEN = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 }
 const FILMED = { viewport: { width: 1120, height: 700 }, deviceScaleFactor: 1.25 }
 const PANEL = { 'helmyard-side-panel': 'open' }
-const SHOWN_PHONE = { ...PHONE, viewport: { width: 390, height: 700 }, deviceScaleFactor: 1.5 }
 
 /** The terminal of a session, sharp: Chromium imitates more pixels a point for a page without telling
  *  the terminal's canvas, so this browser has them from its start. */
@@ -162,57 +161,91 @@ async function fillNewSession(page: Page) {
   return dialog
 }
 
-test('screenshots', async () => {
+/** One picture, by its name, so that the report says which one went wrong. */
+const attempt = (name: string, take: () => Promise<void>) => test.step(name, take)
+
+test('stills', async () => {
+  test.setTimeout(600_000)
   await inWorld(async (world, browser, { bakery, bikes }) => {
     const url = world.state.baseURL
-    const desk = await visitor(browser, world, SCREEN, PANEL)
-    const page = desk.page
-    await expect(page.getByText('Plan to approve').first()).toBeVisible()
-    await still(page, 'home')
-
-    await page.goto(`${url}/sessions/${bikes.id}?view=chat`)
-    await expect(planCard(page).getByRole('heading', { name: 'Pay each refund only once' })).toBeVisible()
-    await still(page, 'chat-plan')
-
-    await terminalStill(world, bakery.id, 'terminal', '1280,800', 1.5, false)
-
-    await page.goto(url + '/')
-    await page.getByRole('button', { name: 'New session' }).click()
-    await fillNewSession(page)
-    await still(page, 'new-session')
-
-    await page.goto(url + '/settings')
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await still(page, 'settings')
-
-    const phone = await visitor(browser, world, SHOWN_PHONE)
-    const small = phone.page
-    await expect(small.getByText('Plan to approve').first()).toBeVisible()
-    await still(small, 'phone-home')
-
-    await small.goto(`${url}/sessions/${bikes.id}?view=chat`)
-    await expect(planCard(small).getByRole('heading', { name: 'Pay each refund only once' })).toBeVisible()
-    await still(small, 'phone-plan')
-
-    await small.goto(`${url}/sessions/${bakery.id}?view=chat`)
-    await expect(small.getByText('The page now says')).toBeVisible()
-    await still(small, 'phone-chat')
-
-    await terminalStill(world, bakery.id, 'phone-terminal', '390,700', 1.5, true)
-
-    await small.goto(url + '/')
-    await small.getByRole('button', { name: 'New session' }).tap()
-    await fillNewSession(small)
-    await still(small, 'phone-new-session')
-
+    const photos = await world.launch('claude', 'photo-sorter', 'Remove double photos')
+    await world.shows(photos, 'Do you want to proceed?')
     const recipe = await world.launch('claude', 'recipe-box', 'Scale recipes')
     await world.shows(recipe, 'enter to select')
-    await small.goto(`${url}/sessions/${recipe.id}?view=chat`)
-    await expect(question(small)).toBeVisible()
-    await still(small, 'phone-question')
+    for (const [kind, options] of [['desk', SCREEN], ['phone', { ...PHONE, viewport: { width: 390, height: 760 } }]] as const) {
+      const fresh = await browser.newContext({ ...options, colorScheme: 'dark', serviceWorkers: 'block' })
+      await attempt(`${kind}-login`, async () => {
+        const page = await fresh.newPage()
+        await page.goto(`${url}/login#code=${world.login().code}`)
+        await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
+        await still(page, `${kind}-login`)
+      })
+      await fresh.close()
+      const { page } = await visitor(browser, world, options, kind === 'desk' ? PANEL : {})
+      page.setDefaultTimeout(8000)
+      const chat = (id: string) => page.goto(`${url}/sessions/${id}?view=chat`)
+      await attempt(`${kind}-home`, async () => { await page.goto(url + '/'); await pause(1500); await still(page, `${kind}-home`) })
+      await attempt(`${kind}-permission`, async () => { await chat(photos.id); await expect(page.getByText('--copies').last()).toBeVisible(); await pause(1500); await still(page, `${kind}-permission`) })
+      await attempt(`${kind}-question`, async () => { await chat(recipe.id); await expect(question(page)).toBeVisible(); await still(page, `${kind}-question`) })
+      await attempt(`${kind}-plan`, async () => { await chat(bikes.id); await expect(planCard(page)).toBeVisible(); await still(page, `${kind}-plan`) })
+      await attempt(`${kind}-chat`, async () => { await chat(bakery.id); await expect(page.getByText('The page now says').first()).toBeVisible(); await still(page, `${kind}-chat`) })
+      await attempt(`${kind}-diff`, async () => {
+        // Beside the chat on a computer, in a sheet above it on a phone. The chat names the file too.
+        if (kind === 'phone') await page.getByRole('button', { name: /Changes/ }).first().click()
+        const side = kind === 'phone' ? page.getByRole('dialog') : page.getByRole('complementary')
+        await side.getByRole('button', { name: /hours\.py/ }).first().click()
+        await pause(1000)
+        await still(page, `${kind}-diff`)
+      })
+      await attempt(`${kind}-model`, async () => { await chat(bakery.id); await page.getByRole('button', { name: /^Model/ }).click(); await pause(2500); await still(page, `${kind}-model`) })
+      await attempt(`${kind}-new`, async () => { await page.goto(url + '/'); await page.getByRole('button', { name: 'New session' }).click(); await fillNewSession(page); await still(page, `${kind}-new`) })
+      await attempt(`${kind}-resume`, async () => { await page.goto(url + '/'); await page.getByRole('button', { name: 'Resume a conversation' }).click(); await pause(3000); await still(page, `${kind}-resume`) })
+      await attempt(`${kind}-search`, async () => { await page.goto(url + '/'); await expect(page.getByText('Plan to approve').first()).toBeVisible(); await page.keyboard.press('Control+k'); await page.getByRole('combobox').fill('hours'); await pause(1000); await still(page, `${kind}-search`) })
+      await attempt(`${kind}-settings-notifications`, async () => { await page.goto(`${url}/settings/notifications`); await pause(1200); await still(page, `${kind}-settings-notifications`) })
+    }
+    const { page } = await visitor(browser, world, { viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 })
+    for (const palette of ['fern', 'lichen', 'lagoon', 'iris', 'paper', 'graphite'])
+      for (const theme of ['light', 'dark'])
+        await attempt(`look-${palette}-${theme}`, async () => {
+          await page.evaluate(([p, t]) => { document.documentElement.dataset.palette = p; document.documentElement.classList.remove('light', 'dark'); document.documentElement.classList.add(t) }, [palette, theme])
+          await still(page, `look-${palette}-${theme}`)
+        })
+    await terminalStill(world, bakery.id, 'desk-terminal', '1280,800', 1.5, false)
+    await terminalStill(world, bakery.id, 'phone-terminal', '390,760', 2, true)
   })
 })
 
+test('setup stills', async () => {
+  const world = await makeWorld()
+  const browser = await chromium.launch()
+  try {
+    const { env } = world.state
+    await stopDaemon(world.state)
+    cp.execFileSync(world.state.bin, ['hooks', 'uninstall'], { env, stdio: 'ignore' })
+    fs.rmSync(env.HELMYARD_CONFIG, { force: true })
+    env.HELMYARD_CONFIG = ''
+    for (const f of fs.readdirSync(env.HELMYARD_DATA_DIR)) fs.rmSync(`${env.HELMYARD_DATA_DIR}/${f}`, { recursive: true, force: true })
+    await startDaemon(world.state, '127.0.0.1:0')
+    world.state.baseURL = new URL(world.login().links[0]).origin
+    for (const [kind, options] of [['desk', SCREEN], ['phone', { ...PHONE, viewport: { width: 390, height: 760 } }]] as const) {
+      const context = await browser.newContext({ ...options, colorScheme: 'dark', serviceWorkers: 'block' })
+      await context.addInitScript(() => localStorage.setItem('vite-ui-theme', 'dark'))
+      const page = await context.newPage()
+      page.setDefaultTimeout(10_000)
+      await page.goto(`${world.state.baseURL}/login#code=${world.login().code}`)
+      await page.getByRole('button', { name: 'Log in' }).click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Setup' })).toBeVisible()
+      for (const name of ['agents', 'permissions', 'projects', 'alerts', 'reboot', 'hooks']) {
+        if (['agents', 'reboot', 'hooks'].includes(name)) await still(page, `${kind}-setup-${name}`)
+        if (name !== 'hooks') await page.getByRole('button', { name: 'Next' }).click()
+      }
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+    await world.end()
+  }
+})
 test('phone clip', async () => {
   await inWorld(async (world, browser) => {
     const url = world.state.baseURL

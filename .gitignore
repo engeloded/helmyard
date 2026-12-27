@@ -16,3 +16,4 @@ playwright-report/
 /web/coverage/
 /web/blob-report/
 __pycache__/
+/web/demo/readme-clip.mp4

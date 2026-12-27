@@ -1,0 +1,37 @@
+# Remote access
+
+By default Helmyard listens on `127.0.0.1:7171` and only this machine can reach it. There are three ways to open it from
+somewhere else.
+
+**An SSH tunnel** is the simplest for a laptop, and changes nothing on the server:
+
+```sh
+ssh -L 7171:127.0.0.1:7171 my-server
+```
+
+Then run `helmyard login` on the server and open the link on the laptop, in Chrome or Firefox.
+
+**An HTTPS proxy that keeps others out** is what I recommend for a phone. Whichever you use, point it at
+`127.0.0.1:7171`, let it pass WebSockets and the original `Host` header, and add its address to the configuration:
+
+```yaml
+allowed_origins: [https://helmyard.example.com]
+```
+
+Restart Helmyard, and `helmyard login` prints a link for that address too. Give Helmyard a hostname of its own, because the
+login cookie goes to everything on that hostname.
+
+**Recipes, step by step, for [Tailscale](https://engeloded.github.io/helmyard/phone.html#tailscale) and
+[Cloudflare Tunnel](https://engeloded.github.io/helmyard/phone.html#cloudflare)** are in the phone guide. Two warnings from there:
+
+- With Tailscale use `serve`, not `funnel`: Funnel is public.
+- A Cloudflare tunnel alone is public. Anyone who knows the name reaches your login page, so set up a client certificate or
+  Cloudflare Access before you add the route. Cloudflare ends TLS on its own servers: it can see everything that passes,
+  including your terminal.
+
+Before you log in, open the address from a device that should be kept out. You should be turned away.
+
+**Listening on the network** is possible with `listen: 0.0.0.0:7171`. A login is still needed, but the traffic is plain
+HTTP, and whoever can read it can take over your login. Do it only inside a VPN or another network you trust.
+
+Never put Helmyard on the public internet with only its own login in front.
