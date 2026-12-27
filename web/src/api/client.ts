@@ -2,7 +2,8 @@
 // login cookie goes along by itself: no script ever holds a credential.
 
 import { PAGE_ID } from '@/lib/pageUse'
-import { adoptAbout, adoptMessage, adoptSession, adoptSnapshot, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
+import { isAgents, isFolders, isModels, isPlaces, isTexts } from '@/lib/remoteShape'
+import { adoptAbout, adoptConversations, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
@@ -174,13 +175,25 @@ export function getHistory(query: SessionListQuery): Promise<History> {
   return get<History>(`/sessions?${params}`)
 }
 
-export function getFolders(path: string, hidden: boolean): Promise<Folders> {
-  return get<Folders>(`/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`)
+/** Asks a server, '' for this one, whose own answer needs no look. */
+async function ask<T>(server: string, path: string, fits: (value: unknown) => boolean, init?: RequestInit): Promise<T> {
+  const answer = await get<T>(serverPath(server, path), init)
+  return server ? checked(answer, fits) : answer
+}
+
+export function getFolders(path: string, hidden: boolean, server = ''): Promise<Folders> {
+  return ask(server, `/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`, isFolders)
 }
 
 /** The folders to offer where one is asked for, the one to take first at the front. */
-export async function getFolderChoices(): Promise<string[]> {
-  return (await get<{ folders: string[] }>('/folders/choices')).folders
+export async function getFolderChoices(server = ''): Promise<string[]> {
+  const { folders } = await get<{ folders: string[] }>(serverPath(server, '/folders/choices'))
+  return server ? checked(folders, isTexts) : folders
+}
+
+/** Where the projects of a server are. */
+export async function getPlaces(server = ''): Promise<string[]> {
+  return (await ask<Pick<Home, 'projects'>>(server, '/home', isPlaces)).projects.map((project) => project.folder)
 }
 
 export function getHome(): Promise<Home> {
@@ -245,13 +258,13 @@ export async function updateSessionLabel(id: string, label: string): Promise<Ses
 
 // --- The conversations that the agents keep ---
 
-export function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal): Promise<ConversationList> {
-  return get(`/conversations?${new URLSearchParams({ agent, q, limit: String(limit) })}`, { signal })
+export async function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal, server = ''): Promise<ConversationList> {
+  return adoptConversations(server, await get(serverPath(server, `/conversations?${new URLSearchParams({ agent, q, limit: String(limit) })}`), { signal }))
 }
 
 /** Goes on with a conversation in its own folder, as a session of the app. */
-export function resumeConversation(id: string, request: { agent: string; by_user?: boolean; model?: string; effort?: string; permission_mode?: PermissionMode }): Promise<ResumeResponse> {
-  return change('POST', `/conversations/${encodeURIComponent(id)}/resume`, request)
+export function resumeConversation(id: string, request: { agent: string; by_user?: boolean; model?: string; effort?: string; permission_mode?: PermissionMode }, server = ''): Promise<ResumeResponse> {
+  return ofServer(refOf(server, 'new'), change<ResumeResponse>('POST', serverPath(server, `/conversations/${encodeURIComponent(id)}/resume`), request))
 }
 
 // --- Messages between sessions ---
@@ -289,14 +302,15 @@ export async function listRecovery(): Promise<RecoveryItem[]> {
   return (await get<{ items: RecoveryItem[] }>('/recovery')).items
 }
 
-export function getAgents(): Promise<Agents> {
-  return get<Agents>('/agents')
+export function getAgents(server = ''): Promise<Agents> {
+  return ask(server, '/agents', isAgents)
 }
 
 /** getAgentModels is what a configured agent offers to a new session, as getChatModels is for one
  *  that is there. A model's `id` is what launchSession takes. */
-export async function getAgentModels(agent: string): Promise<AgentModel[]> {
-  return (await get<{ models: AgentModel[] }>(`/agents/${encodeURIComponent(agent)}/models`, chatRead())).models
+export async function getAgentModels(agent: string, server = ''): Promise<AgentModel[]> {
+  const { models } = await get<{ models: AgentModel[] }>(serverPath(server, `/agents/${encodeURIComponent(agent)}/models`), chatRead())
+  return server ? checked(models, isModels) : models
 }
 
 // --- The configuration ---

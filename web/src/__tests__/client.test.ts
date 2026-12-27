@@ -5,7 +5,14 @@ import {
   createNotificationsWebSocket,
   createServerWebSocket,
   createWebSocket,
+  findConversations,
+  getAgentModels,
   getAgentScreen,
+  getAgents,
+  getFolderChoices,
+  getFolders,
+  getPlaces,
+  resumeConversation,
   getSession,
   launchSession,
   listMessages,
@@ -164,5 +171,27 @@ describe('a session on another server', () => {
       fetchMock.mockResolvedValueOnce(answer(200, { hold: 'menu', text: '', servers: { kind: 'sign-in', link } }))
       expect((await getAgentScreen('kf3x9a~s1')).servers?.link).toBe(want)
     }
+  })
+  it('is started from what its server offers, which is looked at first', async () => {
+    const agents = { default: 'x', permission_mode: 'ask', items: [{ name: 'x', harness: 'claude', models: [] }] }
+    const talk = { id: 'c', cwd: '/w', updated_at: at, session: { id: 's1', name: 'x', live: true } }
+    const cases: [() => Promise<unknown>, string, unknown, unknown, unknown][] = [
+      [() => getAgents('kf3x9a'), '/agents', agents, agents, { ...agents, items: [{ name: {} }] }],
+      [() => getAgentModels('x', 'kf3x9a'), '/agents/x/models', { models: [{ id: 'm', name: 'M', runs: '' }] }, [{ id: 'm', name: 'M', runs: '' }], { models: [{ id: 'm', name: {} }] }],
+      [() => getFolderChoices('kf3x9a'), '/folders/choices', { folders: ['/w'] }, ['/w'], { folders: [{}] }],
+      [() => getPlaces('kf3x9a'), '/home', { projects: [{ folder: '/w' }] }, ['/w'], { projects: [{ folder: {} }] }],
+      [() => getFolders('/w', false, 'kf3x9a'), '/folders?path=%2Fw', { path: '/w', folders: [{ name: 'a' }], truncated: false }, { path: '/w', folders: [{ name: 'a' }], truncated: false }, { path: '/w', folders: null }],
+      [() => findConversations('x', 'q', 3, undefined, 'kf3x9a'), '/conversations?agent=x&q=q&limit=3', { agent: 'x', items: [talk], more: false, unread: 0 },
+        { agent: 'x', items: [{ ...talk, session: { ...talk.session, id: 'kf3x9a~s1' } }], more: false, unread: 0 }, { agent: 'x', items: [{ ...talk, title: {} }], more: false, unread: 0 }],
+    ]
+    for (const [ask, path, sent, want, bad] of cases) {
+      fetchMock.mockResolvedValueOnce(answer(200, sent))
+      expect(await ask()).toEqual(want)
+      expect(String(fetchMock.mock.lastCall![0]).replace(window.location.origin, '')).toBe(`/api/servers/kf3x9a/api${path}`)
+      fetchMock.mockResolvedValueOnce(answer(200, bad))
+      await expect(ask()).rejects.toThrow('does not understand')
+    }
+    fetchMock.mockResolvedValueOnce(answer(200, { session: make({ id: 's2' }) }))
+    expect((await resumeConversation('c', { agent: 'x' }, 'kf3x9a')).session.id).toBe('kf3x9a~s2')
   })
 })

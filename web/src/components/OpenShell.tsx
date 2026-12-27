@@ -9,13 +9,13 @@ import { errorMessage } from '@/lib/errorMessage'
 import { useShell } from '@/routes/shellContext'
 
 /** OpenShell opens a shell with one click where the folder is known. With several folders to choose
- *  from, it asks. On another server it takes the first: the dialog knows only the folders here. */
-export function OpenShell({ folders, place, server = '', ...where }: { folders: string[]; place: string; server?: string } & Omit<ShellStart, 'cwd'>) {
+ *  from, it asks. */
+export function OpenShell({ folders, place, server = '', ...where }: { folders: string[]; place: string; server?: string } & Omit<ShellStart, 'cwd' | 'server'>) {
   const navigate = useNavigate()
   const { toast } = useShell()
   const [starting, setStarting] = useState(false)
   const [asking, setAsking] = useState(false)
-  const several = server === '' && new Set(folders).size > 1
+  const several = new Set(folders).size > 1
 
   const open = async () => {
     if (several) return setAsking(true)
@@ -46,7 +46,7 @@ export function OpenShell({ folders, place, server = '', ...where }: { folders: 
         <SquareTerminal aria-hidden="true" className="h-4 w-4" />
         Shell
       </Button>
-      {asking && <LaunchDialog shell={{ cwd: folders[0], ...where }} onClose={() => setAsking(false)} />}
+      {asking && <LaunchDialog shell={{ cwd: folders[0], server, ...where }} onClose={() => setAsking(false)} />}
     </>
   )
 }

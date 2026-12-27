@@ -49,6 +49,19 @@ test('the sessions of a connected server are in the list, and one of them works 
       await page.keyboard.press('Enter')
       await expect.poll(() => fs.existsSync(file)).toBe(true)
       await page.screenshot({ path: test.info().outputPath(`session-${phone ? 'phone' : 'desktop'}.png`) })
+
+      // A new one there, in a folder of that machine.
+      await page.goto(hub.state.baseURL)
+      await page.getByRole('button', { name: 'New session' }).filter({ visible: true }).first().click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('Server').selectOption('my-vm')
+      await dialog.getByRole('button', { name: 'Shell', exact: true }).click()
+      await dialog.getByLabel('Folder', { exact: true }).fill(there.state.work)
+      await dialog.getByLabel('Name').fill(`started from the hub ${phone}`)
+      await page.screenshot({ path: test.info().outputPath(`new-${phone ? 'phone' : 'desktop'}.png`) })
+      await dialog.getByRole('button', { name: 'Open shell' }).click()
+      await expect(page).toHaveURL(/\/sessions\/[a-z0-9]{6}~/)
+      await expect(page.getByText(`started from the hub ${phone}`).filter({ visible: true }).first()).toBeVisible()
       // The browser talks to the main server alone.
       expect(new Set(asked)).toEqual(new Set([hub.state.baseURL]))
       await context.close()

@@ -1,22 +1,24 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Folder, GitBranch, Search } from 'lucide-react'
 import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
 import { DialogError } from '@/components/DialogError'
 import { Marked } from '@/components/Marked'
+import { ServerSelect } from '@/components/ServerSelect'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getAgents, resumeConversation } from '@/api/client'
-import type { Agents, Conversation, Harness, PermissionMode } from '@/api/types'
+import { resumeConversation } from '@/api/client'
+import type { Conversation, Harness, PermissionMode } from '@/api/types'
+import { useAgents } from '@/hooks/useAgents'
 import { useConversations } from '@/hooks/useConversations'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { HARNESS_NAMES } from '@/hooks/useQuickStart'
-import { errorMessage } from '@/lib/errorMessage'
 import { folderName } from '@/lib/folderName'
 import { formatRelative, formatTime } from '@/lib/relativeTime'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
 import { cn } from '@/lib/utils'
+import { useShell } from '@/routes/shellContext'
 
 const PAGE = 30
 /** The most that the daemon gives. */
@@ -29,8 +31,9 @@ const selectClass =
  *  never started, and goes on with it as a session. */
 export function ResumePicker({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
-  const [agents, setAgents] = useState<Agents | null>(null)
-  const [agentsError, setAgentsError] = useState<string | null>(null)
+  const { servers = [] } = useShell()
+  const [server, setServer] = useState('')
+  const { agents, error: agentsError } = useAgents(server)
   const [ownAgent, setOwnAgent] = useState<string | null>(null)
   const [ownMode, setOwnMode] = useState<PermissionMode | null>(null)
   const [ownModel, setOwnModel] = useState<(ModelChoice & { agent: string }) | null>(null)
@@ -41,25 +44,16 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
   const agentId = useId()
   const { pending, error, run, onOpenChange } = useDialogAction(onClose)
 
-  useEffect(() => {
-    let left = false
-    getAgents().then(
-      (answer) => !left && setAgents(answer),
-      (failure: unknown) => !left && setAgentsError(errorMessage(failure)),
-    )
-    return () => {
-      left = true
-    }
-  }, [])
-
   const items = agents ? [...agents.items].sort((a, b) => Number(b.name === agents.default) - Number(a.name === agents.default)) : []
   const agent = items.find((a) => a.name === ownAgent) ?? items[0]
   const programs = (['claude', 'codex'] as Harness[]).filter((harness) => items.some((a) => a.harness === harness))
   const alike = items.filter((a) => a.harness === agent?.harness)
   const { model, effort } = ownModel && ownModel.agent === agent?.name ? ownModel : OWN_CHOICE
   const words = query.trim()
-  const { list, error: searchError, searching } = useConversations(agent?.name, words, limit)
+  const { list, error: searchError, searching } = useConversations(agent?.name, words, limit, server)
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
+
+  const machine = servers.find(({ key }) => key === server)?.name ?? 'this machine'
 
   const resume = (one: Conversation) => {
     const open = (sessionId: string) => {
@@ -69,7 +63,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
     if (one.session?.live) return open(one.session.id)
     setChosen(one.id)
     void run(async () => {
-      const { session } = await resumeConversation(one.id, { agent: agent.name, by_user: true, ...(model && { model }), ...(effort && { effort }), ...(ownMode && { permission_mode: mode }) })
+      const { session } = await resumeConversation(one.id, { agent: agent.name, by_user: true, ...(model && { model }), ...(effort && { effort }), ...(ownMode && { permission_mode: mode }) }, server)
       open(session.id)
     })
   }
@@ -79,10 +73,24 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
       <DialogContent className="flex h-[92dvh] flex-col gap-3 md:h-[min(46rem,88vh)] md:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Resume a conversation</DialogTitle>
-          <DialogDescription>Any past one on this machine, also those that Helmyard did not start.</DialogDescription>
+          <DialogDescription>{`Any past one on ${machine}, also those that Helmyard did not start.`}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-wrap items-center gap-2">
+          {servers.length > 0 && (
+            <ServerSelect
+              className={cn(selectClass, 'max-w-full')}
+              value={server}
+              disabled={pending}
+              onChoose={(next) => {
+                setServer(next)
+                setOwnAgent(null)
+                setOwnModel(null)
+                setOwnMode(null)
+                setLimit(PAGE)
+              }}
+            />
+          )}
           {programs.length > 0 && (
             <div role="group" aria-label="Whose conversations" className="flex rounded-full border border-input bg-card/80 p-0.5">
               {programs.map((harness) => (
@@ -143,7 +151,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
         </div>
         {agent && (
           <div title="A session that Helmyard resumes keeps its model and effort unless you choose others.">
-            <AgentModelSelect className={cn(selectClass, 'w-full')} agent={agent} value={{ model, effort }} disabled={pending} onSet={(next) => setOwnModel({ agent: agent.name, ...next })} />
+            <AgentModelSelect className={cn(selectClass, 'w-full')} agent={agent} server={server} value={{ model, effort }} disabled={pending} onSet={(next) => setOwnModel({ agent: agent.name, ...next })} />
           </div>
         )}
         {mode === 'yolo' && (
@@ -174,7 +182,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
         <DialogError title="Not resumed" error={error} />
 
         <div className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2" aria-busy={searching}>
-          {agents && !agent && <p className="py-8 text-center text-sm text-muted-foreground">No agent is found on this machine. Install Claude Code or Codex.</p>}
+          {agents && !agent && <p className="py-8 text-center text-sm text-muted-foreground">{`No agent is found on ${machine}. Install Claude Code or Codex.`}</p>}
           {list && list.items.length > 0 && (
             <ul aria-label="Conversations" className="divide-y divide-border">
               {list.items.map((one) => (

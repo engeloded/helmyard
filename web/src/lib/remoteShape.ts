@@ -1,4 +1,4 @@
-import type { About, Session, SessionMessage, Snapshot } from '@/api/types'
+import type { About, AgentModel, Agents, ConversationList, Folders, Session, SessionMessage, Snapshot } from '@/api/types'
 
 // What another server sends is looked at before any page uses it: an object where a text belongs, or
 // an id that no address can hold, would take down the whole page and not only its own rows. Fields
@@ -78,6 +78,33 @@ const about = shape({
   ticket: maybe(shape({ key: text, title: maybe(text), url: maybe(text) })),
 })
 
+const MODE = oneOf('ask', 'accept_edits', 'plan', 'auto', 'yolo')
+const PROGRAM = oneOf('claude', 'codex')
+
+const agents = shape({
+  default: text, permission_mode: MODE, items: list(shape({ name: text, harness: PROGRAM, models: list(text), other_provider: maybe(flag) })),
+  unavailable: maybe(list(shape({ name: text, harness: PROGRAM, reason: text }))), default_missing: maybe(text),
+})
+
+const models = list(shape({ id: text, name: text, description: maybe(text), runs: text, efforts: maybe(list(text)), restart: maybe(flag) }))
+
+const folders = shape({ path: text, folders: list(shape({ name: text, git: maybe(flag) })), truncated: flag })
+
+const conversations = shape({
+  agent: text, more: flag, unread: number,
+  items: list(shape({
+    id, title: maybe(text), first: maybe(text), last: maybe(text), cwd: text, folder_gone: maybe(flag), branch: maybe(text), updated_at: time, open_elsewhere: maybe(flag),
+    session: maybe(shape({ id, name: text, live: flag, keeps_mode: maybe(MODE) })),
+  })),
+})
+
+export const isTexts = (value: unknown): value is string[] => list(text)(value)
+export const isAgents = (value: unknown): value is Agents => agents(value)
+export const isModels = (value: unknown): value is AgentModel[] => models(value)
+export const isFolders = (value: unknown): value is Folders => folders(value)
+export const isConversations = (value: unknown): value is ConversationList => conversations(value)
+/** Of the home page's answer only where the projects are. */
+export const isPlaces = (value: unknown): value is { projects: { folder: string }[] } => shape({ projects: list(shape({ folder: text })) })(value)
 export const isSnapshot = (value: unknown): value is Snapshot => snapshot(value)
 export const isSession = (value: unknown): value is Session => shape(SESSION)(value)
 export const isMessage = (value: unknown): value is SessionMessage => message(value)

@@ -1,5 +1,5 @@
-import { isAbout, isMessage, isSession, isSnapshot } from './remoteShape'
-import type { About, Group, LiveSession, Progress, RelatedSession, Session, SessionMessage, Snapshot, Wait } from '@/api/types'
+import { isAbout, isConversations, isMessage, isSession, isSnapshot } from './remoteShape'
+import type { About, ConversationList, Group, LiveSession, Progress, RelatedSession, Session, SessionMessage, Snapshot, Wait } from '@/api/types'
 
 // A session on another server is called KEY~ID everywhere in the app: in addresses, in the storage
 // of the browser and in lists. One of this server keeps its plain id. Only the API client takes the
@@ -21,7 +21,7 @@ export const refOf = (server: string, id: string): string => (server ? `${server
 export const serverPath = (server: string, path: string): string => (server ? `/servers/${server}/api${path}` : path)
 
 /** What another server sent is taken only when it has the shape that the pages rely on. */
-function checked<T>(value: T, fits: (value: unknown) => boolean): T {
+export function checked<T>(value: T, fits: (value: unknown) => boolean): T {
   if (!fits(value)) throw new Error('The other server gave an answer that this Helmyard does not understand.')
   return value
 }
@@ -58,6 +58,11 @@ const adoptGroup = (server: string, group: Group): Group => ({
 const adoptProgress = (server: string, progress: Progress): Progress => ({
   ...progress, session: optional(server, progress.session), group_key: refOf(server, progress.group_key), links: progress.links?.filter((link) => webUrl(link.url)),
 })
+
+export const adoptConversations = (server: string, found: ConversationList): ConversationList =>
+  server
+    ? { ...checked(found, isConversations), items: found.items.map((one) => (one.session ? { ...one, session: { ...one.session, id: refOf(server, one.session.id) } } : one)) }
+    : found
 
 export const adoptSnapshot = (server: string, snapshot: Snapshot): Snapshot =>
   server
