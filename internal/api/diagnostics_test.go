@@ -28,7 +28,7 @@ func TestDiagnosticsNameWhatTheDaemonHasAndNoValue(t *testing.T) {
 	r := newRig(t)
 	r.server.cfg.Programs = func(name string) (string, error) { return "", errors.New("no program " + name) }
 	status, body := r.call("GET", "/api/diagnostics", "")
-	if status != 200 || !strings.Contains(body, `"AWS_PROFILE"`) || !strings.Contains(body, `"program_error":"no program `) {
+	if status != 200 || !strings.Contains(body, `"AWS_PROFILE"`) || !strings.Contains(body, `"program_error":"wrapper was not found in the PATH`) {
 		t.Errorf("%d %s", status, body)
 	}
 	for _, secret := range []string{"planted-value", "planted-secret"} {

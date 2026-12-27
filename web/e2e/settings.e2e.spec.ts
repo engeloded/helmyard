@@ -111,7 +111,7 @@ test('a change that is only saved stays marked, also after a reload, until it is
   await go(page, 'Agents')
   await expect(page.getByRole('note')).toContainText('which commands run on this machine')
   expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
-  await page.getByLabel('Shell', { exact: true }).fill('bash\n--norc')
+  await page.getByLabel('Shell', { exact: true }).fill('bash --norc')
   await shot(page, 'agents')
   // What changed is marked, also in the list of a phone, and General still has its change.
   await go(page, 'General')

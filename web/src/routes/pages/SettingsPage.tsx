@@ -18,6 +18,7 @@ import { useAgentHooks } from '@/hooks/useAgentHooks'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSaveAll } from '@/hooks/useSaveAll'
 import { useSettings } from '@/hooks/useSettings'
+import { useUnavailableAgents } from '@/hooks/useUnavailableAgents'
 import { readConfig, setValue, valueAt } from '@/lib/config/configText'
 import { planOf } from '@/lib/config/formPlan'
 import { changedSections, placeOf } from '@/lib/config/places'
@@ -65,6 +66,7 @@ export function SettingsPage() {
   const { file, text, change, check, failure, theirs, restart } = settings
   const agents = useAgentConfig(section === 'agents', () => toast({ title: 'Agent settings saved', description: 'Running sessions may need a restart to take them up.' }))
   const hooks = useAgentHooks()
+  const unavailable = useUnavailableAgents(file?.revision)
   const hasConfig = settings.dirty && !file?.withheld
   const saveAll = useSaveAll({
     settings, agents, hasConfig,
@@ -162,7 +164,7 @@ export function SettingsPage() {
     }
     return (
       <fieldset key={discards} disabled={busy} className="min-w-0">
-        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} edit={edit} /> }} />
+        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} edit={edit} /> }} />
       </fieldset>
     )
   }

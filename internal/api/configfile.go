@@ -200,6 +200,13 @@ func (s *Server) checkNew(ctx context.Context, text []byte) (configCheck, error)
 		check.Valid, check.Settings, check.Changed = false, nil, []string{}
 		check.Problems = append(check.Problems, configProblem{Reason: why + ": name where the key is, and leave the key itself out"})
 	}
+	if c != nil {
+		before := s.fileConfig()
+		if before == nil {
+			before = s.cfg.Config
+		}
+		s.refuseBrokenAgents(&check, c, before)
+	}
 	return check, nil
 }
 
@@ -316,10 +323,13 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	_, check, _, err := s.checkConfig(file.Text)
+	next, check, _, err := s.checkConfig(file.Text)
 	if err != nil {
 		writeError(w, r, err)
 		return
+	}
+	if next != nil {
+		s.refuseBrokenAgents(&check, next, s.cfg.Config)
 	}
 	if !file.Exists && s.cfg.ConfigNamed {
 		check.Valid = false

@@ -66,7 +66,8 @@ func (s *Server) recoveryList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// agents lists what can be started: the agents whose program is on this machine. Commands, addresses and keys are the configuration's.
+// agents lists what can be started, the agents whose program is on this machine, and apart from
+// them those that cannot be, with the reason. Addresses and keys are the configuration's.
 func (s *Server) agents(w http.ResponseWriter, _ *http.Request) {
 	type item struct {
 		Name    string        `json:"name"`
@@ -83,7 +84,14 @@ func (s *Server) agents(w http.ResponseWriter, _ *http.Request) {
 		}
 		items = append(items, item{a.Name, a.Harness, append([]string{}, a.Models...), a.BaseURL != ""})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"default": s.usualAgent(""), "permission_mode": c.Permissions, "items": items})
+	body := map[string]any{"default": s.usualAgent(""), "permission_mode": c.Permissions, "items": items}
+	if unavailable, missing := s.unavailable(); len(unavailable) > 0 {
+		body["unavailable"] = unavailable
+		if missing != "" {
+			body["default_missing"] = missing
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 type actionChoice struct {

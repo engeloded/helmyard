@@ -206,9 +206,28 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
                         {a.name}
                       </option>
                     ))}
+                    {agents?.unavailable?.map((a) => (
+                      <option key={a.name} value={a.name} disabled>
+                        {a.name} (unavailable)
+                      </option>
+                    ))}
                   </select>
                 )}
               </Field>
+              {agents?.default_missing && agent && (
+                <p role="alert" className="text-xs text-warning-foreground">
+                  The default agent is {agents.default_missing}, which cannot be used now. {agent.name} is chosen instead.
+                </p>
+              )}
+              {agents?.unavailable && (
+                <ul className="space-y-0.5 break-words text-xs text-muted-foreground">
+                  {agents.unavailable.map((a) => (
+                    <li key={a.name}>
+                      {a.name}: {a.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <Field label="Model">
                 {(id) => <AgentModelSelect id={id} className={fieldClass} agent={agent} value={{ model, effort }} onSet={(next) => setOwnModel({ agent: agent?.name, ...next })} />}
               </Field>
@@ -256,7 +275,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
           {!asShell && <DialogError title="The agents could not be loaded" error={loadError} />}
           {!asShell && agents && items.length === 0 && (
             <p role="alert" className="text-sm text-muted-foreground">
-              No agent is found on this machine. Install Claude Code or Codex, or open a shell.
+              {agents.unavailable ? 'No configured agent can be used. Fix one in Settings, or open a shell.' : 'No agent is found on this machine. Install Claude Code or Codex, or open a shell.'}
             </p>
           )}
           <DialogError title="Launch failed" error={error} />

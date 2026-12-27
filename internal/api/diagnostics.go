@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,14 +39,8 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	out := doctor.Diagnostics{Env: doctor.Names(os.Environ(), c), Agents: []doctor.AgentState{}}
 	for _, agent := range c.Agents {
 		state := doctor.AgentState{Name: agent.Name, Harness: agent.Harness}
-		program := string(agent.Harness)
-		if len(agent.Command) > 0 {
-			program = agent.Command[0]
-		}
-		if s.cfg.Programs != nil {
-			if _, err := s.cfg.Programs(program); err != nil {
-				state.ProgramError = err.Error()
-			}
+		if !s.onMachine(agent) {
+			state.ProgramError = notFound(programOf(agent))
 		}
 		if agent.APIKey != nil {
 			if _, err := agent.APIKey.Read(ctx); err != nil {
@@ -53,6 +48,19 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		out.Agents = append(out.Agents, state)
+	}
+	unavailable, missing := s.unavailable()
+	out.DefaultMissing = missing
+	for _, a := range unavailable {
+		i := slices.IndexFunc(out.Agents, func(state doctor.AgentState) bool { return state.Name == a.Name })
+		if i < 0 {
+			i, out.Agents = len(out.Agents), append(out.Agents, doctor.AgentState{Name: a.Name, Harness: a.Harness})
+		}
+		if a.pending {
+			out.Agents[i].Pending, out.Agents[i].ProgramError = true, ""
+		} else {
+			out.Agents[i].ProgramError = a.Reason
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

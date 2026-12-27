@@ -123,6 +123,7 @@ func Run(ctx context.Context, o Options) []Check {
 	if r.jiraOn() {
 		r.jira(ctx)
 	}
+	r.unusedDefault(told.DefaultMissing)
 	r.agents(ctx, told.Agents)
 	return r.checks
 }

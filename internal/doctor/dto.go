@@ -13,6 +13,8 @@ type Diagnostics struct {
 	// Env are the names, of those that Names looks for, that the daemon has.
 	Env    []string     `json:"env"`
 	Agents []AgentState `json:"agents"`
+	// DefaultMissing names the default agent when it cannot be started.
+	DefaultMissing string `json:"default_missing,omitempty"`
 }
 
 // AgentState is one configured agent as the daemon sees it.
@@ -22,6 +24,8 @@ type AgentState struct {
 	// ProgramError is why the program is not found, KeyError why its key cannot be read.
 	ProgramError string `json:"program_error,omitempty"`
 	KeyError     string `json:"key_error,omitempty"`
+	// Pending means that the file has it and the daemon has not loaded it yet.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // JiraState is what the daemon learned from Jira.

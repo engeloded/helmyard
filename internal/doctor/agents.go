@@ -61,6 +61,13 @@ type sessionAnswer struct {
 
 func sessionPath(id, more string) string { return "/api/sessions/" + url.PathEscape(id) + more }
 
+// unusedDefault says that the default agent cannot be started, so that another one is chosen.
+func (r *run) unusedDefault(name string) {
+	if name != "" {
+		r.add(Check{"default agent", Warn, "the default agent " + name + " cannot be used", "see the check of agent " + name})
+	}
+}
+
 // agents reports each configured agent and, when allowed, runs it once and resumes it.
 func (r *run) agents(ctx context.Context, all []AgentState) {
 	if r.o.Agent != "" {
@@ -74,8 +81,10 @@ func (r *run) agents(ctx context.Context, all []AgentState) {
 	for _, a := range all {
 		area := "agent " + a.Name
 		switch {
+		case a.Pending:
+			r.add(Check{area, Warn, "the daemon has not loaded it yet", "restart Helmyard to use it"})
 		case a.ProgramError != "":
-			r.add(Check{area, Fail, "its program is not found: " + a.ProgramError, "install it, or set its command in the configuration"})
+			r.add(Check{area, Fail, a.ProgramError, "install it, or set its command to the program's full path"})
 		case a.KeyError != "":
 			r.add(Check{area, Fail, "its key cannot be read: " + a.KeyError, "set api_key so that the daemon can read it"})
 		default:

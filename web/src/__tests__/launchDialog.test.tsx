@@ -47,6 +47,20 @@ async function open() {
 }
 
 describe('LaunchDialog', () => {
+  it('lists an agent that cannot be used, with why, and says it when that is the default', async () => {
+    world.agents = {
+      default: 'work',
+      default_missing: 'mine',
+      permission_mode: 'ask',
+      items: world.agents!.items,
+      unavailable: [{ name: 'mine', harness: 'claude', reason: 'mine was not found' }],
+    }
+    const { field, dialog } = await open()
+    expect(within(field('Agent')).getByRole('option', { name: 'mine (unavailable)' })).toBeDisabled()
+    expect(dialog).toHaveTextContent('mine: mine was not found')
+    expect(dialog).toHaveTextContent('The default agent is mine, which cannot be used now. work is chosen instead.')
+  })
+
   it('starts from the configuration: default agent first, its first model, ask, the default folder', async () => {
     const { field, dialog } = await open()
     expect(within(field('Agent')).getAllByRole('option').map((o) => o.textContent)).toEqual(['work', 'free'])

@@ -3,9 +3,9 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { APIError, type ConfigCheck, type ConfigField, type ConfigFile, type ConfigSettings } from '../api/types'
 import { renderSettings } from './renderSettings'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn() }))
+const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn() }))
 vi.mock('../api/client', () => ({
-  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getAgentConfig: api.agents, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
+  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getAgentConfig: api.agents, getAgents: api.offered, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
 }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast }) }))
 
@@ -46,6 +46,7 @@ beforeEach(() => {
   api.hooks.mockResolvedValue([])
   api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '', network: ['192.0.2.7'] } })
   api.agents.mockResolvedValue({ agents: [], fields: [] })
+  api.offered.mockResolvedValue({ default: 'work', permission_mode: 'ask', items: [] })
 })
 
 const link = (name: string | RegExp) => within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name })
@@ -67,6 +68,27 @@ const flip = (label: string) => fireEvent.click(screen.getByLabelText(label))
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
 describe('SettingsPage', () => {
+  it('takes a command as one line, and offers to split one that was written as a single name', async () => {
+    api.get.mockResolvedValue(fileOf({ text: 'agents:\n  work:\n    harness: claude\n    command: ["wrapper --harness claude"]\n' }))
+    await open()
+    press(/^work/)
+    expect(screen.getByLabelText('Command')).toHaveValue('"wrapper --harness claude"')
+    press('Split into program and arguments')
+    expect(screen.getByLabelText('Command')).toHaveValue('wrapper --harness claude')
+    type('Command', 'wrapper --name "a b"')
+    expect(screen.getByLabelText('Command')).toHaveValue('wrapper --name "a b"')
+    await showFile()
+    expect(area().value).toContain('wrapper')
+    expect(area().value).toContain('a b')
+    expect(area().value).not.toContain('wrapper --harness claude')
+  })
+
+  it('says on an agent’s row why it cannot be used', async () => {
+    api.offered.mockResolvedValue({ default: '', permission_mode: 'ask', items: [], unavailable: [{ name: 'work', harness: 'claude', reason: 'restart Helmyard to use it' }] })
+    await open()
+    expect(await screen.findByText('restart Helmyard to use it')).toBeInTheDocument()
+  })
+
   it('says that the settings decide which commands run', async () => {
     await open()
     expect(screen.getByRole('note')).toHaveTextContent(/which commands run on this machine, as you/)
@@ -89,7 +111,7 @@ describe('SettingsPage', () => {
     await open()
     flip('Web push')
     press(/^work/)
-    type('Command', 'router\n--fast\nclaude')
+    type('Command', 'router --fast claude')
     await showFile()
     const want = TEXT.replace('[router, claude]', '[router, --fast, claude]') + 'alerts:\n  phone: true\n'
     expect(area()).toHaveValue(want)
@@ -101,7 +123,7 @@ describe('SettingsPage', () => {
     api.validate.mockResolvedValue(checkOf({ settings: settingsWith({ shell: ['fish', '-l'] }) }))
     api.save.mockResolvedValue(fileOf())
     await open()
-    type('Shell', 'fish\n-l')
+    type('Shell', 'fish -l')
     press('Save only')
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('A shell session runs')
@@ -174,21 +196,17 @@ describe('SettingsPage', () => {
     expect(area()).toHaveAttribute('readonly')
   })
 
-  it.each([
-    ['an empty word of a command', 'command: [pass, ""]'],
-    ['a line end in one', 'command: [pass, "a\\nb"]'],
-    ['blanks around one', 'command: [pass, " a "]'],
-  ])('leaves a secret with %s to the file', async (_name, line) => {
-    api.get.mockResolvedValue(fileOf({ text: `agents:\n  work:\n    harness: claude\n    api_key:\n      ${line}\n` }))
+  it('leaves a secret with a line end in a word of its command to the file', async () => {
+    api.get.mockResolvedValue(fileOf({ text: 'agents:\n  work:\n    harness: claude\n    api_key:\n      command: [pass, "a\\nb"]\n' }))
     await open()
     press(/^work/)
     expect(screen.queryByLabelText('Provider key')?.tagName).toBe('BUTTON')
   })
 
-  it('leaves a list with blanks around an item to the file', async () => {
-    api.get.mockResolvedValue(fileOf({ text: 'shell: [zsh, " -l"]\n' }))
+  it('quotes the words of a command that are empty or have blanks', async () => {
+    api.get.mockResolvedValue(fileOf({ text: 'shell: [zsh, " -l", ""]\n' }))
     await open()
-    expect(screen.getByLabelText('Shell').tagName).toBe('BUTTON')
+    expect(screen.getByLabelText('Shell')).toHaveValue('zsh " -l" ""')
   })
 
   async function withheldAfterTyping() {

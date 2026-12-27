@@ -9,6 +9,7 @@ import { useFolderChoices } from '@/hooks/useFolderChoices'
 import type { Value } from '@/lib/config/configText'
 import { same } from '@/lib/config/configText'
 import { wordOf } from '@/lib/config/words'
+import { joinCommand, splitCommand } from '@/lib/commandLine'
 import { cn } from '@/lib/utils'
 import { inputClass } from './inputClass'
 import { ListenControl } from './ListenFields'
@@ -39,6 +40,8 @@ const listOf = (value: Value | undefined): string[] =>
 
 /** Whether it stays as it is on a line of its own, which `linesOf` trims. */
 const isLine = (item: Value) => typeof item === 'string' && item !== '' && item === item.trim() && !item.includes('\n')
+/** A command shows its words quoted, so any word but one of more lines can be shown. */
+const isWord = (item: Value) => typeof item === 'string' && !item.includes('\n')
 
 /** Whether a control can show what stands there. */
 export function canShow(field: ConfigField, value: Value | undefined): boolean {
@@ -46,8 +49,9 @@ export function canShow(field: ConfigField, value: Value | undefined): boolean {
   switch (field.type) {
     case 'list':
     case 'folders':
-    case 'command':
       return (Array.isArray(value) ? value : [value]).every(isLine)
+    case 'command':
+      return (Array.isArray(value) ? value : [value]).every(isWord)
     case 'prompt':
     case 'secret':
       return typeof value === 'string' ? field.type === 'prompt' : value instanceof Map && (field.type === 'prompt' || canShow({ ...field, type: 'command' }, value.get('command')))
@@ -171,6 +175,44 @@ function LinesControl({ id, describedBy, value, placeholder, onSet }: Omit<Contr
   )
 }
 
+/** A command as one line. The file has its words apart; one that it has as a line is read the same. */
+function CommandControl({ id, describedBy, value, placeholder, onSet }: Omit<ControlProps, 'field'> & { placeholder: string }) {
+  const words = typeof value === 'string' ? splitCommand(value).words : listOf(value)
+  const [draft, setDraft] = useState<string | null>(null)
+  const typed = draft === null ? null : splitCommand(draft)
+  const text = typed && same(typed.words, words) ? draft! : joinCommand(words)
+  // One word with blanks in it is most likely a whole command line that was taken as a name.
+  const [first] = words
+  const isUnsplit = words.length === 1 && /\s/.test(first) && (!/^~?\//.test(first) || first.includes(' -'))
+  const set = (next: string[]) => onSet(next.length > 0 ? next : undefined)
+  return (
+    <div className="space-y-1.5">
+      <input
+        id={id}
+        aria-describedby={describedBy}
+        className={cn(inputClass, 'font-mono md:text-[13px]')}
+        value={text}
+        placeholder={placeholder}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          const next = splitCommand(e.target.value).words
+          if (!same(next, words)) set(next)
+        }}
+        {...plainInput}
+      />
+      {typed?.open && <p className="text-xs text-warning-foreground">A quote is not closed.</p>}
+      {isUnsplit && (
+        <div className="space-y-1 text-xs text-warning-foreground">
+          <p>This is read as the name of one program, with its blanks.</p>
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => set(splitCommand(first).words)}>
+            Split into program and arguments
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** A list out of a fixed set, whose order counts. */
 function OrderControl({ describedBy, id, field, value, onSet }: ControlProps) {
   const items = value === undefined ? listOf(field.default as string[]) : listOf(value)
@@ -253,9 +295,9 @@ function SecretControl({ id, describedBy, field, value, onSet }: ControlProps) {
       </select>
       {kind !== '' && (
         <label className="block space-y-1 text-xs text-muted-foreground">
-          {kind === 'env' ? 'The name of the variable, not the key itself' : kind === 'file' ? 'The path of the file' : 'The command, one word on each line'}
+          {kind === 'env' ? 'The name of the variable, not the key itself' : kind === 'file' ? 'The path of the file' : 'The command, as on a command line'}
           {kind === 'command' ? (
-            <LinesControl {...common} placeholder={'pass\nshow\nmy-key'} />
+            <CommandControl {...common} placeholder="pass show my-key" />
           ) : (
             <input
               id={common.id}
@@ -341,7 +383,7 @@ export function Control(props: ControlProps) {
   if (field.type === 'flag') return <FlagControl {...props} />
   if (field.type === 'choice' || choices) return <ChoiceControl {...props} />
   if (field.type === 'list' && field.choices) return <OrderControl {...props} />
-  if (field.type === 'command') return <LinesControl {...props} placeholder={(field.default as string[] | undefined)?.join('\n') ?? 'One word on each line'} />
+  if (field.type === 'command') return <CommandControl {...props} placeholder={field.default ? joinCommand(field.default as string[]) : 'program --argument'} />
   if (field.type === 'folders') return <FoldersControl {...props} />
   if (field.type === 'list') return <LinesControl {...props} placeholder="One on each line" />
   return <TextControl {...props} />

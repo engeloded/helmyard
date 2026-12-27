@@ -440,6 +440,10 @@ export interface Agents {
   default: string
   permission_mode: PermissionMode
   items: Agent[]
+  /** Configured agents that cannot be started now. */
+  unavailable?: { name: string; harness: Harness; reason: string }[]
+  /** The default agent, when it is one of those. */
+  default_missing?: string
 }
 
 export interface TerminalText {

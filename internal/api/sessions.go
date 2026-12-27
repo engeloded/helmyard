@@ -221,6 +221,11 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 	}
 	// A helper has the mode of its parent.
 	req.PermissionMode = cmp.Or(req.PermissionMode, parent.PermissionMode, cfg.Permissions)
+	if body.Agent == "" && action.Agent == "" {
+		if err := s.refuseMissingDefault(); err != nil {
+			return req, err
+		}
+	}
 	req.Agent, req.Model, err = s.agentToRun(ctx, cmp.Or(body.Agent, s.usualAgent(action.Agent)), body.Model)
 	if err == nil {
 		err = s.checkEffort(ctx, req.Agent.Name, cmp.Or(req.Model, ownModel), req.Effort)

@@ -149,7 +149,7 @@ func TestBadFiles(t *testing.T) {
 		{"duplicate key", "permissions: ask\npermissions: ask\n", "config.yaml:2: permissions: given twice"},
 		{"duplicate agent", agent + "  a:\n    harness: codex\n", "config.yaml:4: agents.a: given twice"},
 		{"wrong kind", "agents: [a]\n", "config.yaml:1: agents: needs a mapping"},
-		{"not a list", agent + "    command: claude\n", "config.yaml:4: agents.a.command: needs a list"},
+		{"not a list", agent + "    command: 3\n", "config.yaml:4: agents.a.command: needs a list"},
 		{"not text", "default_agent: 3\n", "config.yaml:1: default_agent: needs text"},
 		{"not a bool", "alerts: {browser: 1}\n", "config.yaml:1: alerts.browser: needs true or false"},
 		{"empty section", "projects:\n", "config.yaml:1: projects: needs a mapping"},

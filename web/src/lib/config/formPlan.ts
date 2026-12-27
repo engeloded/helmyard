@@ -1,3 +1,4 @@
+import { joinCommand } from '@/lib/commandLine'
 import type { ConfigField, ConfigSecret, ConfigSettings, NtfySettings } from '@/api/types'
 import { NAMED, type Named, type Value } from './configText'
 import { sectionOfKey, SECTIONS, type SectionId } from './sections'
@@ -100,7 +101,7 @@ export interface Power {
 
 const secret = (what: string, from: ConfigSecret | null): Power[] => {
   if (!from) return []
-  if (from.command) return [{ what: `${what} is read by`, is: from.command.join(' ') }]
+  if (from.command) return [{ what: `${what} is read by`, is: joinCommand(from.command) }]
   return [{ what: `${what} is read from`, is: from.file ?? `the variable ${from.env}` }]
 }
 
@@ -117,7 +118,7 @@ export function powersOf(settings: ConfigSettings | null): Power[] {
   if (!settings) return []
   return [
     ...settings.agents.flatMap((agent) => [
-      { what: `Agent ${agent.name} runs`, is: agent.command.join(' ') },
+      { what: `Agent ${agent.name} runs`, is: joinCommand(agent.command) },
       ...(agent.base_url ? [{ what: `Agent ${agent.name} talks to`, is: agent.base_url }] : []),
       ...secret(`The key of agent ${agent.name}`, agent.api_key),
     ]),

@@ -32,7 +32,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 	r.mapping(root, field{}, keys{
 		"agents":        func(n *yaml.Node, f field) { c.Agents = r.agents(n, f) },
 		"default_agent": r.into(&c.DefaultAgent),
-		"shell":         func(n *yaml.Node, f field) { c.Shell = r.command(n, f) },
+		"shell":         func(n *yaml.Node, f field) { c.Shell = r.commandLine(n, f) },
 		"experimental":  func(n *yaml.Node, f field) { r.mapping(n, f, keys{"jira": r.flag(&c.Experimental.Jira)}) },
 		"tasks":         func(n *yaml.Node, f field) { r.tasks(n, f, &c.Tasks) },
 		"projects":      func(n *yaml.Node, f field) { c.Projects, c.ProjectOrder = r.projects(n, f) },

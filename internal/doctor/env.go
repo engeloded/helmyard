@@ -9,7 +9,12 @@ import (
 
 var (
 	proxies  = []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY"}
-	prefixes = []string{"AWS_", "ANTHROPIC_", "CLAUDE_CODE_"}
+	prefixes = []string{"AWS_", "ANTHROPIC_",
+		// Settings of Claude Code. Its other CLAUDE_CODE_ variables are those of one running
+		// session, which a terminal inside one has and nobody else is to have.
+		"CLAUDE_CODE_USE_", "CLAUDE_CODE_SKIP_", "CLAUDE_CODE_OAUTH_", "CLAUDE_CODE_MAX_", "CLAUDE_CODE_DISABLE_",
+		"CLAUDE_CODE_ENABLE_", "CLAUDE_CODE_SUBAGENT_", "CLAUDE_CODE_CLIENT_", "CLAUDE_CODE_AUTO_COMPACT_",
+		"CLAUDE_CODE_API_KEY_"}
 )
 
 // Names are the variables of environ, sorted and without their values, that an agent can
