@@ -76,6 +76,8 @@ sleep 60`)
 		t.Fatal(err)
 	}
 	k := NewKin("PROCFS_TEST_RUN", t.TempDir()+"/kin.json")
+	// As where System Integrity Protection is on, also on a machine of CI, where it is off.
+	k.classify = func(int, string, string) (marked, hidden bool) { return false, true }
 	if err := k.Follow("run", root.Process.Pid); err != nil {
 		t.Fatal(err)
 	}

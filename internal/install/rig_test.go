@@ -82,6 +82,7 @@ func newRig(t *testing.T) *rig {
 	addr := l.Addr().String()
 	r.check(l.Close())
 	r.host = &Host{
+		OS:   "linux", // the tests of macOS set theirs
 		Home: r.home, User: "someone", UID: 1000, Run: r.run, Out: r.out, In: strings.NewReader(""),
 		Env: map[string]string{"HELMYARD_ADDR": addr, "XDG_RUNTIME_DIR": filepath.Join(root, "run"),
 			"PATH": filepath.Join(r.home, ".local", "bin")},

@@ -92,7 +92,10 @@ func fakeAgent(converse func(args []string) string) {
 	must(err)
 	must(f.Close())
 	fakeUI(start.Conversation)
-	select {}
+	// Not "select {}": where nothing else runs, Go takes that for a deadlock and ends the program.
+	for {
+		time.Sleep(time.Hour)
+	}
 }
 
 func detached(args ...string) error {

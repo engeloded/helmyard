@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -42,6 +43,9 @@ func TestRefusals(t *testing.T) {
 	}
 	defer ledger.Close()
 	want(exitNoDaemon, "runs already", "serve", "--addr", "127.0.0.1:0")
+	if runtime.GOOS == "darwin" {
+		return // it needs no runtime folder
+	}
 	t.Setenv("HELMYARD_TMUX_DIR", "")
 	t.Setenv("XDG_RUNTIME_DIR", "")
 	want(exitFailed, "XDG_RUNTIME_DIR", "serve", "--addr", "127.0.0.1:0")

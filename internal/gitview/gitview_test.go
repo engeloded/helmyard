@@ -188,13 +188,20 @@ func TestNoProgramOfTheRepositoryRuns(t *testing.T) {
 		r.git("config", key, script)
 	}
 	r.git("config", "filter.evil.required", "true")
-	// Git LFS is a filter of the user's own, and runs the extensions that it finds configured.
+	// Git LFS is a filter of the user's own. It runs the extensions that it finds configured, and fails
+	// on one without a program and on two with the same priority. Where the real one is set up for the
+	// whole system, as on the machines of CI, git takes that.
 	lfs := filepath.Join(t.TempDir(), "lfs")
-	if err := os.WriteFile(lfs, []byte("#!/bin/sh\nrun=$(git config lfs.extension.evil.clean)\n[ -z \"$run\" ] || exec \"$run\"\ncat\n"), 0o700); err != nil {
+	if err := os.WriteFile(lfs, []byte("#!/bin/sh\nrun=$(git config lfs.extension.evil.clean)\n[ -n \"$run\" ] && [ \"$(git config lfs.extension.evil.priority)\" = 1 ] && exec \"$run\"\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	r.git("config", "--global", "filter.lfs.clean", lfs)
+	r.git("config", "--global", "filter.lfs.required", "true")
 	r.git("config", "lfs.extension.evil.clean", script)
+	r.git("config", "lfs.extension.evil.smudge", script)
+	r.git("config", "lfs.extension.evil.priority", "1")
+	r.git("config", "lfs.extension.other.clean", script)
+	r.git("config", "lfs.extension.other.priority", "2")
 	// This address is a program, and the repository allows it.
 	r.git("config", "remote.origin.url", "ext::"+script)
 	r.git("config", "protocol.ext.allow", "always")

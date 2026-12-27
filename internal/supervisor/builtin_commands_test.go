@@ -32,7 +32,11 @@ func programAt(t *testing.T, name, script string) (path string) {
 	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return dir + ":/usr/bin:/bin"
+	tmux, err := exec.LookPath("tmux") // on a Mac it is Homebrew's
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir + ":/usr/bin:/bin:" + filepath.Dir(tmux)
 }
 
 func TestBuiltinCommandsAreReadOnceForABuild(t *testing.T) {

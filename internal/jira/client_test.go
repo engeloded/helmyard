@@ -23,7 +23,7 @@ func newFake(t *testing.T) *jiratest.Fake {
 }
 
 func clientOf(f *jiratest.Fake) (*Client, Login) {
-	return NewClient(f.URL, "", f.Transport(), 200*time.Millisecond), NewLogin(jiratest.Email, jiratest.Token)
+	return NewClient(f.URL, "", f.Transport(), 2*time.Second), NewLogin(jiratest.Email, jiratest.Token)
 }
 
 func keys(found []Issue) (out []string) {

@@ -49,7 +49,10 @@ func fakeAgent(name string, args []string) error {
 			return nil
 		}
 	}
-	select {}
+	// Not "select {}": where nothing else runs, Go takes that for a deadlock and ends the program.
+	for {
+		time.Sleep(time.Hour)
+	}
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }

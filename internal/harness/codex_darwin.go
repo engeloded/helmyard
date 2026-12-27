@@ -38,6 +38,12 @@ func WrittenBy(tree []procfs.Process) ([]OpenFile, error) {
 	return writtenFiles(files), err
 }
 
+// StandardOutputs are the files that these processes have as their standard output or error.
+func StandardOutputs(tree []procfs.Process) ([]StandardOutput, error) {
+	files, err := openFilesOf(tree)
+	return standardOutputs(files), err
+}
+
 // transcriptsBelow lists the transcripts in root that these processes write.
 func transcriptsBelow(tree []procfs.Process, root string) ([]openTranscript, error) {
 	files, err := openFilesOf(tree)

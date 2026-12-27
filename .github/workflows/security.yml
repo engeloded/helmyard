@@ -58,7 +58,13 @@ jobs:
         working-directory: web
         run: |
           npm ci --ignore-scripts
-          npm audit signatures
+          # The registry sometimes answers without the attestation of a package. A package whose
+          # signature is wrong or missing fails each time.
+          for wait in 20 60 0; do
+            if npm audit signatures; then exit 0; fi
+            sleep "$wait"
+          done
+          exit 1
 
   secrets:
     name: Secret scan

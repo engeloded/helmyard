@@ -116,10 +116,49 @@ func Revoke(dir, runID string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil { // no taker can read it either
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("envelope: revoke: %w", err)
+		}
+		return nil
+	}
+	defer f.Close()
+	if _, err := useUp(f); err != nil {
 		return fmt.Errorf("envelope: revoke: %w", err)
 	}
 	return nil
+}
+
+// useUp removes the open file and says whether this call was the one that did. That the removal
+// succeeded is no proof: on macOS it can for several at the same time. So it is done under a lock on
+// the file itself, and who gets that later sees that the file has no name any more.
+func useUp(f *os.File) (bool, error) {
+	for {
+		err := unix.Flock(int(f.Fd()), unix.LOCK_EX) // until f is closed
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, unix.EINTR) {
+			return false, fmt.Errorf("lock: %w", err)
+		}
+	}
+	var stat unix.Stat_t
+	if err := unix.Fstat(int(f.Fd()), &stat); err != nil {
+		return false, err
+	}
+	if stat.Nlink == 0 {
+		return false, nil
+	}
+	if err := os.Remove(f.Name()); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // Leftovers returns the runs whose launch was written and neither used nor revoked.
@@ -162,8 +201,7 @@ func RemoveBefore(dir string, before time.Time) error {
 	return errors.Join(errs...)
 }
 
-// take reads the launch and uses it up. Of a taker and a Revoke at the same time, one
-// removes the file and wins.
+// take reads the launch and uses it up. Of several takers and a Revoke at the same time, one wins.
 func take(dir, runID string) (Launch, error) {
 	file, err := path(dir, runID)
 	if err != nil {
@@ -184,10 +222,10 @@ func take(dir, runID string) (Launch, error) {
 	if err != nil {
 		return Launch{}, fmt.Errorf("envelope: read: %w", err)
 	}
-	if err := os.Remove(file); errors.Is(err, fs.ErrNotExist) {
-		return Launch{}, ErrRevoked
-	} else if err != nil {
+	if mine, err := useUp(f); err != nil {
 		return Launch{}, fmt.Errorf("envelope: use up: %w", err)
+	} else if !mine {
+		return Launch{}, ErrRevoked
 	}
 	var l Launch
 	if err := json.Unmarshal(raw, &l); err != nil {

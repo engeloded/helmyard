@@ -30,6 +30,7 @@ func healthy(t *testing.T) *machine {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	m := &machine{Host: doctor.Host{
+		OS:  "linux", // the tests of macOS set theirs
 		UID: 1000, DataDir: filepath.Join(dir, "data"), ConfigFile: filepath.Join(dir, "config.yaml"),
 		Socket: filepath.Join(dir, "tmux.sock"), UnitFile: filepath.Join(dir, "helmyard.service"), ProcDir: filepath.Join(dir, "proc"),
 		Program: filepath.Join(dir, "helmyard"), Version: "1.0.0", Commit: "abc",

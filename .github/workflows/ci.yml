@@ -135,9 +135,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install tmux
-        run: |
-          brew install --quiet tmux
-          tmux -V
+        run: .github/scripts/mac_tmux.sh
       - name: go test
         env:
           # The usual one is too long for the path of a socket.
@@ -350,7 +348,7 @@ jobs:
           } >>"$GITHUB_ENV"
       - name: Install tmux
         if: matrix.system == 'macos'
-        run: brew install --quiet tmux
+        run: .github/scripts/mac_tmux.sh
       - name: Stand-ins for the agents
         run: |
           sudo mkdir -p /usr/local/bin

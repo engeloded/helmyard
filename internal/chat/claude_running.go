@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/procfs"
@@ -26,9 +25,13 @@ const claudeSession = "CLAUDE_CODE_SESSION_ID"
 
 // claudeCallOf goes by the file that a command writes to: Claude Code opens it for the shell. Its
 // monitors, helpers and MCP servers have none.
-func claudeCallOf(int) func(int) (commandCall, bool) {
+func claudeCallOf(pane int) (func(int) (commandCall, bool), error) {
+	taskOf, err := claudeTasksBelow(pane)
+	if err != nil {
+		return nil, err
+	}
 	return func(pid int) (commandCall, bool) {
-		task, _ := claudeTaskOf(pid)
+		task := taskOf(pid)
 		if task == "" {
 			return commandCall{}, false
 		}
@@ -37,45 +40,7 @@ func claudeCallOf(int) func(int) (commandCall, bool) {
 			return commandCall{}, false // it has ended
 		}
 		return commandCall{id: task, talk: told[claudeSession]}, true
-	}
-}
-
-// claudeTaskOf is the task that a process writes the output of, and the link to that file.
-func claudeTaskOf(pid int) (task, link string) {
-	for _, fd := range []string{"1", "2"} {
-		link := fmt.Sprintf("/proc/%d/fd/%s", pid, fd)
-		if task := claudeTaskAt(link); task != "" {
-			return task, link
-		}
-	}
-	return "", ""
-}
-
-func claudeTaskAt(link string) string {
-	path, err := os.Readlink(link)
-	if err != nil {
-		return "" // it has ended
-	}
-	return firstMatch(claudeOutputFile, strings.TrimSuffix(path, " (deleted)"))
-}
-
-// claudeOutput opens the very file that the process writes to, so there is no path in which a link
-// could lead elsewhere. nil when it has ended.
-func claudeOutput(p commandProcess) (*os.File, error) {
-	_, link := claudeTaskOf(p.pid)
-	if link == "" {
-		return nil, nil
-	}
-	f, err := os.OpenFile(link, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, nil
-	}
-	// Another process can have the number by now, or this one another file.
-	info, err := f.Stat()
-	if err == nil && info.Mode().IsRegular() && claudeTaskAt(fmt.Sprintf("/proc/self/fd/%d", f.Fd())) == p.id {
-		return f, nil
-	}
-	return nil, errors.Join(err, f.Close())
+	}, nil
 }
 
 // claudeAnswered finds the call that a line answers. The result itself can be large.

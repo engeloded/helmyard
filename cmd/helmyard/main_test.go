@@ -44,8 +44,12 @@ func (h *home) program(args ...string) (*exec.Cmd, *lockedBuffer) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	tmux, err := exec.LookPath("tmux") // on a Mac it is Homebrew's
+	if err != nil {
+		h.t.Fatal(err)
+	}
 	cmd := exec.Command(self, args...)
-	cmd.Env = []string{asProgram + "=1", "HOME=" + h.dir, "PATH=/usr/bin:/bin",
+	cmd.Env = []string{asProgram + "=1", "HOME=" + h.dir, "PATH=/usr/bin:/bin:" + filepath.Dir(tmux),
 		"HELMYARD_DATA_DIR=" + filepath.Join(h.dir, "data"), "HELMYARD_TMUX_DIR=" + filepath.Join(h.dir, "run"),
 		"XDG_CONFIG_HOME=" + h.dir, "HELMYARD_ADDR=127.0.0.1:0",
 		"GOCOVERDIR=" + h.dir} // keeps a covered test program quiet

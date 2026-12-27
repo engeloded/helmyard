@@ -44,7 +44,7 @@ const (
 type commandReader struct {
 	// callOf names the call that a process below the agent was started for, false when it is none
 	// of a command, such as a helper of the agent. pane is the process of the terminal.
-	callOf func(pane int) func(pid int) (commandCall, bool)
+	callOf func(pane int) (func(pid int) (commandCall, bool), error)
 	// find looks for the call in the conversations that the agent has had, whichever it is in now.
 	// It returns false while the agent waits for the command, and for one of another agent.
 	find func(r *Running, root File, p commandProcess) (RunningCommand, bool, error)
@@ -145,8 +145,11 @@ func (r *Running) List(root File, pane int, withOutput bool) ([]RunningCommand, 
 		now = r.now
 	}
 	var processes []commandProcess
-	callOf := reader.callOf(pane)
-	err := procfs.Walk(pane, func(pid int) bool {
+	callOf, err := reader.callOf(pane)
+	if err != nil {
+		return nil, fmt.Errorf("chat: running commands: %w", err)
+	}
+	err = procfs.Walk(pane, func(pid int) bool {
 		call, ok := callOf(pid)
 		if !ok {
 			return true
