@@ -55,6 +55,10 @@ for (const engine of ['webkit', 'chromium'] as const) {
           const page = await ctx.newPage()
           const press = (what: ReturnType<Page['getByRole']>) => (touch ? what.tap() : what.click())
           const choice = (name: string | RegExp) => page.getByRole(touch ? 'radio' : 'menuitemradio', { name })
+          const close = async () => {
+            await page.keyboard.press('Escape')
+            await expect(page.getByRole(touch ? 'dialog' : 'menu', { name: /^Model/ })).toHaveCount(0)
+          }
           const shot = async (what: string) => {
             if (!SHOTS) return
             await page.waitForTimeout(600) // the sheet slides in
@@ -106,6 +110,10 @@ for (const engine of ['webkit', 'chromium'] as const) {
           // A choice, below what the menu shows at first.
           await press(modelButton(page, first))
           await press(choice(new RegExp(`^${hidden ?? second}`)))
+          // It stays open for the next choice. Escape closes it.
+          await expect(page.getByText('Applied.')).toBeVisible()
+          await expect(choice(new RegExp(`^${hidden ?? second}`)).first()).toHaveAttribute('aria-checked', 'true')
+          await close()
           await expect(page.getByText(`${hidden ?? second}, in this session only.`)).toBeVisible()
           await expect(line(page)).toContainText(hidden ?? second)
           // Of another model than the last answer was with, the limit is not known yet.
@@ -115,6 +123,8 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await box(page).fill('/model')
           await press(page.getByRole('button', { name: 'Send', exact: true }))
           await press(choice('high'))
+          await expect(page.getByText('Applied.')).toBeVisible()
+          await close()
           await expect(page.getByText(`${hidden ?? second} with high effort, in this session only.`)).toBeVisible()
           await expect(line(page)).toContainText(`${hidden ?? second} · high`)
           await expect(box(page)).toHaveValue('')
@@ -128,6 +138,9 @@ for (const engine of ['webkit', 'chromium'] as const) {
             await expect(modes).toBeInViewport({ ratio: 1 })
             await shot('modes')
             await press(choice('Plan'))
+            await expect(page.getByText('Applied.')).toBeVisible()
+            await expect(choice('Plan')).toHaveAttribute('aria-checked', 'true')
+            await close()
             await expect(page.getByText('Plan, until the agent is started again.')).toBeVisible()
             await expect(line(page)).toContainText('plan mode')
             await press(modelButton(page, hidden ?? second))
@@ -137,6 +150,8 @@ for (const engine of ['webkit', 'chromium'] as const) {
             await shot('mode-sure')
             expect(onScreen(talk)).toContain('plan mode on')
             await press(choice('Switch to Auto'))
+            await expect(page.getByText('Applied.')).toBeVisible()
+            await close()
             await expect(line(page)).toContainText('auto mode')
             expect(onScreen(talk)).toContain('auto mode on')
           }
@@ -234,6 +249,7 @@ test('a model that only the gateway has restarts the agent, after a yes', async 
         await shot('asks')
         expect(running(talk)).not.toContain('--model')
         await press(choice('Restart with Fast One'))
+        await page.keyboard.press('Escape')
         await expect(page.getByText('Fast One, in this session only.')).toBeVisible()
         await expect.poll(() => running(talk)).toContain(`--resume ${conversation}`)
         expect(running(talk)).toContain('--model team/fast-1 --effort medium')

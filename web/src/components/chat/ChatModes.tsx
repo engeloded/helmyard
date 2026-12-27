@@ -20,11 +20,12 @@ interface ChatModesProps {
   onNotice: (notice: Notice | null) => void
   /** Gets the mode that the agent showed after a change, in the words of the daemon. */
   onChanged: (mode: string) => void
-  onDone: () => void
+  /** A change is on its way, or no longer. It is told also when the list was closed meanwhile. */
+  onChoosing?: (choosing: boolean) => void
 }
 
 /** ChatModes changes what the agent may do without asking, until it is started again. */
-export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, onChanged, onDone }: ChatModesProps) {
+export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, onChanged, onChoosing }: ChatModesProps) {
   const [offered, setOffered] = useState<ChatModesOffered | null>(null)
   /** What the agent showed after the last try, until the page has read it too. */
   const [seen, setSeen] = useState<{ mode: PermissionMode; shown: string | undefined } | null>(null)
@@ -89,6 +90,7 @@ export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, 
     if (!sure && mode !== current && asksLess(current, mode)) return setAsked(mode)
     setAsked(null)
     setChoosing(mode)
+    onChoosing?.(true)
     setProblem(null)
     onNotice(null)
     let failed: string | null
@@ -100,6 +102,7 @@ export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, 
       strong = result.outcome === 'looser'
       if (result.outcome === 'unsure') {
         setChoosing(null)
+        onChoosing?.(false)
         return setAsked(mode)
       }
       failed = result.outcome === 'changed' ? null : problemOf(result, mode)
@@ -107,9 +110,9 @@ export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, 
       failed = error instanceof TypeError ? 'The connection was lost, so it is not known whether the mode was changed.' : errorMessage(error)
     }
     setChoosing(null)
+    onChoosing?.(false)
     if (failed === null) {
       onNotice({ text: `${words(mode).name}, until the agent is started again.`, calm: true })
-      if (isHere.current) onDone()
     } else {
       if (isHere.current) setProblem({ text: failed, strong })
       if (strong || !isHere.current) onNotice({ text: failed }) // it stays when the list is closed
