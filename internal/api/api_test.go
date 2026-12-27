@@ -173,7 +173,7 @@ func TestShapes(t *testing.T) {
 	delete(health, "time")
 	got, err := json.Marshal(health)
 	r.check(err)
-	if want := `{"alerts":{"browser":true,"push":false},"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"palette":"fern","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
+	if want := `{"alerts":{"browser":true,"push":false},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"jira":true,"palette":"fern","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
 		t.Errorf("healthz: %s", got)
 	}
 

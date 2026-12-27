@@ -16,6 +16,7 @@ const STATES = {
 export function serversTitle({ kind, title }: ServersPage): string {
   switch (kind) {
     case 'list':
+    case 'loading':
     case 'unread':
       return 'MCP servers'
     case 'tools':
@@ -70,6 +71,12 @@ export function ChatServers({ page, screen }: { page: ServersPage; screen?: Agen
     <div className="px-2 pt-2 md:px-3" {...screen?.aim}>
       {screen?.problem && <p role="status" className="px-2 py-1.5 text-sm text-warning-foreground">{screen.problem}</p>}
       {more('PageUp', page.above, page.earlier)}
+      {page.kind === 'loading' && (
+        <p role="status" className="flex items-center gap-2 px-2 py-1.5 text-sm">
+          <LoaderCircle className="h-4 w-4 shrink-0 text-muted-foreground motion-safe:animate-spin" />
+          Waiting for the servers to answer. A slow one can take a while.
+        </p>
+      )}
       {page.kind === 'unread' && <p className="px-2 py-1.5 text-sm">Chat cannot read this page, so it is not shown here: it can have commands and addresses with secrets. Open Terminal to see it.</p>}
       {servers.map((s, i) => (
         <div key={s.line ?? `${s.name} ${i}`}>

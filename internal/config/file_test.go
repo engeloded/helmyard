@@ -142,7 +142,7 @@ recovery: {default: ask}
 alerts: {phone: true, ntfy: {enabled: true, include_text: true, server: "https://n.example", topic: t, token_env: N, priority: {needs_you: high, finished: low, limit: min}}}
 public_url: https://x.example
 theme: {palette: iris}
-updates: {check: false}
+updates: {check: false, codex: true}
 shell: [~/bin/fish, -l]
 `
 
@@ -159,6 +159,9 @@ func TestEveryKeyIsDescribed(t *testing.T) {
 			want[named.ReplaceAllString(path, "$1.*.")] = true
 		}
 	}
+	// Experimental features are not offered on the page.
+	delete(want, "experimental")
+	delete(want, "experimental.jira")
 	for _, f := range Fields() {
 		if !want[f.Path] {
 			t.Errorf("%s is described and does not exist, or twice", f.Path)

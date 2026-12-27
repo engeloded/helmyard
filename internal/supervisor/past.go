@@ -26,7 +26,7 @@ type PastConversation struct {
 	// Session has the conversation, or had it last; nil for none. Live says that its agent runs.
 	Session *store.Session
 	Live    bool
-	// Keeps says that resuming goes on in Session, with its own permission mode and model. Otherwise
+	// Keeps says that resuming goes on in Session, with its own permission mode, model and effort. Otherwise
 	// it makes a new session.
 	Keeps bool
 }
@@ -83,9 +83,8 @@ func (s *Supervisor) pastDir(spec AgentSpec) (string, error) {
 
 // ResumeConversation goes on with a conversation by its own id, in the folder it belongs to. A
 // session whose agent runs it is returned as it is. One that had it with the same agent is resumed,
-// with the mode, label and, without KeptModel, the model it has: ErrKeepsMode refuses a request for
-// another mode. Any other
-// becomes a new session, in the mode of the request or else the usual one; the terminal that the
+// with the mode, label and, without KeptModel and Effort, the model and effort it has: ErrKeepsMode
+// refuses a request for another mode. Any other becomes a new session, in the mode of the request or else the usual one; the terminal that the
 // session before it left open is ended. The request's folder and prompt are not used. An error along
 // with a session means what it does for Launch.
 func (s *Supervisor) ResumeConversation(ctx context.Context, id string, req LaunchRequest, usual store.PermissionMode) (ResumeResult, error) {
@@ -109,10 +108,7 @@ func (s *Supervisor) ResumeConversation(ctx context.Context, id string, req Laun
 	}
 	had := err == nil
 	if had && s.sameTalk(row, req.Agent, dir, found.Cwd) {
-		if !validModel(req.KeptModel) {
-			return ResumeResult{}, invalid{errors.New("supervisor: invalid model name")}
-		}
-		return s.resume(ctx, row.ID, "", req.KeptModel, func() error {
+		return s.resume(ctx, row.ID, "", Choice{Model: req.KeptModel, Effort: req.Effort}, func() error {
 			if req.PermissionMode != "" && harness.ModeFor(row.Harness, req.PermissionMode) != row.PermissionMode {
 				return fmt.Errorf("%w: %s", ErrKeepsMode, row.PermissionMode)
 			}

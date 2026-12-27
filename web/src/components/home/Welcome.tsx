@@ -79,9 +79,11 @@ export function Welcome({ healthz, agents, projects, starters, quick, onLaunch }
               </PageLink>
             )}
           </Step>
-          <Step done={healthz?.tasks === 'jira'} title="Start from your tickets">
-            {healthz?.tasks === 'jira' ? 'Your tickets are under Tasks.' : <PageLink section="projects">Connect Jira in the settings</PageLink>}
-          </Step>
+          {healthz?.jira && (
+            <Step done={healthz?.tasks === 'jira'} title="Start from your tickets">
+              {healthz?.tasks === 'jira' ? 'Your tickets are under Tasks.' : <PageLink section="projects">Connect Jira in the settings</PageLink>}
+            </Step>
+          )}
           <Step done={Boolean(healthz?.editor?.installed)} title="VS Code in the browser">
             {healthz?.editor?.installed ? 'It is under Editor, and opens the folder of any session.' : <>Optional. Run {code('helmyard editor install')} to add it.</>}
           </Step>

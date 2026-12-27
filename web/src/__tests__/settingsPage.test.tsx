@@ -429,6 +429,7 @@ describe('SettingsPage: what a choice decides', () => {
     { path: 'public_url', type: 'text', default: '', description: 'Links.' },
     { path: 'ticket_pattern', type: 'pattern', default: '[A-Z]+-[0-9]+', description: 'Keys.' },
     { path: 'recovery.default', type: 'choice', choices: ['resume', 'continue', 'ask', 'off'], default: 'resume', description: 'Reboot.' },
+    { path: 'recovery.prompt', type: 'text', default: 'Go on.', description: 'Told.' },
     { path: 'recovery.helpers', type: 'choice', choices: ['with_parent', 'resume'], default: 'with_parent', description: 'Helpers.' },
     { path: 'hook_folders', type: 'folders', default: [], description: 'Folders.' },
     { path: 'listen', type: 'text', default: '127.0.0.1:7171', description: 'Where.' },
@@ -458,8 +459,8 @@ describe('SettingsPage: what a choice decides', () => {
   it('shows what is hidden once it is wrong, since it would block the save', async () => {
     const problems = [{ line: 2, path: 'tasks.token', reason: 'needs env, file or command' }]
     await start('tasks:\n  token: { env: A, file: b }\n', 'network', { valid: false, settings: null, problems })
-    fireEvent.click(within(screen.getByRole('alert')).getByRole('link', { name: 'Go to Projects and tasks' }))
-    await screen.findByRole('heading', { level: 2, name: 'Projects and tasks' })
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('link', { name: 'Go to Projects' }))
+    await screen.findByRole('heading', { level: 2, name: 'Projects' })
     expect(screen.getByLabelText('Jira token')).toBeVisible()
     expect(screen.getByText(/not in use as things are chosen, but it has to be right/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Jira site')).toBeNull()
@@ -475,6 +476,18 @@ describe('SettingsPage: what a choice decides', () => {
     expect(at('notifications').getByText(/kept in the config file: Topic\./)).toBeInTheDocument()
     flip('Web push')
     expect(screen.getByLabelText('Hide names')).toBeInTheDocument()
+  })
+
+  it('has a switch for the update check of Codex, off unless the file turns it on', async () => {
+    const updates: ConfigField[] = [
+      { path: 'updates', type: 'group', description: 'New releases.' },
+      { path: 'updates.codex', type: 'flag', default: false, description: 'Update Codex yourself with codex update.' },
+    ]
+    await start('', 'general', { fields: [...fields, ...updates] })
+    expect(screen.getByLabelText('Codex update check')).not.toBeChecked()
+    flip('Codex update check')
+    await showFile()
+    expect(area().value).toContain('codex: true')
   })
 
   it('asks for the ticket pattern with Jira too, not only where it groups', async () => {
@@ -508,6 +521,26 @@ describe('SettingsPage: what a choice decides', () => {
     expect(screen.getByLabelText('Helpers after a reboot')).toBeInTheDocument()
     expect(screen.queryByLabelText('Folders outside the app')).toBeNull()
     expect(at('hooks').getByText(/kept in the config file: Folders outside the app/)).toBeInTheDocument()
+  })
+
+  it('offers the prompt only where a session is told to go on, and resets it', async () => {
+    const box = () => screen.queryByLabelText('Prompt to go on with')
+    await start('', 'general')
+    expect(box()).toBeNull()
+    type('After a reboot', 'continue')
+    expect(box()).toHaveValue('Go on.')
+    expect(screen.getByRole('button', { name: 'Reset to default' })).toBeDisabled()
+    type('Prompt to go on with', '')
+    expect(box()).toHaveValue('')
+    type('Prompt to go on with', 'Run\nthe\u0007 tests')
+    expect(box()).toHaveValue('Run the tests')
+    press('Reset to default')
+    expect(box()).toHaveValue('Go on.')
+  })
+
+  it('offers the prompt where one kind of ticket goes on', async () => {
+    await start('actions:\n  fix:\n    after_reboot: continue\n', 'general')
+    expect(screen.getByLabelText('Prompt to go on with')).toBeInTheDocument()
   })
 
   it('asks for an address only where one is chosen, and keeps the box while it is typed', async () => {

@@ -50,6 +50,7 @@ var oldRows = [][]string{
 	{`INSERT INTO signals(session_id,kind,reason,once,created_at) VALUES('z','started','','once','` + oldTime + `')`,
 		`INSERT INTO progress(session_id,report,updated_at) VALUES('z','{}','` + oldTime + `')`},
 	{`INSERT INTO sessions(rowid,id,agent,harness,permission_mode,cwd,tmux_session,state,created_at,updated_at,own_subagents) VALUES(12,'cx','b','codex','ask','/w','t3','running','` + oldTime + `','` + oldTime + `',1)`},
+	{`INSERT INTO sessions(rowid,id,agent,harness,permission_mode,cwd,tmux_session,state,created_at,updated_at) VALUES(13,'pl','a','claude','plan','/w','t4','dead','` + oldTime + `','` + oldTime + `')`},
 }
 
 // oldDatabase makes the database as a program of that version left it.

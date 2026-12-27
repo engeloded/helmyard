@@ -41,16 +41,19 @@ const usage = `usage:
   helmyard notify test                     send a test message through ntfy
   helmyard list [--all]                    the sessions
   helmyard show [ID]                       one session, by default the calling one
-  helmyard launch [--agent NAME] [--model M] [--permissions ask|accept_edits|plan|auto|yolo] [--cwd DIR]
-      [--label L] [--ticket KEY] [--recovery R] [--no-parent] [--prompt-file F] [-- PROMPT]
-  helmyard launch --shell [--cwd DIR] [--label L] [--ticket KEY] [--recovery R] [--no-parent]
+  helmyard launch [--agent NAME] [--model M] [--effort E] [--permissions ask|accept_edits|plan|auto|yolo]
+      [--cwd DIR] [--label L] [--ticket KEY] [--action NAME] [--group G] [--recovery R] [--no-parent]
+      [--prompt-file F] [-- PROMPT]        launch --help lists the agents' models and efforts
+  helmyard launch --shell [--cwd DIR] [--label L] [--ticket KEY] [--group G] [--recovery R] [--no-parent]
                                            a session that is only a shell
-  helmyard stop ID | resume ID
-  helmyard resume [--agent NAME] [--search WORDS] [--permissions P]
+  helmyard stop ID
+  helmyard resume ID [--model M] [--effort E]
+                                           a session goes on with what it had, or with these
+  helmyard resume [--agent NAME] [--search WORDS] [--model M] [--effort E] [--permissions P]
                                            choose one of an agent's past conversations on this machine,
                                            also one that Helmyard never started; without a terminal it
                                            only lists them
-  helmyard resume --agent NAME ID [--permissions P]
+  helmyard resume --agent NAME ID [--model M] [--effort E] [--permissions P]
                                            goes on with the conversation of that id
   helmyard group NAME | label NAME | recovery resume|continue|ask|off|default
       [--session ID]                       of the calling session, or of that one

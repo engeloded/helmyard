@@ -35,6 +35,7 @@ type fakeSupervisor struct {
 	mu       sync.Mutex
 	err      error
 	launches []supervisor.LaunchRequest
+	choices  []supervisor.Choice // of each resume
 	attached []supervisor.AttachRequest
 	terminal *fakeTerminal
 	exited   map[string]bool
@@ -85,7 +86,10 @@ func (f *fakeSupervisor) row(id string) store.Session {
 	return row
 }
 
-func (f *fakeSupervisor) Resume(_ context.Context, id, _ string) (supervisor.ResumeResult, error) {
+func (f *fakeSupervisor) ResumeWith(_ context.Context, id, _ string, choice supervisor.Choice) (supervisor.ResumeResult, error) {
+	f.mu.Lock()
+	f.choices = append(f.choices, choice)
+	f.mu.Unlock()
 	return supervisor.ResumeResult{Session: f.row(id)}, f.fail()
 }
 
@@ -244,6 +248,7 @@ const testConfig = `agents:
     base_url: https://provider.example/anthropic
     api_key: {env: HY_TEST_KEY}
   other: {harness: codex}
+experimental: {jira: true}
 tasks: {mode: jira, site: "https://tracker.example", email: me@example.com, token: {env: HY_TEST_KEY}}
 projects:
   AB: {folder: %FOLDER%}

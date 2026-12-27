@@ -1,8 +1,11 @@
 package supervisor
 
 import (
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/engeloded/helmyard/internal/harness"
 )
 
 // menuDraws is how long a menu may take to show another title: after its command, as while it is
@@ -19,16 +22,51 @@ type openedMenus struct {
 
 type openedMenu struct {
 	written, title string
-	keyed          time.Time // the last thing that the user did there from Chat
+	// above is the end of the conversation, see withoutAbove.
+	above string
+	keyed time.Time // the last thing that the user did there from Chat
 }
 
-func (o *openedMenus) open(id, written string, rows []string) {
+func (o *openedMenus) open(id, written, above string, rows []string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.last == nil {
 		o.last = map[string]openedMenu{}
 	}
-	o.last[id] = openedMenu{written, titleOf(rows), time.Now()}
+	o.last[id] = openedMenu{written, titleOf(withoutAbove(rows, above)), above, time.Now()}
+}
+
+// above is what the conversation ends with above the menu, "" when that is not known.
+func (o *openedMenus) above(id, written string) string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if menu := o.last[id]; menu.written == written {
+		return menu.above
+	}
+	return ""
+}
+
+// withoutAbove returns the rows below the end of the conversation, which is without white space and
+// was read before the menu came. Codex has no rule between them, and rows of a conversation can be
+// as far from the edge as a menu's. When exactly that end is not there, all rows are returned, and
+// also when nothing at the edge is in sight above it: it can be the menu's own title then.
+func withoutAbove(rows []string, above string) []string {
+	if above == "" {
+		return rows
+	}
+	read, part := "", dialogPart(rows)
+	if len(part) == len(rows) {
+		return rows
+	}
+	for i, row := range part {
+		if read += harness.Bare(row); read == above {
+			return part[i+1:]
+		}
+		if !strings.HasPrefix(above, read) {
+			break
+		}
+	}
+	return rows
 }
 
 func (o *openedMenus) close(id string) {

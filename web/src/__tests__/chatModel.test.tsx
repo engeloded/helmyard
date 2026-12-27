@@ -133,14 +133,14 @@ describe('the model button', () => {
   ]
   let n = 0
   const onSetup = vi.fn<(setup: AgentSetup | null) => void>()
-  const show = async (turn: ChatPage['turn'] = 'ended', state: 'running' | 'dead' = 'running') => {
-    const told = page({ entries: [{ id: '1.0', kind: 'user', at: '2026-01-01T12:00:00Z', text: 'go' }], newer: 'c~1~20', turn, setup: { model: 'Opus 5.6', model_id: 'claude-opus-5-6', effort: 'high', context: size(84_000) } })
+  const show = async (turn: ChatPage['turn'] = 'ended', state: 'running' | 'dead' = 'running', runs: ChatSetup = { model: 'Opus 5.6', model_id: 'claude-opus-5-6', effort: 'high' }) => {
+    const told = page({ entries: [{ id: '1.0', kind: 'user', at: '2026-01-01T12:00:00Z', text: 'go' }], newer: 'c~1~20', turn, setup: { ...runs, context: size(84_000) } })
     api.getChat.mockResolvedValueOnce(told).mockImplementation(async () => page({ newer: 'c~1~20' }))
     render(<ChatView sessionId={`m${++n}`} state={state} canWrite onTerminal={() => {}} onSetup={onSetup} />)
     await act(() => vi.advanceTimersByTimeAsync(0))
   }
   const click = (el: HTMLElement) => act(async () => void fireEvent.click(el))
-  const openList = () => click(screen.getByRole('button', { name: 'Model: Opus 5.6' }))
+  const openList = () => click(screen.getByRole('button', { name: /^Model: / }))
 
   beforeEach(() => {
     mockTouch = true
@@ -258,6 +258,37 @@ describe('the model button', () => {
     await click(within(screen.getByRole('dialog', { name: 'Model' })).getByRole('button', { name: 'Close' }))
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('my draft')
     expect(screen.queryByText(/^Editing your message/)).toBeNull()
+  })
+
+  describe('a model that the menu of the agent is without', () => {
+    const fast: AgentModel = { id: 'team/fast-1', name: 'Fast One', runs: 'Team/fast 1', efforts: ['low', 'high'], restart: true }
+    beforeEach(() => api.getChatModels.mockResolvedValue([...MODELS, fast]))
+
+    it('is chosen only after a yes to the restart', async () => {
+      await show()
+      await openList()
+      await click(screen.getByRole('radio', { name: /Fast One.*Restarts the agent/ }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Fast One needs a restart of the agent: the conversation goes on, but commands still running end.')
+      await click(screen.getByRole('radio', { name: 'Cancel' }))
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(api.chooseChatModel).not.toHaveBeenCalled()
+      await click(screen.getByRole('radio', { name: /Fast One/ }))
+      await click(screen.getByRole('radio', { name: 'Restart with Fast One' }))
+      expect(api.chooseChatModel).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'team/fast-1', undefined, true)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.getByText('Fast One, in this session only.')).toBeInTheDocument()
+    })
+
+    it('keeps the effort that was chosen for it, and says why it was refused', async () => {
+      api.chooseChatModel.mockResolvedValue({ outcome: 'refused', reason: 'draft' })
+      await show('ended', 'running', { model: 'Team/fast 1', effort: 'low' })
+      await openList()
+      await click(screen.getByRole('radio', { name: 'high' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Fast One with high effort needs a restart')
+      await click(screen.getByRole('radio', { name: 'Restart with Fast One' }))
+      expect(api.chooseChatModel).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'team/fast-1', 'high', true)
+      expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(/holds text that was not sent/)
+    })
   })
 
   it.each([

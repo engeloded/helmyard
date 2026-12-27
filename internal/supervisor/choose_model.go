@@ -45,7 +45,8 @@ var modelProofWait = 5 * time.Second
 
 // ChooseModel changes the model of the session, and of no other: it goes through the menu of the
 // agent, where alone that can be said. Every key follows a look at the screen that proves what it
-// does there. When one does not, the menu is closed again.
+// does there. When one does not, the menu is closed again. A model that the menu is without is
+// ModeUnsure: the user has to confirm RestartWithModel.
 func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string) (ModelResult, error) {
 	// Someone who hangs up must not leave the menu open.
 	ctx = context.WithoutCancel(ctx)
@@ -56,6 +57,9 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	at := slices.IndexFunc(models, func(m harness.Model) bool { return m.ID == modelID })
 	if at < 0 || effort != "" && !slices.Contains(models[at].Efforts, effort) {
 		return ModelResult{}, ErrNoModel
+	}
+	if models[at].Restart {
+		return ModelResult{Outcome: ModeUnsure}, nil
 	}
 	release, ok := s.holdKeys(id)
 	if !ok {
@@ -82,7 +86,28 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 			s.clearBox(ctx, to)
 		}
 	}
-	return ModelResult{Outcome: menu.walk(ctx)}, nil
+	outcome := menu.walk(ctx)
+	if outcome == ModelChanged {
+		s.keepChoice(to.row, models[at].ID, effort)
+	}
+	return ModelResult{Outcome: outcome}, nil
+}
+
+// defaultModel is what Claude calls no choice of a model.
+const defaultModel = "default"
+
+// keepChoice has a session that was started with a model or an effort resume with this one instead.
+// Of another session the agent keeps what it keeps.
+func (s *Supervisor) keepChoice(row store.Session, model, effort string) {
+	if row.Model == "" && row.Effort == "" {
+		return
+	}
+	if model == defaultModel {
+		model = ""
+	}
+	if _, err := s.cfg.Store.SetModel(row.ID, model, effort); err != nil {
+		log.Printf("choose model: session=%s: a resume will not have it: %v", row.ID, err)
+	}
 }
 
 // modelMenu is the way through the menu of one agent.

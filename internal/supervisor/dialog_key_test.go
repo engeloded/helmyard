@@ -115,7 +115,7 @@ func tail(v harness.Screen, rows int) harness.Screen {
 	return harness.Screen{Styled: strings.Join(all[cut:], "\n"), CursorX: v.CursorX, CursorY: v.CursorY - cut}
 }
 
-// Before it has a conversation only the questions of its start are answered from Chat (see
+// Before it has a conversation only the questions of its start and a held message are answered from Chat (see
 // start_dialog_test.go). Any other screen is for the terminal.
 func TestNoDialogBeforeTheFirstConversation(t *testing.T) {
 	k := newTalk(t)
@@ -285,6 +285,46 @@ func TestHeldMessageChoices(t *testing.T) {
 			}
 			if refused, err := act(); err != nil || (refused == "") != (tc.pressed != nil) || !slices.Equal(tap.keys, tc.pressed) {
 				t.Fatalf("refused %q, %v; pressed %q, want %q", refused, err, tap.keys, tc.pressed)
+			}
+		})
+	}
+}
+
+// A session that nobody has written to yet can get a message from another one too.
+func TestHeldMessageBeforeTheFirstConversation(t *testing.T) {
+	rule := strings.Repeat("╌", 80)
+	whole := harness.Screen{Styled: strings.Join([]string{"● ok", strings.Repeat("─", 80), " Held message from another session", rule, " 1. Yes", rule,
+		" ❯ Deny — drop it and tell the sender it was declined", "   Deliver this message to Claude", "", " esc to cancel"}, "\n"), CursorX: 1, CursorY: 6}
+	for _, tc := range []struct {
+		name      string
+		view      harness.Screen
+		key, line string
+		pressed   []string
+	}{
+		{"a line", whole, "", "Deny — drop it and tell the sender it was declined", []string{"Enter"}},
+		{"closing it", whole, "Escape", "", []string{"Escape"}},
+		{"a number of the sender", whole, "1", "", nil},
+		{"one without its beginning", tail(whole, 7), "", "Deny — drop it and tell the sender it was declined", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := newTalk(t)
+			if err := os.RemoveAll(filepath.Join(os.Getenv("HOME"), ".claude", "sessions")); err != nil {
+				t.Fatal(err)
+			}
+			k.view = tc.view
+			got, err := k.AgentScreen(ctx, k.row.ID)
+			if err != nil || got.Hold != HoldMessage || got.Cut {
+				t.Fatalf("%+v, %v", got, err)
+			}
+			seen := seenNow(k.Supervisor, strings.Join(dialogPart(tc.view.Rows()), "\n"))
+			var refused store.MessageRefusal
+			if tc.line != "" {
+				refused, err = k.ChooseDialogLine(ctx, k.row.ID, tc.line, seen)
+			} else {
+				refused, err = k.PressDialogKey(ctx, k.row.ID, tc.key, seen)
+			}
+			if err != nil || (refused == "") != (tc.pressed != nil) || !slices.Equal(k.keys, tc.pressed) {
+				t.Fatalf("refused %q, %v; pressed %q, want %q", refused, err, k.keys, tc.pressed)
 			}
 		})
 	}
@@ -511,7 +551,7 @@ func opensMenu(t *testing.T, sup *Supervisor, id string, shown harness.Screen) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sup.menus.open(id, writtenSoFar(to.talks), shown.Rows())
+	sup.menus.open(id, writtenSoFar(to.talks), sup.said.above(id), shown.Rows())
 }
 
 // Only the very menu that the user opened is one, for an agent that does not tell. What asks there
@@ -557,6 +597,64 @@ func TestOpenedMenuIsOver(t *testing.T) {
 			tap.view = tc.now
 			if got, err := sup.AgentScreen(ctx, row.ID); err != nil || got.Hold != tc.want {
 				t.Fatalf("%+v, %v; want %s", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// Codex draws a menu below the conversation, with nothing between them. What stood above the message
+// box when the command was sent is no part of the menu. Any more is shown rather than too little.
+func TestMenuWithoutTheConversationAbove(t *testing.T) {
+	const (
+		menu = "  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n› PreToolUse            1\n  PermissionRequest     2\n↓\n\n  enter details · esc close"
+		said = "› hello\n\n• You ran false\n"
+	)
+	rule := strings.Repeat("─", 80)
+	for name, tc := range map[string]struct{ before, above, want string }{
+		"its title as the last words, out of sight": {"  Hooks\n", "OUT", menu},
+		"a command of the shell":                    {"  └ (no output)\n\n  Worked for <1s • 9:36 AM\n", "  └ (no output)\n\n  Worked for <1s • 9:36 AM\n\n\n\n", menu},
+		"in another width":                          {"  └ one two three\n", "  └ one two\n    three\n\n", menu},
+		"the menu's own words":                      {"  Hooks\n", "  Hooks\n\n", menu},
+		"nothing indented":                          {"", "", menu},
+		"other rows by now":                         {"  Worked for 1s\n", "  Worked for 2s\n\n", "  Worked for 2s\n\n" + menu},
+		"the start is not seen":                     {"  └ one\n  Worked for 1s\n", "  Worked for 1s\n\n", "  Worked for 1s\n\n" + menu},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := newTalk(t)
+			sup, tap, row := k.Supervisor, k.tap, k.row
+			claudeSays(t, "busy", "")
+			to, _, err := sup.recipientOf(ctx, row.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			box := harness.Screen{Styled: said + tc.before + "\n" + rule + "\n› \n" + rule + "\n  GPT-6.2 Sol"}
+			sup.said.begin(row.ID, "/hooks", writtenSoFar(to.talks), box, time.Now())
+			tap.view = harness.Screen{Styled: said + tc.above + menu, CursorY: 8}
+			if tc.above == "OUT" { // of the conversation nothing is left on the screen
+				tap.view.Styled = menu
+			}
+			opensMenu(t, sup, row.ID, tap.view)
+			got, err := sup.AgentScreen(ctx, row.ID)
+			if part := strings.Join(dialogPart(strings.Split(got.Text, "\n")), "\n"); err != nil || got.Hold != HoldMenu || strings.Trim(part, "\n") != tc.want {
+				t.Fatalf("%q, %v\n%s\nwant\n%s", got.Hold, err, part, tc.want)
+			}
+			// It is still the menu that was seen once the cursor has moved.
+			tap.view.Styled = strings.NewReplacer("› Pre", "  Pre", "  PermissionRequest", "› PermissionRequest").Replace(tap.view.Styled)
+			for _, key := range []string{"Down", "Enter"} {
+				seen := Seen{got.Text, got.Reading}
+				if key == "Enter" {
+					next, err := sup.AgentScreen(ctx, row.ID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					seen = Seen{next.Text, next.Reading}
+				}
+				if why, err := sup.PressDialogKey(ctx, row.ID, key, seen); why != "" || err != nil {
+					t.Fatalf("%s: %q, %v", key, why, err)
+				}
+			}
+			if !slices.Equal(tap.keys, []string{"Down", "Enter"}) {
+				t.Fatalf("pressed %q", tap.keys)
 			}
 		})
 	}

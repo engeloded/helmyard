@@ -19,7 +19,11 @@ interface Rule {
 const isOn = (root: Value | undefined) => root === true
 const isJira = (mode: Value | undefined) => mode === 'jira'
 
+const goesOn = (setting: Value | undefined) => setting === 'continue'
+const anyGoesOn = (actions: Value | undefined) => actions instanceof Map && [...actions.values()].some((one) => one instanceof Map && goesOn(one.get('after_reboot')))
+
 const RULES: Rule[] = [
+  { keys: ['recovery.prompt'], root: 'recovery.default', counts: goesOn, or: { root: 'actions', counts: anyGoesOn } },
   { keys: ['tasks.site', 'tasks.cloud_id', 'tasks.email', 'tasks.token', 'tasks.my_tickets', 'actions'], root: 'tasks.mode', counts: isJira },
   { keys: ['ticket_pattern'], root: 'group_by', counts: (by) => Array.isArray(by) && (by.includes('ticket') || by.includes('epic')), or: { root: 'tasks.mode', counts: isJira } },
   { keys: ['alerts.hide_titles'], root: 'alerts.phone', counts: isOn },

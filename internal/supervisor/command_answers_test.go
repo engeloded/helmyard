@@ -78,11 +78,13 @@ func TestAnAnswerIsOnlyWhatTheCommandWrote(t *testing.T) {
 		want    string
 	}
 	all := "• docs: connected\n• mail: failed"
+	asks, blinks, asking := boxBelow("• one", "", "• Loading MCP inventory…"), boxBelow("• one", "", "◦ Loading MCP inventory…"), "• Loading MCP inventory…"
 	for name, looks := range map[string][]look{
 		"it comes in parts":            {{2 * time.Second, "log 1", half, "• docs: connected"}, {4 * time.Second, "log 1", whole, all}},
 		"a turn begins":                {{2 * time.Second, "log 1", whole, all}, {4 * time.Second, "log 2", whole, ""}, {6 * time.Second, "log 1", whole, ""}},
 		"a new conversation":           {{2 * time.Second, "", whole, ""}},
 		"something else comes later":   {{2 * time.Second, "log 1", whole, all}, {8 * time.Second, "log 1", whole, all}, {10 * time.Second, "log 1", boxBelow("• docs: connected", "• mail: failed", "• Fast mode on"), all}},
+		"it waits for a slow server":   {{2 * time.Second, "log 1", asks, asking}, {8 * time.Second, "log 1", blinks, asking}, {14 * time.Second, "log 1", asks, asking}, {30 * time.Second, "log 1", asks, asking}, {32 * time.Second, "log 1", whole, all}},
 		"nobody looked for long":       {{time.Minute, "log 1", whole, ""}, {time.Minute + time.Second, "log 1", whole, ""}},
 		"nobody looked after the end":  {{2 * time.Second, "log 1", whole, all}, {8 * time.Second, "log 1", whole, all}, {time.Hour, "log 1", whole, all}},
 		"nobody looked before the end": {{2 * time.Second, "log 1", half, "• docs: connected"}, {time.Hour, "log 1", whole, ""}},

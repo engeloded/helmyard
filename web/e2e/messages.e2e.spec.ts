@@ -3,7 +3,7 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { DEVICES, capturePane, launch, log, sessionURL, typeIn } from './chat-talk'
-import { authenticate, kill, loadState, tmux, showTerminal } from './helpers'
+import { authenticate, kill, loadState, tmux } from './helpers'
 
 // Messages between sessions, sent with the command line and typed into an agent's input box
 // (fake-talk.py's box). A session gets none in its first 15 seconds, and is looked at every 3.
@@ -85,26 +85,42 @@ for (const [device, options] of DEVICES) {
   })
 }
 
-test('a message that Claude holds back needs the user, in the terminal', async ({ page }) => {
-  test.setTimeout(90_000)
-  const session = await launch('claude')
-  try {
-    helmyard(session.id, 'label', 'Holds one')
-    typeIn(session.tmux_session, 'box')
-    await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
-    await page.waitForTimeout(12_000) // its start is over
-    tmux('send-keys', '-t', session.tmux_session, 'F12') // the box ends, and the dialog takes its place
-    await authenticate(page)
-    const wait = page.getByRole('region', { name: 'Needs you' }).getByRole('link', { name: 'Holds one' })
-    await expect(wait).toContainText('message from another Claude session', { timeout: 15_000 })
-    await wait.click()
-    await showTerminal(page)
-    await page.waitForTimeout(3000)
-    expect(capturePane(session.tmux_session)).toContain('Deliver this message to Claude') // nobody answered it
-    tmux('send-keys', '-t', session.tmux_session, 'Enter')
-    await authenticate(page)
-    await expect(wait).toHaveCount(0, { timeout: 15_000 })
-  } finally {
-    await kill(session.id)
-  }
-})
+for (const [device, options] of DEVICES) {
+  test.describe(`a message that Claude holds back, on a ${device}`, () => {
+    test.use({ ...options, serviceWorkers: 'block' })
+
+    // Nobody has written to the first session yet, so it has no conversation.
+    for (const [choice, written] of [['Deliver this message to Claude', false], ['Deny — drop it and tell the sender it was declined', true]] as const) {
+      test(`is answered in Chat: ${choice}`, async ({ page }) => {
+        test.setTimeout(90_000)
+        const session = await launch('claude')
+        const answers = path.join(loadState().home, 'held-answers')
+        fs.rmSync(answers, { force: true })
+        try {
+          helmyard(session.id, 'label', 'Holds one')
+          typeIn(session.tmux_session, 'box')
+          await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
+          if (written) typeIn(session.tmux_session, 'hello')
+          await page.waitForTimeout(12_000) // its start is over
+          tmux('send-keys', '-t', session.tmux_session, 'F12') // the dialog takes the place of the box
+          await authenticate(page)
+          const wait = page.getByRole('region', { name: 'Needs you' }).getByRole('link', { name: 'Holds one' })
+          await expect(wait).toContainText('message from another Claude session', { timeout: 15_000 })
+          await expect(wait).toHaveAttribute('href', /view=chat/)
+          await wait.click()
+          const card = page.getByRole('region', { name: 'Message from another session' })
+          await expect(card).toContainText('hello')
+          await page.waitForTimeout(3000)
+          expect(fs.existsSync(answers)).toBe(false) // nobody answered it
+          await card.getByRole('button', { name: choice }).click()
+          await expect.poll(() => (fs.existsSync(answers) ? fs.readFileSync(answers, 'utf8') : '')).toMatch(new RegExp(`^\\S+ ${choice}\\n$`))
+          await expect(card).toHaveCount(0)
+          await authenticate(page)
+          await expect(wait).toHaveCount(0, { timeout: 15_000 })
+        } finally {
+          await kill(session.id)
+        }
+      })
+    }
+  })
+}

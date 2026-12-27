@@ -122,9 +122,9 @@ func TestDeliverShellLine(t *testing.T) {
 		"the box cannot be emptied":        {message: line, box: shellBox{hides: true}, meanwhile: func(b *shellBox, _ func(string)) { b.stuck = true }, outcome: store.MessageRefused, reason: store.RefusedShellLeft, keys: strings.TrimSpace(strings.Repeat("C-u C-k ", 1+idlePresses)), left: true},
 		"a dialog opened":                  {message: line, meanwhile: func(b *shellBox, _ func(string)) { b.dialog = true }, outcome: store.MessageRefused, reason: store.RefusedShellLeft, left: true},
 		"the user's own line came instead": {message: line, meanwhile: func(b *shellBox, _ func(string)) { b.text = "make" }, outcome: store.MessageRefused, reason: store.RefusedShellLeft, left: true},
-		"a turn runs":                      {message: line, transcript: claudeWorking, outcome: store.MessageRefused, reason: store.RefusedShellBusy},
-		"another line runs":                {message: line, status: "busy", outcome: store.MessageRefused, reason: store.RefusedShellBusy},
-		"another line began meanwhile":     {message: line, meanwhile: func(_ *shellBox, says func(string)) { says("busy") }, outcome: store.MessageRefused, reason: store.RefusedShellBusy, keys: pressed},
+		"a turn runs":                      {message: line, transcript: claudeWorking, outcome: store.MessageWaiting},
+		"another line runs":                {message: line, status: "busy", outcome: store.MessageWaiting},
+		"another line began meanwhile":     {message: line, meanwhile: func(_ *shellBox, says func(string)) { says("busy") }, outcome: store.MessageWaiting, keys: pressed},
 		"a draft":                          {message: line, box: shellBox{text: "wait"}, outcome: store.MessageRefused, reason: store.RefusedDraft, left: true},
 		"photos":                           {message: UserMessage{Text: "!ls", Photos: []string{"/p/a.png"}, Shell: true}, outcome: store.MessageRefused, reason: store.RefusedNotFound},
 		"no command":                       {message: UserMessage{Text: "! ", Shell: true}, outcome: store.MessageRefused, reason: store.RefusedNotFound},
@@ -136,7 +136,9 @@ func TestDeliverShellLine(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := newTalk(t)
-			shorten(t, map[*time.Duration]time.Duration{&boxWait: 20 * time.Millisecond})
+			// Each look whether the line left the box asks tmux too, which can take longer than newTalk's wait.
+			shorten(t, map[*time.Duration]time.Duration{&boxWait: 20 * time.Millisecond, &turnStartWait: 10 * time.Second})
+			t.Cleanup(func() { _, _ = k.CancelLine(k.row.ID, "") })
 			if tc.transcript != "" {
 				k.write(t, tc.transcript)
 			}

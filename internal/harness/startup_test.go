@@ -31,7 +31,9 @@ func TestReadStart(t *testing.T) {
 		"codex: login":           {view: dialog("  Welcome to Codex", "> 1. Sign in with ChatGPT", "  2. Sign in with Device Code", "  3. Sign in another way", "  Press enter to continue"), kind: "login"},
 		"codex: trust": {view: dialog(" Folder access", " /work/new", " Trust this folder? Codex can read, edit, and run files here,", " › 1. Trust and continue", "   2. Back to Agent Command Center",
 			" enter continue · esc back · ^c quit"), kind: "trust"},
-		"codex: hooks":       {view: dialog(" Hooks need review", " 1 hook is new or changed.", " › 1. Review hooks", "   2. Trust all and continue", " enter confirm · esc skip"), kind: "hooks"},
+		"codex: hooks": {view: dialog(" Hooks need review", " 1 hook is new or changed.", " › 1. Review hooks", "   2. Trust all and continue", " enter confirm · esc skip"), kind: "hooks"},
+		"codex: update": {view: Screen{Styled: "  \x1b[1mUpdate available\x1b[0;2m · 0.180.0 → 999.0.0\x1b[0m\n  \x1b[2mRelease notes: https://github.com/openai/codex/releases/latest\x1b[0m\n\n" +
+			"\x1b[1;7m› 1. Update now (runs `npm install -g @openai/codex`)\n\x1b[0m  2. Skip\n  3. Skip until next version\n\n  \x1b[1menter\x1b[0;2m continue · \x1b[0;1mesc\x1b[0;2m skip\x1b[0m", CursorX: 1, CursorY: 18}, kind: "update"},
 		"one that is new":    {view: dialog(" May I?", " ❯ 1. Yes", footer), kind: "other"},
 		"a question it asks": {view: dialog(" Which colour?", " ❯ 1. Red", " Enter to select · ↑/↓ to navigate · Esc to cancel")},
 		"nothing yet":        {view: dialog("", "", "")},

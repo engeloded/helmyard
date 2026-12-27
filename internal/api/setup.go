@@ -30,7 +30,11 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	}
 	body["alerts"] = alerts
 	body["tasks"] = s.cfg.Config.Tasks.Mode
+	if s.cfg.Config.Experimental.Jira {
+		body["jira"] = true
+	}
 	body["palette"] = s.cfg.Config.Theme.Palette
+	body["clock"] = s.cfg.Config.Theme.Clock
 	body["editor"] = s.editorHealth()
 	if s.cfg.Updates != nil {
 		body["update"] = s.cfg.Updates.Status()

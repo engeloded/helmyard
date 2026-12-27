@@ -21,4 +21,4 @@ export interface SetupInfo {
 }
 
 /** What the setup shows of the settings, beyond what the Settings page needs. */
-export type SetupSettings = ConfigSettings & { listen: string; public_url: string; alerts: { ntfy: NtfySettings }; projects: { name: string; folder: string }[] }
+export type SetupSettings = ConfigSettings & { listen: string; public_url: string; alerts: { ntfy: NtfySettings }; updates: { codex: boolean }; projects: { name: string; folder: string }[] }

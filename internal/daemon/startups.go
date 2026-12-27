@@ -88,7 +88,7 @@ func (s *startups) look(ctx context.Context, read startReader, rows []store.Sess
 			if !one.held.IsZero() && !asked[row.ID] {
 				asks = append(asks, watcher.Ask{
 					Conversation: row.ConversationID, SessionID: row.ID, Cwd: row.Cwd,
-					ID: run.ID + "|" + harness.HeldKind + "|" + one.held.UTC().Format(time.RFC3339), Asks: marker.Dialog, Prompt: one.wait.Says, Since: one.held, InTerminal: true,
+					ID: run.ID + "|" + harness.HeldKind + "|" + one.held.UTC().Format(time.RFC3339), Asks: marker.Dialog, Prompt: one.wait.Says, Since: one.held,
 				})
 			}
 		}

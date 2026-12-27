@@ -10,7 +10,8 @@ rewind <asked>            shows a message box that can go back: see fake-rewind.
 model <file>.jsonl        shows a message box with menus and commands: see fake-model.py.
 runs <script>             leaves the commands of a script running.
 box                       draws an input box like the agent's, and takes messages in it from then on. F12
-                          puts Claude's question about a held message in its place, until Enter.
+                          puts Claude's question about a held message in its place, until Enter. What was
+                          chosen is added to ~/held-answers.
 Asked something, as the daemon asks for models and commands, one answers like fake-model.py.
 """
 import datetime
@@ -41,11 +42,13 @@ HELD = f"""{RULE}
 {RULE.replace("─", "╌")}
  hello
 {RULE.replace("─", "╌")}
- ❯ Deny — drop it and tell the sender it was declined
-   Deliver this message to Claude
+@
 
  esc to cancel
 """
+
+
+HELD_LINES = ["Deny — drop it and tell the sender it was declined", "Deliver this message to Claude"]
 
 
 def now():
@@ -56,7 +59,8 @@ class Claude:
     marker = "❯"
 
     def __init__(self, args):
-        self.name(args[args.index("--session-id") + 1] if "--session-id" in args else str(uuid.uuid4()))
+        named = [args[n + 1] for n, arg in enumerate(args[:-1]) if arg in ("--session-id", "--resume")]
+        self.name(named[0] if named else str(uuid.uuid4()))
 
     def name(self, conversation):
         self.conversation = conversation
@@ -115,10 +119,12 @@ class Codex:
 
 
 def box(agent):
-    text, photos, held = "", [], False
+    text, photos, held = "", [], None  # held: the line under the cursor
 
     def draw(*_):
-        if held:
+        if held is not None:
+            lines = "\n".join(f" {'❯' if n == held else ' '} {line}" for n, line in enumerate(HELD_LINES))
+            os.write(1, ("\x1b[H\x1b[2J" + HELD.replace("@", lines).replace("\n", "\r\n")).encode())
             return
         shown = "".join(f"[Image #{n}] " for n, _ in enumerate(photos, 1)) + text
         rows = shown.split("\n")
@@ -134,6 +140,14 @@ def box(agent):
         draw()
         for pasted, key in KEYS.findall(os.read(0, 65536).decode("utf-8", "replace")):
             pasted = pasted.replace("\r", "\n")
+            if held is not None:
+                if key in ("\x1b[A", "\x1b[B"):
+                    held = int(key == "\x1b[B")
+                elif key == "\r":
+                    with open(os.path.expanduser("~/held-answers"), "a") as file:
+                        file.write(f"{agent.conversation} {HELD_LINES[held]}\n")
+                    held = None
+                continue
             if pasted.startswith("/") and os.path.isfile(pasted):
                 photos.append(pasted)
             elif pasted:
@@ -149,11 +163,7 @@ def box(agent):
             elif key == "\x15":
                 text = ""
             elif key == "\x1b[24~":
-                held = True
-                os.write(1, ("\x1b[H\x1b[2J" + HELD.replace("\n", "\r\n")).encode())
-                while b"\r" not in os.read(0, 65536):
-                    pass
-                held = False
+                held = 0
             elif key.isprintable():
                 text += key
 

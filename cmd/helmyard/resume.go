@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"strconv"
@@ -32,45 +33,65 @@ var person = func() io.Reader {
 // resumeCommand resumes a session by its id. Without one, or with --agent, it is about the
 // conversations that an agent keeps on this machine.
 func resumeCommand() func([]string, io.Writer, io.Writer) int {
-	var agent, search, permissions *string
+	var agent, search, permissions, model, effort *string
 	return sessionCommand("resume", func(f *flag.FlagSet) {
-		agent = f.String("agent", "", "whose conversations; the ID is then a conversation's")
-		search = f.String("search", "", "words of its name, folder, branch or messages")
-		permissions = f.String("permissions", "", "ask, accept_edits, plan, auto or yolo; a session that is resumed keeps its own")
+		agent = f.String("agent", "", "`NAME` of the agent whose conversations; the ID is then a conversation's")
+		search = f.String("search", "", "`WORDS` of its name, folder, branch or messages")
+		model = f.String("model", "", "`MODEL` to go on with, listed below; by default a session keeps its own")
+		effort = f.String("effort", "", effortHelp)
+		permissions = f.String("permissions", "", "permission `MODE` of a new session, with --agent: "+permissionHelp+"; a session that is resumed keeps its own")
 	}, func(c *call) error {
 		if len(c.tail) > 0 || len(c.args) > 1 {
 			return errUsage
 		}
+		with := map[string]string{}
+		for key, value := range map[string]string{"model": *model, "effort": *effort} {
+			if value != "" {
+				with[key] = value
+			}
+		}
 		if len(c.args) == 0 {
-			return c.chooseConversation(*agent, *search, *permissions)
+			return c.chooseConversation(*agent, *search, *permissions, with)
 		}
 		id, err := c.one()
 		if err != nil || *search != "" || *agent == "" && *permissions != "" {
 			return errUsage
 		}
 		if *agent != "" {
-			return c.resumeConversation(id, *agent, *permissions)
+			return c.resumeConversation(id, *agent, *permissions, with)
 		}
-		_, err = c.resumed(sessionPath(id, "/resume"), nil)
+		if len(with) == 0 {
+			with = nil
+		}
+		_, err = c.resumed(sessionPath(id, "/resume"), with)
 		return err
 	})
 }
 
 // resumed returns the permission mode that the session has.
-func (c *call) resumed(path string, body any) (string, error) {
+func (c *call) resumed(path string, body map[string]string) (string, error) {
 	var got answer
-	if err := c.do("POST", path, body, &got); err != nil {
+	var in any // no body for no choice
+	if body != nil {
+		in = body
+	}
+	if err := c.do("POST", path, in, &got); err != nil {
 		return "", err
 	}
-	if got.AlreadyRunning {
+	switch {
+	case got.AlreadyRunning && body["model"]+body["effort"] != "":
+		fmt.Fprintln(c.stdout, "it runs already, so its model and effort were not changed")
+	case got.AlreadyRunning:
 		fmt.Fprintln(c.stdout, "it runs already")
 	}
 	fmt.Fprintln(c.stdout, got.AttachCommand)
 	return string(got.Session.PermissionMode), nil
 }
 
-func (c *call) resumeConversation(id, agent, permissions string) error {
-	mode, err := c.resumed("/api/conversations/"+url.PathEscape(id)+"/resume", map[string]string{"agent": agent, "permission_mode": permissions})
+func (c *call) resumeConversation(id, agent, permissions string, with map[string]string) error {
+	body := maps.Clone(with)
+	body["agent"], body["permission_mode"] = agent, permissions
+	mode, err := c.resumed("/api/conversations/"+url.PathEscape(id)+"/resume", body)
 	if err == nil && permissions == "" && mode != "" {
 		fmt.Fprintln(c.stdout, "permissions:", mode) // of the session, or the usual one
 	}
@@ -78,7 +99,7 @@ func (c *call) resumeConversation(id, agent, permissions string) error {
 }
 
 // chooseConversation lists what matches. On a terminal the user then chooses one or searches on.
-func (c *call) chooseConversation(agent, search, permissions string) error {
+func (c *call) chooseConversation(agent, search, permissions string, with map[string]string) error {
 	from := person()
 	if *c.json {
 		from = nil
@@ -111,7 +132,7 @@ func (c *call) chooseConversation(agent, search, permissions string) error {
 			return nil
 		}
 		if n, err := strconv.Atoi(text); err == nil && n >= 1 && n <= len(found.Items) {
-			return c.resumeConversation(found.Items[n-1].ID, found.Agent, permissions)
+			return c.resumeConversation(found.Items[n-1].ID, found.Agent, permissions, with)
 		}
 		search = text
 	}

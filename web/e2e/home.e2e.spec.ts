@@ -108,3 +108,10 @@ test.describe('logging out', () => {
     await expect(page).toHaveURL(`${baseURL}/login`)
   })
 })
+
+test('a clock with the date stands at the top', async ({ page }) => {
+  await authenticate(page)
+  const clock = page.locator('time[data-clock]')
+  await expect(clock).toHaveText(/\d{1,2}:\d{2}/)
+  expect((await clock.boundingBox())!.y).toBeLessThan((await page.getByRole('main').getByRole('button', { name: 'Search or start anything' }).boundingBox())!.y)
+})

@@ -3,7 +3,7 @@
 "fake-model.py builtin" tells the commands of both.
 "fake-model.py claude|codex <transcript>" shows the box until ctrl+c. In its menu Enter would make a model the default of
 all sessions, which it writes to <transcript>.default: no test may find that. A line that begins with "!" really runs, and
-is noted in <transcript>.ran. Any other text is a message, which it answers."""
+is noted in <transcript>.ran. Any other text is a message, which it answers, "work 9" only after nine seconds."""
 import json
 import os
 import re
@@ -66,6 +66,7 @@ class Agent:
     model, effort, mode = 0, 1, 0
     text, said, page, cursor, unfolded, picked, pick_effort = "", "", "box", 0, False, 0, 0
     shell, runs, line = False, None, ""
+    until, asked = 0, ""
 
     def paste(self, text):
         if text.startswith("!") and not self.text and not self.shell:
@@ -80,12 +81,24 @@ class Agent:
         self.began()
 
     def look(self):
-        """Whether the line that runs has ended."""
+        """Whether the turn, or the line that runs, has ended."""
+        if self.until and time.time() > self.until:
+            self.until = 0
+            self.finish()
         if self.runs and self.runs.poll() is not None:
             out, code, self.runs = self.runs.stdout.read().decode(), self.runs.returncode, None
             self.ended(out, code)
 
+    def works(self, text):
+        """Whether the message makes a long turn."""
+        seconds = re.fullmatch(r"work (\d+)", text)
+        self.until, self.asked = time.time() + int(seconds[1]) if seconds else 0, text
+        return bool(seconds)
+
     def stop(self):
+        if self.until:
+            self.until = 0
+            return self.interrupted()
         os.killpg(self.runs.pid, signal.SIGKILL)
         self.runs.wait()
         self.runs = None
@@ -160,7 +173,17 @@ class Claude(Agent):
 
     def message(self, text):
         write({"type": "user", "message": {"role": "user", "content": text}})
+        if self.works(text):
+            return self.says("busy")
         self.answer(f"Answer to {text}")
+
+    def finish(self):
+        self.answer(f"Answer to {self.asked}")
+        self.says("idle")
+
+    def interrupted(self):
+        write({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}})
+        self.says("idle")
 
     def answer(self, text):
         write({"type": "assistant", "message": {"role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": text}]}})
@@ -298,8 +321,16 @@ class Codex(Agent):
         self.event(type="task_started")
         write({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}})
         self.event(type="item_completed", item={"type": "UserMessage", "id": f"m{time.time()}", "content": [{"type": "text", "text": text}]})
-        self.event(type="item_completed", item={"type": "AgentMessage", "id": f"a{time.time()}", "content": [{"type": "Text", "text": f"Answer to {text}"}]})
+        self.asked = text
+        if not self.works(text):
+            self.finish()
+
+    def finish(self):
+        self.event(type="item_completed", item={"type": "AgentMessage", "id": f"a{time.time()}", "content": [{"type": "Text", "text": f"Answer to {self.asked}"}]})
         self.event(type="task_complete")
+
+    def interrupted(self):
+        self.event(type="turn_aborted")
 
     def box(self, width):
         return self.box_rows(width, ["  >_ OpenAI Codex (v0.180.0)", "", "› Hello", "• Hi"], "›", f"  {CODEX[self.model][0]} {EFFORTS[self.effort]} · ~/work")
@@ -345,7 +376,7 @@ tty.setraw(0)
 os.write(1, b"\x1b[?2004h")
 while True:
     agent.draw()
-    if (agent.page == "status" or agent.runs) and not select.select([0], [], [], 0.3)[0]:
+    if (agent.page == "status" or agent.runs or agent.until) and not select.select([0], [], [], 0.3)[0]:
         agent.look()
         continue
     for pasted, arrow, key in KEYS.findall(os.read(0, 65536).decode("utf-8", "replace")):
@@ -365,7 +396,7 @@ while True:
         elif agent.page != "box":
             agent.press(arrow or key)
         elif key == "\x1b":
-            if agent.runs:
+            if agent.runs or agent.until:
                 agent.stop()
         elif key == "\x7f":
             agent.shell, agent.text = agent.shell and agent.text != "", agent.text[:-1]
@@ -393,6 +424,11 @@ while True:
             elif typed == "/mcp" and agent.name == "claude":
                 agent.page, agent.cursor = "servers", 0
             elif typed in ("/mcp", "/mcp verbose") and agent.name == "codex":
+                if os.path.exists(transcript + ".slow"):  # as with a slow server, and without animations
+                    before_it, agent.said, agent.text = agent.said, agent.said + "\n\n• Loading MCP inventory…", ""
+                    agent.draw()
+                    time.sleep(8)
+                    agent.said = before_it
                 tools = "\n    • Auth: Unsupported\n    • Tools: delete_page, read_page, search_docs" if "verbose" in typed else ""
                 agent.said += f"\n\n{typed}\n\n🔌  MCP Tools\n\n  • calendar: authentication required (0 tools)\n  • docs: connected (3 tools){tools}\n  • mail: failed (0 tools)"
             agent.text = ""

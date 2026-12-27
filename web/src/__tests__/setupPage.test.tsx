@@ -23,7 +23,7 @@ const info = (by = ''): SetupInfo => ({
   listen: { address: '127.0.0.1:7171', by, network: ['192.0.2.7'] },
 })
 const settings: SetupSettings = { agents: [], shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
-  public_url: '', alerts: { ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
+  public_url: '', updates: { codex: false }, alerts: { ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
 }
 const file = (more: Partial<ConfigFile> = {}): ConfigFile => ({
   valid: true, problems: [], warnings: [], settings, changed: [], path: '/h/config.yaml', exists: false, revision: 'r1', text: '', fields: [],
@@ -122,6 +122,18 @@ describe('SetupPage', () => {
     expect(await screen.findByText(/moves to port 8181/)).toBeInTheDocument()
     expect(api.saveConfig).toHaveBeenCalledWith(want, 'r1')
     expect(api.finishSetup).toHaveBeenCalled()
+  })
+
+  it('shows that the update check of Codex is skipped, and writes only a choice to keep it', async () => {
+    api.getSetup.mockResolvedValue({ ...info(), agents: [{ harness: 'claude', program: '/bin/claude' }, { harness: 'codex', program: '/bin/codex' }] })
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(0)
+    expect(screen.getByRole('radio', { name: /Skip the check/ })).toBeChecked()
+    expect(screen.getByText(/nothing is written into Codex’s config/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /Keep it/ }))
+    for (let i = 0; i < 4; i++) press('Next')
+    press('Finish')
+    await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith(expect.stringContaining('codex: true'), 'r1'))
   })
 
   it('leaves an address alone that the command line set', async () => {

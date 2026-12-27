@@ -50,6 +50,8 @@ type AgentScreen struct {
 	// Works says that the agent is busy with something that its conversation does not have yet, as
 	// with a shell line.
 	Works bool
+	// Line is a shell line of the user that waits until the agent is free.
+	Line *WaitingLine
 	// SetupShown is what the agent runs with, when its message box is there.
 	harness.SetupShown
 	// Start says that the agent asks it at its start, before it has a conversation, and that all of
@@ -65,6 +67,12 @@ type Seen struct{ Text, Reading string }
 // AgentScreen reads what holds the session's agent now. Without a dialog there is no text. A plan
 // has none either, nor has a screen on which nobody can tell the agent's own column.
 func (s *Supervisor) AgentScreen(ctx context.Context, id string) (AgentScreen, error) {
+	screen, err := s.agentScreen(ctx, id)
+	screen.Line = s.lines.of(id)
+	return screen, err
+}
+
+func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, error) {
 	if _, choosing := s.choosing.Load(id); choosing {
 		return AgentScreen{}, nil // the menu there is no question to anybody
 	}
@@ -104,6 +112,9 @@ func (s *Supervisor) AgentScreen(ctx context.Context, id string) (AgentScreen, e
 			return AgentScreen{Hold: HoldPage, Text: strings.Join(page, "\n"), Reading: s.answered.name(now)}, nil
 		}
 		screen := setupShown(to.row.Harness, shown)
+		if set := s.resumedWith(to); set.Model != "" && screen.SetupShown != (harness.SetupShown{}) {
+			screen.Began = set
+		}
 		screen.Works = s.worksUntold(to)
 		screen.Said, screen.Servers = to.answered(s.said.since(id, writtenSoFar(to.talks), shown, now))
 		return screen, nil
@@ -124,7 +135,7 @@ func (s *Supervisor) AgentScreen(ctx context.Context, id string) (AgentScreen, e
 	}
 	screen := AgentScreen{
 		Hold: hold, Text: strings.Join(rows, "\n"), Reading: s.answered.name(now), Answered: s.answered.has(id, dialogPart(rows), now),
-		Start: start, Cut: len(to.talks) == 0 && !start && hold != HoldMenu || needsRoom(hold, rows, shown), Servers: servers, Waits: waits,
+		Start: start, Cut: len(to.talks) == 0 && !start && hold != HoldMenu && hold != HoldMessage || needsRoom(hold, rows, shown), Servers: servers, Waits: waits,
 	}
 	if servers != nil {
 		screen.Text = servers.Text()
@@ -225,7 +236,7 @@ func setupShown(kind store.Harness, shown harness.Screen) AgentScreen {
 
 // dialogRecipient is the agent whose dialog a person can see and act in from Chat: one that has a
 // conversation. Before that it is one that asks what it may do, such as whether to trust the folder,
-// that has its message box, or whose menu was opened from Chat. A login and whatever else it asks
+// that has its message box, that holds a message back, or whose menu was opened from Chat. A login and whatever else it asks
 // there are answered in the terminal only.
 func (s *Supervisor) dialogRecipient(ctx context.Context, id string) (recipient, store.MessageRefusal, error) {
 	to, refusal, err := s.recipientOf(ctx, id)
@@ -367,7 +378,8 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 	if hidden {
 		return store.RefusedQuestion, nil
 	}
-	if len(to.talks) == 0 && hold != HoldMenu && !asksAtStart(to, shown, rows) {
+	// Whether all of a held message is in sight is seen below.
+	if len(to.talks) == 0 && hold != HoldMenu && hold != HoldMessage && !asksAtStart(to, shown, rows) {
 		return store.RefusedQuestion, nil
 	}
 	d := shownDialog{pane: to.pane, hold: hold, part: dialogPart(rows), to: to, servers: servers,

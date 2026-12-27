@@ -31,6 +31,8 @@ const (
 	ServersTool  ServersKind = "tool"
 	// ServersSignIn waits until the user signed in to a server with a browser.
 	ServersSignIn ServersKind = "sign-in"
+	// ServersLoading is there until the servers have answered the agent, and has nothing else.
+	ServersLoading ServersKind = "loading"
 	// ServersUnread is a page that can be one of them, but cannot be read.
 	ServersUnread ServersKind = "unread"
 )

@@ -104,7 +104,7 @@ var codexRules = CommandRules{
 	Popup: func(home string) ([]string, map[string]string) {
 		config := "model_provider = \"none\"\n[model_providers.none]\nname = \"none\"\nbase_url = \"http://127.0.0.1:1/v1\"\nwire_api = \"responses\"\n" +
 			"[projects.\"" + home + "\"]\ntrust_level = \"trusted\"\n"
-		return []string{"codex", "--no-daemon"}, map[string]string{filepath.Join(".codex", "config.toml"): config}
+		return []string{"codex", "--no-daemon", "-c", codexUpdateCheckOff}, map[string]string{filepath.Join(".codex", "config.toml"): config}
 	},
 }
 

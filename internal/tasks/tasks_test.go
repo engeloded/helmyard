@@ -367,9 +367,10 @@ func TestOneAtATime(t *testing.T) {
 
 func TestSettingsFiles(t *testing.T) {
 	folder := t.TempDir()
+	// No two names differ in case alone: on a Mac they would be one file.
 	for name, content := range map[string]string{
 		"shop.json": `{"root": "/srv/shop"}`, "full.json": `{"version": 1, "root": "/x", "ids": {}}`,
-		".shop.json.tmp-12": "{", "notes.json": `{"text": "mine"}`, "Shop.json": `{"root": "/srv/shop"}`,
+		".shop.json.tmp-12": "{", "notes.json": `{"text": "mine"}`, "Store.json": `{"root": "/srv/shop"}`,
 		"more.json": `{"root": "/x", "mine": 1}`, "broken.json": "{", "relative.json": `{"root": "x"}`, "board.db": "x",
 	} {
 		if err := os.WriteFile(filepath.Join(folder, name), []byte(content), 0o600); err != nil {

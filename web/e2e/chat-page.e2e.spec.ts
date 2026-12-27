@@ -141,6 +141,8 @@ for (const [device, options] of DEVICES) {
       await size.click()
       await expect(size).toHaveAccessibleName('Text size 130%, change to 100%')
       if (touch) await page.keyboard.press('Escape')
+      // The closed menu takes its entry out of the history, and a step there would abort the reload.
+      await expect.poll(() => page.evaluate(() => (history.state as { __layer?: number } | null)?.__layer ?? 0)).toBe(0)
       await page.reload()
       await expect(words).toBeVisible()
       expect((await wide()) / plain).toBeCloseTo(1.3, 1)

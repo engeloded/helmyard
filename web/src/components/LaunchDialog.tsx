@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Bot, RotateCcw, SquareTerminal } from 'lucide-react'
-import { AgentModelSelect } from '@/components/AgentModelSelect'
+import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
 import { DialogError } from '@/components/DialogError'
 import { BrowseFolder } from '@/components/FolderPicker'
 import { PromptNotes, RunningNote } from '@/components/TicketStartNotes'
@@ -92,7 +92,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   const [loadError, setLoadError] = useState<string | null>(null)
   // null until the user chooses, so that these follow the daemon's answers, however late.
   const [ownAgent, setOwnAgent] = useState<string | null>(null)
-  const [ownModel, setOwnModel] = useState<{ agent?: string; model: string } | null>(null)
+  const [ownModel, setOwnModel] = useState<(ModelChoice & { agent?: string }) | null>(null)
   const [ownMode, setOwnMode] = useState<PermissionMode | null>(null)
   const [ownFolder, setOwnFolder] = useState<string | null>(null)
   const [ownName, setName] = useState<string | null>(null)
@@ -122,7 +122,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   const filled = useActionPrompt(start)
   const agent = items.find((a) => a.name === (ownAgent ?? filled.answer?.agent)) ?? items[0]
   // The daemon's answer can change the agent too, and a model is of one agent.
-  const model = ownModel && ownModel.agent === agent?.name ? ownModel.model : ''
+  const { model, effort } = ownModel && ownModel.agent === agent?.name ? ownModel : OWN_CHOICE
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
   // A ticket's session opens in its project's folder, or in one that the user says.
   const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (healthz?.default_cwd ?? ''))
@@ -155,6 +155,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
                 by_user: true,
                 agent: agent?.name ?? '',
                 model: model || undefined,
+                effort: effort || undefined,
                 permission_mode: mode,
                 ...place,
                 // An action's prompt goes exactly as the user saw it.
@@ -223,7 +224,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
                 )}
               </Field>
               <Field label="Model">
-                {(id) => <AgentModelSelect id={id} className={fieldClass} agent={agent} value={model} onSet={(next) => setOwnModel({ agent: agent?.name, model: next })} />}
+                {(id) => <AgentModelSelect id={id} className={fieldClass} agent={agent} value={{ model, effort }} onSet={(next) => setOwnModel({ agent: agent?.name, ...next })} />}
               </Field>
               <Field label="Permission mode">
                 {(id) => (

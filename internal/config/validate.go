@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -31,6 +33,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 		"agents":        func(n *yaml.Node, f field) { c.Agents = r.agents(n, f) },
 		"default_agent": r.into(&c.DefaultAgent),
 		"shell":         func(n *yaml.Node, f field) { c.Shell = r.command(n, f) },
+		"experimental":  func(n *yaml.Node, f field) { r.mapping(n, f, keys{"jira": r.flag(&c.Experimental.Jira)}) },
 		"tasks":         func(n *yaml.Node, f field) { r.tasks(n, f, &c.Tasks) },
 		"projects":      func(n *yaml.Node, f field) { c.Projects = r.projects(n, f) },
 		"actions":       func(n *yaml.Node, f field) { c.Actions = r.actions(n, f) },
@@ -43,6 +46,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 			r.mapping(n, f, keys{
 				"default": oneOf(r, &c.Recovery.Default, recoveries...),
 				"helpers": oneOf(r, &c.Recovery.Helpers, recovery.HelpersWithParent, recovery.HelpersResume),
+				"prompt":  func(n *yaml.Node, f field) { r.recoveryPrompt(n, f, &c.Recovery.Prompt) },
 			})
 		},
 		"alerts": func(n *yaml.Node, f field) {
@@ -50,9 +54,11 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 				"ntfy": func(n *yaml.Node, f field) { r.ntfy(n, f, &c.Alerts.Ntfy) }})
 		},
 		"theme": func(n *yaml.Node, f field) {
-			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, Palettes...)})
+			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, Palettes...), "clock": r.flag(&c.Theme.Clock)})
 		},
-		"updates": func(n *yaml.Node, f field) { r.mapping(n, f, keys{"check": r.flag(&c.Updates.Check)}) },
+		"updates": func(n *yaml.Node, f field) {
+			r.mapping(n, f, keys{"check": r.flag(&c.Updates.Check), "codex": r.flag(&c.Updates.Codex)})
+		},
 		"hook_folders": func(n *yaml.Node, f field) {
 			r.list(n, f, func(item *yaml.Node, value string) {
 				if dir, ok := r.folder(item, f, value); ok {
@@ -94,6 +100,22 @@ func IsListen(value string) bool {
 }
 
 var recoveries = []store.Recovery{store.RecoveryResume, store.RecoveryContinue, store.RecoveryAsk, store.RecoveryOff}
+
+// recoveryPrompt reads one line of text. Without any, the default stays.
+func (r *reader) recoveryPrompt(n *yaml.Node, f field, to *string) {
+	value, ok := r.text(n, f)
+	if !ok {
+		return
+	}
+	switch value = strings.TrimSpace(value); {
+	case strings.ContainsFunc(value, unicode.IsControl):
+		r.fail(n, f, "must be one line, without control characters")
+	case utf8.RuneCountInString(value) > recovery.MaxPrompt:
+		r.fail(n, f, "has at most %d characters", recovery.MaxPrompt)
+	case value != "":
+		*to = value
+	}
+}
 
 func (r *reader) projects(n *yaml.Node, f field) map[string]Project {
 	out := map[string]Project{}
@@ -200,7 +222,13 @@ func (r *reader) check(c *Config) {
 	if c.Alerts.Ntfy.Enabled && c.Alerts.Ntfy.Topic == "" {
 		r.fail(r.at["alerts.ntfy.enabled"], field{path: "alerts.ntfy.topic"}, "ntfy needs it")
 	}
-	if c.Tasks.Mode == TasksJira {
+	if !c.Experimental.Jira {
+		// The settings of Jira stay in the file and do nothing.
+		if c.Tasks.Mode == TasksJira {
+			r.warnings = append(r.warnings, r.file+": tasks.mode: jira is experimental and off; set experimental.jira: true to turn it on")
+		}
+		c.Tasks.Mode, c.Actions = TasksOff, nil
+	} else if c.Tasks.Mode == TasksJira {
 		r.checkJira(&c.Tasks)
 	} else if len(c.Actions) > 0 {
 		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and tasks.mode is off")

@@ -22,6 +22,10 @@ func TestArgv(t *testing.T) {
 		"claude behind a prefix": {LaunchArgv, store.HarnessClaude,
 			Options{Command: wrapper, ConversationID: id, PermissionMode: store.PermissionAcceptEdits, Model: "opus", Prompt: "--help"},
 			[]string{"router", "--team", "agent", "--session-id", id, "--permission-mode", "acceptEdits", "--model", "opus", "--", "--help"}},
+		"claude with an effort": {LaunchArgv, store.HarnessClaude, Options{ConversationID: id, PermissionMode: store.PermissionAsk, Model: "opus", Effort: "max", Prompt: "hi"},
+			[]string{"claude", "--session-id", id, "--permission-mode", "default", "--model", "opus", "--effort", "max", "--", "hi"}},
+		"codex with an effort": {ResumeArgv, store.HarnessCodex, Options{ConversationID: id, PermissionMode: store.PermissionAuto, OwnSubagents: true, Model: "m", Effort: "ultra"},
+			[]string{"codex", "resume", id, "--no-daemon", "-c", "check_for_update_on_startup=false", "--approve-for-me", "-c", "model=m", "-c", "model_reasoning_effort=ultra"}},
 		"claude resumed": {ResumeArgv, store.HarnessClaude,
 			Options{Command: wrapper, ConversationID: id, PermissionMode: store.PermissionYolo, Prompt: "go on"},
 			[]string{"router", "--team", "agent", "--resume", id, "--dangerously-skip-permissions", "--", "go on"}},
@@ -30,18 +34,18 @@ func TestArgv(t *testing.T) {
 		"claude that plans": {ResumeArgv, store.HarnessClaude, Options{ConversationID: id, PermissionMode: store.PermissionPlan},
 			[]string{"claude", "--resume", id, "--permission-mode", "plan"}},
 		"codex in auto mode": {ResumeArgv, store.HarnessCodex, Options{ConversationID: id, PermissionMode: store.PermissionAuto, OwnSubagents: true},
-			[]string{"codex", "resume", id, "--no-daemon", "--approve-for-me"}},
+			[]string{"codex", "resume", id, "--no-daemon", "-c", "check_for_update_on_startup=false", "--approve-for-me"}},
 		"codex that is to plan": {LaunchArgv, store.HarnessCodex, Options{PermissionMode: store.PermissionPlan, OwnSubagents: true},
-			[]string{"codex", "--no-daemon", "--ask-for-approval", "on-request", "--sandbox", "read-only"}},
+			[]string{"codex", "--no-daemon", "-c", "check_for_update_on_startup=false", "--ask-for-approval", "on-request", "--sandbox", "read-only"}},
 		"codex": {LaunchArgv, store.HarnessCodex, Options{PermissionMode: store.PermissionAsk, Prompt: "hi"},
-			[]string{"codex", "--no-daemon", "--ask-for-approval", "on-request", "--sandbox", "read-only", "-c", "agents.enabled=false", "-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false", "--", "hi"}},
+			[]string{"codex", "--no-daemon", "-c", "check_for_update_on_startup=false", "--ask-for-approval", "on-request", "--sandbox", "read-only", "-c", "agents.enabled=false", "-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false", "--", "hi"}},
 		"codex with a prompt that would run": {ResumeArgv, store.HarnessCodex, Options{ConversationID: id, PermissionMode: store.PermissionAuto, OwnSubagents: true, Prompt: "!ls"},
-			[]string{"codex", "resume", id, "--no-daemon", "--approve-for-me", "--", " !ls"}},
+			[]string{"codex", "resume", id, "--no-daemon", "-c", "check_for_update_on_startup=false", "--approve-for-me", "--", " !ls"}},
 		"codex resumed behind a prefix": {ResumeArgv, store.HarnessCodex,
 			Options{Command: wrapper, ConversationID: id, PermissionMode: store.PermissionAcceptEdits, Model: "m"},
-			[]string{"router", "--team", "agent", "resume", id, "--no-daemon", "--ask-for-approval", "on-request", "--sandbox", "workspace-write", "-c", "agents.enabled=false", "-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false", "-c", "model=m"}},
+			[]string{"router", "--team", "agent", "resume", id, "--no-daemon", "-c", "check_for_update_on_startup=false", "--ask-for-approval", "on-request", "--sandbox", "workspace-write", "-c", "agents.enabled=false", "-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false", "-c", "model=m"}},
 		"codex yolo with the user's subagents": {LaunchArgv, store.HarnessCodex, Options{PermissionMode: store.PermissionYolo, OwnSubagents: true},
-			[]string{"codex", "--no-daemon", "--dangerously-bypass-approvals-and-sandbox"}},
+			[]string{"codex", "--no-daemon", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-approvals-and-sandbox"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := tc.build(tc.harness, tc.options)
@@ -101,6 +105,42 @@ func TestTheUsersOwnSettingsStay(t *testing.T) {
 			argv, err := build(store.HarnessClaude, o)
 			if err != nil || !slices.Equal(argv[:len(own)], own) || strings.Contains(strings.Join(argv[len(own):], " "), "--settings") {
 				t.Errorf("%q, %v", argv, err)
+			}
+		}
+	}
+}
+
+// What a command line begins with is read back from it.
+func TestModeBegun(t *testing.T) {
+	for _, h := range []store.Harness{store.HarnessClaude, store.HarnessCodex} {
+		for _, mode := range []store.PermissionMode{store.PermissionAsk, store.PermissionAcceptEdits, store.PermissionPlan, store.PermissionAuto, store.PermissionYolo} {
+			argv, err := ResumeArgv(h, Options{ConversationID: "c", PermissionMode: mode, MayBypass: true, Prompt: "--dangerously-skip-permissions"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ModeBegun(h, argv); got != ModeFor(h, mode) {
+				t.Errorf("%s %s: %q from %q", h, mode, got, argv)
+			}
+			if h == store.HarnessClaude && !claudeCanBypass(argv) {
+				t.Errorf("%s: %q cannot go to the most permissive mode", mode, argv)
+			}
+		}
+	}
+	if got := ModeSaid(store.HarnessCodex, "workspace access, approvals reviewed automatically"); got != store.PermissionAuto {
+		t.Errorf("%q", got)
+	}
+	if got := ModeSaid(store.HarnessCodex, "plan mode"); got != "" {
+		t.Errorf("%q", got)
+	}
+}
+
+// Codex's update question quits it, so its check is off unless the user wants it.
+func TestCodexUpdateCheck(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		for _, build := range []func(store.Harness, Options) ([]string, error){LaunchArgv, ResumeArgv} {
+			got, err := build(store.HarnessCodex, Options{ConversationID: "c", PermissionMode: store.PermissionAsk, UpdateCheck: on})
+			if err != nil || slices.Contains(got, "check_for_update_on_startup=false") == on {
+				t.Errorf("check %v: %q, %v", on, got, err)
 			}
 		}
 	}

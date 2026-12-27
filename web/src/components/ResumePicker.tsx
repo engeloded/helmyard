@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Folder, GitBranch, Search } from 'lucide-react'
-import { AgentModelSelect } from '@/components/AgentModelSelect'
+import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
 import { DialogError } from '@/components/DialogError'
 import { Marked } from '@/components/Marked'
 import { Button } from '@/components/ui/button'
@@ -35,7 +35,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
   const [agentsError, setAgentsError] = useState<string | null>(null)
   const [ownAgent, setOwnAgent] = useState<string | null>(null)
   const [ownMode, setOwnMode] = useState<PermissionMode | null>(null)
-  const [ownModel, setOwnModel] = useState<{ agent: string; model: string } | null>(null)
+  const [ownModel, setOwnModel] = useState<(ModelChoice & { agent: string }) | null>(null)
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const [chosen, setChosen] = useState('')
@@ -58,7 +58,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
   const agent = items.find((a) => a.name === ownAgent) ?? items[0]
   const programs = (['claude', 'codex'] as Harness[]).filter((harness) => items.some((a) => a.harness === harness))
   const alike = items.filter((a) => a.harness === agent?.harness)
-  const model = ownModel && ownModel.agent === agent?.name ? ownModel.model : ''
+  const { model, effort } = ownModel && ownModel.agent === agent?.name ? ownModel : OWN_CHOICE
   const words = query.trim()
   const { list, error: searchError, searching } = useConversations(agent?.name, words, limit)
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
@@ -71,7 +71,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
     if (one.session?.live) return open(one.session.id)
     setChosen(one.id)
     void run(async () => {
-      const { session, attach_command } = await resumeConversation(one.id, { agent: agent.name, by_user: true, ...(model && { model }), ...(ownMode && { permission_mode: mode }) })
+      const { session, attach_command } = await resumeConversation(one.id, { agent: agent.name, by_user: true, ...(model && { model }), ...(effort && { effort }), ...(ownMode && { permission_mode: mode }) })
       toast({ title: 'Conversation resumed', description: attach_command })
       open(session.id)
     })
@@ -145,8 +145,8 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
           )}
         </div>
         {agent && (
-          <div title="A session that Helmyard resumes keeps its model unless you choose one.">
-            <AgentModelSelect className={cn(selectClass, 'w-full')} agent={agent} value={model} disabled={pending} onSet={(next) => setOwnModel({ agent: agent.name, model: next })} />
+          <div title="A session that Helmyard resumes keeps its model and effort unless you choose others.">
+            <AgentModelSelect className={cn(selectClass, 'w-full')} agent={agent} value={{ model, effort }} disabled={pending} onSet={(next) => setOwnModel({ agent: agent.name, ...next })} />
           </div>
         )}
         {mode === 'yolo' && (

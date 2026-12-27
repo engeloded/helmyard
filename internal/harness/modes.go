@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -63,7 +64,7 @@ func claudeCanBypass(argv []string) bool {
 		switch arg {
 		case "--":
 			return false // the prompt comes next
-		case "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--permission-mode=bypassPermissions":
+		case "--dangerously-skip-permissions", claudeMayBypass, "--permission-mode=bypassPermissions":
 			return true
 		case "--permission-mode":
 			if i+1 < len(argv) && argv[i+1] == "bypassPermissions" {
@@ -75,7 +76,11 @@ func claudeCanBypass(argv []string) bool {
 }
 
 func claudeModeNow(rows []string) store.PermissionMode {
-	switch claudeShown(rows).Now.Mode {
+	return claudeModeNamed(claudeShown(rows).Now.Mode)
+}
+
+func claudeModeNamed(words string) store.PermissionMode {
+	switch words {
 	case claudeModes["default"]:
 		return store.PermissionAsk
 	case claudeModes["plan"]:
@@ -86,6 +91,45 @@ func claudeModeNow(rows []string) store.PermissionMode {
 		return store.PermissionAuto
 	case claudeModes["bypassPermissions"]:
 		return store.PermissionYolo
+	}
+	return ""
+}
+
+// ModeBegun is the mode that a command line made by LaunchArgv or ResumeArgv begins with, "" when it
+// names none.
+func ModeBegun(h store.Harness, argv []string) (mode store.PermissionMode) {
+	flags := map[string]store.PermissionMode{
+		"--dangerously-skip-permissions": store.PermissionYolo, "--permission-mode default": store.PermissionAsk,
+		"--permission-mode acceptEdits": store.PermissionAcceptEdits, "--permission-mode plan": store.PermissionPlan, "--permission-mode auto": store.PermissionAuto,
+	}
+	if h == store.HarnessCodex {
+		flags = map[string]store.PermissionMode{
+			"--dangerously-bypass-approvals-and-sandbox": store.PermissionYolo, "--approve-for-me": store.PermissionAuto,
+			"--sandbox read-only": store.PermissionAsk, "--sandbox workspace-write": store.PermissionAcceptEdits,
+		}
+	}
+	for i, arg := range argv {
+		if arg == "--" {
+			break // the prompt comes next
+		}
+		if found, ok := flags[arg]; ok {
+			mode = found
+		} else if i+1 < len(argv) {
+			mode = cmp.Or(flags[arg+" "+argv[i+1]], mode)
+		}
+	}
+	return mode
+}
+
+// ModeSaid is the mode that a Setup has in plain words, "" for one that no session is started with.
+func ModeSaid(h store.Harness, words string) store.PermissionMode {
+	if h == store.HarnessClaude {
+		return claudeModeNamed(words)
+	}
+	for _, p := range codexPresets {
+		if words == CodexMode(p.sandbox, p.approval, p.reviewer) {
+			return p.mode
+		}
 	}
 	return ""
 }

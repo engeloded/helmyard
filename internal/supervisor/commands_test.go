@@ -51,7 +51,11 @@ func TestCommandsAreAskedOnceForAFolder(t *testing.T) {
 }
 
 func TestCommandsOfAProgramThatDoesNotAnswer(t *testing.T) {
-	for name, script := range map[string]string{"it ends": "exit 3\n", "nonsense": "echo oops; sleep 60\n"} {
+	for name, script := range map[string]string{
+		"it ends": "exit 3\n", "nonsense": "echo oops; sleep 60\n",
+		// On macOS one that is just being started can escape the kill of the group in the same way.
+		"nonsense, and what it started is not killed with it": "exec bash -c 'set -m; sleep 15 & echo oops; wait'\n",
+	} {
 		r, id := asked(t, script)
 		began := time.Now()
 		if got, err := r.Commands(ctx, id); err == nil || len(r.commands.lists) != 0 {

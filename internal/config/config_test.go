@@ -80,6 +80,30 @@ func TestExample(t *testing.T) {
 	}
 }
 
+func TestRecoveryPrompt(t *testing.T) {
+	for content, want := range map[string]string{
+		"":                                recovery.DefaultPrompt,
+		"recovery: {prompt: \"\"}\n":      recovery.DefaultPrompt,
+		"recovery: {prompt: \"  \"}\n":    recovery.DefaultPrompt,
+		"recovery: {prompt: Carry on.}\n": "Carry on.",
+		"recovery:\n  prompt: >\n    Carry on.\n": "Carry on.",
+	} {
+		c, err := load(t, content)
+		if err != nil || c.Recovery.Prompt != want {
+			t.Errorf("%q: %v", content, err)
+		}
+	}
+	long := strings.Repeat("é", recovery.MaxPrompt)
+	if _, err := load(t, "recovery: {prompt: "+long+"}\n"); err != nil {
+		t.Errorf("the longest one: %v", err)
+	}
+	for _, content := range []string{long + "é", `"a\nb"`, `"a\eb"`, `"a\0b"`, `"a\u009bb"`, "[a]"} {
+		if _, err := load(t, "recovery: {prompt: "+content+"}\n"); err == nil || !strings.Contains(err.Error(), "recovery.prompt") {
+			t.Errorf("%.20q: %v", content, err)
+		}
+	}
+}
+
 func TestNoConfig(t *testing.T) {
 	for name, get := range map[string]func() (*Config, error){
 		"no file":    func() (*Config, error) { return Load(filepath.Join(t.TempDir(), "none.yaml"), "/h") },
@@ -100,7 +124,8 @@ func TestNoConfig(t *testing.T) {
 }
 
 func TestPromptPerHarnessAndDefaults(t *testing.T) {
-	c := loaded(t, `actions:
+	c := loaded(t, `experimental: {jira: true}
+actions:
   a:
     prompt: {claude: "/x {key}", codex: "$x {url} {type} {project} {title} {\"json\": 1}"}
   b: {}
@@ -152,8 +177,8 @@ func TestBadFiles(t *testing.T) {
 		{"secret env name", agent + "    api_key: {env: a-b}\n", "config.yaml:4: agents.a.api_key.env: is not the name of a variable"},
 		{"builtin", "tasks: {mode: builtin}\n", "config.yaml:1: tasks.mode: \"builtin\" is not in this version"},
 		{"mode", "tasks: {mode: x}\n", "config.yaml:1: tasks.mode: \"x\" is not one of off, jira"},
-		{"jira needs", "tasks: {mode: jira}\n", "config.yaml:1: tasks.site: jira needs it"},
-		{"jira http", "tasks: {mode: jira, site: \"http://x\", email: a@b, token: {env: T}}\n", "config.yaml:1: tasks.site: needs an https URL"},
+		{"jira needs", "tasks: {mode: jira}\nexperimental: {jira: true}\n", "config.yaml:1: tasks.site: jira needs it"},
+		{"jira http", "tasks: {mode: jira, site: \"http://x\", email: a@b, token: {env: T}}\nexperimental: {jira: true}\n", "config.yaml:1: tasks.site: needs an https URL"},
 		{"project folder", "projects: {P: {folder: code}}\n", "config.yaml:1: projects.P.folder: needs an absolute path or ~/"},
 		{"action agent", "actions:\n  a: {agent: nobody}\n", "config.yaml:2: actions.a.agent: no agent \"nobody\""},
 		{"placeholder", "actions:\n  a: {prompt: \"{summary}\"}\n", "config.yaml:2: actions.a.prompt: unknown placeholder {summary}"},
@@ -169,6 +194,7 @@ func TestBadFiles(t *testing.T) {
 		{"palette", "theme: {palette: green}\n", "config.yaml:1: theme.palette: \"green\" is not one of fern, lichen, lagoon, iris, paper, graphite"},
 		{"theme key", "theme: {colour: fern}\n", "config.yaml:1: theme.colour: unknown key"},
 		{"theme is a word", "theme: fern\n", "config.yaml:1: theme: needs a mapping"},
+		{"clock", "theme: {clock: maybe}\n", "config.yaml:1: theme.clock: needs true or false"},
 		{"hook folder", "hook_folders: [x]\n", "config.yaml:1: hook_folders: needs an absolute path or ~/"},
 		{"origin path", "allowed_origins: [\"https://x/y\"]\n", "config.yaml:1: allowed_origins: needs a scheme and a host only"},
 	} {

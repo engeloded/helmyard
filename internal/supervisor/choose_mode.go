@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
@@ -76,6 +77,7 @@ func (s *Supervisor) modesOf(id string) (store.Session, harness.Modes, error) {
 	if err != nil {
 		return row, harness.Modes{}, err
 	}
+	row.PermissionMode = cmp.Or(harness.ModeBegun(row.Harness, run.Argv), row.PermissionMode)
 	return row, harness.ModesOf(row.Harness, run.Argv), nil
 }
 

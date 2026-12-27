@@ -119,6 +119,7 @@ type launchBody struct {
 	Shell          bool                 `json:"shell"`
 	Agent          string               `json:"agent"`
 	Model          string               `json:"model"`
+	Effort         string               `json:"effort"`
 	PermissionMode store.PermissionMode `json:"permission_mode"`
 	Cwd            string               `json:"cwd"`
 	Prompt         string               `json:"prompt"`
@@ -173,7 +174,7 @@ func (s *Server) answerSession(w http.ResponseWriter, r *http.Request, status in
 // no action's template starts an agent unseen.
 func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor.LaunchRequest, error) {
 	req := supervisor.LaunchRequest{
-		PermissionMode: body.PermissionMode, Cwd: body.Cwd, Prompt: body.Prompt, Label: body.Label, TicketKey: body.TicketKey,
+		Effort: body.Effort, PermissionMode: body.PermissionMode, Cwd: body.Cwd, Prompt: body.Prompt, Label: body.Label, TicketKey: body.TicketKey,
 		ParentSessionID: body.ParentID, Action: body.Action, Recovery: body.Recovery, ByUser: body.ByUser,
 	}
 	var err error
@@ -212,8 +213,8 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		return req, invalidRequest("cwd is required")
 	}
 	if body.Shell {
-		if body.Agent != "" || body.Model != "" || body.PermissionMode != "" || body.Prompt != "" || body.Action != "" {
-			return req, invalidRequest("a shell takes no agent, model, permission_mode, prompt or action")
+		if body.Agent != "" || body.Model != "" || body.Effort != "" || body.PermissionMode != "" || body.Prompt != "" || body.Action != "" {
+			return req, invalidRequest("a shell takes no agent, model, effort, permission_mode, prompt or action")
 		}
 		req.Agent = cfg.ShellSpec()
 		return req, nil
@@ -221,6 +222,9 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 	// A helper has the mode of its parent.
 	req.PermissionMode = cmp.Or(req.PermissionMode, parent.PermissionMode, cfg.Permissions)
 	req.Agent, req.Model, err = s.agentToRun(ctx, cmp.Or(body.Agent, s.usualAgent(action.Agent)), body.Model)
+	if err == nil {
+		err = s.checkEffort(ctx, req.Agent.Name, cmp.Or(req.Model, ownModel), req.Effort)
+	}
 	return req, err
 }
 
@@ -350,6 +354,8 @@ func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {
 func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Prompt string `json:"prompt"`
+		Model  string `json:"model"`
+		Effort string `json:"effort"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -359,7 +365,12 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	result, err := s.cfg.Supervisor.Resume(ctx, r.PathValue("id"), body.Prompt)
+	choice := supervisor.Choice{Model: body.Model, Effort: body.Effort}
+	if err := s.checkChoice(ctx, r.PathValue("id"), choice); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	result, err := s.cfg.Supervisor.ResumeWith(ctx, r.PathValue("id"), body.Prompt, choice)
 	if err != nil {
 		writeSessionError(w, r, result.Session, err)
 		return

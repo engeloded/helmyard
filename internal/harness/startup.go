@@ -15,11 +15,12 @@ type StartWait struct {
 	Says string
 }
 
-// InChat reports that the user can answer in Chat too: a question about what the agent may do.
+// InChat reports that the user can answer in Chat too: a question about what the agent may do, or
+// a message that it holds back.
 // A login, a first setup and what is not known yet need the terminal.
 func (w StartWait) InChat() bool {
 	switch w.Kind {
-	case "trust", "key", "bypass", "hooks":
+	case "trust", "key", "bypass", "hooks", HeldKind:
 		return true
 	}
 	return false
@@ -27,7 +28,8 @@ func (w StartWait) InChat() bool {
 
 // NumberMoves reports that the number of a line does not choose it for certain: in Codex 0.180 it only
 // takes the cursor there, or does nothing. Enter on the line does, in every question that Chat answers.
-func (w StartWait) NumberMoves() bool { return w.InChat() }
+// The choices about a held message have no numbers.
+func (w StartWait) NumberMoves() bool { return w.InChat() && w.Kind != HeldKind }
 
 // hooksReview is all of the screen on which Codex 0.180 asks about its hooks, without white space.
 var hooksReview = regexp.MustCompile(`(?i)^hooksneedreview\d+hooks?(is|are)neworchanged\.hookscanrunoutsidethesandboxafteryoutrust(it|them)\.›?1\.reviewhooks›?2\.trustallandcontinue›?3\.continuewithouttrusting\(hookswon['’]trun\)enterconfirm·escskip$`)
@@ -46,7 +48,7 @@ var firstLines = map[string]*regexp.Regexp{
 }
 
 // Begins reports that the rows of a dialog begin as this question does, so that none of it is
-// above them. Only of a question that Chat answers is that known.
+// above them. Only of a question of the start that Chat answers is that known.
 func (w StartWait) Begins(rows []string) bool {
 	first := firstLines[w.Kind]
 	return first != nil && first.MatchString(Bare(strings.Join(rows, "\n")))
@@ -63,7 +65,7 @@ type StartScreen struct {
 // not only at a start.
 const HeldKind = "held"
 
-var held = StartWait{HeldKind, "deliver or decline a message from another Claude session? Answer in its terminal"}
+var held = StartWait{HeldKind, "deliver or decline a message from another Claude session?"}
 
 var logIn = StartWait{"login", "log in to the agent, in its terminal"}
 
@@ -80,6 +82,9 @@ var startQuestions = []struct {
 	{StartWait{"bypass", "let it work without asking?"}, all(`runninginbypasspermissionsmode`, `yes,iaccept`)},
 	{StartWait{"hooks", "review its hooks"}, all(`hooksneedreview`)},
 	{StartWait{"setup", "finish its first setup, in its terminal"}, all(`choosethetextstyle`)},
+	// Enter on its first line updates Codex, which then quits.
+	{StartWait{"update", "its update question. In its terminal choose Skip: Update now closes Codex and ends this session"},
+		all(`updateavailable`, `skipuntilnextversion`)},
 	{logIn, all(`selectloginmethod|signinwith(chatgpt|devicecode)`)},
 	// One that is not known yet. A question in a conversation says "enter to select".
 	{StartWait{"other", "a question at its start. Answer in its terminal"}, all(`enter(to)?(confirm|continue)\b`)},

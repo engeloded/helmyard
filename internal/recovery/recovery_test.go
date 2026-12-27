@@ -139,6 +139,23 @@ func TestSessionsThatStartedEachOther(t *testing.T) {
 	h.want(map[string]store.RecoveryState{"a": "back", "b": "left", "c": "left", "beside": "left"})
 }
 
+func TestThePromptToGoOnWith(t *testing.T) {
+	for prompt, want := range map[string]string{
+		"":                  noticeStart + " " + DefaultPrompt,
+		"Run the tests.":    noticeStart + " Run the tests.",
+		"!touch /tmp/never": noticeStart + " !touch /tmp/never",
+		"/clear":            noticeStart + " /clear",
+	} {
+		h := newHost(t)
+		h.cfg.Prompt = prompt
+		r := h.daemon()
+		got, err := r.notice(t.Context(), store.BootRecovery{SessionID: "top"})
+		if err != nil || got != want {
+			t.Errorf("%q: told %q, %v", prompt, got, err)
+		}
+	}
+}
+
 func TestTheNoticeStaysShort(t *testing.T) {
 	h := newHost(t)
 	h.noted()

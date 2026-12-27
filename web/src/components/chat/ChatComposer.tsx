@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ImagePlus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { getUploadedChatPhoto } from '@/api/client'
-import type { ChatCommand } from '@/api/types'
+import type { ChatCommand, ChatRefusal, WaitingLine } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useBackLayer } from '@/lib/backLayers'
@@ -27,6 +27,8 @@ interface ChatComposerProps {
   queueUnknown?: boolean
   /** The agent works, so it queues a message unless it is to read it `now`. */
   onSend: (now: boolean) => void
+  /** The command that waits until the agent is free. */
+  line?: WaitingLine | null
   onTerminal: () => void
   placeholder?: string
   /** Beside the button for photos. */
@@ -39,7 +41,7 @@ interface ChatComposerProps {
 }
 
 /** ChatComposer is where the user writes to the agent. */
-export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnknown, onSend, onTerminal, placeholder, tools, catalogue, menu, meter }: ChatComposerProps) {
+export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnknown, line, onSend, onTerminal, placeholder, tools, catalogue, menu, meter }: ChatComposerProps) {
   const touch = useCoarsePointer()
   const input = useRef<HTMLTextAreaElement>(null)
   const files = useRef<HTMLInputElement>(null)
@@ -50,6 +52,7 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
   const ready = written && !(shell && box.text.trim() === '!') && !withPhotos && !blocked && !box.outgoing && box.uploading === 0
 
   // One that was queued just now may not be in the conversation yet.
+  const says = [box.notice?.text, box.gone?.notice].filter(Boolean).join(' ')
   const waiting = box.outgoing?.state === 'queued' && queued.length === 0 ? [describe(box.outgoing)] : queued
 
   const listId = useId()
@@ -175,10 +178,11 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
           </div>
         )}
         {box.shell && <Running run={box.shell} />}
-        {(box.notice || (written && blocked)) && (
-          <div className={cn('flex flex-wrap items-center gap-x-2.5', !box.notice && '[@container_(max-height:160px)]:hidden')}>
-            <p role="status" className={cn('min-w-[min(100%,14rem)] flex-1 break-words text-sm', box.notice && !box.notice.calm ? 'text-warning-foreground' : 'text-muted-foreground')}>
-              {box.notice?.text ?? blocked}
+        {line && <Waiting key={line.id} line={line} outbox={outbox} />}
+        {(says || (written && blocked)) && (
+          <div className={cn('flex flex-wrap items-center gap-x-2.5', !says && '[@container_(max-height:160px)]:hidden')}>
+            <p role="status" className={cn('min-w-[min(100%,14rem)] flex-1 break-words text-sm', box.gone || (box.notice && !box.notice.calm) ? 'text-warning-foreground' : 'text-muted-foreground')}>
+              {says || blocked}
             </p>
             {box.notice?.confirm && <Confirm command={box.notice.confirm} catalogue={catalogue} outbox={outbox} />}
             {box.notice?.inTerminal && (
@@ -317,6 +321,37 @@ function Running({ run }: { run: ShellRun }) {
       <SquareTerminal aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
       <code dir="ltr" className="min-w-0 flex-1 truncate text-[13px]">{run.text}</code>
       <span aria-hidden="true" className="shrink-0 tabular-nums text-muted-foreground">Running {formatDuration(Math.max(1000, now - run.at))}</span>
+    </div>
+  )
+}
+
+const WAITS_FOR: Partial<Record<ChatRefusal, string>> = {
+  draft: 'Runs when the message box in Terminal is empty. There is text in it.',
+  'shell-mode': 'Runs when the message box in Terminal is empty. There is a command in it.',
+  question: 'Runs when the agent has your answer and is done.',
+  'shell-menu': 'Runs when the menu on the agent’s screen is closed.',
+  subagent: 'Runs when Terminal shows the main agent again.',
+  'side-pane': 'Runs when Terminal has left the pane beside the conversation.',
+}
+
+/** Waiting is a command that the daemon keeps until the agent is free. */
+function Waiting({ line, outbox }: { line: WaitingLine; outbox: Outbox }) {
+  const [asked, setAsked] = useState(false)
+  const cancel = async () => {
+    setAsked(true)
+    await outbox.cancelLine(line)
+    setAsked(false)
+  }
+  return (
+    <div role="status" aria-label="Your command waits" className="flex items-center gap-2.5 rounded-md border border-dashed border-input bg-card py-1 pl-3 pr-1 text-sm">
+      <SquareTerminal aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <code dir="ltr" className="block truncate text-[13px]">{line.text}</code>
+        <p className="text-[13px] text-muted-foreground">Waiting. {(line.why && WAITS_FOR[line.why]) ?? 'Runs when the agent is done.'}</p>
+      </div>
+      <Button variant="ghost" size="sm" className="min-tap-44 shrink-0" aria-label="Cancel this command" disabled={asked} onClick={() => void cancel()}>
+        Cancel
+      </Button>
     </div>
   )
 }
