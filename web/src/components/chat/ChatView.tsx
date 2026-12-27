@@ -21,11 +21,11 @@ import { CopyMessage } from './ChatCopy'
 import { ChatSession } from './ChatPhotos'
 import { ChatAnswers, ChatEdit, ChatRow } from './ChatRow'
 import { useAgentDialog } from './chatDialog'
-import { useAgentPlan } from './chatPlan'
+import { useAgentPlan } from './planForm'
 import { ChatBesidePanel } from './ChatBeside'
-import { useBeside } from './chatBeside'
+import { useBeside } from './besideFile'
 import { SubagentBar, SubagentList, SubagentState } from './ChatSubagents'
-import { ChatAgent, countRunning, openedNow, OpenSubagent, subagentOf, useSubagents, type Subagent } from './chatSubagents'
+import { ChatAgent, countRunning, openedNow, OpenSubagent, subagentOf, useSubagents, type Subagent } from './subagentList'
 import { ChatPlanCard } from './ChatPlan'
 import { RunningButton, RunningList, useRunning } from './ChatRunning'
 import { setupLine, useAgentSetup } from './chatSetup'
@@ -50,7 +50,7 @@ const FILL_PX = 600
 const MAX_FILL = MAX_NEAR - 200
 
 const COLUMN = 'mx-auto w-full max-w-[808px] px-4 md:px-6'
-/** What the user reads and writes, in the size that they chose: see chatTextSize.ts. */
+/** What the user reads and writes, in the size that they chose: see textSizeChoice.ts. */
 // The browser makes cqh larger by the zoom too, so --chat-height takes that back.
 const SIZED = '[zoom:var(--chat-text-size,1)] [--chat-height:calc(100cqh/var(--chat-text-size,1))]'
 

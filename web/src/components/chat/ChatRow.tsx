@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { formatDuration, type ChatCall } from './chatBlocks'
 import { CopyMessage } from './ChatCopy'
 import { ChatPhotos, ChatSession } from './ChatPhotos'
-import { ChatAgent } from './chatSubagents'
+import { ChatAgent } from './subagentList'
 import { ChatShellOutput } from './ChatShellOutput'
 import { ChatText } from './ChatText'
 

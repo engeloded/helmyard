@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { getChatPhoto } from '@/api/client'
-import { ChatAgent } from './chatSubagents'
+import { ChatAgent } from './subagentList'
 import { PhotoLink } from './PhotoLink'
 
 export const ChatSession = createContext('')

@@ -4,7 +4,7 @@ import { getChatEntry } from '@/api/client'
 import type { ChatEntry } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { ChatSession } from './ChatPhotos'
-import { ChatAgent } from './chatSubagents'
+import { ChatAgent } from './subagentList'
 import { useCopy } from './useCopy'
 
 /** CopyButton says on itself what became of the copy. */
