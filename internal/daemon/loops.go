@@ -22,6 +22,7 @@ const (
 	reconcileEvery = 10 * time.Second
 	watchEvery     = time.Second
 	pruneEvery     = time.Hour
+	publishEvery   = 5 * time.Minute
 	headerTimeout  = 10 * time.Second
 	drainTimeout   = 5 * time.Second
 	// joinTimeout outlasts an attempt of recovery, which is finished before the end.
@@ -59,6 +60,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 	// A loop of its own: nothing of the sessions waits for Jira.
 	if d.jira != nil {
 		work.Go(func() { d.jira.Run(ctx) })
+	}
+
+	// Boards of tickets that are published. What waited while no daemon ran goes first.
+	if d.publisher != nil {
+		work.Go(func() { atOnceAndEvery(ctx, publishEvery, "tasks", d.publisher.Look) })
 	}
 
 	var failed error
@@ -151,9 +157,31 @@ func (d *Daemon) shutdown(server *http.Server, work *sync.WaitGroup) error {
 // every does the work now and then until ctx ends. An error is logged when it changes, not
 // each time.
 func every(ctx context.Context, pause time.Duration, name string, do func(context.Context) error) {
+	repeat(ctx, pause, name, false, do)
+}
+
+// atOnceAndEvery does it the first time without a pause.
+func atOnceAndEvery(ctx context.Context, pause time.Duration, name string, do func(context.Context) error) {
+	repeat(ctx, pause, name, true, do)
+}
+
+func repeat(ctx context.Context, pause time.Duration, name string, now bool, do func(context.Context) error) {
 	tick := time.NewTicker(pause)
 	defer tick.Stop()
 	last := ""
+	attempt := func() {
+		said := ""
+		if err := do(ctx); err != nil && ctx.Err() == nil {
+			said = err.Error()
+		}
+		if said != "" && said != last {
+			log.Printf("%s: %s", name, said)
+		}
+		last = said
+	}
+	if now && ctx.Err() == nil {
+		attempt()
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -163,13 +191,6 @@ func every(ctx context.Context, pause time.Duration, name string, do func(contex
 		if ctx.Err() != nil {
 			return // both were ready
 		}
-		said := ""
-		if err := do(ctx); err != nil && ctx.Err() == nil {
-			said = err.Error()
-		}
-		if said != "" && said != last {
-			log.Printf("%s: %s", name, said)
-		}
-		last = said
+		attempt()
 	}
 }

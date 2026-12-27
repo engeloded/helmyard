@@ -20,6 +20,7 @@ from datetime import date
 from pathlib import Path
 from typing import Optional, Sequence
 
+from helmyard_tasks import publication_state
 from helmyard_tasks.database import Database, Transaction
 from helmyard_tasks.errors import (
     BoardError,
@@ -28,6 +29,7 @@ from helmyard_tasks.errors import (
     RevisionConflictError,
     TicketNotFound,
 )
+from helmyard_tasks.export import Stored
 from helmyard_tasks.history import HistoryContractError, check_linked_detail, parse_history_reference
 from helmyard_tasks.labels import EnforcementMode
 from helmyard_tasks.model import (
@@ -67,6 +69,10 @@ class SqliteBackend(ReleaseReports):
         self.project = project
         self._database = Database(None if str(path) == ":memory:" else Path(path), project)
         self._today = today
+        #: Called after a write that leaves something to publish.
+        self.after_write: Callable[[], None] = lambda: None
+        #: How the publication was at the last write, None if this board is not published.
+        self.publication: publication_state.State | None = None
 
     def _today_str(self) -> str:
         return self._today if self._today is not None else date.today().isoformat()
@@ -117,6 +123,35 @@ class SqliteBackend(ReleaseReports):
             raise TicketNotFound(canonical)
         return found[0]
 
+    def stored(self, tx: Transaction, ticket_ids: Iterable[str] | None = None) -> list[Stored]:
+        """Tickets as their rows are, all of them or these, by number."""
+        if ticket_ids is None:
+            tickets, members = self._rows(tx), self._all_members(tx)
+            details = dict(tuple(row) for row in tx.execute("SELECT ticket_id, text FROM ticket_details"))
+        else:
+            tickets, members, details = [], {}, {}
+            for ticket_id in dict.fromkeys(ticket_ids):
+                tickets += self._rows(tx, "WHERE id = ?", (ticket_id,))
+                members[ticket_id] = [member for (member,) in tx.execute(
+                    "SELECT member_id FROM chunk_members WHERE epic_id = ? ORDER BY position", (ticket_id,)
+                )]
+                for (text,) in tx.execute("SELECT text FROM ticket_details WHERE ticket_id = ?", (ticket_id,)):
+                    details[ticket_id] = text
+        rows = {
+            row["id"]: row for row in (
+                tx.execute("SELECT id, component, revision FROM tickets") if ticket_ids is None else
+                (tx.execute("SELECT id, component, revision FROM tickets WHERE id = ?", (t.id,)).fetchone()
+                 for t in tickets)
+            )
+        }
+        return [
+            Stored(
+                dataclasses.replace(ticket, component=rows[ticket.id]["component"]),
+                rows[ticket.id]["revision"], tuple(members.get(ticket.id, ())), details.get(ticket.id),
+            )
+            for ticket in sorted(tickets, key=lambda ticket: ticket.number)
+        ]
+
     def _store(
         self, tx: Transaction, ticket: Ticket, *, new: bool = False, body_is_document: bool = True
     ) -> Ticket:
@@ -144,12 +179,14 @@ class SqliteBackend(ReleaseReports):
         else:
             changes = ", ".join(f"{name} = ?" for name in _COLUMNS if name != "id")
             tx.execute(f"UPDATE tickets SET {changes} WHERE id = ?", values)
+        tx.changed.append(ticket.id)
         for field, table, column in _LISTS:
             _replace_list(tx, table, "ticket_id", column, ticket.id, getattr(ticket, field))
 
     def _raise_revision(self, tx: Transaction, ticket: Ticket) -> Ticket:
         """For a change of something that is not in the ticket's own row."""
         tx.execute("UPDATE tickets SET revision = revision + 1 WHERE id = ?", (ticket.id,))
+        tx.changed.append(ticket.id)
         return self._one(tx, ticket.id)
 
     @staticmethod
@@ -158,11 +195,46 @@ class SqliteBackend(ReleaseReports):
             raise RevisionConflictError(ticket.id, if_revision, str(ticket.revision))
 
     @contextmanager
-    def _write(self) -> Iterator[Transaction]:
-        """The one way to write: no other method calls the database's own."""
+    def _write(self, action: str, *, unnamed: bool = False) -> Iterator[Transaction]:
+        """The one way to write tickets: no other method calls the database's own. What it
+        changes is queued for a published board in the same transaction. *unnamed* is for a
+        board that is not at its place yet, and so cannot be sent."""
+        waits = False
+        with self._database.write() as tx:
+            self.check_settings()
+            queues = self.project.publish is not None and not unnamed
+            if queues:
+                publication_state.catch_up(tx, self.project)
+                settings = publication_state.settings_only_in_board(tx, self.project)
+            yield tx
+            if tx.changed and queues:
+                if settings:
+                    publication_state.tell_settings(tx, settings)
+                publication_state.add_tickets(tx, action, self.stored(tx, tx.changed))
+            elif tx.changed:
+                publication_state.note_gap(tx)
+            if queues:
+                self.publication, waits = publication_state.read(tx), publication_state.pending(tx)
+        if waits:
+            self.after_write()
+
+    @contextmanager
+    def publication_write(self) -> Iterator[Transaction]:
+        """The other way to write, for the tables of the publication alone."""
         with self._database.write() as tx:
             self.check_settings()
             yield tx
+
+    @contextmanager
+    def publication_settle(self, board: str) -> Iterator[Transaction]:
+        """Only to note the answer of a push of this *board*, which counts whatever the settings
+        say by now, and whatever the project is called."""
+        with self._database.write_to(board) as tx:
+            yield tx
+
+    def publication_read(self):
+        """One state of the board and its publication."""
+        return self._database.read()
 
     # ------------------------------------------------------------------ reads
 
@@ -277,14 +349,14 @@ class SqliteBackend(ReleaseReports):
 
     def create(self, ticket: Ticket, *, commit: bool = True) -> Ticket:
         ticket = self._checked_labels(self._dated(ticket))
-        with self._write() as tx:
+        with self._write("created") as tx:
             if tx.execute("SELECT 1 FROM tickets WHERE id = ?", (ticket.id,)).fetchone():
                 raise ValueError(f"Ticket {ticket.id} already exists — use next_number() under the lock")
             return self._store(tx, ticket, new=True, body_is_document=False)
 
     def create_next(self, ticket: Ticket, *, commit: bool = True) -> Ticket:
         ticket = self._checked_labels(self._dated(ticket))
-        with self._write() as tx:
+        with self._write("created") as tx:
             return self._store(tx, self._numbered(tx, ticket), new=True, body_is_document=False)
 
     def _numbered(self, tx: Transaction, ticket: Ticket) -> Ticket:
@@ -323,7 +395,7 @@ class SqliteBackend(ReleaseReports):
             labels=tuple(labels),
             allowed_models=tuple(allowed_models),
         )))
-        with self._write() as tx:
+        with self._write("created") as tx:
             members = self._members(tx, member_ids)
             epic = self._numbered(tx, epic)
             epic = self._store(tx, dataclasses.replace(epic, body=chunk_body(epic, members)), new=True)
@@ -333,7 +405,7 @@ class SqliteBackend(ReleaseReports):
     def attach_chunk_members(
         self, epic_id: str, member_ids: list[str], *, commit: bool = True, if_revision: Optional[str] = None
     ) -> Ticket:
-        with self._write() as tx:
+        with self._write("members set") as tx:
             epic = self._one(tx, epic_id)
             if epic.type is not TicketType.EPIC:
                 raise NotAnEpicError(epic.id, epic.type.value)
@@ -384,7 +456,7 @@ class SqliteBackend(ReleaseReports):
             before = dataclasses.replace(self.read(ticket_id), labels=tuple(labels))
             changes["labels"] = self._checked_labels(before).labels
         changes["updated"] = updated if updated is not None else self._today_str()
-        with self._write() as tx:
+        with self._write("updated") as tx:
             current = self._one(tx, ticket_id)
             self._expect(current, if_revision)
             if status is not None and status is not current.status:
@@ -401,7 +473,7 @@ class SqliteBackend(ReleaseReports):
         self, ticket_id: str, to: TicketStatus, if_revision: str | None,
         check: Callable[[Ticket, TicketStatus], None],
     ) -> Ticket:
-        with self._write() as tx:
+        with self._write(f"moved to {to.value}") as tx:
             current = self._one(tx, ticket_id)
             self._expect(current, if_revision)
             check(current, to)
@@ -419,7 +491,7 @@ class SqliteBackend(ReleaseReports):
     def _relabel(
         self, change: Callable[[dict[str, Ticket]], list[Ticket]], *, dry_run: bool, commit: bool
     ) -> list[Ticket]:
-        with self._database.read() if dry_run else self._write() as tx:
+        with self._database.read() if dry_run else self._write("labels set") as tx:
             updates = change({ticket.id: ticket for ticket in self._rows(tx)})
             return updates if dry_run else [self._store(tx, ticket) for ticket in updates]
 
@@ -429,7 +501,7 @@ class SqliteBackend(ReleaseReports):
         """Write a whole board into this empty one, all or nothing, with ids, dates, order and
         documents exactly as they are given. *members* and *details* are by ticket id."""
         ids = self.project.ids
-        with self._write() as tx:
+        with self._write("imported", unnamed=True) as tx:
             if tx.execute("SELECT 1 FROM tickets").fetchone():
                 raise BoardError("only an empty board can be filled, and this one has tickets")
             known: set[str] = set()

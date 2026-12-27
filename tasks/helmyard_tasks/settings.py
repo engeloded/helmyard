@@ -10,10 +10,12 @@ What needs the disk (does the folder exist, is it in the project's repository) i
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import re
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import SplitResult, urlsplit
 
 from helmyard_tasks.catalog import TestLabelRule
 from helmyard_tasks.components import ComponentRules, component_key
@@ -38,6 +40,12 @@ _PREFIX = re.compile(r"[A-Z][A-Z0-9]{0,15}")
 _AXIS_NAME = re.compile(r"[a-z][a-z0-9-]*")
 _AXIS_VALUE = re.compile(r"[a-z0-9][a-z0-9.+-]*")
 _CONTRACT_KEY = re.compile(r"[a-z][a-z0-9_]*")
+#: What a published board says of its settings: nothing of this computer.
+_PORTABLE = ("ids", "components", "labels", "release", "files")
+_HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+#: "user@host:path", as SSH and Git write it.
+_SHORT_SSH = re.compile(r"(?:[A-Za-z0-9._][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*:[^:\s-]\S*")
+_BRANCH = re.compile(r"(?!.*(?:\.\.|//|/\.|\.lock(?:/|$)))[A-Za-z0-9_][A-Za-z0-9._/-]*(?<![./])")
 #: Keys of a contract that are no list of values.
 _CONTRACT_FIXED = frozenset({"version", "coverage"})
 
@@ -57,6 +65,25 @@ class FilesSettings:
 
 
 @dataclasses.dataclass(frozen=True)
+class Publish:
+    """The private Git repository that gets every change of a board in a database."""
+
+    remote: str
+    branch: str = "main"
+
+    @property
+    def target(self) -> str:
+        """Both as one text, to compare and to store."""
+        return json.dumps([self.remote, self.branch], ensure_ascii=False)
+
+    @property
+    def local_path(self) -> Path | None:
+        """Where it is, if it is a folder of this computer."""
+        text = self.remote.removeprefix("file://")
+        return Path(text) if text.startswith("/") else None
+
+
+@dataclasses.dataclass(frozen=True)
 class Project:
     """Everything the engine knows about one project."""
 
@@ -70,6 +97,11 @@ class Project:
     labels: LabelRules = LabelRules()
     release: ReleaseReport | None = None
     test_labels: TestLabelRule | None = None
+    publish: Publish | None = None
+    #: The settings that a published board tells, as the file has them, in JSON.
+    portable: str = "{}"
+    #: Of the name and the file, as it is. Helmyard's daemon works out the same.
+    digest: str = dataclasses.field(default="", compare=False)
 
     @property
     def tasks_dir(self) -> Path:
@@ -86,10 +118,17 @@ def load_project(path: Path) -> Project:
     if not valid_name(path.stem):
         raise SettingsError(file, "", "the name may have a-z, 0-9, _ and -, and starts with a letter or digit")
     try:
-        text = path.read_text(encoding="utf-8")
+        data = path.read_bytes()
+        text = data.decode("utf-8")
     except (OSError, UnicodeError) as exc:
         raise SettingsError(file, "", f"cannot be read: {exc}") from exc
-    return parse_project(path.stem, text, file=file)
+    return dataclasses.replace(
+        parse_project(path.stem, text, file=file), digest=settings_digest(path.stem, data)
+    )
+
+
+def settings_digest(name: str, data: bytes) -> str:
+    return hashlib.sha256(name.encode("utf-8") + b"\0" + data).hexdigest()
 
 
 def parse_project(name: str, text: str, *, file: str) -> Project:
@@ -115,7 +154,12 @@ def parse_project(name: str, text: str, *, file: str) -> Project:
         labels=labels,
         release=_release(top.table("release"), root, labels) if "release" in top else None,
         test_labels=_test_labels(top.table("test_labels"), labels) if "test_labels" in top else None,
+        publish=_publish(top.table("publish"), root) if "publish" in top and raw.get("backend") == SQLITE else None,
+        portable=json.dumps(
+            {key: raw[key] for key in _PORTABLE if key in raw}, sort_keys=True, ensure_ascii=False
+        ),
     )
+    top.unused("publish", project.backend == FILES)  # a board of files goes where its repository goes
     top.done()
     if project.backend == SQLITE and project.sqlite_path is None:
         top.refuse("sqlite.path", f'is needed with "backend": "{SQLITE}"')
@@ -171,6 +215,56 @@ def _sqlite_path(table: _Table) -> Path | None:
         # One called "a.db-wal" would be taken for the log of "a.db", and deleted.
         table.refuse("path", 'must end in ".db"')
     return Path(text)
+
+
+def _publish(table: _Table, root: Path) -> Publish:
+    remote = table.line("remote", _REQUIRED)
+    if reason := _remote_error(remote):
+        table.refuse("remote", reason)
+    branch = table.line("branch", "main")
+    if not _BRANCH.fullmatch(branch) or branch == "HEAD":
+        table.refuse("branch", "is not a branch name")
+    table.done()
+    found = Publish(remote, branch)
+    if found.local_path is not None and found.local_path.is_relative_to(root):
+        table.refuse("remote", "must not be in the project's own folder")
+    return found
+
+
+def _remote_error(remote: str) -> str:
+    """Why the address is refused, "" if it is not. It is never repeated: it could hold a login."""
+    if any(char.isspace() or not char.isprintable() for char in remote):
+        return "must not hold spaces or control characters"
+    if remote.startswith("/"):
+        return "" if ".." not in PurePosixPath(remote).parts else "must be a path without .."
+    if "://" not in remote:
+        if _SHORT_SSH.fullmatch(remote):
+            return 'must not hold "?" or "#"' if "?" in remote or "#" in remote else ""
+        return "must be an https or ssh address, user@host:path, file:// or an absolute path"
+    try:
+        url = urlsplit(remote)
+        url.port  # noqa: B018  (raises for a bad one)
+    except ValueError:
+        return "is not a valid address"
+    return _url_error(url)
+
+
+def _url_error(url: SplitResult) -> str:
+    if url.scheme not in ("https", "ssh", "file"):
+        return "must be an https or ssh address, user@host:path, file:// or an absolute path"
+    if url.query or url.fragment:
+        return 'must not hold "?" or "#"'
+    if ".." in PurePosixPath(url.path).parts:
+        return "must be an address without .."
+    if url.scheme == "file":
+        return "" if not url.netloc and url.path.startswith("/") else "must be file:// and an absolute path"
+    if url.password is not None:
+        return "must not hold a password: Git asks your credential helper"
+    if url.username is not None and (url.scheme == "https" or not _HOST.fullmatch(url.username)):
+        return "must not hold a user name with https: Git asks your credential helper"
+    if not _HOST.fullmatch(url.hostname or "") or url.path in ("", "/"):
+        return "must name a host and a repository"
+    return ""
 
 
 def _components(table: _Table | None) -> ComponentRules:
@@ -347,6 +441,11 @@ class _Table:
             if key not in self._taken:
                 self.refuse(key, "is not a known key")
 
+    def unused(self, key: str, when: bool) -> None:
+        """Known, and not looked at."""
+        if when:
+            self._taken.add(key)
+
     def _take(self, key: str, default: Any, kind: type, name: str) -> Any:
         self._taken.add(key)
         value = self._raw.get(key, default)
@@ -365,7 +464,7 @@ class _Table:
             self.refuse(key, "holds a NUL character")
         return value
 
-    def line(self, key: str, default: str) -> str:
+    def line(self, key: str, default: Any) -> str:
         value = self.text(key, default)
         if value != value.strip() or "\n" in value or "\r" in value:
             self.refuse(key, "must be one line without spaces around it")

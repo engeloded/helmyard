@@ -326,6 +326,21 @@ func TestNothingRunsAfterTheSignal(t *testing.T) {
 	}
 }
 
+// What waited while no daemon ran does not wait for the first tick.
+func TestTheFirstLookIsAtOnce(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		atOnceAndEvery(ctx, time.Hour, "test", func(context.Context) error { cancel(); return nil })
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("it waits for the tick")
+	}
+}
+
 func TestNothingListensAfterTheEnd(t *testing.T) {
 	r := newRig(t)
 	d, stop := r.serve()

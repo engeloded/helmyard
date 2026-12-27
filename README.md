@@ -227,6 +227,9 @@ helmyard taskctl project add shop --root ~/code/shop --prefix SHOP
 helmyard taskctl --project shop create --title "First ticket" --type Task --priority P2 --component web --effort S
 ```
 
+A board in a database can also be sent to a private Git repository, every change as a commit:
+`helmyard taskctl project publish shop --remote ADDRESS` shows what would happen.
+
 ### VS Code in the browser
 
 You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it

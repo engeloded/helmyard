@@ -52,7 +52,7 @@ def test_list_tools_names(mcp_backend):
         "task_update", "task_archive", "task_reject", "task_list", "task_search",
         "task_next_number", "task_deps", "task_test_labels", "task_graph", "task_board",
         "task_validate", "task_check_branch", "task_chunk_members", "task_is_blocked",
-        "task_release_rollup",
+        "task_release_rollup", "task_publication",
     }
     assert expected == names
 

@@ -97,8 +97,16 @@ func runDaemon(cfg *config.Config, configPath, addr string) error {
 	if err != nil {
 		log.Printf("no updates of Helmyard are looked for: %v", err)
 	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	engine, err := tasksOf(home, os.Getenv, io.Discard)
+	if err != nil {
+		return err
+	}
 	d, err := daemon.Start(ctx, daemon.Options{Config: cfg, DataDir: dataDir, Addr: addr, AddrBy: by, TmuxDir: tmuxDir,
-		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Updates: updates})
+		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Updates: updates, Tasks: engine})
 	if err != nil {
 		return err
 	}

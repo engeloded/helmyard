@@ -283,6 +283,12 @@ def _maintenance(project: Project) -> list[types.Tool]:
             strictness if project.labels.required is not None else {},
         ),
         _tool(
+            "task_publication",
+            "Say how far the board is sent to its private Git repository: {state, reason, ...}, where state is "
+            "off, stopped, failing, pending or current. A ticket that is not listed as waiting has arrived at "
+            "the revision that task_read shows, unless whole_board_waits.",
+        ),
+        _tool(
             "task_check_branch",
             "Say whether the checkout of a path is on the branch where the project files its tickets. "
             "exit_code 3 means that it is not.",

@@ -39,6 +39,7 @@ import (
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tasks"
 	"github.com/engeloded/helmyard/internal/tmux"
 	"github.com/engeloded/helmyard/internal/update"
 	"github.com/engeloded/helmyard/internal/watcher"
@@ -69,6 +70,8 @@ type Options struct {
 	Service service.Runner
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
+	// Tasks is the ticket engine, whose boards are published on a cycle; nil for none of it.
+	Tasks *tasks.Tasks
 
 	// The rest is set by tests only; the zero values are the host's own.
 	Executable    string
@@ -93,7 +96,8 @@ type Daemon struct {
 	rules      overview.Rules
 	jira       *jira.Cache // nil when tasks are off
 	api        *api.Server
-	updates    *update.Watcher // nil for a build from the source
+	updates    *update.Watcher  // nil for a build from the source
+	publisher  *tasks.Publisher // nil without the ticket engine
 	pruned     time.Time
 	asked      asked
 	startups   startups
@@ -138,6 +142,9 @@ func Start(ctx context.Context, opts Options) (*Daemon, error) {
 		return nil, err
 	}
 	d := &Daemon{dataDir: opts.DataDir, store: ledger, updates: opts.Updates}
+	if opts.Tasks != nil {
+		d.publisher = &tasks.Publisher{Tasks: opts.Tasks}
+	}
 	if err := d.start(ctx, opts); err != nil {
 		return nil, errors.Join(err, d.Close())
 	}
