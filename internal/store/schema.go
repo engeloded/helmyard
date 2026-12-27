@@ -9,7 +9,7 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -184,6 +184,9 @@ CREATE INDEX idx_sessions_parent ON sessions(parent_session_id);
 // schemaV6 keeps whether a session has its subagents as the user configured them. Of the sessions from
 // before nobody knows who started them, so they have none.
 const schemaV6 = `ALTER TABLE sessions ADD COLUMN own_subagents INTEGER NOT NULL DEFAULT 0 CHECK(own_subagents IN (0,1));`
+
+// schemaV8 keeps the reasoning effort that a session was given, "" for the agent's own.
+const schemaV8 = `ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '';`
 
 // schemaV4 is the queue of messages between sessions. seq is the order in which they came. The
 // sessions are no references: what became of a message can be asked after either is deleted. The

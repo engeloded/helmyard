@@ -84,8 +84,8 @@ export function SettingsPage() {
   const savedRoot = useMemo(() => readConfig(file?.text ?? ''), [file?.text])
   const cards = useMemo(() => planOf(file?.fields ?? []), [file?.fields])
 
-  // Of the tickets, only Jira's token can be a command.
-  const hasJira = valueAt(root, ['tasks', 'mode']) === 'jira'
+  // Of the tickets, only Jira's token can be a command. Its settings are offered only where the feature is on.
+  const hasJira = !!file?.fields.some((field) => field.path === 'tasks.mode') && valueAt(root, ['tasks', 'mode']) === 'jira'
   const isDirty = settings.dirty || agents.dirty
   const leaving = useBlocker({
     shouldBlockFn: ({ next }) => isDirty && !isSettingsPath(next.pathname) && next.pathname !== '/login',

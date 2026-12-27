@@ -33,7 +33,7 @@ func (to recipient) serversPage(rows []string) *harness.ServersPage {
 func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefusal) {
 	rows, no := dialogIn(shown)
 	if no == "" {
-		return rows, ""
+		return withoutAbove(rows, to.above), ""
 	}
 	if page := pageIn(shown); page != nil && to.serversPage(page) != nil {
 		return page, ""

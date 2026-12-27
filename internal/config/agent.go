@@ -71,6 +71,7 @@ func (c *Config) Resolve(ctx context.Context, name string) (supervisor.AgentSpec
 	spec := supervisor.AgentSpec{Name: agent.Name, Harness: agent.Harness, Command: slices.Clone(agent.Command), OtherProvider: agent.BaseURL != ""}
 	if agent.Harness == store.HarnessCodex {
 		spec = codexSpec(spec, agent.BaseURL, key)
+		spec.UpdateCheck = c.Updates.Codex
 	} else {
 		spec = claudeSpec(spec, agent, key)
 	}

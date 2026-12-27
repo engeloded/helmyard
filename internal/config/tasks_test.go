@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const jiraBase = "tasks:\n  mode: jira\n  email: a@example.com\n  token: {env: T}\n"
+const jiraBase = "experimental: {jira: true}\ntasks:\n  mode: jira\n  email: a@example.com\n  token: {env: T}\n"
 
 func TestTasksDefaultsAndCloudID(t *testing.T) {
 	c := loaded(t, jiraBase+"  site: https://x.example/\n")
@@ -32,11 +32,21 @@ func TestSiteIsAnOriginAndCloudIDPlain(t *testing.T) {
 	}
 }
 
+func TestJiraIsOffUntilTheExperimentIsOn(t *testing.T) {
+	c := loaded(t, "tasks: {mode: jira}\nactions:\n  a: {}\n")
+	if c.Tasks.Mode != TasksOff || c.Actions != nil || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "experimental.jira") {
+		t.Errorf("%q %v %q", c.Tasks.Mode, c.Actions, c.Warnings)
+	}
+	if c := loaded(t, "actions:\n  a: {}\n"); c.Actions != nil || len(c.Warnings) != 0 {
+		t.Errorf("%v %q", c.Actions, c.Warnings)
+	}
+}
+
 func TestActionsWithoutTasksWarn(t *testing.T) {
 	warned := func(c *Config) bool {
 		return slices.ContainsFunc(c.Warnings, func(w string) bool { return strings.Contains(w, "tasks.mode is off") })
 	}
-	if !warned(loaded(t, "actions:\n  a: {}\n")) {
+	if !warned(loaded(t, "experimental: {jira: true}\nactions:\n  a: {}\n")) {
 		t.Error("no warning")
 	}
 	if warned(loaded(t, jiraBase+"  site: https://x.example\nactions:\n  a: {}\n")) || warned(loaded(t, "")) {

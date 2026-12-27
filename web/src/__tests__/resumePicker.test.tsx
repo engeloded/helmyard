@@ -68,6 +68,15 @@ describe('ResumePicker', () => {
     await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'codex', model: 'sol' }))
   })
 
+  it('goes on with an effort', async () => {
+    api.models.mockResolvedValue([{ id: 'fable', name: 'Fable', runs: 'Fable', efforts: ['low', 'max'] }])
+    open()
+    await row('a')
+    fireEvent.change(await screen.findByLabelText('Effort'), { target: { value: 'max' } })
+    fireEvent.click(await row('a'))
+    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude', effort: 'max' }))
+  })
+
   it('searches those of the chosen program', async () => {
     open()
     await row('a')

@@ -111,7 +111,6 @@ In the repository:
 | `internal/recovery` | What happens after a reboot |
 | `internal/config`, `internal/agentconf` | Helmyard's configuration, and that of the agents |
 | `internal/gitview` | Branches and diffs, read only |
-| `internal/jira` | Tickets from Jira, read only |
 | `internal/mail` | Messages between sessions |
 | `internal/install`, `internal/service`, `internal/doctor` | Install, service and checks |
 | `tasks` | The optional ticket board, in Python |
@@ -122,5 +121,5 @@ In the repository:
 
 - It is for one user on one machine. There are no accounts, roles or shared views.
 - It needs tmux, which is why there is no Windows version.
-- It has no workflow. Tickets and buttons are data in the configuration, and the user starts everything. Orchestration will
+- It has no workflow. Agents and project folders are data in the configuration, and the user starts everything. Orchestration will
   be built on top of this.

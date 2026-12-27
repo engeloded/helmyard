@@ -24,7 +24,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 let run: Awaited<ReturnType<typeof makeRun>>
 let shared: string | undefined
 let bin: string
-const first = () => `# My own words\n${config()}permissions: ask   # careful\n`
+const first = () => `# My own words\n${config()}experimental: { jira: true }\npermissions: ask   # careful\n`
 const file = () => path.join(run.state.root, 'config.yaml')
 
 test.beforeAll(async () => {
@@ -179,7 +179,7 @@ test('an address leads to a section, a former one too, and a problem to its fiel
   await expect(page.getByLabel('Other addresses')).toBeInViewport()
   await shot(page, 'network')
   await page.getByRole('button', { name: 'Discard' }).click()
-  for (const name of ['General', 'Projects and tasks', 'Notifications', 'Hooks', 'Config file']) {
+  for (const name of ['General', 'Projects', 'Notifications', 'Hooks', 'Config file']) {
     await go(page, name)
     expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     await shot(page, name.split(' ')[0].toLowerCase())
@@ -217,4 +217,20 @@ test('the text of the file tells its wrong lines, and a file that changed is not
   await page.getByRole('link', { name: 'Sessions' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+})
+
+test('the prompt to go on with is a box in the Settings, which fits the screen', async ({ page, isMobile }) => {
+  fs.writeFileSync(file(), first())
+  await open(page, isMobile)
+  await go(page, 'General')
+  const box = page.getByLabel('Prompt to go on with')
+  await expect(box).toHaveCount(0)
+  await page.getByLabel('After a reboot', { exact: true }).selectOption('continue')
+  await expect(box).toHaveValue(/^Check what was finished/)
+  await box.fill('Run the tests.')
+  await box.scrollIntoViewIfNeeded()
+  expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  await shot(page, 'go-on')
+  await page.getByRole('button', { name: 'Reset to default' }).click()
+  await expect(box).toHaveValue(/^Check what was finished/)
 })

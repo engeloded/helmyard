@@ -102,7 +102,11 @@ func (s *Server) chatStop(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	s.answerOnce(w, r, in.ID, func(kept bool) (map[string]any, error) {
 		result, err := s.cfg.Supervisor.StopAgent(ctx, r.PathValue("id"), known, kept)
-		return returnedBody(result.Outcome, result.Reason, result.Returned), err
+		body := returnedBody(result.Outcome, result.Reason, result.Returned)
+		if result.Line != nil {
+			body["line"] = result.Line
+		}
+		return body, err
 	})
 }
 

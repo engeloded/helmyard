@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/config"
@@ -134,9 +135,16 @@ func (s *Server) answerConfig(w http.ResponseWriter, r *http.Request, backup str
 	writeJSON(w, http.StatusOK, body)
 }
 
-// configFields offers only the agents that are on this machine, or all while none is found.
+// configFields offers only the agents that are on this machine, or all while none is found. The
+// settings of the tickets of Jira are offered only with the experimental feature on.
 func (s *Server) configFields() []config.Field {
 	fields := config.Fields()
+	if !s.cfg.Config.Experimental.Jira {
+		fields = slices.DeleteFunc(fields, func(f config.Field) bool {
+			top, _, _ := strings.Cut(f.Path, ".")
+			return top == "tasks" || top == "actions"
+		})
+	}
 	for i, f := range fields {
 		if f.Path != "agents.*.harness" || s.cfg.Programs == nil {
 			continue

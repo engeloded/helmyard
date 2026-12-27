@@ -45,10 +45,12 @@ type Config struct {
 	Agents       []Agent // in the file's order
 	DefaultAgent string
 	// Shell is what a session without an agent runs.
-	Shell    []string
-	Tasks    Tasks
-	Projects map[string]Project
-	Actions  []Action // in the file's order: the first match is the main button
+	Shell []string
+	Tasks Tasks
+	// Experimental turns on what is not tested enough to be offered.
+	Experimental Experimental
+	Projects     map[string]Project
+	Actions      []Action // in the file's order: the first match is the main button
 	// GroupBy lists what sessions are grouped by; the first that applies counts.
 	GroupBy       []string
 	TicketPattern *regexp.Regexp
@@ -82,6 +84,12 @@ type Tasks struct {
 	MyTickets string
 }
 
+// Experimental holds the features that are off unless the file turns them on.
+type Experimental struct {
+	// Jira allows tasks.mode jira. Off, nothing of Jira or of the ticket actions is there.
+	Jira bool
+}
+
 // Project says where a ticket's session opens.
 type Project struct{ Folder string }
 
@@ -89,6 +97,8 @@ type Project struct{ Folder string }
 type Recovery struct {
 	Default store.Recovery
 	Helpers recovery.Helpers
+	// Prompt is what a session that is to go on is asked to do.
+	Prompt string
 }
 
 // Alerts says how the user is told that a session needs them.
@@ -98,10 +108,14 @@ type Alerts struct {
 }
 
 // Theme says how the pages look.
-type Theme struct{ Palette string }
+type Theme struct {
+	Palette string
+	Clock   bool
+}
 
-// Updates says whether the app looks for its own new releases.
-type Updates struct{ Check bool }
+// Updates says whether the app looks for its own new releases. Codex leaves on Codex's check for
+// its own at its start, which else is off.
+type Updates struct{ Check, Codex bool }
 
 func defaults() *Config {
 	return &Config{
@@ -112,11 +126,11 @@ func defaults() *Config {
 		GroupBy:       []string{"epic", "ticket", "parent_session", "folder"},
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,
-		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent},
+		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent, Prompt: recovery.DefaultPrompt},
 		Alerts: Alerts{Browser: true, HideTitles: true, Ntfy: Ntfy{
 			Server: defaultNtfyServer, IncludeText: true, Priority: NtfyPriority{"high", "high", "high"},
 		}},
-		Theme:   Theme{Palette: Palettes[0]},
+		Theme:   Theme{Palette: Palettes[0], Clock: true},
 		Updates: Updates{Check: true},
 		Listen:  DefaultListen,
 	}

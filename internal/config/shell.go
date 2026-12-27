@@ -29,7 +29,7 @@ func (c *Config) ShellSpec() supervisor.AgentSpec {
 // Withheld are the variables that neither tmux nor anything in a session gets: the tokens of
 // Jira and of ntfy are the daemon's alone.
 func (c *Config) Withheld() (names []string) {
-	if c.Tasks.Mode == TasksJira && c.Tasks.Token.Env != "" {
+	if c.Tasks.Token.Env != "" {
 		names = append(names, c.Tasks.Token.Env)
 	}
 	if c.Alerts.Ntfy.TokenEnv != "" {

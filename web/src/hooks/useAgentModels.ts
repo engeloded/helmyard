@@ -8,6 +8,8 @@ export interface AgentModels {
   /** What the agent runs without a choice, '' when that is not known. */
   own: string
   list: { value: string; label: string }[]
+  /** The efforts that a model can have, the least first; '' is the agent's own model. */
+  effortsOf: (model: string) => string[]
   /** Why the list is not there. */
   note?: string
 }
@@ -51,14 +53,22 @@ export function useAgentModels(agent: Agent | undefined): AgentModels {
     }
   }, [asks])
 
-  if (!agent) return { own: '', list: [] }
+  if (!agent) return { own: '', list: [], effortsOf: () => [] }
   const answer = offered?.agent === asks ? offered.models : null
   const models = Array.isArray(answer) ? answer : []
-  if (isListed) return { own: nameOf(agent.models[0], models), list: agent.models.map((model) => ({ value: model, label: nameOf(model, models) })) }
+  const effortsOf = (model: string) => effortsFor(models, model || (agent.models[0] ?? DEFAULT))
+  if (isListed) return { own: nameOf(agent.models[0], models), list: agent.models.map((model) => ({ value: model, label: nameOf(model, models) })), effortsOf }
   const own = ownOf(agent, config, models)
-  if (answer === null) return { own, list: [], note: 'Asking the agent for its models…' }
+  if (answer === null) return { own, list: [], effortsOf, note: 'Asking the agent for its models…' }
   const list = models.filter((model) => model.id !== DEFAULT).map((model) => ({ value: model.id, label: modelLabel(model.name, model.runs) }))
-  return { own, list, note: list.length === 0 ? 'The agent did not tell its models. Another one can be typed.' : undefined }
+  return { own, list, effortsOf, note: list.length === 0 ? 'The agent did not tell its models. Another one can be typed.' : undefined }
+}
+
+/** As the daemon has it: of a model that the agent did not list, or lists without any, nobody knows
+ *  the efforts, so these are all that the agent has. */
+function effortsFor(models: AgentModel[], id: string): string[] {
+  const own = models.find((model) => model.id === id)?.efforts
+  return own?.length ? own : [...new Set(models.flatMap((model) => model.efforts ?? []))]
 }
 
 /** The model of the agent's own settings, or what the agent takes when they name none. */

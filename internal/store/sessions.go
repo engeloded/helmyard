@@ -11,7 +11,7 @@ import (
 
 const sessionColumns = `id, agent, harness, model, permission_mode, cwd, config_dir, tmux_session, conversation_id, state, label,
 	COALESCE(ticket_key,''), COALESCE(group_name,''), COALESCE(parent_session_id,''), COALESCE(action,''), COALESCE(recovery,''),
-	own_subagents, created_at, updated_at`
+	own_subagents, effort, created_at, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -20,7 +20,7 @@ func scanSession(row scanner) (Session, error) {
 	var created, updated string
 	err := row.Scan(&out.ID, &out.Agent, &out.Harness, &out.Model, &out.PermissionMode, &out.Cwd, &out.ConfigDir, &out.TmuxSession,
 		&out.ConversationID, &out.State, &out.Label, &out.TicketKey, &out.GroupName, &out.ParentSessionID, &out.Action,
-		&out.Recovery, &out.OwnSubagents, &created, &updated)
+		&out.Recovery, &out.OwnSubagents, &out.Effort, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
@@ -38,11 +38,11 @@ func scanSession(row scanner) (Session, error) {
 
 func insertSession(tx *sql.Tx, in Session, now string) error {
 	_, err := tx.Exec(`INSERT INTO sessions(id, agent, harness, model, permission_mode, cwd, config_dir, tmux_session, conversation_id,
-			state, label, ticket_key, group_name, parent_session_id, action, recovery, own_subagents, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			state, label, ticket_key, group_name, parent_session_id, action, recovery, own_subagents, effort, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ID, in.Agent, in.Harness, in.Model, in.PermissionMode, in.Cwd, in.ConfigDir, in.TmuxSession, in.ConversationID, in.State, in.Label,
 		nullable(in.TicketKey), nullable(in.GroupName), nullable(in.ParentSessionID), nullable(in.Action), nullable(string(in.Recovery)),
-		in.OwnSubagents, now, now)
+		in.OwnSubagents, in.Effort, now, now)
 	if err != nil {
 		return fmt.Errorf("store: insert session: %w", err)
 	}
@@ -202,8 +202,22 @@ func (s *Store) setField(id, column string, value any) (Session, error) {
 // SetLabel sets the name shown to the user.
 func (s *Store) SetLabel(id, label string) (Session, error) { return s.setField(id, "label", label) }
 
-// SetModel sets the model that the next run starts with.
-func (s *Store) SetModel(id, model string) (Session, error) { return s.setField(id, "model", model) }
+// SetModel sets the model and the effort that the next run starts with, "" for the agent's own.
+func (s *Store) SetModel(id, model, effort string) (Session, error) {
+	var out Session
+	err := s.write(func(tx *sql.Tx, now string) error {
+		res, err := tx.Exec(`UPDATE sessions SET model=?, effort=?, updated_at=? WHERE id=?`, model, effort, now, id)
+		if err := changedOne(res, err, ErrNotFound); err != nil {
+			return err
+		}
+		out, err = sessionTx(tx, id)
+		return err
+	})
+	if err != nil {
+		return Session{}, fmt.Errorf("store: set the model: %w", err)
+	}
+	return out, nil
+}
 
 // SetGroup puts the session in a group; an empty name takes it out.
 func (s *Store) SetGroup(id, group string) (Session, error) {

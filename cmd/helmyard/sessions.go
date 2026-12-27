@@ -15,7 +15,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/engeloded/helmyard/internal/api"
-	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/tmux"
 )
@@ -48,11 +47,19 @@ func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) err
 		if setup != nil {
 			setup(c.flags)
 		}
+		if help := helpOf[name]; help != nil {
+			c.flags.Usage = func() {} // the usage follows a mistake, and help is asked for
+		}
 		if i := slices.Index(args, "--"); i >= 0 {
 			args, c.tail = args[:i], args[i+1:]
 		}
 		for {
-			if err := c.flags.Parse(args); err != nil {
+			err := c.flags.Parse(args)
+			if help := helpOf[name]; help != nil && errors.Is(err, flag.ErrHelp) {
+				help(stdout, c.flags)
+				return exitOK
+			}
+			if err != nil {
 				fmt.Fprint(stderr, usage)
 				return exitUsage
 			}
@@ -87,11 +94,7 @@ func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) err
 
 // ask calls the daemon and returns its answer.
 func ask(method, path string, in any) (json.RawMessage, error) {
-	dataDir, err := appdir.DataDir()
-	if err != nil {
-		return nil, err
-	}
-	daemon, err := client.Open(dataDir)
+	daemon, err := toDaemon()
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +233,7 @@ func showCommand() func([]string, io.Writer, io.Writer) int {
 		s := got.Session
 		table := tabwriter.NewWriter(c.stdout, 0, 8, 2, ' ', 0)
 		for _, line := range [][2]string{
-			{"id", s.ID}, {"name", s.Name}, {"state", stateOf(s)}, {"agent", s.Agent}, {"model", s.Model},
+			{"id", s.ID}, {"name", s.Name}, {"state", stateOf(s)}, {"agent", s.Agent}, {"model", s.Model}, {"effort", s.Effort},
 			{"permissions", string(s.PermissionMode)}, {"folder", s.Cwd}, {"ticket", s.TicketKey}, {"group", s.GroupKey},
 			{"parent", s.ParentID}, {"recovery", string(s.Recovery)}, {"conversation", s.SessionID}, {"attach", s.AttachCommand},
 		} {
@@ -262,24 +265,27 @@ func stopCommand() func([]string, io.Writer, io.Writer) int {
 }
 
 func launchCommand() func([]string, io.Writer, io.Writer) int {
-	var agent, model, permissions, cwd, label, ticket, recovery, promptFile *string
+	var agent, model, effort, permissions, cwd, label, ticket, action, group, recovery, promptFile *string
 	var noParent, shell *bool
 	return sessionCommand("launch", func(f *flag.FlagSet) {
 		shell = f.Bool("shell", false, "only a shell, without an agent")
-		agent = f.String("agent", "", "a configured agent")
-		model = f.String("model", "", "one of the agent's models")
-		permissions = f.String("permissions", "", "ask, accept_edits, plan, auto or yolo")
-		cwd = f.String("cwd", "", "the folder; by default this one")
-		label = f.String("label", "", "the session's name")
-		ticket = f.String("ticket", "", "the ticket it is for")
-		recovery = f.String("recovery", "", "resume, continue, ask or off")
-		promptFile = f.String("prompt-file", "", "read the prompt from this file")
+		agent = f.String("agent", "", "`NAME` of a configured agent, listed below; by default that of the configuration")
+		model = f.String("model", "", "`MODEL` of the agent, listed below; by default the agent's own")
+		effort = f.String("effort", "", effortHelp)
+		permissions = f.String("permissions", "", "permission `MODE`: "+permissionHelp+"; by default that of the parent session or of the configuration")
+		cwd = f.String("cwd", "", "`DIR` to run in; by default the current one")
+		label = f.String("label", "", "`NAME` of the session")
+		ticket = f.String("ticket", "", "`KEY` of the ticket it is for")
+		action = f.String("action", "", "`NAME` of a configured action, for its agent and what a reboot does; its prompt is not sent")
+		group = f.String("group", "", "`GROUP` to put it in")
+		recovery = f.String("recovery", "", "`HOW` it comes back after a reboot: resume, continue, ask or off; by default that of the configuration")
+		promptFile = f.String("prompt-file", "", "read the prompt from `FILE`, instead of after --")
 		noParent = f.Bool("no-parent", false, "do not make it a helper of this session")
 	}, func(c *call) error {
 		if len(c.args) > 0 || *promptFile != "" && len(c.tail) > 0 {
 			return errUsage
 		}
-		if *shell && (*agent != "" || *model != "" || *permissions != "" || *promptFile != "" || len(c.tail) > 0) {
+		if *shell && (*agent != "" || *model != "" || *effort != "" || *action != "" || *permissions != "" || *promptFile != "" || len(c.tail) > 0) {
 			return errUsage
 		}
 		prompt := strings.Join(c.tail, " ")
@@ -303,6 +309,11 @@ func launchCommand() func([]string, io.Writer, io.Writer) int {
 		}
 		if *shell {
 			body["shell"] = true
+		}
+		for key, value := range map[string]string{"effort": *effort, "action": *action, "group": *group} {
+			if value != "" {
+				body[key] = value
+			}
 		}
 		if id := os.Getenv(tmux.SessionEnv); id != "" && !*noParent {
 			body["parent_id"] = id

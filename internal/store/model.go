@@ -83,9 +83,11 @@ func (r Recovery) Valid() bool {
 type Session struct {
 	ID string
 	// Agent is the configured name; the core gives it no meaning.
-	Agent          string
-	Harness        Harness
-	Model          string
+	Agent   string
+	Harness Harness
+	Model   string
+	// Effort is the reasoning effort that it was given, "" for the agent's own.
+	Effort         string
 	PermissionMode PermissionMode
 	Cwd            string
 	// ConfigDir is the folder the agent keeps its files in, when that is not its usual one. A

@@ -148,22 +148,35 @@ func (s *Supervisor) sendAsUser(ctx context.Context, sessionID, messageID string
 		// Queued behind a turn it could start another plan.
 		e.text, e.photos, e.start, e.over = UserMessage{Text: chat.StartPlan}.typed(), nil, message.Start, turnOver
 	}
-	d := deliver(ctx, sessionID, e)
-	for deadline := time.Now().Add(busyWait); mayPass(d.why) && time.Now().Before(deadline); {
-		time.Sleep(busyPoll)
-		d = deliver(ctx, sessionID, e)
+	patiently := func(e errand) delivery {
+		d := deliver(ctx, sessionID, e)
+		for deadline := time.Now().Add(busyWait); mayPass(d.why) && (e.wanted == nil || e.wanted()) && time.Now().Before(deadline); {
+			time.Sleep(busyPoll)
+			d = deliver(ctx, sessionID, e)
+		}
+		return d
 	}
+	if message.Shell {
+		m, err = s.sendShellLine(ctx, m, message.Text, e, patiently)
+		return Sent{SessionMessage: m}, err
+	}
+	d := patiently(e)
 	if d.err != nil {
 		log.Printf("message %s to session %s: %s: %v", messageID, sessionID, d.outcome, d.err)
 	}
 	return Sent{SessionMessage: s.settleMessage(m, d), OpenedMenu: d.menu, Queued: d.queued}, nil
 }
 
-// SentFromChat is the record of a message to the session, or store.ErrNotFound.
+// SentFromChat is the record of a message to the session, or store.ErrNotFound. A shell line that
+// waits is store.MessageWaiting.
 func (s *Supervisor) SentFromChat(sessionID, messageID string) (store.SessionMessage, error) {
+	waits := s.lineWaits(sessionID, messageID) // first, or what is read here could be older
 	m, err := s.cfg.Store.SessionMessage(messageID)
 	if err == nil && m.SessionID != sessionID {
 		return store.SessionMessage{}, store.ErrNotFound
+	}
+	if err == nil && waits {
+		m.Outcome, m.Reason = store.MessageWaiting, ""
 	}
 	return m, err
 }

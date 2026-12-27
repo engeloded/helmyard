@@ -67,6 +67,8 @@ type Config struct {
 	Default store.Recovery
 	// Helpers is with_parent when empty.
 	Helpers Helpers
+	// Prompt follows what a session that is to go on is told; DefaultPrompt when empty.
+	Prompt string
 	// ActionDefault returns the setting of an action, "" when it has none or is unknown. The
 	// daemon must not copy that into the session: there it would count as the session's own.
 	ActionDefault func(action string) store.Recovery
@@ -98,6 +100,7 @@ func New(cfg Config) (*Recovery, error) {
 	if cfg.Helpers != HelpersWithParent && cfg.Helpers != HelpersResume {
 		return nil, fmt.Errorf("recovery: unknown setting for helpers %q", cfg.Helpers)
 	}
+	cfg.Prompt = cmp.Or(cfg.Prompt, DefaultPrompt)
 	if cfg.ActionDefault == nil {
 		cfg.ActionDefault = func(string) store.Recovery { return "" }
 	}

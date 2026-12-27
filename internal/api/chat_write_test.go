@@ -96,6 +96,11 @@ func (f *fakeWriter) EnterSignInAddress(_ context.Context, _, address string, se
 	return f.refusal, f.writeErr
 }
 
+func (f *fakeWriter) CancelLine(session, id string) (bool, error) {
+	f.answered = append(f.answered, "cancel "+session+" "+id)
+	return true, f.writeErr
+}
+
 func (f *fakeWriter) StopAgent(_ context.Context, _ string, known []supervisor.UserMessage, kept bool) (supervisor.StopResult, error) {
 	f.kept = kept
 	f.sent = append(f.sent, known...)
@@ -259,6 +264,40 @@ func TestChatSentAndStop(t *testing.T) {
 	want := []string{`{"id":"` + chatID + `","outcome":"unconfirmed"}`, `{"error":"There is no such thing."}`, `{"left":true,"outcome":"stopped","returned":[{"text":"hello","photos":["a.png"]}]}`}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// A shell line that waits has no other way back than this.
+func TestChatCancelShellLine(t *testing.T) {
+	w := &fakeWriter{}
+	status, body := chatWriteServer(t, w)(http.MethodDelete, "messages/"+chatID, "")
+	if status != 200 || body != `{"cancelled":true}` || strings.Join(w.answered, "|") != "cancel s1 "+chatID {
+		t.Fatalf("%d %s, %q", status, body, w.answered)
+	}
+}
+
+// Another site cannot take a line back in the user's browser.
+func TestChatCancelNeedsTheOwnOrigin(t *testing.T) {
+	r := newRig(t)
+	cookie := r.login()
+	path := "/api/sessions/s1/chat/messages/" + chatID
+	if status, _ := r.call(http.MethodDelete, path, "", browser(cookie, with("Origin", "https://evil.example"))); status != http.StatusForbidden || len(r.sup.answered) > 0 {
+		t.Errorf("another origin: %d, %q", status, r.sup.answered)
+	}
+	if status, _ := r.call(http.MethodDelete, path, "", noToken); status != http.StatusUnauthorized || len(r.sup.answered) > 0 {
+		t.Errorf("nobody: %d, %q", status, r.sup.answered)
+	}
+	if status, _ := r.call(http.MethodDelete, path, "", browser(cookie, with("Origin", r.page))); status != http.StatusOK || len(r.sup.answered) != 1 {
+		t.Errorf("the page: %d, %q", status, r.sup.answered)
+	}
+}
+
+// The page where Stop was pressed may not be the one that sent the shell line.
+func TestChatStopReturnsTheShellLine(t *testing.T) {
+	w := &fakeWriter{stop: supervisor.StopResult{Outcome: supervisor.StopRefused, Reason: store.RefusedBusy, Line: &supervisor.WaitingLine{ID: "m", Text: "!ls", Why: store.RefusedShellBusy}}}
+	_, body := chatWriteServer(t, w)(http.MethodPost, "stop", `{"id":"`+chatID+`"}`)
+	if want := `{"line":{"id":"m","text":"!ls","since":"0001-01-01T00:00:00Z","why":"shell-busy"},"outcome":"refused","reason":"busy","returned":[]}`; body != want {
+		t.Errorf("body = %s", body)
 	}
 }
 
@@ -441,7 +480,7 @@ func (f *fakeWriter) AgentScreen(context.Context, string) (supervisor.AgentScree
 func TestChatScreenAndLines(t *testing.T) {
 	w := &fakeWriter{screen: supervisor.AgentScreen{Hold: supervisor.HoldMenu, Text: "1. a", Reading: "r.1", SetupShown: harness.SetupShown{Now: harness.Setup{Mode: "plan mode"}}}}
 	ask := chatWriteServer(t, w)
-	if status, body := ask(http.MethodGet, "screen", ""); status != 200 || body != `{"answered":false,"began":{},"cut":false,"fresh":false,"hold":"menu","now":{"mode":"plan mode"},"reading":"r.1","said":null,"servers":null,"start":false,"text":"1. a","waits":false,"works":false}` {
+	if status, body := ask(http.MethodGet, "screen", ""); status != 200 || body != `{"answered":false,"began":{},"cut":false,"fresh":false,"hold":"menu","line":null,"now":{"mode":"plan mode"},"reading":"r.1","said":null,"servers":null,"start":false,"text":"1. a","waits":false,"works":false}` {
 		t.Errorf("screen: %d %s", status, body)
 	}
 	w.writeErr = errors.New("no pane")

@@ -1,10 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import * as fs from 'node:fs'
+import * as http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import * as path from 'node:path'
 import { SCREENS, SHOTS, start, type ModelTalk } from './model-talk'
-import { capturePane, sessionURL } from './chat-talk'
+import { capturePane, sessionURL, typeIn } from './chat-talk'
 import { kill, tmux } from './helpers'
-import { STORAGE_ENV } from './state'
+import { config, makeRun } from './setup'
+import { STATE_ENV, STORAGE_ENV } from './state'
 
 // What a session runs with, the button for its model, and how full its conversation is. The
 // agents of the rig show a message box and a menu as the real ones do: see fake-model.py.
@@ -189,5 +192,67 @@ test('the size of the context takes no row, also beside a keyboard', async ({ pl
   } finally {
     await browser.close()
     await kill(talk.id)
+  }
+})
+
+test('a model that only the gateway has restarts the agent, after a yes', async ({ playwright }) => {
+  test.setTimeout(120_000)
+  const gateway = http.createServer((_, response) => response.end(JSON.stringify({ data: [{ id: 'claude-opus-5-6' }, { id: 'claude-haiku-5-5' }, { id: 'team/fast-1', display_name: 'Fast One' }] })))
+  await new Promise<void>((done) => gateway.listen(0, '127.0.0.1', done))
+  const shared = process.env[STATE_ENV]
+  const run = await makeRun(() => config())
+  const running = (talk: ModelTalk) => {
+    const pid = tmux('display-message', '-p', '-t', `=${talk.tmux}:`, '#{pane_pid}').trim()
+    const children = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(' ').filter(Boolean)
+    return [pid, ...children].map((p) => fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').replaceAll('\0', ' ')).join('\n')
+  }
+  try {
+    const env = { ANTHROPIC_BASE_URL: `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`, ANTHROPIC_AUTH_TOKEN: 'SECRET', ANTHROPIC_API_KEY: '', ANTHROPIC_CUSTOM_HEADERS: '' }
+    fs.mkdirSync(path.join(run.state.home, '.claude'), { recursive: true })
+    fs.writeFileSync(path.join(run.state.home, '.claude', 'settings.json'), JSON.stringify({ env }))
+    for (const [engine, options] of [['webkit', SCREENS.phone], ['chromium', SCREENS.desktop]] as const) {
+      const talk = await start('claude')
+      const conversation = path.basename(talk.file, '.jsonl')
+      const touch = engine === 'webkit'
+      const browser = await playwright[engine].launch()
+      try {
+        const page = await (await browser.newContext({ ...options, serviceWorkers: 'block', storageState: run.storage })).newPage()
+        const press = (what: ReturnType<Page['getByRole']>) => (touch ? what.tap() : what.click())
+        const choice = (name: string | RegExp) => page.getByRole(touch ? 'radio' : 'menuitemradio', { name })
+        const shot = async (what: string) => {
+          if (!SHOTS) return
+          await page.waitForTimeout(600)
+          await page.screenshot({ path: path.join(SHOTS, `model-restart-${engine}-${what}.png`) })
+        }
+        await page.goto(`${sessionURL(talk.id)}?view=chat`)
+        await press(modelButton(page, 'Opus 5.6'))
+        await expect(choice(/^Fast One/)).toContainText('Restarts the agent')
+        await expect(choice(/^Haiku 5.5/)).not.toContainText('Restarts the agent')
+        await expect(choice(/^Sonnet 5/)).toHaveCount(0) // the gateway does not serve it
+        await press(choice(/^Fast One/))
+        await expect(page.getByRole('alert')).toContainText('Fast One needs a restart of the agent')
+        await shot('asks')
+        expect(running(talk)).not.toContain('--model')
+        await press(choice('Restart with Fast One'))
+        await expect(page.getByText('Fast One, in this session only.')).toBeVisible()
+        await expect.poll(() => running(talk)).toContain(`--resume ${conversation}`)
+        expect(running(talk)).toContain('--model team/fast-1 --effort medium')
+        await expect.poll(() => capturePane(talk.tmux)).toContain('talk-ready')
+        typeIn(talk.tmux, `model ${talk.file}`)
+        await expect(modelButton(page, 'Team/fast 1')).toBeVisible()
+        await expect(page.getByRole('log')).toContainText('It is fixed.')
+        await press(modelButton(page, 'Team/fast 1'))
+        await expect(choice(/^Fast One/)).toHaveAttribute('aria-checked', 'true')
+        await shot('after')
+        expect(fs.existsSync(`${talk.file}.default`), 'a model became the default of all sessions').toBe(false)
+      } finally {
+        await browser.close()
+        await kill(talk.id)
+      }
+    }
+  } finally {
+    await run.teardown()
+    process.env[STATE_ENV] = shared
+    gateway.close()
   }
 })

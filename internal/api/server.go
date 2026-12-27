@@ -41,7 +41,7 @@ type Supervisor interface {
 	// Reports says in which format the agent of a session that runs reports what it writes.
 	Reports(id string) (harness.TranscriptFormat, bool)
 	Launch(ctx context.Context, req supervisor.LaunchRequest) (store.Session, error)
-	Resume(ctx context.Context, id, prompt string) (supervisor.ResumeResult, error)
+	ResumeWith(ctx context.Context, id, prompt string, choice supervisor.Choice) (supervisor.ResumeResult, error)
 	FindConversations(ctx context.Context, agent supervisor.AgentSpec, query string, limit int) (supervisor.PastConversations, error)
 	ResumeConversation(ctx context.Context, id string, req supervisor.LaunchRequest, usual store.PermissionMode) (supervisor.ResumeResult, error)
 	Kill(ctx context.Context, id string, o supervisor.KillOptions) (supervisor.KillResult, error)
@@ -251,7 +251,9 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.updateTable())
 	// For helmyard doctor, and closed to browsers.
 	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
-	table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
+	if s.cfg.Config.Experimental.Jira {
+		table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
+	}
 	table["GET /api/sessions/{id}/transcript"] = tokenOnly(s.transcript)
 	table["GET /api/sessions/{id}/screen"] = tokenOnly(s.screen)
 	// With tasks off these do not exist.

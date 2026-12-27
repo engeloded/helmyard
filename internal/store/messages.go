@@ -17,6 +17,9 @@ const (
 	MessageUnconfirmed MessageOutcome = "unconfirmed"
 	// MessageRefused means nothing was typed.
 	MessageRefused MessageOutcome = "refused"
+	// MessageWaiting means that the daemon keeps a shell line until the agent is free. It is never on
+	// record: the record says RefusedShellDropped meanwhile.
+	MessageWaiting MessageOutcome = "waiting"
 )
 
 // MessageRefusal is why a message was refused.
@@ -54,6 +57,15 @@ const (
 	// RefusedShellBusy means that a shell line has to wait until the agent has finished, or another
 	// such line.
 	RefusedShellBusy MessageRefusal = "shell-busy"
+	// RefusedShellWaiting means that another one waits for that already.
+	RefusedShellWaiting MessageRefusal = "shell-waiting"
+	// RefusedShellMenu means that a menu or a dialog is on the agent's screen in place of its message
+	// box, which a shell line waits for. No message is refused for it.
+	RefusedShellMenu MessageRefusal = "shell-menu"
+	// RefusedShellDropped means that the line waited, and that the daemon or the agent ended before
+	// its turn came. RefusedShellCancelled means that the user took it back.
+	RefusedShellDropped   MessageRefusal = "shell-dropped"
+	RefusedShellCancelled MessageRefusal = "shell-cancelled"
 	// RefusedShellUnread means that a shell line could not be read back in full, so nothing ran, and
 	// the message box is empty again. RefusedShellLeft means that it is not.
 	RefusedShellUnread MessageRefusal = "shell-unread"
@@ -144,6 +156,18 @@ func (s *Store) SettleMessage(id string, outcome MessageOutcome, reason MessageR
 	}
 	return s.write(func(tx *sql.Tx, _ string) error {
 		res, err := tx.Exec(`UPDATE session_messages SET outcome=?,reason=? WHERE id=? AND outcome=?`, outcome, reason, id, MessageUnconfirmed)
+		return changedOne(res, err, ErrNotFound)
+	})
+}
+
+// SettleWaiting replaces the record of a shell line that waits. Unconfirmed is for one that is about
+// to be typed.
+func (s *Store) SettleWaiting(id string, outcome MessageOutcome, reason MessageRefusal) error {
+	if err := checkOutcome(outcome, reason); err != nil {
+		return err
+	}
+	return s.write(func(tx *sql.Tx, _ string) error {
+		res, err := tx.Exec(`UPDATE session_messages SET outcome=?,reason=? WHERE id=? AND outcome=? AND reason=?`, outcome, reason, id, MessageRefused, RefusedShellDropped)
 		return changedOne(res, err, ErrNotFound)
 	})
 }

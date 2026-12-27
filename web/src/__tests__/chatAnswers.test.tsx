@@ -445,6 +445,15 @@ describe('a dialog on the agent’s screen', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
+  it('hides the line about the state with its height, which would make the page scroll', async () => {
+    onScreen(CLAUDE)
+    await show([go], { wait })
+    await settled('Cancel')
+    const rows = screen.getAllByRole('status').map((line) => line.parentElement!).filter((row) => row.classList.contains('sr-only'))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).not.toHaveClass('min-h-11')
+  })
+
   it('can be cancelled, and says when the screen was another one by then', async () => {
     onScreen(CLAUDE)
     api.pressChatKey.mockResolvedValue({ pressed: false, reason: 'question' })

@@ -43,3 +43,25 @@ func TestSessionMessages(t *testing.T) {
 		}
 	}
 }
+
+// Only a shell line that waits can get another record than its last one.
+func TestSettleWaiting(t *testing.T) {
+	s, _ := newStore(t)
+	running(t, s, session("s"))
+	for id, reason := range map[string]MessageRefusal{"waits": RefusedShellDropped, "refused": RefusedDraft} {
+		if _, err := s.RecordMessage(SessionMessage{ID: id, SessionID: "s", Outcome: MessageRefused, Reason: reason}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantErr(t, s.SettleWaiting("refused", MessageUnconfirmed, ""), ErrNotFound)
+	if err := s.SettleWaiting("waits", MessageRefused, ""); err == nil {
+		t.Error("refused without a reason")
+	}
+	if err := s.SettleWaiting("waits", MessageUnconfirmed, ""); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.SessionMessage("waits"); err != nil || m.Outcome != MessageUnconfirmed || m.Reason != "" {
+		t.Errorf("on record: %+v, %v", m, err)
+	}
+	wantErr(t, s.SettleWaiting("waits", MessageRefused, RefusedShellCancelled), ErrNotFound)
+}

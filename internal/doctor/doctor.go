@@ -1,5 +1,5 @@
 // Package doctor finds what is wrong with an installation and names the command that fixes
-// it. What depends on the daemon's environment (agents, keys, Jira) the daemon is asked for.
+// it. What depends on the daemon's environment (agents, keys, tickets) the daemon is asked for.
 //
 // It reads no environment: folders, variables and the way to run commands are the caller's.
 // No check holds a secret, the value of a variable or what an agent wrote, except the screen
@@ -106,23 +106,35 @@ func Run(ctx context.Context, o Options) []Check {
 		r.add(o.Host.Checks(ctx, running)...)
 	}
 	if running == nil {
-		r.add(Check{"daemon", Fail, cmp.Or(problem, "no daemon is running") + "; agents, keys and Jira were not checked",
+		r.add(Check{"daemon", Fail, cmp.Or(problem, "no daemon is running") + "; " + r.unchecked(),
 			r.o.Host.start() + ", or helmyard serve"})
-		if o.Config != nil && o.Config.Tasks.Mode == config.TasksOff {
+		if r.jiraOn() && o.Config.Tasks.Mode == config.TasksOff {
 			r.add(neverMatch(o.Config, nil)...)
 		}
 		return r.checks
 	}
 	var told Diagnostics
 	if err := r.call(ctx, http.MethodGet, "/api/diagnostics", nil, &told); err != nil {
-		r.add(Check{"daemon", Fail, err.Error() + "; agents, keys and Jira were not checked", r.o.Host.restart()})
+		r.add(Check{"daemon", Fail, err.Error() + "; " + r.unchecked(), r.o.Host.restart()})
 		return r.checks
 	}
 	r.add(Check{Area: "daemon", Level: OK, Message: "runs, version " + running.Version})
 	r.environment(told.Env)
-	r.jira(ctx)
+	if r.jiraOn() {
+		r.jira(ctx)
+	}
 	r.agents(ctx, told.Agents)
 	return r.checks
+}
+
+// jiraOn says that the configuration turns the experimental Jira on. Without, it is not named.
+func (r *run) jiraOn() bool { return r.o.Config != nil && r.o.Config.Experimental.Jira }
+
+func (r *run) unchecked() string {
+	if r.jiraOn() {
+		return "agents, keys and Jira were not checked"
+	}
+	return "agents and keys were not checked"
 }
 
 // daemon asks the daemon who it is. Without an answer there is why.

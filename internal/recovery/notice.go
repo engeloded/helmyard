@@ -15,17 +15,22 @@ const maxNamed = 50
 
 const (
 	noticeStart = "The host rebooted and this session was reopened. Everything it had running has ended."
-	noticeEnd   = "Check what was finished, start again only what is missing, and go on. If you were waiting for an answer from the user, repeat the question and wait."
+
+	// DefaultPrompt is what the agent is asked to do where the configuration says nothing else.
+	DefaultPrompt = "Check what was finished, start again only what is missing, and go on. If you were waiting for an answer from the user, repeat the question and wait."
+	// MaxPrompt is how many characters a configured prompt has at most.
+	MaxPrompt = 2000
 )
 
-// notice is what a session is told that is to go on by itself.
+// notice is what a session is told that is to go on by itself. It begins with what happened, so
+// that no configured prompt can be read as a command of the agent's program.
 func (r *Recovery) notice(ctx context.Context, item store.BootRecovery) (string, error) {
 	ended, err := r.endedHelpers(ctx, item)
 	if err != nil {
 		return "", err
 	}
 	if len(ended) == 0 {
-		return noticeStart + " " + noticeEnd, nil
+		return noticeStart + " " + r.cfg.Prompt, nil
 	}
 	var b strings.Builder
 	b.WriteString(noticeStart + " These helper sessions ended too and were not reopened:\n")
@@ -35,7 +40,7 @@ func (r *Recovery) notice(ctx context.Context, item store.BootRecovery) (string,
 	if more := len(ended) - maxNamed; more > 0 {
 		fmt.Fprintf(&b, "- and %d more\n", more)
 	}
-	b.WriteString(noticeEnd)
+	b.WriteString(r.cfg.Prompt)
 	return b.String(), nil
 }
 

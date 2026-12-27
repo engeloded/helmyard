@@ -1,7 +1,6 @@
 package supervisor
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,14 +25,20 @@ type ResumeResult struct {
 // However many callers ask at once, the conversation is opened once. An error along with a
 // session means what it does for Launch.
 func (s *Supervisor) Resume(ctx context.Context, id, prompt string) (ResumeResult, error) {
-	return s.resume(ctx, id, prompt, "", func() error { return nil })
+	return s.ResumeWith(ctx, id, prompt, Choice{})
+}
+
+// ResumeWith is Resume that also changes what the session runs with, now and later. Nothing is
+// changed when its agent runs already.
+func (s *Supervisor) ResumeWith(ctx context.Context, id, prompt string, choice Choice) (ResumeResult, error) {
+	return s.resume(ctx, id, prompt, choice, func() error { return nil })
 }
 
 // Reopen is Resume for a caller that decided on what it saw of the run runID. It refuses with
 // store.ErrRunChanged when the session was started again since, and with ErrStopped when that
 // run was stopped on request.
 func (s *Supervisor) Reopen(ctx context.Context, id, runID, prompt string) (ResumeResult, error) {
-	return s.resume(ctx, id, prompt, "", func() error {
+	return s.resume(ctx, id, prompt, Choice{}, func() error {
 		run, err := s.cfg.Store.LatestRun(id)
 		if err != nil {
 			return err
@@ -59,9 +64,8 @@ func (s *Supervisor) Settle(ctx context.Context, id string) (store.Session, erro
 	return s.settle(ctx, id)
 }
 
-// resume calls allow last, while nobody else can start or stop the session. With a model the session
-// goes on with that one.
-func (s *Supervisor) resume(ctx context.Context, id, prompt, model string, allow func() error) (ResumeResult, error) {
+// resume calls allow last, while nobody else can start or stop the session.
+func (s *Supervisor) resume(ctx context.Context, id, prompt string, choice Choice, allow func() error) (ResumeResult, error) {
 	release, err := s.runs.acquire(ctx, id)
 	if err != nil {
 		return ResumeResult{}, err
@@ -70,6 +74,9 @@ func (s *Supervisor) resume(ctx context.Context, id, prompt, model string, allow
 	row, err := s.settle(ctx, id)
 	if err != nil {
 		return ResumeResult{}, err
+	}
+	if err := choice.check(row.Harness); err != nil {
+		return ResumeResult{Session: row}, err
 	}
 	switch row.State {
 	case store.StateStopping:
@@ -85,7 +92,7 @@ func (s *Supervisor) resume(ctx context.Context, id, prompt, model string, allow
 	if err := allow(); err != nil {
 		return ResumeResult{Session: row}, err
 	}
-	row, runID, err := s.reopen(ctx, row, prompt, model)
+	row, runID, err := s.reopen(ctx, row, prompt, choice)
 	return ResumeResult{Session: row, RunID: runID}, err
 }
 
@@ -139,7 +146,7 @@ func (s *Supervisor) continuing(row store.Session) (func(store.Harness, harness.
 }
 
 // reopen starts a new run of a session whose agent ended, and names it.
-func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt, model string) (store.Session, string, error) {
+func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt string, choice Choice) (store.Session, string, error) {
 	if row.Harness.IsShell() && prompt != "" {
 		return row, "", invalid{errors.New("supervisor: a shell takes no prompt")}
 	}
@@ -153,12 +160,21 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt, mode
 	if spec.Harness != row.Harness {
 		return row, "", fmt.Errorf("supervisor: agent %q now runs %s, but this conversation is of %s", row.Agent, spec.Harness, row.Harness)
 	}
-	row.Model = cmp.Or(model, row.Model)
+	row = choice.apply(row)
+	if choice.Effort != "" {
+		if row, err = s.withLastModel(row); err != nil {
+			return row, "", err
+		}
+	}
+	told := row
+	if choice.Effort == "" {
+		told = asItWas(row)
+	}
 	build, err := s.continuing(row)
 	if err != nil {
 		return row, "", err
 	}
-	argv, err := s.argv(build, spec, row, prompt)
+	argv, err := s.argv(build, spec, told, prompt)
 	if err != nil {
 		return row, "", err
 	}
@@ -172,8 +188,8 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt, mode
 		return row, "", err
 	}
 	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunResume, Argv: argv, ConversationID: row.ConversationID}
-	if model != "" {
-		if _, err := s.cfg.Store.SetModel(row.ID, model); err != nil {
+	if choice != (Choice{}) {
+		if _, err := s.cfg.Store.SetModel(row.ID, row.Model, row.Effort); err != nil {
 			return row, "", err
 		}
 	}

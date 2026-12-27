@@ -16,8 +16,10 @@ import (
 type Options struct {
 	// Command is the program and the arguments that come before the harness's own. It can be
 	// a wrapper around the agent, which must pass the rest on.
-	Command        []string
-	Model          string
+	Command []string
+	Model   string
+	// Effort is how much the model thinks, "" for the agent's own choice.
+	Effort         string
 	PermissionMode store.PermissionMode
 	Prompt         string
 	// ConversationID is the conversation to continue, or for a new Claude session the id it
@@ -30,6 +32,11 @@ type Options struct {
 	DraftHeaders map[string]string
 	// OwnSubagents leaves the subagents of Codex as the user configured them.
 	OwnSubagents bool
+	// MayBypass lets Claude change to its most permissive mode later, whatever it begins with.
+	MayBypass bool
+	// UpdateCheck leaves Codex to look for a new version of itself, as the user set it up.
+	// Without it, it does not: accepting its question about one quits it.
+	UpdateCheck bool
 }
 
 // ChoosesOwnID reports a harness that names a new conversation itself.
@@ -110,14 +117,23 @@ func claudeArgv(o Options, idOption string) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("harness: unknown permission mode %q", o.PermissionMode)
 	}
+	if o.MayBypass && o.PermissionMode != store.PermissionYolo {
+		argv = append(argv, claudeMayBypass)
+	}
 	if o.Model != "" {
 		argv = append(argv, "--model", o.Model)
+	}
+	if o.Effort != "" {
+		argv = append(argv, "--effort", o.Effort)
 	}
 	argv = append(argv, o.draftFlags()...)
 	return o.withPrompt(argv), nil
 }
 
-const settingsFlag = "--settings"
+const (
+	settingsFlag    = "--settings"
+	claudeMayBypass = "--allow-dangerously-skip-permissions"
+)
 
 // draftTimeout is how many seconds Claude waits for an answer. It goes on writing meanwhile, but
 // holds text back when several are missing.
@@ -148,6 +164,9 @@ func (o Options) draftFlags() []string {
 	return []string{settingsFlag, string(settings)}
 }
 
+// codexUpdateCheckOff keeps Codex from asking at its start whether to update.
+const codexUpdateCheckOff = "check_for_update_on_startup=false"
+
 // codexSubagentsOff keeps Codex from starting agents within itself: its setting for them, and both
 // generations of the feature.
 var codexSubagentsOff = []string{"-c", "agents.enabled=false", "-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"}
@@ -158,6 +177,9 @@ func codexArgv(o Options, subcommand []string) ([]string, error) {
 	// share. The agent would then be outside the session: stopping would not end it, and
 	// its transcript would not be found below the pane.
 	argv = append(argv, "--no-daemon")
+	if !o.UpdateCheck {
+		argv = append(argv, "-c", codexUpdateCheckOff)
+	}
 	switch ModeFor(store.HarnessCodex, o.PermissionMode) {
 	case store.PermissionAsk:
 		argv = append(argv, "--ask-for-approval", "on-request", "--sandbox", "read-only")
@@ -175,6 +197,9 @@ func codexArgv(o Options, subcommand []string) ([]string, error) {
 	}
 	if o.Model != "" {
 		argv = append(argv, "-c", "model="+o.Model)
+	}
+	if o.Effort != "" { // it has no option of its own
+		argv = append(argv, "-c", "model_reasoning_effort="+o.Effort)
 	}
 	return o.withPrompt(argv), nil
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Bot, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { getChatEntry } from '@/api/client'
-import type { AgentScreen, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, SessionState, Wait } from '@/api/types'
+import type { AgentScreen, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, SessionState, Wait, WaitingLine } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { StateDot } from '@/components/StateDot'
 import { useBackLayer } from '@/lib/backLayers'
@@ -155,8 +155,10 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
   const catalogue = useCatalogue(sessionId)
   // Claude's conversation has nothing of a shell line until that ended.
   const [works, setWorks] = useState(false)
+  const [lineShown, setLineShown] = useState<WaitingLine | null>(null)
   const lookAt = useCallback((shown: AgentScreen) => {
     setWorks(Boolean(shown.works))
+    setLineShown((was) => (was?.id === shown.line?.id && was?.why === shown.line?.why ? was : (shown.line ?? null)))
     onScreen(shown)
   }, [onScreen])
   const { said, closeSaid, onLook } = useSaid(lookAt)
@@ -176,7 +178,10 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
   const stopping = box.pending?.ask === 'stop'
   const writes = canWrite && state === 'running'
   const runs = writes && (works || box.shell !== null)
-  const { shellEnded } = outbox
+  // One from another page shows here too.
+  const line = box.waiting ? { ...box.waiting, why: lineShown?.id === box.waiting.id ? lineShown.why : undefined } : writes && lineShown?.id !== box.lineOver ? lineShown : null
+  const { shellEnded, lineSeen } = outbox
+  useEffect(() => lineSeen(writes ? lineShown : null), [lineSeen, writes, lineShown])
   useEffect(() => {
     if (!box.shell || working || works) return
     const timer = setTimeout(shellEnded, SHELL_OVER_MS)
@@ -201,8 +206,8 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
         ? screen.isMenu ? `Close ${box.menu ?? 'what is open on the agent’s screen'} first.` : 'You can send this when the agent has your answer.'
         : box.editing && (working || runs || held?.queued?.length)
           ? 'You can send this when the agent has finished.'
-          : !box.editing && isShellLine(box.text) && (working || runs)
-            ? 'The agent works, or another command runs. You can run this when that is done.'
+          : !box.editing && isShellLine(box.text) && line
+            ? 'Another command waits already. You can run this when that is done.'
             : null
   // The line above the box has something to say.
   const busy = Boolean(chat.problem) || state !== 'running' || starting || working || runs || awaited || agents > 0 || (state === 'running' && held !== null && !held.atEnd)
@@ -512,6 +517,7 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
                 // What went wrong beside the conversation is said here once that is closed.
                 box={(beside && besideOpen) || box.notice || box.besideNotice?.calm ? box : { ...box, notice: box.besideNotice }}
                 blocked={blocked}
+                line={line}
                 onSend={(now) => {
                   // Typed there, a name after it would be the default of all sessions.
                   const command = MODEL_COMMAND.exec(box.text)?.[0].trim()

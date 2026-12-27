@@ -283,7 +283,7 @@ describe('HomePage: where to start', () => {
 
   it('welcomes who has no session yet, with what is left to set up', async () => {
     world.home = homeOf({ sessions: 0 })
-    world.healthz = { status: 'ok', default_cwd: '/home/u', hooks: { claude: false, codex: false }, tasks: '' } as never
+    world.healthz = { status: 'ok', default_cwd: '/home/u', hooks: { claude: false, codex: false }, tasks: 'off', jira: true } as never
     renderHome()
     const start = await screen.findByRole('region', { name: 'Start your first session' })
     expect(await within(start).findByRole('button', { name: 'Start Claude in /home/u' })).toBeInTheDocument()
@@ -329,5 +329,19 @@ describe('HomePage: what happened', () => {
     world.snapshot = snapshotOf([], { unparseable_count: 2 })
     renderHome()
     expect(await screen.findByText(/2 records of your agents could not be read/)).toBeInTheDocument()
+  })
+})
+
+describe('HomePage: the clock', () => {
+  it('stands at the top, unless theme.clock turns it off', async () => {
+    const first = renderHome()
+    await screen.findByRole('region', { name: 'Live' })
+    expect(first.container.querySelector('time[data-clock]')).toBeInTheDocument()
+    first.unmount()
+
+    world.healthz = { ...world.healthz!, clock: false }
+    const second = renderHome()
+    await screen.findByRole('region', { name: 'Live' })
+    expect(second.container.querySelector('time[data-clock]')).not.toBeInTheDocument()
   })
 })

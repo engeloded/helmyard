@@ -88,6 +88,24 @@ describe('LaunchDialog', () => {
     await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ agent: 'free', model: 'my-own' })))
   })
 
+  it('offers the efforts of the chosen model, and keeps one that the next model has too', async () => {
+    world.modelsOf = () => Promise.resolve([{ id: 'default', name: 'Default', runs: 'Sol', efforts: ['low', 'high'] }, { id: 'sol', name: 'Sol', runs: 'Sol', efforts: ['low', 'high'] }, { id: 'astra', name: 'Astra', runs: 'Astra', efforts: ['high', 'ultra'] }])
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })
+    const { field, dialog } = await open()
+    fireEvent.change(field('Agent'), { target: { value: 'free' } })
+    await waitFor(() => expect(optionsOf(field('Effort'))).toEqual(['Usual effort', 'Effort: low', 'Effort: high']))
+    fireEvent.change(field('Effort'), { target: { value: 'high' } })
+    fireEvent.change(field('Model'), { target: { value: 'astra' } })
+    expect(optionsOf(field('Effort'))).toEqual(['Usual effort', 'Effort: high', 'Effort: ultra'])
+    expect(field('Effort')).toHaveValue('high')
+    fireEvent.change(field('Effort'), { target: { value: 'ultra' } })
+    fireEvent.change(field('Model'), { target: { value: 'sol' } })
+    expect(field('Effort')).toHaveValue('')
+    fireEvent.change(field('Effort'), { target: { value: 'low' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ agent: 'free', model: 'sol', effort: 'low' })))
+  })
+
   it('offers what the gateway of an agent lists, and any by name', async () => {
     world.agents.items[0].other_provider = true
     world.agentConfig = { agents: [settingsOf('codex')], fields: [] }

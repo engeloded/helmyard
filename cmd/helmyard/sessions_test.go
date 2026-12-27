@@ -55,6 +55,11 @@ func (d *fakeDaemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"items":[`+session+`],"total":3}`)
 	case r.URL.Path == "/api/agents":
 		_, _ = io.WriteString(w, `{"default":"claude","items":[{"name":"claude"},{"name":"codex"}]}`)
+	case r.URL.Path == "/api/agents/claude/models":
+		_, _ = io.WriteString(w, `{"models":[{"id":"opus","efforts":["low","max"]},{"id":"old"}]}`)
+	case r.URL.Path == "/api/agents/codex/models":
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, `{"error":"the agent did not tell its models"}`)
 	case r.URL.Path == "/api/conversations":
 		_, _ = io.WriteString(w, cmp.Or(d.conversations, `{"agent":"codex","items":[]}`))
 	case strings.HasPrefix(r.URL.Path, "/api/messages"):
@@ -133,6 +138,9 @@ func TestSessionCommands(t *testing.T) {
 		{"me", []string{"launch", "--label", "x", "--", "do", "it"}, launch(map[string]string{"label": "x", "prompt": "do it", "parent_id": "me"}), "abc"},
 		{"me", []string{"launch", "--no-parent", "--prompt-file", prompt, "--agent=a", "--model", "m", "--permissions", "yolo", "--ticket", "AB-1", "--recovery", "ask", "--cwd", "/w"},
 			launch(map[string]string{"agent": "a", "model": "m", "permission_mode": "yolo", "ticket_key": "AB-1", "recovery": "ask", "cwd": "/w", "prompt": "from a file"}), "tmux attach"},
+		{"", []string{"launch", "--effort", "high", "--action", "start", "--group", "g", "--ticket", "AB-1", "--", "go"},
+			launch(map[string]string{"effort": "high", "action": "start", "group": "g", "ticket_key": "AB-1", "prompt": "go"}), "tmux attach"},
+		{"", []string{"resume", "abc", "--model", "m", "--effort", "low"}, `POST /api/sessions/abc/resume {"effort":"low","model":"m"}`, "tmux attach"},
 		{"", []string{"launch", "--shell", "--cwd", "/w", "--label", "x"},
 			strings.Replace(launch(map[string]string{"cwd": "/w", "label": "x"}), `"ticket_key"`, `"shell":true,"ticket_key"`, 1), "tmux attach"},
 		{"me", []string{"group", "release"}, `PATCH /api/sessions/me {"group":"release"}`, "group: ticket:AB-1"},
@@ -163,7 +171,7 @@ func TestSessionCommandRefusals(t *testing.T) {
 		{"launch", "--prompt-file", "f", "--", "and words"},
 		{"wait"}, {"wait", "a", "b"}, {"wait", "a", "--group", "g"}, {"events", "a"}, {"events", "--after", "x"},
 		{"progress"}, {"progress", "x"}, {"progress", "--session", "a", "--group", "g"}, {"progress", "--session", "a", "--clear", "--title", "x"},
-		{"launch", "--shell", "--", "ls"}, {"launch", "--shell", "--agent", "a"}, {"launch", "--shell", "--permissions", "ask"},
+		{"launch", "--shell", "--", "ls"}, {"launch", "--shell", "--agent", "a"}, {"launch", "--shell", "--effort", "low"}, {"launch", "--shell", "--permissions", "ask"},
 	} {
 		if code, out := command(args...); code != exitUsage || out == "" {
 			t.Errorf("%v: %d %q", args, code, out)

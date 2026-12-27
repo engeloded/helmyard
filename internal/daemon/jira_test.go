@@ -3,11 +3,13 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,7 +55,7 @@ func TestTicketsAreLoadedAndNotStoredInTheLedger(t *testing.T) {
 	fake.Put(jiratest.Ticket{Key: "AB-1", Title: "marker-title", Type: "Task"})
 	fake.Mine("AB-1")
 	r.check(os.WriteFile(filepath.Join(r.dir, "jira-token"), []byte(jiratest.Token+"\n"), 0o600))
-	r.tasks("tasks: {mode: jira, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {file: " +
+	r.tasks("experimental: {jira: true}\ntasks: {mode: jira, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {file: " +
 		filepath.Join(r.dir, "jira-token") + "}}\nactions:\n  chat: {}\n")
 	r.opts.JiraTransport = fake.Transport()
 	r.check(os.MkdirAll(r.opts.DataDir, 0o700))
@@ -129,5 +131,40 @@ func TestOffLeavesNoTrace(t *testing.T) {
 	}
 	if n := fake.Requests(); n != 0 {
 		t.Error(n, "requests")
+	}
+}
+
+// Without the experimental feature, tasks.mode jira reads nothing and asks nobody.
+func TestJiraIsOffWithoutTheExperimentalFeature(t *testing.T) {
+	r := newRig(t)
+	fake := jiratest.New(func(what string) { t.Error(what) })
+	t.Cleanup(fake.Close)
+	ran := filepath.Join(r.dir, "ran")
+	r.tasks("tasks: {mode: jira, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {command: [touch, " + ran + "]}}\nactions:\n  chat: {}\n")
+	r.opts.JiraTransport = fake.Transport()
+	cfg := r.opts.Config
+	if cfg.Tasks.Mode != config.TasksOff || cfg.Actions != nil || len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], "experimental.jira") {
+		t.Fatalf("%q %v %q", cfg.Tasks.Mode, cfg.Actions, cfg.Warnings)
+	}
+	d, stop := r.serve()
+	defer stop()
+	for _, path := range []string{"/api/tickets", "/api/actions"} {
+		if status, body := r.get(d, path); status != 404 {
+			t.Errorf("%s: %d %s", path, status, body)
+		}
+	}
+	if _, body := r.get(d, "/api/healthz"); !strings.Contains(body, `"tasks":"off"`) || strings.Contains(body, `"jira"`) {
+		t.Errorf("healthz %s", body)
+	}
+	_, body := r.get(d, "/api/config")
+	var file struct{ Fields []config.Field }
+	r.check(json.Unmarshal([]byte(body), &file))
+	if len(file.Fields) == 0 || slices.ContainsFunc(file.Fields, func(f config.Field) bool {
+		return strings.Contains(strings.ToLower(f.Path+f.Description), "jira") || strings.HasPrefix(f.Path, "actions")
+	}) {
+		t.Errorf("fields %s", body)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the token was read")
 	}
 }

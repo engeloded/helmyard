@@ -51,6 +51,8 @@ type Chats interface {
 	EditFromChat(ctx context.Context, sessionID, messageID string, ref supervisor.MessageRef, m supervisor.UserMessage) (supervisor.Edited, error)
 	// SentFromChat is what became of a message, or store.ErrNotFound when it never came.
 	SentFromChat(sessionID, messageID string) (store.SessionMessage, error)
+	// CancelLine takes a shell line back that still waits for the agent.
+	CancelLine(sessionID, messageID string) (bool, error)
 	// StopAgent stops it. known is what the page sent, for the messages that come back. Unless they
 	// are kept it takes none back.
 	StopAgent(ctx context.Context, sessionID string, known []supervisor.UserMessage, kept bool) (supervisor.StopResult, error)
@@ -86,6 +88,8 @@ type Chats interface {
 	ContextLimit(ctx context.Context, sessionID, modelID string, window harness.Window) (harness.ContextLimit, error)
 	// ChooseModel changes the model of this session alone.
 	ChooseModel(ctx context.Context, sessionID, modelID, effort string) (supervisor.ModelResult, error)
+	// RestartWithModel starts the agent again in its conversation, for a model that its menu is without.
+	RestartWithModel(ctx context.Context, sessionID, modelID, effort string) (supervisor.ModelResult, error)
 	// Modes are the permission modes that the session can change to.
 	Modes(ctx context.Context, sessionID string) (supervisor.SessionModes, error)
 	// ChooseMode changes the permission mode of this session until its agent is started again.
@@ -254,6 +258,21 @@ func (s *Server) chatSent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sentBody(supervisor.Sent{SessionMessage: m}))
 }
 
+// chatCancel answers DELETE /sessions/{id}/chat/messages/{message}, for a shell line that waits.
+func (s *Server) chatCancel(w http.ResponseWriter, r *http.Request) {
+	_, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	cancelled, err := s.cfg.Supervisor.CancelLine(r.PathValue("id"), r.PathValue("message"))
+	if err != nil {
+		writeWriterError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"cancelled": cancelled})
+}
+
 // ChatAnswerInput is a person's answer to a question of the agent.
 type ChatAnswerInput struct {
 	// ID is made by the page, as that of a message.
@@ -319,7 +338,7 @@ func (s *Server) chatScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "start": screen.Start, "cut": screen.Cut})
+	writeJSON(w, http.StatusOK, map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "start": screen.Start, "cut": screen.Cut, "line": screen.Line})
 }
 
 // chatReady answers GET /sessions/{id}/chat/ready: whether the agent has started, so that it

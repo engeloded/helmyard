@@ -25,6 +25,7 @@ const LABELS: Record<string, string> = {
   hook_folders: 'Folders outside the app',
   group_by: 'Group sessions by',
   'recovery.default': 'After a reboot',
+  'recovery.prompt': 'Prompt to go on with',
   'recovery.helpers': 'Helpers after a reboot',
   'alerts.browser': 'Alerts in the open page',
   'alerts.phone': 'Web push',
@@ -39,6 +40,7 @@ const LABELS: Record<string, string> = {
   'alerts.ntfy.priority.limit': 'Priority: usage limit',
   public_url: 'Address in links',
   'updates.check': 'Look for new releases',
+  'updates.codex': 'Codex update check',
 }
 
 export function labelOf(path: string): string {

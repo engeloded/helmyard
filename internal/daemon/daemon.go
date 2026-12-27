@@ -220,6 +220,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	d.recovery, err = recovery.New(recovery.Config{
 		Store: d.store, Supervisor: d.supervisor, Boot: opts.Boot,
 		Default: opts.Config.Recovery.Default, Helpers: opts.Config.Recovery.Helpers,
+		Prompt:        opts.Config.Recovery.Prompt,
 		ActionDefault: opts.Config.ActionDefault,
 	})
 	if err != nil {

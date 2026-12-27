@@ -112,17 +112,11 @@ func choosingFixture(t *testing.T, menu *modelMenuShown) (*Supervisor, *tap, sto
 	k := newTalk(t)
 	shorten(t, map[*time.Duration]time.Duration{&dialogWait: 100 * time.Millisecond, &dialogPoll: time.Millisecond, &modelProofWait: 50 * time.Millisecond})
 	sup, tap, row := k.Supervisor, k.tap, k.row
-	run, err := k.store.LatestRun(row.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	models := []harness.Model{{ID: "sonnet", Name: "Sonnet 5.6", Runs: "Sonnet 5.6"}}
 	for _, name := range []string{"Opus 5.6", "Haiku 5.5", "Opus 5"} {
 		models = append(models, harness.Model{ID: strings.ToLower(name), Name: name, Runs: name, Efforts: menuEfforts})
 	}
-	if _, err := sup.models.get(run.ID, func() ([]harness.Model, error) { return models, nil }); err != nil {
-		t.Fatal(err)
-	}
+	keepLists(t, sup, row, models, models)
 	tap.pasted = harness.Screen{Styled: "────\n❯\u00a0/model \n────", CursorX: 9, CursorY: 1}
 	tap.onSubmit = func() error { menu.open = true; tap.view = menu.view(); return nil }
 	tap.onKey = func(key string) error { menu.press(key); tap.view = menu.view(); return nil }

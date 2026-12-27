@@ -15,9 +15,11 @@ type Session struct {
 	Name  string `json:"name"`
 	Label string `json:"label,omitempty"`
 	// Agent is "shell" for a session without one, and so is Harness, which tells it for sure.
-	Agent          string               `json:"agent"`
-	Harness        store.Harness        `json:"harness"`
-	Model          string               `json:"model"`
+	Agent   string        `json:"agent"`
+	Harness store.Harness `json:"harness"`
+	Model   string        `json:"model"`
+	// Effort is the reasoning effort that it was started with, absent for the agent's own.
+	Effort         string               `json:"effort,omitempty"`
 	PermissionMode store.PermissionMode `json:"permission_mode"`
 	Cwd            string               `json:"cwd"`
 	TmuxSession    string               `json:"tmux_session"`
@@ -46,7 +48,7 @@ func (s *Server) toSession(row store.Session, view *overview.View) Session {
 		}
 	}
 	return Session{
-		ID: row.ID, Name: overview.Name(row), Label: row.Label, Agent: row.Agent, Harness: row.Harness, Model: row.Model,
+		ID: row.ID, Name: overview.Name(row), Label: row.Label, Agent: row.Agent, Harness: row.Harness, Model: row.Model, Effort: row.Effort,
 		PermissionMode: row.PermissionMode, Cwd: row.Cwd, TmuxSession: row.TmuxSession,
 		AttachCommand: s.cfg.Supervisor.AttachCommand(row), SessionID: row.ConversationID, State: row.State,
 		AgentExited: exited, Resumable: (row.ConversationID != "" || row.Harness.IsShell()) && (row.State == store.StateDead || exited),

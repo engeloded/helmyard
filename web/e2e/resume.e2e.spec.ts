@@ -79,6 +79,7 @@ test('the New dialog and the palette lead there too', async ({ page }) => {
 const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
 
 test('a model is chosen for a new session, and another for going on with it', async ({ page }) => {
+  test.slow()
   await authenticate(page)
   await page.getByRole('button', { name: 'New session' }).click()
   const dialog = page.getByRole('dialog', { name: 'New session' })
@@ -87,6 +88,9 @@ test('a model is chosen for a new session, and another for going on with it', as
   await expect(model.locator('option').first()).toHaveText(/^The agent’s own/)
   await model.selectOption({ label: 'Another model…' })
   await dialog.getByLabel('Model, full name').fill('model-one')
+  // One agent is asked at a time, and the default one of this run never answers.
+  await expect(dialog.getByLabel('Effort')).toBeVisible({ timeout: 40_000 })
+  await dialog.getByLabel('Effort').selectOption('high')
   await shot(page, 'launch-model')
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await dialog.getByLabel('Agent').selectOption('codex')
@@ -94,12 +98,13 @@ test('a model is chosen for a new session, and another for going on with it', as
   await dialog.getByLabel('Agent').selectOption('claude')
   await model.selectOption({ label: 'Another model…' })
   await dialog.getByLabel('Model, full name').fill('model-one')
+  await dialog.getByLabel('Effort').selectOption('high')
   await dialog.getByRole('button', { name: 'Launch' }).click()
   await expect(page).toHaveURL(/\/sessions\/[^/]+$/)
   const id = new URL(page.url()).pathname.split('/').pop()!
-  const read = async () => (await daemonApi().get<{ session: { model: string; session_id: string; cwd: string } }>(`/sessions/${id}`)).session
+  const read = async () => (await daemonApi().get<{ session: { model: string; effort?: string; session_id: string; cwd: string } }>(`/sessions/${id}`)).session
   const first = await read()
-  expect(first.model).toBe('model-one')
+  expect(first).toMatchObject({ model: 'model-one', effort: 'high' })
   await kill(id)
 
   const word = randomUUID().slice(0, 8)
@@ -112,6 +117,8 @@ test('a model is chosen for a new session, and another for going on with it', as
   await picker.getByLabel('Agent').selectOption('claude')
   await picker.getByLabel('Model', { exact: true }).selectOption({ label: 'Another model…' })
   await picker.getByLabel('Model, full name').fill('model-two')
+  await expect(picker.getByLabel('Effort')).toBeVisible({ timeout: 40_000 })
+  await picker.getByLabel('Effort').selectOption('low')
   const row = picker.locator(`[data-conversation="${first.session_id}"]`)
   await expect(async () => {
     await picker.getByRole('searchbox').fill('')
@@ -122,6 +129,6 @@ test('a model is chosen for a new session, and another for going on with it', as
   expect(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await row.getByRole('button').click()
   await expect(page).toHaveURL(new RegExp(`/sessions/${id}$`))
-  expect((await read()).model).toBe('model-two')
+  expect(await read()).toMatchObject({ model: 'model-two', effort: 'low' })
   await kill(id)
 })

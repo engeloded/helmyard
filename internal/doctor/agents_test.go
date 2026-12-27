@@ -252,7 +252,8 @@ func TestAnInterruptedRunLeavesNoSession(t *testing.T) {
 }
 
 func TestJiraAndTheActionsThatCannotMatch(t *testing.T) {
-	r := newRig(t, `tasks:
+	r := newRig(t, `experimental: {jira: true}
+tasks:
   mode: jira
   site: SITE
   email: EMAIL
@@ -307,7 +308,7 @@ func TestWithoutADaemonItSaysWhatItLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks := doctor.Run(context.Background(), doctor.Options{Config: cfg, Emit: func(c doctor.Check) { said.WriteString(c.String() + "\n") }})
-	if c := find(t, checks, "daemon"); c.Level != doctor.Fail || c.Fix == "" || !strings.Contains(c.Message, "agents, keys and Jira") {
+	if c := find(t, checks, "daemon"); c.Level != doctor.Fail || c.Fix == "" || !strings.Contains(c.Message, "agents and keys") || strings.Contains(said.String(), "Jira") {
 		t.Errorf("%+v", c)
 	}
 }

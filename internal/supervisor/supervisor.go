@@ -84,6 +84,8 @@ type AgentSpec struct {
 	Unset []string
 	// OtherProvider says that it is configured with another provider than its program's maker.
 	OtherProvider bool
+	// UpdateCheck leaves a Codex to check for new versions of itself at its start.
+	UpdateCheck bool
 }
 
 // Resolver returns the agent of that name as it is configured now. Resume asks it, since
@@ -142,6 +144,7 @@ type Supervisor struct {
 	limits   contextLimits
 	said     commandAnswers
 	menus    openedMenus // that commands from Chat opened
+	lines    heldLines   // that wait until the agent is free
 	// inServers has a serversOpen for each session whose menu of MCP servers may be open.
 	inServers sync.Map
 	// markKey is for pageMark.
