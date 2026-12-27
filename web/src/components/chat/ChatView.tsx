@@ -39,6 +39,7 @@ import { useChat } from './useChat'
 import { useKeyboardCloses } from './useKeyboardCloses'
 import { useNow } from './useNow'
 import { BeforeChange, READ_ON_PX, useReadingPosition } from './useReadingPosition'
+import { Tip } from '@/components/ui/tip'
 
 const READ_ON_MS = 2000
 const NONE: string[] = []
@@ -456,17 +457,19 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
         <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3">
           <div className={cn(COLUMN, SIZED, 'relative flex min-h-0 flex-col')}>
             {(position.far || held?.atEnd === false) && (
-              <button
-                type="button"
-                aria-label="Go to the latest message"
-                onClick={() => {
-                  position.toEnd()
-                  if (held?.atEnd === false) chat.toLatest()
-                }}
-                className="absolute -top-14 right-3.5 z-10 grid h-11 w-11 place-items-center rounded-full border border-input bg-card shadow-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:right-6 md:pointer-fine:h-10 md:pointer-fine:w-10"
-              >
-                <ChevronDown className="h-4 w-4" />
-              </button>
+              <Tip label="Go to the latest message">
+                <button
+                  type="button"
+                  aria-label="Go to the latest message"
+                  onClick={() => {
+                    position.toEnd()
+                    if (held?.atEnd === false) chat.toLatest()
+                  }}
+                  className="absolute -top-14 right-3.5 z-10 grid h-11 w-11 place-items-center rounded-full border border-input bg-card shadow-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:right-6 md:pointer-fine:h-10 md:pointer-fine:w-10"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+              </Tip>
             )}
             {openList === 'agents' && subagents.length > 0 && <SubagentList agents={subagents} shown={reading?.agent.id ?? ''} onPick={openAgent} onClose={() => setOpenList(null)} />}
             {openList === 'running' && <RunningList running={running} onClose={closeRunning} />}

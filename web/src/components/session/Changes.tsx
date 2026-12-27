@@ -10,6 +10,7 @@ import { plural } from '@/lib/plural'
 import { formatElapsed, formatTime } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 import { ChangedFiles, Counts } from './ChangedFiles'
+import { Tip } from '@/components/ui/tip'
 
 /** An agent edits files all the time, and nothing tells when. */
 const GIT_EVERY_MS = 15_000
@@ -200,9 +201,11 @@ function Aside({ changes: { refresh, refreshing }, added, removed }: { changes: 
   return (
     <span className="flex items-center gap-1">
       <Counts added={added} removed={removed} />
-      <Button size="sm" variant="ghost" className="min-tap-44 h-7 w-7 shrink-0 p-0" aria-label="Refresh the changes" title="Refresh" disabled={refreshing} onClick={refresh}>
-        <RefreshCw aria-hidden="true" className={cn('h-3.5 w-3.5', refreshing && 'animate-spin motion-reduce:animate-none')} />
-      </Button>
+      <Tip label="Refresh">
+        <Button size="sm" variant="ghost" className="min-tap-44 h-7 w-7 shrink-0 p-0" aria-label="Refresh the changes" disabled={refreshing} onClick={refresh}>
+          <RefreshCw aria-hidden="true" className={cn('h-3.5 w-3.5', refreshing && 'animate-spin motion-reduce:animate-none')} />
+        </Button>
+      </Tip>
     </span>
   )
 }

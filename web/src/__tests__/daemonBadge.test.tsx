@@ -12,7 +12,7 @@ describe('DaemonBadge', () => {
   ] as const)('%s (polling: %s) reads "%s"', (status, polling, text, colour) => {
     render(<DaemonBadge status={status} polling={polling} />)
     expect(screen.getByText(text)).toHaveClass('sr-only')
-    expect(screen.getByTitle(text)).toHaveClass(colour)
+    expect(screen.getByText(text).parentElement).toHaveClass(colour)
   })
 
   it('has another shape when the daemon is down, not only another colour', () => {

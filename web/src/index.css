@@ -668,3 +668,8 @@ html[data-zoomed] [data-zoom-held='bar'] {
 .terminal-shell .xterm .xterm-viewport::-webkit-scrollbar-thumb:hover {
     background: hsl(var(--muted-foreground) / 0.6);
 }
+
+/* A disabled control with a tooltip still takes the pointer, so that it can say what it is. */
+[data-tip]:disabled {
+  pointer-events: auto;
+}

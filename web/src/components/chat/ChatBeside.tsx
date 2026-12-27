@@ -10,6 +10,7 @@ import { commentOn, quoteOf, type BesideFile } from './besideFile'
 import type { Outbox, OutboxState } from './chatOutbox'
 import { ChatText } from './ChatText'
 import { showHidden } from './showHidden'
+import { Tip } from '@/components/ui/tip'
 
 interface ChatBesidePanelProps {
   outbox: Outbox
@@ -37,9 +38,11 @@ export function ChatBesidePanel(props: ChatBesidePanelProps) {
       <aside data-beside aria-label={name} className="flex w-[min(40%,34rem)] shrink-0 flex-col border-l border-border bg-card/40">
         <div className="flex items-center gap-2 border-b border-border py-1.5 pl-5 pr-2">
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</h2>
-          <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0" aria-label="Close" onClick={onClose}>
-            <X className="h-4 w-4" />
-          </Button>
+          <Tip label="Close">
+            <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0" aria-label="Close" onClick={onClose}>
+              <X className="h-4 w-4" />
+            </Button>
+          </Tip>
         </div>
         <Content {...props} />
       </aside>
@@ -118,9 +121,11 @@ function Content({ outbox, box, file, canWrite, isBusy, afterStart }: ChatBeside
           {quote && (
             <div className="flex items-center gap-1 rounded-md bg-muted pl-3 text-[13px] text-muted-foreground">
               <span className="min-w-0 flex-1 truncate">About “{quote}”</span>
-              <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0" aria-label="Comment on all of it" onClick={() => pick(null)}>
-                <X className="h-3.5 w-3.5" />
-              </Button>
+              <Tip label="Comment on all of it">
+                <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0" aria-label="Comment on all of it" onClick={() => pick(null)}>
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </Tip>
             </div>
           )}
           <textarea

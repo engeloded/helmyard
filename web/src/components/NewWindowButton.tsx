@@ -1,6 +1,7 @@
 import { AppWindow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { openInNewWindow, useNewWindows } from '@/lib/newWindow'
+import { Tip } from '@/components/ui/tip'
 
 interface NewWindowButtonProps {
   /** What it says, or is called where only the icon shows. */
@@ -23,9 +24,11 @@ export function NewWindowButton({ label, path, look = 'icon' }: NewWindowButtonP
     )
   }
   const button = (
-    <Button variant="ghost" size="icon" className="min-tap-44 text-muted-foreground" aria-label={label} title={label} onClick={open}>
-      <AppWindow aria-hidden="true" className="h-5 w-5" />
-    </Button>
+    <Tip label={label}>
+      <Button variant="ghost" size="icon" className="min-tap-44 text-muted-foreground" aria-label={label} onClick={open}>
+        <AppWindow aria-hidden="true" className="h-5 w-5" />
+      </Button>
+    </Tip>
   )
   if (look === 'icon') return button
   return (

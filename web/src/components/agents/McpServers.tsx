@@ -9,6 +9,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { agentName } from '@/lib/agentNames'
 import { withServer, type AgentDraft } from '@/lib/agentDraft'
 import { cn } from '@/lib/utils'
+import { Tip } from '@/components/ui/tip'
 
 interface Props {
   /** The one agent that they are of. */
@@ -32,9 +33,11 @@ function OfAgent({ agent, name, draft, onDraft }: { agent: AgentSettings; name: 
         <span className="min-w-0 flex-1 text-muted-foreground">
           {change.do === 'add' ? 'Will be added' : 'Will be removed'}
         </span>
-        <Button variant="ghost" size="sm" className="h-9 w-9 p-0" aria-label={`Leave ${name} of ${who} as it was`} onClick={() => put(null)}>
-          <Undo2 aria-hidden="true" className="h-4 w-4" />
-        </Button>
+        <Tip label={`Leave ${name} of ${who} as it was`}>
+          <Button variant="ghost" size="sm" className="h-9 w-9 p-0" aria-label={`Leave ${name} of ${who} as it was`} onClick={() => put(null)}>
+            <Undo2 aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
       </div>
     )
   }
@@ -53,9 +56,11 @@ function OfAgent({ agent, name, draft, onDraft }: { agent: AgentSettings; name: 
       {server!.fixed ? (
         <span className="text-xs text-muted-foreground">only in the file</span>
       ) : (
-        <Button variant="ghost" size="sm" className="h-9 w-9 p-0" aria-label={`Remove ${name} from ${who}`} onClick={() => put({ name, do: 'remove' })}>
-          <Trash2 aria-hidden="true" className="h-4 w-4" />
-        </Button>
+        <Tip label={`Remove ${name} from ${who}`}>
+          <Button variant="ghost" size="sm" className="h-9 w-9 p-0" aria-label={`Remove ${name} from ${who}`} onClick={() => put({ name, do: 'remove' })}>
+            <Trash2 aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
       )}
       {server!.note && <p className="basis-full text-xs text-muted-foreground">{server!.note}</p>}
     </div>

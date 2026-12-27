@@ -39,6 +39,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
 import { sessionLabel } from '@/lib/sessionName'
+import { Tip } from '@/components/ui/tip'
 
 // One session: its name, state, actions and details, and one of two views of it. The terminal is
 // connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
@@ -245,33 +246,35 @@ export function SessionDetailPage() {
     />
   )
   const sideButton = currentSession && (
-    <Button
-      size="sm"
-      variant={side.beside && sideOpen ? 'secondary' : 'ghost'}
-      className="h-9 w-9 shrink-0 p-0"
-      aria-label="Files and timeline"
-      title="Files and timeline"
-      aria-expanded={sideOpen}
-      onClick={() => setSideOpen(!sideOpen)}
-    >
-      <PanelRight aria-hidden="true" className="h-4 w-4" />
-    </Button>
+    <Tip label="Files and timeline">
+      <Button
+        size="sm"
+        variant={side.beside && sideOpen ? 'secondary' : 'ghost'}
+        className="h-9 w-9 shrink-0 p-0"
+        aria-label="Files and timeline"
+        aria-expanded={sideOpen}
+        onClick={() => setSideOpen(!sideOpen)}
+      >
+        <PanelRight aria-hidden="true" className="h-4 w-4" />
+      </Button>
+    </Tip>
   )
   const changedFiles = changed?.id === sessionId ? changed.files : 0
   const changesButton = currentSession && inChat && (
-    <Button
-      size="sm"
-      variant="ghost"
-      className="relative min-tap-44 h-9 shrink-0 gap-1.5 px-2 max-md:w-9 max-md:p-0"
-      aria-label={changedFiles > 0 ? `Changes, ${changedFiles} not committed` : 'Changes'}
-      title="Changes"
-      aria-expanded={sideOpen}
-      onClick={() => setSideOpen(!sideOpen)}
-    >
-      <FileDiff aria-hidden="true" className="h-4 w-4" />
-      <span className="hidden md:inline">Changes</span>
-      {changedFiles > 0 && <span className="text-xs tabular-nums text-muted-foreground max-md:absolute max-md:-top-0.5 max-md:right-0 max-md:text-[11px]">{changedFiles > 999 ? '999+' : changedFiles}</span>}
-    </Button>
+    <Tip label="Changes">
+      <Button
+        size="sm"
+        variant="ghost"
+        className="relative min-tap-44 h-9 shrink-0 gap-1.5 px-2 max-md:w-9 max-md:p-0"
+        aria-label={changedFiles > 0 ? `Changes, ${changedFiles} not committed` : 'Changes'}
+        aria-expanded={sideOpen}
+        onClick={() => setSideOpen(!sideOpen)}
+      >
+        <FileDiff aria-hidden="true" className="h-4 w-4" />
+        <span className="hidden md:inline">Changes</span>
+        {changedFiles > 0 && <span className="text-xs tabular-nums text-muted-foreground max-md:absolute max-md:-top-0.5 max-md:right-0 max-md:text-[11px]">{changedFiles > 999 ? '999+' : changedFiles}</span>}
+      </Button>
+    </Tip>
   )
   // The switch can be in the sheet. The focus then goes to the button that opened it, in the new view.
   const chooseView = (to: SessionView) => {
@@ -281,18 +284,19 @@ export function SessionDetailPage() {
   const viewSwitch = hasChat && <SessionViewSwitch view={view} onView={chooseView} />
   const title = currentSession ? sessionLabel(currentSession) : sessionId
   const sheetButton = (look: 'icon' | 'word') => (
-    <Button
-      ref={sheetButtonRef}
-      size="sm"
-      variant={look === 'icon' ? 'ghost' : 'outline'}
-      className={cn('min-tap-44 shrink-0', look === 'icon' ? 'h-9 w-9 p-0' : 'h-10 text-xs')}
-      aria-label="Session actions"
-      title="Session actions"
-      aria-haspopup="dialog"
-      onClick={() => setSheetForId(sessionId)}
-    >
-      {look === 'icon' ? <Ellipsis className="h-4 w-4" /> : 'Session'}
-    </Button>
+    <Tip label={look === 'icon' ? 'Session actions' : undefined}>
+      <Button
+        ref={sheetButtonRef}
+        size="sm"
+        variant={look === 'icon' ? 'ghost' : 'outline'}
+        className={cn('min-tap-44 shrink-0', look === 'icon' ? 'h-9 w-9 p-0' : 'h-10 text-xs')}
+        aria-label="Session actions"
+        aria-haspopup="dialog"
+        onClick={() => setSheetForId(sessionId)}
+      >
+        {look === 'icon' ? <Ellipsis className="h-4 w-4" /> : 'Session'}
+      </Button>
+    </Tip>
   )
   const openDialog = (setOpen: (open: boolean) => void) => {
     setSheetForId(null)

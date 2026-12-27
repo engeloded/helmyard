@@ -80,7 +80,8 @@ describe('open in a new window', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     media('display-mode: standalone')
     header(true)
-    expect(screen.getByRole('button', { name: 'New window' }).textContent).toBe('New window')
+    // The icon alone.
+    expect(screen.getByRole('button', { name: 'New window' }).textContent).toBe('')
     pick('Helmyard')
     expect(open).toHaveBeenLastCalledWith('/', '_blank', 'noopener')
     pick('Editor')
