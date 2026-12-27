@@ -160,6 +160,11 @@ export function getFolders(path: string, hidden: boolean): Promise<Folders> {
   return get<Folders>(`/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`)
 }
 
+/** The folders to offer where one is asked for, the one to take first at the front. */
+export async function getFolderChoices(): Promise<string[]> {
+  return (await get<{ folders: string[] }>('/folders/choices')).folders
+}
+
 export function getHome(): Promise<Home> {
   return get<Home>('/home')
 }

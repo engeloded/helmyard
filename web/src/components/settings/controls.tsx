@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import type { ConfigField } from '@/api/types'
-import { BrowseFolder } from '@/components/FolderPicker'
+import { BrowseFolder, FolderField } from '@/components/FolderPicker'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { Switch } from '@/components/ui/switch'
+import { useFolderChoices } from '@/hooks/useFolderChoices'
 import type { Value } from '@/lib/config/configText'
 import { same } from '@/lib/config/configText'
 import { wordOf } from '@/lib/config/words'
@@ -55,8 +56,10 @@ export function canShow(field: ConfigField, value: Value | undefined): boolean {
   }
 }
 
-function TextControl({ id, describedBy, field, value, onSet }: ControlProps) {
-  const input = (
+function TextControl(props: ControlProps) {
+  const { id, describedBy, field, value, onSet } = props
+  if (field.type === 'folder') return <FolderControl {...props} />
+  return (
     <input
       id={id}
       aria-describedby={describedBy}
@@ -67,12 +70,20 @@ function TextControl({ id, describedBy, field, value, onSet }: ControlProps) {
       {...plainInput}
     />
   )
-  if (field.type !== 'folder') return input
+}
+
+function FolderControl({ id, describedBy, field, value, onSet }: ControlProps) {
+  const choices = useFolderChoices()
   return (
-    <div className="flex gap-2">
-      {input}
-      <BrowseFolder value={textOf(value)} onPick={onSet} />
-    </div>
+    <FolderField
+      id={id}
+      aria-describedby={describedBy}
+      className={cn(inputClass, 'font-mono md:text-[13px]')}
+      value={textOf(value)}
+      choices={choices}
+      placeholder={typeof field.default === 'string' && field.default ? field.default : 'not set'}
+      onPick={(folder) => onSet(folder || undefined)}
+    />
   )
 }
 

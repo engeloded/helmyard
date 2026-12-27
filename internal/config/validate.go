@@ -35,7 +35,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 		"shell":         func(n *yaml.Node, f field) { c.Shell = r.command(n, f) },
 		"experimental":  func(n *yaml.Node, f field) { r.mapping(n, f, keys{"jira": r.flag(&c.Experimental.Jira)}) },
 		"tasks":         func(n *yaml.Node, f field) { r.tasks(n, f, &c.Tasks) },
-		"projects":      func(n *yaml.Node, f field) { c.Projects = r.projects(n, f) },
+		"projects":      func(n *yaml.Node, f field) { c.Projects, c.ProjectOrder = r.projects(n, f) },
 		"actions":       func(n *yaml.Node, f field) { c.Actions = r.actions(n, f) },
 		"group_by":      func(n *yaml.Node, f field) { c.GroupBy = r.groupBy(n, f) },
 		"ticket_pattern": func(n *yaml.Node, f field) {
@@ -117,8 +117,9 @@ func (r *reader) recoveryPrompt(n *yaml.Node, f field, to *string) {
 	}
 }
 
-func (r *reader) projects(n *yaml.Node, f field) map[string]Project {
+func (r *reader) projects(n *yaml.Node, f field) (map[string]Project, []string) {
 	out := map[string]Project{}
+	var order []string
 	r.entries(n, f, func(name string, _, value *yaml.Node, at field) {
 		var project Project
 		r.mapping(value, at, keys{"folder": func(n *yaml.Node, f field) {
@@ -130,8 +131,9 @@ func (r *reader) projects(n *yaml.Node, f field) map[string]Project {
 			}
 		}})
 		out[name] = project
+		order = append(order, name)
 	})
-	return out
+	return out, order
 }
 
 func (r *reader) warnMissing(n *yaml.Node, f field, dir string) {

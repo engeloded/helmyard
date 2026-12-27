@@ -9,6 +9,7 @@ vi.mock('../api/client', async () => {
   return {
     listSessions: () => Promise.resolve(world.history({})),
     getHome: () => Promise.resolve(world.home),
+    getFolderChoices: () => world.choices(),
     getHistory: () => Promise.resolve(world.history({})),
     listRecovery: () => Promise.resolve(world.recovery),
     getAgents: () => Promise.resolve(world.agents),

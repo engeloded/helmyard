@@ -1,13 +1,15 @@
 import { Plus } from 'lucide-react'
-import { BrowseFolder } from '@/components/FolderPicker'
+import { FolderField } from '@/components/FolderPicker'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
+import { useFolderChoices } from '@/hooks/useFolderChoices'
 import type { Draft } from '@/lib/setupText'
 
 const plain = { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off' } as const
 
 /** The shell and the folders of the projects. */
 export function FolderStep({ draft, onChange }: { draft: Draft; onChange: (next: Draft) => void }) {
+  const choices = useFolderChoices()
   const setProject = (at: number, change: Partial<Draft['projects'][number]>) =>
     onChange({ ...draft, projects: draft.projects.map((project, i) => (i === at ? { ...project, ...change } : project)) })
   return (
@@ -23,8 +25,7 @@ export function FolderStep({ draft, onChange }: { draft: Draft; onChange: (next:
         {draft.projects.map((project, i) => (
           <div key={i} role="group" aria-label={`Project ${i + 1}`} className="flex gap-2">
             <input className={`${inputClass} !w-28 shrink-0`} aria-label="Key" placeholder="PROJ" value={project.name} onChange={(e) => setProject(i, { name: e.target.value.trim() })} {...plain} />
-            <input className={`${inputClass} font-mono md:text-[13px]`} aria-label="Folder" placeholder="~/code/project" value={project.folder} onChange={(e) => setProject(i, { folder: e.target.value })} {...plain} />
-            <BrowseFolder value={project.folder} onPick={(folder) => setProject(i, { folder })} />
+            <FolderField className={`${inputClass} font-mono md:text-[13px]`} aria-label="Folder" placeholder="~/code/project" value={project.folder} choices={choices} onPick={(folder) => setProject(i, { folder })} />
           </div>
         ))}
         <Button variant="outline" size="sm" className="gap-1" onClick={() => onChange({ ...draft, projects: [...draft.projects, { name: '', folder: '' }] })}>

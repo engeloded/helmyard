@@ -65,7 +65,7 @@ func TestExample(t *testing.T) {
 	if c.DefaultAgent != "claude-work" || c.Tasks.Mode != TasksJira || c.Tasks.Token.File != "/home/someone/.config/helmyard/jira-token" {
 		t.Errorf("default %q tasks %+v", c.DefaultAgent, c.Tasks)
 	}
-	if c.Projects["PROJ"].Folder != "/home/someone/code/main-app" || !slices.Equal(c.HookFolders, []string{"/home/someone/code"}) {
+	if c.Projects["PROJ"].Folder != "/home/someone/code/main-app" || !slices.Equal(c.HookFolders, []string{"/home/someone/code"}) || !slices.Equal(c.ProjectOrder, []string{"PROJ"}) {
 		t.Errorf("folders %v %v", c.Projects, c.HookFolders)
 	}
 	if !slices.Equal(c.GroupBy, []string{"epic", "ticket", "parent_session", "folder"}) || c.Permissions != store.PermissionAsk {

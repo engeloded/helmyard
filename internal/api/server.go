@@ -208,6 +208,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/sessions/derived":               s.derived,
 		"GET /api/home":                           s.homePage,
 		"GET /api/folders":                        s.folders,
+		"GET /api/folders/choices":                s.folderChoices,
 		"GET /api/sessions/{id}/about":            s.about,
 		"GET /api/sessions/{id}/git":              s.repository,
 		"GET /api/sessions/{id}/git/diff":         s.fileDiff,
