@@ -1,0 +1,67 @@
+import { registerSW } from 'virtual:pwa-register'
+
+// updateSW(reloadPage?) is vite-plugin-pwa's returned activation trigger: it
+// posts SKIP_WAITING to the waiting worker (the handler already in src/sw.ts)
+// and, when called with `true`, reloads the page once the new worker takes
+// control. It must NEVER be invoked automatically — only from the user's
+// Reload click — or the shell would swap mid-session and a live terminal
+// would lose its state.
+export type UpdateSW = (reloadPage?: boolean) => Promise<void>
+type NeedRefreshListener = (updateSW: UpdateSW) => void
+
+// registerServiceWorker() runs once at app startup in src/main.tsx, BEFORE the
+// React tree mounts — so it cannot call a React toast directly. This
+// module-level pub-sub bridges that pre-React registration to the post-mount
+// consumer (useSwUpdatePrompt, called from RootLayout once the Toast/ShellContext
+// are available). `pendingUpdateSW` covers the race where onNeedRefresh fires
+// before any listener has subscribed yet: the next onNeedRefresh subscriber
+// receives it immediately instead of missing the notification.
+let listeners: NeedRefreshListener[] = []
+let pendingUpdateSW: UpdateSW | null = null
+let registration: ServiceWorkerRegistration | undefined
+
+/** Asks the daemon for a newer version. The browser does so only on a navigation, and an open
+ *  app may have none for days. A version it finds arrives through onNeedRefresh. */
+export function checkForUpdate(): void {
+  registration?.update().catch((error: unknown) => {
+    console.debug('The check for an update failed; the next one tries again.', error)
+  })
+}
+
+export function onNeedRefresh(listener: NeedRefreshListener): () => void {
+  listeners = [...listeners, listener]
+  if (pendingUpdateSW) {
+    listener(pendingUpdateSW)
+  }
+  return () => {
+    listeners = listeners.filter((l) => l !== listener)
+  }
+}
+
+/** Calls back when the user tapped an alert about the page that is already open. */
+export function onAlertOpened(open: (url: string) => void): void {
+  navigator.serviceWorker?.addEventListener('message', (event: MessageEvent<{ type?: string; url?: string } | null>) => {
+    if (event.data?.type === 'OPEN' && event.data.url) open(event.data.url)
+  })
+}
+
+// Wrap the SW registration in a named, testable function rather than calling
+// it inline in main.tsx. `immediate: true` registers on import (the
+// vite-plugin-pwa contract). `onNeedRefresh` fires once a new worker has
+// installed and is waiting (registerType:'prompt' in pwaConfig.ts is what
+// makes this callback fire at all — see pwaConfig.ts for why 'autoUpdate'
+// never called it) — we fan it out to every onNeedRefresh subscriber above
+// rather than acting on it here, so the actual UI (a Toast) stays a React
+// concern.
+export function registerServiceWorker(): void {
+  const updateSW = registerSW({
+    immediate: true,
+    onRegisteredSW(_url, registered) {
+      registration = registered
+    },
+    onNeedRefresh() {
+      pendingUpdateSW = updateSW
+      listeners.forEach((listener) => listener(updateSW))
+    },
+  })
+}

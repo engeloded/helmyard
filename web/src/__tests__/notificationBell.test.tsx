@@ -1,0 +1,392 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import {
+  RouterProvider,
+  Outlet,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { NotificationBell } from '../components/advanced/NotificationBell'
+import type { Bell } from '../api/types'
+import { renderInRouter } from './renderInRouter'
+import type { PushSubscriptionState } from '../hooks/usePushSubscription'
+
+// NotificationBell is the in-app notification center — these tests pin its
+// behavior: the bell renders with an unread badge, the Sheet opens on click
+// and lists the daemon's history, each item shows the prompt + deep-links to
+// the right route (/sessions/$id when a ledger_id is set), dismiss removes the item, clear-all
+// empties the list, and the empty state renders when the history is empty.
+//
+// The hook (useNotifications) is mocked per-test so the WS / fetch paths are
+// not exercised here — they live in the hook's own unit test boundary.
+
+interface MockState {
+  items: Bell[]
+  unread: number
+  dismiss: (id: number) => Promise<void>
+  clearAll: () => Promise<void>
+}
+
+let mockState: MockState
+let mockPushState: PushSubscriptionState
+const defaultDismiss = vi.fn(async (_id: number) => {})
+const defaultClearAll = vi.fn(async () => {})
+const defaultEnable = vi.fn(async () => {})
+const defaultDisable = vi.fn(async () => {})
+
+vi.mock('../hooks/useNotifications', () => ({
+  useNotifications: () => mockState,
+}))
+
+vi.mock('../hooks/usePushSubscription', () => ({
+  usePushSubscription: () => mockPushState,
+}))
+
+function makeItem(over: Partial<Bell> = {}): Bell {
+  return {
+    id: 1,
+    timestamp: new Date(Date.now() - 60_000).toISOString(),
+    edge: 'needs_human',
+    title: '',
+    session_id: '',
+    cwd: '',
+    asks: 'question',
+    message: 'session waiting for you',
+    ...over,
+  }
+}
+
+// render + open is the common preamble. The router's initial transition is
+// async (TanStack Router), so all queries that depend on the bell having
+// painted must use `findBy*` (async). Returns the rendered container.
+async function renderBellOpen() {
+  renderInRouter(() => <NotificationBell />)
+  const bell = await screen.findByRole('button', { name: 'Notifications' })
+  fireEvent.click(bell)
+  return bell
+}
+
+describe('NotificationBell', () => {
+  beforeEach(() => {
+    defaultDismiss.mockClear()
+    defaultClearAll.mockClear()
+    defaultEnable.mockClear()
+    defaultDisable.mockClear()
+    mockState = {
+      items: [],
+      unread: 0,
+      dismiss: (id: number) => {
+        defaultDismiss(id)
+        mockState.items = mockState.items.filter((n) => n.id !== id)
+        return Promise.resolve()
+      },
+      clearAll: () => {
+        defaultClearAll()
+        mockState.items = []
+        return Promise.resolve()
+      },
+    }
+    // Default push state: unsupported (the affordance hides). Per-test can
+    // override by mutating mockPushState before renderBellOpen().
+    mockPushState = {
+      status: 'unsupported',
+      error: '',
+      reason: '',
+      available: false,
+      enable: () => {
+        defaultEnable()
+        mockPushState = { ...mockPushState, status: 'subscribed' }
+        return Promise.resolve()
+      },
+      disable: () => {
+        defaultDisable()
+        mockPushState = { ...mockPushState, status: 'unsubscribed' }
+        return Promise.resolve()
+      },
+    }
+  })
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('renders the bell with no badge when there are no unread notifications', async () => {
+    renderInRouter(() => <NotificationBell />)
+    const bell = await screen.findByRole('button', { name: 'Notifications' })
+    expect(bell).toBeInTheDocument()
+    // No badge count when unread=0 — the badge span is conditional.
+    expect(screen.queryByText(/^1$/)).not.toBeInTheDocument()
+  })
+
+  it('renders the unread count in a badge when unread > 0', async () => {
+    mockState.unread = 3
+    renderInRouter(() => <NotificationBell />)
+    const bell = await screen.findByRole('button', { name: /Notifications \(3 unread\)/ })
+    expect(bell).toBeInTheDocument()
+    expect(screen.getByText('3')).toBeInTheDocument()
+  })
+
+  it('opens the Sheet on click and renders the empty state when history is empty', async () => {
+    await renderBellOpen()
+    expect(await screen.findByText('No notifications yet')).toBeInTheDocument()
+  })
+
+  it('breaks a long word such as a hash instead of cutting it off', async () => {
+    mockState.items = [makeItem({ message: 'a'.repeat(64) })]
+    await renderBellOpen()
+    expect(await screen.findByText('a'.repeat(64))).toHaveClass('[overflow-wrap:anywhere]')
+  })
+
+  it('renders history items in the Sheet with the prompt as the body', async () => {
+    mockState.items = [
+      makeItem({
+        id: 10,
+        edge: 'needs_human',
+        prompt: 'approve the G11 ship?',
+      }),
+    ]
+    await renderBellOpen()
+    // The prompt is the rendered body for needs-you events.
+    expect(await screen.findByText('approve the G11 ship?')).toBeInTheDocument()
+    // The NeedsYou label is shown.
+    expect(screen.getByText('Needs you')).toBeInTheDocument()
+  })
+
+  it('names the session that waits', async () => {
+    mockState.items = [makeItem({ title: 'fix the bell needs you', prompt: 'Merge it?', ledger_id: 'row' })]
+    await renderBellOpen()
+    expect(await screen.findByText('fix the bell needs you')).toBeInTheDocument()
+    expect(screen.queryByText('Needs you')).not.toBeInTheDocument()
+  })
+
+  it('prefers the message when no prompt is set (a state that waits)', async () => {
+    mockState.items = [
+      makeItem({
+        id: 20,
+        edge: 'needs_human',
+        prompt: '',
+        message: 'Halted, it cannot go on without you',
+      }),
+    ]
+    await renderBellOpen()
+    expect(await screen.findByText('Halted, it cannot go on without you')).toBeInTheDocument()
+    expect(screen.getByText('Needs you')).toBeInTheDocument()
+  })
+
+  it('deep-links to /sessions/$sessionId when ledger_id is set (the row the route resolves)', async () => {
+    mockState.items = [
+      makeItem({
+        id: 30,
+        edge: 'needs_human',
+        prompt: 'resolve me?',
+        // The daemon resolves ledger_id at edge time; session_id is the
+        // agent UUID (NOT the link target — linking via it would not-found).
+        ledger_id: 'row-30',
+        session_id: 'sid-30',
+      }),
+    ]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /Open session/ })
+    expect(link).toHaveAttribute('href', '/sessions/row-30?view=chat')
+  })
+
+  it('renders inert (no link) without a ledger_id, although the agent has a conversation', async () => {
+    mockState.items = [
+      makeItem({ id: 50, edge: 'needs_human', message: 'Question', ledger_id: '', session_id: 'sid-50' }),
+    ]
+    await renderBellOpen()
+    await screen.findByText('Question')
+    // No link anywhere in the document.
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('dismisses a single item via the row × button (calls the hook dismiss)', async () => {
+    mockState.items = [
+      makeItem({ id: 60, edge: 'needs_human', prompt: 'one', session_id: 's60' }),
+      makeItem({ id: 61, edge: 'needs_human', message: 'two', session_id: '' }),
+    ]
+    await renderBellOpen()
+    const dismissBtn = await screen.findByLabelText('Dismiss notification 60')
+    fireEvent.click(dismissBtn)
+    // The bell calls the hook's dismiss; the local list update is the hook's
+    // responsibility (tested in the hook's own boundary). The bell's contract
+    // is purely "the dismiss handler was invoked with the row's id".
+    await waitFor(() => {
+      expect(defaultDismiss).toHaveBeenCalledWith(60)
+    })
+  })
+
+  it('clears all via the Clear all button (calls the hook clearAll)', async () => {
+    mockState.items = [
+      makeItem({ id: 70, edge: 'needs_human', prompt: 'a', session_id: 's70' }),
+      makeItem({ id: 71, edge: 'needs_human', message: 'b', session_id: '' }),
+    ]
+    await renderBellOpen()
+    const clearBtn = await screen.findByRole('button', { name: 'Clear all notifications' })
+    fireEvent.click(clearBtn)
+    await waitFor(() => {
+      expect(defaultClearAll).toHaveBeenCalled()
+    })
+  })
+
+  it('hides the Clear all button when history is empty', async () => {
+    await renderBellOpen()
+    expect(screen.queryByRole('button', { name: 'Clear all notifications' })).not.toBeInTheDocument()
+  })
+
+  it('shows the relative time for each item', async () => {
+    mockState.items = [
+      makeItem({
+        id: 80,
+        timestamp: new Date(Date.now() - 5 * 60_000).toISOString(),
+        prompt: '5m ago item',
+        session_id: 's80',
+      }),
+    ]
+    await renderBellOpen()
+    expect(await screen.findByText('5m ago')).toBeInTheDocument()
+  })
+
+  // --- Web Push affordance (G13) -------------------------------------------
+  //
+  // The bell shows the "Enable push" control ONLY when usePushSubscription
+  // reports available=true (the daemon's webpush_configured AND the browser
+  // has PushManager/SW). The control drives enable()/disable(); the push
+  // itself is sent by the daemon's notifier, so these tests pin the affordance's visibility +
+  // the click handlers, never the push delivery.
+
+  it('hides the push control when the hook reports unsupported', async () => {
+    mockPushState = { ...mockPushState, status: 'unsupported', available: false }
+    await renderBellOpen()
+    expect(screen.queryByRole('button', { name: /Enable push/ })).not.toBeInTheDocument()
+  })
+
+  it('says why push is off', async () => {
+    mockPushState = { ...mockPushState, status: 'unsupported', available: false, reason: 'Push is off: why.' }
+    await renderBellOpen()
+    expect(await screen.findByText('Push is off: why.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Enable push/ })).not.toBeInTheDocument()
+  })
+
+  it('shows Enable push when available and unsubscribed', async () => {
+    mockPushState = { ...mockPushState, status: 'unsubscribed', available: true }
+    await renderBellOpen()
+    expect(await screen.findByRole('button', { name: /Enable push notifications/ })).toBeInTheDocument()
+  })
+
+  it('shows Disable push when subscribed', async () => {
+    mockPushState = { ...mockPushState, status: 'subscribed', available: true }
+    await renderBellOpen()
+    expect(await screen.findByRole('button', { name: /Disable push notifications/ })).toBeInTheDocument()
+    // The "Push enabled" label is rendered alongside.
+    expect(screen.getByText('Push enabled')).toBeInTheDocument()
+  })
+
+  it('clicking Enable calls the hook enable handler', async () => {
+    mockPushState = {
+      ...mockPushState,
+      status: 'unsubscribed',
+      available: true,
+      enable: () => {
+        defaultEnable()
+        return Promise.resolve()
+      },
+    }
+    await renderBellOpen()
+    const enableBtn = await screen.findByRole('button', { name: /Enable push notifications/ })
+    fireEvent.click(enableBtn)
+    await waitFor(() => {
+      expect(defaultEnable).toHaveBeenCalled()
+    })
+  })
+
+  it('clicking Disable calls the hook disable handler', async () => {
+    mockPushState = {
+      ...mockPushState,
+      status: 'subscribed',
+      available: true,
+      disable: () => {
+        defaultDisable()
+        return Promise.resolve()
+      },
+    }
+    await renderBellOpen()
+    const disableBtn = await screen.findByRole('button', { name: /Disable push notifications/ })
+    fireEvent.click(disableBtn)
+    await waitFor(() => {
+      expect(defaultDisable).toHaveBeenCalled()
+    })
+  })
+
+  it('renders the hook error message when status === error', async () => {
+    mockPushState = {
+      ...mockPushState,
+      status: 'error',
+      error: 'permission denied by user',
+      available: true,
+    }
+    await renderBellOpen()
+    expect(await screen.findByText('permission denied by user')).toBeInTheDocument()
+  })
+
+  it('disables the Enable button while subscribing (status === subscribing)', async () => {
+    mockPushState = {
+      ...mockPushState,
+      status: 'subscribing',
+      available: true,
+    }
+    await renderBellOpen()
+    // The button is found by its label; assert it is disabled.
+    const btn = await screen.findByRole('button', { name: /Enable push notifications|Disable push notifications/ })
+    expect((btn as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  // --- the sheet stayed open over the destination route after a --------
+  // deep-link nav. It must close itself on ANY navigation (not just a click
+  // inside its own deep-links) — the same pathname-effect pattern RootLayout
+  // uses for its own overlays. NotificationBell is mounted at the ROOT route
+  // (persisting across the <Outlet/> child, exactly like RootLayout mounts it
+  // once in the shell) so the SAME component instance — and its `open` state
+  // — survives the navigation; a per-route instance would trivially "close"
+  // by remounting, which would not exercise the effect at all.
+
+  it('closes the sheet on navigation, even when the nav did not originate from inside the bell', async () => {
+    const rootRoute = createRootRoute({
+      component: () => (
+        <>
+          <NotificationBell />
+          <Outlet />
+        </>
+      ),
+    })
+    const home = createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => <div>home page</div> })
+    // Path is a REAL member of the app's globally-registered route union (see
+    // src/router/index.ts) — TanStack Router types `navigate({ to })` against
+    // that global registration for every router instance, not just the app's
+    // real one, so a made-up literal like '/other' fails to typecheck even on
+    // a local, ad-hoc test router. The component here is this test's own
+    // trivial stand-in, not a real page — no data-fetching side effects.
+    const other = createRoute({ getParentRoute: () => rootRoute, path: '/sessions', component: () => <div>other page</div> })
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([home, other]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+      defaultPreload: false,
+    })
+    render(<RouterProvider router={router} />)
+
+    const bell = await screen.findByRole('button', { name: 'Notifications' })
+    fireEvent.click(bell)
+    expect(await screen.findByRole('dialog', { name: 'Notifications' })).toBeInTheDocument()
+    await screen.findByText('home page')
+
+    await act(async () => {
+      await router.navigate({ to: '/sessions' })
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Notifications' })).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('other page')).toBeInTheDocument()
+  })
+})

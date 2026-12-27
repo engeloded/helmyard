@@ -1,0 +1,186 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+	"sync"
+
+	"github.com/engeloded/helmyard/internal/editor"
+)
+
+const (
+	editorInstall   = "install"
+	editorUninstall = "uninstall"
+	// maxEditorSteps bounds what is kept of a job's output. A failed one ends with lines of the journal.
+	maxEditorSteps = 60
+)
+
+// editorJob is one install or removal. It outlives the request that began it: the first opening of
+// the editor takes minutes, and the page can be left meanwhile.
+type editorJob struct {
+	mu      sync.Mutex
+	action  string
+	running bool
+	steps   []string
+	failure string
+}
+
+// editorJobView is the job as the page has it.
+type editorJobView struct {
+	Action  string   `json:"action"`
+	Running bool     `json:"running"`
+	Steps   []string `json:"steps"`
+	Error   string   `json:"error,omitempty"`
+}
+
+func (j *editorJob) begin(action string) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.running {
+		return false
+	}
+	j.action, j.running, j.steps, j.failure = action, true, nil, ""
+	return true
+}
+
+func (j *editorJob) end(err error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.running = false
+	if err != nil {
+		j.failure = err.Error()
+	}
+}
+
+func (j *editorJob) isRunning() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.running
+}
+
+// view is nil before the first job.
+func (j *editorJob) view() *editorJobView {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.action == "" {
+		return nil
+	}
+	return &editorJobView{Action: j.action, Running: j.running, Steps: append([]string{}, j.steps...), Error: j.failure}
+}
+
+// Write takes what the installer says, which it writes in whole lines.
+func (j *editorJob) Write(p []byte) (int, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for line := range strings.Lines(string(p)) {
+		if line = strings.TrimSpace(line); line != "" {
+			j.steps = append(j.steps, line)
+		}
+	}
+	j.steps = j.steps[max(0, len(j.steps)-maxEditorSteps):]
+	return len(p), nil
+}
+
+func (s *Server) editorTable() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/editor":            s.editorSetup,
+		"POST /api/editor/install":   s.installEditor,
+		"POST /api/editor/uninstall": s.uninstallEditor,
+	}
+}
+
+func (s *Server) editorSetup(w http.ResponseWriter, r *http.Request) {
+	s.answerEditor(w, r, http.StatusOK)
+}
+
+func (s *Server) answerEditor(w http.ResponseWriter, r *http.Request, code int) {
+	if s.cfg.Editor == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"supported": false})
+		return
+	}
+	job := s.editorJob.view() // before the state, which is then at least as new
+	status, err := s.cfg.Editor(&s.editorJob).Status(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, code, map[string]any{
+		"supported": true, "installed": status.Installed, "running": status.Running(), "version": status.Version,
+		"offered": status.Pinned, "license": editor.LicenseLink, "accepted": status.Accepted, "job": job,
+	})
+}
+
+// installEditor installs the version whose license the user accepted on the page, and nothing
+// without that.
+func (s *Server) installEditor(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AcceptLicense bool   `json:"accept_license"`
+		Version       string `json:"version"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if s.cfg.Editor == nil {
+		s.noEditor(w)
+		return
+	}
+	e := s.cfg.Editor(&s.editorJob)
+	if !body.AcceptLicense {
+		writeError(w, r, invalidRequest("accept_license is required: the license is at "+editor.LicenseLink))
+		return
+	}
+	if body.Version != e.Pin.Version {
+		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard installs VS Code " + e.Pin.Version + " now: look at its license again", Reason: "editor_changed"})
+		return
+	}
+	s.runEditorJob(w, r, editorInstall, func(ctx context.Context) error { return e.Install(ctx, true) })
+}
+
+func (s *Server) uninstallEditor(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Editor == nil {
+		s.noEditor(w)
+		return
+	}
+	e := s.cfg.Editor(&s.editorJob)
+	s.runEditorJob(w, r, editorUninstall, func(ctx context.Context) error { return e.Uninstall(ctx, false) })
+}
+
+func (s *Server) noEditor(w http.ResponseWriter) {
+	writeJSON(w, http.StatusNotFound, apiError{Error: "VS Code cannot be installed on this machine"})
+}
+
+// runEditorJob answers at once. The end of the daemon cuts the job off; an install that is asked for
+// again completes it.
+func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action string, do func(context.Context) error) {
+	done, ok := s.gate.begin()
+	if !ok {
+		writeError(w, r, errDaemonStopping)
+		return
+	}
+	if !s.editorJob.begin(action) {
+		done()
+		writeJSON(w, http.StatusConflict, apiError{Error: "VS Code is being installed or removed already", Reason: "editor_busy"})
+		return
+	}
+	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
+	release := s.gate.hold(&canceler{cancel}, false)
+	go func() {
+		defer done()
+		defer release()
+		defer cancel()
+		err := do(ctx)
+		if err != nil && ctx.Err() != nil {
+			err = errors.New("Helmyard stopped before this was done")
+		}
+		if err != nil {
+			log.Printf("api: editor %s: %v", action, err)
+		} else {
+			log.Printf("api: editor %s: done", action)
+		}
+		s.editorJob.end(err)
+	}()
+	s.answerEditor(w, r, http.StatusAccepted)
+}

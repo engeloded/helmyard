@@ -1,0 +1,317 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentModel, AgentSetup, ChatPage, ChatSetup } from '@/api/types'
+import { ChatContext, contextWords } from '@/components/chat/ChatContext'
+import { ChatView } from '@/components/chat/ChatView'
+import { currentOf } from '@/components/chat/ChatModels'
+import { addSetup, contextOf, currentSetup, provenWrong, setupLine, setupParts } from '@/components/chat/chatSetup'
+
+const api = vi.hoisted(() => ({
+  getChat: vi.fn(), getChatEntry: vi.fn(), getAgentScreen: vi.fn(), sendChatMessage: vi.fn(), getChatCommands: vi.fn(async () => ({ commands: [] })),
+  getChatModels: vi.fn(), getContextLimit: vi.fn(), chooseChatModel: vi.fn(),
+  getChatModes: vi.fn(), chooseChatMode: vi.fn(),
+}))
+vi.mock('@/api/client', () => api)
+let mockTouch = false
+vi.mock('@/lib/useCoarsePointer', () => ({ useCoarsePointer: () => mockTouch }))
+
+const page = (more: Partial<ChatPage>): ChatPage => ({ conversation: 'c~1', entries: [], ...more })
+const size = (tokens: number, limit = 0, model = 'Opus 5.6') => ({ tokens, limit, compacts: limit > 0, model })
+
+describe('what a session runs with', () => {
+  it('has the model first on a phone, and the agent only while nothing else is known', () => {
+    expect(setupParts({ model: 'GPT-6.2 Sol', effort: 'xhigh', mode: 'full access, never asks' }, 'codex')).toEqual(['GPT-6.2 Sol', 'extra high', 'full access, never asks'])
+    expect(setupParts({ model: 'Opus 5.6' }, 'claude')).toEqual(['Opus 5.6'])
+    expect(setupParts(null, 'claude')).toEqual(['Claude'])
+  })
+
+  it('is one short line, without what is not known', () => {
+    expect(setupLine({ model: 'Opus 5.6', effort: 'xhigh', mode: 'bypass permissions' }, 'claude')).toBe('Claude · Opus 5.6 · extra high · bypass permissions')
+    expect(setupLine({ model: 'GLM 5.3' }, 'claude')).toBe('Claude · GLM 5.3')
+    expect(setupLine(null, 'codex')).toBe('Codex')
+  })
+
+  it('follows the conversation', () => {
+    const setup: ChatSetup = { model: 'Opus 5.6', model_id: 'claude-opus-5-6', effort: 'high', mode: 'plan mode', context: size(9) }
+    const before = { setup, started: 'a' }
+    expect(addSetup(before, page({ started: 'a' }))).toBe(setup)
+    expect(addSetup(before, page({ started: 'a', setup: { effort: 'low' } }))).toEqual({ ...setup, effort: 'low' })
+    // The effort was that of the other model.
+    expect(addSetup(before, page({ started: 'a', setup: { model: 'Haiku 5.5' } }))).toEqual({ model: 'Haiku 5.5', mode: 'plan mode', context: size(9) })
+    // Started again, it can run with something else.
+    expect(addSetup(before, page({ started: 'b' }))).toEqual({ context: size(9) })
+    // Codex tells the size without the model, which is the one of the turn before that page.
+    const counted = addSetup(before, page({ started: 'a', setup: { context: { tokens: 420_000, limit: 450_000, compacts: true } } }))
+    expect(counted?.context?.model).toBe(setup.model)
+    expect(contextOf(counted?.context, 'Another model', null)?.limit).toBe(0)
+  })
+
+  it('goes by the screen, which is of now', () => {
+    const told = { model: 'GPT-6 Sol', model_id: 'gpt-6-sol', effort: 'high', mode: 'full access, never asks' }
+    expect(currentSetup(told, { now: { model: 'GPT-6 Astra', effort: 'low' } })).toEqual({ model: 'GPT-6 Astra', model_id: undefined, effort: 'low', mode: 'full access, never asks' })
+    expect(currentSetup(told, { now: { model: 'GPT-6 Sol', effort: 'low' } })).toMatchObject({ model_id: 'gpt-6-sol', effort: 'low' })
+    expect(currentSetup(told, { now: { mode: 'plan mode' }, began: { model: 'Opus 5' } })).toMatchObject({ model: 'GPT-6 Sol', mode: 'plan mode' })
+    expect(currentSetup(undefined, { began: { model: 'Opus 5', effort: 'max' } })).toMatchObject({ model: 'Opus 5', effort: 'max' })
+  })
+
+  it('knows the window of a model only from what says so', () => {
+    const answer = { model: 'Sonnet 4.6', model_id: 'claude-sonnet-4-6', effort: 'high' }
+    const chosen = { setup: { model: 'Sonnet 4.6', window: 'larger' as const }, started: 'a' }
+    expect(addSetup(chosen, page({ started: 'a', setup: answer }))).toMatchObject({ model_id: 'claude-sonnet-4-6', window: 'larger' })
+    expect(addSetup(chosen, page({ started: 'a', setup: { model: 'Opus 4.6' } }))?.window).toBeUndefined()
+    expect(addSetup(chosen, page({ started: 'b', setup: answer }))?.window).toBeUndefined()
+    expect(currentSetup(answer, { began: { model: 'Sonnet 4.6', window: 'larger' } }).window).toBe('larger')
+    expect(currentSetup(answer, { began: { model: 'Opus 4.6', window: 'larger' } }).window).toBeUndefined()
+    expect(currentSetup({ ...answer, window: 'usual' }, { began: { model: 'Sonnet 4.6', window: 'larger' } }).window).toBe('usual')
+  })
+
+  it('has the limit of the model that is there now', () => {
+    const asked = { limit: 367_000, compacts: true }
+    expect(contextOf(size(84_000), 'Opus 5.6', asked)).toMatchObject({ tokens: 84_000, limit: 367_000 })
+    expect(contextOf(size(84_000, 450_000, 'GPT-6 Sol'), 'GPT-6 Sol', null)).toMatchObject({ limit: 450_000 })
+    expect(contextOf(size(84_000, 450_000, 'GPT-6 Sol'), 'GPT-6 Astra', null)).toMatchObject({ limit: 0 })
+    expect(contextOf(size(400_000), 'Opus 5.6', asked)).toMatchObject({ limit: 0 }) // it is beyond that
+    expect(contextOf(size(0), 'Opus 5.6', asked)).toBeNull() // summed up since
+    expect(contextOf(undefined, 'Opus 5.6', asked)).toBeNull()
+  })
+
+  it('takes a limit that the conversation is well beyond for wrong, not one that it passed a little', () => {
+    const asked = { limit: 200_000, compacts: true }
+    expect(provenWrong(size(205_000), 'Opus 5.6', asked)).toBe(0)
+    expect(provenWrong(size(260_000), 'Opus 5.6', asked)).toBe(200_000)
+    expect(provenWrong(size(260_000), 'Opus 5.6', null)).toBe(0)
+    expect(contextOf(size(60_000), 'Opus 5.6', asked, [200_000])).toMatchObject({ limit: 0 })
+    expect(contextOf(size(60_000), 'Opus 5.6', asked, [367_000])).toMatchObject({ limit: 200_000 })
+  })
+
+  it('marks one model of the list', () => {
+    const models = [{ id: 'default', name: 'Default', runs: 'Opus 5.6' }, { id: 'opus', name: 'Opus 5.6', runs: 'Opus 5.6' }, { id: 'a', name: 'glm-5.3', runs: 'GLM 5.3' }, { id: 'b', name: 'glm-5.3', runs: 'GLM 5.3' }]
+    expect(currentOf(models, 'Opus 5.6')?.id).toBe('opus')
+    expect(currentOf(models, 'GLM 5.3')?.id).toBe('a')
+    expect(currentOf(models, undefined)).toBeUndefined()
+  })
+})
+
+describe('the size of the context', () => {
+  afterEach(cleanup)
+
+  it('is short, and in words after a tap', () => {
+    render(<ChatContext context={size(84_000, 367_000)} />)
+    const chip = screen.getByRole('button', { name: /^Context/ })
+    expect(chip).toHaveTextContent('84K / 367K')
+    expect(chip).toHaveAttribute('data-chat-context', 'calm')
+    fireEvent.click(chip)
+    expect(screen.getByRole('status')).toHaveTextContent('84,000 of 367,000 tokens. The agent sums up the conversation at about 367,000.')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('keeps its numbers for a reader where only the ring has room', () => {
+    render(<ChatContext context={size(84_000, 367_000)} room="ring" />)
+    expect(screen.getByRole('button')).toHaveTextContent('84K / 367K')
+    expect(screen.getByText('84K')).toHaveClass('sr-only')
+    cleanup()
+    // Without a limit there is no ring.
+    render(<ChatContext context={size(84_000)} room="ring" />)
+    expect(screen.getByText('84K')).not.toHaveClass('sr-only')
+  })
+
+  it('warns near the end, and tells no limit that is not known', () => {
+    render(<ChatContext context={size(330_000, 367_000)} />)
+    expect(screen.getByRole('button')).toHaveAttribute('data-chat-context', 'near')
+    cleanup()
+    render(<ChatContext context={size(1_200_000)} />)
+    expect(screen.getByRole('button')).toHaveTextContent(/^1.2M$/)
+    expect(contextWords({ tokens: 5, limit: 9, compacts: false })).toContain('does not sum up')
+  })
+})
+
+describe('the model button', () => {
+  const MODELS: AgentModel[] = [
+    { id: 'opus', name: 'Opus 5.6', description: 'For complex work', runs: 'Opus 5.6', efforts: ['low', 'high', 'xhigh'] },
+    { id: 'haiku', name: 'Haiku 5.5', runs: 'Haiku 5.5', efforts: ['low', 'high'] },
+  ]
+  let n = 0
+  const onSetup = vi.fn<(setup: AgentSetup | null) => void>()
+  const show = async (turn: ChatPage['turn'] = 'ended', state: 'running' | 'dead' = 'running') => {
+    const told = page({ entries: [{ id: '1.0', kind: 'user', at: '2026-01-01T12:00:00Z', text: 'go' }], newer: 'c~1~20', turn, setup: { model: 'Opus 5.6', model_id: 'claude-opus-5-6', effort: 'high', context: size(84_000) } })
+    api.getChat.mockResolvedValueOnce(told).mockImplementation(async () => page({ newer: 'c~1~20' }))
+    render(<ChatView sessionId={`m${++n}`} state={state} canWrite onTerminal={() => {}} onSetup={onSetup} />)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+  }
+  const click = (el: HTMLElement) => act(async () => void fireEvent.click(el))
+  const openList = () => click(screen.getByRole('button', { name: 'Model: Opus 5.6' }))
+
+  beforeEach(() => {
+    mockTouch = true
+    vi.useFakeTimers()
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    Object.values(api).forEach((f) => f.mockReset())
+    onSetup.mockReset()
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { mode: 'auto mode' }, began: {} })
+    api.getChatModels.mockResolvedValue(MODELS)
+    api.getContextLimit.mockResolvedValue({ limit: 367_000, compacts: true })
+    api.chooseChatModel.mockResolvedValue({ outcome: 'changed' })
+    api.getChatModes.mockResolvedValue({ modes: [], began: 'ask', now: '', harness: 'claude' })
+  })
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows what runs, and asks for the limit once', async () => {
+    await show()
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Opus 5.6', effort: 'high', mode: 'auto mode' }))
+    expect(screen.getByRole('button', { name: /^Context/ })).toHaveTextContent('84K / 367K')
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(api.getContextLimit).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'claude-opus-5-6', undefined)
+    expect(api.getChatModels).not.toHaveBeenCalled()
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { mode: 'plan mode' }, began: {} })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'plan mode' }))
+  })
+
+  it('asks again with the next answer while the limit is not known', async () => {
+    api.getContextLimit.mockResolvedValue({ limit: 0, compacts: false })
+    await show()
+    expect(screen.getByRole('button', { name: /^Context/ })).toHaveTextContent(/^84K$/)
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(api.getContextLimit).toHaveBeenCalledOnce()
+    api.getContextLimit.mockResolvedValue({ limit: 367_000, compacts: true })
+    api.getChat.mockResolvedValue(page({ entries: [], newer: 'c~1~30', setup: { model: 'Opus 5.6', model_id: 'claude-opus-5-6', effort: 'high', context: size(90_000) } }))
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByRole('button', { name: /^Context/ })).toHaveTextContent('90K / 367K')
+    expect(api.getContextLimit).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells no limit any more that proved wrong in the session, also when it is loaded again after a summary', async () => {
+    const at = (id: string, tokens: number) => page({ entries: [{ id, kind: 'user', at: '2026-01-01T12:00:00Z', text: 'go' }], newer: 'c~1~20', turn: 'ended', setup: { model: 'Opus 5.6', model_id: 'claude-opus-5-6', context: size(tokens) } })
+    const load = async (session: string, tokens: number) => {
+      cleanup()
+      api.getChat.mockReset().mockResolvedValueOnce(at('1.0', tokens)).mockImplementation(async () => page({ newer: 'c~1~20' }))
+      render(<ChatView sessionId={session} state="running" canWrite onTerminal={() => {}} />)
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      return screen.getByRole('button', { name: /^Context/ }).textContent
+    }
+    expect(await load('wrong', 900_000)).toBe('900K')
+    expect(await load('wrong', 60_000)).toBe('60K')
+    expect(await load('other', 60_000)).toBe('60K / 367K')
+    localStorage.setItem('helmyard-chat-wrong-limits', '{')
+    expect(await load('wrong', 60_000)).toBe('60K / 367K')
+    localStorage.removeItem('helmyard-chat-wrong-limits')
+  })
+
+  it('tells no size of a conversation that /clear ended', async () => {
+    await show()
+    expect(screen.getByRole('button', { name: /^Context/ })).toBeInTheDocument()
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { mode: 'auto mode' }, began: {}, fresh: true })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(screen.queryByRole('button', { name: /^Context/ })).toBeNull()
+  })
+
+  it('lists what the agent offers, and changes it for this session', async () => {
+    await show()
+    await openList()
+    const sheet = screen.getByRole('dialog', { name: 'Model' })
+    expect(within(sheet).getByText(/this session only/)).toBeInTheDocument()
+    expect(within(sheet).getByRole('radio', { name: /Opus 5.6/ })).toBeChecked()
+    expect(within(sheet).getByRole('radio', { name: /Haiku/ })).not.toBeChecked()
+    expect(within(sheet).getByRole('radio', { name: 'high' })).toBeChecked()
+    await click(within(sheet).getByRole('radio', { name: /Haiku/ }))
+    expect(api.chooseChatModel).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'haiku', undefined)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('Haiku 5.5, in this session only.')).toBeInTheDocument()
+
+    // What was said of this choice is not there during the next one.
+    api.chooseChatModel.mockReturnValue(new Promise(() => {}))
+    await openList()
+    await click(screen.getByRole('radio', { name: /Haiku/ }))
+    expect(screen.queryByText('Haiku 5.5, in this session only.')).toBeNull()
+  })
+
+  it('changes the effort of the model that runs', async () => {
+    await show()
+    await openList()
+    await click(screen.getByRole('radio', { name: 'extra high' }))
+    expect(api.chooseChatModel).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'opus', 'xhigh')
+  })
+
+  it.each([true, false])('keeps the efforts in sight below the models that scroll (touch: %s)', async (touch) => {
+    mockTouch = touch
+    api.getChatModels.mockResolvedValue([...MODELS, { id: 'sonnet', name: 'Sonnet 5.5', runs: 'Sonnet 5.5' }])
+    await show()
+    const button = screen.getByRole('button', { name: 'Model: Opus 5.6' })
+    await (touch ? click(button) : act(async () => void fireEvent.keyDown(button, { key: 'Enter' })))
+    const models = document.querySelector<HTMLElement>('[data-models]')!
+    expect(within(models).getByRole(touch ? 'radio' : 'menuitemradio', { name: 'Sonnet 5.5' })).toBeInTheDocument()
+    expect(models).toHaveClass('overflow-y-auto')
+    expect(models).not.toContainElement(screen.getByRole('group', { name: 'Effort of Opus 5.6' }))
+  })
+
+  it('opens with /model while a message is edited, and gives the draft back', async () => {
+    await show()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'my draft' } })
+    await click(screen.getByRole('button', { name: 'Edit your message' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: '/model' } })
+    await click(screen.getByRole('button', { name: 'Send' }))
+    await click(within(screen.getByRole('dialog', { name: 'Model' })).getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('my draft')
+    expect(screen.queryByText(/^Editing your message/)).toBeNull()
+  })
+
+  it.each([
+    ['refused', 'draft', /holds text that was not sent/],
+    ['refused', 'subagent', /shows a subagent/],
+    ['refused', 'side-pane', /pane beside the conversation/],
+    ['kept', undefined, /nothing was changed/],
+    ['unconfirmed', undefined, /not known whether/],
+    ['open', undefined, /may still be open in Terminal/],
+  ])('says why nothing came of it: %s %s', async (outcome, reason, says) => {
+    api.chooseChatModel.mockResolvedValue({ outcome, reason })
+    await show()
+    await openList()
+    await click(screen.getByRole('radio', { name: /Haiku/ }))
+    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(says)
+  })
+
+  it('says why not now while the agent works', async () => {
+    await show('running')
+    await openList()
+    expect(screen.getByText(/The agent works/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Haiku/ })).toBeDisabled()
+  })
+
+  it('opens with /model and /effort too, which are not sent', async () => {
+    await show()
+    for (const text of ['/model', '/effort', '/Model ']) {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: text } })
+      await click(screen.getByRole('button', { name: 'Send' }))
+      expect(screen.getByRole('dialog', { name: 'Model' })).toBeInTheDocument()
+      await click(screen.getByRole('button', { name: 'Close' }))
+    }
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('')
+    expect(api.sendChatMessage).not.toHaveBeenCalled()
+  })
+
+  it('keeps a message that begins with /model, and says why it is not sent', async () => {
+    await show()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: '/model is broken, please look' } })
+    await click(screen.getByRole('button', { name: 'Send' }))
+    expect(screen.getByRole('dialog', { name: 'Model' })).toBeInTheDocument()
+    await click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('/model is broken, please look')
+    expect(screen.getByText(/can’t begin with \/model/)).toBeInTheDocument()
+    expect(api.sendChatMessage).not.toHaveBeenCalled()
+  })
+
+  it('is a menu beside a mouse', async () => {
+    mockTouch = false
+    await show()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Opus 5.6' }), { key: 'Enter' })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByRole('menuitemradio', { name: /Opus 5.6/ })).toBeChecked()
+    await click(screen.getByRole('menuitemradio', { name: /Haiku/ }))
+    expect(api.chooseChatModel).toHaveBeenCalledOnce()
+  })
+})

@@ -1,0 +1,293 @@
+package install
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const tagged = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'/old/helmyard' hook claude # helmyard-hook"}]}]}}`
+
+func (r *rig) purge(words string) error {
+	r.host.In, r.host.lines = strings.NewReader(words), nil
+	r.out.Reset()
+	return r.uninstall(Removal{Purge: true})
+}
+
+func (r *rig) exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+func TestPurgeLeavesWhatIsNotHelmyards(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	p := r.paths()
+	for _, name := range []string{"ledger.db", "ledger.db-wal", "ledger.db.lock", "token", ".token-123", "photos/a.png", "markers/m.json"} {
+		r.write(filepath.Join(p.data, name), "x")
+	}
+	r.write(p.config, "")
+	r.write(filepath.Join(p.configDir, "jira-token"), "secret")
+	r.write(p.config+".backup-20260102T030405.000000001Z", "old")
+	mine := []string{filepath.Join(p.data, "my notes"), filepath.Join(p.configDir, "mine", "a")}
+	for _, path := range mine {
+		r.write(path, "mine")
+	}
+	r.check(r.purge("delete\n"))
+	for _, path := range mine {
+		if r.read(path) != "mine" || !strings.Contains(r.out.String(), path) && !strings.Contains(r.out.String(), filepath.Dir(path)) {
+			t.Errorf("%s is gone or not named:\n%s", path, r.out)
+		}
+	}
+	for dir, want := range map[string]string{p.data: "my notes", p.configDir: "mine"} {
+		if entries, _ := os.ReadDir(dir); len(entries) != 1 || entries[0].Name() != want {
+			t.Errorf("%s holds %v", dir, entries)
+		}
+	}
+}
+
+func TestPurgeFollowsLinkedFolders(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	disk := filepath.Join(r.home, "disk")
+	r.write(filepath.Join(disk, "data", "token"), "secret")
+	r.write(filepath.Join(disk, "config", "config.yaml"), "")
+	r.write(filepath.Join(disk, "config", "jira-token"), "secret")
+	r.write(filepath.Join(disk, "dotfiles", "hook token"), "secret")
+	for link, target := range map[string]string{p.data: "data", p.configDir: "config"} {
+		r.check(os.MkdirAll(filepath.Dir(link), 0o700))
+		r.check(os.Symlink(filepath.Join(disk, target), link))
+	}
+	r.check(os.Symlink(filepath.Join(disk, "dotfiles", "hook token"), filepath.Join(p.data, "webpush.json")))
+	r.check(r.install())
+	r.check(r.purge("delete\n"))
+	for _, path := range []string{p.data, p.configDir, filepath.Join(disk, "data"), filepath.Join(disk, "config")} {
+		if r.exists(path) {
+			t.Errorf("%s is left", path)
+		}
+	}
+	// What one entry links to can be anybody's: it stays and is named.
+	if left := filepath.Join(disk, "dotfiles", "hook token"); !r.exists(left) || !strings.Contains(r.out.String(), "left: "+left) {
+		t.Errorf("%s", r.out)
+	}
+}
+
+// The token stands in the usual folder also when the configuration does not.
+func TestPurgeWithAConfigurationElsewhere(t *testing.T) {
+	r := newRig(t)
+	config := filepath.Join(r.home, "etc", "work.yaml")
+	r.host.Env["HELMYARD_CONFIG"] = config
+	token, mine := filepath.Join(r.home, ".config", "helmyard", "jira-token"), filepath.Join(r.home, "etc", "other")
+	backup := config + ".backup-20260102T030405.000000001Z"
+	for _, path := range []string{config, token, mine, backup} {
+		r.write(path, "x")
+	}
+	r.check(r.install())
+	r.check(r.purge("delete\n"))
+	if r.exists(config) || r.exists(backup) || r.exists(token) || !r.exists(mine) {
+		t.Errorf("left %q", names(r.tree()))
+	}
+}
+
+func TestPurgeWithoutAManifest(t *testing.T) {
+	r := newRig(t)
+	r.withEditor()
+	p := r.paths()
+	r.write(filepath.Join(p.data, "token"), "x")
+	r.write(p.socket, "")
+	r.answers["tmux -S "+p.socket+" list-sessions -F #{session_name}"] = "one\n"
+	if err := r.purge("delete\n"); err == nil || !strings.Contains(err.Error(), "--stop-sessions") || !r.exists(filepath.Join(p.data, "token")) {
+		t.Fatalf("%v", err)
+	}
+	r.host.In, r.host.lines = strings.NewReader("delete\n"), nil
+	r.check(r.uninstall(Removal{Purge: true, StopSessions: true}))
+	if r.called("editor uninstall true") != 1 || r.called("tmux -S "+p.socket+" kill-server") != 1 || r.exists(p.data) {
+		t.Errorf("%q", r.calls)
+	}
+}
+
+func TestHooksThatNoManifestListsGoToo(t *testing.T) {
+	r := newRig(t)
+	no := false
+	r.options.Hooks = &no
+	r.check(r.install())
+	usual, chosen := filepath.Join(r.home, ".claude", "settings.json"), filepath.Join(r.home, "chosen", "settings.json")
+	r.host.Env["CLAUDE_CONFIG_DIR"] = filepath.Dir(chosen)
+	r.write(usual, tagged)
+	r.write(chosen, tagged)
+	r.check(r.uninstall(Removal{}))
+	for _, path := range []string{usual, chosen} {
+		if strings.Contains(r.read(path), "helmyard-hook") {
+			t.Errorf("%s has our hook", path)
+		}
+	}
+	// Also when nothing is installed any more.
+	r.write(usual, tagged)
+	r.check(r.uninstall(Removal{}))
+	if strings.Contains(r.read(usual), "helmyard-hook") {
+		t.Error("the hook stays without a manifest")
+	}
+}
+
+// Nobody answers the question for linger: that must not leave half an install.
+func TestLingerIsAskedFirstAndNeverStopsTheUninstall(t *testing.T) {
+	for name, c := range map[string]struct {
+		in    string
+		fails bool
+	}{"no answer": {"", false}, "refused": {"y\n", true}} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.check(r.install())
+			r.host.Terminal, r.host.In, r.host.lines = true, strings.NewReader(c.in), nil
+			r.fails["loginctl disable-linger"] = c.fails
+			asked := false
+			r.check(r.uninstall(Removal{After: func(step string) error {
+				if step == "unit" {
+					asked = strings.Contains(r.out.String(), "turned linger on")
+				}
+				return nil
+			}}))
+			if !asked {
+				t.Error("linger was not asked for before the first change")
+			}
+			if !strings.Contains(r.out.String(), "warning") || !r.linger {
+				t.Errorf("%s", r.out)
+			}
+			if got := names(r.tree()); !slices.Equal(got, []string{".", ".local", ".local/share", ".local/share/helmyard"}) {
+				t.Errorf("left %q", got)
+			}
+		})
+	}
+}
+
+func TestTheProgramGoesLast(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	r.write(filepath.Join(r.paths().data, "token"), "x")
+	var steps []string
+	r.host.In = strings.NewReader("delete\n")
+	r.check(r.uninstall(Removal{Purge: true, After: func(step string) error {
+		steps = append(steps, step)
+		if step != "program" && !r.exists(r.paths().program) {
+			t.Errorf("the program is gone after %s", step)
+		}
+		return nil
+	}}))
+	if len(steps) == 0 || steps[len(steps)-1] != "program" {
+		t.Errorf("%q", steps)
+	}
+}
+
+func TestUninstallInsideASessionIsRefused(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	before := r.tree()
+	r.host.Env["HELMYARD_SESSION_ID"] = "abc"
+	err := r.uninstall(Removal{StopSessions: true})
+	if err == nil || !strings.Contains(err.Error(), "inside a Helmyard session") || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
+		t.Errorf("%v %q", err, r.calls)
+	}
+}
+
+// The folders of an install stay known to a shell that lacks the variables, also after it.
+func TestACustomDataFolderIsStillFoundAfterTheUninstall(t *testing.T) {
+	for name, service := range map[string]bool{"service": true, "no service": false} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.options.Service = &service
+			custom := filepath.Join(r.home, "my data")
+			r.host.Env["HELMYARD_DATA_DIR"] = custom
+			r.check(r.install())
+			r.write(filepath.Join(custom, "token"), "x")
+			delete(r.host.Env, "HELMYARD_DATA_DIR")
+			if dir, err := DataDir(r.home, r.host.Env); err != nil || dir != custom {
+				t.Fatalf("installed: %q %v", dir, err)
+			}
+			r.check(r.uninstall(Removal{}))
+			if dir, err := DataDir(r.home, r.host.Env); err != nil || dir != custom {
+				t.Fatalf("uninstalled: %q %v", dir, err)
+			}
+			r.check(r.purge("delete\n"))
+			if r.exists(custom) || r.exists(filepath.Join(r.home, ".local", "share", "helmyard")) {
+				t.Errorf("left %q", names(r.tree()))
+			}
+			if dir, _ := DataDir(r.home, r.host.Env); dir == custom {
+				t.Error("still points to what was purged")
+			}
+		})
+	}
+}
+
+func TestUninstallRefusesBeforeAnyChangeWhenItCannotStopTheDaemon(t *testing.T) {
+	r := newRig(t)
+	no := false
+	r.options.Service = &no
+	r.check(r.install())
+	r.daemonRuns()
+	before := r.tree()
+	err := r.uninstall(Removal{StopSessions: true})
+	if err == nil || !strings.Contains(err.Error(), "still runs") || !maps.Equal(before, r.tree()) || r.called("POST") != 0 {
+		t.Errorf("%v %q", err, r.calls)
+	}
+}
+
+func TestPurgeCutOffAndRunAgain(t *testing.T) {
+	cut := errors.New("cut")
+	for _, at := range []string{"unit", "hooks", "tmux", "editor", "linger", "data", "program"} {
+		t.Run(at, func(t *testing.T) {
+			r := newRig(t)
+			r.check(r.install())
+			r.host.In = strings.NewReader("delete\n")
+			err := r.uninstall(Removal{Purge: true, After: func(step string) error {
+				if step == at {
+					return cut
+				}
+				return nil
+			}})
+			if !errors.Is(err, cut) {
+				t.Fatal(err)
+			}
+			r.check(r.purge("delete\n"))
+			if got := names(r.tree()); !slices.Equal(got, []string{"."}) {
+				t.Errorf("left %q", got)
+			}
+		})
+	}
+}
+
+// The editor's unit takes the variables of a session out, so its cgroup has to tell.
+func TestUninstallFromTheEditorsTerminalIsRefused(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	before := r.tree()
+	r.calls = nil
+	r.host.InEditor = true
+	err := r.uninstall(Removal{StopSessions: true})
+	if err == nil || !strings.Contains(err.Error(), "VS Code") || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
+		t.Errorf("%v %q", err, r.calls)
+	}
+}
+
+func TestInstallFromTheEditorsTerminalIsRefused(t *testing.T) {
+	r := newRig(t)
+	before := r.tree()
+	r.host.InEditor = true
+	if err := r.install(); err == nil || !strings.Contains(err.Error(), "VS Code") || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
+		t.Errorf("%v %q", err, r.calls)
+	}
+}
+
+func TestPurgeDeletesChatResults(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, "chat-results", "a.json"), "a message")
+	r.check(r.purge("delete\n"))
+	if r.exists(filepath.Join(p.data, "chat-results")) {
+		t.Error("message text is left")
+	}
+}

@@ -1,0 +1,78 @@
+package install
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/engeloded/helmyard/internal/hooks"
+)
+
+// removeHooks takes the app's hooks out of every file that can hold them: those of the
+// manifest, and the usual ones, where "helmyard hooks install" or an install whose manifest is
+// lost can have put them.
+func (h *Host) removeHooks(m *manifest) error {
+	files := slices.Clone(m.Hooks)
+	for _, getenv := range []func(string) string{
+		func(name string) string { return h.Env[name] },
+		func(string) string { return "" },
+	} {
+		for _, file := range hooks.DefaultFiles(h.Home, getenv) {
+			if !slices.ContainsFunc(files, func(f hookFile) bool { return f.Path == file.Path }) && hooks.Mentioned(file.Path) {
+				files = append(files, hookFile{Harness: file.Harness, Path: file.Path})
+			}
+		}
+	}
+	for _, file := range files {
+		if err := h.removeHooksOf(file); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// removeHooksOf takes them out of one file. A file that the install made and that is empty
+// again goes too, with the backup that this made.
+func (h *Host) removeHooksOf(file hookFile) error {
+	before, err := filepath.Glob(file.Path + ".bak.*")
+	if err != nil {
+		return err
+	}
+	result, err := hooks.Uninstall(hooks.File{Harness: file.Harness, Path: file.Path}, false)
+	if err != nil {
+		h.say("warning: the hooks stay: %v", err)
+		return nil
+	}
+	for _, warning := range result.Warnings {
+		h.say("%s: warning: %s", file.Path, warning)
+	}
+	content, exists, err := present(file.Path)
+	if err != nil || !exists || !file.Created || string(bytes.TrimSpace(content)) != "{}" {
+		return nil
+	}
+	after, err := filepath.Glob(file.Path + ".bak.*")
+	if err != nil {
+		return err
+	}
+	for _, path := range append(newOf(before, after), file.Path) {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func newOf(before, after []string) []string {
+	old := map[string]bool{}
+	for _, path := range before {
+		old[path] = true
+	}
+	var out []string
+	for _, path := range after {
+		if !old[path] {
+			out = append(out, path)
+		}
+	}
+	return out
+}

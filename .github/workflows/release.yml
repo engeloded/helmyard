@@ -1,0 +1,163 @@
+name: Release
+
+# A tag vX.Y.Z on develop makes a release, and vX.Y.Z-rc.N (or -alpha.N, -beta.N) a prerelease.
+# install.sh and "helmyard update" follow GitHub's latest release, which a prerelease never is.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      latest: ${{ steps.version.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          number='(0|[1-9][0-9]*)'
+          stable="^v$number\.$number\.$number$"
+          if [[ $TAG =~ $stable ]]; then
+            prerelease=false
+          elif [[ $TAG =~ ^v$number\.$number\.$number-(alpha|beta|rc)\.$number$ ]]; then
+            prerelease=true
+          else
+            echo "::error::$TAG is not vX.Y.Z or vX.Y.Z-rc.N"
+            exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/develop || {
+            echo "::error::$TAG is not on develop"
+            exit 1
+          }
+          # A fix for an older version must not become the latest release.
+          latest=false
+          newest=$(git tag --list 'v*' | grep -E "$stable" | sort -V | tail -n 1 || true)
+          if [ "$prerelease" = false ] && [ "$newest" = "$TAG" ]; then latest=true; fi
+          {
+            echo "version=${TAG#v}"
+            echo "prerelease=$prerelease"
+            echo "latest=$latest"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  tests:
+    name: Tests
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  build:
+    name: Build
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No caches: what is released comes from the sources and the locked packages alone.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: make release VERSION="$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+
+  try:
+    name: Try / ${{ matrix.target }}
+    needs: [version, build]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-amd64, runner: ubuntu-24.04 }
+          - { target: darwin-arm64, runner: macos-15 }
+          - { target: darwin-amd64, runner: macos-15-intel }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Install tmux
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -q
+            sudo apt-get install -qy --no-install-recommends tmux
+          else
+            brew install --quiet tmux
+          fi
+      - name: The checksums fit, and the very program that is released runs
+        env:
+          NAME: helmyard-${{ needs.version.outputs.version }}-${{ matrix.target }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          shasum -a 256 -c SHA256SUMS
+          tar -xzf "$NAME.tar.gz"
+          "$NAME/helmyard" version | tee version
+          grep -qF "helmyard $VERSION (commit $GITHUB_SHA" version
+          "$NAME/install.sh" --dry-run --no-service --no-hooks --no-vscode
+
+  publish:
+    name: Publish
+    needs: [version, tests, build, try]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      # As a draft first: installers must never see a release that lacks a file.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          LATEST: ${{ needs.version.outputs.latest }}
+        run: |
+          # A run that failed halfway leaves a draft. A published release is never replaced.
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$TAG" --yes
+          fi
+          gh release create "$TAG" --verify-tag --draft --generate-notes \
+              --title "Helmyard $VERSION" --prerelease="$PRERELEASE" \
+              "dist/helmyard-$VERSION-linux-amd64.tar.gz" \
+              "dist/helmyard-$VERSION-darwin-arm64.tar.gz" \
+              "dist/helmyard-$VERSION-darwin-amd64.tar.gz" \
+              dist/SHA256SUMS dist/install.sh
+          gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE" --latest="$LATEST"

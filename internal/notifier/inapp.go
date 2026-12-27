@@ -1,0 +1,166 @@
+package notifier
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/marker"
+)
+
+const (
+	bellSize = 50
+	// listenerRoom is how many bells a listener can be behind before it is dropped.
+	listenerRoom = 16
+)
+
+// Bell is one entry of the history in the app.
+type Bell struct {
+	// ID rises across restarts: clock microseconds, never below an earlier one.
+	ID         uint64      `json:"id"`
+	Timestamp  time.Time   `json:"timestamp"`
+	Edge       string      `json:"edge"`
+	Title      string      `json:"title"`
+	LedgerID   string      `json:"ledger_id,omitempty"`
+	SessionID  string      `json:"session_id"`
+	Cwd        string      `json:"cwd"`
+	TicketKey  string      `json:"ticket_key,omitempty"`
+	Asks       marker.Kind `json:"asks"`
+	Prompt     string      `json:"prompt,omitempty"`
+	Message    string      `json:"message"`
+	InTerminal bool        `json:"in_terminal,omitempty"`
+}
+
+// History keeps the bells across restarts; the ledger does.
+type History interface {
+	LoadBell(keep int) ([]uint64, [][]byte, error)
+	LastBellID() (uint64, error)
+	AddBell(id uint64, body []byte, keep int) error
+	DeleteBell(id uint64) error
+	ClearBell() error
+}
+
+// InApp is the Transport of the bell. A write of the history that fails is logged: the bell
+// still shows the entry until the next restart.
+type InApp struct {
+	size    int
+	history History
+
+	mu        sync.Mutex
+	last      uint64
+	bells     []Bell // oldest first
+	listeners map[chan Bell]struct{}
+}
+
+// NewInApp returns the bell with what history holds. A size of 0 takes the usual one.
+func NewInApp(size int, history History) (*InApp, error) {
+	if size <= 0 {
+		size = bellSize
+	}
+	a := &InApp{size: size, history: history, listeners: map[chan Bell]struct{}{}}
+	ids, bodies, err := history.LoadBell(size)
+	if err != nil {
+		return nil, err
+	}
+	for i, body := range bodies {
+		var b Bell
+		if err := json.Unmarshal(body, &b); err != nil {
+			log.Printf("notifier: bell %d cannot be read, skipped: %v", ids[i], err)
+			continue
+		}
+		b.ID = ids[i]
+		a.bells = append(a.bells, b)
+	}
+	a.last, err = history.LastBellID()
+	return a, err
+}
+
+// Send adds a bell and hands it to the listeners, without waiting for any.
+func (a *InApp) Send(_ context.Context, ev Event) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now().UTC()
+	a.last = max(a.last+1, uint64(now.UnixMicro()))
+	b := Bell{
+		ID: a.last, Timestamp: now, Edge: "needs_human", Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
+		Cwd: ev.Cwd, TicketKey: ev.TicketKey, Asks: ev.Asks, Prompt: ev.Prompt, Message: ev.Message,
+		InTerminal: ev.InTerminal,
+	}
+	if len(a.bells) >= a.size {
+		a.bells = slices.Delete(a.bells, 0, len(a.bells)-a.size+1)
+	}
+	a.bells = append(a.bells, b)
+	body, err := json.Marshal(b)
+	if err == nil {
+		err = a.history.AddBell(b.ID, body, a.size)
+	}
+	if err != nil {
+		log.Printf("notifier: bell history: %v", err)
+	}
+	for listener := range a.listeners {
+		select {
+		case listener <- b:
+		default:
+			delete(a.listeners, listener)
+			close(listener)
+		}
+	}
+	return nil
+}
+
+// Recent returns up to limit bells, newest first; all of them for 0.
+func (a *InApp) Recent(limit int) []Bell {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := slices.Clone(a.bells)
+	slices.Reverse(out)
+	if limit > 0 && limit < len(out) {
+		out = out[:limit]
+	}
+	return out
+}
+
+// Dismiss removes one bell and reports whether there was one.
+func (a *InApp) Dismiss(id uint64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	i := slices.IndexFunc(a.bells, func(b Bell) bool { return b.ID == id })
+	if i < 0 {
+		return false
+	}
+	a.bells = slices.Delete(a.bells, i, i+1)
+	if err := a.history.DeleteBell(id); err != nil {
+		log.Printf("notifier: bell history: %v", err)
+	}
+	return true
+}
+
+// Clear empties the history.
+func (a *InApp) Clear() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.bells = nil
+	if err := a.history.ClearBell(); err != nil {
+		log.Printf("notifier: bell history: %v", err)
+	}
+}
+
+// Subscribe returns every later bell. The channel is closed by the returned function, and
+// when its reader falls behind.
+func (a *InApp) Subscribe() (<-chan Bell, func()) {
+	listener := make(chan Bell, listenerRoom)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.listeners[listener] = struct{}{}
+	return listener, func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if _, ok := a.listeners[listener]; ok {
+			delete(a.listeners, listener)
+			close(listener)
+		}
+	}
+}

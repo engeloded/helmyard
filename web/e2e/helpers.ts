@@ -1,0 +1,81 @@
+import { expect, type Page } from '@playwright/test'
+import * as cp from 'node:child_process'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { loadState } from './state'
+
+export { loadState }
+
+export function tmux(...args: string[]): string {
+  const { socket, env } = loadState()
+  return cp.execFileSync('tmux', ['-S', socket, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] }).toString()
+}
+
+/** Whether the run's tmux server holds that session. */
+export function hasTmux(name: string): boolean {
+  const { socket, env } = loadState()
+  return cp.spawnSync('tmux', ['-S', socket, 'has-session', '-t', `=${name}`], { env, stdio: 'ignore' }).status === 0
+}
+
+/** Opens the app. The browser holds the login of the run already. */
+export async function authenticate(page: Page) {
+  const state = loadState()
+  await page.goto(state.baseURL + '/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+  return state
+}
+
+/** A code of "helmyard login", as the user gets it. */
+export function loginCode(): { code: string; links: string[] } {
+  const { bin, env } = loadState()
+  return JSON.parse(cp.execFileSync(bin, ['login', '--json'], { env }).toString()) as { code: string; links: string[] }
+}
+
+export interface SessionRow {
+  id: string
+  tmux_session: string
+  state: string
+}
+
+/** The daemon's API as the command line reaches it, with the token of the run. */
+export function daemonApi() {
+  const { apiURL, env } = loadState()
+  const token = fs.readFileSync(path.join(env.HELMYARD_DATA_DIR, 'token'), 'utf8').trim()
+  const request = async <T>(method: string, route: string, body?: unknown): Promise<T> => {
+    const answer = await fetch(`${apiURL}/api${route}`, {
+      method,
+      headers: { 'X-Helmyard-Token': token, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const text = await answer.text()
+    if (!answer.ok) throw new Error(`${method} ${route} -> ${answer.status}: ${text}`)
+    return (text ? JSON.parse(text) : undefined) as T
+  }
+  return {
+    get: <T>(route: string) => request<T>('GET', route),
+    post: <T>(route: string, body?: unknown) => request<T>('POST', route, body),
+    patch: <T>(route: string, body?: unknown) => request<T>('PATCH', route, body),
+  }
+}
+
+/** A running session of the given agent; by default a plain shell. */
+export async function launch(agent = 'shell', label?: string): Promise<SessionRow> {
+  const { session } = await daemonApi().post<{ session: SessionRow }>('/sessions', { agent, cwd: loadState().work, label })
+  await expect.poll(() => hasTmux(session.tmux_session)).toBe(true)
+  return session
+}
+
+/** Changes a session's page to its terminal, if it opened as Chat. */
+export async function showTerminal(page: Page) {
+  const terminal = page.locator('.xterm')
+  await expect(async () => {
+    if (!(await terminal.isVisible())) await page.getByRole('button', { name: 'Terminal', exact: true }).click({ timeout: 1000 })
+    await expect(terminal).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 15_000 })
+}
+
+/** Has the browser open these sessions as their terminal, as one does where the user chose that. */
+export const inTerminal = (page: Pick<Page, 'addInitScript'>, ...sessions: { id: string }[]) =>
+  page.addInitScript((ids) => localStorage.setItem('helmyard-session-views', JSON.stringify(ids.map((id) => [id, 'terminal']))), sessions.map((s) => s.id))
+
+export const kill = (id: string) => daemonApi().post(`/sessions/${id}/kill`)

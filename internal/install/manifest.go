@@ -1,0 +1,174 @@
+package install
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// manifest is install.json: what the installer wrote. It is saved before each change, so
+// that an install that was cut off can be run again or taken out.
+type manifest struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
+	// Files are the hashes of what was written, and Before those of what it replaced.
+	Files  map[string]string `json:"files"`
+	Before map[string]string `json:"before,omitempty"`
+	// Linger is true when the installer turned it on.
+	Linger  bool       `json:"linger"`
+	Answers answers    `json:"answers"`
+	Hooks   []hookFile `json:"hooks,omitempty"`
+	// Dirs are the folders that the installer made.
+	Dirs []string `json:"dirs,omitempty"`
+}
+
+type answers struct {
+	VSCode  *bool `json:"vscode,omitempty"`
+	Service *bool `json:"service,omitempty"`
+}
+
+type hookFile struct {
+	Harness store.Harness `json:"harness"`
+	Path    string        `json:"path"`
+	Created bool          `json:"created"`
+}
+
+// readManifest returns nil where there is none.
+func readManifest(path string) (*manifest, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	m := &manifest{}
+	if err == nil {
+		err = json.Unmarshal(raw, m)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot be read: %w", path, err)
+	}
+	return m, nil
+}
+
+// save writes the manifest when it changed.
+func (m *manifest) save(path string) error {
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, raw) {
+		return nil
+	}
+	return writeFile(path, raw, 0o600)
+}
+
+// writeFile replaces the file in one step.
+func writeFile(path string, content []byte, mode fs.FileMode) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(f.Name())
+		}
+	}()
+	_, err = f.Write(content)
+	if err = errors.Join(err, f.Chmod(mode), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
+func hash(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
+}
+
+// present reads a file that the installer may write. A link or a folder is refused.
+func present(path string) (content []byte, exists bool, err error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, false, fmt.Errorf("%s is a link or no regular file: move it away", path)
+	}
+	content, err = os.ReadFile(path)
+	return content, true, err
+}
+
+// owns reports that the installer wrote what has this hash at path.
+func (m *manifest) owns(path, sum string) bool {
+	return m != nil && sum != "" && (m.Files[path] == sum || m.Before[path] == sum)
+}
+
+// free refuses a file at path that is neither the installer's nor already what it would be.
+func (m *manifest) free(path string, content []byte) error {
+	old, exists, err := present(path)
+	if err != nil || !exists || bytes.Equal(old, content) || m.owns(path, hash(old)) {
+		return err
+	}
+	return fmt.Errorf("%s is not of this installer, or was changed by hand: move it away", path)
+}
+
+// missing are the folders up to dir that do not exist, the highest first.
+func missing(dir string) []string {
+	var dirs []string
+	for ; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		dirs = append(dirs, dir)
+	}
+	slices.Reverse(dirs)
+	return dirs
+}
+
+// note records folders that are about to be made.
+func (m *manifest) note(dirs []string) {
+	for _, dir := range dirs {
+		if !slices.Contains(m.Dirs, dir) {
+			m.Dirs = append(m.Dirs, dir)
+		}
+	}
+}
+
+// put writes one file of the installer, noting it first.
+func (m *manifest) put(manifestPath, path string, content []byte, mode fs.FileMode) error {
+	if err := m.free(path, content); err != nil {
+		return err
+	}
+	old, exists, err := present(path)
+	if err != nil {
+		return err
+	}
+	same := exists && bytes.Equal(old, content)
+	if exists && !same {
+		m.Before[path] = hash(old)
+	}
+	m.Files[path] = hash(content)
+	m.note(missing(filepath.Dir(path)))
+	if err := m.save(manifestPath); err != nil {
+		return err
+	}
+	if same {
+		return os.Chmod(path, mode)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return writeFile(path, content, mode)
+}

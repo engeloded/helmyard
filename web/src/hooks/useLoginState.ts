@@ -1,0 +1,38 @@
+import { useEffect, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import { AUTH_INVALID_EVENT, checkLogin } from '@/api/client'
+import { APIError } from '@/api/types'
+import { clearDrafts } from '@/components/advanced/commandDraft'
+import { rememberPage } from '@/lib/afterLogin'
+
+/** Whether this browser is logged in. When it is not, the login page takes over. A daemon that
+ *  does not answer says nothing about the login: the app then opens and shows that it is down. */
+export function useLoginState(): 'checking' | 'in' {
+  const router = useRouter()
+  const [state, setState] = useState<'checking' | 'in'>('checking')
+
+  useEffect(() => {
+    let left = false
+    const toLogin = () => {
+      if (left) return
+      left = true
+      clearDrafts()
+      rememberPage(router.state.location.pathname)
+      void router.navigate({ to: '/login', replace: true })
+    }
+    window.addEventListener(AUTH_INVALID_EVENT, toLogin)
+    checkLogin().then(
+      () => setState('in'),
+      (error: unknown) => {
+        if (error instanceof APIError && error.status === 401) toLogin()
+        else setState('in')
+      },
+    )
+    return () => {
+      left = true
+      window.removeEventListener(AUTH_INVALID_EVENT, toLogin)
+    }
+  }, [router])
+
+  return state
+}

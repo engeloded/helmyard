@@ -1,0 +1,7 @@
+# Build output and what test runs leave. The root ignores cover only its own /dist/.
+node_modules/
+dist/
+dev-dist/
+coverage/
+test-results/
+playwright-report/

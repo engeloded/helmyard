@@ -1,0 +1,272 @@
+import { createReconnectBackoff } from "./reconnectBackoff";
+import { TERMINAL_ENDED, type TerminalRefusal } from "./terminalRefusal";
+
+/** The daemon's close code for a session whose tmux has ended (wsCloseNoTmux). */
+const CLOSE_TMUX_ENDED = 4001;
+
+const CONNECT_TIMEOUT_MS = 10_000;
+/** How long a connection may be silent before the page asks whether it still works. */
+const PING_AFTER_MS = 10_000;
+const REPLY_TIMEOUT_MS = 5_000;
+/** How often to try again after a refusal that may pass. */
+const REFUSED_RETRY_MS = 15_000;
+/** Longer input goes in parts, each with a ping. Their answers show that a slow network still
+ *  gets on with it. */
+const PART_BYTES = 8 * 1024;
+/** A connection that ends sooner does not count as a success: the waits go on growing. */
+const LASTING_MS = 10_000;
+
+const PING = JSON.stringify({ type: "ping" });
+
+export type TerminalLinkState =
+  | { phase: "connecting" | "connected" | "reconnecting" }
+  | { phase: "stopped"; text: string };
+
+interface TerminalLinkOptions {
+  /** Opens a socket for the terminal's size of now. */
+  openSocket: () => WebSocket;
+  /** Why the daemon refuses this terminal, or null if it does not or cannot be reached. */
+  findRefusal: () => Promise<TerminalRefusal | null>;
+  onState: (state: TerminalLinkState) => void;
+  onOpen: () => void;
+  onOutput: (output: Uint8Array) => void;
+  onRefused: (refusal: TerminalRefusal) => void;
+  /** The connection ended before anything came back after the last typed input. */
+  onInputLost: () => void;
+}
+
+/** Tells what became of a message. One of them is called, once. */
+export interface Delivery {
+  /** The terminal has it. */
+  onArrived: () => void;
+  /** The connection ended before that was known. Of several messages the last one hears it first,
+   *  so that each can be put back before those after it. */
+  onLost: () => void;
+}
+
+export interface TerminalLink {
+  connect: () => void;
+  /** Connects anew now, also after it stopped, if it was to connect at all. */
+  reconnect: () => void;
+  isOpen: () => boolean;
+  /** Tells the daemon something. Like all that is sent, it is false if there is no connection:
+   *  nothing is kept to be sent later. */
+  sendControl: (message: object) => boolean;
+  /** `typed` is input by the user, which is to be missed if the connection ends. */
+  sendInput: (input: Uint8Array, typed: boolean) => boolean;
+  sendConfirmed: (input: Uint8Array, delivery: Delivery) => boolean;
+  /** Ends the connection, once the answers are there that a delivery still waits for. */
+  dispose: () => void;
+}
+
+/**
+ * Keeps a terminal connected. A lost connection comes back by itself: at once when the page is
+ * shown or the network returns, otherwise after growing waits, until it gives up. A hidden page
+ * does not try. When the daemon refuses, it says why, and tries again now and then if that may pass.
+ */
+export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
+  const { openSocket, findRefusal, onState, onOpen, onOutput, onRefused, onInputLost } = options;
+  const backoff = createReconnectBackoff();
+  // idle: not asked to connect yet. trying: a socket opens, or the daemon is asked why it did not.
+  // waiting: for the next attempt, or for the page to be shown.
+  let phase: "idle" | "trying" | "open" | "waiting" | "stopped" = "idle";
+  let socket: WebSocket | null = null;
+  let hasOpened = false;
+  let openedAt = 0;
+  // Each phase waits for one thing at most.
+  let timer: number | undefined;
+  // One entry for each ping without an answer yet. The daemon answers in order.
+  let unanswered: (Delivery | null)[] = [];
+  let isTypedUnanswered = false;
+  // A refusal stays in view while the link tries again.
+  let isRefused = false;
+  let isDisposed = false;
+  // Which answer about a refusal still counts.
+  let question: symbol | null = null;
+
+  const wait = (ms: number, then: () => void) => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(then, ms);
+  };
+
+  /** Lets go of the socket. Its late events are not heard any more. */
+  const release = () => {
+    window.clearTimeout(timer);
+    const old = socket;
+    socket = null;
+    old?.close();
+    const lost = unanswered;
+    unanswered = [];
+    for (const delivery of [...lost].reverse()) delivery?.onLost();
+  };
+
+  const showProgress = () => {
+    if (!isRefused) onState({ phase: hasOpened ? "reconnecting" : "connecting" });
+  };
+
+  const stop = (refusal: TerminalRefusal) => {
+    isRefused = true;
+    onState({ phase: "stopped", text: refusal.text });
+    onRefused(refusal);
+    // Being told that there is no terminal may have ended this link.
+    if (isDisposed) return;
+    phase = refusal.mayPass ? "waiting" : "stopped";
+    if (refusal.mayPass && !document.hidden) wait(REFUSED_RETRY_MS, tryNow);
+  };
+
+  const ping = (delivery: Delivery | null = null) => {
+    socket?.send(PING);
+    unanswered.push(delivery);
+    wait(REPLY_TIMEOUT_MS, () => lose());
+  };
+
+  const awaitSilence = () => {
+    // A hidden page leaves the connection alone, and its timers are not to be trusted.
+    if (document.hidden) window.clearTimeout(timer);
+    else if (unanswered.length > 0) wait(REPLY_TIMEOUT_MS, () => lose());
+    else wait(PING_AFTER_MS, () => ping());
+  };
+
+  const waitForNextAttempt = () => {
+    phase = "waiting";
+    if (document.hidden) return;
+    const delay = backoff.next();
+    if (delay === null) onState({ phase: "stopped", text: "Could not reconnect: the daemon does not answer." });
+    else wait(delay, tryNow);
+  };
+
+  /** The connection ended, or it was not made. */
+  const lose = (code?: number) => {
+    const wasOpen = phase === "open";
+    if (wasOpen && Date.now() - openedAt >= LASTING_MS) backoff.reset();
+    release();
+    if (isDisposed) return;
+    if (isTypedUnanswered) onInputLost();
+    isTypedUnanswered = false;
+    if (code === CLOSE_TMUX_ENDED) return stop(TERMINAL_ENDED);
+    showProgress();
+    if (wasOpen || document.hidden) return waitForNextAttempt();
+    void askWhy();
+  };
+
+  const askWhy = async () => {
+    const asking = Symbol();
+    question = asking;
+    const refusal = await findRefusal();
+    if (question !== asking) return;
+    if (refusal) return stop(refusal);
+    isRefused = false;
+    showProgress();
+    waitForNextAttempt();
+  };
+
+  const tryNow = () => {
+    question = null;
+    release();
+    phase = "trying";
+    showProgress();
+    let opening: WebSocket;
+    try {
+      opening = openSocket();
+    } catch (error) {
+      console.error("Terminal connection:", error);
+      return stop({ text: "The browser could not open the connection." });
+    }
+    opening.binaryType = "arraybuffer";
+    socket = opening;
+    wait(CONNECT_TIMEOUT_MS, () => lose());
+    opening.onopen = () => {
+      if (socket !== opening) return;
+      phase = "open";
+      hasOpened = true;
+      isRefused = false;
+      openedAt = Date.now();
+      onState({ phase: "connected" });
+      onOpen();
+      awaitSilence();
+    };
+    opening.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
+      if (socket !== opening) return;
+      // The daemon's only text message is the answer to a ping.
+      if (typeof data === "string") unanswered.shift()?.onArrived();
+      isTypedUnanswered = false;
+      if (isDisposed) return endOnceDelivered();
+      if (typeof data !== "string") onOutput(new Uint8Array(data));
+      awaitSilence();
+    };
+    opening.onclose = ({ code }) => {
+      if (socket === opening) lose(code);
+    };
+  };
+
+  /** After dispose, a delivery has as long as any answer. */
+  const endOnceDelivered = () => {
+    if (!isOpen() || !unanswered.some(Boolean)) release();
+  };
+
+  const connect = () => {
+    backoff.reset();
+    tryNow();
+  };
+
+  /** There may be a network again, or a user who looks. */
+  const wake = () => {
+    if (document.hidden) return;
+    if (phase === "open") ping();
+    else if (phase === "waiting") connect();
+  };
+  const onVisibilityChange = () => {
+    if (!document.hidden) return wake();
+    if (phase === "open") return awaitSilence();
+    if (phase !== "trying" && phase !== "waiting") return;
+    question = null;
+    release();
+    phase = "waiting";
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("online", wake);
+
+  const isOpen = () => socket?.readyState === WebSocket.OPEN;
+
+  const sendInput = (input: Uint8Array, typed: boolean) => {
+    if (!socket || !isOpen()) return false;
+    // The parts are copies: the browser takes only bytes whose buffer is not shared.
+    for (let start = 0; start < input.length; start += PART_BYTES) {
+      socket.send(input.slice(start, start + PART_BYTES));
+      if (input.length > PART_BYTES) ping();
+    }
+    isTypedUnanswered ||= typed;
+    return true;
+  };
+
+  return {
+    connect,
+    reconnect: () => {
+      if (phase === "idle") return;
+      isRefused = false;
+      connect();
+    },
+    isOpen,
+    sendControl: (message) => {
+      if (!socket || !isOpen()) return false;
+      socket.send(JSON.stringify(message));
+      return true;
+    },
+    sendInput,
+    sendConfirmed: (input, delivery) => {
+      if (!sendInput(input, false)) return false;
+      ping(delivery);
+      return true;
+    },
+    dispose: () => {
+      isDisposed = true;
+      question = null;
+      phase = "stopped";
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("online", wake);
+      window.clearTimeout(timer);
+      if (unanswered.some(Boolean)) wait(REPLY_TIMEOUT_MS, release);
+      endOnceDelivered();
+    },
+  };
+}

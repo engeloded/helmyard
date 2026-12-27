@@ -1,0 +1,213 @@
+package notifier
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/SherClockHolmes/webpush-go"
+
+	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+const (
+	pushTimeout = 10 * time.Second
+	// pushTTL is how long a push service keeps an alert for a device that is off. An older
+	// question is stale.
+	pushTTL = 24 * 60 * 60
+)
+
+// Subscriptions are the devices that asked for alerts; the ledger keeps them.
+type Subscriptions interface {
+	PushSubscriptions() ([]store.PushSubscription, error)
+	DropPushSubscription(endpoint string) error
+}
+
+// PushKeys identify this installation to the push services (VAPID).
+type PushKeys struct {
+	Public  string `json:"public_key"`
+	Private string `json:"private_key"`
+}
+
+// LoadPushKeys reads the keys from path, and makes them when there are none. New keys end all
+// subscriptions, so a file that cannot be read is an error and is not replaced.
+func LoadPushKeys(path string) (PushKeys, error) {
+	var keys PushKeys
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		if err := json.Unmarshal(raw, &keys); err != nil || keys.Public == "" || keys.Private == "" {
+			return PushKeys{}, fmt.Errorf("notifier: %s holds no push keys", filepath.Base(path))
+		}
+		return keys, os.Chmod(path, 0o600)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return keys, fmt.Errorf("notifier: push keys: %w", err)
+	}
+	if keys.Private, keys.Public, err = webpush.GenerateVAPIDKeys(); err != nil {
+		return keys, fmt.Errorf("notifier: push keys: %w", err)
+	}
+	if raw, err = json.Marshal(keys); err != nil {
+		return keys, fmt.Errorf("notifier: push keys: %w", err)
+	}
+	temp, err := os.CreateTemp(filepath.Dir(path), ".webpush-*") // mode 0600
+	if err != nil {
+		return keys, fmt.Errorf("notifier: push keys: %w", err)
+	}
+	defer os.Remove(temp.Name()) // finds nothing once the file has its name
+	_, err = temp.Write(raw)
+	if err = errors.Join(err, temp.Close()); err == nil {
+		err = os.Rename(temp.Name(), path)
+	}
+	if err != nil {
+		return keys, fmt.Errorf("notifier: push keys: %w", err)
+	}
+	return keys, nil
+}
+
+// WebPushConfig is what a WebPush needs.
+type WebPushConfig struct {
+	Keys PushKeys
+	// Contact is the https origin that push services can ask.
+	Contact       string
+	Subscriptions Subscriptions
+	// HideTitles keeps what the session and the user wrote out of the alert.
+	HideTitles bool
+	// Client is set by tests only. The zero value refuses addresses that are not public.
+	Client *http.Client
+}
+
+// WebPush is the Transport to the devices that subscribed.
+type WebPush struct{ cfg WebPushConfig }
+
+// NewWebPush returns the transport.
+func NewWebPush(cfg WebPushConfig) *WebPush {
+	if cfg.Client == nil {
+		cfg.Client = publicClient()
+	}
+	return &WebPush{cfg: cfg}
+}
+
+// PublicKey is what a browser subscribes with.
+func (w *WebPush) PublicKey() string { return w.cfg.Keys.Public }
+
+// destination names a device without telling its endpoint, which is a secret.
+func destination(endpoint string) string {
+	sum := sha256.Sum256([]byte(endpoint))
+	return hex.EncodeToString(sum[:8])
+}
+
+// Destinations lists the subscribed devices.
+func (w *WebPush) Destinations() []string {
+	subs, err := w.cfg.Subscriptions.PushSubscriptions()
+	if err != nil {
+		// One that is not there stands for the list, so that the alert is tried again.
+		return []string{""}
+	}
+	out := make([]string, len(subs))
+	for i, sub := range subs {
+		out[i] = destination(sub.Endpoint)
+	}
+	return out
+}
+
+// Send pushes ev to every device.
+func (w *WebPush) Send(ctx context.Context, ev Event) error {
+	var errs []error
+	for _, d := range w.Destinations() {
+		errs = append(errs, w.SendTo(ctx, d, ev))
+	}
+	return errors.Join(errs...)
+}
+
+// SendTo pushes ev to one device. One that unsubscribed, or that the push service reports
+// gone, needs no retry. No error names the endpoint.
+func (w *WebPush) SendTo(ctx context.Context, to string, ev Event) error {
+	if to == "" {
+		return errors.New("push: the devices cannot be read")
+	}
+	subs, err := w.cfg.Subscriptions.PushSubscriptions()
+	if err != nil {
+		return err
+	}
+	for _, sub := range subs {
+		if destination(sub.Endpoint) == to {
+			return w.push(ctx, sub, ev)
+		}
+	}
+	return nil
+}
+
+// deepLink is the path of the alert's session, "" for one the app has no page of.
+func deepLink(ev Event) string {
+	if ev.LedgerID == "" {
+		return ""
+	}
+	link := "/sessions/" + url.PathEscape(ev.LedgerID)
+	if ev.Asks != marker.Message && ev.Asks != Limited && !ev.InTerminal {
+		link += "?view=chat"
+	}
+	return link
+}
+
+// payload is what the service worker shows.
+func (w *WebPush) payload(ev Event) ([]byte, error) {
+	if w.cfg.HideTitles {
+		ev = ev.Public()
+	}
+	link := cmp.Or(deepLink(ev), "/")
+	return json.Marshal(map[string]string{
+		"title": ev.Title, "body": ev.Message, "edge": "needs_human", "ledger_id": ev.LedgerID,
+		"session_id": ev.SessionID, "deep_link": link,
+	})
+}
+
+func (w *WebPush) push(ctx context.Context, sub store.PushSubscription, ev Event) error {
+	body, err := w.payload(ev)
+	if err != nil {
+		return fmt.Errorf("push: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, pushTimeout)
+	defer cancel()
+	answer, err := webpush.SendNotificationWithContext(ctx, body,
+		&webpush.Subscription{Endpoint: sub.Endpoint, Keys: webpush.Keys{P256dh: sub.P256dh, Auth: sub.Auth}},
+		&webpush.Options{
+			HTTPClient: w.cfg.Client, Subscriber: w.cfg.Contact, TTL: pushTTL, Urgency: webpush.UrgencyHigh,
+			VAPIDPublicKey: w.cfg.Keys.Public, VAPIDPrivateKey: w.cfg.Keys.Private,
+		})
+	if err != nil {
+		return errors.New("push: " + cause(err))
+	}
+	defer answer.Body.Close()
+	switch {
+	case answer.StatusCode >= 200 && answer.StatusCode < 300:
+		return nil
+	case answer.StatusCode == http.StatusGone || answer.StatusCode == http.StatusNotFound:
+		return w.cfg.Subscriptions.DropPushSubscription(sub.Endpoint)
+	}
+	return fmt.Errorf("push: the push service answered %d", answer.StatusCode)
+}
+
+// cause says why a send failed, in fixed words: the client's own errors quote the endpoint.
+func cause(err error) string {
+	var sent *url.Error
+	switch {
+	case errors.Is(err, ErrPrivateAddress):
+		return "the endpoint's address is not a public one"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &sent) && sent.Timeout():
+		return "the push service did not answer in time"
+	case errors.As(err, &sent):
+		return "the push service cannot be reached"
+	}
+	return "the subscription's keys or endpoint cannot be used"
+}

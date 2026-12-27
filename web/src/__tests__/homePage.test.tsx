@@ -1,0 +1,333 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { screen, fireEvent, within, waitFor } from '@testing-library/react'
+import { summarize } from '../components/YardSummary'
+import { calls, groupOf, homeOf, make, renderHome, resetWorld, snapshotOf, waitOf, world } from './homeHarness'
+
+vi.mock('../api/client', async () => {
+  const { world } = await import('./homeWorld')
+  const { calls } = await import('./homeWorld')
+  return {
+    listSessions: () => Promise.resolve(world.history({})),
+    getHome: () => Promise.resolve(world.home),
+    getHistory: () => Promise.resolve(world.history({})),
+    listRecovery: () => Promise.resolve(world.recovery),
+    getAgents: () => Promise.resolve(world.agents),
+    getAgentConfig: () => Promise.resolve(world.agentConfig),
+    getAgentModels: (agent: string) => world.modelsOf(agent),
+    resumeSession: (id: string) => calls.resume(id),
+    killSession: (id: string) => calls.kill(id),
+    deleteSession: (id: string) => calls.remove(id),
+    launchSession: (request: unknown) => calls.launch(request),
+    dropProgress: (progress: unknown) => calls.dropProgress(progress),
+  }
+})
+vi.mock('../routes/shellContext', async () => {
+  const { calls, world } = await import('./homeWorld')
+  return {
+    useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null, loading: false, openPalette: calls.palette }),
+  }
+})
+
+beforeEach(() => {
+  resetWorld()
+  Object.values(calls).forEach((call) => call.mockReset())
+})
+
+const rows = (region: HTMLElement) => within(region).getAllByRole('link', { name: /^Open session / }).map((link) => link.textContent)
+
+describe('HomePage: progress and pauses', () => {
+  const at = '2026-06-27T12:00:00Z'
+
+  it('shows a report above the sessions of its group, as text, and removes it', async () => {
+    world.snapshot = snapshotOf([make({ id: 'a', label: 'alpha' }), make({ id: 'b', label: 'beta' })], {
+      groups: [groupOf('g', ['a']), groupOf('h', ['b'])],
+      progress: [
+        {
+          session: 'a', group_key: 'g', title: 'Build <b>it</b>', steps: ['plan', 'code', 'test'], current: 2, status: 'half way',
+          blocker: 'CI is red', links: [{ label: 'the PR', url: 'https://x.example/1' }], updated_at: at,
+        },
+        { session: 'gone', group_key: 'g', title: 'Older work', updated_at: at },
+      ],
+    })
+    calls.dropProgress.mockRejectedValue(new Error('no daemon'))
+    renderHome()
+    const group = await screen.findByRole('region', { name: 'g' })
+    const panel = within(group).getByRole('group', { name: 'Progress: Build <b>it</b>' })
+    for (const text of ['2 of 3', 'code', 'half way', 'CI is red', /^alpha, reported/]) expect(within(panel).getByText(text)).toBeInTheDocument()
+    expect(panel.querySelectorAll('[data-step]')).toHaveLength(1)
+    expect(within(panel).getByRole('link', { name: 'the PR' })).toHaveAttribute('rel', 'noreferrer')
+    fireEvent.click(within(panel).getByRole('button', { name: 'All steps' }))
+    expect(within(panel).getAllByRole('listitem').map((li) => li.getAttribute('aria-current'))).toEqual([null, 'step', null])
+    expect(within(group).getByText(/Its session has ended/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'h' })).queryByRole('group')).toBeNull()
+
+    fireEvent.click(within(panel).getByRole('button', { name: /^Remove the progress/ }))
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('no daemon')
+    expect(calls.dropProgress).toHaveBeenCalledWith(expect.objectContaining({ session: 'a', group_key: 'g' }))
+  })
+
+  it('says that a usage limit paused a session, and counts it apart', async () => {
+    const paused = { window: 'weekly' as const, until: '2999-01-01T00:00:00Z', since: at }
+    world.snapshot = snapshotOf([{ ...make({ id: 'a', label: 'alpha' }), paused }, make({ id: 'b' })], { groups: [groupOf('g', ['a', 'b'])] })
+    renderHome()
+    expect(await screen.findByText(/^Paused by its weekly usage limit until /)).toBeInTheDocument()
+    expect(screen.getByText('One is live. One is paused.')).toBeInTheDocument()
+  })
+})
+
+describe('HomePage: live', () => {
+  it('shows the groups and their sessions in the order of the server', async () => {
+    const one = make({ id: 'a', label: 'alpha' })
+    const two = make({ id: 'b', label: 'beta' })
+    const three = make({ id: 'c', label: 'gamma' })
+    world.snapshot = snapshotOf([one, two, three], {
+      groups: [
+        groupOf('ticket:PROJ-2', ['c', 'b'], { kind: 'ticket', title: 'PROJ-2', ticket_key: 'PROJ-2', url: 'https://x.example/PROJ-2' }),
+        groupOf('folder:/w', ['a'], { title: '/w' }),
+      ],
+    })
+    renderHome()
+    const first = await screen.findByRole('region', { name: 'PROJ-2' })
+    expect(rows(first)).toEqual(['gamma', 'beta'])
+    expect(within(first).getByRole('link', { name: 'Open ticket PROJ-2' })).toHaveAttribute('href', 'https://x.example/PROJ-2')
+    const live = screen.getByRole('region', { name: 'Live' })
+    expect(within(live).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['PROJ-2', '/w'])
+    expect(within(live).getByText('3 sessions')).toBeInTheDocument()
+  })
+
+  it('hangs the helpers under their session, folds those beyond three, and never one that waits', async () => {
+    const helper = (id: string) => make({ id, label: `helper ${id}`, helper_of: 'a' } as never)
+    const sessions = [make({ id: 'a', label: 'lead' }), ...['b', 'c', 'd', 'e', 'f'].map(helper)]
+    world.snapshot = snapshotOf(sessions, {
+      groups: [groupOf('g', ['b', 'a', 'c', 'd', 'e', 'f'])],
+      needs_you: [waitOf({ ledger_id: 'f', name: 'helper f' })],
+    })
+    renderHome()
+    const group = await screen.findByRole('region', { name: 'g' })
+    expect(rows(group)).toEqual(['lead', 'helper f', 'helper b', 'helper c'])
+    fireEvent.click(within(group).getByRole('button', { name: '2 more helpers' }))
+    expect(rows(group)).toEqual(['lead', 'helper f', 'helper b', 'helper c', 'helper d', 'helper e'])
+  })
+
+  it('shows the latest output of a session, only ever as text', async () => {
+    world.snapshot = snapshotOf(
+      [
+        make({ id: 'a', label: 'ran', latest: { verb: 'run', text: 'npm test' } } as never),
+        make({ id: 'b', label: 'said', latest: { text: '<img src=x> done' } } as never),
+        make({ id: 'c', label: 'silent' }),
+      ],
+      { groups: [groupOf('g', ['a', 'b', 'c'])] },
+    )
+    const { container } = renderHome()
+    await screen.findByRole('region', { name: 'g' })
+    expect([...container.querySelectorAll('[data-latest]')].map((p) => p.textContent)).toEqual(['Run npm test', '<img src=x> done'])
+    expect(container.querySelector('img')).toBeNull()
+  })
+
+  it('says first what needs the user', () => {
+    const live = (count: number) => Array.from({ length: count }, (_, i) => make({ id: `${i}` }))
+    const said = (count: number, ...waits: string[]) =>
+      summarize({ sessions: live(count), needs_you: waits.map((id) => waitOf({ key: id, ledger_id: id })) }).join(' ')
+    expect(said(7, '0', '1')).toBe('Two sessions need you. Five are fine.')
+    expect(said(2, '0')).toBe('One session needs you. One is fine.')
+    expect(said(1, '0', '0')).toBe('One session needs you. ')
+    expect(said(12)).toBe('Nothing needs you. 12 are live.')
+    expect(said(0)).toBe('Nothing needs you. No session is live.')
+  })
+
+  it('shows a helper whose session is in another group as a row of its own', async () => {
+    const lead = make({ id: 'a', label: 'lead' })
+    const help = make({ id: 'b', label: 'helping', helper_of: 'a' } as never)
+    world.snapshot = snapshotOf([lead, help], { groups: [groupOf('one', ['a']), groupOf('two', ['b'])] })
+    renderHome()
+    const two = await screen.findByRole('region', { name: 'two' })
+    expect(rows(two)).toEqual(['helping'])
+    expect(within(two).getByText('helper of lead')).toBeInTheDocument()
+  })
+
+  it('links a wait to its session, and shows the folder of one from outside', async () => {
+    world.snapshot = snapshotOf([], {
+      needs_you: [
+        waitOf({ key: 'in', name: 'inside', ledger_id: 'a' }),
+        waitOf({ key: 'start', name: 'starting', ledger_id: 'b', asks: 'dialog', in_terminal: true }),
+        waitOf({ key: 'out', name: 'elsewhere', cwd: '/srv/other', outside: true }),
+      ],
+    })
+    renderHome()
+    const zone = await screen.findByRole('region', { name: 'Needs you' })
+    expect(within(zone).getByRole('link', { name: /inside/ })).toHaveAttribute('href', '/sessions/a?view=chat')
+    // Chat cannot take this answer.
+    expect(within(zone).getByRole('link', { name: /starting/ })).toHaveAttribute('href', '/sessions/b')
+    expect(within(zone).queryByRole('link', { name: /elsewhere/ })).toBeNull()
+    expect(within(zone).getByText('/srv/other')).toBeInTheDocument()
+  })
+
+  it('says what to do when nothing runs, and how to install missing hooks', async () => {
+    world.healthz = { status: 'ok', hooks: { claude: false, codex: false } }
+    renderHome()
+    expect(await screen.findByText(/No session is running/)).toBeInTheDocument()
+    const warning = await screen.findByText(/are not installed/)
+    expect(warning).toHaveTextContent('claude')
+    expect(warning).toHaveTextContent('Install them in the Settings')
+    expect(warning).not.toHaveTextContent('codex')
+  })
+})
+
+describe('HomePage: work that ended', () => {
+  const past = (more: object) => ({ ...make({ id: 'd', label: 'done', state: 'dead', resumable: true }), ...more })
+
+  it('shows how each ended with its last message, and resumes one with a click', async () => {
+    calls.resume.mockResolvedValue({ session: { id: 'd' } })
+    world.home = homeOf({ recent: [past({ last_message: '<b>All</b> done.', end: { outcome: 'crashed', exit_code: 1, at: new Date().toISOString() } })] })
+    const { router } = renderHome()
+    const recent = await screen.findByRole('region', { name: 'Recent work' })
+    expect(within(recent).getByText('<b>All</b> done.')).toBeInTheDocument()
+    expect(within(recent).getByText('Crashed')).toBeInTheDocument()
+    fireEvent.click(within(recent).getByRole('button', { name: 'Resume' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/d'))
+    expect(calls.resume).toHaveBeenCalledWith('d')
+  })
+
+  it('says why a session was not resumed, and stays', async () => {
+    calls.resume.mockRejectedValue(new Error('the conversation is open'))
+    world.home = homeOf({ recent: [past({})] })
+    const { router } = renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume' }))
+    await waitFor(() => expect(world.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'done was not resumed', description: 'the conversation is open' })))
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('offers Resume and Dismiss where something waits to be recovered, with the reason', async () => {
+    const session = make({ id: 'r', label: 'broken', state: 'dead', resumable: true })
+    world.recovery = [{ session, waiting: false, after_reboot: false, reason: 'its terminal disappeared' }]
+    world.snapshot = snapshotOf([], { recovery_count: 1 })
+    calls.kill.mockResolvedValue({ session, outcome: 'completed' })
+    renderHome()
+    expect(await screen.findByText('its terminal disappeared')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(calls.kill).toHaveBeenCalledWith('r'))
+  })
+
+  it('says why a recovery action failed', async () => {
+    const session = make({ id: 'r', state: 'dead', resumable: true })
+    world.recovery = [{ session, waiting: false, after_reboot: true, reason: 'x' }]
+    world.snapshot = snapshotOf([], { recovery_count: 1 })
+    calls.resume.mockRejectedValue(new Error('the conversation is open'))
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('the conversation is open')
+  })
+})
+
+describe('HomePage: shells', () => {
+  const shell = (more = {}) => make({ id: 'sh', label: 'my shell', agent: 'shell', harness: 'shell', permission_mode: 'ask', model: '', cwd: '/w', ...more })
+
+  it('shows a shell as one, and an agent that is only named so as an agent', async () => {
+    world.snapshot = snapshotOf([shell(), make({ id: 'a', label: 'named so', agent: 'shell', cwd: '/w' })], { groups: [groupOf('folder:/w', ['sh', 'a'], { title: 'w' })] })
+    renderHome()
+    const region = await screen.findByRole('region', { name: 'w' })
+    const [first, second] = [...region.querySelectorAll('[data-session]')]
+    expect(first.querySelector('[data-shell]')).not.toBeNull()
+    expect(first).not.toHaveTextContent('ask')
+    expect(second.querySelector('[data-shell]')).toBeNull()
+    expect(second).toHaveTextContent('shell, ask')
+  })
+
+  it('opens one with a click where a group has one folder, with its ticket', async () => {
+    calls.launch.mockResolvedValue({ session: shell({ id: 'new' }), attach_command: '' })
+    world.snapshot = snapshotOf([make({ id: 'a', cwd: '/w' })], { groups: [groupOf('ticket:P-1', ['a'], { kind: 'ticket', title: 'P-1', ticket_key: 'P-1' })] })
+    const { router } = renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: 'Open a shell in P-1' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/new'))
+    expect(calls.launch).toHaveBeenCalledWith({ shell: true, cwd: '/w', ticket_key: 'P-1', group: undefined })
+  })
+
+  it('asks for the folder where a group has several, and says why one did not start', async () => {
+    calls.launch.mockRejectedValue(new Error('no such folder'))
+    world.snapshot = snapshotOf([make({ id: 'a', cwd: '/x' }), make({ id: 'b', cwd: '/y' }), make({ id: 'c', cwd: '/y' })], {
+      groups: [groupOf('name:night', ['a', 'b', 'c'], { kind: 'name', title: 'night' })],
+    })
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: 'Open a shell in night' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Folder')).toHaveValue('/y')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open shell' }))
+    expect(await within(dialog).findByText(/no such folder/)).toBeInTheDocument()
+    expect(calls.launch).toHaveBeenCalledWith({ shell: true, cwd: '/y', group: 'night' })
+  })
+})
+
+describe('HomePage: where to start', () => {
+  it('starts the default agent of each program, or a shell, in a project with one click', async () => {
+    world.agents = {
+      default: 'mine', permission_mode: 'ask',
+      items: [{ name: 'claude', harness: 'claude', models: [] }, { name: 'mine', harness: 'claude', models: [] }, { name: 'codex', harness: 'codex', models: [] }],
+    }
+    world.home = homeOf({ projects: [{ folder: '/w/app', name: 'app', branch: 'main', sessions: 2, live: 1, last_used: new Date().toISOString() }] })
+    calls.launch.mockResolvedValue({ session: { id: 'new' } })
+    const { router } = renderHome()
+    const project = await screen.findByRole('listitem', { name: 'app' })
+    expect(within(project).getByText('main')).toBeInTheDocument()
+    fireEvent.click(await within(project).findByRole('button', { name: 'Start Claude in app' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/new'))
+    expect(calls.launch).toHaveBeenCalledWith({ by_user: true, agent: 'mine', cwd: '/w/app' })
+  })
+
+  it('tells two projects of one name apart', async () => {
+    const at = (folder: string) => ({ folder, name: 'app', sessions: 0, live: 0 })
+    world.home = homeOf({ projects: [at('/one/app'), at('/two/app')] })
+    renderHome()
+    expect(await screen.findByRole('button', { name: 'Start Shell in /two/app' })).toBeInTheDocument()
+  })
+
+  it('welcomes who has no session yet, with what is left to set up', async () => {
+    world.home = homeOf({ sessions: 0 })
+    world.healthz = { status: 'ok', default_cwd: '/home/u', hooks: { claude: false, codex: false }, tasks: '' } as never
+    renderHome()
+    const start = await screen.findByRole('region', { name: 'Start your first session' })
+    expect(await within(start).findByRole('button', { name: 'Start Claude in /home/u' })).toBeInTheDocument()
+    const setup = screen.getByRole('region', { name: 'Your setup' })
+    expect(setup).toHaveTextContent('The hooks of claude are not installed')
+    expect(within(setup).getByRole('link', { name: 'Install them in the setup' })).toHaveAttribute('href', '/setup')
+    expect(within(setup).getByRole('link', { name: 'Turn on ntfy or web push in the settings' })).toHaveAttribute('href', '/settings/notifications')
+    expect(within(setup).getByRole('link', { name: 'Connect Jira in the settings' })).toHaveAttribute('href', '/settings/projects')
+    expect(screen.queryByRole('region', { name: 'Live' })).toBeNull()
+  })
+})
+
+describe('HomePage: what happened', () => {
+  it('tells it in words, and shows the rest on demand', async () => {
+    const at = new Date().toISOString()
+    world.home = homeOf({
+      activity: [
+        { at, what: 'crashed', session_id: 'a', name: 'alpha', exit_code: 2 },
+        { at, what: 'asked', name: 'session in w', message: 'May I?' },
+        ...Array.from({ length: 10 }, (_, i) => ({ at, what: 'finished' as const, session_id: `s${i}`, name: `job ${i}` })),
+      ],
+    })
+    renderHome()
+    const feed = await screen.findByRole('region', { name: 'Activity' })
+    expect(within(feed).getByRole('link', { name: /alpha crashed with status 2/ })).toHaveAttribute('href', '/sessions/a')
+    // One from outside the app has no page.
+    expect(within(feed).queryByRole('link', { name: /session in w/ })).toBeNull()
+    expect(within(feed).getAllByRole('listitem')).toHaveLength(10)
+    fireEvent.click(within(feed).getByRole('button', { name: 'Show 2 more' }))
+    expect(within(feed).getAllByRole('listitem')).toHaveLength(12)
+  })
+
+  it('shows how busy the machine is, and leaves out what is not known', async () => {
+    const GB = 1024 ** 3
+    world.home = homeOf({ host: { load: [2, 1, 1], cpus: 4, memory_used: 15 * GB, memory_total: 16 * GB, disk_used: 0, disk_total: 0, uptime_seconds: 1 } })
+    renderHome()
+    expect(await screen.findByRole('meter', { name: 'Processors' })).toHaveAttribute('aria-valuenow', '50')
+    expect(screen.getByRole('meter', { name: 'Memory' })).toHaveAttribute('aria-valuetext', '15 GB of 16 GB')
+    expect(screen.queryByRole('meter', { name: 'Disk' })).toBeNull()
+  })
+
+  it('says that records could not be read', async () => {
+    world.snapshot = snapshotOf([], { unparseable_count: 2 })
+    renderHome()
+    expect(await screen.findByText(/2 records of your agents could not be read/)).toBeInTheDocument()
+  })
+})

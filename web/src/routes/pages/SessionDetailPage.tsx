@@ -1,0 +1,589 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { AlertCircle, Ellipsis, FileDiff, PanelRight } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { WebTerminal } from '@/components/advanced/WebTerminal'
+import { ChatView } from '@/components/chat/ChatView'
+import { ChatTextSize } from '@/components/chat/ChatTextSize'
+import { SessionViewSwitch } from '@/components/chat/SessionViewSwitch'
+import { setupLine, setupParts } from '@/components/chat/chatSetup'
+import { useSessionView, type SessionView } from '@/components/chat/sessionView'
+import { ResumeDialog } from '@/components/ResumeDialog'
+import { KillDialog } from '@/components/KillDialog'
+import { DeleteDialog } from '@/components/DeleteDialog'
+import { AttachDialog } from '@/components/AttachDialog'
+import { EditableSessionLabel } from '@/components/EditableSessionLabel'
+import { NoTerminalState, noTerminalReason } from '@/components/NoTerminalState'
+import { OpenShell } from '@/components/OpenShell'
+import { SessionActions, hasLiveTerminal } from '@/components/SessionActions'
+import { NewWindowButton } from '@/components/NewWindowButton'
+import { editorPagePath } from '@/lib/editor'
+import { SessionBadge } from '@/components/SessionBadge'
+import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
+import { SessionMetadata } from '@/components/SessionMetadata'
+import { SessionSide } from '@/components/session/SessionSide'
+import { checkTerminal, getSession, getTerminalText, resolveWsBase, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
+import type { AgentSetup, Session } from '@/api/types'
+import { BackButton } from '../BackButton'
+import { navItems } from '../Nav'
+import { useShell } from '../shellContext'
+import { usePageTitle } from '@/hooks/usePageTitle'
+import { useSidePanel } from '@/hooks/useSidePanel'
+import { useTerminalReturn } from '@/hooks/useTerminalReturn'
+import { cn } from '@/lib/utils'
+import { liveRowOf } from '@/lib/derivedRows'
+import { errorMessage } from '@/lib/errorMessage'
+import { isShell } from '@/lib/sessionKind'
+import { useWideScreen } from '@/lib/useWideScreen'
+import { sessionLabel } from '@/lib/sessionName'
+
+// One session: its name, state, actions and details, and one of two views of it. The terminal is
+// connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
+// session without one stays with the terminal.
+const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
+
+export function SessionDetailPage() {
+  // Typed by the router registration's params.parse: { sessionId: string }.
+  const { sessionId } = useParams({ from: '/sessions/$sessionId' })
+  const navigate = useNavigate()
+  const { snapshot, toast, aroundTerminal, healthz } = useShell()
+
+  const [session, setSession] = useState<Session | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  // settledForId records which sessionId the currently-held session/error
+  // state belongs to. It is set in BOTH the success and failure branches of
+  // the metadata fetch below (never inferred from `session`'s nullness alone
+  // — a failed fetch also leaves `session` null, which would otherwise be
+  // indistinguishable from "this session is genuinely absent"), so the
+  // `navigating` derivation below stays symmetric for every predecessor
+  // outcome, not just a successful one.
+  const [settledForId, setSettledForId] = useState<string | null>(null)
+  // refreshKey refetches the metadata after a lifecycle action changes the row.
+  const [refreshKey, setRefreshKey] = useState(0)
+  // sessionFetchGeneration/sessionLandedGeneration back EditableSessionLabel's
+  // optimistic-override reconciliation (not `session.label`'s VALUE — see the
+  // `overrideGeneration` comment there for why a value comparison is
+  // insufficient). Both are keyed by REQUEST START ORDER, assigned by
+  // nextFetchIdRef below, not by landing order: a fetch that started EARLIER
+  // but happens to land LATER (e.g. a slow refetch still in flight when a
+  // save resolves) must still count as stale, so staleness has to be judged
+  // by when a read was ISSUED, not when it happens to arrive.
+  //   - sessionFetchGeneration: the id of the most recently STARTED fetch.
+  //   - sessionLandedGeneration: the id of the fetch whose result currently
+  //     populates `session` (only ever advances forward — the ignore-guard
+  //     below ensures at most one non-cancelled fetch can be in flight at a
+  //     time, so out-of-order network arrival of an already-cancelled older
+  //     fetch can never regress it).
+  const nextFetchIdRef = useRef(0)
+  const [sessionFetchGeneration, setSessionFetchGeneration] = useState(0)
+  const [sessionLandedGeneration, setSessionLandedGeneration] = useState(0)
+
+  const [resumeOpen, setResumeOpen] = useState(false)
+  const [killOpen, setKillOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [attachOpen, setAttachOpen] = useState(false)
+
+  // Metadata fetch — locate the row by id via the paged list. fetchId is
+  // assigned HERE, synchronously, before the async call — it is this
+  // request's fixed identity for the rest of its lifetime, independent of
+  // when (or whether, given `ignore`) it actually lands.
+  useEffect(() => {
+    let ignore = false
+    const held = session?.id === sessionId
+    const fetchId = ++nextFetchIdRef.current
+    setSessionFetchGeneration(fetchId)
+    setLoading(true)
+    getSession(sessionId)
+      .then((s) => {
+        if (!ignore) {
+          setSession(s)
+          setError(null)
+          setSettledForId(sessionId)
+          setSessionLandedGeneration(fetchId)
+        }
+      })
+      .catch((e) => {
+        if (!ignore) {
+          setError(errorMessage(e))
+          setSettledForId(sessionId)
+          // A failed re-read says nothing about the row on screen, so that one stays.
+          if (!held) {
+            setSession(null)
+            setSessionLandedGeneration(fetchId)
+          }
+        }
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false)
+      })
+    return () => {
+      ignore = true
+    }
+    // `session` only tells which row was held when this read began.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, refreshKey])
+
+  // currentSession gates ALL rendering below to the row matching the ROUTE's
+  // sessionId param. TanStack Router reuses this route component instance
+  // across a same-page session-to-session navigation, and the metadata fetch
+  // above is async — so between the URL changing to a new sessionId and its
+  // fetch resolving, `session` state can still hold the PREVIOUS session's
+  // row. A render-time derived filter (rather than clearing `session` in a
+  // useEffect, which only commits AFTER paint — still leaving one frame
+  // where the prior row, including its now-interactive label editor, is
+  // painted and actionable under the new URL) closes that window with zero
+  // latency: a mismatched row is simply never rendered, for even one frame.
+  const currentSession = session && session.id === sessionId ? session : null
+  // navigating is currentSession's stale-state signal for the OTHER
+  // direction: between the URL changing and the metadata effect's
+  // setLoading(true) landing, the held session/error state still belongs
+  // to the PREVIOUS sessionId, which would otherwise flash a stale
+  // "Session not found" or a stale error message under the new URL.
+  //
+  // Keyed on settledForId, not session's nullness: a FAILED fetch also
+  // leaves session null (see .catch above), so `session !== null` alone
+  // only catches success-then-navigate and misses the symmetric
+  // error-then-navigate case. settledForId is set in both .then and
+  // .catch, so it reflects the last settled outcome regardless of kind,
+  // closing the gap for both banners identically.
+  //
+  // A genuine not-found still settles settledForId to the current id, so
+  // navigating goes false and the honest not-found banner still renders.
+  const navigating = settledForId !== sessionId
+
+  const hasLiveTmuxSession = currentSession !== null && hasLiveTerminal(currentSession)
+
+  // It must not depend on the row itself: a new wire reconnects the open terminal.
+  const terminalWire = useMemo(() => {
+    if (!hasLiveTmuxSession) return null
+    return {
+      connectUrl: `${resolveWsBase()}/sessions/${encodeURIComponent(sessionId)}/terminal`,
+      subprotocols: TERMINAL_SUBPROTOCOLS,
+    }
+  }, [sessionId, hasLiveTmuxSession])
+
+  // The row on screen is older than a lifecycle action (Resume, Kill), or than the daemon's answer
+  // that the session has no terminal. The terminal itself keeps asking now and then, so it is
+  // back when the session is resumed, from wherever.
+  const rereadSession = () => {
+    setRefreshKey((k) => k + 1)
+  }
+
+  // Unlike Resume/Kill, a successful Delete removes the row entirely — a
+  // refetch would just land on the "Session not found" fallback state, so
+  // navigate straight back to the list instead of refetching. It takes
+  // the place of the deleted session, so that Back does not lead there again.
+  const handleDeleteSuccess = () => {
+    void navigate({ to: '/', replace: true })
+  }
+
+  const liveRow = liveRowOf(snapshot, sessionId)
+  const wait = snapshot?.needs_you.find((w) => w.ledger_id === sessionId)
+  const needsYou = wait !== undefined
+  const mail = useWaitingMail(sessionId, liveRow?.mail, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at)
+
+  // The live view is ahead of the row read above. Read it again when the session comes up or
+  // ends, and with every snapshot while it is starting or stopping.
+  const settling = currentSession?.state === 'pending' || currentSession?.state === 'stopping'
+  const liveView = settling ? snapshot?.updated_at : liveRow && `${liveRow.state} ${liveRow.agent_exited}`
+  const readForRef = useRef({ id: '', liveView: '' })
+  useEffect(() => {
+    if (loading || !liveView) return
+    const last = readForRef.current
+    readForRef.current = { id: sessionId, liveView }
+    if (last.id === sessionId && last.liveView !== liveView) setRefreshKey((k) => k + 1)
+  }, [loading, liveView, sessionId])
+
+  // An ended session is not in the snapshot, so nothing there would tell of a resume.
+  useTerminalReturn(sessionId, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at, rereadSession)
+
+  usePageTitle(currentSession ? sessionLabel(currentSession) : 'Session')
+
+  // On a touch screen the name, the actions and the app's navigation make way for a live terminal.
+  // They move to a sheet, which a button among the terminal's keys opens. It belongs to one session,
+  // because this component stays mounted when the page changes sessions.
+  // So nothing that comes and goes on the page, like a badge, changes the terminal's size: that
+  // would take the window from the viewer that is in use.
+  const [sheetForId, setSheetForId] = useState<string | null>(null)
+  const sheetButtonRef = useRef<HTMLButtonElement>(null)
+  const hasChat = currentSession !== null && !isShell(currentSession)
+  const linked = useSearch({ strict: false }).view === 'chat'
+  const followed = useCallback(() => void navigate({ to: '.', search: {}, replace: true }), [navigate])
+  const { view, choose, openTerminal } = useSessionView(sessionId, hasChat, linked, followed)
+  const inChat = view === 'chat'
+  const titleHidden = aroundTerminal !== 'page' && (terminalWire !== null || inChat)
+  // Beside the session it is one more column; elsewhere it covers the session.
+  const side = useSidePanel(sessionId, aroundTerminal !== 'page')
+  /** What the agent runs with, while Chat looks. */
+  const [setup, setSetup] = useState<AgentSetup | null>(null)
+  // There is room for one panel beside Chat, so what the agent shows covers the other while it is
+  // open. That one is still as the user left it afterwards.
+  const [shownForId, setShownForId] = useState<string | null>(null)
+  const besideOpen = inChat && shownForId === sessionId
+  const setBesideOpen = useCallback((open: boolean) => setShownForId(open ? sessionId : null), [sessionId])
+  const sideOpen = side.isOpen && !(side.beside && besideOpen)
+  const setSideOpen = (open: boolean) => {
+    if (open) setBesideOpen(false)
+    side.setOpen(open)
+  }
+  const isWide = useWideScreen()
+  const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
+  const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
+  const sidePanel = currentSession && (
+    <SessionSide
+      key={sessionId}
+      session={currentSession}
+      stamp={`${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}`}
+      onCount={onCount}
+      // Beside a terminal it stays narrow: another width would change the size of the terminal.
+      unfolds={inChat && side.beside && isWide}
+      onLeave={side.beside ? undefined : () => side.setOpen(false)}
+    />
+  )
+  const sideButton = currentSession && (
+    <Button
+      size="sm"
+      variant={side.beside && sideOpen ? 'secondary' : 'ghost'}
+      className="h-9 w-9 shrink-0 p-0"
+      aria-label="Files and timeline"
+      title="Files and timeline"
+      aria-expanded={sideOpen}
+      onClick={() => setSideOpen(!sideOpen)}
+    >
+      <PanelRight aria-hidden="true" className="h-4 w-4" />
+    </Button>
+  )
+  const changedFiles = changed?.id === sessionId ? changed.files : 0
+  const changesButton = currentSession && inChat && (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="relative min-tap-44 h-9 shrink-0 gap-1.5 px-2 max-md:w-9 max-md:p-0"
+      aria-label={changedFiles > 0 ? `Changes, ${changedFiles} not committed` : 'Changes'}
+      title="Changes"
+      aria-expanded={sideOpen}
+      onClick={() => setSideOpen(!sideOpen)}
+    >
+      <FileDiff aria-hidden="true" className="h-4 w-4" />
+      <span className="hidden md:inline">Changes</span>
+      {changedFiles > 0 && <span className="text-xs tabular-nums text-muted-foreground max-md:absolute max-md:-top-0.5 max-md:right-0 max-md:text-[11px]">{changedFiles > 999 ? '999+' : changedFiles}</span>}
+    </Button>
+  )
+  // The switch can be in the sheet. The focus then goes to the button that opened it, in the new view.
+  const chooseView = (to: SessionView) => {
+    setSheetForId(null)
+    choose(to)
+  }
+  const viewSwitch = hasChat && <SessionViewSwitch view={view} onView={chooseView} />
+  const title = currentSession ? sessionLabel(currentSession) : sessionId
+  const sheetButton = (look: 'icon' | 'word') => (
+    <Button
+      ref={sheetButtonRef}
+      size="sm"
+      variant={look === 'icon' ? 'ghost' : 'outline'}
+      className={cn('min-tap-44 shrink-0', look === 'icon' ? 'h-9 w-9 p-0' : 'h-10 text-xs')}
+      aria-label="Session actions"
+      title="Session actions"
+      aria-haspopup="dialog"
+      onClick={() => setSheetForId(sessionId)}
+    >
+      {look === 'icon' ? <Ellipsis className="h-4 w-4" /> : 'Session'}
+    </Button>
+  )
+  const openDialog = (setOpen: (open: boolean) => void) => {
+    setSheetForId(null)
+    setOpen(true)
+  }
+  const heading = (
+    <h1 className="text-xl font-semibold flex flex-wrap md:text-2xl items-center gap-2 md:gap-3">
+      {currentSession ? (
+        // key={currentSession.id}: TanStack Router reuses this route
+        // component instance across a same-page session-to-session
+        // navigation (only the sessionId param changes), so without a key,
+        // EditableSessionLabel's internal state (optimisticRawLabel,
+        // in-progress edit/draft) would leak from the PREVIOUS session onto
+        // the newly-loaded one. Keying on the id forces a clean remount
+        // whenever the target session actually changes.
+        <EditableSessionLabel
+          key={currentSession.id}
+          session={currentSession}
+          sessionFetchGeneration={sessionFetchGeneration}
+          sessionLandedGeneration={sessionLandedGeneration}
+          onUpdated={rereadSession}
+          toast={toast}
+        />
+      ) : (
+        <span className="truncate">{sessionId}</span>
+      )}
+      {currentSession && !inChat && (
+        <span className="hidden font-mono text-xs text-muted-foreground shrink-0 md:inline">{sessionId}</span>
+      )}
+      {currentSession && (
+        <Badge
+          variant={currentSession.state === 'running' ? 'success' : currentSession.state === 'dead' ? 'muted' : 'secondary'}
+          className="text-xs"
+        >
+          {currentSession.state}
+        </Badge>
+      )}
+      {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
+      {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} paused={liveRow?.paused} />}
+      {currentSession && inChat && (
+        <span data-session-setup className="text-xs font-normal text-muted-foreground">
+          {setupLine(setup, currentSession.harness)}
+        </span>
+      )}
+    </h1>
+  )
+  const details = currentSession && (
+    <div className="flex flex-wrap items-start gap-x-1">
+      <SessionActions
+        session={currentSession}
+        onResume={() => openDialog(setResumeOpen)}
+        onAttach={() => openDialog(setAttachOpen)}
+        onKill={() => openDialog(setKillOpen)}
+        onDelete={() => openDialog(setDeleteOpen)}
+      />
+      {healthz?.editor?.installed && (
+        <Link
+          to="/editor"
+          search={{ folder: currentSession.cwd }}
+          className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 h-7 px-2 text-xs')}
+          title="Open this session's folder in VS Code"
+        >
+          Open in editor
+        </Link>
+      )}
+      {healthz?.editor?.installed && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(currentSession.cwd)} />}
+      <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
+      <OpenShell folders={[currentSession.cwd]} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
+      {!inChat && <WaitingMail key={`mail ${currentSession.id}`} messages={mail} />}
+      <SessionMetadata key={currentSession.id} session={currentSession} />
+    </div>
+  )
+
+  // The view is what counts: it takes the height that the rows above it leave.
+  return (
+    <div data-fill-page className={cn('flex h-full flex-col', !titleHidden && !inChat && 'gap-1 md:gap-3')}>
+      {titleHidden && inChat && (
+        <div data-chat-header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0">
+          <BackButton />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
+            {/* A part that does not fit goes to a second line, which is out of sight. */}
+            {currentSession && (
+              <p data-session-setup className="flex h-4 flex-wrap overflow-hidden text-xs leading-4 text-muted-foreground">
+                {setupParts(setup, currentSession.harness).map((part, i) => (
+                  <span key={i} className={i > 0 ? 'whitespace-pre' : undefined}>{i > 0 && ' · '}{part}</span>
+                ))}
+              </p>
+            )}
+          </div>
+          {viewSwitch}
+          {changesButton}
+          {sheetButton('icon')}
+        </div>
+      )}
+      {titleHidden && !inChat && (
+        // The line is lower than a finger needs, for the terminal's sake.
+        <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
+          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
+          {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} paused={liveRow?.paused} />}
+          {aroundTerminal === 'name' && viewSwitch && (
+            // The area to tap goes over the corner of the terminal.
+            <button
+              type="button"
+              onClick={() => choose('chat')}
+              className="relative z-10 h-6 shrink-0 rounded-sm border border-input bg-card px-2.5 text-xs font-medium after:absolute after:-inset-x-2 after:-top-1 after:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Chat
+            </button>
+          )}
+        </div>
+      )}
+      {!titleHidden && (
+        <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3')}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="min-w-0 flex-1 basis-60">{heading}</div>
+            {changesButton}
+            {inChat && currentSession && <ChatTextSize />}
+            {viewSwitch}
+            {/* Beside the terminal the actions are in view. The switch stays in its place. */}
+            <span className="flex items-center">
+              {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
+              {sideButton}
+            </span>
+          </div>
+          {!inChat && details}
+        </div>
+      )}
+      <Sheet open={sheetForId === sessionId} onOpenChange={(open) => setSheetForId(open ? sessionId : null)}>
+        {/* At the top, so that the keyboard does not cover the new name. */}
+        <SheetContent
+          side="top"
+          className="flex max-h-[100dvh] flex-col gap-2 overflow-y-auto p-4 pr-14"
+          onCloseAutoFocus={() => sheetButtonRef.current?.focus()}
+        >
+          <SheetTitle className="text-sm text-muted-foreground">Session actions</SheetTitle>
+          <SheetDescription className="sr-only">Rename, resume, attach to or end this session, or leave it.</SheetDescription>
+          {heading}
+          {inChat && <ChatTextSize className="min-tap-44 self-start" />}
+          {aroundTerminal === 'nothing' && !inChat && viewSwitch && <div className="flex">{viewSwitch}</div>}
+          {details}
+          {titleHidden && (
+            <Button
+              variant="outline"
+              className="gap-2 self-start"
+              onClick={() => {
+                setSheetForId(null)
+                setSideOpen(true)
+              }}
+            >
+              <PanelRight aria-hidden="true" className="h-4 w-4" />
+              Files and timeline
+            </Button>
+          )}
+          <nav aria-label="Leave this session" className="flex flex-wrap items-center gap-1 border-t border-border pt-2">
+            <BackButton />
+            {navItems(healthz).map(({ to, label, icon: Icon }) => (
+              <Link key={to} to={to} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 gap-2')}>
+                <Icon className="h-4 w-4" />
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </SheetContent>
+      </Sheet>
+      <Sheet open={!side.beside && side.isOpen} onOpenChange={setSideOpen}>
+        <SheetContent side="right" className="w-[min(26rem,calc(100vw-2rem))] max-w-none overflow-y-auto pb-safe pt-3">
+          <SheetTitle className="px-4 pr-14 text-sm text-muted-foreground">Files and timeline</SheetTitle>
+          <SheetDescription className="sr-only">The folder of this session, what changed in it, and what happened.</SheetDescription>
+          {sidePanel}
+        </SheetContent>
+      </Sheet>
+      {(loading || navigating) && !currentSession && (
+        <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
+      )}
+      {error && !navigating && (
+        <div className="flex items-center gap-2 text-sm text-destructive-text">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {!loading && !navigating && !error && !currentSession && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>Session not found. It may have been removed.</span>
+        </div>
+      )}
+
+      <div className={cn('flex flex-1', titleHidden || inChat ? 'min-h-0' : 'min-h-56 gap-3 md:min-h-64')}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* In Chat there is no terminal whose size this could change. */}
+          {inChat && currentSession && mail.length > 0 && (
+            <div className="shrink-0 border-b border-border px-2 py-1">
+              <WaitingMail key={`mail ${sessionId}`} messages={mail} />
+            </div>
+          )}
+          {inChat && currentSession && (
+            <ChatView
+              key={sessionId}
+              sessionId={sessionId}
+              state={currentSession.state}
+              cwd={currentSession.cwd}
+              wait={wait}
+              canWrite
+              onTerminal={openTerminal}
+              besideOpen={besideOpen}
+              onBeside={setBesideOpen}
+              onSetup={setSetup}
+            />
+          )}
+          {/* No Card, and nothing with a filter or a transform: those would keep the full-screen
+              terminal inside this panel. */}
+          {view === 'terminal' && (
+            <div className={cn('flex flex-1 flex-col overflow-hidden border-border bg-card', titleHidden ? 'min-h-0 border-t' : 'min-h-0 rounded-lg border md:p-1')}>
+              {/* Without a live terminal the page says why, and opens no connection. */}
+              {currentSession && !hasLiveTmuxSession && <NoTerminalState reason={noTerminalReason(currentSession)} />}
+              {terminalWire && (
+                <WebTerminal
+                  key={sessionId}
+                  connectUrl={terminalWire.connectUrl}
+                  subprotocols={terminalWire.subprotocols}
+                  checkTerminal={() => checkTerminal(sessionId)}
+                  onNoTerminal={rereadSession}
+                  loadText={() => getTerminalText(sessionId)}
+                  sendPhoto={(photo) => sendTerminalPhoto(sessionId, photo)}
+                  onLateNotice={({ text, failed }) =>
+                    toast({
+                      title: `Photo for ${currentSession ? sessionLabel(currentSession) : sessionId}`,
+                      description: text,
+                      variant: failed ? 'destructive' : 'default',
+                    })
+                  }
+                  className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
+                  touchControl={
+                    titleHidden && (
+                      <>
+                        {sheetButton('word')}
+                        <BackButton />
+                      </>
+                    )
+                  }
+                />
+              )}
+            </div>
+          )}
+        </div>
+        {side.beside && sideOpen && sidePanel && (
+          <aside
+            aria-label="Files and timeline"
+            className={cn('w-80 shrink-0 overflow-y-auto overscroll-contain has-[[data-unfolded]]:w-[min(46%,47.5rem)] 2xl:w-96', inChat ? 'border-l border-border' : 'glass rounded-lg')}
+          >
+            {sidePanel}
+          </aside>
+        )}
+      </div>
+
+      {currentSession && resumeOpen && (
+        <ResumeDialog
+          session={currentSession}
+          open={true}
+          onClose={() => setResumeOpen(false)}
+          onToast={toast}
+          onSuccess={rereadSession}
+        />
+      )}
+      {currentSession && killOpen && (
+        <KillDialog
+          session={currentSession}
+          open={true}
+          onClose={() => setKillOpen(false)}
+          onToast={toast}
+          onSuccess={rereadSession}
+        />
+      )}
+      {currentSession && deleteOpen && (
+        <DeleteDialog
+          session={currentSession}
+          open={true}
+          onClose={() => setDeleteOpen(false)}
+          onToast={toast}
+          onSuccess={handleDeleteSuccess}
+          onConflict={rereadSession}
+        />
+      )}
+      {currentSession && attachOpen && (
+        <AttachDialog
+          session={currentSession}
+          open={true}
+          onClose={() => setAttachOpen(false)}
+          onToast={toast}
+        />
+      )}
+    </div>
+  )
+}

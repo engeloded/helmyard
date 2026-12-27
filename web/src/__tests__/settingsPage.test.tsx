@@ -1,0 +1,616 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { APIError, type ConfigCheck, type ConfigField, type ConfigFile, type ConfigSettings } from '../api/types'
+import { renderSettings } from './renderSettings'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn() }))
+vi.mock('../api/client', () => ({
+  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getAgentConfig: api.agents, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
+}))
+vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast }) }))
+
+const FIELDS: ConfigField[] = [
+  { path: 'agents', type: 'group', description: 'The agents.' },
+  { path: 'agents.*.harness', type: 'choice', choices: ['claude', 'codex'], description: 'Which program.' },
+  { path: 'agents.*.command', type: 'command', description: 'The program and its arguments.' },
+  { path: 'agents.*.api_key', type: 'secret', description: 'Where the key is.' },
+  { path: 'default_agent', type: 'text', description: 'The chosen agent.' },
+  { path: 'shell', type: 'command', default: ['zsh'], description: 'The shell.' },
+  { path: 'actions', type: 'group', description: 'The buttons.' },
+  { path: 'actions.*.label', type: 'text', description: 'The text.' },
+  { path: 'actions.*.prompt', type: 'prompt', description: 'The prompt.' },
+  { path: 'actions.*.prompt.claude', type: 'text', description: 'For Claude Code.' },
+  { path: 'actions.*.prompt.codex', type: 'text', description: 'For Codex.' },
+  { path: 'group_by', type: 'list', choices: ['epic', 'ticket', 'folder'], default: ['epic', 'ticket', 'folder'], description: 'Groups.' },
+  { path: 'permissions', type: 'choice', choices: ['ask', 'yolo'], default: 'ask', description: 'What agents may do.' },
+  { path: 'alerts.phone', type: 'flag', default: false, description: 'Web push.' },
+  { path: 'allowed_origins', type: 'list', default: [], description: 'Other addresses.' },
+  { path: 'brand_new', type: 'text', description: 'Of a later version.' },
+]
+const TEXT = '# mine\nagents:\n  work:   # the router\n    harness: claude\n    command: [router, claude]\npermissions: ask # careful\n'
+
+const settingsWith = (more: Partial<ConfigSettings> = {}): ConfigSettings => ({
+  agents: [{ name: 'work', command: ['router', 'claude'], base_url: '', api_key: null }],
+  shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], ...more,
+})
+const checkOf = (more: Partial<ConfigCheck> = {}): ConfigCheck => ({ valid: true, problems: [], warnings: [], settings: settingsWith(), changed: [], ...more })
+const fileOf = (more: Partial<ConfigFile> = {}): ConfigFile => ({
+  ...checkOf(), path: '/h/config.yaml', exists: true, revision: 'r1', text: TEXT, fields: FIELDS,
+  restart: { needed: false, available: true }, started_at: 't1', ...more,
+})
+
+beforeEach(() => {
+  Object.values(api).forEach((mock) => mock.mockReset())
+  api.get.mockResolvedValue(fileOf())
+  api.validate.mockResolvedValue(checkOf())
+  api.hooks.mockResolvedValue([])
+  api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '', network: ['192.0.2.7'] } })
+  api.agents.mockResolvedValue({ agents: [], fields: [] })
+})
+
+const link = (name: string | RegExp) => within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name })
+async function go(name: string) {
+  fireEvent.click(link(new RegExp(`^${name}(?:,|$)`)))
+  await screen.findByRole('heading', { level: 2, name })
+}
+async function open(section = 'agents') {
+  const router = renderSettings(`/settings/${section}`)
+  await screen.findByRole('navigation', { name: 'Settings' })
+  await waitFor(() => expect(screen.queryByText('Loading the settings…')).toBeNull())
+  return router
+}
+const showFile = () => go('Config file')
+const area = () => screen.getByLabelText<HTMLTextAreaElement>('Text of the configuration file')
+const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const pick = (label: string, option: string) => fireEvent.click(within(screen.getByLabelText(label)).getByLabelText(option))
+const flip = (label: string) => fireEvent.click(screen.getByLabelText(label))
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+
+describe('SettingsPage', () => {
+  it('says that the settings decide which commands run', async () => {
+    await open()
+    expect(screen.getByRole('note')).toHaveTextContent(/which commands run on this machine, as you/)
+  })
+
+  it('has a place for every key, also for one that this version does not know', async () => {
+    await open()
+    press(/^work/)
+    for (const label of ['Program', 'Command', 'Provider key', 'Default agent', 'Shell', 'Group sessions by', 'Permission mode', 'Web push', 'Other addresses', 'Brand new']) {
+      expect(screen.getByText(new RegExp(`^(${label})$`))).toBeInTheDocument()
+    }
+    await go('General')
+    expect(within(screen.getByRole('region', { name: 'More' })).getByLabelText('Brand new')).toBeInTheDocument()
+    expect(screen.getByLabelText('Shell')).toHaveAttribute('placeholder', 'zsh')
+    expect(screen.getByLabelText('Web push')).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('changes only what the form is about in the text, and saves that text', async () => {
+    api.save.mockResolvedValue(fileOf({ revision: 'r2' }))
+    await open()
+    flip('Web push')
+    press(/^work/)
+    type('Command', 'router\n--fast\nclaude')
+    await showFile()
+    const want = TEXT.replace('[router, claude]', '[router, --fast, claude]') + 'alerts:\n  phone: true\n'
+    expect(area()).toHaveValue(want)
+    press('Save only')
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith(want, 'r1'))
+  })
+
+  it('shows what may run after the change, and saves only when the user agrees', async () => {
+    api.validate.mockResolvedValue(checkOf({ settings: settingsWith({ shell: ['fish', '-l'] }) }))
+    api.save.mockResolvedValue(fileOf())
+    await open()
+    type('Shell', 'fish\n-l')
+    press('Save only')
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('A shell session runs')
+    expect(within(dialog).getByText('fish -l')).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent('router')
+    expect(api.save).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
+  })
+
+  it('names the lines that are wrong, goes to them, and does not save', async () => {
+    api.validate.mockResolvedValue(checkOf({ valid: false, settings: null, problems: [{ line: 6, path: 'permissions', reason: '"all" is not one of ask, yolo' }] }))
+    await open()
+    await showFile()
+    fireEvent.change(area(), { target: { value: TEXT.replace('ask', 'all') } })
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('permissions: "all" is not one of ask, yolo')
+    expect(screen.getByRole('button', { name: 'Save only' })).toBeDisabled()
+    expect([...document.querySelectorAll('[data-wrong]')].map((el) => el.textContent)).toEqual(['6'])
+    fireEvent.click(within(alert).getByRole('button', { name: 'Line 6' }))
+    await waitFor(() => expect(area().value.slice(area().selectionStart, area().selectionEnd)).toBe('permissions: all # careful'))
+    expect(api.save).not.toHaveBeenCalled()
+  })
+
+  it('leaves a text that the form cannot read to the file', async () => {
+    api.get.mockResolvedValue(fileOf({ valid: false, settings: null, text: 'a: [', problems: [{ line: 1, reason: 'did not find' }] }))
+    await open('network')
+    expect(screen.getAllByText(/The form cannot read the file/).filter((one) => !one.closest('[hidden]'))).toHaveLength(1)
+  })
+
+  it('keeps the text when the file was changed meanwhile, and replaces it only after a choice', async () => {
+    await open()
+    pick('Permission mode', 'Never ask')
+    const mine = TEXT.replace('permissions: ask', 'permissions: yolo')
+    api.save.mockRejectedValueOnce(new APIError('the file was changed', 409, { reason: 'config_changed' }))
+    api.get.mockResolvedValue(fileOf({ text: '# theirs\n', revision: 'r9' }))
+    press('Save only')
+    expect(await screen.findByText(/changed since you opened it/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save only' })).toBeDisabled()
+    press('Keep my text')
+    await showFile()
+    expect(area()).toHaveValue(mine)
+    api.save.mockResolvedValue(fileOf({ text: mine, revision: 'r10' }))
+    press('Save only')
+    await waitFor(() => expect(api.save).toHaveBeenLastCalledWith(mine, 'r9'))
+  })
+
+  it('takes their text when the user says so', async () => {
+    await open()
+    pick('Permission mode', 'Never ask')
+    api.save.mockRejectedValueOnce(new APIError('the file was changed', 409, { reason: 'config_changed' }))
+    api.get.mockResolvedValue(fileOf({ text: 'permissions: yolo\n', revision: 'r9' }))
+    press('Save only')
+    fireEvent.click(await screen.findByRole('button', { name: /^Take the file/ }))
+    await showFile()
+    expect(area()).toHaveValue('permissions: yolo\n')
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+  })
+
+  it('shows nothing to edit while the file is withheld, and keeps what was typed', async () => {
+    await open()
+    pick('Permission mode', 'Never ask')
+    api.save.mockRejectedValueOnce(new APIError('line 3 seems to hold a key', 409, { reason: 'config_withheld' }))
+    api.get.mockResolvedValue(fileOf({ text: '', settings: null, withheld: 'line 3 seems to hold a key', revision: 'r9' }))
+    press('Save only')
+    expect(await screen.findByText(/line 3 seems to hold a key/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Permission mode')).toBeNull()
+    press('Your text, which was not saved')
+    expect(area().value).toContain('permissions: yolo')
+    expect(area()).toHaveAttribute('readonly')
+  })
+
+  it.each([
+    ['an empty word of a command', 'command: [pass, ""]'],
+    ['a line end in one', 'command: [pass, "a\\nb"]'],
+    ['blanks around one', 'command: [pass, " a "]'],
+  ])('leaves a secret with %s to the file', async (_name, line) => {
+    api.get.mockResolvedValue(fileOf({ text: `agents:\n  work:\n    harness: claude\n    api_key:\n      ${line}\n` }))
+    await open()
+    press(/^work/)
+    expect(screen.queryByLabelText('Provider key')?.tagName).toBe('BUTTON')
+  })
+
+  it('leaves a list with blanks around an item to the file', async () => {
+    api.get.mockResolvedValue(fileOf({ text: 'shell: [zsh, " -l"]\n' }))
+    await open()
+    expect(screen.getByLabelText('Shell').tagName).toBe('BUTTON')
+  })
+
+  async function withheldAfterTyping() {
+    await open()
+    pick('Permission mode', 'Never ask')
+    api.save.mockRejectedValueOnce(new APIError('line 3 seems to hold a key', 409, { reason: 'config_withheld' }))
+    api.get.mockResolvedValueOnce(fileOf({ text: '', settings: null, withheld: 'line 3 seems to hold a key', revision: 'r9' }))
+    press('Save only')
+    await screen.findByText(/line 3 seems to hold a key/)
+  }
+
+  it('asks before the file that is read again takes the place of unsaved text', async () => {
+    await withheldAfterTyping()
+    api.get.mockResolvedValue(fileOf({ text: '# fixed\n', revision: 'r10' }))
+    press('Read the file again')
+    expect(await screen.findByRole('button', { name: /^Take the file/ })).toBeInTheDocument()
+    await showFile()
+    expect(area().value).toContain('permissions: yolo')
+    press(/^Take the file/)
+    expect(area()).toHaveValue('# fixed\n')
+  })
+
+  it('keeps unsaved text when the file that is read again is still withheld', async () => {
+    await withheldAfterTyping()
+    api.get.mockResolvedValue(fileOf({ text: '', settings: null, withheld: 'line 4 seems to hold a key', revision: 'r10' }))
+    press('Read the file again')
+    await screen.findByText(/line 4 seems to hold a key/)
+    press('Your text, which was not saved')
+    expect(area().value).toContain('permissions: yolo')
+  })
+
+  it('offers to keep the address of this page', async () => {
+    await open()
+    type('Other addresses', 'https://other.example')
+    api.save.mockRejectedValueOnce(new APIError('allowed_origins no longer has this page', 409, { reason: 'origin_not_allowed' }))
+    press('Save only')
+    fireEvent.click(await screen.findByRole('button', { name: `Allow ${window.location.origin}` }))
+    await showFile()
+    expect(area().value).toContain(`allowed_origins: [https://other.example, ${window.location.origin}]`)
+  })
+
+  it('writes down the built-in agents with the first one that is added', async () => {
+    api.get.mockResolvedValue(fileOf({ text: '' }))
+    await open()
+    type('Name of a new agent', 'Bad Name')
+    expect(screen.getByRole('button', { name: 'Add agent' })).toBeDisabled()
+    type('Name of a new agent', 'work')
+    press('Add agent')
+    await showFile()
+    expect(area()).toHaveValue('agents:\n  claude:\n    harness: claude\n  codex:\n    harness: codex\n  work:\n    harness: claude\n')
+  })
+
+  it('puts only the place of a secret in the file, once there is one', async () => {
+    await open()
+    press(/^work/)
+    type('Provider key', 'env')
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+    type(/The name of the variable/, 'MY_KEY')
+    await showFile()
+    expect(area().value).toContain('    api_key:\n      env: MY_KEY\n')
+  })
+
+  it('cannot discard what is being saved', async () => {
+    let done = (_: ConfigFile) => {}
+    api.save.mockReturnValue(new Promise<ConfigFile>((resolve) => (done = resolve)))
+    await open()
+    pick('Permission mode', 'Never ask')
+    press('Save only')
+    await waitFor(() => expect(api.save).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
+    await act(async () => done(fileOf({ text: TEXT.replace('ask', 'yolo') })))
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull()
+  })
+
+  it('forgets the chosen place of a secret when the file says another', async () => {
+    const withKey = TEXT.replace('harness: claude\n', 'harness: claude\n    api_key: { env: OLD }\n')
+    api.get.mockResolvedValue(fileOf({ text: withKey }))
+    await open()
+    press(/^work/)
+    type('Provider key', 'file')
+    type('The path of the file', '~/key')
+    press('Discard')
+    await showFile()
+    await go('Agents')
+    if (!screen.queryByLabelText('Provider key')) press(/^work/)
+    expect(screen.getByLabelText('Provider key')).toHaveValue('env')
+    expect(screen.getByLabelText(/The name of the variable/)).toHaveValue('OLD')
+    // Chosen only, without a change of the text of its own.
+    type('Provider key', 'command')
+    pick('Permission mode', 'Never ask')
+    press('Discard')
+    if (!screen.queryByLabelText('Provider key')) press(/^work/)
+    expect(screen.getByLabelText('Provider key')).toHaveValue('env')
+    // Changed in the text itself.
+    type(/The name of the variable/, 'NEW')
+    await showFile()
+    fireEvent.change(area(), { target: { value: withKey.replace('env: OLD', 'file: ~/other') } })
+    await go('Agents')
+    expect(screen.getByLabelText('Provider key')).toHaveValue('file')
+    expect(screen.getByLabelText('The path of the file')).toHaveValue('~/other')
+  })
+
+  it('changes the order of a list', async () => {
+    await open('general')
+    press('Move ticket up')
+    press('Leave out folder')
+    await showFile()
+    expect(area().value).toContain('group_by: [ticket, epic]\n')
+  })
+})
+
+describe('SettingsPage: sections', () => {
+  const marked = () => within(screen.getByRole('navigation', { name: 'Settings' })).getAllByRole('link').map((one) => one.getAttribute('aria-label')).filter((label) => label?.includes(','))
+
+  it('has an address for each section, and General for none', async () => {
+    const router = await open('network')
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Network')
+    expect(link('Network')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByLabelText('Other addresses')).toBeVisible()
+    expect(screen.getByLabelText('Permission mode')).not.toBeVisible()
+    await go('Notifications')
+    expect(router.state.location.pathname).toBe('/settings/notifications')
+    await act(() => router.navigate({ to: '/settings' }))
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('General')
+    // Asking the agents starts them: only their section does.
+    expect(api.agents).not.toHaveBeenCalled()
+  })
+
+  it('keeps changes between sections, marks where they are, and saves them in one go', async () => {
+    api.save.mockResolvedValue(fileOf({ revision: 'r2' }))
+    await open()
+    pick('Permission mode', 'Never ask')
+    type('Name of a new agent', 'half')
+    await go('Notifications')
+    flip('Web push')
+    expect(marked()).toEqual(['Agents, Edited', 'Notifications, Edited'])
+    expect(screen.getByRole('status')).toHaveTextContent('in Agents, Notifications')
+    await go('Agents')
+    expect(within(screen.getByLabelText('Permission mode')).getByLabelText('Never ask')).toBeChecked()
+    expect(screen.getByLabelText('Name of a new agent')).toHaveValue('half')
+    press('Save only')
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith(TEXT.replace('ask', 'yolo') + 'alerts:\n  phone: true\n', 'r1'))
+  })
+
+  it('marks the file for what no form shows', async () => {
+    await open('file')
+    fireEvent.change(area(), { target: { value: TEXT + '# more\n' } })
+    expect(marked()).toEqual(['Config file, Edited'])
+    press('Discard')
+    expect(marked()).toEqual([])
+  })
+
+  it('leads from a problem to its section, and marks that', async () => {
+    api.validate.mockResolvedValue(checkOf({ valid: false, settings: null, problems: [{ line: 7, path: 'allowed_origins', reason: 'no scheme' }, { line: 8, path: 'colour', reason: 'unknown key' }] }))
+    const router = await open()
+    pick('Permission mode', 'Never ask')
+    const alert = await screen.findByRole('alert')
+    expect(marked()).toEqual(['Agents, Edited', 'Network, Error', 'Config file, Error'])
+    fireEvent.click(within(alert).getByRole('link', { name: 'Go to Network' }))
+    await waitFor(() => expect(router.state.location.href).toBe('/settings/network#allowed_origins'))
+    expect(screen.getByLabelText('Other addresses')).toBeVisible()
+  })
+
+  it('asks before it is left with changes, but not between sections', async () => {
+    const router = await open()
+    pick('Permission mode', 'Never ask')
+    await go('Hooks')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => void router.navigate({ to: '/' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stay' }))
+    expect(router.state.location.pathname).toBe('/settings/hooks')
+    act(() => void router.navigate({ to: '/' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }))
+    expect(await screen.findByText('elsewhere')).toBeInTheDocument()
+  })
+
+  it('says at the hooks that there is something to do', async () => {
+    api.hooks.mockResolvedValue([{ harness: 'claude', path: '/h/s.json', state: 'missing', plan: ['run it'] }])
+    await open('hooks')
+    await waitFor(() => expect(marked()).toEqual(['Hooks, To do']))
+    expect(screen.getByRole('button', { name: 'Install hooks' })).toBeInTheDocument()
+  })
+
+  describe('with the agents’ own files', () => {
+    const own = {
+      harness: 'claude', path: '/h/s.json', values: {}, by_hand: {}, notes: [], models: [], mcp: [], mcp_path: '',
+      instructions: { path: '/h/CLAUDE.md', exists: true, text: 'old', revision: 'i1' },
+    }
+    const plan = { id: 'p1', files: [{ harness: 'claude', path: '/h/CLAUDE.md', lines: ['new text'] }] }
+    async function changeBoth() {
+      api.agents.mockResolvedValue({ agents: [own], fields: [] })
+      api.preview.mockResolvedValue(plan)
+      api.validate.mockResolvedValue(checkOf({ settings: settingsWith({ permissions: 'yolo' }) }))
+      api.save.mockResolvedValue(fileOf())
+      await open()
+      fireEvent.click(await screen.findByRole('button', { name: 'Claude Code' }))
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Instructions of Claude Code' }), { target: { value: 'new' } })
+      pick('Permission mode', 'Never ask')
+      await go('General')
+      press('Save only')
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Save what may run?' })).getByRole('button', { name: 'Continue' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Save these changes?' })
+      expect(api.save).not.toHaveBeenCalled()
+      expect(api.saveAgents).not.toHaveBeenCalled()
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    }
+
+    it('saves both, after all questions', async () => {
+      api.saveAgents.mockResolvedValue({ agents: [{ ...own, instructions: { ...own.instructions, text: 'new' } }], fields: [] })
+      await changeBoth()
+      await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
+      expect(api.saveAgents).toHaveBeenCalledWith({ claude: { instructions: { text: 'new', revision: 'i1' } } }, 'p1')
+    })
+
+    it('goes to them when they cannot be saved, and leaves the config file for later', async () => {
+      api.saveAgents.mockRejectedValue(new Error('no room'))
+      await changeBoth()
+      expect(await screen.findByText('no room')).toBeVisible()
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Agents')
+      expect(api.save).not.toHaveBeenCalled()
+      expect(marked()).toEqual(['Agents, Error'])
+    })
+  })
+})
+
+describe('SettingsPage: what a choice decides', () => {
+  const MORE: ConfigField[] = [
+    { path: 'tasks', type: 'group', description: 'Tickets.' },
+    { path: 'tasks.mode', type: 'choice', choices: ['off', 'jira'], default: 'off', description: 'From where.' },
+    { path: 'tasks.site', type: 'text', default: '', description: 'The site.' },
+    { path: 'tasks.token', type: 'secret', description: 'The token.' },
+    { path: 'alerts.hide_titles', type: 'flag', default: true, description: 'Names.' },
+    { path: 'alerts.ntfy', type: 'group', description: 'ntfy.' },
+    { path: 'alerts.ntfy.enabled', type: 'flag', default: false, description: 'On.' },
+    { path: 'alerts.ntfy.server', type: 'text', default: 'https://ntfy.sh', description: 'Server.' },
+    { path: 'alerts.ntfy.topic', type: 'text', default: '', description: 'Topic.' },
+    { path: 'alerts.ntfy.priority.limit', type: 'choice', choices: ['min', 'low', 'default', 'high'], default: 'high', description: 'Limit.' },
+    { path: 'public_url', type: 'text', default: '', description: 'Links.' },
+    { path: 'ticket_pattern', type: 'pattern', default: '[A-Z]+-[0-9]+', description: 'Keys.' },
+    { path: 'recovery.default', type: 'choice', choices: ['resume', 'continue', 'ask', 'off'], default: 'resume', description: 'Reboot.' },
+    { path: 'recovery.helpers', type: 'choice', choices: ['with_parent', 'resume'], default: 'with_parent', description: 'Helpers.' },
+    { path: 'hook_folders', type: 'folders', default: [], description: 'Folders.' },
+    { path: 'listen', type: 'text', default: '127.0.0.1:7171', description: 'Where.' },
+  ]
+  const fields = [...FIELDS, ...MORE]
+  const at = (section: string) => within(document.querySelector<HTMLElement>(`[data-section="${section}"]`)!)
+  const start = (text: string, section: string, more: Partial<ConfigFile> = {}) => {
+    api.get.mockResolvedValue(fileOf({ text, fields, ...more }))
+    return open(section)
+  }
+
+  it('shows the settings of Jira and the ticket buttons only while tickets come from it, and drops nothing', async () => {
+    const text = 'tasks:\n  mode: jira\n  site: https://a.example\nactions:\n  fix:\n    label: Fix\n'
+    await start(text, 'projects')
+    expect(screen.getByLabelText('Jira site')).toHaveValue('https://a.example')
+    expect(screen.getByRole('region', { name: 'Ticket buttons' })).toBeInTheDocument()
+    pick('Tickets from', 'Off')
+    expect(screen.queryByLabelText('Jira site')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Ticket buttons' })).toBeNull()
+    expect(at('projects').getByText(/kept in the config file: Jira site, Actions\./)).toBeInTheDocument()
+    pick('Tickets from', 'Jira')
+    expect(screen.getByLabelText('Jira site')).toHaveValue('https://a.example')
+    await showFile()
+    expect(area()).toHaveValue(text)
+  })
+
+  it('shows what is hidden once it is wrong, since it would block the save', async () => {
+    const problems = [{ line: 2, path: 'tasks.token', reason: 'needs env, file or command' }]
+    await start('tasks:\n  token: { env: A, file: b }\n', 'network', { valid: false, settings: null, problems })
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('link', { name: 'Go to Projects and tasks' }))
+    await screen.findByRole('heading', { level: 2, name: 'Projects and tasks' })
+    expect(screen.getByLabelText('Jira token')).toBeVisible()
+    expect(screen.getByText(/not in use as things are chosen, but it has to be right/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Jira site')).toBeNull()
+  })
+
+  it('shows ntfy’s settings only while it is on, and starts it with a random topic', async () => {
+    await start('', 'notifications')
+    for (const label of ['Server', 'Topic', 'Priority: usage limit', 'Address in links', 'Hide names']) expect(screen.queryByLabelText(label)).toBeNull()
+    flip('Alerts through ntfy')
+    for (const label of ['Server', 'Priority: usage limit', 'Address in links']) expect(screen.getByLabelText(label)).toBeInTheDocument()
+    expect(screen.getByLabelText<HTMLInputElement>('Topic').value).toMatch(/^helmyard-/)
+    flip('Alerts through ntfy')
+    expect(at('notifications').getByText(/kept in the config file: Topic\./)).toBeInTheDocument()
+    flip('Web push')
+    expect(screen.getByLabelText('Hide names')).toBeInTheDocument()
+  })
+
+  it('asks for the ticket pattern with Jira too, not only where it groups', async () => {
+    await start('group_by: [folder]\n', 'general')
+    expect(screen.queryByLabelText('Ticket pattern')).toBeNull()
+    pick('Tickets from', 'Jira')
+    expect(screen.getByLabelText('Ticket pattern')).toBeInTheDocument()
+    pick('Tickets from', 'Off')
+    fireEvent.click(screen.getByRole('button', { name: 'Ticket' }))
+    expect(screen.getByLabelText('Ticket pattern')).toBeInTheDocument()
+  })
+
+  it.each([['fixed', () => type('Address to listen at', '10.0.0.5')], ['cleared', () => press('Take it out of the file')]])('lets a wrong address be %s while the command line sets another', async (how, act) => {
+    api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '--addr', network: [] } })
+    api.validate.mockResolvedValue(checkOf())
+    await start('listen: nowhere\n', 'network', { valid: false, settings: null, problems: [{ line: 1, path: 'listen', reason: 'needs an IP address and a port' }] })
+    expect(await screen.findByText('--addr')).toBeInTheDocument()
+    if (how === 'fixed') type('Port', '7171')
+    act()
+    // It stays while it is typed, also once it is right.
+    if (how === 'fixed') expect(screen.getByLabelText('Address to listen at')).toHaveValue('10.0.0.5')
+    await showFile()
+    expect(area().value.trim()).toBe(how === 'fixed' ? 'listen: "10.0.0.5:7171"' : '')
+  })
+
+  it('always asks about helpers, and about folders only with hooks', async () => {
+    await start('hook_folders: [~/x]\n', 'general')
+    expect(screen.getByLabelText('Helpers after a reboot')).toBeInTheDocument()
+    // An action or a session can have a choice of its own.
+    type('After a reboot', 'off')
+    expect(screen.getByLabelText('Helpers after a reboot')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Folders outside the app')).toBeNull()
+    expect(at('hooks').getByText(/kept in the config file: Folders outside the app/)).toBeInTheDocument()
+  })
+
+  it('asks for an address only where one is chosen, and keeps the box while it is typed', async () => {
+    await start('', 'network')
+    expect(screen.queryByLabelText('Address to listen at')).toBeNull()
+    fireEvent.click(await screen.findByRole('radio', { name: /One address/ }))
+    await waitFor(() => expect(screen.getByLabelText('Address to listen at')).toHaveValue('192.0.2.7'))
+    for (const text of ['127.0.0.1', '0.0.0.0', '', '10.0.0.5']) {
+      type('Address to listen at', text)
+      expect(screen.getByLabelText('Address to listen at')).toHaveValue(text)
+    }
+    fireEvent.click(screen.getByRole('radio', { name: /Only this machine/ }))
+    expect(screen.queryByLabelText('Address to listen at')).toBeNull()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+  })
+})
+
+describe('SettingsPage: restart', () => {
+  const needed = (more: Partial<ConfigFile> = {}) => fileOf({ changed: ['shell'], restart: { needed: true, available: true, look: 'look at the daemon' }, ...more })
+
+  it('restarts, waits for the new daemon and says so', async () => {
+    api.get.mockResolvedValueOnce(needed())
+    await open()
+    expect(screen.getByText(/not applied yet/)).toBeInTheDocument()
+    vi.useFakeTimers()
+    try {
+      // The restart cuts the answer off, then nobody answers, then the old daemon does once more.
+      api.apply.mockRejectedValue(new TypeError('Failed to fetch'))
+      api.get.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(needed()).mockResolvedValue(fileOf({ started_at: 't2' }))
+      press('Apply')
+      await act(() => vi.advanceTimersByTimeAsync(2100))
+      expect(document.querySelector('[data-restarting]')).not.toBeNull()
+      expect(api.toast).not.toHaveBeenCalled()
+      await act(() => vi.advanceTimersByTimeAsync(1100))
+      expect(document.querySelector('[data-restarting]')).toBeNull()
+      expect(api.toast).toHaveBeenCalledWith({ title: 'The new settings are in force' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('saves and applies in one go, and takes the new palette without a reload', async () => {
+    api.save.mockResolvedValue(needed({ changed: ['theme'], revision: 'r2' }))
+    api.apply.mockResolvedValue({ restarting: true, started_at: 't1' })
+    await open()
+    pick('Permission mode', 'Never ask')
+    api.get.mockResolvedValue(fileOf({ started_at: 't2', settings: settingsWith({ theme: { palette: 'iris' } }) }))
+    vi.useFakeTimers()
+    try {
+      press('Save and apply')
+      await act(() => vi.advanceTimersByTimeAsync(1100))
+      expect(api.apply).toHaveBeenCalledTimes(1)
+      expect(document.documentElement.dataset.palette).toBe('iris')
+      expect(screen.queryByText(/not applied yet/)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not restart after Save only, and keeps a bar with Apply', async () => {
+    api.save.mockResolvedValue(needed({ revision: 'r2' }))
+    await open()
+    pick('Permission mode', 'Never ask')
+    press('Save only')
+    expect(await screen.findByRole('button', { name: 'Apply' })).toBeInTheDocument()
+    expect(screen.getByText(/not applied yet/)).toBeInTheDocument()
+    expect(api.apply).not.toHaveBeenCalled()
+  })
+
+  it('says it when the daemon does not come back', async () => {
+    api.get.mockResolvedValueOnce(needed()).mockRejectedValue(new TypeError('Failed to fetch'))
+    api.apply.mockResolvedValue({ restarting: true, started_at: 't1' })
+    await open()
+    vi.useFakeTimers()
+    try {
+      press('Apply')
+      await act(() => vi.advanceTimersByTimeAsync(62_000))
+      expect(screen.getByText(/has not come back/)).toBeInTheDocument()
+      expect(screen.getByText('look at the daemon')).toBeInTheDocument()
+      vi.useRealTimers()
+      api.save.mockResolvedValue(fileOf({ revision: 'r2' }))
+      pick('Permission mode', 'Never ask')
+      press('Save only')
+      await waitFor(() => expect(api.toast).toHaveBeenCalled())
+      expect(screen.queryByText(/has not come back/)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tells how to restart where it cannot, and why a restart was refused', async () => {
+    api.get.mockResolvedValue(needed({ restart: { needed: true, available: false, how: 'end helmyard serve and start it again' } }))
+    renderSettings()
+    expect(await screen.findByText(/end helmyard serve and start it again/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+  })
+
+  it('shows why a restart was refused', async () => {
+    api.get.mockResolvedValue(needed())
+    api.apply.mockRejectedValue(new APIError('the daemon does not run as a service', 409, { reason: 'no_service' }))
+    await open()
+    press('Apply')
+    expect(await screen.findByText(/does not run as a service/)).toBeInTheDocument()
+    expect(document.querySelector('[data-restarting]')).toBeNull()
+  })
+})

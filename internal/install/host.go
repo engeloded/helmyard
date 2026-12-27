@@ -1,0 +1,149 @@
+package install
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"runtime"
+	"strings"
+
+	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/service"
+)
+
+// API calls a running daemon.
+type API interface {
+	Do(ctx context.Context, method, path string, in any) (json.RawMessage, error)
+}
+
+// Editor installs and removes VS Code. A nil one means that the program has none.
+type Editor interface {
+	Installed() bool
+	// License shows the license and returns the user's answer, or an error when nobody can be
+	// asked. It writes nothing.
+	License(accept bool) (bool, error)
+	Install(ctx context.Context, acceptLicense bool) error
+	Uninstall(ctx context.Context, purge bool) error
+}
+
+// Tasks removes the ticket engine. A nil one means that the program has none.
+type Tasks interface {
+	Uninstall(ctx context.Context) error
+}
+
+// Host is the user and the machine that are installed on.
+type Host struct {
+	// OS is the system, as runtime.GOOS names it; "" is this one.
+	OS         string
+	Home, User string
+	UID        int
+	// Env holds those of Variables that are set.
+	Env      map[string]string
+	Run      service.Runner
+	LookPath func(string) (string, error)
+	// FindAgent looks for a program as the sessions of a daemon with this PATH would. Only
+	// macOS needs it.
+	FindAgent func(name, path string) error
+	// OSRelease is the content of /etc/os-release, for the hint of how to install a program.
+	OSRelease string
+	// InEditor says that this process runs in the app's VS Code.
+	InEditor bool
+	In       io.Reader
+	Out      io.Writer
+	// Terminal says that somebody can be asked.
+	Terminal bool
+	// Open finds the daemon of the data folder.
+	Open   func(dataDir string) (API, error)
+	Editor Editor
+	Tasks  Tasks
+
+	lines *bufio.Reader
+}
+
+func (h *Host) say(format string, args ...any) { fmt.Fprintf(h.Out, format+"\n", args...) }
+
+func (h *Host) mac() bool { return cmp.Or(h.OS, runtime.GOOS) == "darwin" }
+
+func (h *Host) resolve(env map[string]string) (paths, error) {
+	return resolve(cmp.Or(h.OS, runtime.GOOS), h.Home, env)
+}
+
+func (h *Host) launchd() service.Launchd { return service.Launchd{Run: h.Run, UID: h.UID} }
+
+// serviceRuns says that the daemon runs as the service.
+func (h *Host) serviceRuns(ctx context.Context, p paths) bool {
+	if h.mac() {
+		return h.launchd().PID(ctx) != 0
+	}
+	return h.manager().Active(ctx, unitName(p))
+}
+
+func (h *Host) manager() service.Manager { return service.Manager{Run: h.Run} }
+
+// Line reads one answer, in lower case. The editor asks through it too, since both read the
+// same input.
+func (h *Host) Line() (string, error) { return h.line() }
+
+func (h *Host) line() (string, error) {
+	if h.lines == nil {
+		h.lines = bufio.NewReader(h.In)
+	}
+	line, err := h.lines.ReadString('\n')
+	if err != nil && (line == "" || !errors.Is(err, io.EOF)) {
+		return "", fmt.Errorf("no answer: %w", err)
+	}
+	return strings.ToLower(strings.TrimSpace(line)), nil
+}
+
+// ask asks a yes or no question until it gets an answer.
+func (h *Host) ask(question string, fallback bool) (bool, error) {
+	choice := "[y/N]"
+	if fallback {
+		choice = "[Y/n]"
+	}
+	for {
+		fmt.Fprintf(h.Out, "%s %s ", question, choice)
+		line, err := h.line()
+		switch {
+		case err != nil:
+			return false, err
+		case line == "":
+			return fallback, nil
+		case line == "y" || line == "yes":
+			return true, nil
+		case line == "n" || line == "no":
+			return false, nil
+		}
+	}
+}
+
+// daemon is the running daemon of the data folder, if one runs.
+func daemon(p paths) (appdir.Info, bool) {
+	info, err := appdir.ReadInfo(p.data)
+	if err != nil {
+		return info, false
+	}
+	alive, err := info.Alive()
+	return info, err == nil && alive
+}
+
+// step lets a test cut an install or uninstall off.
+func step(after func(string) error, name string) error {
+	if after == nil {
+		return nil
+	}
+	return after(name)
+}
+
+// OutsideEditor is an error in a terminal of the app's VS Code: what stops or restarts that would end
+// itself halfway.
+func (h *Host) OutsideEditor() error {
+	if h.InEditor {
+		return errors.New("this runs inside Helmyard's VS Code, which it could end halfway: run it in another terminal")
+	}
+	return nil
+}

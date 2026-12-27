@@ -1,0 +1,68 @@
+agents:
+  claude-work:
+    harness: claude                  # claude | codex
+    command: [my-wrapper, claude]    # default: the harness name
+    models: [opus, sonnet]           # first is the default
+  codex-work:
+    harness: codex
+    command: [my-wrapper, codex]
+    models: [<model>]
+  other-provider:
+    harness: claude
+    base_url: https://example.com/anthropic
+    api_key: { env: OTHER_API_KEY }  # env | file | command; never the key itself. See Agents
+    models: [<model>]
+default_agent: claude-work
+shell: [zsh, -l]                     # sessions without an agent; default: your $SHELL, else bash
+
+tasks:
+  mode: jira                         # off (default) | jira | builtin (later)
+  site: https://example.atlassian.net
+  email: me@example.com
+  # cloud_id: <cloud id>             # optional, needed for a token with scopes
+  token: { file: ~/.config/helmyard/jira-token }
+  my_tickets: "assignee = currentUser() AND statusCategory != Done"
+
+projects:
+  PROJ: { folder: ~/code/main-app }  # where a ticket's session opens
+
+actions:                             # order matters: first match is the main button
+  build:
+    label: Build feature
+    for: { type: [Epic, Story] }     # type, project, label, status
+    prompt: "/build-feature {key}"
+    after_reboot: continue           # optional, see Recovery
+  fix:
+    label: Fix bug
+    for: { type: Bug }
+    prompt: "/fix-bug {key}"
+    agent: claude-work               # optional
+  chat:
+    label: Open a chat               # no "for": every ticket
+    prompt: "Read {key} and wait for my instructions."
+
+group_by: [epic, ticket, parent_session, folder]   # first that applies
+ticket_pattern: "[A-Z][A-Z0-9]+-[0-9]+"
+
+permissions: ask                     # ask | accept_edits | plan | auto | yolo
+recovery:
+  default: resume                    # resume | continue | ask | off
+  helpers: with_parent               # with_parent | resume
+alerts:
+  browser: true
+  phone: false                       # web push
+  hide_titles: true                  # web push only
+  ntfy:                              # off unless turned on
+    enabled: false
+    server: https://ntfy.sh
+    topic: ""                        # anyone who knows it can read a public server's topic
+    token_env: ""                    # the name of the variable with an access token
+    include_text: true               # what the agent asked or said goes to the ntfy server
+    priority: { needs_you: high, finished: high, limit: high }   # min | low | default | high | urgent
+updates: { check: true }            # ask GitHub for new releases now and then; never installs by itself
+theme: { palette: fern }           # fern | lichen | lagoon | iris | paper | graphite
+
+hook_folders: [~/code]               # sessions started outside the app; its own always count
+listen: 127.0.0.1:7171               # an IP address and a port; 0.0.0.0 is every address, over plain HTTP
+allowed_origins: []                  # e.g. an HTTPS tunnel, for phone use
+public_url: ""                       # what links in alerts open; else the first allowed origin, else listen

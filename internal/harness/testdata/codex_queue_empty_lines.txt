@@ -1,0 +1,24 @@
+
+
+• I’ll run sleep 100 once in the foreground and wait for it to finish.
+
+    ▸ Running sleep 100
+
+• Working (57s • esc to interrupt) · 1 background terminal running · /ps to vie…
+
+• Queued follow-up inputs
+  ↳ First paragraph.
+
+    Second paragraph after an empty line.
+    …
+  ↳ A one-line message
+  ↳ Top
+
+    Bottom
+    shift+← edit last queued message
+
+────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2 Sol default · ~/sample-live · Run sleep 100 once in the foreground
+  ← for agents · ? for shortcuts                      ⚠ 2 warnings · f2 to view

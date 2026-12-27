@@ -1,0 +1,98 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { ThemeProvider, useTheme } from '@/components/ui/theme-provider'
+import { setEditorTheme } from '../api/client'
+import type { Healthz } from '../api/types'
+import { parseEditorSearch } from '../lib/editor'
+import { EditorPage } from '../routes/pages/EditorPage'
+
+const shell = { healthz: null as Healthz | null, toast: vi.fn() }
+
+vi.mock('../api/client', () => ({ setEditorTheme: vi.fn(() => Promise.resolve()) }))
+vi.mock('../routes/shellContext', () => ({ useShell: () => shell }))
+
+const editor = (running: boolean): Healthz => ({ status: 'ok', editor: { installed: true, running } })
+
+function Toggle() {
+  const { setTheme } = useTheme()
+  return ['light', 'system'].map((theme) => <button key={theme} onClick={() => setTheme(theme as 'light')}>{theme}</button>)
+}
+
+function renderAt(entry: string) {
+  const root = createRootRoute({ component: () => <><Toggle /><Outlet /></> })
+  const page = createRoute({ getParentRoute: () => root, path: '/editor', validateSearch: parseEditorSearch, component: EditorPage })
+  const home = createRoute({ getParentRoute: () => root, path: '/', component: () => <p>home</p> })
+  const router = createRouter({ routeTree: root.addChildren([page, home]), history: createMemoryHistory({ initialEntries: [entry] }) })
+  render(<ThemeProvider><RouterProvider router={router} /></ThemeProvider>)
+}
+
+describe('the editor page', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    shell.healthz = editor(true)
+  })
+  afterEach(() => vi.clearAllMocks())
+
+  it('opens on the home folder, or on the folder in the address', async () => {
+    renderAt('/editor')
+    expect(await screen.findByTitle('VS Code')).toHaveAttribute('src', '/vscode/')
+  })
+
+  it.each([
+    ['/editor?folder=/home/u/wt', '/vscode/?folder=%2Fhome%2Fu%2Fwt'],
+    ['/editor?folder=https://evil.example', '/vscode/'],
+  ])('%s opens %s', async (entry, src) => {
+    renderAt(entry)
+    expect(await screen.findByTitle('VS Code')).toHaveAttribute('src', src)
+  })
+
+  it("follows the app's day and night mode while it stays open", async () => {
+    renderAt('/editor')
+    const frame = await screen.findByTitle('VS Code')
+    expect(vi.mocked(setEditorTheme).mock.calls).toEqual([['dark']])
+    fireEvent.click(screen.getByRole('button', { name: 'light' }))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light'))
+    expect(screen.getByTitle('VS Code')).toBe(frame)
+  })
+
+  it("follows the system's mode where the app does, also when that changes", async () => {
+    let isDark = false
+    const listeners = new Set<() => void>()
+    vi.stubGlobal('matchMedia', () => ({ get matches() { return isDark }, addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) }))
+    renderAt('/editor')
+    await screen.findByTitle('VS Code')
+    fireEvent.click(screen.getByRole('button', { name: 'system' }))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light'))
+    expect(document.documentElement).toHaveClass('light')
+    isDark = true
+    act(() => listeners.forEach((changed) => changed()))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('dark'))
+    expect(document.documentElement).toHaveClass('dark')
+    expect(document.documentElement).not.toHaveClass('light')
+    vi.unstubAllGlobals()
+  })
+
+  it('opens with its old theme when the new one cannot be set', async () => {
+    vi.mocked(setEditorTheme).mockRejectedValueOnce(new Error('has comments'))
+    renderAt('/editor')
+    expect(await screen.findByTitle('VS Code')).toBeInTheDocument()
+    expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'The editor keeps its old theme', description: 'has comments' }))
+  })
+
+  it('says how to check an editor that does not run', async () => {
+    shell.healthz = editor(false)
+    renderAt('/editor')
+    expect(await screen.findByText('helmyard editor status')).toBeInTheDocument()
+    expect(screen.queryByTitle('VS Code')).not.toBeInTheDocument()
+    expect(setEditorTheme).not.toHaveBeenCalled()
+  })
+
+  it('does not exist where VS Code is not installed', async () => {
+    shell.healthz = { status: 'ok', editor: { installed: false, running: false } }
+    renderAt('/editor')
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    await act(async () => {})
+    expect(setEditorTheme).not.toHaveBeenCalled()
+  })
+})

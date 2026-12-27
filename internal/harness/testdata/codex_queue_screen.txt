@@ -1,0 +1,26 @@
+2 20 80x24
+◦ Working (20s • esc to interrupt) · 1 background terminal running · /ps to vie…
+
+• Queued follow-up inputs
+  ↳ LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+    LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+    end
+  ↳ M1: say
+    plum and
+    fig
+  ↳ word word word word word word word word word word word word word word word
+    word word word word word word word word word word word word word word word
+    word word word word word word word word word word word word word word word
+    …
+  ↳ X1
+  ↳ X2
+  ↳ X3
+  ↳ X4
+    shift+← edit last queued message
+
+────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2 Sol default · ~/sample-live · Reply with only ok
+  ← for agents · ? for shortcuts                      ⚠ 2 warnings · f2 to view
+

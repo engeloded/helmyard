@@ -1,0 +1,15 @@
+version: "2"
+run:
+  # Tests that only run by hand or on a machine of CI have to build all the same.
+  build-tags: [hostinstall, realagents]
+linters:
+  default: standard
+  settings:
+    staticcheck:
+      # Without what is a matter of style: QF are only offers to write it otherwise, and errors may
+      # start with a name such as Helmyard (ST1005).
+      checks: [all, -ST1000, -ST1003, -ST1005, -ST1016, -ST1020, -ST1021, -ST1022, -QF*]
+  exclusions:
+    presets: [std-error-handling]
+formatters:
+  enable: [gofmt]

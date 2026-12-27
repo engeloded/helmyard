@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import type { SessionListQuery } from '../api/types'
+import { calls, groupOf, historyOf, homeOf, make, resetWorld, snapshotOf, waitOf, world } from './homeWorld'
+
+vi.mock('../api/client', async () => {
+  const { calls, world } = await import('./homeWorld')
+  return {
+    getHome: () => Promise.resolve(world.home),
+    getHistory: (query: SessionListQuery) => {
+      calls.history(query)
+      return Promise.resolve(world.history(query))
+    },
+    getAgents: () => Promise.resolve(world.agents),
+    getAgentConfig: () => Promise.resolve(world.agentConfig),
+    getAgentModels: (agent: string) => world.modelsOf(agent),
+    launchSession: (request: unknown) => calls.launch(request),
+  }
+})
+vi.mock('../routes/shellContext', async () => {
+  const { world } = await import('./homeWorld')
+  return { useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast }) }
+})
+
+import { CommandPalette } from '../components/palette/CommandPalette'
+import { usePaletteKey } from '../hooks/usePaletteKey'
+
+const onNew = vi.fn()
+const onResume = vi.fn()
+
+function Shell() {
+  const palette = usePaletteKey()
+  return (
+    <>
+      <input aria-label="a box" />
+      <div data-terminal>
+        <input aria-label="terminal" />
+      </div>
+      {palette.isOpen && <CommandPalette onClose={palette.close} onNew={onNew} onResume={onResume} />}
+      <Outlet />
+    </>
+  )
+}
+
+async function setUp() {
+  const root = createRootRoute({ component: Shell })
+  const at = (path: string) => createRoute({ getParentRoute: () => root, path, component: () => null })
+  const router = createRouter({ routeTree: root.addChildren([at('/'), at('/history'), at('/settings'), at('/settings/$section'), at('/sessions/$sessionId')]), history: createMemoryHistory() })
+  render(<RouterProvider router={router} />)
+  const box = await screen.findByLabelText('a box')
+  const open = async () => {
+    fireEvent.keyDown(box, { key: 'k', ctrlKey: true })
+    return screen.findByRole('combobox')
+  }
+  return { router, open }
+}
+const type = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } })
+const labels = () => screen.queryAllByRole('option').map((o) => o.querySelector('span')?.textContent)
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn() // jsdom has none
+  resetWorld()
+  onNew.mockReset()
+  Object.values(calls).forEach((call) => call.mockReset())
+  world.snapshot = snapshotOf([make({ id: 'a', label: 'alpha' }), make({ id: 'b', label: 'beta', ticket_key: 'PROJ-9' })], {
+    groups: [groupOf('g', ['a', 'b'])],
+    needs_you: [waitOf({ ledger_id: 'a', name: 'alpha' })],
+  })
+  world.home = homeOf({ projects: [{ folder: '/w/app', name: 'app', sessions: 1, live: 0 }] })
+})
+
+describe('CommandPalette', () => {
+  it('opens and closes by its keys, but not by those of a shell in the terminal', async () => {
+    const { open } = await setUp()
+    fireEvent.keyDown(screen.getByLabelText('terminal'), { key: 'k', ctrlKey: true })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const input = await open()
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('leads to the past conversations', async () => {
+    const { open } = await setUp()
+    const input = await open()
+    type(input, 'resume')
+    expect(labels()[0]).toBe('Resume a conversation…')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onResume).toHaveBeenCalledOnce()
+  })
+
+  it('begins with what waits, and goes to it on Enter', async () => {
+    const { router, open } = await setUp()
+    const input = await open()
+    expect(labels()[0]).toBe('alpha')
+    // One that waits is not told twice.
+    expect(labels().filter((label) => label === 'alpha')).toHaveLength(1)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(router.state.location.href).toBe('/sessions/a?view=chat'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('finds a session by its ticket, and moves with the arrows', async () => {
+    const { router, open } = await setUp()
+    const input = await open()
+    type(input, 'proj-9')
+    expect(labels()[0]).toBe('beta')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('beta')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/b'))
+  })
+
+  it('has the daemon search the ended ones, and starts an agent in a project', async () => {
+    world.history = ({ q }) => historyOf(q ? [make({ id: 'old', label: 'long ago', state: 'dead' })] : [])
+    calls.launch.mockResolvedValue({ session: { id: 'new' } })
+    const { router, open } = await setUp()
+    const input = await open()
+    type(input, 'app')
+    expect(await screen.findByRole('option', { name: /long ago/ })).toBeInTheDocument()
+    expect(calls.history).toHaveBeenLastCalledWith({ state: 'dead', order: 'changed', limit: 6, q: 'app' })
+    fireEvent.click(await screen.findByRole('option', { name: /Claude in app/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/new'))
+    expect(calls.launch).toHaveBeenCalledWith({ by_user: true, agent: 'claude', cwd: '/w/app' })
+  })
+
+  it('leads to a part of the settings and to a new session', async () => {
+    const { router, open } = await setUp()
+    type(await open(), 'alerts')
+    fireEvent.click(screen.getByRole('option', { name: 'Notifications' }))
+    await waitFor(() => expect(router.state.location.href).toBe('/settings/notifications'))
+    type(await open(), 'mcp')
+    fireEvent.click(screen.getByRole('option', { name: 'Agents’ own settings' }))
+    await waitFor(() => expect(router.state.location.href).toBe('/settings/agents#own-settings'))
+    type(await open(), 'new sess')
+    fireEvent.click(screen.getByRole('option', { name: /New session/ }))
+    expect(onNew).toHaveBeenCalled()
+  })
+})

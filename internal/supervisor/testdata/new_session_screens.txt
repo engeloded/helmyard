@@ -1,0 +1,213 @@
+=== codex-hooks-review 0 6
+
+  Hooks need review
+  2 hooks are new or changed.
+  Hooks can run outside the sandbox after you trust them.
+
+
+› 1. Review hooks
+  2. Trust all and continue
+  3. Continue without trusting (hooks won't run)
+
+  enter confirm · esc skip
+=== codex-hooks 0 20
+
+  >_ OpenAI Codex (v0.180.0)
+     ~/work
+
+/mcp
+
+🔌  MCP Tools
+
+  • codex_tui: connected (13 tools)
+  • demo: failed (0 tools)
+
+  Use /mcp verbose for tools and resources.
+
+
+
+  Hooks
+  Lifecycle hooks from config and enabled plugins.
+
+  Event                 Installed   Active      Description
+
+› PreToolUse            0           0           Before a tool executes
+  PermissionRequest     1           1           When permission is requested
+  PostToolUse           0           0           After a tool executes
+  PreCompact            0           0           Before context compaction
+  PostCompact           0           0           After context compaction
+  SessionStart          0           0           When a new session starts
+  SessionEnd            0           0           Right before a session ends
+  UserPromptSubmit      0           0           When the user submits a prompt
+↓
+
+  enter details · esc close
+=== codex-plugins 0 23
+
+  >_ OpenAI Codex (v0.180.0)
+     ~/work
+
+/mcp
+
+🔌  MCP Tools
+
+  • codex_tui: connected (13 tools)
+  • demo: failed (0 tools)
+
+  Use /mcp verbose for tools and resources.
+
+
+
+  Plugins
+  Browse plugins from available marketplaces.
+  Installed 0 of 54 available plugins.
+
+   All Plugins   Installed (0)   OpenAI Curated   Workspace                  ›
+
+  Type to search plugins
+
+› [-] Atlassian Rovo                Available   Press Enter to install or view …
+  [-] AWS Core                      Available · OpenAI Curated
+  [-] Boltz                         Available · OpenAI Curated · Predict struct…
+  [-] Build iOS Apps                Available · OpenAI Curated · Build, refine,…
+  [-] Build macOS Apps              Available · OpenAI Curated · Build, debug, …
+  [-] Build Web Apps                Available · OpenAI Curated · Build frontend…
+  [-] Build Web Data Visualization  Available · OpenAI Curated · Design, build,…
+  [-] Canva                         Available · OpenAI Curated · Create, review…
+↓
+  ←/→ tabs · enter details · tab toggle · esc close
+=== codex-box 2 16
+
+  >_ OpenAI Codex (v0.180.0)
+     ~/work
+
+/mcp
+
+🔌  MCP Tools
+
+  • codex_tui: connected (13 tools)
+  • demo: failed (0 tools)
+
+  Use /mcp verbose for tools and resources.
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────
+  GPT-6.3 Astra default · ~/work
+  ← for agents · ? for shortcuts                      ⚠ 2 warnings · f2 to view
+=== claude-status 12 3
+
+❯ /plugin
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Version:                    2.1.358
+  Session name:               /rename to add a name
+  Session ID:                 6e0f9f5c-0000-4000-8000-000000000000
+  Session kind:               interactive
+  Peer address:               uds:/tmp/cc-socks/1.sock
+  cwd:                        ~/work
+  Auth token:                 ANTHROPIC_AUTH_TOKEN
+  Anthropic base URL:         http://127.0.0.1:1
+
+  Model:                      Default (claude-opus-5-6)
+  MCP servers:                1 connected, 1 failed · /mcp
+  Setting sources:            User settings, Command line arguments
+  Managed settings (remote):  not fetched — not available with a custom
+                              ANTHROPIC_BASE_URL
+  Organization policy:        not fetched with a custom ANTHROPIC_BASE_URL
+  Auto mode server:           Disabled
+  Features:                   some aren't available while
+                              CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, ↓
+=== claude-permissions 34 15
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/work
+
+
+❯ /plugin
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
+
+  Claude Code won't ask before using allowed tools.
+
+  ⌕ type to search
+
+  ❯ Add a new rule…
+
+  ↓ to navigate · ←/→ to switch · / to search · esc to close
+=== claude-config 4 5
+
+❯ /plugin
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ Search settings…
+
+  ❯ Auto-compact                      on
+    Auto-compact window               auto (400k tokens) ›
+    Idle compaction                   on
+    Continue automatically at usage   on
+      limit
+    Switch models when a message is   Switch automatically ›
+      flagged
+    Show tips                         on
+    Reduce motion                     off
+    Thinking mode                     on
+    Session recap                     on
+    Rewind code (checkpoints)         on
+    Dynamic workflows                 on
+    Ultracode keyword trigger         on
+    ↓ 29 more
+
+  ↓ to navigate · ↑ to switch tabs · esc to go back
+=== claude-config-list 2 7
+
+❯ /plugin
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ Search settings…
+
+  ❯ Auto-compact                      on
+    Auto-compact window               auto (400k tokens) ›
+    Idle compaction                   on
+    Continue automatically at usage   on
+      limit
+    Switch models when a message is   Switch automatically ›
+      flagged
+    Show tips                         on
+    Reduce motion                     off
+    Thinking mode                     on
+    Session recap                     on
+    Rewind code (checkpoints)         on
+    Dynamic workflows                 on
+    Ultracode keyword trigger         on
+    ↓ 29 more
+
+  ↑/↓ to navigate · space to toggle · / to search · esc to close
+=== codex-trust 0 10
+
+  Folder access
+  ~/work
+
+  Trust this folder? Codex can read, edit, and run files here, subject to your
+  permission settings. Folder settings can run code automatically, even
+  without a model request. Continue only if you trust these files. Your trust
+  decision will be saved.
+
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back · ^c quit

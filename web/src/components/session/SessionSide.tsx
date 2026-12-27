@@ -1,0 +1,145 @@
+import { NewWindowButton } from '@/components/NewWindowButton'
+import { editorPagePath } from '@/lib/editor'
+import { Link } from '@tanstack/react-router'
+import { Code, Copy, ExternalLink } from 'lucide-react'
+import { getAbout } from '@/api/client'
+import type { About, RelatedSession, Session } from '@/api/types'
+import { ActivityFeed } from '@/components/ActivityFeed'
+import { StateDot } from '@/components/StateDot'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { usePolled } from '@/hooks/usePolled'
+import { copyToast, writeClipboardText } from '@/lib/clipboard'
+import { folderName } from '@/lib/folderName'
+import { endWords } from '@/lib/happenings'
+import { formatRelative } from '@/lib/relativeTime'
+import { cn } from '@/lib/utils'
+import { useShell } from '@/routes/shellContext'
+import { ChangesParts, Part, useChanges } from './Changes'
+
+const ABOUT_EVERY_MS = 60_000
+
+interface SessionSideProps {
+  session: Session
+  /** Changes with the state of the session, to read what happened again. */
+  stamp: string
+  /** Something here led to another session. */
+  onLeave?: () => void
+  /** Gets how many files are not committed. */
+  onCount?: (files: number) => void
+  /** There is room to read the diffs in here. */
+  unfolds?: boolean
+}
+
+/** SessionSide is what there is to know beside the conversation: the folder and what changed in it,
+ *  what happened to the session, and the sessions that belong with it. It reads only while it shows. */
+export function SessionSide({ session, stamp, onLeave, onCount, unfolds }: SessionSideProps) {
+  const { id } = session
+  const changes = useChanges(id, stamp, onCount)
+  const about = usePolled(id, stamp, ABOUT_EVERY_MS, () => getAbout(id))
+  return (
+    <div className="divide-y divide-border">
+      <FolderPart session={session} />
+      <ChangesParts sessionId={id} cwd={session.cwd} changes={changes} unfolds={unfolds} />
+      {about.error && !about.data && <Problem>{about.error}</Problem>}
+      {about.data && <AboutParts about={about.data} onLeave={onLeave} />}
+    </div>
+  )
+}
+
+const Problem = ({ children }: { children: string }) => (
+  <p role="alert" className="break-words px-4 py-3 text-xs text-destructive-text">
+    {children}
+  </p>
+)
+
+function FolderPart({ session }: { session: Session }) {
+  const { healthz, toast } = useShell()
+  const { cwd } = session
+  const icon = 'h-8 w-8 shrink-0 p-0'
+  return (
+    <section aria-label="Folder" className="space-y-1 px-4 py-3">
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em]">{folderName(cwd)}</h2>
+          <p className="truncate font-mono text-xs text-muted-foreground" title={cwd}>
+            {cwd}
+          </p>
+        </div>
+        <Button variant="ghost" size="sm" className={icon} aria-label="Copy the path of the folder" title="Copy the path" onClick={async () => toast(copyToast(await writeClipboardText(cwd)))}>
+          <Copy aria-hidden="true" className="h-4 w-4" />
+        </Button>
+        {healthz?.editor?.installed && (
+          <Link to="/editor" search={{ folder: cwd }} aria-label="Open the folder in VS Code" title="Open in VS Code" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
+            <Code aria-hidden="true" className="h-4 w-4" />
+          </Link>
+        )}
+        {healthz?.editor?.installed && <NewWindowButton label="Open editor in new window" path={editorPagePath(cwd)} />}
+      </div>
+    </section>
+  )
+}
+
+function AboutParts({ about: { timeline, ticket, parent, helpers, same_work: sameWork, nearby }, onLeave }: { about: About; onLeave?: () => void }) {
+  return (
+    <>
+      {ticket && (
+        <Part title="Ticket">
+          <div className="px-2 text-[13px]">
+            {ticket.url ? (
+              <a href={ticket.url} target="_blank" rel="noreferrer" className="inline-flex min-tap-44 max-w-full items-center gap-1.5 underline-offset-2 hover:underline">
+                <TicketName ticket={ticket} />
+                <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0 text-muted-foreground" />
+              </a>
+            ) : (
+              <TicketName ticket={ticket} />
+            )}
+          </div>
+        </Part>
+      )}
+      {timeline.length > 0 && (
+        <Part title="Timeline">
+          <ActivityFeed items={timeline} ofOne />
+        </Part>
+      )}
+      {parent && <Related title="Started by" sessions={[parent]} onLeave={onLeave} />}
+      {helpers.length > 0 && <Related title="Helpers" sessions={helpers} onLeave={onLeave} />}
+      {sameWork.length > 0 && <Related title="Same ticket or epic" sessions={sameWork} onLeave={onLeave} />}
+      {nearby.length > 0 && <Related title="Also in this folder" sessions={nearby} onLeave={onLeave} />}
+    </>
+  )
+}
+
+const TicketName = ({ ticket: { key, title } }: { ticket: NonNullable<About['ticket']> }) => (
+  <span className="min-w-0 break-words">
+    <span className="font-medium">{key}</span>
+    {title && title !== key && ` ${title}`}
+  </span>
+)
+
+function Related({ title, sessions, onLeave }: { title: string; sessions: RelatedSession[]; onLeave?: () => void }) {
+  return (
+    <Part title={title}>
+      <ul>
+        {sessions.map((s) => {
+          const over = s.state === 'dead'
+          return (
+            <li key={s.id}>
+              <Link
+                to="/sessions/$sessionId"
+                params={{ sessionId: s.id }}
+                onClick={onLeave}
+                className="flex min-h-8 min-tap-44 items-center gap-2.5 rounded-lg px-2 text-[13px] hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <StateDot tone={over ? 'ended' : 'live'} label={s.state} />
+                <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {over && s.end ? `${endWords(s.end).toLowerCase()} ${formatRelative(s.end.at)}` : s.harness === 'shell' ? 'shell' : s.agent}
+                </span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </Part>
+  )
+}

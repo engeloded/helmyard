@@ -1,0 +1,197 @@
+import { useState, useEffect, useCallback, useRef } from 'react'
+import {
+  getNotifications,
+  dismissNotification,
+  clearNotifications,
+  createNotificationsWebSocket,
+} from '../api/client'
+import type { Bell } from '../api/types'
+
+// useNotifications is the in-app bell's data hook. It mirrors useSessionsDerived:
+// a live WebSocket (the /api/notifications/ws topic) is the primary feed, with
+// a polling fallback (GET /api/notifications) when the WS drops. The hook also
+// exposes dismiss + clearAll actions that update the daemon's ring buffer AND
+// optimistically update the local list so the UI feels instant.
+//
+// The "unread" count is purely client-side: it tracks how many events arrived
+// via the live WS feed since the bell was last opened. When the bell opens,
+// markRead() resets it. (Server-side, the ring buffer IS the shared history
+// across tabs; the per-tab unread counter is the choice that avoids multi-tab
+// divergence.)
+
+const POLL_INTERVAL_MS = 30000
+const WS_BACKOFF_INITIAL_MS = 1000
+const WS_BACKOFF_MAX_MS = 30000
+
+export interface NotificationsState {
+  items: Bell[]
+  unread: number
+  loading: boolean
+  error: string | null
+  usingPoll: boolean
+  /** Remove one notification from the daemon + the local list. Throws on a
+   *  404 (already evicted) or 401; the caller surfaces the error. */
+  dismiss: (id: number) => Promise<void>
+  /** Clear all notifications on the daemon + locally. Idempotent. */
+  clearAll: () => Promise<void>
+  /** Mark every currently-held notification as read (resets the badge). Called
+   *  when the user opens the bell's sheet. */
+  markRead: () => void
+}
+
+export function useNotifications(open: boolean): NotificationsState {
+  const [items, setItems] = useState<Bell[]>([])
+  const [unread, setUnread] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [usingPoll, setUsingPoll] = useState(false)
+
+  const wsRef = useRef<WebSocket | null>(null)
+  const backoffRef = useRef(WS_BACKOFF_INITIAL_MS)
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const mountedRef = useRef(true)
+  // Tracks the highest id we've already seen so a duplicate (a WS push that
+  // races with a poll refresh) does not double-count toward the badge.
+  const highestSeenRef = useRef(0)
+
+  // addOne is the live WS feed callback: a single new event from the daemon's
+  // notifier. It merges into the local list (newest-first) and
+  // bumps the unread counter when the id is genuinely new.
+  const addOne = useCallback((ev: Bell) => {
+    if (!mountedRef.current) return
+    setItems((prev) => {
+      if (prev.some((n) => n.id === ev.id)) return prev
+      const merged = [ev, ...prev].sort((a, b) => b.id - a.id)
+      return merged
+    })
+    if (ev.id > highestSeenRef.current) {
+      highestSeenRef.current = ev.id
+      setUnread((u) => u + 1)
+    }
+  }, [])
+
+  // poll is the polling-fallback reconciler. It REPLACES the local list with
+  // the daemon's ring buffer (the source of truth) — it does NOT bump unread,
+  // because a poll refresh is not a live edge (a notification the user has
+  // already seen via the WS would otherwise re-increment the badge on every
+  // reconnect). Only the live WS feed drives the badge.
+  const poll = useCallback(async () => {
+    try {
+      const res = await getNotifications()
+      if (!mountedRef.current) return
+      setItems(res.items)
+      for (const n of res.items) {
+        if (n.id > highestSeenRef.current) {
+          highestSeenRef.current = n.id
+        }
+      }
+      setError(null)
+      setLoading(false)
+    } catch (e) {
+      if (!mountedRef.current) return
+      setError(e instanceof Error ? e.message : 'Unknown error')
+      setLoading(false)
+    }
+  }, [])
+
+  const startPolling = useCallback(() => {
+    if (pollTimerRef.current) return
+    setUsingPoll(true)
+    void poll()
+    pollTimerRef.current = setInterval(() => void poll(), POLL_INTERVAL_MS)
+  }, [poll])
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+    setUsingPoll(false)
+  }, [])
+
+  const connectWS = useCallback(() => {
+    if (!mountedRef.current) return
+
+    const ws = createNotificationsWebSocket(
+      (data) => {
+        if (!mountedRef.current) return
+        addOne(data)
+        setError(null)
+        backoffRef.current = WS_BACKOFF_INITIAL_MS
+        stopPolling()
+      },
+      () => {
+        if (!mountedRef.current) return
+        startPolling()
+      },
+    )
+
+    ws.onclose = () => {
+      if (!mountedRef.current) return
+      startPolling()
+      const delay = backoffRef.current
+      backoffRef.current = Math.min(backoffRef.current * 2, WS_BACKOFF_MAX_MS)
+      reconnectTimerRef.current = setTimeout(() => {
+        stopPolling()
+        connectWS()
+      }, delay)
+    }
+
+    wsRef.current = ws
+  }, [addOne, startPolling, stopPolling])
+
+  useEffect(() => {
+    mountedRef.current = true
+    connectWS()
+
+    return () => {
+      mountedRef.current = false
+      if (wsRef.current) {
+        wsRef.current.onclose = null
+        wsRef.current.close()
+      }
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current)
+    }
+  }, [connectWS])
+
+  // When the bell opens: mark every currently-held item as read (badge → 0)
+  // + reconcile the history with a fresh poll (so a bell opened after the WS
+  // dropped has the freshest data). Re-render only when needed.
+  useEffect(() => {
+    if (open) {
+      setUnread(0)
+      void poll()
+    }
+  }, [open, poll])
+
+  const dismiss = useCallback(async (id: number) => {
+    // Optimistic: remove locally first, then call the daemon. On a daemon
+    // error the next poll/WS refresh reconciles — the bell tolerates a
+    // transient divergence between local + server state because the source of
+    // truth is the ring buffer, which the WS+poll feed back.
+    setItems((prev) => prev.filter((n) => n.id !== id))
+    await dismissNotification(id)
+  }, [])
+
+  const clearAll = useCallback(async () => {
+    setItems([])
+    await clearNotifications()
+  }, [])
+
+  const markRead = useCallback(() => {
+    setUnread(0)
+  }, [])
+
+  return {
+    items,
+    unread,
+    loading,
+    error,
+    usingPoll,
+    dismiss,
+    clearAll,
+    markRead,
+  }
+}

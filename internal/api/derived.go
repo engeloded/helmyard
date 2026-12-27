@@ -1,0 +1,239 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/overview"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// Live is a session in the snapshot.
+type Live struct {
+	Session
+	// HelperOf is the live session that looks after this one.
+	HelperOf     string     `json:"helper_of,omitempty"`
+	LastActivity *time.Time `json:"last_activity,omitempty"`
+	// Latest is what the agent did or said last, a line of it.
+	Latest *chat.Glance `json:"latest,omitempty"`
+	// Paused is the usage limit that stopped the agent, nil while it can work.
+	Paused *harness.Limit `json:"paused,omitempty"`
+	// Mail is what waits to be delivered to it, in order.
+	Mail []Message `json:"mail,omitempty"`
+}
+
+// Snapshot is what the dashboard shows: the sessions that have not ended, what waits for
+// the user and the groups.
+type Snapshot struct {
+	Sessions []Live           `json:"sessions"`
+	NeedsYou []notifier.Wait  `json:"needs_you"`
+	Groups   []overview.Group `json:"groups"`
+	// Progress is what is reported of these groups, the latest first.
+	Progress         []Progress `json:"progress"`
+	RecoveryCount    int        `json:"recovery_count"`
+	UnparseableCount int        `json:"unparseable_count"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	// TicketsUpdatedAt moves when the tickets changed; the page then reads them again.
+	TicketsUpdatedAt *time.Time `json:"tickets_updated_at,omitempty"`
+}
+
+func emptySnapshot() Snapshot {
+	return Snapshot{Sessions: []Live{}, NeedsYou: []notifier.Wait{}, Groups: []overview.Group{}, Progress: []Progress{}}
+}
+
+// feed holds the last snapshot and hands each change to the listeners.
+type feed struct {
+	mu        sync.Mutex
+	snapshot  Snapshot
+	said      string // the snapshot as last sent, without its time
+	listeners map[chan []byte]struct{}
+	// transcripts holds what is known of the conversations' files. Only Refresh uses it.
+	transcripts map[string]transcript
+}
+
+// transcript is a conversation's file. Looking for it reads folders, so its path is kept.
+type transcript struct {
+	path string
+	at   time.Time // of its last change
+	// latest was read when the file was last changed at readOf.
+	latest *chat.Glance
+	readOf time.Time
+	readAt time.Time
+}
+
+// latestEvery is how often the end of a conversation's file is read at most, while it grows.
+const latestEvery = 3 * time.Second
+
+// listenerRoom is how many messages a listener can be behind before it is dropped.
+const listenerRoom = 16
+
+func (f *feed) current() Snapshot {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.snapshot
+}
+
+func (f *feed) publish(snapshot Snapshot) {
+	at := snapshot.UpdatedAt
+	snapshot.UpdatedAt = time.Time{}
+	said, err := json.Marshal(snapshot)
+	snapshot.UpdatedAt = at
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.snapshot = snapshot
+	if err != nil || string(said) == f.said {
+		return
+	}
+	f.said = string(said)
+	message := derivedMessage(snapshot)
+	for listener := range f.listeners {
+		select {
+		case listener <- message:
+		default:
+			delete(f.listeners, listener)
+			close(listener)
+		}
+	}
+}
+
+func derivedMessage(snapshot Snapshot) []byte {
+	message, err := json.Marshal(map[string]any{"type": "derived", "data": snapshot})
+	if err != nil {
+		log.Printf("api: snapshot: %v", err)
+	}
+	return message
+}
+
+// subscribe gives the current snapshot at once and every later change.
+func (f *feed) subscribe() (<-chan []byte, func()) {
+	listener := make(chan []byte, listenerRoom)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	listener <- derivedMessage(f.snapshot)
+	if f.listeners == nil {
+		f.listeners = map[chan []byte]struct{}{}
+	}
+	f.listeners[listener] = struct{}{}
+	return listener, func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if _, ok := f.listeners[listener]; ok {
+			delete(f.listeners, listener)
+			close(listener)
+		}
+	}
+}
+
+// Refresh builds the snapshot anew and tells the listeners when it changed. unparseable is
+// what the watcher could not read. One goroutine calls it at a time.
+func (s *Server) Refresh(unparseable int) error {
+	rows, view, err := s.view()
+	if err != nil {
+		return err
+	}
+	offered, err := s.cfg.Recovery.List(context.Background())
+	if err != nil {
+		return err
+	}
+	out := emptySnapshot()
+	out.UnparseableCount, out.RecoveryCount, out.UpdatedAt = unparseable, len(offered), time.Now().UTC()
+	if s.cfg.Tickets != nil {
+		if at := s.cfg.Tickets.State().ChangedAt; !at.IsZero() {
+			out.TicketsUpdatedAt = &at
+		}
+	}
+	waits := map[string]int{}
+	for _, w := range s.cfg.Waits() {
+		if w.LedgerID != "" {
+			waits[w.LedgerID]++
+			w.GroupKey = view.GroupOf(w.LedgerID).Key
+		}
+		out.NeedsYou = append(out.NeedsYou, w)
+	}
+	paused := map[string]harness.Limit{}
+	if s.cfg.Paused != nil {
+		paused = s.cfg.Paused()
+	}
+	mail, err := s.waitingMail()
+	if err != nil {
+		return err
+	}
+	var members []overview.Member
+	seen := map[string]transcript{}
+	var live []store.Session
+	var sessions []Session
+	exited := map[string]bool{}
+	for _, row := range rows {
+		if row.State == store.StateDead {
+			continue
+		}
+		session := s.toSession(row, view)
+		live, sessions = append(live, row), append(sessions, session)
+		exited[row.ID] = session.AgentExited
+	}
+	for i, row := range live {
+		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID]}
+		if file := s.readTranscript(row); file.path != "" {
+			seen[transcriptKey(row)] = file
+			one.LastActivity, one.Latest = &file.at, file.latest
+		}
+		if limit, ok := paused[row.ID]; ok {
+			one.Paused = &limit
+		}
+		out.Sessions = append(out.Sessions, one)
+		member := overview.Member{ID: row.ID, Waits: waits[row.ID]}
+		if one.LastActivity != nil {
+			member.LastActivity = *one.LastActivity
+		}
+		members = append(members, member)
+	}
+	out.Groups = view.Groups(members)
+	if out.Progress, err = s.progressOf(out, view); err != nil {
+		return err
+	}
+	s.feed.transcripts = seen
+	s.feed.publish(out)
+	return nil
+}
+
+func transcriptKey(row store.Session) string { return row.ID + "|" + row.ConversationID }
+
+// readTranscript is what the session's file says now, without a path when there is none. Of a file
+// that changed, only the end is read.
+func (s *Server) readTranscript(row store.Session) transcript {
+	file := s.feed.transcripts[transcriptKey(row)]
+	if file.path == "" {
+		path, err := s.cfg.Supervisor.TranscriptPath(row)
+		if err != nil || path == "" {
+			return transcript{}
+		}
+		file.path = path
+	}
+	info, err := os.Stat(file.path)
+	if err != nil {
+		return transcript{}
+	}
+	file.at = info.ModTime().UTC()
+	if now := s.now(); !file.at.Equal(file.readOf) && now.Sub(file.readAt) >= latestEvery {
+		file.readOf, file.readAt = file.at, now
+		// Without an answer, what was said before stands. An error is not logged: it comes back
+		// with every change, and Chat says it to whoever opens the conversation.
+		if latest, err := chat.ReadGlance(chat.File{Path: file.path, Format: harness.FormatOf(row.Harness)}); err == nil && latest != nil {
+			file.latest = latest
+		}
+	}
+	return file
+}
+
+func (s *Server) derived(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, s.feed.current())
+}

@@ -1,0 +1,169 @@
+// Package config reads the user's configuration. It is strict: a file with anything in it
+// that is not understood is refused whole, with every problem and its line, so that a typing
+// mistake never turns into a default the user did not ask for.
+//
+// Secrets are kept as references and read when an agent is started, so the configuration in
+// memory, and anything printed of it, holds none.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"maps"
+	"regexp"
+	"slices"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/engeloded/helmyard/internal/recovery"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// maxFile is far more than a configuration needs.
+const maxFile = 1 << 20
+
+// Tasks modes.
+const (
+	TasksOff  = "off"
+	TasksJira = "jira"
+)
+
+// Palettes are the colours the pages can have. The first is the default.
+var Palettes = []string{"fern", "lichen", "lagoon", "iris", "paper", "graphite"}
+
+// DefaultListen is reached from this machine only.
+const DefaultListen = "127.0.0.1:7171"
+
+const (
+	defaultTicketPattern = `[A-Z][A-Z0-9]+-[0-9]+`
+	defaultMyTickets     = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
+)
+
+// Config is the configuration with its defaults filled in.
+type Config struct {
+	Agents       []Agent // in the file's order
+	DefaultAgent string
+	// Shell is what a session without an agent runs.
+	Shell    []string
+	Tasks    Tasks
+	Projects map[string]Project
+	Actions  []Action // in the file's order: the first match is the main button
+	// GroupBy lists what sessions are grouped by; the first that applies counts.
+	GroupBy       []string
+	TicketPattern *regexp.Regexp
+	Permissions   store.PermissionMode
+	Recovery      Recovery
+	Alerts        Alerts
+	Theme         Theme
+	Updates       Updates
+	// HookFolders are folders whose sessions report also when the app did not start them.
+	HookFolders []string
+	// Listen is the IP address and the port that the daemon serves, where neither its flag nor its
+	// variable names one.
+	Listen         string
+	AllowedOrigins []string
+	// PublicURL is the address that links to the app open, "" to take one from the others.
+	PublicURL string
+	// Warnings are problems that do not keep the file from being used.
+	Warnings []string
+	// Given are the paths of the keys that the file has, such as agents.work.models.
+	Given []string
+}
+
+// Tasks says where tickets come from.
+type Tasks struct {
+	Mode string
+	Site string // an https origin
+	// CloudID sends the requests through Atlassian's address, for a token with scopes.
+	CloudID   string
+	Email     string
+	Token     SecretRef
+	MyTickets string
+}
+
+// Project says where a ticket's session opens.
+type Project struct{ Folder string }
+
+// Recovery holds what happens after a reboot.
+type Recovery struct {
+	Default store.Recovery
+	Helpers recovery.Helpers
+}
+
+// Alerts says how the user is told that a session needs them.
+type Alerts struct {
+	Browser, Phone, HideTitles bool
+	Ntfy                       Ntfy
+}
+
+// Theme says how the pages look.
+type Theme struct{ Palette string }
+
+// Updates says whether the app looks for its own new releases.
+type Updates struct{ Check bool }
+
+func defaults() *Config {
+	return &Config{
+		Agents:        []Agent{{Name: "claude", Harness: store.HarnessClaude}, {Name: "codex", Harness: store.HarnessCodex}},
+		DefaultAgent:  "claude",
+		Shell:         defaultShell(),
+		Tasks:         Tasks{Mode: TasksOff, MyTickets: defaultMyTickets},
+		GroupBy:       []string{"epic", "ticket", "parent_session", "folder"},
+		TicketPattern: regexp.MustCompile(defaultTicketPattern),
+		Permissions:   store.PermissionAsk,
+		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent},
+		Alerts: Alerts{Browser: true, HideTitles: true, Ntfy: Ntfy{
+			Server: defaultNtfyServer, IncludeText: true, Priority: NtfyPriority{"high", "high", "high"},
+		}},
+		Theme:   Theme{Palette: Palettes[0]},
+		Updates: Updates{Check: true},
+		Listen:  DefaultListen,
+	}
+}
+
+// Load reads the file at path. Without one, the defaults apply. home is what ~/ stands for.
+func Load(path, home string) (*Config, error) {
+	file, err := ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if !file.Exists {
+		return defaults(), nil
+	}
+	return Parse(file.Text, path, home)
+}
+
+func parse(raw []byte, path, home string) (*Config, error) {
+	return parseWith(newReader(path, home), raw)
+}
+
+func parseWith(r *reader, raw []byte) (*Config, error) {
+	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	var document, second yaml.Node
+	if err := decoder.Decode(&document); errors.Is(err, io.EOF) {
+		return defaults(), nil
+	} else if err != nil {
+		return nil, r.syntax(err)
+	}
+	if err := decoder.Decode(&second); err == nil {
+		r.fail(&second, field{}, "only one YAML document is allowed")
+		return nil, r.err()
+	} else if !errors.Is(err, io.EOF) {
+		return nil, r.syntax(err)
+	}
+	// An alias could make the walk below visit one node very often.
+	if r.refuseReferences(&document); r.err() != nil {
+		return nil, r.err()
+	}
+	c := defaults()
+	if root := document.Content[0]; !isNull(root) {
+		r.top(root, c)
+	}
+	r.check(c)
+	if err := r.err(); err != nil {
+		return nil, err
+	}
+	c.Warnings, c.Given = r.warnings, slices.Sorted(maps.Keys(r.at))
+	return c, nil
+}

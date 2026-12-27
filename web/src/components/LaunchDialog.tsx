@@ -1,0 +1,315 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { Bot, RotateCcw, SquareTerminal } from 'lucide-react'
+import { AgentModelSelect } from '@/components/AgentModelSelect'
+import { DialogError } from '@/components/DialogError'
+import { BrowseFolder } from '@/components/FolderPicker'
+import { PromptNotes, RunningNote } from '@/components/TicketStartNotes'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { getAgents, launchSession, listSessions } from '@/api/client'
+import { APIError, type ActionPrompt, type Agents, type PermissionMode, type Snapshot } from '@/api/types'
+import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
+import { useDialogAction } from '@/hooks/useDialogAction'
+import { errorMessage } from '@/lib/errorMessage'
+import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
+import { cn } from '@/lib/utils'
+import { useShell } from '@/routes/shellContext'
+
+const fieldClass =
+  'min-tap-44 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
+
+/** Where a shell opens, and the ticket or the group it belongs to. */
+export interface ShellStart {
+  cwd?: string
+  ticket_key?: string
+  group?: string
+}
+
+/** Chooses between an agent and only a shell. */
+function KindSwitch({ shell, onShell }: { shell: boolean; onShell: (shell: boolean) => void }) {
+  const kinds = [
+    { label: 'Agent', icon: Bot, on: !shell, value: false },
+    { label: 'Shell', icon: SquareTerminal, on: shell, value: true },
+  ]
+  return (
+    <div role="group" aria-label="What to start" className="grid grid-cols-2 rounded-full border border-input bg-card/80 p-0.5">
+      {kinds.map(({ label, icon: Icon, on, value }) => (
+        <button
+          key={label}
+          type="button"
+          aria-pressed={on}
+          onClick={() => onShell(value)}
+          className={cn(
+            'min-tap-44 inline-flex h-9 items-center justify-center gap-2 rounded-full text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            on ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          <Icon aria-hidden="true" className="h-4 w-4" />
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
+  const id = useId()
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </label>
+      {children(id)}
+    </div>
+  )
+}
+
+/** The folders that sessions have run in, to choose from. */
+function useKnownFolders(snapshot: Snapshot | null): string[] {
+  const [past, setPast] = useState<string[]>([])
+  useEffect(() => {
+    let left = false
+    listSessions({ include_dead: true, limit: 100 }).then(
+      (list) => !left && setPast(list.items.map((s) => s.cwd)),
+      () => {}, // only suggestions: the folder can be typed
+    )
+    return () => {
+      left = true
+    }
+  }, [])
+  return [...new Set([...(snapshot?.sessions.map((s) => s.cwd) ?? []), ...past])].sort()
+}
+
+/** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
+ *  it starts an action of a ticket: the daemon fills the fields in and the user may change them. With
+ *  `shell` it opens on the shell, in that place. */
+export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; start?: TicketStart; shell?: ShellStart }) {
+  const navigate = useNavigate()
+  const { healthz, snapshot, toast, openResume } = useShell()
+  const [asShell, setAsShell] = useState(Boolean(shell))
+  const [agents, setAgents] = useState<Agents | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  // null until the user chooses, so that these follow the daemon's answers, however late.
+  const [ownAgent, setOwnAgent] = useState<string | null>(null)
+  const [ownModel, setOwnModel] = useState<{ agent?: string; model: string } | null>(null)
+  const [ownMode, setOwnMode] = useState<PermissionMode | null>(null)
+  const [ownFolder, setOwnFolder] = useState<string | null>(null)
+  const [ownName, setName] = useState<string | null>(null)
+  // With the answer that the edited text came from, null when it was typed before any.
+  const [edited, setEdited] = useState<{ text: string; from: ActionPrompt | null } | null>(null)
+  /** The session that a failed start left behind: another try would make a second one. */
+  const [leftBehind, setLeftBehind] = useState('')
+  const folders = useKnownFolders(snapshot)
+  const foldersId = useId()
+  const promptRef = useRef<HTMLTextAreaElement>(null)
+  const { pending, error, run, onOpenChange } = useDialogAction(onClose)
+
+  useEffect(() => {
+    let left = false
+    getAgents().then(
+      (answer) => {
+        if (!left) setAgents(answer)
+      },
+      (failure: unknown) => !left && setLoadError(errorMessage(failure)),
+    )
+    return () => {
+      left = true
+    }
+  }, [])
+
+  const items = agents ? [...agents.items].sort((a, b) => Number(b.name === agents.default) - Number(a.name === agents.default)) : []
+  const filled = useActionPrompt(start)
+  const agent = items.find((a) => a.name === (ownAgent ?? filled.answer?.agent)) ?? items[0]
+  // The daemon's answer can change the agent too, and a model is of one agent.
+  const model = ownModel && ownModel.agent === agent?.name ? ownModel.model : ''
+  const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
+  // A ticket's session opens in its project's folder, or in one that the user says.
+  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (healthz?.default_cwd ?? ''))
+  const name = ownName ?? filled.answer?.label ?? ''
+  const prompt = edited?.text ?? filled.answer?.prompt ?? ''
+  /** The answer whose text is shown: an edited one keeps its own, however late another comes. */
+  const shown = edited ? edited.from : filled.answer
+  /** The prompt that would be sent is still another agent's, or none yet. */
+  const waitingForPrompt = Boolean(start) && edited === null && !filled.isFor(agent?.name)
+
+  const chooseAgent = (next: string) => {
+    setOwnAgent(next)
+    setOwnModel(null)
+    // An edited prompt stays; another one is read only for an untouched one.
+    if (edited === null) filled.ask(next)
+  }
+  const useActionText = () => {
+    setEdited(null)
+    filled.ask(agent?.name)
+  }
+
+  const launch = () =>
+    run(async () => {
+      try {
+        const place = { cwd: folder.trim() || undefined, label: name.trim() || undefined }
+        const { session, attach_command } = await launchSession(
+          asShell
+            ? { shell: true, ticket_key: shell?.ticket_key, group: shell?.group, ...place }
+            : {
+                by_user: true,
+                agent: agent?.name ?? '',
+                model: model || undefined,
+                permission_mode: mode,
+                ...place,
+                // An action's prompt goes exactly as the user saw it.
+                prompt: (start ? prompt : prompt.trim()) || undefined,
+                ...(start && { ticket_key: start.ticket.key, action: start.action.name }),
+              },
+        )
+        toast({ title: asShell ? 'Shell opened' : 'Session launched', description: attach_command })
+        onClose()
+        // The user wants to work in that session, so go straight to it.
+        void navigate({ to: '/sessions/$sessionId', params: { sessionId: session.id } })
+      } catch (failure) {
+        if (failure instanceof APIError && failure.body.session_id) setLeftBehind(failure.body.session_id)
+        throw failure
+      }
+    })
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          if (!start) return
+          event.preventDefault()
+          promptRef.current?.focus()
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{start ? `${start.action.label}: ${start.ticket.key}` : 'New session'}</DialogTitle>
+          <DialogDescription>
+            {start ? `Start "${start.action.label}" for ticket ${start.ticket.key}.` : asShell ? 'Open a shell in a folder of this machine, without an agent.' : 'Start an agent in a folder of this machine.'}
+          </DialogDescription>
+        </DialogHeader>
+        {start && <RunningNote ticket={start.ticket} onFollow={onClose} />}
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void launch()
+          }}
+        >
+          {!start && <KindSwitch shell={asShell} onShell={setAsShell} />}
+          {!start && !shell && !asShell && (
+            <button
+              type="button"
+              className="min-tap-44 inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => {
+                onClose()
+                openResume()
+              }}
+            >
+              <RotateCcw aria-hidden="true" className="h-4 w-4" />
+              Resume a past conversation instead
+            </button>
+          )}
+          {!asShell && (
+            <>
+              <Field label="Agent">
+                {(id) => (
+                  <select id={id} className={fieldClass} value={agent?.name ?? ''} onChange={(e) => chooseAgent(e.target.value)}>
+                    {items.map((a) => (
+                      <option key={a.name} value={a.name}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <Field label="Model">
+                {(id) => <AgentModelSelect id={id} className={fieldClass} agent={agent} value={model} onSet={(next) => setOwnModel({ agent: agent?.name, model: next })} />}
+              </Field>
+              <Field label="Permission mode">
+                {(id) => (
+                  <select id={id} className={fieldClass} value={mode} onChange={(e) => setOwnMode(e.target.value as PermissionMode)}>
+                    {modesOf(agent?.harness).map((m) => (
+                      <option key={m} value={m}>
+                        {modeWords(agent?.harness, m).name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <p role={mode === 'yolo' ? 'alert' : undefined} className={cn('text-xs', mode === 'yolo' ? 'text-warning-foreground' : 'text-muted-foreground')}>
+                {modeWords(agent?.harness, mode).about}
+              </p>
+            </>
+          )}
+          <Field label="Folder">
+            {(id) => (
+              <div className="flex gap-2">
+                <input
+                  id={id}
+                  list={foldersId}
+                  className={fieldClass}
+                  required={Boolean(start)}
+                  value={folder}
+                  onChange={(e) => setOwnFolder(e.target.value)}
+                />
+                <BrowseFolder value={folder} onPick={setOwnFolder} />
+              </div>
+            )}
+          </Field>
+          <datalist id={foldersId}>
+            {folders.map((f) => (
+              <option key={f} value={f} />
+            ))}
+          </datalist>
+          <Field label="Name">
+            {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}
+          </Field>
+          {!asShell && (
+            <Field label="Prompt">
+              {(id) => (
+                <textarea
+                  id={id}
+                  ref={promptRef}
+                  className={fieldClass}
+                  rows={start ? 5 : 3}
+                  value={prompt}
+                  onChange={(e) => setEdited({ text: e.target.value, from: shown })}
+                  placeholder={start ? '' : 'optional'}
+                />
+              )}
+            </Field>
+          )}
+          {start && filled.answer && (
+            <PromptNotes answer={shown} offerAction={edited !== null && shown?.agent !== agent?.name} onUseAction={useActionText} />
+          )}
+          <DialogError title="The action's prompt could not be read" error={filled.error} />
+          {!asShell && <DialogError title="The agents could not be loaded" error={loadError} />}
+          {!asShell && agents && items.length === 0 && (
+            <p role="alert" className="text-sm text-muted-foreground">
+              No agent is found on this machine. Install Claude Code or Codex, or open a shell.
+            </p>
+          )}
+          <DialogError title="Launch failed" error={error} />
+          {leftBehind && (
+            <Link
+              to="/sessions/$sessionId"
+              params={{ sessionId: leftBehind }}
+              onClick={onClose}
+              className="inline-flex min-tap-44 items-center text-sm underline underline-offset-2"
+            >
+              Look at that session
+            </Link>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" className="min-tap-44" onClick={onClose} disabled={pending}>
+              Cancel
+            </Button>
+            <Button type="submit" className="min-tap-44" disabled={pending || (!asShell && !agent) || Boolean(leftBehind) || waitingForPrompt}>
+              {asShell ? (pending ? 'Opening…' : 'Open shell') : pending ? 'Launching…' : 'Launch'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

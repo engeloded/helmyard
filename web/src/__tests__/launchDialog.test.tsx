@@ -1,0 +1,192 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { screen, fireEvent, within, waitFor } from '@testing-library/react'
+import { APIError, type Agents } from '../api/types'
+import { offeredOf, settingsOf } from './homeWorld'
+import { calls, make, renderHome, resetWorld, world } from './homeHarness'
+
+vi.mock('../api/client', async () => {
+  const { world, make } = await import('./homeWorld')
+  const { calls } = await import('./homeWorld')
+  return {
+    listSessions: () => Promise.resolve({ items: [make({ cwd: '/past/work' })], page: 1, limit: 100, total: 1 }),
+    listRecovery: () => Promise.resolve([]),
+    getHome: () => Promise.resolve(world.home),
+    getAgents: () => Promise.resolve(world.agents),
+    getAgentConfig: () => Promise.resolve(world.agentConfig),
+    getAgentModels: (agent: string) => world.modelsOf(agent),
+    launchSession: (request: unknown) => calls.launch(request),
+  }
+})
+vi.mock('../routes/shellContext', async () => {
+  const { world } = await import('./homeWorld')
+  return {
+    useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null, loading: false }),
+  }
+})
+
+beforeEach(() => {
+  resetWorld()
+  Object.values(calls).forEach((call) => call.mockReset())
+  world.agents = {
+    default: 'work',
+    permission_mode: 'ask',
+    items: [
+      { name: 'free', harness: 'codex', models: [] },
+      { name: 'work', harness: 'claude', models: ['opus', 'sonnet'] },
+    ],
+  }
+})
+
+async function open() {
+  const view = renderHome()
+  fireEvent.click(await screen.findByRole('button', { name: 'Start a session' }))
+  const dialog = await screen.findByRole('dialog')
+  await waitFor(() => expect(within(dialog).getByLabelText('Agent')).toHaveValue('work'))
+  return { ...view, dialog, field: (name: string) => within(dialog).getByLabelText(name) }
+}
+
+describe('LaunchDialog', () => {
+  it('starts from the configuration: default agent first, its first model, ask, the default folder', async () => {
+    const { field, dialog } = await open()
+    expect(within(field('Agent')).getAllByRole('option').map((o) => o.textContent)).toEqual(['work', 'free'])
+    expect(field('Model')).toHaveDisplayValue('The agent’s own (opus)')
+    expect(field('Permission mode')).toHaveValue('ask')
+    expect(field('Folder')).toHaveValue('/home/u')
+    await waitFor(() => expect(dialog.querySelector('datalist option[value="/past/work"]')).not.toBeNull())
+  })
+
+  const optionsOf = (select: HTMLElement) => within(select).getAllByRole('option').map((option) => option.textContent)
+
+  it('offers the models of the chosen agent, its own first, and another by name', async () => {
+    world.agentConfig = { agents: [settingsOf('claude', 'fable'), settingsOf('codex', 'luna')], fields: [] }
+    const asked: string[] = []
+    world.modelsOf = (agent) => {
+      asked.push(agent)
+      return Promise.resolve(agent === 'work' ? offeredOf('default', 'sonnet') : offeredOf('default', 'sol', 'luna'))
+    }
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })
+    const { field, dialog } = await open()
+    // Those of the configuration are all that the daemon takes. The agent knows their names.
+    await waitFor(() => expect(optionsOf(field('Model'))).toEqual(['The agent’s own (opus)', 'opus', 'SONNET 5']))
+    expect(asked).toEqual(['work'])
+    fireEvent.change(field('Model'), { target: { value: 'sonnet' } })
+    fireEvent.change(field('Agent'), { target: { value: 'free' } })
+    await waitFor(() => expect(optionsOf(field('Model'))).toEqual(['The agent’s own (LUNA 5)', 'SOL 5', 'LUNA 5', 'Another model…']))
+    expect(asked).toEqual(['work', 'free'])
+    expect(field('Model')).toHaveValue('')
+    const pick = (label: string) => fireEvent.change(field('Model'), { target: { value: within(field('Model')).getByRole<HTMLOptionElement>('option', { name: label }).value } })
+    pick('Another model…')
+    fireEvent.change(field('Model, full name'), { target: { value: 'my-own' } })
+    expect(field('Model')).toHaveDisplayValue('Another model…')
+    fireEvent.change(field('Agent'), { target: { value: 'work' } })
+    expect(field('Model')).toHaveValue('')
+    fireEvent.change(field('Agent'), { target: { value: 'free' } })
+    expect(field('Model')).toHaveValue('')
+    pick('Another model…')
+    fireEvent.change(field('Model, full name'), { target: { value: 'my-own' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ agent: 'free', model: 'my-own' })))
+  })
+
+  it('offers what the gateway of an agent lists, and any by name', async () => {
+    world.agents.items[0].other_provider = true
+    world.agentConfig = { agents: [settingsOf('codex')], fields: [] }
+    world.modelsOf = () => Promise.resolve([{ id: 'team/fast-1', name: 'Fast One', runs: 'Fast One' }])
+    const { field } = await open()
+    fireEvent.change(field('Agent'), { target: { value: 'free' } })
+    await waitFor(() => expect(optionsOf(field('Model'))).toEqual(['The agent’s own', 'Fast One', 'Another model…']))
+  })
+
+  it('says when an agent did not tell its models', async () => {
+    world.modelsOf = () => Promise.reject(new Error('no'))
+    const { field, dialog } = await open()
+    fireEvent.change(field('Agent'), { target: { value: 'free' } })
+    expect(await within(dialog).findByText(/did not tell its models/)).toBeInTheDocument()
+    expect(optionsOf(field('Model'))).toEqual(['The agent’s own', 'Another model…'])
+  })
+
+  it('names the model that the agent takes by itself, when its settings name none', async () => {
+    world.agentConfig = { agents: [settingsOf('codex')], fields: [] }
+    world.modelsOf = () => Promise.resolve(offeredOf('default', 'sol'))
+    const { field } = await open()
+    fireEvent.change(field('Agent'), { target: { value: 'free' } })
+    await waitFor(() => expect(optionsOf(field('Model'))).toEqual(['The agent’s own (DEFAULT 5)', 'SOL 5', 'Another model…']))
+  })
+
+  it('warns about yolo', async () => {
+    const { field, dialog } = await open()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    fireEvent.change(field('Permission mode'), { target: { value: 'yolo' } })
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/without asking/)
+  })
+
+  it('offers auto and says what it means', async () => {
+    const { field, dialog } = await open()
+    fireEvent.change(field('Permission mode'), { target: { value: 'auto' } })
+    expect(within(dialog).getByText(/A second model checks/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps what was chosen before the agents were loaded', async () => {
+    const agents = world.agents
+    let answer!: (agents: Agents) => void
+    world.agents = new Promise<Agents>((done) => (answer = done)) as unknown as Agents
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a session' }))
+    const dialog = await screen.findByRole('dialog')
+    const field = (name: string) => within(dialog).getByLabelText(name)
+    expect(field('Model')).toBeDisabled()
+    fireEvent.change(field('Permission mode'), { target: { value: 'accept_edits' } })
+    answer({ ...agents, permission_mode: 'yolo' })
+    await waitFor(() => expect(field('Agent')).toHaveValue('work'))
+    expect(field('Permission mode')).toHaveValue('accept_edits')
+  })
+
+  it('launches what was chosen and opens the session', async () => {
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })
+    const { field, dialog, router } = await open()
+    fireEvent.change(field('Folder'), { target: { value: '/w' } })
+    fireEvent.change(field('Name'), { target: { value: 'mine' } })
+    fireEvent.change(field('Prompt'), { target: { value: 'go' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/new'))
+    expect(calls.launch).toHaveBeenCalledWith({ by_user: true, agent: 'work', permission_mode: 'ask', cwd: '/w', label: 'mine', prompt: 'go' })
+  })
+
+  it('links to the session a failed start left, and offers no retry', async () => {
+    calls.launch.mockRejectedValue(new APIError('the agent did not start', 500, { session_id: 'left' }))
+    const { dialog } = await open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    expect(await within(dialog).findByRole('link', { name: 'Look at that session' })).toHaveAttribute('href', '/sessions/left')
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeDisabled()
+  })
+
+  it('allows another try when nothing was made', async () => {
+    calls.launch.mockRejectedValue(new APIError('cwd is required', 400))
+    const { dialog } = await open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    expect(await within(dialog).findByText(/cwd is required/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeEnabled()
+  })
+
+  it('opens a shell, with nothing of an agent', async () => {
+    calls.launch.mockResolvedValue({ session: make({ id: 'sh', harness: 'shell' }), attach_command: 'tmux attach' })
+    const { field, dialog, router } = await open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Shell' }))
+    for (const name of ['Agent', 'Model', 'Permission mode', 'Prompt']) expect(within(dialog).queryByLabelText(name)).toBeNull()
+    fireEvent.change(field('Folder'), { target: { value: '/w' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open shell' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/sh'))
+    expect(calls.launch).toHaveBeenCalledWith({ shell: true, cwd: '/w' })
+  })
+
+  it('opens a shell also while the agents cannot be loaded', async () => {
+    world.agents = Promise.reject(new Error('no agents')) as unknown as Agents
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a session' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Shell' }))
+    expect(within(dialog).getByRole('button', { name: 'Open shell' })).toBeEnabled()
+  })
+})

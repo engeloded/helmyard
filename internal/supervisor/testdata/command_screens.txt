@@ -1,0 +1,205 @@
+=== claude-page-status 12 3
+
+[38;5;248m  ⎿  [39mNo changes
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m [1m[38;5;16m[48;5;153m Status [0m  Config   Usage   Stats
+
+  [38;5;248mVersion:[39m                    2.1.358
+  [38;5;248mSession name:[39m               [38;5;248m/rename to add a name[39m
+  [38;5;248mSession ID:[39m                 43a96851-fb62-4368-acd5-a8679a01e31c
+  [38;5;248mSession kind:[39m               interactive
+  [38;5;248mPeer address:[39m               uds:/tmp/cc-socks/3916390.sock
+  [38;5;248mcwd:[39m                        /home/me/work/fakea
+                              pi/cmds/work
+  [38;5;248mAuth token:[39m                 none
+  [38;5;248mAPI key:[39m                    ANTHROPIC_API_KEY
+  [38;5;248mAnthropic base URL:[39m         http://127.0.0.1:17397
+  [38;5;248m [39m
+  [38;5;248mModel:[39m                      Default (claude-opus-5-6)
+  [38;5;248mIDE:[39m                        [38;5;211m✘[39m Couldn't install the Claude Code extension in VS Code: Command
+                              failed with ENOENT: code --force --install-extension
+                              anthropic.claude-code
+                              Executable not found in $PATH: "code"
+                              To install it yourself, see
+                              ]8;id=1cep6st;https://code.claude.com/docs/en/vs-code#install-the-extension\https://code.claude.com/docs/en/vs-code#install-the-extension]8;;\
+  [38;5;248mSetting sources:[39m            User settings
+  [38;5;248mManaged settings (remote):[39m  not fetched — not available with a custom ANTHROPIC_BASE_URL
+  [38;5;248mOrganization policy:[39m        not fetched with a custom ANTHROPIC_BASE_URL
+  [38;5;248mAuto mode server:[39m           Disabled
+  [38;5;248mFeatures:[39m                   some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+                              is set, such as /advisor, /artifact-diagramming, /design,
+                              /design-sync, /import, /skill-doctor:
+                              ]8;id=1jwjs5m;https://code.claude.com/docs/en/env-vars\https://code.claude.com/docs/en/env-vars]8;;\
+
+  [1mSystem diagnostics[0m
+  [38;5;220m⚠[39m [38;5;220mNative installation exists but ~/.local/bin is not in your PATH. Run:[39m
+    [38;5;248mecho 'export PATH="$HOME/.local/bin:$PATH"' >> your shell config file && source your shell [39m
+    [38;5;248mconfig file[39m
+  [38;5;220m⚠[39m [38;5;220mRunning native installation but config install method is 'not set'[39m
+    [38;5;248mRun `claude install` to update configuration[39m
+  [38;5;220m⚠[39m [38;5;220mclaude command at /home/me/work/[39m
+    [38;5;220mch/.local/bin/claude missing or broken [39m                                                        [38;5;248m↓
+=== claude-page-mobile 0 39
+     Command failed with ENOENT: code --force --install-extension anthropic.claude-code
+     Executable not found in $PATH: "code"
+     To install it yourself, see ]8;id=1cep6st;https://code.claude.com/docs/en/vs-code#install-the-extension\https://code.claude.com/docs/en/vs-code#install-the-extension]8;;\
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/list-agents[39m
+[38;5;248m[49m  ⎿  [39mThis session: work-fc [e03b72] (the name other sessions use to message it)
+
+     No subagents, teammates or other Claude sessions — no other session is running on this machine
+     right now; peer messaging itself is available.
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/mcp[39m
+[38;5;248m[49m  ⎿  [39mNo MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's
+     server, run [38;5;153mclaude mcp reset-project-choices[39m, then restart. For config problems, run [38;5;153mclaude [39m
+     [38;5;153mdoctor[39m. To add one, run [38;5;153mclaude mcp --help[39m or see ]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp]8;;\
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/memory[39m [49m
+[38;5;248m  ⎿  [39mClosed memory
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mGet the Claude app on your phone[0m
+
+  [38;5;248mScan the QR code, or visit [39m]8;id=1shiwdj;https://claude.ai/mobile?entrypoint=claude_code_cli\claude.ai/mobile]8;;\
+  [38;5;248mesc to close[39m
+
+
+    █▀▀▀▀▀█ ▄███ ▄▀█ ██▀▄ █▀▀▀▀▀█
+    █ ███ █ ▀▄ ▀  █ ▄▀█   █ ███ █
+    █ ▀▀▀ █ █▀▄▀▄▄▀█  █▄▄ █ ▀▀▀ █
+    ▀▀▀▀▀▀▀ █ █ ▀ ▀▄▀▄█▄▀ ▀▀▀▀▀▀▀
+    ▀▀ █▄ ▀▀▄▄ ▀██▀ ▄ █ ▄▄█▀▀▄▀▀▄
+    ▄ █   ▀█ ▄▄▄▄█▀ ▄▀▄▀ █ █▀▀██
+    ▀ ▄ ██▀  ▄▀█▄▀▄▀▀█ ███▀▀ ▀ ▀▀
+    ▀ ▀▀▄ ▀▀██ █▄▄█▄ █▄▄█▀▀▄▀█▀█▀
+    ▀██▀▀▄▀ ▀ █▄█▄▄▀▄█  ▀▄▄▄ ▄ ▀▄
+    ▀ ▀ ▄▀▀ ██▄▄█    █ ▄▄█  █  ██
+    ▀ ▀▀▀▀▀▀▄ ▄▀██▀▀█▄▄██▀▀▀█ █▄▄
+    █▀▀▀▀▀█ ▀▄█▄▄█ ▄   ▄█ ▀ █▄▄▀▄
+    █ ███ █ ▄▀▄▀█▄▄  █▄▄▀▀███▄▄ ▀
+    █ ▀▀▀ █ ▄ █▀ ██▄ ▄▀▄█▄  █▀▀▄▀
+    ▀▀▀▀▀▀▀ ▀▀▀ ▀  ▀▀▀  ▀▀  ▀▀ ▀
+
+=== claude-page-keybindings 0 0
+[35m{[39m
+  "[38;5;130m$schema[39m": "[31mhttps://www.schemastore.org/claude-code-keybindings.json[39m",
+  "[38;5;130m$docs[39m": "[31mhttps://code.claude.com/docs/en/keybindings[39m",
+  "[38;5;130mbindings[39m": [35m[[39m
+    [35m{[39m
+      "[38;5;130mcontext[39m": "[31mGlobal[39m",
+      "[38;5;130mbindings[39m": [35m{[39m
+        "[38;5;130mctrl+t[39m": "[31mapp:toggleTodos[39m",
+        "[38;5;130mctrl+o[39m": "[31mapp:toggleTranscript[39m",
+        "[38;5;130mctrl+shift+b[39m": "[31mapp:toggleBrief[39m",
+        "[38;5;130mctrl+r[39m": "[31mhistory:search[39m",
+        "[38;5;130mctrl+up[39m": "[31mapp:diffFileListUp[39m",
+        "[38;5;130mctrl+down[39m": "[31mapp:diffFileListDown[39m",
+        "[38;5;130mmeta+up[39m": "[31mapp:diffFileListUp[39m",
+        "[38;5;130mmeta+down[39m": "[31mapp:diffFileListDown[39m",
+        "[38;5;130mctrl+][39m": "[31mapp:openArtifact[39m"
+      [35m}[39m
+    [35m}[39m,
+    [35m{[39m
+      "[38;5;130mcontext[39m": "[31mDiffPanel[39m",
+      "[38;5;130mbindings[39m": [35m{[39m
+        "[38;5;130mctrl+x b[39m": "[31mapp:cycleDiffBase[39m"
+      [35m}[39m
+    [35m}[39m,
+    [35m{[39m
+      "[38;5;130mcontext[39m": "[31mChat[39m",
+      "[38;5;130mbindings[39m": [35m{[39m
+        "[38;5;130mescape[39m": "[31mchat:cancel[39m",
+        "[38;5;130mctrl+l[39m": "[31mchat:clearInput[39m",
+        "[38;5;130mcmd+k[39m": "[31mchat:clearScreen[39m",
+        "[38;5;130mctrl+x ctrl+k[39m": "[31mchat:killAgents[39m",
+        "[38;5;130mshift+tab[39m": "[31mchat:cycleMode[39m",
+        "[38;5;130mmeta+p[39m": "[31mchat:modelPicker[39m",
+        "[38;5;130mmeta+o[39m": "[31mchat:fastMode[39m",
+        "[38;5;130mctrl+y[39m": "[31mchat:defaultToNewerModel[39m",
+        "[38;5;130mmeta+t[39m": "[31mchat:thinkingToggle[39m",
+        "[38;5;130mmeta+w[39m": "[31mchat:workflowKeywordToggle[39m",
+        "[38;5;130menter[39m": "[31mchat:submit[39m",
+        "[38;5;130mctrl+x enter[39m": "[31mchat:queueSubmit[39m",
+"~/.claude/keybindings.json" 373L, 10660B                                         1,1           Top
+=== codex-said-mcp 2 36
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+[2m• [0mWorking directory changed to: /home/me/work/
+fakeapi/cmds/xh
+
+[2m• [0mNothing to copy
+
+[2m• [0mService tier set to priority
+
+[2m• [0mIDE context could not be enabled. [38;5;8mOpen this project in VS Code or Cursor with the Codex extension[39m
+[38;5;8mactive.[39m
+
+[2m• [0mNo compatible setup was found to import.
+
+[38;5;5m/mcp[39m
+
+🔌  [1mMCP Tools[0m
+
+[1m[38;5;2m  • [39mcodex_tui[0m: [1m[38;5;2mconnected[0;2m (13 tools)[0m
+
+[2m  Use /mcp verbose for tools and resources.[0m
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.2 Sol default fast[39m · [38;5;151m~[39m
+  [1m←[0m for agents · [1m?[0m for shortcuts
+=== codex-said-pwd 2 36
+[2m• [0mIDE context could not be enabled. [38;5;8mOpen this project in VS Code or Cursor with the Codex extension[39m
+[38;5;8mactive.[39m
+
+[2m• [0mNo compatible setup was found to import.
+
+[38;5;5m/mcp[39m
+
+🔌  [1mMCP Tools[0m
+
+[1m[38;5;2m  • [39mcodex_tui[0m: [1m[38;5;2mconnected[0;2m (13 tools)[0m
+
+[2m  Use /mcp verbose for tools and resources.[0m
+
+[38;5;5m/mcp[39m
+
+🔌  [1mMCP Tools[0m
+
+[1m[38;5;2m  • [39mcodex_tui[0m: [1m[38;5;2mconnected[0;2m (13 tools)[0m
+    • Auth: Bearer token
+    • Tools: create_thread, create_worktree, fork_thread, get_worktree_creation_status,
+list_archived_threads, list_threads, list_worktrees, open_in_codex, read_thread,
+send_message_to_thread, set_thread_archived, set_thread_title, wait_threads
+    • Resources: (none)
+    • Resource templates: (none)
+
+
+[38;5;5m/ps[39m
+
+[1mBackground terminals[0m
+
+[3m  • No background terminals running.[0m
+
+[2m• [0mCurrent working directory: /home/me/work/fakeapi/
+cmds/xh
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.2 Sol default fast[39m · [38;5;151m~[39m
+  [1m←[0m for agents · [1m?[0m for shortcuts                                          ⚠ [38;5;179m2 warnings[39m · [1mf2[0m to view

@@ -1,0 +1,207 @@
+package supervisor
+
+import (
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/engeloded/helmyard/internal/harness"
+)
+
+// planPage is the dialog that asks for the approval of a plan, as far as it is on the screen. A
+// long plan is there only in part, while its choices always are.
+type planPage struct {
+	// shown are the rows of the plan that are in sight.
+	shown []string
+	// file is the end of the name of the plan's own file, "" when the screen does not name one.
+	file string
+	// codex says that it is Codex's, and cut that the start of the plan is out of sight there.
+	codex, cut bool
+	choices    []planChoice
+	// clipped says that the screen has no room for all of the choices.
+	clipped bool
+	// cursor is the choice that has it, from 1.
+	cursor int
+	// own is the choice with a line for the user's words, 0 without one, and draft what it holds.
+	own   int
+	draft string
+	// part is all of the dialog that is on the screen.
+	part []string
+}
+
+type planChoice struct{ label, detail string }
+
+const (
+	// ownPlanWords is what the line for the user's own words shows before there are any.
+	ownPlanWords = "Tell Claude what to change"
+	ownPlanHint  = "shift+tab to approve with this feedback"
+
+	claudePlanAsks = "Would you like to proceed?"
+	codexPlanAsks  = "Implement this plan?"
+)
+
+var (
+	planChoiceRow = regexp.MustCompile(`^ *([❯›↑↓])? *([1-9])\. (.*)$`)
+	planFileName  = regexp.MustCompile(`([^\s/…]+\.md)(?:\s|$)`)
+	twoColumns    = regexp.MustCompile(` {2,}`)
+	codexWorked   = regexp.MustCompile(`^\s*Worked for `)
+
+	codexPlanStarts = regexp.MustCompile(`^• Proposed Plan\s*$`)
+)
+
+// readPlanPage reads the dialog of either agent. It reports false for any other screen. In a window
+// of few rows Claude leaves out choices, which clipped tells; without all of Codex's it is no dialog.
+func readPlanPage(v harness.Screen) (planPage, bool) {
+	rows := v.Rows()
+	for i := len(rows) - 1; i >= 0; i-- {
+		read := claudePlanPage
+		switch strings.TrimSpace(rows[i]) {
+		case claudePlanAsks:
+		case codexPlanAsks:
+			read = codexPlanPage
+		default:
+			continue
+		}
+		p, ok := read(rows[:i], rows[i+1:])
+		p.part = dialogPart(rows)
+		return p, ok
+	}
+	return planPage{}, false
+}
+
+func claudePlanPage(above, below []string) (planPage, bool) {
+	p, footer, ok := readPlanChoices(below)
+	if !ok {
+		return planPage{}, false
+	}
+	for i, c := range p.choices {
+		if words, isOwn := strings.CutSuffix(c.label, ownPlanHint); isOwn {
+			p.own, p.draft = i+1, strings.TrimSpace(words)
+			p.choices[i].label = ownPlanWords
+		}
+	}
+	if p.draft == ownPlanWords {
+		p.draft = ""
+	}
+	// The cursor can stand where the arrow would. The line for the user's words is always the last.
+	p.clipped = p.clipped || p.own == 0
+	// Below the dialog there is nothing but the line with a session's name.
+	if end := slices.IndexFunc(footer, func(row string) bool { return strings.HasPrefix(row, harness.Rule) }); end >= 0 {
+		if plain(strings.Join(footer[end+1:], "")) != "" {
+			return planPage{}, false
+		}
+		footer = footer[:end]
+	}
+	if !strings.HasPrefix(plain(strings.Join(footer, "")), "ctrl+gtoedit") {
+		return planPage{}, false
+	}
+	for _, row := range footer {
+		if m := planFileName.FindStringSubmatch(row); m != nil {
+			p.file = m[1]
+		}
+	}
+	rule := len(above) - 1
+	for rule >= 0 && !strings.HasPrefix(strings.TrimSpace(above[rule]), harness.Rule) {
+		if plain(above[rule]) != "" {
+			return planPage{}, false
+		}
+		rule--
+	}
+	for i := rule - 1; i >= 0; i-- {
+		switch text := strings.TrimSpace(strings.TrimRight(above[i], " ↑↓")); {
+		case strings.HasPrefix(text, "▔"):
+			return p, true
+		// Both scroll away with the plan.
+		case text != "Ready to code?" && text != "Here is Claude's plan:":
+			p.shown = append(p.shown, text)
+		}
+	}
+	return planPage{}, false
+}
+
+func codexPlanPage(above, below []string) (planPage, bool) {
+	p, footer, ok := readPlanChoices(below)
+	if !ok || p.clipped || len(p.choices) == 1 || plain(strings.Join(footer, "")) != "enterselect·escback" {
+		return planPage{}, false
+	}
+	for i, c := range p.choices {
+		if at := twoColumns.FindStringIndex(c.label); at != nil {
+			p.choices[i] = planChoice{c.label[:at[0]], c.label[at[1]:]}
+		}
+	}
+	end := len(above)
+	for end > 0 && (plain(above[end-1]) == "" || codexWorked.MatchString(above[end-1])) {
+		end--
+	}
+	// The user's message can stand above, or stay at the top while the plan moves by below it.
+	start := end
+	for start > 0 && !codexPlanStarts.MatchString(above[start-1]) && !strings.HasPrefix(above[start-1], "›") {
+		start--
+	}
+	p.codex, p.shown = true, above[start:end]
+	p.cut = start == 0 || !codexPlanStarts.MatchString(above[start-1])
+	return p, true
+}
+
+// readPlanChoices reads the numbered lines, each with the rows it takes, and returns what is
+// below them. An arrow in place of the cursor says that there are more of them that way.
+func readPlanChoices(rows []string) (p planPage, below []string, ok bool) {
+	list, below := untilBlank(rows)
+	for _, row := range list {
+		m := planChoiceRow.FindStringSubmatch(row)
+		switch {
+		case m != nil && (m[2] == strconv.Itoa(len(p.choices)+1) || len(p.choices) == 0 && m[1] == "↑"):
+			p.choices = append(p.choices, planChoice{label: strings.TrimSpace(m[3])})
+			switch m[1] {
+			case "":
+			case "↑", "↓":
+				p.clipped = true
+			default:
+				p.cursor = len(p.choices)
+			}
+		case len(p.choices) == 0:
+			return planPage{}, nil, false
+		default:
+			p.choices[len(p.choices)-1].label += " " + strings.TrimSpace(row)
+		}
+	}
+	return p, below, p.cursor > 0
+}
+
+// shows reports that the dialog is about the plan with this text and file. Claude's names the file,
+// and each word in sight has to be the plan's; Codex's has the end of the plan right above it.
+func (p planPage) shows(text, file string) bool {
+	if p.codex {
+		return endsAs(text, p.shown, p.cut)
+	}
+	if p.file == "" || !strings.HasSuffix(filepath.Base(file), p.file) {
+		return false
+	}
+	return p.wordsAreIn(text)
+}
+
+// wordsAreIn reports that each word of the plan in sight is in the text.
+func (p planPage) wordsAreIn(text string) bool {
+	known := letters(text)
+	for _, word := range strings.Fields(strings.Join(p.shown, " ")) {
+		word = letters(word)
+		// A shorter one is a mark, or the number of a line, which can be drawn as a letter.
+		if len([]rune(word)) >= 3 && !strings.Contains(known, word) {
+			return false
+		}
+	}
+	return true
+}
+
+// letters are the letters and digits of a text.
+func letters(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, text)
+}

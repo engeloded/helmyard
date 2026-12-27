@@ -1,0 +1,78 @@
+// The sections of the Settings. They stand apart from the form's own code, which reads YAML and is
+// loaded with its page only: the router, the navigation and the command palette name them too.
+
+import type { Harness } from '@/api/types'
+
+export type SectionId = 'general' | 'agents' | 'projects' | 'notifications' | 'hooks' | 'network' | 'file'
+
+interface Section {
+  id: SectionId
+  title: string
+  about: string
+  /** Cards of the form, each with keys or the first parts of keys. */
+  groups: { title: string; keys: string[] }[]
+  /** What else a search finds it by. */
+  words?: string
+}
+
+export const SECTIONS: Section[] = [
+  {
+    id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette editor vs code vscode update version release',
+    groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
+  },
+  {
+    id: 'agents', title: 'Agents', about: 'What Helmyard starts, and each agent’s own settings',
+    groups: [{ title: 'Agents and shell', keys: ['agents', 'default_agent', 'permissions', 'shell'] }],
+  },
+  {
+    id: 'projects', title: 'Projects and tasks', about: 'Folders, tickets and their buttons', words: 'jira',
+    groups: [{ title: 'Projects', keys: ['projects'] }, { title: 'Tickets', keys: ['tasks'] }, { title: 'Ticket buttons', keys: ['actions'] }],
+  },
+  {
+    id: 'notifications', title: 'Notifications', about: 'How you hear that an agent needs you', words: 'alerts push phone public url',
+    groups: [
+      { title: 'In the browser', keys: ['alerts.browser', 'alerts.phone', 'alerts.hide_titles'] },
+      { title: 'ntfy', keys: ['alerts.ntfy.enabled', 'alerts.ntfy.server', 'alerts.ntfy.topic', 'alerts.ntfy.include_text', 'public_url', 'alerts.ntfy.token_env', 'alerts.ntfy.priority'] },
+    ],
+  },
+  { id: 'hooks', title: 'Hooks', about: 'How Helmyard hears from the agents', groups: [{ title: 'Folders', keys: ['hook_folders'] }] },
+  { id: 'network', title: 'Network', about: 'Who can reach Helmyard, and where', groups: [{ title: 'Access', keys: ['listen', 'allowed_origins'] }], words: 'port address' },
+  { id: 'file', title: 'Config file', about: 'The same settings as text', groups: [], words: 'yaml' },
+]
+
+/** The place of the agents' own settings inside their section. */
+export const OWN_SETTINGS = 'own-settings'
+
+export const isSectionId = (word: string | undefined): word is SectionId => SECTIONS.some(({ id }) => id === word)
+
+export const titleOf = (id: SectionId) => SECTIONS.find((section) => section.id === id)!.title
+
+export const isSettingsPath = (pathname: string) => /^\/settings(?:\/|$)/.test(pathname)
+
+/** The section that an address names, if any. */
+export function sectionAt(pathname: string): SectionId | undefined {
+  const word = isSettingsPath(pathname) ? pathname.split('/')[2] : undefined
+  return isSectionId(word) ? word : undefined
+}
+
+/** The agent that an address names, whose own settings are shown. */
+export function agentOf(search: object): Harness | undefined {
+  const agent = 'agent' in search ? search.agent : undefined
+  return agent === 'claude' || agent === 'codex' ? agent : undefined
+}
+
+/** Where the sections of the former one long page went, by the hash that they had. */
+export const MOVED: Record<string, { section: SectionId; hash?: string }> = {
+  'agents-and-shell': { section: 'agents' },
+  tickets: { section: 'projects' },
+  'ticket-buttons': { section: 'projects', hash: 'actions' },
+  sessions: { section: 'general' },
+  alerts: { section: 'notifications' },
+  'look-and-access': { section: 'network' },
+}
+
+/** The section of a key of the config file. One that no section names is under General. */
+export function sectionOfKey(path: string): SectionId {
+  const top = path.split('.')[0]
+  return SECTIONS.find(({ groups }) => groups.some(({ keys }) => keys.some((key) => key.split('.')[0] === top)))?.id ?? 'general'
+}

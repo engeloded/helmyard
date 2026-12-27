@@ -1,0 +1,112 @@
+package config
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// Field describes one key of the file for a page. A * in the path stands for a name that the
+// user chooses.
+type Field struct {
+	Path string `json:"path"`
+	// Type is text, choice, flag, list, folder, folders, command, pattern, secret, prompt or
+	// group, which only holds others.
+	Type    string   `json:"type"`
+	Choices []string `json:"choices,omitempty"`
+	// Default is what holds without the key; it is left out where that depends on others, and
+	// the description says on what.
+	Default     json.RawMessage `json:"default,omitempty"`
+	Description string          `json:"description"`
+}
+
+var recoveryChoices = []string{"resume", "continue", "ask", "off"}
+
+var fields = []Field{
+	{Path: "agents", Type: "group", Description: "What you can start, each under a name of your choice. Without any: plain claude and codex."},
+	{Path: "agents.*.harness", Type: "choice", Choices: []string{"claude", "codex"}, Description: "Which program this is, or which one its wrapper starts. Required."},
+	{Path: "agents.*.command", Type: "command", Description: "The program and its first arguments, run without a shell. By default the program's own name. Never put a secret here."},
+	{Path: "agents.*.models", Type: "list", Description: "The models to choose from; the first is the default."},
+	{Path: "agents.*.base_url", Type: "text", Description: "The address of another provider. By default the program's own."},
+	{Path: "agents.*.api_key", Type: "secret", Description: "Where the provider's key is, never the key itself. It is read at each launch. A file needs chmod 600."},
+	{Path: "default_agent", Type: "text", Description: "Chosen when none is named. By default the first one."},
+	{Path: "shell", Type: "command", Description: "What a session without an agent runs. By default your $SHELL, else bash."},
+	{Path: "tasks", Type: "group", Description: "Where tickets come from."},
+	{Path: "tasks.mode", Type: "choice", Choices: []string{TasksOff, TasksJira}, Description: "Jira shows your tickets of Jira Cloud, read-only."},
+	{Path: "tasks.site", Type: "text", Description: "Such as https://company.atlassian.net."},
+	{Path: "tasks.cloud_id", Type: "text", Description: "Only a token with scopes needs it."},
+	{Path: "tasks.email", Type: "text", Description: "The account that the token is of."},
+	{Path: "tasks.token", Type: "secret", Description: "Where the token is, never the token itself. A file needs chmod 600."},
+	{Path: "tasks.my_tickets", Type: "text", Description: "The JQL query that finds them."},
+	{Path: "projects", Type: "group", Description: "Folders to start in, each under a short name. With Jira it is the part of the ticket's key before the number."},
+	{Path: "projects.*.folder", Type: "folder", Description: "Where its sessions open."},
+	{Path: "actions", Type: "group", Description: "The buttons of a ticket, each under a name of your choice. The first that matches is the main one."},
+	{Path: "actions.*.label", Type: "text", Description: "The button's text. By default the action's name."},
+	{Path: "actions.*.for", Type: "group", Description: "Which tickets the action is for: all given conditions must hold. By default every ticket."},
+	{Path: "actions.*.for.type", Type: "list", Description: "One of these ticket types."},
+	{Path: "actions.*.for.project", Type: "list", Description: "One of these projects."},
+	{Path: "actions.*.for.label", Type: "list", Description: "One of these labels."},
+	{Path: "actions.*.for.status", Type: "list", Description: "One of these statuses."},
+	{Path: "actions.*.prompt", Type: "prompt", Description: "You can edit it before the start. It takes {key}, {url}, {type}, {project} and {title}; by default it is {key}. Other people can write a ticket's title and type, so these could steer the agent."},
+	{Path: "actions.*.prompt.claude", Type: "text", Description: "The prompt for Claude Code."},
+	{Path: "actions.*.prompt.codex", Type: "text", Description: "The prompt for Codex."},
+	{Path: "actions.*.agent", Type: "text", Description: "By default the default agent."},
+	{Path: "actions.*.after_reboot", Type: "choice", Choices: recoveryChoices, Description: "What its sessions do after a reboot, where that differs from the others."},
+	{Path: "group_by", Type: "list", Choices: []string{"epic", "ticket", "parent_session", "folder"}, Description: "The first that applies to a session counts."},
+	{Path: "ticket_pattern", Type: "pattern", Description: "A regular expression that finds a ticket's key."},
+	{Path: "permissions", Type: "choice", Choices: []string{"ask", "accept_edits", "plan", "auto", "yolo"}, Description: "What new agents do without asking. In Auto the agent has its actions reviewed instead of asking. Never ask lets them do everything."},
+	{Path: "recovery", Type: "group", Description: "What happens to sessions after a reboot."},
+	{Path: "recovery.default", Type: "choice", Choices: recoveryChoices, Description: "Resume reopens a session and waits for you, and can also tell the agent to go on. Ask only offers it. A shell opens anew in its folder."},
+	{Path: "recovery.helpers", Type: "choice", Choices: []string{"with_parent", "resume"}, Description: "Helpers are sessions that an agent started. They come back with that session, or each by itself."},
+	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you."},
+	{Path: "alerts.browser", Type: "flag", Description: "While Helmyard is open in a tab."},
+	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address among the other addresses of Network."},
+	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you."},
+	{Path: "alerts.ntfy", Type: "group", Description: "Alerts through ntfy, to the ntfy app on your phone. Off unless you turn it on."},
+	{Path: "alerts.ntfy.enabled", Type: "flag", Description: "Sends each alert to the ntfy app on your phone, with the session's name and a link."},
+	{Path: "alerts.ntfy.include_text", Type: "flag", Description: "What it asked or said, shortened. This text goes to the ntfy server."},
+	{Path: "alerts.ntfy.server", Type: "text", Description: "ntfy.sh, or one of your own."},
+	{Path: "alerts.ntfy.topic", Type: "text", Description: "Subscribe to it in the app. On a public server anyone who knows it can read it, so keep it long and random."},
+	{Path: "alerts.ntfy.token_env", Type: "text", Description: "The name of the variable that holds the access token, never the token itself. Only a protected topic needs it."},
+	{Path: "alerts.ntfy.priority", Type: "group", Description: "ntfy's priority of each kind of alert."},
+	{Path: "alerts.ntfy.priority.needs_you", Type: "choice", Choices: NtfyPriorities, Description: "When an agent asks you something."},
+	{Path: "alerts.ntfy.priority.finished", Type: "choice", Choices: NtfyPriorities, Description: "When an agent has finished its turn."},
+	{Path: "alerts.ntfy.priority.limit", Type: "choice", Choices: NtfyPriorities, Description: "When a usage limit pauses a session."},
+	{Path: "theme", Type: "group", Description: "How the pages look."},
+	{Path: "theme.palette", Type: "choice", Choices: Palettes, Description: "The colours, by day and by night."},
+	{Path: "updates", Type: "group", Description: "New releases of Helmyard."},
+	{Path: "updates.check", Type: "flag", Description: "Asks GitHub every few hours for a new release and tells you. It sends nothing about you or this machine, and installs nothing until you say so."},
+	{Path: "hook_folders", Type: "folders", Description: "Sessions that you start outside the app are reported when they are in one of these."},
+	{Path: "listen", Type: "text", Description: "The IP address and port that the app is served at."},
+	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses, else the one Helmyard is served at."},
+	{Path: "allowed_origins", Type: "list", Description: "Where else browsers reach the app, such as an HTTPS tunnel. Whoever logs in there can start programs as you."},
+}
+
+// Fields describes every key of the file, in the order a page shows them.
+func Fields() []Field {
+	raw, err := json.Marshal(defaults().Settings())
+	var all map[string]any
+	if err == nil {
+		err = json.Unmarshal(raw, &all)
+	}
+	out := make([]Field, len(fields))
+	for i, f := range fields {
+		out[i] = f
+		if err == nil && f.Type != "group" && f.Type != "secret" && f.Path != "default_agent" && !strings.Contains(f.Path, "*") {
+			out[i].Default = lookUp(all, f.Path)
+		}
+	}
+	return out
+}
+
+func lookUp(all map[string]any, path string) json.RawMessage {
+	var value any = all
+	for key := range strings.SplitSeq(path, ".") {
+		group, _ := value.(map[string]any)
+		value = group[key]
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil
+	}
+	return raw
+}

@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { History, Moon, Play, RotateCcw, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
+import { getHistory, getHome } from '@/api/client'
+import type { Home, PastSession, Session } from '@/api/types'
+import { useTheme } from '@/components/ui/theme-provider'
+import { OWN_SETTINGS, SECTIONS } from '@/lib/config/sections'
+import { folderName } from '@/lib/folderName'
+import type { PaletteItem } from '@/lib/paletteItems'
+import { formatRelative } from '@/lib/relativeTime'
+import { isShell, kindOf } from '@/lib/sessionKind'
+import { sessionLabel } from '@/lib/sessionName'
+import { navItems } from '@/routes/Nav'
+import { useShell } from '@/routes/shellContext'
+import { startersOf, useAgents, useQuickStart } from './useQuickStart'
+
+/** How long typing must pause before the daemon is asked. */
+const SEARCH_DELAY_MS = 200
+const ENDED_SHOWN = 6
+/** How many projects are offered before the user types. */
+const PROJECTS_SHOWN = 2
+
+const wordsOf = (s: Session) => [s.id, s.ticket_key, s.group_name, s.cwd, s.model, s.tmux_session].filter(Boolean).join(' ')
+
+/** The ended sessions that the daemon finds, the last ones without a search. */
+function useEnded(query: string): PastSession[] {
+  const [found, setFound] = useState<PastSession[]>([])
+  useEffect(() => {
+    let left = false
+    const ask = () =>
+      getHistory({ state: 'dead', order: 'changed', limit: ENDED_SHOWN, ...(query && { q: query }) }).then(
+        (list) => !left && setFound(list.items),
+        () => !left && setFound([]), // the rest of the palette goes on without
+      )
+    const timer = setTimeout(() => void ask(), query ? SEARCH_DELAY_MS : 0)
+    return () => {
+      left = true
+      clearTimeout(timer)
+    }
+  }, [query])
+  return found
+}
+
+function useProjects(): Home['projects'] {
+  const [projects, setProjects] = useState<Home['projects']>([])
+  useEffect(() => {
+    let left = false
+    getHome().then(
+      (home) => !left && setProjects(home.projects),
+      () => {}, // as above
+    )
+    return () => {
+      left = true
+    }
+  }, [])
+  return projects
+}
+
+/** usePaletteItems is everything that the command palette offers. */
+export function usePaletteItems(query: string, onNew: () => void, onResume: () => void): PaletteItem[] {
+  const navigate = useNavigate()
+  const { snapshot, healthz } = useShell()
+  const { theme, mode, setTheme } = useTheme()
+  const ended = useEnded(query.trim())
+  const projects = useProjects()
+  const starters = startersOf(useAgents())
+  const quick = useQuickStart()
+
+  const open = (sessionId: string, chat = false) => void navigate({ to: '/sessions/$sessionId', params: { sessionId }, search: chat ? { view: 'chat' } : {} })
+  const iconOf = (s: Session) => (isShell(s) ? SquareTerminal : Sparkles)
+  const waits = (snapshot?.needs_you ?? []).filter((wait) => wait.ledger_id)
+  const waiting = new Set(waits.map((wait) => wait.ledger_id))
+  const dark = mode === 'dark'
+
+  return [
+    ...waits.map(({ key, ledger_id, name, message, in_terminal }): PaletteItem => ({
+      id: `wait ${key}`, section: 'Needs you', label: name, hint: message, icon: MessageCircleQuestion, urgent: true, run: () => open(ledger_id!, !in_terminal),
+    })),
+    ...(snapshot?.sessions ?? [])
+      .filter((s) => !waiting.has(s.id))
+      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: `${kindOf(s)}, ${folderName(s.cwd)}`, words: wordsOf(s), icon: iconOf(s), run: () => open(s.id) })),
+    { id: 'new', section: 'Actions', label: 'New session…', hint: 'Choose the agent, the folder and the first message', words: 'start launch', icon: Play, run: onNew },
+    { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
+    ...projects.flatMap((project, i) =>
+      starters.map((starter): PaletteItem => ({
+        id: `start ${starter.label} ${project.folder}`,
+        section: 'Start in a project',
+        label: `${starter.label} in ${project.name}`,
+        hint: project.branch ?? project.folder,
+        words: `start new open ${project.key ?? ''} ${project.folder}`,
+        icon: starter.harness === 'shell' ? SquareTerminal : Sparkles,
+        hidden: i >= PROJECTS_SHOWN,
+        run: () => void quick.start(starter, project.folder),
+      })),
+    ),
+    ...ended.map((s): PaletteItem => ({
+      id: `ended ${s.id}`, section: 'Ended', label: sessionLabel(s), hint: `${folderName(s.cwd)}, ${formatRelative(s.end?.at ?? s.updated_at)}`, words: wordsOf(s), icon: History, found: true, run: () => open(s.id),
+    })),
+    ...(query.trim()
+      ? [{ id: 'history', section: 'Ended', label: `Search the history for “${query.trim()}”`, icon: History, last: true, run: () => void navigate({ to: '/history', search: { q: query.trim() } }) }]
+      : []),
+    ...navItems(healthz).map((nav): PaletteItem => ({ id: `page ${nav.to}`, section: 'Go to', label: nav.label, words: 'page', icon: nav.icon, run: () => void navigate({ to: nav.to }) })),
+    { id: 'theme', section: 'Actions', label: dark ? 'Switch to light mode' : 'Switch to dark mode', words: 'theme look', icon: dark ? Sun : Moon, run: () => setTheme(dark ? 'light' : 'dark') },
+    ...(theme === 'system' ? [] : [{ id: 'theme-system', section: 'Actions', label: 'Follow the light and dark mode of the system', words: 'theme look automatic', icon: SunMoon, hidden: true, run: () => setTheme('system') } satisfies PaletteItem]),
+    ...SECTIONS.map(({ id, title, groups, words }): PaletteItem => ({
+      id: `settings ${id}`, section: 'Settings', label: title, words: `${groups.flatMap((group) => [group.title, ...group.keys]).join(' ').replaceAll('_', ' ')} ${words ?? ''}`, icon: Settings2, hidden: true, run: () => void navigate({ to: '/settings/$section', params: { section: id } }),
+    })),
+    { id: 'settings of the agents', section: 'Settings', label: 'Agents’ own settings', words: 'claude codex mcp instructions model', icon: Settings2, hidden: true, run: () => void navigate({ to: '/settings/$section', params: { section: 'agents' }, hash: OWN_SETTINGS }) },
+    { id: 'setup', section: 'Settings', label: 'Open the setup', words: 'hooks first run', icon: Settings2, hidden: true, run: () => void navigate({ to: '/setup' }) },
+  ]
+}

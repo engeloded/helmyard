@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'react'
+import type { AgentConfig } from '@/api/agentConfig'
+import { getAgentConfig, getAgentModels } from '@/api/client'
+import type { Agent, AgentModel } from '@/api/types'
+import { modelLabel } from '@/lib/modelLabel'
+
+export interface AgentModels {
+  /** What the agent runs without a choice, '' when that is not known. */
+  own: string
+  list: { value: string; label: string }[]
+  /** Why the list is not there. */
+  note?: string
+}
+
+/** Claude also lists its own choice, which is the first entry already. */
+const DEFAULT = 'default'
+
+type Asked<T> = T | 'failed' | null
+
+/** The models of the agent: those that Helmyard's configuration lists, or else those that the
+ *  installed program or the agent's gateway offers, as in the Settings. */
+export function useAgentModels(agent: Agent | undefined): AgentModels {
+  const [config, setConfig] = useState<Asked<AgentConfig>>(null)
+  const [offered, setOffered] = useState<{ agent: string; models: AgentModel[] | 'failed' } | null>(null)
+  const isListed = agent !== undefined && agent.models.length > 0
+  const readsOwn = agent !== undefined && !isListed
+  // Also for a list of the configuration, which has only what the agent calls them.
+  const asks = agent?.name ?? null
+
+  useEffect(() => {
+    if (!readsOwn) return
+    let left = false
+    getAgentConfig().then(
+      (read) => !left && setConfig(read),
+      () => !left && setConfig('failed'),
+    )
+    return () => {
+      left = true
+    }
+  }, [readsOwn])
+
+  useEffect(() => {
+    if (asks === null) return
+    let left = false
+    getAgentModels(asks).then(
+      (models) => !left && setOffered({ agent: asks, models }),
+      () => !left && setOffered({ agent: asks, models: 'failed' }),
+    )
+    return () => {
+      left = true
+    }
+  }, [asks])
+
+  if (!agent) return { own: '', list: [] }
+  const answer = offered?.agent === asks ? offered.models : null
+  const models = Array.isArray(answer) ? answer : []
+  if (isListed) return { own: nameOf(agent.models[0], models), list: agent.models.map((model) => ({ value: model, label: nameOf(model, models) })) }
+  const own = ownOf(agent, config, models)
+  if (answer === null) return { own, list: [], note: 'Asking the agent for its models…' }
+  const list = models.filter((model) => model.id !== DEFAULT).map((model) => ({ value: model.id, label: modelLabel(model.name, model.runs) }))
+  return { own, list, note: list.length === 0 ? 'The agent did not tell its models. Another one can be typed.' : undefined }
+}
+
+/** The model of the agent's own settings, or what the agent takes when they name none. */
+function ownOf(agent: Agent, config: Asked<AgentConfig>, models: AgentModel[]): string {
+  const settings = config === null || config === 'failed' ? undefined : config.agents.find((one) => one.harness === agent.harness)
+  if (!settings || settings.problem) return ''
+  const set = settings.values.model
+  if (set === undefined || set === DEFAULT) return models.find((model) => model.id === DEFAULT)?.runs ?? ''
+  return nameOf(String(set), models)
+}
+
+function nameOf(id: string, models: AgentModel[]): string {
+  const model = models.find((one) => one.id === id)
+  return model ? modelLabel(model.name, model.runs) : id
+}

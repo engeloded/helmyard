@@ -1,0 +1,90 @@
+# Contributing
+
+Thank you for looking at this. Bug reports, ideas and pull requests are all welcome.
+
+## Reporting a bug
+
+Open an issue with what you did, what you expected and what happened. Please add the output of `helmyard version` and
+`helmyard doctor --no-agents`, your system, and the version of Claude Code or Codex. Read the output before you paste it,
+since it can contain paths and names. Transcripts and screenshots can contain secrets, so check those too.
+
+Report security problems privately, as [SECURITY.md](SECURITY.md) says.
+
+## Before a large change
+
+Open an issue first, so that we can agree on the direction before you spend a weekend on it. Small fixes can go straight to
+a pull request.
+
+## Building
+
+You need Go 1.26.12 or later (Go fetches it by itself), Node 22 (22.22.2 or later), Python 3.11 or later, tmux and git.
+
+```sh
+make build        # the web app and the program, into bin/
+make test         # web, ticket board and Go tests
+make e2e          # browser tests
+make lint         # golangci-lint, ESLint, types and shellcheck
+```
+
+`make e2e` uses Playwright. Install its browsers once with `cd web && npx playwright install chromium firefox webkit`.
+
+The tests use their own folders, their own tmux server and fake agents. They do not touch an installed Helmyard and do not
+call a model. If you run your own build beside an installed one, give it other folders and another port through
+`HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.
+
+[docs/architecture.md](docs/architecture.md) explains how the parts fit together.
+
+## Rules for the code
+
+- The core knows sessions, groups, alerts and links. It knows no company, ticket prefix, branch name or skill. Those belong
+  in the configuration.
+- Nothing starts work by itself, and nothing answers an agent for the user.
+- Features must not make the agents use more tokens.
+- Never log a secret or the text of a conversation, and never store a secret.
+- Database migrations are numbered and only go forward. Do not edit one that was released.
+- Add tests for what you change, and check pages at desktop and phone size.
+
+## Pull requests
+
+Branch off `develop`, the default branch, and open the pull request against it. Keep each one to a single topic. Say what
+changes for the user, how you tested it and what you did not test. Commit messages start with a type, such as
+`fix: Chat keeps its place when a photo loads`.
+
+A pull request can be merged when the check `ci` is green. It stands for all the others:
+
+| Jobs | What they do |
+|---|---|
+| Lint | Go vet and golangci-lint for Linux and macOS, ESLint, TypeScript, shellcheck, actionlint |
+| Test | Go on Linux and macOS, the web app, the ticket board on the oldest and the newest Python |
+| Build, E2E | The program, the archives of a release, and the browser tests at desktop and phone size, in 8 parts |
+| Install | Install, update, going back from a broken release and uninstall, with the real systemd and launchd |
+| Security | govulncheck, npm audit, a secret scan of the whole history, CodeQL; also once a week |
+
+- **Coverage** has a floor for each language: `.github/scripts/go_coverage.sh`, `web/vite.config.ts` and, for the ticket
+  board, `.github/workflows/ci.yml`. Raise it when the number grows, and do not lower it.
+- **A skipped test fails CI** unless `.github/expected-skips.txt` has it with a reason. That file also says how to run the
+  tests that need a real Claude Code or Codex, which CI does not have.
+
+## Releases
+
+For the maintainer. A tag on `develop` is a release:
+
+```sh
+git switch develop && git pull
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+`.github/workflows/release.yml` then runs all of CI on that commit, builds the archives with `make release`, tries each on its
+own system, and publishes them with `install.sh` and `SHA256SUMS`, all at once. If a job fails, nothing is published: run it
+again when the machine was at fault, else fix it and take the next number, since a pushed tag cannot be moved.
+
+`v1.2.0-rc.1` (or `-beta.1`, `-alpha.1`) makes a prerelease. Neither the one-line installer nor `helmyard update` offers it:
+who wants to try it downloads its archive. Helmyard takes it for a build of your own and does not update it, so go on to the
+final release by running the one-line installer.
+
+`.github/rulesets/apply.sh OWNER/REPO` sets up the protection of `develop` and of the tags. It is needed once for a repository.
+
+## License
+
+By contributing you agree that your work is licensed under the
+[GNU Affero General Public License v3.0 only](LICENSE) (AGPL-3.0-only).

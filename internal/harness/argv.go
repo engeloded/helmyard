@@ -1,0 +1,180 @@
+// Package harness knows the two agent programs: their options, and the files in which they
+// keep their conversations.
+package harness
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// Options is what one start of an agent asks for.
+type Options struct {
+	// Command is the program and the arguments that come before the harness's own. It can be
+	// a wrapper around the agent, which must pass the rest on.
+	Command        []string
+	Model          string
+	PermissionMode store.PermissionMode
+	Prompt         string
+	// ConversationID is the conversation to continue, or for a new Claude session the id it
+	// is to use. A new Codex session chooses its own.
+	ConversationID string
+	// DraftURL is where the agent reports the text of a message while it writes it, empty for
+	// nowhere. Only Claude can.
+	DraftURL string
+	// DraftHeaders go with each report.
+	DraftHeaders map[string]string
+	// OwnSubagents leaves the subagents of Codex as the user configured them.
+	OwnSubagents bool
+}
+
+// ChoosesOwnID reports a harness that names a new conversation itself.
+func ChoosesOwnID(h store.Harness) bool { return h == store.HarnessCodex }
+
+// LaunchArgv is the command line of a new conversation, or of a shell, which gets nothing added.
+func LaunchArgv(h store.Harness, o Options) ([]string, error) {
+	switch h {
+	case store.HarnessClaude:
+		if o.ConversationID == "" {
+			return nil, errors.New("harness: a new Claude session needs an id")
+		}
+		return claudeArgv(o, "--session-id")
+	case store.HarnessCodex:
+		return codexArgv(o, nil)
+	case store.HarnessShell:
+		if len(o.Command) == 0 || o.Prompt != "" {
+			return nil, errors.New("harness: a shell needs a command and takes no prompt")
+		}
+		return slices.Clone(o.Command), nil
+	}
+	return nil, fmt.Errorf("harness: unknown harness %q", h)
+}
+
+// ResumeArgv is the command line that continues a conversation.
+func ResumeArgv(h store.Harness, o Options) ([]string, error) {
+	if o.ConversationID == "" {
+		return nil, errors.New("harness: no conversation to resume")
+	}
+	switch h {
+	case store.HarnessClaude:
+		return claudeArgv(o, "--resume")
+	case store.HarnessCodex:
+		return codexArgv(o, []string{"resume", o.ConversationID})
+	}
+	return nil, fmt.Errorf("harness: unknown harness %q", h)
+}
+
+// command returns a copy of the prefix, so that nothing appended reaches the caller's.
+func (o Options) command(name string) []string {
+	if len(o.Command) == 0 {
+		return []string{name}
+	}
+	return slices.Clone(o.Command)
+}
+
+// withPrompt adds the prompt after "--": one that starts with a dash is no option. Codex runs
+// one that starts with "!" in a shell, unless a space stands before it.
+func (o Options) withPrompt(argv []string) []string {
+	if o.Prompt == "" {
+		return argv
+	}
+	return append(argv, "--", AsMessage(o.Prompt))
+}
+
+// ModeFor is the permission mode that an agent has for this one: Codex has no option to begin with a
+// plan, and only reads instead.
+func ModeFor(h store.Harness, mode store.PermissionMode) store.PermissionMode {
+	if h == store.HarnessCodex && mode == store.PermissionPlan {
+		return store.PermissionAsk
+	}
+	return mode
+}
+
+func claudeArgv(o Options, idOption string) ([]string, error) {
+	argv := append(o.command("claude"), idOption, o.ConversationID)
+	switch o.PermissionMode {
+	case store.PermissionAsk:
+		argv = append(argv, "--permission-mode", "default")
+	case store.PermissionAcceptEdits:
+		argv = append(argv, "--permission-mode", "acceptEdits")
+	case store.PermissionPlan:
+		argv = append(argv, "--permission-mode", "plan")
+	case store.PermissionAuto:
+		argv = append(argv, "--permission-mode", "auto")
+	case store.PermissionYolo:
+		argv = append(argv, "--dangerously-skip-permissions")
+	default:
+		return nil, fmt.Errorf("harness: unknown permission mode %q", o.PermissionMode)
+	}
+	if o.Model != "" {
+		argv = append(argv, "--model", o.Model)
+	}
+	argv = append(argv, o.draftFlags()...)
+	return o.withPrompt(argv), nil
+}
+
+const settingsFlag = "--settings"
+
+// draftTimeout is how many seconds Claude waits for an answer. It goes on writing meanwhile, but
+// holds text back when several are missing.
+const draftTimeout = 0.25
+
+// draftFlags lets Claude report its text. Claude adds these settings to those of the user, whose
+// own hooks run too, and whose files are not touched. Of a hook that gets no answer it shows
+// nothing.
+//
+// It takes one --settings only. One that the user configured for the agent stays, and Chat then
+// shows a message once it is complete.
+func (o Options) draftFlags() []string {
+	ownSettings := slices.ContainsFunc(o.Command, func(arg string) bool {
+		return arg == settingsFlag || strings.HasPrefix(arg, settingsFlag+"=")
+	})
+	if o.DraftURL == "" || ownSettings {
+		return nil
+	}
+	type list = []map[string]any
+	hook := map[string]any{"type": "http", "url": o.DraftURL, "timeout": draftTimeout}
+	if len(o.DraftHeaders) > 0 {
+		hook["headers"] = o.DraftHeaders
+	}
+	settings, err := json.Marshal(map[string]any{"hooks": map[string]any{"MessageDisplay": list{{"hooks": list{hook}}}}})
+	if err != nil {
+		return nil // these can always be written
+	}
+	return []string{settingsFlag, string(settings)}
+}
+
+// codexSubagentsOff keeps Codex from starting agents within itself: its setting for them, and both
+// generations of the feature.
+var codexSubagentsOff = []string{"-c", "agents.enabled=false", "-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"}
+
+func codexArgv(o Options, subcommand []string) ([]string, error) {
+	argv := append(o.command("codex"), subcommand...)
+	// Without this Codex hands the conversation to a background server that all its windows
+	// share. The agent would then be outside the session: stopping would not end it, and
+	// its transcript would not be found below the pane.
+	argv = append(argv, "--no-daemon")
+	switch ModeFor(store.HarnessCodex, o.PermissionMode) {
+	case store.PermissionAsk:
+		argv = append(argv, "--ask-for-approval", "on-request", "--sandbox", "read-only")
+	case store.PermissionAcceptEdits:
+		argv = append(argv, "--ask-for-approval", "on-request", "--sandbox", "workspace-write")
+	case store.PermissionAuto:
+		argv = append(argv, "--approve-for-me")
+	case store.PermissionYolo:
+		argv = append(argv, "--dangerously-bypass-approvals-and-sandbox")
+	default:
+		return nil, fmt.Errorf("harness: unknown permission mode %q", o.PermissionMode)
+	}
+	if !o.OwnSubagents {
+		argv = append(argv, codexSubagentsOff...)
+	}
+	if o.Model != "" {
+		argv = append(argv, "-c", "model="+o.Model)
+	}
+	return o.withPrompt(argv), nil
+}

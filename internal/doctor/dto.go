@@ -1,0 +1,44 @@
+package doctor
+
+import "github.com/engeloded/helmyard/internal/store"
+
+// Running is what a daemon says of itself in healthz.
+type Running struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
+}
+
+// Diagnostics is what only the daemon can tell: it has another environment than a terminal.
+type Diagnostics struct {
+	// Env are the names, of those that Names looks for, that the daemon has.
+	Env    []string     `json:"env"`
+	Agents []AgentState `json:"agents"`
+}
+
+// AgentState is one configured agent as the daemon sees it.
+type AgentState struct {
+	Name    string        `json:"name"`
+	Harness store.Harness `json:"harness"`
+	// ProgramError is why the program is not found, KeyError why its key cannot be read.
+	ProgramError string `json:"program_error,omitempty"`
+	KeyError     string `json:"key_error,omitempty"`
+}
+
+// JiraState is what the daemon learned from Jira.
+type JiraState struct {
+	Mode     string   `json:"mode"`
+	Problem  string   `json:"problem,omitempty"`
+	Types    []string `json:"types,omitempty"`
+	Statuses []string `json:"statuses,omitempty"`
+}
+
+// Transcript says of a conversation's file only whether it is there and has an answer.
+type Transcript struct {
+	Found    bool `json:"found"`
+	Answered bool `json:"answered"`
+}
+
+// ScreenText is the end of what an agent's terminal shows, without keys.
+type ScreenText struct {
+	Lines []string `json:"lines"`
+}

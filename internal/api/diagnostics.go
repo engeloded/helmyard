@@ -1,0 +1,159 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/doctor"
+	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/jira"
+)
+
+// diagnoseTimeout bounds the reads of keys or of Jira for one request.
+const diagnoseTimeout = 45 * time.Second
+
+// tokenOnly refuses a logged-in browser: what follows is for the command line.
+func tokenOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if loginOf(r) != "" {
+			writeJSON(w, http.StatusForbidden, apiError{Error: "this is for the command line only"})
+			return
+		}
+		next(w, r)
+	}
+}
+
+// diagnostics says what only the daemon knows of its own environment. It holds names of
+// variables and reasons, never a value or a key.
+func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), diagnoseTimeout)
+	defer cancel()
+	c := s.cfg.Config
+	out := doctor.Diagnostics{Env: doctor.Names(os.Environ(), c), Agents: []doctor.AgentState{}}
+	for _, agent := range c.Agents {
+		state := doctor.AgentState{Name: agent.Name, Harness: agent.Harness}
+		program := string(agent.Harness)
+		if len(agent.Command) > 0 {
+			program = agent.Command[0]
+		}
+		if s.cfg.Programs != nil {
+			if _, err := s.cfg.Programs(program); err != nil {
+				state.ProgramError = err.Error()
+			}
+		}
+		if agent.APIKey != nil {
+			if _, err := agent.APIKey.Read(ctx); err != nil {
+				state.KeyError = err.Error()
+			}
+		}
+		out.Agents = append(out.Agents, state)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// diagnoseJira logs in and reads the site's ticket types and statuses.
+func (s *Server) diagnoseJira(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), diagnoseTimeout)
+	defer cancel()
+	t := s.cfg.Config.Tasks
+	out := doctor.JiraState{Mode: t.Mode}
+	if t.Mode == config.TasksJira {
+		if err := s.askJira(ctx, t, &out); err != nil {
+			var problem *jira.Error
+			if errors.As(err, &problem) {
+				out.Problem = problem.Message()
+			} else {
+				out.Problem = err.Error() // of the token's reference, which holds none of it
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) askJira(ctx context.Context, t config.Tasks, out *doctor.JiraState) error {
+	token, err := t.Token.Read(ctx)
+	if err != nil {
+		return err
+	}
+	client := jira.NewClient(t.Site, t.CloudID, s.cfg.JiraTransport, 0)
+	login := jira.NewLogin(t.Email, token)
+	if err := client.Myself(ctx, login); err != nil {
+		return err
+	}
+	if out.Types, err = client.IssueTypes(ctx, login); err != nil {
+		return err
+	}
+	out.Statuses, err = client.Statuses(ctx, login)
+	return err
+}
+
+// transcript says whether the session's conversation has its file and an answer in it, and
+// nothing of what is written there.
+func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
+	row, err := s.cfg.Store.GetSession(r.PathValue("id"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var out doctor.Transcript
+	path, err := s.cfg.Supervisor.TranscriptPath(row)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if path != "" {
+		_, answered, err := harness.TurnEnd(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			writeError(w, r, err)
+			return
+		}
+		out.Found, out.Answered = err == nil, answered
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// secretName is what variables that hold a secret are usually called.
+var secretName = regexp.MustCompile(`(?i)(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS)$`)
+
+// screen is the end of what the session's terminal shows, for a terminal or a log that others
+// may read: without the agent's keys and what looks like one. When the keys cannot be read,
+// nothing is shown.
+func (s *Server) screen(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), diagnoseTimeout)
+	defer cancel()
+	row, err := s.cfg.Store.GetSession(r.PathValue("id"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if row.Harness.IsShell() {
+		writeError(w, r, invalidRequest("a shell's screen is only shown in its terminal"))
+		return
+	}
+	spec, err := s.cfg.Config.Resolve(ctx, row.Agent)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	text, err := s.cfg.Supervisor.TerminalText(ctx, row.ID, false)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var secrets []string
+	for _, secret := range spec.Secrets {
+		secrets = append(secrets, secret)
+	}
+	for _, kv := range os.Environ() { // agents inherit these
+		if name, value, _ := strings.Cut(kv, "="); secretName.MatchString(name) {
+			secrets = append(secrets, value)
+		}
+	}
+	writeJSON(w, http.StatusOK, doctor.ScreenText{Lines: doctor.Screen(text.Text, secrets)})
+}

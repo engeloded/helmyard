@@ -1,0 +1,851 @@
+=== c120-0 2 35
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: three[38;5;242m
+  [38;5;243msecond line of it[38;5;242m
+
+  [38;5;243mfourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120 [38;5;242m
+  [38;5;243mwide, nor one of 45[38;5;242m
+
+[38;5;243m[49m● [38;5;242mthree[39m
+
+[38;5;240m✻ Crunched for 1s · done 4:07 PM[39m
+
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: ok[38;5;242m
+
+[38;5;243m[49m● [38;5;242mok[39m
+
+[38;5;240m✻ Sautéed for 0s · done 4:07 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+[1m  [0mRestore the code and/or conversation to the point before…
+
+    Reply with just: ok
+    [38;5;248mNo code changes[39m
+
+    Reply with just: ok
+[38;5;248m    No code changes[39m
+
+    Reply with just: two
+[38;5;248m    No code changes[39m
+
+    Reply with just: three…
+[38;5;248m    No code changes[39m
+
+    Reply with just: ok
+[38;5;248m    No code changes[39m
+
+  [38;5;153m❯ [3m(current)[0m
+
+
+
+  [38;5;248m↑/↓ to navigate · enter to continue · esc to cancel[39m
+=== c120-3 2 26
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: three[38;5;242m
+  [38;5;243msecond line of it[38;5;242m
+
+  [38;5;243mfourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120 [38;5;242m
+  [38;5;243mwide, nor one of 45[38;5;242m
+
+[38;5;243m[49m● [38;5;242mthree[39m
+
+[38;5;240m✻ Crunched for 1s · done 4:07 PM[39m
+
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: ok[38;5;242m
+
+[38;5;243m[49m● [38;5;242mok[39m
+
+[38;5;240m✻ Sautéed for 0s · done 4:07 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+[1m  [0mRestore the code and/or conversation to the point before…
+
+    Reply with just: ok
+    [38;5;248mNo code changes[39m
+
+    Reply with just: ok
+[38;5;248m    No code changes[39m
+
+  [38;5;153m❯ Reply with just: two[39m
+[38;5;248m    No code changes[39m
+
+[38;5;153m    [39mReply with just: three…
+[38;5;248m    No code changes[39m
+
+[38;5;153m    [39mReply with just: ok
+[38;5;248m    No code changes[39m
+
+[38;5;153m    [3m[39m(current)[0m
+
+
+
+  [38;5;248m↑/↓ to navigate · enter to continue · esc to cancel[39m
+=== c120-5 2 20
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: three[38;5;242m
+  [38;5;243msecond line of it[38;5;242m
+
+  [38;5;243mfourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120 [38;5;242m
+  [38;5;243mwide, nor one of 45[38;5;242m
+
+[38;5;243m[49m● [38;5;242mthree[39m
+
+[38;5;240m✻ Crunched for 1s · done 4:07 PM[39m
+
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: ok[38;5;242m
+
+[38;5;243m[49m● [38;5;242mok[39m
+
+[38;5;240m✻ Sautéed for 0s · done 4:07 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+[1m  [0mRestore the code and/or conversation to the point before…
+
+  [38;5;153m❯ Reply with just: ok[39m
+    [38;5;248mNo code changes[39m
+
+[38;5;153m    [39mReply with just: ok
+[38;5;248m    No code changes[39m
+
+[38;5;153m    [39mReply with just: two
+[38;5;248m    No code changes[39m
+
+[38;5;153m    [39mReply with just: three…
+[38;5;248m    No code changes[39m
+
+[38;5;153m    [39mReply with just: ok
+[38;5;248m    No code changes[39m
+
+[38;5;153m    [3m[39m(current)[0m
+
+
+
+  [38;5;248m↑/↓ to navigate · enter to continue · esc to cancel[39m
+=== c120-page 2 34
+
+
+[38;5;243m● [38;5;242mtwo[39m
+
+[38;5;240m✻ Cogitated for 0s · done 4:07 PM[39m
+
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: three[38;5;242m
+  [38;5;243msecond line of it[38;5;242m
+
+  [38;5;243mfourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120 [38;5;242m
+  [38;5;243mwide, nor one of 45[38;5;242m
+
+[38;5;243m[49m● [38;5;242mthree[39m
+
+[38;5;240m✻ Crunched for 1s · done 4:07 PM[39m
+
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: ok[38;5;242m
+
+[38;5;243m[49m● [38;5;242mok[39m
+
+[38;5;240m✻ Sautéed for 0s · done 4:07 PM[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+  Restore to the point before you sent this message:
+
+  [2m│ [0m[38;5;231mReply with just: three[39m
+[38;5;231m  [2m[39m│ [0m[38;5;231msecond line of it[39m
+[38;5;231m  [2m[39m│ [0m[38;5;231m…[39m
+[38;5;231m  [2m[39m│ [0m[38;5;248m(1m ago)[39m
+
+  [38;5;248mThe conversation goes back to before this message.[39m
+[38;5;248m  The code will be unchanged.[39m
+
+  [38;5;153m❯ [38;5;248m1. [38;5;153mRestore conversation[39m
+[38;5;153m    [38;5;248m2. [39mSummarize from here
+    [38;5;248m3. [39mSummarize up to here
+    [38;5;248m4. [39mNever mind
+
+  [38;5;248menter to confirm · esc to go back[39m
+=== c80-2 2 16
+
+[38;5;240m✻ Sautéed for 0s · done 4:07 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+  Restore the code and/or conversation to the point before…
+
+    Reply with just: ok
+    [38;5;248mNo code changes[39m
+
+    Reply with just: ok
+    [38;5;248mNo code changes[39m
+
+    Reply with just: two
+    [38;5;248mNo code changes[39m
+
+  [38;5;153m❯ Reply with just: three…[39m
+[38;5;153m    [38;5;248mNo code changes[39m
+
+
+
+[38;5;248m    ↓ 2 more[39m
+
+  [38;5;248m↑/↓ to navigate · enter to continue · esc to cancel[39m
+=== c45-1 2 9
+
+[38;5;240m✻ Sautéed for 0s · done 4:07 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+  Restore the code and/or conversation to
+  the point before…
+
+    [38;5;248m↑ 4 more[39m
+  [38;5;153m❯ Reply with just: ok[39m
+[38;5;153m    [38;5;248mNo code changes[39m
+
+[38;5;248m    ↓ 1 more[39m
+
+  [38;5;248menter to continue · esc to cancel[39m
+=== c45-2 2 9
+
+[38;5;240m✻ Sautéed for 0s · done 4:07 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+  Restore the code and/or conversation to
+  the point before…
+
+    [38;5;248m↑ 3 more[39m
+  [38;5;153m❯ Reply with just: three…[39m
+[38;5;153m    [38;5;248mNo code changes[39m
+
+[38;5;248m    ↓ 2 more[39m
+
+  [38;5;248menter to continue · esc to cancel[39m
+=== c45-page 2 14
+
+[38;5;240m✻ Sautéed for 0s · done 4:07 PM[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m                                            [38;5;248m↑
+  [39mRestore to the point before you sent this
+  message:
+
+  [2m│ [0m[38;5;231mReply with just: two[39m
+  [2m│ [0m[38;5;248m(1m ago)[39m
+
+  [38;5;248mThe conversation goes back to before this[39m
+[38;5;248m  message.[39m
+  [38;5;248mThe code will be unchanged.[39m
+
+  [38;5;153m❯ [38;5;248m1. [38;5;153mRestore conversation[39m                 [38;5;248m↓
+=== c45t-3 2 9
+
+[38;5;240m✻ Brewed for 0s · done 4:17 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+  Restore the code and/or conversation to
+  the point before…
+
+    [38;5;248m↑ 9 more[39m
+  [38;5;153m❯ Use your Write tool to make f.txt …[39m
+[38;5;153m    [38;5;248mf.txt [38;5;114m+1[39m
+
+[38;5;248m    ↓ 3 more[39m
+
+  [38;5;248menter to continue · esc to cancel[39m
+=== c45t-page 2 14
+
+[38;5;240m✻ Brewed for 0s · done 4:17 PM[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m  Restore to the point before you sent this [38;5;248m↑
+  [39mmessage:
+
+  [2m│ [0m[38;5;231mWhich exact replies did I ask you for[39m
+[38;5;231m  [2m[39m│ [0m[38;5;231mso far? List them, nothing else[39m
+  [2m│ [0m[38;5;248m(2m ago)[39m
+
+  [38;5;248mThe conversation goes back to before this[39m
+[38;5;248m  message.[39m
+  [38;5;248mThe code will be restored [38;5;211m-1 [38;5;248min f.txt.[39m
+
+  [38;5;153m❯ [38;5;248m1. [38;5;153mRestore code and conversation        [38;5;248m↓
+=== c45t-page2 2 14
+
+[38;5;240m✻ Brewed for 0s · done 4:17 PM[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m  message:                                  [38;5;248m↑
+
+[39m  [2m│ [0m[38;5;231mWhich exact replies did I ask you for[39m
+  [2m│ [0m[38;5;231mso far? List them, nothing else[39m
+[38;5;231m  [2m[39m│ [0m[38;5;248m(2m ago)[39m
+
+  [38;5;248mThe conversation goes back to before this[39m
+[38;5;248m  message.[39m
+  [38;5;248mThe code will be unchanged.[39m
+
+    [38;5;248m1. [39mRestore code and conversation
+  [38;5;153m❯ [38;5;248m2. [38;5;153mRestore conversation                 [38;5;248m↓
+=== c100-kinds 2 45
+  [38;5;242mand the lamps come on one by one[39m
+[38;5;242m  in the kitchens along[39m
+
+[3m[38;5;240m∷ Interrupted · What should Claude do instead?[0m
+
+[38;5;240m[48;5;235m❯ [38;5;243mReply with just: after[38;5;242m
+
+[38;5;243m[49m● [38;5;242mafter[39m
+
+[38;5;240m✻ Cooked for 0s · done 4:09 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+  Restore the code and/or conversation to the point before…
+
+    Reply with just: ok
+    [38;5;248mNo code changes[39m
+
+    Reply with just: ok
+[38;5;248m    No code changes[39m
+
+    Reply with just: two
+[38;5;248m    No code changes[39m
+
+    Reply with just: three…
+[38;5;248m    No code changes[39m
+
+    Reply with just: ok
+[38;5;248m    No code changes[39m
+
+    [38;5;211m! [39mecho shell-line
+[38;5;248m    No code changes[39m
+
+    Use Bash to run: sleep 6 && echo slept. Then reply done
+[38;5;248m    No code changes[39m
+
+    Also say: midturn
+[38;5;248m    ⚠ No code restore[39m
+
+    Write a poem of 60 lines about rain
+[38;5;248m    No code changes[39m
+
+    Reply with just: after
+[38;5;248m    No code changes[39m
+
+  [38;5;153m❯ [3m(current)[0m
+
+
+
+  [38;5;248m↑/↓ to navigate · enter to continue · esc to cancel[39m
+=== c100-compact 2 45
+
+[38;5;243m● [38;5;242mpost[39m
+
+[38;5;240m✻ Churned for 0s · done 4:14 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRewind[0m
+
+  Restore the code and/or conversation to the point before…
+
+    Reply with just: ok
+    [38;5;248mNo code changes[39m
+
+    Reply with just: ok
+[38;5;248m    No code changes[39m
+
+    Reply with just: two
+[38;5;248m    No code changes[39m
+
+    Reply with just: three…
+[38;5;248m    No code changes[39m
+
+    Reply with just: ok
+[38;5;248m    No code changes[39m
+
+    [38;5;211m! [39mecho shell-line
+[38;5;248m    No code changes[39m
+
+    Use Bash to run: sleep 6 && echo slept. Then reply done
+[38;5;248m    No code changes[39m
+
+    Also say: midturn
+[38;5;248m    ⚠ No code restore[39m
+
+    Write a poem of 60 lines about rain
+[38;5;248m    No code changes[39m
+
+    Reply with just: after
+[38;5;248m    No code changes[39m
+
+    /compact
+[38;5;248m    No code changes[39m
+
+    Reply with just: post
+[38;5;248m    No code changes[39m
+
+  [38;5;153m❯ [3m(current)[0m
+
+
+
+  [38;5;248m↑/↓ to navigate · enter to continue · esc to cancel[39m
+=== c100t-back 28 47
+
+
+  [38;5;248mRan [1m1 [0m[38;5;248mshell command[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mAlso say: midturn[39m
+
+[38;5;231m[49m● [39mdone
+  midturn
+
+[38;5;248m✻ Baked for 7s · done 4:09 PM[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mWhich exact replies did I ask you for so far? List them, nothing else[39m
+
+[38;5;231m[49m● [39mok
+  two
+  three
+  ok
+  done
+  midturn
+
+[38;5;248m✻ Baked for 0s · done 4:15 PM[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mUse your Write tool to make f.txt contain the word f. Then reply done[39m
+
+[38;5;114m[49m● [1m[39mWrite[0m(f.txt)
+  [38;5;248m⎿  [39mWrote [1m1 [0mline to [1mf.txt[0m
+      [2m1 [0mf
+
+[38;5;231m● [39mdone
+
+[38;5;248m✻ Churned for 2s · done 4:16 PM[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mUse Bash with run_in_background true to run: sleep 4 && echo bg. Reply just: started[39m
+
+[49m  [38;5;248mRan [1m1 [0m[38;5;248mshell command[39m
+
+[38;5;231m● [39mstarted
+
+[38;5;248m✻ Baked for 1s · done 4:16 PM[39m
+
+[38;5;114m● [39mBackground command "Sleep 4 seconds then print bg in background" completed (exit code 0)
+
+[38;5;231m● [39mThe background command finished with exit code 0 and printed [38;5;153mbg[39m.
+
+[38;5;248m✻ Crunched for 0s · done 4:16 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [Pasted text #3 +40 lines]
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;5;211m⏵⏵ bypass permissions on [38;5;248m(shift+tab to cycle)[39m
+=== x120-esc 2 36
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mReply with just: ok
+[2m[39m[49m  Worked for 3s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply with just: two
+
+[39m[49m
+[2m• [0mtwo
+
+[2m  Worked for 3s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply with just: three
+  second line of it
+
+  fourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120
+  wide, nor one of 45
+
+[39m[49m
+[2m• [0mthree
+  second line of it
+
+  fourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120
+  wide, nor one of 45
+
+[2m  Worked for 2s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply with just: ok
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 16:08
+[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop[39m · [38;5;216mReply with ok[39m
+  [1mesc[0m again to edit previous message
+=== x120-1 87 39
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mReply with just: ok
+[2m[39m[49m  Worked for 3s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply with just: two
+
+[39m[49m
+[2m• [0mtwo
+
+[2m  Worked for 3s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply with just: three
+  second line of it
+
+  fourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120
+  wide, nor one of 45
+
+[39m[49m
+[2m• [0mthree
+  second line of it
+
+  fourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120
+  wide, nor one of 45
+
+[2m  Worked for 2s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mReply with just: ok[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 16:08
+[0m
+[2m[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop[39m · [38;5;216mReply with ok[39m
+  [38;5;75mBrowsing transcript[2m[39m · [0;1m↑↓/jk[0;2m scroll · [0;1m←→/hl[0;2m prompts · [0;1m^t[0;2m details · [0;1m↵[0;2m rewind · [0;1mesc[0;2m back[0m
+=== x120-2 21 28
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mReply with just: ok
+[2m[39m[49m  Worked for 3s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply with just: two
+
+[39m[49m
+[2m• [0mtwo
+
+[2m  Worked for 3s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mReply with just: three[0m[38;5;255m[48;5;238m
+  [7msecond line of it[0m[38;5;255m[48;5;238m
+
+  [7mfourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120[0m[38;5;255m[48;5;238m
+  [7mwide, nor one of 45[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0mthree
+  second line of it
+
+  fourth line, which is a good deal longer than the others so that it does not fit into one row of a pane that is 120
+  wide, nor one of 45
+
+[2m  Worked for 2s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply with just: ok
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 16:08
+[0m
+[2m[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop[39m · [38;5;216mReply with ok[39m
+  [38;5;75mBrowsing transcript[2m[39m · [0;1m↑↓/jk[0;2m scroll · [0;1m←→/hl[0;2m prompts · [0;1m^t[0;2m details · [0;1m↵[0;2m rewind · [0;1mesc[0;2m back[0m
+=== x80-1 76 23
+[38;5;255m[48;5;238m
+[39m[49m
+[2m• [0mthree
+  second line of it
+
+  fourth line, which is a good deal longer than the others so that it does not
+  fit into one row of a pane that is 120 wide, nor one of 45
+
+[2m  Worked for 2s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mReply with just: ok[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 16:08
+[0m
+[2m[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop
+  [38;5;151mshop · [38;5;216mReply with ok[39m
+  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk[0;2m scroll · [0;1m←→/hl[0;2m prompts · [0;1m^t[0;2m details · [0;1m↵[0;2m rewind · [0;1mesc[0;2m back[0m
+=== x80-2 80 16
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mReply with just: three[0m[38;5;255m[48;5;238m
+  [7msecond line of it[0m[38;5;255m[48;5;238m
+
+  [7mfourth line, which is a good deal longer than the others so that it does not[0m[38;5;255m[48;5;238m
+  [7mfit into one row of a pane that is 120 wide, nor one of 45[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0mthree
+  second line of it
+
+  fourth line, which is a good deal longer than the others so that it does not
+  fit into one row of a pane that is 120 wide, nor one of 45
+
+[2m  Worked for 2s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[39m[49m
+[2m[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop
+  [38;5;151mshop · [38;5;216mReply with ok[39m
+  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk[0;2m scroll · [0;1m←→/hl[0;2m prompts · [0;1m^t[0;2m details · [0;1m↵[0;2m rewind · [0;1mesc[0;2m back[0m
+=== x45-1 41 14
+
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mReply with just: ok[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 16:08
+[0m
+[2m[38;5;244m─────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m─────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop
+  [38;5;151mshop
+  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk ←→/hl[0;2m · [0;1m↵[0;2m rewind · [0;1mesc[0m
+=== x45-2 45 7
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mReply with just: three[0m[38;5;255m[48;5;238m
+  [7msecond line of it[0m[38;5;255m[48;5;238m
+
+  [7mfourth line, which is a good deal longer[0m[38;5;255m[48;5;238m
+  [7mthan the others so that it does not fit[0m[38;5;255m[48;5;238m
+  [7minto one row of a pane that is 120 wide,[0m[38;5;255m[48;5;238m
+  [7mnor one of 45[0m[38;5;255m[48;5;238m
+[39m[49m
+[2m[38;5;244m─────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m─────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop
+  [38;5;151mshop
+  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk ←→/hl[0;2m · [0;1m↵[0;2m rewind · [0;1mesc[0m
+=== x45t-1 45 7
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mReply with just: tall[0m[38;5;255m[48;5;238m
+  [7mnote 1 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 2 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 3 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 4 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 5 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 6 of a long message[0m[38;5;255m[48;5;238m
+[39m[49m
+[2m[38;5;244m─────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m─────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop
+  [38;5;151mshop
+  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk ←→/hl[0;2m · [0;1m↵[0;2m rewind · [0;1mesc[0m
+=== x100t-1 100 42
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mReply with just: tall[0m[38;5;255m[48;5;238m
+  [7mnote 1 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 2 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 3 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 4 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 5 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 6 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 7 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 8 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 9 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 10 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 11 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 12 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 13 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 14 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 15 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 16 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 17 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 18 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 19 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 20 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 21 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 22 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 23 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 24 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 25 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 26 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 27 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 28 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 29 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 30 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 31 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 32 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 33 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 34 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 35 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 36 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 37 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 38 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 39 of a long message[0m[38;5;255m[48;5;238m
+  [7mnote 40 of a long message[0m[38;5;255m[48;5;238m
+
+
+[2m[38;5;244m[49m────────────────────────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop[39m · [38;5;216mReply[39m
+  [38;5;216mwith ok[39m
+  [38;5;75mBrowsing transcript[2m[39m · [0;1m↑↓/jk[0;2m scroll · [0;1m←→/hl[0;2m prompts · [0;1m^t[0;2m details · [0;1m↵[0;2m rewind · [0;1mesc[0;2m back[0m
+=== x-photo 87 49
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mReply with just: ok
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 16:08
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply with just: after
+
+[39m[49m
+[2m• [0mafter
+
+[2m  Worked for 2s • 16:10
+[0m
+[1m[38;5;2m•[0m [1mYou ran[0m [38;2;137;180;250mecho[38;2;205;214;244m shell-line[39m
+[2m  └ shell-line[0m
+
+[2m  Worked for <1s • 16:14
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mRun in the shell: sleep 8 && echo slept. Then reply done
+
+[39m[49m
+[2m• [0mI’ll run the command and wait for it to finish.
+[2m    ▸ Ran sleep 8 && echo slept
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mAlso say: midturn
+
+[39m[49m
+[2m• [0mmidturn
+  done
+
+[2m  Worked for 15s • 16:14
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;147m[48;5;238m[Image #1][38;5;255m  Which color? One word[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0mRed
+
+[2m  Worked for 2s • 16:15
+[0m
+[2m[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;223mGPT-6.3 Astra low[39m · [38;5;151m~/shop[39m · [38;5;216mReply[39m
+  [38;5;216mwith ok[39m
+  [38;5;75mBrowsing transcript[2m[39m · [0;1m↑↓/jk[0;2m scroll · [0;1m←→/hl[0;2m prompts · [0;1m^t[0;2m details · [0;1m↵[0;2m rewind · [0;1mesc[0;2m back[0m
+=== x45x24-cut 0 0
+[38;5;255m[48;5;238m  [7mwraps, and it ends with third.[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0manswer 95
+
+[2m  Worked for <1s • 5:49 PM
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mThe fourth message is long enough to need
+  more than one line on a phone, so that it
+  wraps, and it ends with fourth.
+
+[39m[49m
+[2m• [0manswer 96
+
+[2m  Worked for <1s • 5:49 PM
+[0m
+[2m[38;5;244m─────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m─────────────────────────────────────────────
+  gpt-5 default · /work
+[39m  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk ←→/hl[0;2m · [0;1m↵[0;2m rewind · [0;1mesc[0m
+=== x45x24-whole 0 0
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mThe second message is long enough to need[0m[38;5;255m[48;5;238m
+  [7mmore than one line on a phone, so that it[0m[38;5;255m[48;5;238m
+  [7mwraps, and it ends with second.[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0manswer 94
+
+[2m  Worked for <1s • 5:49 PM
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mThe third message is long enough to need
+  more than one line on a phone, so that it
+  wraps, and it ends with third.
+
+[39m[49m
+
+[2m[38;5;244m─────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m─────────────────────────────────────────────
+  gpt-5 default · /work
+[39m  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk ←→/hl[0;2m · [0;1m↵[0;2m rewind · [0;1mesc[0m
+=== x80x24-cut 0 0
+[38;5;255m[48;5;238m  [7mneeds three rows of its own, and on a phone more than that. Such a message is[0m[38;5;255m[48;5;238m
+  [7mnothing special at all, and it ends with sixth.[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0manswer 120
+
+[2m  Worked for <1s • 5:51 PM
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mThe seventh message is longer still, so that on a screen of eighty columns it
+  needs three rows of its own, and on a phone more than that. Such a message is
+  nothing special at all, and it ends with seventh.
+
+[39m[49m
+[2m• [0manswer 121
+
+[2m  Worked for <1s • 5:51 PM
+[0m
+[2m[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+  gpt-5 default · /work
+  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk[0;2m scroll · [0;1m←→/hl[0;2m prompts · [0;1m^t[0;2m details · [0;1m↵[0;2m rewind · [0;1mesc[0;2m back[0m
+=== x60x20-whole 0 0
+[38;5;255m[48;5;238m
+[1;2m› [0;7m[38;5;255m[48;5;238mThe sixth message is longer still, so that on a screen of[0m[38;5;255m[48;5;238m
+  [7meighty columns it needs three rows of its own, and on a[0m[38;5;255m[48;5;238m
+  [7mphone more than that. Such a message is nothing special[0m[38;5;255m[48;5;238m
+  [7mat all, and it ends with sixth.[0m[38;5;255m[48;5;238m
+
+[39m[49m
+[2m• [0manswer 123
+
+[2m  Worked for <1s • 5:51 PM
+[0m
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mThe seventh message is longer still, so that on a screen
+[39m[49m
+[2m[38;5;244m────────────────────────────────────────────────────────────
+[1m[39m›[0;2m Ask Codex to do anything
+[38;5;244m────────────────────────────────────────────────────────────
+  gpt-5 default · /work
+  [38;5;75mBrowsing[2m[39m · [0;1m↑↓/jk ←→/hl[0;2m · [0;1m^t[0;2m details · [0;1m↵[0;2m rewind · [0;1mesc[0;2m back[0m

@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { PastSession, SessionListQuery } from '../api/types'
+import { calls, historyOf, make, renderHome, resetWorld, snapshotOf, waitOf, world } from './homeHarness'
+
+vi.mock('../api/client', async () => {
+  const { calls, world } = await import('./homeWorld')
+  return {
+    getHome: () => Promise.resolve(world.home),
+    getHistory: (query: SessionListQuery) => {
+      calls.history(query)
+      return Promise.resolve(world.history(query))
+    },
+    getAgents: () => Promise.resolve(world.agents),
+    getAgentConfig: () => Promise.resolve(world.agentConfig),
+    getAgentModels: (agent: string) => world.modelsOf(agent),
+    resumeSession: (id: string) => calls.resume(id),
+  }
+})
+vi.mock('../routes/shellContext', async () => {
+  const { world } = await import('./homeWorld')
+  return { useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null }) }
+})
+
+beforeEach(() => {
+  resetWorld()
+  Object.values(calls).forEach((call) => call.mockReset())
+})
+
+const past = (id: string, more: Partial<PastSession> = {}): PastSession => ({ ...make({ id, label: id, state: 'dead' }), ...more })
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+const last = () => calls.history.mock.lastCall?.[0]
+
+describe('HistoryPage', () => {
+  it('has all sessions by day, 25 a page', async () => {
+    world.history = () =>
+      historyOf([past('new', { end: { outcome: 'finished', at: daysAgo(0) } }), past('old', { end: { outcome: 'stopped', at: daysAgo(1) }, last_message: 'I am done.' })], 60)
+    const { router } = renderHome('/history')
+    const today = await screen.findByRole('region', { name: 'Today' })
+    expect(within(today).getByRole('link', { name: 'Open session new' })).toBeInTheDocument()
+    const yesterday = screen.getByRole('region', { name: 'Yesterday' })
+    expect(yesterday).toHaveTextContent('I am done.')
+    expect(yesterday).toHaveTextContent('Stopped')
+    expect(last()).toEqual({ include_dead: true, order: 'changed', page: 1, limit: 25 })
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2 }))
+    expect(last()).toMatchObject({ page: 2 })
+  })
+
+  it('searches once typing pauses, keeps it in the address, and marks what matched', async () => {
+    world.history = ({ q }) => historyOf(q ? [past('fix the build')] : [])
+    const { router } = renderHome('/history?page=3')
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search sessions' }), { target: { value: 'the b' } })
+    const found = await screen.findByRole('link', { name: 'Open session fix the build' })
+    expect(found.querySelector('mark')).toHaveTextContent('the b')
+    // A search begins at its first page.
+    expect(router.state.location.search).toEqual({ q: 'the b' })
+    expect(last()).toMatchObject({ q: 'the b', page: 1 })
+  })
+
+  it('shows the live, the ended, those of one agent or of one folder', async () => {
+    const { router } = renderHome('/history?folder=/w/app')
+    await screen.findByText('No session matches.')
+    expect(last()).toMatchObject({ cwd: '/w/app' })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Ended' }), { button: 0 })
+    await waitFor(() => expect(last()).toMatchObject({ state: 'dead', cwd: '/w/app' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Agent' }), { target: { value: 'claude' } })
+    await waitFor(() => expect(last()).toMatchObject({ state: 'dead', agent: 'claude' }))
+    fireEvent.click(screen.getByRole('button', { name: /Only in \/w\/app/ }))
+    await waitFor(() => expect(router.state.location.search).toEqual({ show: 'ended', agent: 'claude' }))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Live' }), { button: 0 })
+    await waitFor(() => expect(last()).toEqual({ agent: 'claude', order: 'changed', page: 1, limit: 25 }))
+  })
+
+  it('says which one waits for the user', async () => {
+    world.snapshot = snapshotOf([], { needs_you: [waitOf({ ledger_id: 'a' })] })
+    world.history = () => historyOf([past('a', { state: 'running' })])
+    renderHome('/history')
+    expect(await screen.findByText('needs you')).toBeInTheDocument()
+  })
+})

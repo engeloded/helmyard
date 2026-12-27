@@ -1,0 +1,92 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import { logIn } from '@/api/client'
+import { APIError } from '@/api/types'
+import { Canopy } from '@/components/Canopy'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { usePageTitle } from '@/hooks/usePageTitle'
+import { takeRememberedPage } from '@/lib/afterLogin'
+import { errorMessage } from '@/lib/errorMessage'
+
+/** The code of a login link. It is in the fragment, which reaches no server and no log. */
+const codeOfLink = () => new URLSearchParams(window.location.hash.slice(1)).get('code') ?? ''
+
+function refusal(error: unknown): string {
+  if (error instanceof APIError && error.status === 401) return 'That code is wrong, used or too old. Run "helmyard login" for a new one.'
+  if (error instanceof APIError && error.status === 429) return 'Too many wrong codes. Wait a minute and try again.'
+  return errorMessage(error)
+}
+
+export function LoginPage() {
+  const router = useRouter()
+  const [code, setCode] = useState(codeOfLink)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  usePageTitle('Log in')
+
+  // The code leaves the address, and with it the history, at once. A link that is opened in a tab
+  // with this page changes only the fragment: the browser loads nothing anew.
+  useEffect(() => {
+    const takeCode = () => {
+      const linked = codeOfLink()
+      if (linked) {
+        setCode(linked)
+        setError('')
+      }
+      if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname)
+    }
+    takeCode()
+    window.addEventListener('hashchange', takeCode)
+    return () => window.removeEventListener('hashchange', takeCode)
+  }, [])
+
+  // Only the button logs in: a link alone, as a preview would follow it, spends no code.
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await logIn(code.trim())
+      await router.navigate({ to: takeRememberedPage(), replace: true })
+    } catch (failure) {
+      setError(refusal(failure))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="flex min-h-full w-full items-center justify-center atmosphere p-4 text-foreground">
+      <Canopy />
+      <Card className="w-full max-w-sm">
+        <CardContent className="space-y-4 p-6">
+          <h1 className="text-xl font-semibold">Log in to Helmyard</h1>
+          <p className="text-sm text-muted-foreground">
+            Run <code className="font-mono text-foreground">helmyard login</code> on the machine that runs Helmyard. Open the
+            link it prints, or type the code here.
+          </p>
+          <form onSubmit={(event) => void submit(event)} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="login-code">Login code</Label>
+              <Input
+                id="login-code"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                spellCheck={false}
+                className="min-tap-44 font-mono"
+              />
+            </div>
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
+            <Button type="submit" className="min-tap-44 w-full" disabled={busy || !code.trim()}>
+              Log in
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </main>
+  )
+}

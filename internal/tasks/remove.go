@@ -1,0 +1,96 @@
+package tasks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// Uninstall removes what Install made and nothing else: no project settings, no board, and
+// nothing behind a link. It works twice.
+func (t *Tasks) Uninstall(ctx context.Context) error {
+	info, err := os.Lstat(t.path())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("tasks: %w", err)
+	}
+	if !info.IsDir() {
+		t.say("kept: %s, which is not a folder of Helmyard", t.path())
+		return nil
+	}
+	return t.locked(ctx, func() error {
+		// The records go first: with none, nothing starts what is half removed.
+		for _, name := range []string{installedDir, mcpDir, engineDir} {
+			path := t.path(name)
+			info, err := os.Lstat(path)
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				continue
+			case err != nil:
+				return fmt.Errorf("tasks: %w", err)
+			case !info.IsDir():
+				t.say("kept: %s, which is not a folder of Helmyard", path)
+				continue
+			}
+			if err := os.RemoveAll(path); err != nil {
+				return fmt.Errorf("tasks: %w", err)
+			}
+		}
+		_ = os.Remove(t.path()) // only an empty folder goes
+		return nil
+	})
+}
+
+var (
+	settingsName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*\.json$`)
+	// cutName is what "project add" leaves when it is cut off.
+	cutName = regexp.MustCompile(`^\.[a-z0-9][a-z0-9_-]*\.json\.tmp-[0-9]+$`)
+	// settingsKeys are the engine's, in its settings.py.
+	settingsKeys = map[string]bool{
+		"version": true, "root": true, "ids": true, "backend": true, "files": true, "sqlite": true,
+		"components": true, "labels": true, "release": true, "test_labels": true,
+	}
+)
+
+// SettingsFiles are the names in the folder that are projects' settings, which a purge
+// deletes. A board, a link or a file of the user's is none.
+func SettingsFiles(folder string) ([]string, error) {
+	entries, err := os.ReadDir(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var names []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.Type().IsRegular() && (cutName.MatchString(name) || settingsName.MatchString(name) && isSettings(filepath.Join(folder, name))) {
+			names = append(names, name)
+		}
+	}
+	return names, err
+}
+
+func isSettings(path string) bool {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var found map[string]json.RawMessage
+	var root string
+	if json.Unmarshal(raw, &found) != nil || json.Unmarshal(found["root"], &root) != nil || !strings.HasPrefix(root, "/") {
+		return false
+	}
+	for key := range found {
+		if !settingsKeys[key] {
+			return false
+		}
+	}
+	return true
+}

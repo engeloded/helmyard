@@ -1,0 +1,214 @@
+// Package watcher decides which conversations wait for the user. The hooks' markers say what
+// was asked; the transcripts say whether that still stands. It reads only.
+package watcher
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// markerAge is how long the marker of a session that is gone is kept.
+const markerAge = 7 * 24 * time.Hour
+
+// Session is a session of the app whose agent may run.
+type Session struct {
+	ID           string
+	Conversation string // the current one, "" while unknown
+	RunStarted   time.Time
+	Ended        bool // its agent has ended
+}
+
+// Ask is one thing a conversation waits for.
+type Ask struct {
+	Conversation string
+	SessionID    string // the app's session, "" for one outside it
+	Cwd          string
+	// ID tells one wait of the conversation from the next.
+	ID     string
+	Asks   marker.Kind
+	Prompt string
+	Since  time.Time
+	// InTerminal marks what the agent asks before it takes anything from the app. Its hooks do
+	// not tell of it, so nothing but the user in the terminal may answer.
+	InTerminal bool
+}
+
+// Snapshot is what waits at one time, the longest wait first.
+type Snapshot struct {
+	Asks        []Ask
+	Unparseable int // markers and transcripts that could not be understood
+	// Ended holds the app's sessions whose agent has ended, though their pane may run on.
+	Ended map[string]bool
+	// Paused holds the app's sessions that a usage limit stopped. The daemon fills it in.
+	Paused map[string]harness.Limit
+	At     time.Time
+}
+
+// Config is what a Watcher reads.
+type Config struct {
+	Markers string // their folder
+	// Lookup finds the processes that have conversations open, one for each pass;
+	// harness.NewLookup by default.
+	Lookup func() harness.Lookup
+	Now    func() time.Time
+	// Screen reads the screen of a session's agent, while it is in that conversation. Without it
+	// only the transcript ends a dialog.
+	Screen func(sessionID, conversation string) harness.Held
+}
+
+// Watcher keeps what it read of the transcripts. It is not safe for concurrent use.
+type Watcher struct {
+	cfg   Config
+	cache map[string]*facts
+	used  map[string]*facts // by the pass under way
+	// lookup is that of the pass under way, nil until a marker needs it.
+	lookup harness.Lookup
+	// dialogs is what the screens told about the open dialog of each conversation.
+	dialogs, seen map[string]dialogSight
+}
+
+// New returns a Watcher.
+func New(cfg Config) *Watcher {
+	if cfg.Lookup == nil {
+		cfg.Lookup = harness.NewLookup
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Watcher{cfg: cfg, cache: map[string]*facts{}, used: map[string]*facts{}}
+}
+
+// Refresh reads the markers and says what waits. sessions are those of the app that have
+// not ended.
+func (w *Watcher) Refresh(sessions []Session) Snapshot {
+	w.lookup = nil
+	snap := Snapshot{At: w.cfg.Now(), Ended: map[string]bool{}}
+	w.seen = map[string]dialogSight{}
+	markers, unparseable := marker.List(w.cfg.Markers)
+	snap.Unparseable = unparseable
+	byConversation := map[string]Session{}
+	for _, s := range sessions {
+		if s.Ended {
+			snap.Ended[s.ID] = true
+		}
+		if s.Conversation != "" {
+			byConversation[s.Conversation] = s
+		}
+	}
+	for _, m := range markers {
+		if _, explicit := m.Explicit(); m.Asks == "" && !explicit {
+			continue
+		}
+		// A marker speaks for a session only if it is of the session's current conversation:
+		// an agent started inside a session inherits its id and must not speak for it, and
+		// what was started in a session that has ended is gone with it.
+		session, own := byConversation[m.Conversation]
+		if own && (session.Ended || m.WrittenAt.Before(session.RunStarted)) || !own && m.SessionID != "" {
+			continue
+		}
+		ask, waits := w.judge(m, snap.At)
+		if !waits {
+			continue
+		}
+		if ask.SessionID = session.ID; !own && !w.open(m) {
+			continue
+		}
+		if ask.SessionID != "" && ask.Asks != marker.Message && w.dialogGone(ask, m.WrittenAt, snap.At) {
+			if ask.Asks != marker.Plan || m.Asks != marker.Message {
+				continue
+			}
+			// Once Codex's dialog about a plan is gone, its turn has just ended.
+			_, f := w.transcript(m)
+			ask.Asks, ask.Prompt = marker.Message, f.last
+		}
+		snap.Asks = append(snap.Asks, ask)
+	}
+	w.dialogs = w.seen
+	for _, f := range w.used {
+		if f.corrupt {
+			snap.Unparseable++
+		}
+	}
+	w.cache, w.used = w.used, map[string]*facts{}
+	slices.SortFunc(snap.Asks, func(a, b Ask) int {
+		return cmp.Or(a.Since.Compare(b.Since), strings.Compare(a.Conversation, b.Conversation))
+	})
+	return snap
+}
+
+func (w *Watcher) open(m marker.Marker) bool {
+	if w.lookup == nil {
+		w.lookup = w.cfg.Lookup()
+	}
+	pid, err := w.lookup(m.Harness, m.ConfigDir, m.Conversation)
+	return err == nil && pid != 0
+}
+
+// transcript returns what the marker's transcript says, nothing when it cannot be read.
+func (w *Watcher) transcript(m marker.Marker) (string, *facts) {
+	path := m.Transcript
+	if path == "" {
+		path, _ = harness.Transcript(m.Harness, m.ConfigDir, m.Conversation) // none then
+	}
+	if f, ok := w.used[path]; ok {
+		return path, f
+	}
+	f, err := readFacts(path, w.cache[path])
+	if err != nil {
+		return path, &facts{}
+	}
+	w.used[path] = f
+	return path, f
+}
+
+// judge reads the marker's wait: an explicit question until its answer is in the transcript,
+// else a dialog that holds the agent or the end of its turn, until the session goes on.
+func (w *Watcher) judge(m marker.Marker, now time.Time) (Ask, bool) {
+	ask := Ask{Conversation: m.Conversation, Cwd: m.Cwd, Asks: m.Asks, Since: m.WrittenAt}
+	path, f := w.transcript(m)
+	if q, ok := m.Explicit(); ok && !f.answered(q) {
+		ask.Asks, ask.Prompt, ask.Since = marker.Question, q.Prompt, q.At
+		ask.ID = cmp.Or(q.ID, q.At.UTC().Format(time.RFC3339Nano))
+		return ask, true
+	}
+	ask.ID, ask.Prompt = m.WrittenAt.UTC().Format(time.RFC3339Nano), m.Prompt
+	if m.Asks != marker.Dialog && m.Asks != marker.Message {
+		return ask, false
+	}
+	if m.Harness == store.HarnessCodex {
+		m.Transcript = path
+		if !codexWaits(m) {
+			return ask, false
+		}
+		if m.Asks == marker.Message && endsWithPlan(m) {
+			ask.Asks, ask.Prompt = marker.Plan, ""
+			return ask, true
+		}
+	} else if f.activity.After(m.WrittenAt) {
+		return ask, false
+	} else if m.Asks == marker.Dialog && strings.Contains(m.Prompt, claudePlanNotice) {
+		ask.Asks, ask.Prompt = marker.Plan, ""
+	}
+	if m.Asks == marker.Message {
+		ask.Prompt = f.last
+		// Claude is called again when its own background work ends; Codex is not.
+		if m.Harness == store.HarnessClaude && f.work.busy(now) {
+			return ask, false
+		}
+	}
+	return ask, true
+}
+
+// Prune removes old markers of conversations that are neither a session's nor open.
+func (w *Watcher) Prune(sessions []Session) int {
+	w.lookup = nil
+	return marker.Prune(w.cfg.Markers, w.cfg.Now(), markerAge, func(m marker.Marker) bool {
+		return slices.ContainsFunc(sessions, func(s Session) bool { return s.Conversation == m.Conversation }) || w.open(m)
+	})
+}

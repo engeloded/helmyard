@@ -1,0 +1,395 @@
+// Package api serves the app over HTTP and WebSocket, to this machine only.
+//
+// One guard stands in front of every route, so that none is open by mistake. No answer and
+// no log line holds a secret or an agent's command line. The one exception is the configuration's
+// own text, with the commands that stand in it, for its page. What an agent wrote is in the answers
+// of Chat and in the list of conversations, and a line of it in the snapshot; it is never logged.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"net/http"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/gitview"
+	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/overview"
+	"github.com/engeloded/helmyard/internal/recovery"
+	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/supervisor"
+)
+
+const (
+	maxBody = 1 << 20
+	// actTimeout bounds a start of a session, which goes on when the caller has left.
+	actTimeout = time.Minute
+)
+
+// Supervisor is what the API needs of supervisor.Supervisor.
+type Supervisor interface {
+	// Reports says in which format the agent of a session that runs reports what it writes.
+	Reports(id string) (harness.TranscriptFormat, bool)
+	Launch(ctx context.Context, req supervisor.LaunchRequest) (store.Session, error)
+	Resume(ctx context.Context, id, prompt string) (supervisor.ResumeResult, error)
+	FindConversations(ctx context.Context, agent supervisor.AgentSpec, query string, limit int) (supervisor.PastConversations, error)
+	ResumeConversation(ctx context.Context, id string, req supervisor.LaunchRequest, usual store.PermissionMode) (supervisor.ResumeResult, error)
+	Kill(ctx context.Context, id string, o supervisor.KillOptions) (supervisor.KillResult, error)
+	Delete(ctx context.Context, id string) error
+	SetLabel(ctx context.Context, id, label string) (store.Session, error)
+	AgentEnded(id string) (bool, error)
+	AttachCommand(row store.Session) string
+	TranscriptPath(row store.Session) (string, error)
+	Attach(ctx context.Context, id string, req supervisor.AttachRequest) (supervisor.Terminal, error)
+	CheckAttach(ctx context.Context, id, viewer string) error
+	CheckTerminal(ctx context.Context, id string) error
+	TerminalText(ctx context.Context, id string, screenOnly bool) (TerminalText, error)
+	PasteText(ctx context.Context, id, text string) error
+	Chats
+}
+
+// Recovery lists the sessions that the user is offered to resume.
+type Recovery interface {
+	List(ctx context.Context) ([]recovery.Entry, error)
+}
+
+// Config is what a Server needs.
+type Config struct {
+	// DraftKey proves that a report of what an agent writes is its own; without one none is taken.
+	DraftKey chat.DraftKey
+	// Token is the command line's credential; an empty one admits nobody.
+	Token      string
+	Config     *config.Config
+	Store      *store.Store
+	Supervisor Supervisor
+	Recovery   Recovery
+	// Waits is what waits for the user now.
+	Waits func() []notifier.Wait
+	// Paused are the sessions that a usage limit stopped; nil knows of none.
+	Paused func() map[string]harness.Limit
+	Bell   *notifier.InApp
+	// Hooks says of each agent whether the app's hooks are installed; nil says nothing.
+	Hooks func() map[string]bool
+	// HookSetup installs them; nil when nothing can.
+	HookSetup HookSetup
+	// AgentConfig is the agents' own configuration; nil when it is not looked after.
+	AgentConfig AgentConfig
+	// Listen is the address that the daemon serves, and ListenBy what set it over the configuration,
+	// "" when nothing did. CanListen says why a restarted daemon could not take another one.
+	Listen, ListenBy string
+	CanListen        func(addr string) error
+	// Home is what the launch dialog starts with.
+	Home string
+	// DataDir is where the editor's record and settings are, read anew each time, and where the results
+	// of Chat are kept; empty means no editor, and results that cannot be kept.
+	DataDir string
+	// Version and Commit are the program's.
+	Version string
+	Commit  string
+	// Port is the one the daemon listens on.
+	Port string
+	// BrowserHost is the private name of this machine where browsers log in. It is a secret.
+	BrowserHost string
+	// Pages serves what is not the API to everybody; nil serves nothing.
+	Pages http.Handler
+	// Push is nil when web push is off; PushOff then says why, when the user asked for it.
+	Push    Push
+	PushOff string
+	// Photos keeps the pictures put into terminals.
+	Photos PhotoStore
+	// Tickets is nil when tasks are off.
+	Tickets Tickets
+	// Mail holds the messages between sessions.
+	Mail Mail
+	// Programs finds a program as a session would; nil leaves that unchecked.
+	Programs func(name string) (string, error)
+	// ConfigPath is the configuration's file, and ConfigNamed says that a variable names it: then
+	// the daemon does not start without it.
+	ConfigPath  string
+	ConfigNamed bool
+	// Service restarts the daemon; nil when nothing can.
+	Service Service
+	// Editor is VS Code of this user, whose steps are written to out; nil where it cannot be installed.
+	Editor func(out io.Writer) *editor.Editor
+	// ServiceLook is the command with which the user looks at a daemon that does not come back.
+	ServiceLook string
+	// Updates looks for newer releases and installs one; nil for a build from the source.
+	Updates Updates
+	// JiraTransport is set by tests only.
+	JiraTransport http.RoundTripper
+}
+
+// Server is the API.
+type Server struct {
+	cfg         Config
+	handler     http.Handler
+	gate        gate
+	feed        feed
+	limits      streamLimits
+	codes       loginCodes
+	chats       chatFiles
+	said        said
+	homes       homeCache
+	git         *gitview.Viewer
+	workFolders workFolders
+	results     chatResults
+	drafts      chat.Drafts
+	themeMu     sync.Mutex // one writer of the editor's settings
+	// editorJob is the install or removal of the editor that a page asked for last.
+	editorJob editorJob
+	now       func() time.Time
+	// configMu admits one writer of the configuration.
+	configMu sync.Mutex
+	started  time.Time
+	// settled is set once this is known to be no new install.
+	settled atomic.Bool
+}
+
+// chatResultsFolder holds, in the data folder, what was taken back from an agent until the page
+// has it. It is private, and nothing of it is in the ledger.
+const chatResultsFolder = "chat-results"
+
+// New returns the API. It serves nothing by itself.
+func New(cfg Config) (*Server, error) {
+	if cfg.Config == nil || cfg.Store == nil || cfg.Supervisor == nil || cfg.Recovery == nil || cfg.Waits == nil || cfg.Bell == nil || cfg.Mail == nil || cfg.BrowserHost == "" || cfg.ConfigPath == "" {
+		return nil, errors.New("api: incomplete configuration")
+	}
+	if (cfg.Config.Tasks.Mode == config.TasksOff) != (cfg.Tickets == nil) {
+		return nil, errors.New("api: tickets are needed exactly when tasks are on")
+	}
+	s := &Server{cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
+	s.feed.snapshot = emptySnapshot()
+	s.codes.now = time.Now
+	if cfg.DataDir != "" {
+		s.results.dir = filepath.Join(cfg.DataDir, chatResultsFolder)
+		s.results.prune(time.Now().Add(-keepResults)) // they hold message text
+	}
+	pages := cfg.Pages
+	if pages == nil {
+		pages = http.NotFoundHandler()
+	}
+	cookie := cookieCredential{name: s.cookieName(), use: cfg.Store.UseLogin}
+	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, cfg.Config.AllowedOrigins, s.routes(), s.editorHandler(), pages)
+	guard.drafts = cfg.DraftKey
+	s.handler = guard
+	return s, nil
+}
+
+// Handler serves the API, guard included.
+func (s *Server) Handler() http.Handler { return s.handler }
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	for pattern, handler := range s.table() {
+		mux.HandleFunc(pattern, handler)
+	}
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusNotFound, apiError{Error: "there is no such route"})
+	})
+	return mux
+}
+
+// table is every route of the API. A test asks each without a credential.
+func (s *Server) table() map[string]http.HandlerFunc {
+	table := map[string]http.HandlerFunc{
+		"GET /api/healthz":                        s.healthz,
+		"GET /api/sessions":                       s.listSessions,
+		"POST /api/sessions":                      s.launch,
+		"GET /api/sessions/derived":               s.derived,
+		"GET /api/home":                           s.homePage,
+		"GET /api/folders":                        s.folders,
+		"GET /api/sessions/{id}/about":            s.about,
+		"GET /api/sessions/{id}/git":              s.repository,
+		"GET /api/sessions/{id}/git/diff":         s.fileDiff,
+		"GET /api/sessions/{id}":                  s.getSession,
+		"PATCH /api/sessions/{id}":                s.patchSession,
+		"DELETE /api/sessions/{id}":               s.deleteSession,
+		"POST /api/sessions/{id}/resume":          s.resume,
+		"POST /api/sessions/{id}/kill":            s.kill,
+		"GET /api/sessions/{id}/terminal":         s.terminal,
+		"GET /api/sessions/{id}/terminal/check":   s.terminalCheck,
+		"GET /api/sessions/{id}/terminal/text":    s.terminalText,
+		"GET /api/ws":                             s.derivedStream,
+		"GET /api/conversations":                  s.conversations,
+		"POST /api/conversations/{id}/resume":     s.resumeConversation,
+		"GET /api/recovery":                       s.recoveryList,
+		"GET /api/agents":                         s.agents,
+		"GET /api/agents/{name}/models":           s.agentModels,
+		"GET /api/notifications":                  s.listBells,
+		"GET /api/notifications/ws":               s.bellStream,
+		"POST /api/notifications/{id}/dismiss":    s.dismissBell,
+		"POST /api/notifications/clear":           s.clearBells,
+		"GET /api/login":                          s.checkLogin,
+		"POST /api/login":                         s.login,
+		"DELETE /api/login":                       s.logout,
+		"POST /api/login/code":                    s.loginCode,
+		"DELETE /api/logins":                      s.logoutAll,
+		"POST /api/sessions/{id}/terminal/photos": s.terminalPhoto,
+		"GET /api/push/key":                       s.pushKey,
+		"POST /api/push/subscription":             s.subscribe,
+		"DELETE /api/push/subscription":           s.unsubscribe,
+		"POST /api/editor/theme":                  s.editorTheme,
+	}
+	maps.Copy(table, s.chatTable())
+	maps.Copy(table, s.configTable())
+	maps.Copy(table, s.signalTable())
+	maps.Copy(table, s.mailTable())
+	maps.Copy(table, s.setupTable())
+	maps.Copy(table, s.hookTable())
+	maps.Copy(table, s.editorTable())
+	maps.Copy(table, s.agentConfigTable())
+	maps.Copy(table, s.updateTable())
+	// For helmyard doctor, and closed to browsers.
+	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
+	table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
+	table["GET /api/sessions/{id}/transcript"] = tokenOnly(s.transcript)
+	table["GET /api/sessions/{id}/screen"] = tokenOnly(s.screen)
+	// With tasks off these do not exist.
+	if s.cfg.Tickets != nil {
+		table["GET /api/actions"] = s.actions
+		table["POST /api/actions/{name}/prompt"] = s.actionPrompt
+		table["GET /api/tickets"] = s.tickets
+		table["POST /api/tickets/refresh"] = s.refreshTickets
+	}
+	return table
+}
+
+// Stop refuses every further change and closes the WebSockets. Call Wait after it.
+func (s *Server) Stop() { s.gate.close() }
+
+// Wait returns when the changes that were under way are done and the WebSockets have ended.
+func (s *Server) Wait() { s.gate.wg.Wait() }
+
+// gate lets the server finish what it began and begin nothing new while it ends.
+type gate struct {
+	mu     sync.Mutex
+	closed bool
+	wg     sync.WaitGroup
+	open   map[io.Closer]bool // true for a browser's
+}
+
+// begin admits one piece of work. done must be called once when ok.
+func (g *gate) begin() (done func(), ok bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed {
+		return nil, false
+	}
+	g.wg.Add(1)
+	return g.wg.Done, true
+}
+
+// hold has c closed when the server stops; the returned function lets go of it.
+func (g *gate) hold(c io.Closer, browser bool) (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed {
+		_ = c.Close()
+	}
+	if g.open == nil {
+		g.open = map[io.Closer]bool{}
+	}
+	g.open[c] = browser
+	return func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		delete(g.open, c)
+	}
+}
+
+func (g *gate) held() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return len(g.open)
+}
+
+// closeBrowsers closes what logged-in browsers hold open.
+func (g *gate) closeBrowsers() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for c, browser := range g.open {
+		if browser {
+			_ = c.Close()
+		}
+	}
+}
+
+func (g *gate) close() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.closed = true
+	for c := range g.open {
+		_ = c.Close()
+	}
+}
+
+// act admits a change, or answers that the daemon stops. The context does not end with the
+// request: a start cut off halfway would leave a session nobody knows the state of.
+func (s *Server) act(w http.ResponseWriter, r *http.Request) (ctx context.Context, done func(), ok bool) {
+	leave, ok := s.gate.begin()
+	if !ok {
+		writeError(w, r, errDaemonStopping)
+		return nil, nil, false
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), actTimeout)
+	return ctx, func() { cancel(); leave() }, true
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body) // the caller has left when it fails
+}
+
+// readBody reads one JSON object with no unknown field. An absent body leaves into as it is.
+func readBody(w http.ResponseWriter, r *http.Request, into any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	decoder.DisallowUnknownFields()
+	err := decoder.Decode(into)
+	if errors.Is(err, io.EOF) {
+		return true
+	}
+	if err == nil {
+		if _, end := decoder.Token(); !errors.Is(end, io.EOF) {
+			err = errors.New("more than one value")
+		}
+	}
+	if err == nil {
+		return true
+	}
+	status := http.StatusBadRequest
+	var large *http.MaxBytesError
+	if errors.As(err, &large) {
+		status = http.StatusRequestEntityTooLarge
+	}
+	writeJSON(w, status, apiError{Error: "invalid request body: " + err.Error()})
+	return false
+}
+
+// view is the arrangement of all sessions of the ledger.
+func (s *Server) view() ([]store.Session, *overview.View, error) {
+	rows, err := s.cfg.Store.ListSessions(store.Filter{}, 0, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rows, overview.New(rows, s.rules()), nil
+}
+
+func (s *Server) rules() overview.Rules {
+	c := s.cfg.Config
+	rules := overview.Rules{GroupBy: c.GroupBy, Pattern: c.TicketPattern}
+	if s.cfg.Tickets != nil {
+		rules.Site, rules.Ticket = c.Tasks.Site, s.cfg.Tickets.State().Describe
+	}
+	return rules
+}

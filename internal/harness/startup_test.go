@@ -1,0 +1,52 @@
+package harness
+
+import (
+	"strings"
+	"testing"
+)
+
+// The screens are as Claude 2.1.358 and Codex 0.180.0 draw them.
+func TestReadStart(t *testing.T) {
+	rule := strings.Repeat("─", 80)
+	box := func(below string) Screen {
+		return Screen{Styled: rule + "\n❯ \n" + rule + "\n" + below, CursorX: 2, CursorY: 1}
+	}
+	dialog := func(rows ...string) Screen { return Screen{Styled: strings.Join(rows, "\n"), CursorX: 1, CursorY: 2} }
+	const footer = " enter to confirm · esc to cancel"
+	for name, tc := range map[string]struct {
+		view Screen
+		kind string
+		box  bool
+	}{
+		"claude: trust": {view: dialog(rule, " Trust this folder?", "", " /work/new", "", " Files here can run code without asking. Learn more", "",
+			" ❯ No, exit", "   Yes, I trust this folder", "", footer), kind: "trust"},
+		"claude: trust, narrow":  {view: dialog(rule[:30], " Trust this", " folder?", " /work/new", " ❯ No, exit", "   Yes, I trust this fol", "   der", " enter to con", " firm · esc to cancel"), kind: "trust"},
+		"claude: trust, before":  {view: dialog(" Do you trust the files in this folder?", " ❯ 1. Yes, proceed", "   2. No, exit", " Enter to confirm · Esc to exit"), kind: "trust"},
+		"claude: login":          {view: dialog(" Select login method:", "", " ❯ 1. Claude account with subscription", "   2. Anthropic Console account"), kind: "login"},
+		"claude: setup":          {view: dialog(" Choose the text style that looks best with your terminal", " ❯ 1. Auto", " ↑/↓ to navigate · enter to continue"), kind: "setup"},
+		"claude: logged out":     {view: box("  Not logged in · run /login"), kind: "login", box: true},
+		"claude: a key":          {view: dialog(" Detected a custom API key in your environment", " Do you want to use this API key?", "   Yes", " ❯ No (recommended)", footer), kind: "key"},
+		"claude: no permissions": {view: dialog(" WARNING: Claude Code running in Bypass Permissions mode", " ❯ No, exit", "   Yes, I accept", footer), kind: "bypass"},
+		"claude: ready":          {view: box("  ? for shortcuts"), box: true},
+		"codex: login":           {view: dialog("  Welcome to Codex", "> 1. Sign in with ChatGPT", "  2. Sign in with Device Code", "  3. Sign in another way", "  Press enter to continue"), kind: "login"},
+		"codex: trust": {view: dialog(" Folder access", " /work/new", " Trust this folder? Codex can read, edit, and run files here,", " › 1. Trust and continue", "   2. Back to Agent Command Center",
+			" enter continue · esc back · ^c quit"), kind: "trust"},
+		"codex: hooks":       {view: dialog(" Hooks need review", " 1 hook is new or changed.", " › 1. Review hooks", "   2. Trust all and continue", " enter confirm · esc skip"), kind: "hooks"},
+		"one that is new":    {view: dialog(" May I?", " ❯ 1. Yes", footer), kind: "other"},
+		"a question it asks": {view: dialog(" Which colour?", " ❯ 1. Red", " Enter to select · ↑/↓ to navigate · Esc to cancel")},
+		"nothing yet":        {view: dialog("", "", "")},
+		"talk of trust":      {view: dialog(" I asked: Trust this folder?", "", "")},
+		"talk above the box": {view: Screen{Styled: "Trust this folder? Yes, I trust this folder\nNot logged in\n" + rule + "\n❯ \n" + rule, CursorX: 2, CursorY: 3}, box: true},
+	} {
+		if got := ReadStart(tc.view); got.Wait.Kind != tc.kind || got.Box != tc.box || (got.Wait.Says == "") != (tc.kind == "") {
+			t.Errorf("%s: %+v, want %q", name, got, tc.kind)
+		}
+		if want := tc.kind == "trust" || tc.kind == "key" || tc.kind == "bypass" || tc.kind == "hooks"; ReadStart(tc.view).Wait.InChat() != want {
+			t.Errorf("%s: answered in Chat = %v", name, !want)
+		}
+		// Nobody but the user answers these, so nothing may take one for an input box.
+		if tc.kind != "" && !tc.box && ReadComposer(tc.view) != ComposerMissing {
+			t.Errorf("%s: it looks like an input box", name)
+		}
+	}
+}

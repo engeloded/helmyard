@@ -1,0 +1,589 @@
+=== claude-box 2 21
+
+ [38;5;174m▐[48;5;16m▛███▛█[39m[49m [38;5;102m [39m [1mClaude Code [0m[38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;248mHaiku 5.5 · Claude Ultra[39m
+[38;5;248m [38;5;174m▝▝   ▝▝   [38;5;248m~/work[39m
+
+[38;5;146m [38;5;248m [38;5;174m✉ [1m[39mYou've got mail [0m[38;5;248m· a letter from the Claude Code team · [4m[39m/letter[0m [38;5;248mto open[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mReply only: ok[39m
+
+[38;5;231m[49m● [39mok
+
+[38;5;248m✻ Brewed for 0s · done 3:19 PM[39m
+
+
+
+
+
+
+
+  [38;5;248mtmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and re…[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m❯ 
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+  [38;5;211m⏵⏵ bypass permissions on[39m [38;5;248m(shift+tab to cycle)[39m
+=== claude-models 2 18
+[38;5;240m▝▜[48;5;233m█████[49m█▀  Haiku 5.5 · Claude Ultra[39m
+[38;5;240m ▝▝   ▝▝   ~/work[39m
+
+  [38;5;240m✉ [1m[38;5;242mYou've got mail [0m[38;5;240m· a letter from the Claude Code team · [4m[38;5;242m/letter[0m [38;5;240mto open[39m
+
+[38;5;240m[48;5;235m❯ [38;5;243mReply only: ok[38;5;242m
+
+[38;5;243m[49m● [38;5;242mok[39m
+
+[38;5;240m✻ Brewed for 0s · done 3:19 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new sessions. For other models, use --model.[39m
+
+[38;5;248m    1.  [39mDefault (recommended)  [38;5;174mOpus 5.6 [38;5;248m· For complex work and everyday tasks[39m
+[38;5;248m    2.  [38;5;174mOpus 5.6[39m               [38;5;248mFor complex work and everyday tasks[39m
+    [38;5;248m3.  [39mFable 5.2              [38;5;248mFor your toughest challenges[39m
+    [38;5;248m4.  [39mSonnet 5.6             [38;5;248mMost efficient for simpler tasks[39m
+  [38;5;153m❯ [38;5;248m5.  [38;5;114mHaiku 5.5 ✔[39m            [38;5;248mFastest for quick answers[39m
+    [38;5;248m▸   [39mMore models
+
+  [38;5;174m◐ [38;5;248mMedium effort (default) ←/→ to adjust[39m
+
+  [38;5;248m↑/↓ to navigate · s to use this session only · enter to save · esc to cancel[39m
+=== claude-switch 2 20
+
+ [38;5;240m▐[48;5;233m▛███▛█[49m   [1m[38;5;242mClaude Code [0m[38;5;240mv2.1.358[39m
+[38;5;240m▝▜[48;5;233m█████[49m█▀  Haiku 5.5 · Claude Ultra[39m
+[38;5;240m ▝▝   ▝▝  [1m[38;5;242m [0m[38;5;240m~/work[39m
+
+  [38;5;240m✉ [1m[38;5;242mYou've got mail [0m[38;5;240m· a letter from the Claude Code team · [4m[38;5;242m/letter[0m [38;5;240mto open[39m
+
+[38;5;240m[48;5;235m❯ [38;5;243mReply only: ok[38;5;242m
+
+[38;5;243m[49m● [38;5;242mok[39m
+
+[38;5;240m✻ Brewed for 0s · done 3:19 PM[39m
+
+[38;5;220m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSwitch model?[0m
+  [38;5;248mYour next response will be slower and use more tokens[39m
+
+  This conversation is cached for the current model. Switching to [1mSonnet 5.6[0m
+[1m  [0mmeans the full history gets re-read.
+
+  [38;5;153m❯ [38;5;248m1. [38;5;153mYes, switch to Sonnet 5.6[39m
+[38;5;153m    [38;5;248m2. [39mNo, go back
+
+  [38;5;248menter to confirm · esc to cancel[39m
+=== claude-more 2 25
+     [38;5;240m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   44.1k/1m tokens (4%)[39m
+[38;5;240m     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶[39m
+     [38;5;240m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category[39m
+[38;5;240m     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   [38;5;238m⛁ [38;5;242mSystem prompt: [38;5;240m3.7k (0.4%)[39m
+     [38;5;240m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ [38;5;242mSystem tools: [38;5;240m12.5k (1%)[39m
+[38;5;240m     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   [38;5;23m⛁ [38;5;242mMCP tools: [38;5;240m6.7k (0.7%)[39m
+[38;5;240m     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   [38;5;23m⛁ [38;5;242mMCP server instructions:[39m
+     [38;5;240m⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝     2.7k (0.3%)[39m
+     [38;5;240m                                          ⛁ [38;5;242mMemory files: [38;5;240m3.6k (0.4%)[39m
+[38;5;248m     [38;5;240m                                          [38;5;94m⛁ [38;5;242mSkills: [38;5;240m6.6k (0.7%)[39m
+[38;5;248m     [38;5;240m                                          ⛁ [38;5;242mMessages: [38;5;240m8.3k (0.8%)[39m
+     [38;5;240m                                          ⛶ [38;5;242mFree space: [38;5;240m952.9k (95%)[39m
+[38;5;248m     [39m                                          [38;5;240m⛝ Compact buffer: 3k (0.3%)[39m
+
+     [38;5;240m131 MCP tools (loaded on-demand) · 8 memory files · 33 skills[39m
+[38;5;248m     [38;5;240m/context all to expand[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new sessions. For other models, use --model.[39m
+
+    [38;5;248m1.  [39mDefault (recommended)  [38;5;174mOpus 5.6 [38;5;248m· For complex work and everyday tasks[39m
+[38;5;248m    2.  [38;5;174mOpus 5.6[39m               [38;5;248mFor complex work and everyday tasks[39m
+    [38;5;248m3.  [39mFable 5.2              [38;5;248mFor your toughest challenges[39m
+    [38;5;248m4.  [39mSonnet 5.6[38;5;248m             Most efficient for simpler tasks[39m
+   [38;5;153m [38;5;248m5.  [38;5;114mHaiku 5.5 ✔[38;5;248m        [39m    [38;5;248mFastest for quick answers[39m
+  [38;5;153m❯[39m [38;5;248m▸   [38;5;153mMore models[39m
+
+
+
+  [38;5;248m↑/↓ to navigate · enter to expand · esc to cancel[39m
+=== claude-more-open 2 15
+                                               [38;5;240m⛁ [38;5;242mMessages: [38;5;240m8.3k (0.8%)[39m
+[38;5;240m                                               ⛶ [38;5;242mFree space: [38;5;240m952.9k (95%)[39m
+     [38;5;240m                                          ⛝ Compact buffer: 3k (0.3%)[39m
+
+     [38;5;240m131 MCP tools (loaded on-demand) · 8 memory files · 33 skills[39m
+[38;5;240m     /context all to expand[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new sessions. For other models, use --model.[39m
+
+    [38;5;248m1.  [39mDefault (recommended)  [38;5;174mOpus 5.6 [38;5;248m· For complex work and everyday tasks[39m
+[38;5;248m    2.  [38;5;174mOpus 5.6[38;5;240m               [38;5;248mFor complex work and everyday tasks[39m
+    [38;5;248m3.  [39mFable 5.2              [38;5;248mFor your toughest challenges[39m
+    [38;5;248m4.  [39mSonnet 5.6             [38;5;248mMost efficient for simpler tasks[39m
+[38;5;248m    5.  [38;5;114mHaiku 5.5 ✔       [38;5;240m [38;5;114m    [38;5;248mFastest for quick answers[39m
+  [38;5;153m❯ [38;5;248m▾   [38;5;153mMore models[39m
+    [38;5;248m6.  [39mOpus 5.5               [38;5;248mFor complex work and everyday tasks[39m
+    [38;5;248m7.  [39mSonnet 5.5             [38;5;248mMost efficient for simpler tasks[39m
+[38;5;248m    8.  [39mFable 5.1              [38;5;248mFor your toughest challenges[39m
+    [38;5;248m9.  [39mHaiku 4.5              [38;5;248mFastest for quick answers[39m
+    [38;5;248m10. [39mSonnet 5               [38;5;248mMost efficient for simpler tasks[39m
+    [38;5;248m11. [39mOpus 5                 [38;5;248mFor complex work and everyday tasks[39m
+    [38;5;248m12. [39mFable 5[38;5;248m  [39m              [38;5;248mFor your toughest challenges[39m
+[38;5;248m    13. [39mOpus 4.8  [38;5;248m             For complex work and everyday tasks[39m
+[38;5;248m    14. [39mOpus 4.7   [38;5;248m        [39m    [38;5;248mFor complex work and everyday tasks[39m
+[38;5;248m    15. [39mOpus 4.6               [38;5;248mFor complex work and everyday tasks[39m
+
+
+
+  [38;5;248m↑/↓ to navigate · enter to collapse · esc to cancel[39m
+=== claude-models-45x20 2 10
+  [38;5;240mClaude Code team ·[39m
+[38;5;240m  [4m[38;5;242m/letter[0m [38;5;240mto open[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new[39m
+[38;5;248m  sessions. For other models, use --model.[39m
+[38;5;248m    ↑ 3 more[39m
+    [38;5;248m4.  [39mSonnet 5.6          [38;5;248mMost efficient[39m
+                            [38;5;248mfor simpler[39m
+                            [38;5;248mtasks[39m
+[38;5;248m  [38;5;153m❯ [38;5;248m5.  [38;5;114mHaiku 5.5 ✔[39m         [38;5;248mFastest for[39m
+                            [38;5;248mquick answers[39m
+[38;5;248m    ↓ 1 more[39m
+
+
+
+  [38;5;174m◐ [38;5;248mMedium effort (default) ←/→ to adjust[39m
+
+  [38;5;248ms to use this session only · enter to[39m
+  [38;5;248msave · esc to cancel[39m
+=== claude-more-45x20 2 10
+  [38;5;240mClaude Code team ·[39m
+[38;5;240m  [4m[38;5;242m/letter[0m [38;5;240mto open[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new[39m
+[38;5;248m  sessions. For other models, use --model.[39m
+[38;5;248m    ↑ 7 more[39m
+[38;5;248m    7.  [39mSonnet 5.5          [38;5;248mMost efficient[39m
+                            [38;5;248mfor simpler[39m
+                            [38;5;248mtasks[39m
+  [38;5;153m❯ [38;5;248m8.  [38;5;153mFable 5.1  [39m         [38;5;248mFor your[39m
+                            [38;5;248mtoughest[39m
+                            [38;5;248mchallenges[39m
+[38;5;153m    [38;5;248m↓ 7 more[39m
+
+
+[38;5;248m  [38;5;174m● [38;5;248mHigh effort (default) ←/→ to adjust[39m
+
+[38;5;248m  s to use this session only · enter to[39m
+[38;5;248m  save · esc to cancel[39m
+=== claude-glm 2 19
+
+ [38;5;240m▐[48;5;233m▛███▛█[39m[49m   [1m[38;5;242mClaude Code [0m[38;5;240mv2.1.358[39m
+[38;5;240m▝▜[48;5;233m█████[49m█▀  glm-5-air · API Usage Billing
+ ▝▝   ▝▝   ~/work[39m
+
+[38;5;94m⚠ Model "glm-5-air" isn't recognized [38;5;240m· context assumed to be 1m tokens · update[39m
+[38;5;240m  Claude Code, or see ]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\the[38;5;248m [38;5;240mdocs[39m]8;;\
+
+  [38;5;242mDream even bigger with Opus 5.6 and Sonnet 5.6. [38;5;60m/model [38;5;242mto switch[39m
+
+[38;5;242m [38;5;220m⚠ claude.ai connectors are disabled because ANTHROPIC_API_KEY or another aut… [39m▔
+  [1mSelect model[0m
+[1m  [0m[38;5;248mYour pick is the default for new sessions. For other models, use --model.[39m
+
+[38;5;248m    1. [39mDefault (recommended)  [38;5;248mUse the default model (currently glm-5.3[1m])[39m
+[38;5;248m    2. [39mglm-5.3                [38;5;248mCustom Opus model[39m
+    [38;5;248m3. [39mFable                  [38;5;248mFable 5.2 · For your toughest challenges ·[39m
+[38;5;248m           [39m                   [38;5;248m$8/$40 per Mtok[39m
+    [38;5;248m4. [39mglm-5.3                [38;5;248mCustom Sonnet model[39m
+  [38;5;153m❯ [38;5;248m5. [38;5;114mglm-5-air ✔[39m      [38;5;220m [38;5;248m     Custom Haiku model[39m
+
+  [38;5;174m● [38;5;248mHigh effort (default) ←/→ to adjust[39m
+
+  [38;5;248m↑/↓ to navigate · s to use this session only · enter to save · esc to cancel[39m
+=== codex-models 80 23
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/work[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+
+
+  [1mSelect Model and Effort[0m
+
+
+  1. GPT-6.3 Astra          [2mOur most capable and intuitive model.[0m
+  2. GPT-6.2 Astra          [2mPrevious generation model for complex coding and[0m
+                            [2mprofessional work.[0m
+[1;7m› 3. GPT-6.2 Sol (current)  [0;7mFast, go-to model for coding and everyday work.[1m
+[0m  4. GPT-6.1 Terra          [2mEfficient model that excels at visual understanding[0m
+                            [2mand computer use.[0m
+  5. GPT-6.1 Sol            [2mPrevious generation model for coding and everyday[0m
+                            [2mwork.[0m
+  6. GPT-6 Astra            [2mPrevious generation model for complex coding and[0m
+                            [2mprofessional work.[0m
+  7. GPT-6 Sol              [2mLegacy model for coding and everyday work.[0m
+  8. GPT-6 Luna             [2mFast and affordable model for easier tasks.[0m
+[38;5;75m↓[39m
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-efforts 38 23
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/work[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+
+
+
+
+
+
+
+
+
+  [1mSelect Reasoning Level for GPT-6.2 Sol[0m
+
+
+  1. Low (default)         [2mFast responses with lighter reasoning[0m
+  2. Medium                [2mBalances speed and reasoning depth for everyday tasks
+[0m  3. High                  [2mGreater reasoning depth for complex problems[0m
+[1;7m› 4. Extra high (current)  [0;7mExtra high reasoning depth for complex problems[1m
+[0m  5. More reasoning…       [2mMax and Ultra consume usage limits faster[0m
+
+  [1menter[0;2m default · [0;1ms[0;2m session · [0;1mesc[0;2m back
+=== codex-most 38 23
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/work[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+
+
+
+
+
+
+
+
+
+
+  [1mAdvanced Reasoning[0m
+  [38;5;6m⚠ Consumes usage limits faster[39m
+
+
+[1;7m› 1. Max    [0;7mFor difficult problems when quality matters more than speed · higher
+[1m            [0;7musage[1m
+[0m  2. Ultra  [2mFor demanding work using multiple agents · highest usage[0m
+
+  [1menter[0;2m default · [0;1ms[0;2m session · [0;1mesc[0;2m back
+=== codex-box 2 20
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/work[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Local  [1m^x b[0;2m cycle[0m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.2 Sol xhigh[39m · [38;5;151m~/work[39m
+  [1m←[0m for agents · [1m?[0m for shortcuts                      ⚠ [38;5;179m2 warnings[39m · [1mf2[0m to view
+=== codex-models-45x20 45 19
+[38;5;255m[48;5;238m
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 15:06
+[0m
+
+  [1mSelect Model and Effort[0m
+
+
+  1. GPT-6.3 Astra
+  2. GPT-6.2 Astra
+[1;7m› 3. GPT-6.2 Sol (current)
+[0m  4. GPT-6.1 Terra
+  5. GPT-6.1 Sol
+  6. GPT-6 Astra
+  7. GPT-6 Sol
+  8. GPT-6 Luna
+[38;5;75m↓[39m
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-efforts-45x20 38 19
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply only: ok
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 15:06
+[0m
+
+  [1mSelect Reasoning Level for GPT-6.3 Astra[0m
+
+
+  1. Low
+[1;7m› 2. Medium (default)
+[0m  3. High
+  4. Extra high
+  5. Persistent
+  6. More reasoning…
+
+  [1menter[0;2m default · [0;1ms[0;2m session · [0;1mesc[0;2m back
+=== codex-models-scrolled 1 22
+[38;5;255m[48;5;238m
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 15:06
+[0m
+
+  [1mSelect Model and Effort[0m
+
+
+[1;7m› 1. GPT-6.3 Astra          [0;7mOur most capable and intuitive model.[1m
+[0m  2. GPT-6.2 Astra          [2mPrevious generation model for complex coding and[0m
+                            [2mprofessional work.[0m
+  3. GPT-6.2 Sol (current)  [2mFast, go-to model for coding and everyday work.[0m
+  4. GPT-6.1 Terra          [2mEfficient model that excels at visual understanding[0m
+                            [2mand computer use.[0m
+  5. GPT-6.1 Sol            [2mPrevious generation model for coding and everyday[0m
+                            [2mwork.[0m
+  6. GPT-6 Astra            [2mPrevious generation model for complex coding and[0m
+                            [2mprofessional work.[0m
+  7. GPT-6 Sol              [2mLegacy model for coding and everyday work.[0m
+  8. GPT-6 Luna             [2mFast and affordable model for easier tasks.[0m
+[38;5;75m↓[39m
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-efforts-again 26 23
+[38;5;255m[48;5;238m
+[39m[49m
+[2m▸ Worked for 5s • 15:33
+[0m
+[2m• [0mok
+
+[2m• [0mModel changed to gpt-6.2-sol ultra for this session only
+
+[2m• [0mModel changed to gpt-6.3-astra max for this session only
+
+[2m• [0mModel changed to gpt-6.2-sol low for this session only
+
+
+  [1mSelect Reasoning Level for GPT-6.2 Sol[0m
+
+
+[1;7m› 1. Low (default) (current)  [0;7mFast responses with lighter reasoning[1m
+[0m  2. Medium                   [2mBalances speed and reasoning depth for everyday[0m
+                              [2mtasks[0m
+  3. High                     [2mGreater reasoning depth for complex problems[0m
+  4. Extra high               [2mExtra high reasoning depth for complex problems[0m
+  5. More reasoning…          [2mMax and Ultra consume usage limits faster[0m
+
+  [1menter[0;2m session · [0;1mesc[0;2m back
+=== codex-models-end 69 21
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/work[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+
+
+
+  [1mSelect Model and Effort[0m
+
+[38;5;75m↑[39m
+  4. GPT-6.1 Terra          [2mEfficient model that excels at visual understanding[0m
+                            [2mand computer use.[0m
+  5. GPT-6.1 Sol            [2mPrevious generation model for coding and everyday[0m
+                            [2mwork.[0m
+  6. GPT-6 Astra            [2mPrevious generation model for complex coding and[0m
+                            [2mprofessional work.[0m
+  7. GPT-6 Sol              [2mLegacy model for coding and everyday work.[0m
+  8. GPT-6 Luna             [2mFast and affordable model for easier tasks.[0m
+  9. GPT-5.6 Sol            [2mLegacy model for coding and everyday work.[0m
+      GPT-5.6 Terra         [2mLegacy balanced model for agentic coding.[0m
+[1;7m›     GPT-5.6 Luna          [0;7mLegacy fast model for simpler tasks.[1m
+[0m[38;5;75m↓[39m
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-models-end-45x20 1 18
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/work
+  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+
+
+  [1mSelect Model and Effort[0m
+
+[38;5;75m↑[39m
+  5. GPT-6.1 Sol
+  6. GPT-6 Astra
+  7. GPT-6 Sol
+  8. GPT-6 Luna
+  9. GPT-5.6 Sol
+      GPT-5.6 Terra
+      GPT-5.6 Luna
+[1;7m›     GPT-5.5
+[0m
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-models-100x10 69 7
+
+  [1mSelect Model and Effort[0m
+
+[38;5;75m↑[39m
+  8. GPT-6 Luna             [2mFast and affordable model for easier tasks.[0m
+  9. GPT-5.6 Sol            [2mLegacy model for coding and everyday work.[0m
+      GPT-5.6 Terra         [2mLegacy balanced model for agentic coding.[0m
+[1;7m›     GPT-5.6 Luna          [0;7mLegacy fast model for simpler tasks.[1m
+[0m[38;5;75m↓[39m
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-models-25x12 25 11
+
+  [1mSelect Model and[0m
+  [1mEffort[0m
+
+
+  1. GPT-6.3 Astra
+[1;7m› 2. GPT-6.2 Sol
+     (current)
+[0m  3. GPT-6.2 Astra
+  4. GPT-6.1 Terra
+[38;5;75m↓[39m
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-efforts-30x15 25 14
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+
+  [1mSelect Reasoning Level for[0m
+  [1mGPT-6.2 Astra[0m
+
+
+[1;7m› 1. Low (default)
+[0m  2. Medium
+  3. High
+  4. Extra high
+  5. More reasoning…
+
+  [1menter[0;2m default · [0;1ms[0;2m session ·
+[0m  [1mesc[0;2m back
+=== codex-efforts-25x12 25 11
+
+  [1mSelect Reasoning[0m
+  [1mLevel for GPT-6.1[0m
+  [1mTerra[0m
+
+
+[1;7m› 1. Low (default)
+[0m  2. Medium
+  3. High
+[38;5;75m↓[39m
+  [1menter[0;2m default · [0;1ms[0;2m
+[0m  [2msession · [0;1mesc[0;2m back
+=== claude-max-45x20 2 7
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/work[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new [39m
+  [38;5;248msessions. For other models, use --model.[39m
+    [38;5;248m↑ 3 more[39m
+  [38;5;153m❯[39m [38;5;248m4. [38;5;153mSonnet[39m               [38;5;248mSonnet 5.6[39m
+    [38;5;248m↓ 1 more[39m
+
+  [38;5;248mMost efficient for simpler tasks · $2/$10[39m
+  [38;5;248mper Mtok[39m
+
+
+  [38;5;174m◈[38;5;248m Max effort ←/→ to adjust[39m
+  [38;5;248mMay use excessive tokens resulting in [39m
+  [38;5;248mlong response times or overthinking. Use [39m
+  [38;5;248msparingly for the hardest tasks.[39m
+
+  [38;5;248ms to use this session only · enter to [39m
+=== claude-default-45x20 2 7
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/work[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new [39m
+  [38;5;248msessions. For other models, use --model.[39m
+
+  [38;5;153m❯[39m [38;5;248m1. [38;5;114mDefault [39m          [38;5;114m✔[39m  [38;5;248mUse the default[39m
+       [38;5;114m(recommended)[39m        [38;5;248mmodel [39m
+                            [38;5;248m(currently [38;5;174mOpus[39m
+                            [38;5;174m5.6[38;5;248m)[39m
+    [38;5;248m2. [39mOpus                 [38;5;174mOpus 5.6[39m
+    [38;5;248m↓ 3 more[39m
+
+  [38;5;248m$4/$20 per Mtok[39m
+
+  [38;5;174m◐[38;5;248m Medium effort (default) ←/→ to adjust[39m
+
+  [38;5;248ms to use this session only · enter to [39m
+  [38;5;248msave · esc to cancel[39m
+=== claude-models-100x10 2 6
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/work[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new sessions. For other models, use --model.[39m
+    [38;5;248m↑ 3 more[39m
+  [38;5;153m❯[39m [38;5;248m4. [38;5;153mSonnet[39m                   [38;5;248mSonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok[39m
+    [38;5;248m↓ 1 more[39m
+
+  [38;5;174m◈[38;5;248m Max effort ←/→ to adjust[39m                                                                       [38;5;248m↓
+=== claude-models-30x15 2 8
+           [38;5;248mk[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default [39m
+  [38;5;248mfor new sessions. For [39m
+  [38;5;248mother models, use --model.[39m
+    [38;5;248m↑ 3 more[39m
+  [38;5;153m❯[39m [38;5;248m4. [38;5;153mSonnet[39m      [38;5;248mSonnet [39m
+                   [38;5;248m5.6[39m
+    [38;5;248m↓ 1 more[39m
+
+  [38;5;248mMost efficient for simpler[39m
+  [38;5;248mtasks · $2/$10 per Mtok[39m
+                             [38;5;248m↓
+=== codex-models-near-end 70 21
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/work[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+
+
+  [1mSelect Model and Effort[0m
+
+[38;5;75m↑[39m
+  3. GPT-6.2 Astra          [2mPrevious generation model for complex coding and[0m
+                            [2mprofessional work.[0m
+  4. GPT-6.1 Terra          [2mEfficient model that excels at visual understanding[0m
+                            [2mand computer use.[0m
+  5. GPT-6.1 Sol            [2mPrevious generation model for coding and everyday[0m
+                            [2mwork.[0m
+  6. GPT-6 Astra            [2mPrevious generation model for complex coding and[0m
+                            [2mprofessional work.[0m
+  7. GPT-6 Sol              [2mLegacy model for coding and everyday work.[0m
+  8. GPT-6 Luna             [2mFast and affordable model for easier tasks.[0m
+  9. GPT-5.6 Sol            [2mLegacy model for coding and everyday work.[0m
+[1;7m›     GPT-5.6 Terra         [0;7mLegacy balanced model for agentic coding.[1m
+[0m[38;5;75m↓[39m
+  [1menter[0;2m select · [0;1mesc[0;2m back

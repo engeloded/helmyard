@@ -1,0 +1,151 @@
+import { chromium, expect, test, webkit, devices, type Page } from '@playwright/test'
+import * as fs from 'node:fs'
+import * as http from 'node:http'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { authenticate, kill, launch, loadState } from './helpers'
+
+// The page as a whole: it never scrolls past the app, a command to copy is all in sight, the
+// browser's own offer to install becomes a button, and a new version is told of once.
+
+/** Tries to scroll the page itself past the app, with something in it that is taller than the
+ *  screen, as 100vh is on a phone whose bar is out. */
+async function pageStays(page: Page) {
+  const seen = await page.evaluate(() => {
+    const tall = document.createElement('div')
+    tall.style.cssText = 'position:absolute;top:0;height:calc(100vh + 300px);width:1px'
+    document.body.append(tall)
+    window.scrollTo(0, 9999)
+    const root = document.getElementById('root')!
+    const seen = {
+      scrolled: window.scrollY,
+      rootLonger: root.scrollHeight - root.clientHeight,
+      short: window.innerHeight - root.getBoundingClientRect().bottom,
+      bounces: [document.documentElement, document.body, root].map((el) => getComputedStyle(el).overscrollBehaviorY),
+    }
+    tall.remove()
+    return seen
+  })
+  expect(seen).toEqual({ scrolled: 0, rootLonger: 0, short: 0, bounces: ['none', 'none', 'none'] })
+}
+
+const PAGES = ['/', '/settings', '/none/such']
+
+test('the page never scrolls to bare background below the app', async ({ page }) => {
+  const { baseURL } = await authenticate(page)
+  for (const at of PAGES) {
+    await page.goto(baseURL + at)
+    await expect(page.getByRole('main')).toBeVisible()
+    await pageStays(page)
+  }
+})
+
+test('nor does it in WebKit, on a phone', async ({ isMobile }) => {
+  test.skip(!isMobile, 'the phone project runs it')
+  const { baseURL } = loadState()
+  const browser = await webkit.launch()
+  const context = await browser.newContext({ ...devices['iPhone 13'], storageState: process.env.HELMYARD_E2E_STORAGE })
+  const page = await context.newPage()
+  for (const at of PAGES) {
+    await page.goto(baseURL + at)
+    await expect(page.getByRole('main')).toBeVisible()
+    await pageStays(page)
+  }
+  await browser.close()
+})
+
+test('the command to attach is all in sight, and Copy gives it as one line', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const session = await launch('shell', 'attach me')
+  await authenticate(page)
+  await page.getByRole('main').locator(`[data-session="${session.id}"]`).getByRole('button', { name: /^Actions for / }).click()
+  await page.getByRole('menuitem', { name: 'Attach' }).click()
+  const dialog = page.getByRole('dialog')
+  const command = (await dialog.locator('pre').textContent())!
+  expect(command).toContain(session.tmux_session)
+  for (const width of [page.viewportSize()!.width, 320]) {
+    await page.setViewportSize({ width, height: page.viewportSize()!.height })
+    for (const box of [dialog, dialog.locator('pre')]) {
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    }
+  }
+  await dialog.getByRole('button', { name: 'Copy' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command)
+  await kill(session.id)
+})
+
+test('Chromium offers to install, and the app has its own button for it', async ({ isMobile }) => {
+  const { baseURL } = loadState()
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'helmyard-install-'))
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: 'chromium',
+    ...(isMobile ? devices['Pixel 7'] : {}),
+  })
+  try {
+    await context.addCookies((JSON.parse(fs.readFileSync(process.env.HELMYARD_E2E_STORAGE!, 'utf8')) as { cookies: [] }).cookies)
+    const page = await context.newPage()
+    const cdp = await context.newCDPSession(page)
+    await page.goto(baseURL + '/')
+    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    await expect.poll(async () => (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors).toEqual([])
+    const nudge = page.getByRole('complementary', { name: 'Install Helmyard' })
+    await expect(nudge.getByRole('button', { name: 'Install' })).toBeVisible({ timeout: 20_000 })
+  } finally {
+    await context.close()
+    fs.rmSync(profile, { recursive: true, force: true })
+  }
+})
+
+test('a new version is told of once, also when a later one follows', async ({ context }) => {
+  const { baseURL, apiURL } = loadState()
+  // The daemon behind a hop that makes a new service worker of each deploy.
+  let deploy = 0
+  const origin = new URL(baseURL)
+  const hop = http.createServer((request, response) => {
+    const headers: http.OutgoingHttpHeaders = { ...request.headers, host: origin.host, 'accept-encoding': 'identity' }
+    if (headers.origin) headers.origin = origin.origin
+    const onward = http.request(apiURL + request.url, { method: request.method, headers }, (answer) => {
+      if (request.url !== '/sw.js') {
+        response.writeHead(answer.statusCode!, answer.headers)
+        answer.pipe(response)
+        return
+      }
+      const parts: Buffer[] = []
+      answer.on('data', (part: Buffer) => parts.push(part))
+      answer.on('end', () => {
+        response.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' })
+        response.end(`${Buffer.concat(parts).toString()}\n// deploy ${deploy}\n`)
+      })
+    })
+    request.pipe(onward)
+  })
+  await new Promise<void>((done) => hop.listen(0, '127.0.0.1', done))
+  try {
+    const url = `http://localhost:${(hop.address() as { port: number }).port}/`
+    const cookies = (JSON.parse(fs.readFileSync(process.env.HELMYARD_E2E_STORAGE!, 'utf8')) as { cookies: { name: string; value: string }[] }).cookies
+    await context.addCookies(cookies.map(({ name, value }) => ({ name, value, url })))
+    const pages = [await context.newPage(), await context.newPage()]
+    for (const page of pages) {
+      await page.goto(url)
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+    }
+    const told = (page: Page) => page.getByText('A new version of Helmyard is ready.', { exact: true })
+    for (deploy of [1, 2]) {
+      await pages[0].evaluate(async () => {
+        const registration = (await navigator.serviceWorker.getRegistration())!
+        const before = registration.waiting
+        document.dispatchEvent(new Event('visibilitychange'))
+        while (!registration.waiting || registration.waiting === before) await new Promise((done) => setTimeout(done, 50))
+      })
+      for (const page of pages) {
+        await expect(told(page).first()).toBeVisible()
+        // The second telling of one version comes a moment after the first.
+        await page.waitForTimeout(1000)
+        await expect(told(page)).toHaveCount(1)
+      }
+    }
+  } finally {
+    hop.closeAllConnections()
+    hop.close()
+  }
+})

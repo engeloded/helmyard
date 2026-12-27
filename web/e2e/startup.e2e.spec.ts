@@ -1,0 +1,62 @@
+import { expect, test, type Page } from '@playwright/test'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { DEVICES, capturePane, log, sessionURL } from './chat-talk'
+import { authenticate, daemonApi, kill, launch, loadState, showTerminal, tmux } from './helpers'
+
+// An agent that asks something before its first conversation, such as whether to trust the folder.
+// There is no conversation file then, and nothing but its screen tells that it waits.
+
+const yes = { claude: 'Yes, I trust this folder', codex: 'Trust and continue' }
+const message = (page: Page) => page.getByRole('textbox', { name: 'Message' })
+
+for (const [device, options] of DEVICES) {
+  test.describe(`a start that waits, on a ${device}`, () => {
+    test.use({ ...options, serviceWorkers: 'block' })
+
+    for (const agent of ['claude', 'codex'] as const) {
+      for (const where of ['Chat', 'Terminal']) {
+        test(`@small ${agent} is listed, needs the user and is answered in ${where}`, async ({ page }) => {
+          const answers = path.join(loadState().home, 'start-answers')
+          fs.rmSync(answers, { force: true })
+          const session = await launch(`${agent}-asks`, `${agent} at its start`)
+          try {
+            await authenticate(page)
+            await expect(page.locator(`main a[href="/sessions/${session.id}"]`).first()).toBeVisible()
+            const wait = page.getByRole('region', { name: 'Needs you' }).getByRole('link', { name: `${agent} at its start` })
+            await expect(wait).toContainText('trust this folder?', { timeout: 15_000 })
+            await wait.click()
+            await expect(page).toHaveURL(sessionURL(session.id))
+            const card = log(page).getByRole('region', { name: 'Permission request' })
+            await expect(card).toContainText(`Folder: ${loadState().work}`)
+            const { session: row } = await daemonApi().get<{ session: { state: string } }>(`/sessions/${session.id}`)
+            expect(row.state).toBe('running')
+            // Nothing is answered by itself, and nothing can be sent meanwhile.
+            await expect(message(page)).toHaveCount(0)
+            await page.waitForTimeout(3000)
+            expect(capturePane(session.tmux_session)).toContain('rust this folder')
+            expect(fs.existsSync(answers)).toBe(false)
+
+            if (where === 'Chat') {
+              await card.getByRole('button', { name: new RegExp(yes[agent]) }).click()
+            } else {
+              await showTerminal(page)
+              tmux('send-keys', '-t', session.tmux_session, 'yes', 'Enter')
+              await page.getByRole('button', { name: 'Chat', exact: true }).click()
+            }
+            await expect.poll(() => fs.existsSync(answers) && fs.readFileSync(answers, 'utf8')).toBe(`${agent} ${where === 'Chat' ? yes[agent] : 'yes'}\n`)
+
+            // The agent is ready: the first message goes to it from here.
+            await message(page).fill('hello')
+            await page.getByRole('button', { name: 'Send' }).click({ timeout: 20_000 })
+            await expect(log(page).getByText(/You wrote 5 characters/)).toBeVisible({ timeout: 20_000 })
+            await authenticate(page)
+            await expect(page.getByRole('region', { name: 'Needs you' }).getByRole('link', { name: `${agent} at its start` })).toHaveCount(0)
+          } finally {
+            await kill(session.id)
+          }
+        })
+      }
+    }
+  })
+}

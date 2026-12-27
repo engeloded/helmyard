@@ -1,0 +1,110 @@
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router'
+import { RootLayout } from '../routes/RootLayout'
+import { HomePage } from '../routes/pages/HomePage'
+import { LoginPage } from '../routes/pages/LoginPage'
+import { SessionDetailPage } from '../routes/pages/SessionDetailPage'
+import { HistoryPage } from '../routes/pages/HistoryPage'
+import { parseHistorySearch } from '../lib/historySearch'
+import { movedToHistory } from '../lib/sessionsSearch'
+import { NotFound } from '../routes/pages/NotFound'
+import { TasksRoute } from '../routes/pages/TasksRoute'
+import { EditorPage } from '../routes/pages/EditorPage'
+import type { Harness } from '../api/types'
+import { agentOf, isSectionId, MOVED } from '../lib/config/sections'
+import { parseEditorSearch } from '../lib/editor'
+
+// The route tree, written by hand: no generation step.
+
+const rootRoute = createRootRoute({ component: RootLayout })
+
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  component: HomePage,
+  // The search and the ended sessions had their place here before.
+  beforeLoad: ({ search }) => {
+    const moved = movedToHistory(search)
+    if (moved) throw redirect({ to: '/history', search: moved, replace: true })
+  },
+})
+
+const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history', component: HistoryPage, validateSearch: parseHistorySearch })
+
+const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: LoginPage })
+
+const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksRoute })
+
+const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/editor', component: EditorPage, validateSearch: parseEditorSearch })
+
+// Apart, for the YAML code that only this page needs.
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: lazyRouteComponent(() => import('../routes/pages/SettingsPage'), 'SettingsPage'),
+})
+
+// The page itself draws the section that the address names, and keeps unsaved changes between them.
+const settingsIndexRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/',
+  // The sections were places on one page before.
+  beforeLoad: ({ location }) => {
+    const moved = MOVED[location.hash]
+    if (moved) throw redirect({ to: '/settings/$section', params: { section: moved.section }, hash: moved.hash, replace: true })
+  },
+})
+
+const settingsSectionRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '$section',
+  validateSearch: (raw: Record<string, unknown>): { agent?: Harness } => {
+    const agent = agentOf(raw)
+    return agent ? { agent } : {}
+  },
+  beforeLoad: ({ params }) => {
+    if (!isSectionId(params.section)) throw redirect({ to: '/settings', replace: true })
+  },
+})
+
+const setupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/setup',
+  component: lazyRouteComponent(() => import('../routes/pages/SetupPage'), 'SetupPage'),
+})
+
+const sessionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/sessions' })
+
+const sessionsIndexRoute = createRoute({
+  getParentRoute: () => sessionsRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/', replace: true })
+  },
+})
+
+const sessionDetailRoute = createRoute({
+  getParentRoute: () => sessionsRoute,
+  path: '$sessionId',
+  params: {
+    parse: (raw: Record<string, unknown>) => {
+      const sessionId = raw.sessionId
+      if (typeof sessionId !== 'string' || sessionId.length === 0) {
+        throw new Error('sessionId is required')
+      }
+      return { sessionId }
+    },
+  },
+  // An alert about a question opens Chat.
+  validateSearch: (raw: Record<string, unknown>): { view?: 'chat' } => (raw.view === 'chat' ? { view: 'chat' } : {}),
+  component: SessionDetailPage,
+})
+
+const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, editorRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
+
+export const router = createRouter({ routeTree, defaultPreload: 'intent', defaultNotFoundComponent: NotFound })
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}

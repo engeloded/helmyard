@@ -1,0 +1,1338 @@
+=== cplan-120x45 120 44
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mPlan a small CLI shopping list app in Python in this folder. The plan must be long: 70 lines or more with headings, …
+[39m[49m
+  [1m[38;5;216m## 14. Assumptions and Scope[0m
+
+  [38;5;12m1. [39mThe application is intended for a single local user.
+  [38;5;12m2. [39mThe application manages one shopping list.
+  [38;5;12m3. [39mQuantities represent whole units.
+  [38;5;12m4. [39mThe application runs directly from the current project folder.
+  [38;5;12m5. [39mPython 3.10 or newer is available.
+  [38;5;12m6. [39mConcurrent modifications from multiple processes are outside the initial scope.
+  [38;5;12m7. [39mCloud synchronization and user accounts are excluded.
+  [38;5;12m8. [39mPricing, budgets, categories, and graphical interfaces are excluded.
+  [38;5;12m9. [39mExisting unrelated files will remain untouched.
+  [38;5;12m10. [39mThe proposed file structure assumes no conflicting files because folder exploration was explicitly excluded.
+
+  [1m[38;5;216m## 15. Acceptance Criteria[0m
+
+  The application will be considered complete when all of the following conditions are satisfied.
+
+  [38;5;116m☐ [39mThe application runs using Python without installing additional packages.
+  [38;5;116m☐ [39mUsers can add items with optional quantities.
+  [38;5;116m☐ [39mUsers can display and filter their shopping list.
+  [38;5;116m☐ [39mUsers can mark items as purchased and restore them.
+  [38;5;116m☐ [39mUsers can remove individual items.
+  [38;5;116m☐ [39mUsers can clear purchased items.
+  [38;5;116m☐ [39mClearing the entire list requires confirmation.
+  [38;5;116m☐ [39mShopping list data persists between executions.
+  [38;5;116m☐ [39mInvalid input produces understandable error messages.
+  [38;5;116m☐ [39mCorrupted storage is preserved.
+  [38;5;116m☐ [39mAll automated tests pass.
+  [38;5;116m☐ [39mThe README contains working usage examples.
+  [38;5;116m☐ [39mThe implementation remains small, readable, and maintainable.
+
+
+[2m  Worked for 1m 1s • 09:30
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 2% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== cplan-45x30 45 29
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mPlan a small CLI shopping list app in Pyt…
+[39m[49m
+  [38;5;116m☐ [39mShopping list data persists between
+    executions.
+
+  [38;5;116m☐ [39mInvalid input produces understandable
+    error messages.
+
+  [38;5;116m☐ [39mCorrupted storage is preserved.
+
+  [38;5;116m☐ [39mAll automated tests pass.
+
+  [38;5;116m☐ [39mThe README contains working usage
+    examples.
+
+  [38;5;116m☐ [39mThe implementation remains small,
+    readable, and maintainable.
+
+
+[2m  Worked for 1m 1s • 09:30
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan
+[0m  2. Yes, clear context and implement
+  3. No, stay in Plan mode
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== cplan-short 100 34
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mChange the plan: use SQLite, and make it 15 lines at most. Give the whole new plan.
+[39m[49m  [38;5;12m1. [39mCreate [38;2;166;227;161mshopping.py[39m, [38;2;166;227;161mstorage.py[39m, [38;2;166;227;161mtest_shopping.py[39m, and [38;2;166;227;161mREADME.md[39m.
+
+  [38;5;12m2. [39mAutomatically initialize [38;2;166;227;161mshopping.db[39m alongside the script using Python’s [38;2;166;227;161msqlite3[39m module.
+
+  [38;5;12m3. [39mCreate an [38;2;166;227;161mitems[39m table with an auto-incrementing ID, name, positive integer quantity, and
+     purchased flag.
+
+  [38;5;12m4. [39mSupport [38;2;166;227;161madd[39m, [38;2;166;227;161mlist[39m, [38;2;166;227;161mbuy[39m, [38;2;166;227;161munbuy[39m, [38;2;166;227;161mremove[39m, and [38;2;166;227;161mclear[39m commands.
+
+  [38;5;12m5. [39mSupport [38;2;166;227;161m--quantity[39m, [38;2;166;227;161m--pending[39m, and [38;2;166;227;161mclear --all[39m with confirmation.
+
+  [38;5;12m6. [39mMerge duplicate pending items case-insensitively and validate all inputs.
+
+  [38;5;12m7. [39mUse parameterized SQL, transactions, readable terminal output, and clear error messages.
+
+  [1m[38;5;216m## Testing and Delivery[0m
+
+  [38;5;12m8. [39mTest all commands, persistence, invalid inputs, and database errors using [38;2;166;227;161munittest[39m and
+     temporary databases.
+
+  [38;5;12m9. [39mDocument usage, exclude generated database files from Git, and verify all tests pass.
+
+
+[2m  Worked for 6s • 09:30
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 2% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== plan-120x45 3 39
+
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+[1m[38;5;153m   [0m[38;5;248mHere is Claude's plan:[39m
+
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;239m   [1;3;4m[39mPlan: CLI Shopping List App in Python[0m
+
+   [1mContext[0m
+
+   You asked for a small command-line shopping list app in this folder. The goal is a tool that
+   adds, lists, checks off and removes items, and keeps the list between runs.
+   As requested, the folder was not explored, so this plan assumes no existing code to reuse.
+   The untracked [38;5;153mc.txt [39mand [38;5;153mnotes.txt [39mshown in git status are left untouched.
+
+   [1mDecisions[0m
+
+[1m   [0m1. Python 3.10 or newer, standard library only at runtime.
+   2. [38;5;153margparse [39mfor subcommands.
+   3. A JSON file for storage, by default [38;5;153m~/.shopping_list.json[39m.
+   4. The [38;5;153mSHOPPING_FILE [39menvironment variable overrides the storage path.
+   5. Items are immutable dataclasses; every change returns a new list.
+   6. [38;5;153mpytest [39mand [38;5;153mpytest-cov [39mas development-only dependencies.
+
+   [1mCommands[0m
+
+[1m   [0m┌─────────┬────────────────────┬─────────────────────────────────────────────────┐
+   │ Command │      Example       │                    Behavior                     │
+   ├─────────┼────────────────────┼─────────────────────────────────────────────────┤
+   │ [38;5;153madd[39m     │ [38;5;153mshop add milk -q 2 [39m│ Adds an item; quantity defaults to 1            │
+   ├─────────┼────────────────────┼─────────────────────────────────────────────────┤
+   │ [38;5;153mlist    [39m│ [38;5;153mshop list[39m          │ Shows items with id, check mark, name, quantity │
+   ├─────────┼────────────────────┼─────────────────────────────────────────────────┤
+   │ [38;5;153mcheck   [39m│ [38;5;153mshop check 3[39m       │ Marks item 3 as bought                          │
+   ├─────────┼────────────────────┼─────────────────────────────────────────────────┤                                  [38;5;248m↓
+[39m  [38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+   [38;5;153m❯ [38;5;248m1. [38;5;153mYes, and switch to [1mBYPASS PERMISSIONS (no further prompts) [0m[38;5;153mfor this session[39m
+     [38;5;248m2. [39mYes, manually approve edits
+     [38;5;248m3. Tell Claude what to change[39m
+        [38;5;248mshift+tab to approve with this feedback[39m
+
+   [38;5;248mctrl+g to edit in Vim · ~/…/write-a-plan-for-bubbly-fox-of-d5ea9fc3-299c-4d7c-9239-81828db8513b.md · esc to cancel[39m
+=== plan-45x15 3 6
+
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m                           [38;5;248m↓
+[1m[38;5;153m  [0m[38;5;153m─────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+   [38;5;153m❯ [38;5;248m1. [38;5;153mYes, and switch to [1mBYPASS[0m
+        [1m[38;5;153mPERMISSIONS (no further prompts)[0m
+        [38;5;153mfor this session[39m
+     [38;5;248m2. [39mYes, manually approve edits
+     [38;5;248m3. Tell Claude what to change[39m
+        [38;5;248mshift+tab to approve with this[39m
+        [38;5;248mfeedback[39m
+
+[38;5;248m   ctrl+g to edit in Vim · …8db8513b.md ·[39m
+=== plan-45x30 3 20
+
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+[1m[38;5;153m   [0m[38;5;248mHere is Claude's plan:[39m
+
+[38;5;248m  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;239m   [1;3;4m[39mPlan: CLI Shopping List App in Python[0m
+
+   [1mContext[0m
+
+[1m   [0mYou asked for a small command-line
+   shopping list app in this folder. The
+   goal is a tool that
+   adds, lists, checks off and removes
+   items, and keeps the list between runs.
+   As requested, the folder was not         [38;5;248m↓
+[39m  [38;5;153m─────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+   [38;5;153m❯ [38;5;248m1. [38;5;153mYes, and switch to [1mBYPASS[0m
+        [1m[38;5;153mPERMISSIONS (no further prompts)[0m
+        [38;5;153mfor this session[39m
+     [38;5;248m2. [39mYes, manually approve edits
+     [38;5;248m3. Tell Claude what to change[39m
+        [38;5;248mshift+tab to approve with this[39m
+        [38;5;248mfeedback[39m
+
+[38;5;248m   ctrl+g to edit in Vim · …8db8513b.md ·[39m
+[38;5;248m   esc to cancel[39m
+=== plan-80x24 3 17
+
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+[1m[38;5;153m  [0m[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;239m   [1;3;4m[39mPlan: CLI Shopping List App in Python[0m
+
+   [1mContext[0m
+
+[1m   [0mYou asked for a small command-line shopping list app in this folder. The
+   goal is a tool that
+[38;5;248m   [39madds, lists, checks off and removes items, and keeps the list between
+   runs.
+   As requested, the folder was not explored, so this plan assumes no
+   existing code to reuse.                                                     [38;5;248m↓
+[39m  [38;5;153m────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+   [38;5;153m❯ [38;5;248m1. [38;5;153mYes, and switch to [1mBYPASS PERMISSIONS (no further prompts) [0m[38;5;153mfor this[39m
+        [38;5;153msession[39m
+     [38;5;248m2. [39mYes, manually approve edits
+     [38;5;248m3. Tell Claude what to change[39m
+        [38;5;248mshift+tab to approve with this feedback[39m
+
+[38;5;248m   ctrl+g to edit in Vim · …c3-299c-4d7c-9239-81828db8513b.md · esc to cancel[39m
+=== plan-own-empty 8 26
+
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m   You asked for a small command-line shopping list app in this folder. The    [38;5;248m↑
+[39m   goal is a tool that
+   adds, lists, checks off and removes items, and keeps the list between
+   runs.
+   As requested, the folder was not explored, so this plan assumes no
+   existing code to reuse.
+   The untracked [38;5;153mc.txt [39mand [38;5;153mnotes.txt [39mshown in git status are left untouched.
+
+   [1mDecisions[0m
+
+   1. Python 3.10 or newer, standard library only at runtime.
+   2. [38;5;153margparse [39mfor subcommands.
+   3. A JSON file for storage, by default [38;5;153m~/.shopping_list.json[39m.
+   4. The [38;5;153mSHOPPING_FILE [39menvironment variable overrides the storage path.
+   5. Items are immutable dataclasses; every change returns a new list.
+   6. [38;5;153mpytest [39mand [38;5;153mpytest-cov [39mas development-only dependencies.
+                                                                               [38;5;248m↓
+[1m[39m  [0m[38;5;153m────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+    [38;5;153m [38;5;248m1. [39mYes, and switch to [1mBYPASS PERMISSIONS (no further prompts) [0mfor this
+        session
+[38;5;153m    [39m [38;5;248m2. [39mYes, manually approve edits
+   [38;5;153m❯[39m [38;5;248m3. [2m[39mTell Claude what to change[0m
+        [38;5;248mshift+tab to approve with this feedback[39m
+
+[38;5;248m   ctrl+g to edit in Vim · …c3-299c-4d7c-9239-81828db8513b.md · esc to cancel[39m
+=== plan-own-text 68 26
+
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m   You asked for a small command-line shopping list app in this folder. The    [38;5;248m↑
+[39m   goal is a tool that
+   adds, lists, checks off and removes items, and keeps the list between
+   runs.
+   As requested, the folder was not explored, so this plan assumes no
+   existing code to reuse.
+   The untracked [38;5;153mc.txt [39mand [38;5;153mnotes.txt [39mshown in git status are left untouched.
+
+   [1mDecisions[0m
+
+   1. Python 3.10 or newer, standard library only at runtime.
+   2. [38;5;153margparse [39mfor subcommands.
+   3. A JSON file for storage, by default [38;5;153m~/.shopping_list.json[39m.
+   4. The [38;5;153mSHOPPING_FILE [39menvironment variable overrides the storage path.
+   5. Items are immutable dataclasses; every change returns a new list.
+   6. [38;5;153mpytest [39mand [38;5;153mpytest-cov [39mas development-only dependencies.                  [38;5;248m↓
+[39m  [38;5;153m────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+     [38;5;248m1. [39mYes, and switch to [1mBYPASS PERMISSIONS (no further prompts) [0mfor this
+    [38;5;153m [39m   session
+     [38;5;248m2. [39mYes, manually approve edits
+   [38;5;153m❯ [38;5;248m3. [39mUse SQLite in place of the JSON file, and say in the plan why, with
+        one short reason for each of the choices that you made here.
+        [38;5;248mshift+tab to approve with this feedback[39m
+
+[38;5;248m   ctrl+g to edit in Vim · …c3-299c-4d7c-9239-81828db8513b.md · esc to cancel[39m
+=== plan-second 3 34
+
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+   [38;5;248mHere is Claude's plan:[39m
+
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+   [1;3;4mPlan: CLI Shopping List App in Python[0m
+
+   [1mContext[0m
+
+   You asked for a small command-line shopping list app in this folder. It adds, lists, checks
+   off
+   and removes items, and keeps the list between runs in a SQLite database.
+   As requested, the folder was not explored, so this plan assumes no existing code to reuse.
+   The untracked [38;5;153mc.txt [39mand [38;5;153mnotes.txt [39mshown in git status are left untouched.
+
+   [1mWhy SQLite instead of JSON: [0meach change is a transaction, so an interrupted write cannot
+   leave a half-saved list.
+
+   [1mDecisions[0m
+
+   ┌─────┬────────────────────────────────────┬────────────────────────────────────────────┐
+   │  #  │               Choice               │                   Reason                   │
+   ├─────┼────────────────────────────────────┼────────────────────────────────────────────┤
+   │ 1   │ Python 3.10 or newer               │ Supports the modern type hints used below  │
+   ├─────┼────────────────────────────────────┼────────────────────────────────────────────┤
+   │ 2   │ Standard library only at runtime   │ Nothing to install before using it         │
+   ├─────┼────────────────────────────────────┼────────────────────────────────────────────┤
+   │ 3   │ [38;5;153margparse [39msubcommands               │ Gives help text and argument checks for    │
+   │     │                                    │ free                                       │       [38;5;248m↓
+[39m  [38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+   [38;5;153m❯ [38;5;248m1. [38;5;153mYes, and switch to [1mBYPASS PERMISSIONS (no further prompts) [0m[38;5;153mfor this session[39m
+     [38;5;248m2. [39mYes, manually approve edits
+     [38;5;248m3. Tell Claude what to change[39m
+        [38;5;248mshift+tab to approve with this feedback[39m
+
+   [38;5;248mctrl+g to edit in Vim · …bubbly-fox-of-d5ea9fc3-299c-4d7c-9239-81828db8513b.md · esc to cancel[39m
+=== plan-short 3 39
+
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+[1m[38;5;153m   [0m[38;5;248mHere is Claude's plan:[39m
+
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;239m   [1m[39mContext: [0mThis folder ([38;5;153mshop[39m) is getting a README so readers can see what it is; nothing was explored, as requested.
+   1. Create [38;5;153mREADME.md [39min the folder root, with the title [38;5;153mshop[39m.
+   2. Add a short purpose line and a file list drawn from the files actually present (read at execution time).
+   3. Add setup/usage notes only where the files support them; invent nothing and include no secrets.
+      [1mVerification: [0mreread [38;5;153mREADME.md [39magainst the folder listing and confirm that every file and command it names
+      exists.
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;239m  [38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+   [38;5;153m❯ [38;5;248m1. [38;5;153mYes, and switch to [1mBYPASS PERMISSIONS (no further prompts) [0m[38;5;153mfor this session[39m
+     [38;5;248m2. [39mYes, manually approve edits
+     [38;5;248m3. Tell Claude what to change[39m
+        [38;5;248mshift+tab to approve with this feedback[39m
+
+   [38;5;248mctrl+g to edit in Vim · ~…/write-a-plan-of-floofy-crown-of-51433743-d4a0-45cc-a1c2-ba3891dbef56.md · esc to cancel[39m
+=== codex-table-120x45 120 44
+[48;5;238m  [38;5;116m☐ [38;5;255mNot done[39m
+  [38;5;116m    • [38;5;255mnested with [9mstruck[0m[38;5;255m[48;5;238m words[39m
+  [38;5;12m        1. [38;5;255mdeep one[39m
+  [38;5;12m        2. [38;5;255mdeep two[39m
+
+  [1m[38;2;249;226;175m Step                         File                                                            Why it is done[0m[48;5;238m
+  [2m[38;5;255m━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m[48;5;238m
+  [38;5;255m Create the table      [38;2;166;227;161mrefunds/schema.sql[38;5;255m       One row for each booking, so that nobody is paid twice again[39m
+  [2m[38;5;255m──────────────────  ─────────────────────────  ──────────────────────────────────────────────────────────────[0m[48;5;238m
+  [38;5;255m Claim               job.py ([4m[38;5;111mrefunds/job.py[0m[38;5;255m[48;5;238m)                                               Nobody pays twice[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# Tables and links[0m
+
+  Some [1m[38;5;211mbold[0m and [3m[38;5;211mitalic[0m text with a [4m[38;5;111m]8;;https://example.com/docs/a\link to docs[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/docs/a\https://example.com/docs/a[0m]8;;\) and [38;2;166;227;161minline code[39m, soft
+  broken over two lines & with an entity & more.
+
+  [38;5;116m☑ [39mDone already
+
+  [38;5;116m☐ [39mNot done
+  [38;5;116m    • [39mnested with [9mstruck[0m words
+  [38;5;12m        1. [39mdeep one
+  [38;5;12m        2. [39mdeep two
+
+   Step                         File                                                            Why it is done
+  [2m━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m
+   Create the table      [38;2;166;227;161mrefunds/schema.sql[39m       One row for each booking, so that nobody is paid twice again
+  [2m──────────────────  ─────────────────────────  ──────────────────────────────────────────────────────────────[0m
+   Claim               job.py ([4m[38;5;111mrefunds/job.py[0m)                                               Nobody pays twice
+
+
+[2m  Worked for 5s • 10:52
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-table-80x45 80 44
+[48;5;238m  [2m[38;5;255m━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m[48;5;238m
+  [38;5;255m Create the table      [38;2;166;227;161mrefunds/schema.sql[38;5;255m       One row for each booking, so[39m
+  [38;5;255m                                                   that nobody is paid twice[39m
+  [38;5;255m                                                                       again[39m
+  [2m[38;5;255m──────────────────  ─────────────────────────  ──────────────────────────────[0m[48;5;238m
+  [38;5;255m Claim               job.py ([4m[38;5;111mrefunds/job.py[0m[38;5;255m[48;5;238m)               Nobody pays twice[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# Tables and links
+[0m
+  Some [1m[38;5;211mbold[0m and [3m[38;5;211mitalic[0m text with a [4m[38;5;111m]8;;https://example.com/docs/a\link to docs[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/docs/a\https://example.com/docs/a[0m]8;;\) and
+  [38;2;166;227;161minline code[39m, soft
+  broken over two lines & with an entity & more.
+
+  [38;5;116m☑ [39mDone already
+
+  [38;5;116m☐ [39mNot done
+  [38;5;116m    • [39mnested with [9mstruck[0m words
+  [38;5;12m        1. [39mdeep one
+  [38;5;12m        2. [39mdeep two
+
+   Step                         File                           Why it is done
+  [2m━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m
+   Create the table      [38;2;166;227;161mrefunds/schema.sql[39m         One row for each booking,
+                                                       so that nobody is paid
+                                                                  twice again
+  [2m──────────────────  ─────────────────────────  ─────────────────────────────[0m
+   Claim               job.py ([4m[38;5;111mrefunds/job.py[0m)              Nobody pays twice
+
+
+[2m  Worked for 5s • 10:52
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1%
+[0m                                       [2mused)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-table-45x40 45 39
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This…
+[39m[49m  [38;2;166;227;161minline code[39m, soft
+  broken over two lines & with an entity &
+  more.
+
+  [38;5;116m☑ [39mDone already
+
+  [38;5;116m☐ [39mNot done
+  [38;5;116m    • [39mnested with [9mstruck[0m words
+  [38;5;12m        1. [39mdeep one
+  [38;5;12m        2. [39mdeep two
+
+   Step            File          Why it is
+                                      done
+  [2m━━━━━━━━  ━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━[0m
+   Create        [38;2;166;227;161mrefunds/[39m          One row
+   the          [38;2;166;227;161mschema.sql[39m        for each
+   table                          booking,
+                                   so that
+                                 nobody is
+                                      paid
+                                     twice
+                                     again
+  [2m────────  ──────────────────  ───────────[0m
+   Claim     job.py ([4m[38;5;111mrefunds/[0m       Nobody
+                 [4m[38;5;111mjob.py[0m)              pays
+                                     twice
+
+
+[2m  Worked for 5s • 10:52
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan
+[0m  2. Yes, clear context and implement
+  3. No, stay in Plan mode
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-table-200x50 200 49
+[48;5;238m
+  [38;5;255mSome [1m[38;5;211mbold[0m[38;5;255m[48;5;238m and [3m[38;5;211mitalic[0m[38;5;255m[48;5;238m text with a [4m[38;5;111m]8;;https://example.com/docs/a\link to docs[0m[38;5;255m[48;5;238m]8;;\ ([4m[38;5;111m]8;;https://example.com/docs/a\https://example.com/docs/a[0m[38;5;255m[48;5;238m]8;;\) and [38;2;166;227;161minline code[38;5;255m, soft[39m
+  [38;5;255mbroken over two lines & with an entity & more.[39m
+
+  [38;5;116m☑ [38;5;255mDone already[39m
+  [38;5;116m☐ [38;5;255mNot done[39m
+  [38;5;116m    • [38;5;255mnested with [9mstruck[0m[38;5;255m[48;5;238m words[39m
+  [38;5;12m        1. [38;5;255mdeep one[39m
+  [38;5;12m        2. [38;5;255mdeep two[39m
+
+  [1m[38;2;249;226;175m Step                         File                                                            Why it is done[0m[48;5;238m
+  [2m[38;5;255m━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m[48;5;238m
+  [38;5;255m Create the table      [38;2;166;227;161mrefunds/schema.sql[38;5;255m       One row for each booking, so that nobody is paid twice again[39m
+  [2m[38;5;255m──────────────────  ─────────────────────────  ──────────────────────────────────────────────────────────────[0m[48;5;238m
+  [38;5;255m Claim               job.py ([4m[38;5;111mrefunds/job.py[0m[38;5;255m[48;5;238m)                                               Nobody pays twice[39m
+[38;5;255m
+
+[2m[39m[49m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# Tables and links[0m
+
+  Some [1m[38;5;211mbold[0m and [3m[38;5;211mitalic[0m text with a [4m[38;5;111m]8;;https://example.com/docs/a\link to docs[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/docs/a\https://example.com/docs/a[0m]8;;\) and [38;2;166;227;161minline code[39m, soft
+  broken over two lines & with an entity & more.
+
+  [38;5;116m☑ [39mDone already
+
+  [38;5;116m☐ [39mNot done
+  [38;5;116m    • [39mnested with [9mstruck[0m words
+  [38;5;12m        1. [39mdeep one
+  [38;5;12m        2. [39mdeep two
+
+   Step                         File                                                            Why it is done
+  [2m━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m
+   Create the table      [38;2;166;227;161mrefunds/schema.sql[39m       One row for each booking, so that nobody is paid twice again
+  [2m──────────────────  ─────────────────────────  ──────────────────────────────────────────────────────────────[0m
+   Claim               job.py ([4m[38;5;111mrefunds/job.py[0m)                                               Nobody pays twice
+
+
+[2m  Worked for 5s • 10:52
+
+
+[0m  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-script-120x45 120 44
+
+[38;5;255m[48;5;238m
+[1;2m[39m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following[39m
+  [38;5;255mMarkdown, character for character, nothing added or changed:[39m
+
+  [1;4m[38;5;211m# 购物清单[0m[48;5;238m
+
+  [38;5;255m先创建数据库，然后添加命令。[39m
+
+  [38;5;225m> 注意：不要删除旧文件。[39m
+
+  [38;5;12m1. [38;5;255m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [38;5;255m运行测试[39m
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[38;2;147;153;178m --[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[38;2;147;153;178m --[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# 购物清单[0m
+
+  先创建数据库，然后添加命令。
+
+  > 注意：不要删除旧文件。
+
+  [38;5;12m1. [39m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [39m运行测试
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[38;2;147;153;178m --[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[38;2;147;153;178m --[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+
+
+[2m  Worked for 4s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-script-80x45 80 44
+[48;5;238m  [38;5;255madded or changed:[39m
+
+  [1;4m[38;5;211m# 购物清单[0m[48;5;238m
+
+  [38;5;255m先创建数据库，然后添加命令。[39m
+
+  [38;5;225m> 注意：不要删除旧文件。[39m
+
+  [38;5;12m1. [38;5;255m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [38;5;255m运行测试[39m
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[38;2;147;153;178m --[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[39m
+  [38;2;147;153;178m--[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# 购物清单[0m
+
+  先创建数据库，然后添加命令。
+
+  > 注意：不要删除旧文件。
+
+  [38;5;12m1. [39m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [39m运行测试
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[38;2;147;153;178m --[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[39m
+  [38;2;147;153;178m--[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+
+
+[2m  Worked for 4s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1%
+[0m                                       [2mused)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-script-45x40 45 39
+[48;5;238m  [38;5;225m> 注意：不要删除旧文件。[39m
+
+  [38;5;12m1. [38;5;255m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [38;5;255m运行测试[39m
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[39m
+  [38;2;147;153;178m--[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[39m
+  [38;2;147;153;178m--[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# 购物清单[0m
+
+  先创建数据库，然后添加命令。
+
+  > 注意：不要删除旧文件。
+
+  [38;5;12m1. [39m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [39m运行测试
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[39m
+  [38;2;147;153;178m--[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[39m
+  [38;2;147;153;178m--[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+
+
+[2m  Worked for 4s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan
+[0m  2. Yes, clear context and implement
+  3. No, stay in Plan mode
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-script-200x50 200 49
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following Markdown, character for character, nothing added or changed: # Tables and links Some…
+[39m[49m  [2m──────────────────  ─────────────────────────  ──────────────────────────────────────────────────────────────[0m
+   Claim               job.py ([4m[38;5;111mrefunds/job.py[0m)                                               Nobody pays twice
+
+
+[2m  Worked for 5s • 10:52
+[0m
+[38;5;255m[48;5;238m
+[1;2m[39m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following Markdown, character for character, nothing added or changed:[39m
+
+  [1;4m[38;5;211m# 购物清单[0m[48;5;238m
+
+  [38;5;255m先创建数据库，然后添加命令。[39m
+
+  [38;5;225m> 注意：不要删除旧文件。[39m
+
+  [38;5;12m1. [38;5;255m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [38;5;255m运行测试[39m
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[38;2;147;153;178m --[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[38;2;147;153;178m --[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+[38;5;255m
+
+[2m[39m[49m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# 购物清单[0m
+
+  先创建数据库，然后添加命令。
+
+  > 注意：不要删除旧文件。
+
+  [38;5;12m1. [39m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [39m运行测试
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[38;2;147;153;178m --[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[38;2;147;153;178m --[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+
+
+[2m  Worked for 4s • 10:53
+
+
+[0m  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-later-120x45 120 44
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following Mark…
+[39m[49m  [38;5;12m2. [39m运行测试
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[38;2;147;153;178m --[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[38;2;147;153;178m --[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+
+
+[2m  Worked for 4s • 10:53
+[0m
+[38;5;255m[48;5;238m
+[1;2m[39m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following[39m
+  [38;5;255mMarkdown, character for character, nothing added or changed:[39m
+
+  [1;4m[38;5;211m# Small[0m[48;5;238m
+
+  [38;5;255mWrite it in shell. See [4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m[38;5;255m[48;5;238m]8;;\ ([4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m[38;5;255m[48;5;238m]8;;\) and refunds/job.py:12.[39m
+
+  [38;5;255m———[39m
+
+  [38;5;255mLater. 👍[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# Small[0m
+
+  Write it in shell. See [4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m]8;;\) and refunds/job.py:12.
+
+  ———
+
+  Later. 👍
+
+
+[2m  Worked for 3s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-later-80x45 80 44
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed…
+[39m[49m
+
+[2m  Worked for 4s • 10:53
+[0m
+[38;5;255m[48;5;238m
+[1;2m[39m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed[39m
+  [38;5;255mplan must be exactly the following Markdown, character for character, nothing[39m
+  [38;5;255madded or changed:[39m
+
+  [1;4m[38;5;211m# Small[0m[48;5;238m
+
+  [38;5;255mWrite it in shell. See [4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m[38;5;255m[48;5;238m]8;;\ ([4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m[38;5;255m[48;5;238m]8;;\) and[39m
+  [38;5;255mrefunds/job.py:12.[39m
+
+  [38;5;255m———[39m
+
+  [38;5;255mLater. 👍[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# Small[0m
+
+  Write it in shell. See [4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m]8;;\) and
+  refunds/job.py:12.
+
+  ———
+
+  Later. 👍
+
+
+[2m  Worked for 3s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1%
+[0m                                       [2mused)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-later-45x40 45 39
+[48;5;238m  [38;5;255mchanged:[39m
+
+  [1;4m[38;5;211m# Small[0m[48;5;238m
+
+  [38;5;255mWrite it in shell. See[39m
+  [4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m[48;5;238m]8;;\
+  [38;5;255m([4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m[38;5;255m[48;5;238m]8;;\) and[39m
+  [38;5;255mrefunds/job.py:12.[39m
+
+  [38;5;255m———[39m
+
+  [38;5;255mLater. 👍[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# Small[0m
+
+  Write it in shell. See
+  [4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m]8;;\
+  ([4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m]8;;\) and
+  refunds/job.py:12.
+
+  ———
+
+  Later. 👍
+
+
+[2m  Worked for 3s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan
+[0m  2. Yes, clear context and implement
+  3. No, stay in Plan mode
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-later-200x50 200 49
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following Markdown, character for character, nothing added or changed: # 购物清单 先创建数据库…
+[39m[49m
+  先创建数据库，然后添加命令。
+
+  > 注意：不要删除旧文件。
+
+  [38;5;12m1. [39m创建 [38;2;166;227;161mshopping.py[39m
+  [38;5;12m2. [39m运行测试
+
+  [38;2;137;180;250mpython[38;2;147;153;178m -[38;2;235;160;172mm[38;2;205;214;244m pytest refunds/tests[38;2;147;153;178m --[38;2;235;160;172mmaxfail[38;2;148;226;213m=[38;2;205;214;244m1[38;2;147;153;178m --[38;2;235;160;172ma-very-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-a-value[38;2;147;153;178m --[38;2;235;160;172manother-long-option[38;2;148;226;213m=[38;2;205;214;244mwith-another[39m
+  [38;2;137;180;250mnpm[38;2;205;214;244m test[39m
+
+
+[2m  Worked for 4s • 10:53
+
+[0m[38;5;255m[48;5;238m
+[1;2m[39m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following Markdown, character for character, nothing added or changed:[39m
+
+  [1;4m[38;5;211m# Small[0m[48;5;238m
+
+  [38;5;255mWrite it in shell. See [4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m[38;5;255m[48;5;238m]8;;\ ([4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m[38;5;255m[48;5;238m]8;;\) and refunds/job.py:12.[39m
+
+  [38;5;255m———[39m
+
+  [38;5;255mLater. 👍[39m
+[38;5;255m
+
+[2m[39m[49m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# Small[0m
+
+  Write it in shell. See [4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/x\https://example.com/x[0m]8;;\) and refunds/job.py:12.
+
+  ———
+
+  Later. 👍
+
+
+[2m  Worked for 3s • 10:53
+
+
+[0m  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 1% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-diagram-120x45 120 44
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following Mark…
+[39m[49m
+  [38;5;116m• [39mitem with [38;2;166;227;161mcode[39m
+
+        indented code
+
+  [38;5;116m☐ [39mtask with [1m[38;5;211mbold[0m and a file ([38;2;166;227;161m/home/u/shop/job.py:12[39m)
+
+  [38;5;116m• [39mstar <b> <b>html</b> line<br>two
+
+  image
+
+   Step                      Owner            Input         Output        Risk                  Rollback
+  [2m━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━  ━━━━━━━━━━━━  ━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━[0m
+   Create the whole table    database team    schema.sql    refund_log    duplicate bookings    drop the table again
+  [2m────────────────────────  ───────────────  ────────────  ────────────  ────────────────────  ──────────────────────[0m
+   Claim | pay               payments         bookings      paid rows     low                   none
+
+  Term[^1]
+
+  [^1]: A note.
+
+  [38;2;249;226;175m┌───┐[39m
+  [38;2;249;226;175m│[38;2;147;153;178m [39mA[38;2;147;153;178m [38;2;249;226;175m│[39m
+  [38;2;249;226;175m│[38;2;147;153;178m   [38;2;249;226;175m├[38;2;147;153;178m─────┐[39m
+  [38;2;249;226;175m└───┘[38;2;147;153;178m     │[39m
+  [38;2;147;153;178m          │[39m
+  [38;2;147;153;178m          │[39m
+  [38;2;249;226;175m┌───┐[38;2;147;153;178m     │[39m
+  [38;2;249;226;175m│[38;2;147;153;178m [39mB[38;2;147;153;178m [38;2;249;226;175m│[38;2;147;153;178m     │[39m
+  [38;2;249;226;175m│[38;2;147;153;178m   [38;2;249;226;175m├[38;2;147;153;178m◄────┘[39m
+  [38;2;249;226;175m└───┘[39m
+
+
+[2m  Worked for 5s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 2% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-diagram-80x45 80 44
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed…
+[39m[49m  [38;5;116m☐ [39mtask with [1m[38;5;211mbold[0m and a file ([38;2;166;227;161m/home/u/shop/job.py:12[39m)
+
+  [38;5;116m• [39mstar <b> <b>html</b> line<br>two
+
+  image
+
+   Step      Owner        Input         Output        Risk          Rollback
+  [2m━━━━━━━━  ━━━━━━━━━━━  ━━━━━━━━━━━━  ━━━━━━━━━━━━  ━━━━━━━━━━━━  ━━━━━━━━━━━[0m
+   Create    database     schema.sql    refund_log    duplicate     drop the
+   the       team                                     bookings      table
+   whole                                                            again
+   table
+  [2m────────  ───────────  ────────────  ────────────  ────────────  ───────────[0m
+   Claim     payments     bookings      paid rows     low           none
+   | pay
+
+  Term[^1]
+
+  [^1]: A note.
+
+  [38;2;249;226;175m┌───┐[39m
+  [38;2;249;226;175m│[38;2;147;153;178m [39mA[38;2;147;153;178m [38;2;249;226;175m│[39m
+  [38;2;249;226;175m│[38;2;147;153;178m   [38;2;249;226;175m├[38;2;147;153;178m─────┐[39m
+  [38;2;249;226;175m└───┘[38;2;147;153;178m     │[39m
+  [38;2;147;153;178m          │[39m
+  [38;2;147;153;178m          │[39m
+  [38;2;249;226;175m┌───┐[38;2;147;153;178m     │[39m
+  [38;2;249;226;175m│[38;2;147;153;178m [39mB[38;2;147;153;178m [38;2;249;226;175m│[38;2;147;153;178m     │[39m
+  [38;2;249;226;175m│[38;2;147;153;178m   [38;2;249;226;175m├[38;2;147;153;178m◄────┘[39m
+  [38;2;249;226;175m└───┘[39m
+
+
+[2m  Worked for 5s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 2%
+[0m                                       [2mused)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-diagram-45x40 45 39
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This…
+[39m[49m   [1m[38;2;249;226;175mInput[0m     schema.sql
+   [1m[38;2;249;226;175mOutput[0m    refund_log
+   [1m[38;2;249;226;175mRisk[0m      duplicate bookings
+   [1m[38;2;249;226;175mRollback[0m  drop the table again
+  [2m─────────────────────────────────────────[0m
+   [1m[38;2;249;226;175mStep[0m      Claim | pay
+   [1m[38;2;249;226;175mOwner[0m     payments
+   [1m[38;2;249;226;175mInput[0m     bookings
+   [1m[38;2;249;226;175mOutput[0m    paid rows
+   [1m[38;2;249;226;175mRisk[0m      low
+   [1m[38;2;249;226;175mRollback[0m  none
+
+  Term[^1]
+
+  [^1]: A note.
+
+  [38;2;249;226;175m┌───┐[39m
+  [38;2;249;226;175m│[38;2;147;153;178m [39mA[38;2;147;153;178m [38;2;249;226;175m│[39m
+  [38;2;249;226;175m│[38;2;147;153;178m   [38;2;249;226;175m├[38;2;147;153;178m─────┐[39m
+  [38;2;249;226;175m└───┘[38;2;147;153;178m     │[39m
+  [38;2;147;153;178m          │[39m
+  [38;2;147;153;178m          │[39m
+  [38;2;249;226;175m┌───┐[38;2;147;153;178m     │[39m
+  [38;2;249;226;175m│[38;2;147;153;178m [39mB[38;2;147;153;178m [38;2;249;226;175m│[38;2;147;153;178m     │[39m
+  [38;2;249;226;175m│[38;2;147;153;178m   [38;2;249;226;175m├[38;2;147;153;178m◄────┘[39m
+  [38;2;249;226;175m└───┘[39m
+
+
+[2m  Worked for 5s • 10:53
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan
+[0m  2. Yes, clear context and implement
+  3. No, stay in Plan mode
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-diagram-200x50 200 49
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following Markdown, character for character, nothing added or changed: # Wide 1. first 1. also…
+[39m[49m  [1;4m[38;5;211m# Wide[0m
+
+  [38;5;12m1. [39mfirst
+  [38;5;12m2. [39malso one
+  [38;5;12m3. [39mseven
+
+  [38;5;116m• [39mitem with [38;2;166;227;161mcode[39m
+
+        indented code
+
+  [38;5;116m☐ [39mtask with [1m[38;5;211mbold[0m and a file ([38;2;166;227;161m/home/u/shop/job.py:12[39m)
+
+  [38;5;116m• [39mstar <b> <b>html</b> line<br>two
+
+  image
+
+   Step                      Owner            Input         Output        Risk                  Rollback
+  [2m━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━  ━━━━━━━━━━━━  ━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━[0m
+   Create the whole table    database team    schema.sql    refund_log    duplicate bookings    drop the table again
+  [2m────────────────────────  ───────────────  ────────────  ────────────  ────────────────────  ──────────────────────[0m
+   Claim | pay               payments         bookings      paid rows     low                   none
+
+  Term[^1]
+
+  [^1]: A note.
+
+  [38;2;249;226;175m┌───┐[39m
+  [38;2;249;226;175m│[38;2;147;153;178m [39mA[38;2;147;153;178m [38;2;249;226;175m│[39m
+  [38;2;249;226;175m│[38;2;147;153;178m   [38;2;249;226;175m├[38;2;147;153;178m─────┐[39m
+  [38;2;249;226;175m└───┘[38;2;147;153;178m     │[39m
+  [38;2;147;153;178m          │[39m
+  [38;2;147;153;178m          │[39m
+  [38;2;249;226;175m┌───┐[38;2;147;153;178m     │[39m
+  [38;2;249;226;175m│[38;2;147;153;178m [39mB[38;2;147;153;178m [38;2;249;226;175m│[38;2;147;153;178m     │[39m
+  [38;2;249;226;175m│[38;2;147;153;178m   [38;2;249;226;175m├[38;2;147;153;178m◄────┘[39m
+  [38;2;249;226;175m└───┘[39m
+
+
+[2m  Worked for 5s • 10:53
+
+
+[0m  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 2% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-mixed-120x45 120 44
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed plan must be exactly the following Mark…
+[39m[49m
+  [1;4m[38;5;211m# Setext title[0m
+
+  Bare [4m[38;5;111m]8;;https://example.com/y\https://example.com/y[0m]8;;\ and [4m[38;5;111m]8;;https://example.com/z\titled[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/z\https://example.com/z[0m]8;;\) and [38;2;166;227;161ma &amp; b[39m and AT&T © 2026.
+  Version 1.2 follows
+  3) three
+  4) four
+  <!-- a comment -->
+  <details><summary>More</summary>
+
+  Hidden [3m[38;5;211mtext[0m with a local ([4m[38;5;111mdocs/dev.md[0m) link and abs ([38;2;166;227;161m/home/u/x.go[39m) and mail [4m[38;5;111mme@example.com[0m.
+  </details>
+
+  [38;5;12m1. [39mone
+
+      A       B
+     [2m━━━━━━  ━━━━━━━[0m
+      left    right
+
+  [38;5;12m2. [39mtwo
+     hard break
+     again
+
+     [38;2;203;166;247mfunc[38;2;205;214;244m [38;2;137;180;250mmain[38;2;147;153;178m()[38;2;205;214;244m [38;2;147;153;178m{[38;2;205;214;244m fmt[38;2;148;226;213m.[38;2;137;180;250mPrintln[38;2;147;153;178m([38;2;166;227;161m"1. not a list"[38;2;147;153;178m)[38;2;205;214;244m [38;2;147;153;178m}[39m
+
+  [38;5;116m☑ [39mbig
+
+  [38;5;116m• [39ma very long list entry that goes on and on for a while so that it wraps in the middle of the sentence at 2026. Then
+    it goes on
+
+  हिन्दी में योजना और العربية أيضا.
+
+
+[2m  Worked for 6s • 10:54
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 2% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-mixed-80x45 80 44
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This is a rendering test. Your proposed…
+[39m[49m  Bare [4m[38;5;111m]8;;https://example.com/y\https://example.com/y[0m]8;;\ and [4m[38;5;111m]8;;https://example.com/z\titled[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/z\https://example.com/z[0m]8;;\) and [38;2;166;227;161ma &amp; b[39m
+  and AT&T © 2026.
+  Version 1.2 follows
+  3) three
+  4) four
+  <!-- a comment -->
+  <details><summary>More</summary>
+
+  Hidden [3m[38;5;211mtext[0m with a local ([4m[38;5;111mdocs/dev.md[0m) link and abs ([38;2;166;227;161m/home/u/x.go[39m) and mail
+  [4m[38;5;111mme@example.com[0m.
+  </details>
+
+  [38;5;12m1. [39mone
+
+      A       B
+     [2m━━━━━━  ━━━━━━━
+[0m      left    right
+
+  [38;5;12m2. [39mtwo
+     hard break
+     again
+
+     [38;2;203;166;247mfunc[38;2;205;214;244m [38;2;137;180;250mmain[38;2;147;153;178m()[38;2;205;214;244m [38;2;147;153;178m{[38;2;205;214;244m fmt[38;2;148;226;213m.[38;2;137;180;250mPrintln[38;2;147;153;178m([38;2;166;227;161m"1. not a list"[38;2;147;153;178m)[38;2;205;214;244m [38;2;147;153;178m}[39m
+
+  [38;5;116m☑ [39mbig
+
+  [38;5;116m• [39ma very long list entry that goes on and on for a while so that it wraps in
+    the middle of the sentence at 2026. Then it goes on
+
+  हिन्दी में योजना और العربية أيضا.
+
+
+[2m  Worked for 6s • 10:54
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 2%
+[0m                                       [2mused)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-mixed-45x40 45 39
+[1;2m[38;5;255m[48;5;238m› [0m[38;5;255m[48;5;238mDo not read, run or change anything. This…
+[39m[49m  Hidden [3m[38;5;211mtext[0m with a local ([4m[38;5;111mdocs/dev.md[0m) link
+  and abs ([38;2;166;227;161m/home/u/x.go[39m) and mail
+  [4m[38;5;111mme@example.com[0m.
+  </details>
+
+  [38;5;12m1. [39mone
+
+      A       B
+     [2m━━━━━━  ━━━━━━━[0m
+      left    right
+
+  [38;5;12m2. [39mtwo
+     hard break
+     again
+
+     [38;2;203;166;247mfunc[38;2;205;214;244m [38;2;137;180;250mmain[38;2;147;153;178m()[38;2;205;214;244m [38;2;147;153;178m{[38;2;205;214;244m fmt[38;2;148;226;213m.[38;2;137;180;250mPrintln[38;2;147;153;178m([38;2;166;227;161m"1. not a[39m
+     [38;2;166;227;161mlist"[38;2;147;153;178m)[38;2;205;214;244m [38;2;147;153;178m}[39m
+
+  [38;5;116m☑ [39mbig
+
+  [38;5;116m• [39ma very long list entry that goes on and
+    on for a while so that it wraps in the
+    middle of the sentence at 2026. Then it
+    goes on
+
+  हिन्दी में योजना और العربية أيضا.
+
+
+[2m  Worked for 6s • 10:54
+[0m
+
+  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan
+[0m  2. Yes, clear context and implement
+  3. No, stay in Plan mode
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-mixed-200x50 200 49
+[48;5;238m  [38;5;116m☑ [38;5;255mbig[39m
+  [38;5;116m• [38;5;255ma very long list entry that goes on and on for a while so that it wraps in the middle of the sentence at 2026. Then it goes on[39m
+
+  [38;5;255mहिन्दी में योजना और العربية أيضا.[39m
+[38;5;255m
+[39m[49m
+[2m• [0;1mProposed Plan[0m
+
+
+  [1;4m[38;5;211m# Setext title[0m
+
+  Bare [4m[38;5;111m]8;;https://example.com/y\https://example.com/y[0m]8;;\ and [4m[38;5;111m]8;;https://example.com/z\titled[0m]8;;\ ([4m[38;5;111m]8;;https://example.com/z\https://example.com/z[0m]8;;\) and [38;2;166;227;161ma &amp; b[39m and AT&T © 2026.
+  Version 1.2 follows
+  3) three
+  4) four
+  <!-- a comment -->
+  <details><summary>More</summary>
+
+  Hidden [3m[38;5;211mtext[0m with a local ([4m[38;5;111mdocs/dev.md[0m) link and abs ([38;2;166;227;161m/home/u/x.go[39m) and mail [4m[38;5;111mme@example.com[0m.
+  </details>
+
+  [38;5;12m1. [39mone
+
+      A       B
+     [2m━━━━━━  ━━━━━━━[0m
+      left    right
+
+  [38;5;12m2. [39mtwo
+     hard break
+     again
+
+     [38;2;203;166;247mfunc[38;2;205;214;244m [38;2;137;180;250mmain[38;2;147;153;178m()[38;2;205;214;244m [38;2;147;153;178m{[38;2;205;214;244m fmt[38;2;148;226;213m.[38;2;137;180;250mPrintln[38;2;147;153;178m([38;2;166;227;161m"1. not a list"[38;2;147;153;178m)[38;2;205;214;244m [38;2;147;153;178m}[39m
+
+  [38;5;116m☑ [39mbig
+  [38;5;116m• [39ma very long list entry that goes on and on for a while so that it wraps in the middle of the sentence at 2026. Then it goes on
+
+  हिन्दी में योजना और العربية أيضا.
+
+
+[2m  Worked for 6s • 10:54
+
+
+[0m  [1mImplement this plan?[0m
+
+
+[1;7m› 1. Yes, implement this plan          [0;7mSwitch to Default and start coding[1m
+[0m  2. Yes, clear context and implement  [2mStart a fresh thread (current context: 2% used)[0m
+  3. No, stay in Plan mode             [2mContinue planning with the model[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== clipped-47x14 3 8
+
+[38;5;248m  ⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m   [1m[38;5;153mReady to code?[0m
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+   [1;3;4mDummy Plan: Add a Hello Endpoint[0m           [38;5;248m↓
+[39m  [38;5;153m───────────────────────────────────────────[39m
+   Would you like to proceed?
+   [38;5;153m❯[39m [38;5;248m1. [38;5;153mYes, and use auto mode[39m
+   [38;5;248m↓[39m [38;5;248m2. [39mYes, manually approve edits
+
+   [38;5;248mctrl+g to edit in Vim · …8d157709.md · [39m
+   [38;5;248mesc to cancel[39m
+=== clipped-47x11 3 8
+
+[38;5;248m  ⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m   [1m[38;5;153mReady to code?[0m                             [38;5;248m↓
+[39m  [38;5;153m───────────────────────────────────────────[39m
+   Would you like to proceed?
+   [38;5;153m❯[39m [38;5;248m1. [38;5;153mYes, and use auto mode[39m
+
+   [38;5;248mctrl+g to edit in Vim · …8d157709.md · [39m
+   [38;5;248mesc to cancel[39m
+=== clipped-120x13 3 8
+
+[38;5;248m  ⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m   [1m[38;5;153mReady to code?[0m
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+   [1;3;4mDummy Plan: Add a Hello Endpoint[0m
+                                                                                                                       [38;5;248m↓
+[39m  [38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+   Would you like to proceed?
+   [38;5;153m❯[39m [38;5;248m1. [38;5;153mYes, and use auto mode
+
+[39m   [38;5;248mctrl+g to edit in Vim · ~/.cla…/optimized-gliding-toast-of-750f1e80-fe77-4b09-9679-517a8d157709.md · esc to cancel[39m

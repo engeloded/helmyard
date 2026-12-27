@@ -1,0 +1,670 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+/* The app's own copies of its fonts, both under the SIL Open Font License: see public/licences. */
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url('./assets/fonts/jetbrains-mono-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url('./assets/fonts/jetbrains-mono-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Geist';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('./assets/fonts/geist-latin-ext.woff2') format('woff2');
+    unicode-range: U+20, U+A0, U+100-113, U+116-12B, U+12E-130, U+132-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-17E, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1CD-1CE, U+1E4-1E9, U+218-21B, U+237, U+259, U+2B9, U+2BC, U+2C7-2C8, U+2DD, U+300-301, U+303-304, U+308-309, U+323, U+1E20-1E21, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+2020, U+20AA, U+20B1, U+20B4, U+20B9, U+20BD, U+A78B-A78C;
+}
+@font-face {
+    font-family: 'Geist';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('./assets/fonts/geist-latin.woff2') format('woff2');
+    unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+
+@config "../tailwind.config.ts";
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant hover (&:hover);
+
+/* Canopy: glass panes in light that falls through leaves. A palette is one hue and the strength of
+   its leaves, or neutral surfaces with an accent. Amber is not part of a palette: it always marks what needs the user, and nothing else.
+   scripts/contrast-floor-lint.mjs checks the text on every surface, in each palette and mode. */
+@layer base {
+    :root {
+        --hue: 142;
+        --leaf-strength: 62%;
+        /* How light the lit parts are at night. */
+        --lit: 72%;
+
+        --background: var(--hue) 42% 92%;
+        --foreground: var(--hue) 50% 8%;
+
+        --card: var(--hue) 40% 97%;
+        --card-foreground: var(--hue) 50% 8%;
+
+        --popover: var(--hue) 40% 97%;
+        --popover-foreground: var(--hue) 50% 8%;
+
+        --primary: var(--hue) 75% 17%;
+        --primary-foreground: 0 0% 100%;
+
+        --secondary: var(--hue) 34% 86%;
+        --secondary-foreground: var(--hue) 50% 8%;
+
+        --muted: var(--hue) 34% 89%;
+        --muted-foreground: var(--hue) 28% 22%;
+
+        --accent: var(--hue) 38% 84%;
+        --accent-foreground: var(--hue) 50% 8%;
+
+        --destructive: 0 72% 42%;
+        --destructive-foreground: 0 0% 100%;
+        /* The text of an error, which stands on the page and not on --destructive. */
+        --destructive-text: 0 78% 31%;
+
+        --border: var(--hue) 22% 77%;
+        --input: var(--hue) 18% 58%;
+        --ring: var(--hue) 80% 24%;
+        --radius: 1rem;
+
+        /* What the agent does, as opposed to what the user is asked to do. */
+        --telemetry: var(--hue) 75% 17%;
+        --telemetry-foreground: 0 0% 100%;
+        --telemetry-soft: var(--hue) 45% 86%;
+        --telemetry-border: var(--hue) 32% 62%;
+
+        --success: 152 80% 19%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 150 52% 88%;
+        --success-border: 150 45% 62%;
+
+        /* Amber. --signal is the light itself, --warning and --warning-foreground are for text. */
+        --signal: 40 98% 62%;
+        --warning: 28 90% 26%;
+        --warning-foreground: 22 95% 21%;
+        --warning-soft: 42 95% 84%;
+        --warning-border: 36 80% 52%;
+
+        /* Behind a dialog or a sheet. */
+        --overlay: var(--hue) 22% 62%;
+
+        /* The leaves and the light between them (.atmosphere, Canopy.tsx). */
+        --leaf-1: var(--hue) 58% 77%;
+        --leaf-2: calc(var(--hue) + 38) 55% 80%;
+        --shaft: 0.75;
+        --amber-shaft: 0.42;
+
+        /* A pane (.glass), from its lit corner to where it is thin. */
+        --glass: 0 0% 100%;
+        --glass-lit: 0.76;
+        --glass-thin: 0.5;
+        --amber-pane: 0.5;
+        --rim: 0 0% 100% / 0.95;
+        --hairline: var(--hue) 40% 20% / 0.17;
+        --pane-shadow: 0 20px 40px -24px hsl(var(--hue) 60% 14% / 0.45);
+
+        /* The light of a live session. */
+        --glow: var(--hue) 80% 36%;
+        --glow-strength: 0.45;
+
+        /* Behind a terminal at night (terminalTheme.ts). */
+        --terminal-night: #070b09;
+    }
+
+    .dark {
+        --background: var(--hue) 48% 5%;
+        --foreground: var(--hue) 32% 93%;
+
+        --card: var(--hue) 34% 9%;
+        --card-foreground: var(--hue) 32% 93%;
+
+        --popover: var(--hue) 32% 10%;
+        --popover-foreground: var(--hue) 32% 93%;
+
+        --primary: var(--hue) 85% var(--lit);
+        --primary-foreground: var(--hue) 60% 7%;
+
+        --secondary: var(--hue) 26% 15%;
+        --secondary-foreground: var(--hue) 32% 93%;
+
+        --muted: var(--hue) 26% 13%;
+        --muted-foreground: var(--hue) 20% 79%;
+
+        --accent: var(--hue) 28% 18%;
+        --accent-foreground: var(--hue) 32% 93%;
+
+        --destructive: 0 63% 40%;
+        --destructive-foreground: 0 0% 100%;
+        --destructive-text: 0 95% 85%;
+
+        --border: var(--hue) 22% 21%;
+        --input: var(--hue) 18% 36%;
+        --ring: var(--hue) 85% var(--lit);
+
+        --telemetry: var(--hue) 85% var(--lit);
+        --telemetry-foreground: var(--hue) 60% 7%;
+        --telemetry-soft: var(--hue) 40% 15%;
+        --telemetry-border: var(--hue) 36% 34%;
+
+        --success: 150 65% 68%;
+        --success-foreground: 150 60% 7%;
+        --success-soft: 150 50% 13%;
+        --success-border: 150 45% 32%;
+
+        --signal: 40 98% 62%;
+        --warning: 38 96% 64%;
+        --warning-foreground: 38 100% 74%;
+        --warning-soft: 36 60% 13%;
+        --warning-border: 38 70% 42%;
+
+        --overlay: var(--hue) 60% 3%;
+
+        --leaf-1: var(--hue) var(--leaf-strength) 14%;
+        --leaf-2: calc(var(--hue) + 38) var(--leaf-strength) 12%;
+        --shaft: 0.8;
+        --amber-shaft: 0.11;
+
+        --glass: var(--hue) 45% 72%;
+        --glass-lit: 0.12;
+        --glass-thin: 0.07;
+        --amber-pane: 0.15;
+        --rim: var(--hue) 60% 85% / 0.24;
+        --hairline: var(--hue) 50% 85% / 0.13;
+        --pane-shadow: 0 20px 40px -24px hsl(var(--hue) 60% 1% / 0.95);
+
+        --glow: var(--hue) 90% 62%;
+        --glow-strength: 0.65;
+    }
+
+    /* The other values of theme.palette in the configuration. "fern" is what stands above. */
+    :root[data-palette='lichen'] {
+        --hue: 92;
+        --leaf-strength: 48%;
+    }
+
+    :root[data-palette='lagoon'] {
+        --hue: 172;
+        --leaf-strength: 66%;
+    }
+
+    :root[data-palette='iris'] {
+        --hue: 262;
+        --leaf-strength: 46%;
+        --lit: 82%;
+    }
+
+    /* "paper" and "graphite" are neutral: only the accent has a colour, and no leaf light falls in.
+       Each says its night in a rule of its own. */
+    :root[data-palette='paper'] {
+        --hue: 145;
+        --leaves: none;
+        --background: 0 0% 100%;
+        --foreground: 0 0% 7%;
+        --card: 0 0% 100%;
+        --card-foreground: 0 0% 7%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 0 0% 7%;
+        --muted: 0 0% 96%;
+        --muted-foreground: 0 0% 32%;
+        --secondary: 0 0% 95%;
+        --secondary-foreground: 0 0% 7%;
+        --accent: 0 0% 93%;
+        --accent-foreground: 0 0% 7%;
+        --border: 0 0% 89%;
+        --input: 0 0% 56%;
+        --telemetry-soft: 0 0% 96%;
+        --telemetry-border: 0 0% 56%;
+        --primary: var(--hue) 75% 23%;
+        --ring: var(--hue) 75% 23%;
+        --telemetry: var(--hue) 75% 23%;
+        --overlay: 0 0% 55%;
+        --leaf-1: 0 0% 90%;
+        --leaf-2: 0 0% 90%;
+        --shaft: 0;
+        --glass: 0 0% 100%;
+        --rim: 0 0% 0% / 0.04;
+        --hairline: 0 0% 0% / 0.13;
+        --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.28);
+    }
+
+    :root.dark[data-palette='paper'] {
+        --background: 0 0% 4%;
+        --foreground: 0 0% 95%;
+        --card: 0 0% 7%;
+        --card-foreground: 0 0% 95%;
+        --popover: 0 0% 9%;
+        --popover-foreground: 0 0% 95%;
+        --muted: 0 0% 11%;
+        --muted-foreground: 0 0% 72%;
+        --secondary: 0 0% 13%;
+        --secondary-foreground: 0 0% 95%;
+        --accent: 0 0% 17%;
+        --accent-foreground: 0 0% 95%;
+        --border: 0 0% 18%;
+        --input: 0 0% 36%;
+        --telemetry-soft: 0 0% 11%;
+        --telemetry-border: 0 0% 36%;
+        --primary: var(--hue) 58% 62%;
+        --ring: var(--hue) 58% 62%;
+        --telemetry: var(--hue) 58% 62%;
+        --overlay: 0 0% 0%;
+        --leaf-1: 0 0% 14%;
+        --leaf-2: 0 0% 12%;
+        --shaft: 0;
+        --glass: 0 0% 100%;
+        --glass-lit: 0.07;
+        --glass-thin: 0.045;
+        --rim: 0 0% 100% / 0.14;
+        --hairline: 0 0% 100% / 0.11;
+        --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.95);
+        --terminal-night: #0a0a0a;
+    }
+
+    :root[data-palette='graphite'] {
+        --hue: 217;
+        --leaves: none;
+        --background: 0 0% 94%;
+        --foreground: 0 0% 11%;
+        --card: 0 0% 98%;
+        --card-foreground: 0 0% 11%;
+        --popover: 0 0% 99%;
+        --popover-foreground: 0 0% 11%;
+        --muted: 0 0% 91%;
+        --muted-foreground: 0 0% 30%;
+        --secondary: 0 0% 89%;
+        --secondary-foreground: 0 0% 11%;
+        --accent: 0 0% 86%;
+        --accent-foreground: 0 0% 11%;
+        --border: 0 0% 82%;
+        --input: 0 0% 52%;
+        --telemetry-soft: 0 0% 91%;
+        --telemetry-border: 0 0% 52%;
+        --primary: var(--hue) 80% 36%;
+        --ring: var(--hue) 80% 36%;
+        --telemetry: var(--hue) 80% 36%;
+        --overlay: 0 0% 50%;
+        --leaf-1: 0 0% 90%;
+        --leaf-2: 0 0% 90%;
+        --shaft: 0;
+        --glass: 0 0% 100%;
+        --rim: 0 0% 0% / 0.04;
+        --hairline: 0 0% 0% / 0.14;
+        --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.3);
+    }
+
+    :root.dark[data-palette='graphite'] {
+        --background: 0 0% 7%;
+        --foreground: 0 0% 92%;
+        --card: 0 0% 11%;
+        --card-foreground: 0 0% 92%;
+        --popover: 0 0% 12%;
+        --popover-foreground: 0 0% 92%;
+        --muted: 0 0% 15%;
+        --muted-foreground: 0 0% 74%;
+        --secondary: 0 0% 17%;
+        --secondary-foreground: 0 0% 92%;
+        --accent: 0 0% 21%;
+        --accent-foreground: 0 0% 92%;
+        --border: 0 0% 22%;
+        --input: 0 0% 40%;
+        --telemetry-soft: 0 0% 15%;
+        --telemetry-border: 0 0% 40%;
+        --primary: var(--hue) 85% 74%;
+        --ring: var(--hue) 85% 74%;
+        --telemetry: var(--hue) 85% 74%;
+        --overlay: 0 0% 0%;
+        --leaf-1: 0 0% 14%;
+        --leaf-2: 0 0% 12%;
+        --shaft: 0;
+        --glass: 0 0% 100%;
+        --glass-lit: 0.07;
+        --glass-thin: 0.045;
+        --rim: 0 0% 100% / 0.14;
+        --hairline: 0 0% 100% / 0.11;
+        --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.95);
+        --terminal-night: #121212;
+    }
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    html {
+        @apply text-foreground antialiased selection:bg-primary/20 selection:text-primary w-full max-w-[100vw] overflow-hidden;
+        background-color: hsl(var(--background));
+        /* The page itself never scrolls and never rubber-bands: only what is in #root does.
+           100vh is taller than what a phone shows while its bar is out, and what a page can scroll
+           past the app is bare background. */
+        height: 100%;
+        overscroll-behavior: none;
+    }
+
+    body {
+        @apply text-foreground antialiased selection:bg-primary/20 selection:text-primary w-full max-w-[100vw] overflow-hidden;
+        height: 100%;
+        overscroll-behavior: none;
+        font-family: 'Geist', system-ui, sans-serif;
+        font-feature-settings: "rlig" 1, "calt" 1;
+        position: relative;
+    }
+
+    /* Fixed to all four edges, so that it follows what the phone shows as its bars come and go. */
+    #root {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: none;
+    }
+
+    code,
+    kbd,
+    pre,
+    .font-mono {
+        font-family: 'JetBrains Mono', monospace;
+        /* Each character as it is, not === as one sign. */
+        font-feature-settings: normal;
+        font-variant-ligatures: none;
+    }
+}
+
+/* Safe area for notched phones */
+.pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
+}
+
+/* Mobile tap-target floor (WCAG 2.5.5 / Apple HIG): every interactive control
+   gets at least a 44×44 CSS px hit area on a touch surface. Scoped to EITHER
+   < md (max-width: 767px — the same breakpoint useIsMobile reads) OR a coarse
+   primary pointer (the same predicate useCoarsePointer composes: isMobile ||
+   pointer-coarse) — a touch-first device at md+ width (tablet, touch laptop)
+   still gets the floor, not just a narrow phone. A comma-separated media query
+   is OR logic in CSS. The class is a pure no-op on a genuine desktop
+   fine-pointer viewport. Apply to buttons, checkbox/kebab wrappers, and icon
+   toggles reachable on a touch surface. min-width/min-height (not
+   width/height) so a control with larger content is never shrunk. */
+@media (max-width: 767px), (pointer: coarse) {
+    .min-tap-44 {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.2);
+    border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.4);
+}
+
+/* The light behind the app. An amber shaft falls in while anything needs the user. It stands still
+   and does not scroll, so that nothing repaints it. */
+.atmosphere {
+    position: relative;
+    isolation: isolate;
+    background-color: hsl(var(--background));
+}
+
+.atmosphere::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+        conic-gradient(from 118deg at 12% -30%,
+            transparent 0 4deg, hsl(var(--leaf-1) / var(--shaft)) 9deg,
+            transparent 15deg 19deg, hsl(var(--leaf-2) / var(--shaft)) 27deg,
+            transparent 34deg 39deg, hsl(var(--leaf-1) / var(--shaft)) 44deg,
+            transparent 52deg),
+        radial-gradient(55rem 32rem at 82% 108%, hsl(var(--leaf-1) / var(--shaft)), transparent 70%);
+}
+
+.atmosphere[data-needs-you]::before {
+    background-image:
+        radial-gradient(min(52rem, 120vw) 26rem at 22% -8%, hsl(var(--signal) / var(--amber-shaft)), transparent 72%),
+        conic-gradient(from 118deg at 12% -30%,
+            transparent 15deg 19deg, hsl(var(--leaf-2) / var(--shaft)) 27deg,
+            transparent 34deg 39deg, hsl(var(--leaf-1) / var(--shaft)) 44deg,
+            transparent 52deg),
+        radial-gradient(55rem 32rem at 82% 108%, hsl(var(--leaf-1) / var(--shaft)), transparent 70%);
+}
+
+/* Nothing moves or shines behind words that are read: a chat lies on the plain background. */
+.atmosphere:has([data-chat])::before,
+.atmosphere:has([data-chat]) .canopy-leaves {
+    display: none;
+}
+
+/* A pane of glass, lit from its upper left. It blurs nothing: what lies behind it is soft already,
+   and a blur for every pane would make a phone stutter. Only the dock blurs. */
+.glass {
+    background-image: linear-gradient(155deg, hsl(var(--glass) / var(--glass-lit)), hsl(var(--glass) / var(--glass-thin)) 45%);
+    box-shadow: inset 0 1px 0 hsl(var(--rim)), inset 0 0 0 1px hsl(var(--hairline)), var(--pane-shadow);
+}
+
+/* One that needs the user. */
+.glass-amber {
+    background-image:
+        linear-gradient(155deg, hsl(var(--signal) / var(--amber-pane)), transparent 85%),
+        linear-gradient(hsl(var(--glass) / var(--glass-thin)), hsl(var(--glass) / var(--glass-thin)));
+    box-shadow: inset 0 0 0 1px hsl(var(--warning-border) / 0.75), var(--pane-shadow), 0 0 46px -14px hsl(var(--signal) / 0.75);
+}
+
+/* The dock floats over what scrolls below it, so it lets little through. */
+.dock {
+    background-color: hsl(var(--popover) / 0.88);
+    box-shadow: inset 0 1px 0 hsl(var(--rim)), inset 0 0 0 1px hsl(var(--hairline)), var(--pane-shadow);
+}
+
+.dock-floating {
+    backdrop-filter: blur(16px);
+}
+
+/* The room that the floating dock takes at the end of a page. */
+:root {
+    --dock-space: calc(5rem + max(env(safe-area-inset-bottom, 0px), 0.75rem));
+}
+
+/* A neutral palette has no leaves in its corners. */
+.canopy-leaves {
+    display: var(--leaves, block);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .atmosphere::before,
+    .canopy-leaves {
+        display: none;
+    }
+
+    .glass,
+    .dock {
+        background-color: hsl(var(--card));
+        background-image: none;
+    }
+
+    .glass-amber {
+        background-color: hsl(var(--warning-soft));
+        background-image: none;
+    }
+
+    .dock-floating {
+        backdrop-filter: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Only what is live gives light. */
+.glow-live {
+    box-shadow: 0 0 10px 1px hsl(var(--glow) / var(--glow-strength));
+}
+
+.glow-waiting {
+    box-shadow: 0 0 0 1px hsl(var(--warning-border)), 0 0 12px 3px hsl(var(--signal) / 0.7);
+}
+
+/* What an agent's terminal shows, in the terminal's own colours by day and by night (terminalTheme.ts). */
+.agent-screen {
+    background: #ffffff;
+    color: #1e293b;
+}
+
+.dark .agent-screen {
+    background: var(--terminal-night);
+    color: #e2e8f0;
+}
+
+/* What the agent does, in the palette's own colour. */
+.text-telemetry {
+    color: hsl(var(--telemetry));
+}
+
+.bg-telemetry {
+    background-color: hsl(var(--telemetry));
+    color: hsl(var(--telemetry-foreground));
+}
+
+.bg-telemetry-soft {
+    background-color: hsl(var(--telemetry-soft));
+}
+
+.border-telemetry {
+    border-color: hsl(var(--telemetry-border));
+}
+
+/* Warning affordance utilities (token-backed). A "be careful" callout
+   reads legibly in BOTH modes by token, never a raw amber palette literal, and stays
+   visually distinct from the amber CTA (--primary) and the red destructive accent.
+   NOTE: `text-warning` is intentionally NOT declared here — Tailwind already
+   auto-generates it (and `text-warning-foreground`) from the `warning` color entry
+   in tailwind.config.ts. A hand-written `.text-warning` rule here used to SHADOW
+   that generated utility with a different token (`--warning-foreground` instead of
+   the generated class's `--warning`), so every `text-warning` usage silently
+   rendered the foreground token instead of the DEFAULT — a same-name collision
+   between a hand-rolled rule and a generated one. Every call site that wanted the
+   foreground tone now spells it explicitly as `text-warning-foreground`. */
+.bg-warning-soft {
+    background-color: hsl(var(--warning-soft));
+}
+
+.border-warning {
+    border-color: hsl(var(--warning-border));
+}
+
+/* Success affordance utilities (token-backed). An emerald/healthy accent stays
+   legible in BOTH modes by token, never a raw emerald/green palette literal, and
+   stays visually distinct from the amber --warning and the red --destructive. The
+   emerald doubles as text-on-background (dark-enough in light to clear AA — used by
+   the release/readiness status text) and as a fill (bg-success, generated by
+   Tailwind from the success color DEFAULT, carries text-success-foreground). */
+.text-success {
+    color: hsl(var(--success));
+}
+
+.bg-success-soft {
+    background-color: hsl(var(--success-soft));
+}
+
+.border-success {
+    border-color: hsl(var(--success-border));
+}
+
+.scrollbar-none,
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* While the page is pinched larger, a swipe moves it in every direction: see lib/zoomPan.ts, which marks
+   what scrolls. A bar that takes room keeps it, so that no line breaks anew. */
+html[data-zoomed],
+html[data-zoomed] * {
+    overscroll-behavior: auto !important;
+}
+
+html[data-zoomed] .terminal-shell {
+    touch-action: auto;
+}
+
+html[data-zoomed] [data-zoom-held] {
+    overflow: hidden !important;
+}
+
+html[data-zoomed] [data-zoom-held='bar'] {
+    scrollbar-gutter: stable;
+}
+
+/* terminalScroll.ts scrolls the terminal by touch. The browser must not claim a vertical drag
+   first, but keeps its pinch-zoom. touch-action also covers the host's children, and does not
+   affect a long press. That one belongs to terminalTouchSelection.ts: the browser's own menu and
+   magnifier stay away. */
+.terminal-shell {
+    -webkit-touch-callout: none;
+    touch-action: pan-x pinch-zoom;
+}
+
+.terminal-shell .xterm .xterm-viewport {
+    scrollbar-width: auto;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.45) transparent;
+}
+
+.terminal-shell .xterm .xterm-viewport::-webkit-scrollbar {
+    width: 14px;
+}
+
+.terminal-shell .xterm .xterm-viewport::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.terminal-shell .xterm .xterm-viewport::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.42);
+    border-radius: 9999px;
+}
+
+.terminal-shell .xterm .xterm-viewport::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.6);
+}

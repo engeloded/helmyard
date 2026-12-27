@@ -1,0 +1,250 @@
+package supervisor
+
+import (
+	"cmp"
+	"context"
+	"log"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// ModelOutcome is what came of choosing a model.
+type ModelOutcome string
+
+const (
+	// ModelChanged means that the agent says it runs with it, in this session only.
+	ModelChanged ModelOutcome = "changed"
+	// ModelKept means that its menu was not as expected, so it was closed without a choice.
+	ModelKept ModelOutcome = "kept"
+	// ModelUnconfirmed means that the choice was made, but the agent was not seen to confirm it.
+	ModelUnconfirmed ModelOutcome = "unconfirmed"
+	// ModelOpen means that the menu can still be there, and that the choice is not certain.
+	ModelOpen ModelOutcome = "open"
+	// ModelRefused means that nothing was typed, for the given reason.
+	ModelRefused ModelOutcome = "refused"
+)
+
+type ModelResult struct {
+	Outcome ModelOutcome
+	Reason  store.MessageRefusal // "" unless refused
+}
+
+const (
+	// maxMenuSteps bounds the way through the menu.
+	maxMenuSteps = 60
+	// maxMenuEscapes closes a menu that is on its second page.
+	maxMenuEscapes = 4
+)
+
+// modelProofWait is how long the agent may take to say what it runs with after the choice.
+var modelProofWait = 5 * time.Second
+
+// ChooseModel changes the model of the session, and of no other: it goes through the menu of the
+// agent, where alone that can be said. Every key follows a look at the screen that proves what it
+// does there. When one does not, the menu is closed again.
+func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string) (ModelResult, error) {
+	// Someone who hangs up must not leave the menu open.
+	ctx = context.WithoutCancel(ctx)
+	models, err := s.Models(ctx, id)
+	if err != nil {
+		return ModelResult{}, err
+	}
+	at := slices.IndexFunc(models, func(m harness.Model) bool { return m.ID == modelID })
+	if at < 0 || effort != "" && !slices.Contains(models[at].Efforts, effort) {
+		return ModelResult{}, ErrNoModel
+	}
+	release, ok := s.holdKeys(id)
+	if !ok {
+		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}, nil
+	}
+	defer release()
+	e := errand{text: UserMessage{Text: harness.ModelMenuCommand}.typed(), over: turnOver, byUser: true}
+	to, refusal, err := s.idleRecipient(ctx, id, e)
+	if err != nil {
+		log.Printf("choose model: session=%s check failed: %v", id, err)
+		refusal = store.RefusedUnchecked
+	}
+	if refusal != "" {
+		return ModelResult{Outcome: ModelRefused, Reason: refusal}, nil
+	}
+	// Chat shows no dialog that opens and closes by itself.
+	s.choosing.Store(id, true)
+	s.said.forget(id)
+	defer s.choosing.Delete(id)
+	menu := modelMenu{s: s, to: to, models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort}}
+	if err := s.submit(ctx, to, e); err != nil {
+		log.Printf("choose model: session=%s: menu not opened: %v", id, err)
+		if shown, err := s.input.View(ctx, to.pane); err == nil && harness.ComposerHolds(shown, e.text, 0) {
+			s.clearBox(ctx, to)
+		}
+	}
+	return ModelResult{Outcome: menu.walk(ctx)}, nil
+}
+
+// modelMenu is the way through the menu of one agent.
+type modelMenu struct {
+	s      *Supervisor
+	to     recipient
+	models harness.Models
+	want   harness.ModelChoice
+	// part is what the screen has of a menu that can stand over the message box, nil for a menu that
+	// takes its place.
+	part func(rows []string) []string
+}
+
+func (m modelMenu) walk(ctx context.Context) ModelOutcome {
+	last, chosen := "", false
+	for range maxMenuSteps {
+		at, ok := m.settled(ctx, last)
+		if !ok || at.place != placeMenu {
+			break
+		}
+		key, chooses := m.models.NextKey(at.rows, m.want)
+		if key == "" {
+			if m.want.Model.Name != "" {
+				log.Printf("choose model: session=%s: the menu has no way to %s %s", m.to.row.ID, m.want.Model.Name, m.want.Effort)
+			}
+			break
+		}
+		if err := m.s.input.Press(ctx, m.to.pane, key); err != nil {
+			log.Printf("choose model: session=%s: %v", m.to.row.ID, err)
+			break
+		}
+		last, chosen = at.part, chosen || chooses
+	}
+	switch left, blindly, closed := m.close(ctx); {
+	case !closed:
+		log.Printf("choose model: session=%s: the menu can still be open", m.to.row.ID)
+		return ModelOpen
+	case chosen && blindly: // it can have been taken before that
+		return ModelUnconfirmed
+	case left || !chosen:
+		return ModelKept
+	case m.confirmed(ctx):
+		return ModelChanged
+	}
+	return ModelUnconfirmed
+}
+
+// menuPlace is what the screen shows while someone goes through the menu.
+type menuPlace int
+
+const (
+	// placeUnclear can be the menu: half drawn, or too small to tell.
+	placeUnclear menuPlace = iota
+	placeMenu
+	placeBox
+	// placeOther is certainly something else, where Escape is not ours to press.
+	placeOther
+)
+
+// menuScreen is what counts of a screen: all of it, and the part that is the menu, which is empty
+// anywhere else.
+type menuScreen struct {
+	place menuPlace
+	rows  []string
+	part  string
+}
+
+func (m modelMenu) look(ctx context.Context) (menuScreen, error) {
+	shown, err := m.s.input.View(ctx, m.to.pane)
+	if err != nil {
+		return menuScreen{}, err
+	}
+	rows := shown.Rows()
+	at := menuScreen{rows: rows}
+	if m.part != nil {
+		// The box can be in sight below such a menu, but only an empty one with the cursor takes keys:
+		// a message above the menu can look like one that holds text.
+		switch box, part := harness.ReadComposer(shown), m.part(rows); {
+		case shown.Scrolled || elsewhere(shown) != "":
+			at.place = placeOther
+		case box == harness.ComposerEmpty:
+			at.place = placeBox
+		case part != nil:
+			at.place, at.part = placeMenu, strings.Join(part, "\n")
+		case box != harness.ComposerMissing:
+			at.place = placeBox
+		default:
+			if _, noDialog := dialogIn(shown); noDialog == "" {
+				at.place = placeOther
+			}
+		}
+		return at, nil
+	}
+	_, noDialog := dialogIn(shown)
+	isMenu := m.models.MenuShown(rows)
+	switch {
+	case shown.Scrolled || elsewhere(shown) != "":
+		at.place = placeOther
+	case boxShown(shown):
+		at.place = placeBox
+	case isMenu: // also where a small screen leaves out how to leave it
+		at.place, at.part = placeMenu, strings.Join(dialogPart(rows), "\n")
+	case noDialog == "":
+		at.place = placeOther
+	}
+	return at, nil
+}
+
+// settled waits until the screen has the menu or the message box, with something else than before,
+// twice in a row: what is half drawn proves nothing. What moves above the menu does not count.
+// Before the first menu, when before is empty, neither does the message box. ok is false when
+// nothing of that comes.
+func (m modelMenu) settled(ctx context.Context, before string) (at menuScreen, ok bool) {
+	last := menuScreen{}
+	for deadline := time.Now().Add(dialogWait); time.Now().Before(deadline); time.Sleep(dialogPoll) {
+		at, err := m.look(ctx)
+		if err != nil {
+			return menuScreen{}, false
+		}
+		known := at.place == placeBox && before != "" || at.place == placeMenu && at.part != before
+		if known && at.place == last.place && at.part == last.part {
+			return at, true
+		}
+		if last = (menuScreen{}); known {
+			last = at
+		}
+	}
+	return menuScreen{}, false
+}
+
+// close leaves the menu when it can still be there. Only the message box in sight says that it is
+// gone. left says that a menu was there, and blindly that Escape was pressed on a screen that did
+// not tell.
+func (m modelMenu) close(ctx context.Context) (left, blindly, closed bool) {
+	last := "any"
+	for range maxMenuEscapes {
+		at, ok := m.settled(ctx, last)
+		if !ok {
+			var err error
+			if at, err = m.look(ctx); err != nil || at.place == placeOther {
+				return left, blindly, false
+			}
+		}
+		if at.place == placeBox {
+			return left, blindly, true
+		}
+		if err := m.s.input.Press(ctx, m.to.pane, "Escape"); err != nil {
+			return left, blindly, false
+		}
+		left, blindly = left || at.place == placeMenu, blindly || at.place == placeUnclear
+		last = cmp.Or(at.part, last)
+	}
+	at, ok := m.settled(ctx, last)
+	return left, blindly, ok && at.place == placeBox
+}
+
+// confirmed waits until the agent says that it runs with the choice.
+func (m modelMenu) confirmed(ctx context.Context) bool {
+	for deadline := time.Now().Add(modelProofWait); time.Now().Before(deadline); time.Sleep(dialogPoll) {
+		if at, err := m.look(ctx); err == nil && at.place == placeBox && m.models.Chosen(at.rows, m.want) {
+			return true
+		}
+	}
+	return false
+}

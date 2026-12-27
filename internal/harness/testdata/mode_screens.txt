@@ -1,0 +1,375 @@
+=== claude-bypass 2 21
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                            [38;5;248m◐ medium · /effort[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;248m (shift+tab to cycle) · ← for agents[39m
+=== claude-auto 2 21
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                            [38;5;248m◐ medium · /effort[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;248m (shift+tab to cycle) · ← for agents[39m
+=== claude-manual 2 21
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                            [38;5;248m◐ medium · /effort[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;248m⏸ manual mode on · ? for shortcuts · ← for agents[39m
+=== claude-accept 2 21
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                            [38;5;248m◐ medium · /effort[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;147m⏵⏵ accept edits on[38;5;248m (shift+tab to cycle) · ← for agents[39m
+=== claude-plan 2 21
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                            [38;5;248m◐ medium · /effort[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;73m⏸ plan mode on[38;5;248m (shift+tab to cycle) · ← for agents[39m
+=== claude-auto-30 2 21
+
+           [1mClaude Code[0m
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248mAPI Usage Billing[39m
+           [38;5;248m~/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+          [38;5;248m◐ medium · /effort[39m
+[38;5;244m──────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m──────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;248m · ← for a…[39m
+=== codex-box 2 20
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/w[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.3 Astra default[39m · [38;5;151m~/w[39m
+  [1m←[0m for agents · [1m?[0m for shortcuts
+=== codex-menu 55 21
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/w[0m
+
+
+
+
+
+
+  [1mUpdate Model Permissions[0m
+
+
+  1. Ask for approval          [2mRead and edit workspace files and run commands,[0m
+                               [2mwith approval required for internet access or[0m
+                               [2medits outside the workspace[0m
+[1;7m› 2. Approve for me (current)  [0;7mOnly ask for actions detected as potentially[1m
+                               [0;7munsafe[1m
+[0m  3. Full Access               [2mUse with caution: Codex can edit files outside[0m
+                               [2mthis workspace and access the internet without[0m
+                               [2mapproval[0m
+  4. Read Only                 [2mRead workspace files, with approval required for[0m
+                               [2medits or internet access[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-full 76 17
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/w[0m
+
+
+
+
+      [1mEnable full access?[0m
+      When Codex runs with full access, it can edit any file on your
+      computer and run commands with network, without your approval.
+      [38;5;1mExercise caution when enabling full access. This significantly[39m
+      [38;5;1mincreases the risk of data loss, leaks, or unexpected behavior.[39m
+
+
+    [1;7m› 1. Yes, continue anyway  [0;7mApply full access for this session[1m           [0m
+      2. Cancel                [2mGo back without enabling full access[0m
+
+      [1menter[0;2m select · [0;1mesc[0;2m back                                               [0m
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.3 Astra default[39m · [38;5;151m~/w[39m
+=== codex-full-cancel 76 17
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/w[0m
+
+
+
+
+      [1mEnable full access?[0m
+      When Codex runs with full access, it can edit any file on your
+      computer and run commands with network, without your approval.
+      [38;5;1mExercise caution when enabling full access. This significantly[39m
+      [38;5;1mincreases the risk of data loss, leaks, or unexpected behavior.[39m
+
+
+      1. Yes, continue anyway  [2mApply full access for this session[0m
+    [1;7m› 2. Cancel                [0;7mGo back without enabling full access[1m         [0m
+
+      [1menter[0;2m select · [0;1mesc[0;2m back                                               [0m
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.3 Astra default[39m · [38;5;151m~/w[39m
+=== codex-said 2 20
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/w[0m
+
+[2m• [0mPermission selection requested: Full Access
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.3 Astra default[39m · [38;5;151m~/w[39m
+  [1m←[0m for agents · [1m?[0m for shortcuts
+=== codex-menu-full 80 23
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/w[0m
+
+[2m• [0mPermission selection requested: Full Access
+
+
+
+
+
+
+  [1mUpdate Model Permissions[0m
+
+
+  1. Ask for approval       [2mRead and edit workspace files and run commands, with
+[0m                            [2mapproval required for internet access or edits[0m
+                            [2moutside the workspace[0m
+  2. Approve for me         [2mOnly ask for actions detected as potentially unsafe[0m
+[1;7m› 3. Full Access (current)  [0;7mUse with caution: Codex can edit files outside this[1m
+                            [0;7mworkspace and access the internet without approval[1m
+[0m  4. Read Only              [2mRead workspace files, with approval required for[0m
+                            [2medits or internet access[0m
+
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-menu-30 30 21
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/w[0m
+
+
+
+
+
+
+
+
+
+
+
+
+  [1mUpdate Model Permissions[0m
+
+
+  1. Ask for approval
+  2. Approve for me
+  3. Full Access
+[1;7m› 4. Read Only (current)
+[0m
+  [1menter[0;2m select · [0;1mesc[0;2m back
+=== codex-full-30 28 21
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+
+    [1mEnable full access?[0m
+    When Codex runs with
+    full access, it can
+    edit any file on your
+    computer and run
+    commands with network,
+    without your approval.
+    [38;5;1mExercise caution when[39m
+    [38;5;1menabling full access.[39m
+    [38;5;1mThis significantly[39m
+    [38;5;1mincreases the risk of[39m
+    [38;5;1mdata loss, leaks, or[39m
+    [38;5;1munexpected behavior.[39m
+
+
+  [1;7m› 1. Yes, continue anyway [0m
+    2. Cancel
+[38;5;244m──[39m                          [38;5;244m──
+[1m[39m›[0m   [1menter[0;2m select · [0;1mesc[0;2m back [0m
+[38;5;244m──────────────────────────────
+[39m  [38;5;223mGPT-6.3 Astra default[39m · [38;5;151m~/w[39m
+=== codex-full-over-text 76 17
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/w[0m
+
+[2m• [0mPermission selection requested: Full Access
+
+[38;5;255m[48;5;238m    [39m[49m                                                                        [38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mli[39m[49m  [1mEnable full access?[0m                                                   [38;5;255m[48;5;238m 1
+  li[39m[49m  When Codex runs with full access, it can edit any file on your        [38;5;255m[48;5;238m 2
+  li[39m[49m  computer and run commands with network, without your approval.        [38;5;255m[48;5;238m 3
+  li[39m[49m  [38;5;1mExercise caution when enabling full access. This significantly[39m        [38;5;255m[48;5;238m 4
+    [39m[49m  [38;5;1mincreases the risk of data loss, leaks, or unexpected behavior.[39m       [38;5;255m[48;5;238m
+[39m[49m
+■ Co
+    [1;7m› 1. Yes, continue anyway  [0;7mApply full access for this session[1m           [0m
+[2m• [0mPe  2. Cancel                [2mGo back without enabling full access[0m
+
+      [1menter[0;2m select · [0;1mesc[0;2m back                                               [0m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.3 Astra default[39m · [38;5;151m~/w[39m · [38;5;117mline line line line line line line line line[39m
+  [38;5;117mline line line…[39m

@@ -1,0 +1,13 @@
+Helmyard
+Copyright 2026 The Helmyard Authors
+
+Helmyard is free software under the GNU Affero General Public License, version 3 only
+(AGPL-3.0-only), without any warranty. See LICENSE. Its source code is at
+https://github.com/engeloded/helmyard. What is named below keeps its own licence.
+
+The web app includes the Geist and JetBrains Mono fonts, under the SIL Open Font License, and
+components based on shadcn/ui (https://ui.shadcn.com), under the MIT License.
+See web/public/licences/.
+
+A release also has THIRD_PARTY_LICENSES, with the licences of Go, of its modules and of the npm
+packages that are part of the program.

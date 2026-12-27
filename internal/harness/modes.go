@@ -1,0 +1,217 @@
+package harness
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// Modes is how an agent's program changes what it may do without asking, in one session only. It
+// is zero for a program without any. An agent has either a key or a menu for it.
+type Modes struct {
+	// Offered are those that the agent can change to, from the one that asks the most.
+	Offered []store.PermissionMode
+	// Key goes on to the next mode.
+	Key string
+	// Now is the mode that the screen tells while the message box is there. With a menu that is only
+	// what the agent was last asked for, and "" when that is not in sight.
+	Now func(rows []string) store.PermissionMode
+	// Command opens the menu. Menu returns what is on the screen of it, or of what it asks after a
+	// choice, nil when neither is there. It can stand over the message box.
+	Command string
+	Menu    func(rows []string) []string
+	// Current is the mode that the menu marks as the one that counts.
+	Current func(rows []string) store.PermissionMode
+	// NextKey is as in Models.
+	NextKey func(rows []string, want store.PermissionMode) (key string, chooses bool)
+	// Chosen reports that the agent says that it took the choice.
+	Chosen func(rows []string, want store.PermissionMode) bool
+}
+
+// ModesOf is how the agent of a session changes its mode. argv is the command line it runs with,
+// since Claude goes to its most permissive mode only when it was started for that.
+func ModesOf(h store.Harness, argv []string) Modes {
+	switch h {
+	case store.HarnessClaude:
+		offered := []store.PermissionMode{store.PermissionAsk, store.PermissionPlan, store.PermissionAcceptEdits, store.PermissionAuto}
+		if claudeCanBypass(argv) {
+			offered = append(offered, store.PermissionYolo)
+		}
+		return Modes{Offered: offered, Key: "BTab", Now: claudeModeNow}
+	case store.HarnessCodex:
+		return Modes{
+			Offered: []store.PermissionMode{store.PermissionAsk, store.PermissionAcceptEdits, store.PermissionAuto, store.PermissionYolo},
+			Now:     codexModeAsked, Command: "/permissions", Menu: codexModeMenu, Current: codexModeNow, NextKey: codexModeKey, Chosen: codexModeChosen,
+		}
+	default:
+		return Modes{}
+	}
+}
+
+// AsksLess reports that an agent does more without asking after the change. From a mode that is not
+// known every one does that asks for less than all.
+func AsksLess(from, to store.PermissionMode) bool { return freedom(to) > freedom(from) }
+
+func freedom(mode store.PermissionMode) int {
+	return slices.Index([]store.PermissionMode{store.PermissionAcceptEdits, store.PermissionAuto, store.PermissionYolo}, mode)
+}
+
+func claudeCanBypass(argv []string) bool {
+	for i, arg := range argv {
+		switch arg {
+		case "--":
+			return false // the prompt comes next
+		case "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--permission-mode=bypassPermissions":
+			return true
+		case "--permission-mode":
+			if i+1 < len(argv) && argv[i+1] == "bypassPermissions" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func claudeModeNow(rows []string) store.PermissionMode {
+	switch claudeShown(rows).Now.Mode {
+	case claudeModes["default"]:
+		return store.PermissionAsk
+	case claudeModes["plan"]:
+		return store.PermissionPlan
+	case claudeModes["acceptEdits"]:
+		return store.PermissionAcceptEdits
+	case claudeModes["auto"]:
+		return store.PermissionAuto
+	case claudeModes["bypassPermissions"]:
+		return store.PermissionYolo
+	}
+	return ""
+}
+
+const (
+	codexModeTitle = "Update Model Permissions"
+	codexModeSaid  = "• Permission selection requested: "
+)
+
+// codexPresets are the lines of Codex's menu, with what each comes to in its files.
+var codexPresets = []struct {
+	mode                        store.PermissionMode
+	label                       string
+	sandbox, approval, reviewer string
+}{
+	{store.PermissionAsk, "Read Only", "read-only", "on-request", "user"},
+	{store.PermissionAcceptEdits, "Ask for approval", "workspace-write", "on-request", "user"},
+	{store.PermissionAuto, "Approve for me", "workspace-write", "on-request", "auto_review"},
+	{store.PermissionYolo, "Full Access", "danger-full-access", "never", "user"},
+}
+
+func codexPreset(mode store.PermissionMode) string {
+	for _, p := range codexPresets {
+		if p.mode == mode {
+			return p.label
+		}
+	}
+	return ""
+}
+
+var (
+	codexCurrentRow = regexp.MustCompile(`^[\s›]*\d+\. (\S.*?) \(current\)(?:\s|$)`)
+	// Codex asks once more before full access. That stands in the middle of the conversation, whose
+	// text can go on at both sides.
+	codexFullTitle = regexp.MustCompile(`(?:^|\s)Enable full access\?(?:\s|$)`)
+	codexFullRow   = regexp.MustCompile(`› ([12])\. (Yes, continue anyway|Cancel)(?:\s|$)`)
+)
+
+func codexModeMenu(rows []string) []string {
+	if page := codexFullPage(rows); page != nil {
+		return page
+	}
+	return below(rows, codexModeTitle)
+}
+
+func codexFullPage(rows []string) []string {
+	for i, row := range slices.Backward(rows) {
+		if codexFullTitle.MatchString(row) {
+			return rows[i:]
+		}
+	}
+	return nil
+}
+
+func codexModeNow(rows []string) store.PermissionMode {
+	for _, row := range below(rows, codexModeTitle) {
+		m := codexCurrentRow.FindStringSubmatch(row)
+		for _, p := range codexPresets {
+			if m != nil && m[1] == p.label {
+				return p.mode
+			}
+		}
+	}
+	return ""
+}
+
+func codexModeKey(rows []string, want store.PermissionMode) (key string, chooses bool) {
+	takes := func(row string) bool { return strings.Contains(row, "enter select") }
+	if page := codexFullPage(rows); page != nil {
+		if want != store.PermissionYolo || !slices.ContainsFunc(page, takes) {
+			return "", false
+		}
+		for _, row := range page {
+			switch m := codexFullRow.FindStringSubmatch(row); {
+			case m == nil:
+			case m[1] == "1":
+				return "Enter", true
+			default:
+				return "Up", false
+			}
+		}
+		return "", false
+	}
+	page, label := below(rows, codexModeTitle), codexPreset(want)
+	if label == "" {
+		return "", false
+	}
+	key, there := toRow(menuRows(page), func(row menuRow) bool { return row.label == label })
+	if there && slices.ContainsFunc(page, takes) {
+		return "Enter", want != store.PermissionYolo
+	}
+	return key, false
+}
+
+// codexModeLast is the preset that Codex last said it was asked for, "" when that is not in sight.
+func codexModeLast(rows []string) string {
+	for _, row := range slices.Backward(rows) {
+		if label, ok := strings.CutPrefix(row, codexModeSaid); ok {
+			return strings.TrimSpace(label)
+		}
+	}
+	return ""
+}
+
+func codexModeChosen(rows []string, want store.PermissionMode) bool {
+	last := codexModeLast(rows)
+	return last != "" && last == codexPreset(want)
+}
+
+func codexModeAsked(rows []string) store.PermissionMode {
+	last := codexModeLast(rows)
+	for _, p := range codexPresets {
+		if p.label == last {
+			return p.mode
+		}
+	}
+	return ""
+}
+
+// codexModeSelected says in plain words what Codex was last asked for on the screen.
+func codexModeSelected(rows []string) string {
+	mode := codexModeAsked(rows)
+	for _, p := range codexPresets {
+		if p.mode == mode {
+			return CodexMode(p.sandbox, p.approval, p.reviewer)
+		}
+	}
+	return ""
+}

@@ -1,0 +1,63 @@
+import { Link } from '@tanstack/react-router'
+import { Activity, SquareTerminal } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { StateDot } from '@/components/StateDot'
+import { waitingIn } from '@/components/GroupList'
+import { pauseLabel } from '@/lib/pause'
+import { isShell } from '@/lib/sessionKind'
+import { sessionLabel } from '@/lib/sessionName'
+import { useShell } from '@/routes/shellContext'
+
+/** LiveNow opens the list of what runs, in the groups of the home page, from any page. A helper is
+ *  left out, unless it waits for the user. */
+export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
+  const { snapshot } = useShell()
+  if (!snapshot || snapshot.sessions.length === 0) return null
+  const byId = new Map(snapshot.sessions.map((s) => [s.id, s]))
+  const waiting = waitingIn(snapshot)
+  const shown = (id: string) => {
+    const session = byId.get(id)
+    return session && (!session.helper_of || waiting.has(id)) ? session : []
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" className="gap-2 px-3.5" aria-label={waiting.size > 0 ? `Live now, ${waiting.size} waiting` : 'Live now'} title="Live now">
+          <Activity aria-hidden="true" className="h-4 w-4" />
+          <span className="tabular-nums">{snapshot.sessions.length}</span>
+          {waiting.size > 0 && <StateDot tone="waiting" label={`${waiting.size} waiting`} />}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side={side} sideOffset={12} align="center" className="max-h-[min(70vh,34rem)] w-80 overflow-y-auto p-2">
+        {snapshot.groups.map((group) => (
+          <div key={group.key} role="group" aria-label={group.title} className="py-1">
+            <p className="truncate px-2 pb-1 text-xs text-muted-foreground">{group.title}</p>
+            {group.session_ids.flatMap(shown).map((session) => (
+              <DropdownMenuItem key={session.id} asChild>
+                <Link
+                  to="/sessions/$sessionId"
+                  params={{ sessionId: session.id }}
+                  className="min-tap-44 cursor-pointer gap-2.5"
+                  activeProps={{ className: 'bg-accent' }}
+                >
+                  <StateDot
+                    tone={waiting.has(session.id) ? 'waiting' : session.paused ? 'quiet' : 'live'}
+                    label={waiting.has(session.id) ? 'needs you' : session.paused ? pauseLabel(session.paused) : session.state}
+                  />
+                  <span className="min-w-0 truncate font-medium">{sessionLabel(session)}</span>
+                  {isShell(session) && <SquareTerminal aria-label="shell" className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </div>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

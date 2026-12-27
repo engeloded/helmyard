@@ -1,0 +1,134 @@
+// Command helmyard starts, watches and recovers AI coding sessions on this machine.
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/engeloded/helmyard/internal/envelope"
+	"github.com/engeloded/helmyard/internal/marker"
+)
+
+// Exit codes. Scripts tell them apart.
+const (
+	exitOK       = 0
+	exitFailed   = 1
+	exitUsage    = 2 // wrong usage, or a configuration that is refused
+	exitNoDaemon = 3 // no daemon to talk to, or one too many
+	exitTimeout  = 4 // what was waited for did not happen in time
+	exitNoExec   = 126
+)
+
+const usage = `usage:
+  helmyard install                         install for this user, or upgrade
+      [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license]
+      [--no-service|--service] [--no-login] [--dry-run]
+  helmyard update [--check] [--yes]        to the newest release, after asking; --check only looks
+  helmyard uninstall [--stop-sessions] [--purge]
+  helmyard version
+  helmyard doctor [--yes|--no-agents] [--agent NAME] [--json]   what is wrong, and the fix
+  helmyard serve [--addr 127.0.0.1:7171]   run the daemon; listen in the configuration sets the address too
+  helmyard config check                    check the configuration file
+  helmyard hooks install|approve|uninstall|status   the agents' hooks; --dry-run shows the changes.
+                                           approve has Codex approve these hooks, and no others
+      [--claude-settings FILE] [--codex-hooks FILE]
+  helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
+  helmyard tasks install|uninstall|status  the ticket engine; --mcp adds its MCP server, from the network
+  helmyard taskctl ...                     tickets: taskctl --help
+  helmyard login                           a code and links that log a browser in
+  helmyard logout                          log every browser out
+  helmyard notify test                     send a test message through ntfy
+  helmyard list [--all]                    the sessions
+  helmyard show [ID]                       one session, by default the calling one
+  helmyard launch [--agent NAME] [--model M] [--permissions ask|accept_edits|plan|auto|yolo] [--cwd DIR]
+      [--label L] [--ticket KEY] [--recovery R] [--no-parent] [--prompt-file F] [-- PROMPT]
+  helmyard launch --shell [--cwd DIR] [--label L] [--ticket KEY] [--recovery R] [--no-parent]
+                                           a session that is only a shell
+  helmyard stop ID | resume ID
+  helmyard resume [--agent NAME] [--search WORDS] [--permissions P]
+                                           choose one of an agent's past conversations on this machine,
+                                           also one that Helmyard never started; without a terminal it
+                                           only lists them
+  helmyard resume --agent NAME ID [--permissions P]
+                                           goes on with the conversation of that id
+  helmyard group NAME | label NAME | recovery resume|continue|ask|off|default
+      [--session ID]                       of the calling session, or of that one
+  helmyard events [--after ID] [--session ID] [--group KEY] [--kind K,...] [--follow]
+                                           what happened: started, finished (its turn), needs_you,
+                                           crashed, stopped, recovered; a line each, the id first
+  helmyard wait ID | --group KEY [--for K,...] [--after ID] [--timeout 30m]
+                                           until a session finished, needs you, crashed or stopped;
+                                           exit code 4 when that did not happen in time
+  helmyard progress [--session ID | --group KEY] [--title T] [--step S]... [--current N]
+      [--status S] [--blocker B] [--link LABEL=URL]... [--clear]
+                                           report how far the work is; what is not given stays, and
+                                           alone it shows the report
+  helmyard send ID FILE [--wait 30m | --async] [--expires 24h] [--id ID]
+                                           a message to a session; FILE can be -. It is typed once the
+                                           session is idle. Prints its id, or waits for the result.
+  helmyard message status ID | wait ID [--timeout 10m] | cancel ID | list [--session ID]
+                                           "delivered" means that the session started a turn on it, not
+                                           that the work is done. After "unclear", look before you resend.
+  login, logout and the session commands take --json.
+`
+
+var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
+	"install":   installCommand,
+	"uninstall": uninstallCommand,
+	"update":    updateCommand,
+	"doctor":    doctorCommand,
+	"version":   versionCommand,
+
+	"serve":  serve,
+	"config": configCommand,
+	"hooks":  hooksCommand,
+	"editor": editorCommand,
+	"tasks":  tasksCommand,
+	"login":  loginCommand(),
+	"logout": logoutCommand(),
+	"notify": notifyCommand(),
+	"list":   listCommand(),
+	"show":   showCommand(),
+	"launch": launchCommand(),
+	"send":   sendCommand(),
+	"stop":   stopCommand(),
+	"resume": resumeCommand(),
+	"group":  groupCommand(),
+	"label":  labelCommand(),
+
+	"recovery": recoveryCommand(),
+	"events":   eventsCommand(),
+	"wait":     waitCommand(),
+	"progress": progressCommand(),
+	"message":  messageCommand(),
+	"taskctl":  taskctlCommand,
+}
+
+// hookCommand is what the agents' hooks run.
+const hookCommand = "hook"
+
+func main() {
+	// Before all else: this is the start of an agent in its pane, which must not depend on
+	// flags, the configuration or the ledger.
+	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
+		fmt.Fprintln(os.Stderr, "helmyard:", envelope.Exec(os.Args[2:]))
+		os.Exit(exitNoExec)
+	}
+	// Also before all else: an agent waits for its hook, which must say nothing and not fail.
+	if len(os.Args) > 1 && os.Args[1] == hookCommand {
+		marker.Hook(os.Args[2:], os.Stdin)
+		return
+	}
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		if command, ok := commands[args[0]]; ok {
+			return command(args[1:], stdout, stderr)
+		}
+	}
+	fmt.Fprint(stderr, usage)
+	return exitUsage
+}

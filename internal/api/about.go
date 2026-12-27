@@ -1,0 +1,189 @@
+package api
+
+import (
+	"cmp"
+	"errors"
+	"log"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/overview"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+const (
+	maxTimeline = 60
+	maxHelpers  = 30
+	maxNearby   = 6
+	maxSameWork = 12
+)
+
+// About is what the page of a session shows beside it.
+type About struct {
+	// Timeline is what happened to the session, the newest first.
+	Timeline []Happening `json:"timeline"`
+	Parent   *Related    `json:"parent,omitempty"`
+	Helpers  []Related   `json:"helpers"`
+	// SameWork are other live sessions of the same ticket, and then those of the same epic.
+	SameWork []Related `json:"same_work"`
+	// Nearby are other sessions in the same folder, the last ones.
+	Nearby []Related `json:"nearby"`
+	// Ticket is absent for a session without one.
+	Ticket *ticketHead `json:"ticket,omitempty"`
+}
+
+// Related is another session, as short as a list has it.
+type Related struct {
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Agent       string        `json:"agent"`
+	Harness     store.Harness `json:"harness"`
+	State       store.State   `json:"state"`
+	AgentExited bool          `json:"agent_exited"`
+	CreatedAt   time.Time     `json:"created_at"`
+	End         *End          `json:"end,omitempty"`
+}
+
+type ticketHead struct {
+	Key   string `json:"key"`
+	Title string `json:"title,omitempty"`
+	URL   string `json:"url,omitempty"`
+}
+
+func (s *Server) about(w http.ResponseWriter, r *http.Request) {
+	row, err := s.cfg.Store.GetSession(r.PathValue("id"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	about, err := s.readAbout(row)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, about)
+}
+
+func (s *Server) readAbout(row store.Session) (About, error) {
+	runs, err := s.cfg.Store.SessionRuns(row.ID, maxTimeline)
+	if err != nil {
+		return About{}, err
+	}
+	out := About{Timeline: []Happening{}, Ticket: s.ticketOf(row)}
+	for _, run := range runs {
+		out.Timeline = append(out.Timeline, happeningsOf(row, run)...)
+	}
+	out.Timeline = append(out.Timeline, s.asked(func(id string) (store.Session, bool) { return row, id == row.ID })...)
+	// Those that the app did not start are nobody's here.
+	out.Timeline = slices.DeleteFunc(out.Timeline, func(h Happening) bool { return h.SessionID == "" })
+	newestFirst(out.Timeline)
+	out.Timeline = out.Timeline[:min(len(out.Timeline), maxTimeline)]
+
+	helpers, err := s.cfg.Store.ListSessions(store.Filter{ParentSessionID: row.ID}, maxHelpers, 0)
+	if err != nil {
+		return About{}, err
+	}
+	isFamily := func(one store.Session) bool {
+		return one.ID == row.ID || one.ID == row.ParentSessionID || one.ParentSessionID == row.ID
+	}
+	live, err := s.cfg.Store.ListSessions(store.Filter{States: []store.State{store.StatePending, store.StateRunning, store.StateStopping}, LastChanged: true}, 0, 0)
+	if err != nil {
+		return About{}, err
+	}
+	same := sameWork(row, slices.DeleteFunc(live, isFamily), s.rules())
+	same = same[:min(len(same), maxSameWork)]
+	// Room for those that are left out: the session itself and all that is told of already.
+	near, err := s.cfg.Store.ListSessions(store.Filter{Cwd: row.Cwd, LastChanged: true}, maxNearby+2+len(helpers)+len(same), 0)
+	if err != nil {
+		return About{}, err
+	}
+	near = slices.DeleteFunc(near, func(one store.Session) bool {
+		return isFamily(one) || slices.ContainsFunc(same, func(told store.Session) bool { return told.ID == one.ID })
+	})
+	near = near[:min(len(near), maxNearby)]
+	var parent []store.Session
+	if row.ParentSessionID != "" {
+		one, err := s.cfg.Store.GetSession(row.ParentSessionID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return About{}, err
+		}
+		if err == nil {
+			parent = append(parent, one)
+		}
+	}
+	related, err := s.related(slices.Concat(parent, helpers, same, near))
+	if err != nil {
+		return About{}, err
+	}
+	if len(parent) > 0 {
+		out.Parent = &related[0]
+	}
+	related = related[len(parent):]
+	out.Helpers, related = related[:len(helpers):len(helpers)], related[len(helpers):]
+	out.SameWork, out.Nearby = related[:len(same):len(same)], related[len(same):]
+	return out, nil
+}
+
+// sameWork are those of the rows that are about the ticket of row, and then those of its epic.
+func sameWork(row store.Session, rows []store.Session, rules overview.Rules) []store.Session {
+	view := overview.New(nil, rules)
+	// A ticket that has no epic can be one itself.
+	of := func(one store.Session) (ticket, epic string) {
+		if ticket = view.Ticket(one); ticket != "" && rules.Ticket != nil {
+			_, epic, _ = rules.Ticket(ticket)
+		}
+		return ticket, cmp.Or(epic, ticket)
+	}
+	ticket, epic := of(row)
+	if ticket == "" {
+		return nil
+	}
+	var same, near []store.Session
+	for _, one := range rows {
+		switch other, otherEpic := of(one); {
+		case other == ticket:
+			same = append(same, one)
+		case otherEpic == epic:
+			near = append(near, one)
+		}
+	}
+	return append(same, near...)
+}
+
+func (s *Server) related(rows []store.Session) ([]Related, error) {
+	ids := make([]string, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	runs, err := s.cfg.Store.LastRuns(ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Related, 0, len(rows))
+	for _, row := range rows {
+		exited := false
+		if row.State == store.StateRunning {
+			if exited, err = s.cfg.Supervisor.AgentEnded(row.ID); err != nil {
+				log.Printf("api: session %s: %v", row.ID, err)
+			}
+		}
+		out = append(out, Related{ID: row.ID, Name: overview.Name(row), Agent: row.Agent, Harness: row.Harness, State: row.State,
+			AgentExited: exited, CreatedAt: row.CreatedAt, End: toEnd(runs[row.ID].End)})
+	}
+	return out, nil
+}
+
+func (s *Server) ticketOf(row store.Session) *ticketHead {
+	rules := s.rules()
+	key := overview.New([]store.Session{row}, rules).Ticket(row)
+	if key == "" {
+		return nil
+	}
+	out := &ticketHead{Key: key, URL: overview.TicketURL(rules.Site, key)}
+	if rules.Ticket != nil {
+		out.Title, _, _ = rules.Ticket(key)
+	}
+	return out
+}

@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  AUTH_INVALID_EVENT,
+  checkLogin,
+  createNotificationsWebSocket,
+  createWebSocket,
+  getSession,
+  listSessions,
+  logIn,
+  resumeSession,
+  setEditorTheme,
+  updateSessionLabel,
+} from '../api/client'
+import { APIError } from '../api/types'
+
+const answer = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status })
+
+const fetchMock = vi.fn<typeof fetch>()
+const invalid = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock)
+  window.addEventListener(AUTH_INVALID_EVENT, invalid)
+})
+afterEach(() => {
+  window.removeEventListener(AUTH_INVALID_EVENT, invalid)
+  vi.unstubAllGlobals()
+  vi.clearAllMocks()
+})
+
+const asked = () => {
+  const [url, init] = fetchMock.mock.calls[0]
+  return { path: String(url).replace(window.location.origin, ''), init }
+}
+
+describe('the API client', () => {
+  it('sends no credential of its own: the cookie goes along by itself', async () => {
+    fetchMock.mockResolvedValue(answer(200, { session: { id: 's1' } }))
+    await updateSessionLabel('s1', 'name')
+    const { path, init } = asked()
+    expect(path).toBe('/api/sessions/s1')
+    expect(init).toEqual({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"label":"name"}' })
+  })
+
+  it('sends a body only when there is something to say', async () => {
+    fetchMock.mockResolvedValue(answer(200, {}))
+    await resumeSession('s1')
+    expect(asked().init).toEqual({ method: 'POST' })
+  })
+
+  it('sends quick changes of the editor\'s theme one after the other, also after a failure', async () => {
+    let failFirst = (_: Error) => {}
+    fetchMock.mockReturnValueOnce(new Promise((_, reject) => { failFirst = reject })).mockResolvedValue(answer(200, { mode: 'dark' }))
+    const light = setEditorTheme('light')
+    const dark = setEditorTheme('dark')
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    failFirst(new Error('gone'))
+    await expect(light).rejects.toThrow('gone')
+    await dark
+    expect(asked().path).toBe('/api/editor/theme')
+    expect(fetchMock.mock.calls.map(([, init]) => init?.body)).toEqual(['{"mode":"light"}', '{"mode":"dark"}'])
+  })
+
+  it('builds the query of a list', async () => {
+    fetchMock.mockResolvedValue(answer(200, { items: [] }))
+    await listSessions({ state: 'dead', page: 2, limit: 25, q: 'a b' })
+    expect(asked().path).toBe('/api/sessions?page=2&limit=25&state=dead&q=a+b')
+  })
+
+  it('gives null for a session that is not there, and the error otherwise', async () => {
+    fetchMock.mockResolvedValueOnce(answer(404, { error: 'not found' }))
+    await expect(getSession('x')).resolves.toBeNull()
+    fetchMock.mockResolvedValueOnce(answer(500, { error: 'internal error' }))
+    await expect(getSession('x')).rejects.toThrow('internal error')
+  })
+
+  it('announces a login that is over on a 401, and not on a refusal of the origin', async () => {
+    fetchMock.mockResolvedValueOnce(answer(403, { error: 'origin' }))
+    await expect(listSessions()).rejects.toBeInstanceOf(APIError)
+    expect(invalid).not.toHaveBeenCalled()
+    fetchMock.mockResolvedValueOnce(answer(401, { error: 'no' }))
+    await expect(listSessions()).rejects.toMatchObject({ status: 401 })
+    expect(invalid).toHaveBeenCalledTimes(1)
+  })
+
+  it('logs in with the code, takes the empty answer, and announces nothing for a wrong one', async () => {
+    fetchMock.mockResolvedValueOnce(answer(204))
+    await logIn('ABCD')
+    expect(asked().path).toBe('/api/login')
+    expect(asked().init?.body).toBe('{"code":"ABCD"}')
+    fetchMock.mockResolvedValueOnce(answer(401, {}))
+    await expect(logIn('NOPE')).rejects.toMatchObject({ status: 401 })
+    fetchMock.mockResolvedValueOnce(answer(401, {}))
+    await expect(checkLogin()).rejects.toMatchObject({ status: 401 })
+    expect(invalid).not.toHaveBeenCalled()
+  })
+
+  it('offers only its own protocol to the feeds and passes on their messages', () => {
+    const sockets: { url: string; protocols: string[]; onmessage?: (e: { data: string }) => void }[] = []
+    vi.stubGlobal('WebSocket', class {
+      constructor(url: string, protocols: string[]) {
+        const socket = this as unknown as (typeof sockets)[number]
+        Object.assign(socket, { url, protocols })
+        sockets.push(socket)
+      }
+    })
+    const data = vi.fn()
+    createWebSocket(data)
+    createNotificationsWebSocket(vi.fn())
+    const origin = window.location.origin.replace(/^http/, 'ws')
+    expect(sockets.map((s) => [s.url, s.protocols])).toEqual([
+      [`${origin}/api/ws`, ['helmyard']],
+      [`${origin}/api/notifications/ws`, ['helmyard']],
+    ])
+    sockets[0].onmessage?.({ data: '{"type":"derived","data":{"updated_at":"1"}}' })
+    expect(data).toHaveBeenCalledWith({ updated_at: '1' })
+  })
+})

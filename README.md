@@ -1,0 +1,384 @@
+# Helmyard
+
+Run your AI coding agents from one web page. Helmyard starts Claude Code and Codex on your own machine, lets you answer
+them from your desk or your phone, and brings them back after a reboot.
+
+I've been working on a much bigger project, which I'll show some day. While building it I ended up writing my own
+framework for working with AI agents. I pulled that part out and I'm publishing it, because I wanted to use it at my day
+job too, and because I think others will enjoy it.
+
+What you get here is the first part: sessions, chat, alerts and recovery. A lot of the original framework hasn't moved
+over yet, mainly the orchestration, where agents work through a series of steps. See
+[what is missing](#what-is-missing).
+
+> **A login to Helmyard is a shell on your machine.** Read [Security](#security) before you open it to anything beyond
+> localhost.
+
+[Install](#install) · [First run](#first-run) · [Features](#features) · [Configuration](#configuration) ·
+[Remote access](#remote-access) · [Security](#security) · [Command line](#command-line) · [macOS](#macos) ·
+[What is missing](#what-is-missing)
+
+## How it works
+
+Helmyard is one program that runs as a service of your user. Each agent runs in its own tmux session on your machine, with
+your files, your tools and your own Claude or Codex login. Closing the browser, restarting Helmyard or upgrading it
+doesn't touch them.
+
+There is no Helmyard server and no Helmyard account. The conversations stay in the files where Claude Code and Codex
+already keep them. If you want the internals, read [docs/architecture.md](docs/architecture.md).
+
+## Install
+
+You need:
+
+- Linux on x86_64 with a systemd user session, or a Mac with an Apple or Intel processor
+- tmux 3.2 or later, bash, and curl for the installer
+- Claude Code, Codex or both, installed and logged in
+- git, if you want to see what the agents changed
+- Python 3.11 or later, only for the optional ticket board
+
+Then run this as yourself. It refuses to run as root.
+
+```sh
+curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh
+```
+
+The script downloads the newest release, compares its checksum and runs the installer inside. The program goes to
+`~/.local/bin/helmyard` and the service starts, now and at every boot. The installer asks whether you also want VS Code in
+the browser. You can say no and add it later.
+
+To answer the installer in advance, pass flags after `sh -s --`. For example, `--no-vscode` skips the question and
+`--dry-run` only shows what would happen:
+
+```sh
+curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh -s -- --dry-run
+```
+
+If you prefer to do it by hand, take the archive for your system and `SHA256SUMS` from the
+[releases page](https://github.com/engeloded/helmyard/releases), check the sum, unpack and run `./install.sh`.
+
+### Updates
+
+Helmyard asks GitHub every six hours whether there is a new release. When there is one, the app shows it with a link to its
+notes. Nothing is installed until you press Update or run `helmyard update`. Your sessions keep running through it.
+
+If the new version does not start, the old one is put back, together with its database. The request to GitHub says nothing
+about you or your machine. You can turn the check off with `updates: { check: false }`.
+
+### Uninstall
+
+```sh
+helmyard uninstall
+```
+
+This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`.
+
+## First run
+
+```sh
+helmyard login
+```
+
+It prints a link with a code that is good for one browser, for 10 minutes. Open it and press "Log in". The strange name in
+the link is a random one that belongs to your install, so plain `localhost` will not log you in. [Security](#security)
+says why.
+
+A new install opens a short setup. It shows the agents it found and asks about your shell, your project folders and the
+address to listen on. It also offers to install the hooks. Please take the hooks: they are how Claude Code and Codex tell
+Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
+alone.
+
+Now check the whole thing:
+
+```sh
+helmyard doctor
+```
+
+It checks tmux, the service, the agents and the configuration, and names the fix for what is wrong. It offers to run each
+agent once and to resume it, which costs a few tokens.
+
+## Features
+
+### Home
+
+The home page starts with what's waiting for you. Below that are the live sessions, each with the latest line its agent wrote,
+grouped by epic, ticket, parent session or folder. A session that an agent started stands under the one that started it.
+Your projects are there too, with one click to start an agent or a shell in each.
+
+`Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be
+searched. Resume lists the past conversations that Claude Code and Codex have on this machine, including ones you never
+started from Helmyard, and continues the one you pick.
+
+### Chat
+
+Chat is a readable view of a running agent. Messages appear as they are written, tool calls are folded, and edits are shown
+as diffs. You can:
+
+- write to the agent, attach photos, queue messages while it works, and stop it
+- start a line with `!` to run a shell command, as in the agent's own terminal (Claude then answers it, which costs a turn)
+- answer its questions and permission requests, and approve a plan or send it back
+- change the model, the reasoning effort and the permission mode of a running session, with the model list taken from the
+  agent itself or from your own gateway
+- use the agent's own slash commands, skills and MCP server menu
+- follow its subagents and the commands it has running
+- edit an earlier message and go on from there
+
+Underneath it is still the real Claude Code or Codex in a terminal. You can switch between Chat and Terminal at any moment.
+
+### Terminal
+
+A full terminal in the browser with search, copy and paste, photo upload and full screen. On a phone it gets a command line
+and a row of the keys that phones lack, such as Esc, Tab, Ctrl and the arrows. You can also attach from your own terminal:
+the session's menu gives you the tmux command. A session can be a plain shell, without an agent.
+
+### Changes
+
+The side panel of a session shows the branch, the changed files with their diffs and the last commits. It opens at the
+repository where the agent last edited. It can also compare with the point where the branch left the main one. Helmyard only
+reads git here.
+
+### Alerts
+
+Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. The
+alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push needs
+HTTPS. ntfy does not, so it is the quickest way to reach a phone.
+
+### On a phone
+
+The pages are made for a phone as much as for a desktop. Over HTTPS you can install Helmyard as an app from the browser's menu. You need a way to reach
+your machine from the phone first, which [Remote access](#remote-access) covers.
+
+### Recovery
+
+After a reboot, Helmyard reopens the sessions that were open, each in the same conversation. By default they wait for you.
+You can also have them told to go on, be asked for each one, or leave them closed. This can be set for everything, for one
+kind of ticket or for one session. An agent that crashed is listed with a Resume button and is never restarted behind your
+back.
+
+### Sessions that work together
+
+Agents and scripts can use the `helmyard` command too. A session can start another one, wait until it finishes, send it a
+message and report progress that you see on the home page. A message is typed only when the other agent is idle, and it says
+that it came from a session and not from you.
+
+```sh
+id=$(helmyard launch -- "Run the tests and list what fails" | head -n 1)
+helmyard wait "$id"
+helmyard send "$id" next-task.md
+```
+
+### Tickets from Jira
+
+Connect Jira Cloud and your tickets appear on a Tasks page. You decide which buttons a ticket gets. "Fix bug" can start
+Claude Code in the right folder with the prompt you wrote, and you can still edit the prompt before it starts. Helmyard
+only reads from Jira.
+
+### A ticket board for agents
+
+There is also an optional ticket board of my own. It keeps tickets as Markdown files in your repository, or in a SQLite
+database, and agents reach it over MCP. For now it has only a command line and no page in the app.
+
+```sh
+helmyard tasks install --mcp
+helmyard taskctl project add shop --root ~/code/shop --prefix SHOP
+helmyard taskctl --project shop create --title "First ticket" --type Task --priority P2 --component web --effort S
+```
+
+### VS Code in the browser
+
+You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
+can have its own window, next to the chat. This is Microsoft's
+program under Microsoft's license, and you have to accept that license first. Its web views load from a Microsoft
+address, and that request seems to include the address of your Helmyard page. Leave it out if that bothers you.
+
+### Settings and looks
+
+Everything can be changed on the Settings page, including the global settings of Claude Code and Codex themselves: model,
+effort, permissions, MCP servers and instructions. There are six color palettes, each in light and dark.
+
+## Configuration
+
+Helmyard works without any configuration. When you want to change something, use the Settings page or edit
+`~/.config/helmyard/config.yaml`. Both change the same file, and your comments survive.
+
+Here is a fuller example:
+
+```yaml
+agents:
+  claude:
+    harness: claude
+    models: [opus, sonnet]        # the first one is the default
+  codex:
+    harness: codex
+  other-provider:
+    harness: claude
+    base_url: https://example.com/anthropic
+    api_key: { env: OTHER_API_KEY }
+    models: [some-model]
+default_agent: claude
+permissions: ask                  # ask | accept_edits | plan | auto | yolo
+
+projects:
+  SHOP: { folder: ~/code/shop }   # with Jira, the name is the ticket prefix
+
+recovery:
+  default: resume                 # resume | continue | ask | off
+
+alerts:
+  ntfy: { enabled: true, topic: a-long-random-name }
+
+tasks:
+  mode: jira                      # off is the default
+  site: https://example.atlassian.net
+  email: me@example.com
+  token: { file: ~/.config/helmyard/jira-token }
+
+actions:                          # the first match is the main button
+  fix:
+    label: Fix bug
+    for: { type: Bug }
+    prompt: "Read {key}, find the cause and fix it."
+
+theme: { palette: fern }          # fern | lichen | lagoon | iris | paper | graphite
+```
+
+An agent can have its own `command`, which is how you put a wrapper in front of it. Keys and tokens are never written in the
+file. You name a variable, a file or a command that has them, and a file must be readable by you alone (`chmod 600`).
+
+A mistake in the file is refused with its line and the reason. `helmyard config check` checks it without a restart. Changes
+count after a restart of Helmyard, which the Settings page offers. Your sessions keep running.
+
+The Settings page describes every key. Data is in `~/.local/share/helmyard`.
+
+## Remote access
+
+By default Helmyard listens on `127.0.0.1:7171` and only this machine can reach it. There are three ways to open it from
+somewhere else.
+
+**An SSH tunnel** is the simplest for a laptop, and changes nothing on the server:
+
+```sh
+ssh -L 7171:127.0.0.1:7171 my-server
+```
+
+Then run `helmyard login` on the server and open the link on the laptop, in Chrome or Firefox.
+
+**An HTTPS proxy with its own login** is what I recommend for a phone. Tailscale, Cloudflare Access or a reverse proxy with
+authentication can do it. Point it at `127.0.0.1:7171`, let it pass WebSockets and the original `Host` header, and add its
+address to the configuration:
+
+```yaml
+allowed_origins: [https://helmyard.example.com]
+```
+
+Give Helmyard a hostname of its own, because the login cookie goes to everything on that hostname. `helmyard login` then
+prints a link for that address too. I have not yet tested and written up a complete example for each of these products.
+
+**Listening on the network** is possible with `listen: 0.0.0.0:7171`. A login is still needed, but the traffic is plain
+HTTP, and whoever can read it can take over your login. Do it only inside a VPN or another network you trust.
+
+Never put Helmyard on the public internet with only its own login in front.
+
+## Security
+
+Anyone logged in to Helmyard can run programs as you, so treat a login like an SSH key.
+
+What Helmyard does about it:
+
+- It listens on this machine only, until you change that.
+- A browser logs in with a one-time code from the command line. A login ends 90 days after its last use, and
+  `helmyard logout` ends all of them at once.
+- The browser uses a random hostname that belongs to your install. Cookies of `localhost` are shared with every other
+  program on every local port, and this avoids that.
+- Every request is checked for where it comes from, so another website cannot drive your Helmyard.
+- Keys are read when an agent starts, and are not stored in the database or the logs.
+
+What it does not do:
+
+- It does not sandbox the agents. They run as your user, with the permissions you give them. `yolo` means they never ask.
+- It does not protect you from other programs that run as your user. They can read Helmyard's files.
+- **Releases are not signed yet.** The checksum comes from the same place as the download. It catches a broken download. It
+  would not catch someone who took over the repository.
+
+Helmyard has no telemetry. It asks GitHub for updates. It talks to Jira, ntfy, your browser's push service or Microsoft only
+if you turn those features on, and to PyPI when you install the MCP server of the ticket board. If an agent uses its own
+endpoint, Helmyard asks that endpoint which models it has. Claude Code and Codex talk to their providers as they always do. The details are in
+[SECURITY.md](SECURITY.md), and so is how to report a vulnerability.
+
+## Command line
+
+Run `helmyard` alone to see every option. These are the commands you are likely to need:
+
+| Command | What it does |
+|---|---|
+| `helmyard login`, `logout` | Log a browser in, or log all of them out |
+| `helmyard launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--cwd` and `--permissions` choose the rest |
+| `helmyard launch --shell` | Start a session that is only a shell |
+| `helmyard list`, `show ID` | See the sessions |
+| `helmyard stop ID`, `resume ID` | Stop a session, or bring it back |
+| `helmyard resume` | Pick one of your past conversations |
+| `helmyard wait ID`, `events` | Wait for a session, or read what happened |
+| `helmyard send ID FILE` | Send a message to a session |
+| `helmyard progress` | Report how far some work is |
+| `helmyard doctor` | Find what is wrong and how to fix it |
+| `helmyard update` | Install the newest release |
+| `helmyard hooks`, `editor`, `tasks` | Install, remove or check the optional parts |
+
+Session commands take `--json` for scripts. `helmyard wait` exits with 4 when the time is up.
+
+## macOS
+
+macOS support is new and little tested. Expect rough edges, and please tell me about them.
+
+Install tmux first with `brew install tmux`, then use the same one-line installer in Terminal on the Mac itself. A few
+things differ from Linux:
+
+- The service starts when you log in, and not before.
+- Agents get the `PATH` of your shell. Put other variables they need, such as keys, in `~/.zprofile`.
+- Safari before macOS 26 may not open the login link. Use Chrome or Firefox, or add the line that `helmyard login` prints
+  to `/etc/hosts`.
+- The program is not notarized by Apple. The installer removes the download mark so that it can run.
+- The changes panel needs Apple's command line tools (`xcode-select --install`), and the ticket board's MCP server needs an
+  Apple processor.
+- Secrets for a starting agent are on the disk for a moment. On Linux they stay in memory. Use FileVault.
+
+The log is `~/.local/share/helmyard/daemon.log`. To restart the service, run
+`launchctl kickstart -k gui/$(id -u)/local.helmyard`. On Linux it is `systemctl --user restart helmyard`.
+
+## When an agent updates
+
+Claude Code and Codex change often, and Helmyard depends on them. It starts them with their normal options, but Chat reads
+their session files, and answering from the browser reads their screen. An update can break a part of that until I catch up.
+The versions I built against are Claude Code 2.1.358 and Codex 0.180.0.
+
+The terminal always works, because it shows whatever the agent shows. If something looks wrong in Chat, switch to it.
+
+## What is missing
+
+Many features of the original framework are not here yet. This is the pipeline, roughly by size:
+
+- **Orchestration.** Flows described in a file, with steps, gates, reviews and workers in their own worktrees, and pages to
+  follow a run. This is the largest missing part.
+- **A task board in the app.** One redesigned page for my own ticket board and for Jira. GitHub Issues should follow as
+  another source.
+- **Model routing.** Roles that choose the right agent and model, a fallback when one is unavailable, and tokens and cost
+  for each piece of work.
+- **Agents without a terminal**, for work that nobody needs to watch.
+- **Safer agent updates**, with a warning when Claude Code or Codex is newer than the version I tested.
+- **Windows.** tmux does not run there. WSL2 with the Linux version is the likely way, but nobody has tried it yet. I would
+  welcome help.
+
+I give no dates. The [issues](https://github.com/engeloded/helmyard/issues) are the place to ask for something or to follow
+it.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test it.
+
+## License
+
+[GNU AGPL v3.0 only](LICENSE): you may use, change and share Helmyard, and if you share a changed version, or let others use it
+over a network, you must offer them its source under the same license. Third-party notices are in [NOTICE](NOTICE), and each release
+archive has the licenses of everything built into it in `THIRD_PARTY_LICENSES`.
+
+Helmyard is an independent project. It is not affiliated with Anthropic, OpenAI, Atlassian or Microsoft.

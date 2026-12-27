@@ -1,0 +1,151 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/daemon"
+	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tmux"
+)
+
+// addrEnv sets the address where no flag does.
+const addrEnv = "HELMYARD_ADDR"
+
+func serve(args []string, _, stderr io.Writer) int {
+	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	addr := flags.String("addr", "", "address and port to listen on; also $"+addrEnv+" or listen in the configuration")
+	// launchd restarts a daemon that ends badly, and cannot be told which statuses a restart
+	// does not mend, as systemd can. Under it those end well.
+	underLaunchd := flags.Bool("launchd", false, "run as the launchd service")
+	final := func(status int) int {
+		if *underLaunchd {
+			return exitOK
+		}
+		return status
+	}
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
+		fmt.Fprint(stderr, usage)
+		return exitUsage
+	}
+	// A daemon that was started from a session is not part of it.
+	for _, name := range []string{tmux.SessionEnv, tmux.RunEnv} {
+		if err := os.Unsetenv(name); err != nil {
+			fmt.Fprintln(stderr, "helmyard:", err)
+			return exitFailed
+		}
+	}
+	cfg, path, err := loadConfig(stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return final(exitUsage)
+	}
+	if err := runDaemon(cfg, path, *addr); err != nil {
+		switch {
+		case errors.Is(err, store.ErrInUse):
+			fmt.Fprintln(stderr, "helmyard: a daemon runs already with this data folder")
+			return final(exitNoDaemon)
+		case errors.Is(err, daemon.ErrAddress):
+			fmt.Fprintln(stderr, "helmyard:", err)
+			return final(exitUsage)
+		}
+		fmt.Fprintln(stderr, "helmyard:", err)
+		return exitFailed
+	}
+	return exitOK
+}
+
+// runDaemon runs until a signal asks it to end. A second signal ends it at once.
+func runDaemon(cfg *config.Config, configPath, addr string) error {
+	_, named, err := appdir.ConfigFile()
+	if err != nil {
+		return err
+	}
+	dataDir, err := appdir.DataDir()
+	if err != nil {
+		return err
+	}
+	tmuxDir, err := tmux.DefaultDir()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+	by := ""
+	switch env := os.Getenv(addrEnv); {
+	case addr != "":
+		by = "--addr"
+	case env != "":
+		addr, by = env, addrEnv
+	default:
+		addr = cfg.Listen
+	}
+	updates, err := releases(cfg, dataDir)
+	if err != nil {
+		log.Printf("no updates of Helmyard are looked for: %v", err)
+	}
+	d, err := daemon.Start(ctx, daemon.Options{Config: cfg, DataDir: dataDir, Addr: addr, AddrBy: by, TmuxDir: tmuxDir,
+		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Updates: updates})
+	if err != nil {
+		return err
+	}
+	log.Printf("listening on %s, data in %s", d.Addr(), dataDir)
+	return d.Run(ctx)
+}
+
+// loadConfig reads the configuration and prints its warnings. It returns the file's path.
+func loadConfig(stderr io.Writer) (*config.Config, string, error) {
+	path, named, err := appdir.ConfigFile()
+	if err != nil {
+		return nil, "", err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, "", fmt.Errorf("helmyard: %w", err)
+	}
+	// Only the default file may be absent. Stat follows links, so one to nowhere counts too.
+	if named {
+		if _, err := os.Stat(path); err != nil {
+			return nil, path, fmt.Errorf("helmyard: the file named by $%s: %w", appdir.ConfigEnv, err)
+		}
+	}
+	cfg, err := config.Load(path, home)
+	if err != nil {
+		return nil, path, err
+	}
+	for _, warning := range cfg.Warnings {
+		fmt.Fprintln(stderr, "helmyard: warning:", warning)
+	}
+	return cfg, path, nil
+}
+
+func configCommand(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 || args[0] != "check" {
+		fmt.Fprint(stderr, usage)
+		return exitUsage
+	}
+	_, path, err := loadConfig(stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitUsage
+	}
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		fmt.Fprintf(stdout, "no file at %s: the defaults apply\n", path)
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "%s is valid\n", path)
+	return exitOK
+}

@@ -1,0 +1,85 @@
+import { test, expect, type Page } from '@playwright/test'
+import { authenticate, inTerminal, kill, launch, loadState } from './helpers'
+
+// The web UI on a touch phone, against the real daemon: every page fits the width of the
+// screen, everything to tap is large enough, and the list and the terminal work.
+
+const MIN_TAP = 44
+
+/** What does not fit the phone: sideways scrolling, and controls too small for a finger. A
+ *  checkbox counts with its label, a button with the area that it reaches beyond what is drawn. A link inside a sentence may be as high as its line. */
+function misfits(page: Page): Promise<string[]> {
+  return page.evaluate((min) => {
+    const found: string[] = []
+    const { scrollWidth, clientWidth } = document.documentElement
+    if (scrollWidth > clientWidth) found.push(`page is ${scrollWidth}px wide on a ${clientWidth}px screen`)
+    for (const el of document.querySelectorAll<HTMLElement>('main a, main button, main input, main select, nav a, header button')) {
+      const target = el.closest('label') ?? el
+      const { width, height: drawn } = target.getBoundingClientRect()
+      const area = getComputedStyle(target, '::after')
+      const reached = area.content !== 'none' && area.display !== 'none' && area.position === 'absolute' ? parseFloat(area.height) || 0 : 0
+      const height = Math.max(drawn, reached)
+      if (width === 0 || el.closest('p, .xterm')) continue
+      if (height < min - 0.5) found.push(`${Math.round(height)}px high: ${el.getAttribute('aria-label') || el.textContent || el.tagName}`)
+    }
+    return found
+  }, MIN_TAP)
+}
+
+test.describe('on a phone', () => {
+  test('every page fits the screen and can be used with a finger', async ({ page }) => {
+    const session = await launch('shell', 'a session with a name far too long to stand on one line of a phone')
+    const { baseURL } = await authenticate(page)
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    for (const path of ['/', '/history', '/history?show=ended', `/sessions/${session.id}`, '/sessions/none-such']) {
+      await page.goto(baseURL + path)
+      await page.waitForLoadState('networkidle')
+      await expect(page.getByRole('heading').first()).toBeVisible()
+      expect(await misfits(page), path).toEqual([])
+    }
+    expect(errors).toEqual([])
+    await kill(session.id)
+  })
+
+  test('the list and the terminal work by tapping', async ({ page }) => {
+    const session = await launch('shell', 'phone shell')
+    await authenticate(page)
+    await inTerminal(page, session)
+    await page.goto(loadState().baseURL + '/')
+    await page.locator(`main [data-session="${session.id}"] a`).tap()
+    await expect(page.locator('.xterm')).toBeVisible({ timeout: 15_000 })
+    // The terminal is what the page is for: it gets a fair part of the screen without scrolling, with its keys below.
+    const { height } = page.viewportSize()!
+    await expect.poll(async () => (await page.locator('.terminal-shell').boundingBox())?.height ?? 0).toBeGreaterThan(height * 0.25)
+    await page.getByRole('button', { name: 'Back', exact: true }).tap()
+    await page.getByRole('navigation', { name: 'Mobile primary' }).getByRole('link', { name: 'Sessions' }).tap()
+    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    await kill(session.id)
+  })
+
+  test('an app left open looks for a new version when it is shown again and when the daemon returns', async ({ page }) => {
+    await authenticate(page)
+    const connections: { close: () => Promise<void> }[] = []
+    await page.routeWebSocket(/\/api\/ws$/, (ws) => {
+      ws.connectToServer()
+      connections.push(ws)
+    })
+    await page.goto(loadState().baseURL + '/')
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+      const counter = window as unknown as { checks: number }
+      counter.checks = 0
+      ServiceWorkerRegistration.prototype.update = async function () {
+        counter.checks += 1
+        return this
+      }
+    })
+    const checks = () => page.evaluate(() => (window as unknown as { checks: number }).checks)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect.poll(checks).toBe(1)
+    await connections[0].close()
+    await expect.poll(checks).toBe(2)
+    expect(connections).toHaveLength(2)
+  })
+})

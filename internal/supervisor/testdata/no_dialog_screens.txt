@@ -1,0 +1,201 @@
+=== claude-bash-80x24 2 21
+
+ [38;5;174m▐[48;5;16m▛███▛█[39m[49m [38;5;102m [39m [1mClaude Code [0m[38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;248mHaiku 5.5 with medium effort · Claude Ultra[39m
+[38;5;248m [38;5;174m▝▝   ▝▝   [38;5;248m~/sample-live[39m
+
+[38;5;146m [38;5;248m [38;5;174m✉ [1m[39mYou've got mail [0m[38;5;248m· a letter from the Claude Code team · [4m[39m/letter[0m [38;5;248mto open[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mReply only: ok[39m
+
+[38;5;231m[49m● [39mok
+
+[38;5;248m✻ Cogitated for 0s · done 12:06 PM[39m
+
+
+
+
+
+
+
+
+[38;5;211m────────────────────────────────────────────────────────────────────────────────
+! [39m
+[38;5;211m────────────────────────────────────────────────────────────────────────────────
+  ! for shell mode[39m
+=== claude-bash-draft-80x24 4 21
+
+ [38;5;174m▐[48;5;16m▛███▛█[39m[49m [38;5;102m [39m [1mClaude Code [0m[38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;248mHaiku 5.5 with medium effort · Claude Ultra[39m
+[38;5;248m [38;5;174m▝▝   ▝▝   [38;5;248m~/sample-live[39m
+
+[38;5;146m [38;5;248m [38;5;174m✉ [1m[39mYou've got mail [0m[38;5;248m· a letter from the Claude Code team · [4m[39m/letter[0m [38;5;248mto open[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mReply only: ok[39m
+
+[38;5;231m[49m● [39mok
+
+[38;5;248m✻ Cogitated for 0s · done 12:06 PM[39m
+
+
+
+
+
+
+
+
+[38;5;211m────────────────────────────────────────────────────────────────────────────────
+! [39mls
+[38;5;211m────────────────────────────────────────────────────────────────────────────────
+  ! for shell mode[39m
+=== claude-transcript-80x24 0 23
+
+ [38;5;174m▐[48;5;16m▛███▛█[39m[49m [38;5;102m [39m [1mClaude Code [0m[38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;248mHaiku 5.5 with medium effort · Claude Ultra[39m
+[38;5;248m [38;5;174m▝▝   ▝▝   [38;5;248m~/sample-live[39m
+
+[38;5;146m [38;5;248m [38;5;174m✉ [1m[39mYou've got mail [0m[38;5;248m· a letter from the Claude Code team · [4m[39m/letter[0m [38;5;248mto open[39m
+
+  Dream even bigger with Opus 5.6 and Sonnet 5.6. [38;5;153m/model [39mto switch
+
+[38;5;248m[48;5;236m❯ [38;5;231mReply only: ok[39m
+
+[49m                                                      [38;5;248m12:06 PM claude-haiku-5-5[39m
+[38;5;231m● [39mok
+
+[38;5;248m✻ Cogitated for 0s · done 12:06 PM[39m
+
+
+
+
+
+
+
+[2m────────────────────────────────────────────────────────────────────────────────
+  [0m[38;5;248mShowing detailed transcript · ctrl+o to toggle · ? for shortcuts[39m      [38;5;248mverbose[39m
+=== claude-draft-tall-80x24 2 21
+
+ [38;5;174m▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code [0m[38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;248mHaiku 5.5 with medium effort · Claude Ultra[39m
+[38;5;248m [38;5;174m▝▝   ▝▝   [38;5;248m~/sample-live[39m
+
+  [38;5;174m✉ [1m[39mYou've got mail [0m[38;5;248m· a letter from the Claude Code team · [4m[39m/letter[0m [38;5;248mto open[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mReply only: ok[39m
+
+[38;5;231m[49m● [39mok
+
+[38;5;248m✻ Cogitated for 0s · done 12:06 PM[39m
+
+
+[38;5;244m───[39m [38;5;248m↑ 8 more [38;5;244m───────────────────────────────────────────────────────────────────
+[38;5;248m  [39mdraft line 8 with some words
+  draft line 9 with some words
+  draft line 10 with some words
+  draft line 11 with some words
+  draft line 12 with some words
+  draft line 13 with some words
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+  [38;5;211m⏵⏵ bypass permissions on [38;5;248m(shift+tab to cycle)[39m
+=== claude-draft-cut-80x10 2 9
+
+
+[38;5;231m● [39mok
+
+[38;5;248m✻ Cogitated for 0s · done 12:06 PM[39m
+
+[38;5;244m─── [38;5;248m↑ 12 more [38;5;244m──────────────────────────────────────────────────────────────────
+  [39mdraft line 12 with some words
+  draft line 13 with some words
+
+=== claude-draft-cut-80x5 2 4
+
+
+[38;5;248m✻ Cogitated for 0s · done 12:06 PM[39m
+
+[38;5;244m─── [38;5;248m↑ 12 more [38;5;244m──────────────────────────────────────────────────────────────────
+=== claude-box-cut-80x4 2 3
+
+[38;5;248m✻ Cogitated for 0s · done 12:06 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+=== claude-box-cut-80x3 2 2
+
+[38;5;248m✻ Cogitated for 0s · done 12:06 PM[39m
+
+=== codex-bash-80x24 2 20
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/sample-live[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply only: ok
+
+[39m[49m
+[2m▸ Worked for 4s • 12:06
+[0m
+[2m• [0mok
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[38;5;9m![0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.2 Sol default[39m · [38;5;151m~/sample-live[39m · [38;5;216mReply only with ok[39m
+                                         [38;5;9mShell mode[39m · ⚠ [38;5;179m2 warnings[39m · [1mf2[0m to view
+=== codex-bash-draft-80x24 4 20
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m~/sample-live[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mReply only: ok
+
+[39m[49m
+[2m▸ Worked for 4s • 12:06
+[0m
+[2m• [0mok
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[38;5;9m![0m ls
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.2 Sol default[39m · [38;5;151m~/sample-live[39m · [38;5;216mReply only with ok[39m
+                                         [38;5;9mShell mode[39m · ⚠ [38;5;179m2 warnings[39m · [1mf2[0m to view
+=== claude-vim-80x24 0 0
+
+[94m~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+[39m<prompt.md" 0L, 0B           0,0-1         All

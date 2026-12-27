@@ -1,0 +1,449 @@
+package chat
+
+import (
+	"cmp"
+	"encoding/json"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	runtime "github.com/engeloded/helmyard/internal/harness"
+)
+
+type codexLine struct {
+	Timestamp string `json:"timestamp"`
+	Type      string `json:"type"`
+	Payload   struct {
+		Type       string    `json:"type"`
+		Item       codexItem `json:"item"`
+		DurationMs int64     `json:"duration_ms"`
+		Name       string    `json:"name"`
+		CallID     string    `json:"call_id"`
+		Cwd        string    `json:"cwd"`
+		Arguments  any       `json:"arguments"`
+		codexSetting
+		Settings codexSetting `json:"thread_settings"`
+		Info     struct {
+			Last struct {
+				Total int64 `json:"total_tokens"`
+			} `json:"last_token_usage"`
+			Window int64 `json:"model_context_window"`
+		} `json:"info"`
+	} `json:"payload"`
+}
+
+// codexSetting is what Codex runs with, as a turn begins or when the user changes it.
+type codexSetting struct {
+	Model    string `json:"model"`
+	Effort   string `json:"effort"`
+	Reasons  string `json:"reasoning_effort"`
+	Approval string `json:"approval_policy"`
+	Reviewer string `json:"approvals_reviewer"`
+	Sandbox  struct {
+		Type string `json:"type"`
+	} `json:"sandbox_policy"`
+	Permissions struct {
+		Type  string `json:"type"`
+		Files struct {
+			Entries []struct {
+				Access string `json:"access"`
+			} `json:"entries"`
+		} `json:"file_system"`
+	} `json:"permission_profile"`
+	Collaboration struct {
+		Mode string `json:"mode"`
+	} `json:"collaboration_mode"`
+}
+
+type codexItem struct {
+	Type    string `json:"type"`
+	ID      string `json:"id"`
+	Status  string `json:"status"`
+	Text    string `json:"text"` // of a plan
+	Content []struct {
+		Type     string `json:"type"`
+		Text     string `json:"text"`
+		Path     string `json:"path"`
+		ImageURL string `json:"image_url"`
+	} `json:"content"`
+
+	Source           string         `json:"source"`
+	Command          []string       `json:"command"`
+	Cwd              string         `json:"cwd"`
+	ParsedCmd        []codexCommand `json:"parsed_cmd"`
+	AggregatedOutput string         `json:"aggregated_output"`
+	ExitCode         int            `json:"exit_code"`
+	Duration         struct {
+		Secs  int64 `json:"secs"`
+		Nanos int64 `json:"nanos"`
+	} `json:"duration"`
+
+	Changes map[string]codexFileChange `json:"changes"`
+	Stderr  string                     `json:"stderr"`
+
+	Server string `json:"server"`
+	Tool   string `json:"tool"`
+	Path   string `json:"path"`
+	Query  string `json:"query"`
+	Action struct {
+		URL string `json:"url"`
+	} `json:"action"`
+	Result json.RawMessage `json:"result"`
+
+	Kind          string                     `json:"kind"`
+	Prompt        string                     `json:"prompt"`
+	Arguments     json.RawMessage            `json:"arguments"`
+	AgentThreadID string                     `json:"agent_thread_id"`
+	AgentPath     string                     `json:"agent_path"`
+	Receivers     []string                   `json:"receiver_thread_ids"`
+	AgentsStates  map[string]json.RawMessage `json:"agents_states"`
+}
+
+type codexFileChange struct {
+	Type        string `json:"type"`
+	Content     string `json:"content"`
+	UnifiedDiff string `json:"unified_diff"`
+	MovePath    string `json:"move_path"`
+}
+
+type codexCommand struct {
+	Type  string `json:"type"`
+	Cmd   string `json:"cmd"`
+	Path  string `json:"path"`
+	Query string `json:"query"`
+}
+
+func parseCodex(raw []byte) parsed {
+	var l codexLine
+	if json.Unmarshal(raw, &l) != nil {
+		return parsed{}
+	}
+	var out parsed
+	switch {
+	// The other lines of this type say again, in the form of Codex's provider, what an event says.
+	case l.Type == "response_item" && (l.Payload.Type == "function_call" || l.Payload.Type == "custom_tool_call"):
+		out.turn = TurnRunning
+		if l.Payload.Name == "request_user_input_async" {
+			out.entries = []Entry{{Kind: KindTool, Tool: codexQuestions(l)}}
+		}
+	case l.Type == "event_msg":
+		switch l.Payload.Type {
+		case "task_started":
+			out.turn = TurnRunning
+		case "task_complete":
+			out = parsed{turn: TurnEnded, entries: []Entry{{Kind: KindFinished, Millis: l.Payload.DurationMs}}}
+		case "turn_aborted":
+			out = parsed{turn: TurnEnded, entries: []Entry{{Kind: KindInterrupted}}}
+		case "item_completed":
+			out.entries = codexEntries(l.Payload.Item)
+			// A command goes on when the user stops the agent, and other agents do too.
+			if !slices.Contains([]string{"CommandExecution", "SubAgentActivity", "CollabAgentToolCall"}, l.Payload.Item.Type) {
+				out.turn = TurnRunning
+			}
+		}
+	}
+	out.setup = codexSetup(l)
+	out.at = parseTime(l.Timestamp)
+	for i := range out.entries {
+		out.entries[i].At = out.at
+	}
+	out.cwd = cmp.Or(l.Payload.Item.Cwd, l.Payload.Cwd)
+	return out
+}
+
+func codexSetup(l codexLine) Setup {
+	switch p := l.Payload; {
+	case l.Type == "turn_context":
+		return p.setup()
+	case l.Type == "event_msg" && p.Type == "thread_settings_applied":
+		return p.Settings.setup()
+	case l.Type == "event_msg" && p.Type == "token_count" && p.Info.Last.Total > 0:
+		context := Context{Tokens: p.Info.Last.Total}
+		if p.Info.Window > 0 {
+			context.ContextLimit = runtime.CodexContextLimit(p.Info.Window)
+		}
+		return Setup{Context: &context}
+	case l.Type == "compacted", l.Type == "event_msg" && p.Item.Type == "ContextCompaction":
+		return Setup{Context: &Context{}}
+	}
+	return Setup{}
+}
+
+func (c codexSetting) setup() Setup {
+	if c.Model == "" {
+		return Setup{}
+	}
+	mode := runtime.CodexMode(c.sandbox(), c.Approval, c.Reviewer)
+	if c.Collaboration.Mode == "plan" {
+		mode = "plan mode"
+	}
+	return Setup{Setup: runtime.Setup{Model: runtime.ModelName(c.Model), ModelID: c.Model, Effort: cmp.Or(c.Effort, c.Reasons), Mode: mode}, window: windowUnsaid}
+}
+
+// sandbox is the policy that a turn names, or the one that the permissions come to.
+func (c codexSetting) sandbox() string {
+	switch {
+	case c.Sandbox.Type != "":
+		return c.Sandbox.Type
+	case c.Permissions.Type == "disabled":
+		return "danger-full-access"
+	case c.Permissions.Type != "managed":
+		return ""
+	}
+	for _, e := range c.Permissions.Files.Entries {
+		if e.Access == "write" {
+			return "workspace-write"
+		}
+	}
+	return "read-only"
+}
+
+func codexEntries(item codexItem) []Entry {
+	switch item.Type {
+	case "UserMessage", "AgentMessage":
+		return codexMessage(item)
+	case "Plan":
+		return planEntries(item.Text)
+	case "ContextCompaction":
+		return []Entry{{Kind: KindCompacted}}
+	case "CommandExecution":
+		if item.Source == "user_shell" {
+			return codexShellLine(item)
+		}
+		return []Entry{{Kind: KindTool, Tool: codexRun(item), Result: codexOutput(item, item.AggregatedOutput)}}
+	case "FileChange":
+		return codexEdits(item)
+	case "McpToolCall":
+		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbOther, item.Server+": "+item.Tool), Result: codexOutput(item, mcpText(item.Result))}}
+	case "ImageView":
+		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbRead, item.Path), Result: codexOutput(item, "")}}
+	case "Extension":
+		if item.Kind != "web.search" {
+			return nil
+		}
+		tool := newTool(item.ID, VerbSearch, item.Query)
+		if item.Action.URL != "" {
+			tool = newTool(item.ID, VerbFetch, item.Action.URL)
+		}
+		return []Entry{{Kind: KindTool, Tool: tool, Result: codexOutput(item, "")}}
+	case "CollabAgentToolCall", "SubAgentActivity":
+		return codexAgents(item)
+	}
+	return nil
+}
+
+func codexMessage(item codexItem) []Entry {
+	e := Entry{Kind: KindText}
+	if item.Type == "UserMessage" {
+		e.Kind = KindUser
+	}
+	var texts []string
+	files := 0
+	for _, c := range item.Content {
+		if mediaType, data, ok := strings.Cut(strings.TrimPrefix(c.ImageURL, "data:"), ";base64,"); ok {
+			e.photos = append(e.photos, photo{mediaType, data})
+		} else if c.Type == "local_image" {
+			files++
+			name := filepath.Base(c.Path)
+			if strings.HasPrefix(name, "codex-clipboard-") { // it was pasted, and has no name of its own
+				name = strconv.Itoa(files)
+			}
+			texts = append(texts, "[Photo "+name+"]")
+		} else if text := strings.TrimSpace(c.Text); text != "" {
+			texts = append(texts, text)
+		}
+	}
+	for i := range texts {
+		texts[i] = withoutMarks(texts[i], len(e.photos)+files)
+	}
+	texts = slices.DeleteFunc(texts, func(text string) bool { return text == "" })
+	if answers := codexAnswers(strings.Join(texts, "\n")); answers != nil {
+		return answers
+	}
+	if e.Text = strings.Join(texts, "\n\n"); e.Text == "" && len(e.photos) == 0 {
+		return nil
+	}
+	if e.Kind == KindUser {
+		e = input(e.Text, e.photos)
+	}
+	return []Entry{e}
+}
+
+func codexRun(item codexItem) *Tool {
+	verb, targets := VerbRun, []string{}
+	for i, c := range item.ParsedCmd {
+		of, target := VerbRun, ""
+		switch c.Type {
+		case "read":
+			of, target = VerbRead, inFolder(c.Path, item.Cwd)
+		case "search":
+			of, target = VerbSearch, cmp.Or(c.Query, c.Path)
+		}
+		if i > 0 && of != verb {
+			of = VerbRun
+		}
+		if verb = of; verb == VerbRun {
+			break
+		}
+		targets = append(targets, target)
+	}
+	if verb != VerbRun {
+		return newTool(item.ID, verb, strings.Join(slices.Compact(targets), ", "))
+	}
+	return newTool(item.ID, VerbRun, item.script())
+}
+
+// script is what ran. Codex runs one as `bash -lc <script>`.
+func (item codexItem) script() string {
+	if n := len(item.Command); n == 3 && strings.HasPrefix(item.Command[1], "-") && strings.HasSuffix(item.Command[1], "c") {
+		return item.Command[2]
+	}
+	return strings.Join(item.Command, " ")
+}
+
+// codexShellLine is a shell line of the user with what came of it, which Codex writes down as one.
+func codexShellLine(item codexItem) []Entry {
+	r := codexOutput(item, item.AggregatedOutput)
+	r.For, r.Exit = "", max(0, item.ExitCode) // a line that was stopped has -1
+	return []Entry{{Kind: KindUser, Text: "! " + strings.TrimSpace(item.script()), Shell: true}, {Kind: KindShell, Result: r}}
+}
+
+func codexOutput(item codexItem, output string) *Result {
+	r := &Result{For: item.ID, Status: StatusDone, Output: strings.TrimRight(output, "\n")}
+	r.Lines = countLines(r.Output)
+	r.Millis = (time.Duration(item.Duration.Secs)*time.Second + time.Duration(item.Duration.Nanos)).Milliseconds()
+	if item.ExitCode != 0 || slices.Contains([]string{"failed", "declined"}, strings.ToLower(item.Status)) {
+		r.Status = StatusFailed
+	}
+	return r
+}
+
+// codexEdits reads a change of files. One that failed changed nothing.
+func codexEdits(item codexItem) []Entry {
+	paths := slices.Sorted(maps.Keys(item.Changes))
+	r := codexOutput(item, item.Stderr)
+	if r.Status == StatusDone {
+		r.Output, r.Lines = "", 0
+		for _, path := range paths[:min(len(paths), maxChanges)] {
+			r.Changes = append(r.Changes, codexChange(path, item.Changes[path]))
+		}
+		r.MoreChanges = len(paths) - len(r.Changes)
+	}
+	return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbEdit, strings.Join(paths, ", ")), Result: r}}
+}
+
+func codexChange(path string, change codexFileChange) Change {
+	switch change.Type {
+	case "add":
+		return newChange(path, ChangeNew, newFileDiff(change.Content))
+	case "delete":
+		return newChange(path, ChangeDeleted, deletedFileDiff(change.Content))
+	}
+	if change.MovePath != "" {
+		path += " → " + change.MovePath
+	}
+	return newChange(path, "", change.UnifiedDiff)
+}
+
+func mcpText(raw json.RawMessage) string {
+	var result struct {
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(raw, &result) != nil {
+		return ""
+	}
+	var texts []string
+	for _, c := range result.Content {
+		if c.Text != "" {
+			texts = append(texts, c.Text)
+		}
+	}
+	return strings.Join(texts, "\n")
+}
+
+// codexAgents reads what is said about other agents: that one was started, or has ended.
+func codexAgents(item codexItem) []Entry {
+	started := func(thread, target string) []Entry {
+		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbAgent, target),
+			Result: &Result{For: item.ID, Task: thread, Status: StatusRunning}}}
+	}
+	ended := func(thread string) Entry {
+		return Entry{Kind: KindTool, Result: &Result{Task: thread, Status: StatusDone}}
+	}
+	switch {
+	case item.Type == "SubAgentActivity" && item.Kind == "started":
+		return started(item.AgentThreadID, item.AgentPath)
+	case item.Type == "SubAgentActivity" && item.Kind == "completed":
+		return []Entry{ended(item.AgentThreadID)}
+	case item.Tool == "spawn_agent" && len(item.Receivers) == 0:
+		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbAgent, item.Prompt), Result: &Result{For: item.ID, Status: StatusFailed}}}
+	case item.Tool == "spawn_agent":
+		return started(item.Receivers[0], item.Prompt)
+	case item.Tool == "close_agent" && len(item.Receivers) > 0:
+		return []Entry{ended(item.Receivers[0])}
+	}
+	var out []Entry
+	for _, thread := range slices.Sorted(maps.Keys(item.AgentsStates)) {
+		var state map[string]json.RawMessage // a plain word while it runs
+		if json.Unmarshal(item.AgentsStates[thread], &state) == nil && state["completed"] != nil {
+			out = append(out, ended(thread))
+		}
+	}
+	return out
+}
+
+// codexAnswers reads the message that Codex makes of answers given in its own panel, nil when it
+// is another.
+func codexAnswers(text string) []Entry {
+	body, starts := strings.CutPrefix(text, "<send_user_message_question_reply>")
+	body, ends := strings.CutSuffix(body, "</send_user_message_question_reply>")
+	if !starts || !ends {
+		return nil
+	}
+	var replies []struct {
+		Answer   string `json:"answer"`
+		Question string `json:"question"`
+		ItemID   string `json:"questionItemId"` // a list: the tool, the call, the question's place
+	}
+	if json.Unmarshal([]byte(body), &replies) != nil {
+		return nil
+	}
+	var out []Entry
+	for _, r := range replies {
+		var item []any
+		if json.Unmarshal([]byte(r.ItemID), &item) != nil || len(item) < 2 {
+			return nil
+		}
+		call, _ := item[1].(string)
+		out = append(out, Entry{Kind: KindTool, Result: &Result{For: call, Status: StatusDone, Answers: []Answer{{Question: r.Question, Answer: r.Answer}}}})
+	}
+	return out
+}
+
+func codexQuestions(l codexLine) *Tool {
+	t := newTool(l.Payload.CallID, VerbAsk, "")
+	t.Async = true
+	var in struct {
+		Questions []struct {
+			Title   string   `json:"title"`
+			Options []string `json:"options"`
+		} `json:"questions"`
+	}
+	text, _ := l.Payload.Arguments.(string)
+	if json.Unmarshal([]byte(text), &in) != nil {
+		return t
+	}
+	for _, q := range in.Questions {
+		question := Question{Text: q.Title}
+		for _, o := range q.Options[:min(len(q.Options), maxOptions)] {
+			question.Options = append(question.Options, Option{Label: o})
+		}
+		t.Questions = append(t.Questions, question)
+	}
+	return t
+}

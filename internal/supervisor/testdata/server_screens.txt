@@ -1,0 +1,915 @@
+=== servers-list 2 25
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mMCP servers[0m
+  [38;5;248m5 servers[39m
+
+    [1mUser MCPs[0m[38;5;248m (/home/somebody1/.tmp/hdmcp/ch/.claude.json)[39m
+  [38;5;153m❯[39m [38;5;211m✘[39m [38;5;153mbroken[39m
+    [38;5;114m✔[39m calendar   [38;5;248m40 tools[39m
+    [38;5;114m✔[39m docs       [38;5;248m3 tools[39m
+    [38;5;211m✘[39m headers
+    [38;5;248m◯[39m mail
+
+  [38;5;248mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp[39m]8;;\
+
+  [38;5;248m↑/↓ to navigate · enter to view · esc to close[39m
+=== server-failed 2 29
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mbroken[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;211m✘ [39mfailed
+  [1mIssue:[0m            CONNECTION_CLOSED: Connection closed
+  [1mLog:[0m              ~/.cache/claude-cli-nodejs/-home-somebody1--tmp-hdmcp-w/mcp-logs-broken/2026-1
+                    2-26T18-41-36-836Z.jsonl
+  [1mCommand:[0m          /usr/bin/python3 -c import sys; sys.stderr.write('config: SECRETERR1
+                    missing'); sys.exit(3) SECRETARG2
+  [1mConfig location:[0m  /home/somebody1/.tmp/hdmcp/ch/.claude.json
+
+  [38;5;153m❯[39m [38;5;153mReconnect[39m
+    Disable in this project
+    Back
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to go back[39m
+=== server-headers 2 28
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mheaders[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;211m✘ [39mfailed
+  [1mIssue:[0m            TypeError dialing http://REDACTED:REDACTED@127.0.0.1:48739[redacted]
+                    (ECONNREFUSED)
+  [1mAuth:[0m             [38;5;248m◯ [39mnot authenticated
+  [1mURL:[0m              http://user:SECRETUSER1@127.0.0.1:48739/path/SECRETPATH1/mcp
+  [1mConfig location:[0m  /home/somebody1/.tmp/hdmcp/ch/.claude.json
+
+  [38;5;153m❯[39m [38;5;153mAuthenticate[39m
+    Reconnect
+    Disable in this project
+    Back
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to go back[39m
+=== reconnecting 0 33
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mAuthenticate with headers[0m
+
+  [38;5;231m*[39m Waiting for you to sign in with your browser…
+
+  [38;5;248mesc to go back[39m
+=== server-headers-again 2 28
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mheaders[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;211m✘ [39mfailed
+  [1mIssue:[0m            TypeError dialing http://REDACTED:REDACTED@127.0.0.1:48739[redacted]
+                    (ECONNREFUSED)
+  [1mAuth:[0m             [38;5;248m◯ [39mnot authenticated
+  [1mURL:[0m              http://user:SECRETUSER1@127.0.0.1:48739/path/SECRETPATH1/mcp
+  [1mConfig location:[0m  /home/somebody1/.tmp/hdmcp/ch/.claude.json
+
+  [38;5;211m✘[39m [38;5;211mSDK auth failed: TypeError from the MCP SDK for [39m
+    [38;5;211mhttp://REDACTED:REDACTED@127.0.0.1:48739[redacted] (ECONNREFUSED)[39m
+
+  [38;5;153m❯[39m [38;5;153mAuthenticate[39m
+    Reconnect
+    Disable in this project
+    Back
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to go back[39m
+=== server-connected 2 28
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mdocs[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;114m✔ [39mconnected
+  [1mCommand:[0m          /usr/bin/python3 /home/somebody1/.tmp/hdmcp/srv.py --api-key SECRETARG1
+  [1mConfig location:[0m  /home/somebody1/.tmp/hdmcp/ch/.claude.json
+  [1mCapabilities:[0m     3 tools
+
+  [38;5;153m❯[39m [38;5;153mView tools[39m
+    Reconnect
+    Disable in this project
+    Back
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to go back[39m
+=== server-tools 2 29
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mTools for docs[0m
+  [38;5;248m3 tools[39m
+
+  [38;5;153m❯[39m [38;5;153msearch_docs[39m   [38;5;248mread-only[39m
+    read_page     [38;5;248mread-only[39m
+    delete_page   [38;5;248mdestructive[39m
+
+  [38;5;248m↑/↓ to navigate · enter to view · esc to go back[39m
+=== server-tool 0 33
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1msearch_docs[0m
+  [38;5;248mdocs[39m
+
+  [1mFull name:[0m  mcp__docs__search_docs
+  [1mBehavior:[0m   read-only
+
+  [1mDescription[0m
+  Search the docs
+
+  [1mParameters[0m
+    ● q[38;5;248m (required)[39m: [38;5;248mstring · What to look for[39m
+
+  [38;5;248mesc to go back[39m
+=== server-off 2 30
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mmail[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;248m◯ [39mdisabled
+  [1mCommand:[0m          /usr/bin/python3 /home/somebody1/.tmp/hdmcp/srv.py
+  [1mConfig location:[0m  /home/somebody1/.tmp/hdmcp/ch/.claude.json
+
+  [38;5;153m❯[39m [38;5;153mEnable[39m
+    Back
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to go back[39m
+=== server-authenticated-45 2 16
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mcalendar[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;114m✔ [39mconnected
+  [1mAuth:[0m             [38;5;114m✔ [39mauthenticated
+  [1mURL:[0m              http://127.0.0.1:48732/
+                    mcp?key=SECRETURL1
+  [1mConfig location:[0m  /home/somebody1/.tmp/hd
+                    mcp/ch/.claude.json
+  [1mCapabilities:[0m     40 tools
+
+  [38;5;153m❯[39m [38;5;153mView tools[39m
+    Re-authenticate
+    Clear authentication
+    Reconnect
+    Disable in this project
+    Back
+
+  [38;5;248menter to select · esc to go back[39m
+=== server-tools-45 2 6
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mTools for calendar[0m
+  [38;5;248m40 tools[39m
+
+  [38;5;153m❯[39m [38;5;153mevent_01[39m
+    event_02
+    event_03
+    event_04
+    event_05
+    event_06
+    event_07
+    event_08
+    event_09
+    event_10
+    event_11
+    event_12
+    event_13
+    event_14
+    event_15
+    [38;5;248m↓ 25 more[39m
+
+  [38;5;248menter to view · esc to go back[39m
+=== servers-list-45 2 14
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+[38;5;220m⚠[39m [38;5;220m1 MCP server needs authentication[38;5;248m · run [39m
+  [38;5;248m/mcp[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/mcp[39m
+[38;5;248m[49m  ⎿  [39mAuthentication cleared for calendar.
+     calendar requires authentication. Use
+     the 'Authenticate' option.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mMCP servers[0m
+  [38;5;248m5 servers[39m
+
+    [1mUser MCPs[0m[38;5;248m (/home/somebody1/.tmp/hdmcp/…[39m
+  [38;5;153m❯[39m [38;5;211m✘[39m [38;5;153mbroken[39m
+    [38;5;220m⚠[39m calendar   [38;5;248mneeds sign-in[39m
+    [38;5;114m✔[39m docs       [38;5;248m3 tools[39m
+    [38;5;211m✘[39m headers
+    [38;5;248m◯[39m mail
+
+  [38;5;248mLearn more: [39m
+  [38;5;248m]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp[39m]8;;\
+
+  [38;5;248menter to view · esc to close[39m
+=== server-login-45 2 19
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+[38;5;220m⚠[39m [38;5;220m1 MCP server needs authentication[38;5;248m · run [39m
+  [38;5;248m/mcp[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/mcp[39m
+[38;5;248m[49m  ⎿  [39mAuthentication cleared for calendar.
+     calendar requires authentication. Use
+     the 'Authenticate' option.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mcalendar[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;220m⚠ [39mneeds sign-in
+  [1mURL:[0m              http://127.0.0.1:48732/
+                    mcp?key=SECRETURL1
+  [1mConfig location:[0m  /home/somebody1/.tmp/hd
+                    mcp/ch/.claude.json
+
+  [38;5;153m❯[39m [38;5;153mAuthenticate[39m
+    Disable in this project
+    Back
+
+  [38;5;248menter to select · esc to go back[39m
+=== login-45 4 23
+     calendar requires authentication. Use
+     the 'Authenticate' option.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mAuthenticate with calendar[0m
+
+  [38;5;231m✢[39m Waiting for you to sign in with your
+    browser…
+
+  Browser didn't open? Use the URL below to
+  sign in [38;5;248m(c to copy)[39m
+
+[38;5;248m]8;id=o6p23o;http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=I3BuLESplvTnEJeZLXWTIZz5C0jhSyyuX_jaQxTEfd4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcallback&state=IfXclQim7YdUhnTbJWtUp-V2BMYBEd-RKgRa5aZG55M&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmcp\http://127.0.0.1:48732/authorize?response_typ]8;;\
+e=code&client_id=c1&code_challenge=I3BuLESplv
+TnEJeZLXWTIZz5C0jhSyyuX_jaQxTEfd4&code_challe
+nge_method=S256&redirect_uri=http%3A%2F%2Floc
+alhost%3A59539%2Fcallback&state=IfXclQim7YdUh
+nTbJWtUp-V2BMYBEd-RKgRa5aZG55M&resource=http%
+3A%2F%2F127.0.0.1%3A48732%2Fmcp[39m
+
+  [38;5;248mHold Shift while selecting to use your [39m
+  [38;5;248mterminal's native copy[39m
+
+  If the redirect page shows a connection
+  error, paste the URL from your browser's  [38;5;248m↓
+=== login 4 31
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+[38;5;220m⚠[39m [38;5;220m1 MCP server needs authentication[38;5;248m · run /mcp[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/mcp[39m
+[38;5;248m[49m  ⎿  [39mAuthentication cleared for calendar. calendar requires authentication. Use the 'Authenticate'
+     option.
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mAuthenticate with calendar[0m
+
+  [38;5;231m✻[39m Waiting for you to sign in with your browser…
+
+  Browser didn't open? Use the URL below to sign in [38;5;248m(c to copy)[39m
+
+[38;5;248m]8;id=o6p23o;http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=I3BuLESplvTnEJeZLXWTIZz5C0jhSyyuX_jaQxTEfd4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcallback&state=IfXclQim7YdUhnTbJWtUp-V2BMYBEd-RKgRa5aZG55M&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmcp\http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=I3BuLESplvTnEJeZLXWT]8;;\
+IZz5C0jhSyyuX_jaQxTEfd4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcal
+lback&state=IfXclQim7YdUhnTbJWtUp-V2BMYBEd-RKgRa5aZG55M&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmc
+p[39m
+
+  [38;5;248mHold Shift while selecting to use your terminal's native copy[39m
+
+  If the redirect page shows a connection error, paste the URL from your browser's address bar
+  [38;5;248m>[39m [7m [0m
+
+  [38;5;248menter to submit · esc to go back[39m
+=== login-pasted 12 31
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+[38;5;220m⚠[39m [38;5;220m1 MCP server needs authentication[38;5;248m · run /mcp[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/mcp[39m
+[38;5;248m[49m  ⎿  [39mAuthentication cleared for calendar. calendar requires authentication. Use the 'Authenticate'
+     option.
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mAuthenticate with calendar[0m
+
+  [38;5;231m✢[39m Waiting for you to sign in with your browser…
+
+  Browser didn't open? Use the URL below to sign in [38;5;248m(c to copy)[39m
+
+[38;5;248m]8;id=o6p23o;http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=I3BuLESplvTnEJeZLXWTIZz5C0jhSyyuX_jaQxTEfd4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcallback&state=IfXclQim7YdUhnTbJWtUp-V2BMYBEd-RKgRa5aZG55M&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmcp\http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=I3BuLESplvTnEJeZLXWT]8;;\
+IZz5C0jhSyyuX_jaQxTEfd4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcal
+lback&state=IfXclQim7YdUhnTbJWtUp-V2BMYBEd-RKgRa5aZG55M&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmc
+p[39m
+
+  [38;5;248mHold Shift while selecting to use your terminal's native copy[39m
+
+  If the redirect page shows a connection error, paste the URL from your browser's address bar
+  [38;5;248m>[39m nonsense[7m [0m
+
+  [38;5;248menter to submit · esc to go back[39m
+=== login-refused 4 29
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+[38;5;220m⚠[39m [38;5;220m1 MCP server needs authentication[38;5;248m · run /mcp[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/mcp[39m
+[38;5;248m[49m  ⎿  [39mAuthentication cleared for calendar. calendar requires authentication. Use the 'Authenticate'
+     option.
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mAuthenticate with calendar[0m
+
+  [38;5;231m*[39m Waiting for you to sign in with your browser…
+
+  Browser didn't open? Use the URL below to sign in [38;5;248m(c to copy)[39m
+
+[38;5;248m]8;id=o6p23o;http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=I3BuLESplvTnEJeZLXWTIZz5C0jhSyyuX_jaQxTEfd4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcallback&state=IfXclQim7YdUhnTbJWtUp-V2BMYBEd-RKgRa5aZG55M&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmcp\http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=I3BuLESplvTnEJeZLXWT]8;;\
+IZz5C0jhSyyuX_jaQxTEfd4&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcal
+lback&state=IfXclQim7YdUhnTbJWtUp-V2BMYBEd-RKgRa5aZG55M&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmc
+p[39m
+
+  If the redirect page shows a connection error, paste the URL from your browser's address bar
+  [38;5;248m>[39m [7m [0m
+  [38;5;211m✘[39m [38;5;211mThat isn't this sign-in's redirect URL — paste the address from the browser page this sign-in [39m
+    [38;5;211mopened.[39m
+
+  [38;5;248menter to submit · esc to go back[39m
+=== login-46x28 4 26
+[38;5;248m  ⎿  [39mCouldn't reconnect to broken:
+     CONNECTION_CLOSED
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mAuthenticate with calendar[0m
+
+  [38;5;231m✽[39m Waiting for you to sign in with your
+    browser…
+
+  Browser didn't open? Use the URL below to
+  sign in [38;5;248m(c to copy)[39m
+
+[38;5;248m]8;id=elfjq7;http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=8bCrjThMFivBdi3Gp7Xr86-Zeg8Hgtg9-sim2cnFplY&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcallback&state=_nWaMrp6sRF0Yhryk0QhqDO73Xczdt_lwI2Lm7WeVr0&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmcp\http://127.0.0.1:48732/authorize?response_type]8;;\
+=code&client_id=c1&code_challenge=8bCrjThMFivB
+di3Gp7Xr86-Zeg8Hgtg9-sim2cnFplY&code_challenge
+_method=S256&redirect_uri=http%3A%2F%2Flocalho
+st%3A59539%2Fcallback&state=_nWaMrp6sRF0Yhryk0
+QhqDO73Xczdt_lwI2Lm7WeVr0&resource=http%3A%2F%
+2F127.0.0.1%3A48732%2Fmcp[39m
+
+  [38;5;248mHold Shift (Option in iTerm2, Fn in [39m
+  [38;5;248mTerminal.app) while selecting to use your [39m
+  [38;5;248mterminal's native copy[39m
+
+  If the redirect page shows a connection
+  error, paste the URL from your browser's
+  address bar
+  [38;5;248m>[39m [7m [0m
+
+=== login-46x28-end 4 25
+[38;5;248m  ⎿  [39mCouldn't reconnect to broken:
+     CONNECTION_CLOSED
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+
+  [38;5;231m✢[39m Waiting for you to sign in with your
+    browser…
+
+  Browser didn't open? Use the URL below to
+  sign in [38;5;248m(c to copy)[39m
+
+[38;5;248m]8;id=elfjq7;http://127.0.0.1:48732/authorize?response_type=code&client_id=c1&code_challenge=8bCrjThMFivBdi3Gp7Xr86-Zeg8Hgtg9-sim2cnFplY&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A59539%2Fcallback&state=_nWaMrp6sRF0Yhryk0QhqDO73Xczdt_lwI2Lm7WeVr0&resource=http%3A%2F%2F127.0.0.1%3A48732%2Fmcp\http://127.0.0.1:48732/authorize?response_type]8;;\
+=code&client_id=c1&code_challenge=8bCrjThMFivB
+di3Gp7Xr86-Zeg8Hgtg9-sim2cnFplY&code_challenge
+_method=S256&redirect_uri=http%3A%2F%2Flocalho
+st%3A59539%2Fcallback&state=_nWaMrp6sRF0Yhryk0
+QhqDO73Xczdt_lwI2Lm7WeVr0&resource=http%3A%2F%
+2F127.0.0.1%3A48732%2Fmcp[39m
+
+  [38;5;248mHold Shift (Option in iTerm2, Fn in [39m
+  [38;5;248mTerminal.app) while selecting to use your [39m
+  [38;5;248mterminal's native copy[39m
+
+  If the redirect page shows a connection
+  error, paste the URL from your browser's
+  address bar
+  [38;5;248m>[39m [7m [0m
+
+  [38;5;248menter to submit · esc to go back[39m
+=== long-43 2 5
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                    --opt2 SECRETVAL2aaaa [38;5;248m↑
+[39m                    aaaaaaaa --opt3 SECRE
+                    TVAL3aaaaaaaaaaaa
+                    --opt4 SECRETVAL4aaaa
+                    aaaaaaaa --opt5 SECRE
+                    TVAL5aaaaaaaaaaaa
+                    --opt6 SECRETVAL6aaaa
+                    aaaaaaaa --opt7 SECRE
+                    TVAL7aaaaaaaaaaaa
+                    --opt8 SECRETVAL8aaaa
+                    aaaaaaaa --opt9 SECRE
+                    TVAL9aaaaaaaaaaaa
+                    --opt10 SECRETVAL10aa
+                    aaaaaaaaaa --opt11 SE
+                    CRETVAL11aaaaaaaaaaaa
+  [1mConfig location:[0m  /home/somebody1/.tmp/
+                    hdmcp/ch/.claude.json
+  [1mCapabilities:[0m     3 tools
+
+  [38;5;153m❯[39m [38;5;153mView tools[39m                            [38;5;248m↓
+=== long-43-middle 2 5
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                          [38;5;248m↑
+[39m  [1mStatus:[0m           [38;5;114m✔ [39mconnected
+  [1mCommand:[0m          /usr/bin/python3
+                    /home/somebody1/.tmp/
+                    hdmcp/srv.py --header
+                    Authorization:
+                    Bearer SECRETBEARER
+                    --opt0 SECRETVAL0aaaa
+                    aaaaaaaa --opt1 SECRE
+                    TVAL1aaaaaaaaaaaa
+                    --opt2 SECRETVAL2aaaa
+                    aaaaaaaa --opt3 SECRE
+                    TVAL3aaaaaaaaaaaa
+                    --opt4 SECRETVAL4aaaa
+                    aaaaaaaa --opt5 SECRE
+                    TVAL5aaaaaaaaaaaa
+                    --opt6 SECRETVAL6aaaa
+                    aaaaaaaa --opt7 SECRE
+                    TVAL7aaaaaaaaaaaa
+                    --opt8 SECRETVAL8aaaa [38;5;248m↓
+=== long-43-top 2 5
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mlongargs[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;114m✔ [39mconnected
+  [1mCommand:[0m          /usr/bin/python3
+                    /home/somebody1/.tmp/
+                    hdmcp/srv.py --header
+                    Authorization:
+                    Bearer SECRETBEARER
+                    --opt0 SECRETVAL0aaaa
+                    aaaaaaaa --opt1 SECRE
+                    TVAL1aaaaaaaaaaaa
+                    --opt2 SECRETVAL2aaaa
+                    aaaaaaaa --opt3 SECRE
+                    TVAL3aaaaaaaaaaaa
+                    --opt4 SECRETVAL4aaaa
+                    aaaaaaaa --opt5 SECRE
+                    TVAL5aaaaaaaaaaaa
+                    --opt6 SECRETVAL6aaaa
+                    aaaaaaaa --opt7 SECRE [38;5;248m↓
+=== long-34 2 5
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/…/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  SECRETVAL3aaaaaaaaaaaa --opt4  [38;5;248m↑
+[39m  SECRETVAL4aaaaaaaaaaaa --opt5
+  SECRETVAL5aaaaaaaaaaaa --opt6
+  SECRETVAL6aaaaaaaaaaaa --opt7
+  SECRETVAL7aaaaaaaaaaaa --opt8
+  SECRETVAL8aaaaaaaaaaaa --opt9
+  SECRETVAL9aaaaaaaaaaaa --opt10
+  SECRETVAL10aaaaaaaaaaaa
+  --opt11
+  SECRETVAL11aaaaaaaaaaaa
+  [1mConfig location:[0m
+  /home/somebody1/.tmp/hdmcp/ch/
+  .claude.json
+  [1mCapabilities:[0m     3 tools
+
+  [38;5;153m❯[39m [38;5;153mView tools[39m
+    Reconnect
+    Disable in this project
+    Back
+                                 [38;5;248m↓
+=== long-26-only-arguments 2 5
+           [38;5;248m/…/.tmp/hdmcp/w
+
+[39m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  SECRETBEARER --opt0    [38;5;248m↑
+[39m  SECRETVAL0aaaaaaaaaaaa
+  --opt1
+  SECRETVAL1aaaaaaaaaaaa
+  --opt2
+  SECRETVAL2aaaaaaaaaaaa
+  --opt3
+  SECRETVAL3aaaaaaaaaaaa
+  --opt4
+  SECRETVAL4aaaaaaaaaaaa
+  --opt5
+  SECRETVAL5aaaaaaaaaaaa
+  --opt6
+  SECRETVAL6aaaaaaaaaaaa
+  --opt7
+  SECRETVAL7aaaaaaaaaaaa
+  --opt8
+  SECRETVAL8aaaaaaaaaaaa
+  --opt9
+  SECRETVAL9aaaaaaaaaaaa [38;5;248m↓
+=== long-name-34 2 5
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mAPI Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/…/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1ma-server-with-a-very-long-name[0m
+  [1m-that-ends-in-a[0m
+  [38;5;248mMCP server[39m
+
+  [1mStatus:[0m           [38;5;114m✔ [39mconnected
+  [1mCommand:[0m
+  /usr/bin/python3 /home/somebod
+  y1/.tmp/hdmcp/srv.py
+  [1mConfig location:[0m
+  /home/somebody1/.tmp/hdmcp/ch/
+  .claude.json
+  [1mCapabilities:[0m     3 tools
+
+  [38;5;153m❯[39m [38;5;153mView tools[39m
+    Reconnect
+    Disable in this project
+    Back
+
+  [38;5;248mesc to go back[39m
+=== long-name-tools-34 2 5
+
+           [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [38;5;248mOpus 5.6[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mAPI Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/…/.tmp/hdmcp/w[39m
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mTools for a-server-with-a-very[0m
+  [1m-long-name-that-ends-in-a[0m
+  [38;5;248m3 tools[39m
+
+  [38;5;153m❯[39m [38;5;153msearch_docs[39m   [38;5;248mread-only[39m
+    read_page     [38;5;248mread-only[39m
+    delete_page   [38;5;248mdestructive[39m
+
+  [38;5;248menter to view · esc to go back[39m
+=== names-alike-43 2 5
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mMCP servers[0m
+  [38;5;248m9 servers[39m
+
+    [1mUser MCPs[0m[38;5;248m (/home/somebody1/.tmp/hdmc…[39m
+  [38;5;153m❯[39m [38;5;114m✔[39m [38;5;153ma-server-with-a-ve…[39m   [38;5;248m3 tools[39m
+    [38;5;114m✔[39m a-server-with-a-ve…   [38;5;248m3 tools[39m
+    [38;5;211m✘[39m broken
+    [38;5;220m⚠[39m calendar              [38;5;248mneeds sign-in[39m
+    [38;5;114m✔[39m docs                  [38;5;248m3 tools[39m
+    [38;5;211m✘[39m headers
+    [38;5;114m✔[39m longargs              [38;5;248m3 tools[39m
+    [38;5;248m◯[39m mail
+    [38;5;114m✔[39m many                  [38;5;248m40 tools[39m
+
+  [38;5;248mLearn more: [39m
+  [38;5;248m]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp[39m]8;;\
+
+  [38;5;248menter to view · esc to close[39m
+=== many-servers-43 2 5
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mMCP servers[0m
+  [38;5;248m22 servers[39m
+
+    [1mUser MCPs[0m[38;5;248m (/home/somebody1/.tmp/h…[39m
+  [38;5;153m❯[39m [38;5;114m✔[39m [38;5;153ma-server-with-a…[39m   [38;5;248m3 tools[39m
+    [38;5;114m✔[39m a-server-with-a…   [38;5;248m3 tools[39m
+    [38;5;211m✘[39m broken
+    [38;5;220m⚠[39m calendar           [38;5;248mneeds sign-in[39m
+    [38;5;114m✔[39m docs               [38;5;248m3 tools[39m
+    [38;5;211m✘[39m headers
+    [38;5;114m✔[39m longargs           [38;5;248m3 tools[39m
+    [38;5;248m◯[39m mail
+    [38;5;114m✔[39m many               [38;5;248m40 tools[39m
+    [38;5;114m✔[39m srv01              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv02              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv03              [38;5;248m3 tools[39m
+    [38;5;248m↓ 10 more[39m
+  [38;5;248mLearn more: [39m
+  [38;5;248m]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp[39m]8;;\
+
+=== many-servers-43-scrolled 2 5
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [38;5;248m22 servers[39m
+
+    [1mUser MCPs[0m[38;5;248m (/home/somebody1/.tmp/h…[39m
+  [38;5;153m❯[39m [38;5;114m✔[39m [38;5;153ma-server-with-a…[39m   [38;5;248m3 tools[39m
+    [38;5;114m✔[39m a-server-with-a…   [38;5;248m3 tools[39m
+    [38;5;211m✘[39m broken
+    [38;5;220m⚠[39m calendar           [38;5;248mneeds sign-in[39m
+    [38;5;114m✔[39m docs               [38;5;248m3 tools[39m
+    [38;5;211m✘[39m headers
+    [38;5;114m✔[39m longargs           [38;5;248m3 tools[39m
+    [38;5;248m◯[39m mail
+    [38;5;114m✔[39m many               [38;5;248m40 tools[39m
+    [38;5;114m✔[39m srv01              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv02              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv03              [38;5;248m3 tools[39m
+    [38;5;248m↓ 10 more[39m
+  [38;5;248mLearn more: [39m
+  [38;5;248m]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp[39m]8;;\
+
+  [38;5;248menter to view · esc to close[39m
+=== many-tools-43 2 5
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mTools for many[0m
+  [38;5;248m40 tools[39m
+
+    [38;5;248m↑ 2 more[39m
+    tool_03_of_a_long_list   [38;5;248mread-only[39m
+    tool_04_of_a_long_list   [38;5;248mread-only[39m
+    tool_05_of_a_long_list   [38;5;248mread-only[39m
+    tool_06_of_a_long_list   [38;5;248mread-only[39m
+    tool_07_of_a_long_list   [38;5;248mread-only[39m
+    tool_08_of_a_long_list   [38;5;248mread-only[39m
+    tool_09_of_a_long_list   [38;5;248mread-only[39m
+    tool_10_of_a_long_list   [38;5;248mread-only[39m
+    tool_11_of_a_long_list   [38;5;248mread-only[39m
+    tool_12_of_a_long_list   [38;5;248mread-only[39m
+    tool_13_of_a_long_list   [38;5;248mread-only[39m
+    tool_14_of_a_long_list   [38;5;248mread-only[39m
+  [38;5;153m❯[39m [38;5;153mtool_15_of_a_long_list[39m   [38;5;248mread-only[39m
+    [38;5;248m↓ 25 more[39m
+
+  [38;5;248menter to view · esc to go back[39m
+=== other-43 2 5
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/home/somebody1/.tmp/hdmcp/w[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m [1m[38;5;16m[48;5;153m Status [0m  Config   Usage
+            Stats
+
+  [38;5;248mPeer address:[39m                           [38;5;248m↑
+[39m  uds:/tmp/cc-socks/508810.sock
+  [38;5;248mcwd:[39m
+  /home/somebody1/.tmp/hdmcp/w
+  [38;5;248mAuth token:[39m
+  none
+  [38;5;248mAPI key:[39m
+  ANTHROPIC_API_KEY
+  [38;5;248mAnthropic base URL:[39m
+  http://127.0.0.1:48731
+  [38;5;248m [39m
+  [38;5;248mModel:[39m
+  Default (claude-opus-5-6)
+  [38;5;248mMCP servers:[39m
+  [38;5;114m18 connected[39m, [38;5;220m1 need auth[39m, [38;5;248m1 disabled[39m,
+  [38;5;211m2 failed[39m [38;5;248m· /mcp[39m
+  [38;5;248mSetting sources:[39m                        [38;5;248m↓
+=== many-servers-43-notice 2 5
+
+[38;5;211m∷[39m [3m[38;5;211mAPI Error: 400 no model here[0m
+ [38;5;220mscroll wheel is sending arrow keys · pa…[39m ▔
+  [1mMCP servers[0m
+  [38;5;248m22 servers[39m
+
+    [38;5;248m↑ 8 more[39m
+    [38;5;114m✔[39m many               [38;5;248m40 tools[39m
+    [38;5;114m✔[39m srv01              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv02              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv03              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv04              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv05              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv06              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv07              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv08              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv09              [38;5;248m3 tools[39m
+    [38;5;114m✔[39m srv10              [38;5;248m3 tools[39m
+  [38;5;153m❯[39m [38;5;114m✔[39m [38;5;153msrv11[39m              [38;5;248m3 tools[39m
+    [38;5;248m↓ 2 more[39m
+  [38;5;248mLearn more: [39m
+  [38;5;248m]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp[39m]8;;\
+

@@ -1,0 +1,407 @@
+name: CI
+
+# Every pull request, every push to develop, and (called by release.yml) every release. The job "ci"
+# at the end is the one that branch protection asks for. No job uses a secret, so a pull request
+# from a fork runs all of them.
+on:
+  pull_request:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request ends the run of the one before. On develop each run finishes.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # ---- Lint and types ----
+
+  lint-go:
+    name: Lint / Go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: go vet, Linux and macOS
+        run: |
+          go vet ./...
+          GOOS=darwin GOARCH=arm64 go vet ./...
+      - name: golangci-lint (staticcheck, errcheck, gofmt), Linux
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.15.0
+      - name: golangci-lint, macOS
+        run: GOOS=darwin GOARCH=arm64 golangci-lint run
+
+  lint-web:
+    name: Lint / Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript, the app and the browser tests
+        run: npm run typecheck
+      - name: Contrast of the colors
+        run: npm run design-system:contrast
+      - name: Colors outside the tokens
+        run: npm run design-system:offtoken
+
+  lint-scripts:
+    name: Lint / Scripts and workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: shellcheck
+        run: shellcheck install.sh packaging/*.sh test/lxc/run.sh .github/scripts/*.sh .github/rulesets/*.sh
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
+
+  # ---- Unit and integration tests ----
+
+  test-go-linux:
+    name: Test / Go, Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install tmux and lsof
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux lsof
+          tmux -V
+      # Those of packaging/ are in the job "install". Those that need a real Claude Code or Codex
+      # never run here: see .github/expected-skips.txt.
+      - name: go test
+        run: |
+          go list ./... | grep -v '/packaging$' >"$RUNNER_TEMP/packages"
+          xargs go test -race -p 2 -timeout 30m -covermode=atomic -coverprofile="$RUNNER_TEMP/go.cov" -json <"$RUNNER_TEMP/packages" |
+              python3 .github/scripts/test_report.py go linux
+      - name: Coverage
+        run: .github/scripts/go_coverage.sh "$RUNNER_TEMP/go.cov"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-go
+          path: ${{ runner.temp }}/go.cov
+
+  test-go-macos:
+    name: Test / Go, macOS
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install tmux
+        run: |
+          brew install --quiet tmux
+          tmux -V
+      - name: go test
+        env:
+          # The usual one is too long for the path of a socket.
+          TMPDIR: /private/tmp
+        run: |
+          go list ./... | grep -v '/packaging$' >"$RUNNER_TEMP/packages"
+          xargs go test -race -p 2 -timeout 30m -json <"$RUNNER_TEMP/packages" |
+              python3 .github/scripts/test_report.py go macos
+
+  test-web:
+    name: Test / Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: vitest, with the coverage floor of vite.config.ts
+        run: npm run test:coverage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-web
+          path: web/coverage
+
+  test-tasks:
+    name: Test / Ticket board, Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.14'] # the oldest that is supported, and the newest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: tasks/requirements*.txt
+      - name: pytest
+        run: >-
+          make test-tasks PYTEST_FLAGS="--junitxml=$RUNNER_TEMP/tasks.xml
+          --cov=helmyard_tasks --cov-report=term --cov-fail-under=95"
+      - name: No test was skipped in silence
+        run: python3 .github/scripts/test_report.py pytest "$RUNNER_TEMP/tasks.xml"
+
+  # ---- The program, and the app in a browser ----
+
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: The web app and the program
+        run: make build
+      - name: The archives of a release build too
+        run: packaging/release.sh 0.0.0
+      # With its web pages: one browser test builds the program again. A tar keeps the modes.
+      - run: tar -cf build.tar bin/helmyard internal/webui/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: build.tar
+          retention-days: 3
+
+  e2e:
+    name: E2E / ${{ matrix.project }} ${{ matrix.shard }} of ${{ matrix.shards }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The specs of a shard share one daemon and run one after the other.
+        project: [desktop]
+        shard: [1, 2, 3, 4, 5, 6]
+        shards: [6]
+        include:
+          - { project: phone, shard: 1, shards: 2 }
+          - { project: phone, shard: 2, shards: 2 }
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+      - run: tar -xf build.tar
+        working-directory: .
+      - run: npm ci --ignore-scripts
+      - name: Install tmux and the browsers
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux lsof
+          npx playwright install --with-deps chromium firefox webkit
+      - name: Playwright
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: ${{ matrix.project }}-${{ matrix.shard }}.zip
+        run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-blob-${{ matrix.project }}-${{ matrix.shard }}
+          path: web/blob-report
+          retention-days: 3
+
+  e2e-report:
+    name: E2E / Report
+    needs: e2e
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-blob-*
+          path: web/all-blobs
+          merge-multiple: true
+      - name: Merge the shards
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: all.json
+        run: npx playwright merge-reports --reporter=html,json all-blobs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: web/playwright-report
+      - name: Every test ran, and none was skipped in silence
+        run: |
+          npx playwright test --list --reporter=json >listed.json
+          python3 ../.github/scripts/test_report.py e2e all.json listed.json
+
+  # ---- Install, upgrade and going back ----
+
+  install:
+    name: Install / ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, system: linux, runner: ubuntu-24.04 }
+          - { name: macOS Apple, system: macos, runner: macos-15 }
+          - { name: macOS Intel, system: macos, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install tmux, and start the user's systemd
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux
+          sudo loginctl enable-linger "$USER"
+          runtime=/run/user/$(id -u)
+          for _ in {1..30}; do [ -S "$runtime/bus" ] && break; sleep 1; done
+          [ -S "$runtime/bus" ]
+          {
+            echo "XDG_RUNTIME_DIR=$runtime"
+            echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus"
+          } >>"$GITHUB_ENV"
+      - name: Install tmux
+        if: matrix.system == 'macos'
+        run: brew install --quiet tmux
+      - name: Stand-ins for the agents
+        run: |
+          sudo mkdir -p /usr/local/bin
+          for agent in claude codex; do
+            printf '#!/bin/sh\nexec sleep 300\n' | sudo tee "/usr/local/bin/$agent" >/dev/null
+            sudo chmod 755 "/usr/local/bin/$agent"
+          done
+      # Builds releases, installs one with install.sh, updates to a broken one, which goes back,
+      # and to a good one, and uninstalls: with the real systemd or launchd of this machine, and on
+      # Linux once more with stand-ins.
+      - name: Install, update, go back, uninstall
+        env:
+          HELMYARD_TEST_HOST_INSTALL: 'yes'
+        run: |
+          go test -tags hostinstall -timeout 50m -json ./packaging |
+              python3 .github/scripts/test_report.py go ${{ matrix.system }}
+
+  # ---- Security ----
+
+  security:
+    name: Security
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  # ---- The gate ----
+
+  ci:
+    name: ci
+    if: always()
+    needs:
+      - lint-go
+      - lint-web
+      - lint-scripts
+      - test-go-linux
+      - test-go-macos
+      - test-web
+      - test-tasks
+      - build
+      - e2e
+      - e2e-report
+      - install
+      - security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # A job that was skipped or cancelled has proved nothing, so it counts as failed.
+      - name: Every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null

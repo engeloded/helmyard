@@ -1,0 +1,162 @@
+package install
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func names(tree map[string]string) []string { return slices.Sorted(maps.Keys(tree)) }
+
+func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
+	r := newRig(t)
+	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "tasks: {mode: off}\n")
+	r.write(filepath.Join(r.home, ".codex", "hooks.json"), `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"other"}]}]}}`)
+	before := names(r.tree())
+	r.check(r.install())
+	r.host.Terminal, r.host.In = true, strings.NewReader("y\n")
+	r.check(r.uninstall(Removal{}))
+	p := r.paths()
+	var left []string
+	for _, name := range names(r.tree(".local/share/helmyard")) {
+		if !strings.Contains(name, ".bak.") {
+			left = append(left, name)
+		}
+	}
+	want := append(slices.Clone(before), ".local", ".local/share")
+	slices.Sort(want)
+	if !slices.Equal(left, want) {
+		t.Errorf("left %q, want %q", left, want)
+	}
+	if r.linger || r.called("systemctl --user disable --now helmyard.service") != 1 {
+		t.Errorf("linger %v, %q", r.linger, r.calls)
+	}
+	if got := r.read(filepath.Join(r.home, ".codex", "hooks.json")); !strings.Contains(got, "other") || strings.Contains(got, "helmyard") {
+		t.Error(got)
+	}
+	if !strings.Contains(r.out.String(), p.data) {
+		t.Error("it does not say what stays")
+	}
+	// Twice.
+	r.check(r.uninstall(Removal{}))
+}
+
+func TestPurge(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "")
+	before := r.tree()
+	r.host.In = strings.NewReader("yes\n")
+	if err := r.uninstall(Removal{Purge: true}); err == nil || !maps.Equal(before, r.tree()) {
+		t.Fatalf("without the word: %v", err)
+	}
+	r.host.In, r.host.lines = strings.NewReader("delete\n"), nil
+	r.check(r.uninstall(Removal{Purge: true}))
+	if got := names(r.tree()); !slices.Equal(got, []string{"."}) {
+		t.Errorf("left %q", got)
+	}
+	r.host.Env["HELMYARD_DATA_DIR"] = filepath.Dir(r.home)
+	r.host.In, r.host.lines = strings.NewReader("delete\n"), nil
+	if err := r.uninstall(Removal{Purge: true}); err == nil || !strings.Contains(err.Error(), "refusing") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestOpenSessions(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	r.daemonRuns()
+	r.sessions = []string{"s1", "s2"}
+	before := r.tree()
+	if err := r.uninstall(Removal{}); err == nil || !strings.Contains(err.Error(), "--stop-sessions") {
+		t.Fatal(err)
+	}
+	r.host.Terminal, r.host.In = true, strings.NewReader("n\n")
+	if err := r.uninstall(Removal{}); err == nil || !maps.Equal(before, r.tree()) {
+		t.Fatalf("after no: %v", err)
+	}
+	r.host.Terminal = false
+	// The fake's daemon is this test, which does not end: the program stays until it did.
+	err := r.uninstall(Removal{StopSessions: true})
+	if err == nil || !strings.Contains(err.Error(), "still runs") || r.called("POST /api/sessions/s") != 2 {
+		t.Fatalf("%v: %q", err, r.calls)
+	}
+	r.check(os.Remove(filepath.Join(r.paths().data, "daemon.json")))
+	r.check(r.uninstall(Removal{}))
+}
+
+// With a dead daemon the sessions are those of the app's own tmux server.
+func TestOpenSessionsWithADeadDaemon(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	socket := r.paths().socket
+	r.write(socket, "")
+	list := "tmux -S " + socket + " list-sessions -F #{session_name}"
+	r.answers[list] = "one\ntwo\n"
+	if err := r.uninstall(Removal{}); err == nil || !strings.Contains(err.Error(), "2 sessions") {
+		t.Fatal(err)
+	}
+	r.check(r.uninstall(Removal{StopSessions: true}))
+	if r.called("tmux -S "+socket+" kill-server") != 1 || r.called("POST") != 0 {
+		t.Errorf("%q", r.calls)
+	}
+}
+
+func TestUninstallCutOffAndRunAgain(t *testing.T) {
+	cut := errors.New("cut")
+	for _, at := range []string{"unit", "hooks", "tmux", "program"} {
+		t.Run(at, func(t *testing.T) {
+			r := newRig(t)
+			r.check(r.install())
+			err := r.uninstall(Removal{After: func(step string) error {
+				if step == at {
+					return cut
+				}
+				return nil
+			}})
+			if !errors.Is(err, cut) {
+				t.Fatal(err)
+			}
+			r.check(r.uninstall(Removal{}))
+			if got := names(r.tree(".local/share/helmyard")); !slices.Equal(got, []string{".", ".local", ".local/share"}) {
+				t.Errorf("left %q", got)
+			}
+		})
+	}
+}
+
+func TestAChangedFileStays(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	r.write(r.paths().program, "somebody's")
+	r.check(r.uninstall(Removal{}))
+	if r.read(r.paths().program) != "somebody's" || !strings.Contains(r.out.String(), "was changed") {
+		t.Error(r.out.String())
+	}
+}
+
+// A daemon that cannot be stopped keeps its unit, and its data.
+func TestUninstallBesideARunningDaemon(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	r.daemonRuns()
+	r.fails["systemctl --user disable --now helmyard.service"] = true
+	if err := r.uninstall(Removal{}); err == nil {
+		t.Fatal("went on")
+	}
+	if _, err := os.Stat(r.paths().unit); err != nil {
+		t.Error("the unit of a running service is gone")
+	}
+	r.check(os.Remove(r.paths().manifest()))
+	r.host.In, r.host.lines = strings.NewReader("delete\n"), nil
+	if err := r.uninstall(Removal{Purge: true}); err == nil || !strings.Contains(err.Error(), "still runs") {
+		t.Errorf("%v", err)
+	}
+	if _, err := os.Stat(r.paths().data); err != nil {
+		t.Error("the data of a running daemon is gone")
+	}
+}

@@ -1,0 +1,25 @@
+# The tests that may be skipped in CI, and why. test_report.py fails for any other.
+#
+# WHERE is linux, macos or any for Go tests (the package, then the test), pytest for those of the
+# ticket board, and e2e for browser tests, which are named by the reason that they give.
+
+# Those that need a real Claude Code or Codex. No CI job has them. Run them by hand before a release:
+#   HELMYARD_REAL_CODEX=$(command -v codex) go test ./internal/hooks ./internal/agentconf ./internal/chat
+# TestRealAgents, TestRealAgentsFolders and TestRealHooks also need a login and cost model turns, so
+# they have the build tag "realagents": see the head of the two realagents_test.go.
+any      internal/hooks TestApproveOnlyOursWithTheRealCodex
+any      internal/chat TestInstalledCodexStillLogsItsText
+
+# macOS has no systemd and no score for the memory killer.
+macos    internal/service TestSystemdReadsTheUnit
+macos    internal/editor TestUnit
+macos    internal/supervisor TestTheAgentIsThePreferredVictim
+macos    packaging TestReleaseInstallUpgradeAndUninstall
+macos    packaging TestInstallFromTheWebUpdateAndGoBack
+
+pytest   no ticket has a file in a database
+
+e2e      the phone project runs it
+e2e      a phone has no such keys
+e2e      a desktop has room
+e2e      a phone has its dock at the bottom

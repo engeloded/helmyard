@@ -1,0 +1,8 @@
+# gitleaks looks for secrets in every commit. The keys in the tests are made up.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up keys in tests. The rules for the keys of real services still apply there."
+targetRules = ["generic-api-key", "private-key"]
+paths = ['''_test\.go$''', '''^test/lxc/guest\.py$''']

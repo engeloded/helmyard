@@ -1,0 +1,88 @@
+import { Link } from '@tanstack/react-router'
+import { SquareTerminal } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { SessionMenu, type SessionActionHandlers } from '@/components/SessionActions'
+import { SessionBadge } from '@/components/SessionBadge'
+import { StateDot } from '@/components/StateDot'
+import type { LatestOutput, LiveSession, Session } from '@/api/types'
+import { folderName } from '@/lib/folderName'
+import { pauseText } from '@/lib/pause'
+import { formatElapsed, formatRelative } from '@/lib/relativeTime'
+import { isShell, kindOf } from '@/lib/sessionKind'
+import { sessionLabel } from '@/lib/sessionName'
+import { cn } from '@/lib/utils'
+import { waitingCount } from '@/lib/waitingCount'
+import { VERBS } from '@/lib/verbs'
+
+const DOTS = { pending: 'quiet', running: 'live', stopping: 'quiet', dead: 'ended' } as const
+
+interface SessionRowProps extends SessionActionHandlers {
+  session: Session | LiveSession
+  needsYou: boolean
+  /** The session it helps, where that one does not stand above it. */
+  helperOf?: string
+  /** It hangs under the pane of the session it helps. */
+  under?: boolean
+}
+
+/** What the agent did or said last. It is only ever text. */
+function Latest({ latest }: { latest: LatestOutput }) {
+  return (
+    <p data-latest className="mt-1.5 line-clamp-2 break-words font-mono text-[13px] leading-normal text-muted-foreground">
+      {latest.verb && <span className="text-foreground">{VERBS[latest.verb]} </span>}
+      {latest.text}
+    </p>
+  )
+}
+
+/** SessionRow is the pane of one session in a list: its name and state, its latest output, what tells
+ *  it apart, and what can be done with it. All of the pane opens the session. */
+export function SessionRow({ session, needsYou, helperOf, under, ...actions }: SessionRowProps) {
+  const name = sessionLabel(session)
+  const { last_activity: active, latest, paused, mail } = session as Partial<LiveSession>
+  return (
+    <div
+      data-session={session.id}
+      className={cn('relative px-4 pb-3.5 pt-2', needsYou ? 'glass-amber' : 'glass', under ? 'ml-8 mr-3 rounded-b-[1.25rem]' : 'rounded-[1.375rem]')}
+    >
+      <div className="flex min-h-9 items-center gap-2.5">
+        <StateDot tone={needsYou ? 'waiting' : paused ? 'quiet' : DOTS[session.state]} label={session.state} />
+        {isShell(session) && <SquareTerminal aria-hidden="true" data-shell className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />}
+        <Link
+          to="/sessions/$sessionId"
+          params={{ sessionId: session.id }}
+          className={cn(
+            'min-w-0 truncate font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-[1.375rem] hover:after:bg-foreground/[0.03] focus-visible:after:ring-2 focus-visible:after:ring-ring',
+            under ? 'text-[15px]' : 'text-[17px]',
+          )}
+          aria-label={`Open session ${name}`}
+        >
+          {name}
+        </Link>
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {(session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
+          <SessionBadge needsYou={needsYou} agentExited={session.agent_exited} />
+          {active && (
+            <span className="text-[13px] tabular-nums text-muted-foreground" title={`active ${formatRelative(active)}`}>
+              <span className="sr-only">active </span>
+              {formatElapsed(active)}
+              <span className="sr-only"> ago</span>
+            </span>
+          )}
+          <SessionMenu session={session} name={name} {...actions} />
+        </span>
+      </div>
+      {paused && <p data-paused className="mt-1 break-words text-[15px]">{pauseText(paused)}</p>}
+      {latest && <Latest latest={latest} />}
+      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        {helperOf && <span>helper of {helperOf}</span>}
+        <span>{kindOf(session)}</span>
+        <span className="min-w-0 truncate" title={session.cwd}>
+          {folderName(session.cwd)}
+        </span>
+        {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
+        {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
+      </div>
+    </div>
+  )
+}

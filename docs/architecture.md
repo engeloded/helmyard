@@ -1,0 +1,126 @@
+# Architecture
+
+This page is for people who want to change Helmyard, or to know what it does on their machine.
+
+## The parts
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTP and WebSocket| D[Helmyard daemon]
+  C[helmyard command] -->|HTTP with a token| D
+  D -->|starts, types, reads the screen| T[tmux server]
+  T --> A[Claude Code or Codex]
+  A -->|writes| F[Session files]
+  A -->|runs| H[Hooks]
+  H -->|write| M[Marker files]
+  D -->|reads| F
+  D -->|reads| M
+  D --> L[(SQLite ledger)]
+```
+
+Everything ships as one Go program. The web app is React and TypeScript. It is built first and embedded in the program, so an
+install needs neither Node nor Go. The same program is the daemon, the command line, the installer and the hook that the
+agents run.
+
+**The daemon** (`helmyard serve`) is a systemd user service on Linux and a launchd agent on macOS. It holds the API, the
+pages, and the loops that watch the sessions.
+
+**tmux** holds the agents. Helmyard has a tmux server of its own, apart from yours, with one tmux session for each Helmyard
+session. This is why the daemon can stop, crash or be upgraded without touching an agent.
+
+**The ledger** is a SQLite database in the data folder. It knows which sessions exist, which run is the current one, and what
+should happen after a reboot. It does not hold the conversations.
+
+## Starting a session
+
+1. The ledger records the session and a new run before anything starts. A crash at any later moment leaves a row that says
+   what may be running.
+2. The command, environment and keys go into a private file. They do not go through tmux's arguments, which every user of the
+   machine could list.
+3. tmux opens a pane that runs `helmyard` itself. It takes the file, removes it and becomes the agent. The file is also the
+   permission to start: once it is gone, that run cannot start a second time.
+
+A conversation is never opened twice. The daemon checks the ledger and the running processes before it starts or resumes one.
+
+## Knowing what an agent does
+
+Neither agent offers one interface for all that Helmyard shows, so it combines three sources:
+
+- **Hooks.** Claude Code and Codex run a small command when they finish a turn or need an answer. It writes a marker file and
+  exits. The daemon reads the markers.
+- **Session files.** Both agents write their conversation to disk. Chat and the latest line on the home page come from
+  there. Reads are bounded, however long the conversation is.
+- **The screen.** Some things appear only in the terminal, such as a permission dialog, the folder trust question or the
+  current mode. The daemon reads the pane through tmux.
+
+The session files and the screen can change with any release of an agent. What knows their formats is in `internal/harness`,
+`internal/chat` and `internal/watcher`, and the dialogs are handled in `internal/supervisor`. Look there first when an agent
+update breaks something.
+
+## Typing into an agent
+
+One piece of code types messages, for Chat and for messages between sessions. It checks that the input box is there and
+empty, that nothing is being asked and that no other message is on its way. It looks at the screen once more before Enter, and then
+looks for the message in the session file. When it cannot tell whether a message arrived, it says so. It does not send the
+message again by itself.
+
+An answer to a dialog is sent only while the screen still shows the dialog that the user saw.
+
+## Recovery
+
+At start, the daemon compares the machine's boot with the last one it saw. After a reboot it notes which sessions were open
+before it changes anything, and then reopens them a few at a time according to their settings. What could not come back is
+listed with the reason. After a crash of the daemon alone, the agents are still in tmux and there is nothing to reopen.
+
+## Who may ask
+
+One guard stands in front of every route. It checks the `Host` and `Origin` of a request and then asks for a credential: the
+login cookie of a browser, or the token that the command line reads from the private data folder. The static files of the web
+app, the login itself and a bare health check are open. Claude reports the text it is writing with a secret that is good for
+its own session and nothing else.
+
+The browser uses a random name, `<random>.helmyard.localhost`. The reason is that browsers share the cookies of `localhost`
+between all ports, so any local program could receive the login otherwise.
+
+[SECURITY.md](../SECURITY.md) has the limits of all this.
+
+## Where things are
+
+On the machine:
+
+| Place | What |
+|---|---|
+| `~/.local/bin/helmyard` | The program |
+| `~/.config/helmyard/config.yaml` | The configuration, with its last backups beside it |
+| `~/.local/share/helmyard` | The ledger, tokens, markers, photos and the optional parts |
+
+In the repository:
+
+| Folder | What |
+|---|---|
+| `cmd/helmyard` | The command line |
+| `internal/daemon` | Puts the parts together and runs the loops |
+| `internal/api` | HTTP and WebSocket routes, and the guard |
+| `internal/supervisor` | Starts, resumes, stops and types into sessions |
+| `internal/harness` | What is particular to Claude Code and to Codex |
+| `internal/tmux`, `internal/envelope` | The tmux server, and the private file of a start |
+| `internal/chat`, `internal/conversations` | Reading conversations, and finding past ones |
+| `internal/watcher`, `internal/marker`, `internal/hooks` | Who waits for the user |
+| `internal/notifier` | The bell, web push and ntfy |
+| `internal/store` | The ledger and its migrations |
+| `internal/recovery` | What happens after a reboot |
+| `internal/config`, `internal/agentconf` | Helmyard's configuration, and that of the agents |
+| `internal/gitview` | Branches and diffs, read only |
+| `internal/jira` | Tickets from Jira, read only |
+| `internal/mail` | Messages between sessions |
+| `internal/install`, `internal/service`, `internal/doctor` | Install, service and checks |
+| `tasks` | The optional ticket board, in Python |
+| `web` | The web app, and its browser tests in `web/e2e` |
+| `packaging` | Building a release |
+
+## Limits of the design
+
+- It is for one user on one machine. There are no accounts, roles or shared views.
+- It needs tmux, which is why there is no Windows version.
+- It has no workflow. Tickets and buttons are data in the configuration, and the user starts everything. Orchestration will
+  be built on top of this.

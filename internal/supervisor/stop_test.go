@@ -1,0 +1,210 @@
+package supervisor
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/engeloded/helmyard/internal/envelope"
+	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tmux"
+)
+
+func TestKillLeavesNothingBehind(t *testing.T) {
+	for _, name := range []string{"plain-claude", "routed-claude"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			spec := r.agents[name]
+			spec.Env = map[string]string{stubbornEnv: "1", childEnv: "1"}
+			req := r.request(name)
+			req.Agent = spec
+			row := r.launched(req)
+			agent := r.started(1)
+			// The command without any mark is found by its parent.
+			tree, err := procfs.Tree(agent.PID)
+			if err != nil || len(tree) < 3 {
+				t.Fatalf("%v %v", tree, err)
+			}
+			r.tmux("split-window", "-d", "-t", "="+row.TmuxSession+":", "sleep 3004")
+			other := r.launched(r.request("plain-codex"))
+			bystander := r.started(2)
+			r.killed(row.ID)
+			if left, err := procfs.StillAlive(tree); err != nil || len(left) != 0 {
+				t.Fatalf("left behind %v, %v", left, err)
+			}
+			if r.hasTerminal(row) {
+				t.Fatal("the terminal is still there")
+			}
+			if !alive(bystander.PID) || !r.hasTerminal(other) {
+				t.Fatal("another session was stopped too")
+			}
+			for _, p := range r.processes() {
+				if p.PID != bystander.PID {
+					t.Fatalf("process %d is left", p.PID)
+				}
+			}
+		})
+	}
+}
+
+func TestKillRecordsHowTheAgentEnded(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	r.started(1)
+	r.killed(row.ID)
+	events, err := r.store.ListEvents(row.ID)
+	if err != nil || len(events) != 2 || events[0].Kind != store.EventAgentExit || events[0].Signal != "SIGTERM" || events[1].Kind != store.EventKilled {
+		t.Fatalf("%+v %v", events, err)
+	}
+	if left, err := os.ReadDir(r.exits); err != nil || len(left) != 0 {
+		t.Fatalf("%v %v", left, err)
+	}
+}
+
+func TestARepeatedKillSparesALaterRun(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	r.started(1)
+	first := r.run(row.ID)
+	for range 2 {
+		result, err := r.Kill(ctx, row.ID, KillOptions{RequestID: "q"})
+		if err != nil || !result.Done {
+			t.Fatalf("%+v %v", result, err)
+		}
+	}
+	r.resumed(row.ID)
+	agent := r.started(2)
+	if result, err := r.Kill(ctx, row.ID, KillOptions{RequestID: "q"}); err != nil || !result.Done {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if _, err := r.Kill(ctx, row.ID, KillOptions{RunID: first.ID}); !errors.Is(err, store.ErrRunChanged) {
+		t.Fatalf("got %v", err)
+	}
+	if !alive(agent.PID) || r.row(row.ID).State != store.StateRunning {
+		t.Fatal("the later run was stopped")
+	}
+}
+
+func TestAKillThatCannotBeProvedIsFinishedLater(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	agent := r.started(1)
+	socket := r.cfg.Tmux.Socket()
+	if err := os.Rename(socket, socket+".hidden"); err != nil {
+		t.Fatal(err)
+	}
+	result, err := r.Kill(ctx, row.ID, KillOptions{})
+	if err != nil || result.Done || result.Reason == "" || result.Session.State != store.StateStopping {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if _, err := r.Resume(ctx, row.ID, ""); !errors.Is(err, ErrStopping) {
+		t.Fatalf("got %v", err)
+	}
+	if err := os.Rename(socket+".hidden", socket); err != nil {
+		t.Fatal(err)
+	}
+	r.restart()
+	r.reconcile()
+	if r.row(row.ID).State != store.StateDead || alive(agent.PID) || r.hasTerminal(row) {
+		t.Fatal("the kill was not finished")
+	}
+}
+
+func TestAKillSurvivesTheDaemon(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	agent := r.started(1)
+	if _, err := r.store.AcceptKill(store.KillRequest{SessionID: row.ID, RequestID: "q", Owner: "a daemon that died"}); err != nil {
+		t.Fatal(err)
+	}
+	r.reconcile() // another caller has it
+	if r.row(row.ID).State != store.StateStopping || !alive(agent.PID) {
+		t.Fatal("took over a kill that is being carried out")
+	}
+	r.restart()
+	r.reconcile()
+	if r.row(row.ID).State != store.StateDead || alive(agent.PID) {
+		t.Fatal("the kill was not finished")
+	}
+}
+
+func TestAForeignTerminalIsSpared(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	r.started(1)
+	r.killed(row.ID)
+	r.tmux("new-session", "-d", "-s", row.TmuxSession, "sleep 3005")
+	if _, err := r.Resume(ctx, row.ID, ""); !errors.Is(err, ErrForeignTerminal) {
+		t.Fatalf("got %v", err)
+	}
+	if err := r.Delete(ctx, row.ID); !errors.Is(err, ErrForeignTerminal) {
+		t.Fatalf("got %v", err)
+	}
+	r.reconcile()
+	if !r.hasTerminal(row) || r.row(row.ID).State != store.StateDead {
+		t.Fatal("it was ended")
+	}
+}
+
+// A daemon can die while its tmux command still runs, so a pane can come up after its run
+// was given up. It must not start an agent, nor stand in the way of a later run.
+func TestALatePaneStartsNoAgent(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	r.started(1)
+	r.killed(row.ID)
+	old := r.run(row.ID)
+	late := func() {
+		t.Helper()
+		err := r.cfg.Tmux.Start(ctx, tmux.NewSession{
+			Name: row.TmuxSession, RunID: old.ID, Cwd: row.Cwd,
+			Argv: paneArgv(store.HarnessClaude, r.exitFile(old.ID), old.ID, []string{r.cfg.Executable, envelope.ExecCommand, r.launch, old.ID}),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the late pane", func() bool { _, ended, err := r.readExit(old.ID); return err == nil && ended })
+	}
+	late()
+	if n := len(r.starts()); n != 1 {
+		t.Fatalf("%d agents were started", n)
+	}
+	r.reconcile()
+	if r.hasTerminal(row) {
+		t.Fatal("the late pane was left")
+	}
+	late()
+	r.resumed(row.ID)
+	if again := r.started(2); again.Run != r.run(row.ID).ID {
+		t.Fatalf("%+v", again)
+	}
+}
+
+func TestDelete(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	agent := r.started(1)
+	if err := r.Delete(ctx, row.ID); !errors.Is(err, ErrNotDead) || !alive(agent.PID) {
+		t.Fatalf("got %v", err)
+	}
+	r.killed(row.ID)
+	if err := r.Delete(ctx, row.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.store.GetSession(row.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := r.Kill(ctx, row.ID, KillOptions{}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPaneArgvIsData(t *testing.T) {
+	argv := paneArgv(store.HarnessClaude, "/x/a.json", "run", []string{"/bin/x", "$(touch y)", "it's"})
+	if strings.Contains(argv[2], "touch") || argv[len(argv)-1] != "it's" || filepath.Base(argv[0]) != "bash" {
+		t.Fatalf("%q", argv)
+	}
+}

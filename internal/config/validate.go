@@ -1,0 +1,232 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/engeloded/helmyard/internal/recovery"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+func (r *reader) name(key *yaml.Node, f field, name string) {
+	if !validName.MatchString(name) {
+		r.fail(key, f, "a name is of a-z, 0-9, _ and -, at most 64, and starts with a letter or digit")
+	}
+}
+
+func (r *reader) top(root *yaml.Node, c *Config) {
+	r.mapping(root, field{}, keys{
+		"agents":        func(n *yaml.Node, f field) { c.Agents = r.agents(n, f) },
+		"default_agent": r.into(&c.DefaultAgent),
+		"shell":         func(n *yaml.Node, f field) { c.Shell = r.command(n, f) },
+		"tasks":         func(n *yaml.Node, f field) { r.tasks(n, f, &c.Tasks) },
+		"projects":      func(n *yaml.Node, f field) { c.Projects = r.projects(n, f) },
+		"actions":       func(n *yaml.Node, f field) { c.Actions = r.actions(n, f) },
+		"group_by":      func(n *yaml.Node, f field) { c.GroupBy = r.groupBy(n, f) },
+		"ticket_pattern": func(n *yaml.Node, f field) {
+			c.TicketPattern = r.pattern(n, f)
+		},
+		"permissions": oneOf(r, &c.Permissions, store.PermissionAsk, store.PermissionAcceptEdits, store.PermissionPlan, store.PermissionAuto, store.PermissionYolo),
+		"recovery": func(n *yaml.Node, f field) {
+			r.mapping(n, f, keys{
+				"default": oneOf(r, &c.Recovery.Default, recoveries...),
+				"helpers": oneOf(r, &c.Recovery.Helpers, recovery.HelpersWithParent, recovery.HelpersResume),
+			})
+		},
+		"alerts": func(n *yaml.Node, f field) {
+			r.mapping(n, f, keys{"browser": r.flag(&c.Alerts.Browser), "phone": r.flag(&c.Alerts.Phone), "hide_titles": r.flag(&c.Alerts.HideTitles),
+				"ntfy": func(n *yaml.Node, f field) { r.ntfy(n, f, &c.Alerts.Ntfy) }})
+		},
+		"theme": func(n *yaml.Node, f field) {
+			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, Palettes...)})
+		},
+		"updates": func(n *yaml.Node, f field) { r.mapping(n, f, keys{"check": r.flag(&c.Updates.Check)}) },
+		"hook_folders": func(n *yaml.Node, f field) {
+			r.list(n, f, func(item *yaml.Node, value string) {
+				if dir, ok := r.folder(item, f, value); ok {
+					c.HookFolders = append(c.HookFolders, dir)
+					r.warnMissing(item, f, dir)
+				}
+			})
+		},
+		"public_url": r.address(&c.PublicURL),
+		"listen": func(n *yaml.Node, f field) {
+			value, ok := r.text(n, f)
+			if ok && !IsListen(value) {
+				r.fail(n, f, "needs an IP address and a port, such as "+DefaultListen+" or 0.0.0.0:7171")
+				return
+			}
+			c.Listen = value
+		},
+		"allowed_origins": func(n *yaml.Node, f field) {
+			r.list(n, f, func(item *yaml.Node, value string) {
+				if !isOrigin(value) {
+					r.fail(item, f, "needs a scheme and a host only, such as https://example.com")
+					return
+				}
+				c.AllowedOrigins = append(c.AllowedOrigins, value)
+			})
+		},
+	})
+}
+
+// IsListen reports whether the daemon can be told to listen there: an IP address, or localhost,
+// and a port.
+func IsListen(value string) bool {
+	host, port, err := net.SplitHostPort(value)
+	if err != nil || host != "localhost" && net.ParseIP(host) == nil {
+		return false
+	}
+	number, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && number > 0
+}
+
+var recoveries = []store.Recovery{store.RecoveryResume, store.RecoveryContinue, store.RecoveryAsk, store.RecoveryOff}
+
+func (r *reader) projects(n *yaml.Node, f field) map[string]Project {
+	out := map[string]Project{}
+	r.entries(n, f, func(name string, _, value *yaml.Node, at field) {
+		var project Project
+		r.mapping(value, at, keys{"folder": func(n *yaml.Node, f field) {
+			if text, ok := r.text(n, f); ok {
+				if dir, ok := r.folder(n, f, text); ok {
+					project.Folder = dir
+					r.warnMissing(n, f, dir)
+				}
+			}
+		}})
+		out[name] = project
+	})
+	return out
+}
+
+func (r *reader) warnMissing(n *yaml.Node, f field, dir string) {
+	info, err := os.Stat(dir)
+	if (err == nil && info.IsDir()) || (err != nil && !errors.Is(err, fs.ErrNotExist)) {
+		return // there, or not to be judged
+	}
+	r.warnings = append(r.warnings, fmt.Sprintf("%s:%d: %s: there is no folder %s", r.file, n.Line, f.path, dir))
+}
+
+func (r *reader) groupBy(n *yaml.Node, f field) (out []string) {
+	allowed := []string{"epic", "ticket", "parent_session", "folder"}
+	r.list(n, f, func(item *yaml.Node, value string) {
+		switch {
+		case !slices.Contains(allowed, value):
+			r.fail(item, f, "%q is not one of %s", value, strings.Join(allowed, ", "))
+		case slices.Contains(out, value):
+			r.fail(item, f, "%q is given twice", value)
+		default:
+			out = append(out, value)
+		}
+	})
+	return out
+}
+
+func (r *reader) pattern(n *yaml.Node, f field) *regexp.Regexp {
+	text, ok := r.text(n, f)
+	if !ok {
+		return nil
+	}
+	pattern, err := regexp.Compile(text)
+	if err != nil {
+		r.fail(n, f, "is not a regular expression: %v", err)
+		return nil
+	}
+	if pattern.MatchString("") {
+		r.fail(n, f, "must not match empty text")
+	}
+	return pattern
+}
+
+// webURL accepts an absolute URL of one of the schemes that holds no user info.
+func webURL(value string, schemes ...string) (*url.URL, bool) {
+	u, err := url.Parse(value)
+	if err != nil || !slices.Contains(schemes, u.Scheme) || u.Host == "" || u.User != nil {
+		return nil, false
+	}
+	return u, true
+}
+
+func isOrigin(value string) bool {
+	u, ok := webURL(value, "http", "https")
+	return ok && value == u.Scheme+"://"+u.Host
+}
+
+func (r *reader) tasks(n *yaml.Node, f field, t *Tasks) {
+	r.mapping(n, f, keys{
+		"mode": func(n *yaml.Node, f field) {
+			if n.Value == "builtin" {
+				r.fail(n, f, `"builtin" is not in this version`)
+				return
+			}
+			oneOf(r, &t.Mode, TasksOff, TasksJira)(n, f)
+		},
+		"site":       r.into(&t.Site),
+		"cloud_id":   r.into(&t.CloudID),
+		"email":      r.into(&t.Email),
+		"token":      func(n *yaml.Node, f field) { t.Token = r.secret(n, f) },
+		"my_tickets": r.into(&t.MyTickets),
+	})
+}
+
+// check is what only shows once the whole file is read.
+func (r *reader) check(c *Config) {
+	known := func(name string) bool {
+		return slices.ContainsFunc(c.Agents, func(a Agent) bool { return a.Name == name })
+	}
+	if r.at["default_agent"] == nil && len(c.Agents) > 0 {
+		c.DefaultAgent = c.Agents[0].Name
+	} else if at := r.at["default_agent"]; at != nil && !known(c.DefaultAgent) {
+		r.fail(at, field{path: "default_agent"}, "no agent %q", c.DefaultAgent)
+	}
+	for _, action := range c.Actions {
+		if at := r.at["actions."+action.Name+".agent"]; at != nil && !known(action.Agent) {
+			r.fail(at, field{path: "actions." + action.Name + ".agent"}, "no agent %q", action.Agent)
+		}
+	}
+	if c.Alerts.Ntfy.Enabled && c.Alerts.Ntfy.Topic == "" {
+		r.fail(r.at["alerts.ntfy.enabled"], field{path: "alerts.ntfy.topic"}, "ntfy needs it")
+	}
+	if c.Tasks.Mode == TasksJira {
+		r.checkJira(&c.Tasks)
+	} else if len(c.Actions) > 0 {
+		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and tasks.mode is off")
+	}
+}
+
+var validCloudID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+func (r *reader) checkJira(t *Tasks) {
+	for _, need := range []struct {
+		key   string
+		given bool
+	}{{"site", t.Site != ""}, {"email", t.Email != ""}, {"token", r.at["tasks.token"] != nil}} {
+		if !need.given {
+			r.fail(r.at["tasks.mode"], field{path: "tasks." + need.key}, "jira needs it")
+		}
+	}
+	if t.Site != "" {
+		t.Site = strings.TrimSuffix(t.Site, "/")
+		if _, ok := webURL(t.Site, "https"); !ok {
+			r.fail(r.at["tasks.site"], field{path: "tasks.site"}, "needs an https URL")
+		} else if !isOrigin(t.Site) {
+			r.fail(r.at["tasks.site"], field{path: "tasks.site"}, "needs a scheme and a host only, such as https://company.atlassian.net")
+		}
+	}
+	if t.CloudID != "" && !validCloudID.MatchString(t.CloudID) {
+		r.fail(r.at["tasks.cloud_id"], field{path: "tasks.cloud_id"}, "has letters, digits and - only")
+	}
+}

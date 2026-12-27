@@ -1,0 +1,323 @@
+import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { MoreHorizontal, Search } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Canopy } from '@/components/Canopy'
+import { DaemonBadge } from '@/components/DaemonBadge'
+import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
+import { LaunchDialog } from '@/components/LaunchDialog'
+import { ResumePicker } from '@/components/ResumePicker'
+import { LogoutButton } from '@/components/LogoutButton'
+import { InstallAppButton } from '@/components/InstallAppButton'
+import { InstallNudge } from '@/components/InstallNudge'
+import { NewWindowButton } from '@/components/NewWindowButton'
+import { CommandPalette } from '@/components/palette/CommandPalette'
+import { NotificationBell } from '@/components/advanced/NotificationBell'
+import { ModeToggle } from '@/components/ui/mode-toggle'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { ToastProvider } from '@/components/ui/toast'
+import { Toaster } from '@/components/Toaster'
+import { usePaletteKey } from '@/hooks/usePaletteKey'
+import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
+import { useSessionsDerived } from '@/hooks/useSessionsDerived'
+import { useLoginState } from '@/hooks/useLoginState'
+import { useToast } from '@/hooks/useToast'
+import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
+import { useCoarsePointer } from '@/lib/useCoarsePointer'
+import { useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
+import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
+import { useInstallPrompt } from '@/lib/useInstallPrompt'
+import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
+import { cn } from '@/lib/utils'
+import { SHORTCUT } from '@/lib/shortcut'
+import { followHashLink } from '@/lib/hashLink'
+import { setPalette } from '@/lib/palette'
+import { BackButton, useSystemBack } from './BackButton'
+import { Dock } from './Dock'
+import { Brand } from './Nav'
+import { ShellContext, type ShellState } from './shellContext'
+
+/** The login page stands alone; every other page is inside the shell, and needs the login. */
+export function RootLayout() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  return pathname === '/login' ? <Outlet /> : <LoggedIn />
+}
+
+function LoggedIn() {
+  const login = useLoginState()
+  if (login !== 'in') {
+    return <div className="flex h-full w-full items-center justify-center bg-background text-muted-foreground">Connecting…</div>
+  }
+  return <Shell />
+}
+
+/** After this long without the daemon, an update does not explain it any more: it has a minute to
+ *  answer, and the older version another one. */
+const LONGEST_UPDATE_S = 240
+
+// The shell keeps the daemon's liveness and the live snapshot across pages, and draws the header
+// and the dock around them.
+function Shell() {
+  const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
+  const { snapshot, loading, error, usingPoll, reconnects } = useSessionsDerived()
+  const { toasts, toast, dismiss } = useToast()
+  // A new version is offered, never loaded by itself: a terminal would lose its state.
+  useSwUpdatePrompt(toast, reconnects)
+  useUpdatePrompt(healthz?.update, toast, dismiss)
+  // The daemon is away for a moment while it updates itself, which the prompt tells.
+  const isUpdating = healthz?.update?.job?.running === true && (lastContactAgo ?? 0) < LONGEST_UPDATE_S
+
+  useEffect(() => setPalette(healthz?.palette), [healthz?.palette])
+
+  const [launchOpen, setLaunchOpen] = useState(false)
+  const [resumeOpen, setResumeOpen] = useState(false)
+  const palette = usePaletteKey()
+  useSystemBack()
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+
+  // A new install opens its setup, once for each load of the page: whoever leaves it is let go.
+  const navigate = useNavigate()
+  const offered = useRef(false)
+  useEffect(() => {
+    if (!healthz?.setup || offered.current || pathname !== '/') return
+    offered.current = true
+    void navigate({ to: '/setup', replace: true })
+  }, [healthz?.setup, pathname, navigate])
+
+  // Canonical touch-shell predicate: mobile-width viewport OR a coarse primary
+  // pointer (useCoarsePointer = isMobile || pointer-coarse — see
+  // src/lib/useCoarsePointer.ts). This is the ONE check the shell performs to
+  // decide whether the dock is in the reach of a thumb and the header keeps an overflow sheet —
+  // a touch-first device at md+ width (tablet, touch laptop) gets the touch
+  // shell too, not just a narrow phone (a CSS-only `md:` breakpoint would miss
+  // that case). Do NOT also check useIsMobile directly here — useCoarsePointer
+  // already composes it, so `useCoarsePointer() || useIsMobile()` would be
+  // redundant.
+  const showMobileShell = useCoarsePointer()
+
+  // While the user types into the terminal with an on-screen keyboard, the shell ends above that
+  // keyboard. On a touch screen the header and the tabs give their height to a live terminal or a chat; the page
+  // then offers the ways out (SessionDetailPage).
+  const heightAboveKeyboard = useHeightAboveKeyboard('[data-terminal],[data-chat-box]')
+  const typingInTerminal = heightAboveKeyboard !== null
+  const isShort = useShortTouchScreen()
+  const aroundTerminal = isShort || typingInTerminal ? 'nothing' : showMobileShell ? 'name' : 'page'
+  const compact = aroundTerminal !== 'page'
+  const shellStyle: CSSProperties & Record<'--visible-height', string | undefined> = {
+    '--visible-height': typingInTerminal ? `${heightAboveKeyboard}px` : undefined,
+  }
+
+  // A terminal, a chat and the editor need the whole height, so the dock is in the header there. On
+  // a phone the editor takes the place of the header too.
+  const fillsPage = pathname.startsWith('/sessions/') || pathname === '/editor'
+  const editorOpen = pathname === '/editor' && !!healthz?.editor?.running
+  const showHeader = !(showMobileShell && editorOpen)
+
+  // Shared PWA install-prompt state. Called ONCE here so the desktop inline
+  // button and the mobile overflow Sheet row read the same deferred prompt —
+  // neither mounts its own listener. Without sharing, the Sheet's lazy-mounted
+  // content would miss the beforeinstallprompt event entirely (it fires once,
+  // typically before the user opens the overflow), and a dismissal on one
+  // instance would not clear the other's state.
+  const installPrompt = useInstallPrompt(toast)
+
+  // Mobile-shell header overflow Sheet — in the touch shell the header shows
+  // only the brand, title, and NotificationBell; the rest (mode toggle, daemon
+  // badge, install affordance, polling indicator) live behind a "More" trigger
+  // that opens this thumb-reachable bottom Sheet. Closes if the shell reverts
+  // to the desktop header (viewport widens AND the pointer is no longer coarse)
+  // so a sheet left open across that transition can never get stuck on a
+  // now-desktop layout.
+  const [overflowOpen, setOverflowOpen] = useState(false)
+  useEffect(() => {
+    if (!showMobileShell) setOverflowOpen(false)
+  }, [showMobileShell])
+
+  const shell: ShellState = {
+    daemonStatus,
+    healthz,
+    lastContactAgo,
+    snapshot,
+    loading,
+    error,
+    usingPoll,
+    aroundTerminal,
+    toast,
+    openPalette: palette.open,
+    openResume: () => setResumeOpen(true),
+  }
+
+  return (
+    <ShellContext.Provider value={shell}>
+      <ToastProvider>
+        {/* Skip-link — the FIRST focusable element in the shell. Invisible until
+            focused (keyboard Tab from a fresh page load); jumps straight to
+            <main id="main-content"> so a keyboard/screen-reader user never has
+            to tab through the header's controls on every route. */}
+        <a
+          href="#main-content"
+          onClick={followHashLink}
+          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[300] focus:min-h-[2.75rem] focus:min-w-[2.75rem] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+        >
+          Skip to main content
+        </a>
+        <div
+          className="group/shell peer/shell flex h-[var(--visible-height,100%)] w-full max-w-[100vw] atmosphere overflow-hidden text-foreground"
+          data-needs-you={(snapshot?.needs_you?.length ?? 0) > 0 || undefined}
+          style={shellStyle}
+        >
+          <Canopy />
+          <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+            {showHeader && (
+              <header
+                className={cn(
+                  'relative z-10 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3',
+                  showMobileShell ? 'px-3' : 'px-6',
+                  compact && 'group-has-[[data-terminal],[data-chat]]/shell:hidden',
+                )}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <BackButton />
+                  <span className={cn(!showMobileShell && fillsPage && 'max-lg:sr-only')}>
+                    <Brand />
+                  </span>
+                </div>
+                {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => setLaunchOpen(true)} onResume={shell.openResume} /> : <span />}
+                <div className="flex items-center justify-end gap-1">
+                  <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" title={`Search or start anything (${SHORTCUT})`} onClick={palette.open}>
+                    <Search aria-hidden="true" className="h-5 w-5" />
+                  </Button>
+                  <NotificationBell />
+                  {!showMobileShell && (
+                    <>
+                      <NewWindowButton label="Open in new window" installedOnly />
+                      <ModeToggle />
+                      <LogoutButton toast={toast} />
+                      <InstallAppButton {...installPrompt} />
+                      <span className="px-2">
+                        <DaemonBadge status={daemonStatus} polling={usingPoll} />
+                      </span>
+                    </>
+                  )}
+                  {/* Touch shell: the rest collapses behind a thumb-reachable
+                      "More" bottom Sheet. Keeps the header to ≤3 visible controls
+                      (Back + title + bell) plus the overflow affordance. */}
+                  {showMobileShell && (
+                    <div className="flex items-center gap-2">
+                      <Sheet open={overflowOpen} onOpenChange={setOverflowOpen}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="min-tap-44 h-8 w-8 shrink-0 p-0"
+                          aria-label="More controls"
+                          aria-pressed={overflowOpen}
+                          title="More controls"
+                          onClick={() => setOverflowOpen(true)}
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                        <SheetContent side="bottom" className="flex flex-col gap-0 p-0 pb-safe">
+                          <SheetTitle className="px-4 pt-4 text-base font-semibold text-foreground">
+                            More
+                          </SheetTitle>
+                          <SheetDescription className="sr-only">
+                            Secondary controls: theme, daemon status, install.
+                          </SheetDescription>
+                          <div className="flex flex-col divide-y divide-border">
+                            <div className="flex items-center justify-between gap-3 px-4 py-3">
+                              <span className="text-sm text-muted-foreground">Theme</span>
+                              <ModeToggle />
+                            </div>
+                            <div className="flex items-center justify-between gap-3 px-4 py-3">
+                              <span className="text-sm text-muted-foreground">Daemon</span>
+                              <DaemonBadge status={daemonStatus} />
+                            </div>
+                            {usingPoll && (
+                              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                                <span className="text-sm text-muted-foreground">Status</span>
+                                <Badge variant="muted" className="gap-1 text-xs">
+                                  <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground animate-pulse" />
+                                  polling
+                                </Badge>
+                              </div>
+                            )}
+                            {/* variant="row" makes InstallAppButton own the entire row
+                                (label + button) and return null for the whole row when
+                                install is unavailable — so unsupported browsers
+                                (iOS Safari, desktop FF) never paint an empty row or a
+                                stray divider. Shares the same installPrompt state as
+                                the desktop button so the Sheet shows install exactly
+                                when the desktop would. */}
+                            <InstallAppButton variant="row" {...installPrompt} />
+                            <NewWindowButton look="row" label="Open in new window" />
+                            <div className="flex items-center justify-between gap-3 px-4 py-3">
+                              <span className="text-sm text-muted-foreground">This browser</span>
+                              <LogoutButton toast={toast} />
+                            </div>
+                          </div>
+                        </SheetContent>
+                      </Sheet>
+                    </div>
+                  )}
+                </div>
+              </header>
+            )}
+
+            <InstallNudge {...installPrompt} />
+
+            {/* A terminal and a chat say themselves that they are not connected, and stay readable.
+                The settings page waits for a restart that it asked for. */}
+            {daemonStatus === 'down' && !isUpdating && (
+              <div className="group-has-[[data-terminal],[data-chat],[data-restarting]]/shell:hidden">
+                <DaemonDownOverlay lastContactAgo={lastContactAgo} />
+              </div>
+            )}
+
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <main
+                id="main-content"
+                tabIndex={-1}
+                className={cn(
+                  // Positioned, so that the hidden labels inside scroll along and do not lengthen the page.
+                  'relative min-w-0 flex-1 outline-none overflow-y-auto overflow-x-hidden overscroll-none',
+                  !editorOpen && (showMobileShell ? 'px-3 pt-2' : fillsPage ? 'px-4 pb-4 pt-1' : 'px-6 pb-[var(--dock-space)] pt-4'),
+                  // The end of a page clears the dock, and the editor ends above it.
+                  showMobileShell && 'pb-[var(--dock-space)]',
+                  showMobileShell && editorOpen && 'pt-[env(safe-area-inset-top)]',
+                  // A chat goes to the edges.
+                  !compact && 'group-has-[[data-chat]]/shell:px-0',
+                  !showMobileShell && 'group-has-[[data-chat]]/shell:pb-0',
+                  compact && 'group-has-[[data-terminal],[data-chat]]/shell:p-[env(safe-area-inset-top)_env(safe-area-inset-right)_0px_env(safe-area-inset-left)]',
+                )}
+                style={{ WebkitOverflowScrolling: 'touch' }}
+              >
+                {/* A page marked data-fill-page gets the whole area and lays out its own height. */}
+                <div className="mx-auto w-full max-w-7xl has-[>[data-fill-page]]:h-full has-[>[data-fill-page]]:max-w-none">
+                  <Outlet />
+                </div>
+              </main>
+            </div>
+          </div>
+        </div>
+
+        {/* The floating dock. It is at the root of the shell, so that no transformed ancestor holds it. */}
+        {(showMobileShell || !fillsPage) && (
+          <Dock
+            place={showMobileShell ? 'thumb' : 'page'}
+            onNew={() => setLaunchOpen(true)}
+            onResume={shell.openResume}
+            className={compact ? 'peer-has-[[data-terminal],[data-chat]]/shell:hidden' : undefined}
+          />
+        )}
+
+        {palette.isOpen && <CommandPalette onClose={palette.close} onNew={() => setLaunchOpen(true)} onResume={shell.openResume} />}
+        {launchOpen && <LaunchDialog onClose={() => setLaunchOpen(false)} />}
+        {resumeOpen && <ResumePicker onClose={() => setResumeOpen(false)} />}
+
+        {/* Toasts — app-global, owned by the shell */}
+        <Toaster toasts={toasts} onDismiss={dismiss} />
+      </ToastProvider>
+    </ShellContext.Provider>
+  )
+}

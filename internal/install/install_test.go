@@ -1,0 +1,256 @@
+package install
+
+import (
+	"errors"
+	"maps"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestInstallAgainAndUpgrade(t *testing.T) {
+	r := newRig(t)
+	r.host.Env["HELMYARD_DATA_DIR"] = filepath.Join(r.home, "my data")
+	logins := ""
+	r.options.Login = func(dir string) error { logins = dir; return nil }
+	r.check(r.install())
+	p := r.paths()
+	if r.read(p.program) != "program one" || !strings.Contains(r.read(p.unit), `HELMYARD_DATA_DIR=`+p.data+`"`) {
+		t.Error("program or unit")
+	}
+	if !r.linger || logins != p.data || !strings.Contains(r.out.String(), "helmyard doctor") {
+		t.Error("linger, login or the last word")
+	}
+	want := []string{"systemctl --user daemon-reload", "loginctl show-user", "loginctl enable-linger",
+		"systemctl --user enable helmyard.service", "systemctl --user restart helmyard.service", "GET /api/healthz"}
+	at := 0
+	for _, call := range r.calls {
+		if at < len(want) && strings.HasPrefix(call, want[at]) {
+			at++
+		}
+	}
+	if at != len(want) {
+		t.Errorf("%q", r.calls)
+	}
+
+	before := r.tree()
+	r.check(r.install())
+	if !maps.Equal(before, r.tree()) {
+		t.Error("an install again changed files")
+	}
+
+	// Another shell that lacks the variable, and no terminal: the earlier answers and folders.
+	delete(r.host.Env, "HELMYARD_DATA_DIR")
+	r.write(r.source, "program two")
+	r.options.Version, r.options.Hooks = "1.1.0", nil
+	r.active = true
+	r.daemonRuns()
+	r.check(r.install())
+	if r.read(p.program) != "program two" || r.read(p.previous) != "program one" ||
+		!strings.Contains(r.read(p.unit), p.data) || !strings.Contains(r.read(p.manifest()), "1.1.0") {
+		t.Error("the upgrade")
+	}
+	r.write(r.source, "program three")
+	r.check(r.install())
+	if r.read(p.previous) != "program two" {
+		t.Error("previous is not the one before")
+	}
+}
+
+func TestDryRunWritesNothing(t *testing.T) {
+	r := newRig(t)
+	r.options.DryRun, r.options.Hooks = true, nil
+	before := r.tree()
+	r.check(r.install())
+	if !maps.Equal(before, r.tree()) || !strings.Contains(r.out.String(), "nothing is written") {
+		t.Error(r.out.String())
+	}
+	if r.called("loginctl enable") != 0 || r.called("systemctl --user restart") != 0 || r.called("systemctl --user daemon") != 0 {
+		t.Errorf("%q", r.calls)
+	}
+}
+
+func TestEachFailedCheckWritesNothing(t *testing.T) {
+	listen := func(r *rig, host string) {
+		_, port, _ := net.SplitHostPort(r.host.Env["HELMYARD_ADDR"])
+		l, err := net.Listen("tcp", net.JoinHostPort(host, port))
+		if err != nil {
+			r.t.Skip(err)
+		}
+		r.t.Cleanup(func() { _ = l.Close() })
+	}
+	for name, c := range map[string]struct {
+		spoil func(r *rig)
+		says  string
+	}{
+		"root": {func(r *rig) { r.host.UID = 0 }, "root"},
+		"no tmux": {func(r *rig) {
+			r.host.OSRelease = "ID=mint\nID_LIKE=\"ubuntu debian\"\n"
+			r.host.LookPath = func(string) (string, error) { return "", errors.New("no") }
+		}, "sudo apt install tmux"},
+		"old tmux":        {func(r *rig) { r.answers["tmux -V"] = "tmux 3.1c\n" }, "too old"},
+		"no systemd":      {func(r *rig) { r.answers["systemctl --user is-system-running"] = "offline\n" }, "--no-service"},
+		"port taken":      {func(r *rig) { listen(r, "127.0.0.1") }, "is taken"},
+		"other port":      {func(r *rig) { listen(r, "::1") }, "is taken"},
+		"foreign program": {func(r *rig) { r.write(r.paths().program, "another's") }, "not of this installer"},
+		"link": {func(r *rig) {
+			r.write(r.paths().program+".real", "x")
+			r.check(os.Symlink(r.paths().program+".real", r.paths().program))
+		}, "link"},
+		"foreign unit":   {func(r *rig) { r.write(r.paths().unit, "[Service]\n") }, "not of this installer"},
+		"bad hooks file": {func(r *rig) { r.write(filepath.Join(r.home, ".claude", "settings.json"), "{") }, "leave out --hooks"},
+		"manual daemon":  {func(r *rig) { r.daemonRuns() }, "stop it first"},
+		"line break":     {func(r *rig) { r.host.Env["HELMYARD_CONFIG"] = "/a\nb" }, "line break"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			c.spoil(r)
+			before := r.tree()
+			err := r.install()
+			if err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Fatalf("%v", err)
+			}
+			if !maps.Equal(before, r.tree()) || r.called("loginctl enable") != 0 {
+				t.Error("something was written")
+			}
+		})
+	}
+}
+
+func TestWithoutServiceAndWithAnswersAtATerminal(t *testing.T) {
+	r := newRig(t)
+	r.answers["systemctl --user is-system-running"] = "offline\n"
+	no := false
+	r.options.Service, r.options.Hooks = &no, nil
+	r.host.Terminal, r.host.In = true, strings.NewReader("")
+	r.check(r.install())
+	p := r.paths()
+	if _, err := os.Stat(p.unit); !os.IsNotExist(err) || r.called("loginctl") != 0 {
+		t.Error("a unit or linger without a service")
+	}
+	if _, err := os.Stat(filepath.Join(r.home, ".claude")); !os.IsNotExist(err) {
+		t.Error("hooks that nobody asked for")
+	}
+	// Remembered, without a terminal.
+	r.options.Service, r.host.Terminal = nil, false
+	r.check(r.install())
+}
+
+// Hooks are never installed or taken out but on the user's word, also by an upgrade.
+func TestTheHooksStayAsTheyAreWithoutTheFlag(t *testing.T) {
+	r := newRig(t)
+	claude, codex := filepath.Join(r.home, ".claude", "settings.json"), filepath.Join(r.home, ".codex", "hooks.json")
+	r.options.Hooks = nil
+	r.check(r.install())
+	for _, path := range []string{claude, codex} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s was made", path)
+		}
+	}
+	if !strings.Contains(r.out.String(), "helmyard hooks install") {
+		t.Error(r.out.String())
+	}
+	yes, no := true, false
+	r.options.Hooks = &yes
+	r.check(r.install())
+	r.check(os.Remove(codex))
+	before := r.read(claude)
+	for _, answer := range []*bool{nil, &no} {
+		r.options.Hooks = answer
+		r.check(r.install())
+		if _, err := os.Stat(codex); !os.IsNotExist(err) || r.read(claude) != before {
+			t.Error("an upgrade changed the hooks")
+		}
+	}
+}
+
+func TestTheAddressOfTheConfiguration(t *testing.T) {
+	r := newRig(t)
+	delete(r.host.Env, "HELMYARD_ADDR")
+	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "listen: 0.0.0.0:7272\n")
+	p := r.paths()
+	if p.addr != "0.0.0.0:7272" || p.unitEnv["HELMYARD_ADDR"] != "" {
+		t.Errorf("%q, unit %q", p.addr, p.unitEnv)
+	}
+}
+
+// The variable counts more than the file, also when it names the usual address: without it in the
+// unit the service would listen at the file's.
+func TestTheVariableIsKeptWhereTheFileSaysOtherwise(t *testing.T) {
+	r := newRig(t)
+	file := filepath.Join(r.home, ".config", "helmyard", "config.yaml")
+	for _, c := range []struct{ file, env, unit string }{
+		{"listen: 0.0.0.0:7272\n", defaultAddr, defaultAddr},
+		{"listen: 0.0.0.0:7272\n", "0.0.0.0:7272", ""},
+		{"", "127.0.0.1:7272", "127.0.0.1:7272"},
+		{"", defaultAddr, ""},
+	} {
+		r.write(file, c.file)
+		r.host.Env["HELMYARD_ADDR"] = c.env
+		if p := r.paths(); p.addr != c.env || p.unitEnv["HELMYARD_ADDR"] != c.unit {
+			t.Errorf("%+v: %q, unit %q", c, p.addr, p.unitEnv)
+		}
+	}
+}
+
+func TestARefusedLingerIsAWarning(t *testing.T) {
+	r := newRig(t)
+	r.fails["loginctl enable-linger"] = true
+	r.check(r.install())
+	if !strings.Contains(r.out.String(), "sudo loginctl enable-linger someone") || strings.Contains(r.read(r.paths().manifest()), `"linger": true`) {
+		t.Error(r.out.String())
+	}
+}
+
+func TestAServiceThatDoesNotStartShowsItsJournal(t *testing.T) {
+	r := newRig(t)
+	r.health = "0.9"
+	r.answers["journalctl --user --unit helmyard.service --lines 20 --no-pager"] = "the reason\n"
+	if err := r.install(); err == nil || !strings.Contains(r.out.String(), "the reason") {
+		t.Errorf("%v\n%s", err, r.out)
+	}
+}
+
+var installSteps = []string{"manifest", "program", "hooks", "unit", "linger", "enable", "service"}
+
+func TestCutOffAfterEachStepAndRunAgain(t *testing.T) {
+	cut := errors.New("cut")
+	for _, at := range installSteps {
+		for _, then := range []string{"install", "upgrade", "uninstall"} {
+			t.Run(at+" then "+then, func(t *testing.T) {
+				r := newRig(t)
+				seen := []string{}
+				r.options.After = func(step string) error {
+					seen = append(seen, step)
+					if step == at {
+						return cut
+					}
+					return nil
+				}
+				if err := r.install(); !errors.Is(err, cut) {
+					t.Fatalf("%v after %q", err, seen)
+				}
+				r.options.After = nil
+				if then == "uninstall" {
+					r.check(r.uninstall(Removal{}))
+					got := slices.Sorted(maps.Keys(r.tree(".local/share/helmyard")))
+					// Linger stays without a terminal to ask.
+					if !r.linger && !slices.Equal(got, []string{".", ".local", ".local/share"}) {
+						t.Errorf("left: %q", got)
+					}
+					return
+				}
+				if then == "upgrade" {
+					r.write(r.source, "program two")
+				}
+				r.check(r.install())
+				if r.read(r.paths().program) != r.read(r.source) {
+					t.Error("the program")
+				}
+			})
+		}
+	}
+}
