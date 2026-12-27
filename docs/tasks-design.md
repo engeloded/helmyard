@@ -248,6 +248,8 @@ that runs.
 **The address.** `https`, `ssh`, `user@host:path`, `file://` or a folder's full path, and no login in it. Refused: a folder in the
 project's root, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
 branch, needs the owner's word again, also when the settings were edited by hand. It then gets the waiting changes and the whole board.
+If a ticket comes first on such a branch, its commit also holds a `board.json`, with the next settings that are sent or those in
+force. Older ones are not kept, since they could be what the owner has dropped.
 
 **Private.** Before each push the program asks without a login whether anybody can read the repository. If so, it is refused. If an
 `https` address wants a login, it is used. In every other case, always for `ssh` and folders, nobody can tell, and `--private` is the

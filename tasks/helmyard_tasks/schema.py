@@ -95,13 +95,13 @@ STEPS: tuple[tuple[str, ...], ...] = (
         "INSERT INTO publication VALUES (0, CURRENT_TIMESTAMP, '', 0, '', '', '', '', 0, '', 0, '', '', '', '', '')",
         """CREATE TABLE queued_changes (
             change    INTEGER NOT NULL,
-            position  INTEGER NOT NULL,  -- -1 for settings that go along with tickets
+            position  INTEGER NOT NULL,
             at        TEXT NOT NULL,
             action    TEXT NOT NULL,
             ticket_id TEXT NOT NULL,  -- '' for a change of the settings, and for the whole board
             revision  INTEGER NOT NULL,
-            fields    TEXT NOT NULL,  -- '' for the settings that are in force when it is sent
-            document  TEXT NOT NULL,  -- for settings: those before them, as publication.settings has them
+            fields    TEXT NOT NULL,
+            document  TEXT NOT NULL,
             tickets   INTEGER NOT NULL,  -- how many the board had then
             PRIMARY KEY (change, position)
         )""",

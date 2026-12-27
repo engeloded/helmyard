@@ -82,6 +82,11 @@ def board_json(project: Project, board: str, *, tickets: int, change: int) -> st
     })
 
 
+def with_numbers(board: str, *, tickets: int, change: int) -> str:
+    """The same :func:`board_json` for another change."""
+    return _json({**json.loads(board), "tickets": tickets, "change": change})
+
+
 def ticket_files(ticket_id: str, fields: str, document: str) -> dict[str, str]:
     return {f"{TICKETS}/{ticket_id}.md": document, f"{JSON}/{ticket_id}.json": fields}
 

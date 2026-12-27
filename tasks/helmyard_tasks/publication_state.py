@@ -108,9 +108,9 @@ def _next(tx: Transaction) -> int:
     return read(tx).changes
 
 
-def _add(tx: Transaction, entries: Iterable[Entry], first: int = 0) -> None:
+def _add(tx: Transaction, entries: Iterable[Entry]) -> None:
     tickets = _tickets(tx)
-    for position, entry in enumerate(entries, first):
+    for position, entry in enumerate(entries):
         tx.execute(
             "INSERT INTO queued_changes (change, position, at, action, ticket_id, revision, fields, document, tickets)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -158,9 +158,8 @@ def catch_up(tx: Transaction, project: Project) -> None:
     if state.settings == settings:
         return
     board = _waiting_board(tx)
-    withdrawn = board != 0 and state.settings_by == board  # nothing but the board would have told the old ones
     if state.settings or not board:
-        tell_settings(tx, _settings_now(tx, project), before=settings if withdrawn else state.settings)
+        tell_settings(tx, _settings_now(tx, project))
         board = 0
     change(tx, settings=settings, settings_by=board, seen="")
 
@@ -172,62 +171,14 @@ def settings_only_in_board(tx: Transaction, project: Project) -> str:
     return _settings_now(tx, project) if by and by == _waiting_board(tx) else ""
 
 
-def tell_settings(tx: Transaction, text: str, *, before: str = "") -> None:
-    """In a change of their own, with what :func:`settings_only_in_board` gave. The entry keeps
-    the settings *before* it, under which the tickets that wait already were written."""
-    _add(tx, [Entry(_next(tx), now(), SETTINGS, "", 0, text, before or read(tx).settings)])
+def tell_settings(tx: Transaction, text: str) -> None:
+    """In a change of their own, with what :func:`settings_only_in_board` gave."""
+    _add(tx, [Entry(_next(tx), now(), SETTINGS, "", 0, text, "")])
     change(tx, settings_by=0)
 
 
-def withdraw_settings(tx: Transaction, project: Project, whole_board: int) -> None:
-    """After a change of the settings was dropped, whose text must go nowhere: a ticket that was
-    written under them gets the next ones, which are sent anyway."""
-    following = next((entry for entry in queue(tx) if entry.action == SETTINGS), None)
-    if following is not None:
-        told = json.loads(following.fields)
-        portable = json.dumps(told["settings"], sort_keys=True, ensure_ascii=False)
-        tx.execute(
-            "UPDATE queued_changes SET document = ? WHERE change = ? AND action = ?",
-            (json.dumps([told["project"], portable], ensure_ascii=False), following.change, SETTINGS),
-        )
-        return
-    settings = settings_text(project)
-    if settings == read(tx).settings:  # still in force, and can be corrected until the board is sent
-        change(tx, settings_by=whole_board)
-        return
-    tell_settings(tx, _settings_now(tx, project), before=settings)
-    change(tx, settings=settings)
-
-
-def tell_settings_first(tx: Transaction, project: Project, whole_board: int) -> None:
-    """For a branch where the settings may not be: they go with the first change that waits, or
-    if only the *whole_board* does, before a ticket that is written until it is sent."""
-    state, waiting = read(tx), [entry for entry in queue(tx) if entry.action != WHOLE]
-    if not state.settings or not waiting:
-        change(tx, settings_by=whole_board if state.settings else 0)
-        return
-    withdrawn = state.settings_by == whole_board
-    if not withdrawn:
-        change(tx, settings_by=0)
-    first = waiting[0]
-    if first.action == SETTINGS:
-        return
-    # Written under those that the first change of them replaced.
-    known = next((entry.document for entry in waiting if entry.action == SETTINGS), "" if withdrawn else state.settings)
-    text = ""  # as they are when it is sent
-    if known:
-        name, portable = json.loads(known)
-        text = _board_json(tx, dataclasses.replace(project, name=name, portable=portable), first.change, first.tickets)
-    # The change keeps its number, by which it is known if it arrives by an old push.
-    _add(tx, [Entry(first.change, first.at, SETTINGS, "", 0, text, known)], first=-1)
-
-
 def _settings_now(tx: Transaction, project: Project) -> str:
-    return _board_json(tx, project, read(tx).changes + 1, _tickets(tx))
-
-
-def _board_json(tx: Transaction, project: Project, number: int, tickets: int) -> str:
-    return export.board_json(project, tx.board, tickets=tickets, change=number)
+    return export.board_json(project, tx.board, tickets=_tickets(tx), change=read(tx).changes + 1)
 
 
 def _tickets(tx: Transaction) -> int:

@@ -288,11 +288,27 @@ def _commits(project: Project, now: _Snapshot) -> list[tuple[int, bool, Commit]]
         changes.setdefault(entry.change, []).append(entry)
     made = [(number, entries[0].action == state.WHOLE, _commit(project, now, entries))
             for number, entries in changes.items()]
+    is_known = now.state.expected != "" and now.state.expected == now.state.confirmed_commit
+    if now.queue[0].ticket_id and not is_known:
+        number, whole, first = made[0]
+        files = {**first.files, export.BOARD: _first_settings(project, now)}
+        made[0] = (number, whole, dataclasses.replace(first, files=files))
     number, whole, last = made[-1]
     if not whole:  # what describes all tickets has to fit those that are there then
         head = export.head_files(project, now.board, now.stored, now.state.changes)
         made[-1] = (number, whole, dataclasses.replace(last, files={**last.files, **head}))
     return made
+
+
+def _first_settings(project: Project, now: _Snapshot) -> str:
+    """For a ticket that comes first on a branch where its settings may not be. They are the next
+    ones that are sent, or those in force, and never older ones: those can hold what the owner
+    has dropped."""
+    first = now.queue[0]
+    following = next((entry.fields for entry in now.queue if entry.action == state.SETTINGS), None)
+    if following is None:
+        return export.board_json(project, now.board, tickets=first.tickets, change=first.change)
+    return export.with_numbers(following, tickets=first.tickets, change=first.change)
 
 
 def _commit(project: Project, now: _Snapshot, entries: Sequence[state.Entry]) -> Commit:
@@ -301,15 +317,9 @@ def _commit(project: Project, now: _Snapshot, entries: Sequence[state.Entry]) ->
         number = now.state.changes
         files = export.whole_board(project, now.board, now.stored, number)
         return Commit(_message(f"Whole board at change {number}", number, now.board), first.at, files, export.OURS)
-    files: dict[str, str] = {}
     if first.action == state.SETTINGS:
-        entries = entries[1:]
-        files[export.BOARD] = first.fields or export.board_json(
-            project, now.board, tickets=entries[0].tickets, change=number
-        )
-    if not entries:
-        return Commit(_message("Settings", number, now.board), first.at, files)
-    first = entries[0]
+        return Commit(_message("Settings", number, now.board), first.at, {export.BOARD: first.fields})
+    files: dict[str, str] = {}
     for entry in entries:
         files |= export.ticket_files(entry.ticket_id, entry.fields, entry.document)
     subject = f"{len(entries)} tickets {first.action}"
@@ -527,7 +537,7 @@ def accept(places: Places, name: str, wish: Wish) -> dict[str, object]:
         if again != project or changed_now != changed:
             raise ProjectChoiceError(f"the settings of {name} have changed meanwhile. Nothing was done: run it again")
         with backend.publication_write() as tx:
-            answer = _accepted(tx, changed, history, wish, vouched=vouched)
+            answer = _accepted(tx, target, history, wish, vouched=vouched)
         if changed != project:
             projects.replace_settings(places, name, text)
     return {"name": name, "remote": changed.publish.remote, "branch": changed.publish.branch, **answer,
@@ -559,10 +569,8 @@ def _checked_history(project: Project, onto: str, *, vouched: bool) -> list[str]
         raise BoardError(f"nothing was changed. {_told(project, failure)}") from None
 
 
-def _accepted(
-    tx: Transaction, project: Project, history: Sequence[str], wish: Wish, *, vouched: bool
-) -> dict[str, object]:
-    before, target = state.read(tx), project.publish.target
+def _accepted(tx: Transaction, target: str, history: Sequence[str], wish: Wish, *, vouched: bool) -> dict[str, object]:
+    before = state.read(tx)
     _check_drop(before, wish.drop)
     there = _arrived(tx, history)
     pushes = state.open_pushes(tx)
@@ -574,16 +582,10 @@ def _accepted(
     concerned = _concerned(pushes, sent, dropped, target, base)
     other = {} if before.target == target else {"confirmed_commit": "", "confirmed_change": 0, "confirmed_at": ""}
     number = state.add_whole_board(tx, before.gap_at or state.now())
-    # Those that go along with a ticket are a copy of what was told before.
-    if {entry.change for entry in dropped if entry.action == state.SETTINGS} - {
-        entry.change for entry in dropped if entry.ticket_id
-    }:
-        state.withdraw_settings(tx, project, number)
     state.change(
         tx, target=target, vouched=target if vouched else "", expected=base, accepted_change=number, gap_at="",
         failure="", stopped="", failing_since="", seen="", **other,
     )
-    state.tell_settings_first(tx, project, number)
     return {
         "onto": base or NONE,
         "dropped": [{"change": entry.change, "ticket_id": entry.ticket_id or None, "action": entry.action,

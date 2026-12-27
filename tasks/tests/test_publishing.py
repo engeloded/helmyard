@@ -892,14 +892,14 @@ def test_the_first_settings_go_before_the_first_ticket_after_a_failed_pass(publi
     assert "Alpha" in published.there("board.json", "main~3") and "Beta" in published.there("board.json", "main~1")
 
 
-def test_the_settings_go_first_again_after_the_branch_was_removed(board, monkeypatch):
+def test_the_settings_are_there_from_the_first_commit_after_the_branch_was_removed(board, monkeypatch):
     board.rewind(None)
     without_a_pass(board, monkeypatch, onto="none")
     board.ticket("Two")
     board.settings(files={"index_title": "Beta"})
     assert board.run_pass() == "current"
-    assert [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()] == ["Settings", "Two", "Settings", "board"]
-    assert "Beta" not in board.there("board.json", "main~3") and "Beta" in board.there("board.json", "main~1")
+    assert [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()] == ["Two", "Settings", "board"]
+    assert "Beta" in board.there("board.json", "main~2")  # the next that are sent
 
 
 @pytest.mark.parametrize("later", [False, True])
@@ -918,29 +918,31 @@ def test_the_settings_go_with_a_ticket_that_waited_for_a_new_branch(board, monke
     names = ["Two", *(["Three"] if later else []), "Settings", "board"]
     assert [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()] == names
     first = f"main~{len(names) - 1}"
-    assert "Beta" not in board.there("board.json", first) and "Beta" in board.there("board.json", "main~1")
+    assert "Beta" in board.there("board.json", first)
     assert board.differences(board.home.folder / "check") == []
 
 
-def test_each_ticket_keeps_the_settings_that_it_was_written_under(board, monkeypatch):
-    """Also if they changed before the branch was lost."""
+def test_the_first_ticket_of_a_new_branch_takes_the_next_settings(board, monkeypatch):
+    """Older ones are not kept: they could be what the owner dropped."""
     board.settings(files={"index_title": "Alpha"})
     assert board.run_pass() == "current"
     board.refuses("exit 1")
     board.ticket("Two")
     board.settings(files={"index_title": "Beta"})
     board.ticket("Three")
+    board.settings(files={"index_title": "Gamma"})
     assert board.run_pass() == "failing"
     board.refuses(None)
     board.rewind(None)
     without_a_pass(board, monkeypatch, onto="none")
     assert board.run_pass() == "current"
-    assert [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()] == ["Two", "Settings", "Three", "board"]
-    told = [json.loads(board.there("board.json", f"main~{back}")) for back in (3, 2, 1, 0)]
-    assert [one["settings"]["files"]["index_title"] for one in told] == ["Alpha", "Beta", "Beta", "Beta"]
-    number = int(re.search(r"Change: (\d+)", run_git(board.remote, "log", "-1", "--format=%b", "main~3").stdout)[1])
+    assert [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()] == [
+        "Two", "Settings", "Three", "Settings", "board"]
+    told = [json.loads(board.there("board.json", f"main~{back}")) for back in (4, 3, 2, 1, 0)]
+    assert [one["settings"]["files"]["index_title"] for one in told] == ["Beta", "Beta", "Beta", "Gamma", "Gamma"]
+    number = int(re.search(r"Change: (\d+)", run_git(board.remote, "log", "-1", "--format=%b", "main~4").stdout)[1])
     assert told[0]["change"] == number
-    assert [one["tickets"] for one in told] == [2, 2, 2, 3]
+    assert [one["tickets"] for one in told] == [2, 2, 2, 3, 3]
 
 
 @pytest.mark.parametrize("noticed", [True, False])
@@ -983,8 +985,34 @@ def test_dropped_settings_stay_away_when_more_is_dropped(board, noticed, onto):
     history = run_git(board.remote, "log", "-p", "--format=%s", "main").stdout
     assert "created: Three" in history and "Corrected" in history and "Withdrawn" not in history
     first = run_git(board.remote, "log", "--format=%H", "--grep=created: Three", "main").stdout.strip()
-    assert "Corrected" in board.there("board.json", first)
+    # On the same branch those that are there still hold for it.
+    assert ("Corrected" in board.there("board.json", first)) == (onto == "none")
     assert board.differences(board.home.folder / "check") == []
+
+
+def test_a_ticket_after_dropped_settings_does_not_tell_them(board):
+    """Not while they are in force, and not after a write that was not queued."""
+    board.refuses("exit 1")
+    board.settings(files={"index_title": "Withdrawn"})
+    numbers = []
+    for title in ("Two", "Spare", "Three"):
+        board.ticket(title)
+        numbers.append(max(entry.change for entry in board.queue() if entry.ticket_id))
+    board.publish("--drop", numbers[0], onto=board.tip())
+    board.ticket("Four")
+    address = json.loads(board.home.places.file("shop").read_text())["publish"]
+    board.settings(publish=None)
+    board.ticket("Off")
+    board.settings(publish=address, files={"index_title": "Corrected"})
+    board.run_pass()
+    board.publish("--drop", numbers[1], onto=board.tip())
+    board.settings(files={"index_title": "Later"})
+    board.refuses(None)
+    assert board.run_pass() == "current"
+    history = run_git(board.remote, "log", "-p", "--format=%s", "main").stdout
+    assert "Withdrawn" not in history and history.index("Later") < history.index("Corrected")  # the newest first
+    first = run_git(board.remote, "log", "--format=%H", "--grep=created: Three", "main").stdout.strip()
+    assert "Later" not in board.there("board.json", first)
 
 
 def test_a_correction_of_dropped_settings_is_not_lost(board):
@@ -1011,7 +1039,7 @@ def test_a_dropped_ticket_takes_no_settings_from_the_others(board):
     board.ticket("Three")
     board.settings(files={"index_title": "Beta"})
     board.ticket("Four")
-    board.publish(onto=board.tip())  # Alpha goes along with Two
+    board.publish(onto=board.tip())
     board.refuses(None)
     assert board.publish("--drop", number, onto=board.tip())[0] == 0
     names = [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()]
