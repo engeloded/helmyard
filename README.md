@@ -46,10 +46,10 @@ Then run this as yourself. It refuses to run as root.
 curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh
 ```
 
-The script downloads the newest release, verifies its checksum, and its signature when it has one, and runs the installer inside. The program goes
-to `~/.local/bin/helmyard` and the service starts, now and at every boot. That is all it installs. If tmux is missing or too
-old, it shows the command of brew, apt, dnf or pacman that gets it and runs it only if you say yes. Without a terminal it
-asks nothing. It never installs Homebrew.
+The script downloads the newest release, verifies its checksum and, once releases are signed, its signature, and runs the
+installer inside. The program goes to `~/.local/bin/helmyard` and the service starts, now and at every boot. That is all it
+installs. If tmux is missing or too old, it shows the command of brew, apt, dnf or pacman that gets it and runs it only if
+you say yes. Without a terminal it asks nothing. It never installs Homebrew.
 
 For unattended installs pass flags after `sh -s --`, such as `--hooks` or `--vscode --accept-vscode-license`. `--dry-run`
 only shows what would happen:
@@ -96,9 +96,10 @@ It prints a link with a code that is good for one browser, for 10 minutes. Open 
 the link is a random one that belongs to your install, so plain `localhost` will not log you in. [Security](#security)
 says why.
 
-A new install opens a short setup. It shows the agents it found and asks about your shell, your project folders and the
-address to listen on. It offers VS Code in the browser, whose license you accept there, and you can pass that step by. It
-also offers to install the hooks. Please take the hooks: they are how Claude Code and Codex tell
+A new install opens a short setup. It shows the agents it found, and you can add one that runs through a wrapper. Then it asks
+about permissions, your project folders, alerts, what happens to sessions after a reboot, the address to listen on, the shell
+and the colours. You can pass each step by. It offers VS Code in the browser, whose license you accept there. It also offers to
+install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
 alone.
 
@@ -128,7 +129,8 @@ started from Helmyard, and continues the one you pick.
 Chat is a readable view of a running agent. Messages appear as they are written, tool calls are folded, and edits are shown
 as diffs. You can:
 
-- write to the agent, attach photos, queue messages while it works, and stop it
+- write to the agent, attach photos, queue messages while it works, and stop it (escape sequences and control characters in
+  pasted text are taken out)
 - start a line with `!` to run a shell command, as in the agent's own terminal (Claude then answers it, which costs a turn)
 - answer its questions and permission requests, and approve a plan or send it back
 - change the model, the reasoning effort and the permission mode of a running session, with the model list taken from the
@@ -156,7 +158,8 @@ reads git here.
 Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. The
 alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is on
 by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
-neither, so it is the quickest way to reach a phone.
+neither, so it is the quickest way to reach a phone. The bell, the Settings and the setup show whether push works on the device
+you hold, and send a test.
 
 ### On a phone
 
