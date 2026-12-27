@@ -32,27 +32,26 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv --hostname devbox
 
 media=$repo/docs/media
 mkdir -p "$media"
+# Only PNG, JPEG and GIF: GitHub's app for phones shows nothing else of a README.
 for png in "$work"/out/*.png; do
   [ -e "$png" ] || continue
-  ffmpeg -v error -y -i "$png" -c:v libwebp -quality 88 -compression_level 6 "$media/$(basename "${png%.png}").webp"
+  ffmpeg -v error -y -i "$png" -q:v 3 -pix_fmt yuvj420p "$media/$(basename "${png%.png}").jpg"
 done
 
 frames=$work/out/frames
 [ -d "$frames" ] || exit 0
-# Each part on a canvas of one size; the phone stands in the middle of it.
+# Each part is its caption above its pictures.
 for part in "$frames"/*/; do
   name=$(basename "$part")
-  case $name in
-    *phone) place='scale=-2:800:flags=lanczos,pad=1280:800:(ow-iw)/2:0:color=0x05070a' ;;
-    *) place='scale=1280:800:flags=lanczos' ;;
-  esac
-  ffmpeg -v error -y -f concat -safe 0 -i "$part/list.txt" \
-    -vf "fps=15,$place,format=yuv420p" -c:v libx264 -crf 14 -preset fast "$work/$name.mp4"
+  ffmpeg -v error -y -f concat -safe 0 -i "$part/list.txt" -loop 1 -i "$part/caption.png" -filter_complex \
+    '[0:v]fps=15,scale=780:1240:flags=lanczos,setsar=1[picture];[1:v]fps=15,scale=780:140,setsar=1[caption];[caption][picture]vstack=shortest=1,format=yuv420p' \
+    -c:v libx264 -crf 14 -preset fast "$work/$name.mp4"
   echo "file $work/$name.mp4" >>"$work/parts.txt"
 done
 ffmpeg -v error -y -f concat -safe 0 -i "$work/parts.txt" \
   -c:v libx264 -crf 24 -preset veryslow -pix_fmt yuv420p -movflags +faststart -an "$media/demo.mp4"
-# GitHub shows an animated WebP inside a README, but not a video that is committed.
-ffmpeg -v error -y -i "$media/demo.mp4" -vf 'fps=10,scale=960:-2:flags=lanczos' \
-  -c:v libwebp_anim -loop 0 -quality 72 -compression_level 5 "$media/demo.webp"
+# GitHub does not show a committed video inside a README, but it does a GIF.
+ffmpeg -v error -y -i "$media/demo.mp4" -filter_complex \
+  'fps=8,scale=480:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle' \
+  -loop 0 "$media/demo.gif"
 du -h "$media"/*

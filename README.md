@@ -17,10 +17,10 @@ over yet, mainly the orchestration, where agents work through a series of steps.
 > **A login to Helmyard is a shell on your machine.** Read [Security](#security) before you open it to anything beyond
 > localhost.
 
-![A short tour: the home page and a plan to approve at the desk, then a new session and an answered question on a
-phone, and the same conversation back at the desk](docs/media/demo.webp)
+![A tour of half a minute: a plan to approve at the desk, then on a phone what needs you, a new session and a question
+answered with a tap](docs/media/demo.gif)
 
-<sup>Recorded with made-up projects and stand-in agents, without a model. [The same as a video](docs/media/demo.mp4).</sup>
+_Recorded with made-up projects and stand-in agents, without a model. [The same as a video](docs/media/demo.mp4)._
 
 [Install](#install) · [First run](#first-run) · [Features](#features) · [Configuration](#configuration) ·
 [Remote access](#remote-access) · [Security](#security) · [Command line](#command-line) · [macOS](#macos) ·
@@ -28,28 +28,41 @@ phone, and the same conversation back at the desk](docs/media/demo.webp)
 
 ## A look around
 
+### From your phone
+
 **Home** shows what needs you first, then what is running.
 
-![The home page with a clock, one session that waits for an approval and three live sessions](docs/media/home.webp)
+![The home page on a phone: one session waits for an approval](docs/media/phone-home.jpg)
 
-**Chat** shows a plan or a question as a card that you answer.
+**Chat** is the conversation, with what the agent changed.
 
-![A plan in Chat with the choices to approve it or to say what to change](docs/media/chat-plan.webp)
+![A conversation on a phone with the change to a file and the agent's summary](docs/media/phone-chat.jpg)
 
-**Terminal** is the agent's own screen.
+**A question** of the agent is a card that you answer.
 
-![A session in the terminal view, beside the files it changed](docs/media/terminal.webp)
+![A question with its choices on a phone](docs/media/phone-question.jpg)
 
-| New session | Settings |
-| --- | --- |
-| ![The dialog for a new session: agent, model, permission mode, folder and first message](docs/media/new-session.webp) | ![The general settings](docs/media/settings.webp) |
+**A plan** waits for your approval.
 
-**On a phone**
+![A plan on a phone that asks for approval](docs/media/phone-plan.jpg)
 
-<p>
-  <img src="docs/media/phone-home.webp" width="300" alt="The home page on a phone">
-  <img src="docs/media/phone-question.webp" width="300" alt="A question of an agent in Chat on a phone, with its choices">
-</p>
+**Terminal** is the agent's own screen, with the keys a phone has not.
+
+![The terminal of a session on a phone, with a row of keys below it](docs/media/phone-terminal.jpg)
+
+**New session** takes an agent, a folder and a first message.
+
+![The form for a new session on a phone](docs/media/phone-new-session.jpg)
+
+### At your desk
+
+![A plan in Chat with the choices to approve it or to say what to change](docs/media/chat-plan.jpg)
+
+![The terminal view of a session that changed a file and ran the tests](docs/media/terminal.jpg)
+
+![The dialog for a new session: agent, model, permission mode, folder and first message](docs/media/new-session.jpg)
+
+![The general settings: colours, clock and how sessions are grouped](docs/media/settings.jpg)
 
 ## How it works
 
