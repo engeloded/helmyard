@@ -494,3 +494,14 @@ it('makes no command of any other text', async () => {
   expect(sent()).not.toHaveProperty('shell')
   expect(box.get().text).toBe(' !rm x')
 })
+
+it('shows a paste as the daemon types it, and leaves the cleaning that counts to the daemon', async () => {
+  await show()
+  const pasted = '\u001b[32m/exit\u001b[0m'
+  write(pasted)
+  api.sendChatMessage.mockReturnValueOnce(new Promise(() => {}))
+  await press('Send')
+  // As it was: the daemon sees that only cleaning made it a command, and runs none.
+  expect(api.sendChatMessage).toHaveBeenCalledWith(`x${n}`, { id: expect.any(String), text: pasted, photos: [] })
+  expect(outboxOf(`x${n}`).get().outgoing?.text).toBe('/exit')
+})

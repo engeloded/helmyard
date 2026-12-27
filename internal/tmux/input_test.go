@@ -202,16 +202,6 @@ func TestAPasteCannotPressKeys(t *testing.T) {
 	}
 }
 
-func TestPlainText(t *testing.T) {
-	for in, want := range map[string]string{
-		"a\tb\nc": "a\tb\nc", "a\r\nb\rc": "a\nb\nc", "\x1b[201~\r": "[201~\n", "\x00\x03\x7f\u009bשלום 🙂": "שלום 🙂",
-	} {
-		if got := PlainText(in); got != want {
-			t.Errorf("%q: %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestSubmitPressesEnterOnlyWhenReady(t *testing.T) {
 	r := newRig(t)
 	if err := r.start("a", "run-1", "/bin/bash", "-c", `stty raw -echo; printf ready; cat -v`); err != nil {

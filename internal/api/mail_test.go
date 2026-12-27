@@ -96,3 +96,14 @@ func TestMessagesThatAreRefused(t *testing.T) {
 		t.Errorf("%d %s", status, body)
 	}
 }
+
+func TestMessageTextIsCleaned(t *testing.T) {
+	r := newRig(t)
+	r.add("a")
+	if status, body := r.call("POST", "/api/messages", `{"id":"m1","to":"a","text":"\u001b[32mgreen\u001b[201~\r\nnext"}`); status != 202 {
+		t.Fatalf("%d %s", status, body)
+	}
+	if _, body := r.call("GET", "/api/messages/m1", ""); !strings.Contains(body, `"text":"green\nnext"`) {
+		t.Error(body)
+	}
+}

@@ -1,6 +1,7 @@
 import { askChatAgent, cancelChatLine, editChatMessage, forgetChatResult, getChatMessage, getChatResult, sendChatMessage, uploadChatPhoto, type ChatAsk } from '@/api/client'
 import { APIError, type ChatEntry, type ChatMessage, type ChatQueueResult, type ChatRefusal, type ChatSent, type ChatStopped, type WaitingLine } from '@/api/types'
 import { readablePhoto } from '@/components/advanced/terminalPhotos'
+import { plainText, textToSend } from '@/lib/cleanText'
 import { errorMessage } from '@/lib/errorMessage'
 import { randomId } from '@/lib/pageUse'
 import { bare } from './chatWindow'
@@ -62,6 +63,8 @@ export interface Outgoing extends Written {
   edit?: Editing
   /** A command from the menu: its text was never in the box. */
   chosen?: boolean
+  /** The text as written, where the daemon has to see it so (textToSend). `text` is what it types. */
+  raw?: string
 }
 
 export interface Notice {
@@ -229,9 +232,8 @@ const isAnswer = (error: unknown): error is APIError => error instanceof APIErro
 const join = (first: string, second: string) => [first, second].filter((text) => text.trim()).join('\n\n')
 const same = (a: Written, b: Written) => a.text === b.text && !a.shell === !b.shell && a.photos.join() === b.photos.join()
 
-// Pasted text can hold control characters, which nobody sees and the daemon refuses.
-// eslint-disable-next-line no-control-regex
-const visible = (text: string) => text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '').trim()
+// Pasted output of a terminal holds sequences and control characters, which the daemon takes out.
+const visible = (text: string) => plainText(text).trim()
 
 function readKept(sessionId: string): Kept {
   try {
@@ -495,8 +497,9 @@ export class Outbox {
     if (shell && written.photos.length > 0) return this.set({ notice: { text: NO_PHOTOS } })
     if (shell && written.text === '!') return
     const id = lost && !editing && same(lost, { ...written, shell }) ? lost.id : randomId()
+    const raw = textToSend(this.state.text, written.text)
     this.set({ text: '', photos: [], editing: undefined })
-    await this.deliver({ id, at: Date.now(), after, state: 'sending', now: now && !shell, edit: editing, ...(shell && { shell }), ...written })
+    await this.deliver({ id, at: Date.now(), after, state: 'sending', now: now && !shell, edit: editing, ...(shell && { shell }), ...(raw !== written.text && { raw }), ...written })
   }
 
   /** Sends a command from the menu. What is written stays in the box. */
@@ -509,12 +512,13 @@ export class Outbox {
   private async deliver(outgoing: Outgoing, sure = false) {
     const { id, text, photos, shell } = outgoing
     const written = { text, photos, ...(shell && { shell }) }
+    const request = { ...written, text: outgoing.raw ?? text }
     // Kept before it goes, so that a page that is closed now still knows of it.
     this.set({ lost: undefined, gone: null, notice: null, besideNotice: null, outgoing })
     this.sending = true
     try {
       const { conversation, entry } = outgoing.edit ?? {}
-      this.settle(id, await (conversation && entry ? editChatMessage(this.sessionId, { id, ...written, conversation, entry }) : sendChatMessage(this.sessionId, { id, ...written, ...(sure && { sure }) })))
+      this.settle(id, await (conversation && entry ? editChatMessage(this.sessionId, { id, ...request, conversation, entry }) : sendChatMessage(this.sessionId, { id, ...request, ...(sure && { sure }) })))
     } catch (error) {
       if (error instanceof APIError && error.status < 500) {
         // It was not even tried.
@@ -538,11 +542,12 @@ export class Outbox {
     const { lost, beside } = this.state
     const isAgain = !isStart && lost !== undefined && same(lost, written)
     const outgoing: Outgoing = { id: isAgain ? lost.id : randomId(), at: Date.now(), state: 'sending', apart, ...written }
+    const given = isStart ? START_PLAN : textToSend(apart.text, written.text)
     // The comment is out of its box like any message, so what is written meanwhile is another one.
     this.set({ outgoing, beside: isStart ? beside : undefined, lost: isAgain ? undefined : lost, notice: null, besideNotice: null })
     this.sending = true
     try {
-      return this.settle(outgoing.id, await sendChatMessage(this.sessionId, { id: outgoing.id, ...(isStart ? { text: '', photos: [], start: apart.start } : written) }))
+      return this.settle(outgoing.id, await sendChatMessage(this.sessionId, { id: outgoing.id, ...(isStart ? { text: '', photos: [], start: apart.start } : { ...written, text: given }) }))
     } catch (error) {
       if (error instanceof APIError && error.status < 500) {
         this.giveBack(outgoing, { text: errorMessage(error) })
