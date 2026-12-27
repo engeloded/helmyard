@@ -68,8 +68,8 @@ func parseVersion(out string) string {
 
 // Versions asks programs for their version, each once until its file changes.
 type Versions struct {
-	// Path is the PATH of a session, in which a script finds what runs it.
-	Path string
+	// Env is what the programs run in: that of a session, in which a script finds what runs it.
+	Env func() []string
 
 	mu   sync.Mutex
 	read map[string]versionRead
@@ -98,7 +98,7 @@ func (v *Versions) Of(ctx context.Context, program string) string {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), versionTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, "--version")
-	cmd.Env = append(os.Environ(), "PATH="+v.Path)
+	cmd.Env = v.Env()
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	version := ""

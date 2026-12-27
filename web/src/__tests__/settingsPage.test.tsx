@@ -117,6 +117,12 @@ describe('SettingsPage', () => {
     expect(area().value).toContain('command: "router \\"a"')
     await go('Agents')
     if (!screen.queryByLabelText('Command')) press(/^work/)
+    // Opened again, it is still what the file has, and says what is wrong with it.
+    press(/^work/)
+    expect(screen.queryByLabelText('Command')).toBeNull()
+    press(/^work/)
+    expect(screen.getByLabelText('Command')).toHaveValue('router "a')
+    expect(screen.getByText('A quote is not closed.')).toBeInTheDocument()
     type('Command', 'router "a"')
     await showFile()
     expect(area().value).toContain('[router, a]')

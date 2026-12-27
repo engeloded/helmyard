@@ -45,7 +45,7 @@ func TestVersionsReadsAProgramOnceUntilItChanges(t *testing.T) {
 		}
 	}
 	write("1.2.3")
-	v := &Versions{Path: "/usr/bin:/bin"}
+	v := &Versions{Env: func() []string { return []string{"PATH=/usr/bin:/bin"} }}
 	for range 2 {
 		if got := v.Of(context.Background(), program); got != "1.2.3" {
 			t.Fatalf("got %q", got)

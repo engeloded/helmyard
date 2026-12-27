@@ -181,10 +181,11 @@ function LinesControl({ id, describedBy, value, placeholder, onSet }: Omit<Contr
 
 /** A command as one line. The file has its words apart; one that it has as a line is read the same. */
 function CommandControl({ id, describedBy, value, placeholder, onSet }: Omit<ControlProps, 'field'> & { placeholder: string }) {
-  const words = typeof value === 'string' ? splitCommand(value).words : listOf(value)
+  const line = typeof value === 'string' ? splitCommand(value) : null
+  const words = line ? line.words : listOf(value)
   const [draft, setDraft] = useState<string | null>(null)
   const typed = draft === null ? null : splitCommand(draft)
-  const text = typed && same(typed.words, words) ? draft! : joinCommand(words)
+  const text = typed && same(typed.words, words) ? draft! : line?.open ? String(value) : joinCommand(words)
   // One word with blanks in it is most likely a whole command line that was taken as a name.
   const [first] = words
   const isUnsplit = words.length === 1 && /\s/.test(first) && (!/^~?\//.test(first) || first.includes(' -'))
@@ -206,7 +207,7 @@ function CommandControl({ id, describedBy, value, placeholder, onSet }: Omit<Con
         }}
         {...plainInput}
       />
-      {typed?.open && <p className="text-xs text-warning-foreground">A quote is not closed.</p>}
+      {(typed ?? line)?.open && <p className="text-xs text-warning-foreground">A quote is not closed.</p>}
       {isUnsplit && (
         <div className="space-y-1 text-xs text-warning-foreground">
           <p>This is read as the name of one program, with its blanks.</p>

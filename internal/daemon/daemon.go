@@ -275,7 +275,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor: editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
-		Mail:   d.mail, Programs: d.supervisor.Program, AgentVersion: (&harness.Versions{Path: opts.SessionPath}).Of, JiraTransport: opts.JiraTransport, Updates: updates,
+		Mail:   d.mail, Programs: d.supervisor.Program, AgentVersion: (&harness.Versions{Env: d.supervisor.ProgramEnv}).Of, JiraTransport: opts.JiraTransport, Updates: updates,
 	})
 	return err
 }
