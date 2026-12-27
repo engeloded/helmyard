@@ -16,7 +16,7 @@ import tempfile
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -38,6 +38,8 @@ class Transaction:
     connection: sqlite3.Connection
     #: The id of the board.
     board: str
+    #: The tickets that were changed in here, in that order.
+    changed: list[str] = field(default_factory=list)
 
     def execute(self, sql: str, values: Any = ()) -> sqlite3.Cursor:
         return self.connection.execute(sql, values)
@@ -67,6 +69,14 @@ class Database:
         """The only writer, from the start: what is read in here stays true until the end. An
         exception undoes everything."""
         return self._transaction("BEGIN IMMEDIATE")
+
+    @contextmanager
+    def write_to(self, board: str) -> Iterator[Transaction]:
+        """Like :meth:`write`, of the board with this id, under whatever name or root."""
+        with self._transaction("BEGIN IMMEDIATE", adopting=True) as tx:
+            if tx.board != board:
+                raise BoardError(f"there is another board at {self.path} now")
+            yield tx
 
     def adoptable(self):
         """Like :meth:`read`, of a board that may have another name or root."""

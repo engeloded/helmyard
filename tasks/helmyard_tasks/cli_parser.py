@@ -92,9 +92,31 @@ def _add_projects(sub) -> None:
         "--undo", action="store_true",
         help="back to the files, while nothing was written to the database; without --apply only tell whether it can",
     )
+    _add_publishing(actions)
     actions.add_parser("list", help="list all projects")
     check = actions.add_parser("check", help="check one project or all")
     check.add_argument("name", nargs="?")
+
+
+def _add_publishing(actions) -> None:
+    publish = actions.add_parser(
+        "publish", help="send every change of a database to a private Git repository: look first, then turn it on",
+        description="Without --apply nothing is changed: it tells what is there, what would be replaced, and the "
+        "command to run. The branch belongs to Helmyard from then on. Any other commit there stops it until you "
+        "name that commit with --onto. Every word of a ticket is published there.",
+    )
+    publish.add_argument("name")
+    publish.add_argument("--remote", metavar="ADDRESS", help="https, ssh, file:// or a folder's full path")
+    publish.add_argument("--branch", help="default: main")
+    publish.add_argument(
+        "--private", action="store_true", help="say that only you can read it, where that cannot be tested"
+    )
+    publish.add_argument("--onto", metavar="COMMIT", help='what is there now, "none" for no branch; needed with --apply')
+    publish.add_argument(
+        "--drop", type=int, metavar="N", help="never send the waiting changes up to number N, such as one with a password"
+    )
+    publish.add_argument("--off", action="store_true", help="stop publishing; what is there stays")
+    publish.add_argument("--apply", action="store_true", help="do it (default: only tell)")
 
 
 def _adopt(parser: argparse.ArgumentParser) -> None:
@@ -245,6 +267,15 @@ def _add_maintenance(sub, project: Project) -> None:
     reconcile = sub.add_parser("reconcile-index", help="show or add rows that INDEX.md lacks")
     reconcile.add_argument("--apply", action="store_true", help="add them (default: only show them)")
     _no_commit(reconcile)
+    publish = sub.add_parser("publish", help="send now what waits for the private repository, and tell how it is")
+    publish.add_argument(
+        "--verify", nargs="?", const="", metavar="FOLDER",
+        help="then compare the repository, or an exported folder, with the database",
+    )
+    publish.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
+    sub.add_parser("publication", help="show how far the board is published")
+    export = sub.add_parser("export", help="write a database's tickets as files into a new folder")
+    export.add_argument("folder", type=Path)
     branch = sub.add_parser(
         "check-branch", help="exit 0 if a folder's checkout is on the project's branch, else 3"
     )

@@ -78,6 +78,8 @@ func TestNeitherUninstallNorPurgeTakesABoardAlong(t *testing.T) {
 		boards := filepath.Join(p.data, "tasks", "boards")
 		board := filepath.Join(boards, "shop.db")
 		r.write(board, "tickets")
+		cache := filepath.Join(boards, "shop.publish", "pass.lock")
+		r.write(cache, "locks")
 		if purge {
 			r.check(r.purge("delete\n"))
 			if out := r.out.String(); !strings.Contains(out, "left: "+boards) || !strings.Contains(out, "stays: boards") {
@@ -85,6 +87,9 @@ func TestNeitherUninstallNorPurgeTakesABoardAlong(t *testing.T) {
 			}
 		} else {
 			r.check(r.uninstall(Removal{}))
+		}
+		if r.read(cache) != "locks" {
+			t.Errorf("what publishing keeps is gone, purge %v", purge)
 		}
 		if r.read(board) != "tickets" {
 			t.Errorf("the board is gone, purge %v", purge)

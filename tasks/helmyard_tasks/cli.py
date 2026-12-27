@@ -6,6 +6,8 @@ With ``--json`` the answer is ``{"ok": true, "data": ...}`` or ``{"ok": false, "
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import sys
@@ -13,11 +15,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from helmyard_tasks import importing, projects
+from helmyard_tasks import importing, projects, publication_status, publish_commands
 from helmyard_tasks.backend import TaskBackend
 from helmyard_tasks.branch import check_branch
 from helmyard_tasks.cli_parser import axis_dest, build_parser
-from helmyard_tasks.cli_print import move_text, print_answer
+from helmyard_tasks.cli_print import move_text, print_answer, publish_text
 from helmyard_tasks.errors import (
     BackendUnsupportedError,
     DefaultMappingMissingError,
@@ -25,6 +27,7 @@ from helmyard_tasks.errors import (
     TaskCoreError,
     TicketNotFound,
 )
+from helmyard_tasks.git import TooSlow
 from helmyard_tasks.files_backend import FilesBackend
 from helmyard_tasks.filters import label_filter
 from helmyard_tasks.labels import EnforcementMode, LabelFilter
@@ -39,6 +42,7 @@ from helmyard_tasks.model import (
 from helmyard_tasks.projects import Places, Registry
 from helmyard_tasks.release_report import ReleaseReports
 from helmyard_tasks.settings import Project
+from helmyard_tasks.sqlite_backend import SqliteBackend
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -341,6 +345,8 @@ COMMANDS: dict[str, Callable[[TaskBackend, argparse.Namespace], Answer]] = {
     "board": _board,
     "status": _board,
     "release-rollup": _release_rollup,
+    "publication": lambda backend, _args: publish_commands.publication(backend),
+    "export": lambda backend, args: publish_commands.write_export(backend, args.folder),
     "validate": _validate,
     "migrate": _migrate,
     "reconcile-index": _reconcile_index,
@@ -369,6 +375,8 @@ def _project_command(args: argparse.Namespace) -> int:
         )
     if args.action == "import":
         return _import(args, places)
+    if args.action == "publish":
+        return _project_publish(args, places)
     registry = Registry.read(places)
     if args.action == "list":
         found = [
@@ -414,6 +422,22 @@ def _import(args: argparse.Namespace, places: Places) -> int:
         answer = importing.import_board(places, args.name, path=path, apply=args.apply)
     _done(args, answer, move_text(answer, undo=args.undo))
     return EXIT_OK if answer["ok"] else EXIT_ERROR
+
+
+def _project_publish(args: argparse.Namespace, places: Places) -> int:
+    code, answer = publish_commands.project_publish(places, args)
+    _done(args, answer, publish_text(answer))
+    return code
+
+
+def _publish(project: Project, args: argparse.Namespace, places: Places) -> int:
+    code, answer = publish_commands.publish(places, project.name, args)
+    if args.background:
+        return code
+    if args.use_json:
+        return _done(args, answer, "") or code
+    print_answer(project, "verify" if "differences" in answer else "publication", answer)
+    return code
 
 
 def _found(made: projects.Made) -> dict[str, int]:
@@ -495,7 +519,7 @@ def _leading_options(argv: list[str]) -> tuple[str | None, bool, list[str]]:
     first, as the other options depend on it."""
     name, use_json, i = None, False, 0
     while i < len(argv):
-        if argv[i] == "--json":
+        if _is_short(argv[i], "--json"):
             use_json = True
         elif argv[i].startswith("--project="):
             name = argv[i].partition("=")[2]
@@ -508,18 +532,59 @@ def _leading_options(argv: list[str]) -> tuple[str | None, bool, list[str]]:
     return name, use_json, argv[i:]
 
 
+def _is_short(given: str, option: str) -> bool:
+    """Whether the parser takes it for this option, or it is the option."""
+    return len(given) > 2 and option.startswith(given)
+
+
+def _makes_a_pass(argv: list[str]) -> bool:
+    """Whether the command sends what waits, and does not only compare an export."""
+    try:
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            args = build_parser(None).parse_args(argv)
+    except SystemExit:
+        return False
+    return args.command == "publish" and (args.background or not args.verify)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     name, use_json, rest = _leading_options(argv)
+
+    words = [word for word in rest if word != "--"]  # the parser passes over it
+
+    def run() -> int:
+        try:
+            return _main(name, words, argv)
+        except TooSlow:
+            if name is not None and _makes_a_pass(argv):
+                publish_commands.note_slow(Places.from_environment(), name)
+            raise
+
+    def work() -> int:
+        return _told(use_json, run)
+
+    publishes = words[:1] == ["publish"] or words[:2] == ["project", "publish"]
+    return publish_commands.alone(work) if publishes else work()
+
+
+def _main(name: str | None, rest: list[str], argv: list[str]) -> int:
+    if rest and rest[0] == "project":
+        return _project_command(build_parser(None).parse_args(argv))
+    first = rest[0].partition("=")[0] if rest else ""
+    if first != "--project" and _is_short(first, "--project"):  # before Git is asked for a project
+        raise ProjectChoiceError("give --project in full, before the command")
+    project = _choose(name, rest)
+    args = build_parser(project).parse_args(argv)
+    if project is None or args.project != name:
+        raise ProjectChoiceError("give --project in full, before the command")
+    return _run(project, args)
+
+
+def _told(use_json: bool, work: Callable[[], int]) -> int:
+    """The exit code of *work*. What is wrong is told and not raised."""
     try:
-        if rest and rest[0] == "project":
-            return _project_command(build_parser(None).parse_args(argv))
-        project = _choose(name, rest)
-        args = build_parser(project).parse_args(argv)
-        # The parser takes an option's short forms, which were not seen above.
-        if project is None or args.project != name:
-            raise ProjectChoiceError("give --project in full, before the command")
-        return _run(project, args)
+        return work()
     except TaskCoreError as exc:
         return _fail(str(exc), EXIT_NOT_FOUND if isinstance(exc, TicketNotFound) else EXIT_ERROR, use_json)
     except (KeyError, ValueError, TypeError) as exc:
@@ -547,16 +612,26 @@ def _run(project: Project, args: argparse.Namespace) -> int:
     places = Places.from_environment()
     if args.command == "mcp":
         return _serve(project, places)
+    if args.command == "publish":
+        return _publish(project, args, places)
     try:
         backend = projects.open_backend(project, places)
     except TaskCoreError as exc:
         return _fail(f"failed to open task backend: {exc}", EXIT_ERROR, args.use_json)
     exit_code, data = COMMANDS[args.command](backend, args)
+    _warn_of_publication(project, backend)
     if args.use_json:
         print(json.dumps({"ok": True, "data": data}, indent=2))
     else:
         print_answer(project, args.command, data)
     return exit_code
+
+
+def _warn_of_publication(project: Project, backend: TaskBackend) -> None:
+    """After a write, beside its answer: that what is sent does not arrive."""
+    found = publication_status.short(project, backend.publication) if isinstance(backend, SqliteBackend) else None
+    if found is not None and found["reason"] is not None:
+        print(f"note: publishing is {found['state']}. {found['reason']}", file=sys.stderr)
 
 
 def _fail(message: str, exit_code: int, use_json: bool) -> int:

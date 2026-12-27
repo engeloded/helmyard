@@ -17,6 +17,7 @@ import mcp.types as types
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
+from helmyard_tasks import publication_status, publish_commands
 from helmyard_tasks.backend import TaskBackend
 from helmyard_tasks.branch import check_branch
 from helmyard_tasks.errors import TaskCoreError
@@ -32,6 +33,7 @@ from helmyard_tasks.model import (
     TicketType,
 )
 from helmyard_tasks.settings import Project
+from helmyard_tasks.sqlite_backend import SqliteBackend
 
 _SNIPPET_CHARS = 180
 
@@ -138,6 +140,7 @@ class TaskTools:
             "task_board": lambda backend, _args: backend.board(),
             "task_release_rollup": lambda backend, _args: backend.release_rollup(),
             "task_validate": self._validate,
+            "task_publication": lambda backend, _args: publish_commands.publication(backend)[1],
         }
 
     def call(self, name: str, args: dict) -> list[types.TextContent]:
@@ -154,7 +157,10 @@ class TaskTools:
         self._check()
         if name == "task_check_branch":  # needs no board
             return check_branch(Path(args["path"]), self._project.files.branch)
-        return self._handlers[name](self._open_backend(), args)
+        backend = self._open_backend()
+        found = self._handlers[name](backend, args)
+        told = publication_status.short(self._project, backend.publication) if isinstance(backend, SqliteBackend) else None
+        return found if told is None else {**found, "publication": told}
 
     # ------------------------------------------------------------------ writes
 

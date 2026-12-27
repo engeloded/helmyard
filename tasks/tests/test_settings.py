@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -208,3 +209,49 @@ def _has_mcp() -> bool:
     import importlib.util
 
     return importlib.util.find_spec("mcp") is not None
+
+
+DATABASE = {"backend": "sqlite", "sqlite": {"path": "/srv/a.db"}}
+
+
+@pytest.mark.parametrize("remote", [
+    "https://example.org/me/tickets.git", "https://example.org:8443/tickets", "ssh://git@example.org/me/tickets.git",
+    "ssh://example.org:2222/tickets", "git@example.org:me/tickets.git", "work:tickets.git", "/srv/tickets.git",
+    "file:///srv/tickets.git",
+])
+def test_where_a_board_is_published(remote):
+    found = _parse(**DATABASE, publish={"remote": remote}).publish
+    assert (found.remote, found.branch) == (remote, "main")
+    assert (found.local_path is not None) == ("srv" in remote)
+    assert json.loads(found.target) == [remote, "main"]
+
+
+@pytest.mark.parametrize("publish, key", [
+    ({}, "publish.remote"), ({"remote": "/a", "x": 1}, "publish.x"),
+    *(({"remote": remote}, "publish.remote") for remote in (
+        "http://example.org/a", "git://example.org/a", "ext::sh -c x", "ext::sh", "tickets.git", "../a", "-u:x",
+        "https://me@example.org/a", "https://me:s3cret@example.org/a", "ssh://me:s3cret@example.org/a",
+        "https://example.org/a?token=s3cret", "https://example.org/a#s3cret", "https://example.org", "https://-x/a",
+        "ssh://-oProxyCommand=x/a", "file://host/a", "file:///a/%62", "git@alias:repo?label=x", "alias:repo#x", "/a/../b", "a b:c", "host:-x", "/srv/shop",
+        "/srv/shop/tickets.git", "file:///srv/shop/x", "https://example.org:port/a", "/a\u0007",
+    )),
+    *(({"remote": "/a", "branch": branch}, "publish.branch") for branch in (
+        "-x", "a..b", "a b", "a//b", "x.lock", "a/", "HEAD", "a:b", "a~1", ".a", "a/.b", "refs/heads/@{1}",
+    )),
+])
+def test_an_address_that_is_refused_is_not_repeated(publish, key):
+    with pytest.raises(SettingsError) as refused:
+        _parse(**DATABASE, publish=publish)
+    assert _parse(publish=publish).publish is None  # a board of files does not look at it
+    assert f"{key} " in str(refused.value).replace(":", " ") and "s3cret" not in str(refused.value)
+
+
+def test_what_a_board_tells_of_its_settings_and_their_digest(tmp_path):
+    file = tmp_path / "shop.json"
+    file.write_text(json.dumps({"root": "/srv/shop", "ids": {"prefix": "SHOP"}, "sqlite": {"path": "/srv/a.db"}}))
+    first = load_project(file)
+    assert json.loads(first.portable) == {"ids": {"prefix": "SHOP"}}
+    file.write_text(file.read_text() + "\n")
+    second = load_project(file)
+    assert second == first and second.digest != first.digest
+    assert first.digest == hashlib.sha256(b"shop\0" + file.read_bytes()[:-1]).hexdigest()

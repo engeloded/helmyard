@@ -17,12 +17,13 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from helmyard_tasks import database, git, index_file
+from helmyard_tasks import database, git, index_file, publish_process
 from helmyard_tasks.backend import TaskBackend
 from helmyard_tasks.contract import load_contract, load_mapping
 from helmyard_tasks.errors import BoardError, GitStateError, ProjectChoiceError, SettingsError, TaskCoreError
 from helmyard_tasks.files_backend import FilesBackend
 from helmyard_tasks.git import Repository
+from helmyard_tasks.publication_address import same_repository
 from helmyard_tasks.settings import (
     CLEAN_REPOSITORY, FILES, SQLITE, VERSION, Project, load_project, parse_project, valid_name,
 )
@@ -190,11 +191,12 @@ class Registry:
                 return parent.resolve().relative_to(around.top) / project.root.relative_to(parent), True
         return None
 
-    def refuse_twins(self, project: Project, *, new: bool = False) -> None:
+    def refuse_twins(self, project: Project, *, new: bool = False, publishes: bool = False) -> None:
         """Refuse a project beside another one for the same folder, also as another worktree
         has it, with the same database, or with the same folder of tickets if one of them keeps
         its tickets there: also a copy that an import left is no board for another one. For a
-        *new* one all others must be readable."""
+        *new* one all others must be readable, and for one that *publishes* from now on the
+        repositories of the others: an ordinary write must not depend on those."""
         root = project.root.resolve()
         others = [other for other in self.projects.values() if other.name != project.name]
         self._refuse(project, f"have the same root {root}", (o for o in others if o.root.resolve() == root))
@@ -203,6 +205,7 @@ class Registry:
             self._refuse(project, f"have the same database {path}", (
                 o for o in others if o.backend == SQLITE and _same_file(o.sqlite_path, path)
             ))
+            self.refuse_same_target(project, strict=publishes)
         folder = project.tasks_dir.resolve()
         self._refuse(project, f"have the same folder of tickets {folder}", (
             o for o in others if FILES in (project.backend, o.backend) and o.tasks_dir.resolve() == folder
@@ -216,6 +219,16 @@ class Registry:
         self._refuse(project, "are the same folder in two worktrees of one repository", (
             other for other, at, moved in self._places_in(mine, readable_only=not new)
             if other.name != project.name and at == place and not moved
+        ))
+
+    def refuse_same_target(self, project: Project, *, strict: bool) -> None:
+        """Refuse a project that is published where another one is. Only a *strict* look finds
+        two folders that lead to one repository."""
+        self._refuse(project, "are published to the same branch of one repository", (
+            other for other in self.projects.values()
+            if other.name != project.name and None not in (other.publish, project.publish)
+            and other.publish.branch == project.publish.branch
+            and same_repository(other.publish.remote, project.publish.remote, strict=strict)
         ))
 
     @staticmethod
@@ -247,6 +260,8 @@ def check_places(project: Project, places: Places) -> None:
         raise BoardError(f"the root of project {project.name} is no folder: {project.root}")
     if project.backend != FILES:
         _check_database_place(project, places)
+        if project.publish is not None and project.publish.local_path is not None:
+            _refuse_own_folder(project.publish.local_path, places, "a published board")
         return
     folder = project.tasks_dir
     _refuse_own_folder(folder, places)
@@ -268,10 +283,10 @@ def check_places(project: Project, places: Places) -> None:
         raise BoardError(f"Git ignores the board, so it could not be committed: {folder}")
 
 
-def _refuse_own_folder(path: Path, places: Places) -> None:
+def _refuse_own_folder(path: Path, places: Places, what: str = "the board") -> None:
     for own in places.own:
         if path.resolve().is_relative_to(own.resolve()):
-            raise BoardError(f"the board cannot be in Helmyard's own folder {own}: {path}")
+            raise BoardError(f"{what} cannot be in Helmyard's own folder {own}: {path}")
 
 
 def _check_database_place(project: Project, places: Places) -> None:
@@ -314,6 +329,9 @@ def open_backend(project: Project, places: Places) -> TaskBackend:
         else SqliteBackend(project.sqlite_path, project)
     )
     backend.check_settings = lambda: require_same_settings(project, places)
+    if isinstance(backend, SqliteBackend):
+        backend.after_write = lambda: publish_process.start(project.name)
+        backend.check_target = lambda: Registry.read(places).refuse_same_target(project, strict=True)
     return backend
 
 
@@ -531,6 +549,18 @@ def moved_settings(project: Project, places: Places, backend: str, path: Path) -
     file = places.file(project.name)
     raw = json.loads(file.read_text(encoding="utf-8"))
     raw = {**raw, "backend": backend, "sqlite": {**raw.get("sqlite", {}), "path": str(path)}}
+    text = json.dumps(raw, indent=2, ensure_ascii=False) + "\n"
+    return parse_project(project.name, text, file=str(file)), text
+
+
+def published_settings(
+    project: Project, places: Places, publish: Mapping[str, str] | None
+) -> tuple[Project, str]:
+    """The settings with another address for publishing, or with none, and their text."""
+    file = places.file(project.name)
+    raw = {key: value for key, value in json.loads(file.read_text(encoding="utf-8")).items() if key != "publish"}
+    if publish is not None:
+        raw["publish"] = dict(publish)
     text = json.dumps(raw, indent=2, ensure_ascii=False) + "\n"
     return parse_project(project.name, text, file=str(file)), text
 

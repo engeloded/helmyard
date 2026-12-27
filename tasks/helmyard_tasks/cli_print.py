@@ -46,6 +46,77 @@ def move_text(data: dict[str, Any], *, undo: bool) -> str:
     return "\n".join([*lines, "", *data["notes"]])
 
 
+def publish_text(data: dict[str, Any]) -> str:
+    """What ``project publish`` did, or would do."""
+    if data.get("off"):
+        if data["applied"]:
+            return "\n".join([f"{data['name']}: not published any more. What is in the repository stays", *_restart(data)])
+        return f"{data['name']}: " + ("published. To stop it: --off --apply" if data["published"] else "not published")
+    lines = [f"{data['name']}: {data['remote']}, branch {data['branch']}"]
+    if data["applied"]:
+        lines += _part("Dropped from the queue", [_change(entry) for entry in data["dropped"]])
+        lines += _part("Mind", data["warnings"])
+        return "\n".join([*lines, "", *_publication_lines(data["publication"]), *_restart(data)])
+    if data["problem"]:
+        lines += ["", f"It cannot be used yet: {data['problem']}"]
+    there = data["there"]
+    if there is not None:
+        lines += [f"  there now  {there['commit']}  {there['at']}  {there['subject']}" if there["commit"] else
+                  "  there now  no such branch, so it would be made"]
+        lines += [f"  replaced   {', '.join(there['replaced'])}"] if there["replaced"] else []
+        lines += _part("Mind", data["warnings"])
+    lines += _part("Waiting", [
+        _change(entry) + ("  (would be dropped)" if entry["dropped"] else "") for entry in data["waiting"]
+    ])
+    lines += _part("Pushes without an answer", [
+        f"{push['since']}  {push['remote']} branch {push['branch']}  {push['count']} time(s)  change(s) {', '.join(map(str, push['changes']))}"
+        for push in data["open_pushes"]
+    ])
+    lines += ["", "Every word of the tickets is sent there. To do it:", f"  {data['command']}"] if data["command"] else []
+    return "\n".join([*lines, "", "Nothing was changed"])
+
+
+def _restart(data: dict[str, Any]) -> list[str]:
+    return ["The settings have changed: start an MCP server that runs again"] if data["restart"] else []
+
+
+def _change(entry: dict[str, Any]) -> str:
+    return f"{entry['change']}  {entry['ticket_id'] or 'settings'}  {entry['action']}"
+
+
+def _publication_lines(data: dict[str, Any]) -> list[str]:
+    if data["state"] == "off":
+        return ["not published"]
+    lines = [f"{data['state']}: {data['remote']}, branch {data['branch']}"]
+    lines += [f"  {data['reason']}"] if data["reason"] else []
+    if data["waiting"] or data["settings_changed"]:
+        what = f"{data['waiting']} change(s)" if data["waiting"] else "changed settings"
+        lines.append(f"  waiting    {what}, since {data['waiting_since'] or 'an unknown time'}"
+                     + (", with the whole board" if data["whole_board_waits"] else ""))
+    lines += [f"    {one['ticket_id']}  {one['revision']}, confirmed {one['confirmed_revision'] or 'nothing yet'}"
+              for one in data["tickets"]]
+    if data["confirmed"]:
+        lines.append(f"  confirmed  change {data['confirmed']['change']}, commit {data['confirmed']['commit'][:12]}, "
+                     f"{data['confirmed']['at']}")
+    lines += [f"  last try   {data['last_attempt']}"] if data["last_attempt"] else []
+    lines += ["  The last push has no answer yet, so it may have arrived"] if data["answer_unknown"] else []
+    if data["earlier_pushes_without_answer"]:
+        lines.append(f"  {data['earlier_pushes_without_answer']} earlier push(es) without an answer")
+    return lines
+
+
+def _publication(_project: Project, data: Any) -> None:
+    print("\n".join(_publication_lines(data)))
+
+
+def _verify(_project: Project, data: Any) -> None:
+    print("\n".join([
+        f"compared {data['tickets']} ticket(s) with {data['with']}: "
+        + ("no difference" if data["ok"] else f"{len(data['differences'])} difference(s)"),
+        *(f"  {difference}" for difference in data["differences"]),
+    ]))
+
+
 def _part(title: str, entries: list[str]) -> list[str]:
     return ["", f"{title}:", *(f"  {entry}" for entry in entries)] if entries else []
 
@@ -234,6 +305,8 @@ def _release_readiness(project: Project, data: Any) -> None:
 
 
 _PRINTERS: dict[str, Callable[[Project, Any], None]] = {
+    "publication": _publication,
+    "verify": _verify,
     "next-number": _next_number,
     **dict.fromkeys(
         ("create", "chunk-create", "chunk-attach-members", "read", "update", "archive", "reopen", "reject"),

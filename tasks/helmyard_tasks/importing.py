@@ -201,6 +201,9 @@ def _contents(whole: WholeBoard, files: FilesBackend) -> dict[str, Any]:
     }
 
 
+ENDS = "Publishing ends with it, as only a database is published. What is in the repository stays"
+
+
 def _notes(project: Project, path: Path, *, there: bool, done: bool, ready: bool, apply: bool) -> list[str]:
     if done:
         return [
@@ -259,8 +262,10 @@ def undo(places: Places, name: str, *, apply: bool = False) -> dict[str, Any]:
                 "problems": problems,
                 "blocked_by": blocks,
                 "notes": [
-                    f"The database at {project.sqlite_path} stays there, and no command uses it any more", RESTART,
-                ] if done else ["Nothing was changed"] + ["Going back is made with --apply"] * (ready and not apply),
+                    f"The database at {project.sqlite_path} stays there, and no command uses it any more",
+                    *([ENDS] if project.publish is not None else []), RESTART,
+                ] if done else ["Nothing was changed"] + ["Going back is made with --apply"] * (ready and not apply)
+                + [ENDS] * (ready and not apply and project.publish is not None),
             }
 
 

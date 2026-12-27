@@ -2,7 +2,9 @@
 
 **Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `helmyard tasks` and
 `helmyard taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
-registered does not start. One that runs goes on until its session ends. Turning it off deletes nothing.
+registered does not start. One that runs goes on until its session ends, and a change it makes is still sent. A daemon that
+started while it is off begins no attempt to publish; one that an earlier daemon or a write began still ends its work. Turning it off
+deletes nothing: changes that wait to be published stay, and are sent once it is on again and Helmyard has restarted.
 
 An optional part of Helmyard: a ticket board in Markdown files (or SQLite), for people on the command line and for agents
 over MCP. It came from another repository, without its history. What belonged to that project is now a setting.
@@ -17,6 +19,7 @@ over MCP. It came from another repository, without its history. What belonged to
 | `<config>/tasks/<project>.json` | One settings file for each project |
 | `<data>/tasks/{engine,mcp,installed}` | What an install makes; all of it can be made again |
 | `<data>/tasks/boards/<project>.db` | The tickets of a project that keeps them in a database; nothing removes them |
+| `<database without .db>.publish/` | Locks and a cache for publishing, beside the database; nothing removes it |
 
 ## Use
 
@@ -27,6 +30,7 @@ helmyard tasks install [--mcp]     only --mcp downloads packages
 helmyard taskctl project add shop --root ~/shop --prefix SHOP              tickets in files, in the repository
 helmyard taskctl project add shop --root ~/shop --prefix SHOP --database   in a database, outside of it
 helmyard taskctl project import shop       move its tickets from files into a database: a rehearsal, until --apply
+helmyard taskctl project publish shop --remote ADDRESS    send every change to a private Git repository: a look, until --apply
 helmyard taskctl create --title "First" --type Task --priority P2 --component web --effort S
 helmyard taskctl mcp               the MCP server, on standard input and output
 helmyard tasks status | uninstall
@@ -73,6 +77,7 @@ file, the key and the reason. `taskctl project check` checks all files.
 | `files.commit_prefix`, `files.index_title` | `tasks`, `Task index` | words in commits and `INDEX.md` |
 | `files.max_ticket_bytes` | none | size limit of a ticket file |
 | `sqlite.path` | required with `sqlite` | the database, absolute, ends in `.db`; `project add --database [FILE]` writes it |
+| `publish.remote`, `publish.branch` | none, `main` | where a database is published; written by `project publish`, below |
 | `components` | as written | `aliases` to one name, `acronyms`, and a `container` word that is no component itself |
 | `labels.contract` | none | JSON file with lists of label values |
 | `labels.axes[]` | none | `name`, and `values` or `contract_key`; one may be `required`, with a `fallback` |
@@ -115,6 +120,8 @@ Without this setting the `release-*` commands do not exist.
   steps or none. An older program refuses a newer database. Never change a released step.
   Version 2 added the detail texts. A board of version 1 is upgraded only while it has no tickets: some of its texts are
   the author's and some whole documents, and nothing says which. With tickets it is refused and left as it is.
+  Version 3 added what publishing needs. Helmyard's daemon reads three of its facts and knows the version too
+  (`internal/tasks/publish.go`, compared by a test).
 - **Text.** A ticket's `body` is its whole document, heading, table and text, as its file would be. The columns hold the
   fields, and every write makes the document's table from them.
 - **Portable.** Only `database.py` knows SQLite. The rest is plain SQL with `?`, which `test_neutral.py` checks.
@@ -188,6 +195,89 @@ nothing was written to the database since: every ticket has its first revision a
 would be lost. The database stays where it is, marked as left. Every command refuses it, except another import that finds it equal,
 and the owner's `--adopt`.
 
+## Publishing
+
+Optional, only for a database, and off until the owner turns it on. Every change is sent to a private Git repository, at once, as a commit
+of its own, and is tried again until it arrives. GitHub is not needed: any Git repository will do, also one in a folder.
+
+```
+helmyard taskctl project publish shop --remote ADDRESS [--branch main] [--private]     what is there, and the command to run
+helmyard taskctl project publish shop --remote ADDRESS --onto COMMIT|none --apply      turn it on, or accept what is there
+helmyard taskctl project publish shop --drop N --onto COMMIT --apply                   never send the waiting changes up to N
+helmyard taskctl project publish shop --off --apply                                    stop; what is there stays
+helmyard taskctl publication                                                           how far it is, also as task_publication over MCP
+helmyard taskctl publish [--verify [FOLDER]]                                           send now, and compare with the database
+helmyard taskctl export FOLDER                                                         the same files, without a repository
+```
+
+**What is there.** Every word of every ticket, so the repository has to be private. Nothing of this computer: no path, address or command.
+
+| File | Holds |
+|---|---|
+| `tickets/<id>.md` | the ticket's document |
+| `json/<id>.json` | all fields as stored, the revision, an Epic's members, the SHA-256 of the document and of the detail text |
+| `_history/<number>.md` | the detail text |
+| `INDEX.md` | the overview by status |
+| `board.json` | the form (1), the board's id, project, prefix, width, number of tickets, number of the last change, and the settings `ids`, `components`, `labels`, `release` and `files` |
+
+Other files there stay. One change is one commit, in order, with the time of the change. Its text ends with `Change:` and `Board:`. Between
+the commits of one push the overview can be older than the tickets, and with the last one it fits.
+
+**The branch belongs to Helmyard.** It has to be a real one, not one that points to another. Before each push the program looks which
+commit is there:
+
+1. The one that it expects: it goes on.
+2. A commit that it sent itself, on top of the expected one, whose changes all still wait: the answer of a push was lost. The commit is
+   taken as arrived, and it goes on after it.
+3. Such a commit, but with a change that was dropped or replaced meanwhile: an old push arrived late. **It stops.**
+4. Anything else, also a missing branch, a changed README, or the work of another copy of this database: **it stops.**
+
+It never guesses whose a commit is. Each commit's id is stored in the database before it is sent, and only these ids count. A push names
+the exact commit that has to be there (`--force-with-lease=BRANCH:COMMIT`), and its own commits always contain that one, so nothing of
+others is overwritten.
+
+**At a stop** nothing is lost: tickets are written as before, and their changes wait. `project publish NAME` shows what is there. If
+that is right, run the command that it prints. The waiting changes and then the whole board go on top of that commit. A stop whose
+cause is gone ends by itself.
+
+**A change that the server refuses for good**, such as a text with a password, keeps all later ones waiting. `--drop N` leaves out the
+waiting changes up to number N, which has to be there already, and sends the board as it is now, so correct the ticket first. A push that a server already
+has cannot be called back, and the answer names those without an answer. If a secret is in one, change the secret.
+
+**When.** A write queues its change in its own transaction, starts a process and does not wait for it. Two such processes exist at most, one
+that sends and one that waits; the second sends all that was written meanwhile. Each has an end after 30 minutes at most, and leaves
+nothing running. If a push fails, Helmyard's daemon tries again: it looks at its start and every 5 minutes whether something waits,
+and starts nothing otherwise. Without a daemon the next write or `taskctl publish` tries again. The daemon may lack what a terminal
+has, such as an SSH agent.
+
+`--off` waits for an attempt that runs, so nothing begins to send after it. Each change of the settings needs a new start of an MCP server
+that runs.
+
+**The address.** `https`, `ssh`, `user@host:path`, `file://` or a folder's full path, and no login in it. Refused: a folder in the
+project's root, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
+branch, needs the owner's word again, also when the settings were edited by hand. It then gets the waiting changes and the whole board.
+If a ticket comes first on such a branch, its commit also holds a `board.json`, with the next settings that are sent or those in
+force. Older ones are not kept, since they could be what the owner has dropped.
+
+**Private.** Before each push the program asks without a login whether anybody can read the repository. If so, it is refused. If an
+`https` address wants a login, it is used. In every other case, always for `ssh` and folders, nobody can tell, and `--private` is the
+owner's word for it, given once for each address.
+
+**Your Git** is used with your logins, 2.32 or later. Its configuration is read once for each attempt, so what was checked is what is used.
+What `ssh` reads itself (`~/.ssh/config`) and the names of the network are not held. Hooks, signatures and traces are off. No question is
+asked. What Git says is never stored or shown, as it can hold a login: the answer has words of its own and a command to try.
+A folder that you allowed by `safe.directory` is refused all the same, as Git does not hand that on. Repositories with SHA-256 ids are
+not supported.
+
+**The check.** `publish --verify` fetches the branch anew and compares it with the database, field by field and byte by byte, with a
+reader of its own (`publication_check.py`). `--verify FOLDER` does it with an export. A write meanwhile counts as a difference: run it again.
+
+**Not in it:** the queue, and the ids of sent commits. They are in the database alone, so an older copy of the database stops at the first
+look. Recovery is not here yet.
+
+**In the code.** `publication_state.py` is the queue, `export.py` makes the files, `publishing.py` is an attempt and the owner's word,
+`publication_git.py` knows Git, and `publish_process.py` starts and ends processes.
+
 ## Safety
 
 - A write takes a lock in the Git folder, checks branch, merge and uncommitted changes, writes, and commits exactly its own
@@ -198,7 +288,8 @@ and the owner's `--adopt`.
 - A missing board is an error that names `project init`, never an empty list. `project add` and `init` make a board of files
   only in an absent or empty folder. A folder without an index and without tickets is no board.
 - No board may lie in Helmyard's data or configuration folder, so that an uninstall cannot take one along. The exception are
-  databases in `<data>/tasks/boards`, which neither an uninstall nor `--purge` deletes.
+  databases in `<data>/tasks/boards`, which neither an uninstall nor `--purge` deletes, nor the `.publish` folders beside them. So a
+  process that outlives an uninstall and one of a new install use the same locks.
 
 ## Install
 
@@ -225,7 +316,7 @@ and commits. Only these differ:
 - SQLite checks labels with the contract as well.
 - The MCP server refuses all calls once the project's settings have changed.
 - Variables: `HELMYARD_TASKS_PROJECT` instead of several that gave paths.
-- `history` and `project import` are new.
+- `history`, `project import`, `project publish`, `publish`, `publication` and `export` are new, and so is `task_publication` over MCP.
 - A ticket is found by the whole name of its file. A file like `TASK-007-notes.txt` beside it no longer hides it, and an id with
   other digits (`TASK-0007`) is not found.
 - `validate` names a file that is not UTF-8 or cannot be read, and goes on.
@@ -233,5 +324,5 @@ and commits. Only these differ:
 
 ## Not here yet
 
-A command that writes a database out as files, a log of changes in a database, backup and restore, boards in a
+A log of changes in a database itself, backup and restore, making a database from a published board, boards of files in a
 repository of their own, a board page, the setup wizard's question. `tasks.mode` in `helmyard.yaml` still knows only `off` and `jira`.
