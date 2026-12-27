@@ -9,7 +9,8 @@ the GitHub account or its workflows cannot update anybody.
 - The public keys are in [`internal/update/release-keys`](../internal/update/release-keys). The program and `install.sh` are
   built with them.
 
-While that file has no key, updates check only the checksum, and the workflow refuses to make anything but a prerelease.
+Releases made before that file had a key are unsigned: installs and updates check only their checksum. While it has no key, the
+workflow makes only prereleases, so that no further release goes out unsigned.
 
 ## Make the keys, once
 

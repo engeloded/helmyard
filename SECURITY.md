@@ -43,8 +43,8 @@ sent the login cookie.
 
 ## Releases are signed
 
-This holds from the first version that has keys in [internal/update/release-keys](internal/update/release-keys). While that file
-is empty there are only prereleases, and only the checksum is compared.
+This holds from the first version that has keys in [internal/update/release-keys](internal/update/release-keys). Releases made
+before that are unsigned, and only their checksum is compared.
 
 The maintainer signs each release on his own computer, with a key that is not on GitHub. Helmyard has the public keys built in.
 An update is installed only when the signature, the version and the checksum fit. Before signing, the script that the maintainer
@@ -57,7 +57,7 @@ What this does not cover:
   package Helmyard is built with, would be signed too. The maintainer can also skip the rebuild, after a warning.
 - **The first install.** The one-line installer verifies the signature too, but comes from the same place as the release.
   You trust GitHub then. [docs/releasing.md](docs/releasing.md) says how to check a release by hand.
-- A prerelease made before the first keys were added, and an update from a version that had no keys yet. Those have only a checksum.
+- A release made before the first keys were added, and an update from a version that had no keys yet. Those have only a checksum.
 - The program is not notarized by Apple.
 
 ## Third parties
