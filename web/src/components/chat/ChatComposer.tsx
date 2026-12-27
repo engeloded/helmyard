@@ -10,6 +10,7 @@ import { ChatCommandList, optionId } from './ChatCommandList'
 import type { ContextRoom } from './ChatContext'
 import { ChatQueue } from './ChatQueue'
 import { useCompletion, type Catalogue } from './chatCommands'
+import { PhotoLink } from './PhotoLink'
 import { isShellLine } from './shellLine'
 import { formatDuration } from './chatBlocks'
 import { useNow } from './useNow'
@@ -395,7 +396,13 @@ function DraftPhoto({ sessionId, name, onRemove }: { sessionId: string; name: st
   }, [sessionId, name])
   return (
     <li className="relative shrink-0">
-      {url ? <img src={url} alt="Photo to send" className="h-16 w-auto max-w-40 [@container_(max-height:320px)]:h-9 rounded-md border border-border object-cover" /> : <span className="grid h-16 w-16 [@container_(max-height:320px)]:h-9 place-items-center rounded-md border border-border bg-muted text-xs text-muted-foreground">Photo</span>}
+      {url ? (
+        <PhotoLink url={url}>
+          <img src={url} alt="Photo to send" className="h-16 w-auto max-w-40 [@container_(max-height:320px)]:h-9 rounded-md border border-border object-cover" />
+        </PhotoLink>
+      ) : (
+        <span className="grid h-16 w-16 [@container_(max-height:320px)]:h-9 place-items-center rounded-md border border-border bg-muted text-xs text-muted-foreground">Photo</span>
+      )}
       <button
         type="button"
         aria-label="Remove the photo"

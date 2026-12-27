@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { getChatPhoto } from '@/api/client'
 import { ChatAgent } from './chatSubagents'
+import { PhotoLink } from './PhotoLink'
 
 export const ChatSession = createContext('')
 
@@ -42,8 +43,8 @@ function Photo({ conversation, entry, n }: { conversation: string; entry: string
   if (failed) return <span className="text-sm font-normal text-muted-foreground">A photo that cannot be shown here</span>
   if (!url) return <span role="status" aria-label="Loading a photo" className="h-[168px] w-40 rounded-md border border-border bg-muted" />
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Open the photo">
+    <PhotoLink url={url}>
       <img src={url} alt="" className="h-[168px] w-auto max-w-full rounded-md border border-border object-contain" />
-    </a>
+    </PhotoLink>
   )
 }
