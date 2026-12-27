@@ -67,6 +67,16 @@ Linux and on a Mac and fails if they differ.
 **Without a rebuild.** With `--no-rebuild`, or without the tools or the clone, the script needs only `gh` and `ssh-keygen`. It
 warns, and you have to type `unchecked`. Your signature then says no more than that these files were on GitHub.
 
+### Then the website
+
+[`site/`](../site) is <https://engeloded.github.io/helmyard/>. A merge to `develop` that changes it publishes it.
+
+- **At each release** put the new version in `site/index.html`, in two places: `softwareVersion` in the structured data, and the
+  line under the install command.
+- **When the release changes what the site describes** (install, login, setup, commands, Chat, alerts, remote access), update the
+  text too and redo the pictures it affects. Take pictures only from the demo sandbox, `web/demo/site-media.sh`, never from a
+  real Helmyard.
+
 ## Replace a key
 
 A release may bring a new key file if a key that is trusted today signs it. The script shows the change and asks you.

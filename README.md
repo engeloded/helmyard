@@ -3,6 +3,8 @@
 Run your AI coding agents from one web page. Helmyard starts Claude Code and Codex on your own machine, lets you answer
 them from your desk or your phone, and brings them back after a reboot.
 
+**Website and guide:** <https://engeloded.github.io/helmyard/>
+
 **Why the name?** The helm is where you steer a ship, and a yard is where ships are kept. Helmyard is where you steer
 your fleet of agents. It has nothing to do with Helm, the Kubernetes tool.
 
@@ -215,7 +217,7 @@ reads git here.
 ### Alerts
 
 Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. The
-alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is on
+alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
 by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
 neither, so it is the quickest way to reach a phone. The bell, the Settings and the setup show whether push works on the device
 you hold, and send a test.
@@ -461,8 +463,6 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 Session commands take `--json` for scripts. `helmyard wait` exits with 4 when the time is up.
 
 ## macOS
-
-macOS support is new and little tested. Expect rough edges, and please tell me about them.
 
 Use the same one-line installer in Terminal on the Mac itself. It gets tmux through [Homebrew](https://brew.sh) if you
 let it, so have that or tmux first. A few

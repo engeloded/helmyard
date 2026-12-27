@@ -19,6 +19,7 @@ const PROJECTS = [
   ['bike-shop', 'refunds', 'Refund cancelled bookings', 'refunds/job.py', 'def run(bookings):\n    for booking in bookings:\n        pay(booking)\n        record(booking)\n'],
   ['recipe-box', 'main', 'Store recipes', 'recipes/model.py', 'class Recipe:\n    servings: int\n'],
   ['trail-map', 'offline-tiles', 'Show a saved trail', 'src/map.ts', 'export const zoom = 12\n'],
+  ['photo-sorter', 'main', 'Sort photos by day', 'sorter/clean.py', 'def clean(folder):\n    ...\n'],
   ['notes', 'main', 'First notes', 'README.md', '# Notes\n'],
 ] as const
 

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Use Claude Code and Codex from your phone | Helmyard</title>
+<meta name="claude:search" content="A step by step guide to using Claude Code and Codex from a phone with Helmyard, through Tailscale or a Cloudflare Tunnel, with app install, push and ntfy alerts and security warnings. Phone screenshots and copyable commands. A remote access tutorial.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Reach Claude Code and Codex on your own machine from a phone with Helmyard: set up Tailscale or Cloudflare safely, install it as an app and get alerts.">
+<link rel="canonical" href="https://engeloded.github.io/helmyard/phone.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Helmyard">
+<meta property="og:title" content="Use Claude Code and Codex from your phone | Helmyard">
+<meta property="og:description" content="Reach Claude Code and Codex on your own machine from a phone with Helmyard: set up Tailscale or Cloudflare safely, install it as an app and get alerts.">
+<meta property="og:url" content="https://engeloded.github.io/helmyard/phone.html">
+<meta property="og:image" content="https://engeloded.github.io/helmyard/img/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Helmyard on a computer and a phone, with a session that waits for an answer">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dcf3e4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07130b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="icon" href="img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "headline": "Use Claude Code and Codex from your phone",
+   "description": "Reach Claude Code and Codex on your own machine from a phone with Helmyard: set up Tailscale or Cloudflare safely, install it as an app and get alerts.",
+   "url": "https://engeloded.github.io/helmyard/phone.html",
+   "image": "https://engeloded.github.io/helmyard/img/share.png",
+   "inLanguage": "en",
+   "about": {
+    "@type": "SoftwareApplication",
+    "name": "Helmyard"
+   }
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top"><div class="wrap">
+<a class="logo" href="index.html" aria-label="Helmyard, start page"><svg class="helm" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="d" r="37"/><g class="h"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g class="r" stroke-width="1.3"><path d="M0-6V-37" transform="rotate(0)"/><path d="M0-6V-37" transform="rotate(30)"/><path d="M0-6V-37" transform="rotate(60)"/><path d="M0-6V-37" transform="rotate(90)"/><path d="M0-6V-37" transform="rotate(120)"/><path d="M0-6V-37" transform="rotate(150)"/><path d="M0-6V-37" transform="rotate(180)"/><path d="M0-6V-37" transform="rotate(210)"/><path d="M0-6V-37" transform="rotate(240)"/><path d="M0-6V-37" transform="rotate(270)"/><path d="M0-6V-37" transform="rotate(300)"/><path d="M0-6V-37" transform="rotate(330)"/></g><circle class="r" r="37" stroke-width="1.8"/><circle class="r" r="30" stroke-width="1.2"/><circle class="h" r="6"/></svg>Helmyard</a>
+<nav aria-label="Site"><a href="guide.html">Guide</a><a href="phone.html" aria-current="page">Phone</a><a class="wide" href="https://github.com/engeloded/helmyard">GitHub</a><a class="button" href="guide.html#install">Install</a></nav>
+</div></header>
+<main id="main">
+<section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Use Claude Code and Codex from your phone</h1>
+<p class="lead">The agents stay on your computer or server. Your phone opens their page through a private connection. Do this after <a href="guide.html">installing Helmyard</a>.</p></div></section>
+<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#choose">Choose a way in</a></li><li><a href="#tailscale">Tailscale</a></li><li><a href="#cloudflare">Cloudflare Tunnel</a></li><li><a href="#app">Install it as an app</a></li><li><a href="#alerts">Alerts</a></li><li><a href="#use">What you can do</a></li><li><a href="#ssh">A laptop over SSH</a></li></ol></nav><article>
+<section id="choose"><h2>Choose a way in</h2>
+<p>By default only the machine that runs Helmyard can reach it, at <code>127.0.0.1:7171</code>. A phone needs a way in that keeps everyone else out.</p>
+<div class="note"><p><strong>A login to Helmyard is a shell on your machine.</strong> Never put it on the public internet with only its own login in front.</p></div>
+<p>Before you rely on one of these, open the address from a device that should be kept out and make sure it is.</p>
+<div class="scroll"><table><thead><tr><th>Way</th><th>Good for</th><th>Who can reach it</th></tr></thead><tbody>
+<tr><td><a href="#tailscale">Tailscale</a></td><td>Your own devices, without a domain</td><td>Only devices on your tailnet</td></tr>
+<tr><td><a href="#cloudflare">Cloudflare Tunnel</a></td><td>A domain you have at Cloudflare</td><td>Everyone, until you add a certificate or Access</td></tr></tbody></table></div>
+</section>
+
+<section id="tailscale"><h2>Tailscale</h2>
+<ol class="do">
+<li>In the Tailscale admin console, open <strong>DNS</strong>, turn on MagicDNS, then <strong>Enable HTTPS</strong> under HTTPS Certificates. Your machine names then show up in public certificate logs.</li>
+<li>On the server, run this, with <code>sudo</code> if it asks:
+<div class="command"><pre tabindex="0" aria-label="Command"><code>tailscale serve --bg 7171</code></pre><button class="copy" type="button">Copy</button></div></li>
+<li>See your address with <code>tailscale serve status</code>, and put it in <code>~/.config/helmyard/config.yaml</code>:
+<div class="command"><pre tabindex="0" aria-label="Command"><code>allowed_origins: [https://&lt;machine&gt;.&lt;tailnet&gt;.ts.net]</code></pre><button class="copy" type="button">Copy</button></div></li>
+<li>Restart Helmyard. On the server, <code>helmyard login</code> now prints a link for that address too. Open it on your phone.</li>
+</ol>
+<p>Use <code>serve</code>, not <code>funnel</code>: Funnel is public. To stop it, run <code>tailscale serve --https=443 off</code>.</p>
+</section>
+
+<section id="cloudflare"><h2>Cloudflare Tunnel</h2>
+<div class="note"><p><strong>A tunnel alone is public.</strong> Anyone who knows the name reaches your login page. Set up a client certificate or Cloudflare Access before you add the route.</p><p>Cloudflare ends TLS on its own servers, so it can see everything that passes, including your terminal.</p></div>
+<h3>First, keep others out</h3>
+<p><strong>With a client certificate,</strong> only a device that holds it gets through:</p>
+<ol class="do">
+<li>In your domain’s <strong>SSL/TLS</strong>, <strong>Client Certificates</strong>, edit <strong>Hosts</strong> and add <code>helmyard.example.com</code>.</li>
+<li>Press <strong>Add Certificate</strong>, and save the certificate and the key. The key is shown only once.</li>
+<li>Add a WAF custom rule with the action <strong>Block</strong> and this expression:
+<div class="command"><pre tabindex="0" aria-label="Command"><code>(http.host eq "helmyard.example.com" and (not cf.tls_client_auth.cert_verified or cf.tls_client_auth.cert_revoked))</code></pre><button class="copy" type="button">Copy</button></div></li>
+<li>Pack the two files and import the result on your phone and in your browsers:
+<div class="command"><pre tabindex="0" aria-label="Command"><code>openssl pkcs12 -export -out helmyard.p12 -inkey private-key.pem -in cert.pem</code></pre><button class="copy" type="button">Copy</button></div></li>
+</ol>
+<p><strong>Or with Cloudflare Access,</strong> which asks you to sign in. Under <strong>Zero Trust</strong>, <strong>Access controls</strong>, <strong>Applications</strong>, create a <strong>Self-hosted and private</strong> application for the public hostname, with an Allow policy whose <strong>Emails</strong> selector is only your address.</p>
+<h3>Then add the tunnel</h3>
+<ol class="do">
+<li>Under <strong>Networking</strong>, <strong>Tunnels</strong>, create a tunnel and run the command it shows on the server.</li>
+<li>On its <strong>Routes</strong> tab, add a <strong>Published application</strong> for <code>helmyard.example.com</code> with the service URL <code>http://127.0.0.1:7171</code>. Leave <strong>HTTP Host Header</strong> empty.</li>
+<li>Give Helmyard a hostname of its own, because the login cookie goes to everything on that hostname. Add it to <code>~/.config/helmyard/config.yaml</code>:
+<div class="command"><pre tabindex="0" aria-label="Command"><code>allowed_origins: [https://helmyard.example.com]</code></pre><button class="copy" type="button">Copy</button></div></li>
+<li>Restart Helmyard. Before you log in, open the address from a device without the certificate, or in a private window for Access. <strong>You should be turned away.</strong></li>
+<li>Run <code>helmyard login</code> on the server and open the link for that address on your phone.</li>
+</ol>
+</section>
+
+<section id="app"><h2>Install it as an app</h2>
+<p>Over HTTPS, your phone’s browser can install Helmyard as an app from its menu. Helmyard offers this when you first open it on a phone. If you pass it by, the browser’s menu still has it.</p>
+</section>
+
+<section id="alerts"><h2>Alerts</h2>
+<div class="pair">
+<figure><div class="phone"><img src="img/phone-settings-notifications.webp" width="780" height="1520" alt="The notification settings on a phone" loading="lazy"></div><figcaption>Settings, Notifications: web push and ntfy.</figcaption></figure>
+<figure><div class="phone"><img src="img/phone-home.webp" width="780" height="1520" alt="The home page on a phone, with sessions that wait for an answer at the top" loading="lazy"></div><figcaption>What waits for you is at the top.</figcaption></figure>
+</div>
+<p><strong>Web push</strong> comes also while the page is closed. It needs HTTPS, and it is off at first: turn it on under Settings, Notifications, then press Enable on each device that should get alerts. On an iPhone or iPad, add Helmyard to the Home Screen first. Web push alerts go through your browser vendor’s push service, and by default they say only that a session needs you.</p>
+<p><strong>ntfy</strong> needs no HTTPS, so it is the quickest way to reach a phone. Install the ntfy app and set a topic:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>alerts:
+  ntfy: { enabled: true, topic: a-long-random-name }</code></pre><button class="copy" type="button">Copy</button></div>
+<p>These alerts go to <code>ntfy.sh</code> unless you name another server. They include what the agent asked or said unless <code>include_text</code> is off, and on a public server anyone who knows the topic can read them. So make the name long and random.</p>
+<p>The Settings show whether push works on the device you hold, and send a test.</p>
+</section>
+
+<section id="use"><h2>What you can do</h2>
+<div class="pair">
+<figure><div class="phone"><img src="img/phone-chat.webp" width="780" height="1520" alt="A conversation on a phone, with a diff" loading="lazy"></div><figcaption>Read what the agent did, with its diffs, and write back.</figcaption></figure>
+<figure><div class="phone"><img src="img/phone-new.webp" width="780" height="1520" alt="The form for a new session on a phone" loading="lazy"></div><figcaption>Start an agent in any folder of the machine.</figcaption></figure>
+<figure><div class="phone"><img src="img/phone-model.webp" width="780" height="1520" alt="The menu for model, effort and permission mode on a phone" loading="lazy"></div><figcaption>Change the model, the effort or the permission mode.</figcaption></figure>
+<figure><div class="phone"><img src="img/phone-terminal.webp" width="780" height="1520" alt="The terminal on a phone, with a row of keys below it" loading="lazy"></div><figcaption>Use the terminal, with keys that phones lack, such as Esc, Tab and Ctrl.</figcaption></figure>
+</div>
+</section>
+
+<section id="ssh"><h2>A laptop over SSH</h2>
+<p>For a laptop, an SSH tunnel is the simplest way and changes nothing on the server:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>ssh -L 7171:127.0.0.1:7171 my-server</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Then run <code>helmyard login</code> on the server and open the link on the laptop, in Chrome or Firefox.</p>
+</section>
+</article></div>
+<section class="night"><div class="wrap split"><h2>New here?</h2><p class="next"><a class="button" href="guide.html">Start with the guide</a><a href="https://github.com/engeloded/helmyard/blob/develop/SECURITY.md">Read about security</a></p></div></section>
+</main>
+<footer class="night"><div class="wrap">
+<div class="about"><p>Helmyard is free software under the <a href="https://github.com/engeloded/helmyard/blob/develop/LICENSE">GNU AGPL v3.0</a>. It is an independent project, not affiliated with Anthropic, OpenAI or Microsoft.</p>
+<p>The pictures and clips here show made-up projects and stand-in agents. No model was used for them.</p></div>
+<ul><li><a href="guide.html">Guide</a></li><li><a href="phone.html">On your phone</a></li><li><a href="index.html#questions">Questions</a></li></ul>
+<ul><li><a href="https://github.com/engeloded/helmyard">Source on GitHub</a></li><li><a href="https://github.com/engeloded/helmyard/releases">Releases</a></li><li><a href="https://github.com/engeloded/helmyard/issues">Issues</a></li><li><a href="https://github.com/engeloded/helmyard/blob/develop/SECURITY.md">Security</a></li></ul>
+</div></footer>
+<script src="js/site.js"></script>
+</body>
+</html>
