@@ -10,6 +10,7 @@ import { SetupField } from '@/components/setup/SetupField'
 import { FolderStep, type WrongFolders } from '@/components/setup/FolderStep'
 import { NetworkWarning } from '@/components/settings/NetworkWarning'
 import { RecoveryStep } from '@/components/setup/RecoveryStep'
+import { ViewChoice } from '@/components/simple/ViewChoice'
 import { Button } from '@/components/ui/button'
 import { getFolders } from '@/api/client'
 import { APIError } from '@/api/types'
@@ -128,6 +129,7 @@ export function SetupPage() {
       }
       body = (
         <div className="space-y-3">
+          <ViewChoice className="pb-2" />
           {changes.length === 0 && !wrong && <p>Nothing changes in the configuration.</p>}
           {changes.length > 0 && (
             <>

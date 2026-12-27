@@ -9,6 +9,7 @@ import { PushPanel } from '@/components/PushPanel'
 import { CommandWarning, ConflictNote, LeaveDialog, PowerDialog, ProblemList, RestartNote, WithheldNote } from '@/components/settings/SettingsNotes'
 import { SettingsNav, type Mark } from '@/components/settings/SettingsNav'
 import { YamlEditor } from '@/components/settings/YamlEditor'
+import { ViewChoice } from '@/components/simple/ViewChoice'
 import { EditorPanel } from '@/components/editor/EditorPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
 import { HooksPanel } from '@/components/setup/HooksPanel'
@@ -165,7 +166,7 @@ export function SettingsPage() {
     }
     return (
       <fieldset key={discards} disabled={busy} className="min-w-0">
-        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} edit={edit} /> }} />
+        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} firsts={{ Look: <div className="py-4"><ViewChoice /></div> }} extras={{ ntfy: <NtfySettings text={text} root={root} edit={edit} /> }} />
       </fieldset>
     )
   }

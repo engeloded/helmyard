@@ -26,6 +26,9 @@ import { SessionMetadata } from '@/components/SessionMetadata'
 import { SessionSide } from '@/components/session/SessionSide'
 import { checkTerminal, getSession, getTerminalText, resolveWsBase, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
+import { ServerOfSession } from '@/components/simple/ServerName'
+import { ToList } from '@/components/simple/ToList'
+import { useLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
 import { useShell } from '../shellContext'
@@ -242,6 +245,8 @@ export function SessionDetailPage() {
     side.setOpen(open)
   }
   const isWide = useWideScreen()
+  const layout = useLayout()
+  const backButton = layout === 'list' ? <ToList from={sessionId} /> : <BackButton />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
   const sidePanel = currentSession && (
@@ -347,6 +352,7 @@ export function SessionDetailPage() {
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
       {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+      <ServerOfSession sessionRef={sessionId} />
       {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
           {setupLine(runsWith, currentSession.harness)}
@@ -386,7 +392,7 @@ export function SessionDetailPage() {
     <div data-fill-page className={cn('flex h-full flex-col', !titleHidden && !inChat && 'gap-1 md:gap-3')}>
       {titleHidden && inChat && (
         <div data-chat-header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0">
-          <BackButton />
+          {backButton}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
             {/* A part that does not fit goes to a second line, which is out of sight. */}
@@ -421,7 +427,7 @@ export function SessionDetailPage() {
         </div>
       )}
       {!titleHidden && (
-        <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3')}>
+        <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && layout === 'sidebar' && 'pt-3')}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <div className="min-w-0 flex-1 basis-60">{heading}</div>
             {changesButton}
@@ -546,7 +552,7 @@ export function SessionDetailPage() {
                     titleHidden && (
                       <>
                         {sheetButton('word')}
-                        <BackButton />
+                        {backButton}
                       </>
                     )
                   }

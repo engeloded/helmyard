@@ -12,6 +12,21 @@ Your projects are there too, with one click to start an agent or a shell in each
 searched. Resume lists the past conversations that Claude Code and Codex have on this machine, including ones you never
 started from Helmyard, and continues the one you pick.
 
+## The simple view
+
+There are two views of the same pages. The full view is the one you start with. In the simple view your sessions stay on the
+side, and you go from one to the next without the home page between them:
+
+- What needs you is on top: first the agents that ask something, then those that finished their turn. A session that waits
+  moves up, and returns to its place once you answered. The others keep their order.
+- `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
+  `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
+- The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
+- On a phone the list is the first page, and the way back from a session says how many others wait.
+
+Choose the view in the last step of the setup, in Settings > General, or with the button beside the theme. Each browser keeps
+its own choice, so a phone and a desk can differ.
+
 ## Chat
 
 Chat is a readable view of a running agent. Messages appear as they are written, tool calls are folded, and edits are shown
