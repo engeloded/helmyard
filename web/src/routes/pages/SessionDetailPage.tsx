@@ -349,7 +349,7 @@ export function SessionDetailPage() {
       {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
       {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
-          {setupLine(runsWith, currentSession.harness)}
+          {setupLine(runsWith, currentSession.harness, currentSession.agent)}
         </span>
       )}
     </h1>
@@ -392,7 +392,7 @@ export function SessionDetailPage() {
             {/* A part that does not fit goes to a second line, which is out of sight. */}
             {currentSession && (
               <p data-session-setup className="flex h-4 flex-wrap overflow-hidden text-xs leading-4 text-muted-foreground">
-                {setupParts(setup, currentSession.harness).map((part, i) => (
+                {setupParts(setup, currentSession.harness, currentSession.agent).map((part, i) => (
                   <span key={i} className={i > 0 ? 'whitespace-pre' : undefined}>{i > 0 && ' · '}{part}</span>
                 ))}
               </p>
@@ -507,6 +507,7 @@ export function SessionDetailPage() {
           {inChat && currentSession && (
             <ChatView
               key={sessionId}
+              paused={liveRow?.paused}
               sessionId={sessionId}
               state={currentSession.state}
               ended={currentSession.agent_exited ? agentEndWords(currentSession) : undefined}
