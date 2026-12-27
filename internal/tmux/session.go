@@ -78,6 +78,10 @@ type NewSession struct {
 	Argv []string
 }
 
+// The size of a session until somebody looks at it. Claude opens the pane that shows a plan beside
+// the conversation only in a terminal of 110 columns or more, and tmux would give 80.
+const startCols, startRows = 120, 24
+
 // Start creates a session. It is marked with its run in the same step, so it is never seen
 // without. ErrExists means the name is taken and nothing was started.
 func (s *Server) Start(ctx context.Context, n NewSession) error {
@@ -87,7 +91,7 @@ func (s *Server) Start(ctx context.Context, n NewSession) error {
 	if err := s.ensure(ctx); err != nil {
 		return err
 	}
-	args := []string{"new-session", "-d", "-s", n.Name, "-c", literal(n.Cwd)}
+	args := []string{"new-session", "-d", "-x", strconv.Itoa(startCols), "-y", strconv.Itoa(startRows), "-s", n.Name, "-c", literal(n.Cwd)}
 	if n.Title != "" {
 		args = append(args, "-n", literal(n.Title))
 	}
