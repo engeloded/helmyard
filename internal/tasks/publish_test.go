@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/engeloded/helmyard/internal/procfs"
 	"github.com/engeloded/helmyard/internal/service"
 	engine "github.com/engeloded/helmyard/tasks"
 )
@@ -291,6 +292,7 @@ func newRealRig(t *testing.T) *realRig {
 		if said, err := os.ReadFile(refused); err == nil {
 			t.Errorf("a push was refused: %s", said)
 		}
+		r.nothingRuns()
 	})
 
 	r.ok(r.engine.Install(t.Context(), false))
@@ -299,6 +301,22 @@ func newRealRig(t *testing.T) *realRig {
 	r.run(0, "project", "add", "shop", "--root", filepath.Join(home, "shop"), "--prefix", "SHOP", "--database")
 	r.run(0, "project", "publish", "shop", "--remote", r.remote, "--private", "--onto", "none", "--apply")
 	return r
+}
+
+// nothingRuns waits for the processes of the writes, which end by themselves.
+func (r *realRig) nothingRuns() {
+	r.t.Helper()
+	var left []procfs.Process
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		var err error
+		if left, err = procfs.WithEnv("HOME", r.home); err != nil {
+			r.t.Fatal(err)
+		}
+		if len(left) == 0 {
+			return
+		}
+	}
+	r.t.Errorf("still running: %+v", left)
 }
 
 func (r *realRig) ok(err error) {
