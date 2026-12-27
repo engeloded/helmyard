@@ -540,7 +540,7 @@ def _is_short(given: str, option: str) -> bool:
 def _makes_a_pass(argv: list[str]) -> bool:
     """Whether the command sends what waits, and does not only compare an export."""
     try:
-        with contextlib.redirect_stderr(io.StringIO()):
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
             args = build_parser(None).parse_args(argv)
     except SystemExit:
         return False

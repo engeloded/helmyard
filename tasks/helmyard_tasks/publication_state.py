@@ -175,6 +175,21 @@ def tell_settings(tx: Transaction, text: str, *, before: str = "") -> None:
     change(tx, settings_by=0)
 
 
+def withdraw_settings(tx: Transaction, project: Project) -> None:
+    """After a change of the settings was dropped, whose text must go nowhere: a ticket that was
+    written under them gets the next ones, which are sent anyway."""
+    following = next((entry for entry in queue(tx) if entry.action == SETTINGS), None)
+    if following is None:
+        change(tx, settings=settings_text(project))
+        return
+    told = json.loads(following.fields)
+    portable = json.dumps(told["settings"], sort_keys=True, ensure_ascii=False)
+    tx.execute(
+        "UPDATE queued_changes SET document = ? WHERE change = ? AND action = ?",
+        (json.dumps([told["project"], portable], ensure_ascii=False), following.change, SETTINGS),
+    )
+
+
 def tell_settings_first(tx: Transaction, project: Project, whole_board: int) -> None:
     """For a branch where the settings may not be: they go with the first change that waits, or
     if only the *whole_board* does, before a ticket that is written until it is sent."""
@@ -188,7 +203,10 @@ def tell_settings_first(tx: Transaction, project: Project, whole_board: int) -> 
         return
     # Written under those that the first change of them replaced.
     name, portable = json.loads(next((entry.document for entry in waiting if entry.action == SETTINGS), known))
-    text = _board_json(tx, dataclasses.replace(project, name=name, portable=portable), first.change)
+    later = {entry.ticket_id for entry in waiting if entry.revision == 1 and entry.change > first.change}
+    text = _board_json(
+        tx, dataclasses.replace(project, name=name, portable=portable), first.change, without=len(later)
+    )
     # The change keeps its number, by which it is known if it arrives by an old push.
     _add(tx, [Entry(first.change, first.at, SETTINGS, "", 0, text, known)], first=-1)
 
@@ -197,9 +215,10 @@ def _settings_now(tx: Transaction, project: Project) -> str:
     return _board_json(tx, project, read(tx).changes + 1)
 
 
-def _board_json(tx: Transaction, project: Project, number: int) -> str:
+def _board_json(tx: Transaction, project: Project, number: int, *, without: int = 0) -> str:
+    """*without* the tickets that were made after that change."""
     (tickets,) = tx.execute("SELECT COUNT(*) FROM tickets").fetchone()
-    return export.board_json(project, tx.board, tickets=tickets, change=number)
+    return export.board_json(project, tx.board, tickets=tickets - without, change=number)
 
 
 def _waiting_board(tx: Transaction) -> int:

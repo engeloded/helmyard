@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from helmyard_tasks import export, publishing
+from helmyard_tasks import cli, export, publishing
 from helmyard_tasks import publication_state as state
 from helmyard_tasks.errors import BoardError, ProjectChoiceError, TaskCoreError
 from helmyard_tasks.model import TicketStatus
@@ -940,6 +940,37 @@ def test_each_ticket_keeps_the_settings_that_it_was_written_under(board, monkeyp
     assert [one["settings"]["files"]["index_title"] for one in told] == ["Alpha", "Beta", "Beta", "Beta"]
     number = int(re.search(r"Change: (\d+)", run_git(board.remote, "log", "-1", "--format=%b", "main~3").stdout)[1])
     assert told[0]["change"] == number
+    assert [one["tickets"] for one in told] == [2, 2, 2, 3]
+
+
+@pytest.mark.parametrize("noticed", [True, False])
+def test_dropped_settings_are_told_nowhere(board, noticed):
+    board.refuses("exit 1")
+    board.settings(files={"index_title": "Withdrawn"})
+    board.ticket("Two")
+    (number,) = [entry.change for entry in board.queue() if entry.action == "settings"]
+    board.settings(files={"index_title": "Corrected"})
+    if noticed:
+        board.ticket("Three")
+    board.publish("--drop", number, onto=board.tip())
+    board.refuses(None)
+    board.publish(onto=board.tip())  # also not when it is accepted once more
+    assert board.status()["state"] == "current"
+    assert "Corrected" in board.there("board.json", "main")
+    history = run_git(board.remote, "log", "-p", "--format=%s", "main").stdout
+    assert "created: Two" in history and "Withdrawn" not in history
+
+
+@pytest.mark.parametrize("words", [["publish", "--hel"], ["publish", "--nonsense"]])
+def test_a_command_that_took_too_long_answers_once(board, monkeypatch, capsys, words):
+    def slow(*_args, **_more):
+        raise publishing.projects.git.TooSlow("git rev-parse took too long")
+
+    monkeypatch.setattr(publishing.projects.git, "repository", slow)
+    capsys.readouterr()
+    assert cli.main(["--json", "--project", "shop", *words]) == 1
+    said = capsys.readouterr()
+    assert json.loads(said.out)["ok"] is False and said.err == ""
 
 
 def test_a_failed_first_pass_without_a_ticket_still_makes_one_commit(published, monkeypatch):  # noqa: F811

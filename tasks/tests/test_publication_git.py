@@ -337,7 +337,9 @@ def test_a_folder_that_leads_to_another_board_since_is_not_sent_to(published, tm
     published.ticket("One")
     box.rename(tmp_path / "away")
     tree = run_git(theirs, "mktree", input="").stdout.strip()
-    run_git(theirs, "update-ref", "refs/heads/trunk", run_git(theirs, "commit-tree", "-m", "x", tree).stdout.strip())
+    who = ["-c", "user.name=a", "-c", "user.email=a"]
+    commit = run_git(theirs, *who, "commit-tree", "-m", "x", tree).stdout.strip()
+    run_git(theirs, "update-ref", "refs/heads/trunk", commit)
     run_git(theirs, "worktree", "add", "-q", str(box), "trunk")
     before = len(published.git.pushes)
     assert published.run_pass() == "stopped"
