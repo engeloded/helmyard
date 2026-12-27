@@ -164,9 +164,12 @@ def _record(name: str, data: bytes, wanted: Mapping[str, Any]) -> Iterator[str]:
 
 def _index(data: bytes, tickets: Mapping[str, Mapping[str, Any]]) -> Iterator[str]:
     seen: dict[str, int] = {}
-    for heading, line in _rows(data.decode("utf-8", "replace")):
+    for heading, line, is_row in _rows(data.decode("utf-8", "replace")):
         if line is None:
             yield f"INDEX.md: the table {heading!r} is missing, or has another head"
+            continue
+        if not is_row:
+            yield f"INDEX.md: a line is outside of the tables: {line[:60]!r}"
             continue
         cells = _cells(line)
         link = _LINK.match(cells[0])
@@ -184,26 +187,39 @@ def _index(data: bytes, tickets: Mapping[str, Mapping[str, Any]]) -> Iterator[st
             yield f"INDEX.md: {ticket_id} has {seen.get(ticket_id, 0)} rows"
 
 
-def _rows(text: str) -> Iterator[tuple[str, str | None]]:
-    """Each row with its heading. A table begins once, with its own head, and all that follows
-    up to the next heading is a row. None in place of a row for a table that does not begin."""
+def _rows(text: str) -> Iterator[tuple[str, str | None, bool]]:
+    """Each line that is a row, or looks like one, with its heading, and whether it is in the
+    table of that heading. A table begins once, with its own head, and ends at an empty line.
+    None in place of a line for a table that does not begin."""
     parts: list[tuple[str, list[str]]] = [("", [])]
-    for line in filter(None, (line.strip() for line in text.split("\n"))):
+    for line in (line.strip() for line in text.split("\n")):
         if line.startswith("## "):
             parts.append((line[3:].strip(), []))
         else:
             parts[-1][1].append(line)
     begun = set()
     for heading, lines in parts:
-        if heading not in _TABLES:  # such as the title
-            yield from ((heading, line) for line in lines if line.startswith("|") or _LINK.match(_cells(line)[0]))
-            continue
-        is_head = heading not in begun and len(lines) > 1 and _cells(lines[0]) == _TABLES[heading][1] and all(
-            map(_LINE.fullmatch, _cells(lines[1])))
-        if is_head:
+        while lines and not lines[0]:
+            lines = lines[1:]
+        size = _table(lines, _TABLES[heading][1]) if heading in _TABLES and heading not in begun else 0
+        if size:
             begun.add(heading)
-        yield from ((heading, line) for line in lines[2 if is_head else 0:])
-    yield from ((heading, None) for heading in _TABLES if heading not in begun)
+        yield from ((heading, line, True) for line in lines[2:size])
+        yield from (
+            (heading, line, False) for line in lines[size:]
+            if line and (heading in _TABLES or line.startswith("|") or _LINK.match(_cells(line)[0]))
+        )
+    yield from ((heading, None, False) for heading in _TABLES if heading not in begun)
+
+
+def _table(lines: Sequence[str], names: Sequence[str]) -> int:
+    """How many lines the table at the start has, 0 if there is none with these columns."""
+    if len(lines) < 2 or _cells(lines[0]) != names or not lines[1]:
+        return 0
+    below = _cells(lines[1])
+    if len(below) != len(names) or not all(map(_LINE.fullmatch, below)):
+        return 0
+    return lines.index("") if "" in lines else len(lines)
 
 
 def _row(heading: str, cells: Sequence[str], ticket: Mapping[str, Any]) -> Iterator[str]:

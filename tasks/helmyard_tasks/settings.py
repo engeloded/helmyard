@@ -256,6 +256,8 @@ def _url_error(url: SplitResult) -> str:
         return 'must not hold "?" or "#"'
     if ".." in PurePosixPath(url.path).parts:
         return "must be an address without .."
+    if url.scheme == "file" and "%" in url.path:
+        return 'must not hold "%": write the path itself'
     if url.scheme == "file":
         return "" if not url.netloc and url.path.startswith("/") else "must be file:// and an absolute path"
     if url.password is not None:

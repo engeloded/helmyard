@@ -5,17 +5,21 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/engeloded/helmyard/internal/service"
 	engine "github.com/engeloded/helmyard/tasks"
@@ -212,9 +216,19 @@ func TestAnEngineThatIsNotThereOrFails(t *testing.T) {
 }
 
 func TestAProcessApart(t *testing.T) {
+	const file = "HELMYARD_TEST_APART"
+	if out := os.Getenv(file); out != "" { // the process itself
+		folder, _ := os.Getwd()
+		session, _ := unix.Getsid(0)
+		_ = os.WriteFile(out, fmt.Appendf(nil, "%s %v", folder, session == os.Getpid()), 0o600)
+		os.Exit(3)
+	}
 	out, ended := filepath.Join(t.TempDir(), "out"), make(chan error, 1)
-	script := `echo "$A $(pwd) $(ps -o sid= -p $$) $$" > "$0"; exit 3`
-	err := spawnApart(Start{Program: "/bin/sh", Args: []string{"/bin/sh", "-c", script, out}, Env: []string{"A=1", "PATH=" + os.Getenv("PATH")}},
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = spawnApart(Start{Program: program, Args: []string{program, "-test.run=^TestAProcessApart$"}, Env: []string{file + "=" + out}},
 		func(err error) { ended <- err })
 	if err != nil {
 		t.Fatal(err)
@@ -224,11 +238,10 @@ func TestAProcessApart(t *testing.T) {
 		if err == nil || err.Error() != "exit status 3" {
 			t.Errorf("%v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("it did not end")
 	}
-	said := strings.Fields(string(must(os.ReadFile(out))))
-	if len(said) != 4 || said[0] != "1" || said[1] != "/" || said[2] != said[3] {
+	if said := string(must(os.ReadFile(out))); said != "/ true" {
 		t.Errorf("%q", said)
 	}
 }
@@ -239,6 +252,8 @@ type realRig struct {
 	home, remote string
 	engine       *Tasks
 	publisher    *Publisher
+	// ended has what became of each process that a look started, once the publisher knows it too.
+	ended chan error
 }
 
 func newRealRig(t *testing.T) *realRig {
@@ -257,7 +272,10 @@ func newRealRig(t *testing.T) *realRig {
 	r := &realRig{t: t, home: home, remote: filepath.Join(home, "remote.git")}
 	r.engine = &Tasks{DataDir: filepath.Join(home, "data"), ConfigDir: filepath.Join(home, "config"), Engine: engine.Files,
 		Run: service.Run, LookPath: exec.LookPath, Out: io.Discard}
-	r.publisher = &Publisher{Tasks: r.engine}
+	r.ended = make(chan error, 1)
+	r.publisher = &Publisher{Tasks: r.engine, Spawn: func(start Start, done func(error)) error {
+		return spawnApart(start, func(err error) { done(err); r.ended <- err })
+	}}
 
 	// No push leaves the folder: the guard of the engine's own tests is in front of Git.
 	guard := string(must(os.ReadFile("../../tasks/tests/guarded_git.sh")))
@@ -313,6 +331,36 @@ func (r *realRig) create(title string) {
 		"--title", title)
 }
 
+// createAlone is a write whose own process does not start, so that only a look can send it.
+func (r *realRig) createAlone(title string) {
+	r.t.Helper()
+	cmd := r.command("--project", "shop", "create", "--type", "Task", "--priority", "P2", "--component", "x", "--effort", "S",
+		"--title", title)
+	at := slices.IndexFunc(cmd.Args, func(arg string) bool { return strings.HasSuffix(arg, "taskctl.py") })
+	if at < 0 {
+		r.t.Fatalf("another command: %q", cmd.Args)
+	}
+	code := "import sys; sys.path.insert(0, sys.argv.pop(1)); from helmyard_tasks import cli, publish_process; " +
+		"publish_process.start = lambda name: None; sys.exit(cli.main())"
+	cmd.Args = append([]string{cmd.Args[0], "-B", "-c", code, filepath.Dir(cmd.Args[at])}, cmd.Args[at+1:]...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		r.t.Fatalf("%v: %s", err, out)
+	}
+}
+
+// look waits for the process that a look has to start.
+func (r *realRig) look() error {
+	r.t.Helper()
+	r.ok(r.publisher.Look(r.t.Context()))
+	select {
+	case err := <-r.ended:
+		return err
+	case <-time.After(60 * time.Second):
+		r.t.Fatal("the look started nothing, or it did not end")
+		return nil
+	}
+}
+
 func (r *realRig) until(what string, true func() bool) {
 	r.t.Helper()
 	for end := time.Now().Add(20 * time.Second); !true(); time.Sleep(20 * time.Millisecond) {
@@ -354,19 +402,23 @@ func (r *realRig) taken(name string) (bool, os.FileInfo) {
 func TestALookDelivers(t *testing.T) {
 	r, ctx := newRealRig(t), t.Context()
 	away := filepath.Join(r.home, "away.git")
-	for i, want := range []int{2, 3} {
+	for i, title := range []string{"First", "Second"} {
 		r.ok(os.Rename(r.remote, away))
-		r.create("One more")
-		r.run(1, "--project", "shop", "publish") // after the one that the write started
+		r.createAlone(title)
+		if err := r.look(); err == nil {
+			t.Error("it was sent to a repository that is away")
+		}
 		if i == 1 {
 			r.ok(r.engine.Uninstall(ctx))
-			r.ok(r.publisher.Look(ctx))
+			_ = r.publisher.Look(ctx) // tells the failure of the last one, and starts nothing
 			r.ok(r.engine.Install(ctx, false))
 		}
 		r.ok(os.Rename(away, r.remote))
-		r.ok(r.publisher.Look(ctx))
-		r.until("it was not delivered", func() bool { return len(r.subjects()) == want })
-		r.run(0, "--project", "shop", "publish") // its end
+		_ = r.publisher.ended() // the failure that the next look would tell
+		r.ok(r.look())
+		if got := r.subjects(); len(got) != i+2 || !strings.HasSuffix(got[i+1], "created: "+title) {
+			t.Errorf("%q", got)
+		}
 	}
 }
 

@@ -232,7 +232,7 @@ def test_where_a_board_is_published(remote):
         "http://example.org/a", "git://example.org/a", "ext::sh -c x", "ext::sh", "tickets.git", "../a", "-u:x",
         "https://me@example.org/a", "https://me:s3cret@example.org/a", "ssh://me:s3cret@example.org/a",
         "https://example.org/a?token=s3cret", "https://example.org/a#s3cret", "https://example.org", "https://-x/a",
-        "ssh://-oProxyCommand=x/a", "file://host/a", "git@alias:repo?label=x", "alias:repo#x", "/a/../b", "a b:c", "host:-x", "/srv/shop",
+        "ssh://-oProxyCommand=x/a", "file://host/a", "file:///a/%62", "git@alias:repo?label=x", "alias:repo#x", "/a/../b", "a b:c", "host:-x", "/srv/shop",
         "/srv/shop/tickets.git", "file:///srv/shop/x", "https://example.org:port/a", "/a\u0007",
     )),
     *(({"remote": "/a", "branch": branch}, "publish.branch") for branch in (

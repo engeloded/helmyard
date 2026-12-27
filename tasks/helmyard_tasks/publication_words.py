@@ -11,13 +11,17 @@ import re
 
 from helmyard_tasks.publication_address import same_host, same_repository
 
-#: Git ends with one of these while it still waits for the server's first word. What the other
-#: side said before that is its own reason, and does not matter.
+#: Git ends with one of these while it still waits for the server's first word.
 _FIRST_CONTACT = frozenset({
     "fatal: could not read from remote repository.",
     "fatal: the remote end hung up upon initial contact",
     "fatal: the receiving end does not support this repository's hash algorithm",
 })
+#: The other side's own reason, which can come before that.
+_OTHER_SIDE = re.compile(
+    r"fatal: (?:'.*' does not appear to be a git repository|detected dubious ownership in repository at '.*')",
+    re.IGNORECASE,
+)
 #: The same for https, where an address is named.
 _REFUSED = re.compile(
     r"fatal: (?:unable to access '(?P<asked>.*)': (?:the requested url returned error: 40[134]|could not resolve .*"
@@ -31,17 +35,22 @@ _LOGIN = re.compile(
 )
 #: A Git that may not ask names nobody.
 _NOBODY_ASKED = "fatal: unable to get password from user"
-_BROKEN_OFF = re.compile(r"rpc failed|hung up unexpectedly|unexpected disconnect|early eof|send-pack", re.IGNORECASE)
+#: At the start of a line: names of repositories and hosts can hold any of these words.
+_BROKEN_OFF = re.compile(
+    r"(?:(?:fatal|error): )?(?:rpc failed|the remote end hung up unexpectedly|early eof|unexpected disconnect"
+    r"|(?:send|fetch)-pack: )",
+    re.IGNORECASE,
+)
 
 
 def never_sent(said: str, remote: str) -> bool:
     """Whether a push ended before it could send anything."""
     lines = [line.rstrip() for line in said.splitlines() if not line.startswith("remote:")]
     own = _own(lines)
-    if not own or any(line.startswith("error:") for line in own) or any(map(_BROKEN_OFF.search, lines)):
+    if not own or any(line.startswith("error:") for line in own) or any(map(_BROKEN_OFF.match, lines)):
         return False
     if own[-1].lower() in _FIRST_CONTACT:
-        return True
+        return all(map(_OTHER_SIDE.fullmatch, own[:-1]))
     if len(own) > 1:
         return False
     refused = _REFUSED.fullmatch(own[0])

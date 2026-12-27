@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 def public_address(remote: str) -> str | None:
@@ -20,17 +20,26 @@ def public_address(remote: str) -> str | None:
     return f"https://{host.rpartition('@')[2]}/{path.lstrip('/')}"
 
 
-def same_repository(one: str, other: str) -> bool:
-    return _plain(one) == _plain(other)
+def same_repository(one: str, other: str, *, strict: bool = True) -> bool:
+    """A folder of this computer that cannot be read raises OSError. Unless *strict*, it counts
+    as what its path says."""
+    return _plain(one, strict) == _plain(other, strict)
 
 
+_LONGEST_LINE = 8192
 _USUAL_PORTS = {"https": 443, "http": 80, "git": 9418}
 
 
-def _plain(remote: str) -> str:
+def _plain(remote: str, strict: bool = True) -> str:
     """The same for the usual ways to write one address."""
     if remote.startswith(("/", "file://")):
-        return _plain_folder(remote.removeprefix("file://"))
+        path = unquote(remote.removeprefix("file://")) if remote.startswith("file://") else remote
+        try:
+            return _plain_folder(path)
+        except OSError:
+            if strict:
+                raise
+            return os.path.realpath(path)
     if "://" not in remote:
         host, _colon, path = remote.partition(":")
         host = host.rpartition("@")[2]
@@ -48,17 +57,32 @@ def _plain(remote: str) -> str:
 
 
 def _plain_folder(path: str) -> str:
-    """The Git folder that all checkouts share, as Git finds it: "a" can be "a/.git" or "a.git",
-    and the ".git" of an added checkout is a file that names another folder."""
-    found = next((one for one in (f"{path}/.git", path, f"{path}.git") if os.path.exists(one)), path)
-    if os.path.isfile(found):
-        found = os.path.join(os.path.dirname(found), _line(found).removeprefix("gitdir: "))
-    shared = os.path.join(found, "commondir")
-    return os.path.realpath(os.path.join(found, _line(shared)) if os.path.isfile(shared) else found)
+    """The Git folder that all checkouts share, found as Git does: "a" can be "a/.git" or
+    "a.git", and a folder that is no repository is passed over."""
+    for name in (f"{path}/.git", path, f"{path}.git/.git", f"{path}.git"):
+        if (found := _git_folder(name)) is not None:
+            shared = _first_line(os.path.join(found, "commondir"))
+            return os.path.realpath(os.path.join(found, shared) if shared is not None else found)
+    return os.path.realpath(path)
 
 
-def _line(file: str) -> str:
-    return Path(file).read_text(encoding="utf-8", errors="surrogateescape").rstrip("\n")
+def _git_folder(name: str) -> str | None:
+    """The folder itself, or the one that the ".git" file of an added checkout names."""
+    if (line := _first_line(name)) is not None:
+        if not line.startswith("gitdir: "):
+            return None
+        name = os.path.join(os.path.dirname(name), line.removeprefix("gitdir: "))
+    is_one = _first_line(os.path.join(name, "HEAD")) is not None
+    return name if is_one and (os.path.isdir(f"{name}/objects") or os.path.isfile(f"{name}/commondir")) else None
+
+
+def _first_line(file: str) -> str | None:
+    """None without such a file. One that cannot be read is an error."""
+    try:
+        with open(file, encoding="utf-8", errors="surrogateescape") as found:
+            return found.readline(_LONGEST_LINE).rstrip("\n")
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        return None
 
 
 def same_host(one: str, other: str) -> bool:

@@ -23,7 +23,7 @@ from helmyard_tasks.errors import BoardError, ProjectChoiceError
 from helmyard_tasks.projects import Places, Registry
 from helmyard_tasks.publication_address import same_repository
 from helmyard_tasks.publication_git import (
-    FAILURES, MOVED, NOT_PRIVATE, Commit, Failure, LocalFailure, Look, Repository, remotes_of,
+    DISK, FAILURES, MOVED, SLOW, NOT_PRIVATE, Commit, Failure, LocalFailure, Look, Repository, remotes_of,
     throw_away,
 )
 from helmyard_tasks.settings import SQLITE, Project, Publish
@@ -77,7 +77,11 @@ def check_address(repository: Repository, project: Project, *, vouched: bool) ->
         )
     if repository.publish.local_path is not None and _is_in(repository.publish.local_path, project.root):
         raise Stop("This repository is in the project's own folder. Tickets need one elsewhere")
-    if any(same_repository(remote, own) for own in remotes_of(project.root)):
+    try:
+        is_own = any(same_repository(remote, own) for own in remotes_of(project.root))
+    except OSError:
+        raise Failure(DISK) from None
+    if is_own:
         raise Stop(
             "This is the project's own repository. Tickets need one of their own: "
             f"helmyard taskctl project publish {project.name} --remote ADDRESS"
@@ -144,6 +148,11 @@ def _note(backend: SqliteBackend, *, failure: str, stopped: str) -> None:
             tx, failure=failure, stopped=stopped, failing_since=since if failure or stopped else "",
             tried_at=state.now(),
         )
+
+
+def note_slow(backend: SqliteBackend) -> None:
+    """For a command that Git held up before it came to a pass."""
+    _note(backend, failure=SLOW, stopped="")
 
 
 def _snapshot(backend: SqliteBackend) -> _Snapshot | None:
@@ -334,7 +343,7 @@ def wished(places: Places, name: str, wish: Wish) -> tuple[Project, Project, str
         raise ProjectChoiceError("say where to publish it: --remote ADDRESS")
     branch = wish.branch or (before.branch if before is not None else "main")
     changed, text = projects.published_settings(project, places, {"remote": remote, "branch": branch})
-    dataclasses.replace(registry, projects={**registry.projects, name: changed}).refuse_twins(changed)
+    dataclasses.replace(registry, projects={**registry.projects, name: changed}).refuse_twins(changed, publishes=True)
     projects.check_places(changed, places)
     return project, changed, text
 
@@ -549,6 +558,8 @@ def _accepted(tx: Transaction, target: str, history: Sequence[str], wish: Wish, 
     state.change(
         tx, target=target, vouched=target if vouched else "", expected=base, accepted_change=number, gap_at="",
         failure="", stopped="", failing_since="", seen="", **other,
+        # Nothing before the new whole board tells the settings there, as after a branch was removed.
+        settings_by=number if before.settings and all(entry.action != state.SETTINGS for entry in queue) else 0,
     )
     return {
         "onto": base or NONE,

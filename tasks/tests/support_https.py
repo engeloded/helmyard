@@ -21,6 +21,8 @@ class HttpsGit:
         self.root, self.folder = root, folder
         #: Whether anybody can read, and how many pushes are taken without a word of it.
         self.public, self.loses = False, 0
+        #: Who asked for what, and the answer: ("reader", "GET", "git-upload-pack", 200).
+        self.asked: list[tuple[str | None, str, str, int]] = []
         self.certificate, self._key = folder / "server.pem", folder / "server.key"
         subprocess.run(
             ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
@@ -83,6 +85,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return pair[0] if pair in (OWNER, READER) else None
 
     def _answer(self, code: int, *headers: tuple[str, str], body: bytes = b"") -> None:
+        service = next((one for one in ("git-upload-pack", "git-receive-pack") if one in self.path), "")
+        self.server_of.asked.append((self._user(), self.command, service, code))
         self.send_response(code)
         for header in headers:
             self.send_header(*header)

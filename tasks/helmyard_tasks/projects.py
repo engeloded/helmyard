@@ -191,11 +191,12 @@ class Registry:
                 return parent.resolve().relative_to(around.top) / project.root.relative_to(parent), True
         return None
 
-    def refuse_twins(self, project: Project, *, new: bool = False) -> None:
+    def refuse_twins(self, project: Project, *, new: bool = False, publishes: bool = False) -> None:
         """Refuse a project beside another one for the same folder, also as another worktree
         has it, with the same database, or with the same folder of tickets if one of them keeps
         its tickets there: also a copy that an import left is no board for another one. For a
-        *new* one all others must be readable."""
+        *new* one all others must be readable, and for one that *publishes* from now on the
+        repositories of the others: an ordinary write must not depend on those."""
         root = project.root.resolve()
         others = [other for other in self.projects.values() if other.name != project.name]
         self._refuse(project, f"have the same root {root}", (o for o in others if o.root.resolve() == root))
@@ -208,7 +209,7 @@ class Registry:
                 self._refuse(project, "are published to the same branch of one repository", (
                     o for o in others if o.backend == SQLITE and o.publish is not None
                     and o.publish.branch == project.publish.branch
-                    and same_repository(o.publish.remote, project.publish.remote)
+                    and same_repository(o.publish.remote, project.publish.remote, strict=publishes)
                 ))
         folder = project.tasks_dir.resolve()
         self._refuse(project, f"have the same folder of tickets {folder}", (

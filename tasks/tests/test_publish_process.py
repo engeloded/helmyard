@@ -190,6 +190,10 @@ def alone(published, tmp_path, monkeypatch):  # noqa: F811
     assert not refused.exists(), refused.read_text()
 
 
+def passed_of(refused: Path) -> Path:
+    return refused.with_name("refused.passed")
+
+
 def test_the_guard_of_the_processes_refuses(tmp_path, monkeypatch):
     inside, outside = tmp_path / "in", tmp_path / "out.git"
     inside.mkdir()
@@ -217,12 +221,18 @@ def test_the_guard_of_the_processes_refuses(tmp_path, monkeypatch):
         ("pass-1", f"{ids[0]}:{ref}"), (lease, lease, "pass-1", f"{ids[0]}:{ref}"),
         (lease, "--force", "pass-1", f"{ids[0]}:{ref}"), (lease, "pass-1", f"+{ids[0]}:{ref}"), (lease, "pass-1"),
         (lease, "pass-1", f"{ids[0]}:refs/heads/other"), (lease, "pass-1", f"{ids[0]}:{ref}", f"{ids[1]}:refs/heads/b"),
-        (f"{lease}{ids[0]}", "pass-1", f"{ids[2]}:{ref}"),
+        (f"{lease}{ids[0]}", "pass-1", f"{ids[2]}:{ref}"), (f"{lease}refs/heads/x", "pass-1", f"{ids[1]}:{ref}"),
     ]
     assert [words for words in wrong if push(*words) != 97] == []
     assert len(refused.read_text().splitlines()) == len(wrong)
+    apart = ["git", "--git-dir", str(cache), "push", "--force", "pass-1", f"{ids[0]}:{ref}"]
+    assert subprocess.run(apart, cwd=tmp_path, capture_output=True).returncode == 97
+    apart = ["git", "--namespace=x", f"--git-dir={cache}", "push", "--force", "pass-1", f"{ids[0]}:{ref}"]
+    assert subprocess.run(apart, cwd=tmp_path, capture_output=True).returncode == 97
+    assert not passed_of(refused).exists()
     assert push(lease, "pass-1", f"{ids[0]}:{ref}") == 0
     assert push(f"{lease}{ids[0]}", "pass-1", f"{ids[1]}:{ref}") == 0
+    assert len(passed_of(refused).read_text().splitlines()) == 2
 
 
 def taskctl(board, *args: str) -> subprocess.CompletedProcess:
@@ -250,9 +260,12 @@ def passes(board) -> list[str]:
     return [pid for pid in pids if is_mine(pid)]
 
 
-def test_a_write_sends_by_itself(alone):
+def test_a_write_sends_by_itself(alone, tmp_path):
+    passed = passed_of(tmp_path / "guard/refused")
+    assert not passed.exists()
     create(alone, "Two")
     until(lambda: alone.log()[-1].endswith("created: Two"), "it did not arrive")
+    assert len(passed.read_text().splitlines()) == 1  # the guard is in front of the real processes
     until(lambda: alone.status()["state"] == "current" and not passes(alone), "it did not end")
 
 
@@ -289,14 +302,17 @@ def test_a_pass_is_killed_while_it_pushes(alone, tmp_path):
 
 def test_a_pass_is_killed_while_it_imports(alone, tmp_path, monkeypatch):
     """The real import lives on, and ends while and after others work with the repository."""
-    held, go, done = tmp_path / "held", tmp_path / "go", tmp_path / "done"
-    hold = f"touch {held}; n=0; while [ ! -e {go} ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done"
+    held, go, done, marks = (tmp_path / name for name in ("held", "go", "done", "marks"))
+    slowly = "sleep 0.05; n=$((n+1)); done"
     with monkeypatch.context() as patch:
+        # It has made its commits when it tells their marks. The end of its input comes later.
         fake_git(tmp_path / "bin", patch, fast_import=(
-            f"cat > {tmp_path}/all; (head -c -12 {tmp_path}/all; {hold}; tail -c 12 {tmp_path}/all) | real \"$@\";"
+            f"{{ cat; n=0; while [ ! -s {marks} ] && [ $n -lt 600 ]; do {slowly}; touch {held};"
+            f" n=0; while [ ! -e {go} ] && [ $n -lt 600 ]; do {slowly}; }} | real \"$@\" > {marks};"
             f" echo $? > {done}; exit 0"))
         create(alone, "Two")
         until(held.exists, "the import was not held")
+    assert len(marks.read_text().split()) == 1
     found = passes(alone)
     assert len(found) == 2
     for pid in found:
@@ -307,6 +323,8 @@ def test_a_pass_is_killed_while_it_imports(alone, tmp_path, monkeypatch):
     assert not done.exists()
     go.touch()
     until(lambda: done.exists() and done.read_text().strip(), "the import did not end")
+    assert done.read_text().strip() == "0"
+    assert marks.read_text().strip() in run_git(alone.cache, "for-each-ref", "refs/pass").stdout
     assert taskctl(alone, "publish", "--verify").returncode == 0
     create(alone, "Three")
     assert taskctl(alone, "publish", "--verify").returncode == 0
@@ -354,6 +372,15 @@ def test_every_way_to_write_the_command_has_a_keeper(published, monkeypatch, wor
     kept = []
     monkeypatch.setattr(publish_process, "supervised", lambda _work: kept.append(words) or 7)
     assert cli.main(words) == 7 and kept == [words]
+
+
+def test_the_mark_before_the_command_changes_nothing(published, monkeypatch):  # noqa: F811
+    """What Python's parser makes of it differs by version, but it never becomes another command."""
+    monkeypatch.chdir(published.home.folder)
+    try:
+        assert cli.main(["--", "project", "publish", "shop", "--off"]) == 0
+    except SystemExit as end:
+        assert end.code == 2
 
 
 def test_a_short_form_of_the_project_is_refused_before_git_is_asked(published, monkeypatch):  # noqa: F811

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.server
 import json
+import os
 import subprocess
 import threading
 
@@ -93,7 +94,6 @@ def test_what_the_user_set_does_not_win(board, config, tmp_path, monkeypatch):
     for name in ("GIT_TRACE", "GIT_TRACE_CURL", "GIT_TRACE2_EVENT"):
         monkeypatch.setenv(name, str(trace))
     monkeypatch.setenv("GIT_CURL_VERBOSE", "1")
-    board.git.judges = False  # with a Git of its own, which is traced
 
     assert board.home.run("--project", "shop", "publish")[1]["data"]["state"] == "current"
     assert not hooked.exists() and not trace.exists()
@@ -244,9 +244,57 @@ def test_what_the_real_git_says_of_a_server_that_wants_a_login(tmp_path, monkeyp
     ("error: RPC failed; HTTP 403\nfatal: Could not read from remote repository.", False),
     ("send-pack: unexpected disconnect while reading sideband packet\nfatal: Could not read from remote repository.", False),
     ("remote: fatal: Could not read from remote repository.", False), ("Connection closed by host port 22", False),
+    ("fatal: protocol error: bad line length character: nope\nfatal: Could not read from remote repository.", False),
+    ("fatal: Authentication failed for 'https://host/me/x/'\nfatal: Could not read from remote repository.", False),
+    ("fatal: detected dubious ownership in repository at '/a'\nTo add an exception\n"
+     "fatal: Could not read from remote repository.", True),
+    ("ERROR: Permission to me/send-pack.git denied\nfatal: Could not read from remote repository.", True),
 ])
 def test_what_proves_that_nothing_was_sent(said, never):
     assert publication_words.never_sent(said, "https://host/me/x.git") is never
+
+
+def test_a_repository_with_the_name_of_a_failure():
+    said = "fatal: unable to access 'https://host/me/send-pack.git/': The requested URL returned error: 403"
+    assert publication_words.never_sent(said, "https://host/me/send-pack.git")
+
+
+def test_the_projects_own_repository_is_found_as_git_finds_it(published, tmp_path):  # noqa: F811
+    """A folder of that name which is no repository is passed over, and a file:// address is decoded."""
+    published.ticket()
+    origin, decoy = tmp_path / "repo.git", tmp_path / "repo"
+    make_remote(origin)
+    decoy.mkdir()
+    git = ["git", "-C", str(published.root)]
+    subprocess.run([*git, "remote", "add", "origin", str(decoy)], check=True)
+    for address in (decoy, f"file://{tmp_path}/%72epo", f"file://{origin}"):
+        subprocess.run([*git, "remote", "set-url", "origin", str(address)], check=True)
+        subprocess.run([*git, "ls-remote", "origin"], check=True)  # Git finds it
+        code, answer = published.publish("--remote", origin, "--private", onto="none")
+        assert code == 1 and "own repository" in answer["error"], address
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads everything")
+def test_the_unreadable_folder_of_another_board_stops_no_write(published, tmp_path):  # noqa: F811
+    make_remote(published.remote)
+    published.publishes()
+    other, kept = tmp_path / "other", tmp_path / "kept.git"
+    subprocess.run(["git", "init", "-q", f"--separate-git-dir={kept}", str(other)], check=True)
+    home, root = published.home, tmp_path / "second"
+    root.mkdir()
+    home.data_of("project", "add", "second", "--root", root, "--prefix", "TWO", "--database")
+    file = home.places.file("second")
+    file.write_text(json.dumps({**json.loads(file.read_text()), "publish": {"remote": str(other)}}))
+    (other / ".git").chmod(0)
+    try:
+        code, answer = home.run("--project", "shop", "create", "--title", "x", "--type", "Task", "--priority", "P2",
+                                "--component", "Till", "--effort", "S")
+        assert code == 0, answer
+        # To send tickets somewhere, it has to be known that nobody else does.
+        assert published.publish("--remote", published.remote, "--private", onto="none")[0] == 1
+    finally:
+        (other / ".git").chmod(0o600)
+    assert published.publish("--remote", published.remote, "--private", onto="none")[0] == 0
 
 
 def test_an_added_checkout_is_the_same_repository(published, tmp_path):  # noqa: F811

@@ -90,6 +90,16 @@ def _below(line: str, told: str):
     return plant
 
 
+def _head(line: str, told: str):
+    """In place of the line below the head of the first table."""
+    def plant(board) -> str:
+        path = board.folder / "INDEX.md"
+        old = next(one for one in path.read_text().split("\n") if one.startswith("|---"))
+        path.write_text(path.read_text().replace(old, line.replace("{line}", old), 1))
+        return told
+    return plant
+
+
 @pytest.mark.parametrize("plant", [
     _json("json/{id}.json", priority="P0"), _json("json/{id}.json", labels=[]), _json("json/{id}.json", revision=9),
     _json("json/{id}.json", document_sha256="0"), _json("json/{id}.json", detail_sha256=None),
@@ -99,13 +109,15 @@ def _below(line: str, told: str):
     _text("INDEX.md", "| P2 |", "| P1 |", "priority is"),
     _text("INDEX.md", "](tickets/", "](ticket/", "link is"),
     _text("INDEX.md", "a \\| b", "a b", "title is"),
-    _gone, _stray, _no_row, _row("|[{id}](tickets/{id}.md)|Task|P2|x|y|S|None|", "has 2 rows"),
-    _row("| SHOP-001 | Task |", "names no ticket"), _row("| [oops", "names no ticket"), _row("|", "names no ticket"),
+    _gone, _stray, _no_row, _row("|[{id}](tickets/{id}.md)|Task|P2|x|y|S|None|", "outside of the tables"),
+    _row("| [oops", "outside of the tables"), _below("| SHOP-001 | Task |", "names no ticket"),
+    _below("| [oops", "names no ticket"), _below("|", "names no ticket"),
     _below("{row}", "has 2 rows"), _below("{bare}", "has 2 rows"), _below("{row}\n|---|---|", "has 2 rows"),
     _below("{row} more", "has 2 rows"), _below("| [{id}](x)", "has 2 rows"), _below("words", "names no ticket"),
     _text("INDEX.md", "| None |", "| None | more", "has 8 cells"),
     _text("INDEX.md", "| Ticket | Type |", "| Type | Ticket |", "another head"),
     _text("INDEX.md", "## Active", "## Actives", "'Active' is missing"),
+    _head("|---|---|", "another head"), _head("{line}\n", "has 0 rows"), _head("{line}\n## Active", "has 0 rows"),
 ])
 def test_what_is_planted_is_named(exported, plant):
     told = plant(exported)

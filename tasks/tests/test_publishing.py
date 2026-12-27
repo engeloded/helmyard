@@ -891,6 +891,16 @@ def test_the_first_settings_go_before_the_first_ticket_after_a_failed_pass(publi
     assert "Alpha" in published.there("board.json", "main~3") and "Beta" in published.there("board.json", "main~1")
 
 
+def test_the_settings_go_first_again_after_the_branch_was_removed(board, monkeypatch):
+    board.rewind(None)
+    without_a_pass(board, monkeypatch, onto="none")
+    board.ticket("Two")
+    board.settings(files={"index_title": "Beta"})
+    assert board.run_pass() == "current"
+    assert [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()] == ["Settings", "Two", "Settings", "board"]
+    assert "Beta" not in board.there("board.json", "main~3") and "Beta" in board.there("board.json", "main~1")
+
+
 def test_a_failed_first_pass_without_a_ticket_still_makes_one_commit(published, monkeypatch):  # noqa: F811
     make_remote(published.remote)
     without_a_pass(published, monkeypatch, "--remote", published.remote, "--private", onto="none")
@@ -909,6 +919,20 @@ def test_a_write_that_changes_nothing_queues_no_first_settings(published, monkey
     assert published.state().changes == before
     assert published.run_pass() == "current"
     assert len(published.log()) == 1
+
+
+@pytest.mark.parametrize("command", [["publish", "--background"], ["publish"]])
+def test_a_look_for_the_project_that_takes_too_long_is_noted(board, monkeypatch, command):
+    board.ticket("Two")
+
+    def slow(*_args, **_more):
+        raise publishing.projects.git.TooSlow("git rev-parse took too long")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publishing.projects.git, "repository", slow)
+        assert board.home.run("--project", "shop", *command)[0] == 1
+    assert board.state().failure == "too slow" and board.status()["state"] == "failing"
+    assert board.run_pass() == "current"
 
 
 def test_a_lookup_in_the_projects_checkout_that_takes_too_long(board, monkeypatch):

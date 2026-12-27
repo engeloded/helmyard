@@ -25,6 +25,7 @@ from helmyard_tasks.errors import (
     TaskCoreError,
     TicketNotFound,
 )
+from helmyard_tasks.git import TooSlow
 from helmyard_tasks.files_backend import FilesBackend
 from helmyard_tasks.filters import label_filter
 from helmyard_tasks.labels import EnforcementMode, LabelFilter
@@ -538,10 +539,19 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     name, use_json, rest = _leading_options(argv)
 
-    def work() -> int:
-        return _told(use_json, lambda: _main(name, rest, argv))
-
     words = [word for word in rest if word != "--"]  # the parser passes over it
+
+    def run() -> int:
+        try:
+            return _main(name, words, argv)
+        except TooSlow:
+            if name is not None and words[0] == "publish":
+                publish_commands.note_slow(Places.from_environment(), name)
+            raise
+
+    def work() -> int:
+        return _told(use_json, run)
+
     publishes = words[:1] == ["publish"] or words[:2] == ["project", "publish"]
     return publish_commands.alone(work) if publishes else work()
 

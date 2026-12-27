@@ -42,7 +42,9 @@ class Recorder:
         self.before: dict[str, Callable[[], object]] = {}
         self.after: dict[str, Callable[[], object]] = {}
         self.cut_at: int | None = None
-        self.judges = True
+        #: Addresses beside the test's folder that a push may go to, such as a server of the test.
+        self.allows: set[str] = set()
+        self.pushes: list[str] = []
         self._run = git.run_apart
         monkeypatch.setattr(git, "run_apart", self)
 
@@ -72,7 +74,7 @@ class Recorder:
         return [self.command(words) for words in self.calls]
 
     def _judge(self, words: list[str], command: str, env: dict[str, str]) -> None:
-        if command != "push" or not self.judges:
+        if command != "push":
             return
         assert not {"--force", "-f", "--all", "--mirror", "--tags"} & set(words)
         leases = [word for word in words if word.startswith("--force-with-lease")]
@@ -82,11 +84,13 @@ class Recorder:
         folder = next(word for word in words if word.startswith("--git-dir=")).partition("=")[2]
         remote = next(word for word in words if word.startswith("pass-"))
         urls = run_git(Path(folder), "remote", "get-url", "--push", "--all", remote, env=env).stdout.split()
-        for url in urls:
+        assert urls
+        self.pushes += urls
+        for url in set(urls) - self.allows:
             assert url.startswith(("/", "file:///")) and not write_guard._outside(url), "a push that leaves the test's folder"
         base = leases[0].rpartition(":")[2]
         if base:
-            run_git(Path(folder), "merge-base", "--is-ancestor", base, pairs[0].partition(":")[0])
+            run_git(Path(folder), "merge-base", "--is-ancestor", base, pairs[0].partition(":")[0], env=env)
 
 
 class Clock:

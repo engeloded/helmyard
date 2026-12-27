@@ -129,6 +129,20 @@ def _off(places: Places, name: str, *, apply: bool) -> dict[str, Any]:
     }
 
 
+def note_slow(places: Places, name: str) -> None:
+    """Git took too long to tell where the project is, so nothing was tried: say so where the
+    status looks. It asks Git for nothing again, and the database checks whose it is."""
+    try:
+        project = Registry.read(places).projects.get(name)
+        if project is None or project.backend != SQLITE or project.publish is None:
+            return
+        backend = SqliteBackend(project.sqlite_path, project)
+        backend.check_settings = lambda: projects.require_same_settings(project, places)
+        publishing.note_slow(backend)
+    except TaskCoreError:
+        pass  # the reason of the command itself is told
+
+
 def alone(work: Callable[[], int]) -> int:
     """Run a whole command that publishes under a keeper, its look at the projects included."""
     def quietly() -> int:
