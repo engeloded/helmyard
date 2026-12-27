@@ -47,6 +47,9 @@ import { Tip } from '@/components/ui/tip'
 // session without one stays with the terminal.
 const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
 
+/** What of a session makes its page read the row again when it changes. */
+const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code'>) => `${row.state} ${row.agent_exited} ${row.exit_code}`
+
 export function SessionDetailPage() {
   // Typed by the router registration's params.parse: { sessionId: string }.
   const { sessionId } = useParams({ from: '/sessions/$sessionId' })
@@ -191,13 +194,17 @@ export function SessionDetailPage() {
   // The live view is ahead of the row read above. Read it again when the session comes up or
   // ends, and with every snapshot while it is starting or stopping.
   const settling = currentSession?.state === 'pending' || currentSession?.state === 'stopping'
-  const liveView = settling ? snapshot?.updated_at : liveRow && `${liveRow.state} ${liveRow.agent_exited} ${liveRow.exit_code}`
+  const liveView = settling ? snapshot?.updated_at : liveRow && lifeOf(liveRow)
   const readForRef = useRef({ id: '', liveView: '' })
   useEffect(() => {
     if (loading || !liveView) return
     const last = readForRef.current
     readForRef.current = { id: sessionId, liveView }
-    if (last.id === sessionId && last.liveView !== liveView) setRefreshKey((k) => k + 1)
+    // The first live view can be ahead already: the agent may end between the two.
+    const before = last.id === sessionId ? last.liveView : currentSession && !settling ? lifeOf(currentSession) : liveView
+    if (before !== liveView) setRefreshKey((k) => k + 1)
+    // The row only tells what the first live view is compared with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, liveView, sessionId])
 
   // An ended session is not in the snapshot, so nothing there would tell of a resume.

@@ -253,6 +253,20 @@ describe('SessionDetailPage — state and actions', () => {
     expect(mockWires.size).toBe(1)
   })
 
+  it('re-reads its row when the first live view is ahead of it already', async () => {
+    let reads = 0
+    mockRead = async () => makeSession({ agent_exited: ++reads > 1 })
+    mockSnapshot = null
+    renderDetail()
+    await screen.findByText('live terminal')
+    expect(reads).toBe(1)
+    mockSnapshot = snapshot('1', { sessions: [makeSession({ agent_exited: true })] })
+    act(mockShellChanged)
+    await waitFor(() => expect(reads).toBe(2))
+    expect((await screen.findAllByText('agent ended')).length).toBeGreaterThan(0)
+    expect(reads).toBe(2)
+  })
+
   it('follows a stopping session until it has ended, over a failed read', async () => {
     mockSnapshot = snapshot('1')
     mockSession = makeSession({ state: 'stopping' })
