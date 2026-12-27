@@ -215,6 +215,38 @@ test('the size of the context takes no row, also beside a keyboard', async ({ pl
   }
 })
 
+for (const screen of ['phone', 'phone on its side'] as const) {
+  test(`the models on a ${screen} are closed with a tap, wherever they are scrolled to`, async ({ playwright }) => {
+    const talk = await start('claude')
+    const browser = await playwright.webkit.launch()
+    try {
+      const page = await (await browser.newContext({ ...SCREENS[screen], serviceWorkers: 'block', storageState: process.env[STORAGE_ENV] })).newPage()
+      await page.goto(`${sessionURL(talk.id)}?view=chat`)
+      await modelButton(page, talk.models.first).tap()
+      const sheet = page.getByRole('dialog', { name: 'Model' })
+      await expect(sheet.getByRole('group', { name: 'Permission mode' })).toBeAttached()
+      const close = sheet.getByRole('button', { name: 'Close' })
+      /** Whether a finger on the middle of the button meets it. */
+      const inReach = () =>
+        close.evaluate((button) => {
+          const { left, top, width, height } = button.getBoundingClientRect()
+          return button.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+        })
+      await expect.poll(inReach).toBe(true)
+      await sheet.evaluate((el) => {
+        for (const part of [el, ...el.querySelectorAll('*')]) part.scrollTop = part.scrollHeight
+      })
+      expect(await inReach()).toBe(true)
+      await expect(page.locator('[data-model-now]')).toBeInViewport({ ratio: 1 })
+      await close.tap()
+      await expect(sheet).toHaveCount(0)
+    } finally {
+      await browser.close()
+      await kill(talk.id)
+    }
+  })
+}
+
 test('a model that only the gateway has restarts the agent, after a yes', async ({ playwright }) => {
   test.setTimeout(120_000)
   const gateway = http.createServer((_, response) => response.end(JSON.stringify({ data: [{ id: 'claude-opus-5-6' }, { id: 'claude-haiku-5-5' }, { id: 'team/fast-1', display_name: 'Fast One' }] })))

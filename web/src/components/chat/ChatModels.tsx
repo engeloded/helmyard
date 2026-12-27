@@ -256,13 +256,16 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
     return (
       <Sheet open={open} onOpenChange={onOpen}>
         <SheetTrigger asChild>{button}</SheetTrigger>
-        <SheetContent side="bottom" className="flex max-h-[85dvh] flex-col gap-0 overflow-y-auto rounded-t-xl px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4">
-          <div className="sticky -top-4 z-10 -mt-4 shrink-0 bg-card px-2 pb-1 pr-12 pt-4">
+        <SheetContent side="bottom" className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl px-2 pt-4">
+          {/* It stays, and Close beside it: only what is below scrolls. */}
+          <div className="shrink-0 px-2 pb-1 pr-12">
             <SheetTitle className="text-base">Model</SheetTitle>
             {nowLine}
           </div>
-          <SheetDescription className="px-2 pb-2 pt-1 text-[13px]">{hint}</SheetDescription>
-          {list(SheetItem)}
+          <div className="flex min-h-0 flex-col overflow-y-auto pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <SheetDescription className="shrink-0 px-2 pb-2 pt-1 text-[13px]">{hint}</SheetDescription>
+            {list(SheetItem)}
+          </div>
         </SheetContent>
       </Sheet>
     )
