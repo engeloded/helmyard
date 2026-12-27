@@ -1,4 +1,4 @@
-import type { About, AgentModel, Agents, ConversationList, Folders, Session, SessionMessage, Snapshot } from '@/api/types'
+import type { About, AgentModel, Agents, ConversationList, Folders, History, Session, SessionMessage, Snapshot } from '@/api/types'
 
 // What another server sends is looked at before any page uses it: an object where a text belongs, or
 // an id that no address can hold, would take down the whole page and not only its own rows. Fields
@@ -98,6 +98,12 @@ const conversations = shape({
   })),
 })
 
+const history = shape({
+  page: number, limit: number, total: number,
+  items: list(shape({ ...SESSION, end: maybe(shape({ outcome: oneOf(...OUTCOMES), exit_code: maybe(number), at: time })), last_message: maybe(text) })),
+})
+
+export const isHistory = (value: unknown): value is History => history(value)
 export const isTexts = (value: unknown): value is string[] => list(text)(value)
 export const isAgents = (value: unknown): value is Agents => agents(value)
 export const isModels = (value: unknown): value is AgentModel[] => models(value)

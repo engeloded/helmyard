@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { resumeConversation } from '@/api/client'
 import type { Conversation, Harness, PermissionMode } from '@/api/types'
-import { useAgents } from '@/hooks/useAgents'
+import { useAgentsOf } from '@/hooks/useAgentsOf'
 import { useConversations } from '@/hooks/useConversations'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { HARNESS_NAMES } from '@/hooks/useQuickStart'
@@ -33,7 +33,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const { servers = [] } = useShell()
   const [server, setServer] = useState('')
-  const { agents, error: agentsError } = useAgents(server)
+  const { agents, error: agentsError } = useAgentsOf(server)
   const [ownAgent, setOwnAgent] = useState<string | null>(null)
   const [ownMode, setOwnMode] = useState<PermissionMode | null>(null)
   const [ownModel, setOwnModel] = useState<(ModelChoice & { agent: string }) | null>(null)

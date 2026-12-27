@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { getAgents, launchSession, resumeSession } from '@/api/client'
+import { launchSession, resumeSession } from '@/api/client'
 import { APIError, type Agents, type Harness, type LaunchRequest, type Session } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 import { sessionLabel } from '@/lib/sessionName'
 import { useShell } from '@/routes/shellContext'
+import { useAgentsOf } from './useAgentsOf'
 
 export interface Starter {
   label: string
@@ -24,20 +25,8 @@ export function startersOf(agents: Agents | null): Starter[] {
   return [...programs, { label: 'Shell', harness: 'shell', request: { shell: true } }]
 }
 
-export function useAgents(): Agents | null {
-  const [agents, setAgents] = useState<Agents | null>(null)
-  useEffect(() => {
-    let left = false
-    getAgents().then(
-      (answer) => !left && setAgents(answer),
-      () => {}, // the New dialog, which has every agent, says why
-    )
-    return () => {
-      left = true
-    }
-  }, [])
-  return agents
-}
+/** Those of this server. Why there are none is said by the New dialog, which has every agent. */
+export const useAgents = (): Agents | null => useAgentsOf('').agents
 
 /** useQuickStart starts or resumes a session and goes to it. An agent that is started so waits for
  *  its first message: nothing works by itself. */

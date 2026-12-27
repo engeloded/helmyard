@@ -11,6 +11,7 @@ import {
   getAgents,
   getFolderChoices,
   getFolders,
+  getHistory,
   getPlaces,
   resumeConversation,
   getSession,
@@ -193,5 +194,18 @@ describe('a session on another server', () => {
     }
     fetchMock.mockResolvedValueOnce(answer(200, { session: make({ id: 's2' }) }))
     expect((await resumeConversation('c', { agent: 'x' }, 'kf3x9a')).session.id).toBe('kf3x9a~s2')
+  })
+  it('is in the history of its server, which is looked at first', async () => {
+    const page = { page: 1, limit: 25, total: 1 }
+    const past = { ...make({ parent_id: 'p' }), end: { outcome: 'lost', at }, last_message: 'x' }
+    fetchMock.mockResolvedValueOnce(answer(200, { ...page, items: [past], groups: { g: { title: {} } } }))
+    const got = await getHistory({ q: 'x' }, 'kf3x9a')
+    expect(got).toMatchObject({ ...page, items: [{ id: 'kf3x9a~s1', parent_id: 'kf3x9a~p', end: past.end }] })
+    expect(got.groups).toBeUndefined()
+    expect(asked().path).toBe('/api/servers/kf3x9a/api/sessions?q=x&history=true')
+    for (const bad of [{ end: { outcome: 'x', at } }, { last_message: {} }, { id: {} }]) {
+      fetchMock.mockResolvedValueOnce(answer(200, { ...page, items: [{ ...past, ...bad }] }))
+      await expect(getHistory({}, 'kf3x9a')).rejects.toThrow('does not understand')
+    }
   })
 })

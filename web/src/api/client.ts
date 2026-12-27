@@ -3,7 +3,7 @@
 
 import { PAGE_ID } from '@/lib/pageUse'
 import { isAgents, isFolders, isModels, isPlaces, isTexts } from '@/lib/remoteShape'
-import { adoptAbout, adoptConversations, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
+import { adoptAbout, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
@@ -169,10 +169,10 @@ export function listSessions(query: SessionListQuery = {}): Promise<SessionList>
 }
 
 /** The same list, where each session has how it ended and what its agent said last. */
-export function getHistory(query: SessionListQuery): Promise<History> {
+export async function getHistory(query: SessionListQuery, server = ''): Promise<History> {
   const params = listParams(query)
   params.set('history', 'true')
-  return get<History>(`/sessions?${params}`)
+  return adoptHistory(server, await get<History>(serverPath(server, `/sessions?${params}`)))
 }
 
 /** Asks a server, '' for this one, whose own answer needs no look. */

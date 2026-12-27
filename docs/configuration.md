@@ -56,8 +56,8 @@ nothing.
 ### Connected servers
 
 **This is being built** ([#35](https://github.com/engeloded/helmyard/issues/35)). You add a server from the command line. The home
-page then shows its live sessions with the server's name, and you can open them and type into them. "New" and "Resume" ask on which
-server. History, the bell and push alerts still know only the main server.
+page then shows its live sessions with the server's name, and you can open them and type into them. "New", "Resume" and the
+history ask for which server. Recent work on the home page, the bell and push alerts still know only the main server.
 
 One Helmyard can reach another over SSH, so that only the first has to be reachable from your phone. Helmyard must be installed and
 running on both, and `ssh my-vm` must work in a terminal on the first one, where you run:

@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { launchSession } from '@/api/client'
 import { APIError, type ActionPrompt, type PermissionMode } from '@/api/types'
 import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
-import { useAgents } from '@/hooks/useAgents'
+import { useAgentsOf } from '@/hooks/useAgentsOf'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
@@ -77,7 +77,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   const { healthz, openResume, servers = [] } = useShell()
   const [server, setServer] = useState(shell?.server ?? '')
   const [asShell, setAsShell] = useState(Boolean(shell))
-  const { agents, error: loadError } = useAgents(server)
+  const { agents, error: loadError } = useAgentsOf(server)
   // null until the user chooses, so that these follow the daemon's answers, however late.
   const [ownAgent, setOwnAgent] = useState<string | null>(null)
   const [ownModel, setOwnModel] = useState<(ModelChoice & { agent?: string }) | null>(null)

@@ -48,7 +48,7 @@ export function useHistorySearch() {
 }
 
 /** useHistory reads one page of the history, again when a session starts, ends or is changed here. */
-export function useHistory({ q, page = 1, show, agent, folder }: HistorySearch, snapshot: Snapshot | null, changes: number): Polled<History> {
+export function useHistory({ q, page = 1, show, agent, folder, server = '' }: HistorySearch, snapshot: Snapshot | null, changes: number): Polled<History> {
   const query: SessionListQuery = {
     // Without either the daemon leaves the ended ones out.
     ...(show === 'ended' ? { state: 'dead' as const } : show !== 'live' && { include_dead: true }),
@@ -59,5 +59,5 @@ export function useHistory({ q, page = 1, show, agent, folder }: HistorySearch, 
     page,
     limit: PAGE_SIZE,
   }
-  return usePolled(JSON.stringify(query), `${homeStamp(snapshot)} ${changes}`, EVERY_MS, () => getHistory(query))
+  return usePolled(`${server} ${JSON.stringify(query)}`, `${homeStamp(snapshot)} ${changes}`, EVERY_MS, () => getHistory(query, server))
 }

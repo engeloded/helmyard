@@ -62,6 +62,12 @@ test('the sessions of a connected server are in the list, and one of them works 
       await dialog.getByRole('button', { name: 'Open shell' }).click()
       await expect(page).toHaveURL(/\/sessions\/[a-z0-9]{6}~/)
       await expect(page.getByText(`started from the hub ${phone}`).filter({ visible: true }).first()).toBeVisible()
+
+      await page.goto(`${hub.state.baseURL}/history`)
+      await page.getByRole('combobox', { name: 'Server' }).selectOption('my-vm')
+      await expect(page.getByRole('link', { name: `Open session started from the hub ${phone}` })).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+      await page.screenshot({ path: test.info().outputPath(`history-${phone ? 'phone' : 'desktop'}.png`) })
       // The browser talks to the main server alone.
       expect(new Set(asked)).toEqual(new Set([hub.state.baseURL]))
       await context.close()

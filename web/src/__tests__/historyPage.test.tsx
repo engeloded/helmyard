@@ -3,16 +3,17 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { PastSession, SessionListQuery } from '../api/types'
 import { calls, historyOf, make, renderHome, resetWorld, snapshotOf, waitOf, world } from './homeHarness'
 
+const there = vi.hoisted((): unknown[] => [])
 vi.mock('../api/client', async () => {
   const { calls, world } = await import('./homeWorld')
   return {
     getHome: () => Promise.resolve(world.home),
     getFolderChoices: () => world.choices(),
-    getHistory: (query: SessionListQuery) => {
-      calls.history(query)
+    getHistory: (query: SessionListQuery, server = '') => {
+      calls.history(query, ...(server ? [server] : []))
       return Promise.resolve(world.history(query))
     },
-    getAgents: () => Promise.resolve(world.agents),
+    getAgents: (server = '') => Promise.resolve(server ? { ...world.agents, items: [{ name: 'theirs', harness: 'claude', models: [] }] } : world.agents),
     getAgentConfig: () => Promise.resolve(world.agentConfig),
     getAgentModels: (agent: string) => world.modelsOf(agent),
     resumeSession: (id: string) => calls.resume(id),
@@ -20,11 +21,12 @@ vi.mock('../api/client', async () => {
 })
 vi.mock('../routes/shellContext', async () => {
   const { world } = await import('./homeWorld')
-  return { useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null }) }
+  return { useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null, servers: there, selfName: 'laptop' }) }
 })
 
 beforeEach(() => {
   resetWorld()
+  there.length = 0
   Object.values(calls).forEach((call) => call.mockReset())
 })
 
@@ -79,4 +81,24 @@ describe('HistoryPage', () => {
     renderHome('/history')
     expect(await screen.findByText('needs you')).toBeInTheDocument()
   })
+})
+
+it('has the history of another server, by its address', async () => {
+  there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
+  world.history = () => historyOf([past('kf3x9a~old')])
+  const { router } = renderHome('/history?folder=/w/app&agent=claude&page=2')
+  const servers = await screen.findByRole('combobox', { name: 'Server' })
+  expect(servers).toHaveValue('')
+  // Folders and agents are of one server.
+  fireEvent.change(servers, { target: { value: 'kf3x9a' } })
+  await waitFor(() => expect(router.state.location.search).toEqual({ server: 'kf3x9a' }))
+  await waitFor(() => expect(calls.history).toHaveBeenLastCalledWith({ include_dead: true, order: 'changed', page: 1, limit: 25 }, 'kf3x9a'))
+  expect(await screen.findByRole('link', { name: 'Open session kf3x9a~old' })).toHaveAttribute('href', '/sessions/kf3x9a~old')
+  expect(await screen.findByRole('option', { name: 'theirs' })).toBeInTheDocument()
+})
+
+it('has no choice of a server without others', async () => {
+  renderHome('/history')
+  await screen.findByRole('searchbox', { name: 'Search sessions' })
+  expect(screen.queryByRole('combobox', { name: 'Server' })).toBeNull()
 })

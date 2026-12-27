@@ -1,5 +1,5 @@
-import { isAbout, isConversations, isMessage, isSession, isSnapshot } from './remoteShape'
-import type { About, ConversationList, Group, LiveSession, Progress, RelatedSession, Session, SessionMessage, Snapshot, Wait } from '@/api/types'
+import { isAbout, isConversations, isHistory, isMessage, isSession, isSnapshot } from './remoteShape'
+import type { About, ConversationList, Group, History, LiveSession, Progress, RelatedSession, Session, SessionMessage, Snapshot, Wait } from '@/api/types'
 
 // A session on another server is called KEY~ID everywhere in the app: in addresses, in the storage
 // of the browser and in lists. One of this server keeps its plain id. Only the API client takes the
@@ -11,6 +11,8 @@ export function splitRef(ref: string): { server: string; id: string } {
   const [, server = '', id = ref] = REF.exec(ref) ?? []
   return { server, id }
 }
+
+export const isServerKey = (text: string) => /^[a-z][a-z0-9]{5}$/.test(text)
 
 /** The key of the server that something belongs to, '' for this one. */
 export const serverOf = (ref: string | undefined): string => (ref ? splitRef(ref).server : '')
@@ -63,6 +65,10 @@ export const adoptConversations = (server: string, found: ConversationList): Con
   server
     ? { ...checked(found, isConversations), items: found.items.map((one) => (one.session ? { ...one, session: { ...one.session, id: refOf(server, one.session.id) } } : one)) }
     : found
+
+/** Without the groups, which no page shows of another server. */
+export const adoptHistory = (server: string, found: History): History =>
+  server ? { ...checked(found, isHistory), groups: undefined, items: found.items.map((session) => adoptSession(server, session)) } : found
 
 export const adoptSnapshot = (server: string, snapshot: Snapshot): Snapshot =>
   server

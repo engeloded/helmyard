@@ -4,7 +4,7 @@ import type { Agents } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 
 /** The agents of a server, '' for this one. Until it answers there are none, and never another's. */
-export function useAgents(server: string): { agents: Agents | null; error: string | null } {
+export function useAgentsOf(server: string): { agents: Agents | null; error: string | null } {
   const [answer, setAnswer] = useState<{ of: string; agents: Agents | null; error: string | null } | null>(null)
   useEffect(() => {
     let left = false
