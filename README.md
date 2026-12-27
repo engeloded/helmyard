@@ -47,11 +47,12 @@ curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/instal
 ```
 
 The script downloads the newest release, compares its checksum and runs the installer inside. The program goes to
-`~/.local/bin/helmyard` and the service starts, now and at every boot. The installer asks whether you also want VS Code in
-the browser. You can say no and add it later.
+`~/.local/bin/helmyard` and the service starts, now and at every boot. That is all it installs. If tmux is missing or too
+old, it shows the command of brew, apt, dnf or pacman that gets it and runs it only if you say yes. Without a terminal it
+asks nothing. It never installs Homebrew.
 
-To answer the installer in advance, pass flags after `sh -s --`. For example, `--no-vscode` skips the question and
-`--dry-run` only shows what would happen:
+For unattended installs pass flags after `sh -s --`, such as `--hooks` or `--vscode --accept-vscode-license`. `--dry-run`
+only shows what would happen:
 
 ```sh
 curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh -s -- --dry-run
@@ -92,7 +93,8 @@ the link is a random one that belongs to your install, so plain `localhost` will
 says why.
 
 A new install opens a short setup. It shows the agents it found and asks about your shell, your project folders and the
-address to listen on. It also offers to install the hooks. Please take the hooks: they are how Claude Code and Codex tell
+address to listen on. It offers VS Code in the browser, whose license you accept there, and you can pass that step by. It
+also offers to install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
 alone.
 
@@ -392,7 +394,8 @@ Session commands take `--json` for scripts. `helmyard wait` exits with 4 when th
 
 macOS support is new and little tested. Expect rough edges, and please tell me about them.
 
-Install tmux first with `brew install tmux`, then use the same one-line installer in Terminal on the Mac itself. A few
+Use the same one-line installer in Terminal on the Mac itself. It gets tmux through [Homebrew](https://brew.sh) if you
+let it, so have that or tmux first. A few
 things differ from Linux:
 
 - The service starts when you log in, and not before.

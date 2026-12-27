@@ -47,13 +47,6 @@ target() {
     esac
 }
 
-# asks says that the user gave no answer about VS Code.
-asks() {
-    for answer in "$@"; do
-        case $answer in --vscode | --no-vscode) return 1 ;; esac
-    done
-}
-
 main() {
     releases=https://github.com/engeloded/helmyard/releases
     scheme=https
@@ -96,12 +89,12 @@ main() {
     [ "$got" = "$want" ] || die "the checksum of $archive is $got and not $want: nothing was installed"
     tar -xzf "$work/$archive" -C "$work"
 
-    # The script itself comes through the standard input, so the answers come from the terminal.
+    # The script itself comes through the standard input, so the answers come from the terminal. Without
+    # one nothing is asked.
     status=0
     if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
         sh "$work/$name/install.sh" "$@" </dev/tty || status=$?
     else
-        if asks "$@"; then set -- "$@" --no-vscode; fi
         sh "$work/$name/install.sh" "$@" </dev/null || status=$?
     fi
     if [ "$status" != 0 ]; then

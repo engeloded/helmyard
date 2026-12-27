@@ -50,6 +50,8 @@ type Host struct {
 	FindAgent func(name, path string) error
 	// OSRelease is the content of /etc/os-release, for the hint of how to install a program.
 	OSRelease string
+	// Interactive runs a command at the user's terminal, which it may ask at.
+	Interactive func(ctx context.Context, name string, args ...string) error
 	// InEditor says that this process runs in the app's VS Code.
 	InEditor bool
 	In       io.Reader
