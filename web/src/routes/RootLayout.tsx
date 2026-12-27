@@ -8,6 +8,7 @@ import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { ResumePicker } from '@/components/ResumePicker'
+import { ServerRows, ServersMenu } from '@/components/ServersMenu'
 import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import { InstallNudge } from '@/components/InstallNudge'
@@ -197,6 +198,7 @@ function Shell() {
                     <>
                       <NewWindowMenu />
                       <ModeToggle />
+                      <ServersMenu />
                       <LogoutButton toast={toast} />
                       <InstallAppButton {...installPrompt} />
                       <span className="px-2">
@@ -255,6 +257,7 @@ function Shell() {
                                 the desktop button so the Sheet shows install exactly
                                 when the desktop would. */}
                             <InstallAppButton variant="row" {...installPrompt} />
+                            <ServerRows />
                             <NewWindowButton look="row" label="Open in new window" />
                             <div className="flex items-center justify-between gap-3 px-4 py-3">
                               <span className="text-sm text-muted-foreground">This browser</span>

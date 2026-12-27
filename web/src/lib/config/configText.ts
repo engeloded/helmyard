@@ -303,7 +303,14 @@ function rewritten(doc: Document, path: Path, value: Value | undefined): string 
     if (isSeq(old) && Array.isArray(value)) {
       // Item by item, since a comment belongs to its item.
       for (let i = old.items.length - 1; i >= value.length; i--) old.delete(i)
-      value.forEach((item, i) => !same(i < old.items.length ? toValue(old.items[i]) : undefined, item) && old.set(i, plain(item)))
+      value.forEach((item, i) => {
+        const was = i < old.items.length ? old.items[i] : undefined
+        if (was !== undefined && same(toValue(was), item)) return
+        const alike = isMap(was) && item instanceof Map && same([...(toValue(was) as Group).keys()], [...item.keys()])
+        // Key by key, since a comment can be behind each.
+        if (alike) for (const [key, inner] of item) was.set(key, plain(inner))
+        else old.set(i, plain(item))
+      })
     } else {
       doc.setIn(path, doc.createNode(plain(value)))
     }

@@ -155,4 +155,24 @@ describe('CommandPalette', () => {
     }
     opened.mockRestore()
   })
+
+  it('links to the other servers', async () => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    world.healthz = { ...world.healthz, status: 'ok', servers: [{ name: 'Desk', url: 'https://desk.example' }] }
+    const { open } = await setUp()
+    const input = await open()
+    type(input, 'desk')
+    expect(screen.getByRole('option', { name: /Desk/ })).toHaveAttribute('href', 'https://desk.example')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(opened).toHaveBeenLastCalledWith('https://desk.example', '_blank', 'noopener,noreferrer')
+    // A click is the browser's own, once.
+    opened.mockClear()
+    await open()
+    const option = screen.getByRole('option', { name: /Desk/ })
+    option.addEventListener('click', (event) => event.preventDefault())
+    fireEvent.click(option)
+    expect(opened).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    opened.mockRestore()
+  })
 })

@@ -300,6 +300,19 @@ count after a restart of Helmyard, which the Settings page offers. Your sessions
 
 The Settings page describes every key. Data is in `~/.local/share/helmyard`.
 
+### Several servers
+
+If you run Helmyard on more than one machine, list the others and the top bar gets a button that opens them (on a phone it
+is under More). The command palette finds them too.
+
+```yaml
+servers:
+  - { name: Desk, url: https://desk.example.com }
+```
+
+They are links and nothing more. Each server keeps its own login, and this one stores no token for them and asks them
+nothing.
+
 ## Remote access
 
 By default Helmyard listens on `127.0.0.1:7171` and only this machine can reach it. There are three ways to open it from

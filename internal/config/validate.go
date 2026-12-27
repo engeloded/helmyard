@@ -88,6 +88,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 				c.AllowedOrigins = append(c.AllowedOrigins, value)
 			})
 		},
+		"servers": func(n *yaml.Node, f field) { c.Servers = r.servers(n, f) },
 	})
 }
 
