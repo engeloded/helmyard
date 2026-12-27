@@ -13,6 +13,7 @@ import { pauseLabel } from '@/lib/pause'
 import { isShell } from '@/lib/sessionKind'
 import { sessionLabel } from '@/lib/sessionName'
 import { useShell } from '@/routes/shellContext'
+import { Tip } from '@/components/ui/tip'
 
 /** LiveNow opens the list of what runs, in the groups of the home page, from any page. A helper is
  *  left out, unless it waits for the user. */
@@ -28,11 +29,13 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="gap-2 px-3.5" aria-label={waiting.size > 0 ? `Live now, ${waiting.size} waiting` : 'Live now'} title="Live now">
-          <Activity aria-hidden="true" className="h-4 w-4" />
-          <span className="tabular-nums">{snapshot.sessions.filter((s) => !s.agent_exited).length}</span>
-          {waiting.size > 0 && <StateDot tone="waiting" label={`${waiting.size} waiting`} />}
-        </Button>
+        <Tip label="Live now">
+          <Button variant="ghost" className="gap-2 px-3.5" aria-label={waiting.size > 0 ? `Live now, ${waiting.size} waiting` : 'Live now'}>
+            <Activity aria-hidden="true" className="h-4 w-4" />
+            <span className="tabular-nums">{snapshot.sessions.filter((s) => !s.agent_exited).length}</span>
+            {waiting.size > 0 && <StateDot tone="waiting" label={`${waiting.size} waiting`} />}
+          </Button>
+        </Tip>
       </DropdownMenuTrigger>
       <DropdownMenuContent side={side} sideOffset={12} align="center" className="max-h-[min(70vh,34rem)] w-80 overflow-y-auto p-2">
         {snapshot.groups.map((group) => (

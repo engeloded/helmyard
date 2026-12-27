@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { StateDot } from '@/components/StateDot'
 import type { LiveSession, Ticket, TicketAction } from '@/api/types'
 import { sessionLabel } from '@/lib/sessionName'
+import { Tip } from '@/components/ui/tip'
 
 export interface TicketContext {
   sessions: ReadonlyMap<string, LiveSession>
@@ -36,9 +37,11 @@ export function TicketActions({ ticket, onStart }: { ticket: Ticket } & Pick<Tic
       {others.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="ghost" className="min-tap-44 h-8 w-8 p-0" aria-label={`More actions for ${ticket.key}`}>
-              <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-            </Button>
+            <Tip label={`More actions for ${ticket.key}`}>
+              <Button size="sm" variant="ghost" className="min-tap-44 h-8 w-8 p-0" aria-label={`More actions for ${ticket.key}`}>
+                <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </Tip>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {others.map((action) => (

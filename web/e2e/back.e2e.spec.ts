@@ -36,7 +36,7 @@ for (const [device, use] of [
         await expect(back(page), link).toHaveCount(1)
         if (name === 'session') await expect(page.locator('.xterm')).toBeVisible({ timeout: 15_000 })
         await page.waitForLoadState('networkidle')
-        await expect(page.locator('[title^="Back"]').filter({ visible: true }), link).toHaveCount(1)
+        await expect(page.getByRole('button', { name: 'Back', exact: true }).filter({ visible: true }), link).toHaveCount(1)
         const box = (await back(page).boundingBox())!
         if (device === 'phone' && name === 'session') {
           // The app's header has made way for the terminal, and Back stands among its keys.

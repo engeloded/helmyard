@@ -22,6 +22,7 @@ import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { SearchPreferences } from "./terminalSearch";
 import { MAX_TERMINAL_FONT_SIZE, MIN_TERMINAL_FONT_SIZE } from "./useTerminalFontSize";
+import { Tip } from '@/components/ui/tip';
 
 const TOOL_BUTTON =
   "inline-flex h-8 w-8 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground shadow-sm transition hover:bg-accent hover:text-accent-foreground dark:bg-transparent dark:shadow-none dark:hover:text-foreground";
@@ -130,63 +131,68 @@ export function TerminalToolbar({
           ) : null}
           {hasActiveSearch ? (
             <>
-              <button
-                type="button"
-                aria-label="Toggle case sensitive terminal search"
-                title="Case sensitive search"
-                onClick={() => search.onTogglePreference("caseSensitive")}
-                className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition",
-                  "hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground",
-                  search.preferences.caseSensitive && "bg-accent text-accent-foreground dark:bg-white/10 dark:text-foreground",
-                )}
-              >
-                <CaseSensitive className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Toggle whole word terminal search"
-                title="Whole word search"
-                onClick={() => search.onTogglePreference("wholeWord")}
-                className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition",
-                  "hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground",
-                  search.preferences.wholeWord && "bg-accent text-accent-foreground dark:bg-white/10 dark:text-foreground",
-                )}
-              >
-                <WholeWord className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Toggle regex terminal search"
-                title="Regex search"
-                onClick={() => search.onTogglePreference("regex")}
-                className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition",
-                  "hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground",
-                  search.preferences.regex && "bg-accent text-accent-foreground dark:bg-white/10 dark:text-foreground",
-                )}
-              >
-                <Regex className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Previous terminal search match"
-                title="Previous match"
-                onClick={() => search.onRun("previous")}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground"
-              >
-                <ChevronUp className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next terminal search match"
-                title="Next match"
-                onClick={() => search.onRun("next")}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground"
-              >
-                <ChevronDown className="h-4 w-4" />
-              </button>
+              <Tip label="Case sensitive search">
+                <button
+                  type="button"
+                  aria-label="Toggle case sensitive terminal search"
+                  onClick={() => search.onTogglePreference("caseSensitive")}
+                  className={cn(
+                    "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition",
+                    "hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground",
+                    search.preferences.caseSensitive && "bg-accent text-accent-foreground dark:bg-white/10 dark:text-foreground",
+                  )}
+                >
+                  <CaseSensitive className="h-4 w-4" />
+                </button>
+              </Tip>
+              <Tip label="Whole word search">
+                <button
+                  type="button"
+                  aria-label="Toggle whole word terminal search"
+                  onClick={() => search.onTogglePreference("wholeWord")}
+                  className={cn(
+                    "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition",
+                    "hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground",
+                    search.preferences.wholeWord && "bg-accent text-accent-foreground dark:bg-white/10 dark:text-foreground",
+                  )}
+                >
+                  <WholeWord className="h-4 w-4" />
+                </button>
+              </Tip>
+              <Tip label="Regex search">
+                <button
+                  type="button"
+                  aria-label="Toggle regex terminal search"
+                  onClick={() => search.onTogglePreference("regex")}
+                  className={cn(
+                    "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition",
+                    "hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground",
+                    search.preferences.regex && "bg-accent text-accent-foreground dark:bg-white/10 dark:text-foreground",
+                  )}
+                >
+                  <Regex className="h-4 w-4" />
+                </button>
+              </Tip>
+              <Tip label="Previous match">
+                <button
+                  type="button"
+                  aria-label="Previous terminal search match"
+                  onClick={() => search.onRun("previous")}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground"
+                >
+                  <ChevronUp className="h-4 w-4" />
+                </button>
+              </Tip>
+              <Tip label="Next match">
+                <button
+                  type="button"
+                  aria-label="Next terminal search match"
+                  onClick={() => search.onRun("next")}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/5 dark:hover:text-foreground"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+              </Tip>
             </>
           ) : null}
         </div>
@@ -210,55 +216,60 @@ export function TerminalToolbar({
           <ClipboardPaste className="h-4 w-4" />
           Paste
         </button>
-        <button
-          type="button"
-          aria-label="Reconnect terminal"
-          title="Reconnect terminal"
-          onClick={onReconnect}
-          className={cn(TOOL_BUTTON, "disabled:cursor-not-allowed disabled:opacity-40")}
-          disabled={isConnecting}
-        >
-          <RefreshCw className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          aria-label={isOutputPaused ? "Resume terminal output" : "Pause terminal output"}
-          title={isOutputPaused ? "Resume output" : "Pause output"}
-          onClick={onTogglePause}
-          className={cn(
-            TOOL_BUTTON,
-            isOutputPaused && "border-warning text-warning-foreground",
-          )}
-        >
-          {isOutputPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-        </button>
-        <button
-          type="button"
-          aria-label="Download terminal output"
-          title="Download terminal output"
-          onClick={onDownload}
-          className={TOOL_BUTTON}
-        >
-          <Download className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          aria-label="Clear terminal output"
-          title="Clear terminal"
-          onClick={onClear}
-          className={TOOL_BUTTON}
-        >
-          <Eraser className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          aria-label={isFullscreen ? "Exit full screen" : "Enter full screen"}
-          title={isFullscreen ? "Exit full screen (F11 or Ctrl/Cmd+Shift+Enter)" : "Full screen (F11 or Ctrl/Cmd+Shift+Enter)"}
-          onClick={onToggleFullscreen}
-          className={TOOL_BUTTON}
-        >
-          {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-        </button>
+        <Tip label="Reconnect terminal">
+          <button
+            type="button"
+            aria-label="Reconnect terminal"
+            onClick={onReconnect}
+            className={cn(TOOL_BUTTON, "disabled:cursor-not-allowed disabled:opacity-40")}
+            disabled={isConnecting}
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+        </Tip>
+        <Tip label={isOutputPaused ? "Resume output" : "Pause output"}>
+          <button
+            type="button"
+            aria-label={isOutputPaused ? "Resume terminal output" : "Pause terminal output"}
+            onClick={onTogglePause}
+            className={cn(
+              TOOL_BUTTON,
+              isOutputPaused && "border-warning text-warning-foreground",
+            )}
+          >
+            {isOutputPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          </button>
+        </Tip>
+        <Tip label="Download terminal output">
+          <button
+            type="button"
+            aria-label="Download terminal output"
+            onClick={onDownload}
+            className={TOOL_BUTTON}
+          >
+            <Download className="h-4 w-4" />
+          </button>
+        </Tip>
+        <Tip label="Clear terminal">
+          <button
+            type="button"
+            aria-label="Clear terminal output"
+            onClick={onClear}
+            className={TOOL_BUTTON}
+          >
+            <Eraser className="h-4 w-4" />
+          </button>
+        </Tip>
+        <Tip label={isFullscreen ? "Exit full screen (F11 or Ctrl/Cmd+Shift+Enter)" : "Full screen (F11 or Ctrl/Cmd+Shift+Enter)"}>
+          <button
+            type="button"
+            aria-label={isFullscreen ? "Exit full screen" : "Enter full screen"}
+            onClick={onToggleFullscreen}
+            className={TOOL_BUTTON}
+          >
+            {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+          </button>
+        </Tip>
       </div>
     </div>
   );
@@ -312,21 +323,22 @@ function FontSizeControls({ size, onAdjust, onReset }: FontSizeControlsProps) {
 
   return (
     <div className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-card p-1 shadow-sm dark:border-white/10 dark:bg-black/20 dark:shadow-none">
-      <button
-        type="button"
-        aria-label="Make terminal text smaller"
-        title="Smaller text"
-        onClick={() => handleFontSizeButtonClick(-1)}
-        onPointerDown={() => startFontSizeRepeat(-1)}
-        onPointerUp={stopFontSizeRepeat}
-        onPointerLeave={stopFontSizeRepeat}
-        onPointerCancel={stopFontSizeRepeat}
-        onBlur={stopFontSizeRepeat}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/5 dark:hover:text-foreground"
-        disabled={size <= MIN_TERMINAL_FONT_SIZE}
-      >
-        <ZoomOut className="h-4 w-4" />
-      </button>
+      <Tip label="Smaller text">
+        <button
+          type="button"
+          aria-label="Make terminal text smaller"
+          onClick={() => handleFontSizeButtonClick(-1)}
+          onPointerDown={() => startFontSizeRepeat(-1)}
+          onPointerUp={stopFontSizeRepeat}
+          onPointerLeave={stopFontSizeRepeat}
+          onPointerCancel={stopFontSizeRepeat}
+          onBlur={stopFontSizeRepeat}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/5 dark:hover:text-foreground"
+          disabled={size <= MIN_TERMINAL_FONT_SIZE}
+        >
+          <ZoomOut className="h-4 w-4" />
+        </button>
+      </Tip>
       <button
         type="button"
         aria-label="Reset terminal text size"
@@ -336,21 +348,22 @@ function FontSizeControls({ size, onAdjust, onReset }: FontSizeControlsProps) {
       >
         {size}px
       </button>
-      <button
-        type="button"
-        aria-label="Make terminal text larger"
-        title="Larger text"
-        onClick={() => handleFontSizeButtonClick(1)}
-        onPointerDown={() => startFontSizeRepeat(1)}
-        onPointerUp={stopFontSizeRepeat}
-        onPointerLeave={stopFontSizeRepeat}
-        onPointerCancel={stopFontSizeRepeat}
-        onBlur={stopFontSizeRepeat}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/5 dark:hover:text-foreground"
-        disabled={size >= MAX_TERMINAL_FONT_SIZE}
-      >
-        <ZoomIn className="h-4 w-4" />
-      </button>
+      <Tip label="Larger text">
+        <button
+          type="button"
+          aria-label="Make terminal text larger"
+          onClick={() => handleFontSizeButtonClick(1)}
+          onPointerDown={() => startFontSizeRepeat(1)}
+          onPointerUp={stopFontSizeRepeat}
+          onPointerLeave={stopFontSizeRepeat}
+          onPointerCancel={stopFontSizeRepeat}
+          onBlur={stopFontSizeRepeat}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/5 dark:hover:text-foreground"
+          disabled={size >= MAX_TERMINAL_FONT_SIZE}
+        >
+          <ZoomIn className="h-4 w-4" />
+        </button>
+      </Tip>
     </div>
   );
 }

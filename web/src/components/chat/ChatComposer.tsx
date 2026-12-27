@@ -15,6 +15,7 @@ import { isShellLine } from './shellLine'
 import { formatDuration } from './chatBlocks'
 import { useNow } from './useNow'
 import { MAX_PHOTOS, NO_PHOTOS, type Outbox, type OutboxState, type Outgoing, type ShellRun } from './chatOutbox'
+import { Tip } from '@/components/ui/tip'
 
 interface ChatComposerProps {
   sessionId: string
@@ -151,17 +152,18 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
   }
 
   const photoButton = (className?: string) => (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cn('min-tap-44 h-9 w-9 shrink-0 p-0', className)}
-      aria-label="Add a photo"
-      title="Add a photo"
-      disabled={fullOfPhotos}
-      onClick={() => files.current?.click()}
-    >
-      <ImagePlus className="h-4 w-4" />
-    </Button>
+    <Tip label="Add a photo">
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cn('min-tap-44 h-9 w-9 shrink-0 p-0', className)}
+        aria-label="Add a photo"
+        disabled={fullOfPhotos}
+        onClick={() => files.current?.click()}
+      >
+        <ImagePlus className="h-4 w-4" />
+      </Button>
+    </Tip>
   )
 
   return (
@@ -403,14 +405,16 @@ function DraftPhoto({ sessionId, name, onRemove }: { sessionId: string; name: st
       ) : (
         <span className="grid h-16 w-16 [@container_(max-height:320px)]:h-9 place-items-center rounded-md border border-border bg-muted text-xs text-muted-foreground">Photo</span>
       )}
-      <button
-        type="button"
-        aria-label="Remove the photo"
-        onClick={onRemove}
-        className="absolute -right-2 -top-2 grid h-5 w-5 place-items-center rounded-full bg-foreground text-background after:absolute after:-inset-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <X className="h-3 w-3" />
-      </button>
+      <Tip label="Remove the photo">
+        <button
+          type="button"
+          aria-label="Remove the photo"
+          onClick={onRemove}
+          className="absolute -right-2 -top-2 grid h-5 w-5 place-items-center rounded-full bg-foreground text-background after:absolute after:-inset-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      </Tip>
     </li>
   )
 }

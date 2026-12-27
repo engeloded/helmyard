@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { leaveLayers, onLayerEntry, useHasLayers } from '@/lib/backLayers'
 import { useCloseRequest } from '@/lib/closeRequest'
 import { NAV_ITEMS, isActive } from './Nav'
+import { Tip } from '@/components/ui/tip'
 
 /** The page above a path: the destination that owns it, else the home page, which has none. */
 export function parentOf(pathname: string) {
@@ -85,9 +86,11 @@ export function BackButton() {
   const back = useBack()
   if (!back) return null
   return (
-    <Button variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 gap-1 px-2" aria-label="Back" title="Back" onClick={back}>
-      <ArrowLeft className="h-4 w-4" />
-      <span className="hidden md:inline">Back</span>
-    </Button>
+    <Tip label="Back">
+      <Button variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 gap-1 px-2" aria-label="Back" onClick={back}>
+        <ArrowLeft className="h-4 w-4" />
+        <span className="hidden md:inline">Back</span>
+      </Button>
+    </Tip>
   )
 }

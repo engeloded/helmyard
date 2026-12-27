@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { folderName } from '@/lib/folderName'
 import { CHANGES, Counts } from './ChangedFiles'
 import { FileDiffText, type DiffSource } from './FileDiffText'
+import { Tip } from '@/components/ui/tip'
 
 interface DiffDialogProps {
   source: DiffSource
@@ -29,15 +30,19 @@ export function DiffDialog({ source, files, path, onPath, onClose }: DiffDialogP
             {file && <Counts added={file.added} removed={file.removed} />}
             {files.length > 1 && at >= 0 && (
               <span className="ml-auto flex items-center gap-1">
-                <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label="Previous file" disabled={at === 0} onClick={() => onPath(files[at - 1].path)}>
-                  <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-                </Button>
+                <Tip label="Previous file">
+                  <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label="Previous file" disabled={at === 0} onClick={() => onPath(files[at - 1].path)}>
+                    <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                  </Button>
+                </Tip>
                 <span className="tabular-nums">
                   {at + 1} of {files.length}
                 </span>
-                <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label="Next file" disabled={at === files.length - 1} onClick={() => onPath(files[at + 1].path)}>
-                  <ChevronRight aria-hidden="true" className="h-4 w-4" />
-                </Button>
+                <Tip label="Next file">
+                  <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label="Next file" disabled={at === files.length - 1} onClick={() => onPath(files[at + 1].path)}>
+                    <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                  </Button>
+                </Tip>
               </span>
             )}
           </div>

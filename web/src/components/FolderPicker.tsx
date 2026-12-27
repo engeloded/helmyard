@@ -9,6 +9,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { folderName } from '@/lib/folderName'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { cn } from '@/lib/utils'
+import { Tip } from '@/components/ui/tip'
 
 const isPath = (text: string) => text.startsWith('/') || text === '~' || text.startsWith('~/')
 const parentOf = (path: string) => path.replace(/\/+[^/]*\/*$/, '') || '/'
@@ -62,10 +63,12 @@ export function BrowseFolder({ value, onPick }: { value: string; onPick: (folder
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button type="button" variant="outline" className="min-tap-44 shrink-0 gap-1.5" title="Browse folders" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <FolderOpen aria-hidden="true" className="h-4 w-4" />
-        <span className="sr-only sm:not-sr-only">Browse</span>
-      </Button>
+      <Tip label="Browse folders">
+        <Button type="button" variant="outline" className="min-tap-44 shrink-0 gap-1.5" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          <FolderOpen aria-hidden="true" className="h-4 w-4" />
+          <span className="sr-only sm:not-sr-only">Browse</span>
+        </Button>
+      </Tip>
       {open && (
         <FolderPicker
           start={isPath(value.trim()) ? value.trim() : ''}
@@ -165,9 +168,11 @@ function FolderPicker({ start, onPick, onClose }: { start: string; onPick: (fold
             <ArrowUp aria-hidden="true" className="h-4 w-4" />
             Up
           </Button>
-          <button type="button" className={chip} onClick={() => go('/')}>
-            /
-          </button>
+          <Tip label="The root folder">
+            <button type="button" className={chip} onClick={() => go('/')}>
+              /
+            </button>
+          </Tip>
           {parts.map((part, i) => (
             <button key={i} type="button" className={chip} onClick={() => go(`/${parts.slice(0, i + 1).join('/')}`)}>
               {part}

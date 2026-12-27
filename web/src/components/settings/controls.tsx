@@ -13,6 +13,7 @@ import { joinCommand, splitCommand } from '@/lib/commandLine'
 import { cn } from '@/lib/utils'
 import { inputClass } from './inputClass'
 import { ListenControl } from './ListenFields'
+import { Tip } from '@/components/ui/tip'
 
 /** One control of the form. undefined takes the key out of the file, so that the default holds. */
 export interface ControlProps {
@@ -224,15 +225,21 @@ function OrderControl({ describedBy, id, field, value, onSet }: ControlProps) {
         {items.map((item, i) => (
           <li key={item} className="flex items-center gap-1 rounded-lg border border-input bg-background pl-3 text-sm">
             <span className="min-w-0 flex-1 truncate">{wordOf(item)}</span>
-            <Button variant="ghost" size="sm" className={small} aria-label={`Move ${item} up`} disabled={i === 0} onClick={() => swap(i)}>
-              <ArrowUp aria-hidden="true" className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="sm" className={small} aria-label={`Move ${item} down`} disabled={i === items.length - 1} onClick={() => swap(i + 1)}>
-              <ArrowDown aria-hidden="true" className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="sm" className={small} aria-label={`Leave out ${item}`} onClick={() => onSet(items.filter((other) => other !== item))}>
-              <X aria-hidden="true" className="h-4 w-4" />
-            </Button>
+            <Tip label={`Move ${item} up`}>
+              <Button variant="ghost" size="sm" className={small} aria-label={`Move ${item} up`} disabled={i === 0} onClick={() => swap(i)}>
+                <ArrowUp aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </Tip>
+            <Tip label={`Move ${item} down`}>
+              <Button variant="ghost" size="sm" className={small} aria-label={`Move ${item} down`} disabled={i === items.length - 1} onClick={() => swap(i + 1)}>
+                <ArrowDown aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </Tip>
+            <Tip label={`Leave out ${item}`}>
+              <Button variant="ghost" size="sm" className={small} aria-label={`Leave out ${item}`} onClick={() => onSet(items.filter((other) => other !== item))}>
+                <X aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </Tip>
           </li>
         ))}
       </ol>

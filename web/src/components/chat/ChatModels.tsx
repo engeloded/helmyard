@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { ChatModes } from './ChatModes'
 import type { Notice } from './chatOutbox'
 import { effortName } from './chatSetup'
+import { Tip } from '@/components/ui/tip'
 
 const REFUSALS: Partial<Record<ChatRefusal, string>> = {
   'not-found': 'Helmyard cannot type into this session. Change it in Terminal.',
@@ -122,16 +123,17 @@ export function ChatModels({ sessionId, setup, line, open, onOpen, blocked, onNo
   const effortNow = taken?.effort ?? setup.effort
   const name = setup.model ?? 'Model'
   const button = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="min-tap-44 h-9 w-9 shrink-0 gap-1.5 p-0 text-[13px] font-medium md:w-auto md:px-2"
-      aria-label={setup.model ? `Model: ${setup.model}` : 'Model'}
-      title="Change the model or the permission mode"
-    >
-      <Cpu className="h-4 w-4" />
-      <span className="hidden max-w-36 truncate md:inline">{name}</span>
-    </Button>
+    <Tip label="Change the model or the permission mode">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="min-tap-44 h-9 w-9 shrink-0 gap-1.5 p-0 text-[13px] font-medium md:w-auto md:px-2"
+        aria-label={setup.model ? `Model: ${setup.model}` : 'Model'}
+      >
+        <Cpu className="h-4 w-4" />
+        <span className="hidden max-w-36 truncate md:inline">{name}</span>
+      </Button>
+    </Tip>
   )
   const list = (Item: typeof SheetItem) => (
     <>
