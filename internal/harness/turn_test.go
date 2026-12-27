@@ -145,3 +145,63 @@ func TestInputAfter(t *testing.T) {
 		}
 	}
 }
+
+// What Claude ran by itself is no turn: it neither holds a message to an agent that did nothing
+// yet, nor hides that the last turn failed.
+func TestTakesMessage(t *testing.T) {
+	user := func(text string) string {
+		return `{"type":"user","timestamp":"2026-05-01T10:02:00Z","message":{"role":"user","content":"` + text + `"}}`
+	}
+	const (
+		caveat    = `{"type":"user","isMeta":true,"message":{"role":"user","content":"<local-command-caveat>The command below</local-command-caveat>"}}`
+		snapshot  = `{"type":"file-history-snapshot","messageId":"a"}`
+		answer    = `{"type":"assistant","timestamp":"2026-05-01T10:02:00Z","message":{"stop_reason":"end_turn"}}`
+		failed    = `{"type":"assistant","isApiErrorMessage":true,"message":{"stop_reason":"end_turn"}}`
+		sysModel  = `{"type":"system","subtype":"local_command","content":"<command-name>/model</command-name>"}`
+		sysOutput = `{"type":"system","subtype":"local_command","content":"<local-command-stdout>Set model</local-command-stdout>"}`
+		aborted   = `{"type":"event_msg","payload":{"type":"turn_aborted"}}`
+		started   = `{"type":"event_msg","payload":{"type":"task_started"}}`
+		message   = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage"}}}`
+		shell     = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","source":"user_shell"}}}`
+		compacted = `{"type":"compacted","payload":{"message":""}}`
+		done      = `{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":null}}`
+		broken    = `{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":null,"error":{"message":"x"}}}`
+		answered  = `{"type":"event_msg","timestamp":"2026-05-01T10:02:00Z","payload":{"type":"task_complete","last_agent_message":"ok"}}`
+	)
+	model, printed := user(`<command-name>/model</command-name>\n<command-args></command-args>`), user("<local-command-stdout>Set model</local-command-stdout>")
+	stopped := user("[Request interrupted by user]")
+	for name, tc := range map[string]struct {
+		lines []string
+		takes bool
+	}{
+		"only commands":                   {[]string{snapshot, caveat, model, printed, caveat, model, printed}, true},
+		"only commands of the system":     {[]string{sysModel, sysOutput}, true},
+		"a command that is not over":      {[]string{caveat, model}, false},
+		"a message after commands":        {[]string{caveat, model, printed, user("work")}, false},
+		"answered":                        {[]string{user("work"), answer, caveat, model, printed}, true},
+		"failed":                          {[]string{user("work"), failed}, false},
+		"a command after a failed turn":   {[]string{user("work"), failed, caveat, model, printed}, false},
+		"a command after an interruption": {[]string{user("work"), stopped, caveat, model, printed}, false},
+		"failed after commands":           {[]string{caveat, model, printed, user("work"), failed}, false},
+		"codex interrupted":               {[]string{aborted}, false},
+		"codex ran a line":                {[]string{started, shell, done}, true},
+		"codex compacted":                 {[]string{started, compacted, done}, true},
+		"codex ran a line after a turn":   {[]string{started, message, answered, started, shell, done}, true},
+		"codex ran a line after a failed": {[]string{started, message, broken, started, shell, done}, false},
+		"codex ran a line in a turn":      {[]string{started, message, shell, done}, false},
+		"codex could not compact":         {[]string{started, broken}, false},
+		"codex was cut off before a line": {[]string{started, message, started, shell, done}, false},
+		"codex runs a line":               {[]string{started, shell}, false},
+	} {
+		path := filepath.Join(t.TempDir(), "t.jsonl")
+		if err := os.WriteFile(path, []byte(strings.Join(tc.lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if takes, _, err := TakesMessage(path); err != nil || takes != tc.takes {
+			t.Errorf("%s: %v %v, want %v", name, takes, err, tc.takes)
+		}
+	}
+	if takes, _, err := TakesMessage("/nonexistent"); err == nil || takes {
+		t.Error("a missing transcript takes a message")
+	}
+}

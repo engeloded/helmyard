@@ -29,7 +29,7 @@ type messageAnswer struct {
 	Message api.Message `json:"message"`
 }
 
-// errNotDelivered is printed already, with what became of the message.
+// errNotDelivered comes with what became of the message.
 var errNotDelivered = errors.New("the message was not delivered")
 
 func messagePath(id string) string { return "/api/messages/" + url.PathEscape(id) }
@@ -103,7 +103,8 @@ func (c *call) awaitMessage(id string, limit time.Duration) error {
 		}
 		fmt.Fprintf(c.stdout, "%s: %s\n", id, got.Message.Says)
 		if got.Message.State != store.MailDelivered {
-			return errNotDelivered
+			// Also beside the output, which a script may keep to itself.
+			return fmt.Errorf("%w: %s", errNotDelivered, got.Message.Says)
 		}
 		return nil
 	}

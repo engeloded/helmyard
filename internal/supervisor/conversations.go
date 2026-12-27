@@ -259,10 +259,15 @@ func lastWritten(talks []conversation) (last conversation, err error) {
 type turnCheck func(conversation) (bool, error)
 
 // turnFinished lets no message in after a turn that was interrupted or failed: someone has to
-// look at that first.
+// look at that first. Before the first turn there is nothing to
+// look at: Claude begins a transcript also for a command that it does not know.
 func turnFinished(c conversation) (bool, error) {
-	_, ended, err := harness.TurnEnd(c.path)
-	return ended, err
+	takes, begun, err := harness.TakesMessage(c.path)
+	if err != nil || begun {
+		return takes, err
+	}
+	since, err := idleSince(c)
+	return !since.IsZero(), err
 }
 
 // turnOver is for the user, who can go on after any turn. Claude writes nothing when it is
