@@ -46,8 +46,8 @@ Then run this as yourself. It refuses to run as root.
 curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh
 ```
 
-The script downloads the newest release, compares its checksum and runs the installer inside. The program goes to
-`~/.local/bin/helmyard` and the service starts, now and at every boot. That is all it installs. If tmux is missing or too
+The script downloads the newest release, verifies its checksum, and its signature when it has one, and runs the installer inside. The program goes
+to `~/.local/bin/helmyard` and the service starts, now and at every boot. That is all it installs. If tmux is missing or too
 old, it shows the command of brew, apt, dnf or pacman that gets it and runs it only if you say yes. Without a terminal it
 asks nothing. It never installs Homebrew.
 
@@ -60,11 +60,15 @@ curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/instal
 
 If you prefer to do it by hand, take the archive for your system and `SHA256SUMS` from the
 [releases page](https://github.com/engeloded/helmyard/releases), check the sum, unpack and run `./install.sh`.
+[docs/releasing.md](docs/releasing.md#what-is-checked) says how to verify the signature, `SHA256SUMS.sig`.
 
 ### Updates
 
 Helmyard asks GitHub every six hours whether there is a new release. When there is one, the app shows it with a link to its
 notes. Nothing is installed until you press Update or run `helmyard update`. Your sessions keep running through it.
+
+Once a version has the maintainer's public keys built in, it installs an update only if one of those keys signed it. The private
+keys are not on GitHub. Versions from before the first keys, such as the first betas, compare only the checksum.
 
 If the new version does not start, the old one is put back, together with its database. The request to GitHub says nothing
 about you or your machine. You can turn the check off with `updates: { check: false }`.
@@ -362,8 +366,8 @@ What it does not do:
 
 - It does not sandbox the agents. They run as your user, with the permissions you give them. `yolo` means they never ask.
 - It does not protect you from other programs that run as your user. They can read Helmyard's files.
-- **Releases are not signed yet.** The checksum comes from the same place as the download. It catches a broken download. It
-  would not catch someone who took over the repository.
+- **The first install trusts GitHub.** Updates are checked against the keys that your Helmyard already has, if any. The one-line
+  installer comes from the same place as the release, so it would not catch someone who took over the repository.
 
 Helmyard has no telemetry. It asks GitHub for updates. It talks to ntfy, your browser's push service or Microsoft only
 if you turn those features on, and to PyPI when you install the MCP server of the ticket board. If an agent uses its own

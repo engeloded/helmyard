@@ -10,7 +10,8 @@ needs Python 3.11 or later.
   helmyard update           update to the newest release, after asking; the app offers it too
   helmyard uninstall        take it out again; --purge also removes configuration and data
 
-Compare the archive's checksum with SHA256SUMS before unpacking it.
+Compare the archive's checksum with SHA256SUMS before unpacking it. SHA256SUMS.sig is the
+signature of SHA256SUMS: docs/releasing.md in the repository says how to verify it.
 
 On macOS
   Run install.sh in Terminal on the Mac itself, not over SSH: "sh ./install.sh".

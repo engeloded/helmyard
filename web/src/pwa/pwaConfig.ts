@@ -66,6 +66,10 @@ export const pwaConfig: Partial<VitePWAOptions> = {
     globDirectory: 'dist',
     globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
     maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+    // The order in which a disk lists its files must not change the build.
+    manifestTransforms: [
+      (entries) => ({ manifest: entries.toSorted((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0)) }),
+    ],
   },
   // 'prompt' (not 'autoUpdate'): under autoUpdate, virtual:pwa-register's
   // onNeedRefresh callback NEVER fires (the plugin's own generated code

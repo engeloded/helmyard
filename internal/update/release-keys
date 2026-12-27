@@ -1,0 +1,4 @@
+# The public keys that may sign a release: the main one and the spare one, each a line of its own as
+# ssh-keygen writes it to its .pub file. The program and install.sh are built with them, and take
+# only releases that one of them signed. While there is no key here, releases are not signed.
+# How to make, use and replace them: docs/releasing.md

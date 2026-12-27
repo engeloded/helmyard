@@ -113,6 +113,7 @@ func web(t *testing.T, packed []byte, sums, latest string) Source {
 	if err != nil {
 		t.Fatal(err)
 	}
+	source.keys = nil // signature_test.go is about them
 	return source
 }
 
