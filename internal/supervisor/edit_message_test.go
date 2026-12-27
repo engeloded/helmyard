@@ -190,7 +190,7 @@ func (g *goingBack) press(key string) error {
 func canGoBack(t *testing.T, g *goingBack, talk ...string) (*Supervisor, *tap, store.Session, []chat.Entry, string) {
 	t.Helper()
 	k := newTalk(t)
-	shorten(t, map[*time.Duration]time.Duration{&rewindWait: 60 * time.Millisecond, &rewindPoll: time.Millisecond, &clearWait: 100 * time.Millisecond})
+	shorten(t, map[*time.Duration]time.Duration{&rewindWait: 60 * time.Millisecond, &rewindOpenWait: 60 * time.Millisecond, &rewindPoll: time.Millisecond, &clearWait: 100 * time.Millisecond})
 	sup, tap, row, path := k.Supervisor, k.tap, k.row, k.path
 	var lines strings.Builder
 	parent := "null"
@@ -608,6 +608,65 @@ func TestARepeatedEditGoesBackOnce(t *testing.T) {
 		got, err := sup.EditFromChat(ctx, row.ID, id, MessageRef{talk, mine[1].ID}, UserMessage{Text: "B"})
 		if err != nil || !got.WentBack || got.ID != id || !slices.Equal(agent.turns, []string{"B"}) || !slices.Equal(agent.messages, []string{"a"}) {
 			t.Fatalf("%+v, %v: %+v", got, err, agent)
+		}
+	}
+}
+
+// slowly has the list of the agent come only at that look after its command.
+func (g *goingBack) slowly(tap *tap, looks int) {
+	submit := tap.onSubmit
+	tap.onSubmit = func() error {
+		before := tap.view
+		err := submit()
+		tap.onView = func(now harness.Screen) harness.Screen {
+			if looks--; looks > 0 {
+				return before
+			}
+			return now
+		}
+		return err
+	}
+}
+
+// A busy host can take longer for the list than for a step in it.
+func TestEditMessageWaitsForASlowList(t *testing.T) {
+	agent := &goingBack{}
+	sup, tap, row, mine, talk := canGoBack(t, agent, "check it", "now check it please")
+	shorten(t, map[*time.Duration]time.Duration{&rewindWait: 5 * time.Millisecond, &rewindOpenWait: 10 * time.Second})
+	agent.slowly(tap, 40)
+	got, err := sup.EditFromChat(ctx, row.ID, uuid.NewString(), MessageRef{talk, mine[1].ID}, UserMessage{Text: "now check it please"})
+	if err != nil || !got.WentBack || !slices.Equal(agent.turns, []string{"now check it please"}) || !slices.Equal(agent.messages, []string{"check it"}) {
+		t.Errorf("%+v, %v: %+v", got, err, agent)
+	}
+}
+
+// A refusal leaves no list on the screen, also when that came too late or cannot be read.
+func TestEditMessageClosesTheListItRefuses(t *testing.T) {
+	unread := func(v harness.Screen) harness.Screen {
+		v.Styled = strings.ReplaceAll(v.Styled, "enter to continue", "enter to go on")
+		return v
+	}
+	for name, set := range map[string]func(*goingBack, *tap){
+		"it came too late": func(g *goingBack, tap *tap) {
+			shorten(t, map[*time.Duration]time.Duration{&rewindOpenWait: 0, &rewindWait: 10 * time.Second})
+			g.slowly(tap, 40)
+		},
+		"it cannot be read": func(_ *goingBack, tap *tap) { tap.onView = unread },
+		"the terminal was scrolled": func(g *goingBack, tap *tap) {
+			submit := tap.onSubmit
+			tap.onSubmit = func() error {
+				err := submit()
+				tap.view.Scrolled = true
+				return err
+			}
+		},
+	} {
+		agent := &goingBack{}
+		sup, tap, row, mine, talk := canGoBack(t, agent, "a", "b")
+		set(agent, tap)
+		got, err := sup.EditFromChat(ctx, row.ID, uuid.NewString(), MessageRef{talk, mine[1].ID}, UserMessage{Text: "B"})
+		if err != nil || got.Reason != store.RefusedUnfound || got.WentBack || agent.state != "" || agent.box != "" || agent.restored != "" || len(agent.turns) > 0 {
+			t.Errorf("%s: %+v, %v: %+v", name, got, err, agent)
 		}
 	}
 }
