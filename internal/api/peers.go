@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/authkeys"
 	"github.com/engeloded/helmyard/internal/peer"
@@ -18,6 +19,9 @@ import (
 
 // peerPattern is what a bridge says of who may use it.
 var peerPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{0,64}$`)
+
+// lookAgainEvery is how long a connection can outlive a line that was deleted by hand.
+const lookAgainEvery = 10 * time.Second
 
 // peers are the Helmyards that are connected to this one now. Each has a secret for as long as its
 // bridge holds the connection, which is in no file.
@@ -56,18 +60,21 @@ func (p *peers) who(secret string) (name string, ok bool) {
 	return one.name, ok
 }
 
-// names are those that are connected now, each once.
-func (p *peers) names() []string {
+// names are those that are connected now, each once. nameless counts the connections through the
+// user's own SSH setup, which have no line.
+func (p *peers) names() (out []string, nameless int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	out := []string{}
+	out = []string{}
 	for _, one := range p.open {
-		if one.name != "" && !slices.Contains(out, one.name) {
+		if one.name == "" {
+			nameless++
+		} else if !slices.Contains(out, one.name) {
 			out = append(out, one.name)
 		}
 	}
 	slices.Sort(out)
-	return out
+	return out, nameless
 }
 
 // end ends the connections of a name, whose secrets are worth nothing from now on.
@@ -118,11 +125,12 @@ func (s *Server) peerTable() map[string]http.HandlerFunc {
 
 // listPeers names the Helmyards that are connected now.
 func (s *Server) listPeers(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"connected": s.peers.names()})
+	names, nameless := s.peers.names()
+	writeJSON(w, http.StatusOK, map[string]any{"connected": names, "own_ssh": nameless})
 }
 
-// endPeer ends the connections of one. That it cannot come back is the business of the command
-// line, which takes its line out of authorized_keys first.
+// endPeer ends the connections of one. The command line takes its line out of authorized_keys first,
+// and without that connectPeer lets nobody in.
 func (s *Server) endPeer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"ended": s.peers.end(r.PathValue("id"))})
 }
@@ -144,6 +152,16 @@ func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// allowed reports whether this peer still has its line in authorized_keys. That SSH started the
+// bridge does not say so: a login that was let in before can go on to start more.
+func (s *Server) allowed(name string) bool {
+	if name == "" { // the user's own SSH setup, which opens a shell anyway
+		return true
+	}
+	lines, err := authkeys.List(authkeys.Path(s.cfg.Home))
+	return err == nil && slices.ContainsFunc(lines, func(e authkeys.Entry) bool { return e.ID == name })
+}
+
 // connectPeer registers a bridge. The answer stays open, and when it ends, whoever ended it, the
 // secret is worth nothing any more.
 func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
@@ -163,12 +181,30 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	defer s.gate.hold(&onClose{cancel}, false)()
 	secret, remove := s.peers.add(name, cancel)
 	defer remove()
+	// Only after it is registered. Who takes the right away removes the line first and then ends what is
+	// registered, so one of the two always sees the other.
+	if !s.allowed(name) {
+		writeJSON(w, http.StatusForbidden, apiError{Error: "this Helmyard may no longer connect", Reason: peer.Revoked})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	registration := peer.Registration{Secret: secret, Hello: s.hello()}
 	if json.NewEncoder(w).Encode(registration) != nil || http.NewResponseController(w).Flush() != nil {
 		return // the bridge has left
 	}
-	<-ctx.Done()
+	// The line can also be deleted by hand.
+	look := time.NewTicker(s.lookAgain)
+	defer look.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-look.C:
+			if !s.allowed(name) {
+				return
+			}
+		}
+	}
 }
 
 // hello is what this Helmyard says of itself to another.

@@ -348,9 +348,18 @@ func (c *call) listPeers(file string) error {
 	}
 	var now struct {
 		Connected []string `json:"connected"`
+		OwnSSH    int      `json:"own_ssh"`
 	}
 	if _, err := c.ask("GET", "/api/peers", nil, &now); err != nil && !errors.Is(err, client.ErrNoDaemon) {
 		return err
+	}
+	if n := now.OwnSSH; n > 0 {
+		word := "connections"
+		if n == 1 {
+			word = "connection"
+		}
+		defer fmt.Fprintf(c.stdout, "\n%d %s through an SSH login of your own (--use-my-ssh). Helmyard has no key here to remove for that:\n"+
+			"end it with helmyard servers remove on the other machine, or take that login's own key away.\n", n, word)
 	}
 	if len(all) == 0 {
 		fmt.Fprintln(c.stdout, "No other Helmyard has a key for this one.")
@@ -402,6 +411,9 @@ func acceptPeer(file string, out io.Writer) error {
 	if isTerminal(os.Stdin.Fd()) {
 		return errUsage
 	}
+	// The hub can be gone at any moment. Then the line has to be taken out again, and not this program
+	// ended by the first word that nobody reads.
+	signal.Ignore(syscall.SIGPIPE, syscall.SIGHUP)
 	program, err := os.Executable()
 	if err != nil {
 		return err

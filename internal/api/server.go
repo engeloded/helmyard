@@ -134,6 +134,7 @@ type Config struct {
 
 // Server is the API.
 type Server struct {
+	lookAgain   time.Duration // how often the line of an open connection is looked for
 	cfg         Config
 	handler     http.Handler
 	gate        gate
@@ -171,7 +172,7 @@ func New(cfg Config) (*Server, error) {
 	if (cfg.Config.Tasks.Mode == config.TasksOff) != (cfg.Tickets == nil) {
 		return nil, errors.New("api: tickets are needed exactly when tasks are on")
 	}
-	s := &Server{cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
+	s := &Server{lookAgain: lookAgainEvery, cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
 	s.feed.snapshot = emptySnapshot()
 	s.codes.now = time.Now
 	if cfg.DataDir != "" {

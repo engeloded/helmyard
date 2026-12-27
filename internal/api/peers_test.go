@@ -15,7 +15,7 @@ import (
 // connectPeer registers a bridge and returns its secret and what ends it.
 func (r *rig) connectPeer() (peer.Registration, *http.Response) {
 	r.t.Helper()
-	return r.connectPeerAs("laptop")
+	return r.connectPeerAs("") // as with the user's own SSH setup, which has no line
 }
 
 func (r *rig) connectPeerAs(name string) (peer.Registration, *http.Response) {

@@ -18,6 +18,8 @@ const (
 	// aliveEvery and stallAfter find a link that is dead although nothing says so.
 	aliveEvery = 10 * time.Second
 	stallAfter = 15 * time.Second
+	// answerWithin is longer than a page waits for anything: going back in a conversation has 2 minutes.
+	answerWithin = 150 * time.Second
 )
 
 // Stream is the two-way stream of bytes that a transport opened. Closing it ends the other side.
@@ -59,6 +61,8 @@ func Open(ctx context.Context, stream Stream) (*Link, error) {
 		DisableCompression: true,
 		DialContext:        func(context.Context, string, string) (net.Conn, error) { return mux.Open() },
 		IdleConnTimeout:    time.Minute,
+		// A server that takes a request and says nothing would hold it here for good.
+		ResponseHeaderTimeout: answerWithin,
 	}
 	go l.refuseStreams()
 	return l, nil

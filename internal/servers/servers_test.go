@@ -423,3 +423,18 @@ func TestAHungSSHIsEnded(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatSSHSaysInTheTerminal(t *testing.T) {
+	var out strings.Builder
+	shown := &plainWriter{to: &out}
+	for _, part := range []string{"a\x1b[2Jb\r\nCaf\xc3", "\xa9\x07\xff \u202eevil\u009b1m\ttab\n"} {
+		if n, err := shown.Write([]byte(part)); n != len(part) || err != nil {
+			t.Errorf("%d %v", n, err)
+		}
+	}
+	shown.mute()
+	_, _ = shown.Write([]byte("Change it? [y/N]"))
+	if got, want := out.String(), "a[2Jb\nCaf\u00e9 evil1m tab\n"; got != want {
+		t.Errorf("%q, not %q", got, want)
+	}
+}

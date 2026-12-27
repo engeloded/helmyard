@@ -25,6 +25,7 @@ const (
 const (
 	NotRunning = "not_running" // there is no daemon on that machine
 	Failed     = "failed"
+	Revoked    = "revoked" // its line in authorized_keys is gone
 )
 
 // ErrNoBridge is that something else than a bridge answered.

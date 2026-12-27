@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/engeloded/helmyard/internal/peer"
 )
@@ -227,4 +229,40 @@ func openAccept(program, address string, terminal io.Writer) (*process, error) {
 	p := &process{cmd: cmd, grace: undoWithin}
 	cmd.Stderr = io.MultiWriter(terminal, &p.errors)
 	return p, p.start()
+}
+
+// plainWriter shows in the user's terminal what ssh says, in which the other machine can mix whatever
+// it likes: letters pass, and what steers a terminal does not.
+type plainWriter struct {
+	mu    sync.Mutex
+	to    io.Writer
+	rest  []byte // the beginning of a letter
+	muted bool
+}
+
+func (p *plainWriter) mute() { p.mu.Lock(); defer p.mu.Unlock(); p.muted = true }
+
+func (p *plainWriter) Write(raw []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.muted {
+		return len(raw), nil
+	}
+	left := append(p.rest, raw...)
+	var out []byte
+	for len(left) > 0 && utf8.FullRune(left) {
+		c, size := utf8.DecodeRune(left)
+		switch {
+		case c == '\t':
+			out = append(out, ' ')
+		case c == '\n', unicode.IsPrint(c) && (c != utf8.RuneError || size > 1):
+			out = utf8.AppendRune(out, c)
+		}
+		left = left[size:]
+	}
+	p.rest = append([]byte(nil), left...)
+	if _, err := p.to.Write(out); err != nil {
+		return 0, err
+	}
+	return len(raw), nil
 }

@@ -293,3 +293,11 @@ func TestWaitingForAHelloEnds(t *testing.T) {
 		t.Error("the stream is still open")
 	}
 }
+
+// The longest that a page waits is two minutes, for going back in a conversation.
+func TestALinkDoesNotWaitForever(t *testing.T) {
+	link, _ := connect(t, newDaemon(t), "")
+	if link.http.ResponseHeaderTimeout <= 2*time.Minute || link.http.ResponseHeaderTimeout > 5*time.Minute {
+		t.Errorf("%v", link.http.ResponseHeaderTimeout)
+	}
+}
