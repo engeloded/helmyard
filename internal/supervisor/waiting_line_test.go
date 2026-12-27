@@ -297,6 +297,27 @@ func TestShellLineIsNotForTheNextAgentInThePane(t *testing.T) {
 	}
 }
 
+// The agent can also end right after the look that found it free.
+func TestShellLineWhoseAgentEndsAfterTheLook(t *testing.T) {
+	w := waitingFor(t)
+	looks, ended := make(chan struct{}), make(chan struct{})
+	w.change(func() {
+		before, once := w.tap.onView, sync.Once{}
+		w.tap.onView = func(v harness.Screen) harness.Screen {
+			once.Do(func() { close(looks); <-ended })
+			if before != nil {
+				v = before(v)
+			}
+			return v
+		}
+	})
+	w.says("idle")
+	<-looks
+	w.k.leaves(w.row)
+	close(ended)
+	w.ends(0, store.MessageRefused, store.RefusedShellDropped)
+}
+
 // What the user has in the terminal's box is theirs.
 func TestShellLineWaitsForADraft(t *testing.T) {
 	for name, tc := range map[string]struct {

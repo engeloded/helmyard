@@ -198,6 +198,9 @@ func (s *Supervisor) runWhenFree(ctx context.Context, m store.SessionMessage, he
 		}
 		if why == "" {
 			d := s.deliver(ctx, m.SessionID, e)
+			if agentGone(d.why) { // it ended since the look
+				d.why = store.RefusedShellDropped
+			}
 			if why = d.why; !slices.Contains(canWait, why) || !s.waitOn(m, held) {
 				s.endLine(m, held, d)
 				return
@@ -205,6 +208,11 @@ func (s *Supervisor) runWhenFree(ctx context.Context, m store.SessionMessage, he
 		}
 		s.lines.waitsFor(held, why)
 	}
+}
+
+// agentGone reports that a refusal says that there is no agent any more.
+func agentGone(why store.MessageRefusal) bool {
+	return why == store.RefusedDead || why == store.RefusedNotFound
 }
 
 // lookForLine tells what the line waits for, "" when the agent is done with its work and its message
@@ -215,7 +223,7 @@ func (s *Supervisor) lookForLine(ctx context.Context, held *heldLine, id string)
 	if err == nil && refusal == "" && held.isOver(to) {
 		return "", true
 	}
-	if refusal == store.RefusedDead || refusal == store.RefusedNotFound {
+	if agentGone(refusal) {
 		return refusal, true
 	}
 	if err == nil && refusal == "" {
