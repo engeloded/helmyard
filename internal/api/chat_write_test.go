@@ -328,6 +328,7 @@ func TestChatQueue(t *testing.T) {
 		`{"action":"back",` + known + `}`:                                                  `200 {"outcome":"refused","reason":"queue","returned":[]}`,
 		`{"action":"drop"}`:                                                                `400 {"error":"the action is send or back"}`,
 		`{`:                                                                                `400 {"error":"invalid request body: unexpected EOF"}`,
+
 		`{"known":[` + strings.Repeat(`{},`, maxKnown) + `{}]}`: `400 {"error":"too many messages"}`,
 	} {
 		w.sent = nil

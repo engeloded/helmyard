@@ -112,7 +112,10 @@ func fakeAgent(name string, args []string) error {
 	if _, err := log.Write(append(line, '\n')); err != nil {
 		return err
 	}
-	select {}
+	// Not "select {}": where nothing else runs, Go takes that for a deadlock and ends the program.
+	for {
+		time.Sleep(time.Hour)
+	}
 }
 
 // machine is a host of the test's own: a real supervisor on a private tmux, with fake agents.

@@ -126,8 +126,8 @@ func environment(settings []setting) []string {
 }
 
 // harmless turns off the filters that the repository's own configuration names: git runs them to
-// compare a file. Those of the user's own configuration, such as git-lfs, stay, but without the
-// extensions that the repository names for git-lfs to run.
+// compare a file. Those of the user's own configuration, such as git-lfs, stay, but the extensions
+// that the repository names for git-lfs to run only copy: git-lfs fails on one without a program.
 func harmless(ctx context.Context, dir string) ([]setting, error) {
 	raw, err := git(ctx, dir, nil, maxOutput, "config", "--show-scope", "--includes", "--name-only", "-z", "--get-regexp", `^(filter|lfs\.extension)\.`)
 	var failed *exec.ExitError
@@ -145,7 +145,13 @@ func harmless(ctx context.Context, dir string) ([]setting, error) {
 			continue
 		}
 		value := ""
-		if strings.HasSuffix(key, ".required") {
+		switch {
+		case strings.HasPrefix(key, "lfs."):
+			if !strings.HasSuffix(key, ".clean") && !strings.HasSuffix(key, ".smudge") {
+				continue // the order of the extensions, which has to differ
+			}
+			value = "cat"
+		case strings.HasSuffix(key, ".required"):
 			value = "false"
 		}
 		out = append(out, setting{key, value})

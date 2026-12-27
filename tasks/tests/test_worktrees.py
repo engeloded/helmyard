@@ -141,6 +141,8 @@ def test_a_git_folder_that_is_kept_apart(home, shop, tmp_path, store):
     apart = tmp_path / "apart"
     (tmp_path / store).parent.mkdir(exist_ok=True)
     git(tmp_path, "init", "--quiet", f"--separate-git-dir={tmp_path / store}", str(apart))
+    git(apart, "config", "user.email", "test@example.com")
+    git(apart, "config", "user.name", "Test")
     commit(apart, "a")
     beside = worktree(apart, tmp_path / "beside")
 

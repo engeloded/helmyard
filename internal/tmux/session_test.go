@@ -201,7 +201,11 @@ func TestASemicolonAtTheEndIsText(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", text, err)
 		}
-		r.until(name, "#{window_name}", text)
+		// Since tmux 3.8 this doubles a backslash in the name too, as rename-window does below.
+		r.wait("the name "+text, func() bool {
+			got := r.run("display-message", "-p", "-t", exactPane(name), "#{window_name}")
+			return got == text || got == strings.ReplaceAll(text, `\`, `\\`)
+		})
 		r.shows(name, cwd+"|"+text+"|kill-server|;|last|")
 		if err := r.SetTitle(ctx, name, "y"+end); err != nil {
 			t.Fatalf("%q: %v", text, err)

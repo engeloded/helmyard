@@ -3,7 +3,15 @@
 model/list, config/read and config/batchWrite, as Codex 0.180 answers them. It works in $CODEX_HOME, or else ~/.codex, only. A file "fake-mode"
 there changes it: "old" knows no hooks, "off" lists none, "stubborn" writes no approval, "busy"
 has its configuration changed by another, "strict" refuses every change."""
-import hashlib, json, os, re, sys, tomllib
+import hashlib, json, os, re, sys
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # the python3 of macOS is older than 3.11: take that of Homebrew
+    newer = [p for p in ("/opt/homebrew/bin/python3", "/usr/local/bin/python3") if os.path.exists(p) and p != sys.executable]
+    if not newer or os.environ.get("FAKE_CODEX_AGAIN"):
+        sys.exit("fake-codex.py needs Python 3.11 or later")
+    os.execve(newer[0], [newer[0], *sys.argv], {**os.environ, "FAKE_CODEX_AGAIN": "1"})
 
 HOME = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
 CONFIG, HOOKS = os.path.join(HOME, "config.toml"), os.path.join(HOME, "hooks.json")

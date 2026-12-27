@@ -24,12 +24,12 @@ const (
 
 // codexCallOf goes by what Codex tells each command. Its helpers and MCP servers get none of it,
 // but for a Codex that was itself started by one: then all of them have the same.
-func codexCallOf(pane int) func(int) (commandCall, bool) {
+func codexCallOf(pane int) (func(int) (commandCall, bool), error) {
 	outer, _ := codexCallAt(pane)
 	return func(pid int) (commandCall, bool) {
 		call, ok := codexCallAt(pid)
 		return call, ok && call != outer
-	}
+	}, nil
 }
 
 func codexCallAt(pid int) (commandCall, bool) {

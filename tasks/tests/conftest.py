@@ -21,7 +21,10 @@ def _guard(tmp_path_factory):
     clean = git.environment()
     for name in set(os.environ) - set(clean):
         del os.environ[name]
-    os.environ.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+    # Git's upkeep goes on in the background after a commit, and would change what a test compares.
+    config = tmp_path_factory.mktemp("git") / "config"
+    config.write_text("[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n")
+    os.environ.update(GIT_CONFIG_GLOBAL=str(config), GIT_CONFIG_NOSYSTEM="1")
     # A rehearsal of an import takes a folder of its own.
     tempfile.tempdir = str(tmp_path_factory.mktemp("private"))
     write_guard.install([tmp_path_factory.getbasetemp()])

@@ -54,7 +54,7 @@ func (r *rig) holdClaude(id string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := os.WriteFile(path, fmt.Appendf(nil, `{"sessionId":%q,"procStart":"%d"}`, id, stat.Start), 0o600); err != nil {
+	if err := os.WriteFile(path, fmt.Appendf(nil, `{"sessionId":%q,"procStart":%q}`, id, harness.ClaudeStart(stat.Process)), 0o600); err != nil {
 		r.t.Fatal(err)
 	}
 }

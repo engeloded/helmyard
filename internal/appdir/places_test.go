@@ -3,6 +3,7 @@ package appdir
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/service"
@@ -26,13 +27,20 @@ func TestAShellWithoutTheVariablesFindsTheFolders(t *testing.T) {
 	}
 	usual := filepath.Join(home, ".local", "share", "helmyard")
 	usualConfig := filepath.Join(home, ".config", "helmyard", "config.yaml")
-	expect(usual, usualConfig, "/run/me/helmyard", false)
+	// macOS has no runtime folder: there the socket is with the data.
+	sockets := func(data string) string {
+		if runtime.GOOS == "darwin" {
+			return filepath.Join(data, "run")
+		}
+		return "/run/me/helmyard"
+	}
+	expect(usual, usualConfig, sockets(usual), false)
 
 	kept := Places{Set: map[string]string{DataEnv: "/old data", ConfigEnv: "/old.yaml", AddrEnv: "127.0.0.1:1"}}
 	if err := kept.Remember(home); err != nil {
 		t.Fatal(err)
 	}
-	expect("/old data", "/old.yaml", "/run/me/helmyard", true)
+	expect("/old data", "/old.yaml", sockets("/old data"), true)
 
 	// The unit of an install that is there counts more, and the shell's own variable most.
 	unit, err := service.DaemonUnit(map[string]string{DataEnv: "/my data", TmuxEnv: "/sockets"})
@@ -56,5 +64,5 @@ func TestAShellWithoutTheVariablesFindsTheFolders(t *testing.T) {
 	if err := (Places{}).Remember(home); err != nil {
 		t.Fatal(err)
 	}
-	expect(usual, usualConfig, "/run/me/helmyard", false)
+	expect(usual, usualConfig, sockets(usual), false)
 }

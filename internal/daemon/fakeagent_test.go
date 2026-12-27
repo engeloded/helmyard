@@ -97,7 +97,10 @@ func fakeAgent(harness string, args []string) error {
 			return err
 		}
 	}
-	select {}
+	// Not "select {}": where nothing else runs, Go takes that for a deadlock and ends the program.
+	for {
+		time.Sleep(time.Hour)
+	}
 }
 
 func appendTo(path, line string) error {

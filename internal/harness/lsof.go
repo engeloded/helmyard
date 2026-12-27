@@ -29,6 +29,7 @@ type openFile struct {
 	writes bool
 	kind   string // such as "REG", "PIPE" or "unix"
 	name   string
+	inode  uint64 // 0 for one that has none
 }
 
 // listOpenFiles runs lsof with this selection. It also fails when a part of the selection is
@@ -37,7 +38,7 @@ func listOpenFiles(lsof string, selection ...string) ([]openFile, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), lsofTimeout)
 	defer cancel()
 	// No names of hosts, ports or users, which can take long, and no warnings.
-	cmd := exec.CommandContext(ctx, lsof, append([]string{"-nPlw", "-F", "pfatn"}, selection...)...)
+	cmd := exec.CommandContext(ctx, lsof, append([]string{"-nPlw", "-F", "pfatin"}, selection...)...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C") // so that it is certain what it escapes
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
@@ -53,7 +54,7 @@ func listOpenFiles(lsof string, selection ...string) ([]openFile, error) {
 	return parseLsof(string(out))
 }
 
-// parseLsof reads the fields of "lsof -F pfatn", one on each line after its letter: a
+// parseLsof reads the fields of "lsof -F pfatin", one on each line after its letter: a
 // process, then for each of its files the descriptor and what is known of it.
 func parseLsof(out string) ([]openFile, error) {
 	var files []openFile
@@ -85,6 +86,8 @@ func parseLsof(out string) ([]openFile, error) {
 			file.writes = value == "w" || value == "u"
 		case 't':
 			file.kind = value
+		case 'i':
+			file.inode, _ = strconv.ParseUint(value, 10, 64)
 		case 'n':
 			// Some versions put more than the name into such fields. The first is the name.
 			if file.name == "" {
@@ -139,6 +142,26 @@ func writtenFiles(files []openFile) []OpenFile {
 		seen[one] = true
 		if _, err := os.Stat(f.name); err == nil {
 			out = append(out, OpenFile{Path: f.name, Link: f.name})
+		}
+	}
+	return out
+}
+
+// StandardOutput is a file that a process has as its standard output or error.
+type StandardOutput struct {
+	PID   int
+	Path  string
+	Inode uint64
+}
+
+// standardOutputs are those of the files, each process' output before its error.
+func standardOutputs(files []openFile) []StandardOutput {
+	var out []StandardOutput
+	for _, fd := range []string{"1", "2"} {
+		for _, f := range files {
+			if f.fd == fd && f.writes && f.kind == "REG" {
+				out = append(out, StandardOutput{f.pid, f.name, f.inode})
+			}
 		}
 	}
 	return out

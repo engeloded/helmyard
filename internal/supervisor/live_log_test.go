@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 
@@ -106,7 +107,13 @@ func TestCodexLiveLog(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if live = find(); live == nil || live.Name != "a.1.log" {
+	if live = find(); runtime.GOOS == "darwin" {
+		if live != nil { // there is no link to an open file, so it cannot be read any more
+			t.Errorf("deleted: %+v", live)
+		}
+		return
+	}
+	if live == nil || live.Name != "a.1.log" {
 		t.Fatalf("deleted: %+v", live)
 	}
 	if text, err := os.ReadFile(live.Path); err != nil || len(text) != 0 {
