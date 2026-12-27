@@ -11,6 +11,7 @@ vi.mock('../api/client', async () => {
     listSessions: () => Promise.resolve({ items: [make({ cwd: '/past/work' })], page: 1, limit: 100, total: 1 }),
     listRecovery: () => Promise.resolve([]),
     getHome: () => Promise.resolve(world.home),
+    getFolderChoices: () => world.choices(),
     getAgents: () => Promise.resolve(world.agents),
     getAgentConfig: () => Promise.resolve(world.agentConfig),
     getAgentModels: (agent: string) => world.modelsOf(agent),
@@ -46,13 +47,66 @@ async function open() {
 }
 
 describe('LaunchDialog', () => {
+  it('lists an agent that cannot be used, with why, and says it when that is the default', async () => {
+    world.agents = {
+      default: 'work',
+      default_missing: 'mine',
+      permission_mode: 'ask',
+      items: world.agents!.items,
+      unavailable: [{ name: 'mine', harness: 'claude', reason: 'mine was not found' }],
+    }
+    const { field, dialog } = await open()
+    expect(within(field('Agent')).getByRole('option', { name: 'mine (unavailable)' })).toBeDisabled()
+    expect(dialog).toHaveTextContent('mine: mine was not found')
+    expect(dialog).toHaveTextContent('The default agent is mine, which cannot be used now. work is chosen instead.')
+  })
+
   it('starts from the configuration: default agent first, its first model, ask, the default folder', async () => {
     const { field, dialog } = await open()
     expect(within(field('Agent')).getAllByRole('option').map((o) => o.textContent)).toEqual(['work', 'free'])
     expect(field('Model')).toHaveDisplayValue('The agent’s own (opus)')
     expect(field('Permission mode')).toHaveValue('ask')
-    expect(field('Folder')).toHaveValue('/home/u')
-    await waitFor(() => expect(dialog.querySelector('datalist option[value="/past/work"]')).not.toBeNull())
+    await waitFor(() => expect(field('Folder')).toHaveValue('/home/u'))
+    expect(dialog.querySelector('datalist')).toBeNull()
+  })
+
+  it('preselects the first known folder and lists all of them, whatever the folder is', async () => {
+    world.choices = () => Promise.resolve(['/w/app', '/past/work', '/home/u'])
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })
+    const { field, dialog } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/w/app'))
+    fireEvent.change(field('Folder'), { target: { value: '/typed' } })
+    expect(optionsOf(field('Known places'))).toEqual(['/w/app', '/past/work', '/home/u'])
+    fireEvent.change(field('Known places'), { target: { value: '/past/work' } })
+    expect(field('Folder')).toHaveValue('/past/work')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/past/work' })))
+  })
+
+  it('drops the reason of a failed start once something is changed', async () => {
+    calls.launch.mockRejectedValue(new APIError('there is no folder /nope', 400))
+    const { field, dialog } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/home/u'))
+    const launch = within(dialog).getByRole('button', { name: 'Launch' })
+    fireEvent.click(launch)
+    const why = await within(dialog).findByText('Launch failed: there is no folder /nope')
+    // Beside the buttons, which stay in sight.
+    expect(why.closest('[data-launch-bar]')).toContainElement(launch)
+    fireEvent.change(field('Folder'), { target: { value: '/work' } })
+    expect(within(dialog).queryByText(/Launch failed/)).toBeNull()
+  })
+
+  it('takes the home folder where the known ones cannot be read', async () => {
+    world.choices = () => Promise.reject(new Error('no'))
+    const { field, dialog } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/home/u'))
+    expect(within(dialog).queryByLabelText('Known places')).toBeNull()
+  })
+
+  it('does not launch before the folder is known', async () => {
+    world.choices = () => new Promise(() => {})
+    const { dialog } = await open()
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeDisabled()
   })
 
   const optionsOf = (select: HTMLElement) => within(select).getAllByRole('option').map((option) => option.textContent)

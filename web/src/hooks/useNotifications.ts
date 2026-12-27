@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   getNotifications,
   dismissNotification,
   clearNotifications,
   createNotificationsWebSocket,
 } from '../api/client'
-import type { Bell } from '../api/types'
+import type { Bell, Wait } from '../api/types'
+import { openBells } from '../lib/openBells'
 
 // useNotifications is the in-app bell's data hook. It mirrors useSessionsDerived:
 // a live WebSocket (the /api/notifications/ws topic) is the primary feed, with
@@ -39,9 +40,13 @@ export interface NotificationsState {
   markRead: () => void
 }
 
-export function useNotifications(open: boolean): NotificationsState {
-  const [items, setItems] = useState<Bell[]>([])
-  const [unread, setUnread] = useState(0)
+/** `waits` is what waits for the user now, null while that is not known. A question that was
+ *  answered, wherever that was, is neither listed nor counted. */
+export function useNotifications(open: boolean, waits?: Wait[] | null): NotificationsState {
+  const [all, setItems] = useState<Bell[]>([])
+  const [unreadIds, setUnreadIds] = useState<number[]>([])
+  const items = useMemo(() => openBells(all, waits), [all, waits])
+  const unread = items.filter((n) => unreadIds.includes(n.id)).length
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [usingPoll, setUsingPoll] = useState(false)
@@ -67,7 +72,7 @@ export function useNotifications(open: boolean): NotificationsState {
     })
     if (ev.id > highestSeenRef.current) {
       highestSeenRef.current = ev.id
-      setUnread((u) => u + 1)
+      setUnreadIds((ids) => [...ids, ev.id])
     }
   }, [])
 
@@ -161,7 +166,7 @@ export function useNotifications(open: boolean): NotificationsState {
   // dropped has the freshest data). Re-render only when needed.
   useEffect(() => {
     if (open) {
-      setUnread(0)
+      setUnreadIds([])
       void poll()
     }
   }, [open, poll])
@@ -181,7 +186,7 @@ export function useNotifications(open: boolean): NotificationsState {
   }, [])
 
   const markRead = useCallback(() => {
-    setUnread(0)
+    setUnreadIds([])
   }, [])
 
   return {

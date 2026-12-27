@@ -7,7 +7,7 @@ export const randomTopic = () => 'helmyard-' + Array.from(crypto.getRandomValues
 
 /** The address that links in alerts open and where it is from, as the daemon takes it. */
 export function linkBase(publicUrl: string, allowedOrigins: string[], listen: string): { base: string; from: string } {
-  if (publicUrl) return { base: publicUrl.replace(/\/$/, ''), from: 'the public URL' }
-  if (allowedOrigins[0]) return { base: allowedOrigins[0], from: 'the first allowed origin' }
+  if (publicUrl) return { base: publicUrl.replace(/\/$/, ''), from: 'Address in links' }
+  if (allowedOrigins[0]) return { base: allowedOrigins[0], from: 'the first of Other addresses' }
   return { base: `http://${listen.replace(/^(0\.0\.0\.0|\[::\])(?=:)/, '<this-machine>')}`, from: 'the listen address' }
 }

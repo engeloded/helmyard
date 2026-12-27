@@ -50,6 +50,7 @@ type Config struct {
 	// Experimental turns on what is not tested enough to be offered.
 	Experimental Experimental
 	Projects     map[string]Project
+	ProjectOrder []string // the keys of Projects in the file's order
 	Actions      []Action // in the file's order: the first match is the main button
 	// GroupBy lists what sessions are grouped by; the first that applies counts.
 	GroupBy       []string

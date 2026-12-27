@@ -91,7 +91,7 @@ func TestMacInstallIsRefused(t *testing.T) {
 		says   string
 	}{
 		"no tmux": {func(r *rig) {
-			r.host.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
+			r.host.LookPath = lacks("tmux")
 		}, "brew install tmux"},
 		"no desktop session": {func(r *rig) { r.fails["launchctl print gui/1000"] = true }, "desktop"},
 		"another daemon":     {func(r *rig) { r.daemonRuns() }, "stop it first"},

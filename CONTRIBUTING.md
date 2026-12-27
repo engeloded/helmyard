@@ -67,16 +67,20 @@ A pull request can be merged when the check `ci` is green. It stands for all the
 
 ## Releases
 
-For the maintainer. A tag on `develop` is a release:
+For the maintainer. A tag on `develop` starts a release:
 
 ```sh
 git switch develop && git pull
 git tag v1.2.0 && git push origin v1.2.0
 ```
 
+`make release` first runs `govulncheck` with the Go version it builds with, which needs the network, and stops on any finding:
+update the toolchain in `go.mod` or the module.
+
 `.github/workflows/release.yml` then runs all of CI on that commit, builds the archives with `make release`, tries each on its
-own system, and publishes them with `install.sh` and `SHA256SUMS`, all at once. If a job fails, nothing is published: run it
-again when the machine was at fault, else fix it and take the next number, since a pushed tag cannot be moved.
+own system, and leaves them with `install.sh` and `SHA256SUMS` as a draft. Sign and publish it on your own computer with
+`packaging/sign-release.sh v1.2.0`. [docs/releasing.md](docs/releasing.md) is about that and about the keys. If a job fails, there
+is no draft: run it again when the machine was at fault, else fix it and take the next number, since a pushed tag cannot be moved.
 
 `v1.2.0-rc.1` (or `-beta.1`, `-alpha.1`) makes a prerelease. Neither the one-line installer nor `helmyard update` offers it:
 who wants to try it downloads its archive. Helmyard takes it for a build of your own and does not update it, so go on to the

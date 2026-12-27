@@ -12,6 +12,7 @@ import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import { InstallNudge } from '@/components/InstallNudge'
 import { NewWindowButton } from '@/components/NewWindowButton'
+import { NewWindowMenu } from '@/components/NewWindowMenu'
 import { CommandPalette } from '@/components/palette/CommandPalette'
 import { NotificationBell } from '@/components/advanced/NotificationBell'
 import { ModeToggle } from '@/components/ui/mode-toggle'
@@ -188,10 +189,10 @@ function Shell() {
                   <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" title={`Search or start anything (${SHORTCUT})`} onClick={palette.open}>
                     <Search aria-hidden="true" className="h-5 w-5" />
                   </Button>
-                  <NotificationBell />
+                  <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} />
                   {!showMobileShell && (
                     <>
-                      <NewWindowButton label="Open in new window" installedOnly />
+                      <NewWindowMenu narrow={fillsPage} />
                       <ModeToggle />
                       <LogoutButton toast={toast} />
                       <InstallAppButton {...installPrompt} />

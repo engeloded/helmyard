@@ -1,9 +1,11 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -37,5 +39,21 @@ func TestLaunchesOfAnEarlierBootAreRemoved(t *testing.T) {
 	}
 	if info, err := os.Stat(other); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("%v, %v", info, err)
+	}
+}
+
+func TestAFolderThatTimeMachineAlreadyLeavesOutIsNotExcludedAgain(t *testing.T) {
+	for _, one := range []struct {
+		answer string
+		added  bool
+	}{{"[Excluded]    /run", false}, {"[Included]    /run", true}} {
+		var verbs []string
+		run := func(_ context.Context, args ...string) ([]byte, error) {
+			verbs = append(verbs, args[0])
+			return []byte(one.answer), nil
+		}
+		if err := excludeFromBackup(run, "/run"); err != nil || slices.Contains(verbs, "addexclusion") != one.added {
+			t.Errorf("%q: %v, %v", one.answer, verbs, err)
+		}
 	}
 }

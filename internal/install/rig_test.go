@@ -185,6 +185,16 @@ func (r *rig) uninstall(removal Removal) error {
 	return Uninstall(context.Background(), r.host, removal)
 }
 
+// lacks finds every program but one.
+func lacks(missing string) func(string) (string, error) {
+	return func(name string) (string, error) {
+		if name == missing {
+			return "", fs.ErrNotExist
+		}
+		return "/usr/bin/" + name, nil
+	}
+}
+
 // tree is every file and folder of the home, with content.
 func (r *rig) tree(except ...string) map[string]string {
 	r.t.Helper()

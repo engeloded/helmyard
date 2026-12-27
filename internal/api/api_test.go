@@ -374,3 +374,19 @@ func TestAParentWhoseAgentEndedIsOver(t *testing.T) {
 		t.Errorf("still a helper: %s", body)
 	}
 }
+
+func TestASessionTellsWithWhatItsAgentEnded(t *testing.T) {
+	r := newRig(t)
+	r.add("a")
+	run, err := r.store.LatestRun("a")
+	r.check(err)
+	if _, body := r.call("GET", "/api/sessions/a", ""); strings.Contains(body, "exit_code") {
+		t.Errorf("it runs: %s", body)
+	}
+	code := 3
+	r.check(r.store.RecordEvent(store.Event{SessionID: "a", RunID: run.ID, Kind: store.EventAgentExit, ExitCode: &code}))
+	r.sup.exited["a"] = true
+	if _, body := r.call("GET", "/api/sessions/a", ""); !strings.Contains(body, `"exit_code":3`) {
+		t.Error(body)
+	}
+}

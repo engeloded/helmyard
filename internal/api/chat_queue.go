@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 
+	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
 )
@@ -58,7 +59,7 @@ func (s *Server) readKnown(w http.ResponseWriter, r *http.Request) (in ChatQueue
 }
 
 func (s *Server) storedMessage(m chatMessage) (supervisor.UserMessage, bool) {
-	message := supervisor.UserMessage{Text: m.Text}
+	message := supervisor.UserMessage{Text: harness.AsCleaned(m.Text, harness.PlainText(m.Text))}
 	for _, name := range m.Photos {
 		path, err := s.photoPath(name)
 		if err != nil {
@@ -66,7 +67,7 @@ func (s *Server) storedMessage(m chatMessage) (supervisor.UserMessage, bool) {
 		}
 		message.Photos = append(message.Photos, path)
 	}
-	return message, textProblem(m.Text) == ""
+	return message, textProblem(message.Text) == ""
 }
 
 // returnedBody is an answer with what the agent gave back.

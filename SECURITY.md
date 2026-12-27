@@ -41,11 +41,24 @@ sent the login cookie.
 - Other users of the machine can see the prompt a session was started with in the process list. Do not put secrets in it.
 - Session files and terminal output can contain secrets. Anyone who is logged in can read them.
 
-## Releases are not signed
+## Releases are signed
 
-Releases are unsigned for now. The installer and the updates download over HTTPS and compare a SHA-256 checksum, but the
-checksum comes from the same place as the archive. It finds a damaged download. It does not protect you from somebody who can
-publish releases of this repository. If that matters to you, build Helmyard from the source.
+This holds from the first version that has keys in [internal/update/release-keys](internal/update/release-keys). Releases made
+before that are unsigned, and only their checksum is compared.
+
+The maintainer signs each release on his own computer, with a key that is not on GitHub. Helmyard has the public keys built in.
+An update is installed only when the signature, the version and the checksum fit. Before signing, the script that the maintainer
+uses builds the tagged commit again on his computer and compares it with what GitHub built. So somebody who changes the files or
+the workflows on GitHub cannot update your Helmyard.
+
+What this does not cover:
+
+- **The source itself.** The signature says that a release comes from the tagged commit. Bad code that was merged, or that is in a
+  package Helmyard is built with, would be signed too. The maintainer can also skip the rebuild, after a warning.
+- **The first install.** The one-line installer verifies the signature too, but comes from the same place as the release.
+  You trust GitHub then. [docs/releasing.md](docs/releasing.md) says how to check a release by hand.
+- A release made before the first keys were added, and an update from a version that had no keys yet. Those have only a checksum.
+- The program is not notarized by Apple.
 
 ## Third parties
 

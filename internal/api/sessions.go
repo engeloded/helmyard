@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/overview"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
@@ -170,11 +171,16 @@ func (s *Server) answerSession(w http.ResponseWriter, r *http.Request, status in
 	writeJSON(w, status, body)
 }
 
+// cleanPrompt is what a session is given to begin or go on with: it can come from a paste.
+func cleanPrompt(prompt string) string {
+	return harness.AsCleaned(prompt, harness.PlainText(prompt))
+}
+
 // launchRequest fills in what the caller left out. The prompt is only ever the caller's:
 // no action's template starts an agent unseen.
 func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor.LaunchRequest, error) {
 	req := supervisor.LaunchRequest{
-		Effort: body.Effort, PermissionMode: body.PermissionMode, Cwd: body.Cwd, Prompt: body.Prompt, Label: body.Label, TicketKey: body.TicketKey,
+		Effort: body.Effort, PermissionMode: body.PermissionMode, Cwd: body.Cwd, Prompt: cleanPrompt(body.Prompt), Label: body.Label, TicketKey: body.TicketKey,
 		ParentSessionID: body.ParentID, Action: body.Action, Recovery: body.Recovery, ByUser: body.ByUser,
 	}
 	var err error
@@ -221,6 +227,11 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 	}
 	// A helper has the mode of its parent.
 	req.PermissionMode = cmp.Or(req.PermissionMode, parent.PermissionMode, cfg.Permissions)
+	if body.Agent == "" && action.Agent == "" {
+		if err := s.refuseMissingDefault(); err != nil {
+			return req, err
+		}
+	}
 	req.Agent, req.Model, err = s.agentToRun(ctx, cmp.Or(body.Agent, s.usualAgent(action.Agent)), body.Model)
 	if err == nil {
 		err = s.checkEffort(ctx, req.Agent.Name, cmp.Or(req.Model, ownModel), req.Effort)
@@ -370,7 +381,7 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	result, err := s.cfg.Supervisor.ResumeWith(ctx, r.PathValue("id"), body.Prompt, choice)
+	result, err := s.cfg.Supervisor.ResumeWith(ctx, r.PathValue("id"), cleanPrompt(body.Prompt), choice)
 	if err != nil {
 		writeSessionError(w, r, result.Session, err)
 		return

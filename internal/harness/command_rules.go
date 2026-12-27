@@ -40,6 +40,9 @@ type CommandRules struct {
 	Reads []string
 	// OnScreen says that what a command answers stands on the screen only, not in the conversation.
 	OnScreen bool
+	// Loading is a row of such an answer that stands there as long as the agent still waits for the
+	// rest, nil when it writes none.
+	Loading *regexp.Regexp
 	// Servers is how the agent shows its MCP servers.
 	Servers ServerPages
 	// Shell is how the agent runs a line that begins with "!", nil when Chat has it run none.
@@ -99,6 +102,7 @@ var codexRules = CommandRules{
 	Terminal: []string{"/exit", "/quit", "/logout", "/delete", "/copy", "/ide", "/keymap", "/memories", "/pets", "/raw", "/statusline",
 		"/subagents", "/theme", "/title", "/tui", "/vim", "/voice"},
 	OnScreen: true,
+	Loading:  codexLoading,
 	Servers:  codexServers,
 	Shell:    &ShellRules{},
 	Popup: func(home string) ([]string, map[string]string) {

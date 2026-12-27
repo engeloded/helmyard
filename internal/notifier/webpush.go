@@ -8,11 +8,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/SherClockHolmes/webpush-go"
@@ -78,7 +83,7 @@ func LoadPushKeys(path string) (PushKeys, error) {
 // WebPushConfig is what a WebPush needs.
 type WebPushConfig struct {
 	Keys PushKeys
-	// Contact is the https origin that push services can ask.
+	// Contact is the https address that push services can ask.
 	Contact       string
 	Subscriptions Subscriptions
 	// HideTitles keeps what the session and the user wrote out of the alert.
@@ -88,14 +93,18 @@ type WebPushConfig struct {
 }
 
 // WebPush is the Transport to the devices that subscribed.
-type WebPush struct{ cfg WebPushConfig }
+type WebPush struct {
+	cfg WebPushConfig
+	// failed is why the last alert to a destination did not arrive. A restart forgets it.
+	failed *sync.Map
+}
 
 // NewWebPush returns the transport.
 func NewWebPush(cfg WebPushConfig) *WebPush {
 	if cfg.Client == nil {
 		cfg.Client = publicClient()
 	}
-	return &WebPush{cfg: cfg}
+	return &WebPush{cfg: cfg, failed: &sync.Map{}}
 }
 
 // PublicKey is what a browser subscribes with.
@@ -148,6 +157,51 @@ func (w *WebPush) SendTo(ctx context.Context, to string, ev Event) error {
 	return nil
 }
 
+// Test sends a test alert to the device that subscribed with endpoint. No error names it.
+func (w *WebPush) Test(ctx context.Context, endpoint string) error {
+	subs, err := w.cfg.Subscriptions.PushSubscriptions()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(subs, func(s store.PushSubscription) bool { return s.Endpoint == endpoint })
+	if i < 0 {
+		return errors.New("this device is not subscribed: turn push off and on again")
+	}
+	// The words are ours, so there is nothing to hide.
+	plain := *w
+	plain.cfg.HideTitles = false
+	if err := plain.push(ctx, subs[i], Event{Title: "Helmyard", Message: "Push works on this device."}); err != nil {
+		return err
+	}
+	// The service says that a device is gone by dropping it, which push does not report.
+	if !slices.Contains(w.Destinations(), destination(endpoint)) {
+		return errors.New("the push service no longer knows this device: turn push off and on again")
+	}
+	return nil
+}
+
+// LastError says why the last alert to endpoint did not arrive, "" when it did or none was sent.
+func (w *WebPush) LastError(endpoint string) string {
+	why, _ := w.failed.Load(destination(endpoint))
+	text, _ := why.(string)
+	return text
+}
+
+// reasonWord is the one word in which a push service says what it refused. Anything longer
+// could quote the endpoint.
+var reasonWord = regexp.MustCompile(`^[A-Za-z]{1,40}$`)
+
+func refusal(answer *http.Response) string {
+	said := fmt.Sprintf("the push service answered %d", answer.StatusCode)
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if json.NewDecoder(io.LimitReader(answer.Body, 1024)).Decode(&body) == nil && reasonWord.MatchString(body.Reason) {
+		said += " (" + body.Reason + ")"
+	}
+	return said
+}
+
 // deepLink is the path of the alert's session, "" for one the app has no page of.
 func deepLink(ev Event) string {
 	if ev.LedgerID == "" {
@@ -172,7 +226,14 @@ func (w *WebPush) payload(ev Event) ([]byte, error) {
 	})
 }
 
-func (w *WebPush) push(ctx context.Context, sub store.PushSubscription, ev Event) error {
+func (w *WebPush) push(ctx context.Context, sub store.PushSubscription, ev Event) (failure error) {
+	defer func() {
+		if failure == nil {
+			w.failed.Delete(destination(sub.Endpoint))
+		} else {
+			w.failed.Store(destination(sub.Endpoint), strings.TrimPrefix(failure.Error(), "push: "))
+		}
+	}()
 	body, err := w.payload(ev)
 	if err != nil {
 		return fmt.Errorf("push: %w", err)
@@ -195,7 +256,7 @@ func (w *WebPush) push(ctx context.Context, sub store.PushSubscription, ev Event
 	case answer.StatusCode == http.StatusGone || answer.StatusCode == http.StatusNotFound:
 		return w.cfg.Subscriptions.DropPushSubscription(sub.Endpoint)
 	}
-	return fmt.Errorf("push: the push service answered %d", answer.StatusCode)
+	return errors.New("push: " + refusal(answer))
 }
 
 // cause says why a send failed, in fixed words: the client's own errors quote the endpoint.

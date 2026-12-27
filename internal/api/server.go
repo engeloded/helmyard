@@ -102,9 +102,8 @@ type Config struct {
 	BrowserHost string
 	// Pages serves what is not the API to everybody; nil serves nothing.
 	Pages http.Handler
-	// Push is nil when web push is off; PushOff then says why, when the user asked for it.
-	Push    Push
-	PushOff string
+	// Push is nil when web push is off.
+	Push Push
 	// Photos keeps the pictures put into terminals.
 	Photos PhotoStore
 	// Tickets is nil when tasks are off.
@@ -208,6 +207,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/sessions/derived":               s.derived,
 		"GET /api/home":                           s.homePage,
 		"GET /api/folders":                        s.folders,
+		"GET /api/folders/choices":                s.folderChoices,
 		"GET /api/sessions/{id}/about":            s.about,
 		"GET /api/sessions/{id}/git":              s.repository,
 		"GET /api/sessions/{id}/git/diff":         s.fileDiff,
@@ -238,6 +238,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/push/key":                       s.pushKey,
 		"POST /api/push/subscription":             s.subscribe,
 		"DELETE /api/push/subscription":           s.unsubscribe,
+		"POST /api/push/test":                     s.testPush,
 		"POST /api/editor/theme":                  s.editorTheme,
 	}
 	maps.Copy(table, s.chatTable())

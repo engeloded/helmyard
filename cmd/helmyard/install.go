@@ -45,6 +45,13 @@ func host(stdout io.Writer) (*install.Host, error) {
 	if raw, err := os.ReadFile("/etc/os-release"); err == nil {
 		h.OSRelease = string(raw) // only for a hint
 	}
+	// Not ended with the context: a package manager that is killed halfway leaves a mess, and
+	// Ctrl-C at the terminal reaches it anyway.
+	h.Interactive = func(_ context.Context, name string, args ...string) error {
+		cmd := exec.Command(name, args...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, os.Stderr
+		return cmd.Run()
+	}
 	cgroup := "" // the units that this process runs in
 	if raw, err := os.ReadFile("/proc/self/cgroup"); err == nil {
 		cgroup = string(raw)

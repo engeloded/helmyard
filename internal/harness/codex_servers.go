@@ -11,21 +11,21 @@ var codexServers = ServerPages{Answer: codexServersAnswer}
 
 const codexAllServers = "/mcp verbose"
 
-// codexLoading is all that /mcp writes until every server has answered or failed.
-const codexLoading = "• Loading MCP inventory…"
-
 var (
-	codexServer = regexp.MustCompile(`^  • (.+): (.+?) \((\d+ tools?)\)$`)
-	codexTools  = regexp.MustCompile(`^    • Tools: (.+)$`)
-	codexAnyRow = regexp.MustCompile(`^  (?:  )?• `)
-	codexStates = map[string]ServerState{"connected": ServerOn, "failed": ServerFailed, "authentication required": ServerSignIn, "disabled": ServerOff}
+	// It is all that /mcp writes until every server has answered or failed, and goes then. Its sign
+	// blinks, and something else can be printed below it.
+	codexLoading = regexp.MustCompile(`^[•◦] Loading MCP inventory…$`)
+	codexServer  = regexp.MustCompile(`^  • (.+): (.+?) \((\d+ tools?)\)$`)
+	codexTools   = regexp.MustCompile(`^    • Tools: (.+)$`)
+	codexAnyRow  = regexp.MustCompile(`^  (?:  )?• `)
+	codexStates  = map[string]ServerState{"connected": ServerOn, "failed": ServerFailed, "authentication required": ServerSignIn, "disabled": ServerOff}
 )
 
 func codexServersAnswer(command, text string) *ServersPage {
 	if command != "/mcp" {
 		return nil
 	}
-	if strings.HasSuffix(text, codexLoading) {
+	if slices.ContainsFunc(strings.Split(text, "\n"), codexLoading.MatchString) {
 		return &ServersPage{Kind: ServersLoading}
 	}
 	page := &ServersPage{Kind: ServersList}

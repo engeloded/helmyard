@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -32,10 +33,10 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 	r.mapping(root, field{}, keys{
 		"agents":        func(n *yaml.Node, f field) { c.Agents = r.agents(n, f) },
 		"default_agent": r.into(&c.DefaultAgent),
-		"shell":         func(n *yaml.Node, f field) { c.Shell = r.command(n, f) },
+		"shell":         func(n *yaml.Node, f field) { c.Shell = r.commandLine(n, f) },
 		"experimental":  func(n *yaml.Node, f field) { r.mapping(n, f, keys{"jira": r.flag(&c.Experimental.Jira)}) },
 		"tasks":         func(n *yaml.Node, f field) { r.tasks(n, f, &c.Tasks) },
-		"projects":      func(n *yaml.Node, f field) { c.Projects = r.projects(n, f) },
+		"projects":      func(n *yaml.Node, f field) { c.Projects, c.ProjectOrder = r.projects(n, f) },
 		"actions":       func(n *yaml.Node, f field) { c.Actions = r.actions(n, f) },
 		"group_by":      func(n *yaml.Node, f field) { c.GroupBy = r.groupBy(n, f) },
 		"ticket_pattern": func(n *yaml.Node, f field) {
@@ -117,8 +118,9 @@ func (r *reader) recoveryPrompt(n *yaml.Node, f field, to *string) {
 	}
 }
 
-func (r *reader) projects(n *yaml.Node, f field) map[string]Project {
+func (r *reader) projects(n *yaml.Node, f field) (map[string]Project, []string) {
 	out := map[string]Project{}
+	var order []string
 	r.entries(n, f, func(name string, _, value *yaml.Node, at field) {
 		var project Project
 		r.mapping(value, at, keys{"folder": func(n *yaml.Node, f field) {
@@ -130,8 +132,9 @@ func (r *reader) projects(n *yaml.Node, f field) map[string]Project {
 			}
 		}})
 		out[name] = project
+		order = append(order, name)
 	})
-	return out
+	return out, order
 }
 
 func (r *reader) warnMissing(n *yaml.Node, f field, dir string) {
@@ -222,6 +225,11 @@ func (r *reader) check(c *Config) {
 	if c.Alerts.Ntfy.Enabled && c.Alerts.Ntfy.Topic == "" {
 		r.fail(r.at["alerts.ntfy.enabled"], field{path: "alerts.ntfy.topic"}, "ntfy needs it")
 	}
+	for _, a := range c.Agents {
+		if other := otherHarness(a); other != "" {
+			r.warnings = append(r.warnings, fmt.Sprintf("%s: agents.%s: its command runs %s, but its program is set to %s; set harness: %s", r.file, a.Name, other, a.Harness, other))
+		}
+	}
 	if !c.Experimental.Jira {
 		// The settings of Jira stay in the file and do nothing.
 		if c.Tasks.Mode == TasksJira {
@@ -233,6 +241,24 @@ func (r *reader) check(c *Config) {
 	} else if len(c.Actions) > 0 {
 		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and tasks.mode is off")
 	}
+}
+
+// otherHarness is the harness that an agent's command names when it is not the agent's own,
+// by running its program or by "--harness", else "".
+func otherHarness(a Agent) string {
+	other := store.HarnessCodex
+	if a.Harness == store.HarnessCodex {
+		other = store.HarnessClaude
+	}
+	for i, word := range a.Command {
+		switch {
+		case i == 0 && filepath.Base(word) == string(other),
+			word == "--harness="+string(other),
+			word == "--harness" && i+1 < len(a.Command) && a.Command[i+1] == string(other):
+			return string(other)
+		}
+	}
+	return ""
 }
 
 var validCloudID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)

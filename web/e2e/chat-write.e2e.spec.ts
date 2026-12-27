@@ -48,6 +48,35 @@ for (const [device, options] of DEVICES) {
       })
     }
 
+    test('the time beside a message breaks none of its words', async ({ page }) => {
+      const session = await launch('claude')
+      typeIn(session.tmux_session, 'box')
+      await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
+      await open(page, session)
+      const box = page.getByRole('textbox', { name: 'Message' })
+      const word = 'internationalisation-of-everything'
+      for (const [i, text] of ['Short', word].entries()) {
+        await box.fill(text)
+        await page.getByRole('button', { name: 'Send', exact: true }).click()
+        const said = log(page).locator('[data-user-text]').nth(i)
+        await expect(said).toHaveText(text, { timeout: 20_000 })
+        const { height } = (await said.boundingBox())!
+        expect(height).toBeLessThan(40) // one line
+      }
+    })
+
+    test('an agent that ended takes no message in Chat, and says how to see why', async ({ page }) => {
+      const session = await launch('claude')
+      await open(page, session)
+      tmux('send-keys', '-t', session.tmux_session, 'C-d')
+      await expect.poll(() => capturePane(session.tmux_session)).toContain('This shell stays')
+      await expect(page.getByText(/^The agent (has ended|ended with status)/)).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+      await page.getByRole('button', { name: 'Open Terminal' }).click()
+      await expect(page).toHaveURL(new RegExp(session.id))
+      await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+    })
+
     test('an agent that is started again in the shell it left goes on in Chat', async ({ page }) => {
       const session = await launch('claude')
       tmux('send-keys', '-t', session.tmux_session, 'C-d')

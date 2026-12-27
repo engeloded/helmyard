@@ -32,12 +32,17 @@ type typedCommand struct {
 	said            *Said
 	run             string
 	changed, looked time.Time
+	// loading is the row that says that the rest is still to come. isLoading says that it was there
+	// at the last look, and hasLoaded that it was there at all.
+	loading              *regexp.Regexp
+	isLoading, hasLoaded bool
 }
 
 const (
 	// answerSettles is how long an answer stays the same until it is taken for the whole.
 	answerSettles = 5 * time.Second
-	// answerUnseen is how long nobody may look until then. Anything can have come in between.
+	// answerUnseen is how long nobody may look until then. Anything can have come in between. While
+	// the agent says that it is loading, nobody has to look: a slow answer can take minutes.
 	answerUnseen = 20 * time.Second
 )
 
@@ -51,14 +56,14 @@ type Said struct {
 	Cut bool `json:"cut,omitempty"`
 }
 
-func (a *commandAnswers) begin(session, command, written string, shown harness.Screen, now time.Time) {
+func (a *commandAnswers) begin(session, command, written string, shown harness.Screen, now time.Time, loading *regexp.Regexp) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.typed == nil {
 		a.typed = map[string]*typedCommand{}
 	}
 	a.typed[session] = &typedCommand{name: harness.CommandName(command), rows: aboveBox(shown), written: written,
-		run: strconv.FormatInt(now.UnixNano(), 36), changed: now, looked: now}
+		run: strconv.FormatInt(now.UnixNano(), 36), changed: now, looked: now, loading: loading}
 }
 
 // above is the end of the conversation when the command was typed, as far as it is indented.
@@ -87,7 +92,7 @@ func (a *commandAnswers) since(session, written string, shown harness.Screen, no
 		return nil
 	}
 	settled := c.said != nil && c.looked.Sub(c.changed) >= answerSettles
-	if written != c.written || !settled && now.Sub(c.looked) > answerUnseen {
+	if written != c.written || !settled && !c.isLoading && now.Sub(c.looked) > answerUnseen {
 		delete(a.typed, session)
 		return nil
 	}
@@ -99,14 +104,22 @@ func (a *commandAnswers) since(session, written string, shown harness.Screen, no
 	}
 	c.looked = now
 	rows, isCut := added(c.rows, aboveBox(shown))
+	at := c.loadingRow(rows)
+	if c.isLoading = at >= 0; c.isLoading {
+		// Its sign blinks, or stands still for as long as it takes: either way the answer comes later.
+		rows[at] = "•" + strings.TrimLeft(rows[at], "•◦")
+		c.hasLoaded, c.changed = true, now
+	} else if c.hasLoaded {
+		if own := c.fromOwnName(rows); len(own) < len(rows) {
+			rows, isCut = own, false
+		}
+	}
 	if slices.ContainsFunc(rows[min(1, len(rows)):], sentRow.MatchString) || slices.ContainsFunc(rows, turnRow.MatchString) {
 		delete(a.typed, session)
 		return nil
 	}
-	// Its sign blinks, or stands still for as long as it takes: either way the answer comes later.
-	if last := len(rows) - 1; last >= 0 && loadingRow.MatchString(rows[last]) {
-		rows[last] = "•" + strings.TrimLeft(rows[last], "•◦")
-		c.changed = now
+	if len(rows) == 0 && c.said != nil && c.loadingRow(strings.Split(c.said.Text, "\n")) >= 0 {
+		c.said = nil // the line has gone before the answer is there
 	}
 	if text := strings.Join(rows, "\n"); text != "" && (c.said == nil || text != c.said.Text) {
 		c.said, c.changed = &Said{Command: c.name, Text: text, Run: c.run, Cut: isCut}, now
@@ -114,15 +127,29 @@ func (a *commandAnswers) since(session, written string, shown harness.Screen, no
 	return c.said
 }
 
+// loadingRow finds the row that says that the rest is still to come, -1 for none.
+func (c *typedCommand) loadingRow(rows []string) int {
+	if c.loading == nil {
+		return -1
+	}
+	return slices.IndexFunc(rows, c.loading.MatchString)
+}
+
+// fromOwnName leaves out what was printed while the command was loading. Its answer comes below that,
+// and begins with the command.
+func (c *typedCommand) fromOwnName(rows []string) []string {
+	at := slices.IndexFunc(rows, sentRow.MatchString)
+	if at < 0 || harness.CommandName(rows[at]) != c.name {
+		return rows
+	}
+	return rows[at:]
+}
+
 // sentRow is a message or a command that was sent, as the agent repeats it in the conversation.
 var sentRow = regexp.MustCompile(`^(?:› \S|/[a-z][\w-]*(?:\s|$))`)
 
 // turnRow stands there while the agent works.
 var turnRow = regexp.MustCompile(`^[•◦] Working \(\d`)
-
-// loadingRow is the last row while a command of Codex still gets its answer, as /mcp does until its
-// slowest server is there.
-var loadingRow = regexp.MustCompile(`^[•◦] Loading .*…$`)
 
 // writtenSoFar names the conversation that the agent is in, and how long it is.
 func writtenSoFar(talks []conversation) string {

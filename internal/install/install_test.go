@@ -89,7 +89,7 @@ func TestEachFailedCheckWritesNothing(t *testing.T) {
 		"root": {func(r *rig) { r.host.UID = 0 }, "root"},
 		"no tmux": {func(r *rig) {
 			r.host.OSRelease = "ID=mint\nID_LIKE=\"ubuntu debian\"\n"
-			r.host.LookPath = func(string) (string, error) { return "", errors.New("no") }
+			r.host.LookPath = lacks("tmux")
 		}, "sudo apt install tmux"},
 		"old tmux":        {func(r *rig) { r.answers["tmux -V"] = "tmux 3.1c\n" }, "too old"},
 		"no systemd":      {func(r *rig) { r.answers["systemctl --user is-system-running"] = "offline\n" }, "--no-service"},
@@ -150,7 +150,7 @@ func TestTheHooksStayAsTheyAreWithoutTheFlag(t *testing.T) {
 			t.Errorf("%s was made", path)
 		}
 	}
-	if !strings.Contains(r.out.String(), "helmyard hooks install") {
+	if strings.Contains(strings.ToLower(r.out.String()), "hooks") {
 		t.Error(r.out.String())
 	}
 	yes, no := true, false

@@ -22,7 +22,7 @@ func webInstall(t *testing.T, address string, programs ...string) (out, calls st
 	for _, name := range programs {
 		write(t, filepath.Join(stub, name), "#!/bin/sh\necho \""+name+" $*\" >> \"$CALLS\"\nexit 1\n", 0o700)
 	}
-	cmd := exec.Command("/bin/sh", filepath.Join("..", "install.sh"))
+	cmd := exec.Command("/bin/sh", installer(t, dir, ""))
 	cmd.Env = []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=" + stub, "CALLS=" + log, "HELMYARD_RELEASES_URL=" + address}
 	raw, err := cmd.CombinedOutput()
 	if err == nil {

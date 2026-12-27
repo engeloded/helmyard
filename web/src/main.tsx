@@ -7,7 +7,7 @@ import { ThemeProvider } from '@/components/ui/theme-provider'
 import { onAlertOpened, registerServiceWorker } from '@/pwa/registerSW'
 import { recallPalette } from '@/lib/palette'
 import { panWhenZoomed } from '@/lib/zoomPan'
-import { recallChatTextSize } from '@/components/chat/chatTextSize'
+import { recallChatTextSize } from '@/components/chat/textSizeChoice'
 import { router } from './router'
 import './index.css'
 

@@ -20,7 +20,9 @@ const (
 // Bell is one entry of the history in the app.
 type Bell struct {
 	// ID rises across restarts: clock microseconds, never below an earlier one.
-	ID         uint64      `json:"id"`
+	ID uint64 `json:"id"`
+	// Key is that of the wait it tells of, so that a page knows when that is over.
+	Key        string      `json:"key,omitempty"`
 	Timestamp  time.Time   `json:"timestamp"`
 	Edge       string      `json:"edge"`
 	Title      string      `json:"title"`
@@ -85,7 +87,7 @@ func (a *InApp) Send(_ context.Context, ev Event) error {
 	now := time.Now().UTC()
 	a.last = max(a.last+1, uint64(now.UnixMicro()))
 	b := Bell{
-		ID: a.last, Timestamp: now, Edge: "needs_human", Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
+		ID: a.last, Key: ev.Key, Timestamp: now, Edge: "needs_human", Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
 		Cwd: ev.Cwd, TicketKey: ev.TicketKey, Asks: ev.Asks, Prompt: ev.Prompt, Message: ev.Message,
 		InTerminal: ev.InTerminal,
 	}

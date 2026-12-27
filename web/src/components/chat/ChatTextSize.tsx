@@ -1,7 +1,7 @@
 import { ALargeSmall } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { useChatTextSize } from './chatTextSize'
+import { useChatTextSize } from './textSizeChoice'
 
 /** ChatTextSize makes the conversation and the message box larger, and in the end as they were. */
 export function ChatTextSize({ className }: { className?: string }) {

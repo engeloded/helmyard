@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/engeloded/helmyard/internal/harness"
 )
@@ -67,22 +66,11 @@ func (s *Server) PasteActive(ctx context.Context, name, text string) error {
 	return s.paste(ctx, exactPane(name), text)
 }
 
-// PlainText is the text without control characters, except for line breaks and tabs. Those
-// would act as keys: the end mark of a paste, for one, lets the rest be typed.
-func PlainText(text string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
-			return -1
-		}
-		return r
-	}, strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text))
-}
-
 // paste hands the text over on standard input, so it is in no process list. It is bracketed
 // for a program that asks for that, so its line breaks do not send it early.
 func (s *Server) paste(ctx context.Context, target, text string) error {
 	buffer := appName + "-paste-" + rand.Text()
-	_, err := s.askWith(ctx, strings.NewReader(PlainText(text)), "load-buffer", "-b", buffer, "-",
+	_, err := s.askWith(ctx, strings.NewReader(harness.PlainText(text)), "load-buffer", "-b", buffer, "-",
 		";", "paste-buffer", "-p", "-r", "-d", "-b", buffer, "-t", target)
 	return err
 }

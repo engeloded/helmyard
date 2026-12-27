@@ -7,6 +7,7 @@ vi.mock('../api/client', async () => {
   const { calls, world } = await import('./homeWorld')
   return {
     getHome: () => Promise.resolve(world.home),
+    getFolderChoices: () => world.choices(),
     getHistory: (query: SessionListQuery) => {
       calls.history(query)
       return Promise.resolve(world.history(query))

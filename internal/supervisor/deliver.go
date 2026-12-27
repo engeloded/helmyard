@@ -42,7 +42,7 @@ type Questions func(conversationID string, written time.Time) (bool, error)
 // a check failed or why the outcome is unconfirmed.
 func (s *Supervisor) Deliver(ctx context.Context, id, text string, begin func() error) (store.MessageOutcome, store.MessageRefusal, error) {
 	// A caller that hangs up must not leave half a message in the input box.
-	e := errand{text: harness.AsMessage(tmux.PlainText(text)), over: turnFinished}
+	e := errand{text: harness.AsMessage(harness.PlainText(text)), over: turnFinished}
 	if begin != nil {
 		e.begin = func(recipient) error { return begin() }
 	}

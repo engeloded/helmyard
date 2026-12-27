@@ -160,6 +160,7 @@ describe('a plan to approve', () => {
 
   it.each([
     ['refused', async () => ({ outcome: 'refused', reason: 'question' }), /not on the agent’s screen now, so nothing was sent/, true],
+    ['typed over in Terminal', async () => ({ outcome: 'refused', reason: 'busy' }), /^Somebody types in Terminal, .* so nothing was sent\. Try again in a moment\.$/, true],
     ['turned down by the daemon', async () => { throw new APIError('It does not fit.', 400, {}) }, /It does not fit/, true],
     ['not confirmed', async () => ({ outcome: 'unconfirmed' }), /may not have arrived/, false],
     ['lost on the way', async () => { throw new TypeError('network') }, /may not have arrived/, false],
@@ -183,6 +184,17 @@ describe('a plan to approve', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' })
     await pass(0)
     expect(api.answerChatPlan).toHaveBeenCalledExactlyOnceWith(`s${session}`, { plan: 'p1', number: 0, label: '', own: '', reading: 'r.1' })
+  })
+
+  it('keeps the words that could not be sent while somebody types in Terminal', async () => {
+    api.answerChatPlan.mockResolvedValue({ outcome: 'refused', reason: 'busy' })
+    await show()
+    await pass(1000)
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.change(card().getByRole('textbox'), { target: { value: 'Pay twice' } })
+    await click('Send changes')
+    expect(card().getByRole('alert')).toHaveTextContent('Somebody types in Terminal')
+    expect(card().getByRole('textbox')).toHaveValue('Pay twice')
   })
 
   it('without its text says so, and leads to the terminal', async () => {

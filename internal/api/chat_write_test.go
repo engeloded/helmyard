@@ -176,7 +176,8 @@ func TestChatSend(t *testing.T) {
 		"a fault":         {body: `{"id":"` + chatID + `","text":"hello"}`, err: errors.New("secret detail"), status: 500, want: `{"error":"The daemon could not do that."}`, types: true},
 		"no id":           {body: `{"text":"hello"}`, status: 400},
 		"empty":           {body: `{"id":"` + chatID + `","text":" \n"}`, status: 400},
-		"escape codes":    {body: `{"id":"` + chatID + `","text":"a\u001b[201~b"}`, status: 400},
+		"escape codes":    {body: `{"id":"` + chatID + `","text":"he\u001b[201~l\u001b[31mlo\u0007"}`, status: 200, types: true},
+		"only codes":      {body: `{"id":"` + chatID + `","text":"\u001b[201~\r\n"}`, status: 400},
 		"a path":          {body: `{"id":"` + chatID + `","photos":["../ledger.db"]}`, status: http.StatusGone},
 		"gone":            {body: `{"id":"` + chatID + `","photos":["photo-ABCDEF.png"]}`, status: http.StatusGone},
 		"a plan and text": {body: `{"id":"` + chatID + `","start":"v1","text":"hello"}`, status: 400},
@@ -316,7 +317,6 @@ func TestChatAnswers(t *testing.T) {
 		"one with a mark":       {path: "answers", body: `{` + ref + `}`, err: supervisor.ErrMarkedAnswer, status: 400, came: chatID},
 		"one that is off":       {path: "answers", body: `{` + ref + `}`, err: supervisor.ErrBadAnswer, status: 400, came: chatID},
 		"of another time":       {path: "answers", body: `{` + ref + `}`, err: chat.ErrStartAgain, status: 409, came: chatID},
-		"escape codes":          {path: "answers", body: `{` + ref + `,"answers":[{"own":"a\u001b[201~b"}]}`, status: 400},
 		"without an id":         {path: "answers", body: `{"entry":"12.0"}`, status: 400},
 		"a key":                 {path: "keys", body: `{"key":"Up","seen":"1. Yes"}`, status: 200, want: `{"pressed":true}`, came: "Up 1. Yes"},
 		"a key that waits":      {path: "keys", body: `{"key":"1","seen":"x"}`, refusal: store.RefusedQuestion, status: 200, want: `{"pressed":false,"reason":"question"}`, came: "1 x"},
@@ -480,7 +480,7 @@ func (f *fakeWriter) AgentScreen(context.Context, string) (supervisor.AgentScree
 func TestChatScreenAndLines(t *testing.T) {
 	w := &fakeWriter{screen: supervisor.AgentScreen{Hold: supervisor.HoldMenu, Text: "1. a", Reading: "r.1", SetupShown: harness.SetupShown{Now: harness.Setup{Mode: "plan mode"}}}}
 	ask := chatWriteServer(t, w)
-	if status, body := ask(http.MethodGet, "screen", ""); status != 200 || body != `{"answered":false,"began":{},"cut":false,"fresh":false,"hold":"menu","line":null,"now":{"mode":"plan mode"},"reading":"r.1","said":null,"servers":null,"start":false,"text":"1. a","waits":false,"works":false}` {
+	if status, body := ask(http.MethodGet, "screen", ""); status != 200 || body != `{"answered":false,"began":{},"cut":false,"fresh":false,"hold":"menu","line":null,"now":{"mode":"plan mode"},"reading":"r.1","said":null,"servers":null,"start":false,"text":"1. a","unread":false,"waits":false,"works":false}` {
 		t.Errorf("screen: %d %s", status, body)
 	}
 	w.writeErr = errors.New("no pane")
@@ -518,7 +518,7 @@ func TestChatPlan(t *testing.T) {
 	if status, body := ask(http.MethodPost, "plan", `{"plan":"p1","number":0}`); status != http.StatusOK || body != `{"outcome":"refused","reason":"question"}` {
 		t.Errorf("refused: %d %s", status, body)
 	}
-	for _, bad := range []string{`{`, `{"number":1}`, `{"plan":"p1","number":10}`, `{"plan":"p1","number":-1}`, `{"plan":"p1","number":2,"own":"a\u0003b"}`} {
+	for _, bad := range []string{`{`, `{"number":1}`, `{"plan":"p1","number":10}`, `{"plan":"p1","number":-1}`} {
 		if status, _ := ask(http.MethodPost, "plan", bad); status != http.StatusBadRequest {
 			t.Errorf("%s: %d", bad, status)
 		}
@@ -567,5 +567,43 @@ func TestChatEdit(t *testing.T) {
 	}
 	if status, got := chatWriteServerIn(t, w, notADirectory)(http.MethodPost, "edits", body); status != 200 || !strings.Contains(got, `"unkept"`) || len(w.sent) > 0 {
 		t.Errorf("when the result cannot be kept: %d %s, %+v", status, got, w.sent)
+	}
+}
+
+// A paste from a terminal is cleaned, and what that brings to the start of the text runs nothing.
+func TestChatCleansWhatIsTyped(t *testing.T) {
+	send := func(path, body string) *fakeWriter {
+		t.Helper()
+		w := &fakeWriter{}
+		if status, got := chatWriteServer(t, w)(http.MethodPost, path, body); status != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", path, body, status, got)
+		}
+		return w
+	}
+	for given, want := range map[string]string{
+		`one\r\ntwo\rthree\tfour`: "one\ntwo\nthree\tfour",
+		`\u001b[32m/exit`:         " /exit",
+		`\u001b[32m!rm x`:         " !rm x",
+		`\u001b[0m  /compact\r\n`: " /compact",
+		`/compact`:                "/compact",
+	} {
+		if w := send("messages", `{"id":"`+chatID+`","text":"`+given+`"}`); len(w.sent) != 1 || w.sent[0].Text != want || w.sent[0].Shell {
+			t.Errorf("%s: sent %+v, want %q", given, w.sent, want)
+		}
+	}
+	if w := send("messages", `{"id":"`+chatID+`","text":"!echo \u001b[1mhi","shell":true}`); len(w.sent) != 1 || w.sent[0].Text != "!echo hi" || !w.sent[0].Shell {
+		t.Errorf("shell: %+v", w.sent)
+	}
+	for _, text := range []string{`\u001b[0m!ls`, `!\u001b[0m`} {
+		w := &fakeWriter{}
+		if status, _ := chatWriteServer(t, w)(http.MethodPost, "messages", `{"id":"`+chatID+`","text":"`+text+`","shell":true}`); status != http.StatusBadRequest || len(w.sent) != 0 {
+			t.Errorf("shell %s: %d %+v", text, status, w.sent)
+		}
+	}
+	if w := send("answers", `{"id":"`+chatID+`","answers":[{"own":"a\u001b[201~b"}]}`); len(w.answers) != 1 || w.answers[0].Own != "ab" {
+		t.Errorf("answer: %+v", w.answers)
+	}
+	if w := send("plan", `{"plan":"p","number":1,"own":"a\u001b[201~b"}`); len(w.made) != 1 || w.made[0].Own != "ab" {
+		t.Errorf("plan: %+v", w.made)
 	}
 }

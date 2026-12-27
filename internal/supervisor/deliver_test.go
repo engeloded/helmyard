@@ -57,7 +57,7 @@ func TestDeliverToAnIdleAgent(t *testing.T) {
 				waitFor(t, "the end of the turn", func() bool { _, ended, err := harness.TurnEnd(transcript); return err == nil && ended })
 			}
 			got, err := harness.InputAfter(transcript, 0)
-			if err != nil || len(got) != 3 || got[0] != "first message" || got[2] != "third[201~ part" {
+			if err != nil || len(got) != 3 || got[0] != "first message" || got[2] != "third part" {
 				t.Fatalf("%q %v", got, err)
 			}
 		})

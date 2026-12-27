@@ -233,7 +233,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
-	transports, push, pushOff, err := d.alerts(opts.Config)
+	transports, push, err := d.alerts(opts.Config)
 	if err != nil {
 		return err
 	}
@@ -272,7 +272,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Home: home, Hooks: hookStatus(hooks.DefaultFiles(home, os.Getenv)),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, DataDir: d.dataDir, Pages: webui.Handler(),
-		Push: push, PushOff: pushOff, Photos: photos.New(d.photoDir()), Tickets: tickets,
+		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor: editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
 		Mail:   d.mail, Programs: d.supervisor.Program, JiraTransport: opts.JiraTransport, Updates: updates,

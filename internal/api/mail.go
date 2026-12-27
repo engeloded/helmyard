@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/mail"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -67,6 +68,7 @@ func (s *Server) sendMail(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &in) {
 		return
 	}
+	in.Text = harness.PlainText(in.Text)
 	problem := textProblem(in.Text)
 	switch {
 	case in.To == "":

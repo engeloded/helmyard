@@ -160,6 +160,11 @@ export function getFolders(path: string, hidden: boolean): Promise<Folders> {
   return get<Folders>(`/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`)
 }
 
+/** The folders to offer where one is asked for, the one to take first at the front. */
+export async function getFolderChoices(): Promise<string[]> {
+  return (await get<{ folders: string[] }>('/folders/choices')).folders
+}
+
 export function getHome(): Promise<Home> {
   return get<Home>('/home')
 }
@@ -616,8 +621,14 @@ export function getPushKey(): Promise<{ public_key: string }> {
   return get('/push/key')
 }
 
-export async function subscribePush(request: PushSubscribeRequest): Promise<void> {
-  await call('/push/subscription', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) })
+/** Answers why the last alert to this device did not arrive, "" when it did. */
+export async function subscribePush(request: PushSubscribeRequest): Promise<string> {
+  const answer = await call('/push/subscription', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) })
+  return answer.status === 200 ? ((await answer.json()) as { last_error: string }).last_error : ''
+}
+
+export async function testPush(request: { endpoint: string }): Promise<void> {
+  await call('/push/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) })
 }
 
 export async function unsubscribePush(request: { endpoint: string }): Promise<void> {

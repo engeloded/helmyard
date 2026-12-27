@@ -22,7 +22,8 @@ async function start(page: Page, agent: string) {
   await expect(dialog.getByLabel('Agent')).toHaveValue('shell')
   await dialog.getByLabel('Agent').selectOption(agent)
   await expect(dialog.getByLabel('Permission mode')).toHaveValue('ask')
-  await expect(dialog.getByLabel('Folder')).toHaveValue(loadState().home)
+  // The last used folder, which depends on the tests before this one.
+  await expect(dialog.getByLabel('Folder')).not.toHaveValue('')
   await dialog.getByLabel('Folder').fill(loadState().work)
   await dialog.getByLabel('Name').fill(`${agent} from the dialog`)
   await dialog.getByRole('button', { name: 'Launch' }).click()

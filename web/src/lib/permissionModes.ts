@@ -32,6 +32,9 @@ export function modeWords(harness: SessionHarness | undefined, mode: PermissionM
   return CODEX[mode === 'plan' ? 'ask' : mode]
 }
 
+/** What the mode is called. An unknown one keeps the name it came with. */
+export const modeName = (harness: SessionHarness | undefined, mode: PermissionMode): string => modeWords(harness, mode)?.name ?? mode
+
 const FREEDOM: Record<PermissionMode, number> = { ask: 0, plan: 0, accept_edits: 1, auto: 2, yolo: 3 }
 
 /** asksLess says that the agent does more without asking after the change. The daemon has the same
@@ -52,3 +55,9 @@ export const shownAs = (harness: SessionHarness, mode: PermissionMode) => (harne
 
 export const modeShown = (words: string | undefined): PermissionMode | undefined =>
   (Object.keys(CLAUDE_SHOWN) as PermissionMode[]).find((mode) => words === CLAUDE_SHOWN[mode] || words === CODEX_SHOWN[mode])
+
+/** The name of a mode that the daemon gave in its words, or those where no mode has them. */
+export function nameShown(words: string): string {
+  const mode = modeShown(words)
+  return mode ? modeName(words === CLAUDE_SHOWN[mode] ? 'claude' : 'codex', mode) : words
+}

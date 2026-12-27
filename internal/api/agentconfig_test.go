@@ -83,7 +83,7 @@ func TestOnlyAgentsOfThisMachineAreOffered(t *testing.T) {
 		}
 		return "", errors.New("no")
 	}
-	r.golden("GET", "/api/agents", "", 200, `{"default":"other","permission_mode":"ask","items":[{"name":"other","harness":"codex","models":[]}]}`)
+	r.golden("GET", "/api/agents", "", 200, `{"default":"other","permission_mode":"ask","items":[{"name":"other","harness":"codex","models":[]}],"default_missing":"main","unavailable":[{"name":"main","harness":"claude","reason":"wrapper was not found in the PATH of your login shell; use its full path (an alias or a shell function cannot be run)"}]}`)
 	if _, raw := r.call("GET", "/api/config", ""); !strings.Contains(raw, `"choices":["codex"]`) {
 		t.Error(raw)
 	}
@@ -93,5 +93,5 @@ func TestOnlyAgentsOfThisMachineAreOffered(t *testing.T) {
 		t.Error(raw)
 	}
 	found = nil
-	r.golden("GET", "/api/agents", "", 200, `{"default":"main","permission_mode":"ask","items":[]}`)
+	r.golden("GET", "/api/agents", "", 200, `{"default":"main","permission_mode":"ask","items":[],"default_missing":"main","unavailable":[{"name":"main","harness":"claude","reason":"wrapper was not found in the PATH of your login shell; use its full path (an alias or a shell function cannot be run)"},{"name":"other","harness":"codex","reason":"codex was not found in the PATH of your login shell; use its full path (an alias or a shell function cannot be run)"}]}`)
 }

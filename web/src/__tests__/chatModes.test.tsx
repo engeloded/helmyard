@@ -14,10 +14,9 @@ const Item = ({ checked, disabled, onChoose, children }: { checked: boolean; dis
 
 describe('the permission modes of a session', () => {
   const onNotice = vi.fn()
-  const onDone = vi.fn()
   const onChanged = vi.fn()
   const show = async (shown: string | undefined, blocked = false) => {
-    render(<ChatModes sessionId="s" shown={shown} Item={Item} blocked={blocked} refusal={(r) => `refused: ${r}`} onNotice={onNotice} onChanged={onChanged} onDone={onDone} />)
+    render(<ChatModes sessionId="s" shown={shown} Item={Item} blocked={blocked} refusal={(r) => `refused: ${r}`} onNotice={onNotice} onChanged={onChanged} />)
     await act(async () => {})
   }
   const option = (name: string) => screen.getByRole('radio', { name })
@@ -26,7 +25,6 @@ describe('the permission modes of a session', () => {
   beforeEach(() => {
     Object.values(api).forEach((f) => f.mockReset())
     onNotice.mockReset()
-    onDone.mockReset()
     onChanged.mockReset()
     api.getChatModes.mockResolvedValue({ modes: ['ask', 'plan', 'accept_edits', 'auto'], began: 'ask', now: '', harness: 'claude' })
     api.chooseChatMode.mockResolvedValue({ outcome: 'changed', mode: 'auto' })
@@ -47,7 +45,7 @@ describe('the permission modes of a session', () => {
     await click('Switch to Auto')
     expect(api.chooseChatMode).toHaveBeenCalledExactlyOnceWith('s', 'auto', true)
     expect(onNotice).toHaveBeenLastCalledWith({ text: 'Auto, until the agent is started again.', calm: true })
-    expect(onDone).toHaveBeenCalledOnce()
+    expect(option('Auto')).toBeChecked()
   })
 
   it('asks nothing before one that asks more', async () => {
@@ -93,7 +91,6 @@ describe('the permission modes of a session', () => {
     await click('Auto')
     await click('Switch to Auto')
     expect(screen.getByRole('status')).toHaveTextContent(says)
-    expect(onDone).not.toHaveBeenCalled()
   })
 
   it('warns strongly when the agent was left in one that asks less than both, also when it is closed', async () => {
@@ -102,7 +99,6 @@ describe('the permission modes of a session', () => {
     await click('Manual')
     expect(screen.getByRole('alert')).toHaveTextContent(/Careful: the agent was left in Auto, which asks you less than Manual.*without asking you.*Change it now/)
     expect(onNotice).toHaveBeenLastCalledWith({ text: expect.stringContaining('left in Auto') })
-    expect(onDone).not.toHaveBeenCalled()
   })
 
   it('follows the agent while it is open, but not over a choice that is being made', async () => {

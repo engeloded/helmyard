@@ -75,8 +75,6 @@ func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) err
 		case errors.Is(err, errUsage):
 			fmt.Fprint(stderr, usage)
 			return exitUsage
-		case errors.Is(err, errNotDelivered):
-			return exitFailed
 		case errors.Is(err, errNoSession):
 			fmt.Fprintln(stderr, "helmyard:", err)
 			return exitUsage

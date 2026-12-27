@@ -99,7 +99,7 @@ function makeSurface(opts: FakeSurfaceOpts = {}) {
       alerts: { browser: true, push: configured },
     }),
     vapid: async () => ({ public_key: VAPID_KEY_FAKE }),
-    subscribe: vi.fn(async () => {}),
+    subscribe: vi.fn(async () => ''),
     unsubscribe: vi.fn(async () => {}),
   }
 }
@@ -200,13 +200,70 @@ describe('usePushSubscription', () => {
     expect(env.subscribe).not.toHaveBeenCalled()
   })
 
-  it('says why push is off', async () => {
-    const env = makeSurface({ configured: false })
-    const { result } = render(env, async () => ({
-      status: 'ok', ws_clients: 0, time: '', alerts: { browser: true, push: false, push_off: 'Push is off: why.' },
-    }))
-    await waitFor(() => expect(result.current.reason).toBe('Push is off: why.'))
+  it('says why this page cannot subscribe', async () => {
+    vi.stubGlobal('isSecureContext', false)
+    const getHealthzFn = async () => ({ status: 'ok', ws_clients: 0, time: '', alerts: { browser: true, push: true } })
+    const { result } = renderHook(() => usePushSubscription({ getHealthzFn }))
+    await waitFor(() => expect(result.current.reason).toContain('plain http'))
     expect(result.current.available).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('says that the daemon has push off, and that notifications are blocked', async () => {
+    const env = makeSurface({ configured: false })
+    const off = renderHook(() => usePushSubscription({ surface: env.surface, getHealthzFn: env.healthz }))
+    await waitFor(() => expect(off.result.current.reason).toContain('turned off'))
+    vi.stubGlobal('Notification', { permission: 'denied' })
+    const on = makeSurface({ configured: true })
+    const blocked = renderHook(() => usePushSubscription({ surface: on.surface, getHealthzFn: on.healthz }))
+    await waitFor(() => expect(blocked.result.current.reason).toContain('blocked'))
+    expect(blocked.result.current.available).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('learns that push came on after a restart, without a reload', async () => {
+    const env = makeSurface({ configured: true })
+    let push = false
+    const getHealthzFn = async () => ({ status: 'ok', ws_clients: 0, time: '', alerts: { browser: true, push } })
+    const { result, rerender } = renderHook(({ look }) => usePushSubscription({ surface: env.surface, getHealthzFn, look }), { initialProps: { look: 'before' } })
+    await waitFor(() => expect(result.current.reason).toContain('turned off'))
+    push = true
+    rerender({ look: 'after' })
+    await waitFor(() => expect(result.current.status).toBe('unsubscribed'))
+    expect(result.current.reason).toBe('')
+  })
+
+  it('says that a restart is needed once push is saved', async () => {
+    const env = makeSurface({ configured: false })
+    const getConfigFn = vi.fn(async () => ({ restart: { needed: true }, settings: { alerts: { phone: true } } }) as never)
+    const { result } = renderHook(() => usePushSubscription({ surface: env.surface, getHealthzFn: env.healthz, getConfigFn }))
+    await waitFor(() => expect(result.current.reason).toContain('restart'))
+    await waitFor(() => expect(result.current.reason).toContain('not running yet'))
+  })
+
+  it('asks for permission first, and says what to do when refused', async () => {
+    const requestPermission = vi.fn(async () => 'denied')
+    vi.stubGlobal('Notification', { permission: 'default', requestPermission })
+    const env = makeSurface({ configured: true })
+    const { result } = renderHook(() => usePushSubscription({ surface: env.surface, getHealthzFn: env.healthz }))
+    await waitFor(() => expect(result.current.status).toBe('unsubscribed'))
+    await act(() => result.current.enable())
+    expect(requestPermission).toHaveBeenCalled()
+    expect(result.current.reason).toContain('System Settings')
+    expect(env.subscribe).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('sends a test to this device', async () => {
+    const env = makeSurface({ configured: true, existingSubscription: true })
+    const testFn = vi.fn(async () => {})
+    const { result } = renderHook(() =>
+      usePushSubscription({ surface: env.surface, getHealthzFn: env.healthz, getPushKeyFn: env.vapid, subscribeFn: env.subscribe, testFn }),
+    )
+    await waitFor(() => expect(result.current.status).toBe('subscribed'))
+    await act(() => result.current.test())
+    expect(testFn).toHaveBeenCalledWith({ endpoint: 'https://fcm/push/pre-existing' })
+    expect(result.current.sent).toContain('Sent')
   })
 
   it('enable runs pushManager.subscribe + POSTs to the daemon', async () => {

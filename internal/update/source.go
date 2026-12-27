@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -41,18 +43,23 @@ var ErrNoRelease = errors.New("there is no release yet")
 type Source struct {
 	base  string
 	local bool
+	keys  []ssh.PublicKey // one of them must have signed a release; without any, none is signed
 }
 
 // NewSource is the repository, or with an address the server of a test on this machine.
 func NewSource(address string) (Source, error) {
+	keys, err := parseKeys(releaseKeys)
+	if err != nil {
+		return Source{}, err
+	}
 	if address == "" {
-		return Source{base: Repository}, nil
+		return Source{base: Repository, keys: keys}, nil
 	}
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "http" || !loopback(u) || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return Source{}, fmt.Errorf("$%s is for tests: it needs an address such as http://127.0.0.1:8000", SourceEnv)
 	}
-	return Source{base: strings.TrimRight(address, "/"), local: true}, nil
+	return Source{base: strings.TrimRight(address, "/"), local: true, keys: keys}, nil
 }
 
 func loopback(u *url.URL) bool {
@@ -117,7 +124,8 @@ func (s Source) Latest(ctx context.Context) (string, error) {
 }
 
 // Fetch puts the program of a release for the system at the path to, which must not exist. It is
-// only written when the archive has the checksum that the release names.
+// only written when the archive has the checksum that the release names, and when a trusted key signed
+// the checksums of this very version.
 func (s Source) Fetch(ctx context.Context, version, goos, arch, to string) (err error) {
 	if !IsRelease(version) {
 		return fmt.Errorf("%q is not the version of a release", version)
@@ -126,7 +134,11 @@ func (s Source) Fetch(ctx context.Context, version, goos, arch, to string) (err 
 	defer cancel()
 	folder := "helmyard-" + version + "-" + goos + "-" + arch
 	name, from := folder+".tar.gz", s.base+"/releases/download/v"+version+"/"
-	want, err := s.sum(ctx, from+"SHA256SUMS", name)
+	sums, err := s.checksums(ctx, from, version)
+	if err != nil {
+		return err
+	}
+	want, err := sumOf(sums, name)
 	if err != nil {
 		return err
 	}
@@ -154,21 +166,48 @@ func removeIfThere(path string) error {
 
 var sumLine = regexp.MustCompile(`^([0-9a-f]{64}) [ *]([^/]+)$`)
 
-// sum is the checksum that the release names for a file.
-func (s Source) sum(ctx context.Context, address, name string) (string, error) {
+// checksums are those of a release, of which nothing is used before the signature is verified.
+func (s Source) checksums(ctx context.Context, from, version string) ([]byte, error) {
+	sums, err := s.small(ctx, from+"SHA256SUMS")
+	if err != nil {
+		return nil, fmt.Errorf("download the checksums: %w", err)
+	}
+	if len(s.keys) > 0 {
+		signature, err := s.small(ctx, from+"SHA256SUMS.sig")
+		if err != nil {
+			return nil, fmt.Errorf("download the signature of the release, without which it is not installed: %w", err)
+		}
+		if err := verify(s.keys, sums, signature); err != nil {
+			return nil, fmt.Errorf("the signature of the release is not valid, so it is not installed: %w", err)
+		}
+	}
+	// The names of the archives have the version. So the signed checksums of an older release
+	// cannot be passed off as those of a newer one.
+	for line := range strings.Lines(string(sums)) {
+		m := sumLine.FindStringSubmatch(strings.TrimRight(line, "\r\n"))
+		if m != nil && strings.HasPrefix(m[2], "helmyard-") && !strings.HasPrefix(m[2], "helmyard-"+version+"-") {
+			return nil, fmt.Errorf("the checksums are not those of %s: they name %s", version, m[2])
+		}
+	}
+	return sums, nil
+}
+
+// small downloads a short text.
+func (s Source) small(ctx context.Context, address string) ([]byte, error) {
 	res, err := s.get(ctx, address, s.follow)
 	if err != nil {
-		return "", fmt.Errorf("download the checksums: %w", err)
+		return nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download the checksums: the server answered %s", res.Status)
+		return nil, fmt.Errorf("the server answered %s", res.Status)
 	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, maxSums))
-	if err != nil {
-		return "", fmt.Errorf("download the checksums: %w", err)
-	}
-	for line := range strings.Lines(string(raw)) {
+	return io.ReadAll(io.LimitReader(res.Body, maxSums))
+}
+
+// sumOf is the checksum that the release names for a file.
+func sumOf(sums []byte, name string) (string, error) {
+	for line := range strings.Lines(string(sums)) {
 		if m := sumLine.FindStringSubmatch(strings.TrimRight(line, "\r\n")); m != nil && m[2] == name {
 			return m[1], nil
 		}

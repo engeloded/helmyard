@@ -63,15 +63,33 @@ func TurnOver(path string) (at time.Time, over bool, err error) {
 	return at, over && err == nil, err
 }
 
-// eachTurnLine calls do with every line that says something about the agent's turn. After a
-// command that Claude ran by itself all is as before it, so do gets the line before it again.
-func eachTurnLine(r io.Reader, do func(line []byte, state turnState, at time.Time)) error {
-	type said struct {
-		line  []byte
-		state turnState
-		at    time.Time
+// TakesMessage reports that nobody has to look at the agent before another message: its last turn
+// finished, or it only ran commands by itself so far, such as /model, and had no turn yet. begun is
+// false when the transcript tells of neither, as while the first message is on its way.
+func TakesMessage(path string) (takes, begun bool, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, false, err
 	}
+	defer f.Close()
+	err = eachTurnLine(f, func(_ []byte, state turnState, at time.Time) {
+		takes, begun = state == turnNone || state == turnEnded && !at.IsZero(), true
+	})
+	return takes && err == nil, begun, err
+}
+
+// said is a line that says something about the agent's turn.
+type said struct {
+	line  []byte
+	state turnState
+	at    time.Time
+}
+
+// eachTurnLine calls do with every line that says something about the agent's turn. After a
+// command that the agent ran by itself all is as before it, so do gets the line before it again.
+func eachTurnLine(r io.Reader, do func(line []byte, state turnState, at time.Time)) error {
 	var last, before *said
+	var codex codexCommand
 	tell := func(now *said) {
 		last = now
 		do(now.line, now.state, now.at)
@@ -85,6 +103,13 @@ func eachTurnLine(r io.Reader, do func(line []byte, state turnState, at time.Tim
 		}
 		if len(line) > 0 {
 			state, relevant, at := lineTurn(line)
+			if codex.commandOver(line, last) {
+				if codex.before == nil {
+					codex.before = &said{line, turnNone, at}
+				}
+				tell(codex.before)
+				continue
+			}
 			switch part := partOfCommand(line); {
 			case part == commandAside, part == commandNote && previous == commandPrinted:
 			case part == commandGiven:
@@ -92,7 +117,7 @@ func eachTurnLine(r io.Reader, do func(line []byte, state turnState, at time.Tim
 				tell(&said{line, turnRuns, at})
 			case part == commandPrinted && previous == commandGiven:
 				if previous = part; before == nil { // no turn ran yet
-					before = &said{line, turnStopped, at}
+					before = &said{line, turnNone, at}
 				}
 				tell(before)
 			case part == commandPrinted: // the command is told of elsewhere, or not at all
@@ -131,6 +156,7 @@ const (
 	turnRuns    turnState = iota
 	turnEnded             // the agent finished its work
 	turnStopped           // interrupted, failed or without an answer
+	turnNone              // none ran yet, only commands that the agent ran by itself
 )
 
 // claudeInterrupted starts what Claude writes in the user's name when they stop it.

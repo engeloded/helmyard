@@ -286,13 +286,25 @@ export function ChatDialog({ wait, menu, screen, canWrite, folder, onTerminal }:
       </Card>
     )
   }
+  if (screen.hold === 'low') {
+    return (
+      <Card title="The terminal is too low" icon={<TriangleAlert className="h-4 w-4 shrink-0" />}>
+        <p className="px-4 pt-3.5">
+          {wait ? 'The agent waits for your answer, but a terminal' : 'A terminal'} that is open for this session has too few rows to show it, so Chat cannot tell what is there. Make that terminal larger or close it. Then you can go on here.
+        </p>
+        <Footer>
+          <Button size="sm" className="min-tap-44" onClick={onTerminal}>Open Terminal</Button>
+        </Footer>
+      </Card>
+    )
+  }
   const { isMenu } = screen
   const cutOff = !isMenu && screen.dialog?.whole === false
   const here = canWrite && !cutOff
   const answers = here && screen.dialog !== null
   const footer = (
     <>
-      {cutOff && <p className="px-4 pt-3 text-base font-medium leading-snug">Not all of this is on the agent’s screen. Read the rest in Terminal and answer there.</p>}
+      {cutOff && <p className="px-4 pt-3 text-base font-medium leading-snug">{screen.dialog?.unread ? 'Chat does not know this kind of question, so it cannot answer it. Read it in Terminal and answer there.' : 'Not all of this is on the agent’s screen. Read the rest in Terminal and answer there.'}</p>}
       {!cutOff && !isMenu && screen.dialog?.shortened && <p className="px-4 pt-3 text-sm font-medium leading-snug">The agent shows only part of this, in Terminal too.</p>}
       {answers && (
         <p role="status" className={cn('min-h-5 px-4 pt-2 text-[13px]', screen.problem ? 'text-warning-foreground' : 'text-muted-foreground')}>

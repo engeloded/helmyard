@@ -291,7 +291,7 @@ func TestFirstCommandOfANewCodex(t *testing.T) {
 	} {
 		var said commandAnswers
 		now := time.Now()
-		said.begin("s", "/mcp", "", before, now)
+		said.begin("s", "/mcp", "", before, now, nil)
 		got := said.since("s", "", at(tc.now), now)
 		if (got == nil) != (tc.want == "") || got != nil && (got.Text != tc.want || got.Cut) {
 			t.Errorf("%s: %+v, want %q", name, got, tc.want)

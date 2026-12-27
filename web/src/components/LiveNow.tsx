@@ -30,7 +30,7 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="gap-2 px-3.5" aria-label={waiting.size > 0 ? `Live now, ${waiting.size} waiting` : 'Live now'} title="Live now">
           <Activity aria-hidden="true" className="h-4 w-4" />
-          <span className="tabular-nums">{snapshot.sessions.length}</span>
+          <span className="tabular-nums">{snapshot.sessions.filter((s) => !s.agent_exited).length}</span>
           {waiting.size > 0 && <StateDot tone="waiting" label={`${waiting.size} waiting`} />}
         </Button>
       </DropdownMenuTrigger>
@@ -47,8 +47,8 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
                   activeProps={{ className: 'bg-accent' }}
                 >
                   <StateDot
-                    tone={waiting.has(session.id) ? 'waiting' : session.paused ? 'quiet' : 'live'}
-                    label={waiting.has(session.id) ? 'needs you' : session.paused ? pauseLabel(session.paused) : session.state}
+                    tone={waiting.has(session.id) ? 'waiting' : session.agent_exited ? 'ended' : session.paused ? 'quiet' : 'live'}
+                    label={waiting.has(session.id) ? 'needs you' : session.agent_exited ? 'agent ended' : session.paused ? pauseLabel(session.paused) : session.state}
                   />
                   <span className="min-w-0 truncate font-medium">{sessionLabel(session)}</span>
                   {isShell(session) && <SquareTerminal aria-label="shell" className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />}

@@ -285,7 +285,7 @@ it('keeps a command apart from the edit of an earlier message', async () => {
 it('says why a command waits when that is not the work of the agent', async () => {
   await showWaiting()
   const { id } = api.sendChatMessage.mock.lastCall![1]
-  for (const [why, text] of [['draft', 'when the message box in Terminal is empty'], ['question', 'when the agent has your answer'], ['shell-menu', 'when the menu on the agent’s screen is closed']]) {
+  for (const [why, text] of [['draft', 'when the message box in Terminal is empty'], ['question', 'when the agent has your answer'], ['shell-menu', 'when the message box is on the agent’s screen again']]) {
     api.getAgentScreen.mockResolvedValue({ hold: '', text: '', line: { id, text: '!ls', why } })
     await pass(4000)
     expect(waits()).toHaveTextContent(text)
@@ -493,4 +493,15 @@ it('makes no command of any other text', async () => {
   await box.send()
   expect(sent()).not.toHaveProperty('shell')
   expect(box.get().text).toBe(' !rm x')
+})
+
+it('shows a paste as the daemon types it, and leaves the cleaning that counts to the daemon', async () => {
+  await show()
+  const pasted = '\u001b[32m/exit\u001b[0m'
+  write(pasted)
+  api.sendChatMessage.mockReturnValueOnce(new Promise(() => {}))
+  await press('Send')
+  // As it was: the daemon sees that only cleaning made it a command, and runs none.
+  expect(api.sendChatMessage).toHaveBeenCalledWith(`x${n}`, { id: expect.any(String), text: pasted, photos: [] })
+  expect(outboxOf(`x${n}`).get().outgoing?.text).toBe('/exit')
 })

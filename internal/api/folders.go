@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -52,6 +53,35 @@ func (s *Server) folders(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, http.StatusOK, map[string]any{"path": path, "folders": found, "truncated": truncated})
 	}
+}
+
+// maxRecentFolders bounds the folders of sessions among the choices.
+const maxRecentFolders = 20
+
+// folderChoices lists the folders to offer where one is asked for: those of the configured projects
+// in the file's order, then those of sessions, the latest first, then the home folder. Only folders
+// that are there, each once.
+func (s *Server) folderChoices(w http.ResponseWriter, r *http.Request) {
+	recent, err := s.cfg.Store.Folders(maxRecentFolders)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	out := []string{}
+	add := func(folder string) {
+		if info, err := os.Stat(folder); err == nil && info.IsDir() && !slices.Contains(out, folder) {
+			out = append(out, folder)
+		}
+	}
+	for _, key := range s.cfg.Config.ProjectOrder {
+		add(s.cfg.Config.Projects[key].Folder)
+	}
+	for _, f := range recent {
+		add(f.Cwd)
+	}
+	add(s.cfg.Home)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"folders": out})
 }
 
 // readFolders are the folders in dir, those that links lead to included, sorted by name.
