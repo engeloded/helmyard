@@ -289,10 +289,10 @@ func newRealRig(t *testing.T) *realRig {
 		t.Setenv(name, value)
 	}
 	t.Cleanup(func() {
+		r.nothingRuns() // the last one can still be refused
 		if said, err := os.ReadFile(refused); err == nil {
 			t.Errorf("a push was refused: %s", said)
 		}
-		r.nothingRuns()
 	})
 
 	r.ok(r.engine.Install(t.Context(), false))

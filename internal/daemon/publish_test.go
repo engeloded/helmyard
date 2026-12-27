@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"fmt"
 	"io"
@@ -30,12 +31,14 @@ func (r *rig) waitingBoard() (asked, board string) {
 
 	settings := filepath.Join(tasks.SettingsDir(r.opts.Tasks.ConfigDir), "shop.json")
 	r.check(os.MkdirAll(filepath.Dir(settings), 0o700))
-	r.check(os.WriteFile(settings, fmt.Appendf(nil, `{"root": %q, "backend": "sqlite", "sqlite": {"path": %q}, "publish": {"remote": "/srv/tickets.git"}}`,
-		r.dir, board), 0o600))
+	raw := fmt.Appendf(nil, `{"root": %q, "backend": "sqlite", "sqlite": {"path": %q}, "publish": {"remote": "/srv/tickets.git"}}`, r.dir, board)
+	r.check(os.WriteFile(settings, raw, 0o600))
+	// The board knows these settings, so the change is the only reason to start the engine.
+	seen := sha256.Sum256(append([]byte("shop\x00"), raw...))
 	db, err := sql.Open("sqlite", "file:"+board)
 	r.check(err)
 	for _, statement := range []string{"PRAGMA user_version = 3", "CREATE TABLE publication (gap_at TEXT, seen TEXT)",
-		"INSERT INTO publication VALUES ('', '')", "CREATE TABLE queued_changes (change INTEGER)", "INSERT INTO queued_changes VALUES (1)"} {
+		fmt.Sprintf("INSERT INTO publication VALUES ('', '%x')", seen), "CREATE TABLE queued_changes (change INTEGER)", "INSERT INTO queued_changes VALUES (1)"} {
 		_, err := db.Exec(statement)
 		r.check(err)
 	}
