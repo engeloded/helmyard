@@ -221,7 +221,7 @@ export function findConversations(agent: string, q: string, limit: number, signa
 }
 
 /** Goes on with a conversation in its own folder, as a session of the app. */
-export function resumeConversation(id: string, request: { agent: string; by_user?: boolean; model?: string; permission_mode?: PermissionMode }): Promise<ResumeResponse> {
+export function resumeConversation(id: string, request: { agent: string; by_user?: boolean; model?: string; effort?: string; permission_mode?: PermissionMode }): Promise<ResumeResponse> {
   return change('POST', `/conversations/${encodeURIComponent(id)}/resume`, request)
 }
 
@@ -453,6 +453,11 @@ export function getChatMessage(id: string, message: string): Promise<ChatSent> {
   return get(chatPath(id, `/messages/${encodeURIComponent(message)}`), chatRead())
 }
 
+/** cancelChatLine takes a shell line back that still waits for the agent. */
+export function cancelChatLine(id: string, message: string): Promise<{ cancelled: boolean }> {
+  return change('DELETE', chatPath(id, `/messages/${encodeURIComponent(message)}`), undefined, AbortSignal.timeout(CHAT_TIMEOUT_MS))
+}
+
 const postAnswer = (session: string, body: object) =>
   change<ChatSent>('POST', chatPath(session, '/answers'), body, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
 
@@ -535,9 +540,10 @@ export function getContextLimit(id: string, model: string, window: AgentSetup['w
   return get(chatPath(id, `/context-limit?${new URLSearchParams({ model, window })}`), chatRead())
 }
 
-/** chooseChatModel changes the model of this session alone, or its effort. */
-export function chooseChatModel(id: string, model: string, effort = ''): Promise<ModelChosen> {
-  return change('POST', chatPath(id, '/model'), { model, effort }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
+/** chooseChatModel changes the model of this session alone, or its effort. `restart` says that the
+ *  user confirmed to have the agent started again for it. */
+export function chooseChatModel(id: string, model: string, effort = '', restart = false): Promise<ModelChosen> {
+  return change('POST', chatPath(id, '/model'), { model, effort, ...(restart && { restart }) }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
 }
 
 /** getChatModes are the permission modes that the session can change to while it runs. */

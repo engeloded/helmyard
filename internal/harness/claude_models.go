@@ -100,23 +100,27 @@ func claudeNamed(name string) Setup {
 	return set
 }
 
-// claudeLaunched knows only a whole model id: what a name such as "sonnet" stands for changes.
+// claudeLaunched knows only a whole model id, which a gateway can write without any number: what a
+// name such as "sonnet" stands for changes.
 func claudeLaunched(argv []string, conversation string) (set Setup) {
-	began := false
+	began, effort := false, ""
 	for i := 0; i+1 < len(argv) && argv[i] != "--"; i++ {
 		switch argv[i] {
 		case "--session-id", "--resume":
 			began = conversation != "" && argv[i+1] == conversation
 		case "--model":
 			set = Setup{}
-			if id := argv[i+1]; strings.ContainsAny(strings.TrimSuffix(id, claudeLarger), "0123456789") {
+			if id := argv[i+1]; strings.ContainsAny(strings.TrimSuffix(id, claudeLarger), "0123456789-/:") {
 				set = claudeNamed(id)
 			}
+		case "--effort":
+			effort = argv[i+1]
 		}
 	}
 	if !began {
 		return Setup{}
 	}
+	set.Effort = effort
 	return set
 }
 

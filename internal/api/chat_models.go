@@ -77,6 +77,8 @@ func (s *Server) chatContextLimit(w http.ResponseWriter, r *http.Request) {
 type ChatModelInput struct {
 	Model  string `json:"model"`
 	Effort string `json:"effort"`
+	// Restart says that the user confirmed to have the agent started again, for a model with "restart".
+	Restart bool `json:"restart"`
 }
 
 // chatModel answers POST /sessions/{id}/chat/model.
@@ -90,9 +92,22 @@ func (s *Server) chatModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	result, err := s.cfg.Supervisor.ChooseModel(ctx, r.PathValue("id"), in.Model, in.Effort)
+	choose := s.cfg.Supervisor.ChooseModel
+	if in.Restart {
+		choose = s.cfg.Supervisor.RestartWithModel
+	}
+	result, err := choose(ctx, r.PathValue("id"), in.Model, in.Effort)
 	if errors.Is(err, supervisor.ErrNoModel) {
 		writeJSON(w, http.StatusBadRequest, apiError{Error: "The agent no longer offers this. Nothing was changed."})
+		return
+	}
+	if errors.Is(err, supervisor.ErrNoConversation) {
+		writeJSON(w, http.StatusConflict, apiError{Error: "The conversation has not started yet, so the agent cannot go on with it. Send a message first."})
+		return
+	}
+	if errors.Is(err, supervisor.ErrNotRestarted) {
+		log.Printf("chat: %v", err)
+		writeJSON(w, http.StatusInternalServerError, apiError{Error: "The agent was ended and did not start again. Resume the session: the conversation is kept."})
 		return
 	}
 	if err != nil {

@@ -236,6 +236,14 @@ it('shows an answer that has all servers, whose tools come with another command'
   expect(screen.getByText('read_page')).toBeInTheDocument()
 })
 
+it('says that the agent still asks its servers', () => {
+  const said = { command: '/mcp', text: '', run: '1', servers: { kind: 'loading' } as ServersPage }
+  render(<ChatSaid said={said} onRun={() => {}} onClose={() => {}} onTerminal={() => {}} />)
+  expect(screen.getByRole('region', { name: 'MCP servers' })).toHaveTextContent('Waiting for the servers to answer')
+  expect(screen.queryByRole('button', { name: 'Show tools' })).toBeNull()
+  expect(button('Close')).toBeEnabled()
+})
+
 it('gives time to read what counts for other sessions, also after a tap that led there', async () => {
   await opens(LIST)
   api.getAgentScreen.mockResolvedValue(shows(SERVER))

@@ -187,6 +187,8 @@ func askProgram[T any](ctx context.Context, s *Supervisor, spec AgentSpec, row s
 	if err := cmd.Start(); err != nil {
 		return answer, err
 	}
+	// Something it started can outlive the kill and hold the output open: nobody waits for that.
+	defer context.AfterFunc(ctx, func() { _ = out.Close() })()
 	// Its input stays open until the answer is there: the end of it ends the program.
 	answer, err = readAnswer(in, out, query)
 	if err != nil {
@@ -195,7 +197,13 @@ func askProgram[T any](ctx context.Context, s *Supervisor, spec AgentSpec, row s
 	// It cleans up after itself when it may end by itself. The timeout still holds.
 	_ = in.Close()
 	_, _ = io.Copy(io.Discard, out)
-	if ended := cmd.Wait(); err != nil && ended != nil {
+	ended := cmd.Wait()
+	if ctx.Err() != nil {
+		// Again, now that it starts nothing more: on macOS the first kill can miss a process that was
+		// just being started.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	if err != nil && ended != nil {
 		return answer, fmt.Errorf("%w (%w)", err, ended)
 	}
 	return answer, err

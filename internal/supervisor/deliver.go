@@ -42,7 +42,11 @@ type Questions func(conversationID string, written time.Time) (bool, error)
 // a check failed or why the outcome is unconfirmed.
 func (s *Supervisor) Deliver(ctx context.Context, id, text string, begin func() error) (store.MessageOutcome, store.MessageRefusal, error) {
 	// A caller that hangs up must not leave half a message in the input box.
-	d := s.deliver(context.WithoutCancel(ctx), id, errand{text: harness.AsMessage(tmux.PlainText(text)), over: turnFinished, begin: begin})
+	e := errand{text: harness.AsMessage(tmux.PlainText(text)), over: turnFinished}
+	if begin != nil {
+		e.begin = func(recipient) error { return begin() }
+	}
+	d := s.deliver(context.WithoutCancel(ctx), id, e)
 	return d.outcome, d.why, d.err
 }
 
@@ -72,7 +76,9 @@ type errand struct {
 	// shell runs the text as a shell line. No other errand may.
 	shell bool
 	// begin, unless nil, has to succeed before the first key.
-	begin func() error
+	begin func(recipient) error
+	// wanted, unless nil, is asked right before the Enter of a shell line.
+	wanted func() bool
 }
 
 // busy is why the session does not take the errand now. Chat knows only that it is busy.
@@ -162,7 +168,7 @@ func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand) d
 			case box == harness.ComposerEmpty:
 				taken = true
 			case time.Since(boxSeen) >= menuSettle:
-				s.menus.open(to.row.ID, writtenSoFar(talks), shown.Rows())
+				s.menus.open(to.row.ID, writtenSoFar(talks), s.said.above(to.row.ID), shown.Rows())
 				return delivery{outcome: store.MessageDelivered, menu: true}
 			}
 		}
@@ -231,7 +237,10 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, e errand) (reci
 		return recipient{}, refusal, nil
 	}
 	if e.begin != nil {
-		if err := e.begin(); err != nil {
+		if err := e.begin(to); err != nil {
+			if e.shell {
+				return recipient{}, store.RefusedUnchecked, err
+			}
 			return recipient{}, store.RefusedWithdrawn, err
 		}
 	}
@@ -313,6 +322,8 @@ type recipient struct {
 	queue harness.Queue
 	// boxLabel is what the rule above its input box said when that was found empty.
 	boxLabel string
+	// above is what a menu that Chat opened has above it, see openedMenus.
+	above string
 }
 
 // recipientOf finds the pane of a live session's agent. It names why there is none to type
@@ -337,7 +348,10 @@ func (s *Supervisor) recipientOf(ctx context.Context, id string) (recipient, sto
 		return recipient{}, store.RefusedDead, nil
 	}
 	talks, err := s.conversationsOf(row, agent.PID)
-	return recipient{row: row, runID: terminal.RunID, pane: agent.Pane, agent: agent, talks: talks, queue: harness.QueueOf(row.Harness)}, "", err
+	return recipient{
+		row: row, runID: terminal.RunID, pane: agent.Pane, agent: agent, talks: talks, queue: harness.QueueOf(row.Harness),
+		above: s.menus.above(id, writtenSoFar(talks)),
+	}, "", err
 }
 
 // idleRecipient names why the session cannot take a message now, "" when it can.
@@ -372,7 +386,7 @@ func (s *Supervisor) idleRecipient(ctx context.Context, id string, e errand) (re
 		to.talks = talks
 	}
 	if e.shell {
-		if busy, err := s.works(to); err != nil {
+		if busy, err := s.hasWork(ctx, to); err != nil {
 			return recipient{}, "", err
 		} else if busy {
 			return recipient{}, store.RefusedShellBusy, nil

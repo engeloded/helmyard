@@ -57,7 +57,6 @@ publish releases of this repository. If that matters to you, build Helmyard from
 - Phone alerts, if turned on, go through your browser vendor's push service. Titles are hidden by default.
 - ntfy alerts, if turned on, go to the ntfy server you set, `ntfy.sh` by default. They include what the agent asked or said
   unless `include_text` is off, and on a public server anyone who knows the topic can read them.
-- Jira mode sends your requests and token to Atlassian.
 - Claude Code and Codex send your work to their providers under their own terms.
 
 ## Reporting a vulnerability

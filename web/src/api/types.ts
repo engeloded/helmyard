@@ -18,6 +18,8 @@ export interface Session {
   agent: string
   harness: SessionHarness
   model: string
+  /** The reasoning effort it was given, absent for the agent’s own. */
+  effort?: string
   permission_mode: PermissionMode
   cwd: string
   tmux_session: string
@@ -164,8 +166,12 @@ export interface Healthz {
   setup?: boolean
   /** Where tickets come from; anything but "jira" means there is no Tasks page. */
   tasks?: 'off' | 'jira'
+  /** The experimental Jira is turned on. Without, the pages say nothing of it. */
+  jira?: boolean
   /** theme.palette of the configuration. */
   palette?: string
+  /** theme.clock of the configuration: the clock on the home page. */
+  clock?: boolean
   /** VS Code, which the daemon serves at /vscode/ to a browser that is logged in. */
   editor?: { installed: boolean; running: boolean }
   /** The version of Helmyard itself. */
@@ -358,6 +364,8 @@ export interface LaunchRequest {
   shell?: true
   agent?: string
   model?: string
+  /** One of those that the model offers. */
+  effort?: string
   permission_mode?: PermissionMode
   cwd?: string
   prompt?: string
@@ -751,6 +759,8 @@ export interface AgentModel {
   runs: string
   /** The least first. */
   efforts?: string[]
+  /** The menu of the running agent is without it, so the agent has to be started again. */
+  restart?: boolean
 }
 
 export interface ModelChosen {
@@ -785,7 +795,7 @@ export interface ChatMessage {
   photos: string[]
 }
 
-export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'address' | 'shell-busy' | 'shell-unread' | 'shell-left' | 'shell-mode'
+export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
 
 /** Something that a message can call by its name, such as "/compact". */
 export interface ChatCommand {
@@ -814,7 +824,8 @@ export interface ChatOffer {
 /** What became of a message from Chat. */
 export interface ChatSent {
   id: string
-  outcome: 'delivered' | 'unconfirmed' | 'refused'
+  /** A shell line can be 'waiting' until the agent is free. */
+  outcome: 'delivered' | 'unconfirmed' | 'refused' | 'waiting'
   /** Why nothing was typed. */
   reason?: ChatRefusal
   /** The command waits in the terminal for a choice. */
@@ -943,12 +954,22 @@ export interface AgentScreen {
   waits?: boolean
   /** The agent is busy with something that its conversation does not have yet, as with a shell line. */
   works?: boolean
+  /** A command of the user that waits until the agent is free, from whatever page it came. */
+  line?: WaitingLine | null
+}
+
+export interface WaitingLine {
+  /** The id of its message. */
+  id: string
+  text: string
+  /** What it waited for at the last look, 'shell-busy' for the agent's work. */
+  why?: ChatRefusal
 }
 
 /** One page of the agent's own menu of MCP servers, or its answer that has all in one. */
 export interface ServersPage {
   /** An unread one can be any of them: nothing of it is told, since it could be a secret. */
-  kind: 'list' | 'server' | 'tools' | 'tool' | 'sign-in' | 'unread'
+  kind: 'list' | 'server' | 'tools' | 'tool' | 'sign-in' | 'loading' | 'unread'
   /** The server or tool. */
   title?: string
   /** What the agent says there. */
@@ -1017,6 +1038,8 @@ export interface ChatStopped {
   returned: ChatMessage[]
   /** Some text is still in the agent's own message box. */
   left?: boolean
+  /** The command that waited, from whatever page. Stop has cancelled it, also when it was refused. */
+  line?: WaitingLine
   /** The daemon ended before it knew what came of it. */
   lost?: boolean
 }

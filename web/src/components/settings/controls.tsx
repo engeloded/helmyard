@@ -297,10 +297,35 @@ function PromptControl({ id, describedBy, value, onSet }: ControlProps) {
   )
 }
 
+/** One line that the agent is told, which the box starts with. */
+function GoOnControl({ id, describedBy, field, value, onSet }: ControlProps) {
+  const byDefault = String(field.default ?? '')
+  const text = value === undefined ? byDefault : textOf(value)
+  return (
+    <div className="space-y-1.5">
+      <textarea
+        id={id}
+        aria-describedby={describedBy}
+        className={inputClass}
+        rows={4}
+        maxLength={2000}
+        value={text}
+        placeholder={byDefault}
+        // The daemon takes one line without control characters.
+        onChange={(e) => onSet(e.target.value.replace(/[\r\n\t]+/g, ' ').replace(/\p{Cc}/gu, ''))}
+      />
+      <Button variant="outline" size="sm" className="h-8 text-xs" disabled={text === byDefault} onClick={() => onSet(undefined)}>
+        Reset to default
+      </Button>
+    </div>
+  )
+}
+
 export function Control(props: ControlProps) {
   const { field, choices } = props
   if (field.type === 'secret') return <SecretControl {...props} />
   if (field.type === 'prompt') return <PromptControl {...props} />
+  if (field.path === 'recovery.prompt') return <GoOnControl {...props} />
   if (field.path === 'listen') return <ListenControl value={textOf(props.value) || String(field.default ?? '')} isWrong={props.isWrong ?? false} onSet={(next) => props.onSet(next === undefined ? next : written(next, props))} />
   if (field.type === 'flag') return <FlagControl {...props} />
   if (field.type === 'choice' || choices) return <ChoiceControl {...props} />

@@ -12,7 +12,7 @@ import { STORAGE_ENV } from './state'
 for (const agent of ['claude', 'codex'] as const) {
   for (const [screen, engine] of [['phone', 'webkit'], ['phone', 'chromium'], ['desktop', 'chromium']] as const) {
     test(`${agent}: a command runs from the message box on a ${screen} in ${engine}`, async ({ playwright }) => {
-      test.setTimeout(150_000)
+      test.setTimeout(240_000)
       const talk = await start(agent)
       const ran = () => (fs.existsSync(`${talk.file}.ran`) ? fs.readFileSync(`${talk.file}.ran`, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [])
       const browser = await playwright[engine].launch()
@@ -66,15 +66,19 @@ for (const agent of ['claude', 'codex'] as const) {
         await expect(log.getByText('Answer to !echo no')).toBeVisible()
         expect(ran()).toHaveLength(2)
 
-        // One that hangs shows, holds back another one, and ends with Stop.
+        // One that hangs shows, has the next one wait, and ends with Stop. That one does not run then.
         await box.fill('!sleep 600')
         await press(button('Run'))
         const running = page.getByRole('status', { name: 'Your command runs' })
         await expect(running).toContainText('!sleep 600')
         await box.fill('!echo later')
-        await expect(page.getByText('You can run this when that is done.')).toBeVisible()
-        await expect(button('Run')).toBeDisabled()
+        await press(button('Run'))
+        const waiting = page.getByRole('status', { name: 'Your command waits' })
+        await expect(waiting).toContainText('!echo later')
+        await expect(waiting).toContainText('Runs when the agent is done.')
+        await expect(running).toBeVisible()
         await shot('runs')
+        expect(await fits()).toBe(true)
         await page.waitForTimeout(6000) // it does not go by itself
         await expect(running).toBeVisible()
         await press(button('Stop'))
@@ -87,6 +91,65 @@ for (const agent of ['claude', 'codex'] as const) {
         await expect(output.last()).toContainText('later')
         expect(ran()).toEqual([expect.stringContaining('seq 40'), expect.stringContaining('exit 3'), 'sleep 600', 'echo later'])
 
+        // While the agent works a command waits, on every page that is open.
+        const cancel = 'Cancel this command'
+        const work = async (seconds: number) => {
+          await box.fill(`work ${seconds}`)
+          await press(button('Send'))
+          await expect(button('Stop')).toBeVisible()
+        }
+        await work(600)
+        await box.fill('!echo waited')
+        await press(button('Run'))
+        await expect(waiting).toContainText('!echo waited')
+        await expect(box).toHaveValue('')
+        await shot('waits')
+        const elsewhere = await browser.newContext({ ...SCREENS.desktop, serviceWorkers: 'block', storageState: process.env[STORAGE_ENV] })
+        const other = await elsewhere.newPage()
+        await other.goto(`${sessionURL(talk.id)}?view=chat`)
+        const waitingThere = other.getByRole('status', { name: 'Your command waits' })
+        await expect(waitingThere).toContainText('!echo waited')
+        await other.getByRole('button', { name: cancel }).click()
+        await expect(waitingThere).toHaveCount(0)
+        await expect(waiting).toHaveCount(0)
+        await expect(box).toHaveValue('!echo waited')
+        await expect(other.getByRole('textbox', { name: 'Message' })).toHaveValue('!echo waited')
+        await elsewhere.close()
+
+        // Stop ends the turn, and the command is back in the box.
+        await press(button('Run'))
+        await expect(waiting).toBeVisible()
+        await press(button('Stop'))
+        await expect(waiting).toHaveCount(0)
+        await expect(button('Stop')).toHaveCount(0)
+        await expect(box).toHaveValue('!echo waited')
+        await page.waitForTimeout(5000)
+        expect(ran()).toHaveLength(4)
+
+        // It runs once when the turn is over, also when the page was loaded again meanwhile.
+        await work(12)
+        await box.fill('!echo waited')
+        await press(button('Run'))
+        await expect(waiting).toBeVisible()
+        await page.reload()
+        await expect(waiting).toContainText('!echo waited')
+        await expect(output.last()).toContainText('waited', { timeout: 40_000 })
+        await expect(waiting).toHaveCount(0)
+        expect(ran().slice(4)).toEqual(['echo waited'])
+
+        // A text in the terminal's box is the user's: the command waits for that too.
+        await work(6)
+        await box.fill('!echo after mine')
+        await press(button('Run'))
+        const type = (...keys: string[]) => tmux('send-keys', '-t', talk.tmux, ...keys)
+        type('mine')
+        await expect(waiting).toContainText('Runs when the message box in Terminal is empty.', { timeout: 30_000 })
+        await shot('waits-for-terminal')
+        expect(tmux('capture-pane', '-p', '-t', talk.tmux)).toMatch(/\n[❯›] mine\s*\n─/)
+        type('C-u')
+        await expect(output.last()).toContainText('after mine', { timeout: 30_000 })
+        expect(ran().slice(5)).toEqual(['echo after mine'])
+
         // What cannot be read back in full does not run, and neither does the message after it.
         const long = `!echo ${'bike '.repeat(220)}`.trim()
         await box.fill(long)
@@ -98,7 +161,7 @@ for (const agent of ['claude', 'codex'] as const) {
         await box.fill('touch it')
         await press(button('Send'))
         await expect(log.getByText('Answer to touch it')).toBeVisible()
-        expect(ran()).toHaveLength(4)
+        expect(ran()).toHaveLength(6)
       } finally {
         await browser.close()
         await kill(talk.id)

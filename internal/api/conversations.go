@@ -106,6 +106,7 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Agent          string               `json:"agent"`
 		Model          string               `json:"model"`
+		Effort         string               `json:"effort"`
 		PermissionMode store.PermissionMode `json:"permission_mode"`
 		Label          string               `json:"label"`
 		ByUser         bool                 `json:"by_user"`
@@ -118,9 +119,14 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	req := supervisor.LaunchRequest{PermissionMode: body.PermissionMode, Label: body.Label, ByUser: body.ByUser}
+	req := supervisor.LaunchRequest{Effort: body.Effort, PermissionMode: body.PermissionMode, Label: body.Label, ByUser: body.ByUser}
 	var err error
 	if req.Agent, req.Model, err = s.agentToRun(ctx, cmp.Or(body.Agent, s.usualAgent("")), body.Model); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	// Without a choice the model can be the conversation's own.
+	if err := s.checkEffort(ctx, req.Agent.Name, body.Model, req.Effort); err != nil {
 		writeError(w, r, err)
 		return
 	}

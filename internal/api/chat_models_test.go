@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/harness"
@@ -29,6 +30,11 @@ func (f *fakeWriter) ContextLimit(_ context.Context, _, model string, window har
 
 func (f *fakeWriter) ChooseModel(_ context.Context, _, model, effort string) (supervisor.ModelResult, error) {
 	f.answered = append(f.answered, model+" "+effort)
+	return f.chosen, f.writeErr
+}
+
+func (f *fakeWriter) RestartWithModel(_ context.Context, _, model, effort string) (supervisor.ModelResult, error) {
+	f.answered = append(f.answered, "restart "+model+" "+effort)
 	return f.chosen, f.writeErr
 }
 
@@ -72,6 +78,17 @@ func TestChatChooseModel(t *testing.T) {
 	w.chosen = supervisor.ModelResult{Outcome: supervisor.ModelRefused, Reason: store.RefusedDraft}
 	if status, body := ask(http.MethodPost, "model", `{"model":"opus"}`); status != http.StatusOK || body != `{"outcome":"refused","reason":"draft"}` {
 		t.Errorf("refused: %d %s", status, body)
+	}
+	if status, _ := ask(http.MethodPost, "model", `{"model":"team/fast-1","restart":true}`); status != http.StatusOK || w.answered[len(w.answered)-1] != "restart team/fast-1 " {
+		t.Errorf("restart: %d, %q", status, w.answered)
+	}
+	w.writeErr = fmt.Errorf("%w: SECRET", supervisor.ErrNotRestarted)
+	if status, body := ask(http.MethodPost, "model", `{"model":"team/fast-1","restart":true}`); status != http.StatusInternalServerError || !strings.Contains(body, "Resume the session") || strings.Contains(body, "SECRET") {
+		t.Errorf("not restarted: %d %s", status, body)
+	}
+	w.writeErr = supervisor.ErrNoConversation
+	if status, _ := ask(http.MethodPost, "model", `{"model":"team/fast-1","restart":true}`); status != http.StatusConflict {
+		t.Errorf("no conversation: %d", status)
 	}
 	w.writeErr = supervisor.ErrNoModel
 	if status, _ := ask(http.MethodPost, "model", `{"model":"x"}`); status != http.StatusBadRequest {

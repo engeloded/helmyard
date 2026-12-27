@@ -184,7 +184,7 @@ func TestTheConfigurationNeedsTheAppsOwnPage(t *testing.T) {
 
 func TestLaunchAShell(t *testing.T) {
 	r := newRig(t)
-	r.golden("POST", "/api/sessions", `{"shell":true,"prompt":"x","cwd":"/w"}`, 400, `{"error":"a shell takes no agent, model, permission_mode, prompt or action"}`)
+	r.golden("POST", "/api/sessions", `{"shell":true,"prompt":"x","cwd":"/w"}`, 400, `{"error":"a shell takes no agent, model, effort, permission_mode, prompt or action"}`)
 	if status, raw := r.call("POST", "/api/sessions", `{"shell":true,"cwd":"/w","label":"l","group":"g","recovery":"ask","ticket_key":"AB-1"}`); status != 201 || !strings.Contains(raw, `"harness":"shell"`) {
 		t.Fatalf("%d %s", status, raw)
 	}

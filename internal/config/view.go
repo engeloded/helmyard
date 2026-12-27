@@ -89,6 +89,7 @@ type MatchSettings struct {
 type RecoverySettings struct {
 	Default store.Recovery   `json:"default"`
 	Helpers recovery.Helpers `json:"helpers"`
+	Prompt  string           `json:"prompt"`
 }
 
 // AlertSettings is how the user is told.
@@ -102,11 +103,13 @@ type AlertSettings struct {
 // ThemeSettings is how the pages look.
 type ThemeSettings struct {
 	Palette string `json:"palette"`
+	Clock   bool   `json:"clock"`
 }
 
-// UpdateSettings is whether the app looks for its own new releases.
+// UpdateSettings is whether the app looks for its own new releases, and Codex for those of itself.
 type UpdateSettings struct {
 	Check bool `json:"check"`
+	Codex bool `json:"codex"`
 }
 
 // some is a copy that JSON shows as a list, also when it is empty.

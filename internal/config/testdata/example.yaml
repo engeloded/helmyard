@@ -1,3 +1,4 @@
+experimental: { jira: true } # without it, everything of Jira below is off
 agents:
   claude-work:
     harness: claude                  # claude | codex
@@ -48,6 +49,7 @@ permissions: ask                     # ask | accept_edits | plan | auto | yolo
 recovery:
   default: resume                    # resume | continue | ask | off
   helpers: with_parent               # with_parent | resume
+  prompt: "..."                      # what "continue" tells the agent, one line; by default our own text
 alerts:
   browser: true
   phone: false                       # web push
@@ -59,8 +61,9 @@ alerts:
     token_env: ""                    # the name of the variable with an access token
     include_text: true               # what the agent asked or said goes to the ntfy server
     priority: { needs_you: high, finished: high, limit: high }   # min | low | default | high | urgent
-updates: { check: true }            # ask GitHub for new releases now and then; never installs by itself
-theme: { palette: fern }           # fern | lichen | lagoon | iris | paper | graphite
+updates: { check: true,             # ask GitHub for new releases now and then; never installs by itself
+           codex: false }           # true: keep Codex's own update check in the sessions Helmyard starts
+theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on the home page
 
 hook_folders: [~/code]               # sessions started outside the app; its own always count
 listen: 127.0.0.1:7171               # an IP address and a port; 0.0.0.0 is every address, over plain HTTP

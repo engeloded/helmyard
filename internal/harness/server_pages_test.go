@@ -49,6 +49,9 @@ func TestCodexServers(t *testing.T) {
 	if page == nil || page.More != "" || len(page.Servers) != 2 || !slices.Equal(page.Servers[0].Tools, []string{"create_thread", "fork_thread", "list_threads"}) || page.Servers[1].Tools != nil {
 		t.Fatalf("%+v", page)
 	}
+	if page = codexServersAnswer("/mcp", "• Loading MCP inventory…"); page == nil || page.Kind != ServersLoading || page.More != "" {
+		t.Errorf("while it asks its servers: %+v", page)
+	}
 	if codexServersAnswer("/ps", short) != nil || codexServersAnswer("/mcp", "■ Usage: /mcp [verbose | login <name>]") != nil {
 		t.Error("another answer is taken for the servers")
 	}

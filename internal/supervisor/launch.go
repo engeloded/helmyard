@@ -37,8 +37,11 @@ const (
 
 // LaunchRequest asks for a new session.
 type LaunchRequest struct {
-	Agent          AgentSpec
-	Model          string
+	Agent AgentSpec
+	Model string
+	// Effort is the reasoning effort, "" for the agent's own. A session that ResumeConversation goes on
+	// with changes to it.
+	Effort         string
 	PermissionMode store.PermissionMode // ask when empty
 	Cwd            string
 	Prompt         string
@@ -100,6 +103,9 @@ func (s *Supervisor) prepare(req LaunchRequest) (row store.Session, argv []strin
 		if err := s.canReopen(row); err != nil {
 			return store.Session{}, nil, err
 		}
+		if row, err = s.withLastModel(row); err != nil {
+			return store.Session{}, nil, err
+		}
 	}
 	argv, err = s.argv(build, req.Agent, row, req.Prompt)
 	if err != nil && row.Harness.IsShell() {
@@ -125,9 +131,11 @@ func checkRequest(req LaunchRequest) (label string, err error) {
 		return "", fmt.Errorf("supervisor: unknown permission mode %q", req.PermissionMode)
 	case !validModel(req.Model):
 		return "", errors.New("supervisor: invalid model name")
+	case !effortPattern.MatchString(req.Effort):
+		return "", errors.New("supervisor: invalid effort")
 	}
-	if req.Agent.Harness.IsShell() && (req.Prompt != "" || req.Model != "" || req.PermissionMode != "") {
-		return "", errors.New("supervisor: a shell takes no prompt, model or permission mode")
+	if req.Agent.Harness.IsShell() && (req.Prompt != "" || req.Model != "" || req.Effort != "" || req.PermissionMode != "") {
+		return "", errors.New("supervisor: a shell takes no prompt, model, effort or permission mode")
 	}
 	return label, checkFolder(req.Cwd)
 }
@@ -151,7 +159,7 @@ func newRow(req LaunchRequest) (store.Session, error) {
 	id := uuid.New()
 	row := store.Session{
 		ID: id.String(), TmuxSession: fmt.Sprintf("%s%x", namePrefix, id[:6]),
-		Agent: req.Agent.Name, Harness: req.Agent.Harness, Model: req.Model, PermissionMode: harness.ModeFor(req.Agent.Harness, req.PermissionMode),
+		Agent: req.Agent.Name, Harness: req.Agent.Harness, Model: req.Model, Effort: req.Effort, PermissionMode: harness.ModeFor(req.Agent.Harness, req.PermissionMode),
 		Cwd: cwd, Label: label, TicketKey: req.TicketKey, GroupName: req.GroupName,
 		ParentSessionID: req.ParentSessionID, Action: req.Action, Recovery: req.Recovery,
 	}
@@ -202,9 +210,9 @@ func ownSubagents(req LaunchRequest) bool {
 // argv builds the full command line, with the program's absolute path.
 func (s *Supervisor) argv(build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt string) ([]string, error) {
 	argv, err := build(row.Harness, harness.Options{
-		Command: spec.Command, Model: row.Model, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID,
-		OwnSubagents: row.OwnSubagents,
-		DraftURL:     s.draftURL(row.ID), DraftHeaders: map[string]string{chat.DraftHeader: s.cfg.DraftKey.Secret(row.ID)},
+		Command: spec.Command, Model: row.Model, Effort: row.Effort, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID,
+		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck,
+		DraftURL: s.draftURL(row.ID), DraftHeaders: map[string]string{chat.DraftHeader: s.cfg.DraftKey.Secret(row.ID)},
 	})
 	if err != nil {
 		return nil, err

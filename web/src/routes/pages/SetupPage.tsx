@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Check, LoaderCircle, X } from 'lucide-react'
 import { EditorSetup } from '@/components/editor/EditorSetup'
 import { AgentHooks } from '@/components/setup/AgentHooks'
+import { CodexUpdates } from '@/components/setup/CodexUpdates'
 import { agentName } from '@/lib/agentNames'
 import { FolderStep } from '@/components/setup/FolderStep'
 import { NetworkWarning } from '@/components/settings/NetworkWarning'
@@ -84,6 +85,9 @@ export function SetupPage() {
               </li>
             ))}
           </ul>
+          {info.agents.some(({ harness, program }) => harness === 'codex' && program) && (
+            <CodexUpdates skips={draft.codexSkipsUpdates} onChange={(codexSkipsUpdates) => setDraft({ ...draft, codexSkipsUpdates })} />
+          )}
           {!hooks.items && !hooks.failure && <p className="animate-pulse text-muted-foreground">Looking at the hooks…</p>}
           <AgentHooks hooks={hooks} />
           {hooks.items && hooks.items.length > 0 && hooks.items.every((item) => item.state === 'ok') && <p>The hooks are in place, so Helmyard can tell when an agent needs you.</p>}

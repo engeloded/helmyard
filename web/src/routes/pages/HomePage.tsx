@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { AlertCircle, Search } from 'lucide-react'
 import { ActivityFeed } from '@/components/ActivityFeed'
 import { LiveGroups } from '@/components/GroupList'
+import { HomeClock } from '@/components/home/HomeClock'
 import { ProjectList } from '@/components/home/ProjectList'
 import { Welcome } from '@/components/home/Welcome'
 import { YardGlance } from '@/components/home/YardGlance'
@@ -50,6 +51,8 @@ export function HomePage() {
   return (
     <div className="space-y-6">
       <h1 className="sr-only">Sessions</h1>
+      {/* Not before the daemon says whether it is wanted, so that a hidden one never flashes. */}
+      {healthz && healthz.clock !== false && <HomeClock />}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <YardSummary snapshot={snapshot} />
         <Button variant="outline" className="h-11 w-full justify-start gap-2.5 px-4 text-muted-foreground md:mt-2 md:w-72" onClick={openPalette}>

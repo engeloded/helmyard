@@ -187,6 +187,8 @@ func TestAStoppingDaemonFinishesTheStartUnderWay(t *testing.T) {
 	}
 	m.daemon()
 	m.check(m.recov.Run(ctx))
+	// Nobody watched it for a while here, so it can be back before it has logged its start.
+	m.waitFor("the start under way", func() bool { return len(m.startsOf(row)) >= 2 })
 	if m.state(row) != store.RecoveryBack || len(m.startsOf(row)) != 2 {
 		t.Fatalf("%s: %+v", m.state(row), m.startsOf(row))
 	}

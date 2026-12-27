@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,7 +12,8 @@ import (
 	"github.com/engeloded/helmyard/internal/watcher"
 )
 
-// Claude holds a message long after its start. The user is told as long as the question stands.
+// Claude holds a message long after its start. The user is told as long as the question stands, and
+// can answer in Chat.
 func TestAHeldMessageNeedsTheUser(t *testing.T) {
 	start := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	rows := []store.Session{{ID: "s", Harness: store.HarnessClaude, State: store.StateRunning, Cwd: "/w"}}
@@ -53,7 +55,7 @@ func TestAHeldMessageNeedsTheUser(t *testing.T) {
 			}
 			continue
 		}
-		if len(asks) != 1 || !asks[0].InTerminal || asks[0].Asks != marker.Dialog || asks[0].Prompt != "deliver it?" || !asks[0].Since.Equal(start.Add(step.since*time.Second)) {
+		if len(asks) != 1 || asks[0].InTerminal || asks[0].Asks != marker.Dialog || asks[0].Prompt != "deliver it?" || !asks[0].Since.Equal(start.Add(step.since*time.Second)) {
 			t.Fatalf("step %d: %+v", i, asks)
 		}
 		if left := withoutEnds(step.told, asks); len(left) != 0 {
@@ -65,5 +67,19 @@ func TestAHeldMessageNeedsTheUser(t *testing.T) {
 	}
 	if left := withoutEnds(question, []watcher.Ask{{SessionID: "s"}}); len(left) != 1 {
 		t.Error("a question was dropped")
+	}
+}
+
+// One can come before the start counts as over, and is no less for Chat.
+func TestAMessageHeldAtTheStart(t *testing.T) {
+	start := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	rows := []store.Session{{ID: "s", Harness: store.HarnessClaude, State: store.StateRunning}}
+	view := harness.Screen{Styled: strings.Repeat("─", 80) + "\n " + harness.HeldMessageTitle + "\n ❯ Deny — drop it", CursorX: 1, CursorY: 2}
+	var all startups
+	asks, err := all.look(context.Background(), func(context.Context, string) (harness.StartScreen, bool, error) {
+		return harness.ReadStart(view), true, nil
+	}, rows, []store.Run{{ID: "r", StartedAt: start}}, watcher.Snapshot{At: start.Add(startFlash)})
+	if err != nil || len(asks) != 1 || asks[0].InTerminal || strings.Contains(asks[0].Prompt, "terminal") {
+		t.Fatalf("%+v, %v", asks, err)
 	}
 }

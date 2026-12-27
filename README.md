@@ -3,6 +3,9 @@
 Run your AI coding agents from one web page. Helmyard starts Claude Code and Codex on your own machine, lets you answer
 them from your desk or your phone, and brings them back after a reboot.
 
+**Why the name?** The helm is where you steer a ship, and a yard is where ships are kept. Helmyard is where you steer
+your fleet of agents. It has nothing to do with Helm, the Kubernetes tool.
+
 I've been working on a much bigger project, which I'll show some day. While building it I ended up writing my own
 framework for working with AI agents. I pulled that part out and I'm publishing it, because I wanted to use it at my day
 job too, and because I think others will enjoy it.
@@ -64,6 +67,11 @@ notes. Nothing is installed until you press Update or run `helmyard update`. You
 
 If the new version does not start, the old one is put back, together with its database. The request to GitHub says nothing
 about you or your machine. You can turn the check off with `updates: { check: false }`.
+
+Accepting Codex's update question inside a session closes that session, so Helmyard starts and resumes Codex with that
+check off (`-c check_for_update_on_startup=false`). This applies only to the sessions Helmyard starts, and nothing is
+written into Codex's config. Update Codex with its own command, `codex update`. To keep the check, choose so in the
+setup or the Settings, or set `updates: { codex: true }`.
 
 ### Uninstall
 
@@ -146,14 +154,14 @@ HTTPS. ntfy does not, so it is the quickest way to reach a phone.
 ### On a phone
 
 The pages are made for a phone as much as for a desktop. Over HTTPS you can install Helmyard as an app from the browser's menu. You need a way to reach
-your machine from the phone first, which [Remote access](#remote-access) covers.
+your machine from the phone first. [Remote access](#remote-access) has recipes for Tailscale and Cloudflare.
 
 ### Recovery
 
 After a reboot, Helmyard reopens the sessions that were open, each in the same conversation. By default they wait for you.
-You can also have them told to go on, be asked for each one, or leave them closed. This can be set for everything, for one
-kind of ticket or for one session. An agent that crashed is listed with a Resume button and is never restarted behind your
-back.
+You can also have them told to go on (the words are yours to edit in the Settings or as `recovery.prompt`), be asked for
+each one, or leave them closed. This can be set for everything or for one session. An agent that crashed is listed with a
+Resume button and is never restarted behind your back.
 
 ### Sessions that work together
 
@@ -167,11 +175,33 @@ helmyard wait "$id"
 helmyard send "$id" next-task.md
 ```
 
-### Tickets from Jira
+### Tickets from Jira (experimental)
+
+This is off by default and I haven't tested it enough to offer it. Turn it on with `experimental: { jira: true }` if you
+want to try it.
 
 Connect Jira Cloud and your tickets appear on a Tasks page. You decide which buttons a ticket gets. "Fix bug" can start
 Claude Code in the right folder with the prompt you wrote, and you can still edit the prompt before it starts. Helmyard
-only reads from Jira.
+only reads from Jira, and sends your requests and token to Atlassian.
+
+```yaml
+experimental: { jira: true }
+
+projects:
+  SHOP: { folder: ~/code/shop }   # the name is the ticket prefix
+
+tasks:
+  mode: jira                      # off is the default
+  site: https://example.atlassian.net
+  email: me@example.com
+  token: { file: ~/.config/helmyard/jira-token }
+
+actions:                          # the first match is the main button
+  fix:
+    label: Fix bug
+    for: { type: Bug }
+    prompt: "Read {key}, find the cause and fix it."
+```
 
 ### A ticket board for agents
 
@@ -219,7 +249,7 @@ default_agent: claude
 permissions: ask                  # ask | accept_edits | plan | auto | yolo
 
 projects:
-  SHOP: { folder: ~/code/shop }   # with Jira, the name is the ticket prefix
+  SHOP: { folder: ~/code/shop }
 
 recovery:
   default: resume                 # resume | continue | ask | off
@@ -227,19 +257,7 @@ recovery:
 alerts:
   ntfy: { enabled: true, topic: a-long-random-name }
 
-tasks:
-  mode: jira                      # off is the default
-  site: https://example.atlassian.net
-  email: me@example.com
-  token: { file: ~/.config/helmyard/jira-token }
-
-actions:                          # the first match is the main button
-  fix:
-    label: Fix bug
-    for: { type: Bug }
-    prompt: "Read {key}, find the cause and fix it."
-
-theme: { palette: fern }          # fern | lichen | lagoon | iris | paper | graphite
+theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on Home
 ```
 
 An agent can have its own `command`, which is how you put a wrapper in front of it. Keys and tokens are never written in the
@@ -263,16 +281,60 @@ ssh -L 7171:127.0.0.1:7171 my-server
 
 Then run `helmyard login` on the server and open the link on the laptop, in Chrome or Firefox.
 
-**An HTTPS proxy with its own login** is what I recommend for a phone. Tailscale, Cloudflare Access or a reverse proxy with
-authentication can do it. Point it at `127.0.0.1:7171`, let it pass WebSockets and the original `Host` header, and add its
-address to the configuration:
+**An HTTPS proxy that keeps others out** is what I recommend for a phone. Whichever you use, point it at
+`127.0.0.1:7171`, let it pass WebSockets and the original `Host` header, and add its address to the configuration:
 
 ```yaml
 allowed_origins: [https://helmyard.example.com]
 ```
 
-Give Helmyard a hostname of its own, because the login cookie goes to everything on that hostname. `helmyard login` then
-prints a link for that address too. I have not yet tested and written up a complete example for each of these products.
+Restart Helmyard, and `helmyard login` prints a link for that address too. Give Helmyard a hostname of its own, because the
+login cookie goes to everything on that hostname.
+
+#### Tailscale
+
+Only devices on your tailnet can reach it.
+
+1. In the Tailscale admin console, open **DNS**, turn on MagicDNS, then **Enable HTTPS** under HTTPS Certificates. Your
+   machine names then show up in public certificate logs.
+2. On the server, run `tailscale serve --bg 7171` (with `sudo` if it asks). `tailscale serve status` shows the address, and
+   `tailscale serve --https=443 off` stops it.
+3. Put that address in `allowed_origins`, as in `https://<machine>.<tailnet>.ts.net`.
+
+Use `serve`, not `funnel`: Funnel is public.
+
+#### Cloudflare Tunnel
+
+**A tunnel alone is public.** Anyone who knows the name reaches your login page. A client certificate or Cloudflare Access
+is what keeps others out, so set one of them up before you add the route. Also know that Cloudflare ends TLS on its own
+servers: it can see everything that passes, including your terminal.
+
+**A client certificate** is what I use. Only a device that holds it gets through.
+
+1. In your domain's **SSL/TLS** > **Client Certificates**, edit **Hosts** and add `helmyard.example.com`.
+2. Press **Add Certificate**, and save the certificate and the key. The key is shown only once.
+3. Add a WAF custom rule with the action **Block** and this expression:
+
+   ```
+   (http.host eq "helmyard.example.com" and (not cf.tls_client_auth.cert_verified or cf.tls_client_auth.cert_revoked))
+   ```
+
+4. Pack the two files and import the result on your phone and in your browsers:
+
+   ```sh
+   openssl pkcs12 -export -out helmyard.p12 -inkey private-key.pem -in cert.pem
+   ```
+
+**Or Cloudflare Access**, which asks you to sign in. Under **Zero Trust** > **Access controls** > **Applications**, create a
+**Self-hosted and private** application for the public hostname, with an Allow policy whose **Emails** selector is only your
+address.
+
+**Then the tunnel:** under **Networking** > **Tunnels**, create one and run the command it shows on the server. On its
+**Routes** tab add a **Published application** for `helmyard.example.com` with the service URL `http://127.0.0.1:7171`.
+Leave **HTTP Host Header** empty. WebSockets need no setting.
+
+Before you log in, open the address from a device without the certificate, or a private window for Access. You should be
+turned away.
 
 **Listening on the network** is possible with `listen: 0.0.0.0:7171`. A login is still needed, but the traffic is plain
 HTTP, and whoever can read it can take over your login. Do it only inside a VPN or another network you trust.
@@ -300,7 +362,7 @@ What it does not do:
 - **Releases are not signed yet.** The checksum comes from the same place as the download. It catches a broken download. It
   would not catch someone who took over the repository.
 
-Helmyard has no telemetry. It asks GitHub for updates. It talks to Jira, ntfy, your browser's push service or Microsoft only
+Helmyard has no telemetry. It asks GitHub for updates. It talks to ntfy, your browser's push service or Microsoft only
 if you turn those features on, and to PyPI when you install the MCP server of the ticket board. If an agent uses its own
 endpoint, Helmyard asks that endpoint which models it has. Claude Code and Codex talk to their providers as they always do. The details are in
 [SECURITY.md](SECURITY.md), and so is how to report a vulnerability.
@@ -312,7 +374,7 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 | Command | What it does |
 |---|---|
 | `helmyard login`, `logout` | Log a browser in, or log all of them out |
-| `helmyard launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--cwd` and `--permissions` choose the rest |
+| `helmyard launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--effort`, `--cwd` and `--permissions` choose the rest, and `helmyard launch --help` lists what there is |
 | `helmyard launch --shell` | Start a session that is only a shell |
 | `helmyard list`, `show ID` | See the sessions |
 | `helmyard stop ID`, `resume ID` | Stop a session, or bring it back |
@@ -359,8 +421,7 @@ Many features of the original framework are not here yet. This is the pipeline, 
 
 - **Orchestration.** Flows described in a file, with steps, gates, reviews and workers in their own worktrees, and pages to
   follow a run. This is the largest missing part.
-- **A task board in the app.** One redesigned page for my own ticket board and for Jira. GitHub Issues should follow as
-  another source.
+- **A task board in the app.** One page in the app for my own ticket board. GitHub Issues should follow as another source.
 - **Model routing.** Roles that choose the right agent and model, a fallback when one is unavailable, and tokens and cost
   for each piece of work.
 - **Agents without a terminal**, for work that nobody needs to watch.

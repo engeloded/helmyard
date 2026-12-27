@@ -295,3 +295,24 @@ func TestAgentReportsWhatItWritesToThisDaemon(t *testing.T) {
 		t.Error("a session that does not run reports nothing")
 	}
 }
+
+// The choice about the update check is read when a run starts, so a resume follows a change.
+func TestCodexUpdateCheckFollowsTheConfiguration(t *testing.T) {
+	r := newRig(t)
+	req := r.request("plain-codex")
+	req.Prompt = "hi"
+	row := r.launched(req)
+	const off = "check_for_update_on_startup=false"
+	if argv := r.run(row.ID).Argv; !slices.Contains(argv, off) {
+		t.Fatalf("launch %q", argv)
+	}
+	r.reconcile()
+	r.killed(row.ID)
+	spec := r.agents["plain-codex"]
+	spec.UpdateCheck = true
+	r.agents["plain-codex"] = spec
+	r.resumed(row.ID)
+	if argv := r.run(row.ID).Argv; slices.Contains(argv, off) {
+		t.Fatalf("resume %q", argv)
+	}
+}

@@ -6,7 +6,7 @@ import { Outbox, outboxOf } from '@/components/chat/chatOutbox'
 
 const api = vi.hoisted(() => ({
   getChat: vi.fn(), getChatEntry: vi.fn(), getChatPhoto: vi.fn(), getAgentScreen: vi.fn(), pressChatKey: vi.fn(), chooseChatLine: vi.fn(), askChatAgent: vi.fn(), getChatResult: vi.fn(), forgetChatResult: vi.fn(async () => {}),
-  sendChatMessage: vi.fn(), editChatMessage: vi.fn(), getChatMessage: vi.fn(), uploadChatPhoto: vi.fn(), getChatCommands: vi.fn(), getUploadedChatPhoto: vi.fn(),
+  sendChatMessage: vi.fn(), editChatMessage: vi.fn(), getChatMessage: vi.fn(), uploadChatPhoto: vi.fn(), getChatCommands: vi.fn(), getUploadedChatPhoto: vi.fn(), cancelChatLine: vi.fn(),
 }))
 vi.mock('@/api/client', () => api)
 
@@ -81,16 +81,13 @@ it('shows that it runs until the conversation has it, and what it printed', asyn
   expect(screen.getByRole('region', { name: 'Output of your command' })).toHaveTextContent('Failed with exit code 2nope')
 })
 
-it('goes on showing one that hangs, holds back the next one, and stops it', async () => {
+it('goes on showing one that hangs, and stops it', async () => {
   await show()
   api.getAgentScreen.mockResolvedValue({ hold: '', text: '', works: true })
   write('!sleep 600')
   await press('Run')
   for (let i = 0; i < 20; i++) await pass(3000)
   expect(running()).toBeInTheDocument()
-  write('!ls')
-  expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled()
-  expect(screen.getByText(/You can run this when that is done/)).toBeInTheDocument()
   api.askChatAgent.mockResolvedValue({ outcome: 'stopped', returned: [] })
   api.getAgentScreen.mockResolvedValue({ hold: '', text: '' })
   await press('Stop')
@@ -215,6 +212,262 @@ it('has another id for a message than for a lost command with the same text', as
   expect(ids()[2]).not.toBe(ids()[1])
   await lose('!ls') // the very same keeps its id, so that it cannot run twice
   expect(ids()[3]).toBe(ids()[2])
+})
+
+const waits = () => screen.queryByRole('status', { name: 'Your command waits' })
+const box = () => screen.getByRole('textbox', { name: 'Message' })
+/** Sends "!ls" while the agent works, so that it waits. */
+const showWaiting = async () => {
+  api.sendChatMessage.mockResolvedValueOnce({ id: 'x', outcome: 'waiting' })
+  api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'waiting' })
+  await show('running')
+  write('!ls')
+  expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
+  await press('Run')
+}
+
+it('takes a command while the agent works, and shows it waiting, then running', async () => {
+  await showWaiting()
+  expect(waits()).toHaveTextContent('!lsWaiting. Runs when the agent is done.')
+  expect(running()).toBeNull()
+  expect(box()).toHaveValue('')
+  await pass(10_000)
+  expect(waits()).toBeInTheDocument()
+  // Messages go on, but there is room for one command only.
+  write('!pwd')
+  expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled()
+  expect(screen.getByText(/Another command waits already/)).toBeInTheDocument()
+  write('and the tests')
+  await press('Send')
+  expect(api.sendChatMessage).toHaveBeenLastCalledWith(`x${n}`, expect.objectContaining({ text: 'and the tests' }))
+  expect(waits()).toBeInTheDocument()
+  api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'delivered' })
+  await pass(2000)
+  expect(waits()).toBeNull()
+  expect(running()).toHaveTextContent('!ls')
+})
+
+it('gives a command back that is cancelled', async () => {
+  await showWaiting()
+  const { id } = api.sendChatMessage.mock.lastCall![1]
+  api.cancelChatLine.mockResolvedValue({ cancelled: true })
+  api.getChatMessage.mockResolvedValue({ id, outcome: 'refused', reason: 'shell-cancelled' })
+  await press('Cancel this command')
+  expect(api.cancelChatLine).toHaveBeenCalledWith(`x${n}`, id)
+  expect(waits()).toBeNull()
+  expect(box()).toHaveValue('!ls')
+  expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
+})
+
+it('gives a command back on Stop, and never as a part of something else', async () => {
+  await showWaiting()
+  write('!pwd')
+  api.askChatAgent.mockResolvedValue({ outcome: 'stopped', returned: [] })
+  api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'shell-cancelled' })
+  await press('Stop')
+  expect(waits()).toBeNull()
+  expect(running()).toBeNull()
+  expect(box()).toHaveValue(' !ls\n\n!pwd')
+  expect(screen.getByText(/The command is now a text above/)).toBeInTheDocument()
+})
+
+it('keeps a command apart from the edit of an earlier message', async () => {
+  await showWaiting()
+  const outbox = outboxOf(`x${n}`)
+  act(() => outbox.startEdit('c~1', { id: '1.0', kind: 'user', text: 'go' }))
+  api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'shell-cancelled' })
+  await pass(2000)
+  expect(box()).toHaveValue('go')
+  act(() => outbox.cancelEdit())
+  expect(box()).toHaveValue('!ls')
+})
+
+it('says why a command waits when that is not the work of the agent', async () => {
+  await showWaiting()
+  const { id } = api.sendChatMessage.mock.lastCall![1]
+  for (const [why, text] of [['draft', 'when the message box in Terminal is empty'], ['question', 'when the agent has your answer'], ['shell-menu', 'when the menu on the agent’s screen is closed']]) {
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', line: { id, text: '!ls', why } })
+    await pass(4000)
+    expect(waits()).toHaveTextContent(text)
+  }
+})
+
+it('says that a command was dropped with the daemon, and still has it after a reload', async () => {
+  await showWaiting()
+  const again = new Outbox(`x${n}`)
+  expect(again.get().waiting).toMatchObject({ text: '!ls' })
+  api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'shell-dropped' })
+  await pass(2000)
+  expect(box()).toHaveValue('!ls')
+  expect(screen.getByText(/ended before its turn came/)).toBeInTheDocument()
+  expect(api.sendChatMessage).toHaveBeenCalledOnce()
+})
+
+it('goes on when nobody knows whether a command that waited has run', async () => {
+  await showWaiting()
+  api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'unconfirmed' })
+  await pass(2000)
+  expect(waits()).toBeNull()
+  expect(screen.getByRole('region', { name: 'A command may not have run' })).toBeInTheDocument()
+})
+
+const OTHER = { id: 'other', text: '!make', why: 'shell-busy' }
+/** Another device has sent "!make" while the agent works. */
+const showOther = async () => {
+  await show('running')
+  api.getAgentScreen.mockResolvedValue({ hold: '', text: '', line: OTHER })
+  await pass(4000)
+  expect(waits()).toHaveTextContent('!make')
+}
+const otherIsGone = async () => {
+  api.getAgentScreen.mockResolvedValue({ hold: '', text: '' })
+  await pass(6000)
+  expect(waits()).toBeNull()
+}
+
+it('has the text of a command from another page where Cancel was pressed', async () => {
+  await showOther()
+  api.cancelChatLine.mockResolvedValue({ cancelled: true })
+  await press('Cancel this command')
+  expect(waits()).toBeNull()
+  expect(box()).toHaveValue('!make')
+  expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
+  await otherIsGone()
+  expect(box()).toHaveValue('!make')
+  expect(screen.queryByText(/another page/)).toBeNull()
+})
+
+it('has no command of another page where it is too late to cancel', async () => {
+  await showOther()
+  api.cancelChatLine.mockResolvedValue({ cancelled: false })
+  await press('Cancel this command')
+  expect(box()).toHaveValue('')
+})
+
+it.each([
+  ['stopped', '', '!make'],
+  ['refused', '', '!make'],
+  ['stopped', 'and this', ' !make\n\nand this'],
+])('has the text of a command from another page where Stop was pressed: %s, "%s"', async (outcome, written, value) => {
+  await showOther()
+  if (written) write(written)
+  api.askChatAgent.mockResolvedValue({ outcome, ...(outcome === 'refused' && { reason: 'busy' }), returned: [], line: OTHER })
+  await press('Stop')
+  expect(waits()).toBeNull()
+  expect(box()).toHaveValue(value)
+  if (outcome === 'refused') expect(screen.getByText(/The agent was not stopped/)).toBeInTheDocument()
+  await otherIsGone()
+  expect(box()).toHaveValue(value)
+})
+
+it.each(['stopped', 'refused'])('has a command of its own back once after Stop: %s', async (outcome) => {
+  await showWaiting()
+  const { id } = api.sendChatMessage.mock.lastCall![1]
+  api.askChatAgent.mockResolvedValue({ outcome, ...(outcome === 'refused' && { reason: 'busy' }), returned: [], line: { ...OTHER, id, text: '!ls' } })
+  api.getChatMessage.mockResolvedValue({ id, outcome: 'refused', reason: 'shell-cancelled' })
+  await press('Stop')
+  await pass(6000)
+  expect(box()).toHaveValue('!ls')
+})
+
+it('has a command of its own once when it was back before the answer to Stop, also after a reload', async () => {
+  await showWaiting()
+  const { id } = api.sendChatMessage.mock.lastCall![1]
+  api.askChatAgent.mockReturnValue(new Promise(() => {}))
+  api.getChatMessage.mockResolvedValue({ id, outcome: 'refused', reason: 'shell-cancelled' })
+  await press('Stop')
+  await pass(3000)
+  expect(box()).toHaveValue('!ls')
+  api.getChatResult.mockResolvedValue({ outcome: 'stopped', returned: [], line: { ...OTHER, id, text: '!ls' } })
+  const again = new Outbox(`x${n}`)
+  await pass(0)
+  expect(again.get()).toMatchObject({ text: '!ls', pending: undefined })
+})
+
+it.each([
+  ['refused', /A command from another page did not run: !make/],
+  ['unconfirmed', /not known whether a command from another page has run: !make/],
+  ['delivered', null],
+])('says what became of a command from another page: %s', async (outcome, text) => {
+  await showOther()
+  api.getChatMessage.mockRejectedValueOnce(new TypeError('gone')).mockResolvedValue({ id: 'other', outcome, reason: 'shell-dropped' })
+  await otherIsGone()
+  await pass(3000) // the first look failed
+  expect(api.getChatMessage).toHaveBeenCalledWith(`x${n}`, 'other')
+  if (text) expect(screen.getByText(text)).toBeInTheDocument()
+  else expect(screen.queryByText(/another page/)).toBeNull()
+  expect(box()).toHaveValue('')
+})
+
+// The answer to Stop or Cancel can take longer than the next look at the agent's screen.
+it.each([
+  ['Stop', 'stopped'],
+  ['Stop', 'refused'],
+  ['Cancel this command', ''],
+])('has the text of a command from another page once when the screen tells of it before the answer: %s %s', async (button, outcome) => {
+  await showOther()
+  let answer = (_: unknown) => {}
+  const slow = new Promise((done) => (answer = done))
+  api.askChatAgent.mockReturnValue(slow)
+  api.cancelChatLine.mockReturnValue(slow)
+  api.getChatMessage.mockResolvedValue({ id: 'other', outcome: 'refused', reason: 'shell-cancelled' })
+  await press(button)
+  await otherIsGone()
+  expect(screen.getByText(/did not run: !make/)).toBeInTheDocument()
+  expect(box()).toHaveValue('')
+  await act(async () => answer(outcome ? { outcome, ...(outcome === 'refused' && { reason: 'busy' }), returned: [], line: OTHER } : { cancelled: true }))
+  expect(box()).toHaveValue('!make')
+  expect(screen.queryByText(/did not run: !make/)).toBeNull()
+  await pass(6000)
+  expect(box()).toHaveValue('!make')
+})
+
+it('keeps the notice of a command that Stop did not cancel', async () => {
+  await showOther()
+  let answer = (_: unknown) => {}
+  api.askChatAgent.mockReturnValue(new Promise((done) => (answer = done)))
+  api.getChatMessage.mockResolvedValue({ id: 'other', outcome: 'refused', reason: 'shell-dropped' })
+  await press('Stop')
+  await otherIsGone()
+  await act(async () => answer({ outcome: 'not-working', returned: [] }))
+  expect(screen.getByText(/did not run: !make/)).toBeInTheDocument()
+  write('on')
+  expect(screen.queryByText(/did not run: !make/)).toBeNull()
+})
+
+// Stop also reaches a command whose first try goes on.
+it.each([['Run', 'Stop'], ['Stop', 'Run']])('has a command once that Stop drops before it waits: the answer to %s, then to %s', async (first) => {
+  let ran = (_: unknown) => {}
+  let stopped = (_: unknown) => {}
+  api.sendChatMessage.mockReturnValueOnce(new Promise((done) => (ran = done)))
+  api.askChatAgent.mockReturnValue(new Promise((done) => (stopped = done)))
+  await show('running')
+  write('!ls')
+  await press('Run')
+  const { id } = api.sendChatMessage.mock.lastCall![1]
+  await press('Stop')
+  const answers = [() => ran({ id, outcome: 'refused', reason: 'shell-cancelled' }), () => stopped({ outcome: 'stopped', returned: [], line: { ...OTHER, id, text: '!ls' } })]
+  if (first === 'Stop') answers.reverse()
+  for (const answer of answers) await act(async () => answer())
+  expect(box()).toHaveValue('!ls')
+  await pass(6000)
+  expect(box()).toHaveValue('!ls')
+  expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
+})
+
+it('says nothing of a command that another tab of this browser has back in the same box', async () => {
+  await showWaiting()
+  const { id } = api.sendChatMessage.mock.lastCall![1]
+  api.getAgentScreen.mockResolvedValue({ hold: '', text: '', line: { ...OTHER, id } })
+  await pass(4000)
+  expect(waits()).toHaveTextContent('!ls')
+  localStorage.setItem(`helmyard-chat-draft:x${n}`, JSON.stringify({ text: '!ls', photos: [] }))
+  act(() => void window.dispatchEvent(new StorageEvent('storage', { key: `helmyard-chat-draft:x${n}` })))
+  expect(waits()).toBeNull()
+  api.getChatMessage.mockResolvedValue({ id, outcome: 'refused', reason: 'shell-cancelled' })
+  await otherIsGone()
+  expect(box()).toHaveValue('!ls')
+  expect(screen.queryByText(/another page/)).toBeNull()
 })
 
 // Words that were a message, or that somebody else wrote, get no sign and no Run.

@@ -41,6 +41,7 @@ func TestResumeOfAConversation(t *testing.T) {
 		{"what a session keeps", nil, []string{"resume", "--agent", "codex"}, []string{all}, "(main), resumes with permissions yolo"},
 		{"nothing chosen", say("\n"), []string{"resume", "--agent", "codex", "--search", "x"}, []string{all + "x"}, "ship it"},
 		{"by its id", nil, []string{"resume", "c1", "--agent", "codex", "--permissions", "yolo"}, []string{strings.Replace(resumed, `:""`, `:"yolo"`, 1)}, "tmux attach"},
+		{"with a model and an effort", nil, []string{"resume", "c1", "--agent", "codex", "--model", "m", "--effort", "low"}, []string{`POST /api/conversations/c1/resume {"agent":"codex","effort":"low","model":"m","permission_mode":""}`}, "tmux attach"},
 		{"as JSON", say("1\n"), []string{"resume", "--json", "--agent", "codex"}, []string{all}, `"folder_gone":true`},
 	} {
 		d.asked = nil

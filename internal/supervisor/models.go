@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"sync"
 	"time"
@@ -51,8 +52,51 @@ func (l *modelLists) get(run string, ask func() ([]harness.Model, error)) ([]har
 	return models, nil
 }
 
-// Models are those that the session's agent offers, none when it has no choice.
+// Models are those that the session's agent offers, none when it has no choice: the same as a new
+// session of the agent has, with Restart for each that the menu of the running one is without.
 func (s *Supervisor) Models(ctx context.Context, id string) ([]harness.Model, error) {
+	menu, err := s.menuModels(ctx, id)
+	if err != nil || menu == nil {
+		return nil, err
+	}
+	row, err := s.cfg.Store.GetSession(id)
+	if err != nil {
+		return nil, err
+	}
+	offered, err := s.AgentModels(ctx, row.Agent)
+	if err != nil {
+		log.Printf("session %s: only the models of its agent's menu are offered: %v", id, err)
+		return menu, nil
+	}
+	return withOffered(menu, offered), nil
+}
+
+// withOffered has the models of the menu, as the menu names them, without those that the agent's
+// gateway does not serve, and then what a new session is offered besides. What only the menu has
+// comes from the settings of the project.
+func withOffered(menu, offered []harness.Model) []harness.Model {
+	inMenu, unlisted := map[string]bool{}, map[string]bool{}
+	for _, m := range offered {
+		unlisted[m.ID] = m.Unlisted
+	}
+	out := []harness.Model{}
+	for _, m := range menu {
+		inMenu[m.ID] = true
+		if !unlisted[m.ID] {
+			out = append(out, m)
+		}
+	}
+	for _, m := range offered {
+		if !inMenu[m.ID] && !m.Unlisted {
+			m.Restart, m.Runs = true, harness.ModelName(m.ID) // the agent knows no other name for it
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// menuModels are those that the menu of the session's agent has.
+func (s *Supervisor) menuModels(ctx context.Context, id string) ([]harness.Model, error) {
 	row, err := s.cfg.Store.GetSession(id)
 	list := harness.ModelsOf(row.Harness).List
 	if err != nil || list == nil {

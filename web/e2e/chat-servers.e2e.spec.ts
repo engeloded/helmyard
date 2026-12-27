@@ -17,6 +17,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
       test(`${agent}: the MCP servers on a ${screen} in ${engine}`, async ({ playwright }) => {
         test.setTimeout(150_000)
         const talk = await start(agent)
+        if (agent === 'codex') fs.writeFileSync(`${talk.file}.slow`, '')
         const touch = screen !== 'desktop'
         const browser = await playwright[engine].launch()
         try {
@@ -55,7 +56,12 @@ for (const engine of ['webkit', 'chromium'] as const) {
               })
             }
             await open()
-            await expect(list).toContainText('Needs sign-in')
+            // Codex writes one line until its slowest server has answered, here for longer than an answer settles.
+            if (agent === 'codex') {
+              await expect(list).toContainText('Waiting for the servers to answer')
+              await shot('loading')
+            }
+            await expect(list).toContainText('Needs sign-in', { timeout: 20_000 })
             if (agent === 'claude') {
               const docs = list.getByRole('button', { name: /^docs/ })
               const height = async () => (await list.boundingBox())!.height
@@ -74,7 +80,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
               await expect(list).toContainText('codex mcp login calendar')
               await tap('MCP servers', 'Show tools')
               await press(list.locator('summary'))
-              await expect(list.getByText('search_docs')).toBeVisible()
+              await expect(list.getByText('search_docs')).toBeVisible({ timeout: 20_000 })
               await shot('tools')
               await tap('MCP servers', 'Close')
               await expect(list).toHaveCount(0)

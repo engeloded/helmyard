@@ -32,6 +32,18 @@ func (s *Supervisor) works(to recipient) (bool, error) {
 	return s.saysBusy(to)
 }
 
+// hasWork is works for a shell line, which also comes after what the agent has queued.
+func (s *Supervisor) hasWork(ctx context.Context, to recipient) (bool, error) {
+	if busy, err := s.works(to); err != nil || busy {
+		return busy, err
+	}
+	queued, err := s.queueOf(ctx, to)
+	if errors.Is(err, errQueueUnseen) {
+		return false, nil // no message box is there: whoever types finds that out
+	}
+	return len(queued) > 0, err
+}
+
 // saysBusy reports that the agent's process says that it works, for an agent whose conversation does
 // not tell that of a shell line.
 func (s *Supervisor) saysBusy(to recipient) (bool, error) {
@@ -59,11 +71,11 @@ func (s *Supervisor) worksUntold(to recipient) bool {
 func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, e errand) (store.MessageRefusal, error) {
 	entered, why := false, store.RefusedShellUnread
 	err := s.input.Submit(typing, to.pane, nil, e.text, func() string {
-		if !s.unchanged(to, e) {
+		why = store.RefusedShellBusy
+		if !s.unchanged(to, e) || e.wanted != nil && !e.wanted() {
 			return ""
 		}
-		if busy, err := s.works(to); err != nil || busy {
-			why = store.RefusedShellBusy
+		if busy, err := s.hasWork(typing, to); err != nil || busy {
 			return ""
 		}
 		why = store.RefusedShellUnread

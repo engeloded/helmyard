@@ -61,6 +61,16 @@ func (a *commandAnswers) begin(session, command, written string, shown harness.S
 		run: strconv.FormatInt(now.UnixNano(), 36), changed: now, looked: now}
 }
 
+// above is the end of the conversation when the command was typed, as far as it is indented.
+func (a *commandAnswers) above(session string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if c := a.typed[session]; c != nil {
+		return harness.Bare(strings.Join(dialogPart(c.rows), "\n"))
+	}
+	return ""
+}
+
 // forget is for anything else that is sent.
 func (a *commandAnswers) forget(session string) {
 	a.mu.Lock()
@@ -93,6 +103,11 @@ func (a *commandAnswers) since(session, written string, shown harness.Screen, no
 		delete(a.typed, session)
 		return nil
 	}
+	// Its sign blinks, or stands still for as long as it takes: either way the answer comes later.
+	if last := len(rows) - 1; last >= 0 && loadingRow.MatchString(rows[last]) {
+		rows[last] = "•" + strings.TrimLeft(rows[last], "•◦")
+		c.changed = now
+	}
 	if text := strings.Join(rows, "\n"); text != "" && (c.said == nil || text != c.said.Text) {
 		c.said, c.changed = &Said{Command: c.name, Text: text, Run: c.run, Cut: isCut}, now
 	}
@@ -104,6 +119,10 @@ var sentRow = regexp.MustCompile(`^(?:› \S|/[a-z][\w-]*(?:\s|$))`)
 
 // turnRow stands there while the agent works.
 var turnRow = regexp.MustCompile(`^[•◦] Working \(\d`)
+
+// loadingRow is the last row while a command of Codex still gets its answer, as /mcp does until its
+// slowest server is there.
+var loadingRow = regexp.MustCompile(`^[•◦] Loading .*…$`)
 
 // writtenSoFar names the conversation that the agent is in, and how long it is.
 func writtenSoFar(talks []conversation) string {

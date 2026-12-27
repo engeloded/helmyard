@@ -10,6 +10,8 @@ export interface Draft {
   listen: Listen
   ntfy: { enabled: boolean; server: string; topic: string; tokenEnv: string; includeText: boolean }
   publicUrl: string
+  /** Whether sessions of Codex skip its update check, as they do by default. */
+  codexSkipsUpdates: boolean
 }
 
 export const draftOf = (settings: SetupSettings): Draft => ({
@@ -18,6 +20,7 @@ export const draftOf = (settings: SetupSettings): Draft => ({
   listen: readListen(settings.listen),
   ntfy: ntfyOf(settings),
   publicUrl: settings.public_url,
+  codexSkipsUpdates: !settings.updates.codex,
 })
 
 const ntfyOf = ({ alerts: { ntfy } }: SetupSettings): Draft['ntfy'] => ({
@@ -70,6 +73,10 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     ntfy('token_env', 'The ntfy token is in the variable', draft.ntfy.tokenEnv, was.tokenEnv, draft.ntfy.tokenEnv || 'none')
     ntfy('include_text', 'What the agent said goes to the ntfy server', draft.ntfy.includeText, was.includeText, draft.ntfy.includeText ? 'yes' : 'no')
     if (draft.publicUrl !== settings.public_url) put(['public_url'], 'Links in alerts open', draft.publicUrl, draft.publicUrl || 'the default address')
+  }
+  const codex = !draft.codexSkipsUpdates
+  if (codex !== settings.updates.codex) {
+    put(['updates', 'codex'], 'The update check of Codex in sessions Helmyard starts', codex, codex ? 'kept' : 'skipped')
   }
   return { text: next, changes }
 }

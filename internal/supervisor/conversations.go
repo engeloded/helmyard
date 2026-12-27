@@ -148,6 +148,21 @@ func (s *Supervisor) launchedWith(row store.Session, file chat.File) harness.Set
 	return launched(run.Argv, file.ID)
 }
 
+// resumedWith is what an agent was told that goes on with a conversation, nothing for any other. Its
+// screen can show an earlier choice of a model again, with the rest of the conversation, and the
+// title above that is soon out of sight. What was chosen since then the conversation tells.
+func (s *Supervisor) resumedWith(to recipient) harness.Setup {
+	launched := harness.ModelsOf(to.row.Harness).Launched
+	if launched == nil || len(to.talks) == 0 || to.agent.byHand() {
+		return harness.Setup{}
+	}
+	run, err := s.cfg.Store.LatestRun(to.row.ID)
+	if err != nil || run.Kind != store.RunResume {
+		return harness.Setup{}
+	}
+	return launched(run.Argv, to.talks[0].id)
+}
+
 // conversationsOf finds what the agent in the pane may be working on now. The user can
 // leave the conversation in the ledger for another one in the same pane.
 func (s *Supervisor) conversationsOf(row store.Session, panePID int) ([]conversation, error) {

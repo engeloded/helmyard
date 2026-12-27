@@ -11,6 +11,9 @@ var codexServers = ServerPages{Answer: codexServersAnswer}
 
 const codexAllServers = "/mcp verbose"
 
+// codexLoading is all that /mcp writes until every server has answered or failed.
+const codexLoading = "• Loading MCP inventory…"
+
 var (
 	codexServer = regexp.MustCompile(`^  • (.+): (.+?) \((\d+ tools?)\)$`)
 	codexTools  = regexp.MustCompile(`^    • Tools: (.+)$`)
@@ -21,6 +24,9 @@ var (
 func codexServersAnswer(command, text string) *ServersPage {
 	if command != "/mcp" {
 		return nil
+	}
+	if strings.HasSuffix(text, codexLoading) {
+		return &ServersPage{Kind: ServersLoading}
 	}
 	page := &ServersPage{Kind: ServersList}
 	// current is the server whose tools come next. One that has lost its name, or is written in a

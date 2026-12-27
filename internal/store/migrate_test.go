@@ -113,6 +113,28 @@ func TestAShellThatWasLeftDidNotCrash(t *testing.T) {
 	}
 }
 
+func TestSessionsOfBeforeHaveNoEffort(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.db")
+	oldDatabase(t, path, 7)
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if z, err := s.GetSession("z"); err != nil || z.Effort != "" {
+		t.Errorf("%+v %v", z, err)
+	}
+	if z, err := s.SetModel("z", "m", "high"); err != nil || z.Model != "m" || z.Effort != "high" {
+		t.Errorf("%+v %v", z, err)
+	}
+	one := session("new")
+	one.Effort = "max"
+	launch(t, s, one)
+	if got, err := s.GetSession("new"); err != nil || got.Effort != "max" {
+		t.Errorf("%+v %v", got, err)
+	}
+}
+
 // The step that admits plan and auto keeps the sessions, their order, what they have and what
 // refers to them, from the versions with and without own_subagents.
 func TestUpgradeToMorePermissionModes(t *testing.T) {

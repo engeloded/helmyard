@@ -27,6 +27,9 @@ type Model struct {
 	// Unlisted says that the agent's gateway does not serve it. It is not offered, but settings that
 	// name it still have to be understood.
 	Unlisted bool `json:"-"`
+	// Restart says that the menu of a running agent does not have it, so that the agent has to be
+	// started again to run with it.
+	Restart bool `json:"restart,omitempty"`
 }
 
 // Window says which size of context a model has that comes with two. It is empty when that is not

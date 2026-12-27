@@ -25,7 +25,7 @@ export const SECTIONS: Section[] = [
     groups: [{ title: 'Agents and shell', keys: ['agents', 'default_agent', 'permissions', 'shell'] }],
   },
   {
-    id: 'projects', title: 'Projects and tasks', about: 'Folders, tickets and their buttons', words: 'jira',
+    id: 'projects', title: 'Projects', about: 'Folders to start in', words: '',
     groups: [{ title: 'Projects', keys: ['projects'] }, { title: 'Tickets', keys: ['tasks'] }, { title: 'Ticket buttons', keys: ['actions'] }],
   },
   {

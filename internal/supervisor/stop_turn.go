@@ -30,6 +30,8 @@ type StopResult struct {
 	// Returned are the messages that waited for the agent, and the last one when it had not begun
 	// that.
 	Returned
+	// Line is the shell line that waited, and that does not run now, whatever came of the rest.
+	Line *WaitingLine
 }
 
 // How long to wait for the end of a stopped turn, and how often to look.
@@ -52,10 +54,25 @@ const returnWait = time.Second
 // which can look like a box with text, one is an answer. A background command or agent goes on.
 // What the agent has queued comes back first, since it could start on that. known is what the
 // page sent. Unless kept says that what comes back can be stored, it stops only an agent that has
-// nothing queued.
+// nothing queued. A shell line that waits is dropped in any case.
 func (s *Supervisor) StopAgent(ctx context.Context, id string, known []UserMessage, kept bool) (StopResult, error) {
 	// Someone who hangs up must not leave it half done.
 	ctx = context.WithoutCancel(ctx)
+	// First: a line that waits for the agent would run as soon as that has stopped.
+	line, err := s.dropLine(id, "")
+	if err != nil {
+		log.Printf("stop: session=%s: shell line: %v", id, err)
+	}
+	result, err := s.stopTurn(ctx, id, known, kept)
+	if err != nil && line != nil { // its text is in this answer alone
+		log.Printf("stop: session=%s: %v", id, err)
+		result, err = stopRefused(store.RefusedUnchecked), nil
+	}
+	result.Line = line
+	return result, err
+}
+
+func (s *Supervisor) stopTurn(ctx context.Context, id string, known []UserMessage, kept bool) (StopResult, error) {
 	to, release, refusal, err := s.takeKeys(ctx, id)
 	if err != nil || refusal != "" {
 		return stopRefused(refusal), err

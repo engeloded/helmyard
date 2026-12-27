@@ -19,7 +19,7 @@ export function FolderStep({ draft, onChange }: { draft: Draft; onChange: (next:
       </label>
       <div className="space-y-2">
         <p className="font-medium">Project folders</p>
-        <p className="text-muted-foreground">The home page offers them to start in. The key is a short name. With tickets from Jira it is the part before the number, such as PROJ. You can leave this empty.</p>
+        <p className="text-muted-foreground">The home page offers them to start in. The key is a short name. For tickets it is the part before the number, such as PROJ. You can leave this empty.</p>
         {draft.projects.map((project, i) => (
           <div key={i} role="group" aria-label={`Project ${i + 1}`} className="flex gap-2">
             <input className={`${inputClass} !w-28 shrink-0`} aria-label="Key" placeholder="PROJ" value={project.name} onChange={(e) => setProject(i, { name: e.target.value.trim() })} {...plain} />

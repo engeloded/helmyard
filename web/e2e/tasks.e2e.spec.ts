@@ -14,7 +14,7 @@ import { STATE_ENV } from './state'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const EDITED = 'Do exactly this:\n  "quoted", {key} stays, $HOME too'
 
-test('@small with tasks off there is no entry, no page and no request for tickets', async ({ page }) => {
+test('@small without the experiment there is no entry, no page and no request for tickets', async ({ page }) => {
   const asked: string[] = []
   page.on('request', (r) => /\/api\/(tickets|actions)/.test(r.url()) && asked.push(r.url()))
   const { baseURL } = await authenticate(page)
@@ -23,6 +23,10 @@ test('@small with tasks off there is no entry, no page and no request for ticket
   await page.goto(baseURL + '/tasks')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Tasks' })).toHaveCount(0)
+  await page.goto(baseURL + '/settings/projects')
+  await expect(page.getByRole('heading', { level: 2, name: 'Projects' })).toBeVisible()
+  await expect(page.getByRole('radiogroup', { name: 'Tickets from' })).toHaveCount(0)
+  await expect(page.getByText(/Jira/)).toHaveCount(0)
   expect(asked).toEqual([])
 })
 
@@ -62,6 +66,7 @@ test.describe('with Jira', () => {
       fs.mkdirSync(path.join(root, 'ab'))
       return [
         config(),
+        'experimental: { jira: true }',
         'tasks:',
         '  mode: jira',
         `  site: ${fake.site}`,

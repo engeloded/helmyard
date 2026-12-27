@@ -18,6 +18,7 @@ export function SessionMetadata({ session }: { session: Session }) {
             {!isShell(session) && <Field label="agent" value={session.agent} mono />}
             {!isShell(session) && <Field label="harness" value={session.harness} mono />}
             {session.model && <Field label="model" value={session.model} mono />}
+            {session.effort && <Field label="effort" value={session.effort} mono />}
             {!isShell(session) && <Field label="mode" value={session.permission_mode} mono />}
             <Field label="cwd" value={session.cwd} mono />
             <Field label="tmux session" value={session.tmux_session} mono />
