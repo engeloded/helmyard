@@ -1,26 +1,52 @@
 import type { SetupInfo, SetupSettings } from '@/api/setup'
-import { setValue } from './config/configText'
+import type { ConfigField, Harness, Recovery } from '@/api/types'
+import { joinCommand } from './commandLine'
+import { readConfig, setValue, valueAt, type Value } from './config/configText'
+import { labelOf, wrongName } from './config/formPlan'
+import { wordOf } from './config/words'
 import { isPort, readListen, writeListen, type Listen } from './listen'
 
 /** What the user chooses in the setup. */
 export interface Draft {
-  /** One word of the command on each line. */
-  shell: string
+  /** The words of the command. */
+  shell: string[]
+  /** One more agent, run by a wrapper. */
+  wrapper: { name: string; harness: Harness; command: string[] } | null
+  defaultAgent: string
+  permissions: string
+  browser: boolean
+  phone: boolean
+  updateCheck: boolean
+  palette: string
   projects: { name: string; folder: string }[]
   listen: Listen
   ntfy: { enabled: boolean; server: string; topic: string; tokenEnv: string; includeText: boolean }
   publicUrl: string
   /** Whether sessions of Codex skip its update check, as they do by default. */
   codexSkipsUpdates: boolean
+  /** What happens to sessions after a reboot, and what one that is to go on is asked. */
+  recovery: Recovery
+  prompt: string
+  defaultPrompt: string
 }
 
-export const draftOf = (settings: SetupSettings): Draft => ({
-  shell: settings.shell.join('\n'),
+export const draftOf = (settings: SetupSettings, fields: ConfigField[]): Draft => ({
+  shell: settings.shell,
+  wrapper: null,
+  defaultAgent: settings.default_agent,
+  permissions: settings.permissions,
+  browser: settings.alerts.browser,
+  phone: settings.alerts.phone,
+  updateCheck: settings.updates.check,
+  palette: settings.theme.palette,
   projects: settings.projects,
   listen: readListen(settings.listen),
   ntfy: ntfyOf(settings),
   publicUrl: settings.public_url,
   codexSkipsUpdates: !settings.updates.codex,
+  recovery: settings.recovery.default,
+  prompt: settings.recovery.prompt,
+  defaultPrompt: String(fields.find(({ path }) => path === 'recovery.prompt')?.default ?? ''),
 })
 
 const ntfyOf = ({ alerts: { ntfy } }: SetupSettings): Draft['ntfy'] => ({
@@ -30,8 +56,6 @@ const ntfyOf = ({ alerts: { ntfy } }: SetupSettings): Draft['ntfy'] => ({
   tokenEnv: ntfy.token_env,
   includeText: ntfy.include_text,
 })
-
-const wordsOf = (shell: string) => shell.split('\n').map((line) => line.trim()).filter(Boolean)
 
 export interface Change {
   what: string
@@ -43,10 +67,15 @@ export interface Change {
 export function applyDraft(text: string, settings: SetupSettings, draft: Draft, info: SetupInfo): { text: string; changes: Change[] } {
   let next = text
   const changes: Change[] = []
-  const shell = wordsOf(draft.shell)
-  if (shell.length > 0 && shell.join('\n') !== settings.shell.join('\n')) {
-    next = setValue(next, ['shell'], shell)
-    changes.push({ what: 'A shell session runs', is: shell.join(' ') })
+  const { wrapper, shell } = draft
+  if (wrapper) {
+    // The first agent of a file replaces the ones that are there without any, so these are written too.
+    if (valueAt(readConfig(text), ['agents']) === undefined) {
+      for (const { name, harness } of settings.agents) next = setValue(next, ['agents', name, 'harness'], harness)
+    }
+    next = setValue(next, ['agents', wrapper.name, 'harness'], wrapper.harness)
+    next = setValue(next, ['agents', wrapper.name, 'command'], wrapper.command)
+    changes.push({ what: `The agent ${wrapper.name} runs`, is: joinCommand(wrapper.command) })
   }
   for (const { name, folder } of draft.projects) {
     if (name === '' || folder === '' || settings.projects.some((old) => old.name === name && old.folder === folder)) continue
@@ -74,15 +103,42 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     ntfy('include_text', 'What the agent said goes to the ntfy server', draft.ntfy.includeText, was.includeText, draft.ntfy.includeText ? 'yes' : 'no')
     if (draft.publicUrl !== settings.public_url) put(['public_url'], 'Links in alerts open', draft.publicUrl, draft.publicUrl || 'the default address')
   }
+  const choose = (path: string, value: Value, old: Value, is: string) => {
+    if (value !== old) put(path.split('.'), labelOf(path), value as string | boolean, is)
+  }
+  const onOff = (value: boolean) => (value ? 'on' : 'off')
+  choose('default_agent', draft.defaultAgent, settings.default_agent, draft.defaultAgent)
+  choose('permissions', draft.permissions, settings.permissions, wordOf(draft.permissions))
+  choose('alerts.browser', draft.browser, settings.alerts.browser, onOff(draft.browser))
+  choose('alerts.phone', draft.phone, settings.alerts.phone, onOff(draft.phone))
+  choose('updates.check', draft.updateCheck, settings.updates.check, onOff(draft.updateCheck))
+  choose('theme.palette', draft.palette, settings.theme.palette, wordOf(draft.palette))
+  if (shell.length > 0 && shell.join('\n') !== settings.shell.join('\n')) {
+    next = setValue(next, ['shell'], shell)
+    changes.push({ what: 'A shell session runs', is: joinCommand(shell) })
+  }
   const codex = !draft.codexSkipsUpdates
   if (codex !== settings.updates.codex) {
     put(['updates', 'codex'], 'The update check of Codex in sessions Helmyard starts', codex, codex ? 'kept' : 'skipped')
+  }
+  if (draft.recovery !== settings.recovery.default) {
+    put(['recovery', 'default'], 'After a reboot', draft.recovery, wordOf(draft.recovery))
+  }
+  // An empty prompt means the default, which stays out of the file.
+  const prompt = draft.prompt.trim() || draft.defaultPrompt
+  if (draft.recovery === 'continue' && prompt !== settings.recovery.prompt) {
+    put(['recovery', 'prompt'], 'The prompt to go on with', prompt === draft.defaultPrompt ? '' : prompt, prompt)
   }
   return { text: next, changes }
 }
 
 /** Why the draft cannot be used, "" when it can. The daemon checks the rest. */
-export function wrongDraft({ projects, listen, ntfy }: Draft): string {
+export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: string[]): string {
+  if (wrapper) {
+    const wrong = wrongName('agents', wrapper.name, agents)
+    if (wrong) return `The wrapper: ${wrong}`
+    if (!wrapper.command[0]) return 'The wrapper needs its command.'
+  }
   if (ntfy.enabled && ntfy.topic === '') return 'ntfy needs a topic.'
   if (!isPort(listen.port)) return 'The port is a number from 1 to 65535.'
   if (listen.host === '') return 'Enter the address to listen at.'

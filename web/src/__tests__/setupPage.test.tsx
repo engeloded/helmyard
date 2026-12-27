@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { HookStatus, SetupInfo, SetupSettings } from '../api/setup'
-import { APIError, type ConfigFile } from '../api/types'
+import { APIError, type ConfigField, type ConfigFile } from '../api/types'
 import { HooksPanel } from '../components/setup/HooksPanel'
 import { useAgentHooks } from '../hooks/useAgentHooks'
 import { SetupPage } from '../routes/pages/SetupPage'
@@ -22,11 +22,20 @@ const info = (by = ''): SetupInfo => ({
   pending: true, agents: [{ harness: 'claude', program: '/bin/claude' }, { harness: 'codex', program: '' }],
   listen: { address: '127.0.0.1:7171', by, network: ['192.0.2.7'] },
 })
-const settings: SetupSettings = { agents: [], shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
-  public_url: '', updates: { codex: false }, alerts: { ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
+const agent = (name: 'claude' | 'codex') => ({ name, harness: name, command: [name], base_url: '', api_key: null })
+const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
+  public_url: '', updates: { check: true, codex: false }, recovery: { default: 'resume', prompt: 'Go on.' }, theme: { palette: 'fern' },
+  alerts: { browser: true, phone: false, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
 }
+const field = (path: string, type: ConfigField['type'], value?: ConfigField['default'], choices?: string[]): ConfigField => ({ path, type, default: value, choices, description: '' })
+const FIELDS = [
+  field('default_agent', 'text'), field('shell', 'command', ['zsh']), field('permissions', 'choice', 'ask', ['ask', 'accept_edits', 'plan', 'auto', 'yolo']),
+  field('recovery.prompt', 'text', 'Go on.'), field('alerts.browser', 'flag', true), field('alerts.phone', 'flag', false),
+  field('updates.check', 'flag', true), field('theme.palette', 'choice', 'fern', ['fern', 'iris', 'paper', 'graphite']),
+]
 const file = (more: Partial<ConfigFile> = {}): ConfigFile => ({
-  valid: true, problems: [], warnings: [], settings, changed: [], path: '/h/config.yaml', exists: false, revision: 'r1', text: '', fields: [],
+  valid: true, problems: [], warnings: [], settings, changed: [], path: '/h/config.yaml', exists: false, revision: 'r1', text: '',
+  fields: FIELDS,
   restart: { needed: false, available: true }, started_at: 't1', ...more,
 })
 
@@ -101,21 +110,20 @@ describe('SetupPage', () => {
   })
 
   it('writes only what changed, warns of plain HTTP, and says where a new port leads', async () => {
-    const want = 'shell: [bash, --norc]\nprojects:\n  AB:\n    folder: ~/code/ab\nlisten: "0.0.0.0:8181"\n'
+    const want = 'projects:\n  AB:\n    folder: ~/code/ab\nlisten: "0.0.0.0:8181"\nshell: [bash, --norc]\n'
     api.saveConfig.mockResolvedValue(file({ restart: { needed: true, available: true } }))
     api.applyConfig.mockResolvedValue({ restarting: true, started_at: 't1' })
-    await openAt(1)
-    fireEvent.change(screen.getByRole('textbox', { name: /^Shell/ }), { target: { value: 'bash\n--norc' } })
+    await openAt(2)
     press('Add a project')
     fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'AB' } })
     expect(screen.getByRole('alert')).toHaveTextContent('its key and its folder')
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '~/code/ab' } })
-    press('Next')
+    for (let i = 0; i < 4; i++) press('Next')
     expect(screen.queryByRole('note')).toBeNull()
     fireEvent.click(screen.getByRole('radio', { name: /Everyone/ }))
     expect(screen.getByRole('note')).toHaveTextContent('plain HTTP')
     fireEvent.change(screen.getByLabelText('Port'), { target: { value: '8181' } })
-    press('Next')
+    fireEvent.change(screen.getByRole('textbox', { name: /^Shell/ }), { target: { value: 'bash --norc' } })
     press('Next')
     expect(screen.getByText('0.0.0.0:8181')).toBeInTheDocument()
     press('Finish')
@@ -131,29 +139,153 @@ describe('SetupPage', () => {
     expect(screen.getByRole('radio', { name: /Skip the check/ })).toBeChecked()
     expect(screen.getByText(/nothing is written into Codex’s config/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /Keep it/ }))
-    for (let i = 0; i < 4; i++) press('Next')
+    for (let i = 0; i < 7; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith(expect.stringContaining('codex: true'), 'r1'))
   })
 
   it('leaves an address alone that the command line set', async () => {
     api.getSetup.mockResolvedValue(info('HELMYARD_ADDR'))
-    await openAt(2)
+    await openAt(6)
     expect(screen.getByText('HELMYARD_ADDR')).toBeInTheDocument()
     expect(screen.queryByRole('radio')).toBeNull()
   })
 
   it('shows why the daemon refuses, and keeps what was entered', async () => {
     api.saveConfig.mockRejectedValue(new APIError('Helmyard could not start at 192.0.2.7:7171: taken', 409, { reason: 'listen_not_free' }))
-    await openAt(2)
+    await openAt(6)
     fireEvent.click(screen.getByRole('radio', { name: /One address/ }))
     expect(screen.getByLabelText('Address to listen at')).toHaveValue('192.0.2.7')
-    press('Next')
     press('Next')
     press('Finish')
     expect(await screen.findByRole('alert')).toHaveTextContent('could not start')
     expect(api.applyConfig).not.toHaveBeenCalled()
     expect(screen.getByText('192.0.2.7:7171')).toBeInTheDocument()
+  })
+
+  it('writes the choices of the other steps', async () => {
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(0)
+    fireEvent.change(screen.getByLabelText('Default agent'), { target: { value: 'codex' } })
+    press('Next')
+    fireEvent.change(screen.getByLabelText('Permission mode'), { target: { value: 'plan' } })
+    press('Next')
+    press('Next')
+    fireEvent.click(screen.getByRole('switch', { name: 'Web push' }))
+    for (let i = 0; i < 3; i++) press('Next')
+    fireEvent.click(screen.getByRole('switch', { name: 'Look for new releases' }))
+    fireEvent.change(screen.getByLabelText('Palette'), { target: { value: 'iris' } })
+    press('Next')
+    press('Finish')
+    await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
+    expect(api.saveConfig.mock.calls[0][0]).toBe('default_agent: codex\npermissions: plan\nalerts:\n  phone: true\nupdates:\n  check: false\ntheme:\n  palette: iris\n')
+  })
+
+  it('adds a wrapper beside the agents that were there, from one command line', async () => {
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(0)
+    press('Add a wrapper')
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'claude' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('There is one of that name')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'work' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('needs its command')
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router --profile "my work"' } })
+    fireEvent.change(screen.getByLabelText('Default agent'), { target: { value: 'work' } })
+    press('Next')
+    await screen.findByRole('region', { name: 'Permissions' })
+    for (let i = 0; i < 6; i++) press('Next')
+    press('Finish')
+    await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
+    const text = api.saveConfig.mock.calls[0][0] as string
+    expect(text).toContain('claude:\n    harness: claude')
+    expect(text).toContain('codex:\n    harness: codex')
+    expect(text).toContain('work:\n    harness: claude')
+    expect(text).toContain('my work')
+    expect(text).toContain('default_agent: work')
+  })
+
+  it('stays at the agents where the daemon does not take the wrapper, and says why', async () => {
+    api.validateConfig.mockResolvedValue({ valid: false, problems: [{ path: 'agents.work.command', reason: 'router was not found' }], warnings: [], settings: null, changed: [] })
+    await openAt(0)
+    press('Add a wrapper')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'work' } })
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router' } })
+    press('Next')
+    expect(await screen.findByRole('alert')).toHaveTextContent('router was not found')
+    expect(screen.getByRole('region', { name: 'Agents' })).toBeInTheDocument()
+    api.validateConfig.mockResolvedValue({ valid: true, problems: [], warnings: [], settings, changed: [] })
+    press('Next')
+    await screen.findByRole('region', { name: 'Permissions' })
+  })
+})
+
+describe('After a reboot in the setup', () => {
+  const chosen = (name: RegExp) => screen.getByRole('radio', { name })
+  const box = () => screen.queryByLabelText('Prompt to go on with')
+  const saved = () => api.saveConfig.mock.calls[0][0] as string
+  const keeps = (value: 'continue' | 'off', prompt: string, text: string) =>
+    api.getConfig.mockResolvedValue(file({ text, settings: { ...settings, recovery: { default: value, prompt } } as SetupSettings }))
+  async function finish() {
+    for (let i = 0; i < 3; i++) press('Next')
+    press('Finish')
+    await waitFor(() => expect(api.finishSetup).toHaveBeenCalled())
+  }
+
+  it('has resume chosen, and writes nothing when passed over', async () => {
+    await openAt(4)
+    expect(chosen(/^Resume \(recommended\)/)).toBeChecked()
+    expect(screen.getAllByRole('radio')).toHaveLength(4)
+    expect(screen.getByText(/costs a model turn for every session/)).toBeInTheDocument()
+    expect(box()).toBeNull()
+    await finish()
+    expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('offers the prompt for going on, filled in, and writes the choice and a changed prompt', async () => {
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(4)
+    fireEvent.click(chosen(/^Resume and go on/))
+    expect(box()).toHaveValue('Go on.')
+    expect(screen.getByRole('button', { name: 'Reset to default' })).toBeDisabled()
+    fireEvent.change(box()!, { target: { value: 'Run the tests.' } })
+    await finish()
+    expect(saved()).toBe('recovery:\n  default: continue\n  prompt: Run the tests.\n')
+  })
+
+  it('leaves the default prompt out of the file', async () => {
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(4)
+    fireEvent.click(chosen(/^Resume and go on/))
+    fireEvent.change(box()!, { target: { value: 'Run the tests.' } })
+    press('Reset to default')
+    expect(box()).toHaveValue('Go on.')
+    await finish()
+    expect(saved()).toBe('recovery:\n  default: continue\n')
+  })
+
+  it('keeps what is set already', async () => {
+    keeps('continue', 'Mine.', 'recovery:\n  default: continue\n  prompt: Mine.\n')
+    await openAt(4)
+    expect(chosen(/^Resume and go on/)).toBeChecked()
+    expect(box()).toHaveValue('Mine.')
+    await finish()
+    expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('takes a saved prompt out of the file on reset', async () => {
+    keeps('continue', 'Mine.', 'recovery:\n  default: continue\n  prompt: Mine.\n')
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(4)
+    press('Reset to default')
+    await finish()
+    expect(saved()).toBe('recovery:\n  default: continue\n')
+  })
+
+  it('keeps a choice to leave sessions closed', async () => {
+    keeps('off', 'Go on.', 'recovery:\n  default: off\n')
+    await openAt(4)
+    expect(chosen(/^Off/)).toBeChecked()
   })
 })
 
@@ -170,7 +302,7 @@ describe('Phone alerts in the setup', () => {
     expect(screen.getByRole('switch', { name: /Include what the agent said/ })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }))
     await waitFor(() => expect(api.testNtfy).toHaveBeenCalledWith(expect.stringContaining(`topic: ${topic}`)))
-    press('Next')
+    for (let i = 0; i < 4; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     expect(api.saveConfig.mock.calls[0][0]).toMatch(/ntfy:\n\s+enabled: true/)
@@ -180,21 +312,22 @@ describe('Phone alerts in the setup', () => {
 describe('VS Code in the setup', () => {
   const offer = { supported: true, installed: false, running: false, version: '', offered: '1.2.3', license: 'https://license.example', accepted: false, job: null }
 
-  it('has a step of its own where it can be installed, and holds the finish while it is', async () => {
+  it('is offered with the hooks, and holds the finish while it installs', async () => {
     api.getEditorSetup.mockResolvedValue(offer)
     api.installEditor.mockResolvedValue({ ...offer, job: { action: 'install', running: true, steps: ['Downloading'] } })
-    await openAt(4)
-    expect(screen.getByText('5. Editor')).toHaveAttribute('aria-current', 'step')
+    await openAt(5)
+    expect(screen.getByRole('region', { name: 'Hooks and VS Code' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Install VS Code' })).toBeDisabled()
     fireEvent.click(screen.getByRole('checkbox'))
     press('Install VS Code')
     expect(await screen.findByRole('status')).toHaveTextContent('Downloading')
     press('Next')
+    press('Next')
     expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled()
   })
 
-  it('is no step elsewhere', async () => {
-    await openAt(4)
-    expect(screen.getByText('5. Finish')).toHaveAttribute('aria-current', 'step')
+  it('is not named elsewhere', async () => {
+    await openAt(5)
+    expect(screen.getByRole('region', { name: 'Hooks' })).toBeInTheDocument()
   })
 })

@@ -131,7 +131,7 @@ export function NotificationBell({ className }: Props) {
 
 // PushControl turns push to this device on and off. It is shown only when the daemon and the
 // browser can do it.
-function PushControl({ push }: { push: ReturnType<typeof usePushSubscription> }) {
+export function PushControl({ push }: { push: ReturnType<typeof usePushSubscription> }) {
   const isSubscribed = push.status === 'subscribed'
   const isBusy = push.status === 'subscribing'
   return (

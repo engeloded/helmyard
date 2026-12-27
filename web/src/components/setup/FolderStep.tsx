@@ -7,18 +7,13 @@ import type { Draft } from '@/lib/setupText'
 
 const plain = { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off' } as const
 
-/** The shell and the folders of the projects. */
+/** The folders of the projects. */
 export function FolderStep({ draft, onChange }: { draft: Draft; onChange: (next: Draft) => void }) {
   const choices = useFolderChoices()
   const setProject = (at: number, change: Partial<Draft['projects'][number]>) =>
     onChange({ ...draft, projects: draft.projects.map((project, i) => (i === at ? { ...project, ...change } : project)) })
   return (
     <div className="space-y-5 text-sm">
-      <label className="block space-y-1">
-        <span className="font-medium">Shell</span>
-        <span className="block text-muted-foreground">What a session without an agent runs: the program, then one argument on each line.</span>
-        <textarea className={`${inputClass} font-mono md:text-[13px]`} rows={2} value={draft.shell} onChange={(e) => onChange({ ...draft, shell: e.target.value })} {...plain} />
-      </label>
       <div className="space-y-2">
         <p className="font-medium">Project folders</p>
         <p className="text-muted-foreground">The home page offers them to start in. The key is a short name. For tickets it is the part before the number, such as PROJ. You can leave this empty.</p>

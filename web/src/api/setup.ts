@@ -1,4 +1,4 @@
-import type { ConfigSettings, Harness, NtfySettings } from './types'
+import type { ConfigSettings, Harness, NtfySettings, PermissionMode, Recovery } from './types'
 
 // What the first-run setup and the hooks of the agents are about.
 
@@ -21,4 +21,15 @@ export interface SetupInfo {
 }
 
 /** What the setup shows of the settings, beyond what the Settings page needs. */
-export type SetupSettings = ConfigSettings & { listen: string; public_url: string; alerts: { ntfy: NtfySettings }; updates: { codex: boolean }; projects: { name: string; folder: string }[] }
+export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme'> & {
+  agents: { name: string; harness: Harness; command: string[]; base_url: string; api_key: ConfigSettings['agents'][number]['api_key'] }[]
+  default_agent: string
+  permissions: PermissionMode
+  listen: string
+  public_url: string
+  alerts: { browser: boolean; phone: boolean; ntfy: NtfySettings }
+  theme: { palette: string }
+  updates: { check: boolean; codex: boolean }
+  recovery: { default: Recovery; prompt: string }
+  projects: { name: string; folder: string }[]
+}
