@@ -475,7 +475,9 @@ describe('the name of an agent', () => {
   it('is its own for one that the user configured, and that of the program for the built-in ones', () => {
     expect(setupLine({ model: 'Opus 5.6' }, 'claude', 'work')).toBe('work · Opus 5.6')
     expect(setupLine(null, 'codex', 'codex')).toBe('Codex')
-    expect(setupParts({ model: 'Opus 5.6' }, 'claude', 'work')).toEqual(['work', 'Opus 5.6'])
+    // A narrow line keeps its room for the model, and names the agent only while no model is known.
+    expect(setupParts({ model: 'Opus 5.6' }, 'claude', 'work')).toEqual(['Opus 5.6'])
+    expect(setupParts(null, 'claude', 'work')).toEqual(['work'])
     expect(setupParts(null, 'claude', 'claude')).toEqual(['Claude'])
   })
 })

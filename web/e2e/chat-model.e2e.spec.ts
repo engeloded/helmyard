@@ -67,7 +67,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await page.goto(`${sessionURL(talk.id)}?view=chat`)
 
           // What runs is in sight, without a tap.
-          await expect(line(page)).toHaveText(`${touch ? '' : agent === 'claude' ? 'Claude · ' : 'Codex · '}${first} · medium · ${mode}`)
+          await expect(line(page)).toHaveText(`${touch ? '' : `${agent}-talk · `}${first} · medium · ${mode}`)
           if (touch) {
             // Each part is there as a whole or not at all, and model and effort always fit.
             const parts = await line(page).evaluate((p) => {
