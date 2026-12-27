@@ -1,12 +1,12 @@
 package notifier
 
 import (
-	"encoding/json"
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
