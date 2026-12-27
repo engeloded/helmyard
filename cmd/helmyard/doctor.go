@@ -17,6 +17,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/doctor"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/service"
@@ -31,10 +32,11 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 	noAgents := flags.Bool("no-agents", false, "do not run the agents")
 	agent := flags.String("agent", "", "check only this agent")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || *noAgents && (*yes || *agent != "") {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usage())
 		return exitUsage
 	}
-	host, dataDir, err := doctorHost()
+	cfg, _, configErr := loadConfig(io.Discard)
+	host, dataDir, err := doctorHost(cfg)
 	cwd, cwdErr := os.Getwd()
 	if err := errors.Join(err, cwdErr); err != nil {
 		fmt.Fprintln(stderr, "helmyard:", err)
@@ -52,7 +54,7 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 	if *asJSON {
 		o.Progress, o.Emit = stderr, nil
 	}
-	o.Config, _, o.ConfigError = loadConfig(io.Discard)
+	o.Config, o.ConfigError = cfg, configErr
 	host.Found, host.Codex = agentsHere(o.Config)
 	if api, err := client.Open(dataDir); err == nil {
 		o.API = api
@@ -72,8 +74,9 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// doctorHost is what doctor looks at on this machine, and the data folder.
-func doctorHost() (*doctor.Host, string, error) {
+// doctorHost is what doctor looks at on this machine, and the data folder. The ticket engine
+// is looked at only when the configuration, nil when it is refused, turns it on.
+func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, "", err
@@ -96,8 +99,10 @@ func doctorHost() (*doctor.Host, string, error) {
 		ProcDir: "/proc",
 		Program: program, Version: version, Commit: commit, HookFiles: hooks.DefaultFiles(home, os.Getenv),
 	}
-	if h.Tasks, err = tasksOf(home, os.Getenv, io.Discard); err != nil {
-		return nil, "", err
+	if cfg != nil && cfg.Experimental.Tasks {
+		if h.Tasks, err = tasksOf(home, os.Getenv, io.Discard); err != nil {
+			return nil, "", err
+		}
 	}
 	if dir, err := tmux.DefaultDir(); err == nil {
 		h.Socket = filepath.Join(dir, "tmux.sock")

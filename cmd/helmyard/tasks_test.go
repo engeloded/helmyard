@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/install"
 )
 
@@ -43,6 +44,44 @@ func TestTasksCommands(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "json.py"), []byte("raise SystemExit('planted')"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	config := filepath.Join(home, ".config", "helmyard", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(config), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// The ticket board is off until the configuration turns it on, also where it is installed.
+	refused := func() {
+		t.Helper()
+		for _, args := range [][]string{{"tasks"}, {"tasks", "install", "--mcp"}, {"tasks", "status"}, {"tasks", "uninstall"},
+			{"taskctl"}, {"taskctl", "--help"}, {"taskctl", "list"}, {"taskctl", "mcp"}} {
+			code, out := call(binary, args...)
+			if code != exitFailed || strings.Count(out, "\n") != 1 || !strings.Contains(out, "experimental: { tasks: true }") {
+				t.Errorf("%q: %d %s", args, code, out)
+			}
+		}
+		if _, out := call(binary, "--help"); strings.Contains(out, "helmyard tasks") || strings.Contains(out, "taskctl") {
+			t.Error("the help names it")
+		}
+	}
+	configure := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(config, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused()
+	configure("experimental: { jira: true }\n")
+	refused()
+	if _, err := os.Stat(filepath.Join(home, ".local", "share", "helmyard", "tasks")); err == nil {
+		t.Error("a refused install left something")
+	}
+	configure("experimental: { tasks: maybe }\n")
+	if code, out := call(binary, "taskctl", "list"); code != exitFailed || !strings.Contains(out, "config.yaml:1") {
+		t.Errorf("a broken configuration: %d %s", code, out)
+	}
+	configure("experimental: { tasks: true }\n")
+	if _, out := call(binary, "--help"); !strings.Contains(out, "helmyard tasks install") || !strings.Contains(out, "helmyard taskctl") {
+		t.Error("the help does not name it")
+	}
 	create := []string{"taskctl", "create", "--title", "First", "--type", "Task", "--priority", "P1", "--component", "Till", "--effort", "S"}
 	for _, step := range []struct {
 		code int
@@ -73,6 +112,20 @@ func TestTasksCommands(t *testing.T) {
 		{exitOK, `"title": "First"`, []string{"taskctl", "--json", "read", "1"}},
 		{2, "TASK-009", []string{"taskctl", "read", "TASK-009"}},
 		{exitFailed, "tasks install --mcp", []string{"taskctl", "mcp"}},
+	} {
+		if code, out := call(binary, step.args...); code != step.code || !strings.Contains(out, step.says) {
+			t.Errorf("%q: %d %s", step.args, code, out)
+		}
+	}
+	configure("")
+	refused()
+	configure("experimental: { tasks: true }\n")
+	for _, step := range []struct {
+		code int
+		says string
+		args []string
+	}{
+		{exitOK, "installed, with Python", []string{"tasks", "status"}}, // turned off, it kept all
 		{exitOK, "not installed", []string{"tasks", "uninstall"}},
 		{exitFailed, "helmyard tasks install", []string{"taskctl", "list"}},
 	} {
@@ -85,6 +138,24 @@ func TestTasksCommands(t *testing.T) {
 	}
 	if tickets, _ := filepath.Glob(filepath.Join(repo, "tasks", "todo", "TASK-001-*.md")); len(tickets) != 1 {
 		t.Error("the ticket must stay")
+	}
+}
+
+func TestDoctorKnowsTheTicketEngineOnlyWhenItIsOn(t *testing.T) {
+	editorHome(t)
+	on := &config.Config{}
+	on.Experimental.Tasks = true
+	for _, c := range []struct {
+		cfg  *config.Config
+		want bool
+	}{{nil, false}, {&config.Config{}, false}, {on, true}} {
+		h, _, err := doctorHost(c.cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (h.Tasks != nil) != c.want {
+			t.Errorf("%+v: %v", c.cfg, h.Tasks)
+		}
 	}
 }
 

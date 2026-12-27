@@ -29,6 +29,8 @@ export interface PushSubscriptionState {
   error: string
   /** Why push cannot be turned on here; empty otherwise. */
   reason: string
+  /** Set when push is wanted and cannot be until the user does something about it. */
+  obstacle?: 'blocked' | 'restart'
   /** True when the daemon reports alerts.push (the affordance is
    *  worth showing). False when unsupported OR the daemon has VAPID unset. */
   available: boolean
@@ -289,6 +291,7 @@ export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSub
     status,
     error,
     reason,
+    obstacle: reason === BLOCKED ? 'blocked' : reason === RESTART ? 'restart' : undefined,
     available: status !== 'unsupported' && status !== 'unknown',
     enable,
     disable,

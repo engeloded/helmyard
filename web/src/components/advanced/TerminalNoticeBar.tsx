@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { TerminalNotice } from "./terminalCopyPaste";
+import { Tip } from '@/components/ui/tip';
 
 const CONFIRMATION_MS = 3000;
 const FAILURE_MS = 10_000;
@@ -37,16 +38,18 @@ export function TerminalNoticeBar({ notice, isToldElsewhere, isOutputWaiting, is
         >
           <span>{notice.text}</span>
           {notice.failed ? (
-            <button
-              type="button"
-              aria-label="Dismiss"
-              // The terminal keeps the focus, so the next key still goes there.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={onDone}
-              className="min-tap-44 pointer-events-auto inline-flex items-center justify-center"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <Tip label="Dismiss">
+              <button
+                type="button"
+                aria-label="Dismiss"
+                // The terminal keeps the focus, so the next key still goes there.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onDone}
+                className="min-tap-44 pointer-events-auto inline-flex items-center justify-center"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </Tip>
           ) : null}
         </div>
       ) : null}

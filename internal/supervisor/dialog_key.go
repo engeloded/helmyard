@@ -50,6 +50,8 @@ type AgentScreen struct {
 	// Works says that the agent is busy with something that its conversation does not have yet, as
 	// with a shell line.
 	Works bool
+	// Idle says that the last turn was stopped, which its conversation does not have.
+	Idle bool
 	// Line is a shell line of the user that waits until the agent is free.
 	Line *WaitingLine
 	// SetupShown is what the agent runs with, when its message box is there.
@@ -123,7 +125,7 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 		if set := s.resumedWith(to); set.Model != "" && screen.SetupShown != (harness.SetupShown{}) {
 			screen.Began = set
 		}
-		screen.Works = s.worksUntold(to)
+		screen.Works, screen.Idle = s.untold(ctx, to)
 		screen.Said, screen.Servers = to.answered(s.said.since(id, writtenSoFar(to.talks), shown, now))
 		return screen, nil
 	}
@@ -275,8 +277,7 @@ func (s *Supervisor) openedInChat(to recipient, shown harness.Screen) bool {
 	if s.menus.is(to.row.ID, writtenSoFar(to.talks), rows) || to.serversPage(rows) != nil {
 		return true
 	}
-	_, maybe := s.maybeServers(to)
-	return maybe
+	return s.maybeServers(to)
 }
 
 // asksAtStart reports that the screen has a question of the start from its first line on. In a
@@ -429,7 +430,7 @@ func (s *Supervisor) dialogOf(ctx context.Context, to recipient, shown harness.S
 	id := to.row.ID
 	rows, no := to.dialogIn(shown)
 	if page := pageIn(shown); no != "" && page != nil {
-		if _, maybe := s.maybeServers(to); maybe {
+		if s.maybeServers(to) {
 			if hold := s.pageHold(ctx, to, page); hold != HoldPlan && hold != HoldLow {
 				rows, no = page, "" // a request behind that menu is told apart by heldBy
 			}
@@ -754,14 +755,21 @@ func (s *Supervisor) awaitCursor(ctx context.Context, d shownDialog, asked []str
 	}
 }
 
-// cursorRow returns the rows without the mark of the cursor, and the last one that had it, -1
+// markedValue is the value in a row that has the cursor, where the arrows change it.
+var markedValue = regexp.MustCompile(`‹ (.+) ›$`)
+
+func withoutValueMarks(row string) string {
+	return markedValue.ReplaceAllString(strings.TrimRight(row, " "), "$1")
+}
+
+// cursorRow returns the rows without the marks of the cursor, and the last one that had it, -1
 // for none.
 func cursorRow(rows []string) (unmarked []string, at int) {
 	at = -1
 	for i, row := range rows {
 		if text := strings.TrimLeft(row, " "); strings.HasPrefix(text, "❯ ") || strings.HasPrefix(text, "› ") {
 			at = i
-			row = strings.Repeat(" ", len(row)-len(text)+1) + strings.TrimLeft(text, "❯›")
+			row = strings.Repeat(" ", len(row)-len(text)+1) + withoutValueMarks(strings.TrimLeft(text, "❯›"))
 		}
 		unmarked = append(unmarked, strings.TrimRight(row, " "))
 	}
@@ -770,6 +778,7 @@ func cursorRow(rows []string) (unmarked []string, at int) {
 
 // rowOf finds the row with that text, -1 when there is none or more than one.
 func rowOf(rows []string, line string) int {
+	line = withoutValueMarks(line)
 	is := func(row string) bool { return harness.Bare(row) == harness.Bare(line) }
 	at := slices.IndexFunc(rows, is)
 	if harness.Bare(line) == "" || at < 0 || slices.ContainsFunc(rows[at+1:], is) {

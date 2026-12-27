@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AppWindow, History, Moon, Play, RotateCcw, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
+import { AppWindow, History, Moon, Play, RotateCcw, Server, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
 import { getHistory, getHome } from '@/api/client'
 import type { Home, PastSession, Session } from '@/api/types'
 import { useTheme } from '@/components/ui/theme-provider'
@@ -11,6 +11,7 @@ import { formatRelative } from '@/lib/relativeTime'
 import { isShell, kindOf } from '@/lib/sessionKind'
 import { sessionLabel } from '@/lib/sessionName'
 import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
+import { openServer } from '@/lib/servers'
 import { navItems } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { startersOf, useAgents, useQuickStart } from './useQuickStart'
@@ -85,6 +86,9 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
     { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
     ...(windows ? appWindows(healthz) : []).map(({ name, path }): PaletteItem => ({
       id: `window ${name}`, section: 'Actions', label: `New ${name === 'Editor' ? 'editor' : name} window`, words: 'open another', icon: AppWindow, run: () => openInNewWindow(path),
+    })),
+    ...(healthz?.servers ?? []).map(({ name, url }): PaletteItem => ({
+      id: `server ${name}`, section: 'Servers', label: name, hint: url, words: 'switch open other helmyard', icon: Server, href: url, run: () => openServer(url),
     })),
     ...projects.flatMap((project, i) =>
       starters.map((starter): PaletteItem => ({

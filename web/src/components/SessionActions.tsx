@@ -5,6 +5,7 @@ import type { Session } from '@/api/types'
 import { editorPagePath } from '@/lib/editor'
 import { openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { useShell } from '@/routes/shellContext'
+import { Tip } from '@/components/ui/tip'
 
 export interface SessionActionHandlers {
   onResume: () => void
@@ -69,9 +70,11 @@ export function SessionMenu({ session, name, onResume, onAttach, onKill, onDelet
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={`Actions for ${name}`}>
-            <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-          </Button>
+          <Tip label={`Actions for ${name}`}>
+            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={`Actions for ${name}`}>
+              <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          </Tip>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {others.map(({ label, act }) => (

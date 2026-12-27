@@ -111,7 +111,9 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
     ...extraEnv,
   }
   const state: E2EState = { root, bin, env, home, work: dir('work'), baseURL: '', apiURL: '', socket: path.join(env.HELMYARD_TMUX_DIR, 'tmux.sock') }
-  process.env[STATE_ENV] = path.join(root, 'state.json')
+  const stateFile = path.join(root, 'state.json')
+  const before = process.env[STATE_ENV]
+  process.env[STATE_ENV] = stateFile
 
   const teardown = async () => {
     try {
@@ -119,6 +121,11 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
       // Only the server on this run's own socket.
       cp.spawnSync('tmux', ['-S', state.socket, 'kill-server'], { env, stdio: 'ignore' })
     } finally {
+      // The specs after this one in the same worker go on with the run that was there before.
+      if (process.env[STATE_ENV] === stateFile) {
+        if (before === undefined) delete process.env[STATE_ENV]
+        else process.env[STATE_ENV] = before
+      }
       // The server's shells are still ending, and write their history as they do.
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     }

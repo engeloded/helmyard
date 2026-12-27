@@ -12,12 +12,13 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useNotifications } from '@/hooks/useNotifications'
-import { PushView } from '@/components/PushPanel'
+import { PushNotice } from '@/components/advanced/PushNotice'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
 import { answerView } from '@/lib/answerView'
 import type { Bell as BellItem, Wait } from '@/api/types'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
+import { Tip } from '@/components/ui/tip'
 
 // NotificationBell holds the questions the daemon announced: the history of GET /api/notifications
 // and, live, the /api/notifications/ws feed. Each links to its session.
@@ -43,33 +44,34 @@ export function NotificationBell({ className, daemon, waits }: Props) {
     setOpen(false)
   }, [pathname])
 
-  // Held here, not by the block in the sheet: the daemon learns again of this device at each look.
+  // Held here, not by the line in the sheet: the daemon learns again of this device at each look.
   const push = usePushSubscription({ look: `${open}|${daemon}` })
 
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cn('relative h-8 w-8 shrink-0 p-0 min-tap-44', className)}
-        aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
-        aria-pressed={open}
-        title={unread > 0 ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'Notifications'}
-        onClick={() => setOpen(true)}
-      >
-        <Bell className={cn('h-4 w-4', unread > 0 && 'text-warning-foreground animate-pulse')} />
-        {unread > 0 && (
-          <span
-            aria-hidden="true"
-            className={cn(
-              'absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground',
-              unread > 9 && 'px-1.5',
-            )}
-          >
-            {unread > 99 ? '99+' : unread}
-          </span>
-        )}
-      </Button>
+      <Tip label={unread > 0 ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'Notifications'}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn('relative h-8 w-8 shrink-0 p-0 min-tap-44', className)}
+          aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
+          aria-pressed={open}
+          onClick={() => setOpen(true)}
+        >
+          <Bell className={cn('h-4 w-4', unread > 0 && 'text-warning-foreground animate-pulse')} />
+          {unread > 0 && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground',
+                unread > 9 && 'px-1.5',
+              )}
+            >
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </Button>
+      </Tip>
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="w-full max-w-md flex flex-col gap-0 p-0">
@@ -112,7 +114,7 @@ export function NotificationBell({ className, daemon, waits }: Props) {
             </SheetDescription>
           </SheetHeader>
 
-          <PushView push={push} className="border-b border-border px-3 py-2.5" />
+          <PushNotice push={push} onLeave={() => setOpen(false)} />
 
           <div className="flex-1 overflow-y-auto px-3 py-3">
             {items.length === 0 ? (
@@ -157,18 +159,20 @@ function NotificationItem({ item, onDismiss }: { item: BellItem; onDismiss: () =
             <Bell className="h-3.5 w-3.5 text-warning-foreground animate-pulse" />
             <span className="truncate text-xs font-semibold text-warning-foreground">{item.title || 'Needs you'}</span>
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              onDismiss()
-            }}
-            aria-label={`Dismiss notification ${item.id}`}
-            className="min-tap-44 inline-flex shrink-0 items-center justify-center rounded-sm text-muted-foreground transition hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+          <Tip label="Dismiss notification">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                onDismiss()
+              }}
+              aria-label={`Dismiss notification ${item.id}`}
+              className="min-tap-44 inline-flex shrink-0 items-center justify-center rounded-sm text-muted-foreground transition hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </Tip>
         </div>
 
         {/* The actual prompt / message — the user-visible reason for the ping. */}

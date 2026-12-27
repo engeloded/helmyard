@@ -19,6 +19,7 @@ import {
 } from "./terminalKeys";
 import { changeDraft, getDraft, lineArrived, lineLost, lineSent, newLineId, subscribeToDrafts } from "./commandDraft";
 import type { SendLine } from "./useTerminalConnection";
+import { Tip } from '@/components/ui/tip';
 
 export interface MobileTerminalChromeProps {
   /**
@@ -405,17 +406,18 @@ function LatchButton({ label, active, onClick }: LatchButtonProps) {
 
 function ActionButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant="outline"
-      aria-label={label}
-      title={label}
-      className="min-tap-44 h-10 min-w-[2.75rem] shrink-0 px-2 text-xs"
-      onClick={onClick}
-    >
-      {children}
-    </Button>
+    <Tip label={label}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-label={label}
+        className="min-tap-44 h-10 min-w-[2.75rem] shrink-0 px-2 text-xs"
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    </Tip>
   );
 }
 
@@ -451,16 +453,17 @@ interface KeyButtonProps {
 
 function KeyButton({ terminalKey, onClick }: KeyButtonProps) {
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant="outline"
-      aria-label={terminalKey.ariaLabel}
-      title={terminalKey.ariaLabel}
-      className="min-tap-44 h-10 min-w-[2.75rem] shrink-0 px-2 font-mono text-xs"
-      onClick={() => onClick(terminalKey)}
-    >
-      {terminalKey.label}
-    </Button>
+    <Tip label={terminalKey.ariaLabel}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-label={terminalKey.ariaLabel}
+        className="min-tap-44 h-10 min-w-[2.75rem] shrink-0 px-2 font-mono text-xs"
+        onClick={() => onClick(terminalKey)}
+      >
+        {terminalKey.label}
+      </Button>
+    </Tip>
   );
 }

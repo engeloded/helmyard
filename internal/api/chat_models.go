@@ -118,5 +118,8 @@ func (s *Server) chatModel(w http.ResponseWriter, r *http.Request) {
 	if result.Reason != "" {
 		body["reason"] = result.Reason
 	}
+	if result.Effort != "" {
+		body["effort"] = result.Effort
+	}
 	writeJSON(w, http.StatusOK, body)
 }

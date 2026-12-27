@@ -31,6 +31,14 @@ describe('PushPanel', () => {
     expect(screen.getByRole('button', { name: 'Send a test notification' })).toBeInTheDocument()
     expect(screen.getByText(/On an iPhone or iPad/)).toBeInTheDocument()
   })
+  it('can turn push off for this device, once on', () => {
+    const disable = vi.fn(async () => {})
+    state = { ...base, status: 'subscribed', disable }
+    render(<PushPanel />)
+    screen.getByRole('button', { name: 'Disable push notifications' }).click()
+    expect(disable).toHaveBeenCalled()
+  })
+
   it.each(['subscribed', 'unsubscribed'] as const)('says on a Mac to allow the browser in the System Settings, when %s', (status) => {
     browser(mac)
     state = { ...base, status }

@@ -15,6 +15,7 @@ import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { ChangesParts, Part, useChanges } from './Changes'
+import { Tip } from '@/components/ui/tip'
 
 const ABOUT_EVERY_MS = 60_000
 
@@ -65,13 +66,17 @@ function FolderPart({ session }: { session: Session }) {
             {cwd}
           </p>
         </div>
-        <Button variant="ghost" size="sm" className={icon} aria-label="Copy the path of the folder" title="Copy the path" onClick={async () => toast(copyToast(await writeClipboardText(cwd)))}>
-          <Copy aria-hidden="true" className="h-4 w-4" />
-        </Button>
+        <Tip label="Copy the path">
+          <Button variant="ghost" size="sm" className={icon} aria-label="Copy the path of the folder" onClick={async () => toast(copyToast(await writeClipboardText(cwd)))}>
+            <Copy aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
         {healthz?.editor?.installed && (
-          <Link to="/editor" search={{ folder: cwd }} aria-label="Open the folder in VS Code" title="Open in VS Code" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
-            <Code aria-hidden="true" className="h-4 w-4" />
-          </Link>
+          <Tip label="Open in VS Code">
+            <Link to="/editor" search={{ folder: cwd }} aria-label="Open the folder in VS Code" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
+              <Code aria-hidden="true" className="h-4 w-4" />
+            </Link>
+          </Tip>
         )}
         {healthz?.editor?.installed && <NewWindowButton label="Open editor in new window" path={editorPagePath(cwd)} />}
       </div>

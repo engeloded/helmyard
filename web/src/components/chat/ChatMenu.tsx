@@ -9,6 +9,7 @@ import { useBackLayer } from '@/lib/backLayers'
 import { cn } from '@/lib/utils'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { isOffered, type Catalogue } from './chatCommands'
+import { Tip } from '@/components/ui/tip'
 
 interface ChatMenuProps {
   catalogue: Catalogue
@@ -178,9 +179,11 @@ export function ChatMenu({ catalogue, blocked, onUnblock, onRun, onWrite, onWrit
   }
 
   const button = (
-    <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0" aria-label="Commands" title="Commands">
-      <SquareSlash className="h-4 w-4" />
-    </Button>
+    <Tip label="Commands">
+      <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0" aria-label="Commands">
+        <SquareSlash className="h-4 w-4" />
+      </Button>
+    </Tip>
   )
   if (touch) {
     return (

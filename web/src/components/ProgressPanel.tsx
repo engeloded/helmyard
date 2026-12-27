@@ -7,6 +7,7 @@ import { Fold } from '@/components/Fold'
 import { errorMessage } from '@/lib/errorMessage'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
+import { Tip } from '@/components/ui/tip'
 
 interface ProgressPanelProps {
   progress: Progress
@@ -33,9 +34,11 @@ export function ProgressPanel({ progress, from, ended }: ProgressPanelProps) {
         <h3 className="min-w-0 break-words text-[15px] font-semibold tracking-[-0.01em]">{name}</h3>
         <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[13px] tabular-nums text-muted-foreground">
           {current > 0 && `${current} of ${steps.length}`}
-          <Button variant="ghost" size="sm" className="min-tap-44 h-8 w-8 p-0" aria-label={`Remove the progress ${name}`} title="Remove" onClick={remove}>
-            <X aria-hidden="true" className="h-3.5 w-3.5" />
-          </Button>
+          <Tip label="Remove">
+            <Button variant="ghost" size="sm" className="min-tap-44 h-8 w-8 p-0" aria-label={`Remove the progress ${name}`} onClick={remove}>
+              <X aria-hidden="true" className="h-3.5 w-3.5" />
+            </Button>
+          </Tip>
         </span>
       </div>
       {steps.length > 0 && (

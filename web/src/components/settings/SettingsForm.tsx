@@ -9,6 +9,7 @@ import { randomTopic } from '@/lib/ntfy'
 import { cn } from '@/lib/utils'
 import { canShow, Control } from './controls'
 import { inputClass } from './inputClass'
+import { Tip } from '@/components/ui/tip'
 
 interface FormContext {
   root: Group
@@ -127,17 +128,23 @@ function Entry({ group, name, at, count, fields, ...context }: FormContext & { g
         </button>
         {group !== 'projects' && count > 1 && (
           <>
-            <Button variant="ghost" size="sm" className={icon} aria-label={`Move ${name} up`} disabled={at === 0} onClick={() => edit((text) => moveEntry(text, group, name, -1))}>
-              <ArrowUp aria-hidden="true" className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="sm" className={icon} aria-label={`Move ${name} down`} disabled={at === count - 1} onClick={() => edit((text) => moveEntry(text, group, name, 1))}>
-              <ArrowDown aria-hidden="true" className="h-4 w-4" />
-            </Button>
+            <Tip label={`Move ${name} up`}>
+              <Button variant="ghost" size="sm" className={icon} aria-label={`Move ${name} up`} disabled={at === 0} onClick={() => edit((text) => moveEntry(text, group, name, -1))}>
+                <ArrowUp aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </Tip>
+            <Tip label={`Move ${name} down`}>
+              <Button variant="ghost" size="sm" className={icon} aria-label={`Move ${name} down`} disabled={at === count - 1} onClick={() => edit((text) => moveEntry(text, group, name, 1))}>
+                <ArrowDown aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </Tip>
           </>
         )}
-        <Button variant="ghost" size="sm" className={icon} aria-label={`Remove ${name}`} onClick={() => edit((text) => removeEntry(text, group, name))}>
-          <Trash2 aria-hidden="true" className="h-4 w-4" />
-        </Button>
+        <Tip label={`Remove ${name}`}>
+          <Button variant="ghost" size="sm" className={icon} aria-label={`Remove ${name}`} onClick={() => edit((text) => removeEntry(text, group, name))}>
+            <Trash2 aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
       </div>
       {group === 'agents' && context.unavailable?.[name] && <p className="break-words px-3 pb-2 text-xs text-warning-foreground">{context.unavailable[name]}</p>}
       {open && (

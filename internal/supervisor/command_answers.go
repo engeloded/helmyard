@@ -109,10 +109,8 @@ func (a *commandAnswers) since(session, written string, shown harness.Screen, no
 		// Its sign blinks, or stands still for as long as it takes: either way the answer comes later.
 		rows[at] = "•" + strings.TrimLeft(rows[at], "•◦")
 		c.hasLoaded, c.changed = true, now
-	} else if c.hasLoaded {
-		if own := c.fromOwnName(rows); len(own) < len(rows) {
-			rows, isCut = own, false
-		}
+	} else if c.hasLoaded && !isCut { // without the earlier rows it could be that of an older answer
+		rows = c.fromOwnName(rows)
 	}
 	if slices.ContainsFunc(rows[min(1, len(rows)):], sentRow.MatchString) || slices.ContainsFunc(rows, turnRow.MatchString) {
 		delete(a.typed, session)
@@ -136,13 +134,19 @@ func (c *typedCommand) loadingRow(rows []string) int {
 }
 
 // fromOwnName leaves out what was printed while the command was loading. Its answer comes below that,
-// and begins with the command.
+// and begins with the command. The last one counts: the same can have been typed in Terminal too.
 func (c *typedCommand) fromOwnName(rows []string) []string {
-	at := slices.IndexFunc(rows, sentRow.MatchString)
-	if at < 0 || harness.CommandName(rows[at]) != c.name {
-		return rows
+	last := 0
+	for i, row := range rows {
+		if !sentRow.MatchString(row) {
+			continue
+		}
+		if harness.CommandName(row) != c.name {
+			return rows // what follows can be the answer of that one
+		}
+		last = i
 	}
-	return rows[at:]
+	return rows[last:]
 }
 
 // sentRow is a message or a command that was sent, as the agent repeats it in the conversation.

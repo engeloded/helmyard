@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { APIError, type ConfigCheck, type ConfigField, type ConfigFile, type ConfigSettings } from '../api/types'
+import { readConfig } from '../lib/config/configText'
 import { renderSettings } from './renderSettings'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn() }))
@@ -472,6 +473,7 @@ describe('SettingsPage: what a choice decides', () => {
     { path: 'recovery.prompt', type: 'text', default: 'Go on.', description: 'Told.' },
     { path: 'recovery.helpers', type: 'choice', choices: ['with_parent', 'resume'], default: 'with_parent', description: 'Helpers.' },
     { path: 'hook_folders', type: 'folders', default: [], description: 'Folders.' },
+    { path: 'servers', type: 'servers', default: [], description: 'Other Helmyards.' },
     { path: 'listen', type: 'text', default: '127.0.0.1:7171', description: 'Where.' },
   ]
   const fields = [...FIELDS, ...MORE]
@@ -508,14 +510,14 @@ describe('SettingsPage: what a choice decides', () => {
 
   it('shows ntfy’s settings only while it is on, and starts it with a random topic', async () => {
     await start('', 'notifications')
-    for (const label of ['Server', 'Topic', 'Priority: usage limit', 'Address in links', 'Hide names']) expect(screen.queryByLabelText(label)).toBeNull()
+    for (const label of ['Server', 'Topic', 'Priority: usage limit', 'Address in links', 'Hide details in pop-ups']) expect(screen.queryByLabelText(label)).toBeNull()
     flip('Alerts through ntfy')
     for (const label of ['Server', 'Priority: usage limit', 'Address in links']) expect(screen.getByLabelText(label)).toBeInTheDocument()
     expect(screen.getByLabelText<HTMLInputElement>('Topic').value).toMatch(/^helmyard-/)
     flip('Alerts through ntfy')
     expect(at('notifications').getByText(/kept in the config file: Topic\./)).toBeInTheDocument()
     flip('Web push')
-    expect(screen.getByLabelText('Hide names')).toBeInTheDocument()
+    expect(screen.getByLabelText('Hide details in pop-ups')).toBeInTheDocument()
   })
 
   it('has a switch for the update check of Codex, off unless the file turns it on', async () => {
@@ -581,6 +583,29 @@ describe('SettingsPage: what a choice decides', () => {
   it('offers the prompt where one kind of ticket goes on', async () => {
     await start('actions:\n  fix:\n    after_reboot: continue\n', 'general')
     expect(screen.getByLabelText('Prompt to go on with')).toBeInTheDocument()
+  })
+
+  it('adds, changes and removes the other servers, and keeps comments', async () => {
+    const text = 'servers:\n  - name: Desk # upstairs\n    url: https://desk.example\n'
+    await start(text, 'network')
+    type('Name of server 1', 'Attic')
+    press('Add server')
+    type('Name of server 2', 'Lab')
+    type('Address of server 2', ' https://lab.example ')
+    await showFile()
+    expect(area().value).toContain('# upstairs')
+    expect(readConfig(area().value)?.get('servers')).toEqual([new Map([['name', 'Attic'], ['url', 'https://desk.example']]), new Map([['name', 'Lab'], ['url', 'https://lab.example']])])
+    await go('Network')
+    press('Remove Lab')
+    press('Remove Attic')
+    expect(screen.queryByLabelText('Name of server 1')).toBeNull()
+    await showFile()
+    expect(readConfig(area().value)?.has('servers')).toBe(false)
+  })
+
+  it('leaves servers with something unknown to the file', async () => {
+    await start('servers: [{ name: a, url: https://a.example, more: x }]\n', 'network')
+    expect(screen.getByText('Change this one in the file')).toBeInTheDocument()
   })
 
   it('asks for an address only where one is chosen, and keeps the box while it is typed', async () => {

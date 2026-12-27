@@ -1,6 +1,9 @@
 package harness
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // ShellMark begins a line that an agent runs in a shell. It is there in place of the mark of the
 // input box when that stands in shell mode: what is in it then runs.
@@ -44,4 +47,53 @@ func GivenBack(v Screen, text string, photos int) bool {
 func ShowsEnd(v Screen) bool {
 	box, ok := findComposer(v)
 	return ok && showsEnd(v, box)
+}
+
+// ShowsNothingRuns reports that the rows below the message box are there, and tell of no work. With a
+// text in the box they never do.
+func (r ShellRules) ShowsNothingRuns(shown Screen) bool {
+	if r.Runs == nil {
+		return false
+	}
+	shown.Scrolled = false // what the agent shows is all there
+	box, ok := findComposer(shown)
+	if !ok || strings.TrimSpace(box.text) != "" {
+		return false
+	}
+	runs, known := r.Runs(shown.Rows()[box.bottom+1:])
+	return known && !runs
+}
+
+// shownInPart is a line of which the agent does not show all, without its white space.
+var shownInPart = regexp.MustCompile(`…$|\[Pastedtext`)
+
+// LineCameBack reports that the line stands in shell mode in the input box. Any does when the line is
+// "", or when one of the two is not shown whole, since nobody can compare them then.
+func LineCameBack(shown Screen, line string) bool {
+	box, ok := findComposer(shown)
+	if !ok || !box.shell || Bare(box.text) == "" {
+		return false
+	}
+	return line == "" || shownInPart.MatchString(Bare(line)) || shownInPart.MatchString(Bare(box.text)) || ShellHolds(shown, line)
+}
+
+// lineRunning is what Claude shows below a shell line that runs.
+var lineRunning = regexp.MustCompile(`^\s+⎿[\s\x{a0}]+Running…`)
+
+// RunningLine reads the shell line that runs above the message box, "" when it is not in sight.
+func RunningLine(v Screen) string {
+	rows := v.Rows()
+	last := len(rows) - 1
+	for last >= 0 && !lineRunning.MatchString(rows[last]) {
+		last--
+	}
+	for first := last - 1; first >= 0; first-- {
+		if strings.HasPrefix(rows[first], ShellMark) {
+			return strings.Join(rows[first:last], "\n")
+		}
+		if !strings.HasPrefix(rows[first], "  ") { // its further rows are indented
+			break
+		}
+	}
+	return ""
 }

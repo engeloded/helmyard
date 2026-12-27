@@ -5,6 +5,7 @@ import { LiveNow } from '@/components/LiveNow'
 import { cn } from '@/lib/utils'
 import { isActive, navItems, type NavItem } from './Nav'
 import { useShell } from './shellContext'
+import { Tip } from '@/components/ui/tip'
 
 /** Where the dock is: over the end of a page, in the header of a page that needs its whole height,
  *  or in the reach of a thumb on a touch screen. */
@@ -39,31 +40,35 @@ export function Dock({ place, onNew, onResume, className }: { place: DockPlace; 
           const Icon = nav.icon
           const active = isActive(pathname, nav)
           return (
-            <Link
-              key={nav.to}
-              to={nav.to}
-              aria-current={active ? 'page' : undefined}
-              title={thumb ? undefined : nav.label}
-              className={cn(buttonVariants({ variant: 'ghost' }), item, active && 'bg-accent')}
-            >
-              <Icon aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
-              <span className={nav.quiet && !thumb ? 'sr-only' : word}>{nav.label}</span>
-            </Link>
+            <Tip key={nav.to} label={thumb ? undefined : nav.label}>
+              <Link
+                to={nav.to}
+                aria-current={active ? 'page' : undefined}
+                className={cn(buttonVariants({ variant: 'ghost' }), item, active && 'bg-accent')}
+              >
+                <Icon aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
+                <span className={nav.quiet && !thumb ? 'sr-only' : word}>{nav.label}</span>
+              </Link>
+            </Tip>
           )
         })}
       </nav>
       {!thumb && <LiveNow side={place === 'page' ? 'top' : 'bottom'} />}
       {/* On a phone with every page there is no room left: the New dialog has it too. */}
       {(!thumb || items.length <= THUMB_ROOM) && (
-        <button type="button" aria-label="Resume a conversation" title="Resume a past conversation" onClick={onResume} className={cn(buttonVariants({ variant: 'ghost' }), item)}>
-          <RotateCcw aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
-          <span className={word}>Resume</span>
-        </button>
+        <Tip label={thumb ? undefined : 'Resume a past conversation'}>
+          <button type="button" aria-label="Resume a conversation" onClick={onResume} className={cn(buttonVariants({ variant: 'ghost' }), item)}>
+            <RotateCcw aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
+            <span className={word}>Resume</span>
+          </button>
+        </Tip>
       )}
-      <button type="button" aria-label="New session" title="New session" onClick={onNew} className={cn(buttonVariants(), item, 'glow-live')}>
-        <Play aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
-        <span className={word}>New</span>
-      </button>
+      <Tip label={thumb ? undefined : 'New session'}>
+        <button type="button" aria-label="New session" onClick={onNew} className={cn(buttonVariants(), item, 'glow-live')}>
+          <Play aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
+          <span className={word}>New</span>
+        </button>
+      </Tip>
     </div>
   )
 }
