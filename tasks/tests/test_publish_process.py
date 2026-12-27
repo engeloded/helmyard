@@ -302,17 +302,19 @@ def test_a_pass_is_killed_while_it_pushes(alone, tmp_path):
 
 def test_a_pass_is_killed_while_it_imports(alone, tmp_path, monkeypatch):
     """The real import lives on, and ends while and after others work with the repository."""
-    held, go, done, marks = (tmp_path / name for name in ("held", "go", "done", "marks"))
+    held, go, done, marks, stream = (tmp_path / name for name in ("held", "go", "done", "marks", "stream"))
     slowly = "sleep 0.05; n=$((n+1)); done"
     with monkeypatch.context() as patch:
         # It has made its commits when it tells their marks. The end of its input comes later.
         fake_git(tmp_path / "bin", patch, fast_import=(
-            f"{{ cat; n=0; while [ ! -s {marks} ] && [ $n -lt 600 ]; do {slowly}; touch {held};"
+            f"{{ tee {stream}; n=0; while [ ! -s {marks} ] && [ $n -lt 600 ]; do {slowly}; touch {held};"
             f" n=0; while [ ! -e {go} ] && [ $n -lt 600 ]; do {slowly}; }} | real \"$@\" > {marks};"
             f" echo $? > {done}; exit 0"))
         create(alone, "Two")
         until(held.exists, "the import was not held")
     assert len(marks.read_text().split()) == 1
+    ref = stream.read_text().partition("commit ")[2].partition("\n")[0]
+    assert ref.startswith("refs/pass/")
     found = passes(alone)
     assert len(found) == 2
     for pid in found:
@@ -320,11 +322,11 @@ def test_a_pass_is_killed_while_it_imports(alone, tmp_path, monkeypatch):
     until(lambda: not passes(alone), "it lives")
 
     assert taskctl(alone, "publish", "--verify").returncode == 0
-    assert not done.exists()
+    assert not done.exists() and ref not in run_git(alone.cache, "for-each-ref").stdout
     go.touch()
     until(lambda: done.exists() and done.read_text().strip(), "the import did not end")
     assert done.read_text().strip() == "0"
-    assert marks.read_text().strip() in run_git(alone.cache, "for-each-ref", "refs/pass").stdout
+    assert run_git(alone.cache, "rev-parse", ref).stdout.split() == marks.read_text().split()
     assert taskctl(alone, "publish", "--verify").returncode == 0
     create(alone, "Three")
     assert taskctl(alone, "publish", "--verify").returncode == 0

@@ -81,6 +81,7 @@ class Recorder:
         assert len(leases) == 1 and re.fullmatch(r"--force-with-lease=refs/heads/[^:]+:([0-9a-f]{40})?", leases[0])
         pairs = [word for word in words if re.match(r"\+?[0-9a-f]{40}:", word)]
         assert len(pairs) == 1 and not pairs[0].startswith("+")
+        assert leases[0].partition("=")[2].rpartition(":")[0] == pairs[0].partition(":")[2], "a lease on another branch"
         folder = next(word for word in words if word.startswith("--git-dir=")).partition("=")[2]
         remote = next(word for word in words if word.startswith("pass-"))
         urls = run_git(Path(folder), "remote", "get-url", "--push", "--all", remote, env=env).stdout.split()

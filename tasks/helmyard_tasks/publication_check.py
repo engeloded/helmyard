@@ -10,11 +10,13 @@ import hashlib
 import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
+from itertools import starmap
 from pathlib import Path
 from typing import Any
 
 from helmyard_tasks.database import Transaction
 from helmyard_tasks.errors import BoardError
+from helmyard_tasks.markdown_fences import fenced_line_flags
 from helmyard_tasks.publication_git import FAILURES, Failure, Repository
 
 _OURS = ("tickets/", "json/", "_history/")
@@ -189,10 +191,11 @@ def _index(data: bytes, tickets: Mapping[str, Mapping[str, Any]]) -> Iterator[st
 
 def _rows(text: str) -> Iterator[tuple[str, str | None, bool]]:
     """Each line that is a row, or looks like one, with its heading, and whether it is in the
-    table of that heading. A table begins once, with its own head, and ends at an empty line.
-    None in place of a line for a table that does not begin."""
+    table of that heading. A table begins once, with its own head, and ends at an empty line,
+    or at one that is code. A comment, which could hide what follows, is in no index. None in
+    place of a line for a table that does not begin."""
     parts: list[tuple[str, list[str]]] = [("", [])]
-    for line in (line.strip() for line in text.split("\n")):
+    for line in starmap(_trimmed, fenced_line_flags(text.split("\n"))):
         if line.startswith("## "):
             parts.append((line[3:].strip(), []))
         else:
@@ -207,19 +210,28 @@ def _rows(text: str) -> Iterator[tuple[str, str | None, bool]]:
         yield from ((heading, line, True) for line in lines[2:size])
         yield from (
             (heading, line, False) for line in lines[size:]
-            if line and (heading in _TABLES or line.startswith("|") or _LINK.match(_cells(line)[0]))
+            if line and (
+                heading in _TABLES or line.strip().startswith(("|", "<!--")) or _LINK.match(_cells(line)[0])
+            )
         )
     yield from ((heading, None, False) for heading in _TABLES if heading not in begun)
 
 
+def _trimmed(line: str, is_fenced: bool) -> str:
+    """Without the spaces that mean nothing: four before the text make it code, as a fence does."""
+    text = line.strip()
+    return f"    {text}" if text and (is_fenced or line.expandtabs(4).startswith("    ")) else text
+
+
 def _table(lines: Sequence[str], names: Sequence[str]) -> int:
     """How many lines the table at the start has, 0 if there is none with these columns."""
-    if len(lines) < 2 or _cells(lines[0]) != names or not lines[1]:
+    end = next((at for at, line in enumerate(lines) if not line or line[0].isspace()), len(lines))
+    if end < 2 or _cells(lines[0]) != names:
         return 0
     below = _cells(lines[1])
     if len(below) != len(names) or not all(map(_LINE.fullmatch, below)):
         return 0
-    return lines.index("") if "" in lines else len(lines)
+    return end
 
 
 def _row(heading: str, cells: Sequence[str], ticket: Mapping[str, Any]) -> Iterator[str]:

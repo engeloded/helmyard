@@ -267,7 +267,10 @@ def test_the_projects_own_repository_is_found_as_git_finds_it(published, tmp_pat
     decoy.mkdir()
     git = ["git", "-C", str(published.root)]
     subprocess.run([*git, "remote", "add", "origin", str(decoy)], check=True)
-    for address in (decoy, f"file://{tmp_path}/%72epo", f"file://{origin}"):
+    for address in (
+        decoy, f"{decoy}/", f"file://{tmp_path}/%72epo", f"file://{origin}", f"file://localhost{origin}",
+        f"file://localhost{decoy}//",
+    ):
         subprocess.run([*git, "remote", "set-url", "origin", str(address)], check=True)
         subprocess.run([*git, "ls-remote", "origin"], check=True)  # Git finds it
         code, answer = published.publish("--remote", origin, "--private", onto="none")
@@ -295,6 +298,28 @@ def test_the_unreadable_folder_of_another_board_stops_no_write(published, tmp_pa
     finally:
         (other / ".git").chmod(0o600)
     assert published.publish("--remote", published.remote, "--private", onto="none")[0] == 0
+
+
+def test_a_repository_that_is_away_is_not_taken_for_its_neighbour(published, tmp_path):  # noqa: F811
+    """Git would find box.git at an empty folder box. That stops no write to another board."""
+    box = tmp_path / "box"
+    for folder in (box, tmp_path / "box.git"):
+        make_remote(folder)
+    published.publish("--remote", box, "--private", onto="none")
+    home, root = published.home, tmp_path / "second"
+    root.mkdir()
+    home.data_of("project", "add", "second", "--root", root, "--prefix", "TWO", "--database")
+    code, answer = home.run("project", "publish", "second", "--remote", tmp_path / "box.git", "--private",
+                            "--onto", "none", "--apply")
+    assert code == 0, answer
+    box.rename(tmp_path / "away")
+    box.mkdir()
+    for name in ("second", "shop"):
+        code, answer = home.run("--project", name, "create", "--title", "x", "--type", "Task", "--priority", "P2",
+                                "--component", "Till", "--effort", "S")
+        assert code == 0, answer
+    code, answer = published.publish("--remote", box, "--private", onto="none")
+    assert code == 1 and "same branch of one repository" in answer["error"]
 
 
 def test_an_added_checkout_is_the_same_repository(published, tmp_path):  # noqa: F811

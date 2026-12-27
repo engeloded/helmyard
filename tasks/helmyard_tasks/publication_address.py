@@ -21,8 +21,8 @@ def public_address(remote: str) -> str | None:
 
 
 def same_repository(one: str, other: str, *, strict: bool = True) -> bool:
-    """A folder of this computer that cannot be read raises OSError. Unless *strict*, it counts
-    as what its path says."""
+    """A folder of this computer that cannot be read raises OSError. Unless *strict*, only the
+    paths are compared, so that it does not matter which of the folders are there."""
     return _plain(one, strict) == _plain(other, strict)
 
 
@@ -33,13 +33,8 @@ _USUAL_PORTS = {"https": 443, "http": 80, "git": 9418}
 def _plain(remote: str, strict: bool = True) -> str:
     """The same for the usual ways to write one address."""
     if remote.startswith(("/", "file://")):
-        path = unquote(remote.removeprefix("file://")) if remote.startswith("file://") else remote
-        try:
-            return _plain_folder(path)
-        except OSError:
-            if strict:
-                raise
-            return os.path.realpath(path)
+        path = _path(remote)
+        return _plain_folder(path) if strict else os.path.realpath(path)
     if "://" not in remote:
         host, _colon, path = remote.partition(":")
         host = host.rpartition("@")[2]
@@ -54,6 +49,13 @@ def _plain(remote: str, strict: bool = True) -> str:
         host += f":{port}" if url.scheme != "ssh" and port not in (None, _USUAL_PORTS.get(url.scheme)) else ""
         path = url.path
     return f"{host}/{path.strip('/').removesuffix('.git').rstrip('/')}".lower()
+
+
+def _path(remote: str) -> str:
+    """Git passes over the host of a file:// address, and over slashes at the end."""
+    if remote.startswith("file://"):
+        remote = "/" + unquote(remote.removeprefix("file://")).partition("/")[2]
+    return remote.rstrip("/") or "/"
 
 
 def _plain_folder(path: str) -> str:

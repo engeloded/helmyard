@@ -901,6 +901,26 @@ def test_the_settings_go_first_again_after_the_branch_was_removed(board, monkeyp
     assert "Beta" not in board.there("board.json", "main~3") and "Beta" in board.there("board.json", "main~1")
 
 
+@pytest.mark.parametrize("later", [False, True])
+def test_the_settings_go_with_a_ticket_that_waited_for_a_new_branch(board, monkeypatch, later):
+    board.refuses("exit 1")
+    board.ticket("Two")
+    assert board.run_pass() == "failing"
+    board.refuses(None)
+    board.rewind(None)
+    without_a_pass(board, monkeypatch, onto="none")
+    without_a_pass(board, monkeypatch, onto="none")  # once more changes nothing
+    if later:
+        board.ticket("Three")
+    board.settings(files={"index_title": "Beta"})
+    assert board.run_pass() == "current"
+    names = ["Two", *(["Three"] if later else []), "Settings", "board"]
+    assert [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()] == names
+    first = f"main~{len(names) - 1}"
+    assert "Beta" not in board.there("board.json", first) and "Beta" in board.there("board.json", "main~1")
+    assert board.differences(board.home.folder / "check") == []
+
+
 def test_a_failed_first_pass_without_a_ticket_still_makes_one_commit(published, monkeypatch):  # noqa: F811
     make_remote(published.remote)
     without_a_pass(published, monkeypatch, "--remote", published.remote, "--private", onto="none")
@@ -933,6 +953,17 @@ def test_a_look_for_the_project_that_takes_too_long_is_noted(board, monkeypatch,
         assert board.home.run("--project", "shop", *command)[0] == 1
     assert board.state().failure == "too slow" and board.status()["state"] == "failing"
     assert board.run_pass() == "current"
+
+
+@pytest.mark.parametrize("words", [["--verify", "x"], ["--verify=x"], ["--ver", "x"]])
+def test_a_check_of_an_export_that_takes_too_long_says_nothing_of_publishing(board, monkeypatch, words):
+    def slow(*_args, **_more):
+        raise publishing.projects.git.TooSlow("git rev-parse took too long")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publishing.projects.git, "repository", slow)
+        assert board.home.run("--project", "shop", "publish", *words)[0] == 1
+    assert board.state().failure == ""
 
 
 def test_a_lookup_in_the_projects_checkout_that_takes_too_long(board, monkeypatch):

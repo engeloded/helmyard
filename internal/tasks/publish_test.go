@@ -252,8 +252,8 @@ type realRig struct {
 	home, remote string
 	engine       *Tasks
 	publisher    *Publisher
-	// ended has what became of each process that a look started, once the publisher knows it too.
-	ended chan error
+	// ended has the end of each process that a look started. The publisher does not know it yet.
+	ended chan func() error
 }
 
 func newRealRig(t *testing.T) *realRig {
@@ -272,9 +272,9 @@ func newRealRig(t *testing.T) *realRig {
 	r := &realRig{t: t, home: home, remote: filepath.Join(home, "remote.git")}
 	r.engine = &Tasks{DataDir: filepath.Join(home, "data"), ConfigDir: filepath.Join(home, "config"), Engine: engine.Files,
 		Run: service.Run, LookPath: exec.LookPath, Out: io.Discard}
-	r.ended = make(chan error, 1)
+	r.ended = make(chan func() error, 1)
 	r.publisher = &Publisher{Tasks: r.engine, Spawn: func(start Start, done func(error)) error {
-		return spawnApart(start, func(err error) { done(err); r.ended <- err })
+		return spawnApart(start, func(err error) { r.ended <- func() error { done(err); return err } })
 	}}
 
 	// No push leaves the folder: the guard of the engine's own tests is in front of Git.
@@ -348,13 +348,14 @@ func (r *realRig) createAlone(title string) {
 	}
 }
 
-// look waits for the process that a look has to start.
+// look waits for the process that a look has to start. Its end is told only after the look, which
+// would else return it at times.
 func (r *realRig) look() error {
 	r.t.Helper()
 	r.ok(r.publisher.Look(r.t.Context()))
 	select {
-	case err := <-r.ended:
-		return err
+	case end := <-r.ended:
+		return end()
 	case <-time.After(60 * time.Second):
 		r.t.Fatal("the look started nothing, or it did not end")
 		return nil

@@ -290,9 +290,12 @@ def _commit(project: Project, now: _Snapshot, entries: Sequence[state.Entry]) ->
         number = now.state.changes
         files = export.whole_board(project, now.board, now.stored, number)
         return Commit(_message(f"Whole board at change {number}", number, now.board), first.at, files, export.OURS)
-    if first.action == state.SETTINGS:
-        return Commit(_message("Settings", number, now.board), first.at, {export.BOARD: first.fields})
     files: dict[str, str] = {}
+    if first.action == state.SETTINGS:
+        files, entries = {export.BOARD: first.fields}, entries[1:]
+    if not entries:
+        return Commit(_message("Settings", number, now.board), first.at, files)
+    first = entries[0]
     for entry in entries:
         files |= export.ticket_files(entry.ticket_id, entry.fields, entry.document)
     subject = f"{len(entries)} tickets {first.action}"
@@ -510,7 +513,7 @@ def accept(places: Places, name: str, wish: Wish) -> dict[str, object]:
         if again != project or changed_now != changed:
             raise ProjectChoiceError(f"the settings of {name} have changed meanwhile. Nothing was done: run it again")
         with backend.publication_write() as tx:
-            answer = _accepted(tx, target, history, wish, vouched=vouched)
+            answer = _accepted(tx, changed, history, wish, vouched=vouched)
         if changed != project:
             projects.replace_settings(places, name, text)
     return {"name": name, "remote": changed.publish.remote, "branch": changed.publish.branch, **answer,
@@ -542,8 +545,10 @@ def _checked_history(project: Project, onto: str, *, vouched: bool) -> list[str]
         raise BoardError(f"nothing was changed. {_told(project, failure)}") from None
 
 
-def _accepted(tx: Transaction, target: str, history: Sequence[str], wish: Wish, *, vouched: bool) -> dict[str, object]:
-    before = state.read(tx)
+def _accepted(
+    tx: Transaction, project: Project, history: Sequence[str], wish: Wish, *, vouched: bool
+) -> dict[str, object]:
+    before, target = state.read(tx), project.publish.target
     _check_drop(before, wish.drop)
     there = _arrived(tx, history)
     pushes = state.open_pushes(tx)
@@ -558,9 +563,8 @@ def _accepted(tx: Transaction, target: str, history: Sequence[str], wish: Wish, 
     state.change(
         tx, target=target, vouched=target if vouched else "", expected=base, accepted_change=number, gap_at="",
         failure="", stopped="", failing_since="", seen="", **other,
-        # Nothing before the new whole board tells the settings there, as after a branch was removed.
-        settings_by=number if before.settings and all(entry.action != state.SETTINGS for entry in queue) else 0,
     )
+    state.tell_settings_first(tx, project, number)
     return {
         "onto": base or NONE,
         "dropped": [{"change": entry.change, "ticket_id": entry.ticket_id or None, "action": entry.action,

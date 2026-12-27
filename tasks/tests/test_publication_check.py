@@ -90,6 +90,15 @@ def _below(line: str, told: str):
     return plant
 
 
+def _all_lines(before: str, told: str | None):
+    """Before each line of the tables."""
+    def plant(board) -> str | None:
+        path = board.folder / "INDEX.md"
+        path.write_text(re.sub(r"^\|", f"{before}|", path.read_text(), flags=re.MULTILINE))
+        return told
+    return plant
+
+
 def _head(line: str, told: str):
     """In place of the line below the head of the first table."""
     def plant(board) -> str:
@@ -117,11 +126,17 @@ def _head(line: str, told: str):
     _text("INDEX.md", "| None |", "| None | more", "has 8 cells"),
     _text("INDEX.md", "| Ticket | Type |", "| Type | Ticket |", "another head"),
     _text("INDEX.md", "## Active", "## Actives", "'Active' is missing"),
+    _all_lines("    ", "another head"), _all_lines("\t", "another head"), _all_lines("   ", None),
+    _text("INDEX.md", "## Active", "```\n## Active", "outside of the tables"), _below("    {row}", "outside of the tables"),
+    _text("INDEX.md", "## Active", "<!--\n## Active", "outside of the tables"),
     _head("|---|---|", "another head"), _head("{line}\n", "has 0 rows"), _head("{line}\n## Active", "has 0 rows"),
 ])
 def test_what_is_planted_is_named(exported, plant):
     told = plant(exported)
     code, found = check(exported)
+    if told is None:
+        assert (code, found) == (0, [])
+        return
     assert code == 1 and any(told in line for line in found), found
 
 

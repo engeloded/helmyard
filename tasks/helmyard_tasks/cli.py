@@ -535,6 +535,15 @@ def _is_short(given: str, option: str) -> bool:
     return len(given) > 2 and option.startswith(given)
 
 
+def _checks_folder(words: list[str]) -> bool:
+    """Whether a "publish" only compares an export, and so sends nothing."""
+    for word, following in zip(words, [*words[1:], "-"]):
+        option, _equals, folder = word.partition("=")
+        if option == "--verify" or _is_short(option, "--verify"):
+            return bool(folder) or not following.startswith("-")
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     name, use_json, rest = _leading_options(argv)
@@ -545,7 +554,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _main(name, words, argv)
         except TooSlow:
-            if name is not None and words[0] == "publish":
+            if name is not None and words[0] == "publish" and not _checks_folder(words):
                 publish_commands.note_slow(Places.from_environment(), name)
             raise
 

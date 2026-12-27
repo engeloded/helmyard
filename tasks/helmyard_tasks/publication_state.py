@@ -106,8 +106,8 @@ def _next(tx: Transaction) -> int:
     return read(tx).changes
 
 
-def _add(tx: Transaction, entries: Iterable[Entry]) -> None:
-    for position, entry in enumerate(entries):
+def _add(tx: Transaction, entries: Iterable[Entry], first: int = 0) -> None:
+    for position, entry in enumerate(entries, first):
         tx.execute(
             "INSERT INTO queued_changes (change, position, at, action, ticket_id, revision, fields, document)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -172,6 +172,25 @@ def tell_settings(tx: Transaction, text: str) -> None:
     """In a change of their own, with what :func:`settings_only_in_board` gave."""
     _add(tx, [Entry(_next(tx), now(), SETTINGS, "", 0, text, "")])
     change(tx, settings_by=0)
+
+
+def tell_settings_first(tx: Transaction, project: Project, whole_board: int) -> None:
+    """For a branch where the settings may not be: they go with the first change that waits, or
+    if only the *whole_board* does, before a ticket that is written until it is sent."""
+    known, waiting = read(tx).settings, [entry for entry in queue(tx) if entry.action != WHOLE]
+    if not known or not waiting:
+        change(tx, settings_by=whole_board if known else 0)
+        return
+    change(tx, settings_by=0)
+    first = waiting[0]
+    if first.action == SETTINGS:
+        return
+    text = next((entry.fields for entry in waiting if entry.action == SETTINGS), "")
+    if not text:
+        name, portable = json.loads(known)
+        text = _settings_now(tx, dataclasses.replace(project, name=name, portable=portable))
+    # The change keeps its number, by which it is known if it arrives by an old push.
+    _add(tx, [Entry(first.change, first.at, SETTINGS, "", 0, text, "")], first=-1)
 
 
 def _settings_now(tx: Transaction, project: Project) -> str:
