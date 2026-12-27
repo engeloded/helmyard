@@ -161,6 +161,9 @@ by default and needs a page that the browser trusts: HTTPS, or localhost on the 
 neither, so it is the quickest way to reach a phone. The bell, the Settings and the setup show whether push works on the device
 you hold, and send a test.
 
+On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
+the browser you use. An app installed from Chrome counts as Chrome.
+
 ### On a phone
 
 The pages are made for a phone as much as for a desktop. Over HTTPS you can install Helmyard as an app from the browser's menu. You need a way to reach
