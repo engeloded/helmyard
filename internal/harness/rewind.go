@@ -26,6 +26,9 @@ type Rewind struct {
 	Shows func(shown, message string) bool
 	// Choice reads the page that asks after Enter what to restore. nil when Enter goes back at once.
 	Choice func(rows []string) (c RewindChoice, ok bool)
+	// Titled reports that the title of the list or that page is there, also when nothing else of it
+	// can be read. nil when the program has none.
+	Titled func(rows []string) bool
 }
 
 // Marked is the message that going back stands at.
@@ -54,7 +57,7 @@ func RewindOf(h store.Harness) Rewind {
 	switch h {
 	case store.HarnessClaude:
 		// It has a list, and then asks whether to restore files as well.
-		return Rewind{Command: "/rewind", BackKey: "Up", Marked: claudeMarked, Shows: claudeShows, Choice: claudeRewindChoice}
+		return Rewind{Command: "/rewind", BackKey: "Up", Marked: claudeMarked, Shows: claudeShows, Choice: claudeRewindChoice, Titled: claudeRewindTitled}
 	case store.HarnessCodex:
 		// It marks the message in the conversation itself.
 		return Rewind{Hint: "esc again to edit previous message", BackKey: "Left", ScrollKey: "Up", Marked: codexMarked, Shows: codexShows}
@@ -85,6 +88,15 @@ func belowClaudeRule(rows []string) []string {
 		}
 	}
 	return nil
+}
+
+func claudeRewindTitled(rows []string) bool {
+	for _, row := range belowClaudeRule(rows) {
+		if row != "" {
+			return row == "  Rewind"
+		}
+	}
+	return false
 }
 
 func claudeMarked(rows, _ []string) (Marked, bool) {

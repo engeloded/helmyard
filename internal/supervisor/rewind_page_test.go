@@ -50,6 +50,14 @@ func TestRecordedRewinds(t *testing.T) {
 		if ok != wanted || harness.Bare(got.Text) != harness.Bare(want.Text) || got.Later != want.Later || got.Cut != want.Cut {
 			t.Errorf("%s: marked %+v %v, want %+v %v", name, got, ok, want, wanted)
 		}
+		if rw.Titled != nil {
+			_, inList := marks[name]
+			_, onPage := choices[name]
+			// A low screen has scrolled the title of the page away.
+			if titled := rw.Titled(rows); titled != inList && !onPage {
+				t.Errorf("%s: titled %v", name, titled)
+			}
+		}
 		if rw.Choice != nil {
 			got, ok := rw.Choice(rows)
 			want, wanted := choices[name]
