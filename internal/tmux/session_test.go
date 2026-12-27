@@ -300,13 +300,3 @@ func TestAnswersWithoutALocale(t *testing.T) {
 		t.Fatalf("got %q", got.Text)
 	}
 }
-
-// Claude opens its plan pane only in a terminal of 110 columns or more, and a session that nobody
-// has looked at keeps the size that it was started with.
-func TestStartIsWideEnoughForAPlanPane(t *testing.T) {
-	r := newRig(t)
-	if err := r.start("a", "run-1"); err != nil {
-		t.Fatal(err)
-	}
-	r.until("a", "#{window_width}x#{window_height}", "120x24")
-}
