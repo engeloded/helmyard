@@ -39,6 +39,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
 import { sessionLabel } from '@/lib/sessionName'
+import { shownAs } from '@/lib/permissionModes'
 
 // One session: its name, state, actions and details, and one of two views of it. The terminal is
 // connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
@@ -218,8 +219,10 @@ export function SessionDetailPage() {
   const titleHidden = aroundTerminal !== 'page' && (terminalWire !== null || inChat)
   // Beside the session it is one more column; elsewhere it covers the session.
   const side = useSidePanel(sessionId, aroundTerminal !== 'page')
-  /** What the agent runs with, while Chat looks. */
-  const [setup, setSetup] = useState<AgentSetup | null>(null)
+  /** What Chat last saw the agent run with, which the terminal's title keeps. */
+  const [seen, setSeen] = useState<{ id: string; setup: AgentSetup } | null>(null)
+  const setSetup = useCallback((setup: AgentSetup | null) => setup && setSeen({ id: sessionId, setup }), [sessionId])
+  const setup = seen?.id === sessionId ? seen.setup : null
   // There is room for one panel beside Chat, so what the agent shows covers the other while it is
   // open. That one is still as the user left it afterwards.
   const [shownForId, setShownForId] = useState<string | null>(null)
@@ -279,7 +282,10 @@ export function SessionDetailPage() {
     choose(to)
   }
   const viewSwitch = hasChat && <SessionViewSwitch view={view} onView={chooseView} />
-  const title = currentSession ? sessionLabel(currentSession) : sessionId
+  // Not the id, which tells the user nothing while the session is read.
+  const title = currentSession ? sessionLabel(currentSession) : 'Session'
+  /** Where Chat has seen nothing of it, what the session was started with. */
+  const runsWith = currentSession && (setup?.model || setup?.mode ? setup : { model: currentSession.model, effort: currentSession.effort, mode: currentSession.permission_mode && shownAs(currentSession.harness, currentSession.permission_mode) })
   const sheetButton = (look: 'icon' | 'word') => (
     <Button
       ref={sheetButtonRef}
@@ -317,10 +323,7 @@ export function SessionDetailPage() {
           toast={toast}
         />
       ) : (
-        <span className="truncate">{sessionId}</span>
-      )}
-      {currentSession && !inChat && (
-        <span className="hidden font-mono text-xs text-muted-foreground shrink-0 md:inline">{sessionId}</span>
+        <span className="truncate">{title}</span>
       )}
       {/* The terminal of an agent that ended still runs, which is not what the user asks. */}
       {currentSession && !currentSession.agent_exited && (
@@ -333,9 +336,9 @@ export function SessionDetailPage() {
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
       {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
-      {currentSession && inChat && (
+      {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
-          {setupLine(setup, currentSession.harness)}
+          {setupLine(runsWith, currentSession.harness)}
         </span>
       )}
     </h1>

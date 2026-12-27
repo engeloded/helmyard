@@ -56,6 +56,21 @@ describe('SessionDetailPage', () => {
     expect(await screen.findByRole('link', { name: 'Open in editor' })).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Fa+b')
   })
 
+  it('names no id while it reads the session', async () => {
+    world.read = () => new Promise(() => {})
+    renderDetail()
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/^Session$/)
+  })
+
+  it('says beside the name of a terminal what its agent runs with, not its id', async () => {
+    world.session = make({ effort: 'xhigh', name: 'refunds' })
+    renderDetail()
+    const title = await screen.findByRole('heading', { level: 1 })
+    await waitFor(() => expect(title).toHaveTextContent('Claude · opus · extra high · Manual'))
+    expect(title).not.toHaveTextContent('s1')
+    expect(title.querySelector('[data-session-setup]')).not.toBeNull()
+  })
+
   it('says that there is no such session', async () => {
     renderDetail()
     expect(await screen.findByText('Session not found. It may have been removed.')).toBeInTheDocument()

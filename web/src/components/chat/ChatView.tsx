@@ -7,7 +7,7 @@ import { StateDot } from '@/components/StateDot'
 import { useBackLayer } from '@/lib/backLayers'
 import { errorMessage } from '@/lib/errorMessage'
 import { cn } from '@/lib/utils'
-import { formatDuration, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
+import { isAnswered, formatDuration, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
 import { ChatCalls } from './ChatCalls'
 import { ChatGoBack } from './ChatGoBack'
 import type { ChangeViews } from './ChatChange'
@@ -95,7 +95,7 @@ const SHELL_OVER_MS = 5000
 export function ChatView({ sessionId, state: terminalState, ended, wait: waits, canWrite, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
   // Without its agent a session answers nothing here, though its terminal still runs.
   const state = ended ? 'dead' : terminalState
-  const wait = ended ? undefined : waits
+  const told = ended ? undefined : waits
   const reader = useRef<Reader | null>(null)
   const chat = useChat(sessionId, reader, canWrite && state === 'running', reading?.agent.id)
   const { window: held, loadOlder, loadNewer } = chat
@@ -112,6 +112,8 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
   const conversation = held?.conversation ?? ''
   const loadEntry = useCallback((id: string) => getChatEntry(sessionId, conversation, id, reading?.agent.id), [sessionId, conversation, reading?.agent.id])
 
+  // The conversation has an answer before the daemon takes back that it waits for one.
+  const wait = isAnswered(blocks, told) ? undefined : told
   const asked = blocks.findLast((b) => b.type === 'ask' && b.open)
   const question = live && asked?.type === 'ask' ? asked : null
   const holds = question !== null && !question.call.tool.async

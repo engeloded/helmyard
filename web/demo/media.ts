@@ -216,9 +216,6 @@ test('clip', async () => {
     await dialog.getByLabel('Prompt').pressSequentially('Let people scale a recipe for more guests.', { delay: 35 })
     await pause(500)
     await dialog.getByRole('button', { name: 'Launch' }).tap()
-    // The note of the start covers the head of the page.
-    await pause(900)
-    await small.locator('[toast-close]').tap()
     await expect(question(small)).toBeVisible({ timeout: 30_000 })
     await pause(2500)
     await question(small).getByText('Round to what you can measure').tap()

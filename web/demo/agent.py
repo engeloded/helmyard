@@ -117,9 +117,6 @@ class Claude:
                        "session_id": os.environ.get("HELMYARD_SESSION_ID", ""), "transcript": self.path, "asks": asks, "prompt": prompt,
                        "written_at": (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=1)).isoformat()}, file)
 
-    def answered(self):
-        os.remove(f"{os.environ['DEMO_DATA']}/markers/{self.conversation}.json")
-
     def dialog(self, asked):
         """Shows a dialog as Claude draws it, and returns the answer."""
         base = f"{HOME}/.demo/dialog-{self.conversation}"
@@ -200,8 +197,6 @@ def recipes(a, prompt):
     a.message("assistant", [{"type": "tool_use", "id": call, "name": "AskUserQuestion", "input": {"questions": [question]}}])
     a.waits("question", question["question"])
     answered = a.dialog({"questions": [question]})
-    a.answered()
-    time.sleep(2)  # until the page knows that nothing waits any more
     said = ", ".join(answered[0]) if answered else ""
     a.message("user", [{"type": "tool_result", "tool_use_id": call, "content": said}],
               toolUseResult={"questions": [question], "answers": {question["question"]: said}})
