@@ -36,7 +36,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
   const { filter, setFilter } = useServerFilter(servers)
   const listed = onServer(source, filter)
   const list = useRef<HTMLDivElement>(null)
-  const { isStill, holds } = useStill(list)
+  const { isStill, holds } = useStill()
   const groups = useSteadyOrder(listed, isStill, filter)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const open = useOpenSession()
@@ -83,8 +83,9 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
     </section>
   )
 
-  const isEmpty = snapshot !== null && groups.length === 0
   const chosen = servers.find((server) => server.key === filter)
+  // The page of a phone has its own words for that, with a way to start.
+  const isEmpty = snapshot !== null && groups.length === 0 && (chosen !== undefined || !isPhone)
   return (
     <div className={cn('flex min-h-0 flex-col', !isPhone && 'flex-1')}>
       {servers.length > 1 && (

@@ -139,22 +139,64 @@ describe('the order while the pointer is in the list', () => {
   const moved = [['Needs you', 'gamma', 'beta'], ['photos', 'alpha'], ['Other sessions', 'delta']]
 
   it('waits with a move until the pointer leaves, and tells the news in place', async () => {
+    world.snapshot = after()
+    const { list } = await show()
+    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    snapshotNow(usual())
+    expect(names(list)).toEqual(moved)
+    expect(row(list, 'beta')).toHaveTextContent('Edit queue.py')
+    fireEvent.pointerLeave(list)
+    expect(names(list)).toEqual(before)
+  })
+
+  it('shows a new wait at once all the same', async () => {
     const { list } = await show()
     fireEvent.pointerEnter(list, { pointerType: 'mouse' })
     snapshotNow(after())
-    expect(names(list)).toEqual(before)
-    expect(row(list, 'beta')).toHaveTextContent('May I?')
-    fireEvent.pointerLeave(list)
     expect(names(list)).toEqual(moved)
+  })
+
+  it('shows a session that is new and waits, and a wait from outside', async () => {
+    const { list } = await show()
+    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    const now = usual()
+    const since = '2026-06-27T12:05:00Z'
+    snapshotNow({ ...now, sessions: [...now.sessions, session('fresh', 9)], needs_you: [...now.needs_you, waitOf({ key: 'w2', ledger_id: 'fresh', since }), waitOf({ key: 'w3', name: 'elsewhere', outside: true, since })] })
+    expect(names(list)[0]).toEqual(['Needs you', 'gamma', 'fresh'])
+    expect(within(list).getByRole('region', { name: 'Needs you' })).toHaveTextContent('elsewhere')
+  })
+
+  it('shows a folded helper that begins to wait', async () => {
+    const all = ['lead', 'h1', 'h2', 'h3', 'h4']
+    const now = snapshotOf(all.map((id, i) => session(id, i, i ? { helper_of: 'lead' } : {})), { groups: [groupOf('g', all)] })
+    world.snapshot = now
+    const { list } = await show()
+    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    snapshotNow({ ...now, needs_you: [waitOf({ ledger_id: 'h4' })] })
+    expect(names(list)[0]).toEqual(['Needs you', 'h4'])
+  })
+
+  it('a row that moves keeps the focus', async () => {
+    const { list } = await show()
+    act(() => row(list, 'beta').focus())
+    snapshotNow(after())
+    expect(names(list)).toEqual(moved)
+    expect(document.activeElement).toBe(row(list, 'beta'))
+    // One that the user left does not take it back.
+    act(() => row(list, 'beta').blur())
+    snapshotNow(usual())
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('does not wait for ever for a pointer that was left there', async () => {
     const { list } = await show()
     vi.useFakeTimers()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
     snapshotNow(after())
-    act(() => void vi.advanceTimersByTime(STILL_MS))
+    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    snapshotNow(usual())
     expect(names(list)).toEqual(moved)
+    act(() => void vi.advanceTimersByTime(STILL_MS))
+    expect(names(list)).toEqual(before)
   })
 })
 

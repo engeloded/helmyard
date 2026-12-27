@@ -1,5 +1,6 @@
 import { useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react'
 import { focusSession } from '@/lib/focusSession'
+import { useKeptFocus } from './useKeptFocus'
 import { itemsOf } from './useStill'
 
 /** Letters that follow each other this fast are one word. */
@@ -10,6 +11,7 @@ const WORD_MS = 700
  *  comes in. */
 export function useListKeys(list: RefObject<HTMLElement | null>, keys: string[], first?: string) {
   const [at, setAt] = useState<string>()
+  const kept = useKeptFocus(list)
   const typed = useRef({ word: '', when: 0 })
   const stop = [at, first].find((key) => key !== undefined && keys.includes(key)) ?? keys[0]
 
@@ -56,8 +58,12 @@ export function useListKeys(list: RefObject<HTMLElement | null>, keys: string[],
       onFocus: (event: FocusEvent<HTMLElement>) => {
         const item = (event.target as HTMLElement).closest<HTMLElement>('[data-item]')
         if (item) setAt(item.dataset.item)
+        kept.onFocus(event)
       },
-      onBlur: (event: FocusEvent<HTMLElement>) => !event.currentTarget.contains(event.relatedTarget) && setAt(undefined),
+      onBlur: (event: FocusEvent<HTMLElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setAt(undefined)
+        kept.onBlur(event)
+      },
     },
   }
 }

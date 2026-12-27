@@ -4,14 +4,13 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import { useSessionSource } from '@/hooks/useSessionSource'
 import { leaveLayers } from '@/lib/backLayers'
-import { isWaiting } from '@/lib/sessionOrder'
+import { waitCount } from '@/lib/sessionOrder'
 
 /** ToList leads from a session to the list of them on a phone, wherever the session was opened from, and
  *  says how many others wait. */
 export function ToList({ from }: { from: string }) {
   const router = useRouter()
-  const { sessions } = useSessionSource()
-  const waiting = sessions.filter((item) => item.ref !== from && isWaiting(item)).length
+  const waiting = waitCount(useSessionSource(), from)
   const leave = () => {
     // Where the list is the screen before, this is a step back, so that no visit adds two.
     if (router.history.location.state.fromList) leaveLayers(() => router.history.back())

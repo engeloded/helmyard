@@ -224,7 +224,7 @@ export function SessionDetailPage() {
   const sheetButtonRef = useRef<HTMLButtonElement>(null)
   const hasChat = currentSession !== null && !isShell(currentSession)
   const linked = useSearch({ strict: false }).view === 'chat'
-  const followed = useCallback(() => void navigate({ to: '.', search: {}, replace: true }), [navigate])
+  const followed = useCallback(() => void navigate({ to: '.', search: {}, state: true, replace: true }), [navigate])
   const { view, choose, openTerminal } = useSessionView(sessionId, hasChat, linked, followed)
   const inChat = view === 'chat'
   const titleHidden = aroundTerminal !== 'page' && (terminalWire !== null || inChat)

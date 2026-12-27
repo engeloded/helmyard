@@ -143,6 +143,16 @@ test.describe('on a phone', () => {
     await expect(last).toBeInViewport()
     expect(await page.locator('#main-content').evaluate((el) => el.scrollTop)).toBe(place)
 
+    // One that waits opens in Chat, which its address asks for only at first.
+    const entries = () => page.evaluate(() => (window as unknown as { navigation: { currentEntry: { index: number } } }).navigation.currentEntry.index)
+    const home = await entries()
+    await row(page, talk.id).tap()
+    await expect(page.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page).toHaveURL(new RegExp(`/sessions/${talk.id}$`))
+    await page.getByRole('button', { name: /^All sessions/ }).tap()
+    await expect(row(page, talk.id)).toBeVisible()
+    expect(await entries()).toBe(home)
+
     // An alert opens a session with nothing before it.
     await page.goto(sessionURL(talk.id))
     await page.getByRole('button', { name: /^All sessions/ }).tap()

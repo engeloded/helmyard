@@ -83,6 +83,15 @@ export function keepOrder(groups: ListGroup[], sessions: ListedSession[]): ListG
   return groups.map((group) => ({ ...group, blocks: group.blocks.map(({ item, helpers }) => ({ item: news(item), helpers: helpers.map(news) })) }))
 }
 
+/** Names everything that waits, each wait on its own. */
+export const waitKeys = ({ sessions, outside }: Listed): string[] => [
+  ...sessions.filter(isWaiting).map(({ ref, wait }) => `${ref} ${wait!.key}`),
+  ...outside.map(({ server, wait }) => `outside ${server} ${wait.key}`),
+]
+
+/** How many wait, those from outside the app included, but for the session that is open. */
+export const waitCount = ({ sessions, outside }: Listed, open?: string) => sessions.filter((item) => item.ref !== open && isWaiting(item)).length + outside.length
+
 /** What waits on the servers that a filter hides. */
 export function hiddenWaits({ sessions, outside }: Listed, filter: string | null): { count: number; servers: string[] } {
   if (filter === null) return { count: 0, servers: [] }

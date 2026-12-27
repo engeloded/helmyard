@@ -5,6 +5,7 @@ import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
+import { useOpens } from '@/hooks/useOpens'
 import type { ListedSession, ListServer } from '@/hooks/useSessionSource'
 import { answerView } from '@/lib/answerView'
 import { sessionLine } from '@/lib/sessionLine'
@@ -37,13 +38,14 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
   const name = sessionLabel(session)
   const { tone, state, when, what } = sessionLine(item, server)
   const blocked = isBlocked(item)
+  const opens = useOpens()
   return (
     <div data-row data-session={ref} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
       <Link
         to="/sessions/$sessionId"
         params={{ sessionId: ref }}
         search={wait ? answerView(wait) : {}}
-        state={{ fromList: true }}
+        {...opens(isOpen)}
         data-item={ref}
         data-name={name}
         tabIndex={tabIndex}

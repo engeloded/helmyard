@@ -32,6 +32,7 @@ import { ToList } from '../components/simple/ToList'
 import { ThemeProvider } from '../components/ui/theme-provider'
 import { initials } from '../lib/initials'
 import { sidebarChoice } from '../lib/sidebar'
+import { ViewButton } from '../components/simple/ViewButton'
 import { useLayout, viewChoice } from '../lib/view'
 import { HomePage } from '../routes/pages/HomePage'
 import { told } from './told'
@@ -45,6 +46,7 @@ async function show(path = '/', palette = false) {
   const Root = () => (
     <>
       {useLayout() === 'sidebar' && <Sidebar bell={<button>bell</button>} install={install} onNew={onNew} />}
+      {useLayout() === 'full' && <header><ViewButton /></header>}
       <main id="main-content" tabIndex={-1}><Outlet /></main>
       {palette && <CommandPalette onClose={() => {}} onNew={onNew} onResume={shell.resume} />}
     </>
@@ -120,6 +122,55 @@ describe('the sidebar', () => {
     expect(localStorage.getItem('helmyard-sidebar')).toBeNull()
   })
 
+  it('closes over the page also where the open session is chosen', async () => {
+    stubScreen(900)
+    await show('/sessions/a')
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the sidebar' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Sidebar' })).getByRole('link', { name: /Photo import/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('collapsed, shows a wait of an agent from outside', async () => {
+    stubScreen(900)
+    world.snapshot = { ...world.snapshot!, needs_you: [waitOf({ name: 'elsewhere', outside: true })] }
+    await show('/history')
+    fireEvent.click(await screen.findByRole('button', { name: /^elsewhere, needs you/ }))
+    expect(await screen.findByRole('dialog', { name: 'Sidebar' })).toHaveTextContent('elsewhere')
+  })
+
+  it('collapsed, never calls a helper that goes on ended', async () => {
+    stubScreen(900)
+    const now = world.snapshot!
+    world.snapshot = { ...now, needs_you: [waitOf({ ledger_id: 'h' })] }
+    await show('/history')
+    const tiles = await screen.findByRole('navigation', { name: 'Sessions' })
+    fireEvent.pointerEnter(tiles, { pointerType: 'mouse' })
+    act(() => {
+      world.snapshot = { ...now, needs_you: [] }
+      told.tell()
+    })
+    expect(within(tiles).getByRole('link', { name: /^helper/ })).toHaveAccessibleName(/running/)
+  })
+
+  it('leaves the focus on the button that does the opposite', async () => {
+    stubScreen(1440)
+    await show('/history')
+    const press = async (name: string) => {
+      const button = await screen.findByRole('button', { name })
+      act(() => button.focus())
+      fireEvent.click(button)
+    }
+    const focused = (name: string) => waitFor(() => expect(document.activeElement).toHaveAccessibleName(name))
+    await press('Collapse the sidebar')
+    await focused('Open the sidebar')
+    await press('Open the sidebar')
+    await focused('Collapse the sidebar')
+    await press('Switch to the full view')
+    await focused('Switch to the simple view')
+    await press('Switch to the simple view')
+    await focused('Switch to the full view')
+  })
+
   it('is reached and left with F6, which a terminal keeps for itself', async () => {
     stubScreen(1440)
     await show('/sessions/a')
@@ -146,6 +197,15 @@ describe('the sidebar', () => {
       told.tell()
     })
     expect(news).toHaveTextContent('Photo import has finished.')
+    // The same words once more are news only as another element.
+    const said = news.firstElementChild
+    const asks = (key: string) => act(() => {
+      world.snapshot = { ...world.snapshot!, needs_you: [waitOf({ key, ledger_id: 'a', asks: 'message' })] }
+      told.tell()
+    })
+    asks('w3')
+    expect(news).toHaveTextContent('Photo import has finished.')
+    expect(news.firstElementChild).not.toBe(said)
   })
 })
 
@@ -178,7 +238,8 @@ describe('the home page in the simple view', () => {
     stubScreen(390, true)
     world.snapshot = snapshotOf([])
     await show()
-    expect(await screen.findByText('Nothing is running.')).toBeInTheDocument()
+    expect(await screen.findByText(/^No session is running/)).toBeInTheDocument()
+    expect(screen.queryByText('Nothing is running.')).toBeNull()
     expect(await screen.findByRole('region', { name: 'At a glance' })).toBeInTheDocument()
   })
 })
@@ -193,6 +254,25 @@ describe('the way back to the list of a phone', () => {
     expect(back).toHaveBeenCalled()
     await waitFor(() => expect(window.location.pathname).toBe('/'))
     back.mockRestore()
+  })
+
+  it('leads to the list from a session that was opened beside another one', async () => {
+    const window_ = stubScreen(1440)
+    await show('/history')
+    fireEvent.click(await screen.findByRole('link', { name: /Photo import/ }))
+    await waitFor(() => expect(window.location.pathname).toBe('/sessions/a'))
+    fireEvent.click(screen.getByRole('link', { name: /Refund rounding/ }))
+    await waitFor(() => expect(window.location.pathname).toBe('/sessions/b'))
+    window_.resize(390)
+    fireEvent.click(await screen.findByRole('button', { name: /^All sessions/ }))
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+  })
+
+  it('counts what waits outside the app too', async () => {
+    stubScreen(390, true)
+    world.snapshot = { ...world.snapshot!, needs_you: [...world.snapshot!.needs_you, waitOf({ key: 'w2', outside: true })] }
+    await show('/sessions/a')
+    expect(await screen.findByRole('button', { name: 'All sessions, 2 waiting' })).toBeInTheDocument()
   })
 
   it('leads to the list also from a session that an alert opened', async () => {

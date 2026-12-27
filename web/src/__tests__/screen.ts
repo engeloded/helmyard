@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 /** A window of a given width, with a mouse or a finger, for what asks matchMedia. */
 export function stubScreen(width: number, touch = false) {
   const screen = { width, touch }
-  const listeners = new Set<() => void>()
+  const listeners = new Map<(event: { matches: boolean }) => void, string>()
   const matches = (query: string) => {
     const min = /min-width: (\d+)px/.exec(query)
     const max = /max-width: (\d+)px/.exec(query)
@@ -14,7 +14,7 @@ export function stubScreen(width: number, touch = false) {
   }
   vi.stubGlobal('matchMedia', (query: string) => ({
     get matches() { return matches(query) }, media: query,
-    addEventListener: (_: string, told: () => void) => listeners.add(told), removeEventListener: (_: string, told: () => void) => listeners.delete(told),
+    addEventListener: (_: string, told: () => void) => listeners.set(told, query), removeEventListener: (_: string, told: () => void) => listeners.delete(told),
   }))
-  return { resize: (to: number) => act(() => { screen.width = to; listeners.forEach((told) => told()) }) }
+  return { resize: (to: number) => act(() => { screen.width = to; listeners.forEach((query, told) => told({ matches: matches(query) })) }) }
 }

@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState, type FocusEvent, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
 
 /** A pointer that was left on the list, or a focus, holds it no longer than this. */
 export const STILL_MS = 30_000
 
 /** useStill says when the rows of a list must not move: while the pointer or the keyboard's focus is
  *  among them. */
-export function useStill(list: RefObject<HTMLElement | null>) {
+export function useStill() {
   const [isStill, setStill] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  /** A row that moves loses the focus, so it gets it again. */
-  const focused = useRef<string>(undefined)
 
   const release = () => {
     clearTimeout(timer.current)
@@ -17,21 +15,10 @@ export function useStill(list: RefObject<HTMLElement | null>) {
   }
   const hold = () => {
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      const at = document.activeElement
-      focused.current = at instanceof HTMLElement && list.current?.contains(at) ? at.dataset.item : undefined
-      release()
-    }, STILL_MS)
+    timer.current = setTimeout(release, STILL_MS)
     setStill(true)
   }
   useEffect(() => () => clearTimeout(timer.current), [])
-  useEffect(() => {
-    const name = focused.current
-    if (isStill || !name) return
-    focused.current = undefined
-    if (list.current?.contains(document.activeElement)) return
-    itemsOf(list.current).find((item) => item.dataset.item === name)?.focus()
-  }, [isStill, list])
 
   const byMouse = (event: PointerEvent) => event.pointerType !== 'touch' && hold()
   return {

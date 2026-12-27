@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Tip } from '@/components/ui/tip'
 import { useSidebarKey } from '@/hooks/useSidebarKey'
 import { SHORTCUT } from '@/lib/shortcut'
+import { passFocus } from '@/lib/passFocus'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,10 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
   const [isOver, setOver] = useState(false)
   const href = useRouterState({ select: (s) => s.location.href })
   useSidebarKey()
+  const choose = (choice: 'open' | 'collapsed') => {
+    sidebarChoice.set(choice)
+    passFocus('[data-sidebar-toggle]')
+  }
   // Whatever was chosen in it is on the page below.
   useEffect(() => setOver(false), [href, fits])
   return (
@@ -43,12 +48,20 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
     >
       <WaitNews />
       {isOpen ? (
-        <Open bell={bell} install={install} onNew={onNew} onCollapse={() => sidebarChoice.set('collapsed')} />
+        <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
       ) : (
-        <Rail bell={bell} install={install} onNew={onNew} onExpand={() => (fits ? sidebarChoice.set('open') : setOver(true))} />
+        <Rail bell={bell} install={install} onNew={onNew} onExpand={() => (fits ? choose('open') : setOver(true))} />
       )}
       <Sheet open={isOver && !fits} onOpenChange={setOver}>
-        <SheetContent side="left" className="flex w-72 max-w-none flex-col p-0">
+        <SheetContent
+          side="left"
+          className="flex w-72 max-w-none flex-col p-0"
+          // The open session has the address of the page below, so that nothing changes there.
+          onClick={(event) => {
+            const isNewTab = event.ctrlKey || event.metaKey || event.shiftKey
+            if (!isNewTab && event.target instanceof Element && event.target.closest('a')) setOver(false)
+          }}
+        >
           <SheetTitle className="sr-only">Sidebar</SheetTitle>
           <SheetDescription className="sr-only">Your sessions and the pages of Helmyard.</SheetDescription>
           <Open
@@ -95,7 +108,7 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
         {bell}
         {onCollapse && (
           <Tip label="Collapse the sidebar">
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Collapse the sidebar" onClick={onCollapse}>
+            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Collapse the sidebar" data-sidebar-toggle onClick={onCollapse}>
               <PanelLeftClose aria-hidden="true" className="h-4 w-4" />
             </Button>
           </Tip>
