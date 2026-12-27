@@ -12,6 +12,8 @@ export interface ServerStatus {
   version?: string
   /** Whose Helmyard is too old for the other. Until it is updated, there is only a look at what runs. */
   update?: 'there' | 'here'
+  /** Its last live list made no sense and was dropped. This page finds that out, not the daemon. */
+  garbled?: boolean
 }
 
 export interface ServerList {

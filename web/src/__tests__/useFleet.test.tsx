@@ -65,3 +65,16 @@ it('connects again after a lost link', async () => {
   await act(() => vi.advanceTimersByTimeAsync(1_100))
   expect(sockets).toHaveLength(2)
 })
+
+it('keeps what it had when a list makes no sense, and says so until the next one', async () => {
+  getServers.mockResolvedValue(list('online'))
+  const { result } = renderHook(() => useFleet(own))
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  const send = createServerWebSocket.mock.calls[0][1]
+  act(() => send(there))
+  act(() => send(null))
+  expect(ids(result.current)).toEqual(['a', 'kf3x9a~b'])
+  expect(result.current.servers[0].garbled).toBe(true)
+  act(() => send(there))
+  expect(result.current.servers[0].garbled).toBeUndefined()
+})

@@ -1,3 +1,4 @@
+import { isAbout, isMessage, isSession, isSnapshot } from './remoteShape'
 import type { About, Group, LiveSession, Progress, RelatedSession, Session, SessionMessage, Snapshot, Wait } from '@/api/types'
 
 // A session on another server is called KEY~ID everywhere in the app: in addresses, in the storage
@@ -19,21 +20,31 @@ export const refOf = (server: string, id: string): string => (server ? `${server
 /** Where a path of the API is for that server. */
 export const serverPath = (server: string, path: string): string => (server ? `/servers/${server}/api${path}` : path)
 
+/** What another server sent is taken only when it has the shape that the pages rely on. */
+function checked<T>(value: T, fits: (value: unknown) => boolean): T {
+  if (!fits(value)) throw new Error('The other server gave an answer that this Helmyard does not understand.')
+  return value
+}
+
 const optional = (server: string, id: string | undefined) => (id ? refOf(server, id) : undefined)
 
 /** A link from another machine is followed only to a web page. */
-const webUrl = (url: string | undefined) => (url && /^https?:\/\//i.test(url) ? url : undefined)
+export const webUrl = (url: string | undefined) => (url && /^https?:\/\//i.test(url) ? url : undefined)
+
+const withRefs = (server: string, message: SessionMessage): SessionMessage => ({
+  ...message, id: refOf(server, message.id), to: refOf(server, message.to), from: optional(server, message.from),
+})
 
 export const adoptMessage = (server: string, message: SessionMessage): SessionMessage =>
-  server ? { ...message, id: refOf(server, message.id), to: refOf(server, message.to), from: optional(server, message.from) } : message
+  server ? withRefs(server, checked(message, isMessage)) : message
 
 export const adoptSession = <T extends Session>(server: string, session: T): T =>
-  server ? { ...session, id: refOf(server, session.id), parent_id: optional(server, session.parent_id), group_key: refOf(server, session.group_key) } : session
+  server ? { ...checked(session, isSession), id: refOf(server, session.id), parent_id: optional(server, session.parent_id), group_key: refOf(server, session.group_key) } : session
 
 const adoptLive = (server: string, session: LiveSession): LiveSession => ({
   ...adoptSession(server, session),
   helper_of: optional(server, session.helper_of),
-  mail: session.mail?.map((message) => adoptMessage(server, message)),
+  mail: session.mail?.map((message) => withRefs(server, message)),
 })
 
 const adoptWait = (server: string, wait: Wait): Wait => ({
@@ -51,7 +62,7 @@ const adoptProgress = (server: string, progress: Progress): Progress => ({
 export const adoptSnapshot = (server: string, snapshot: Snapshot): Snapshot =>
   server
     ? {
-        ...snapshot,
+        ...checked(snapshot, isSnapshot),
         sessions: snapshot.sessions.map((s) => adoptLive(server, s)),
         needs_you: snapshot.needs_you.map((wait) => adoptWait(server, wait)),
         groups: snapshot.groups.map((group) => adoptGroup(server, group)),
@@ -61,6 +72,7 @@ export const adoptSnapshot = (server: string, snapshot: Snapshot): Snapshot =>
 
 export function adoptAbout(server: string, about: About): About {
   if (!server) return about
+  checked(about, isAbout)
   const related = (session: RelatedSession) => ({ ...session, id: refOf(server, session.id) })
   return {
     timeline: about.timeline.map((item) => ({ ...item, session_id: optional(server, item.session_id) })),

@@ -10,7 +10,7 @@ const FIRST_PAUSE_MS = 1_000
 const LAST_PAUSE_MS = 30_000
 
 /** Follows the live list of a server until the returned function is called. */
-function follow(server: string, onSnapshot: (snapshot: Snapshot) => void, onLost: () => void): () => void {
+function follow(server: string, onSnapshot: (snapshot: Snapshot | null) => void, onLost: () => void): () => void {
   let pause = FIRST_PAUSE_MS
   let timer: ReturnType<typeof setTimeout> | undefined
   let socket: WebSocket
@@ -48,11 +48,16 @@ export function useFleet(own: Snapshot | null): Fleet {
   const { data = NONE, reload } = usePolled('servers', '', SERVERS_EVERY_MS, getServers)
   const { items } = data
   const [lists, setLists] = useState<Record<string, Snapshot>>({})
+  const [garbled, setGarbled] = useState<Record<string, boolean>>({})
   const online = items.filter((server) => server.state === 'online').map((server) => server.key).join(' ')
   useEffect(() => {
-    const stops = online.split(' ').filter(Boolean).map((key) => follow(key, (snapshot) => setLists((all) => ({ ...all, [key]: snapshot })), reload))
+    const stops = online.split(' ').filter(Boolean).map((key) => follow(key, (snapshot) => {
+      setGarbled((all) => (Boolean(all[key]) === !snapshot ? all : { ...all, [key]: !snapshot }))
+      if (snapshot) setLists((all) => ({ ...all, [key]: snapshot }))
+    }, reload))
     return () => stops.forEach((stop) => stop())
   }, [online, reload])
   const snapshot = useMemo(() => own && mergeSnapshots(own, items.flatMap((server) => lists[server.key] ?? [])), [own, items, lists])
-  return { selfName: data.self.name, servers: items, snapshot }
+  const servers = useMemo(() => items.map((server) => (garbled[server.key] ? { ...server, garbled: true } : server)), [items, garbled])
+  return { selfName: data.self.name, servers, snapshot }
 }

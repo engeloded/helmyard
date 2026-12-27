@@ -2,7 +2,7 @@
 // login cookie goes along by itself: no script ever holds a credential.
 
 import { PAGE_ID } from '@/lib/pageUse'
-import { adoptAbout, adoptMessage, adoptSession, adoptSnapshot, refOf, serverPath, splitRef } from '@/lib/serverRef'
+import { adoptAbout, adoptMessage, adoptSession, adoptSnapshot, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
@@ -507,8 +507,10 @@ export const answerChatQuestion = (session: string, id: string, ref: ChatQuestio
 export const declineChatQuestion = (session: string, id: string, ref: ChatQuestionRef) => postAnswer(session, { id, ...ref, decline: true })
 
 /** getAgentScreen reads what holds the agent in place of its message box. */
-export function getAgentScreen(session: string): Promise<AgentScreen> {
-  return get(chatPath(session, '/screen'), chatRead())
+export async function getAgentScreen(session: string): Promise<AgentScreen> {
+  const screen = await get<AgentScreen>(chatPath(session, '/screen'), chatRead())
+  // The link is what an MCP server gave, through whatever machine the agent runs on.
+  return screen.servers?.link ? { ...screen, servers: { ...screen.servers, link: webUrl(screen.servers.link) } } : screen
 }
 
 /** getAgentReady says whether the agent has started. */
@@ -628,9 +630,17 @@ export function createWebSocket(onData: (snapshot: Snapshot) => void, onError?: 
   return feed('/ws', 'derived', onData, onError)
 }
 
-/** The live list of another server. */
-export function createServerWebSocket(server: string, onData: (snapshot: Snapshot) => void): WebSocket {
-  return feed<Snapshot>(serverPath(server, '/ws'), 'derived', (snapshot) => onData(adoptSnapshot(server, snapshot)))
+/** The live list of another server, null for one that cannot be used. */
+export function createServerWebSocket(server: string, onData: (snapshot: Snapshot | null) => void): WebSocket {
+  return feed<Snapshot>(serverPath(server, '/ws'), 'derived', (sent) => {
+    let snapshot: Snapshot | null = null
+    try {
+      snapshot = adoptSnapshot(server, sent)
+    } catch (error) {
+      console.warn('The live list of a server was dropped:', error)
+    }
+    onData(snapshot)
+  })
 }
 
 export function createNotificationsWebSocket(onData: (bell: Bell) => void, onError?: () => void): WebSocket {

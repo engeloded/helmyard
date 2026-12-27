@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { About, LiveSession } from '../api/types'
+import type { About, LiveSession, SessionMessage } from '../api/types'
 import { adoptAbout, adoptMessage, adoptSession, adoptSnapshot, mergeSnapshots, onlyServer, serverOf, serverPath, splitRef } from '../lib/serverRef'
 import { groupOf, make, snapshotOf, waitOf } from './homeWorld'
 
 const at = '2026-06-27T12:00:00Z'
+const mail = { id: 'm', kind: 'message', to: 'a', from: 'p', state: 'waiting', says: 'x', created_at: at, expires_at: at } as SessionMessage
 
 describe('the id of a session on another server', () => {
   it('is split in the server and the id there', () => {
@@ -24,7 +25,7 @@ describe('the id of a session on another server', () => {
 
 describe('what another server says', () => {
   it('keeps every id with its server', () => {
-    const live = { ...make({ id: 'a', parent_id: 'p', group_key: 'folder:/w' }), helper_of: 'p', mail: [{ id: 'm', to: 'a', from: 'p' }] } as LiveSession
+    const live = { ...make({ id: 'a', parent_id: 'p', group_key: 'folder:/w' }), helper_of: 'p', mail: [mail] } as LiveSession
     const got = adoptSnapshot('kf3x9a', snapshotOf([live], {
       groups: [groupOf('folder:/w', ['a'])],
       needs_you: [waitOf({ key: 'w', ledger_id: 'a', group_key: 'folder:/w' }), waitOf({ key: 'o', outside: true })],
@@ -52,13 +53,21 @@ describe('what another server says', () => {
     }))
     expect(got.groups.map((g) => g.url)).toEqual([undefined, 'https://x.example/1'])
     expect(got.progress[0].links!.map((l) => l.label)).toEqual(['good'])
-    const about = { timeline: [{ session_id: 'a' }], helpers: [{ id: 'b' }], same_work: [], nearby: [], ticket: { key: 'P-1', url: 'javascript:1' } } as unknown as About
+    const about = { timeline: [{ at, what: 'started', name: 'x', session_id: 'a' }], helpers: [{ id: 'b', name: 'x', agent: 'x', harness: 'claude', state: 'running', agent_exited: false, created_at: at }], same_work: [], nearby: [], ticket: { key: 'P-1', url: 'javascript:1' } } as unknown as About
     expect(adoptAbout('kf3x9a', about)).toMatchObject({ timeline: [{ session_id: 'kf3x9a~a' }], helpers: [{ id: 'kf3x9a~b' }], ticket: { key: 'P-1', url: undefined } })
   })
 
   it('keeps a message without a sender without one', () => {
-    expect(adoptMessage('kf3x9a', { id: 'm', to: 'a' } as never)).toEqual({ id: 'kf3x9a~m', to: 'kf3x9a~a', from: undefined })
+    expect(adoptMessage('kf3x9a', { ...mail, from: undefined })).toMatchObject({ id: 'kf3x9a~m', to: 'kf3x9a~a', from: undefined })
   })
+})
+
+it('refuses what does not have the shape that the pages rely on', () => {
+  const evil = snapshotOf([], { groups: [groupOf('g', [], { title: { evil: 1 } as never })] })
+  expect(() => adoptSnapshot('kf3x9a', evil)).toThrow('does not understand')
+  expect(() => adoptSession('kf3x9a', make({ name: [] as never }))).toThrow()
+  expect(() => adoptMessage('kf3x9a', { ...mail, id: '\ud800' })).toThrow()
+  expect(() => adoptAbout('kf3x9a', { timeline: null } as never)).toThrow()
 })
 
 describe('the live lists of several servers', () => {
