@@ -10,5 +10,5 @@
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": [".", "../playwright.config.ts"]
+  "include": [".", "../demo", "../playwright.config.ts"]
 }

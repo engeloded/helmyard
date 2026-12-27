@@ -157,6 +157,14 @@ export function summarize(calls: ChatCall[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+/** Whether what is announced is the last question of the conversation, and that one has its answer.
+ *  The words are those of the hook that announces it: see the daemon's marker package. */
+export function isAnswered(blocks: ChatBlock[], wait: { asks: string; prompt?: string } | undefined): boolean {
+  if (wait?.asks !== 'question' || !wait.prompt) return false
+  const last = blocks.findLast((b) => b.type === 'ask')
+  return Boolean(last?.call.result) && wait.prompt === (last?.call.tool.questions ?? []).map((q) => q.text).filter(Boolean).join(' | ')
+}
+
 export function runningAgents(blocks: ChatBlock[]): number {
   return blocks.flatMap((b) => (b.type === 'calls' ? b.calls : [])).filter((c) => c.tool.verb === 'agent' && c.result?.status === 'running').length
 }

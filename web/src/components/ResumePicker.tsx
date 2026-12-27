@@ -17,7 +17,6 @@ import { formatRelative, formatTime } from '@/lib/relativeTime'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
 import { cn } from '@/lib/utils'
-import { useShell } from '@/routes/shellContext'
 
 const PAGE = 30
 /** The most that the daemon gives. */
@@ -30,7 +29,6 @@ const selectClass =
  *  never started, and goes on with it as a session. */
 export function ResumePicker({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
-  const { toast } = useShell()
   const [agents, setAgents] = useState<Agents | null>(null)
   const [agentsError, setAgentsError] = useState<string | null>(null)
   const [ownAgent, setOwnAgent] = useState<string | null>(null)
@@ -71,8 +69,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
     if (one.session?.live) return open(one.session.id)
     setChosen(one.id)
     void run(async () => {
-      const { session, attach_command } = await resumeConversation(one.id, { agent: agent.name, by_user: true, ...(model && { model }), ...(effort && { effort }), ...(ownMode && { permission_mode: mode }) })
-      toast({ title: 'Conversation resumed', description: attach_command })
+      const { session } = await resumeConversation(one.id, { agent: agent.name, by_user: true, ...(model && { model }), ...(effort && { effort }), ...(ownMode && { permission_mode: mode }) })
       open(session.id)
     })
   }

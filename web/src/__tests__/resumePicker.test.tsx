@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import type { Agents, Conversation, ConversationList } from '../api/types'
 
@@ -66,6 +66,14 @@ describe('ResumePicker', () => {
     fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'sol' } })
     fireEvent.click(await row('a'))
     await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'codex', model: 'sol' }))
+  })
+
+  it('goes to the resumed session without a note', async () => {
+    open()
+    fireEvent.click(await row('a'))
+    await waitFor(() => expect(api.resume).toHaveBeenCalled())
+    await act(async () => {})
+    expect(api.toast).not.toHaveBeenCalled()
   })
 
   it('goes on with an effort', async () => {

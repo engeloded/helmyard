@@ -17,9 +17,68 @@ over yet, mainly the orchestration, where agents work through a series of steps.
 > **A login to Helmyard is a shell on your machine.** Read [Security](#security) before you open it to anything beyond
 > localhost.
 
-[Install](#install) · [First run](#first-run) · [Features](#features) · [Configuration](#configuration) ·
+[On your computer](#on-your-computer) · [On your phone](#on-your-phone) · [Install](#install) ·
+[First run](#first-run) · [Features](#features) · [Configuration](#configuration) ·
 [Remote access](#remote-access) · [Security](#security) · [Command line](#command-line) · [macOS](#macos) ·
 [What is missing](#what-is-missing)
+
+## On your computer
+
+One page for all your agents, with the conversation, the terminal and what changed side by side.
+
+https://github.com/user-attachments/assets/943a09eb-5395-4ff4-82e5-e8a75e5d7627
+
+_Recorded with made-up projects and stand-in agents, without a model._
+
+**Home** shows what needs you first, then what is running.
+
+![The home page: a clock, one session that waits for an approval, the live sessions and the load of the machine](docs/media/home.jpg)
+
+**Chat** shows a plan or a question as a card that you answer.
+
+![A plan in Chat with the choices to approve it, beside the branch and the timeline of the session](docs/media/chat-plan.jpg)
+
+**Terminal** is the agent's own screen. The panel beside it has the branch, the changed files and the last commits.
+
+![The terminal view of a session, beside the panel with a changed file](docs/media/terminal.jpg)
+
+**New session** takes an agent, a model, a permission mode, a folder and a first message.
+
+![The dialog for a new session over the home page](docs/media/new-session.jpg)
+
+**Settings** covers the app and the agents' own global settings.
+
+![The general settings: colours, clock and how sessions are grouped](docs/media/settings.jpg)
+
+## On your phone
+
+The same sessions from wherever you are. Over HTTPS it installs as an app and can send you alerts.
+
+https://github.com/user-attachments/assets/2ff821d7-b631-442c-9841-09e316d4b8f9
+
+**Home** shows what needs you first.
+
+![The home page on a phone: one session waits for an approval](docs/media/phone-home.jpg)
+
+**Chat** is the conversation, with what the agent changed.
+
+![A conversation on a phone with the change to a file and the agent's summary](docs/media/phone-chat.jpg)
+
+**A question** of the agent is a card that you answer.
+
+![A question with its choices on a phone](docs/media/phone-question.jpg)
+
+**A plan** waits for your approval.
+
+![A plan on a phone that asks for approval](docs/media/phone-plan.jpg)
+
+**Terminal** is the agent's own screen, with the keys a phone lacks.
+
+![The terminal of a session on a phone, with a row of keys below it](docs/media/phone-terminal.jpg)
+
+**New session** works the same as at your desk.
+
+![The form for a new session on a phone](docs/media/phone-new-session.jpg)
 
 ## How it works
 
