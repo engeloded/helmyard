@@ -203,7 +203,7 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
     : !writes
       ? 'You can send this when the session runs.'
       : awaited
-        ? screen.isMenu ? `Close ${box.menu ?? 'what is open on the agent’s screen'} first.` : 'You can send this when the agent has your answer.'
+        ? screen.hold === 'low' ? 'The terminal is too low to show the agent’s message box. Make it larger or close it, then send.' : screen.isMenu ? `Close ${box.menu ?? 'what is open on the agent’s screen'} first.` : 'You can send this when the agent has your answer.'
         : box.editing && (working || runs || held?.queued?.length)
           ? 'You can send this when the agent has finished.'
           : !box.editing && isShellLine(box.text) && line
@@ -474,7 +474,7 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
                   starting={starting}
                   known={Boolean(wait) || live || runs}
                   loaded={held !== null}
-                  waiting={Boolean(wait || question) || dialog}
+                  waiting={Boolean(wait || question) || (dialog && screen.hold !== 'low')}
                   forMessage={wait?.asks === 'message' && !question && !dialog}
                   working={working || runs}
                   since={box.shell?.at ?? (working ? lastRequestAt(blocks) : NaN)}
@@ -556,7 +556,7 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
                     line={setupLine(setup)}
                     open={modelsOpen}
                     onOpen={setModelsOpen}
-                    blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : working || runs ? 'The agent works. You can change the model when it is done.' : null}
+                    blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : working || runs ? 'The agent works. You can change the model when it is done.' : null}
                     onNotice={outbox.say}
                     onMode={onMode}
                   />

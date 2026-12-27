@@ -148,7 +148,7 @@ const REFUSALS: Record<ChatRefusal, string> = {
   unchecked: 'Helmyard could not check whether the agent is ready. Your message is still here.',
   'shell-busy': 'The agent works, or another command runs. Nothing ran. Your text is still here, and you can run it when that is done.',
   'shell-waiting': 'Another command waits already. Your text is still here, and you can run it when that is done.',
-  'shell-menu': 'A menu is open on the agent’s screen. Close it first. Your text is still here.',
+  'shell-menu': 'The message box is not on the agent’s screen. Close the menu that is open there, or make a very low terminal larger. Your text is still here.',
   'shell-dropped': 'Your command did not run: the session or Helmyard ended before its turn came. Your text is still here.',
   'shell-cancelled': 'Your command did not run. Your text is still here.',
   'shell-unread': 'Nothing ran: Helmyard could not read the whole line back from the agent’s message box. Make it shorter, or run it in Terminal. Your text is still here.',

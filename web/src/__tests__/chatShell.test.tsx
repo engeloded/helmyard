@@ -285,7 +285,7 @@ it('keeps a command apart from the edit of an earlier message', async () => {
 it('says why a command waits when that is not the work of the agent', async () => {
   await showWaiting()
   const { id } = api.sendChatMessage.mock.lastCall![1]
-  for (const [why, text] of [['draft', 'when the message box in Terminal is empty'], ['question', 'when the agent has your answer'], ['shell-menu', 'when the menu on the agent’s screen is closed']]) {
+  for (const [why, text] of [['draft', 'when the message box in Terminal is empty'], ['question', 'when the agent has your answer'], ['shell-menu', 'when the message box is on the agent’s screen again']]) {
     api.getAgentScreen.mockResolvedValue({ hold: '', text: '', line: { id, text: '!ls', why } })
     await pass(4000)
     expect(waits()).toHaveTextContent(text)

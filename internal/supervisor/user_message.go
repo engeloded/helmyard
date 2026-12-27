@@ -96,7 +96,7 @@ func (s *Supervisor) beforeMessage(ctx context.Context, id string, message UserM
 		return ""
 	}
 	if shown, err := s.input.View(ctx, to.pane); err == nil && boxShown(shown) {
-		s.said.begin(id, message.Text, writtenSoFar(to.talks), shown, time.Now())
+		s.said.begin(id, message.Text, writtenSoFar(to.talks), shown, time.Now(), rules.Loading)
 	}
 	return ""
 }

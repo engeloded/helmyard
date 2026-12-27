@@ -928,8 +928,9 @@ export type ChatKey = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'Up'
 type Letter = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'l' | 'm' | 'n' | 'o' | 'p' | 'q' | 'r' | 's' | 't' | 'u' | 'v' | 'w' | 'x' | 'y' | 'z'
 
 /** What an agent has in place of its message box: something that it asks, a message of another
- *  session, a menu that the user opened, or any of them where it does not tell. '' is none. */
-export type AgentHold = '' | 'request' | 'message' | 'plan' | 'menu' | 'page' | 'unknown'
+ *  session, a menu that the user opened, a page that Chat can only show, or any of them where it does not
+ *  tell. In a terminal that is too 'low' nobody can tell what is there. '' is none. */
+export type AgentHold = '' | 'request' | 'message' | 'plan' | 'menu' | 'page' | 'low' | 'unknown'
 
 export interface AgentScreen {
   hold: AgentHold
@@ -951,6 +952,8 @@ export interface AgentScreen {
   start?: boolean
   /** A part of the question is not here: only Terminal can have all of it. */
   cut?: boolean
+  /** The agent asks something that Helmyard does not recognise. */
+  unread?: boolean
   /** What the text says of the agent's MCP servers, when it is about them. */
   servers?: ServersPage | null
   /** The agent asks something, out of sight behind the menu of its servers. */

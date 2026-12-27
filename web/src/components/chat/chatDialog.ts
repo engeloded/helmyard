@@ -43,6 +43,8 @@ export interface Dialog {
   whole: boolean
   /** The agent itself leaves something out, however much room it has. */
   shortened: boolean
+  /** It is a question that nobody here recognises. */
+  unread?: boolean
   /** It is the agent's menu of MCP servers, which the daemon has read. */
   servers?: ServersPage
   /** The agent asks something, out of sight behind that menu. */
@@ -184,7 +186,19 @@ function unnumbered(dialog: string[], width: number): List | null {
     if (goesOn) options[options.length - 1].text += `\n${text}`
     else options.push({ line: text, text, current: CURSOR.test(row) })
   })
-  return options.length > 1 ? { first, end, options } : null
+  const whole = wholeName(dialog[end - 1], dialog[end], column)
+  if (whole) options[options.length - 1].text = whole
+  return options.length > 1 ? { first, end: whole ? end + 1 : end, options } : null
+}
+
+/** A row "name   value" with the rest of its name, which goes on indented in the next row. It is that
+ *  only when its first word had no room before the value, and it has no value or mark of its own. */
+function wholeName(row: string, next: string | undefined, column: number): string | null {
+  const [before, name] = /^(.*?\S) {3,}(?=\S)/.exec(row) ?? []
+  const [, indent, rest, word] = /^( +)((\p{Ll}\S*)(?: \S+)*)\s*$/u.exec(next ?? '') ?? []
+  if (!before || !rest || indent.length <= column) return null
+  if (name.length + 1 + word.length <= before.length || indent.length + rest.length >= before.length) return null
+  return `${name.slice(column)} ${rest}${row.slice(name.length).trimEnd()}`
 }
 
 /** What the agent says its keys do: "↑/↓ to navigate · ←/→ to adjust · enter to save", or without
@@ -356,7 +370,7 @@ export function useAgentDialog(sessionId: string, { active, canWrite, announced,
       run.current = { held, count: run.current.held === held ? run.current.count + 1 : 1 }
       if (held) {
         next = screen.servers ? serversOf(screen.text, screen.servers, screen.waits) : screen.hold === 'page' ? pageOf(screen.text) : parseDialog(screen.text, screen.hold === 'message', isOwn(screen.hold), screen.start)
-        if (next && screen.cut) next = { ...next, whole: false }
+        if (next && screen.cut) next = { ...next, whole: false, unread: screen.unread }
       } else {
         setProblem(null)
         setStays(false)
@@ -389,7 +403,7 @@ export function useAgentDialog(sessionId: string, { active, canWrite, announced,
       const sure = announced || menu !== null || told === 'message' || told === 'plan' || told === 'menu' || s.hold !== '' || count >= SURE
       const now: Shown = { hold: sure ? told : '', dialog: next, settling: next !== null && (hasToRead || s.settling), spent: spent.current, start: screen?.start ?? false }
       // Most of the time nothing has changed, and nothing is drawn again.
-      return s.hold === now.hold && s.dialog?.seen === next?.seen && s.dialog?.whole === next?.whole && sameServers(s.dialog, next) && s.settling === now.settling && s.spent === now.spent && s.start === now.start ? s : now
+      return s.hold === now.hold && s.dialog?.seen === next?.seen && s.dialog?.whole === next?.whole && s.dialog?.unread === next?.unread && sameServers(s.dialog, next) && s.settling === now.settling && s.spent === now.spent && s.start === now.start ? s : now
     })
   }, [sessionId, canWrite, announced, menu, onMenuGone, onScreen, waitForReader])
 

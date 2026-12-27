@@ -330,7 +330,7 @@ const WAITS_FOR: Partial<Record<ChatRefusal, string>> = {
   draft: 'Runs when the message box in Terminal is empty. There is text in it.',
   'shell-mode': 'Runs when the message box in Terminal is empty. There is a command in it.',
   question: 'Runs when the agent has your answer and is done.',
-  'shell-menu': 'Runs when the menu on the agent’s screen is closed.',
+  'shell-menu': 'Runs when the message box is on the agent’s screen again. A menu is open there, or the terminal is too low.',
   subagent: 'Runs when Terminal shows the main agent again.',
   'side-pane': 'Runs when Terminal has left the pane beside the conversation.',
 }

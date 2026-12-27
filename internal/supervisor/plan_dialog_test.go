@@ -674,3 +674,26 @@ func TestCodexPlanToApprove(t *testing.T) {
 		})
 	}
 }
+
+// Escape rejects a plan. One that cannot be read is no page that Chat may close.
+func TestAPlanIsNoPageToClose(t *testing.T) {
+	d := &claudePlan{clipped: true}
+	sup, tap, row, _ := askingForPlan(t, d)
+	to, _, err := sup.recipientOf(ctx, row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup.boxSeen.Store(row.ID, to.pane.PID) // it is past its start
+	claudeSays(t, "waiting", "permission prompt")
+	const start = "   Build the counter first\n   ↓"
+	tap.view = harness.Screen{Styled: start} // and no rows can be borrowed
+	if got, err := sup.AgentScreen(ctx, row.ID); err != nil || got.Hold != HoldPlan || got.Text != "" {
+		t.Errorf("held by %q with %q, %v", got.Hold, got.Text, err)
+	}
+	if why, err := sup.PressDialogKey(ctx, row.ID, "Escape", seenNow(sup, start)); why != store.RefusedQuestion || err != nil || len(tap.keys) > 0 {
+		t.Errorf("Escape: %q, %v; pressed %q", why, err, tap.keys)
+	}
+	if p, err := sup.PlanToApprove(ctx, row.ID); err != nil || p.Text != shopPlan || len(p.Choices) > 0 {
+		t.Errorf("%+v, %v", p, err)
+	}
+}

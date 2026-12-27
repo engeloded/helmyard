@@ -480,7 +480,7 @@ func (f *fakeWriter) AgentScreen(context.Context, string) (supervisor.AgentScree
 func TestChatScreenAndLines(t *testing.T) {
 	w := &fakeWriter{screen: supervisor.AgentScreen{Hold: supervisor.HoldMenu, Text: "1. a", Reading: "r.1", SetupShown: harness.SetupShown{Now: harness.Setup{Mode: "plan mode"}}}}
 	ask := chatWriteServer(t, w)
-	if status, body := ask(http.MethodGet, "screen", ""); status != 200 || body != `{"answered":false,"began":{},"cut":false,"fresh":false,"hold":"menu","line":null,"now":{"mode":"plan mode"},"reading":"r.1","said":null,"servers":null,"start":false,"text":"1. a","waits":false,"works":false}` {
+	if status, body := ask(http.MethodGet, "screen", ""); status != 200 || body != `{"answered":false,"began":{},"cut":false,"fresh":false,"hold":"menu","line":null,"now":{"mode":"plan mode"},"reading":"r.1","said":null,"servers":null,"start":false,"text":"1. a","unread":false,"waits":false,"works":false}` {
 		t.Errorf("screen: %d %s", status, body)
 	}
 	w.writeErr = errors.New("no pane")

@@ -875,3 +875,26 @@ describe('a dialog on the agent’s screen', () => {
     expect(api.pressChatKey).toHaveBeenCalledExactlyOnceWith(`s${session}`, '1', seen(expect.stringContaining('+12 lines')))
   })
 })
+
+describe('a setting whose name goes on in the next row', () => {
+  const settings = (...rows: string[]) => ['▔'.repeat(43), '  Settings  Status   Config   Usage   Stats', '', '  ❯ Auto-compact                      on', ...rows, '    Show tips                         on'].join('\n')
+  const names = (...rows: string[]) => parseDialog(settings(...rows), false, true)?.options.map((o) => o.text.replace(/ {3,}/g, '  '))
+  const long = '    Continue automatically at usage   on'
+
+  it('has all of it on its button, and is still found by its row', () => {
+    const dialog = parseDialog(settings(long, '      limit'), false, true)
+    expect(dialog?.options.at(-1)).toMatchObject({ line: 'Continue automatically at usage   on', text: 'Continue automatically at usage limit   on' })
+    expect(dialog?.after).not.toContain('limit')
+  })
+
+  it.each([
+    ['there was room for the word', '    Idle compaction                   on', '      limit'],
+    ['the row has a value of its own', long, '      limit                           off'],
+    ['the row has a mark', long, '      ✔ limit'],
+    ['the row begins at the edge', long, 'limit'],
+    ['the row above has no value', '    Continue automatically at usage', '      limit'],
+    ['the row begins like a name', long, '      Limits'],
+  ])('is left alone when %s', (_, above, below) => {
+    expect(names(above, below)).toEqual(['Auto-compact  on', above.trim().replace(/ {3,}/g, '  ')])
+  })
+})

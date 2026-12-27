@@ -11,6 +11,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tmux"
 )
 
 const permissionRows = " Bash command\n touch a\n ❯ 1. Yes\n   2. No\n"
@@ -44,7 +45,7 @@ func TestAgentScreen(t *testing.T) {
 	draft := claudeEmpty
 	draft.CursorX += 3
 	list := harness.Screen{Styled: "● Done\n────────\n❯ draft\n────────\n  ⏺ main\n❯ ◯ helper\n", CursorX: 0, CursorY: 5}
-	unsigned := harness.Screen{Styled: "● Reading\n────\n  All of it\n  is only text\n"}
+	unsigned := harness.Screen{Styled: "● Reading\n────\n  All of it\n  is only text\n" + strings.Repeat("\n", tmux.LowRows)}
 	quoted := harness.Screen{Styled: " Held message from another session\n────\n" + permissionRows, CursorX: 1, CursorY: 4}
 	for _, tc := range []struct {
 		name               string
@@ -71,7 +72,9 @@ func TestAgentScreen(t *testing.T) {
 		{"one with words to it", recorded["plan-own-text"], "waiting", "permission prompt", HoldPlan},
 		{"a plan of Codex", recorded["cplan-short"], "busy", "", HoldPlan},
 		{"one on a phone", recorded["cplan-45x30"], "busy", "", HoldPlan},
-		{"text that asks nothing", unsigned, "waiting", "permission prompt", HoldPage},
+		{"text that asks nothing", unsigned, "busy", "", HoldPage},
+		{"a menu that is only text", unsigned, "waiting", "dialog open", HoldPage},
+		{"a request that cannot be read", unsigned, "waiting", "permission prompt", HoldRequest},
 		{"the message box", claudeEmpty, "idle", "", HoldNone},
 		{"a draft", draft, "waiting", "permission prompt", HoldNone},
 		{"the list of agents below the message box", list, "idle", "", HoldNone},
@@ -218,6 +221,87 @@ func TestChooseDialogLine(t *testing.T) {
 			got, err := sup.ChooseDialogLine(ctx, row.ID, tc.line, seenNow(sup, seen(screen(tc.from, deny, deliver, allow))))
 			if err != nil || got != tc.want || !slices.Equal(tap.keys, tc.keys) {
 				t.Fatalf("refused %q, want %q, %v; pressed %q, want %q", got, tc.want, err, tap.keys, tc.keys)
+			}
+		})
+	}
+}
+
+// The last rows of Claude's /config, which name its keys, are others on some lines and in its tabs.
+func TestChooseASetting(t *testing.T) {
+	shorten(t, map[*time.Duration]time.Duration{&dialogWait: 40 * time.Millisecond, &dialogPoll: time.Millisecond})
+	names := []string{"Auto-compact                      on", "Auto-compact window               auto (400k tokens) ›", "Idle compaction                   on"}
+	const (
+		tabs   = "  ↓ to navigate · ↑ to switch tabs · esc to go back"
+		toggle = "  ↑/↓ to navigate · space to toggle · / to search · esc to close"
+		opens  = "  ↑/↓ to navigate · / to search · enter to open · esc to close"
+		// In 45 columns.
+		narrowTabs, narrowToggle, narrowOpens = "  ↑ to switch tabs · esc to go back", "  space to toggle · / to search · esc to\n  close", "  / to search · enter to open · esc to\n  close"
+	)
+	const inTabs = -1
+	screen := func(at int, narrow bool, title string) harness.Screen {
+		hint, gap := toggle, ""
+		switch {
+		case at == inTabs:
+			hint = tabs
+		case at == 1:
+			hint = opens
+		}
+		if narrow {
+			hint = map[string]string{tabs: narrowTabs, toggle: narrowToggle, opens: narrowOpens}[hint]
+			if at == inTabs {
+				gap = "\n"
+			}
+		}
+		text := "● ok\n────────────────────\n  " + title + "\n\n  ⌕ Search settings…\n\n"
+		for i, name := range names {
+			mark := "  "
+			if i == max(at, 0) {
+				mark = "❯ "
+			}
+			text += "  " + mark + name + "\n"
+		}
+		return harness.Screen{Styled: text + gap + "    ↓ 33 more\n\n" + hint + "\n", CursorX: 2, CursorY: 6 + max(at, 0)}
+	}
+	const settings = "Settings  Status   Config"
+	for _, tc := range []struct {
+		name     string
+		from, to int
+		narrow   bool
+		after    string // the title once a key was pressed
+		stuck    bool
+		keys     []string
+		want     store.MessageRefusal
+	}{
+		{"past a line with other hints", 0, 2, false, settings, false, []string{"Down", "Down", "Enter"}, ""},
+		{"up past it", 2, 0, false, settings, false, []string{"Up", "Up", "Enter"}, ""},
+		{"to it", 0, 1, false, settings, false, []string{"Down", "Enter"}, ""},
+		{"right after it was opened", inTabs, 2, false, settings, false, []string{"Down", "Down", "Down", "Enter"}, ""},
+		{"the first right after that", inTabs, 0, false, settings, false, []string{"Down", "Enter"}, ""},
+		{"the same on a phone", inTabs, 2, true, settings, false, []string{"Down", "Down", "Down", "Enter"}, ""},
+		{"the list does not get the keys", inTabs, 0, false, settings, true, []string{"Down"}, store.RefusedQuestion},
+		{"another menu meanwhile", 0, 1, false, "Permissions", false, []string{"Down"}, store.RefusedQuestion},
+		{"another menu after the tabs", inTabs, 0, false, "Permissions", false, []string{"Down"}, store.RefusedQuestion},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := newTalk(t)
+			claudeSays(t, "waiting", "dialog open")
+			at := tc.from
+			k.view = screen(at, tc.narrow, settings)
+			seen := seenNow(k.Supervisor, k.view.Styled[strings.Index(k.view.Styled, "  Settings"):])
+			k.onKey = func(key string) error {
+				switch {
+				case tc.stuck:
+				case key == "Down":
+					at++
+				case key == "Up":
+					at--
+				}
+				k.view = screen(at, tc.narrow, tc.after)
+				return nil
+			}
+			got, err := k.ChooseDialogLine(ctx, k.row.ID, names[tc.to], seen)
+			if err != nil || got != tc.want || !slices.Equal(k.keys, tc.keys) {
+				t.Fatalf("refused %q, want %q, %v; pressed %q, want %q", got, tc.want, err, k.keys, tc.keys)
 			}
 		})
 	}
@@ -492,6 +576,74 @@ func TestAPageIsClosed(t *testing.T) {
 	}
 }
 
+// Claude leaves out the lower rule of its message box where a window has no room for it. That is no
+// page, and Escape there could do anything.
+func TestAWindowTooLowForTheMessageBox(t *testing.T) {
+	rule := strings.Repeat("─", 80)
+	long := "❯ " + strings.Repeat("word ", 15)
+	for name, tc := range map[string]struct {
+		view harness.Screen
+		says string
+		want Hold
+	}{
+		"an empty box":         {harness.Screen{Styled: "▎ rest.\n▎ https://a.example\n▎ modes\n      ctrl+y to paste deleted text\n" + rule + "\n❯\u00a0\x1b[2mTry \"x\"\x1b[0m", CursorX: 2, CursorY: 5}, "", HoldLow},
+		"nothing of the box":   {harness.Screen{Styled: "Opus\n\n  a tip", CursorX: 2, CursorY: 2}, "", HoldLow},
+		"a longer draft":       {harness.Screen{Styled: strings.Repeat("Opus\n", 7) + rule + "\n" + long + "\n  " + long[4:], CursorX: 9, CursorY: 9}, "", HoldLow},
+		"a request without it": {harness.Screen{Styled: "  touch a\n  ↓"}, "permission prompt", HoldLow},
+		"a page with room":     {harness.Screen{Styled: strings.Repeat("▔", 80) + "\n  Settings" + strings.Repeat("\n  more", 8), CursorY: 2}, "", HoldPage},
+		"all of the box":       {harness.Screen{Styled: rule + "\n❯ \n" + rule, CursorX: 2, CursorY: 1}, "", HoldNone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := newTalk(t)
+			k.view = claudeEmpty // it has started
+			if _, err := k.AgentScreen(ctx, k.row.ID); err != nil {
+				t.Fatal(err)
+			}
+			if tc.says != "" {
+				claudeSays(t, "waiting", tc.says)
+			}
+			k.view = tc.view
+			got, err := k.AgentScreen(ctx, k.row.ID)
+			if err != nil || got.Hold != tc.want || tc.want == HoldLow && got.Text != "" {
+				t.Fatalf("%+v %v, want %q", got, err, tc.want)
+			}
+			if tc.want != HoldLow {
+				return
+			}
+			why, err := k.PressDialogKey(ctx, k.row.ID, "Escape", seenNow(k.Supervisor, strings.Join(pageIn(tc.view), "\n")))
+			if why != store.RefusedQuestion || err != nil || len(k.keys) > 0 {
+				t.Fatalf("Escape: %q %v %q", why, err, k.keys)
+			}
+		})
+	}
+}
+
+// Escape says no to a request. One that Chat does not recognise is shown, and answered in Terminal.
+func TestAnUnreadRequestIsNoPageToClose(t *testing.T) {
+	k := newTalk(t)
+	k.view = claudeEmpty // it has started
+	if _, err := k.AgentScreen(ctx, k.row.ID); err != nil {
+		t.Fatal(err)
+	}
+	k.view = harness.Screen{Styled: "● Reading\n────────────────────\n  May it do this new thing?" + strings.Repeat("\n", tmux.LowRows)}
+	page, err := k.AgentScreen(ctx, k.row.ID)
+	if err != nil || page.Hold != HoldPage || page.Unread {
+		t.Fatalf("before Claude says so: %+v, %v", page, err)
+	}
+	claudeSays(t, "waiting", "permission prompt")
+	got, err := k.AgentScreen(ctx, k.row.ID)
+	if err != nil || got.Hold != HoldRequest || !got.Unread || !got.Cut || !strings.Contains(got.Text, "this new thing") {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for _, seen := range []AgentScreen{page, got} {
+		for _, key := range []string{"Escape", "Enter", "1"} {
+			if why, err := k.PressDialogKey(ctx, k.row.ID, key, Seen{seen.Text, seen.Reading}); why != store.RefusedQuestion || err != nil || len(k.keys) > 0 {
+				t.Fatalf("%s: %q, %v; pressed %q", key, why, err, k.keys)
+			}
+		}
+	}
+}
+
 // A page can be longer than the screen and draw itself anew while it loads, as Claude's /usage does.
 // What the user opened can be walked through and closed all the same, and a request can not.
 func TestAMovingPage(t *testing.T) {
@@ -628,7 +780,7 @@ func TestMenuWithoutTheConversationAbove(t *testing.T) {
 				t.Fatal(err)
 			}
 			box := harness.Screen{Styled: said + tc.before + "\n" + rule + "\n› \n" + rule + "\n  GPT-6.2 Sol"}
-			sup.said.begin(row.ID, "/hooks", writtenSoFar(to.talks), box, time.Now())
+			sup.said.begin(row.ID, "/hooks", writtenSoFar(to.talks), box, time.Now(), nil)
 			tap.view = harness.Screen{Styled: said + tc.above + menu, CursorY: 8}
 			if tc.above == "OUT" { // of the conversation nothing is left on the screen
 				tap.view.Styled = menu

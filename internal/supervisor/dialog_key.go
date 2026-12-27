@@ -58,6 +58,8 @@ type AgentScreen struct {
 	// it from its first line is here. Cut says that
 	// such a question has lost its beginning, or that the agent left a part of any out for want of room.
 	Start, Cut bool
+	// Unread says that the agent asks something that is not recognised. It is answered in Terminal.
+	Unread bool
 }
 
 // Seen is what a person saw of a dialog when they pressed a key: the end of the screen, in that
@@ -96,7 +98,7 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 	// and whoever presses a key leaves that mode first.
 	asShown := shown // who reads there is not disturbed for a plan
 	shown.Scrolled = false
-	rows, no := s.dialogOf(to, shown, now)
+	rows, no := s.dialogOf(ctx, to, shown, now)
 	if no != "" {
 		if shown.Side == harness.SideUnsure {
 			return AgentScreen{Hold: HoldUnknown}, nil // it may be a dialog
@@ -109,7 +111,13 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 			return AgentScreen{Hold: HoldPlan}, nil
 		}
 		if page := pageIn(shown); page != nil && !s.isStarting(id, to.pane, now) && (len(to.talks) > 0 || s.openedInChat(to, shown)) {
-			return AgentScreen{Hold: HoldPage, Text: strings.Join(page, "\n"), Reading: s.answered.name(now)}, nil
+			screen := AgentScreen{Hold: s.pageHold(ctx, to, page)}
+			if screen.Hold == HoldPage || screen.Hold == HoldRequest {
+				screen.Text, screen.Reading = strings.Join(page, "\n"), s.answered.name(now)
+				screen.Unread = screen.Hold == HoldRequest
+				screen.Cut = screen.Unread
+			}
+			return screen, nil
 		}
 		screen := setupShown(to.row.Harness, shown)
 		if set := s.resumedWith(to); set.Model != "" && screen.SetupShown != (harness.SetupShown{}) {
@@ -361,9 +369,9 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 	if err != nil {
 		return "", err
 	}
-	rows, refusal := s.dialogOf(to, shown, now)
+	rows, refusal := s.dialogOf(ctx, to, shown, now)
 	if page := pageIn(shown); page != nil && refusal != "" {
-		if !slices.Contains(pageKeys, key) || endingWith(page, seen.Text) == nil && !sameTitle(page, seen.Text) {
+		if s.pageHold(ctx, to, page) != HoldPage || !slices.Contains(pageKeys, key) || endingWith(page, seen.Text) == nil && !sameTitle(page, seen.Text) {
 			return store.RefusedQuestion, nil
 		}
 		return act(shownDialog{pane: to.pane, hold: HoldPage, rows: page, part: page})
@@ -417,12 +425,14 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 // dialogOf is the dialog in that session, whose screen was read then. It keeps in mind whether the
 // dialog that got the last answer is gone, and the menu of the servers too. While that can be there,
 // any page counts as a dialog.
-func (s *Supervisor) dialogOf(to recipient, shown harness.Screen, taken time.Time) ([]string, store.MessageRefusal) {
+func (s *Supervisor) dialogOf(ctx context.Context, to recipient, shown harness.Screen, taken time.Time) ([]string, store.MessageRefusal) {
 	id := to.row.ID
 	rows, no := to.dialogIn(shown)
 	if page := pageIn(shown); no != "" && page != nil {
 		if _, maybe := s.maybeServers(to); maybe {
-			rows, no = page, ""
+			if hold := s.pageHold(ctx, to, page); hold != HoldPlan && hold != HoldLow {
+				rows, no = page, "" // a request behind that menu is told apart by heldBy
+			}
 		}
 	}
 	if no == store.RefusedQuestion && !shown.Scrolled && boxShown(shown) {
@@ -578,10 +588,12 @@ func numberedLine(rows []string, number string) string {
 	return unmarked[at]
 }
 
-// What the last lines of a menu say about Escape, without white space.
+// What the last lines of a menu say about its keys, without white space.
 const (
 	escGoesBack = "esctogoback"
 	escCloses   = "esctoclose"
+	// tabsHaveKeys is in the menu's hints while the keys are for its tabs, not for its list.
+	tabsHaveKeys = "↑toswitchtabs"
 )
 
 func endsWithHint(part []string, hint string) bool {
@@ -667,11 +679,21 @@ func (s *Supervisor) ChooseDialogLine(ctx context.Context, id, line string, seen
 
 // chooseLine is ChooseDialogLine for whoever holds the keys.
 func (s *Supervisor) chooseLine(ctx context.Context, id string, d shownDialog, line string) (store.MessageRefusal, error) {
-	asked, at := cursorRow(d.rows)
-	from := max(0, len(asked)-len(d.choices))
+	asked, at := cursorRow(d.withoutHints(d.rows))
+	from := max(0, len(asked)-len(d.withoutHints(d.choices)))
 	target := from + rowOf(asked[from:], line)
 	if at < from || target < from || slices.ContainsFunc(d.rows, clippedRow.MatchString) {
 		return store.RefusedQuestion, nil
+	}
+	if d.hold == HoldMenu && endsWithHint(d.part, tabsHaveKeys) {
+		// The cursor is drawn in the list, but the first key only goes there.
+		if err := s.input.Press(ctx, d.pane, "Down"); err != nil {
+			return "", err
+		}
+		next, err := s.awaitCursor(ctx, d, asked, func(rows []string, now int) bool { return now == at && !endsWithHint(rows, tabsHaveKeys) })
+		if err != nil || next < 0 {
+			return store.RefusedQuestion, err
+		}
 	}
 	for range maxDialogSteps {
 		if at == target {
@@ -684,7 +706,7 @@ func (s *Supervisor) chooseLine(ctx context.Context, id string, d shownDialog, l
 		if err := s.input.Press(ctx, d.pane, key); err != nil {
 			return "", err
 		}
-		next, err := s.awaitCursor(ctx, d, asked, at)
+		next, err := s.awaitCursor(ctx, d, asked, func(_ []string, now int) bool { return now != at })
 		if err != nil {
 			return "", err
 		}
@@ -697,18 +719,33 @@ func (s *Supervisor) chooseLine(ctx context.Context, id string, d shownDialog, l
 	return store.RefusedQuestion, nil
 }
 
-// awaitCursor waits until the cursor left its row of the dialog, and returns where it is: -1
-// when the dialog stays another one, or the cursor where it is.
-func (s *Supervisor) awaitCursor(ctx context.Context, d shownDialog, asked []string, from int) (int, error) {
+// withoutHints leaves out the last rows of a menu, which say what its keys do, and the blank ones. Those
+// can be others for each line that the cursor is on. Of anything else all rows count.
+func (d shownDialog) withoutHints(rows []string) []string {
+	if d.hold != HoldMenu {
+		return rows
+	}
+	above, hints := splitHints(rows)
+	if above == nil || !slices.ContainsFunc(hints, namesEsc.MatchString) || slices.ContainsFunc(hints, listRow.MatchString) {
+		return rows
+	}
+	return slices.DeleteFunc(slices.Clone(above), func(row string) bool { return harness.Bare(row) == "" })
+}
+
+// awaitCursor waits until the cursor of the dialog is where a key should lead, and returns its row:
+// -1 when that does not come, or the dialog stays another one.
+func (s *Supervisor) awaitCursor(ctx context.Context, d shownDialog, asked []string, is func(rows []string, at int) bool) (int, error) {
 	for deadline := time.Now().Add(dialogWait); ; time.Sleep(dialogPoll) {
 		shown, err := s.input.View(ctx, d.pane)
 		if err != nil {
 			return -1, err
 		}
-		if rows, no := d.look(shown); no == "" && len(rows) >= len(asked) {
+		if rows, no := d.look(shown); no == "" {
 			// Any other rows can be the same dialog, half drawn.
-			if now, at := cursorRow(rows[len(rows)-len(asked):]); slices.Equal(now, asked) && at >= 0 && at != from {
-				return at, nil
+			if body := d.withoutHints(rows); len(body) >= len(asked) {
+				if now, at := cursorRow(body[len(body)-len(asked):]); slices.Equal(now, asked) && at >= 0 && is(rows, at) {
+					return at, nil
+				}
 			}
 		}
 		if time.Now().After(deadline) {
@@ -756,7 +793,7 @@ func (s *Supervisor) DialogScreen(ctx context.Context, id, conversationID string
 	if err != nil || shown.Scrolled || strings.TrimSpace(shown.Styled) == "" || harness.SubagentShown(shown) {
 		return harness.HeldUnknown, err // behind a subagent the main agent's dialog can be out of sight
 	}
-	if _, no := s.dialogOf(to, shown, now); no == "" {
+	if _, no := s.dialogOf(ctx, to, shown, now); no == "" {
 		return harness.HeldTaken, nil
 	}
 	if boxShown(shown) {
