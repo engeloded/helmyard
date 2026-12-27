@@ -31,7 +31,7 @@ func agentsHere(c *config.Config) (found func(store.Harness) bool, codex func() 
 // hooksCommand installs the agents' hooks, has Codex approve them, removes them or says how they are.
 func hooksCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || !slices.Contains([]string{"install", "approve", "uninstall", "status"}, args[0]) {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usage())
 		return exitUsage
 	}
 	action := args[0]
@@ -52,7 +52,7 @@ func hooksCommand(args []string, stdout, stderr io.Writer) int {
 		flags.StringVar(&files[i].Path, name, files[i].Path, usage)
 	}
 	if err := flags.Parse(args[1:]); err != nil || flags.NArg() > 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usage())
 		return exitUsage
 	}
 	program, err := hooks.Program(home)

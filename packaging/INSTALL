@@ -2,8 +2,7 @@ Helmyard for Linux x86_64 and for macOS (Apple or Intel processor)
 
 Needs on Linux: tmux 3.2 or later, bash, a systemd user session.
 Needs on macOS: tmux 3.2 or later from Homebrew (brew install tmux), and a login at the
-desktop. No Go, no Node, no root. Only the optional ticket board (helmyard tasks install)
-needs Python 3.11 or later.
+desktop. No Go, no Node, no root.
 
   ./install.sh              install for this user, or upgrade
   ./install.sh --dry-run    say what it would do

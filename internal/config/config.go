@@ -89,6 +89,8 @@ type Tasks struct {
 type Experimental struct {
 	// Jira allows tasks.mode jira. Off, nothing of Jira or of the ticket actions is there.
 	Jira bool
+	// Tasks allows the ticket board: helmyard tasks and helmyard taskctl.
+	Tasks bool
 }
 
 // Project says where a ticket's session opens.
