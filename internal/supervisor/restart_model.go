@@ -47,8 +47,9 @@ func (s *Supervisor) RestartWithModel(ctx context.Context, id, modelID, effort s
 	if refusal != "" {
 		return ModelResult{Outcome: ModelRefused, Reason: refusal}, nil
 	}
-	// A shell line of the user's runs, which would end, or waits for this agent, and would be dropped.
-	if s.worksUntold(to) || s.lines.of(id) != nil {
+	// A shell line of the user's or a subagent runs, which would end, or a line waits for this agent, and
+	// would be dropped.
+	if process, err := s.untoldBusy(to); err == nil && process.Busy() || s.lines.of(id) != nil {
 		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}, nil
 	}
 	row, err := s.settle(ctx, id) // the conversation can be another one by now

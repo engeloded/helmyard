@@ -73,6 +73,8 @@ export interface Notice {
   calm?: boolean
   /** Only Terminal can help. */
   inTerminal?: boolean
+  /** It says that the agent goes on, and is true only as long as it does. */
+  goesOn?: boolean
   /** The command that waits until the user is sure. */
   confirm?: string
 }
@@ -201,8 +203,9 @@ function noticeOf(ask: ChatAsk, { outcome, reason, returned, left, lost }: Resul
   }
   if (left) return { text: `${back ? `${back}, but some` : 'Some'} text is still in the message box in Terminal. Send or delete it there.` }
   if (outcome === 'unconfirmed') {
-    const text = ask === 'stop' ? 'The agent was asked to stop, but goes on. Look in Terminal.' : 'It is not known whether the agent has read this. Look in Terminal.'
-    return { text: back ? `${text} ${back}.` : text }
+    const goesOn = ask === 'stop'
+    const text = goesOn ? 'The agent was asked to stop, but goes on. Look in Terminal.' : 'It is not known whether the agent has read this. Look in Terminal.'
+    return { text: back ? `${text} ${back}.` : text, goesOn }
   }
   if (back) return { text: `The agent had not read this. ${back}.`, calm: true }
   return ask === 'back' ? { text: 'The agent has read this already.', calm: true } : null
@@ -351,6 +354,7 @@ export class Outbox {
   }
   readonly besideRead = () => this.set({ besideNotice: null })
   readonly say = (notice: Notice | null) => this.set({ notice })
+  readonly agentDone = () => this.state.notice?.goesOn && this.set({ notice: null })
   readonly menuGone = () => this.set({ menu: null })
   readonly removePhoto = (name: string) => this.set({ photos: this.state.photos.filter((p) => p !== name), notice: null })
 
@@ -723,7 +727,8 @@ export class Outbox {
         this.set({
           outgoing: undefined,
           menu: sent.opened_menu ? (command ?? outgoing.text) : null,
-          notice: command && !sent.opened_menu ? { text: `${command} was sent.`, calm: true } : null,
+          // What is there came since it was sent, such as that Stop did not work.
+          notice: this.state.notice ?? (command && !sent.opened_menu ? { text: `${command} was sent.`, calm: true } : null),
         })
         return true
       }

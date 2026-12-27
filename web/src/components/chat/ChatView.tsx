@@ -163,9 +163,12 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
   const catalogue = useCatalogue(sessionId)
   // Claude's conversation has nothing of a shell line until that ended.
   const [works, setWorks] = useState(false)
+  // Nor does it have the end of a turn that was stopped before its first word.
+  const [idle, setIdle] = useState(false)
   const [lineShown, setLineShown] = useState<WaitingLine | null>(null)
   const lookAt = useCallback((shown: AgentScreen) => {
     setWorks(Boolean(shown.works))
+    setIdle(Boolean(shown.idle))
     setLineShown((was) => (was?.id === shown.line?.id && was?.why === shown.line?.why ? was : (shown.line ?? null)))
     onScreen(shown)
   }, [onScreen])
@@ -182,10 +185,15 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
   const written = asksPlan ? blocks.findLast((b) => b.type === 'entry' && (b.entry.kind === 'plan' || b.entry.kind === 'user')) : undefined
   const planAbove = written?.type === 'entry' && written.entry.kind === 'plan' ? written.id : undefined
   const planInCard = !plan || plan.id || (written?.type === 'entry' && written.entry.text && plan.text.trim().startsWith(written.entry.text.trim())) ? planAbove : undefined
-  const working = live && turnRuns(held) && !wait && !holds && !dialog
+  const inTurn = live && turnRuns(held) && !idle
+  const working = inTurn && !wait && !holds && !dialog
   const stopping = box.pending?.ask === 'stop'
   const writes = canWrite && state === 'running'
   const runs = writes && (works || box.shell !== null)
+  const isDone = live && !inTurn && !runs
+  useEffect(() => {
+    if (isDone && box.notice?.goesOn) outbox.agentDone()
+  }, [isDone, box.notice, outbox])
   // One from another page shows here too.
   const line = box.waiting ? { ...box.waiting, why: lineShown?.id === box.waiting.id ? lineShown.why : undefined } : writes && lineShown?.id !== box.lineOver ? lineShown : null
   const { shellEnded, lineSeen } = outbox
@@ -607,7 +615,7 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
         />
       )}
       </div>
-      <ChatGoBack open={asksFor !== undefined && asksFor === box.editing} blocked={blocked} later={messagesAfter(box.editing?.entry, held)} onClose={() => setAsksFor(undefined)} onSend={() => send(false)} />
+      <ChatGoBack open={asksFor !== undefined && asksFor === box.editing} blocked={blocked} later={messagesAfter(box.editing?.entry, held)} subagents={agents} onClose={() => setAsksFor(undefined)} onSend={() => send(false)} />
     </OpenSubagent.Provider>
     </ChatAgent.Provider>
     </ChatSession.Provider>

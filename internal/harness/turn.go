@@ -63,6 +63,20 @@ func TurnOver(path string) (at time.Time, over bool, err error) {
 	return at, over && err == nil, err
 }
 
+// Unanswered reports that the last thing in the transcript is a message to the agent, which has not
+// written anything since.
+func Unanswered(path string) (yes bool, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	err = eachTurnLine(f, func(line []byte, state turnState, _ time.Time) {
+		yes = state == turnRuns && slices.ContainsFunc(lineInput(line), func(text string) bool { return strings.TrimSpace(text) != "" })
+	})
+	return yes && err == nil, err
+}
+
 // TakesMessage reports that nobody has to look at the agent before another message: its last turn
 // finished, or it only ran commands by itself so far, such as /model, and had no turn yet. begun is
 // false when the transcript tells of neither, as while the first message is on its way.

@@ -156,7 +156,7 @@ func (s *Supervisor) worksOrAsks(ctx context.Context, to recipient) (store.Messa
 	if queued, err := s.queueOf(ctx, to); err != nil || len(queued) > 0 {
 		return store.RefusedQueue, err
 	}
-	if busy, err := s.works(to); err != nil || busy {
+	if busy, err := s.works(ctx, to); err != nil || busy {
 		return store.RefusedBusy, err
 	}
 	return "", nil

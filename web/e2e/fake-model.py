@@ -107,6 +107,8 @@ class Agent:
     def draw(self):
         width, height = os.get_terminal_size(1)
         rows, at = getattr(self, self.page)(width)
+        if self.page == "box" and self.name == "claude" and height < 8:
+            rows = rows[: at[1] + 1]  # there is no room for the rule below the box
         above = max(0, len(rows) - height) if self.page == "box" else 0  # it scrolled away
         rows, at = rows[above:], (at[0], at[1] - above)
         body = "\r\n".join(row[: width - 1] if not row.startswith("─") else row for row in rows)
@@ -142,7 +144,7 @@ class Agent:
 class Claude(Agent):
     name = "claude"
     sign, model = "❯", 1
-    modes = ["bypass permissions", "auto mode", "manual mode", "accept edits", "plan mode"]
+    modes = ["⏵⏵ bypass permissions", "⏵⏵ auto mode", "⏸ manual mode", "⏵⏵ accept edits", "⏸ plan mode"]
 
     def in_short(self):
         breaks = self.text.count("\n")
@@ -190,7 +192,17 @@ class Claude(Agent):
 
     def box(self, width):
         top = [" ▐▛███▛█   Claude Code v2.1.358", f"▝▜██████▀  {CLAUDE[1][0]} with medium effort · Claude Max"]
-        return self.box_rows(width, top, "❯", f"  ⏵⏵ {self.modes[self.mode]} on (shift+tab to cycle)")
+        return self.box_rows(width, top, "❯", self.below(width))
+
+    def below(self, width):
+        """The row of the mode, which tells that something runs, but only while the box is empty."""
+        if self.shell:
+            return "  ! for shell mode"
+        runs = " · esc to interrupt" if (self.runs or self.until) and not self.text else ""
+        row = f"  {self.modes[self.mode]} on (shift+tab to cycle){runs}"
+        if len(row) > width - 2:
+            row = row.replace(" (shift+tab to cycle)", "")
+        return row if len(row) <= width - 2 else row[: width - 3] + "…"
 
     def servers(self, width):
         self.can = [[f"{sign} {name:<10} {note}".strip(), "server"] for sign, name, note, _ in SERVERS]
@@ -374,6 +386,7 @@ agent = {"claude": Claude, "codex": Codex}[sys.argv[1]]()
 before = termios.tcgetattr(0)
 tty.setraw(0)
 os.write(1, b"\x1b[?2004h")
+signal.signal(signal.SIGWINCH, lambda *_: agent.draw())
 while True:
     agent.draw()
     if (agent.page == "status" or agent.runs or agent.until) and not select.select([0], [], [], 0.3)[0]:
