@@ -17,9 +17,39 @@ over yet, mainly the orchestration, where agents work through a series of steps.
 > **A login to Helmyard is a shell on your machine.** Read [Security](#security) before you open it to anything beyond
 > localhost.
 
+![A short tour: the home page and a plan to approve at the desk, then a new session and an answered question on a
+phone, and the same conversation back at the desk](docs/media/demo.webp)
+
+<sup>Recorded with made-up projects and stand-in agents, without a model. [The same as a video](docs/media/demo.mp4).</sup>
+
 [Install](#install) · [First run](#first-run) · [Features](#features) · [Configuration](#configuration) ·
 [Remote access](#remote-access) · [Security](#security) · [Command line](#command-line) · [macOS](#macos) ·
 [What is missing](#what-is-missing)
+
+## A look around
+
+**Home** shows what needs you first, then what is running.
+
+![The home page with a clock, one session that waits for an approval and three live sessions](docs/media/home.webp)
+
+**Chat** shows a plan or a question as a card that you answer.
+
+![A plan in Chat with the choices to approve it or to say what to change](docs/media/chat-plan.webp)
+
+**Terminal** is the agent's own screen.
+
+![A session in the terminal view, beside the files it changed](docs/media/terminal.webp)
+
+| New session | Settings |
+| --- | --- |
+| ![The dialog for a new session: agent, model, permission mode, folder and first message](docs/media/new-session.webp) | ![The general settings](docs/media/settings.webp) |
+
+**On a phone**
+
+<p>
+  <img src="docs/media/phone-home.webp" width="300" alt="The home page on a phone">
+  <img src="docs/media/phone-question.webp" width="300" alt="A question of an agent in Chat on a phone, with its choices">
+</p>
 
 ## How it works
 
