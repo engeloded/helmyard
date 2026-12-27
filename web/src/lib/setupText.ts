@@ -17,6 +17,8 @@ export interface Draft {
   permissions: string
   browser: boolean
   phone: boolean
+  /** Whether a pop-up of web push says only that a session needs you. */
+  hideDetails: boolean
   updateCheck: boolean
   palette: string
   projects: { name: string; folder: string }[]
@@ -48,6 +50,7 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
   permissions: settings.permissions,
   browser: settings.alerts.browser,
   phone: settings.alerts.phone,
+  hideDetails: settings.alerts.hide_titles,
   updateCheck: settings.updates.check,
   palette: settings.theme.palette,
   projects: settings.projects,
@@ -123,6 +126,7 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
   choose('permissions', draft.permissions, settings.permissions, wordOf(draft.permissions, 'permissions'))
   choose('alerts.browser', draft.browser, settings.alerts.browser, onOff(draft.browser))
   choose('alerts.phone', draft.phone, settings.alerts.phone, onOff(draft.phone))
+  choose('alerts.hide_titles', draft.hideDetails, settings.alerts.hide_titles, onOff(draft.hideDetails))
   choose('updates.check', draft.updateCheck, settings.updates.check, onOff(draft.updateCheck))
   choose('theme.palette', draft.palette, settings.theme.palette, wordOf(draft.palette))
   if (shell.length > 0 && shell.join('\n') !== settings.shell.join('\n')) {

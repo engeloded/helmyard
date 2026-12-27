@@ -213,10 +213,12 @@ describe('usePushSubscription', () => {
     const env = makeSurface({ configured: false })
     const off = renderHook(() => usePushSubscription({ surface: env.surface, getHealthzFn: env.healthz }))
     await waitFor(() => expect(off.result.current.reason).toContain('turned off'))
+    expect(off.result.current.obstacle).toBeUndefined()
     vi.stubGlobal('Notification', { permission: 'denied' })
     const on = makeSurface({ configured: true })
     const blocked = renderHook(() => usePushSubscription({ surface: on.surface, getHealthzFn: on.healthz }))
     await waitFor(() => expect(blocked.result.current.reason).toContain('blocked'))
+    expect(blocked.result.current.obstacle).toBe('blocked')
     expect(blocked.result.current.available).toBe(false)
     vi.unstubAllGlobals()
   })
@@ -239,6 +241,7 @@ describe('usePushSubscription', () => {
     const { result } = renderHook(() => usePushSubscription({ surface: env.surface, getHealthzFn: env.healthz, getConfigFn }))
     await waitFor(() => expect(result.current.reason).toContain('restart'))
     await waitFor(() => expect(result.current.reason).toContain('not running yet'))
+    expect(result.current.obstacle).toBe('restart')
   })
 
   it('asks for permission first, and says what to do when refused', async () => {

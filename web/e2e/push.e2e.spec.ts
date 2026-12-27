@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { authenticate } from './helpers'
 
 // The bell's states for push to this device. The run's daemon has push off, and no test may
@@ -42,24 +42,29 @@ async function openBell(page: Page) {
   return bell
 }
 
-test('@small the bell says that push is off, and does not offer it', async ({ page }) => {
+const enableIn = (place: Locator) => place.getByRole('button', { name: 'Enable push notifications' })
+
+test('@small the bell says nothing of push while it is off', async ({ page }) => {
   await fakePushManager(page)
   const bell = await openBell(page)
-  await expect(bell.getByText('Web push is turned off.')).toBeVisible()
-  await expect(bell.getByRole('button', { name: /push notifications/ })).toBeDisabled()
+  await expect(bell.getByText('No notifications')).toBeVisible()
+  await expect(bell.getByText(/push/i)).toBeHidden()
 })
 
-test('the bell says why this page cannot subscribe', async ({ page }) => {
+test('the bell leads to the settings when notifications are blocked', async ({ page }) => {
+  await fakePushManager(page)
   await page.addInitScript(() => {
-    delete (window as { PushManager?: unknown }).PushManager
+    Object.defineProperty(Notification, 'permission', { get: () => 'denied' })
   })
   await daemonAnswers(page, { browser: true, push: true })
   const bell = await openBell(page)
-  await expect(bell.getByText('This browser cannot do web push.')).toBeVisible()
-  await expect(bell.getByRole('button', { name: /push notifications/ })).toBeDisabled()
+  await expect(bell.getByText('Notifications are blocked for this site.')).toBeVisible()
+  await bell.getByRole('link', { name: 'Fix in Settings' }).click()
+  await expect(page).toHaveURL(/\/settings\/notifications$/)
+  await expect(bell).toBeHidden()
 })
 
-test('push is turned on and off for this device', async ({ page }) => {
+test('push is turned on from the bell and off in the settings', async ({ page }) => {
   await fakePushManager(page)
   await daemonAnswers(page, { browser: true, push: true })
   const sent: { method: string; body: unknown }[] = []
@@ -70,12 +75,19 @@ test('push is turned on and off for this device', async ({ page }) => {
   })
   const bell = await openBell(page)
 
-  await bell.getByRole('button', { name: 'Enable push notifications' }).click()
-  await expect(bell.getByText('Push enabled')).toBeVisible()
-  await bell.getByRole('button', { name: 'Disable push notifications' }).click()
-  await expect(bell.getByRole('button', { name: 'Enable push notifications' })).toBeVisible()
+  await enableIn(bell).click()
+  await expect(enableIn(bell)).toBeHidden()
+  await expect(bell.getByText(/push/i)).toBeHidden()
 
-  expect(sent.map(({ method }) => method)).toEqual(['POST', 'DELETE'])
+  // Within the app, so that the stand-in keeps its subscription.
+  await page.evaluate(() => {
+    history.pushState({}, '', '/settings/notifications')
+    dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await page.getByRole('button', { name: 'Disable push notifications' }).click()
+  await expect(enableIn(page.locator('main'))).toBeVisible()
+
+  expect(sent.map(({ method }) => method)).toContain('DELETE')
   expect(sent[0].body).toMatchObject({ endpoint: 'https://push.example/e2e-device' })
-  expect(sent[1].body).toEqual({ endpoint: 'https://push.example/e2e-device' })
+  expect(sent.at(-1)?.body).toEqual({ endpoint: 'https://push.example/e2e-device' })
 })

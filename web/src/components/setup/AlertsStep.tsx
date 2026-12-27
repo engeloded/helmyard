@@ -15,13 +15,14 @@ export function AlertsStep({ fields, ...ntfy }: Props) {
   const { draft, onChange } = ntfy
   // Only a setup that is run again finds push at work: a first one turns it on at its end.
   const isPushOn = useShell().healthz?.alerts?.push === true
-  const flag = (path: string, key: 'browser' | 'phone', about?: string) => (
+  const flag = (path: string, key: 'browser' | 'phone' | 'hideDetails', about?: string) => (
     <SetupField fields={fields} path={path} about={about} value={draft[key]} onSet={(next) => onChange({ ...draft, [key]: next === true })} />
   )
   return (
     <div className="space-y-4">
       {flag('alerts.browser', 'browser')}
       {flag('alerts.phone', 'phone', PUSH_ABOUT)}
+      {draft.phone && flag('alerts.hide_titles', 'hideDetails')}
       {draft.phone &&
         (isPushOn ? (
           <PushPanel className="rounded-2xl border border-border px-4 py-3" />

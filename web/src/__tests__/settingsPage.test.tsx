@@ -510,14 +510,14 @@ describe('SettingsPage: what a choice decides', () => {
 
   it('shows ntfy’s settings only while it is on, and starts it with a random topic', async () => {
     await start('', 'notifications')
-    for (const label of ['Server', 'Topic', 'Priority: usage limit', 'Address in links', 'Hide names']) expect(screen.queryByLabelText(label)).toBeNull()
+    for (const label of ['Server', 'Topic', 'Priority: usage limit', 'Address in links', 'Hide details in pop-ups']) expect(screen.queryByLabelText(label)).toBeNull()
     flip('Alerts through ntfy')
     for (const label of ['Server', 'Priority: usage limit', 'Address in links']) expect(screen.getByLabelText(label)).toBeInTheDocument()
     expect(screen.getByLabelText<HTMLInputElement>('Topic').value).toMatch(/^helmyard-/)
     flip('Alerts through ntfy')
     expect(at('notifications').getByText(/kept in the config file: Topic\./)).toBeInTheDocument()
     flip('Web push')
-    expect(screen.getByLabelText('Hide names')).toBeInTheDocument()
+    expect(screen.getByLabelText('Hide details in pop-ups')).toBeInTheDocument()
   })
 
   it('has a switch for the update check of Codex, off unless the file turns it on', async () => {

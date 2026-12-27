@@ -61,7 +61,7 @@ var fields = []Field{
 	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you."},
 	{Path: "alerts.browser", Type: "flag", Description: "While Helmyard is open in a tab."},
 	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address among the other addresses of Network."},
-	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you."},
+	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, without its name, question or folder."},
 	{Path: "alerts.ntfy", Type: "group", Description: "Alerts through ntfy, to the ntfy app on your phone. Off unless you turn it on."},
 	{Path: "alerts.ntfy.enabled", Type: "flag", Description: "Sends each alert to the ntfy app on your phone, with the session's name and a link."},
 	{Path: "alerts.ntfy.include_text", Type: "flag", Description: "What it asked or said, shortened. This text goes to the ntfy server."},
