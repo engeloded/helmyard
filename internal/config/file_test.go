@@ -162,6 +162,7 @@ func TestEveryKeyIsDescribed(t *testing.T) {
 	// Experimental features are not offered on the page.
 	delete(want, "experimental")
 	delete(want, "experimental.jira")
+	delete(want, "experimental.tasks")
 	for _, f := range Fields() {
 		if !want[f.Path] {
 			t.Errorf("%s is described and does not exist, or twice", f.Path)

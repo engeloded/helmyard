@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/engeloded/helmyard/internal/envelope"
 	"github.com/engeloded/helmyard/internal/marker"
@@ -20,7 +21,7 @@ const (
 	exitNoExec   = 126
 )
 
-const usage = `usage:
+const usageText = `usage:
   helmyard install                         install for this user, or upgrade
       [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license]
       [--no-service|--service] [--no-login] [--dry-run]
@@ -34,8 +35,6 @@ const usage = `usage:
                                            approve has Codex approve these hooks, and no others
       [--claude-settings FILE] [--codex-hooks FILE]
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
-  helmyard tasks install|uninstall|status  the ticket engine; --mcp adds its MCP server, from the network
-  helmyard taskctl ...                     tickets: taskctl --help
   helmyard login                           a code and links that log a browser in
   helmyard logout                          log every browser out
   helmyard notify test                     send a test message through ntfy
@@ -75,6 +74,22 @@ const usage = `usage:
                                            that the work is done. After "unclear", look before you resend.
   login, logout and the session commands take --json.
 `
+
+// tasksUsage is shown before tasksUsageBefore, and only while the ticket board is on.
+const (
+	tasksUsage = `  helmyard tasks install|uninstall|status  the ticket engine (experimental); --mcp adds its MCP server,
+                                           from the network
+  helmyard taskctl ...                     tickets (experimental): taskctl --help
+`
+	tasksUsageBefore = "  helmyard login "
+)
+
+func usage() string {
+	if tasksOn() != nil {
+		return usageText
+	}
+	return strings.Replace(usageText, tasksUsageBefore, tasksUsage+tasksUsageBefore, 1)
+}
 
 var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"install":   installCommand,
@@ -132,6 +147,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return command(args[1:], stdout, stderr)
 		}
 	}
-	fmt.Fprint(stderr, usage)
+	fmt.Fprint(stderr, usage())
 	return exitUsage
 }

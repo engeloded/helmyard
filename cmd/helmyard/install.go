@@ -100,7 +100,7 @@ func pair(flags *flag.FlagSet, yes, no string) func() (*bool, error) {
 func installer(flags *flag.FlagSet, args []string, stdout, stderr io.Writer, do func(context.Context, *install.Host) error) int {
 	flags.SetOutput(stderr)
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usage())
 		return exitUsage
 	}
 	h, err := host(stdout)

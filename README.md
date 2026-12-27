@@ -97,7 +97,6 @@ You need:
 - tmux 3.2 or later, bash, and curl for the installer
 - Claude Code, Codex or both, installed and logged in
 - git, if you want to see what the agents changed
-- Python 3.11 or later, only for the optional ticket board
 
 Then run this as yourself. It refuses to run as root.
 
@@ -176,7 +175,7 @@ agent once and to resume it, which costs a few tokens.
 ### Home
 
 The home page starts with what's waiting for you. Below that are the live sessions, each with the latest line its agent wrote,
-grouped by epic, ticket, parent session or folder. A session that an agent started stands under the one that started it.
+grouped by parent session or folder. A session that an agent started stands under the one that started it.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be
@@ -247,45 +246,6 @@ helmyard wait "$id"
 helmyard send "$id" next-task.md
 ```
 
-### Tickets from Jira (experimental)
-
-This is off by default and I haven't tested it enough to offer it. Turn it on with `experimental: { jira: true }` if you
-want to try it.
-
-Connect Jira Cloud and your tickets appear on a Tasks page. You decide which buttons a ticket gets. "Fix bug" can start
-Claude Code in the right folder with the prompt you wrote, and you can still edit the prompt before it starts. Helmyard
-only reads from Jira, and sends your requests and token to Atlassian.
-
-```yaml
-experimental: { jira: true }
-
-projects:
-  SHOP: { folder: ~/code/shop }   # the name is the ticket prefix
-
-tasks:
-  mode: jira                      # off is the default
-  site: https://example.atlassian.net
-  email: me@example.com
-  token: { file: ~/.config/helmyard/jira-token }
-
-actions:                          # the first match is the main button
-  fix:
-    label: Fix bug
-    for: { type: Bug }
-    prompt: "Read {key}, find the cause and fix it."
-```
-
-### A ticket board for agents
-
-There is also an optional ticket board of my own. It keeps tickets as Markdown files in your repository, or in a SQLite
-database, and agents reach it over MCP. For now it has only a command line and no page in the app.
-
-```sh
-helmyard tasks install --mcp
-helmyard taskctl project add shop --root ~/code/shop --prefix SHOP
-helmyard taskctl --project shop create --title "First ticket" --type Task --priority P2 --component web --effort S
-```
-
 ### VS Code in the browser
 
 You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
@@ -321,7 +281,7 @@ default_agent: claude
 permissions: ask                  # ask | accept_edits | plan | auto | yolo
 
 projects:
-  SHOP: { folder: ~/code/shop }
+  shop: { folder: ~/code/shop }
 
 recovery:
   default: resume                 # resume | continue | ask | off
@@ -435,7 +395,7 @@ What it does not do:
   installer comes from the same place as the release, so it would not catch someone who took over the repository.
 
 Helmyard has no telemetry. It asks GitHub for updates. It talks to ntfy, your browser's push service or Microsoft only
-if you turn those features on, and to PyPI when you install the MCP server of the ticket board. If an agent uses its own
+if you turn those features on. If an agent uses its own
 endpoint, Helmyard asks that endpoint which models it has. Claude Code and Codex talk to their providers as they always do. The details are in
 [SECURITY.md](SECURITY.md), and so is how to report a vulnerability.
 
@@ -456,7 +416,7 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 | `helmyard progress` | Report how far some work is |
 | `helmyard doctor` | Find what is wrong and how to fix it |
 | `helmyard update` | Install the newest release |
-| `helmyard hooks`, `editor`, `tasks` | Install, remove or check the optional parts |
+| `helmyard hooks`, `editor` | Install, remove or check the optional parts |
 
 Session commands take `--json` for scripts. `helmyard wait` exits with 4 when the time is up.
 
@@ -473,8 +433,7 @@ things differ from Linux:
 - Safari before macOS 26 may not open the login link. Use Chrome or Firefox, or add the line that `helmyard login` prints
   to `/etc/hosts`.
 - The program is not notarized by Apple. The installer removes the download mark so that it can run.
-- The changes panel needs Apple's command line tools (`xcode-select --install`), and the ticket board's MCP server needs an
-  Apple processor.
+- The changes panel needs Apple's command line tools (`xcode-select --install`).
 - Secrets for a starting agent are on the disk for a moment. On Linux they stay in memory. Use FileVault.
 
 The log is `~/.local/share/helmyard/daemon.log`. To restart the service, run
@@ -494,7 +453,6 @@ Many features of the original framework are not here yet. This is the pipeline, 
 
 - **Orchestration.** Flows described in a file, with steps, gates, reviews and workers in their own worktrees, and pages to
   follow a run. This is the largest missing part.
-- **A task board in the app.** One page in the app for my own ticket board. GitHub Issues should follow as another source.
 - **Model routing.** Roles that choose the right agent and model, a fallback when one is unavailable, and tokens and cost
   for each piece of work.
 - **Agents without a terminal**, for work that nobody needs to watch.
@@ -516,4 +474,4 @@ Bug reports, ideas and pull requests are welcome. For a bug, see [how to report 
 over a network, you must offer them its source under the same license. Third-party notices are in [NOTICE](NOTICE), and each release
 archive has the licenses of everything built into it in `THIRD_PARTY_LICENSES`.
 
-Helmyard is an independent project. It is not affiliated with Anthropic, OpenAI, Atlassian or Microsoft.
+Helmyard is an independent project. It is not affiliated with Anthropic, OpenAI or Microsoft.
