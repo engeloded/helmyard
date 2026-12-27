@@ -52,3 +52,32 @@ servers:
 
 They are links and nothing more. Each server keeps its own login, and this one stores no token for them and asks them
 nothing.
+
+### Connected servers
+
+**This is being built** ([#35](https://github.com/engeloded/helmyard/issues/35)). The connection works from the command line; the
+pages do not show the other server's sessions yet.
+
+One Helmyard can reach another over SSH, so that only the first has to be reachable from your phone. Helmyard must be installed and
+running on both, and `ssh my-vm` must work in a terminal on the first one, where you run:
+
+```sh
+helmyard servers add my-vm
+```
+
+It makes a key for this connection only. Then it shows you which line it would add to `~/.ssh/authorized_keys` on the other machine,
+and how to take it back, and asks. Before you say yes nothing is changed there. If the new key does not work, the line is taken out
+again.
+
+| To | Run |
+|---|---|
+| See the connections | `helmyard servers` |
+| End one, here | `helmyard servers remove my-vm` |
+| See who may use this machine's Helmyard | `helmyard peers` |
+| End that, on the machine itself | `helmyard peers remove NAME` |
+
+- `--use-my-ssh` makes no key and changes nothing on the other machine. Your own SSH setup must then work without typing, also for a
+  program in the background, which may not reach your SSH agent.
+- A jump host in your SSH configuration is used too, and must also let a program in the background through.
+- After a lost connection Helmyard tries again by itself. After a refused key or another host key it does not, since that could lock
+  your account: `helmyard servers` says what is wrong.

@@ -15,6 +15,9 @@ const asProgram = "HELMYARD_TEST_PROGRAM"
 
 // The test program also plays the app's.
 func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) == "ssh" {
+		os.Exit(fakeSSH(os.Args[1:]))
+	}
 	if os.Getenv(asProgram) != "" {
 		main()
 		os.Exit(0)
@@ -23,8 +26,9 @@ func TestMain(m *testing.M) {
 }
 
 type home struct {
-	t   *testing.T
-	dir string
+	t    *testing.T
+	dir  string
+	path string // folders before the usual ones
 }
 
 func newHome(t *testing.T) *home {
@@ -34,7 +38,7 @@ func newHome(t *testing.T) *home {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return &home{t, dir}
+	return &home{t: t, dir: dir}
 }
 
 // program is the app with nothing of the test's environment.
@@ -49,7 +53,7 @@ func (h *home) program(args ...string) (*exec.Cmd, *lockedBuffer) {
 		h.t.Fatal(err)
 	}
 	cmd := exec.Command(self, args...)
-	cmd.Env = []string{asProgram + "=1", "HOME=" + h.dir, "PATH=/usr/bin:/bin:" + filepath.Dir(tmux),
+	cmd.Env = []string{asProgram + "=1", "HOME=" + h.dir, "PATH=" + strings.TrimPrefix(h.path+":/usr/bin:/bin:", ":") + filepath.Dir(tmux),
 		"HELMYARD_DATA_DIR=" + filepath.Join(h.dir, "data"), "HELMYARD_TMUX_DIR=" + filepath.Join(h.dir, "run"),
 		"XDG_CONFIG_HOME=" + h.dir, "HELMYARD_ADDR=127.0.0.1:0",
 		"GOCOVERDIR=" + h.dir} // keeps a covered test program quiet

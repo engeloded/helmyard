@@ -34,6 +34,23 @@ sent the login cookie.
 - The command line uses a token that the daemon makes anew at each start, in its private data folder.
 - Secrets such as API keys are read from `env`, a file or a command. They are not stored in the database or logs.
 
+## Connected servers
+
+With `helmyard servers add` one Helmyard can use another over SSH. **Whoever is logged in to the first can then run programs as you
+on the second too.** So the first one deserves the care that all of them together need.
+
+- Adding one shows the line it would add to `authorized_keys` on the other machine, and asks. The line allows
+  `helmyard bridge` and nothing else: no shell, terminal or forwarding. This prevents accidents and other uses of the key. It does
+  not make a stolen key harmless, since the bridge can start sessions.
+- The private key is in the data folder, readable by you alone, and is used for this connection only. It has no passphrase, because
+  nobody is there to type one.
+- `helmyard servers remove` on the one side or `helmyard peers remove` on the other ends it, also for a connection that is open.
+- Another Helmyard reaches a fixed list of routes. It cannot log a browser in, or read or change the configuration.
+- What a connected server answers is passed on as data only, so that one that was taken over cannot run a script in the first one's
+  pages. It can still show you wrong text.
+- A new or changed host key is never accepted by itself.
+- The text of the other machine's sessions passes through the first one. Check that this is allowed where you work.
+
 ## What it does not protect against
 
 - **Other programs running as your user**, including the agents themselves. They can read the token and the data folder.
