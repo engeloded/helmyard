@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -25,18 +28,40 @@ func shellRules(to recipient) harness.ShellRules {
 }
 
 // works reports that a turn of the agent runs, or a shell line of the user.
-func (s *Supervisor) works(to recipient) (bool, error) {
-	if over, err := turnsOver(to.talks); err != nil || !over {
-		return !over, err
+func (s *Supervisor) works(ctx context.Context, to recipient) (bool, error) {
+	over, err := turnsOver(to.talks)
+	if err != nil {
+		return false, err
 	}
-	return s.saysBusy(to)
+	if !over {
+		stopped, err := s.stoppedUntold(ctx, to)
+		return !stopped, err
+	}
+	return s.lineRuns(ctx, to)
 }
 
 // hasWork is works for a shell line, which also comes after what the agent has queued.
 func (s *Supervisor) hasWork(ctx context.Context, to recipient) (bool, error) {
-	if busy, err := s.works(to); err != nil || busy {
+	if busy, err := s.works(ctx, to); err != nil || busy {
 		return busy, err
 	}
+	return s.hasQueued(ctx, to)
+}
+
+// beganWork is hasWork for an agent that had none when the typing began. In shell mode its screen
+// does not tell any more. A turn without an end was stopped untold, unless its conversation grew.
+func (s *Supervisor) beganWork(ctx context.Context, to recipient, typing time.Time) (bool, error) {
+	if over, err := turnsOver(to.talks); err != nil || !over && grew(to.talks) {
+		return true, err
+	}
+	process, err := s.untoldBusy(to)
+	if err != nil || process.Busy() && !time.UnixMilli(process.StatusUpdatedAt).Before(typing.Add(-rowDrawn)) {
+		return true, err
+	}
+	return s.hasQueued(ctx, to)
+}
+
+func (s *Supervisor) hasQueued(ctx context.Context, to recipient) (bool, error) {
 	queued, err := s.queueOf(ctx, to)
 	if errors.Is(err, errQueueUnseen) {
 		return false, nil // no message box is there: whoever types finds that out
@@ -44,24 +69,80 @@ func (s *Supervisor) hasWork(ctx context.Context, to recipient) (bool, error) {
 	return len(queued) > 0, err
 }
 
-// saysBusy reports that the agent's process says that it works, for an agent whose conversation does
-// not tell that of a shell line.
-func (s *Supervisor) saysBusy(to recipient) (bool, error) {
-	if !shellRules(to).Untold {
-		return false, nil
+// rowDrawn is how long an agent may take until its screen shows what it has just begun.
+const rowDrawn = 2 * time.Second
+
+// lineRuns reports that a shell line of the user runs after the last turn, for an agent whose
+// conversation does not tell that. Its process then says that it is busy, but also while no more than
+// its subagents work, so the screen decides. In doubt a line runs, since the next key could stop it.
+func (s *Supervisor) lineRuns(ctx context.Context, to recipient) (bool, error) {
+	process, err := s.untoldBusy(to)
+	if err != nil || !process.Busy() {
+		return false, err
 	}
-	process, err := harness.ClaudeUnder(s.configDir(to.row), to.pane.PID)
-	return process.Busy(), err
+	if time.Since(time.UnixMilli(process.StatusUpdatedAt)) < rowDrawn {
+		return true, nil
+	}
+	shown, err := s.input.View(ctx, to.pane)
+	return err == nil && !shellRules(to).ShowsNothingRuns(shown), err
 }
 
-// worksUntold reports that the agent works, but that its conversation does not say so.
-func (s *Supervisor) worksUntold(to recipient) bool {
-	over, err := turnsOver(to.talks)
-	if err != nil || !over {
-		return false
+// stoppedUntold reports that the last turn was stopped before its first word. The conversation of an
+// agent can have nothing of that, and its process stays busy while its subagents work. So the screen
+// tells: the message is in the box again, or nothing runs once that can have been drawn.
+func (s *Supervisor) stoppedUntold(ctx context.Context, to recipient) (bool, error) {
+	process, err := s.untoldBusy(to)
+	if err != nil || !process.Busy() || len(to.talks) != 1 {
+		return false, err
 	}
-	busy, err := s.saysBusy(to)
-	return err == nil && busy
+	path := to.talks[0].path
+	if unanswered, err := harness.Unanswered(path); err != nil || !unanswered {
+		return false, err
+	}
+	sent, err := os.Stat(path)
+	if err != nil {
+		return false, err
+	}
+	shown, err := s.input.View(ctx, to.pane)
+	if err != nil {
+		return false, err
+	}
+	shown.Scrolled = false // what the agent shows is all there
+	last := lastUnread(to.talks)
+	isBack := last != "" && harness.GivenBack(shown, last, 0)
+	isDrawn := time.Since(sent.ModTime()) >= rowDrawn && time.Since(time.UnixMilli(process.StatusUpdatedAt)) >= rowDrawn
+	if !isBack && !(isDrawn && shellRules(to).ShowsNothingRuns(shown)) {
+		return false, nil
+	}
+	return s.subagentWorks(ctx, to) // without one the process says itself that the turn is over
+}
+
+// subagentWorks reports that a subagent of the agent's only conversation runs.
+func (s *Supervisor) subagentWorks(ctx context.Context, to recipient) (bool, error) {
+	talk := to.talks[0]
+	agents, err := s.Subagents(ctx, to.row.ID, chat.File{ID: talk.id, Path: talk.path, Format: harness.FormatOf(to.row.Harness)})
+	return slices.ContainsFunc(agents, func(a chat.Subagent) bool { return a.State == chat.SubagentRunning }), err
+}
+
+// untoldBusy is what the agent's process says, for an agent whose conversation does not tell all,
+// zero for any other.
+func (s *Supervisor) untoldBusy(to recipient) (harness.ClaudeProcess, error) {
+	if !shellRules(to).Untold {
+		return harness.ClaudeProcess{}, nil
+	}
+	return harness.ClaudeUnder(s.configDir(to.row), to.pane.PID)
+}
+
+// untold is what the conversation does not say: that the agent works after its last turn, or does
+// not although that has no end.
+func (s *Supervisor) untold(ctx context.Context, to recipient) (works, idle bool) {
+	over, err := turnsOver(to.talks)
+	if err == nil && over {
+		works, err = s.lineRuns(ctx, to)
+	} else if err == nil {
+		idle, err = s.stoppedUntold(ctx, to)
+	}
+	return err == nil && works, err == nil && idle
 }
 
 // submitShellLine types a shell line and runs it, but only when the whole of it can be read in the
@@ -69,13 +150,13 @@ func (s *Supervisor) worksUntold(to recipient) bool {
 // the shell mode, so that nothing that follows can run by mistake. typing bounds the first part
 // alone. An error without a refusal means that nobody knows whether the line ran.
 func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, e errand) (store.MessageRefusal, error) {
-	entered, why := false, store.RefusedShellUnread
+	entered, why, began := false, store.RefusedShellUnread, time.Now()
 	err := s.input.Submit(typing, to.pane, nil, e.text, func() string {
 		why = store.RefusedShellBusy
 		if !s.unchanged(to, e) || e.wanted != nil && !e.wanted() {
 			return ""
 		}
-		if busy, err := s.hasWork(typing, to); err != nil || busy {
+		if busy, err := s.beganWork(typing, to, began); err != nil || busy {
 			return ""
 		}
 		why = store.RefusedShellUnread
@@ -136,16 +217,8 @@ func (s *Supervisor) awaitShellLine(ctx context.Context, to recipient, e errand)
 	}
 }
 
-// dropShellLine takes a line that the user stopped out of the input box, where the agent puts it
-// again. The box was empty before, so nothing in it is the user's. It reports that the box is empty.
-func (s *Supervisor) dropShellLine(ctx context.Context, to recipient) bool {
-	for deadline := time.Now().Add(returnWait); ; time.Sleep(stopPoll) {
-		shown, err := s.input.View(ctx, to.pane)
-		if err == nil && harness.InShellMode(shown) {
-			return s.clearBox(ctx, to)
-		}
-		if time.Now().After(deadline) {
-			return err == nil && harness.ReadComposer(shown) == harness.ComposerEmpty
-		}
-	}
+// lineCameBack reports that the line which ran is in the input box again.
+func (s *Supervisor) lineCameBack(ctx context.Context, to recipient, line string) bool {
+	shown, err := s.input.View(ctx, to.pane)
+	return err == nil && harness.LineCameBack(shown, line)
 }

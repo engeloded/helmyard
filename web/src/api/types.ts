@@ -964,6 +964,8 @@ export interface AgentScreen {
   waits?: boolean
   /** The agent is busy with something that its conversation does not have yet, as with a shell line. */
   works?: boolean
+  /** The last turn was stopped, which its conversation does not have. */
+  idle?: boolean
   /** A command of the user that waits until the agent is free, from whatever page it came. */
   line?: WaitingLine | null
 }

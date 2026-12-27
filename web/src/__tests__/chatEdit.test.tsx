@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatEntry, ChatPage } from '@/api/types'
 import { ChatView } from '@/components/chat/ChatView'
 
-const api = vi.hoisted(() => ({ getChat: vi.fn(), getChatEntry: vi.fn(), getChatPhoto: vi.fn(), getTerminalScreen: vi.fn(), getAgentScreen: vi.fn(), getChatCommands: vi.fn(), editChatMessage: vi.fn(), sendChatMessage: vi.fn(), forgetChatResult: vi.fn() }))
+const api = vi.hoisted(() => ({ getChat: vi.fn(), getChatEntry: vi.fn(), getChatPhoto: vi.fn(), getTerminalScreen: vi.fn(), getAgentScreen: vi.fn(), getChatSubagents: vi.fn(), getChatCommands: vi.fn(), editChatMessage: vi.fn(), sendChatMessage: vi.fn(), forgetChatResult: vi.fn() }))
 vi.mock('@/api/client', () => api)
 
 let sessions = 0
@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   Object.values(api).forEach((f) => f.mockReset())
   api.getChatCommands.mockResolvedValue([])
+  api.getChatSubagents.mockResolvedValue([])
   api.getChatPhoto.mockReturnValue(new Promise(() => {}))
   api.getAgentScreen.mockResolvedValue({ hold: '', answered: true })
   api.forgetChatResult.mockResolvedValue(undefined)
@@ -68,6 +69,17 @@ describe('editing an earlier message', () => {
     expect(api.editChatMessage).toHaveBeenCalledExactlyOnceWith(`s${sessions}`, expect.objectContaining({ text: 'better', conversation: 'c~1', entry: '1.0' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(box()).toHaveValue('a draft')
+  })
+
+  it.each([
+    [['running', 'done'], /Its running subagent and other work in the background can stop\./],
+    [['running', 'running'], /Its 2 running subagents and other work in the background can stop\./],
+  ])('says that subagents can stop: %j', async (states, text) => {
+    api.getChatSubagents.mockResolvedValue(states.map((state, n) => ({ id: `a${n}`, call: `c${n}`, title: 'Look', state })))
+    await show([user(1), said(2)])
+    await press(edits()[0])
+    await press(button('Send'))
+    expect(screen.getByRole('dialog')).toHaveTextContent(text)
   })
 
   it('gives the draft back after Cancel', async () => {
@@ -119,6 +131,14 @@ describe('editing an earlier message', () => {
     await press(edits()[0])
     expect(button('Send')).toBeDisabled()
     expect(screen.getByText('You can send this when the agent has finished.')).toBeInTheDocument()
+  })
+
+  it('goes when the last turn was stopped before its first word', async () => {
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', idle: true })
+    await show([user(1), said(2), user(3)], { turn: 'running' })
+    await press(edits()[0])
+    expect(button('Send')).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
   })
 
   it('takes the whole of a long message, or none of it', async () => {

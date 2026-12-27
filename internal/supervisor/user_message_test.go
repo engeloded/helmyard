@@ -295,6 +295,43 @@ func TestStopAgent(t *testing.T) {
 	}
 }
 
+// The agent can already work on a message that is still being delivered.
+func TestStopWaitsForADelivery(t *testing.T) {
+	for name, tc := range map[string]struct {
+		takes time.Duration // the delivery, negative for longer than Stop waits
+		want  StopResult
+		keys  []string
+	}{
+		"it ends soon": {30 * time.Millisecond, StopResult{Outcome: StopDone}, []string{"Escape"}},
+		"it does not":  {-1, StopResult{Outcome: StopRefused, Reason: store.RefusedBusy}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := newTalk(t)
+			k.write(t, claudeFinished+claudeStarted)
+			k.onKey = func(string) error { k.write(t, claudeFinished+claudeStarted+claudeInterrupted); return nil }
+			delivered, ok := k.sending.tryAcquire(k.row.ID)
+			if !ok {
+				t.Fatal("the session is taken")
+			}
+			defer delivered()
+			if tc.takes > 0 {
+				shorten(t, map[*time.Duration]time.Duration{&deliveryWait: 10 * time.Second})
+				time.AfterFunc(tc.takes, delivered)
+			}
+			got, err := k.StopAgent(ctx, k.row.ID, nil, true)
+			if err != nil || !reflect.DeepEqual(got, tc.want) || !slices.Equal(k.keys, tc.keys) {
+				t.Fatalf("%+v, %v; pressed %q", got, err, k.keys)
+			}
+			delivered()
+			if release, ok := k.holdKeys(k.row.ID); !ok {
+				t.Error("the keys are still held")
+			} else {
+				release()
+			}
+		})
+	}
+}
+
 // Two presses on Stop are one Escape: a second one could rewind the conversation.
 func TestStopAgentTwice(t *testing.T) {
 	k := newTalk(t)

@@ -46,12 +46,7 @@ func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefus
 type serversOpen struct {
 	pid   int
 	until time.Time
-	// seen is when the menu was last recognised, zero when only its command was sent.
-	seen time.Time
 }
-
-// serversRecent is how long after that a request that cannot be recognised may be behind the menu.
-var serversRecent = 10 * time.Second
 
 // pageMark names an unread page. The words and numbers count, not the signs that move. Its key is
 // of this daemon alone, so nobody can try out what a page has.
@@ -68,12 +63,9 @@ const serversOpening = 10 * time.Second
 
 // maybeServers says that what cannot be recognised on the screen can be a page of the servers. While
 // the pane gets smaller, tmux cuts the page before the agent draws it anew, and nothing marks that.
-func (s *Supervisor) maybeServers(to recipient) (open serversOpen, ok bool) {
-	known, ok := s.inServers.Load(to.row.ID)
-	if !ok || known.(serversOpen).pid != to.pane.PID {
-		return serversOpen{}, false
-	}
-	return known.(serversOpen), true
+func (s *Supervisor) maybeServers(to recipient) bool {
+	open, ok := s.inServers.Load(to.row.ID)
+	return ok && open.(serversOpen).pid == to.pane.PID
 }
 
 // boxCame notes that the message box was on the screen then.
@@ -87,8 +79,8 @@ func (s *Supervisor) boxCame(id string, taken time.Time) {
 // already wait for something else, which it shows only once the user has closed the menu. waits
 // says so. The words of another session and a plan come first, since they can look like anything.
 // It keeps in mind whether that menu is open: until something else was recognised, what is not has
-// no text. A request long after that menu is one of its own, but what the screen has may still be
-// of the menu: then hidden says that nothing of it is told, and it is answered in Terminal.
+// no text. While the agent asks something, what is not recognised can be that or still the menu: then
+// hidden says that nothing of it is told and that it gets no key. It is answered in Terminal.
 func (s *Supervisor) heldBy(to recipient, rows []string, taken time.Time) (hold Hold, servers *harness.ServersPage, waits, hidden bool, err error) {
 	id := to.row.ID
 	hold, err = s.holdOf(id, rows, to.talks)
@@ -100,16 +92,16 @@ func (s *Supervisor) heldBy(to recipient, rows []string, taken time.Time) (hold 
 		if servers.Kind == harness.ServersUnread {
 			servers.Mark = s.pageMark(rows)
 		}
-		s.inServers.Store(id, serversOpen{pid: to.pane.PID, until: taken, seen: taken})
+		s.inServers.Store(id, serversOpen{pid: to.pane.PID, until: taken})
 		return HoldMenu, servers, hold == HoldRequest, false, err
 	}
 	if slices.ContainsFunc(dialogPart(rows), chosenRow.MatchString) {
 		s.inServers.Delete(id)
-	} else if open, ok := s.maybeServers(to); ok {
-		if hold == HoldRequest && taken.Sub(open.seen) > serversRecent {
-			return hold, nil, false, true, err
+	} else if s.maybeServers(to) {
+		if hold == HoldRequest {
+			return hold, nil, false, true, err // Escape could say no to it
 		}
-		return HoldMenu, &harness.ServersPage{Kind: harness.ServersUnread, Mark: s.pageMark(rows)}, hold == HoldRequest, false, err
+		return HoldMenu, &harness.ServersPage{Kind: harness.ServersUnread, Mark: s.pageMark(rows)}, false, false, err
 	}
 	return hold, nil, false, false, err
 }

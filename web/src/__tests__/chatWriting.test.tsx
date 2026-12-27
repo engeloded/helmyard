@@ -378,6 +378,38 @@ describe('Stop', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
   })
 
+  it('says that it did not work, also when the message arrives after that', async () => {
+    let arrives = (_: object) => {}
+    api.sendChatMessage.mockReturnValue(new Promise((resolve) => (arrives = resolve)))
+    api.askChatAgent.mockResolvedValue({ outcome: 'refused', reason: 'busy', returned: [] })
+    await show('running')
+    write('next')
+    await press('Send')
+    await press('Stop')
+    const note = () => screen.queryByText(/was not stopped: a message is on its way/)
+    expect(note()).toBeInTheDocument()
+    await act(async () => arrives({ id: 'x', outcome: 'delivered' }))
+    expect(note()).toBeInTheDocument()
+  })
+
+  it('says that the agent goes on only as long as it does', async () => {
+    const note = () => screen.queryByText(/asked to stop, but goes on/)
+    const wait = () => act(() => vi.advanceTimersByTimeAsync(4100))
+    api.askChatAgent.mockResolvedValue({ outcome: 'unconfirmed', returned: [] })
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', works: true })
+    await show('running')
+    await press('Stop')
+    await wait()
+    expect(note()).toBeInTheDocument()
+    // The turn is over, and a command still runs.
+    api.getChat.mockResolvedValue({ conversation: 'c~1', entries: [], newer: 'c~1~20', turn: 'ended' })
+    await wait()
+    expect(note()).toBeInTheDocument()
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '' })
+    await wait()
+    expect(note()).toBeNull()
+  })
+
   it('is there only while the agent works', async () => {
     await show('ended')
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()

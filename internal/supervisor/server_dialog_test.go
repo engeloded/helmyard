@@ -531,9 +531,9 @@ func TestUnreadPagesAreToldApart(t *testing.T) {
 	}
 }
 
-// A request that cannot be recognised is no page of a menu that was there long ago. What is on the
-// screen may still be of that menu, so it is not shown either.
-func TestRequestLongAfterTheServersMenu(t *testing.T) {
+// A request that cannot be recognised gets no key, also right after that menu: Escape would say no to
+// it. What is on the screen may still be of the menu, so it is not shown either.
+func TestRequestAfterTheServersMenu(t *testing.T) {
 	screens, _ := claudePages(t)
 	k := newTalk(t)
 	claudeSays(t, "waiting", "permission prompt")
@@ -550,13 +550,9 @@ func TestRequestLongAfterTheServersMenu(t *testing.T) {
 		}
 		return got
 	}
-	if got := look(); got.Hold != HoldMenu || got.Servers == nil || !got.Waits {
-		t.Fatalf("right after the menu: %+v", got)
-	}
-	shorten(t, map[*time.Duration]time.Duration{&serversRecent: 0})
 	got := look()
 	if got.Hold != HoldRequest || got.Servers != nil || got.Text != "" {
-		t.Fatalf("later: %+v", got)
+		t.Fatalf("%+v", got)
 	}
 	if why, err := k.PressDialogKey(ctx, k.row.ID, "Escape", Seen{Text: got.Text, Reading: got.Reading}); why != store.RefusedQuestion || err != nil || len(k.keys) > 0 {
 		t.Fatalf("a key: %q, %v, %q", why, err, k.keys)

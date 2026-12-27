@@ -38,6 +38,11 @@ type StopResult struct {
 var (
 	stopWait = 8 * time.Second
 	stopPoll = 100 * time.Millisecond
+	// lineBack is how long after the Escape a line in the message box is taken for the stopped one.
+	// Claude puts that there at once. What comes later was typed by the user.
+	lineBack = time.Second
+	// deliveryWait is how long Stop waits for a message that is on its way to the agent.
+	deliveryWait = 5 * time.Second
 )
 
 // How long to delete lines of the input box, and how many presses may do nothing before that
@@ -73,7 +78,11 @@ func (s *Supervisor) StopAgent(ctx context.Context, id string, known []UserMessa
 }
 
 func (s *Supervisor) stopTurn(ctx context.Context, id string, known []UserMessage, kept bool) (StopResult, error) {
-	to, release, refusal, err := s.takeKeys(ctx, id)
+	sent, ok := s.awaitDelivery(ctx, id)
+	if !ok {
+		return stopRefused(store.RefusedBusy), nil
+	}
+	to, release, refusal, err := s.takeKeysAfter(ctx, id, sent)
 	if err != nil || refusal != "" {
 		return stopRefused(refusal), err
 	}
@@ -104,17 +113,34 @@ func (s *Supervisor) stopTurn(ctx context.Context, id string, known []UserMessag
 		return no, nil
 	}
 	over, err := turnsOver(to.talks)
-	ran := err == nil && over && shellRules(to).ComesBack
+	ran := err == nil && over && shellRules(to).ComesBack && !back.Left
+	var line string
+	if ran {
+		if shown, err := s.input.View(ctx, to.pane); err == nil {
+			line = harness.RunningLine(shown)
+		}
+	}
 	if err := s.input.Press(ctx, to.pane, "Escape"); err != nil {
 		log.Printf("stop: session=%s: %v", id, err)
 		return StopResult{Outcome: StopUnconfirmed, Returned: back}, nil
 	}
-	for deadline := time.Now().Add(stopWait); ; time.Sleep(stopPoll) {
-		busy, err := s.works(to)
-		if err == nil && !busy {
+	cameBack, escaped := false, time.Now()
+	for deadline := escaped.Add(stopWait); ; time.Sleep(stopPoll) {
+		// The box was empty before the Escape, so this is the line that it stopped. With a subagent
+		// the agent stays busy, and shell mode hides what else would tell.
+		mayComeBack := ran && time.Since(escaped) < lineBack
+		if cameBack = mayComeBack && s.lineCameBack(ctx, to, line); cameBack {
+			break
+		}
+		busy, err := s.works(ctx, to)
+		if err == nil && !busy && !mayComeBack {
 			break
 		}
 		if time.Now().After(deadline) {
+			if ran {
+				shown, err := s.input.View(ctx, to.pane)
+				back.Left = err == nil && harness.ReadComposer(shown) == harness.ComposerDraft
+			}
 			return StopResult{Outcome: StopUnconfirmed, Returned: back}, nil
 		}
 	}
@@ -123,8 +149,11 @@ func (s *Supervisor) stopTurn(ctx context.Context, id string, known []UserMessag
 		back.Messages = append([]UserMessage{{Text: returned}}, back.Messages...)
 	}
 	back.Left = back.Left || left
-	if ran && !s.dropShellLine(ctx, to) {
-		back.Left = true
+	if cameBack {
+		back.Left = !s.clearBox(ctx, to)
+	} else if ran {
+		shown, err := s.input.View(ctx, to.pane)
+		back.Left = back.Left || err != nil || harness.ReadComposer(shown) != harness.ComposerEmpty
 	}
 	return StopResult{Outcome: StopDone, Returned: back}, nil
 }
@@ -137,7 +166,7 @@ func (s *Supervisor) cannotStop(ctx context.Context, to recipient, left bool) (S
 	} else if waits {
 		return stopRefused(store.RefusedQuestion), nil
 	}
-	busy, err := s.works(to)
+	busy, err := s.works(ctx, to)
 	if err != nil {
 		return StopResult{}, err
 	}
@@ -163,7 +192,26 @@ func (s *Supervisor) cannotStop(ctx context.Context, to recipient, left bool) (S
 // types into the session, or ends or resumes it: a second request finds the work of the first
 // one done, or is refused.
 func (s *Supervisor) takeKeys(ctx context.Context, id string) (to recipient, release func(), refusal store.MessageRefusal, err error) {
-	release, ok := s.holdKeys(id)
+	sent, ok := s.sending.tryAcquire(id)
+	if !ok {
+		return recipient{}, nil, store.RefusedBusy, nil
+	}
+	return s.takeKeysAfter(ctx, id, sent)
+}
+
+// awaitDelivery is for Stop: a message can still be on its way to the agent, which reads it already.
+// It gets the session's place among the senders once that is done, and gives up after a while.
+func (s *Supervisor) awaitDelivery(ctx context.Context, id string) (sent func(), ok bool) {
+	ctx, cancel := context.WithTimeout(ctx, deliveryWait)
+	defer cancel()
+	sent, err := s.sending.acquire(ctx, id)
+	return sent, err == nil
+}
+
+// takeKeysAfter is takeKeys for whoever has the session's place among the senders, which release
+// gives back.
+func (s *Supervisor) takeKeysAfter(ctx context.Context, id string, sent func()) (to recipient, release func(), refusal store.MessageRefusal, err error) {
+	release, ok := s.holdRunAfter(id, sent)
 	if !ok {
 		return recipient{}, nil, store.RefusedBusy, nil
 	}
@@ -180,6 +228,10 @@ func (s *Supervisor) holdKeys(id string) (release func(), ok bool) {
 	if !ok {
 		return nil, false
 	}
+	return s.holdRunAfter(id, sent)
+}
+
+func (s *Supervisor) holdRunAfter(id string, sent func()) (release func(), ok bool) {
 	run, ok := s.holdRun(id)
 	if !ok {
 		sent()

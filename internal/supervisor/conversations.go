@@ -315,6 +315,14 @@ func moved(talks []conversation, over turnCheck) bool {
 	})
 }
 
+// grew reports that anything was written to a conversation since allEnded.
+func grew(talks []conversation) bool {
+	return slices.ContainsFunc(talks, func(c conversation) bool {
+		info, err := os.Stat(c.path)
+		return err != nil || info.Size() != c.size
+	})
+}
+
 // received reports that one of the agent's conversations got just the text since allEnded, and
 // that many photos with it.
 func received(talks []conversation, text string, photos int) bool {

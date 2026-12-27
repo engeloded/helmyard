@@ -196,7 +196,7 @@ func canGoBack(t *testing.T, g *goingBack, talk ...string) (*Supervisor, *tap, s
 	parent := "null"
 	for i, text := range talk {
 		fmt.Fprintf(&lines, `{"parentUuid":%s,"uuid":"u%d","type":"user","message":{"role":"user","content":%q}}`+"\n", parent, i, text)
-		fmt.Fprintf(&lines, `{"parentUuid":"u%d","uuid":"a%d","type":"assistant","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"ok"}]}}`+"\n", i, i)
+		fmt.Fprintf(&lines, `{"parentUuid":"u%d","uuid":"a%d","type":"assistant","timestamp":"2026-05-01T10:00:00Z","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"ok"}]}}`+"\n", i, i)
 		parent = fmt.Sprintf(`"a%d"`, i)
 	}
 	if err := os.WriteFile(path, []byte(lines.String()), 0o600); err != nil {
@@ -394,6 +394,25 @@ func TestEditMessageWithPhotos(t *testing.T) {
 	got, err := sup.EditFromChat(ctx, row.ID, uuid.NewString(), MessageRef{talk, mine[1].ID}, UserMessage{Text: "B", Photos: []string{"/p/a.png"}})
 	if err != nil || !got.WentBack || got.Reason != "" || !slices.Equal(tap.photos, []string{"/p/a.png"}) || !slices.Equal(agent.turns, []string{"B"}) {
 		t.Errorf("%+v, %v: %+v, photos %q", got, err, agent, tap.photos)
+	}
+}
+
+// A subagent of Claude is no turn, but a shell line of the user is not to be stopped by going back.
+func TestEditMessageWhileASubagentWorks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		row  string
+		want store.MessageRefusal
+	}{"only a subagent": {"⏵⏵ bypass permissions on", ""}, "a shell line too": {"⏵⏵ bypass permissions on · esc to interrupt", store.RefusedBusy}} {
+		t.Run(name, func(t *testing.T) {
+			agent := &goingBack{}
+			sup, tap, row, mine, talk := canGoBack(t, agent, "a", "b")
+			claudeSays(t, "busy", "")
+			tap.view = withRow(tap.view, tc.row)
+			got, err := sup.EditFromChat(ctx, row.ID, uuid.NewString(), MessageRef{talk, mine[1].ID}, UserMessage{Text: "B"})
+			if err != nil || got.Reason != tc.want || got.WentBack != (tc.want == "") || tc.want != "" && len(agent.keys) > 0 {
+				t.Fatalf("%+v, %v, pressed %q", got, err, agent.keys)
+			}
+		})
 	}
 }
 
