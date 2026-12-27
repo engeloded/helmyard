@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/appdir"
@@ -18,6 +19,7 @@ import (
 // fakeDaemon answers as the API does and records what it was asked.
 type fakeDaemon struct {
 	t      *testing.T
+	mu     sync.Mutex // help asks for several things at a time
 	asked  []string
 	refuse string
 	events []string // the answers to GET /api/events, one after the other
@@ -36,6 +38,8 @@ func (d *fakeDaemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Helmyard-Token") != strings.Repeat("ab", 32) {
 		d.t.Error("no token")
 	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.asked = append(d.asked, strings.TrimSpace(r.Method+" "+r.URL.RequestURI()+" "+string(body)))
 	switch {
 	case d.refuse != "":
