@@ -9,6 +9,7 @@ import { folderName } from '@/lib/folderName'
 import type { PaletteItem } from '@/lib/paletteItems'
 import { formatRelative } from '@/lib/relativeTime'
 import { isShell, kindOf } from '@/lib/sessionKind'
+import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { openServer } from '@/lib/servers'
@@ -61,7 +62,8 @@ function useProjects(): Home['projects'] {
 /** usePaletteItems is everything that the command palette offers. */
 export function usePaletteItems(query: string, onNew: () => void, onResume: () => void): PaletteItem[] {
   const navigate = useNavigate()
-  const { snapshot, healthz } = useShell()
+  const { snapshot, healthz, servers = [], selfName } = useShell()
+  const serverName = (ref: string) => (servers.length === 0 ? '' : (servers.find((s) => s.key === serverOf(ref))?.name ?? selfName ?? ''))
   const { theme, mode, setTheme } = useTheme()
   const ended = useEnded(query.trim())
   const projects = useProjects()
@@ -77,11 +79,11 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
 
   return [
     ...waits.map(({ key, ledger_id, name, message, in_terminal }): PaletteItem => ({
-      id: `wait ${key}`, section: 'Needs you', label: name, hint: message, icon: MessageCircleQuestion, urgent: true, run: () => open(ledger_id!, !in_terminal),
+      id: `wait ${key}`, section: 'Needs you', label: name, hint: [serverName(key), message].filter(Boolean).join(': '), icon: MessageCircleQuestion, urgent: true, run: () => open(ledger_id!, !in_terminal),
     })),
     ...(snapshot?.sessions ?? [])
       .filter((s) => !waiting.has(s.id))
-      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: `${kindOf(s)}, ${folderName(s.cwd)}`, words: wordsOf(s), icon: iconOf(s), run: () => open(s.id) })),
+      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: [kindOf(s), folderName(s.cwd), serverName(s.id)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(s.id)}`, icon: iconOf(s), run: () => open(s.id) })),
     { id: 'new', section: 'Actions', label: 'New session…', hint: 'Choose the agent, the folder and the first message', words: 'start launch', icon: Play, run: onNew },
     { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
     ...(windows ? appWindows(healthz) : []).map(({ name, path }): PaletteItem => ({

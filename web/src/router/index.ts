@@ -21,6 +21,8 @@ const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: HomePage,
+  // The one server to show. The rest is for the redirect below.
+  validateSearch: (raw: Record<string, unknown>): { server?: string } => (typeof raw.server === 'string' ? raw : { ...raw, server: undefined }),
   // The search and the ended sessions had their place here before.
   beforeLoad: ({ search }) => {
     const moved = movedToHistory(search)

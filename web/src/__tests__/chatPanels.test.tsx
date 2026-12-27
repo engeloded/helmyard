@@ -7,7 +7,7 @@ import { SessionDetailPage } from '../routes/pages/SessionDetailPage'
 const session = make({ id: 's1', cwd: '/w/shop' })
 const api = vi.hoisted(() => ({
   getSession: vi.fn(), getAbout: vi.fn(), listMessages: vi.fn(), getChat: vi.fn(), getChatBeside: vi.fn(), getFolderChanges: vi.fn(), getAgentScreen: vi.fn(), getChatCommands: vi.fn(), getContextLimit: vi.fn(),
-  terminalSubprotocol: 'terminal', resolveWsBase: () => 'ws://localhost', checkTerminal: () => Promise.resolve(),
+  terminalSubprotocol: 'terminal', terminalUrl: () => 'ws://localhost/terminal', checkTerminal: () => Promise.resolve(),
 }))
 vi.mock('@/api/client', () => api)
 vi.mock('../components/advanced/WebTerminal', () => ({ WebTerminal: () => null }))

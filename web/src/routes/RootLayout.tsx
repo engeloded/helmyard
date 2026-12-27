@@ -23,6 +23,7 @@ import { Toaster } from '@/components/Toaster'
 import { usePaletteKey } from '@/hooks/usePaletteKey'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
+import { useFleet } from '@/hooks/useFleet'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
 import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
@@ -63,7 +64,8 @@ const LONGEST_UPDATE_S = 240
 // and the dock around them.
 function Shell() {
   const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
-  const { snapshot, loading, error, usingPoll, reconnects } = useSessionsDerived()
+  const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
+  const { snapshot, servers, selfName } = useFleet(own)
   const { toasts, toast, dismiss } = useToast()
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)
@@ -142,6 +144,8 @@ function Shell() {
     healthz,
     lastContactAgo,
     snapshot,
+    servers,
+    selfName,
     loading,
     error,
     usingPoll,
@@ -193,7 +197,7 @@ function Shell() {
                       <Search aria-hidden="true" className="h-5 w-5" />
                     </Button>
                   </Tip>
-                  <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} />
+                  <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={own?.needs_you} />
                   {!showMobileShell && (
                     <>
                       <NewWindowMenu />

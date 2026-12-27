@@ -4,6 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import type { Session } from '@/api/types'
 import { editorPagePath } from '@/lib/editor'
 import { openInNewWindow, useNewWindows } from '@/lib/newWindow'
+import { serverOf } from '@/lib/serverRef'
 import { useShell } from '@/routes/shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -51,7 +52,7 @@ export function SessionActions({ session, onResume, onAttach, onKill, onDelete }
  *  the rest is in a menu. It lies above the link that covers the pane. */
 export function SessionMenu({ session, name, onResume, onAttach, onKill, onDelete }: SessionActionHandlers & { session: Session; name: string }) {
   const windows = useNewWindows()
-  const editor = useShell().healthz?.editor?.installed
+  const editor = useShell().healthz?.editor?.installed && !serverOf(session.id)
   if (session.state === 'stopping') return null
   const isDead = session.state === 'dead'
   const others = [

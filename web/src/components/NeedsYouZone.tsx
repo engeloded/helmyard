@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
+import { ServerLabel } from '@/components/ServerLabel'
 import { StateDot } from '@/components/StateDot'
 import type { Wait } from '@/api/types'
 import { answerView } from '@/lib/answerView'
@@ -28,6 +29,7 @@ export function NeedsYouZone({ waits }: { waits: Wait[] }) {
         </span>
       </div>
       <div className="line-clamp-5 break-words text-[15px]">{wait.message}</div>
+      <ServerLabel of={wait.key} />
       {wait.outside && <div className="break-all font-mono text-xs text-foreground">{wait.cwd}</div>}
     </div>
   )

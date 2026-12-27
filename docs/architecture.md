@@ -94,6 +94,10 @@ requests and WebSockets at once. A browser asks only the hub: `/api/servers/KEY/
 list. What comes back is data from another machine at the address whose login gives a shell, so the hub keeps only expected types,
 and drops cookies, redirects and all other headers.
 
+In the pages a session on another server is `KEY~ID`, also in addresses and in the browser's storage. The API client alone takes the two
+apart, and puts the key before each id in what it reads (`web/src/lib/serverRef.ts`). The page follows the live list of each connected
+server through the hub and makes one list of them.
+
 A transport only opens a stream of bytes, or says why it could not and whether to try again. SSH is the first one.
 
 [SECURITY.md](../SECURITY.md) has the limits of all this.

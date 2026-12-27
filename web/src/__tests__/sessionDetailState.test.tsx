@@ -36,7 +36,7 @@ vi.mock('../api/client', () => ({
   getSession: (id: string) => mockRead(id),
   checkTerminal: () => mockCheck(),
   terminalSubprotocol: 'terminal',
-  resolveWsBase: () => 'ws://localhost:7171',
+  terminalUrl: (id: string) => `ws://localhost:7171/sessions/${id}/terminal`,
 }))
 vi.mock('../routes/shellContext', async () => {
   const { useEffect, useReducer } = await import('react')

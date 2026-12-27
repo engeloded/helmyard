@@ -76,7 +76,7 @@ func TestARequestIsPassedOn(t *testing.T) {
 	if status != 409 || body != `POST /api/sessions/a%2Fb/chat/messages?x=1 {"text":"hi"}` {
 		t.Errorf("%d %s", status, body)
 	}
-	for _, path := range []string{"/api/servers/abcdef/api/config", "/api/servers/abcdef/api/login/code", "/api/servers/abcdef/", "/api/servers/abcdef/api/ws",
+	for _, path := range []string{"/api/servers/abcdef/api/config", "/api/servers/abcdef/api/login/code", "/api/servers/abcdef/", "/api/servers/abcdef/api/notifications/ws",
 		"/api/servers/abcdef/api/servers", "/api/servers/abcdef/api/peer/connect", "/api/servers/nobody/api/sessions"} {
 		if status, body := r.call("GET", path, ""); status != 404 {
 			t.Errorf("%s: %d %s", path, status, body)

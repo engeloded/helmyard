@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import type { About, LiveSession } from '../api/types'
+import { adoptAbout, adoptMessage, adoptSession, adoptSnapshot, mergeSnapshots, onlyServer, serverOf, serverPath, splitRef } from '../lib/serverRef'
+import { groupOf, make, snapshotOf, waitOf } from './homeWorld'
+
+const at = '2026-06-27T12:00:00Z'
+
+describe('the id of a session on another server', () => {
+  it('is split in the server and the id there', () => {
+    expect(splitRef('kf3x9a~4b1c')).toEqual({ server: 'kf3x9a', id: '4b1c' })
+    expect(splitRef('4b1c-22')).toEqual({ server: '', id: '4b1c-22' })
+    expect(serverOf(undefined)).toBe('')
+  })
+
+  it('names no server that could lead elsewhere', () => {
+    for (const ref of ['../../x~1', 'KF3X9A~1', 'kf3x9~1', 'kf3x9a/~1', '~1']) expect(splitRef(ref)).toEqual({ server: '', id: ref })
+  })
+
+  it('gives the address of the API there', () => {
+    expect(serverPath('', '/sessions')).toBe('/sessions')
+    expect(serverPath('kf3x9a', '/sessions')).toBe('/servers/kf3x9a/api/sessions')
+  })
+})
+
+describe('what another server says', () => {
+  it('keeps every id with its server', () => {
+    const live = { ...make({ id: 'a', parent_id: 'p', group_key: 'folder:/w' }), helper_of: 'p', mail: [{ id: 'm', to: 'a', from: 'p' }] } as LiveSession
+    const got = adoptSnapshot('kf3x9a', snapshotOf([live], {
+      groups: [groupOf('folder:/w', ['a'])],
+      needs_you: [waitOf({ key: 'w', ledger_id: 'a', group_key: 'folder:/w' }), waitOf({ key: 'o', outside: true })],
+      progress: [{ session: 'a', group_key: 'folder:/w', updated_at: at }],
+    }))
+    expect(got.sessions[0]).toMatchObject({ id: 'kf3x9a~a', parent_id: 'kf3x9a~p', helper_of: 'kf3x9a~p', group_key: 'kf3x9a~folder:/w' })
+    expect(got.sessions[0].mail![0]).toMatchObject({ id: 'kf3x9a~m', to: 'kf3x9a~a', from: 'kf3x9a~p' })
+    expect(got.groups[0]).toMatchObject({ key: 'kf3x9a~folder:/w', session_ids: ['kf3x9a~a'] })
+    expect(got.needs_you.map((w) => [w.key, w.ledger_id])).toEqual([['kf3x9a~w', 'kf3x9a~a'], ['kf3x9a~o', undefined]])
+    expect(got.progress[0]).toMatchObject({ session: 'kf3x9a~a', group_key: 'kf3x9a~folder:/w' })
+  })
+
+  it('leaves what this server says as it is', () => {
+    const session = make()
+    expect(adoptSession('', session)).toBe(session)
+    const snapshot = snapshotOf([])
+    expect(adoptSnapshot('', snapshot)).toBe(snapshot)
+    expect(mergeSnapshots(snapshot, [])).toBe(snapshot)
+  })
+
+  it('drops a link that is not to a web page', () => {
+    const got = adoptSnapshot('kf3x9a', snapshotOf([], {
+      groups: [groupOf('g', [], { url: 'javascript:alert(1)' }), groupOf('h', [], { url: 'https://x.example/1' })],
+      progress: [{ group_key: 'g', updated_at: at, links: [{ label: 'bad', url: 'data:text/html,x' }, { label: 'good', url: 'http://x.example' }] }],
+    }))
+    expect(got.groups.map((g) => g.url)).toEqual([undefined, 'https://x.example/1'])
+    expect(got.progress[0].links!.map((l) => l.label)).toEqual(['good'])
+    const about = { timeline: [{ session_id: 'a' }], helpers: [{ id: 'b' }], same_work: [], nearby: [], ticket: { key: 'P-1', url: 'javascript:1' } } as unknown as About
+    expect(adoptAbout('kf3x9a', about)).toMatchObject({ timeline: [{ session_id: 'kf3x9a~a' }], helpers: [{ id: 'kf3x9a~b' }], ticket: { key: 'P-1', url: undefined } })
+  })
+
+  it('keeps a message without a sender without one', () => {
+    expect(adoptMessage('kf3x9a', { id: 'm', to: 'a' } as never)).toEqual({ id: 'kf3x9a~m', to: 'kf3x9a~a', from: undefined })
+  })
+})
+
+describe('the live lists of several servers', () => {
+  const own = snapshotOf([make({ id: 'a' })], { groups: [groupOf('g', ['a'])], needs_you: [waitOf({ key: 'late', since: '2026-06-27T12:05:00Z' })], recovery_count: 2 })
+  const there = adoptSnapshot('kf3x9a', snapshotOf([make({ id: 'a' })], { groups: [groupOf('g', ['a'])], needs_you: [waitOf({ key: 'early', ledger_id: 'a' })], recovery_count: 5 }))
+
+  it('are one list, whose groups stay apart, with what waits longest first', () => {
+    const all = mergeSnapshots(own, [there])
+    expect(all.sessions.map((s) => s.id)).toEqual(['a', 'kf3x9a~a'])
+    expect(all.groups.map((g) => g.key)).toEqual(['g', 'kf3x9a~g'])
+    expect(all.needs_you.map((w) => w.key)).toEqual(['kf3x9a~early', 'late'])
+    expect(all.recovery_count).toBe(2)
+  })
+
+  it('can be narrowed to one server', () => {
+    const all = mergeSnapshots(own, [there])
+    expect(onlyServer(all, 'kf3x9a')).toMatchObject({ sessions: [{ id: 'kf3x9a~a' }], groups: [{ key: 'kf3x9a~g' }], needs_you: [{ key: 'kf3x9a~early' }] })
+    expect(onlyServer(all, '').sessions.map((s) => s.id)).toEqual(['a'])
+  })
+})

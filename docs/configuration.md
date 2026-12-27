@@ -55,8 +55,9 @@ nothing.
 
 ### Connected servers
 
-**This is being built** ([#35](https://github.com/engeloded/helmyard/issues/35)). The connection works from the command line; the
-pages do not show the other server's sessions yet.
+**This is being built** ([#35](https://github.com/engeloded/helmyard/issues/35)). You add a server from the command line. The home
+page then shows its live sessions with the server's name, and you can open them, type into them and open a shell there. History, "New"
+and "Resume", the bell and push alerts still know only the main server.
 
 One Helmyard can reach another over SSH, so that only the first has to be reachable from your phone. Helmyard must be installed and
 running on both, and `ssh my-vm` must work in a terminal on the first one, where you run:

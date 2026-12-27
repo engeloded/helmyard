@@ -1,0 +1,61 @@
+import * as cp from 'node:child_process'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { test, expect } from '@playwright/test'
+import { launch, showTerminal } from './helpers'
+import { config, makeRun } from './setup'
+
+// Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
+
+test('the sessions of a connected server are in the list, and one of them works through it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const bin = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'helmyard-ssh-'))
+  const hub = await makeRun(() => config(), { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` })
+  const there = await makeRun(() => config())
+  try {
+    fs.mkdirSync(path.join(there.state.home, '.local/bin'), { recursive: true })
+    fs.symlinkSync(there.state.bin, path.join(there.state.home, '.local/bin/helmyard'))
+    const env = Object.entries(there.state.env).map(([name, value]) => `'${name}=${value}'`).join(' ')
+    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nexec env -i ${env} /bin/sh -c "$3"\n`, { mode: 0o755 })
+    cp.execFileSync(hub.state.bin, ['servers', 'add', '--use-my-ssh', '--name', 'my-vm', 'box'], { env: hub.state.env, stdio: 'pipe' })
+    // This run was made last, so the helpers ask its daemon.
+    const session = await launch('shell', 'far away')
+
+    for (const phone of [false, true]) {
+      const context = await browser.newContext(phone ? { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage } : { storageState: hub.storage })
+      const page = await context.newPage()
+      const asked: string[] = []
+      page.on('request', (request) => asked.push(new URL(request.url()).origin))
+      await page.goto(hub.state.baseURL)
+      const row = page.getByRole('link', { name: 'Open session far away' })
+      await expect(row).toBeVisible()
+      await expect(page.locator('[data-session] [data-server]').first()).toContainText('my-vm')
+      await page.screenshot({ path: test.info().outputPath(`home-${phone ? 'phone' : 'desktop'}.png`), fullPage: true })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+
+      const filter = page.getByRole('group', { name: 'Servers' })
+      await filter.getByRole('button').nth(1).click()
+      await expect(row).toBeHidden()
+      await filter.getByRole('button', { name: 'my-vm' }).click()
+      await expect(page).toHaveURL(/\?server=[a-z0-9]{6}$/)
+      await page.reload()
+      await row.click()
+
+      await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${session.id}`))
+      await showTerminal(page)
+      await page.locator('[data-terminal]').first().click()
+      const file = path.join(there.state.work, `typed-${phone}`)
+      await page.keyboard.type(`touch '${file}'`)
+      await page.keyboard.press('Enter')
+      await expect.poll(() => fs.existsSync(file)).toBe(true)
+      await page.screenshot({ path: test.info().outputPath(`session-${phone ? 'phone' : 'desktop'}.png`) })
+      // The browser talks to the main server alone.
+      expect(new Set(asked)).toEqual(new Set([hub.state.baseURL]))
+      await context.close()
+    }
+  } finally {
+    await there.teardown()
+    await hub.teardown()
+    fs.rmSync(bin, { recursive: true, force: true })
+  }
+})

@@ -24,7 +24,7 @@ import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
 import { SessionSide } from '@/components/session/SessionSide'
-import { checkTerminal, getSession, getTerminalText, resolveWsBase, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
+import { checkTerminal, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
@@ -38,6 +38,8 @@ import { agentEndWords } from '@/lib/agentEnd'
 import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
+import { ServerLabel, serverTrouble } from '@/components/ServerLabel'
+import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { shownAs } from '@/lib/permissionModes'
 import { Tip } from '@/components/ui/tip'
@@ -54,7 +56,11 @@ export function SessionDetailPage() {
   // Typed by the router registration's params.parse: { sessionId: string }.
   const { sessionId } = useParams({ from: '/sessions/$sessionId' })
   const navigate = useNavigate()
-  const { snapshot, toast, aroundTerminal, healthz } = useShell()
+  const { snapshot, toast, aroundTerminal, healthz, servers } = useShell()
+  const serverKey = serverOf(sessionId)
+  const server = servers?.find((s) => s.key === serverKey)
+  // The editor here has only the folders of this machine.
+  const hasEditor = healthz?.editor?.installed && !serverKey
 
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
@@ -166,7 +172,7 @@ export function SessionDetailPage() {
   const terminalWire = useMemo(() => {
     if (!hasLiveTmuxSession) return null
     return {
-      connectUrl: `${resolveWsBase()}/sessions/${encodeURIComponent(sessionId)}/terminal`,
+      connectUrl: terminalUrl(sessionId),
       subprotocols: TERMINAL_SUBPROTOCOLS,
     }
   }, [sessionId, hasLiveTmuxSession])
@@ -206,6 +212,14 @@ export function SessionDetailPage() {
     // The row only tells what the first live view is compared with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, liveView, sessionId])
+
+  // What failed while its server was away is read when that is back.
+  const serverState = server?.state
+  const lastServerState = useRef(serverState)
+  useEffect(() => {
+    if (serverState === 'online' && lastServerState.current && lastServerState.current !== 'online') setRefreshKey((k) => k + 1)
+    lastServerState.current = serverState
+  }, [serverState])
 
   // An ended session is not in the snapshot, so nothing there would tell of a resume.
   useTerminalReturn(sessionId, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at, rereadSession)
@@ -336,6 +350,7 @@ export function SessionDetailPage() {
       ) : (
         <span className="truncate">{title}</span>
       )}
+      <ServerLabel of={sessionId} />
       {/* The terminal of an agent that ended still runs, which is not what the user asks. */}
       {currentSession && !currentSession.agent_exited && (
         <Badge
@@ -363,7 +378,7 @@ export function SessionDetailPage() {
         onKill={() => openDialog(setKillOpen)}
         onDelete={() => openDialog(setDeleteOpen)}
       />
-      {healthz?.editor?.installed && (
+      {hasEditor && (
         <Link
           to="/editor"
           search={{ folder: currentSession.cwd }}
@@ -373,9 +388,9 @@ export function SessionDetailPage() {
           Open in editor
         </Link>
       )}
-      {healthz?.editor?.installed && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(currentSession.cwd)} />}
+      {hasEditor && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(currentSession.cwd)} />}
       <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
-      <OpenShell folders={[currentSession.cwd]} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
+      <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
       {!inChat && <WaitingMail key={`mail ${currentSession.id}`} messages={mail} />}
       <SessionMetadata key={currentSession.id} session={currentSession} />
     </div>
@@ -392,6 +407,7 @@ export function SessionDetailPage() {
             {/* A part that does not fit goes to a second line, which is out of sight. */}
             {currentSession && (
               <p data-session-setup className="flex h-4 flex-wrap overflow-hidden text-xs leading-4 text-muted-foreground">
+                <ServerLabel of={sessionId} className="mr-2" />
                 {setupParts(setup, currentSession.harness).map((part, i) => (
                   <span key={i} className={i > 0 ? 'whitespace-pre' : undefined}>{i > 0 && ' · '}{part}</span>
                 ))}
@@ -407,6 +423,7 @@ export function SessionDetailPage() {
         // The line is lower than a finger needs, for the terminal's sake.
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
+          <ServerLabel of={sessionId} className="max-w-28" />
           {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
           {aroundTerminal === 'name' && viewSwitch && (
             // The area to tap goes over the corner of the terminal.
@@ -480,6 +497,7 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
+      {server && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-border px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
       {(loading || navigating) && !currentSession && (
         <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
       )}
@@ -595,6 +613,7 @@ export function SessionDetailPage() {
       )}
       {currentSession && attachOpen && (
         <AttachDialog
+          serverName={server?.name}
           session={currentSession}
           open={true}
           onClose={() => setAttachOpen(false)}

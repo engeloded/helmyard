@@ -74,14 +74,14 @@ var forwarded = []string{
 	"GET /api/messages/{message}",
 	"DELETE /api/messages/{message}",
 	"GET /api/healthz",
+	"GET /api/sessions/derived",
+	"GET /api/ws",
 	"POST /api/update",
 	"POST /api/update/check",
 }
 
-// live are the routes that the hub uses for itself, whether or not a page is open.
+// live are the routes that only the hub uses, for itself.
 var live = []string{
-	"GET /api/sessions/derived",
-	"GET /api/ws",
 	"GET /api/notifications",
 	"GET /api/notifications/ws",
 	"DELETE " + LeavePath,

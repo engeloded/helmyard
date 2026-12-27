@@ -9,19 +9,19 @@ import { errorMessage } from '@/lib/errorMessage'
 import { useShell } from '@/routes/shellContext'
 
 /** OpenShell opens a shell with one click where the folder is known. With several folders to choose
- *  from, it asks. */
-export function OpenShell({ folders, place, ...where }: { folders: string[]; place: string } & Omit<ShellStart, 'cwd'>) {
+ *  from, it asks. On another server it takes the first: the dialog knows only the folders here. */
+export function OpenShell({ folders, place, server = '', ...where }: { folders: string[]; place: string; server?: string } & Omit<ShellStart, 'cwd'>) {
   const navigate = useNavigate()
   const { toast } = useShell()
   const [starting, setStarting] = useState(false)
   const [asking, setAsking] = useState(false)
-  const several = new Set(folders).size > 1
+  const several = server === '' && new Set(folders).size > 1
 
   const open = async () => {
     if (several) return setAsking(true)
     setStarting(true)
     try {
-      const { session } = await launchSession({ shell: true, cwd: folders[0], ...where })
+      const { session } = await launchSession({ shell: true, cwd: folders[0], ...where }, server)
       void navigate({ to: '/sessions/$sessionId', params: { sessionId: session.id } })
     } catch (error) {
       toast({ title: 'The shell did not start', description: errorMessage(error), variant: 'destructive' })

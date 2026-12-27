@@ -5,6 +5,9 @@ import {
   createNotificationsWebSocket,
   createWebSocket,
   getSession,
+  launchSession,
+  listMessages,
+  terminalUrl,
   listSessions,
   logIn,
   resumeSession,
@@ -115,5 +118,28 @@ describe('the API client', () => {
     ])
     sockets[0].onmessage?.({ data: '{"type":"derived","data":{"updated_at":"1"}}' })
     expect(data).toHaveBeenCalledWith({ updated_at: '1' })
+  })
+})
+
+describe('a session on another server', () => {
+  it('is asked for there, and keeps its id in the answer', async () => {
+    fetchMock.mockResolvedValue(answer(200, { session: { id: 's1', group_key: 'g' } }))
+    await expect(getSession('kf3x9a~s1')).resolves.toMatchObject({ id: 'kf3x9a~s1', group_key: 'kf3x9a~g' })
+    expect(asked().path).toBe('/api/servers/kf3x9a/api/sessions/s1')
+    expect(terminalUrl('kf3x9a~s1')).toMatch(/^ws.*\/api\/servers\/kf3x9a\/api\/sessions\/s1\/terminal$/)
+  })
+
+  it('is started there, and one that a failed start left is found there', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, { session: { id: 's2', group_key: 'g' } }))
+    expect((await launchSession({ cwd: '/w' }, 'kf3x9a')).session.id).toBe('kf3x9a~s2')
+    expect(asked()).toMatchObject({ path: '/api/servers/kf3x9a/api/sessions', init: { body: '{"cwd":"/w"}' } })
+    fetchMock.mockResolvedValueOnce(answer(500, { error: 'no', session_id: 's3' }))
+    await expect(launchSession({}, 'kf3x9a')).rejects.toMatchObject({ body: { session_id: 'kf3x9a~s3' } })
+  })
+
+  it('has its messages there', async () => {
+    fetchMock.mockResolvedValue(answer(200, { items: [{ id: 'm', to: 's1' }] }))
+    expect(await listMessages('kf3x9a~s1')).toEqual([{ id: 'kf3x9a~m', to: 'kf3x9a~s1' }])
+    expect(asked().path).toBe('/api/servers/kf3x9a/api/messages?session=s1')
   })
 })
