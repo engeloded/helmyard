@@ -83,6 +83,10 @@ func TestSendFromChat(t *testing.T) {
 			typed: " /home/me ", outcome: store.MessageUnconfirmed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.outcome != store.MessageUnconfirmed {
+				// Each look at what became of a command asks tmux too, which can take longer than newTalk's wait.
+				shorten(t, map[*time.Duration]time.Duration{&turnStartWait: 10 * time.Second})
+			}
 			k.fresh(t)
 			k.write(t, tc.transcript)
 			if !tc.idle.IsZero() {
