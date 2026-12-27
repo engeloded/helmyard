@@ -51,9 +51,12 @@ export function currentSetup(told: AgentSetup | undefined, { now, began }: OnScr
   const isNewer = chosen !== null && chosen.turn === turn && chosen.told === told?.mode
   const mode = now?.mode ?? (isNewer ? chosen.mode : told?.mode) ?? began?.mode
   const last = told?.model ? told : { ...began, effort: told?.effort ?? began?.effort }
-  if (now?.model) return { model: now.model, model_id: now.model === told?.model ? told.model_id : undefined, effort: now.effort, mode }
+  // Codex writes no level for the one that nobody chose, and a narrow screen cuts it off.
+  if (now?.model) return { model: now.model, model_id: now.model === told?.model ? told.model_id : undefined, effort: now.effort ?? (now.model === told?.model ? told.effort : undefined), mode }
   const window = last.window ?? (began?.model === last.model ? began?.window : undefined)
-  return { model: last.model, model_id: last.model_id, window, effort: now?.effort ?? last.effort, mode }
+  // Claude's answer to /model can leave out the effort that it keeps, which its title has.
+  const effort = now?.effort ?? last.effort ?? (began?.model === last.model ? began?.effort : undefined)
+  return { model: last.model, model_id: last.model_id, window, effort, mode }
 }
 
 const limits = new Map<string, Promise<ContextLimit>>()

@@ -273,6 +273,11 @@ func TestChosenModelOnTheScreen(t *testing.T) {
 	if began != (Setup{Model: "Sonnet 5.6", Window: WindowUsual}) {
 		t.Errorf("changed since the title: %+v", began)
 	}
+	// Claude writes its title anew, with the effort that its answer leaves out.
+	began = claudeShown(append(strings.Split("  ▐▛███▛█   Claude Code v2.1.358\n▝▜██████▀  Sonnet 5.6 with low effort · Claude Ultra", "\n"), screen("Set model to Sonnet 5.6 for this session only")...)).Began
+	if began != (Setup{Model: "Sonnet 5.6", Window: WindowUsual, Effort: "low"}) {
+		t.Errorf("the title of now: %+v", began)
+	}
 }
 
 func TestClaudeCommandSetup(t *testing.T) {

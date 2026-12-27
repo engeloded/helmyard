@@ -92,6 +92,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await press(modelButton(page, first))
           await expect(choice(new RegExp(`^${first}`)).first()).toHaveAttribute('aria-checked', 'true')
           await expect(choice('medium')).toHaveAttribute('aria-checked', 'true')
+          await expect(page.locator('[data-model-now]')).toHaveText(`Current: ${first} · medium effort`)
           // The efforts are in sight at once, and stay there while the models scroll.
           const efforts = page.getByRole('group', { name: /^Effort of/ })
           await expect(efforts).toBeInViewport({ ratio: 1 })
@@ -122,6 +123,10 @@ for (const engine of ['webkit', 'chromium'] as const) {
           // /model opens the same list. An effort goes with the model that runs.
           await box(page).fill('/model')
           await press(page.getByRole('button', { name: 'Send', exact: true }))
+          // The list begins at the model that runs, and says which one that is wherever it is scrolled to.
+          await expect(choice(new RegExp(`^${hidden ?? second}`)).first()).toBeInViewport({ ratio: 0.9 })
+          await expect(page.locator('[data-model-now]')).toContainText(`Current: ${hidden ?? second}`)
+          await shot('current')
           await press(choice('high'))
           await expect(page.getByText('Applied.')).toBeVisible()
           await close()
