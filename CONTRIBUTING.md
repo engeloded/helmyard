@@ -39,6 +39,9 @@ The README is short on purpose. How to use Helmyard, with pictures, is on the we
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 
+The newest versions of Claude Code and Codex that Helmyard was tested with are in `internal/harness/versions.go`. Raise
+them after testing with newer ones: `helmyard doctor` and the app warn of a newer one.
+
 ## Rules for the code
 
 - The core knows sessions, groups, alerts and links. It knows no company, ticket prefix, branch name or skill. Those belong

@@ -15,6 +15,20 @@ type Diagnostics struct {
 	Agents []AgentState `json:"agents"`
 	// DefaultMissing names the default agent when it cannot be started.
 	DefaultMissing string `json:"default_missing,omitempty"`
+	// Versions are those of the agents' programs.
+	Versions []AgentVersion `json:"versions,omitempty"`
+}
+
+// AgentVersion is one program of Claude Code or Codex, and the newest version of it that
+// Helmyard was tested with.
+type AgentVersion struct {
+	Harness store.Harness `json:"harness"`
+	Program string        `json:"program"`
+	Version string        `json:"version"`
+	Tested  string        `json:"tested"`
+	Newer   bool          `json:"newer"`
+	// Agents are the configured ones that run it.
+	Agents []string `json:"agents"`
 }
 
 // AgentState is one configured agent as the daemon sees it.

@@ -682,7 +682,7 @@ export interface ChatChange {
 /** One thing in a conversation. Its id is its place in the transcript: "<offset>.<n>". */
 export interface ChatEntry {
   id: string
-  kind: 'user' | 'text' | 'plan' | 'tool' | 'finished' | 'interrupted' | 'compacted' | 'skipped' | 'shell'
+  kind: 'user' | 'text' | 'plan' | 'tool' | 'finished' | 'interrupted' | 'compacted' | 'skipped' | 'unknown' | 'shell'
   at?: string
   text?: string
   /** Who wrote it, for what is of kind "user" and not the user's: another session, or Helmyard. */
@@ -1084,4 +1084,15 @@ export interface Folders {
   folders: { name: string; git?: boolean }[]
   /** There are more than are listed. */
   truncated: boolean
+}
+
+/** One program of Claude Code or Codex, and the newest version of it that Helmyard was tested with. */
+export interface AgentVersion {
+  harness: Harness
+  program: string
+  version: string
+  tested: string
+  newer: boolean
+  /** The configured agents that run it. */
+  agents: string[]
 }

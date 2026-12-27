@@ -26,6 +26,10 @@ func fakeAgent(name string, args []string) error {
 		return ""
 	}
 	prompted := slices.Contains(args, "--")
+	if slices.Equal(args, []string{"--version"}) {
+		fmt.Println("0.0.1 (fake)")
+		return nil
+	}
 	switch name {
 	case "quits":
 		return errors.New("cannot start")

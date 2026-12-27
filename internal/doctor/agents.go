@@ -68,6 +68,23 @@ func (r *run) unusedDefault(name string) {
 	}
 }
 
+// versions names the version of each agent's program, and warns of one that is newer than those
+// that Helmyard was tested with. Such a one starts as any other does.
+func (r *run) versions(all []AgentVersion) {
+	for _, v := range all {
+		if r.o.Agent != "" && !slices.Contains(v.Agents, r.o.Agent) {
+			continue
+		}
+		area := "version of " + string(v.Harness)
+		if !v.Newer {
+			r.add(Check{Area: area, Level: OK, Message: v.Program + " is " + v.Version + ", last tested " + v.Tested})
+			continue
+		}
+		r.add(Check{area, Warn, v.Program + " is " + v.Version + ", newer than " + v.Tested + ", the last tested with this Helmyard: Chat may misread it",
+			"look for a newer Helmyard with helmyard update; Terminal works as before"})
+	}
+}
+
 // agents reports each configured agent and, when allowed, runs it once and resumes it.
 func (r *run) agents(ctx context.Context, all []AgentState) {
 	if r.o.Agent != "" {
