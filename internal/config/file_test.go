@@ -144,6 +144,7 @@ public_url: https://x.example
 theme: {palette: iris}
 updates: {check: false, codex: true}
 shell: [~/bin/fish, -l]
+servers: [{name: a, url: https://a.example}]
 `
 
 func TestEveryKeyIsDescribed(t *testing.T) {
