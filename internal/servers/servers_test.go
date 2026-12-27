@@ -283,7 +283,7 @@ func TestAConnectionComesBack(t *testing.T) {
 	if got := h.wait(t, Online); got.Version != "1.0.0" || got.SeenAt != nil || got.Update != "" {
 		t.Errorf("%+v", got)
 	}
-	way, err := h.Open("boxbox")
+	way, err := h.Open("boxbox", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestAConnectionComesBack(t *testing.T) {
 
 	through.set(&Problem{Reason: ReasonUnreachable, Text: "gone"})
 	h.wait(t, Offline)
-	if _, err := h.Open("boxbox"); !errors.Is(err, ErrOffline) {
+	if _, err := h.Open("boxbox", false); !errors.Is(err, ErrOffline) {
 		t.Errorf("%v", err)
 	}
 	if got := h.wait(t, Offline); got.SeenAt == nil {
@@ -306,11 +306,11 @@ func TestAConnectionComesBack(t *testing.T) {
 	}
 	through.set(nil)
 	h.wait(t, Online)
-	if _, err := h.Open("nobody"); !errors.Is(err, ErrUnknown) {
+	if _, err := h.Open("nobody", false); !errors.Is(err, ErrUnknown) {
 		t.Errorf("%v", err)
 	}
 	stop()
-	if _, err := h.Open("boxbox"); !errors.Is(err, ErrOffline) {
+	if _, err := h.Open("boxbox", false); !errors.Is(err, ErrOffline) {
 		t.Errorf("after the end: %v", err)
 	}
 }
@@ -348,8 +348,11 @@ func TestAnotherVersionThere(t *testing.T) {
 	if got := h.wait(t, Online); got.Update != "here" {
 		t.Errorf("%+v", got)
 	}
-	if _, err := h.Open("boxbox"); !errors.Is(err, ErrVersion) {
+	if _, err := h.Open("boxbox", false); !errors.Is(err, ErrVersion) {
 		t.Errorf("%v", err)
+	}
+	if _, err := h.Open("boxbox", true); err != nil {
+		t.Errorf("not even the live list: %v", err)
 	}
 	if whoUpdates(peer.APILevel-1) != "there" {
 		t.Error("the older one is not told to update")

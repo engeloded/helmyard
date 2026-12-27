@@ -27,7 +27,7 @@ type Servers interface {
 	Add(store.Server) error
 	Remove(ctx context.Context, key string) (left bool, err error)
 	Reconnect(key string) error
-	Open(key string) (http.RoundTripper, error)
+	Open(key string, live bool) (http.RoundTripper, error)
 }
 
 const (
@@ -120,7 +120,8 @@ func (s *Server) reconnectServer(w http.ResponseWriter, r *http.Request) {
 // of this Helmyard, whose login gives a shell. So what another machine says is data and nothing
 // else: it can set no cookie, lead nowhere, and be no page.
 func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
-	through, err := s.cfg.Servers.Open(r.PathValue("server"))
+	prefix := serversPath + "/" + r.PathValue("server")
+	through, err := s.cfg.Servers.Open(r.PathValue("server"), peer.IsLiveList(strings.TrimPrefix(r.URL.Path, prefix)))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -137,7 +138,6 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 		defer held.release()
 		w = held
 	}
-	prefix := serversPath + "/" + r.PathValue("server")
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(p *httputil.ProxyRequest) {
 			// The escaped path too: an id could hold an escaped slash.

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -34,9 +35,12 @@ func (f *fakeServers) Remove(context.Context, string) (bool, error) {
 	return true, f.err
 }
 func (f *fakeServers) Reconnect(string) error { return f.err }
-func (f *fakeServers) Open(key string) (http.RoundTripper, error) {
+func (f *fakeServers) Open(key string, live bool) (http.RoundTripper, error) {
 	if key != "abcdef" {
 		return nil, servers.ErrUnknown
+	}
+	if live && errors.Is(f.err, servers.ErrVersion) {
+		return f, nil
 	}
 	return f, f.err
 }
@@ -90,6 +94,10 @@ func TestARequestIsPassedOn(t *testing.T) {
 		if status, body := r.call("GET", "/api/servers/abcdef/api/sessions", ""); status != want {
 			t.Errorf("%v: %d %s", err, status, body)
 		}
+	}
+	f.err = servers.ErrVersion
+	if status, body := r.call("GET", "/api/servers/abcdef/api/sessions/derived", ""); status != 409 || !strings.HasPrefix(body, "GET /api/sessions/derived") {
+		t.Errorf("the live list of another version: %d %s", status, body)
 	}
 	f.err = nil
 	f.there.Close()

@@ -94,6 +94,10 @@ func Forwarded() []string { return slices.Clone(forwarded) }
 // the bridge and by the daemon behind it.
 func Routes() []string { return slices.Concat(forwarded, live) }
 
+// IsLiveList reports whether path gives what runs now. That only ever gains fields, so a Helmyard of
+// any level can read it.
+func IsLiveList(path string) bool { return path == "/api/ws" || path == "/api/sessions/derived" }
+
 // Only serves these routes with next, and refuses every other.
 func Only(routes []string, next http.Handler) http.Handler {
 	mux := http.NewServeMux()
