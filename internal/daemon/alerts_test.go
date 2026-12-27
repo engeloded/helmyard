@@ -13,21 +13,23 @@ func TestAlertChannels(t *testing.T) {
 		browser, phone bool
 		origins        []string
 		transports     int
-		push, off      bool
+		contact        string
 	}{
 		"nothing":        {},
 		"bell":           {browser: true, transports: 1},
-		"both":           {browser: true, phone: true, origins: []string{"http://a.example", "https://b.example"}, transports: 2, push: true},
-		"phone only":     {phone: true, origins: []string{"https://b.example"}, transports: 1, push: true},
-		"no https there": {browser: true, phone: true, origins: []string{"http://a.example"}, transports: 1, off: true},
+		"both":           {browser: true, phone: true, origins: []string{"http://a.example", "https://b.example"}, transports: 2, contact: "https://b.example"},
+		"phone only":     {phone: true, origins: []string{"https://b.example"}, transports: 1, contact: "https://b.example"},
+		"no https there": {browser: true, phone: true, origins: []string{"http://a.example"}, transports: 2, contact: publicContact},
+		"no origins":     {phone: true, transports: 1, contact: publicContact},
 	} {
 		d := &Daemon{dataDir: t.TempDir()}
-		out, push, off, err := d.alerts(&config.Config{Alerts: config.Alerts{Browser: c.browser, Phone: c.phone}, AllowedOrigins: c.origins})
+		cfg := &config.Config{Alerts: config.Alerts{Browser: c.browser, Phone: c.phone}, AllowedOrigins: c.origins}
+		out, push, err := d.alerts(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(out) != c.transports || (push != nil) != c.push || (off != "") != c.off {
-			t.Errorf("%s: %d transports, push %v, off %q", name, len(out), push != nil, off)
+		if len(out) != c.transports || (push != nil) != c.phone || (c.phone && contact(c.origins) != c.contact) {
+			t.Errorf("%s: %d transports, push %v, contact %q", name, len(out), push != nil, contact(c.origins))
 		}
 		_, err = os.Stat(filepath.Join(d.dataDir, "webpush.json"))
 		if (err == nil) != c.phone {

@@ -196,3 +196,46 @@ func TestPushKeysAreKeptPrivate(t *testing.T) {
 		t.Error("a broken file was accepted")
 	}
 }
+
+func TestPushTestNamesTheDeviceThatItCannotReach(t *testing.T) {
+	gone := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGone) }))
+	defer gone.Close()
+	subs := &fakeSubs{subs: []store.PushSubscription{subscription(t, "https://push.example/a")}}
+	keys, err := LoadPushKeys(filepath.Join(t.TempDir(), "webpush.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := NewWebPush(WebPushConfig{Keys: keys, Contact: "https://example.com/contact", Subscriptions: subs, Client: toServer(gone)})
+	if err := w.Test(context.Background(), "https://push.example/other"); err == nil {
+		t.Error("a device that did not subscribe: no error")
+	}
+	if err := w.Test(context.Background(), "https://push.example/a"); err == nil {
+		t.Error("a device that the service says is gone: no error")
+	}
+}
+
+func TestPushRemembersWhyADeviceWasNotReached(t *testing.T) {
+	status := http.StatusForbidden
+	service := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"reason":"BadJwtToken"}`))
+	}))
+	defer service.Close()
+	subs := &fakeSubs{subs: []store.PushSubscription{subscription(t, "https://push.example/a")}}
+	keys, err := LoadPushKeys(filepath.Join(t.TempDir(), "webpush.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := NewWebPush(WebPushConfig{Keys: keys, Contact: "https://example.com/contact", Subscriptions: subs, Client: toServer(service)})
+	if got := w.LastError("https://push.example/a"); got != "" {
+		t.Errorf("before any send: %q", got)
+	}
+	_ = w.Test(context.Background(), "https://push.example/a")
+	if got := w.LastError("https://push.example/a"); !strings.Contains(got, "403 (BadJwtToken)") {
+		t.Errorf("refused: %q", got)
+	}
+	status = http.StatusCreated
+	if err := w.Test(context.Background(), "https://push.example/a"); err != nil || w.LastError("https://push.example/a") != "" {
+		t.Errorf("sent: %v, %q", err, w.LastError("https://push.example/a"))
+	}
+}

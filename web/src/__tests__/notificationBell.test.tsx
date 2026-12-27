@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import {
@@ -40,8 +41,13 @@ vi.mock('../hooks/useNotifications', () => ({
   useNotifications: () => mockState,
 }))
 
+const looks: unknown[] = []
+
 vi.mock('../hooks/usePushSubscription', () => ({
-  usePushSubscription: () => mockPushState,
+  usePushSubscription: (opts: { look?: unknown }) => {
+    looks.push(opts.look)
+    return mockPushState
+  },
 }))
 
 function makeItem(over: Partial<Bell> = {}): Bell {
@@ -95,6 +101,9 @@ describe('NotificationBell', () => {
       error: '',
       reason: '',
       available: false,
+      test: () => Promise.resolve(),
+      sent: '',
+      lastError: '',
       enable: () => {
         defaultEnable()
         mockPushState = { ...mockPushState, status: 'subscribed' }
@@ -262,11 +271,17 @@ describe('NotificationBell', () => {
     expect(screen.queryByRole('button', { name: /Enable push/ })).not.toBeInTheDocument()
   })
 
+  it('warns that the last notification did not arrive', async () => {
+    mockPushState = { ...mockPushState, status: 'subscribed', available: true, lastError: 'the push service answered 403' }
+    await renderBellOpen()
+    expect(screen.getByRole('alert')).toHaveTextContent('did not arrive: the push service answered 403')
+  })
+
   it('says why push is off', async () => {
     mockPushState = { ...mockPushState, status: 'unsupported', available: false, reason: 'Push is off: why.' }
     await renderBellOpen()
     expect(await screen.findByText('Push is off: why.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Enable push/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Enable push/ })).toBeDisabled()
   })
 
   it('shows Enable push when available and unsubscribed', async () => {
@@ -350,6 +365,25 @@ describe('NotificationBell', () => {
   // once in the shell) so the SAME component instance — and its `open` state
   // — survives the navigation; a per-route instance would trivially "close"
   // by remounting, which would not exercise the effect at all.
+
+  it('asks about push again when the daemon changes and when the bell opens', async () => {
+    let change = (_: string) => {}
+    function Shell() {
+      const [daemon, setDaemon] = useState('0|false')
+      change = setDaemon
+      return <NotificationBell daemon={daemon} />
+    }
+    const rootRoute = createRootRoute({ component: Shell })
+    const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
+    render(<RouterProvider router={router} />)
+    const bell = await screen.findByRole('button', { name: 'Notifications' })
+    const first = looks.at(-1)
+    act(() => change('1|true'))
+    const restarted = looks.at(-1)
+    expect(restarted).not.toBe(first)
+    fireEvent.click(bell)
+    expect(looks.at(-1)).not.toBe(restarted)
+  })
 
   it('closes the sheet on navigation, even when the nav did not originate from inside the bell', async () => {
     const rootRoute = createRootRoute({

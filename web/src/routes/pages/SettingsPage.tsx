@@ -5,6 +5,7 @@ import { AgentPlanDialog } from '@/components/agents/AgentPlanDialog'
 import { OwnSettings } from '@/components/agents/OwnSettings'
 import { SaveBar } from '@/components/settings/SaveBar'
 import { SettingsForm } from '@/components/settings/SettingsForm'
+import { PushPanel } from '@/components/PushPanel'
 import { CommandWarning, ConflictNote, LeaveDialog, PowerDialog, ProblemList, RestartNote, WithheldNote } from '@/components/settings/SettingsNotes'
 import { SettingsNav, type Mark } from '@/components/settings/SettingsNav'
 import { YamlEditor } from '@/components/settings/YamlEditor'
@@ -231,6 +232,7 @@ export function SettingsPage() {
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
                 {id === 'hooks' && <HooksPanel hooks={hooks} />}
                 {formOf(id)}
+                {id === 'notifications' && id === section && <PushPanel look={file?.revision} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
                 {id === 'agents' && (

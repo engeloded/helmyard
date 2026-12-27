@@ -16,8 +16,8 @@ import (
 )
 
 // alerts is where alerts go: the bell in the open page, web push to the devices that
-// turned it on, and ntfy. When the configuration asks for push and it cannot be had, off says why.
-func (d *Daemon) alerts(c *config.Config) (out []notifier.Transport, push api.Push, off string, err error) {
+// turned it on, and ntfy.
+func (d *Daemon) alerts(c *config.Config) (out []notifier.Transport, push api.Push, err error) {
 	if c.Alerts.Browser {
 		out = append(out, d.bell)
 	}
@@ -30,25 +30,28 @@ func (d *Daemon) alerts(c *config.Config) (out []notifier.Transport, push api.Pu
 		}
 	}()
 	if !c.Alerts.Phone {
-		return out, nil, "", nil
+		return out, nil, nil
 	}
 	keys, err := notifier.LoadPushKeys(filepath.Join(d.dataDir, "webpush.json"))
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
-	// Push services ask for a contact, and a device needs https for push anyway.
-	contact := ""
-	for _, origin := range c.AllowedOrigins {
+	web := notifier.NewWebPush(notifier.WebPushConfig{Keys: keys, Contact: contact(c.AllowedOrigins), Subscriptions: d.store, HideTitles: c.Alerts.HideTitles})
+	return append(out, web), web, nil
+}
+
+// publicContact is who push services can ask about an installation that has no https address.
+const publicContact = "https://github.com/engeloded/helmyard"
+
+// contact is the address that the push services are told: the app's https address, else the
+// project's. They want an https or mailto address, and it plays no part in delivery.
+func contact(origins []string) string {
+	for _, origin := range origins {
 		if strings.HasPrefix(strings.ToLower(origin), "https://") {
-			contact = origin
-			break
+			return origin
 		}
 	}
-	if contact == "" {
-		return out, nil, "Push is off: add the https address of this app to allowed_origins.", nil
-	}
-	web := notifier.NewWebPush(notifier.WebPushConfig{Keys: keys, Contact: contact, Subscriptions: d.store, HideTitles: c.Alerts.HideTitles})
-	return append(out, web), web, "", nil
+	return publicContact
 }
 
 // undelivered puts a message that did not arrive on the bell, when its sender cannot be told.

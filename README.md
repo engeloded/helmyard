@@ -150,8 +150,9 @@ reads git here.
 ### Alerts
 
 Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. The
-alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push needs
-HTTPS. ntfy does not, so it is the quickest way to reach a phone.
+alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is on
+by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
+neither, so it is the quickest way to reach a phone.
 
 ### On a phone
 

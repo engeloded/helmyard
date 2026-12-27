@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bell, X, CheckCheck, Smartphone } from 'lucide-react'
+import { Bell, X, CheckCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -12,6 +12,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useNotifications } from '@/hooks/useNotifications'
+import { PushView } from '@/components/PushPanel'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
 import { answerView } from '@/lib/answerView'
 import type { Bell as BellItem } from '@/api/types'
@@ -24,9 +25,11 @@ import { cn } from '@/lib/utils'
 interface Props {
   // className lets the shell tune the bell's header slot sizing.
   className?: string
+  /** Changes when the daemon reconnects or what it can do changes, so that push is asked anew. */
+  daemon?: string
 }
 
-export function NotificationBell({ className }: Props) {
+export function NotificationBell({ className, daemon }: Props) {
   const [open, setOpen] = useState(false)
   const { items, unread, dismiss, clearAll } = useNotifications(open)
   // Close the sheet on any navigation — mirrors the same pathname effect
@@ -37,7 +40,9 @@ export function NotificationBell({ className }: Props) {
   useEffect(() => {
     setOpen(false)
   }, [pathname])
-  const push = usePushSubscription()
+
+  // Held here, not by the block in the sheet: the daemon learns again of this device at each look.
+  const push = usePushSubscription({ look: `${open}|${daemon}` })
 
   return (
     <>
@@ -105,12 +110,7 @@ export function NotificationBell({ className }: Props) {
             </SheetDescription>
           </SheetHeader>
 
-          {push.available && (
-            <PushControl push={push} />
-          )}
-          {!push.available && push.reason && (
-            <p className="border-b border-border px-3 py-2.5 text-xs text-muted-foreground">{push.reason}</p>
-          )}
+          <PushView push={push} className="border-b border-border px-3 py-2.5" />
 
           <div className="flex-1 overflow-y-auto px-3 py-3">
             {items.length === 0 ? (
@@ -126,48 +126,6 @@ export function NotificationBell({ className }: Props) {
         </SheetContent>
       </Sheet>
     </>
-  )
-}
-
-// PushControl turns push to this device on and off. It is shown only when the daemon and the
-// browser can do it.
-export function PushControl({ push }: { push: ReturnType<typeof usePushSubscription> }) {
-  const isSubscribed = push.status === 'subscribed'
-  const isBusy = push.status === 'subscribing'
-  return (
-    <div className="flex flex-col gap-1 border-b border-border px-3 py-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Smartphone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">
-            {isSubscribed ? 'Push enabled' : 'Push to this device'}
-          </span>
-        </div>
-        <Button
-          variant={isSubscribed ? 'outline' : 'secondary'}
-          size="sm"
-          className="min-tap-44 h-7 gap-1 px-2 text-xs"
-          disabled={isBusy}
-          aria-label={isSubscribed ? 'Disable push notifications' : 'Enable push notifications'}
-          aria-pressed={isSubscribed}
-          title={isSubscribed ? 'Disable push' : 'Enable push (works with the tab closed)'}
-          onClick={() => {
-            if (isSubscribed) {
-              void push.disable()
-            } else {
-              void push.enable()
-            }
-          }}
-        >
-          {isBusy ? '…' : isSubscribed ? 'Disable' : 'Enable'}
-        </Button>
-      </div>
-      {push.error && (
-        <p className="text-[11px] text-destructive-text" role="alert">
-          {push.error}
-        </p>
-      )}
-    </div>
   )
 }
 

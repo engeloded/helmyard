@@ -302,7 +302,7 @@ func (s *Server) refuseShutOut(w http.ResponseWriter, r *http.Request, check con
 		return false
 	}
 	writeJSON(w, http.StatusConflict, apiError{
-		Error:  "allowed_origins no longer has the address of this page: keep it, or change the file from another address",
+		Error:  "Other addresses no longer has the address of this page: keep it, or change the file from another address",
 		Reason: "origin_not_allowed",
 	})
 	return true

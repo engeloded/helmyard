@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -224,6 +225,11 @@ func (r *reader) check(c *Config) {
 	if c.Alerts.Ntfy.Enabled && c.Alerts.Ntfy.Topic == "" {
 		r.fail(r.at["alerts.ntfy.enabled"], field{path: "alerts.ntfy.topic"}, "ntfy needs it")
 	}
+	for _, a := range c.Agents {
+		if other := otherHarness(a); other != "" {
+			r.warnings = append(r.warnings, fmt.Sprintf("%s: agents.%s: its command runs %s, but its program is set to %s; set harness: %s", r.file, a.Name, other, a.Harness, other))
+		}
+	}
 	if !c.Experimental.Jira {
 		// The settings of Jira stay in the file and do nothing.
 		if c.Tasks.Mode == TasksJira {
@@ -235,6 +241,24 @@ func (r *reader) check(c *Config) {
 	} else if len(c.Actions) > 0 {
 		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and tasks.mode is off")
 	}
+}
+
+// otherHarness is the harness that an agent's command names when it is not the agent's own,
+// by running its program or by "--harness", else "".
+func otherHarness(a Agent) string {
+	other := store.HarnessCodex
+	if a.Harness == store.HarnessCodex {
+		other = store.HarnessClaude
+	}
+	for i, word := range a.Command {
+		switch {
+		case i == 0 && filepath.Base(word) == string(other),
+			word == "--harness="+string(other),
+			word == "--harness" && i+1 < len(a.Command) && a.Command[i+1] == string(other):
+			return string(other)
+		}
+	}
+	return ""
 }
 
 var validCloudID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)

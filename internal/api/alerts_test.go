@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -14,6 +16,20 @@ import (
 type fixedKey string
 
 func (k fixedKey) PublicKey() string { return string(k) }
+
+func (k fixedKey) LastError(endpoint string) string {
+	if endpoint == "https://push.example/refused" {
+		return "the push service answered 403"
+	}
+	return ""
+}
+
+func (k fixedKey) Test(_ context.Context, endpoint string) error {
+	if endpoint != "https://push.example/device" {
+		return errors.New("push: this device is not subscribed")
+	}
+	return nil
+}
 
 func TestPushSubscriptionRoutes(t *testing.T) {
 	r := newRig(t)
@@ -40,7 +56,7 @@ func TestPushSubscriptionRoutes(t *testing.T) {
 	if status, raw := r.call("GET", "/api/push/key", "", own); status != 200 || raw != `{"public_key":"the-key"}` {
 		t.Errorf("key: %d %s", status, raw)
 	}
-	for _, route := range []string{"GET /api/push/key", "POST /api/push/subscription", "DELETE /api/push/subscription"} {
+	for _, route := range []string{"GET /api/push/key", "POST /api/push/subscription", "DELETE /api/push/subscription", "POST /api/push/test"} {
 		method, path, _ := strings.Cut(route, " ")
 		if status, _ := r.call(method, path, good); status != 403 {
 			t.Errorf("the token on %s: %d", route, status)
@@ -64,6 +80,16 @@ func TestPushSubscriptionRoutes(t *testing.T) {
 		t.Fatalf("subscribe: %d %s", status, raw)
 	}
 	count(1)
+	refused := body("https://push.example/refused", encode(65), encode(16))
+	if status, raw := r.call("POST", "/api/push/subscription", refused, own); status != 200 || raw != `{"last_error":"the push service answered 403"}` {
+		t.Errorf("a device whose last alert failed: %d %s", status, raw)
+	}
+	r.call("DELETE", "/api/push/subscription", `{"endpoint":"https://push.example/refused"}`, own)
+	for endpoint, want := range map[string]int{"https://push.example/device": 204, "https://push.example/other": 409} {
+		if status, raw := r.call("POST", "/api/push/test", `{"endpoint":"`+endpoint+`"}`, own); status != want {
+			t.Errorf("test of %s: %d %s", endpoint, status, raw)
+		}
+	}
 	if status, _ := r.call("DELETE", "/api/push/subscription", `{"endpoint":"https://push.example/device"}`, own); status != 204 {
 		t.Errorf("unsubscribe: %d", status)
 	}

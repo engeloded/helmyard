@@ -22,9 +22,6 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 		body["setup"] = true
 	}
 	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil}
-	if s.cfg.PushOff != "" {
-		alerts["push_off"] = s.cfg.PushOff
-	}
 	if s.cfg.Config.Alerts.Ntfy.Enabled {
 		alerts["ntfy"] = true
 	}

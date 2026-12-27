@@ -16,19 +16,19 @@ func TestNtfyIsATransportOnlyWhenTurnedOn(t *testing.T) {
 	defer l.Close()
 	d := &Daemon{dataDir: t.TempDir(), listeners: []net.Listener{l}}
 	c := &config.Config{}
-	if out, _, _, err := d.alerts(c); err != nil || len(out) != 0 {
+	if out, _, err := d.alerts(c); err != nil || len(out) != 0 {
 		t.Fatal(out, err)
 	}
 	c.Alerts.Ntfy = config.Ntfy{Enabled: true, Server: "http://127.0.0.1:1", Topic: "t", TokenEnv: "TEST_NTFY_TOKEN"}
 	c.PublicURL = "https://yard.example"
-	// Also where web push is asked for and cannot be had.
+	// With web push too, ntfy comes last.
 	for _, phone := range []bool{false, true} {
 		c.Alerts.Phone = phone
-		out, _, _, err := d.alerts(c)
-		if err != nil || len(out) != 1 {
+		out, _, err := d.alerts(c)
+		if err != nil || (len(out) == 2) != phone {
 			t.Fatal(out, err)
 		}
-		if _, ok := out[0].(*notifier.Ntfy); !ok {
+		if _, ok := out[len(out)-1].(*notifier.Ntfy); !ok {
 			t.Fatalf("%T", out[0])
 		}
 	}

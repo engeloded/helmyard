@@ -189,7 +189,7 @@ function Shell() {
                   <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" title={`Search or start anything (${SHORTCUT})`} onClick={palette.open}>
                     <Search aria-hidden="true" className="h-5 w-5" />
                   </Button>
-                  <NotificationBell />
+                  <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} />
                   {!showMobileShell && (
                     <>
                       <NewWindowMenu narrow={fillsPage} />

@@ -178,8 +178,7 @@ export interface Healthz {
   version?: string
   /** Newer releases; absent for a build from the source. */
   update?: UpdateStatus
-  /** push_off says why there is no web push although the configuration asks for it. */
-  alerts?: { browser: boolean; push: boolean; push_off?: string; ntfy?: boolean }
+  alerts?: { browser: boolean; push: boolean; ntfy?: boolean }
 }
 
 export interface SessionList {
@@ -584,7 +583,7 @@ export interface ConfigSettings {
   allowed_origins: string[]
   listen?: string
   public_url?: string
-  alerts?: { ntfy?: NtfySettings }
+  alerts?: { phone?: boolean; ntfy?: NtfySettings }
 }
 
 /** How alerts reach an ntfy topic. */

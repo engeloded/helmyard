@@ -81,7 +81,7 @@ var fields = []Field{
 	{Path: "hook_folders", Type: "folders", Description: "Sessions that you start outside the app are reported when they are in one of these."},
 	{Path: "listen", Type: "text", Description: "The IP address and port that the app is served at."},
 	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses, else the one Helmyard is served at."},
-	{Path: "allowed_origins", Type: "list", Description: "Where else browsers reach the app, such as an HTTPS tunnel. Whoever logs in there can start programs as you."},
+	{Path: "allowed_origins", Type: "list", Description: "Other web addresses that you open this app at, besides the one it is served at, such as https://helmyard.example.com from a tunnel or a proxy. Whoever logs in there can start programs as you."},
 }
 
 // Fields describes every key of the file, in the order a page shows them.
