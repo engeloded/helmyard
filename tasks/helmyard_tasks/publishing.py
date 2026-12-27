@@ -303,7 +303,10 @@ def _commit(project: Project, now: _Snapshot, entries: Sequence[state.Entry]) ->
         return Commit(_message(f"Whole board at change {number}", number, now.board), first.at, files, export.OURS)
     files: dict[str, str] = {}
     if first.action == state.SETTINGS:
-        files, entries = {export.BOARD: first.fields}, entries[1:]
+        entries = entries[1:]
+        files[export.BOARD] = first.fields or export.board_json(
+            project, now.board, tickets=entries[0].tickets, change=number
+        )
     if not entries:
         return Commit(_message("Settings", number, now.board), first.at, files)
     first = entries[0]
@@ -566,16 +569,16 @@ def _accepted(
     sent = {push.tip: {one.change for one in state.chain(tx, push.tip, push.base) or ()} for push in pushes}
     dropped = _dropped(state.queue(tx), wish.drop, there)
     state.remove_changes(tx, there | {entry.change for entry in dropped})
-    # Those that go along with a ticket are a copy of what was told before.
-    if {entry.change for entry in dropped if entry.action == state.SETTINGS} - {
-        entry.change for entry in dropped if entry.ticket_id
-    }:
-        state.withdraw_settings(tx, project)
     queue = state.queue(tx)
     base = history[0] if history else ""
     concerned = _concerned(pushes, sent, dropped, target, base)
     other = {} if before.target == target else {"confirmed_commit": "", "confirmed_change": 0, "confirmed_at": ""}
     number = state.add_whole_board(tx, before.gap_at or state.now())
+    # Those that go along with a ticket are a copy of what was told before.
+    if {entry.change for entry in dropped if entry.action == state.SETTINGS} - {
+        entry.change for entry in dropped if entry.ticket_id
+    }:
+        state.withdraw_settings(tx, project, number)
     state.change(
         tx, target=target, vouched=target if vouched else "", expected=base, accepted_change=number, gap_at="",
         failure="", stopped="", failing_since="", seen="", **other,

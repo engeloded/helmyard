@@ -158,8 +158,9 @@ def catch_up(tx: Transaction, project: Project) -> None:
     if state.settings == settings:
         return
     board = _waiting_board(tx)
+    withdrawn = board != 0 and state.settings_by == board  # nothing but the board would have told the old ones
     if state.settings or not board:
-        tell_settings(tx, _settings_now(tx, project), before=state.settings)
+        tell_settings(tx, _settings_now(tx, project), before=settings if withdrawn else state.settings)
         board = 0
     change(tx, settings=settings, settings_by=board, seen="")
 
@@ -178,38 +179,45 @@ def tell_settings(tx: Transaction, text: str, *, before: str = "") -> None:
     change(tx, settings_by=0)
 
 
-def withdraw_settings(tx: Transaction, project: Project) -> None:
+def withdraw_settings(tx: Transaction, project: Project, whole_board: int) -> None:
     """After a change of the settings was dropped, whose text must go nowhere: a ticket that was
     written under them gets the next ones, which are sent anyway."""
     following = next((entry for entry in queue(tx) if entry.action == SETTINGS), None)
-    if following is None:
-        settings = settings_text(project)
-        if settings != read(tx).settings:  # no write and no pass has noticed them yet
-            tell_settings(tx, _settings_now(tx, project), before=settings)
-            change(tx, settings=settings)
+    if following is not None:
+        told = json.loads(following.fields)
+        portable = json.dumps(told["settings"], sort_keys=True, ensure_ascii=False)
+        tx.execute(
+            "UPDATE queued_changes SET document = ? WHERE change = ? AND action = ?",
+            (json.dumps([told["project"], portable], ensure_ascii=False), following.change, SETTINGS),
+        )
         return
-    told = json.loads(following.fields)
-    portable = json.dumps(told["settings"], sort_keys=True, ensure_ascii=False)
-    tx.execute(
-        "UPDATE queued_changes SET document = ? WHERE change = ? AND action = ?",
-        (json.dumps([told["project"], portable], ensure_ascii=False), following.change, SETTINGS),
-    )
+    settings = settings_text(project)
+    if settings == read(tx).settings:  # still in force, and can be corrected until the board is sent
+        change(tx, settings_by=whole_board)
+        return
+    tell_settings(tx, _settings_now(tx, project), before=settings)
+    change(tx, settings=settings)
 
 
 def tell_settings_first(tx: Transaction, project: Project, whole_board: int) -> None:
     """For a branch where the settings may not be: they go with the first change that waits, or
     if only the *whole_board* does, before a ticket that is written until it is sent."""
-    known, waiting = read(tx).settings, [entry for entry in queue(tx) if entry.action != WHOLE]
-    if not known or not waiting:
-        change(tx, settings_by=whole_board if known else 0)
+    state, waiting = read(tx), [entry for entry in queue(tx) if entry.action != WHOLE]
+    if not state.settings or not waiting:
+        change(tx, settings_by=whole_board if state.settings else 0)
         return
-    change(tx, settings_by=0)
+    withdrawn = state.settings_by == whole_board
+    if not withdrawn:
+        change(tx, settings_by=0)
     first = waiting[0]
     if first.action == SETTINGS:
         return
     # Written under those that the first change of them replaced.
-    name, portable = json.loads(next((entry.document for entry in waiting if entry.action == SETTINGS), known))
-    text = _board_json(tx, dataclasses.replace(project, name=name, portable=portable), first.change, first.tickets)
+    known = next((entry.document for entry in waiting if entry.action == SETTINGS), "" if withdrawn else state.settings)
+    text = ""  # as they are when it is sent
+    if known:
+        name, portable = json.loads(known)
+        text = _board_json(tx, dataclasses.replace(project, name=name, portable=portable), first.change, first.tickets)
     # The change keeps its number, by which it is known if it arrives by an old push.
     _add(tx, [Entry(first.change, first.at, SETTINGS, "", 0, text, known)], first=-1)
 

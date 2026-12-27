@@ -961,6 +961,32 @@ def test_dropped_settings_are_told_nowhere(board, noticed):
     assert "created: Two" in history and "Withdrawn" not in history
 
 
+@pytest.mark.parametrize("noticed", [False, True])
+@pytest.mark.parametrize("onto", ["there", "none"])
+def test_dropped_settings_stay_away_when_more_is_dropped(board, noticed, onto):
+    board.refuses("exit 1")
+    board.settings(files={"index_title": "Withdrawn"})
+    numbers = []
+    for title in ("Two", "Spare", "Three"):
+        board.ticket(title)
+        numbers.append(max(entry.change for entry in board.queue() if entry.ticket_id))
+    there = board.tip()
+    board.publish("--drop", numbers[0], onto=there)  # they are in force still
+    board.settings(files={"index_title": "Corrected"})
+    if noticed:
+        assert board.run_pass() == "failing"
+    if onto == "none":
+        board.rewind(None)
+    board.publish("--drop", numbers[1], onto=there if onto == "there" else "none")
+    board.refuses(None)
+    assert board.run_pass() == "current"
+    history = run_git(board.remote, "log", "-p", "--format=%s", "main").stdout
+    assert "created: Three" in history and "Corrected" in history and "Withdrawn" not in history
+    first = run_git(board.remote, "log", "--format=%H", "--grep=created: Three", "main").stdout.strip()
+    assert "Corrected" in board.there("board.json", first)
+    assert board.differences(board.home.folder / "check") == []
+
+
 def test_a_correction_of_dropped_settings_is_not_lost(board):
     board.refuses("exit 1")
     for title in ("Withdrawn", "Corrected"):
