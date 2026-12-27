@@ -8,12 +8,14 @@ interface Props {
   path: string
   value: Value
   choices?: string[]
+  /** In place of the words of the Settings. */
+  about?: string
   /** undefined goes back to the default. */
   onSet: (value: Value | undefined) => void
 }
 
 /** One setting, with the control and the words that the Settings have for it. */
-export function SetupField({ fields, path, value, choices, onSet }: Props) {
+export function SetupField({ fields, path, value, choices, about, onSet }: Props) {
   const field = fields.find((one) => one.path === path)
   if (!field) return null
   const id = `setup-${path}`
@@ -24,7 +26,7 @@ export function SetupField({ fields, path, value, choices, onSet }: Props) {
           {labelOf(path)}
         </label>
         <p id={`${id}-about`} className="text-muted-foreground">
-          {field.description}
+          {about ?? field.description}
         </p>
       </div>
       <Control id={id} describedBy={`${id}-about`} field={field} value={value} choices={choices} isSaved onSet={(next) => onSet(next ?? (field.default as Value | undefined))} />

@@ -4,7 +4,7 @@ import type { SetupInfo, SetupSettings } from '@/api/setup'
 import { APIError, type ConfigFile, type ConfigProblem } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 import { readListen } from '@/lib/listen'
-import { applyDraft, draftOf, type Draft } from '@/lib/setupText'
+import { applyDraft, defaultFor, draftOf, type Draft } from '@/lib/setupText'
 
 const ASK_EVERY_MS = 1000
 const ASK_TIMEOUT_MS = 5000
@@ -36,7 +36,7 @@ export function useSetup(onDone: () => void) {
       if (gone.current) return
       setInfo(nextInfo)
       setFile(nextFile)
-      setDraft((was) => was ?? (nextFile.settings ? draftOf(nextFile.settings as SetupSettings, nextFile.fields) : null))
+      setDraft((was) => was ?? (nextFile.settings ? draftOf(nextFile.settings as SetupSettings, nextFile.fields, defaultFor(nextFile.settings as SetupSettings, nextInfo, nextFile.text)) : null))
     } catch (error) {
       if (!gone.current) setFailure(errorMessage(error))
     }

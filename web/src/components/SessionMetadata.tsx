@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Fold } from '@/components/Fold'
 import type { Session } from '@/api/types'
+import { modeName } from '@/lib/permissionModes'
 import { isShell, kindOf } from '@/lib/sessionKind'
 import { formatTime } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
@@ -19,7 +20,7 @@ export function SessionMetadata({ session }: { session: Session }) {
             {!isShell(session) && <Field label="harness" value={session.harness} mono />}
             {session.model && <Field label="model" value={session.model} mono />}
             {session.effort && <Field label="effort" value={session.effort} mono />}
-            {!isShell(session) && <Field label="mode" value={session.permission_mode} mono />}
+            {!isShell(session) && <Field label="mode" value={modeName(session.harness, session.permission_mode)} />}
             <Field label="cwd" value={session.cwd} mono />
             <Field label="tmux session" value={session.tmux_session} mono />
             {session.ticket_key && <Field label="ticket" value={session.ticket_key} mono />}

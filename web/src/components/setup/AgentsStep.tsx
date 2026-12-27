@@ -6,7 +6,7 @@ import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
 import { agentName } from '@/lib/agentNames'
 import { wordOf } from '@/lib/config/words'
-import type { Draft } from '@/lib/setupText'
+import { isWrapperEmpty, type Draft } from '@/lib/setupText'
 import { CodexUpdates } from './CodexUpdates'
 import { SetupField } from './SetupField'
 
@@ -69,6 +69,7 @@ export function AgentsStep({ info, settings, fields, draft, onChange }: Props) {
               onSet={(next) => setWrapper({ command: Array.isArray(next) ? next.map(String) : [] })}
             />
           </div>
+          {isWrapperEmpty(draft) && <p className="text-muted-foreground">Fill in the name and the command to go on, or leave the wrapper out.</p>}
           <Button variant="ghost" size="sm" onClick={() => onChange({ ...draft, wrapper: null })}>
             Leave the wrapper out
           </Button>

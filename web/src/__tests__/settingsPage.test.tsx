@@ -1,13 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { APIError, type ConfigCheck, type ConfigField, type ConfigFile, type ConfigSettings } from '../api/types'
 import { renderSettings } from './renderSettings'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn() }))
+const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
+const looks = vi.hoisted(() => [] as unknown[])
+vi.mock('../components/PushPanel', () => ({
+  PushPanel: ({ look }: { look?: unknown }) => {
+    looks.push(look)
+    return null
+  },
+}))
 vi.mock('../api/client', () => ({
   getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getAgentConfig: api.agents, getAgents: api.offered, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
 }))
-vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast }) }))
+vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast, healthz: shell.healthz }) }))
 
 const FIELDS: ConfigField[] = [
   { path: 'agents', type: 'group', description: 'The agents.' },
@@ -66,6 +74,20 @@ const type = (label: string | RegExp, value: string) => fireEvent.change(screen.
 const pick = (label: string, option: string) => fireEvent.click(within(screen.getByLabelText(label)).getByLabelText(option))
 const flip = (label: string) => fireEvent.click(screen.getByLabelText(label))
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+
+describe('Push to this device in the Settings', () => {
+  it('is looked at again once the daemon was started again with push on', async () => {
+    shell.healthz = { alerts: { push: false } }
+    renderSettings('/settings/notifications')
+    await waitFor(() => expect(looks.at(-1)).toContain('t1|false'))
+    cleanup()
+    shell.healthz = { alerts: { push: true } }
+    api.get.mockResolvedValue(fileOf({ started_at: 't2' }))
+    renderSettings('/settings/notifications')
+    await waitFor(() => expect(looks.at(-1)).toContain('t2|true'))
+    shell.healthz = null
+  })
+})
 
 describe('SettingsPage', () => {
   it('takes a command as one line, and offers to split one that was written as a single name', async () => {
@@ -156,7 +178,7 @@ describe('SettingsPage', () => {
 
   it('keeps the text when the file was changed meanwhile, and replaces it only after a choice', async () => {
     await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     const mine = TEXT.replace('permissions: ask', 'permissions: yolo')
     api.save.mockRejectedValueOnce(new APIError('the file was changed', 409, { reason: 'config_changed' }))
     api.get.mockResolvedValue(fileOf({ text: '# theirs\n', revision: 'r9' }))
@@ -173,7 +195,7 @@ describe('SettingsPage', () => {
 
   it('takes their text when the user says so', async () => {
     await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     api.save.mockRejectedValueOnce(new APIError('the file was changed', 409, { reason: 'config_changed' }))
     api.get.mockResolvedValue(fileOf({ text: 'permissions: yolo\n', revision: 'r9' }))
     press('Save only')
@@ -185,7 +207,7 @@ describe('SettingsPage', () => {
 
   it('shows nothing to edit while the file is withheld, and keeps what was typed', async () => {
     await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     api.save.mockRejectedValueOnce(new APIError('line 3 seems to hold a key', 409, { reason: 'config_withheld' }))
     api.get.mockResolvedValue(fileOf({ text: '', settings: null, withheld: 'line 3 seems to hold a key', revision: 'r9' }))
     press('Save only')
@@ -211,7 +233,7 @@ describe('SettingsPage', () => {
 
   async function withheldAfterTyping() {
     await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     api.save.mockRejectedValueOnce(new APIError('line 3 seems to hold a key', 409, { reason: 'config_withheld' }))
     api.get.mockResolvedValueOnce(fileOf({ text: '', settings: null, withheld: 'line 3 seems to hold a key', revision: 'r9' }))
     press('Save only')
@@ -273,7 +295,7 @@ describe('SettingsPage', () => {
     let done = (_: ConfigFile) => {}
     api.save.mockReturnValue(new Promise<ConfigFile>((resolve) => (done = resolve)))
     await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     press('Save only')
     await waitFor(() => expect(api.save).toHaveBeenCalled())
     expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
@@ -296,7 +318,7 @@ describe('SettingsPage', () => {
     expect(screen.getByLabelText(/The name of the variable/)).toHaveValue('OLD')
     // Chosen only, without a change of the text of its own.
     type('Provider key', 'command')
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     press('Discard')
     if (!screen.queryByLabelText('Provider key')) press(/^work/)
     expect(screen.getByLabelText('Provider key')).toHaveValue('env')
@@ -338,14 +360,14 @@ describe('SettingsPage: sections', () => {
   it('keeps changes between sections, marks where they are, and saves them in one go', async () => {
     api.save.mockResolvedValue(fileOf({ revision: 'r2' }))
     await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     type('Name of a new agent', 'half')
     await go('Notifications')
     flip('Web push')
     expect(marked()).toEqual(['Agents, Edited', 'Notifications, Edited'])
     expect(screen.getByRole('status')).toHaveTextContent('in Agents, Notifications')
     await go('Agents')
-    expect(within(screen.getByLabelText('Permission mode')).getByLabelText('Never ask')).toBeChecked()
+    expect(within(screen.getByLabelText('Permission mode')).getByLabelText('Bypass permissions')).toBeChecked()
     expect(screen.getByLabelText('Name of a new agent')).toHaveValue('half')
     press('Save only')
     await waitFor(() => expect(api.save).toHaveBeenCalledWith(TEXT.replace('ask', 'yolo') + 'alerts:\n  phone: true\n', 'r1'))
@@ -362,7 +384,7 @@ describe('SettingsPage: sections', () => {
   it('leads from a problem to its section, and marks that', async () => {
     api.validate.mockResolvedValue(checkOf({ valid: false, settings: null, problems: [{ line: 7, path: 'allowed_origins', reason: 'no scheme' }, { line: 8, path: 'colour', reason: 'unknown key' }] }))
     const router = await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     const alert = await screen.findByRole('alert')
     expect(marked()).toEqual(['Agents, Edited', 'Network, Error', 'Config file, Error'])
     fireEvent.click(within(alert).getByRole('link', { name: 'Go to Network' }))
@@ -372,7 +394,7 @@ describe('SettingsPage: sections', () => {
 
   it('asks before it is left with changes, but not between sections', async () => {
     const router = await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     await go('Hooks')
     expect(screen.queryByRole('dialog')).toBeNull()
     act(() => void router.navigate({ to: '/' }))
@@ -404,7 +426,7 @@ describe('SettingsPage: sections', () => {
       await open()
       fireEvent.click(await screen.findByRole('button', { name: 'Claude Code' }))
       fireEvent.change(await screen.findByRole('textbox', { name: 'Instructions of Claude Code' }), { target: { value: 'new' } })
-      pick('Permission mode', 'Never ask')
+      pick('Permission mode', 'Bypass permissions')
       await go('General')
       press('Save only')
       fireEvent.click(within(await screen.findByRole('dialog', { name: 'Save what may run?' })).getByRole('button', { name: 'Continue' }))
@@ -604,7 +626,7 @@ describe('SettingsPage: restart', () => {
     api.save.mockResolvedValue(needed({ changed: ['theme'], revision: 'r2' }))
     api.apply.mockResolvedValue({ restarting: true, started_at: 't1' })
     await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     api.get.mockResolvedValue(fileOf({ started_at: 't2', settings: settingsWith({ theme: { palette: 'iris' } }) }))
     vi.useFakeTimers()
     try {
@@ -621,7 +643,7 @@ describe('SettingsPage: restart', () => {
   it('does not restart after Save only, and keeps a bar with Apply', async () => {
     api.save.mockResolvedValue(needed({ revision: 'r2' }))
     await open()
-    pick('Permission mode', 'Never ask')
+    pick('Permission mode', 'Bypass permissions')
     press('Save only')
     expect(await screen.findByRole('button', { name: 'Apply' })).toBeInTheDocument()
     expect(screen.getByText(/not applied yet/)).toBeInTheDocument()
@@ -640,7 +662,7 @@ describe('SettingsPage: restart', () => {
       expect(screen.getByText('look at the daemon')).toBeInTheDocument()
       vi.useRealTimers()
       api.save.mockResolvedValue(fileOf({ revision: 'r2' }))
-      pick('Permission mode', 'Never ask')
+      pick('Permission mode', 'Bypass permissions')
       press('Save only')
       await waitFor(() => expect(api.toast).toHaveBeenCalled())
       expect(screen.queryByText(/has not come back/)).toBeNull()

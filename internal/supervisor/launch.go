@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"maps"
 	"os"
@@ -154,7 +155,7 @@ func newRow(req LaunchRequest) (store.Session, error) {
 	// The agents name the folder without links in their own files.
 	cwd, err := filepath.EvalSymlinks(req.Cwd)
 	if err != nil {
-		return store.Session{}, invalid{fmt.Errorf("supervisor: session folder: %w", err)}
+		return store.Session{}, invalid{folderError(req.Cwd, err)}
 	}
 	id := uuid.New()
 	row := store.Session{
@@ -178,16 +179,27 @@ func newRow(req LaunchRequest) (store.Session, error) {
 
 func checkFolder(cwd string) error {
 	if !filepath.IsAbs(cwd) {
-		return fmt.Errorf("supervisor: folder %q is not absolute", cwd)
+		return fmt.Errorf("the folder %q does not start with /", cwd)
 	}
 	info, err := os.Stat(cwd)
 	if err != nil {
-		return fmt.Errorf("supervisor: session folder: %w", err)
+		return folderError(cwd, err)
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("supervisor: %q is not a folder", cwd)
+		return fmt.Errorf("%s is not a folder", cwd)
 	}
 	return nil
+}
+
+// folderError says for the user why a session cannot run in a folder.
+func folderError(cwd string, err error) error {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("there is no folder %s", cwd)
+	case errors.Is(err, fs.ErrPermission):
+		return fmt.Errorf("the folder %s may not be read", cwd)
+	}
+	return fmt.Errorf("the folder %s cannot be used: %w", cwd, err)
 }
 
 func cleanLabel(label string) (string, error) {

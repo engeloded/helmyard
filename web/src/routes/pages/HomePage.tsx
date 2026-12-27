@@ -44,6 +44,7 @@ export function HomePage() {
   usePageTitle(waits.length > 0 ? `(${waits.length}) Sessions` : 'Sessions')
 
   const live = snapshot?.sessions.length ?? 0
+  const ended = snapshot?.sessions.filter((s) => s.agent_exited).length ?? 0
   const isNew = home?.sessions === 0 && live === 0
   const unreadable = snapshot?.unparseable_count ?? 0
   const activity = home?.activity ?? []
@@ -73,7 +74,7 @@ export function HomePage() {
       {snapshot && !isNew && (
         <div className="grid items-start gap-x-6 gap-y-7 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-7">
-            <Section title="Live" aside={live > 0 && <span className="tabular-nums">{plural(live, 'session')}</span>}>
+            <Section title="Live" aside={live > 0 && <span className="tabular-nums">{[live > ended && plural(live - ended, 'session'), ended > 0 && `${ended} ended`].filter(Boolean).join(', ')}</span>}>
               {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={() => setLaunchOpen(true)} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
             </Section>
 

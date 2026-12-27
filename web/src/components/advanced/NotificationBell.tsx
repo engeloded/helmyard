@@ -15,7 +15,7 @@ import { useNotifications } from '@/hooks/useNotifications'
 import { PushView } from '@/components/PushPanel'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
 import { answerView } from '@/lib/answerView'
-import type { Bell as BellItem } from '@/api/types'
+import type { Bell as BellItem, Wait } from '@/api/types'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 
@@ -27,11 +27,13 @@ interface Props {
   className?: string
   /** Changes when the daemon reconnects or what it can do changes, so that push is asked anew. */
   daemon?: string
+  /** What waits for the user now, null while that is not known. */
+  waits?: Wait[] | null
 }
 
-export function NotificationBell({ className, daemon }: Props) {
+export function NotificationBell({ className, daemon, waits }: Props) {
   const [open, setOpen] = useState(false)
-  const { items, unread, dismiss, clearAll } = useNotifications(open)
+  const { items, unread, dismiss, clearAll } = useNotifications(open, waits)
   // Close the sheet on any navigation — mirrors the same pathname effect
   // RootLayout uses for its own overlays. Without this, following a deep-link
   // out of the bell (e.g. "Open session") leaves the sheet open floating over
@@ -106,7 +108,7 @@ export function NotificationBell({ className, daemon }: Props) {
               )}
             </div>
             <SheetDescription className="sr-only">
-              What waited for you and what a usage limit paused, newest first.
+              What waits for you and what a usage limit paused, newest first.
             </SheetDescription>
           </SheetHeader>
 
@@ -133,9 +135,9 @@ function EmptyState() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
       <Bell className="h-8 w-8 opacity-30" />
-      <p className="text-sm">No notifications yet</p>
+      <p className="text-sm">No notifications</p>
       <p className="text-xs opacity-70">
-        The bell shows a question once, when a session needs you.
+        A question shows here until it is answered.
       </p>
     </div>
   )

@@ -29,6 +29,8 @@ export interface Session {
   state: SessionState
   /** The agent has ended and its terminal is a plain shell. */
   agent_exited: boolean
+  /** The status that agent ended with, where it is known. */
+  exit_code?: number
   /** Resume has something to reopen. */
   resumable: boolean
   ticket_key?: string
@@ -453,6 +455,8 @@ export interface TerminalText {
 
 export interface Bell {
   id: number
+  /** That of the wait it tells of. Those of an older daemon have none. */
+  key?: string
   timestamp: string
   edge: string
   title: string

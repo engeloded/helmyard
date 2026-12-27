@@ -1,0 +1,54 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Bell, Wait } from '../api/types'
+import { useNotifications } from '../hooks/useNotifications'
+import { openBells } from '../lib/openBells'
+
+const api = vi.hoisted(() => ({ getNotifications: vi.fn(), dismissNotification: vi.fn(), clearNotifications: vi.fn(), createNotificationsWebSocket: vi.fn() }))
+vi.mock('../api/client', () => api)
+
+const AT = '2026-01-01T12:00:00Z'
+const bell = (id: number, more: Partial<Bell> = {}): Bell => ({ id, key: `k${id}`, timestamp: AT, edge: 'needs_human', title: '', ledger_id: 'a', session_id: 'c', cwd: '/w', asks: 'dialog', message: '', ...more })
+const wait = (key: string, more: Partial<Wait> = {}): Wait => ({ key, name: '', ledger_id: 'a', session_id: 'c', cwd: '/w', asks: 'dialog', message: '', since: AT, outside: false, ...more })
+const ids = (bells: Bell[]) => bells.map((b) => b.id)
+
+describe('openBells', () => {
+  it('leaves out a question that was answered, also when the session asks another', () => {
+    expect(ids(openBells([bell(2), bell(1)], [wait('k2')]))).toEqual([2])
+    expect(ids(openBells([bell(2), bell(1)], []))).toEqual([])
+  })
+
+  it('keeps everything while nobody knows what waits', () => {
+    expect(ids(openBells([bell(1)], null))).toEqual([1])
+  })
+
+  it('keeps a usage limit and a message that did not arrive', () => {
+    expect(ids(openBells([bell(1, { asks: 'limit' }), bell(2, { asks: 'message', session_id: '' })], []))).toEqual([1, 2])
+  })
+
+  it('goes by the session for a bell of an older daemon', () => {
+    const old = bell(1, { key: undefined })
+    expect(ids(openBells([old], [wait('x')]))).toEqual([1])
+    expect(ids(openBells([old], [wait('x', { ledger_id: 'b' })]))).toEqual([])
+    expect(ids(openBells([old], [wait('x', { asks: 'message' })]))).toEqual([])
+  })
+})
+
+describe('useNotifications', () => {
+  let say: (bell: Bell) => void
+  beforeEach(() => {
+    api.createNotificationsWebSocket.mockImplementation((onData: (bell: Bell) => void) => {
+      say = onData
+      return { close: () => {} }
+    })
+  })
+
+  it('no longer counts or lists a question once it is answered', async () => {
+    const { result, rerender } = renderHook(({ waits }) => useNotifications(false, waits), { initialProps: { waits: [wait('k1')] as Wait[] } })
+    act(() => say(bell(1)))
+    await waitFor(() => expect(result.current.unread).toBe(1))
+    rerender({ waits: [] })
+    expect(result.current.unread).toBe(0)
+    expect(result.current.items).toEqual([])
+  })
+})

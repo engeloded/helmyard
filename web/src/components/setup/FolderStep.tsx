@@ -5,10 +5,13 @@ import { Button } from '@/components/ui/button'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
 import type { Draft } from '@/lib/setupText'
 
+/** Why a folder cannot be used, by the folder as it was typed. */
+export type WrongFolders = Record<string, string>
+
 const plain = { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off' } as const
 
 /** The folders of the projects. */
-export function FolderStep({ draft, onChange }: { draft: Draft; onChange: (next: Draft) => void }) {
+export function FolderStep({ draft, onChange, wrong = {} }: { draft: Draft; onChange: (next: Draft) => void; wrong?: WrongFolders }) {
   const choices = useFolderChoices()
   const setProject = (at: number, change: Partial<Draft['projects'][number]>) =>
     onChange({ ...draft, projects: draft.projects.map((project, i) => (i === at ? { ...project, ...change } : project)) })
@@ -18,9 +21,16 @@ export function FolderStep({ draft, onChange }: { draft: Draft; onChange: (next:
         <p className="font-medium">Project folders</p>
         <p className="text-muted-foreground">The home page offers them to start in. The key is a short name. For tickets it is the part before the number, such as PROJ. You can leave this empty.</p>
         {draft.projects.map((project, i) => (
-          <div key={i} role="group" aria-label={`Project ${i + 1}`} className="flex gap-2">
-            <input className={`${inputClass} !w-28 shrink-0`} aria-label="Key" placeholder="PROJ" value={project.name} onChange={(e) => setProject(i, { name: e.target.value.trim() })} {...plain} />
-            <FolderField className={`${inputClass} font-mono md:text-[13px]`} aria-label="Folder" placeholder="~/code/project" value={project.folder} choices={choices} onPick={(folder) => setProject(i, { folder })} />
+          <div key={i} role="group" aria-label={`Project ${i + 1}`} className="space-y-1">
+            <div className="flex gap-2">
+              <input className={`${inputClass} !w-28 shrink-0`} aria-label="Key" placeholder="PROJ" value={project.name} onChange={(e) => setProject(i, { name: e.target.value.trim() })} {...plain} />
+              <FolderField className={`${inputClass} font-mono md:text-[13px]`} aria-label="Folder" placeholder="~/code/project" value={project.folder} choices={choices} onPick={(folder) => setProject(i, { folder })} />
+            </div>
+            {wrong[project.folder] && (
+              <p role="alert" className="break-words text-warning-foreground">
+                {project.folder}: {wrong[project.folder]}. No session can start there. Correct it, or press Next again to keep it.
+              </p>
+            )}
           </div>
         ))}
         <Button variant="outline" size="sm" className="gap-1" onClick={() => onChange({ ...draft, projects: [...draft.projects, { name: '', folder: '' }] })}>

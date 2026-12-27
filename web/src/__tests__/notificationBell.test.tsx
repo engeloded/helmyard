@@ -138,7 +138,7 @@ describe('NotificationBell', () => {
 
   it('opens the Sheet on click and renders the empty state when history is empty', async () => {
     await renderBellOpen()
-    expect(await screen.findByText('No notifications yet')).toBeInTheDocument()
+    expect(await screen.findByText('No notifications')).toBeInTheDocument()
   })
 
   it('breaks a long word such as a hash instead of cutting it off', async () => {

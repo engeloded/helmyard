@@ -316,3 +316,16 @@ func TestCodexUpdateCheckFollowsTheConfiguration(t *testing.T) {
 		t.Fatalf("resume %q", argv)
 	}
 }
+
+func TestAFolderThatCannotBeUsedIsToldInPlainWords(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for cwd, want := range map[string]string{dir + "/nope": "there is no folder " + dir + "/nope", file: file + " is not a folder"} {
+		if err := checkFolder(cwd); err == nil || err.Error() != want {
+			t.Errorf("%s: %v", cwd, err)
+		}
+	}
+}

@@ -142,7 +142,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
             await expect(choice('Plan')).toHaveAttribute('aria-checked', 'true')
             await close()
             await expect(page.getByText('Plan, until the agent is started again.')).toBeVisible()
-            await expect(line(page)).toContainText('plan mode')
+            await expect(line(page)).toContainText('Plan')
             await press(modelButton(page, hidden ?? second))
             await expect(choice('Plan')).toHaveAttribute('aria-checked', 'true')
             await press(choice('Auto'))
@@ -152,7 +152,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
             await press(choice('Switch to Auto'))
             await expect(page.getByText('Applied.')).toBeVisible()
             await close()
-            await expect(line(page)).toContainText('auto mode')
+            await expect(line(page)).toContainText('Auto')
             expect(onScreen(talk)).toContain('auto mode on')
           }
 
@@ -169,7 +169,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
 
           if (agent === 'claude') {
             keys(talk, 'Tab') // the mode changes in Terminal
-            await expect(line(page)).toContainText('plan mode')
+            await expect(line(page)).toContainText('Plan')
           }
           talk.answers(agent === 'claude' ? 330_000 : 420_000)
           // The limit of the model that answered is not that of the one chosen since.

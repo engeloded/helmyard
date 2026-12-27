@@ -51,7 +51,7 @@ function showPlace(hash: string) {
 /** The settings, a section at a time. The forms and the config file change the same text, and only
  *  the text is saved. All sections stay in place while one shows, so that nothing typed is lost. */
 export function SettingsPage() {
-  const { toast } = useShell()
+  const { toast, healthz } = useShell()
   const navigate = useNavigate()
   const router = useRouter()
   const { pathname, hash, state, search } = useLocation()
@@ -232,7 +232,7 @@ export function SettingsPage() {
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
                 {id === 'hooks' && <HooksPanel hooks={hooks} />}
                 {formOf(id)}
-                {id === 'notifications' && id === section && <PushPanel look={file?.revision} className="rounded-2xl border border-border px-4 py-3" />}
+                {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
                 {id === 'agents' && (

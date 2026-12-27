@@ -21,5 +21,7 @@ export function useDialogAction(onClose: () => void) {
   const onOpenChange = (open: boolean) => {
     if (!open && !pending) onClose()
   }
-  return { pending, error, run, onOpenChange }
+  /** What failed was about something that the user has changed since. */
+  const clearError = () => setError(null)
+  return { pending, error, clearError, run, onOpenChange }
 }

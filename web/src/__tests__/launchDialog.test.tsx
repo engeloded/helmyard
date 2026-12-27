@@ -83,6 +83,19 @@ describe('LaunchDialog', () => {
     await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/past/work' })))
   })
 
+  it('drops the reason of a failed start once something is changed', async () => {
+    calls.launch.mockRejectedValue(new APIError('there is no folder /nope', 400))
+    const { field, dialog } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/home/u'))
+    const launch = within(dialog).getByRole('button', { name: 'Launch' })
+    fireEvent.click(launch)
+    const why = await within(dialog).findByText('Launch failed: there is no folder /nope')
+    // Beside the buttons, which stay in sight.
+    expect(why.closest('[data-launch-bar]')).toContainElement(launch)
+    fireEvent.change(field('Folder'), { target: { value: '/work' } })
+    expect(within(dialog).queryByText(/Launch failed/)).toBeNull()
+  })
+
   it('takes the home folder where the known ones cannot be read', async () => {
     world.choices = () => Promise.reject(new Error('no'))
     const { field, dialog } = await open()

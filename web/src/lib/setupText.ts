@@ -31,10 +31,20 @@ export interface Draft {
   defaultPrompt: string
 }
 
-export const draftOf = (settings: SetupSettings, fields: ConfigField[]): Draft => ({
+/** The agent to preselect. Unless the file names one, it is one that this machine has. */
+export function defaultFor({ agents, default_agent }: SetupSettings, info: SetupInfo, text: string): string {
+  if (valueAt(readConfig(text), ['default_agent']) !== undefined) return default_agent
+  const isMissing = ({ harness, command }: SetupSettings['agents'][number]) =>
+    // Another program than the usual one was not looked for.
+    command.length <= 1 && (command[0] ?? harness) === harness && info.agents.some((one) => one.harness === harness && one.program === '')
+  const chosen = agents.find((agent) => agent.name === default_agent)
+  return chosen && isMissing(chosen) ? (agents.find((agent) => !isMissing(agent))?.name ?? default_agent) : default_agent
+}
+
+export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultAgent = settings.default_agent): Draft => ({
   shell: settings.shell,
   wrapper: null,
-  defaultAgent: settings.default_agent,
+  defaultAgent,
   permissions: settings.permissions,
   browser: settings.alerts.browser,
   phone: settings.alerts.phone,
@@ -110,7 +120,7 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
   const onOff = (value: boolean) => (value ? 'on' : 'off')
   const defaultAgent = wrapper?.isDefault ? wrapper.name : draft.defaultAgent
   choose('default_agent', defaultAgent, settings.default_agent, defaultAgent)
-  choose('permissions', draft.permissions, settings.permissions, wordOf(draft.permissions))
+  choose('permissions', draft.permissions, settings.permissions, wordOf(draft.permissions, 'permissions'))
   choose('alerts.browser', draft.browser, settings.alerts.browser, onOff(draft.browser))
   choose('alerts.phone', draft.phone, settings.alerts.phone, onOff(draft.phone))
   choose('updates.check', draft.updateCheck, settings.updates.check, onOff(draft.updateCheck))
@@ -133,6 +143,9 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
   }
   return { text: next, changes }
 }
+
+/** A wrapper was added and nothing of it is filled in yet. That is no mistake to point at. */
+export const isWrapperEmpty = ({ wrapper }: Draft) => wrapper !== null && wrapper.name === '' && wrapper.command.length === 0
 
 /** Why the draft cannot be used, "" when it can. The daemon checks the rest. */
 export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: string[]): string {

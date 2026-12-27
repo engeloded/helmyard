@@ -34,6 +34,7 @@ import { useSidePanel } from '@/hooks/useSidePanel'
 import { useTerminalReturn } from '@/hooks/useTerminalReturn'
 import { cn } from '@/lib/utils'
 import { liveRowOf } from '@/lib/derivedRows'
+import { agentEndWords } from '@/lib/agentEnd'
 import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
@@ -188,7 +189,7 @@ export function SessionDetailPage() {
   // The live view is ahead of the row read above. Read it again when the session comes up or
   // ends, and with every snapshot while it is starting or stopping.
   const settling = currentSession?.state === 'pending' || currentSession?.state === 'stopping'
-  const liveView = settling ? snapshot?.updated_at : liveRow && `${liveRow.state} ${liveRow.agent_exited}`
+  const liveView = settling ? snapshot?.updated_at : liveRow && `${liveRow.state} ${liveRow.agent_exited} ${liveRow.exit_code}`
   const readForRef = useRef({ id: '', liveView: '' })
   useEffect(() => {
     if (loading || !liveView) return
@@ -321,7 +322,8 @@ export function SessionDetailPage() {
       {currentSession && !inChat && (
         <span className="hidden font-mono text-xs text-muted-foreground shrink-0 md:inline">{sessionId}</span>
       )}
-      {currentSession && (
+      {/* The terminal of an agent that ended still runs, which is not what the user asks. */}
+      {currentSession && !currentSession.agent_exited && (
         <Badge
           variant={currentSession.state === 'running' ? 'success' : currentSession.state === 'dead' ? 'muted' : 'secondary'}
           className="text-xs"
@@ -330,7 +332,7 @@ export function SessionDetailPage() {
         </Badge>
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
-      {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} paused={liveRow?.paused} />}
+      {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
       {currentSession && inChat && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
           {setupLine(setup, currentSession.harness)}
@@ -391,7 +393,7 @@ export function SessionDetailPage() {
         // The line is lower than a finger needs, for the terminal's sake.
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
-          {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} paused={liveRow?.paused} />}
+          {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
           {aroundTerminal === 'name' && viewSwitch && (
             // The area to tap goes over the corner of the terminal.
             <button
@@ -493,6 +495,7 @@ export function SessionDetailPage() {
               key={sessionId}
               sessionId={sessionId}
               state={currentSession.state}
+              ended={currentSession.agent_exited ? agentEndWords(currentSession) : undefined}
               cwd={currentSession.cwd}
               wait={wait}
               canWrite

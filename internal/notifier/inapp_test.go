@@ -27,7 +27,7 @@ func TestTheBellKeepsItsHistory(t *testing.T) {
 		}
 	}
 	got := bell.Recent(0)
-	if len(got) != 2 || got[0].Message != "c" || got[1].Message != "b" || got[0].ID <= got[1].ID || got[0].Edge != "needs_human" {
+	if len(got) != 2 || got[0].Message != "c" || got[1].Message != "b" || got[0].Key != "c" || got[0].ID <= got[1].ID || got[0].Edge != "needs_human" {
 		t.Fatalf("recent = %+v", got)
 	}
 	if first := <-live; first.Message != "a" {

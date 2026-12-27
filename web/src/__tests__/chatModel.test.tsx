@@ -20,13 +20,13 @@ const size = (tokens: number, limit = 0, model = 'Opus 5.6') => ({ tokens, limit
 
 describe('what a session runs with', () => {
   it('has the model first on a phone, and the agent only while nothing else is known', () => {
-    expect(setupParts({ model: 'GPT-6.2 Sol', effort: 'xhigh', mode: 'full access, never asks' }, 'codex')).toEqual(['GPT-6.2 Sol', 'extra high', 'full access, never asks'])
+    expect(setupParts({ model: 'GPT-6.2 Sol', effort: 'xhigh', mode: 'full access, never asks' }, 'codex')).toEqual(['GPT-6.2 Sol', 'extra high', 'Full access'])
     expect(setupParts({ model: 'Opus 5.6' }, 'claude')).toEqual(['Opus 5.6'])
     expect(setupParts(null, 'claude')).toEqual(['Claude'])
   })
 
   it('is one short line, without what is not known', () => {
-    expect(setupLine({ model: 'Opus 5.6', effort: 'xhigh', mode: 'bypass permissions' }, 'claude')).toBe('Claude · Opus 5.6 · extra high · bypass permissions')
+    expect(setupLine({ model: 'Opus 5.6', effort: 'xhigh', mode: 'bypass permissions' }, 'claude')).toBe('Claude · Opus 5.6 · extra high · Bypass permissions')
     expect(setupLine({ model: 'GLM 5.3' }, 'claude')).toBe('Claude · GLM 5.3')
     expect(setupLine(null, 'codex')).toBe('Codex')
   })

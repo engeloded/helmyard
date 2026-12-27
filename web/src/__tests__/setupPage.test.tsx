@@ -10,10 +10,12 @@ import { renderInRouter } from './renderInRouter'
 const api = vi.hoisted(() => ({
   getSetup: vi.fn(), finishSetup: vi.fn(), getHooks: vi.fn(), installHooks: vi.fn(), approveHooks: vi.fn(),
   getConfig: vi.fn(), validateConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), testNtfy: vi.fn(),
-  getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
+  getFolders: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
 }))
+const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
 vi.mock('../api/client', () => api)
-vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: null }) }))
+vi.mock('../components/PushPanel', () => ({ PushPanel: () => <p>push block</p> }))
+vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: shell.healthz }) }))
 
 const hook = (harness: 'claude' | 'codex', state: HookStatus['state'], plan: string[] = [], why?: string): HookStatus => ({ harness, state, plan, why, path: `/h/.${harness}/file` })
 const MISSING = [hook('claude', 'missing', ["set the Stop hook: 'x' hook claude"]), hook('codex', 'missing', ["set the Stop hook: 'x' hook codex"])]
@@ -46,6 +48,8 @@ beforeEach(() => {
   api.getHooks.mockResolvedValue([hook('claude', 'ok')])
   api.validateConfig.mockResolvedValue({ valid: true, problems: [], warnings: [], settings, changed: [] })
   api.finishSetup.mockResolvedValue(undefined)
+  api.getFolders.mockResolvedValue({ path: '/', folders: [], truncated: false })
+  shell.healthz = null
   api.getEditorSetup.mockResolvedValue({ supported: false })
 })
 
@@ -118,7 +122,9 @@ describe('SetupPage', () => {
     fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'AB' } })
     expect(screen.getByRole('alert')).toHaveTextContent('its key and its folder')
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '~/code/ab' } })
-    for (let i = 0; i < 4; i++) press('Next')
+    press('Next')
+    await screen.findByRole('region', { name: 'Alerts' })
+    for (let i = 0; i < 3; i++) press('Next')
     expect(screen.queryByRole('note')).toBeNull()
     fireEvent.click(screen.getByRole('radio', { name: /Everyone/ }))
     expect(screen.getByRole('note')).toHaveTextContent('plain HTTP')
@@ -130,6 +136,44 @@ describe('SetupPage', () => {
     expect(await screen.findByText(/moves to port 8181/)).toBeInTheDocument()
     expect(api.saveConfig).toHaveBeenCalledWith(want, 'r1')
     expect(api.finishSetup).toHaveBeenCalled()
+  })
+
+  it('warns of a project folder that is not there, and keeps it only when the user goes on', async () => {
+    api.getFolders.mockImplementation((path: string) => (path === '/there' ? Promise.resolve({ path, folders: [] }) : Promise.reject(new APIError('there is no such folder', 404))))
+    await openAt(2)
+    press('Add a project')
+    fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'AB' } })
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/nope' } })
+    press('Next')
+    expect(await screen.findByRole('alert')).toHaveTextContent('/nope: there is no such folder')
+    expect(screen.getByRole('region', { name: 'Projects' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/there' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/nope' } })
+    press('Next')
+    expect(await screen.findByRole('region', { name: 'Alerts' })).toBeInTheDocument()
+  })
+
+  it('says at the alerts that push begins after the setup, and shows the device only where it runs', async () => {
+    await openAt(3)
+    fireEvent.click(screen.getByRole('switch', { name: 'Web push' }))
+    expect(screen.getByText(/starts once you finish the setup/)).toBeInTheDocument()
+    expect(screen.queryByText('push block')).toBeNull()
+    expect(screen.queryByText(/Settings|Network/)).toBeNull()
+    shell.healthz = { alerts: { push: true } }
+    press('Back')
+    press('Next')
+    expect(await screen.findByText('push block')).toBeInTheDocument()
+  })
+
+  it('preselects an agent that is there, unless the file names one', async () => {
+    api.getSetup.mockResolvedValue({ ...info(), agents: [{ harness: 'claude', program: '' }, { harness: 'codex', program: '/bin/codex' }] })
+    const first = renderInRouter(SetupPage, '/setup')
+    expect(await screen.findByLabelText('Default agent')).toHaveValue('codex')
+    first.unmount()
+    api.getConfig.mockResolvedValue(file({ text: 'default_agent: claude\n' }))
+    renderInRouter(SetupPage, '/setup')
+    expect(await screen.findByLabelText('Default agent')).toHaveValue('claude')
   })
 
   it('shows that the update check of Codex is skipped, and writes only a choice to keep it', async () => {
@@ -186,6 +230,7 @@ describe('SetupPage', () => {
     await openAt(0)
     press('Add a wrapper')
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'claude' } })
     expect(screen.getByRole('alert')).toHaveTextContent('There is one of that name')
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'work' } })

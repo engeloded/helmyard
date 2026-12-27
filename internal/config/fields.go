@@ -53,7 +53,7 @@ var fields = []Field{
 	{Path: "actions.*.after_reboot", Type: "choice", Choices: recoveryChoices, Description: "What its sessions do after a reboot, where that differs from the others."},
 	{Path: "group_by", Type: "list", Choices: []string{"epic", "ticket", "parent_session", "folder"}, Description: "The first that applies to a session counts."},
 	{Path: "ticket_pattern", Type: "pattern", Description: "A regular expression that finds a ticket's key."},
-	{Path: "permissions", Type: "choice", Choices: []string{"ask", "accept_edits", "plan", "auto", "yolo"}, Description: "What new agents do without asking. In Auto the agent has its actions reviewed instead of asking. Never ask lets them do everything."},
+	{Path: "permissions", Type: "choice", Choices: []string{"ask", "accept_edits", "plan", "auto", "yolo"}, Description: "What new agents do without asking. In Auto the agent has its actions reviewed instead of asking. Bypass permissions lets them do everything. Codex has other names for the modes."},
 	{Path: "recovery", Type: "group", Description: "What happens to sessions after a reboot."},
 	{Path: "recovery.default", Type: "choice", Choices: recoveryChoices, Description: "Resume reopens each session and waits for you. Resume and go on reopens it and tells the agent to carry on, which costs a model turn per session. Ask only offers to reopen it. Off leaves it closed. A shell opens anew in its folder, and is told nothing."},
 	{Path: "recovery.prompt", Type: "text", Description: "What an agent that is to go on is asked to do, after the note that the host rebooted. One line; empty means the default."},

@@ -7,17 +7,19 @@ import { AgentsStep } from '@/components/setup/AgentsStep'
 import { AlertsStep } from '@/components/setup/AlertsStep'
 import { MachineStep } from '@/components/setup/MachineStep'
 import { SetupField } from '@/components/setup/SetupField'
-import { FolderStep } from '@/components/setup/FolderStep'
+import { FolderStep, type WrongFolders } from '@/components/setup/FolderStep'
 import { NetworkWarning } from '@/components/settings/NetworkWarning'
 import { RecoveryStep } from '@/components/setup/RecoveryStep'
 import { Button } from '@/components/ui/button'
+import { getFolders } from '@/api/client'
+import { APIError } from '@/api/types'
 import { useAgentHooks } from '@/hooks/useAgentHooks'
 import { useEditorSetup } from '@/hooks/useEditorSetup'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSetup, type Outcome } from '@/hooks/useSetup'
 import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
-import { applyDraft, wrongDraft } from '@/lib/setupText'
+import { applyDraft, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
 
 function Result({ outcome, look }: { outcome: Outcome; look: string }) {
   const command = (text: string) => <code className="break-all font-mono text-foreground">{text}</code>
@@ -50,6 +52,19 @@ function Result({ outcome, look }: { outcome: Outcome; look: string }) {
   }
 }
 
+/** The folders that the daemon cannot use, each with why. One it could not look at is left out. */
+async function wrongFolders(folders: string[]): Promise<WrongFolders> {
+  const looked = await Promise.all(
+    folders.map((folder) =>
+      getFolders(folder, false).then(
+        () => [],
+        (error: unknown) => (error instanceof APIError && [400, 403, 404].includes(error.status) ? [[folder, error.message]] : []),
+      ),
+    ),
+  )
+  return Object.fromEntries(looked.flat())
+}
+
 /** The setup of a new install. Each step can be passed over, and the Settings lead back here. */
 export function SetupPage() {
   const navigate = useNavigate()
@@ -59,6 +74,8 @@ export function SetupPage() {
   const hasEditor = editor.setup?.supported ?? false
   const steps = ['Agents', 'Permissions', 'Projects', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Finish']
   const [step, setStep] = useState(0)
+  const [badFolders, setBadFolders] = useState<WrongFolders>({})
+  const [looking, setLooking] = useState(false)
   const name = steps[step]
   usePageTitle('Setup')
   const { info, file, settings, draft, setDraft, failure, saving, outcome } = setup
@@ -77,7 +94,7 @@ export function SetupPage() {
     } else if (name === 'Permissions') {
       body = <SetupField fields={fields} path="permissions" value={draft.permissions} onSet={(next) => setDraft({ ...draft, permissions: String(next) })} />
     } else if (name === 'Projects') {
-      body = <FolderStep draft={draft} onChange={setDraft} />
+      body = <FolderStep draft={draft} onChange={setDraft} wrong={badFolders} />
     } else if (name === 'Alerts') {
       body = (
         <AlertsStep
@@ -133,9 +150,18 @@ export function SetupPage() {
     }
   }
 
+  const isUntouched = name === 'Agents' && draft !== null && isWrapperEmpty(draft)
   const isLast = step === steps.length - 1
   // A wrapper is checked where it is typed: the daemon takes no agent whose program it cannot find.
   const next = async () => {
+    // One that was warned of is kept when the user goes on.
+    const folders = name === 'Projects' ? (draft?.projects ?? []).map(({ folder }) => folder).filter((folder) => folder !== '' && !badFolders[folder]) : []
+    if (folders.length > 0) {
+      setLooking(true)
+      const found = await wrongFolders(folders)
+      setLooking(false)
+      if (Object.keys(found).length > 0) return setBadFolders({ ...badFolders, ...found })
+    }
     if (name !== 'Agents' || !draft?.wrapper || (await setup.check())) setStep(step + 1)
   }
   // Finishing restarts the daemon, which would cut the install off.
@@ -154,7 +180,7 @@ export function SetupPage() {
       <section aria-label={name} className="glass rounded-[1.375rem] p-4 text-sm md:p-6">
         {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'helmyard doctor'} /> : body}
       </section>
-      {(failure || (wrong && wrong !== 'unusable')) && !outcome && (
+      {(failure || (wrong && wrong !== 'unusable' && !isUntouched)) && !outcome && (
         <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
           <p>{failure ?? wrong}</p>
           {!file && (
@@ -180,7 +206,7 @@ export function SetupPage() {
               {saving ? 'Saving…' : 'Finish'}
             </Button>
           ) : (
-            <Button onClick={() => void next()} disabled={saving || !draft || wrong !== ''}>
+            <Button onClick={() => void next()} disabled={saving || looking || !draft || wrong !== ''}>
               Next
             </Button>
           )}

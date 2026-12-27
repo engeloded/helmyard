@@ -65,6 +65,26 @@ describe('Chat while the agent starts', () => {
     expect(api.getAgentReady.mock.calls.length).toBe(asked)
   })
 
+  it('says that the agent ended at its start, and takes no message for it', async () => {
+    api.getChat.mockRejectedValue(new APIError('The conversation of this session is not on this computer.', 409, { reason: 'no_conversation' }))
+    await show({ ended: 'The agent ended with status 1', wait: wait() })
+    await pass(1100)
+    expect(screen.getByText(/^The agent ended with status 1\. /)).toBeInTheDocument()
+    expect(screen.queryByText(/not on this computer/)).toBeNull()
+    expect(screen.getAllByText(/^The agent ended/)).toHaveLength(1)
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Terminal' }))
+    expect(onTerminal).toHaveBeenCalled()
+  })
+
+  it('keeps in sight what was written when the agent ended', async () => {
+    const view = await show()
+    fireEvent.change(box(), { target: { value: 'hello' } })
+    await view.update({ ended: 'The agent has ended' })
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
+    expect(screen.getByText('hello')).toBeInTheDocument()
+  })
+
   it('has its box while the session is still being launched', async () => {
     await show({ state: 'pending' })
     fireEvent.change(box(), { target: { value: 'hello' } })

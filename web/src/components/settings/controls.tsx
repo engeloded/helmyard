@@ -126,14 +126,14 @@ function ChoiceControl(props: ControlProps) {
         id={id}
         aria-labelledby={`${id}-label`}
         aria-describedby={describedBy}
-        options={options.map((choice) => ({ value: choice, label: wordOf(choice) }))}
+        options={options.map((choice) => ({ value: choice, label: wordOf(choice, field.path) }))}
         value={now || byDefault}
         onChange={(next) => onSet(written(next, props))}
       />
     )
   }
   // The names that the user gave stay as they are.
-  const say = choices ? (name: string) => name : wordOf
+  const say = choices ? (name: string) => name : (name: string) => wordOf(name, field.path)
   return (
     <select id={id} aria-describedby={describedBy} className={inputClass} value={now} onChange={(e) => onSet(e.target.value || undefined)}>
       {!required && <option value="">{byDefault ? `${say(byDefault)} (default)` : field.path === 'default_agent' ? 'The first one' : 'Default'}</option>}

@@ -57,6 +57,8 @@ const SIZED = '[zoom:var(--chat-text-size,1)] [--chat-height:calc(100cqh/var(--c
 interface ChatViewProps {
   sessionId: string
   state: SessionState
+  /** How the agent ended, when only its terminal is left. */
+  ended?: string
   /** What the session waits for. */
   wait?: Wait
   /** Helmyard can type into the session. */
@@ -90,7 +92,10 @@ const SHELL_OVER_MS = 5000
 
 /** ChatView is a session's conversation, and where the user goes on with it. It opens no
  *  connection to the terminal. */
-export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
+export function ChatView({ sessionId, state: terminalState, ended, wait: waits, canWrite, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
+  // Without its agent a session answers nothing here, though its terminal still runs.
+  const state = ended ? 'dead' : terminalState
+  const wait = ended ? undefined : waits
   const reader = useRef<Reader | null>(null)
   const chat = useChat(sessionId, reader, canWrite && state === 'running', reading?.agent.id)
   const { window: held, loadOlder, loadNewer } = chat
@@ -213,7 +218,7 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
   const busy = Boolean(chat.problem) || state !== 'running' || starting || working || runs || awaited || agents > 0 || (state === 'running' && held !== null && !held.atEnd)
   // Text that is there stays in sight. Otherwise the question has the room.
   const hasDraft = box.text !== '' || box.photos.length > 0 || Boolean(box.outgoing)
-  const showsBox = canWrite && (((writes || starting) && !awaited) || hasDraft)
+  const showsBox = canWrite && !ended && (((writes || starting) && !awaited) || hasDraft)
   const lastAt = live ? Date.parse(held.entries.findLast((e) => e.at)?.at ?? '') : NaN
 
   // A plan, or another file that the agent shows the user.
@@ -407,7 +412,7 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
             )}
             {chat.none && !starting && !dialog && (
               <div role="status" className="space-y-3 text-sm">
-                <p className="text-muted-foreground">{chat.none}</p>
+                <p className="text-muted-foreground">{ended ? `${ended}. What it said last is in Terminal.` : chat.none}</p>
                 <Button variant="outline" size="sm" className="min-tap-44" onClick={onTerminal}>
                   Open Terminal
                 </Button>
@@ -468,9 +473,11 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
             <div className={cn('flex shrink-0 flex-wrap items-center gap-x-2.5 text-sm [@container_(max-height:110px)]:hidden', // Hidden, it has no height either: that would lengthen the page below its end.
               dialog && !chat.problem && !beside && !hasList ? 'sr-only' : (!showsBox || busy || beside || hasList) && 'min-h-11')}>
               <div role="status" className="flex min-w-[min(100%,10rem)] flex-1 items-center gap-2.5">
-                {reading && !chat.problem ? <SubagentState agent={reading.agent} /> : <ChatState
+                {/* Without a conversation, how the agent ended stands in its place. */}
+                {reading && !chat.problem ? <SubagentState agent={reading.agent} /> : !(ended && chat.none) && <ChatState
                   problem={chat.problem}
                   state={state}
+                  ended={ended}
                   starting={starting}
                   known={Boolean(wait) || live || runs}
                   loaded={held !== null}
@@ -502,6 +509,11 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
                   {stopping ? 'Stopping…' : 'Stop'}
                 </Button>
               )}
+              {ended && !chat.none && (
+                <Button variant="outline" size="sm" className="min-tap-44 shrink-0" onClick={onTerminal}>
+                  Open Terminal
+                </Button>
+              )}
               {/* A card with a question has its own button. */}
               {state === 'running' && !canWrite && !headless && !chat.none && !question && !dialog && (
                 <Button variant="outline" size="sm" className="min-tap-44 shrink-0" onClick={onTerminal}>
@@ -510,6 +522,12 @@ export function ChatView({ sessionId, state, wait, canWrite, headless, cwd, onTe
               )}
             </div>
             {reading && <p className="pb-1 text-[13px] text-muted-foreground">You can read along here. Messages go to the main agent.</p>}
+            {ended && !reading && box.text.trim() !== '' && (
+              <p className="max-h-32 select-text overflow-y-auto whitespace-pre-wrap break-words pb-2 text-sm">
+                <span className="text-muted-foreground">Not sent: </span>
+                {box.text}
+              </p>
+            )}
             {showsBox && (
               <ChatComposer
                 sessionId={sessionId}
@@ -641,6 +659,7 @@ const Spinner = () => (
 interface ChatStateProps {
   problem: string | null
   state: SessionState
+  ended?: string
   starting: boolean
   /** What the agent does is known. Without the end of the conversation it is not. */
   known: boolean
@@ -657,12 +676,12 @@ interface ChatStateProps {
 }
 
 /** ChatState says in one line what the agent does now. */
-function ChatState({ problem, state, starting, known, loaded, waiting, forMessage, working, since, agents, hasList, writes }: ChatStateProps) {
+function ChatState({ problem, state, ended, starting, known, loaded, waiting, forMessage, working, since, agents, hasList, writes }: ChatStateProps) {
   const now = useNow(working)
   const quiet = 'truncate text-muted-foreground'
   const helpers = agents > 0 && countOf(agents)
   if (problem) return <span className="truncate text-destructive-text" title={problem}>Not up to date. Trying again…</span>
-  if (state === 'dead') return <span className={quiet}>This session has ended</span>
+  if (state === 'dead') return <span className={quiet}>{ended ?? 'This session has ended'}</span>
   if (starting) {
     return (
       <>

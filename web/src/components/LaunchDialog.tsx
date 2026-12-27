@@ -87,7 +87,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   const [leftBehind, setLeftBehind] = useState('')
   const choices = useFolderChoices()
   const promptRef = useRef<HTMLTextAreaElement>(null)
-  const { pending, error, run, onOpenChange } = useDialogAction(onClose)
+  const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
 
   useEffect(() => {
     let left = false
@@ -119,6 +119,11 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   /** The prompt that would be sent is still another agent's, or none yet. */
   const waitingForPrompt = Boolean(start) && edited === null && !filled.isFor(agent?.name)
 
+  // A folder can also come from the picker, which is no input of the form.
+  const pickFolder = (next: string) => {
+    clearError()
+    setOwnFolder(next)
+  }
   const chooseAgent = (next: string) => {
     setOwnAgent(next)
     setOwnModel(null)
@@ -162,6 +167,8 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
+        // What gets the focus does not end up behind the buttons.
+        className="scroll-pb-28"
         onOpenAutoFocus={(event) => {
           if (!start) return
           event.preventDefault()
@@ -177,6 +184,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
         {start && <RunningNote ticket={start.ticket} onFollow={onClose} />}
         <form
           className="space-y-3"
+          onChange={clearError}
           onSubmit={(event) => {
             event.preventDefault()
             void launch()
@@ -248,7 +256,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
             </>
           )}
           <Field label="Folder">
-            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} onPick={setOwnFolder} />}
+            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} onPick={pickFolder} />}
           </Field>
           <Field label="Name">
             {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}
@@ -278,25 +286,28 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
               {agents.unavailable ? 'No configured agent can be used. Fix one in Settings, or open a shell.' : 'No agent is found on this machine. Install Claude Code or Codex, or open a shell.'}
             </p>
           )}
-          <DialogError title="Launch failed" error={error} />
-          {leftBehind && (
-            <Link
-              to="/sessions/$sessionId"
-              params={{ sessionId: leftBehind }}
-              onClick={onClose}
-              className="inline-flex min-tap-44 items-center text-sm underline underline-offset-2"
-            >
-              Look at that session
-            </Link>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" className="min-tap-44" onClick={onClose} disabled={pending}>
-              Cancel
-            </Button>
-            <Button type="submit" className="min-tap-44" disabled={pending || (!asShell && !agent) || Boolean(leftBehind) || waitingForPrompt || waitingForFolder}>
-              {asShell ? (pending ? 'Opening…' : 'Open shell') : pending ? 'Launching…' : 'Launch'}
-            </Button>
-          </DialogFooter>
+          {/* Always in sight, however long the form is. */}
+          <div data-launch-bar className="sticky bottom-0 -mx-6 space-y-3 bg-card px-6 pb-[max(env(safe-area-inset-bottom,0px),0.5rem)] pt-3 md:-mx-7 md:px-7">
+            <DialogError title="Launch failed" error={error} />
+            {leftBehind && (
+              <Link
+                to="/sessions/$sessionId"
+                params={{ sessionId: leftBehind }}
+                onClick={onClose}
+                className="inline-flex min-tap-44 items-center text-sm underline underline-offset-2"
+              >
+                Look at that session
+              </Link>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" className="min-tap-44" onClick={onClose} disabled={pending}>
+                Cancel
+              </Button>
+              <Button type="submit" className="min-tap-44" disabled={pending || (!asShell && !agent) || Boolean(leftBehind) || waitingForPrompt || waitingForFolder}>
+                {asShell ? (pending ? 'Opening…' : 'Open shell') : pending ? 'Launching…' : 'Launch'}
+              </Button>
+            </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>
