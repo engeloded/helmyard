@@ -4,9 +4,8 @@ Thank you for looking at this. Bug reports, ideas and pull requests are all welc
 
 ## Reporting a bug
 
-Open an issue with what you did, what you expected and what happened. Please add the output of `helmyard version` and
-`helmyard doctor --no-agents`, your system, and the version of Claude Code or Codex. Read the output before you paste it,
-since it can contain paths and names. Transcripts and screenshots can contain secrets, so check those too.
+Open an issue with what you did, what you expected and what happened. [Reporting a bug](docs/reporting-bugs.md) says what
+else helps, where to find it and what to remove first.
 
 Report security problems privately, as [SECURITY.md](SECURITY.md) says.
 

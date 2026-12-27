@@ -507,7 +507,8 @@ it.
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test it.
+Bug reports, ideas and pull requests are welcome. For a bug, see [how to report it](docs/reporting-bugs.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test it.
 
 ## License
 
