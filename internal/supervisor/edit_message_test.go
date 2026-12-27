@@ -652,6 +652,12 @@ func TestEditMessageClosesTheListItRefuses(t *testing.T) {
 			g.slowly(tap, 40)
 		},
 		"it cannot be read": func(_ *goingBack, tap *tap) { tap.onView = unread },
+		"the page to restore cannot be read": func(_ *goingBack, tap *tap) {
+			tap.onView = func(v harness.Screen) harness.Screen {
+				v.Styled = strings.ReplaceAll(v.Styled, "│ ", "| ")
+				return v
+			}
+		},
 		"the terminal was scrolled": func(g *goingBack, tap *tap) {
 			submit := tap.onSubmit
 			tap.onSubmit = func() error {

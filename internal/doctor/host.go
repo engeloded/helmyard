@@ -34,8 +34,10 @@ type Host struct {
 	// Found says whether an agent is on this machine, nil that all are, and Codex finds its program.
 	Found func(store.Harness) bool
 	Codex func() (hooks.Codex, error)
-	// Tasks is nil in a program without the ticket engine.
-	Tasks TasksStatus
+	// Tasks is nil in a program without the ticket engine. TasksOff says that the configuration
+	// turns the board off.
+	Tasks    TasksStatus
+	TasksOff bool
 }
 
 // Checks looks at the host. running is nil without a daemon.

@@ -46,9 +46,12 @@ func tasksOn() error {
 
 // tasksCommand installs the ticket engine, removes it or says how it is.
 func tasksCommand(args []string, stdout, stderr io.Writer) int {
-	if err := tasksOn(); err != nil {
-		fmt.Fprintln(stderr, "helmyard:", err)
-		return exitFailed
+	// What is there can be seen and removed also while the board is off.
+	if len(args) == 0 || args[0] != "status" && args[0] != "uninstall" {
+		if err := tasksOn(); err != nil {
+			fmt.Fprintln(stderr, "helmyard:", err)
+			return exitFailed
+		}
 	}
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage())
