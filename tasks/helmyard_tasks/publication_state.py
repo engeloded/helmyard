@@ -156,7 +156,7 @@ def catch_up(tx: Transaction, project: Project) -> None:
         return
     board = _waiting_board(tx)
     if state.settings or not board:
-        tell_settings(tx, _settings_now(tx, project))
+        tell_settings(tx, _settings_now(tx, project), before=state.settings)
         board = 0
     change(tx, settings=settings, settings_by=board, seen="")
 
@@ -168,9 +168,10 @@ def settings_only_in_board(tx: Transaction, project: Project) -> str:
     return _settings_now(tx, project) if by and by == _waiting_board(tx) else ""
 
 
-def tell_settings(tx: Transaction, text: str) -> None:
-    """In a change of their own, with what :func:`settings_only_in_board` gave."""
-    _add(tx, [Entry(_next(tx), now(), SETTINGS, "", 0, text, "")])
+def tell_settings(tx: Transaction, text: str, *, before: str = "") -> None:
+    """In a change of their own, with what :func:`settings_only_in_board` gave. The entry keeps
+    the settings *before* it, under which the tickets that wait already were written."""
+    _add(tx, [Entry(_next(tx), now(), SETTINGS, "", 0, text, before or read(tx).settings)])
     change(tx, settings_by=0)
 
 
@@ -185,17 +186,20 @@ def tell_settings_first(tx: Transaction, project: Project, whole_board: int) -> 
     first = waiting[0]
     if first.action == SETTINGS:
         return
-    text = next((entry.fields for entry in waiting if entry.action == SETTINGS), "")
-    if not text:
-        name, portable = json.loads(known)
-        text = _settings_now(tx, dataclasses.replace(project, name=name, portable=portable))
+    # Written under those that the first change of them replaced.
+    name, portable = json.loads(next((entry.document for entry in waiting if entry.action == SETTINGS), known))
+    text = _board_json(tx, dataclasses.replace(project, name=name, portable=portable), first.change)
     # The change keeps its number, by which it is known if it arrives by an old push.
-    _add(tx, [Entry(first.change, first.at, SETTINGS, "", 0, text, "")], first=-1)
+    _add(tx, [Entry(first.change, first.at, SETTINGS, "", 0, text, known)], first=-1)
 
 
 def _settings_now(tx: Transaction, project: Project) -> str:
+    return _board_json(tx, project, read(tx).changes + 1)
+
+
+def _board_json(tx: Transaction, project: Project, number: int) -> str:
     (tickets,) = tx.execute("SELECT COUNT(*) FROM tickets").fetchone()
-    return export.board_json(project, tx.board, tickets=tickets, change=read(tx).changes + 1)
+    return export.board_json(project, tx.board, tickets=tickets, change=number)
 
 
 def _waiting_board(tx: Transaction) -> int:

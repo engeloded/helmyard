@@ -178,6 +178,7 @@ def _send(backend: SqliteBackend) -> None:
             break
         if repository is None:
             repository = Repository(repository_path(backend.project), backend.project.publish)
+            _check_target(backend)
             check_address(repository, backend.project, vouched=now.state.vouched == now.state.target)
         tip = _real_tip(repository.look())
         if tip != now.state.expected:
@@ -190,6 +191,16 @@ def _send(backend: SqliteBackend) -> None:
     if repository is not None:
         repository.tidy()
         _snapshot(backend)  # so that the daemon knows that nothing is left
+
+
+def _check_target(backend: SqliteBackend) -> None:
+    """Again before each pass: a folder can lead to another repository since the acceptance."""
+    try:
+        backend.check_target()
+    except ProjectChoiceError as error:
+        raise Stop(str(error)) from None
+    except OSError:
+        raise Failure(DISK) from None
 
 
 def _real_tip(look: Look) -> str:

@@ -44,7 +44,7 @@ FAILURES = {
               "helmyard taskctl project publish {name}. --drop N leaves out changes that it will never take",
     MOVED: "The branch changed during the attempt. The next one looks again",
     SLOW: "Git took too long and was ended. Try: {check}",
-    DISK: "Git could not write on this computer: the disk is full, or a folder cannot be written",
+    DISK: "Git could not write on this computer: the disk is full, or a folder cannot be used",
     NO_GIT: "Git is missing, or older than 2.32",
     LONG_IDS: "The repository uses the longer ids of the sha256 format, which are not supported. Make one with the usual ids",
     FOREIGN_FOLDER: "The repository's folder belongs to another user, and Git refuses it. safe.directory does not "

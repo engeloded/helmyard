@@ -205,12 +205,7 @@ class Registry:
             self._refuse(project, f"have the same database {path}", (
                 o for o in others if o.backend == SQLITE and _same_file(o.sqlite_path, path)
             ))
-            if project.publish is not None:
-                self._refuse(project, "are published to the same branch of one repository", (
-                    o for o in others if o.backend == SQLITE and o.publish is not None
-                    and o.publish.branch == project.publish.branch
-                    and same_repository(o.publish.remote, project.publish.remote, strict=publishes)
-                ))
+            self.refuse_same_target(project, strict=publishes)
         folder = project.tasks_dir.resolve()
         self._refuse(project, f"have the same folder of tickets {folder}", (
             o for o in others if FILES in (project.backend, o.backend) and o.tasks_dir.resolve() == folder
@@ -224,6 +219,16 @@ class Registry:
         self._refuse(project, "are the same folder in two worktrees of one repository", (
             other for other, at, moved in self._places_in(mine, readable_only=not new)
             if other.name != project.name and at == place and not moved
+        ))
+
+    def refuse_same_target(self, project: Project, *, strict: bool) -> None:
+        """Refuse a project that is published where another one is. Only a *strict* look finds
+        two folders that lead to one repository."""
+        self._refuse(project, "are published to the same branch of one repository", (
+            other for other in self.projects.values()
+            if other.name != project.name and None not in (other.publish, project.publish)
+            and other.publish.branch == project.publish.branch
+            and same_repository(other.publish.remote, project.publish.remote, strict=strict)
         ))
 
     @staticmethod
@@ -326,6 +331,7 @@ def open_backend(project: Project, places: Places) -> TaskBackend:
     backend.check_settings = lambda: require_same_settings(project, places)
     if isinstance(backend, SqliteBackend):
         backend.after_write = lambda: publish_process.start(project.name)
+        backend.check_target = lambda: Registry.read(places).refuse_same_target(project, strict=True)
     return backend
 
 

@@ -71,6 +71,8 @@ class SqliteBackend(ReleaseReports):
         self._today = today
         #: Called after a write that leaves something to publish.
         self.after_write: Callable[[], None] = lambda: None
+        #: Before tickets are sent: raises if another board is published to the same place.
+        self.check_target: Callable[[], None] = lambda: None
         #: How the publication was at the last write, None if this board is not published.
         self.publication: publication_state.State | None = None
 

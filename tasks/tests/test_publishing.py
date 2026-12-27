@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 
@@ -921,6 +922,26 @@ def test_the_settings_go_with_a_ticket_that_waited_for_a_new_branch(board, monke
     assert board.differences(board.home.folder / "check") == []
 
 
+def test_each_ticket_keeps_the_settings_that_it_was_written_under(board, monkeypatch):
+    """Also if they changed before the branch was lost."""
+    board.settings(files={"index_title": "Alpha"})
+    assert board.run_pass() == "current"
+    board.refuses("exit 1")
+    board.ticket("Two")
+    board.settings(files={"index_title": "Beta"})
+    board.ticket("Three")
+    assert board.run_pass() == "failing"
+    board.refuses(None)
+    board.rewind(None)
+    without_a_pass(board, monkeypatch, onto="none")
+    assert board.run_pass() == "current"
+    assert [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()] == ["Two", "Settings", "Three", "board"]
+    told = [json.loads(board.there("board.json", f"main~{back}")) for back in (3, 2, 1, 0)]
+    assert [one["settings"]["files"]["index_title"] for one in told] == ["Alpha", "Beta", "Beta", "Beta"]
+    number = int(re.search(r"Change: (\d+)", run_git(board.remote, "log", "-1", "--format=%b", "main~3").stdout)[1])
+    assert told[0]["change"] == number
+
+
 def test_a_failed_first_pass_without_a_ticket_still_makes_one_commit(published, monkeypatch):  # noqa: F811
     make_remote(published.remote)
     without_a_pass(published, monkeypatch, "--remote", published.remote, "--private", onto="none")
@@ -941,7 +962,9 @@ def test_a_write_that_changes_nothing_queues_no_first_settings(published, monkey
     assert len(published.log()) == 1
 
 
-@pytest.mark.parametrize("command", [["publish", "--background"], ["publish"]])
+@pytest.mark.parametrize("command", [
+    ["publish", "--background"], ["publish"], ["publish", "--verify"], ["publish", "--verify", "x", "--verify"],
+])
 def test_a_look_for_the_project_that_takes_too_long_is_noted(board, monkeypatch, command):
     board.ticket("Two")
 
@@ -955,7 +978,7 @@ def test_a_look_for_the_project_that_takes_too_long_is_noted(board, monkeypatch,
     assert board.run_pass() == "current"
 
 
-@pytest.mark.parametrize("words", [["--verify", "x"], ["--verify=x"], ["--ver", "x"]])
+@pytest.mark.parametrize("words", [["--verify", "x"], ["--verify=x"], ["--verify", "-"]])
 def test_a_check_of_an_export_that_takes_too_long_says_nothing_of_publishing(board, monkeypatch, words):
     def slow(*_args, **_more):
         raise publishing.projects.git.TooSlow("git rev-parse took too long")

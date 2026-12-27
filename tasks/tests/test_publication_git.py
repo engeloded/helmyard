@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-from helmyard_tasks import cli, publication_address, publication_git, publication_words
+from helmyard_tasks import cli, publication_address, publication_git, publication_words, publishing
 from tests.support_fake_git import fake_git
 from tests.support_publish import home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)
 
@@ -320,6 +320,29 @@ def test_a_repository_that_is_away_is_not_taken_for_its_neighbour(published, tmp
         assert code == 0, answer
     code, answer = published.publish("--remote", box, "--private", onto="none")
     assert code == 1 and "same branch of one repository" in answer["error"]
+
+
+def test_a_folder_that_leads_to_another_board_since_is_not_sent_to(published, tmp_path, monkeypatch):  # noqa: F811
+    box, theirs = tmp_path / "box", tmp_path / "box.git"
+    for folder in (box, theirs):
+        make_remote(folder)
+    home, root = published.home, tmp_path / "second"
+    root.mkdir()
+    home.data_of("project", "add", "second", "--root", root, "--prefix", "TWO", "--database")
+    with monkeypatch.context() as patch:
+        patch.setattr(publishing, "run_pass", lambda _backend: None)
+        published.publish("--remote", box, "--private", onto="none")
+        answer = home.run("project", "publish", "second", "--remote", theirs, "--private", "--onto", "none", "--apply")[1]
+        assert answer["data"]["applied"], answer
+    published.ticket("One")
+    box.rename(tmp_path / "away")
+    tree = run_git(theirs, "mktree", input="").stdout.strip()
+    run_git(theirs, "update-ref", "refs/heads/trunk", run_git(theirs, "commit-tree", "-m", "x", tree).stdout.strip())
+    run_git(theirs, "worktree", "add", "-q", str(box), "trunk")
+    before = len(published.git.pushes)
+    assert published.run_pass() == "stopped"
+    assert "same branch of one repository" in published.status()["reason"]
+    assert len(published.git.pushes) == before
 
 
 def test_an_added_checkout_is_the_same_repository(published, tmp_path):  # noqa: F811

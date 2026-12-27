@@ -6,6 +6,8 @@ With ``--json`` the answer is ``{"ok": true, "data": ...}`` or ``{"ok": false, "
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import sys
@@ -535,13 +537,14 @@ def _is_short(given: str, option: str) -> bool:
     return len(given) > 2 and option.startswith(given)
 
 
-def _checks_folder(words: list[str]) -> bool:
-    """Whether a "publish" only compares an export, and so sends nothing."""
-    for word, following in zip(words, [*words[1:], "-"]):
-        option, _equals, folder = word.partition("=")
-        if option == "--verify" or _is_short(option, "--verify"):
-            return bool(folder) or not following.startswith("-")
-    return False
+def _makes_a_pass(argv: list[str]) -> bool:
+    """Whether the command sends what waits, and does not only compare an export."""
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            args = build_parser(None).parse_args(argv)
+    except SystemExit:
+        return False
+    return args.command == "publish" and (args.background or not args.verify)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -554,7 +557,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _main(name, words, argv)
         except TooSlow:
-            if name is not None and words[0] == "publish" and not _checks_folder(words):
+            if name is not None and _makes_a_pass(argv):
                 publish_commands.note_slow(Places.from_environment(), name)
             raise
 
