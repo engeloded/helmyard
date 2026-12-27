@@ -566,7 +566,10 @@ def _accepted(
     sent = {push.tip: {one.change for one in state.chain(tx, push.tip, push.base) or ()} for push in pushes}
     dropped = _dropped(state.queue(tx), wish.drop, there)
     state.remove_changes(tx, there | {entry.change for entry in dropped})
-    if any(entry.action == state.SETTINGS for entry in dropped):
+    # Those that go along with a ticket are a copy of what was told before.
+    if {entry.change for entry in dropped if entry.action == state.SETTINGS} - {
+        entry.change for entry in dropped if entry.ticket_id
+    }:
         state.withdraw_settings(tx, project)
     queue = state.queue(tx)
     base = history[0] if history else ""

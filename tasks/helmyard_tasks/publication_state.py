@@ -58,6 +58,8 @@ class Entry:
     revision: int
     fields: str
     document: str
+    #: How many the board had then.
+    tickets: int = 0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,12 +109,13 @@ def _next(tx: Transaction) -> int:
 
 
 def _add(tx: Transaction, entries: Iterable[Entry], first: int = 0) -> None:
+    tickets = _tickets(tx)
     for position, entry in enumerate(entries, first):
         tx.execute(
-            "INSERT INTO queued_changes (change, position, at, action, ticket_id, revision, fields, document)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO queued_changes (change, position, at, action, ticket_id, revision, fields, document, tickets)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (entry.change, position, entry.at, entry.action, entry.ticket_id, entry.revision, entry.fields,
-             entry.document),
+             entry.document, tickets),
         )
 
 
@@ -180,7 +183,10 @@ def withdraw_settings(tx: Transaction, project: Project) -> None:
     written under them gets the next ones, which are sent anyway."""
     following = next((entry for entry in queue(tx) if entry.action == SETTINGS), None)
     if following is None:
-        change(tx, settings=settings_text(project))
+        settings = settings_text(project)
+        if settings != read(tx).settings:  # no write and no pass has noticed them yet
+            tell_settings(tx, _settings_now(tx, project), before=settings)
+            change(tx, settings=settings)
         return
     told = json.loads(following.fields)
     portable = json.dumps(told["settings"], sort_keys=True, ensure_ascii=False)
@@ -203,22 +209,22 @@ def tell_settings_first(tx: Transaction, project: Project, whole_board: int) -> 
         return
     # Written under those that the first change of them replaced.
     name, portable = json.loads(next((entry.document for entry in waiting if entry.action == SETTINGS), known))
-    later = {entry.ticket_id for entry in waiting if entry.revision == 1 and entry.change > first.change}
-    text = _board_json(
-        tx, dataclasses.replace(project, name=name, portable=portable), first.change, without=len(later)
-    )
+    text = _board_json(tx, dataclasses.replace(project, name=name, portable=portable), first.change, first.tickets)
     # The change keeps its number, by which it is known if it arrives by an old push.
     _add(tx, [Entry(first.change, first.at, SETTINGS, "", 0, text, known)], first=-1)
 
 
 def _settings_now(tx: Transaction, project: Project) -> str:
-    return _board_json(tx, project, read(tx).changes + 1)
+    return _board_json(tx, project, read(tx).changes + 1, _tickets(tx))
 
 
-def _board_json(tx: Transaction, project: Project, number: int, *, without: int = 0) -> str:
-    """*without* the tickets that were made after that change."""
-    (tickets,) = tx.execute("SELECT COUNT(*) FROM tickets").fetchone()
-    return export.board_json(project, tx.board, tickets=tickets - without, change=number)
+def _board_json(tx: Transaction, project: Project, number: int, tickets: int) -> str:
+    return export.board_json(project, tx.board, tickets=tickets, change=number)
+
+
+def _tickets(tx: Transaction) -> int:
+    (found,) = tx.execute("SELECT COUNT(*) FROM tickets").fetchone()
+    return found
 
 
 def _waiting_board(tx: Transaction) -> int:

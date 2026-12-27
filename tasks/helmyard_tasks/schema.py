@@ -102,6 +102,7 @@ STEPS: tuple[tuple[str, ...], ...] = (
             revision  INTEGER NOT NULL,
             fields    TEXT NOT NULL,
             document  TEXT NOT NULL,  -- for settings: those before them, as publication.settings has them
+            tickets   INTEGER NOT NULL,  -- how many the board had then
             PRIMARY KEY (change, position)
         )""",
         """CREATE TABLE sent_commits (

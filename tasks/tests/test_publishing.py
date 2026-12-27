@@ -961,6 +961,52 @@ def test_dropped_settings_are_told_nowhere(board, noticed):
     assert "created: Two" in history and "Withdrawn" not in history
 
 
+def test_a_correction_of_dropped_settings_is_not_lost(board):
+    board.refuses("exit 1")
+    for title in ("Withdrawn", "Corrected"):
+        board.settings(files={"index_title": title})
+        if title == "Withdrawn":
+            board.run_pass()
+            (number,) = {entry.change for entry in board.queue()}
+    board.publish("--drop", number, onto=board.tip())
+    board.settings(files={"index_title": "Later"})
+    board.refuses(None)
+    assert board.run_pass() == "current"
+    history = run_git(board.remote, "log", "-p", "--format=%s", "main").stdout
+    assert "Corrected" in history and "Later" in history and "Withdrawn" not in history
+
+
+def test_a_dropped_ticket_takes_no_settings_from_the_others(board):
+    board.settings(files={"index_title": "Alpha"})
+    board.run_pass()
+    board.refuses("exit 1")
+    board.ticket("Two")
+    (number,) = {entry.change for entry in board.queue()}
+    board.ticket("Three")
+    board.settings(files={"index_title": "Beta"})
+    board.ticket("Four")
+    board.publish(onto=board.tip())  # Alpha goes along with Two
+    board.refuses(None)
+    assert board.publish("--drop", number, onto=board.tip())[0] == 0
+    names = [line.split(" at ")[0].rpartition(" ")[2] for line in board.log()]
+    assert names[-4:] == ["Three", "Settings", "Four", "board"]
+    assert "Alpha" in board.there("board.json", "main~3") and "Beta" in board.there("board.json", "main~2")
+
+
+def test_a_ticket_made_while_publishing_was_off_is_not_counted_before(board):
+    board.refuses("exit 1")
+    board.ticket("Two")
+    settings = json.loads(board.home.places.file("shop").read_text())["publish"]
+    board.settings(publish=None)
+    board.ticket("Three")
+    board.settings(publish=settings)
+    board.refuses(None)
+    board.rewind(None)
+    board.publish(onto="none")
+    first = run_git(board.remote, "rev-list", "--max-parents=0", "main").stdout.strip()
+    assert board.log()[0].endswith("created: Two") and json.loads(board.there("board.json", first))["tickets"] == 2
+
+
 @pytest.mark.parametrize("words", [["publish", "--hel"], ["publish", "--nonsense"]])
 def test_a_command_that_took_too_long_answers_once(board, monkeypatch, capsys, words):
     def slow(*_args, **_more):
