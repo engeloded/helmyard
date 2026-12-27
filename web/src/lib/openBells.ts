@@ -1,0 +1,13 @@
+import type { Bell, Wait } from '@/api/types'
+
+/** Whether a bell tells of a wait, which ends with the user's answer. A usage limit and a message
+ *  that did not arrive stay until they are dismissed. */
+const tellsOfWait = (bell: Bell) => bell.asks !== 'limit' && !(bell.asks === 'message' && bell.session_id === '')
+
+/** The bells whose question is still open. All of them while nobody can tell what waits. */
+export function openBells(bells: Bell[], waits: Wait[] | null | undefined): Bell[] {
+  if (!waits) return bells
+  const isOf = (bell: Bell) => (wait: Wait) =>
+    bell.key ? wait.key === bell.key : wait.asks === bell.asks && (bell.ledger_id ? wait.ledger_id === bell.ledger_id : wait.session_id === bell.session_id)
+  return bells.filter((bell) => !tellsOfWait(bell) || waits.some(isOf(bell)))
+}

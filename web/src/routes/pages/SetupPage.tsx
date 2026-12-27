@@ -1,24 +1,25 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, LoaderCircle, X } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { EditorSetup } from '@/components/editor/EditorSetup'
 import { AgentHooks } from '@/components/setup/AgentHooks'
-import { CodexUpdates } from '@/components/setup/CodexUpdates'
-import { agentName } from '@/lib/agentNames'
-import { FolderStep } from '@/components/setup/FolderStep'
+import { AgentsStep } from '@/components/setup/AgentsStep'
+import { AlertsStep } from '@/components/setup/AlertsStep'
+import { MachineStep } from '@/components/setup/MachineStep'
+import { SetupField } from '@/components/setup/SetupField'
+import { FolderStep, type WrongFolders } from '@/components/setup/FolderStep'
 import { NetworkWarning } from '@/components/settings/NetworkWarning'
-import { ListenStep } from '@/components/setup/ListenStep'
-import { NtfyStep } from '@/components/setup/NtfyStep'
+import { RecoveryStep } from '@/components/setup/RecoveryStep'
 import { Button } from '@/components/ui/button'
+import { getFolders } from '@/api/client'
+import { APIError } from '@/api/types'
 import { useAgentHooks } from '@/hooks/useAgentHooks'
 import { useEditorSetup } from '@/hooks/useEditorSetup'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSetup, type Outcome } from '@/hooks/useSetup'
 import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
-import { applyDraft, wrongDraft } from '@/lib/setupText'
-
-const STEPS = ['Agents', 'Shell and folders', 'Address', 'Phone alerts', 'Editor', 'Finish'] as const
+import { applyDraft, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
 
 function Result({ outcome, look }: { outcome: Outcome; look: string }) {
   const command = (text: string) => <code className="break-all font-mono text-foreground">{text}</code>
@@ -51,6 +52,19 @@ function Result({ outcome, look }: { outcome: Outcome; look: string }) {
   }
 }
 
+/** The folders that the daemon cannot use, each with why. One it could not look at is left out. */
+async function wrongFolders(folders: string[]): Promise<WrongFolders> {
+  const looked = await Promise.all(
+    folders.map((folder) =>
+      getFolders(folder, false).then(
+        () => [],
+        (error: unknown) => (error instanceof APIError && [400, 403, 404].includes(error.status) ? [[folder, error.message]] : []),
+      ),
+    ),
+  )
+  return Object.fromEntries(looked.flat())
+}
+
 /** The setup of a new install. Each step can be passed over, and the Settings lead back here. */
 export function SetupPage() {
   const navigate = useNavigate()
@@ -58,8 +72,10 @@ export function SetupPage() {
   const hooks = useAgentHooks()
   const editor = useEditorSetup()
   const hasEditor = editor.setup?.supported ?? false
-  const steps = STEPS.filter((name) => name !== 'Editor' || hasEditor)
+  const steps = ['Agents', 'Permissions', 'Projects', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Finish']
   const [step, setStep] = useState(0)
+  const [badFolders, setBadFolders] = useState<WrongFolders>({})
+  const [looking, setLooking] = useState(false)
   const name = steps[step]
   usePageTitle('Setup')
   const { info, file, settings, draft, setDraft, failure, saving, outcome } = setup
@@ -70,36 +86,19 @@ export function SetupPage() {
     body = <p className="break-words">The configuration cannot be changed from here: {file.withheld ?? 'it is not valid'}. Its file is {file.path}. The Settings say more.</p>
     wrong = 'unusable'
   } else if (info && file && settings && draft) {
-    wrong = wrongDraft(draft)
+    wrong = wrongDraft(draft, settings.agents.map((agent) => agent.name))
+    const fields = file.fields
+    const hooksDone = hooks.items && hooks.items.length > 0 && hooks.items.every((item) => item.state === 'ok')
     if (name === 'Agents') {
+      body = <AgentsStep info={info} settings={settings} fields={fields} draft={draft} onChange={setDraft} />
+    } else if (name === 'Permissions') {
+      body = <SetupField fields={fields} path="permissions" value={draft.permissions} onSet={(next) => setDraft({ ...draft, permissions: String(next) })} />
+    } else if (name === 'Projects') {
+      body = <FolderStep draft={draft} onChange={setDraft} wrong={badFolders} />
+    } else if (name === 'Alerts') {
       body = (
-        <div className="space-y-4">
-          <ul className="space-y-2">
-            {info.agents.map(({ harness, program }) => (
-              <li key={harness} className="flex items-start gap-2">
-                {program ? <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : <X aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
-                <span className="min-w-0">
-                  <span className="font-medium">{agentName(harness)}</span>{' '}
-                  <span className="break-all text-muted-foreground">{program ? program : 'is not found. Install it, then open this page again.'}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          {info.agents.some(({ harness, program }) => harness === 'codex' && program) && (
-            <CodexUpdates skips={draft.codexSkipsUpdates} onChange={(codexSkipsUpdates) => setDraft({ ...draft, codexSkipsUpdates })} />
-          )}
-          {!hooks.items && !hooks.failure && <p className="animate-pulse text-muted-foreground">Looking at the hooks…</p>}
-          <AgentHooks hooks={hooks} />
-          {hooks.items && hooks.items.length > 0 && hooks.items.every((item) => item.state === 'ok') && <p>The hooks are in place, so Helmyard can tell when an agent needs you.</p>}
-        </div>
-      )
-    } else if (name === 'Shell and folders') {
-      body = <FolderStep draft={draft} onChange={setDraft} />
-    } else if (name === 'Address') {
-      body = <ListenStep info={info} listen={draft.listen} onChange={(listen) => setDraft({ ...draft, listen })} />
-    } else if (name === 'Phone alerts') {
-      body = (
-        <NtfyStep
+        <AlertsStep
+          fields={fields}
           draft={draft}
           onChange={setDraft}
           origins={settings.allowed_origins}
@@ -107,8 +106,19 @@ export function SetupPage() {
           text={() => applyDraft(file.text, settings, draft, info).text}
         />
       )
-    } else if (name === 'Editor') {
-      body = <EditorSetup editor={editor} />
+    } else if (name === 'After a reboot') {
+      body = <RecoveryStep draft={draft} onChange={setDraft} />
+    } else if (name.startsWith('Hooks')) {
+      body = (
+        <div className="space-y-5">
+          {!hooks.items && !hooks.failure && <p className="animate-pulse text-muted-foreground">Looking at the hooks…</p>}
+          <AgentHooks hooks={hooks} />
+          {hooksDone && <p>The hooks are in place, so Helmyard can tell when an agent needs you.</p>}
+          {hasEditor && <EditorSetup editor={editor} />}
+        </div>
+      )
+    } else if (name === 'This machine') {
+      body = <MachineStep info={info} fields={fields} draft={draft} onChange={setDraft} />
     } else {
       let changes: { what: string; is: string }[] = []
       try {
@@ -140,7 +150,20 @@ export function SetupPage() {
     }
   }
 
+  const isUntouched = name === 'Agents' && draft !== null && isWrapperEmpty(draft)
   const isLast = step === steps.length - 1
+  // A wrapper is checked where it is typed: the daemon takes no agent whose program it cannot find.
+  const next = async () => {
+    // One that was warned of is kept when the user goes on.
+    const folders = name === 'Projects' ? (draft?.projects ?? []).map(({ folder }) => folder).filter((folder) => folder !== '' && !badFolders[folder]) : []
+    if (folders.length > 0) {
+      setLooking(true)
+      const found = await wrongFolders(folders)
+      setLooking(false)
+      if (Object.keys(found).length > 0) return setBadFolders({ ...badFolders, ...found })
+    }
+    if (name !== 'Agents' || !draft?.wrapper || (await setup.check())) setStep(step + 1)
+  }
   // Finishing restarts the daemon, which would cut the install off.
   const editorBusy = editor.setup?.supported === true && editor.setup.job?.running === true
   return (
@@ -148,15 +171,16 @@ export function SetupPage() {
       <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Setup</h1>
       <ol aria-label="Steps" className="flex flex-wrap gap-x-4 gap-y-1 px-1.5 text-sm text-muted-foreground">
         {steps.map((name, i) => (
-          <li key={name} aria-current={i === step ? 'step' : undefined} className="aria-[current]:font-semibold aria-[current]:text-foreground">
+          <li key={name} aria-current={i === step ? 'step' : undefined} className="max-md:hidden max-md:aria-[current]:list-item aria-[current]:font-semibold aria-[current]:text-foreground">
             {i + 1}. {name}
+            {i === step && <span className="md:hidden"> of {steps.length}</span>}
           </li>
         ))}
       </ol>
       <section aria-label={name} className="glass rounded-[1.375rem] p-4 text-sm md:p-6">
         {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'helmyard doctor'} /> : body}
       </section>
-      {(failure || (wrong && wrong !== 'unusable' && step > 0)) && !outcome && (
+      {(failure || (wrong && wrong !== 'unusable' && !isUntouched)) && !outcome && (
         <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
           <p>{failure ?? wrong}</p>
           {!file && (
@@ -182,7 +206,7 @@ export function SetupPage() {
               {saving ? 'Saving…' : 'Finish'}
             </Button>
           ) : (
-            <Button onClick={() => setStep(step + 1)} disabled={!draft || wrong !== ''}>
+            <Button onClick={() => void next()} disabled={saving || looking || !draft || wrong !== ''}>
               Next
             </Button>
           )}

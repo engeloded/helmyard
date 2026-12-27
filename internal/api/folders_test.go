@@ -6,8 +6,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 func TestFolders(t *testing.T) {
@@ -67,5 +72,26 @@ func TestFolders(t *testing.T) {
 	}
 	if _, raw := get(many, ""); !strings.Contains(raw, `"truncated":true`) || strings.Contains(raw, fmt.Sprintf("d%04d", maxFolders)) {
 		t.Error("not capped")
+	}
+}
+
+func TestFolderChoices(t *testing.T) {
+	r := newRig(t)
+	first, second, recent, older := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	r.server.cfg.Home = t.TempDir()
+	r.server.cfg.Config.Projects = map[string]config.Project{"ZZ": {Folder: first}, "AA": {Folder: second}, "GO": {Folder: "/none/such"}}
+	r.server.cfg.Config.ProjectOrder = []string{"ZZ", "GO", "AA"}
+	r.add("old", func(s *store.Session) { s.Cwd = older })
+	r.later.Add(int64(time.Minute))
+	r.add("new", func(s *store.Session) { s.Cwd = recent })
+	r.add("same", func(s *store.Session) { s.Cwd = second })
+	r.add("gone", func(s *store.Session) { s.Cwd = "/none/such" })
+
+	var got struct {
+		Folders []string `json:"folders"`
+	}
+	r.readInto("/api/folders/choices", &got)
+	if want := []string{first, second, recent, older, r.server.cfg.Home}; !slices.Equal(got.Folders, want) {
+		t.Errorf("choices: %q, want %q", got.Folders, want)
 	}
 }

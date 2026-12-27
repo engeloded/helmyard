@@ -22,6 +22,8 @@ interface FormContext {
   hasHooks: boolean
   /** The programs that are on this machine: no other is offered. */
   installed: string[]
+  /** Why an agent cannot be used now, by its name. */
+  unavailable?: Record<string, string>
 }
 
 /** Some keys can only be the name of an agent of the file. */
@@ -69,7 +71,7 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
         </label>
         <p id={`${id}-about`} className="text-xs text-muted-foreground">
           {field.description}
-          {field.type === 'command' && ' One word on each line.'}
+          {field.type === 'command' && ' As on a command line: quotes keep blanks in one argument.'}
         </p>
       </div>
       <div className="min-w-0 space-y-1">
@@ -137,6 +139,7 @@ function Entry({ group, name, at, count, fields, ...context }: FormContext & { g
           <Trash2 aria-hidden="true" className="h-4 w-4" />
         </Button>
       </div>
+      {group === 'agents' && context.unavailable?.[name] && <p className="break-words px-3 pb-2 text-xs text-warning-foreground">{context.unavailable[name]}</p>}
       {open && (
         <div className="divide-y divide-border border-t border-border px-3">
           <Problems list={problems.filter((p) => p.path === path.join('.'))} />

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { MAX_ANSWER } from './chatAnswer'
 import { TAKES_KEYS } from './chatDialog'
-import { planFormOf, type PlanForm, type PlanState } from './chatPlan'
+import { planFormOf, type PlanForm, type PlanState } from './planForm'
 import { ChatText } from './ChatText'
 import { isKeyInSight } from './keyInSight'
 

@@ -5,13 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"regexp"
-	"strconv"
 	"strings"
 	"syscall"
 )
-
-var tmuxVersion = regexp.MustCompile(`^tmux (?:next-)?(\d+)\.(\d+)`)
 
 // installCommands are how a distribution of this ID or ID_LIKE installs a package.
 var installCommands = map[string]string{
@@ -40,24 +36,13 @@ func (h *Host) hint(program string) string {
 	return "install " + program + " with your system's package manager"
 }
 
-// check finds what would keep the app from running. It changes nothing.
+// check finds what would keep the app from running. It changes nothing; tmux is seen to by needTmux.
 func (h *Host) check(ctx context.Context, p paths, withService bool) error {
 	if h.UID == 0 {
 		return errors.New("do not run this as root: it installs for the user who runs it")
 	}
-	for _, program := range []string{"tmux", "bash"} {
-		if _, err := h.LookPath(program); err != nil {
-			return fmt.Errorf("%s is missing: %s", program, h.hint(program))
-		}
-	}
-	out, err := h.Run(ctx, "tmux", "-V")
-	if err != nil {
-		return fmt.Errorf("tmux -V: %w", err)
-	}
-	if v := tmuxVersion.FindStringSubmatch(strings.TrimSpace(out)); v == nil {
-		h.say("warning: cannot read the version of %q: tmux 3.2 or later is needed", strings.TrimSpace(out))
-	} else if major, _ := strconv.Atoi(v[1]); major < 3 || major == 3 && v[2] < "2" {
-		return fmt.Errorf("%s is too old, 3.2 or later is needed: %s", strings.TrimSpace(out), h.hint("tmux"))
+	if _, err := h.LookPath("bash"); err != nil {
+		return fmt.Errorf("bash is missing: %s", h.hint("bash"))
 	}
 	if withService && h.mac() {
 		if err := h.launchd().Reachable(ctx); err != nil {

@@ -20,6 +20,7 @@ Read [README.md](README.md) for what it does, [docs/architecture.md](docs/archit
 - `develop` is the default branch. Work on a branch of it and open a pull request against it. The maintainer merges.
 - Commit messages start with a type: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf` or `ci`.
 - Add tests for what you change and run those of the parts you touched. Check pages at desktop and phone size.
-- A release is a tag `vX.Y.Z` on `develop`. Only the maintainer makes one.
+- A tag `vX.Y.Z` on `develop` makes the draft of a release. Only the maintainer pushes one, and signs the draft on their own
+  computer: never make, ask for or touch a private release key. See [docs/releasing.md](docs/releasing.md).
 - A pull request can be merged when the check `ci` is green. A new skipped test needs a reason in
   `.github/expected-skips.txt`, and coverage floors only go up.

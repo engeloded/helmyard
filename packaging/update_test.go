@@ -138,7 +138,7 @@ func TestInstallFromTheWebUpdateAndGoBack(t *testing.T) {
 	}()
 	web, address := threeReleases(t)
 	s := newSandbox(t)
-	for _, name := range []string{"curl", "mktemp", "grep", "head", "cut", "tar", "gzip", "sha256sum", "rm"} {
+	for _, name := range []string{"curl", "mktemp", "grep", "head", "cut", "tar", "gzip", "sha256sum", "rm", "ssh-keygen", "sed", "sort", "tail"} {
 		at, err := exec.LookPath(name)
 		if err != nil {
 			t.Skipf("no %s: %v", name, err)
@@ -155,8 +155,13 @@ func threeReleases(t *testing.T) (web *releases, address string) {
 	source := sourceCopy(t)
 	pages(t, source)
 	web = &releases{dir: t.TempDir(), agents: make(chan string, 100)}
+	main, spare := newKey(t), newKey(t)
+	write(t, filepath.Join(source, keyFile), main.public+spare.public, 0o600)
+	command(t, source, "git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "keys")
 	web.publish(t, source, "1.0.0")
+	main.sign(t, filepath.Join(web.dir, "1.0.0"))
 	web.publish(t, source, "1.2.0")
+	spare.sign(t, filepath.Join(web.dir, "1.2.0"))
 	// It upgrades the database, and then it does not start.
 	commit(t, source, map[string][2]string{
 		"internal/store/goback.go":    {"// restoring is", "func init() { migrations = append(migrations, \"CREATE TABLE of_the_next (x INTEGER)\") }\n\n// restoring is"},
@@ -164,6 +169,7 @@ func threeReleases(t *testing.T) (web *releases, address string) {
 		"internal/install/install.go": {"healthTimeout = 60 * time.Second", "healthTimeout = 3 * time.Second"},
 	})
 	web.publish(t, source, "1.1.0")
+	main.sign(t, filepath.Join(web.dir, "1.1.0"))
 	web.latest.Store("1.0.0")
 	server := httptest.NewServer(web)
 	t.Cleanup(server.Close)
@@ -220,7 +226,18 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases) {
 	}
 	lives()
 
+	// The signature of another release is as good as none.
+	signature := filepath.Join(web.dir, "1.2.0", "SHA256SUMS.sig")
+	right, err := os.ReadFile(signature)
+	check(t, err)
+	wrong, err := os.ReadFile(filepath.Join(web.dir, "1.0.0", "SHA256SUMS.sig"))
+	check(t, err)
+	check(t, os.WriteFile(signature, wrong, 0o600))
 	web.latest.Store("1.2.0")
+	if got := s.update("1.2.0"); got.Version != "1.0.0" || got.Update.Job.Phase != "failed" || !strings.Contains(got.Update.Job.Error, "signature") {
+		t.Fatalf("%+v %+v", got, got.Update.Job)
+	}
+	check(t, os.WriteFile(signature, right, 0o600))
 	if out := s.run(program, "update", "--check"); !strings.Contains(out, "1.2.0 is available") {
 		t.Error(out)
 	}
@@ -228,6 +245,12 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases) {
 		t.Fatalf("%+v %+v", got, got.Update.Job)
 	}
 	lives()
+	web.latest.Store("1.0.0")
+	cmd := exec.Command("sh")
+	cmd.Stdin, cmd.Env, cmd.Dir = strings.NewReader(string(script)), s.env, s.home
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "1.2.0 is installed, and the release 1.0.0 is older") {
+		t.Errorf("an older release: %v %s", err, out)
+	}
 	log, err := os.ReadFile(filepath.Join(s.data, "update", "log"))
 	check(t, err)
 	if strings.Contains(string(log), "Code: ") {

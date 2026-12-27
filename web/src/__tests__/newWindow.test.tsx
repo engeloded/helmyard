@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NewWindowButton } from '@/components/NewWindowButton'
+import { NewWindowMenu } from '@/components/NewWindowMenu'
 import { SessionMenu } from '@/components/SessionActions'
 import { ShellContext, type ShellState } from '@/routes/shellContext'
 import { editorPagePath } from '@/lib/editor'
@@ -63,13 +64,50 @@ describe('open in a new window', () => {
     window.history.pushState({}, '', '/')
   })
 
-  it('shows the button of the header in the installed app only: a tab has the browser for it', () => {
-    render(<NewWindowButton label="Open in new window" installedOnly />)
+  const header = (installed: boolean) => {
+    render(
+      <ShellContext.Provider value={{ healthz: { editor: { installed }, default_cwd: '/home/me' } } as ShellState}>
+        <NewWindowMenu />
+      </ShellContext.Provider>,
+    )
+  }
+  const pick = (name: string) => {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'New window' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('menuitem', { name }))
+  }
+
+  it('opens the app or the editor from the header, with no session to pick', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    media('display-mode: standalone')
+    header(true)
+    expect(screen.getByRole('button', { name: 'New window' }).textContent).toBe('New window')
+    pick('Helmyard')
+    expect(open).toHaveBeenLastCalledWith('/', '_blank', 'noopener')
+    pick('Editor')
+    expect(open).toHaveBeenLastCalledWith('/editor?folder=%2Fhome%2Fme', '_blank', 'noopener')
+  })
+
+  it('offers no editor in the header where none is installed', () => {
+    media('display-mode: standalone')
+    header(false)
+    fireEvent.keyDown(screen.getByRole('button', { name: 'New window' }), { key: 'Enter' })
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Helmyard'])
+  })
+
+  it('has no control in the header of a tab, nor on a phone', () => {
+    header(true)
     expect(screen.queryByRole('button')).toBeNull()
     cleanup()
-    media('display-mode: standalone')
-    render(<NewWindowButton label="Open in new window" installedOnly />)
-    expect(screen.getByRole('button', { name: 'Open in new window' })).toBeTruthy()
+    media('display-mode: standalone', 'max-width')
+    header(true)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('offers both on the icon of the installed app', () => {
+    expect(pwaManifest.shortcuts?.map(({ name, url }) => [name, url])).toEqual([
+      ['New window', '/'],
+      ['Editor', '/editor'],
+    ])
   })
 
   // Any mode but the browser's own would send a launch into a window that is open.

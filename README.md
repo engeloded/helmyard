@@ -46,12 +46,13 @@ Then run this as yourself. It refuses to run as root.
 curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh
 ```
 
-The script downloads the newest release, compares its checksum and runs the installer inside. The program goes to
-`~/.local/bin/helmyard` and the service starts, now and at every boot. The installer asks whether you also want VS Code in
-the browser. You can say no and add it later.
+The script downloads the newest release, verifies its checksum and, once releases are signed, its signature, and runs the
+installer inside. The program goes to `~/.local/bin/helmyard` and the service starts, now and at every boot. That is all it
+installs. If tmux is missing or too old, it shows the command of brew, apt, dnf or pacman that gets it and runs it only if
+you say yes. Without a terminal it asks nothing. It never installs Homebrew.
 
-To answer the installer in advance, pass flags after `sh -s --`. For example, `--no-vscode` skips the question and
-`--dry-run` only shows what would happen:
+For unattended installs pass flags after `sh -s --`, such as `--hooks` or `--vscode --accept-vscode-license`. `--dry-run`
+only shows what would happen:
 
 ```sh
 curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh -s -- --dry-run
@@ -59,11 +60,15 @@ curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/instal
 
 If you prefer to do it by hand, take the archive for your system and `SHA256SUMS` from the
 [releases page](https://github.com/engeloded/helmyard/releases), check the sum, unpack and run `./install.sh`.
+[docs/releasing.md](docs/releasing.md#what-is-checked) says how to verify the signature, `SHA256SUMS.sig`.
 
 ### Updates
 
 Helmyard asks GitHub every six hours whether there is a new release. When there is one, the app shows it with a link to its
 notes. Nothing is installed until you press Update or run `helmyard update`. Your sessions keep running through it.
+
+Once a version has the maintainer's public keys built in, it installs an update only if one of those keys signed it. The private
+keys are not on GitHub. Versions from before the first keys, such as the first betas, compare only the checksum.
 
 If the new version does not start, the old one is put back, together with its database. The request to GitHub says nothing
 about you or your machine. You can turn the check off with `updates: { check: false }`.
@@ -91,8 +96,10 @@ It prints a link with a code that is good for one browser, for 10 minutes. Open 
 the link is a random one that belongs to your install, so plain `localhost` will not log you in. [Security](#security)
 says why.
 
-A new install opens a short setup. It shows the agents it found and asks about your shell, your project folders and the
-address to listen on. It also offers to install the hooks. Please take the hooks: they are how Claude Code and Codex tell
+A new install opens a short setup. It shows the agents it found, and you can add one that runs through a wrapper. Then it asks
+about permissions, your project folders, alerts, what happens to sessions after a reboot, the address to listen on, the shell
+and the colours. You can pass each step by. It offers VS Code in the browser, whose license you accept there. It also offers to
+install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
 alone.
 
@@ -122,7 +129,8 @@ started from Helmyard, and continues the one you pick.
 Chat is a readable view of a running agent. Messages appear as they are written, tool calls are folded, and edits are shown
 as diffs. You can:
 
-- write to the agent, attach photos, queue messages while it works, and stop it
+- write to the agent, attach photos, queue messages while it works, and stop it (escape sequences and control characters in
+  pasted text are taken out)
 - start a line with `!` to run a shell command, as in the agent's own terminal (Claude then answers it, which costs a turn)
 - answer its questions and permission requests, and approve a plan or send it back
 - change the model, the reasoning effort and the permission mode of a running session, with the model list taken from the
@@ -148,8 +156,13 @@ reads git here.
 ### Alerts
 
 Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. The
-alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push needs
-HTTPS. ntfy does not, so it is the quickest way to reach a phone.
+alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is on
+by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
+neither, so it is the quickest way to reach a phone. The bell, the Settings and the setup show whether push works on the device
+you hold, and send a test.
+
+On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
+the browser you use. An app installed from Chrome counts as Chrome.
 
 ### On a phone
 
@@ -359,8 +372,8 @@ What it does not do:
 
 - It does not sandbox the agents. They run as your user, with the permissions you give them. `yolo` means they never ask.
 - It does not protect you from other programs that run as your user. They can read Helmyard's files.
-- **Releases are not signed yet.** The checksum comes from the same place as the download. It catches a broken download. It
-  would not catch someone who took over the repository.
+- **The first install trusts GitHub.** Updates are checked against the keys that your Helmyard already has, if any. The one-line
+  installer comes from the same place as the release, so it would not catch someone who took over the repository.
 
 Helmyard has no telemetry. It asks GitHub for updates. It talks to ntfy, your browser's push service or Microsoft only
 if you turn those features on, and to PyPI when you install the MCP server of the ticket board. If an agent uses its own
@@ -392,7 +405,8 @@ Session commands take `--json` for scripts. `helmyard wait` exits with 4 when th
 
 macOS support is new and little tested. Expect rough edges, and please tell me about them.
 
-Install tmux first with `brew install tmux`, then use the same one-line installer in Terminal on the Mac itself. A few
+Use the same one-line installer in Terminal on the Mac itself. It gets tmux through [Homebrew](https://brew.sh) if you
+let it, so have that or tmux first. A few
 things differ from Linux:
 
 - The service starts when you log in, and not before.

@@ -27,6 +27,7 @@ const REFUSALS: Partial<Record<ChatRefusal, string>> = {
   'not-found': 'Helmyard cannot type into this session. Answer in Terminal.',
   dead: 'The session has ended.',
   question: CHANGED,
+  busy: 'Somebody types in Terminal, or something else is on its way to this session, so nothing was sent. Try again in a moment.',
   answered: 'This had its answer already, maybe from another device, so nothing was sent. Look again.',
   subagent: 'Terminal shows a subagent. Go back to the main agent there, then answer.',
   'side-pane': 'Terminal is in the pane beside the conversation. Leave it there, then answer.',

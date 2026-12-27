@@ -9,8 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/harness"
@@ -174,8 +172,9 @@ func (s *Server) readMessage(w http.ResponseWriter, r *http.Request, request any
 	if !readBody(w, r, request) {
 		return m, false
 	}
-	m.Text = strings.TrimSpace(in.Text)
-	if problem := chatProblem(*in, m.Text); problem != "" {
+	text := strings.TrimSpace(harness.PlainText(in.Text))
+	m.Text = harness.AsCleaned(in.Text, text)
+	if problem := chatProblem(*in, text); problem != "" {
 		writeJSON(w, http.StatusBadRequest, apiError{Error: problem})
 		return m, false
 	}
@@ -218,16 +217,11 @@ func chatProblem(in ChatInput, text string) string {
 // maxMessageBytes bounds a message: more is a file's work.
 const maxMessageBytes = 32 << 10
 
-// textProblem says why a text cannot be typed into a session, "" when it can.
+// textProblem says why a text cannot be typed into a session, "" when it can. The text is
+// cleaned with harness.PlainText first.
 func textProblem(text string) string {
-	switch {
-	case len(text) > maxMessageBytes:
+	if len(text) > maxMessageBytes {
 		return "the message is longer than 32 KiB; send the path of a file instead"
-	case strings.ContainsFunc(text, func(r rune) bool {
-		return r == utf8.RuneError || unicode.IsControl(r) && r != '\n' && r != '\t'
-	}):
-		// An escape sequence could end the paste early and press keys.
-		return "the message must be plain UTF-8 text without control characters"
 	}
 	return ""
 }
@@ -295,8 +289,9 @@ func (s *Server) chatAnswer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, apiError{Error: "the answer needs an id of its own"})
 		return
 	}
-	for _, a := range in.Answers {
-		if problem := textProblem(a.Own); problem != "" {
+	for i, a := range in.Answers {
+		in.Answers[i].Own = harness.PlainText(a.Own)
+		if problem := textProblem(in.Answers[i].Own); problem != "" {
 			writeJSON(w, http.StatusBadRequest, apiError{Error: problem})
 			return
 		}
@@ -338,7 +333,7 @@ func (s *Server) chatScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "start": screen.Start, "cut": screen.Cut, "line": screen.Line})
+	writeJSON(w, http.StatusOK, map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "start": screen.Start, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line})
 }
 
 // chatReady answers GET /sessions/{id}/chat/ready: whether the agent has started, so that it
@@ -429,6 +424,7 @@ func (s *Server) chatPlanAnswer(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &in) {
 		return
 	}
+	in.Own = harness.PlainText(in.Own)
 	problem := textProblem(in.Own)
 	if in.Plan == "" || in.Number < 0 || in.Number > 9 {
 		problem = "the answer names no plan or no choice"

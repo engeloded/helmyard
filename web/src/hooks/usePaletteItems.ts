@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { History, Moon, Play, RotateCcw, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
+import { AppWindow, History, Moon, Play, RotateCcw, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
 import { getHistory, getHome } from '@/api/client'
 import type { Home, PastSession, Session } from '@/api/types'
 import { useTheme } from '@/components/ui/theme-provider'
@@ -10,6 +10,7 @@ import type { PaletteItem } from '@/lib/paletteItems'
 import { formatRelative } from '@/lib/relativeTime'
 import { isShell, kindOf } from '@/lib/sessionKind'
 import { sessionLabel } from '@/lib/sessionName'
+import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { navItems } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { startersOf, useAgents, useQuickStart } from './useQuickStart'
@@ -65,6 +66,7 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
   const projects = useProjects()
   const starters = startersOf(useAgents())
   const quick = useQuickStart()
+  const windows = useNewWindows()
 
   const open = (sessionId: string, chat = false) => void navigate({ to: '/sessions/$sessionId', params: { sessionId }, search: chat ? { view: 'chat' } : {} })
   const iconOf = (s: Session) => (isShell(s) ? SquareTerminal : Sparkles)
@@ -81,6 +83,9 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
       .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: `${kindOf(s)}, ${folderName(s.cwd)}`, words: wordsOf(s), icon: iconOf(s), run: () => open(s.id) })),
     { id: 'new', section: 'Actions', label: 'New session…', hint: 'Choose the agent, the folder and the first message', words: 'start launch', icon: Play, run: onNew },
     { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
+    ...(windows ? appWindows(healthz) : []).map(({ name, path }): PaletteItem => ({
+      id: `window ${name}`, section: 'Actions', label: `New ${name === 'Editor' ? 'editor' : name} window`, words: 'open another', icon: AppWindow, run: () => openInNewWindow(path),
+    })),
     ...projects.flatMap((project, i) =>
       starters.map((starter): PaletteItem => ({
         id: `start ${starter.label} ${project.folder}`,

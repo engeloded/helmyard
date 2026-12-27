@@ -110,11 +110,7 @@ func (s *Server) onMachine(a config.Agent) bool {
 	if s.cfg.Programs == nil {
 		return true
 	}
-	program := string(a.Harness)
-	if len(a.Command) > 0 {
-		program = a.Command[0]
-	}
-	_, err := s.cfg.Programs(program)
+	_, err := s.cfg.Programs(programOf(a))
 	return err == nil
 }
 

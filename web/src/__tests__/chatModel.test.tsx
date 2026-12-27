@@ -20,13 +20,13 @@ const size = (tokens: number, limit = 0, model = 'Opus 5.6') => ({ tokens, limit
 
 describe('what a session runs with', () => {
   it('has the model first on a phone, and the agent only while nothing else is known', () => {
-    expect(setupParts({ model: 'GPT-6.2 Sol', effort: 'xhigh', mode: 'full access, never asks' }, 'codex')).toEqual(['GPT-6.2 Sol', 'extra high', 'full access, never asks'])
+    expect(setupParts({ model: 'GPT-6.2 Sol', effort: 'xhigh', mode: 'full access, never asks' }, 'codex')).toEqual(['GPT-6.2 Sol', 'extra high', 'Full access'])
     expect(setupParts({ model: 'Opus 5.6' }, 'claude')).toEqual(['Opus 5.6'])
     expect(setupParts(null, 'claude')).toEqual(['Claude'])
   })
 
   it('is one short line, without what is not known', () => {
-    expect(setupLine({ model: 'Opus 5.6', effort: 'xhigh', mode: 'bypass permissions' }, 'claude')).toBe('Claude · Opus 5.6 · extra high · bypass permissions')
+    expect(setupLine({ model: 'Opus 5.6', effort: 'xhigh', mode: 'bypass permissions' }, 'claude')).toBe('Claude · Opus 5.6 · extra high · Bypass permissions')
     expect(setupLine({ model: 'GLM 5.3' }, 'claude')).toBe('Claude · GLM 5.3')
     expect(setupLine(null, 'codex')).toBe('Codex')
   })
@@ -220,14 +220,57 @@ describe('the model button', () => {
     expect(within(sheet).getByRole('radio', { name: 'high' })).toBeChecked()
     await click(within(sheet).getByRole('radio', { name: /Haiku/ }))
     expect(api.chooseChatModel).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'haiku', undefined)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    // It stays open for the next choice, and shows this one before the conversation tells it.
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Applied.')
+    expect(within(sheet).getByRole('radio', { name: /Haiku/ })).toBeChecked()
+    expect(within(sheet).getByRole('group', { name: 'Effort of Haiku 5.5' })).toBeInTheDocument()
     expect(screen.getByText('Haiku 5.5, in this session only.')).toBeInTheDocument()
+    await click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     // What was said of this choice is not there during the next one.
     api.chooseChatModel.mockReturnValue(new Promise(() => {}))
     await openList()
+    expect(screen.queryByText('Applied.')).toBeNull()
     await click(screen.getByRole('radio', { name: /Haiku/ }))
     expect(screen.queryByText('Haiku 5.5, in this session only.')).toBeNull()
+  })
+
+  it('goes by the conversation again when it tells something else than the choice', async () => {
+    await show()
+    await openList()
+    await click(screen.getByRole('radio', { name: 'extra high' }))
+    expect(screen.getByRole('radio', { name: 'extra high' })).toBeChecked()
+    api.getChat.mockResolvedValue(page({ entries: [], newer: 'c~1~30', setup: { model: 'Opus 5.6', model_id: 'claude-opus-5-6', effort: 'low', context: size(90_000) } }))
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByRole('radio', { name: 'low' })).toBeChecked()
+  })
+
+  it.each([['Haiku 5.5', 'haiku'], ['Plan', 'plan']])('takes no other choice while %s applies', async (tapped) => {
+    let done: (value: unknown) => void = () => {}
+    const waits = new Promise((resolve) => (done = resolve))
+    api.chooseChatModel.mockReturnValue(waits)
+    api.chooseChatMode.mockReturnValue(waits)
+    api.getChatModes.mockResolvedValue({ modes: ['ask', 'plan', 'auto'], began: 'ask', now: 'auto', harness: 'claude' })
+    await show()
+    await openList()
+    await click(screen.getByRole('radio', { name: new RegExp(`^${tapped}`) }))
+    for (const name of [/^Opus 5.6/, /^Haiku/, /^extra high|^Changing/, /^Manual/]) {
+      for (const item of screen.getAllByRole('radio', { name })) expect(item).toBeDisabled()
+    }
+    await act(async () => done({ outcome: 'changed', mode: 'plan' }))
+    expect(screen.getByRole('dialog', { name: 'Model' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Manual' })).toBeEnabled()
+    expect(screen.getByRole('radio', { name: /^Opus 5.6/ })).toBeEnabled()
+    expect(screen.getByText('Applied.')).toBeInTheDocument()
+  })
+
+  it('closes with Escape', async () => {
+    await show()
+    await openList()
+    await click(screen.getByRole('radio', { name: /Haiku/ }))
+    await act(async () => void fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('changes the effort of the model that runs', async () => {
@@ -275,7 +318,8 @@ describe('the model button', () => {
       await click(screen.getByRole('radio', { name: /Fast One/ }))
       await click(screen.getByRole('radio', { name: 'Restart with Fast One' }))
       expect(api.chooseChatModel).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'team/fast-1', undefined, true)
-      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByRole('radio', { name: /Fast One/ })).toBeChecked()
       expect(screen.getByText('Fast One, in this session only.')).toBeInTheDocument()
     })
 
@@ -344,5 +388,6 @@ describe('the model button', () => {
     expect(screen.getByRole('menuitemradio', { name: /Opus 5.6/ })).toBeChecked()
     await click(screen.getByRole('menuitemradio', { name: /Haiku/ }))
     expect(api.chooseChatModel).toHaveBeenCalledOnce()
+    expect(screen.getByRole('menuitemradio', { name: /Haiku/ })).toBeChecked()
   })
 })

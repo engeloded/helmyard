@@ -44,7 +44,7 @@ export async function start(agent: 'claude' | 'codex', leaves?: (conversation: s
     answers(84_000)
     type(`model ${file}`)
     await expect.poll(() => capturePane(tmux)).toContain('bypass permissions on')
-    return { id, tmux, file, answers, models: { first: 'Opus 5.6', second: 'Haiku 5.5', hidden: 'Sonnet 5', mode: 'bypass permissions', limit: '367K' } }
+    return { id, tmux, file, answers, models: { first: 'Opus 5.6', second: 'Haiku 5.5', hidden: 'Sonnet 5', mode: 'Bypass permissions', limit: '367K' } }
   }
   const event = (payload: object) => line({ type: 'event_msg', payload })
   const answers = (tokens: number) => {
@@ -58,5 +58,5 @@ export async function start(agent: 'claude' | 'codex', leaves?: (conversation: s
   answers(84_000)
   type(`model ${file}`)
   await expect.poll(() => capturePane(tmux)).toContain('GPT-6.2 Sol medium')
-  return { id, tmux, file, answers, models: { first: 'GPT-6.2 Sol', second: 'GPT-6.3 Astra', hidden: 'GPT-5.6 Luna', mode: 'full access, never asks', limit: '450K' } }
+  return { id, tmux, file, answers, models: { first: 'GPT-6.2 Sol', second: 'GPT-6.3 Astra', hidden: 'GPT-5.6 Luna', mode: 'Full access', limit: '450K' } }
 }

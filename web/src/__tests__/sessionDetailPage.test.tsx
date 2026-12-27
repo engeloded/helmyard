@@ -63,12 +63,13 @@ describe('SessionDetailPage', () => {
   })
 
   it('offers Attach and Kill on a running session, and Resume once its agent has ended', async () => {
-    world.session = make({ agent_exited: true, resumable: true })
+    world.session = make({ agent_exited: true, exit_code: 1, resumable: true })
     renderDetail()
     expect(await screen.findByRole('button', { name: 'Attach' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Kill' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
-    expect(screen.getByText('agent ended')).toBeInTheDocument()
+    expect(screen.getByText('agent ended, status 1')).toBeInTheDocument()
+    expect(screen.queryByText('running')).toBeNull()
   })
 
   it('lets a pending session be killed, the only way out of a stuck start', async () => {

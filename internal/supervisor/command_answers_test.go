@@ -1,11 +1,13 @@
 package supervisor
 
 import (
-	"github.com/engeloded/helmyard/internal/harness"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 func TestPageWithoutAMessageBox(t *testing.T) {
@@ -50,7 +52,7 @@ func TestWhatACommandSaysOnTheScreen(t *testing.T) {
 		"a message after it":          {box("• three", "/pwd", "• /home/me", "", "› Fix it"), "", false},
 	} {
 		var said commandAnswers
-		said.begin("a", "/pwd\nnow", "log 1", box("• one", "• two", "• three"), now)
+		said.begin("a", "/pwd\nnow", "log 1", box("• one", "• two", "• three"), now, nil)
 		got := said.since("a", "log 1", tc.shown, now)
 		if (got == nil) != (tc.want == "") || got != nil && (got.Text != tc.want || got.Cut != tc.cut || got.Command != "/pwd" || got.Run == "") {
 			t.Errorf("%s: %+v, want %q", name, got, tc.want)
@@ -62,7 +64,7 @@ func TestWhatACommandSaysOnTheScreen(t *testing.T) {
 	screen := recordedScreens(t, "command_screens.txt")["codex-said-mcp"]
 	rows := screen.Rows()
 	var said commandAnswers
-	said.begin("a", "/mcp", "", boxBelow(rows[:slices.Index(rows, "/mcp")]...), now)
+	said.begin("a", "/mcp", "", boxBelow(rows[:slices.Index(rows, "/mcp")]...), now, nil)
 	if got := said.since("a", "", screen, now); got == nil || !strings.Contains(got.Text, "codex_tui: connected (13 tools)") {
 		t.Errorf("/mcp of Codex: %+v", got)
 	}
@@ -79,18 +81,25 @@ func TestAnAnswerIsOnlyWhatTheCommandWrote(t *testing.T) {
 	}
 	all := "• docs: connected\n• mail: failed"
 	asks, blinks, asking := boxBelow("• one", "", "• Loading MCP inventory…"), boxBelow("• one", "", "◦ Loading MCP inventory…"), "• Loading MCP inventory…"
+	warned := boxBelow("• one", "", "• Loading MCP inventory…", "", "⚠ slow")
 	for name, looks := range map[string][]look{
-		"it comes in parts":            {{2 * time.Second, "log 1", half, "• docs: connected"}, {4 * time.Second, "log 1", whole, all}},
-		"a turn begins":                {{2 * time.Second, "log 1", whole, all}, {4 * time.Second, "log 2", whole, ""}, {6 * time.Second, "log 1", whole, ""}},
-		"a new conversation":           {{2 * time.Second, "", whole, ""}},
-		"something else comes later":   {{2 * time.Second, "log 1", whole, all}, {8 * time.Second, "log 1", whole, all}, {10 * time.Second, "log 1", boxBelow("• docs: connected", "• mail: failed", "• Fast mode on"), all}},
-		"it waits for a slow server":   {{2 * time.Second, "log 1", asks, asking}, {8 * time.Second, "log 1", blinks, asking}, {14 * time.Second, "log 1", asks, asking}, {30 * time.Second, "log 1", asks, asking}, {32 * time.Second, "log 1", whole, all}},
-		"nobody looked for long":       {{time.Minute, "log 1", whole, ""}, {time.Minute + time.Second, "log 1", whole, ""}},
-		"nobody looked after the end":  {{2 * time.Second, "log 1", whole, all}, {8 * time.Second, "log 1", whole, all}, {time.Hour, "log 1", whole, all}},
-		"nobody looked before the end": {{2 * time.Second, "log 1", half, "• docs: connected"}, {time.Hour, "log 1", whole, ""}},
+		"it comes in parts":                             {{2 * time.Second, "log 1", half, "• docs: connected"}, {4 * time.Second, "log 1", whole, all}},
+		"a turn begins":                                 {{2 * time.Second, "log 1", whole, all}, {4 * time.Second, "log 2", whole, ""}, {6 * time.Second, "log 1", whole, ""}},
+		"a new conversation":                            {{2 * time.Second, "", whole, ""}},
+		"something else comes later":                    {{2 * time.Second, "log 1", whole, all}, {8 * time.Second, "log 1", whole, all}, {10 * time.Second, "log 1", boxBelow("• docs: connected", "• mail: failed", "• Fast mode on"), all}},
+		"it waits for a slow server":                    {{2 * time.Second, "log 1", asks, asking}, {8 * time.Second, "log 1", blinks, asking}, {14 * time.Second, "log 1", asks, asking}, {30 * time.Second, "log 1", asks, asking}, {70 * time.Second, "log 1", whole, all}, {76 * time.Second, "log 1", whole, all}, {80 * time.Second, "log 1", boxBelow("• docs: connected", "• mail: failed", "• Fast mode on"), all}},
+		"the answer comes long after the line has gone": {{2 * time.Second, "log 1", asks, asking}, {4 * time.Second, "log 1", before, ""}, {10 * time.Second, "log 1", before, ""}, {16 * time.Second, "log 1", whole, all}},
+		"a row below the line":                          {{2 * time.Second, "log 1", warned, asking + "\n\n⚠ slow"}, {9 * time.Second, "log 1", warned, asking + "\n\n⚠ slow"}, {15 * time.Second, "log 1", boxBelow("• one", "", "⚠ slow", "", "/mcp", "", "• docs: connected", "• mail: failed"), "/mcp\n\n" + all}},
+		"nobody looked while it loaded":                 {{2 * time.Second, "log 1", asks, asking}, {time.Minute, "log 1", whole, all}},
+		"a turn began while it loaded":                  {{2 * time.Second, "log 1", asks, asking}, {time.Minute, "log 2", whole, ""}},
+		"a command came while it loaded":                {{2 * time.Second, "log 1", asks, asking}, {time.Minute, "log 1", boxBelow("• one", "", "• docs: connected", "", "/ps", "• none"), ""}},
+		"it was typed again while it loaded":            {{2 * time.Second, "log 1", asks, asking}, {time.Minute, "log 1", boxBelow("• one", "", "/mcp", "• none", "", "/mcp", "• none"), ""}},
+		"nobody looked for long":                        {{time.Minute, "log 1", whole, ""}, {time.Minute + time.Second, "log 1", whole, ""}},
+		"nobody looked after the end":                   {{2 * time.Second, "log 1", whole, all}, {8 * time.Second, "log 1", whole, all}, {time.Hour, "log 1", whole, all}},
+		"nobody looked before the end":                  {{2 * time.Second, "log 1", half, "• docs: connected"}, {time.Hour, "log 1", whole, ""}},
 	} {
 		var said commandAnswers
-		said.begin("a", "/mcp", "log 1", before, start)
+		said.begin("a", "/mcp", "log 1", before, start, harness.RulesOf(store.HarnessCodex).Loading)
 		for _, l := range looks {
 			text := ""
 			if got := said.since("a", l.written, l.shown, start.Add(l.after)); got != nil {
@@ -105,7 +114,7 @@ func TestAnAnswerIsOnlyWhatTheCommandWrote(t *testing.T) {
 	runs := map[string]bool{}
 	for i := range 2 { // the same command with the same answer
 		now := start.Add(time.Duration(i) * time.Second)
-		said.begin("a", "/mcp", "log 1", before, now)
+		said.begin("a", "/mcp", "log 1", before, now, nil)
 		runs[said.since("a", "log 1", whole, now).Run] = true
 	}
 	if len(runs) != 2 {
@@ -125,14 +134,14 @@ func TestAnswerBelowThePinnedMessage(t *testing.T) {
 		rule := strings.Repeat("─", 43)
 		return harness.Screen{Styled: strings.Join(append(rows, "", rule, "› Ask Codex to do anything", rule), "\n"), CursorX: 2, CursorY: len(rows) + 2}
 	}
-	said.begin("a", "/mcp", "log 1", box("  the banner", "", "› hello", "", "■ no", "model here"), now)
+	said.begin("a", "/mcp", "log 1", box("  the banner", "", "› hello", "", "■ no", "model here"), now, nil)
 	got := said.since("a", "log 1", box("› hello", "", "model here", "", "/mcp", "", "  • docs: connected (3 tools)"), now.Add(time.Second))
 	if got == nil || got.Cut || !strings.Contains(got.Text, "docs") || strings.Contains(got.Text, "hello") {
 		t.Fatalf("%+v", got)
 	}
 	// The same command again, with nothing new on the screen but its answer.
 	again := box("› hello", "", "/mcp", "", "  • docs: connected (3 tools)")
-	said.begin("a", "/mcp", "log 1", again, now)
+	said.begin("a", "/mcp", "log 1", again, now, nil)
 	if got = said.since("a", "log 1", box("› hello", "", "  • docs: connected (3 tools)", "", "/mcp", "", "  • docs: connected (3 tools)"), now.Add(time.Second)); got == nil || got.Text != "/mcp\n\n  • docs: connected (3 tools)" {
 		t.Fatalf("again: %+v", got)
 	}

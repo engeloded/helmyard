@@ -1,8 +1,10 @@
 // The choices of the config file in words.
 
+import type { PermissionMode } from '@/api/types'
+import { modeName } from '@/lib/permissionModes'
+
 const WORDS: Record<string, string> = {
   claude: 'Claude Code',
-  yolo: 'Never ask',
   with_parent: 'With their session',
   resume: 'Resume',
   continue: 'Resume and go on',
@@ -12,7 +14,9 @@ const WORDS: Record<string, string> = {
   parent_session: 'Session that started it',
 }
 
-export function wordOf(choice: string): string {
+/** `path` is the setting: what it means decides about some words. */
+export function wordOf(choice: string, path?: string): string {
+  if (path === 'permissions') return modeName(undefined, choice as PermissionMode)
   if (WORDS[choice]) return WORDS[choice]
   const words = choice.replaceAll('_', ' ')
   return words && words[0].toUpperCase() + words.slice(1)

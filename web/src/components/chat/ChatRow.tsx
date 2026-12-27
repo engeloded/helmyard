@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { formatDuration, type ChatCall } from './chatBlocks'
 import { CopyMessage } from './ChatCopy'
 import { ChatPhotos, ChatSession } from './ChatPhotos'
-import { ChatAgent } from './chatSubagents'
+import { ChatAgent } from './subagentList'
 import { ChatShellOutput } from './ChatShellOutput'
 import { ChatText } from './ChatText'
 
@@ -53,6 +53,10 @@ export const ChatEdit = createContext<((entry: ChatEntry) => void) | null>(null)
 /** The agent cannot give photos back to the page, and a command is no message. */
 const isEditable = ({ text, photos }: ChatEntry) => Boolean(text) && !photos && !/^[/!]/.test(text!)
 
+/** The time stands beside a text that leaves room for it, and else below: it never makes the text
+ *  narrower, which would break its words. */
+const BESIDE_TIME = 'flex flex-wrap items-end gap-x-4'
+
 function UserMessage({ entry, conversation }: { entry: ChatEntry; conversation: string }) {
   // Nobody but the agent that started it writes to a subagent.
   const isTask = useContext(ChatAgent) !== ''
@@ -60,22 +64,28 @@ function UserMessage({ entry, conversation }: { entry: ChatEntry; conversation: 
   return (
     <div data-user-message className="glass relative ml-auto w-fit max-w-[88%] rounded-[1.375rem] rounded-br-md px-4 py-3 text-base leading-normal md:max-w-[78%] md:px-[1.125rem]">
       <span className="sr-only">{isTask ? 'Task' : 'You'}: </span>
-      {entry.text && <CopyMessage entries={[entry]} conversation={conversation} what={isTask ? 'the task' : 'your message'} className="float-right -mr-1.5 ml-1 bg-card pointer-coarse:after:-inset-y-2.5" />}
-      {onEdit && isEditable(entry) && (
-        <button
-          type="button"
-          aria-label="Edit your message"
-          title="Edit"
-          onClick={() => onEdit(entry)}
-          className="relative float-right ml-1 grid h-6 w-7 select-none place-items-center rounded-sm bg-card text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:mr-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:content-[''] pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:group-hover/row:opacity-100"
-        >
-          <Pencil aria-hidden="true" className="h-[15px] w-[15px]" />
-        </button>
-      )}
-      {entry.at && <Clock at={entry.at} />}
-      <LongText entry={entry} conversation={conversation}>
-        {(text) => <div data-user-text className={cn('whitespace-pre-wrap break-words', entry.shell && 'font-mono text-[15px]')}>{text}</div>}
-      </LongText>
+      <div className={BESIDE_TIME}>
+        <div className="min-w-0 max-w-full">
+          <LongText entry={entry} conversation={conversation}>
+            {(text) => <div data-user-text className={cn('whitespace-pre-wrap break-words', entry.shell && 'font-mono text-[15px]')}>{text}</div>}
+          </LongText>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center">
+          {entry.at && <Clock at={entry.at} />}
+          {onEdit && isEditable(entry) && (
+            <button
+              type="button"
+              aria-label="Edit your message"
+              title="Edit"
+              onClick={() => onEdit(entry)}
+              className="relative ml-1 grid h-6 w-7 select-none place-items-center rounded-sm bg-card text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:mr-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:content-[''] pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:group-hover/row:opacity-100"
+            >
+              <Pencil aria-hidden="true" className="h-[15px] w-[15px]" />
+            </button>
+          )}
+          {entry.text && <CopyMessage entries={[entry]} conversation={conversation} what={isTask ? 'the task' : 'your message'} className="-mr-1.5 ml-1 bg-card pointer-coarse:after:-inset-y-2.5" />}
+        </div>
+      </div>
       {entry.photos ? <ChatPhotos conversation={conversation} entry={entry.id} count={entry.photos} /> : null}
     </div>
   )
@@ -86,8 +96,10 @@ function UserMessage({ entry, conversation }: { entry: ChatEntry; conversation: 
 function OthersMessage({ entry, conversation }: { entry: ChatEntry; conversation: string }) {
   return (
     <div data-others-message className="relative w-fit max-w-[88%] rounded-[1.375rem] rounded-bl-md border border-dashed border-border px-4 py-3 text-base leading-normal md:max-w-[78%] md:px-[1.125rem]">
-      {entry.at && <Clock at={entry.at} />}
-      <p className="text-[13px] font-medium leading-6 text-muted-foreground">Message from {entry.from}</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <p className="min-w-0 max-w-full break-words text-[13px] font-medium leading-6 text-muted-foreground">Message from {entry.from}</p>
+        {entry.at && <Clock at={entry.at} />}
+      </div>
       <LongText entry={entry} conversation={conversation}>
         {(text) => <div className="whitespace-pre-wrap break-words">{text}</div>}
       </LongText>
@@ -100,7 +112,7 @@ function Clock({ at }: { at: string }) {
   const today = new Date().toDateString() === time.toDateString()
   const text = time.toLocaleString(undefined, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   return (
-    <time dateTime={at} title={time.toLocaleString()} className="float-right ml-4 text-[13px] font-normal leading-6 tabular-nums text-muted-foreground">
+    <time dateTime={at} title={time.toLocaleString()} className="shrink-0 text-[13px] font-normal leading-6 tabular-nums text-muted-foreground">
       {text}
     </time>
   )
@@ -142,15 +154,17 @@ export function ChatAnswers({ call }: { call: ChatCall }) {
   const rows = questions.map((q) => ({ question: q.text, answer: answers.find((a) => a.question === q.text)?.answer || (call.result ? 'No answer' : '') }))
   return (
     <div className="glass relative ml-auto w-fit max-w-[88%] rounded-[1.375rem] rounded-br-md px-4 py-3 md:max-w-[78%] md:px-[1.125rem]">
-      {call.endedAt && <Clock at={call.endedAt} />}
-      <dl className="space-y-2">
-        {rows.map((row, i) => (
-          <div key={i}>
-            <dt className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{row.question}</dt>
-            {row.answer && <dd className="whitespace-pre-wrap break-words text-base font-medium">{row.answer}</dd>}
-          </div>
-        ))}
-      </dl>
+      <div className={BESIDE_TIME}>
+        <dl className="min-w-0 max-w-full space-y-2">
+          {rows.map((row, i) => (
+            <div key={i}>
+              <dt className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{row.question}</dt>
+              {row.answer && <dd className="whitespace-pre-wrap break-words text-base font-medium">{row.answer}</dd>}
+            </div>
+          ))}
+        </dl>
+        {call.endedAt && <div className="ml-auto"><Clock at={call.endedAt} /></div>}
+      </div>
     </div>
   )
 }

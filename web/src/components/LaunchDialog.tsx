@@ -3,14 +3,15 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { Bot, RotateCcw, SquareTerminal } from 'lucide-react'
 import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
 import { DialogError } from '@/components/DialogError'
-import { BrowseFolder } from '@/components/FolderPicker'
+import { FolderField } from '@/components/FolderPicker'
 import { PromptNotes, RunningNote } from '@/components/TicketStartNotes'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getAgents, launchSession, listSessions } from '@/api/client'
-import { APIError, type ActionPrompt, type Agents, type PermissionMode, type Snapshot } from '@/api/types'
+import { getAgents, launchSession } from '@/api/client'
+import { APIError, type ActionPrompt, type Agents, type PermissionMode } from '@/api/types'
 import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
 import { useDialogAction } from '@/hooks/useDialogAction'
+import { useFolderChoices } from '@/hooks/useFolderChoices'
 import { errorMessage } from '@/lib/errorMessage'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
 import { cn } from '@/lib/utils'
@@ -65,28 +66,12 @@ function Field({ label, children }: { label: string; children: (id: string) => R
   )
 }
 
-/** The folders that sessions have run in, to choose from. */
-function useKnownFolders(snapshot: Snapshot | null): string[] {
-  const [past, setPast] = useState<string[]>([])
-  useEffect(() => {
-    let left = false
-    listSessions({ include_dead: true, limit: 100 }).then(
-      (list) => !left && setPast(list.items.map((s) => s.cwd)),
-      () => {}, // only suggestions: the folder can be typed
-    )
-    return () => {
-      left = true
-    }
-  }, [])
-  return [...new Set([...(snapshot?.sessions.map((s) => s.cwd) ?? []), ...past])].sort()
-}
-
 /** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
  *  it starts an action of a ticket: the daemon fills the fields in and the user may change them. With
  *  `shell` it opens on the shell, in that place. */
 export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; start?: TicketStart; shell?: ShellStart }) {
   const navigate = useNavigate()
-  const { healthz, snapshot, toast, openResume } = useShell()
+  const { healthz, toast, openResume } = useShell()
   const [asShell, setAsShell] = useState(Boolean(shell))
   const [agents, setAgents] = useState<Agents | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -100,10 +85,9 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   const [edited, setEdited] = useState<{ text: string; from: ActionPrompt | null } | null>(null)
   /** The session that a failed start left behind: another try would make a second one. */
   const [leftBehind, setLeftBehind] = useState('')
-  const folders = useKnownFolders(snapshot)
-  const foldersId = useId()
+  const choices = useFolderChoices()
   const promptRef = useRef<HTMLTextAreaElement>(null)
-  const { pending, error, run, onOpenChange } = useDialogAction(onClose)
+  const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
 
   useEffect(() => {
     let left = false
@@ -125,7 +109,9 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   const { model, effort } = ownModel && ownModel.agent === agent?.name ? ownModel : OWN_CHOICE
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
   // A ticket's session opens in its project's folder, or in one that the user says.
-  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (healthz?.default_cwd ?? ''))
+  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : choices ? (choices[0] ?? healthz?.default_cwd ?? '') : '')
+  /** The folder to preselect is still being read. */
+  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd
   const name = ownName ?? filled.answer?.label ?? ''
   const prompt = edited?.text ?? filled.answer?.prompt ?? ''
   /** The answer whose text is shown: an edited one keeps its own, however late another comes. */
@@ -133,6 +119,11 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   /** The prompt that would be sent is still another agent's, or none yet. */
   const waitingForPrompt = Boolean(start) && edited === null && !filled.isFor(agent?.name)
 
+  // A folder can also come from the picker, which is no input of the form.
+  const pickFolder = (next: string) => {
+    clearError()
+    setOwnFolder(next)
+  }
   const chooseAgent = (next: string) => {
     setOwnAgent(next)
     setOwnModel(null)
@@ -176,6 +167,8 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
+        // What gets the focus does not end up behind the buttons.
+        className="scroll-pb-28"
         onOpenAutoFocus={(event) => {
           if (!start) return
           event.preventDefault()
@@ -191,6 +184,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
         {start && <RunningNote ticket={start.ticket} onFollow={onClose} />}
         <form
           className="space-y-3"
+          onChange={clearError}
           onSubmit={(event) => {
             event.preventDefault()
             void launch()
@@ -220,9 +214,28 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
                         {a.name}
                       </option>
                     ))}
+                    {agents?.unavailable?.map((a) => (
+                      <option key={a.name} value={a.name} disabled>
+                        {a.name} (unavailable)
+                      </option>
+                    ))}
                   </select>
                 )}
               </Field>
+              {agents?.default_missing && agent && (
+                <p role="alert" className="text-xs text-warning-foreground">
+                  The default agent is {agents.default_missing}, which cannot be used now. {agent.name} is chosen instead.
+                </p>
+              )}
+              {agents?.unavailable && (
+                <ul className="space-y-0.5 break-words text-xs text-muted-foreground">
+                  {agents.unavailable.map((a) => (
+                    <li key={a.name}>
+                      {a.name}: {a.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <Field label="Model">
                 {(id) => <AgentModelSelect id={id} className={fieldClass} agent={agent} value={{ model, effort }} onSet={(next) => setOwnModel({ agent: agent?.name, ...next })} />}
               </Field>
@@ -243,25 +256,8 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
             </>
           )}
           <Field label="Folder">
-            {(id) => (
-              <div className="flex gap-2">
-                <input
-                  id={id}
-                  list={foldersId}
-                  className={fieldClass}
-                  required={Boolean(start)}
-                  value={folder}
-                  onChange={(e) => setOwnFolder(e.target.value)}
-                />
-                <BrowseFolder value={folder} onPick={setOwnFolder} />
-              </div>
-            )}
+            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} onPick={pickFolder} />}
           </Field>
-          <datalist id={foldersId}>
-            {folders.map((f) => (
-              <option key={f} value={f} />
-            ))}
-          </datalist>
           <Field label="Name">
             {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}
           </Field>
@@ -287,28 +283,31 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
           {!asShell && <DialogError title="The agents could not be loaded" error={loadError} />}
           {!asShell && agents && items.length === 0 && (
             <p role="alert" className="text-sm text-muted-foreground">
-              No agent is found on this machine. Install Claude Code or Codex, or open a shell.
+              {agents.unavailable ? 'No configured agent can be used. Fix one in Settings, or open a shell.' : 'No agent is found on this machine. Install Claude Code or Codex, or open a shell.'}
             </p>
           )}
-          <DialogError title="Launch failed" error={error} />
-          {leftBehind && (
-            <Link
-              to="/sessions/$sessionId"
-              params={{ sessionId: leftBehind }}
-              onClick={onClose}
-              className="inline-flex min-tap-44 items-center text-sm underline underline-offset-2"
-            >
-              Look at that session
-            </Link>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" className="min-tap-44" onClick={onClose} disabled={pending}>
-              Cancel
-            </Button>
-            <Button type="submit" className="min-tap-44" disabled={pending || (!asShell && !agent) || Boolean(leftBehind) || waitingForPrompt}>
-              {asShell ? (pending ? 'Opening…' : 'Open shell') : pending ? 'Launching…' : 'Launch'}
-            </Button>
-          </DialogFooter>
+          {/* Always in sight, however long the form is. */}
+          <div data-launch-bar className="sticky bottom-0 -mx-6 space-y-3 bg-card px-6 pb-[max(env(safe-area-inset-bottom,0px),0.5rem)] pt-3 md:-mx-7 md:px-7">
+            <DialogError title="Launch failed" error={error} />
+            {leftBehind && (
+              <Link
+                to="/sessions/$sessionId"
+                params={{ sessionId: leftBehind }}
+                onClick={onClose}
+                className="inline-flex min-tap-44 items-center text-sm underline underline-offset-2"
+              >
+                Look at that session
+              </Link>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" className="min-tap-44" onClick={onClose} disabled={pending}>
+                Cancel
+              </Button>
+              <Button type="submit" className="min-tap-44" disabled={pending || (!asShell && !agent) || Boolean(leftBehind) || waitingForPrompt || waitingForFolder}>
+                {asShell ? (pending ? 'Opening…' : 'Open shell') : pending ? 'Launching…' : 'Launch'}
+              </Button>
+            </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

@@ -9,6 +9,7 @@ vi.mock('../api/client', async () => {
   return {
     listSessions: () => Promise.resolve(world.history({})),
     getHome: () => Promise.resolve(world.home),
+    getFolderChoices: () => world.choices(),
     getHistory: () => Promise.resolve(world.history({})),
     listRecovery: () => Promise.resolve(world.recovery),
     getAgents: () => Promise.resolve(world.agents),
@@ -135,6 +136,24 @@ describe('HomePage: live', () => {
     expect(said(0)).toBe('Nothing needs you. No session is live.')
   })
 
+  it('never calls a session live or fine whose agent has ended', () => {
+    const over = (id: string, exit_code?: number) => make({ id, agent_exited: true, exit_code })
+    const said = (sessions: ReturnType<typeof make>[], ...waits: string[]) => summarize({ sessions, needs_you: waits.map((id) => waitOf({ key: id, ledger_id: id })) }).join(' ')
+    expect(said([over('a', 1)])).toBe('One agent has failed. No session is live.')
+    expect(said([over('a', 1), make({ id: 'b' })])).toBe('One agent has failed. One is live.')
+    expect(said([over('a', 1), make({ id: 'b' }), make({ id: 'c' })], 'b')).toBe('One session needs you. One is fine. One has failed.')
+    expect(said([over('a', 0), over('b', 130), over('c')])).toBe('Nothing needs you. Three have ended.')
+  })
+
+  it('shows in its list that an agent ended, and with what', async () => {
+    world.snapshot = snapshotOf([make({ id: 'a', label: 'broken', agent_exited: true, exit_code: 3 })], { groups: [groupOf('g', ['a'])] })
+    renderHome()
+    const region = await screen.findByRole('region', { name: 'g' })
+    expect(within(region).getByText('agent ended, status 3')).toBeInTheDocument()
+    expect(within(region).queryByTitle('running')).toBeNull()
+    expect(screen.getByText('1 ended')).toBeInTheDocument()
+  })
+
   it('shows a helper whose session is in another group as a row of its own', async () => {
     const lead = make({ id: 'a', label: 'lead' })
     const help = make({ id: 'b', label: 'helping', helper_of: 'a' } as never)
@@ -231,7 +250,7 @@ describe('HomePage: shells', () => {
     expect(first.querySelector('[data-shell]')).not.toBeNull()
     expect(first).not.toHaveTextContent('ask')
     expect(second.querySelector('[data-shell]')).toBeNull()
-    expect(second).toHaveTextContent('shell, ask')
+    expect(second).toHaveTextContent('shell, Manual')
   })
 
   it('opens one with a click where a group has one folder, with its ticket', async () => {

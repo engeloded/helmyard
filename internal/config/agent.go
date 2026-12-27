@@ -145,7 +145,7 @@ func (r *reader) agent(name string, key, n *yaml.Node, f field) Agent {
 	a := Agent{Name: name}
 	r.mapping(n, f, keys{
 		"harness": oneOf(r, &a.Harness, store.HarnessClaude, store.HarnessCodex),
-		"command": func(n *yaml.Node, f field) { a.Command = r.command(n, f) },
+		"command": func(n *yaml.Node, f field) { a.Command = r.commandLine(n, f) },
 		"models": func(n *yaml.Node, f field) {
 			r.list(n, f, func(item *yaml.Node, model string) {
 				if model == "" || strings.HasPrefix(model, "-") {
@@ -178,6 +178,24 @@ func (r *reader) agent(name string, key, n *yaml.Node, f field) Agent {
 		r.fail(at, f.child("api_key"), "a Codex agent needs base_url for a key of its own")
 	}
 	return a
+}
+
+// commandLine reads a command that may also be written as one line. A command that prints a key
+// is not read so: a key that was pasted there would be taken for a program.
+func (r *reader) commandLine(n *yaml.Node, f field) []string {
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str" {
+		words, err := splitCommand(n.Value)
+		switch {
+		case err != nil:
+			r.fail(n, f, "%s", err)
+		case len(words) == 0:
+			r.fail(n, f, "is empty")
+		default:
+			words[0] = r.program(n, f, words[0])
+		}
+		return words
+	}
+	return r.command(n, f)
 }
 
 // command reads a program and its first arguments. The program is a plain name, which is

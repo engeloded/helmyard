@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   getPushKey,
   subscribePush,
+  testPush,
+  getConfig,
   unsubscribePush,
   getHealthz,
 } from '../api/client'
@@ -25,7 +27,7 @@ export interface PushSubscriptionState {
   /** A user-readable error message surfaced on the bell. Empty unless status
    *  === 'error'. */
   error: string
-  /** Why the daemon cannot push, when it was asked to; empty otherwise. */
+  /** Why push cannot be turned on here; empty otherwise. */
   reason: string
   /** True when the daemon reports alerts.push (the affordance is
    *  worth showing). False when unsupported OR the daemon has VAPID unset. */
@@ -36,6 +38,12 @@ export interface PushSubscriptionState {
   /** Unsubscribe: browser pushManager.unsubscribe + DELETE on the daemon.
    *  Idempotent. */
   disable: () => Promise<void>
+  /** Has the daemon send a test notification to this device. */
+  test: () => Promise<void>
+  /** Why the last alert to this device did not arrive; empty when it did. */
+  lastError: string
+  /** What came of the last test; empty before one. */
+  sent: string
 }
 
 // base64UrlToUint8Array converts the VAPID public key (base64url-unpadded, the
@@ -80,6 +88,8 @@ function defaultBrowserSurface(): BrowserSurface | null {
 }
 
 export interface UsePushSubscriptionOpts {
+  /** Changing it asks again, as when the bell is opened. */
+  look?: unknown
   /** Override the browser surface for tests. Production omits and the hook
    *  reads navigator. */
   surface?: BrowserSurface
@@ -91,6 +101,34 @@ export interface UsePushSubscriptionOpts {
   subscribeFn?: typeof subscribePush
   /** Override the DELETE /api/push/subscription for tests. */
   unsubscribeFn?: typeof unsubscribePush
+  /** Override the GET /api/config for tests. */
+  getConfigFn?: typeof getConfig
+  /** Override the POST /api/push/test for tests. */
+  testFn?: typeof testPush
+}
+
+const TURNED_OFF = 'Web push is turned off. Turn on Web push under Notifications in Settings, then Save and apply, which restarts the app.'
+const RESTART = 'Web push is saved but not running yet: restart the app to apply it, with Apply in Settings.'
+const BLOCKED =
+  'Notifications are blocked for this site. In Chrome: the icon left of the address, Site settings, Notifications, Allow; then reload. On a Mac also allow them in System Settings → Notifications → Google Chrome, or the installed app.'
+
+// isWaiting reports that the saved settings have push on and the running daemon does not yet.
+async function isWaiting(read: typeof getConfig): Promise<boolean> {
+  try {
+    const file = await read()
+    return file.restart.needed && file.settings?.alerts?.phone === true
+  } catch {
+    return false // then it is only off
+  }
+}
+
+const isBlocked = () => typeof Notification !== 'undefined' && Notification.permission === 'denied'
+
+// cannotSubscribe says why a browser without a push manager has none.
+function cannotSubscribe(): string {
+  return window.isSecureContext === false
+    ? 'This page cannot turn on push: it is plain http from another machine. Open the app over https, or at localhost on its own machine.'
+    : 'This browser cannot do web push. On an iPhone or iPad, add the app to the Home Screen first.'
 }
 
 export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSubscriptionState {
@@ -98,6 +136,7 @@ export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSub
   const [ownSurface] = useState(defaultBrowserSurface)
   const surface = opts.surface ?? ownSurface
   const [reason, setReason] = useState('')
+  const [lastError, setLastError] = useState('')
   const [status, setStatus] = useState<PushSubscriptionStatus>('unknown')
   const [error, setError] = useState('')
   const mountedRef = useRef(true)
@@ -110,18 +149,27 @@ export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSub
     mountedRef.current = true
     let cancelled = false
     async function probe() {
-      if (!surface) {
-        if (!cancelled) setStatus('unsupported')
-        return
-      }
       try {
         const h = await (opts.getHealthzFn ?? getHealthz)()
         if (cancelled) return
         if (!h.alerts?.push) {
-          setReason(h.alerts?.push_off ?? '')
+          const waiting = await isWaiting(opts.getConfigFn ?? getConfig)
+          if (cancelled) return
+          setReason(waiting ? RESTART : TURNED_OFF)
           setStatus('unsupported')
           return
         }
+        if (!surface) {
+          setReason(cannotSubscribe())
+          setStatus('unsupported')
+          return
+        }
+        if (isBlocked()) {
+          setReason(BLOCKED)
+          setStatus('unsupported')
+          return
+        }
+        setReason('')
         const reg = await surface.serviceWorker.ready
         const existing = await reg.pushManager.getSubscription()
         if (cancelled) return
@@ -130,7 +178,9 @@ export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSub
           return
         }
         const kept = await keepSubscription(existing, opts.getPushKeyFn ?? getPushKey, opts.subscribeFn ?? subscribePush)
-        if (!cancelled) setStatus(kept ? 'subscribed' : 'unsubscribed')
+        if (cancelled) return
+        setLastError(kept ?? '')
+        setStatus(kept === null ? 'unsubscribed' : 'subscribed')
       } catch {
         if (!cancelled) setStatus('unsupported')
       }
@@ -140,7 +190,7 @@ export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSub
       mountedRef.current = false
       cancelled = true
     }
-  }, [opts.getHealthzFn, opts.getPushKeyFn, opts.subscribeFn, surface])
+  }, [opts.getHealthzFn, opts.getPushKeyFn, opts.subscribeFn, opts.getConfigFn, opts.look, surface])
 
   const enable = useCallback(async () => {
     if (!surface) {
@@ -151,6 +201,20 @@ export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSub
     setStatus('subscribing')
     setError('')
     try {
+      // Asked first and from the click itself: some browsers ask only then.
+      if (typeof Notification !== 'undefined' && Notification.requestPermission) {
+        const permission = await Notification.requestPermission()
+        if (permission === 'denied') {
+          setReason(BLOCKED)
+          setStatus('unsupported')
+          return
+        }
+        if (permission !== 'granted') {
+          setError('The browser’s question was closed without an answer. Press Enable again.')
+          setStatus('error')
+          return
+        }
+      }
       const keyResp = await (opts.getPushKeyFn ?? getPushKey)()
       const reg = await surface.serviceWorker.ready
       const sub = await reg.pushManager.subscribe({
@@ -161,12 +225,18 @@ export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSub
         // The runtime shape is correct (PushManager consumes any ArrayBufferView).
         applicationServerKey: base64UrlToUint8Array(keyResp.public_key) as BufferSource,
       })
-      await (opts.subscribeFn ?? subscribePush)(requestOf(sub))
+      const failed = await (opts.subscribeFn ?? subscribePush)(requestOf(sub))
       if (!mountedRef.current) return
+      setLastError(failed ?? '')
       setStatus('subscribed')
     } catch (e) {
       if (!mountedRef.current) return
-      setError(e instanceof Error ? e.message : 'subscribe failed')
+      if (isBlocked()) {
+        setReason(BLOCKED)
+        setStatus('unsupported')
+        return
+      }
+      setError('Push could not be turned on: ' + (e instanceof Error ? e.message : 'the browser refused'))
       setStatus('error')
     }
   }, [status, surface, opts.getPushKeyFn, opts.subscribeFn])
@@ -195,7 +265,27 @@ export function usePushSubscription(opts: UsePushSubscriptionOpts = {}): PushSub
     }
   }, [status, surface, opts.unsubscribeFn])
 
+  const [sent, setSent] = useState('')
+  const test = useCallback(async () => {
+    if (!surface) return
+    setError('')
+    setSent('')
+    try {
+      const reg = await surface.serviceWorker.ready
+      const sub = await reg.pushManager.getSubscription()
+      await (opts.testFn ?? testPush)({ endpoint: sub?.endpoint ?? '' })
+      if (!mountedRef.current) return
+      setLastError('')
+      setSent('Sent: the push service accepted it. It should show on this device within a few seconds.')
+    } catch (e) {
+      if (mountedRef.current) setError('The test was not sent: ' + (e instanceof Error ? e.message : 'no answer'))
+    }
+  }, [surface, opts.testFn])
+
   return {
+    test,
+    sent,
+    lastError,
     status,
     error,
     reason,
@@ -214,19 +304,18 @@ function requestOf(sub: PushSubscription) {
 
 // keepSubscription tells the daemon again of the subscription the browser holds: a logout ended
 // the daemon's record of it. One made with another key would never be served, so it is dropped.
-// False means that the user has to enable push anew.
-async function keepSubscription(sub: PushSubscription, getKey: typeof getPushKey, subscribe: typeof subscribePush): Promise<boolean> {
+// Null means that the user has to enable push anew, else it is why the last alert failed.
+async function keepSubscription(sub: PushSubscription, getKey: typeof getPushKey, subscribe: typeof subscribePush): Promise<string | null> {
   try {
     const { public_key } = await getKey()
     const madeWith = sub.options?.applicationServerKey
     if (madeWith && arrayBufferToBase64Url(madeWith) !== public_key) {
       await sub.unsubscribe()
-      return false
+      return null
     }
-    await subscribe(requestOf(sub))
-    return true
+    return (await subscribe(requestOf(sub))) ?? ''
   } catch {
-    return false
+    return null
   }
 }
 

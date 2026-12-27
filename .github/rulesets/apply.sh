@@ -9,6 +9,12 @@ set -eu
 repo=${1:?give the repository as OWNER/REPO}
 cd "$(dirname -- "$0")"
 
+branch=$(gh api "repos/$repo" --jq .default_branch)
+[ "$branch" = develop ] || {
+    echo "apply.sh: the default branch of $repo is $branch and not develop: change that first. Nothing was changed" >&2
+    exit 1
+}
+
 for file in develop.json release-tags-create.json release-tags-keep.json; do
     name=$(jq -r .name "$file")
     id=$(gh api "repos/$repo/rulesets" --paginate | jq -r --arg name "$name" '.[] | select(.name == $name) | .id')

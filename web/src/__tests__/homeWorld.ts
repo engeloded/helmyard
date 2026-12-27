@@ -38,6 +38,7 @@ export const world = {
   modelsOf: (_agent: string): Promise<AgentModel[]> => Promise.resolve([]),
   recovery: [] as RecoveryItem[],
   home: {} as Home,
+  choices: (): Promise<string[]> => Promise.resolve([]),
   history: (_query: SessionListQuery): History => ({ items: [], page: 1, limit: 25, total: 0 }),
   toast: vi.fn(),
 }
@@ -50,6 +51,7 @@ export function resetWorld() {
   world.modelsOf = () => Promise.resolve([])
   world.recovery = []
   world.home = homeOf()
+  world.choices = () => Promise.resolve([])
   world.history = () => historyOf([])
   world.toast.mockReset()
 }

@@ -3,7 +3,7 @@ import { getChatEntry } from '@/api/client'
 import type { ChatEntry } from '@/api/types'
 import { CallBody } from './ChatCalls'
 import { ChatSession } from './ChatPhotos'
-import { ChatAgent } from './chatSubagents'
+import { ChatAgent } from './subagentList'
 
 /** ChatShellOutput is what a command of the user printed, below its line. It says "failed" only
  *  when the agent does. */

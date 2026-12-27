@@ -46,7 +46,7 @@ export function SessionRow({ session, needsYou, helperOf, under, ...actions }: S
       className={cn('relative px-4 pb-3.5 pt-2', needsYou ? 'glass-amber' : 'glass', under ? 'ml-8 mr-3 rounded-b-[1.25rem]' : 'rounded-[1.375rem]')}
     >
       <div className="flex min-h-9 items-center gap-2.5">
-        <StateDot tone={needsYou ? 'waiting' : paused ? 'quiet' : DOTS[session.state]} label={session.state} />
+        <StateDot tone={needsYou ? 'waiting' : session.agent_exited ? 'ended' : paused ? 'quiet' : DOTS[session.state]} label={session.agent_exited ? 'agent ended' : session.state} />
         {isShell(session) && <SquareTerminal aria-hidden="true" data-shell className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />}
         <Link
           to="/sessions/$sessionId"
@@ -61,7 +61,7 @@ export function SessionRow({ session, needsYou, helperOf, under, ...actions }: S
         </Link>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {(session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
-          <SessionBadge needsYou={needsYou} agentExited={session.agent_exited} />
+          <SessionBadge needsYou={needsYou} agentExited={session.agent_exited} exitCode={session.exit_code} />
           {active && (
             <span className="text-[13px] tabular-nums text-muted-foreground" title={`active ${formatRelative(active)}`}>
               <span className="sr-only">active </span>

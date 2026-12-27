@@ -28,6 +28,8 @@ const (
 	HoldPage Hold = "page"
 	// HoldUnknown is any of them: not every agent tells.
 	HoldUnknown Hold = "unknown"
+	// HoldLow is a window too low for the message box: nobody can tell what is there.
+	HoldLow Hold = "low"
 )
 
 var (

@@ -2,6 +2,10 @@ name: Release
 
 # A tag vX.Y.Z on develop makes a release, and vX.Y.Z-rc.N (or -alpha.N, -beta.N) a prerelease.
 # install.sh and "helmyard update" follow GitHub's latest release, which a prerelease never is.
+#
+# With keys in internal/update/release-keys this ends with a draft. The maintainer signs and publishes
+# it with packaging/sign-release.sh: the private key is never here. Without keys, only a prerelease
+# can be made, and it is published unsigned.
 on:
   push:
     tags: ['v*']
@@ -25,7 +29,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
-      latest: ${{ steps.version.outputs.latest }}
+      signed: ${{ steps.version.outputs.signed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,14 +53,16 @@ jobs:
             echo "::error::$TAG is not on develop"
             exit 1
           }
-          # A fix for an older version must not become the latest release.
-          latest=false
-          newest=$(git tag --list 'v*' | grep -E "$stable" | sort -V | tail -n 1 || true)
-          if [ "$prerelease" = false ] && [ "$newest" = "$TAG" ]; then latest=true; fi
+          signed=false
+          if grep -q '^ssh-ed25519 ' internal/update/release-keys; then signed=true; fi
+          if [ "$prerelease" = false ] && [ "$signed" = false ]; then
+            echo "::error::a release has to be signed, and internal/update/release-keys has no key: see docs/releasing.md"
+            exit 1
+          fi
           {
             echo "version=${TAG#v}"
             echo "prerelease=$prerelease"
-            echo "latest=$latest"
+            echo "signed=$signed"
           } | tee -a "$GITHUB_OUTPUT"
 
   tests:
@@ -135,7 +141,7 @@ jobs:
           "$NAME/install.sh" --dry-run --no-service --no-hooks --no-vscode
 
   publish:
-    name: Publish
+    name: Draft
     needs: [version, tests, build, try]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -146,14 +152,14 @@ jobs:
         with:
           name: release
           path: dist
-      # As a draft first: installers must never see a release that lacks a file.
+      # As a draft: installers must never see a release that lacks a file or its signature.
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
-          LATEST: ${{ needs.version.outputs.latest }}
+          SIGNED: ${{ needs.version.outputs.signed }}
         run: |
           # A run that failed halfway leaves a draft. A published release is never replaced.
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
@@ -165,4 +171,12 @@ jobs:
               "dist/helmyard-$VERSION-darwin-arm64.tar.gz" \
               "dist/helmyard-$VERSION-darwin-amd64.tar.gz" \
               dist/SHA256SUMS dist/install.sh
-          gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE" --latest="$LATEST"
+          if [ "$SIGNED" = true ]; then
+            echo "The draft is ready. Sign and publish it on your own machine: \`packaging/sign-release.sh $TAG\`" |
+                tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$PRERELEASE" = true ]; then
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
+          else
+            echo "::error::a release has to be signed"
+            exit 1
+          fi

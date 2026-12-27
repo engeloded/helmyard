@@ -216,6 +216,11 @@ jobs:
         run: make build
       - name: The archives of a release build too
         run: packaging/release.sh 0.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sums
+          path: dist/SHA256SUMS
+          retention-days: 3
       # With its web pages: one browser test builds the program again. A tar keeps the modes.
       - run: tar -cf build.tar bin/helmyard internal/webui/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -223,6 +228,35 @@ jobs:
           name: build
           path: build.tar
           retention-days: 3
+
+  # The maintainer builds a release again, maybe on a Mac, and signs it only when it is the same.
+  build-again:
+    name: Build / The same on a Mac
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sums
+          path: ${{ runner.temp }}/linux
+      # Elsewhere and deeper: once the names of the pages' files depended on that.
+      - name: Build in another folder
+        run: |
+          git clone -q . "$RUNNER_TEMP/some/where/else"
+          make -C "$RUNNER_TEMP/some/where/else" release VERSION=0.0.0
+      - name: Compare
+        run: diff "$RUNNER_TEMP/linux/SHA256SUMS" "$RUNNER_TEMP/some/where/else/dist/SHA256SUMS"
 
   e2e:
     name: E2E / ${{ matrix.project }} ${{ matrix.shard }} of ${{ matrix.shards }}
@@ -389,6 +423,7 @@ jobs:
       - test-web
       - test-tasks
       - build
+      - build-again
       - e2e
       - e2e-report
       - install

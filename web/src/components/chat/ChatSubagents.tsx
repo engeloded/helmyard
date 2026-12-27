@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { formatDuration } from './chatBlocks'
 import { ChatList } from './ChatList'
-import type { Subagent, SubagentState as State } from './chatSubagents'
+import type { Subagent, SubagentState as State } from './subagentList'
 import { showHidden } from './showHidden'
 import { useNow } from './useNow'
 

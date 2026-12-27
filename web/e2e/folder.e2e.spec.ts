@@ -9,6 +9,10 @@ test('a folder of the New session dialog is browsed to', async ({ page }) => {
   await authenticate(page)
   await page.getByRole('button', { name: 'New session' }).click()
   const dialog = page.getByRole('dialog', { name: 'New session' })
+  // The list shows every known folder, whatever stands in the input, and home is among them.
+  await dialog.getByLabel('Folder', { exact: true }).fill(root)
+  await dialog.getByLabel('Known places').selectOption(loadState().home)
+  await expect(dialog.getByLabel('Folder', { exact: true })).toHaveValue(loadState().home)
   await dialog.getByLabel('Folder', { exact: true }).fill(root)
   await dialog.getByRole('button', { name: 'Browse' }).click()
   const picker = page.getByRole('dialog', { name: 'Choose a folder' })

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyConfig, finishSetup, getConfig, getSetup, saveConfig, validateConfig } from '@/api/client'
 import type { SetupInfo, SetupSettings } from '@/api/setup'
-import { APIError, type ConfigFile } from '@/api/types'
+import { APIError, type ConfigFile, type ConfigProblem } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 import { readListen } from '@/lib/listen'
-import { applyDraft, draftOf, type Draft } from '@/lib/setupText'
+import { applyDraft, defaultFor, draftOf, type Draft } from '@/lib/setupText'
 
 const ASK_EVERY_MS = 1000
 const ASK_TIMEOUT_MS = 5000
@@ -14,6 +14,8 @@ const BAD_GATEWAY = 502
 
 /** How the save went on: done, or what the user does or waits for. */
 export type Outcome = { kind: 'restarting' } | { kind: 'late' } | { kind: 'by-hand'; how: string } | { kind: 'moved'; port: string }
+
+const saidBy = (problems: ConfigProblem[]) => problems.map((p) => `${p.path ? `${p.path}: ` : ''}${p.reason}`).join(' ')
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -34,7 +36,7 @@ export function useSetup(onDone: () => void) {
       if (gone.current) return
       setInfo(nextInfo)
       setFile(nextFile)
-      setDraft((was) => was ?? (nextFile.settings ? draftOf(nextFile.settings as SetupSettings) : null))
+      setDraft((was) => was ?? (nextFile.settings ? draftOf(nextFile.settings as SetupSettings, nextFile.fields, defaultFor(nextFile.settings as SetupSettings, nextInfo, nextFile.text)) : null))
     } catch (error) {
       if (!gone.current) setFailure(errorMessage(error))
     }
@@ -93,7 +95,7 @@ export function useSetup(onDone: () => void) {
       }
       const check = await validateConfig(text)
       if (!check.valid) {
-        setFailure(check.problems.map((p) => `${p.path ? `${p.path}: ` : ''}${p.reason}`).join(' '))
+        setFailure(saidBy(check.problems))
         return
       }
       const saved = await saveConfig(text, file.revision)
@@ -115,6 +117,23 @@ export function useSetup(onDone: () => void) {
     }
   }
 
+  /** Whether the daemon takes what is chosen so far. Else the failure says why. */
+  const check = async () => {
+    if (!file || !settings || !draft || !info) return false
+    setSaving(true)
+    setFailure(null)
+    try {
+      const answer = await validateConfig(applyDraft(file.text, settings, draft, info).text)
+      if (!gone.current && !answer.valid) setFailure(saidBy(answer.problems))
+      return answer.valid
+    } catch (error) {
+      if (!gone.current) setFailure(errorMessage(error))
+      return false
+    } finally {
+      if (!gone.current) setSaving(false)
+    }
+  }
+
   const skip = async () => {
     try {
       await finishSetup()
@@ -124,5 +143,5 @@ export function useSetup(onDone: () => void) {
     onDone()
   }
 
-  return { info, file, settings, draft, setDraft, failure, saving, outcome, load, finish, skip }
+  return { info, file, settings, draft, setDraft, failure, saving, outcome, load, check, finish, skip }
 }

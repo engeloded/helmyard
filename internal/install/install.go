@@ -100,6 +100,10 @@ func (in *installation) prepare(ctx context.Context) error {
 	if err := in.h.check(ctx, in.p, in.service); err != nil {
 		return err
 	}
+	// Last of the checks: nothing is installed for an install that would be refused.
+	if err := in.h.needTmux(ctx, in.o.DryRun); err != nil {
+		return err
+	}
 	if in.program, err = os.ReadFile(in.o.Source); err != nil {
 		return fmt.Errorf("read the program: %w", err)
 	}
@@ -163,19 +167,6 @@ func choose(flag, earlier *bool, fallback bool) bool {
 	return fallback
 }
 
-// answer is the flag, else what somebody says now, with the earlier answer as the default.
-func (in *installation) answer(flag, earlier *bool, fallback bool, question, flags string) (bool, error) {
-	switch {
-	case flag != nil:
-		return *flag, nil
-	case in.o.DryRun, !in.h.Terminal && earlier != nil:
-		return choose(nil, earlier, fallback), nil
-	case !in.h.Terminal:
-		return false, fmt.Errorf("no terminal to ask %q: give %s", question, flags)
-	}
-	return in.h.ask(question, choose(nil, earlier, fallback))
-}
-
 func (in *installation) questions() error {
 	// The hooks are the user's own decision, made in the app or with a command: they are installed
 	// for --hooks only, and never asked for, also not by an upgrade.
@@ -202,25 +193,23 @@ func (in *installation) questions() error {
 	return in.askEditor()
 }
 
-// askEditor asks for VS Code, and for its license before anything is changed.
+// askEditor shows VS Code's license for --vscode, before anything is changed. Without the flag
+// VS Code is left as it is: the app's setup and Settings offer it.
 func (in *installation) askEditor() error {
-	// "helmyard editor" can have changed the earlier answer since.
-	earlier, installed := in.m.Answers.VSCode, in.h.Editor.Installed()
-	if earlier != nil || installed {
-		earlier = &installed
+	if in.o.VSCode == nil {
+		return nil
 	}
-	var err error
-	in.vscode, err = in.answer(in.o.VSCode, earlier, false,
-		"Install VS Code in the browser? It is Microsoft's, with a license of its own.", "--vscode or --no-vscode")
-	if err != nil || in.o.DryRun {
-		return err
+	in.vscode = *in.o.VSCode
+	if in.o.DryRun {
+		return nil
 	}
 	if !in.vscode {
-		if installed {
+		if in.h.Editor.Installed() {
 			in.h.say("VS Code stays as it is. To remove it: helmyard editor uninstall")
 		}
 		return nil
 	}
+	var err error
 	in.vscode, err = in.h.Editor.License(in.o.AcceptLicense)
 	if err != nil {
 		return fmt.Errorf("%w. Without VS Code: --no-vscode", err)
@@ -259,7 +248,7 @@ func (in *installation) begin(context.Context) error {
 	}
 	in.m.Version, in.m.Commit = in.o.Version, in.o.Commit
 	in.m.Answers.Service = &in.service
-	if in.h.Editor != nil {
+	if in.h.Editor != nil && in.o.VSCode != nil {
 		in.m.Answers.VSCode = &in.vscode
 	}
 	if err := in.save(); err != nil {
@@ -297,7 +286,6 @@ func (in *installation) copyProgram(context.Context) error {
 
 func (in *installation) installHooks(context.Context) error {
 	if !in.hooks {
-		in.h.say("The agents' hooks stay as they are. \"Needs you\" works with them only: install them in the app, or with helmyard hooks install")
 		return nil
 	}
 	for _, file := range in.hookFiles {

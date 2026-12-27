@@ -110,7 +110,7 @@ describe('SessionDetailPage — state and actions', () => {
   it('keeps the actions in view and the metadata in a closed fold beside them', async () => {
     mockSession = makeSession({ parent_id: 'p1', resumable: true })
     renderDetail()
-    const fold = await screen.findByRole('button', { name: 'Details: claude, yolo' })
+    const fold = await screen.findByRole('button', { name: 'Details: claude, Bypass permissions' })
     expect(fold).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
     expect(screen.queryByText('/home/u/s1')).not.toBeInTheDocument()

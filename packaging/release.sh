@@ -1,8 +1,10 @@
 #!/bin/sh
 # Builds dist/helmyard-VERSION-OS-ARCH.tar.gz for Linux x86_64 and for both Macs,
-# dist/install.sh, which downloads and installs them, and dist/SHA256SUMS, from a clean tree. The same commit gives the same bytes. It runs with GNU
-# and BSD tools. "make release" builds the web pages first.
+# dist/install.sh, which downloads and installs them, and dist/SHA256SUMS, from a clean tree. The same
+# commit gives the same bytes, on Linux and on a Mac: sign-release.sh compares them before it signs.
+# It runs with GNU and BSD tools. "make release" builds the web pages first.
 set -eu
+export LC_ALL=C
 
 die() {
     echo "release: $1" >&2
@@ -19,8 +21,19 @@ pages=internal/webui/dist
 [ -f "$pages/index.html" ] || die "the web pages are not built: run make release"
 [ -f "$pages/licences/npm-packages.txt" ] || die "the web pages lack the licences of their packages: run make release"
 
+# What the program would refuse, or what would end the quotes in install.sh, is no key.
+keys=internal/update/release-keys
+if grep -Eqv '^(#.*|[[:space:]]*|ssh-ed25519 [A-Za-z0-9+/=]+( [A-Za-z0-9@._-]+)?)$' "$keys"; then
+    die "$keys has a line that is no ed25519 public key"
+fi
+
 # The files are dated as the commit is.
-stamp=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M.%S)
+stamp=$(git log -1 --format=%ct)
+
+# Exactly the Go that go.mod names, and none of this machine's settings that change a program.
+GOTOOLCHAIN=$(awk '$1 == "toolchain" { print $2 }' go.mod)
+[ -n "$GOTOOLCHAIN" ] || die "go.mod names no toolchain"
+export GOTOOLCHAIN GOENV=off GOWORK=off GOFLAGS='' GOEXPERIMENT='' GOFIPS140=off GOAMD64=v1 GOARM64=v8.0
 
 sha256() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
@@ -31,6 +44,21 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p dist
 
 targets="linux-amd64 darwin-arm64 darwin-amd64"
+
+# No release is built with a known hole that the program can reach, in the Go library or in a
+# module. The scanner is installed first and then told the toolchain of the build: "go run" of
+# its latest version can switch to a newer Go, and scan that library instead.
+toolchain=$(go env GOVERSION)
+scanner=${HELMYARD_GOVULNCHECK:-}
+if [ -z "$scanner" ]; then
+    GOBIN=$work GOOS='' GOARCH='' GOFLAGS='' go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+    scanner=$work/govulncheck
+fi
+for target in $targets; do
+    echo "release: govulncheck, $toolchain, $target" >&2
+    CGO_ENABLED=0 GOOS=${target%-*} GOARCH=${target#*-} GOFLAGS='' GOTOOLCHAIN=$toolchain "$scanner" ./... >&2 ||
+        die "govulncheck failed or found vulnerabilities for $target"
+done
 
 # title names what the licences after it are of.
 title() { printf '\n%s\n%s\n\n' "$1" "$(echo "$1" | sed 's/./=/g')"; }
@@ -68,6 +96,7 @@ notices() {
 # Not in a pipe or a condition, where a failure would not end this script.
 notices >"$work/THIRD_PARTY_LICENSES"
 
+go build -o "$work/pack" ./packaging/pack
 sums=
 for target in $targets; do
     os=${target%-*}
@@ -93,20 +122,20 @@ for target in $targets; do
     cp packaging/INSTALL LICENSE NOTICE "$work/THIRD_PARTY_LICENSES" "$work/$name/"
     chmod 755 "$work/$name" "$work/$name/helmyard" "$work/$name/install.sh"
     chmod 644 "$work/$name/INSTALL" "$work/$name/LICENSE" "$work/$name/NOTICE" "$work/$name/THIRD_PARTY_LICENSES"
-    TZ=UTC touch -t "$stamp" "$work/$name"/* "$work/$name"
 
     # The names are given in order, and the folder alone without what is in it.
     set -- "$name" "$name/INSTALL" "$name/LICENSE" "$name/NOTICE" "$name/THIRD_PARTY_LICENSES" "$name/helmyard" "$name/install.sh"
-    if tar --version 2>/dev/null | grep -q 'GNU tar'; then
-        tar -C "$work" --format=ustar --owner=0 --group=0 --numeric-owner --no-recursion -cf "$work/$name.tar" "$@"
-    else
-        COPYFILE_DISABLE=1 tar -C "$work" --format ustar --uid 0 --gid 0 --numeric-owner -n -cf "$work/$name.tar" "$@"
-    fi
-    gzip -9 -n <"$work/$name.tar" >"dist/$name.tar.gz"
+    "$work/pack" "dist/$name.tar.gz" "$stamp" "$work" "$@"
     sums="$sums $name.tar.gz"
     echo "dist/$name.tar.gz"
 done
-cp install.sh dist/install.sh
+# install.sh gets the keys that the program has.
+trusted=$(awk '$1 == "ssh-ed25519" { print $1, $2 }' "$keys")
+while IFS= read -r line; do
+    if [ "$line" = "release_keys='@RELEASE_KEYS@'" ]; then line="release_keys='$trusted'"; fi
+    printf '%s\n' "$line"
+done <install.sh >dist/install.sh
+if grep -q '@RELEASE_KEYS@' dist/install.sh; then die "install.sh did not get the release keys"; fi
 chmod 755 dist/install.sh
 echo dist/install.sh
 # shellcheck disable=SC2086 # one word for each archive

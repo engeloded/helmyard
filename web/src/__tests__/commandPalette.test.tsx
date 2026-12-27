@@ -8,6 +8,7 @@ vi.mock('../api/client', async () => {
   const { calls, world } = await import('./homeWorld')
   return {
     getHome: () => Promise.resolve(world.home),
+    getFolderChoices: () => world.choices(),
     getHistory: (query: SessionListQuery) => {
       calls.history(query)
       return Promise.resolve(world.history(query))
@@ -136,5 +137,22 @@ describe('CommandPalette', () => {
     type(await open(), 'new sess')
     fireEvent.click(screen.getByRole('option', { name: /New session/ }))
     expect(onNew).toHaveBeenCalled()
+  })
+
+  it('opens a new window of the app, or of the editor, with no session to pick', async () => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    world.healthz = { ...world.healthz, status: 'ok', default_cwd: '/home/me', editor: { installed: true, running: true } }
+    const { open } = await setUp()
+    for (const [name, path] of [
+      ['New Helmyard window', '/'],
+      ['New editor window', '/editor?folder=%2Fhome%2Fme'],
+    ]) {
+      const input = await open()
+      type(input, name)
+      expect(labels()[0]).toBe(name)
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(opened).toHaveBeenLastCalledWith(path, '_blank', 'noopener')
+    }
+    opened.mockRestore()
   })
 })

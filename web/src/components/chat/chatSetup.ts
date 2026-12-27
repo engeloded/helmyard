@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getContextLimit } from '@/api/client'
 import type { AgentScreen, AgentSetup, ChatContextSize, ChatPage, ChatSetup, ContextLimit, SessionHarness, SessionState } from '@/api/types'
+import { nameShown } from '@/lib/permissionModes'
 
 const AGENTS: Record<SessionHarness, string> = { claude: 'Claude', codex: 'Codex', shell: '' }
 const EFFORTS: Record<string, string> = { xhigh: 'extra high' }
@@ -9,12 +10,12 @@ export const effortName = (effort: string) => EFFORTS[effort] ?? effort
 
 /** setupLine says what a session runs with: the agent, its model, the effort and what it may do. */
 export const setupLine = (setup: AgentSetup | null, harness?: SessionHarness) =>
-  [harness && AGENTS[harness], setup?.model, setup?.effort && effortName(setup.effort), setup?.mode].filter(Boolean).join(' · ')
+  [harness && AGENTS[harness], setup?.model, setup?.effort && effortName(setup.effort), setup?.mode && nameShown(setup.mode)].filter(Boolean).join(' · ')
 
 /** setupParts are for a narrow line, the most important first. The agent stands in while nothing
  *  else is known. */
 export const setupParts = (setup: AgentSetup | null, harness: SessionHarness) => {
-  const known = [setup?.model, setup?.effort && effortName(setup.effort), setup?.mode].filter((part): part is string => Boolean(part))
+  const known = [setup?.model, setup?.effort && effortName(setup.effort), setup?.mode && nameShown(setup.mode)].filter((part): part is string => Boolean(part))
   return setup?.model ? known : [AGENTS[harness], ...known]
 }
 

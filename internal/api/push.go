@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -11,7 +12,13 @@ import (
 )
 
 // Push is what the API needs of notifier.WebPush.
-type Push interface{ PublicKey() string }
+type Push interface {
+	PublicKey() string
+	// Test sends a test alert to the device that subscribed with endpoint.
+	Test(ctx context.Context, endpoint string) error
+	// LastError says why the last alert to that device did not arrive, "" when it did.
+	LastError(endpoint string) string
+}
 
 // pushLogin admits a logged-in browser when push is on: a subscription belongs to a login,
 // which the command line does not have.
@@ -77,6 +84,9 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{Error: "this browser has too many subscriptions", Reason: "too_many_subscriptions"})
 	case err != nil:
 		writeError(w, r, err)
+	case s.cfg.Push.LastError(body.Endpoint) != "":
+		// The page sends its subscription at every look, so this is where it learns of it.
+		writeJSON(w, http.StatusOK, map[string]string{"last_error": s.cfg.Push.LastError(body.Endpoint)})
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -102,6 +112,23 @@ func (s *Server) unsubscribe(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	if err := s.cfg.Store.RemovePushSubscription(login, body.Endpoint); err != nil {
 		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) testPush(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.pushLogin(w, r); !ok {
+		return
+	}
+	var body struct {
+		Endpoint string `json:"endpoint"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if err := s.cfg.Push.Test(r.Context(), body.Endpoint); err != nil {
+		writeJSON(w, http.StatusConflict, apiError{Error: err.Error(), Reason: "push_failed"})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

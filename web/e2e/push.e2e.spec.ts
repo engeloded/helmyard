@@ -23,6 +23,9 @@ async function fakePushManager(page: Page) {
       getSubscription: async () => current,
       subscribe: async () => (current = subscription),
     }
+    // A headless browser says that notifications are blocked.
+    Object.defineProperty(Notification, 'permission', { get: () => 'default' })
+    Notification.requestPermission = async () => 'granted'
     Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', { get: () => Promise.resolve({ pushManager }) })
   })
 }
@@ -39,18 +42,21 @@ async function openBell(page: Page) {
   return bell
 }
 
-test('@small the bell offers no push when the daemon has it off', async ({ page }) => {
+test('@small the bell says that push is off, and does not offer it', async ({ page }) => {
   await fakePushManager(page)
   const bell = await openBell(page)
-  await expect(bell.getByRole('button', { name: /push notifications/ })).toHaveCount(0)
+  await expect(bell.getByText('Web push is turned off.')).toBeVisible()
+  await expect(bell.getByRole('button', { name: /push notifications/ })).toBeDisabled()
 })
 
-test('the bell says why push is off', async ({ page }) => {
-  await fakePushManager(page)
-  await daemonAnswers(page, { browser: true, push: false, push_off: 'Push is off: add the https address of this app to allowed_origins.' })
+test('the bell says why this page cannot subscribe', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as { PushManager?: unknown }).PushManager
+  })
+  await daemonAnswers(page, { browser: true, push: true })
   const bell = await openBell(page)
-  await expect(bell.getByText('add the https address of this app')).toBeVisible()
-  await expect(bell.getByRole('button', { name: /push notifications/ })).toHaveCount(0)
+  await expect(bell.getByText('This browser cannot do web push.')).toBeVisible()
+  await expect(bell.getByRole('button', { name: /push notifications/ })).toBeDisabled()
 })
 
 test('push is turned on and off for this device', async ({ page }) => {

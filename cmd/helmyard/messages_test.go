@@ -47,6 +47,12 @@ func TestMessageCommands(t *testing.T) {
 			t.Errorf("%v: %d asked %q, shown %q", c.args, code, d.asked, out)
 		}
 	}
+	var out, problem strings.Builder
+	d.messages = []string{"waiting", "cancelled"}
+	if code := run([]string{"send", "b", file, "--wait", "3m", "--id", "m1"}, &out, &problem); code != exitFailed || out.String() != "m1: it is cancelled\n" ||
+		problem.String() != "helmyard: the message was not delivered: it is cancelled\n" {
+		t.Errorf("a cancelled message: %d %q %q", code, out.String(), problem.String())
+	}
 	d.asked = nil
 	for _, args := range [][]string{{"send"}, {"send", "b"}, {"send", "b", file, "c"}, {"send", "b", file, "--wait", "1m", "--async"}, {"send", "b", file, "--wait", "-1m"},
 		{"message"}, {"message", "status"}, {"message", "read", "m1"}, {"message", "list", "x"}} {

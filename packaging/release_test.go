@@ -29,6 +29,8 @@ func TestMain(m *testing.M) {
 			_ = os.Unsetenv(name)
 		}
 	}
+	// The vulnerability database changes by the day and is not what is tested here.
+	_ = os.Setenv("HELMYARD_GOVULNCHECK", "true")
 	os.Exit(m.Run())
 }
 
@@ -385,4 +387,11 @@ func TestAReleaseIsRefused(t *testing.T) {
 	refused("1.0.0", "web pages are not built")
 	write(t, filepath.Join(source, "new-file"), "", 0o600)
 	refused("1.0.0", "not clean")
+
+	check(t, os.Remove(filepath.Join(source, "new-file")))
+	// The pages are not in git, so the tree stays clean.
+	write(t, filepath.Join(source, "internal", "webui", "dist", "index.html"), "page", 0o600)
+	write(t, filepath.Join(source, "internal", "webui", "dist", "licences", "npm-packages.txt"), "licences", 0o600)
+	t.Setenv("HELMYARD_GOVULNCHECK", "false")
+	refused("1.0.0", "found vulnerabilities")
 }
