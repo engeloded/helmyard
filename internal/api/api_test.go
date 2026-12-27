@@ -14,6 +14,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/peer"
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
@@ -301,8 +302,8 @@ func TestErrorCodesAndNoSecrets(t *testing.T) {
 	r.sup.setErr(nil)
 	for _, route := range r.every() {
 		method, path, _ := strings.Cut(route, " ")
-		if strings.HasSuffix(path, "ws") || strings.HasSuffix(path, "terminal") {
-			continue
+		if strings.HasSuffix(path, "ws") || strings.HasSuffix(path, "terminal") || path == peer.ConnectPath {
+			continue // they do not end by themselves
 		}
 		_, raw := r.call(method, path, "")
 		if path == "/api/config" {

@@ -257,6 +257,10 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
+	serverID, err := appdir.ServerID(d.dataDir)
+	if err != nil {
+		return err
+	}
 	self, look := ownService(runtime.GOOS, opts.Service, d.dataDir)
 	setup, err := d.hookSetup(home, opts.Config, opts.Config.Withheld())
 	if err != nil {
@@ -274,10 +278,21 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
-		Editor: editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
-		Mail:   d.mail, Programs: d.supervisor.Program, JiraTransport: opts.JiraTransport, Updates: updates,
+		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
+		ServerID: serverID, ServerName: hostName(),
+		Mail: d.mail, Programs: d.supervisor.Program, JiraTransport: opts.JiraTransport, Updates: updates,
 	})
 	return err
+}
+
+// hostName is this machine's, without its domain.
+func hostName() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	name, _, _ = strings.Cut(name, ".")
+	return name
 }
 
 // ownService is what restarts the daemon, nil without a way to run commands, and the command with which

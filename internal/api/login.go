@@ -132,9 +132,9 @@ func (s *Server) StripCookie(r *http.Request) {
 	r.Header["Cookie"] = kept
 }
 
-// commandLine refuses a browser what only the holder of the token may do.
+// commandLine refuses a browser and another Helmyard what only the holder of the token may do.
 func commandLine(w http.ResponseWriter, r *http.Request) bool {
-	if loginOf(r) == "" {
+	if loginOf(r) == "" && !isPeer(r) {
 		return true
 	}
 	writeJSON(w, http.StatusForbidden, apiError{Error: "only the command line may do this"})

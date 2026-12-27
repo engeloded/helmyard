@@ -96,6 +96,8 @@ type Config struct {
 	// Version and Commit are the program's.
 	Version string
 	Commit  string
+	// ServerID is what other Helmyards know this one by, and ServerName what they call it at first.
+	ServerID, ServerName string
 	// Port is the one the daemon listens on.
 	Port string
 	// BrowserHost is the private name of this machine where browsers log in. It is a secret.
@@ -138,6 +140,7 @@ type Server struct {
 	codes       loginCodes
 	chats       chatFiles
 	said        said
+	peers       peers
 	homes       homeCache
 	git         *gitview.Viewer
 	workFolders workFolders
@@ -179,7 +182,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	cookie := cookieCredential{name: s.cookieName(), use: cfg.Store.UseLogin}
 	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, cfg.Config.AllowedOrigins, s.routes(), s.editorHandler(), pages)
-	guard.drafts = cfg.DraftKey
+	guard.drafts, guard.peers = cfg.DraftKey, &s.peers
 	s.handler = guard
 	return s, nil
 }
@@ -189,8 +192,9 @@ func (s *Server) Handler() http.Handler { return s.handler }
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
+	open := peerRoutes()
 	for pattern, handler := range s.table() {
-		mux.HandleFunc(pattern, handler)
+		mux.HandleFunc(pattern, notForPeers(open[pattern], handler))
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, apiError{Error: "there is no such route"})
@@ -250,6 +254,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.editorTable())
 	maps.Copy(table, s.agentConfigTable())
 	maps.Copy(table, s.updateTable())
+	maps.Copy(table, s.peerTable())
 	// For helmyard doctor, and closed to browsers.
 	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
 	if s.cfg.Config.Experimental.Jira {

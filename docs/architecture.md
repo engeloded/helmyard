@@ -82,6 +82,11 @@ its own session and nothing else.
 The browser uses a random name, `<random>.helmyard.localhost`. The reason is that browsers share the cookies of `localhost`
 between all ports, so any local program could receive the login otherwise.
 
+A third kind of caller is another Helmyard that the user connected. It starts `helmyard bridge` here, which registers with the
+daemon and gets a secret that ends with the connection. With it a request reaches only the routes listed in `internal/peer`,
+and no new route is open to it by itself. `peer.APILevel` has to go up when one of those routes changes so that an older
+Helmyard could not use it.
+
 [SECURITY.md](../SECURITY.md) has the limits of all this.
 
 ## Where things are
@@ -101,6 +106,7 @@ In the repository:
 | `cmd/helmyard` | The command line |
 | `internal/daemon` | Puts the parts together and runs the loops |
 | `internal/api` | HTTP and WebSocket routes, and the guard |
+| `internal/peer` | The link between two Helmyards: the bridge, and what it may carry |
 | `internal/supervisor` | Starts, resumes, stops and types into sessions |
 | `internal/harness` | What is particular to Claude Code and to Codex |
 | `internal/tmux`, `internal/envelope` | The tmux server, and the private file of a start |

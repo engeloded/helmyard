@@ -16,6 +16,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/peer"
 	"github.com/engeloded/helmyard/internal/store"
 )
 
@@ -107,6 +108,16 @@ func loginOf(r *http.Request) string {
 	return login
 }
 
+type peerKey struct{}
+
+func withPeer(r *http.Request, peer string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), peerKey{}, peer))
+}
+
+// isPeer reports that another Helmyard asks. It has no login, as the command line has none, but is
+// not the command line.
+func isPeer(r *http.Request) bool { return r.Context().Value(peerKey{}) != nil }
+
 // draftRoute is where an agent's hook reports what it writes. The hook
 // holds no token, but the secret of its session.
 var draftRoute = regexp.MustCompile("^" + chat.DraftPath("([0-9a-zA-Z-]+)") + "$")
@@ -118,6 +129,7 @@ type guard struct {
 	token   tokenCredential
 	cookie  cookieCredential
 	drafts  chat.DraftKey
+	peers   *peers
 	private string          // this machine's name for browsers, which nobody else knows
 	origins map[string]bool // whole origins, lower case
 	hosts   map[string]bool // their hosts
@@ -154,6 +166,16 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	onNetwork := ownIP(r) != nil
 	if !onNetwork && !g.host(r.Host) || !g.origin(r.Header.Get("Origin")) && !(onNetwork && g.own(r)) {
 		writeJSON(w, http.StatusForbidden, apiError{Error: "this host or origin is not allowed"})
+		return
+	}
+	// Who says to be another Helmyard is that or nobody, whatever else the request brings.
+	if secret := r.Header.Get(peer.SecretHeader); secret != "" {
+		name, ok := g.peers.who(secret)
+		if !ok || !isAPI {
+			writeJSON(w, http.StatusUnauthorized, apiError{Error: "not a connected Helmyard"})
+			return
+		}
+		next.ServeHTTP(w, withPeer(r, name))
 		return
 	}
 	if isEditor {

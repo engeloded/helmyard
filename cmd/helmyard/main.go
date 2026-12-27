@@ -72,6 +72,7 @@ const usageText = `usage:
   helmyard message status ID | wait ID [--timeout 10m] | cancel ID | list [--session ID]
                                            "delivered" means that the session started a turn on it, not
                                            that the work is done. After "unclear", look before you resend.
+  helmyard bridge [--peer NAME]            what another Helmyard starts here over SSH; not for typing
   login, logout and the session commands take --json.
 `
 
@@ -99,6 +100,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"version":   versionCommand,
 
 	"serve":  serve,
+	"bridge": bridgeCommand,
 	"config": configCommand,
 	"hooks":  hooksCommand,
 	"editor": editorCommand,
