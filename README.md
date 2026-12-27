@@ -26,9 +26,9 @@ over yet, mainly the orchestration, where agents work through a series of steps.
 
 One page for all your agents, with the conversation, the terminal and what changed side by side.
 
-![Half a minute on a computer: home, a plan to approve, the terminal beside the changed files, a new session and an answered question](docs/media/desk.gif)
+https://github.com/user-attachments/assets/943a09eb-5395-4ff4-82e5-e8a75e5d7627
 
-_Recorded with made-up projects and stand-in agents, without a model. [The same as a video](docs/media/desk.mp4)._
+_Recorded with made-up projects and stand-in agents, without a model._
 
 **Home** shows what needs you first, then what is running.
 
@@ -54,9 +54,7 @@ _Recorded with made-up projects and stand-in agents, without a model. [The same 
 
 The same sessions from wherever you are. Over HTTPS it installs as an app and can send you alerts.
 
-![Twenty seconds on a phone: what needs you, a plan, a new session and a question answered with a tap](docs/media/phone.gif)
-
-_[The same as a video](docs/media/phone.mp4)._
+https://github.com/user-attachments/assets/2ff821d7-b631-442c-9841-09e316d4b8f9
 
 **Home** shows what needs you first.
 
