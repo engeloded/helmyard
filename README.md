@@ -86,8 +86,7 @@ Anyone logged in to Helmyard can run programs as you, so treat a login like an S
 
 ## About
 
-The helm is where you steer a ship, and a yard is where ships are kept: Helmyard is where you steer your fleet of agents. It
-has nothing to do with Helm, the Kubernetes tool.
+The helm is where you steer a ship, and a yard is where ships are kept: Helmyard is where you steer your fleet of agents.
 
 I've been working on a much bigger project, which I'll show some day. While building it I ended up writing my own
 framework for working with AI agents. I pulled that part out and I'm publishing it, because I wanted to use it at my day
