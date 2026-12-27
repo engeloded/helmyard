@@ -70,6 +70,8 @@ func Connect(ctx context.Context, through Transport) (*peer.Link, error) {
 		return nil, problem
 	case errors.As(err, &refusal) && refusal.Reason == peer.NotRunning:
 		return nil, &Problem{Reason: ReasonNotRunning, Text: "Helmyard is not running there. Start it with: helmyard serve, or its service"}
+	case errors.As(err, &refusal) && refusal.Reason == peer.Revoked:
+		return nil, keyRefused()
 	case errors.As(err, &refusal):
 		return nil, &Problem{Reason: ReasonFailed, Text: refusal.Error()}
 	case limited.Err() != nil:

@@ -44,7 +44,11 @@ on the second too.** So the first one deserves the care that all of them togethe
   not make a stolen key harmless, since the bridge can start sessions.
 - The private key is in the data folder, readable by you alone, and is used for this connection only. It has no passphrase, because
   nobody is there to type one.
-- `helmyard servers remove` on the one side or `helmyard peers remove` on the other ends it, also for a connection that is open.
+- `helmyard servers remove` on the one side or `helmyard peers remove` on the other ends it, also for a connection that is open. SSH
+  itself does not end a login when its key is taken away, and such a login can start the bridge again. So Helmyard looks for the
+  line each time, and lets nobody in whose line is gone. If you delete the line by hand, an open connection ends within seconds.
+- With `--use-my-ssh` there is no such line: the other Helmyard uses a login of yours that opens a shell anyway. `helmyard peers`
+  says how many are connected in this way, but cannot shut them out. For that, take away that login's own key.
 - Another Helmyard reaches a fixed list of routes. It cannot log a browser in, or read or change the configuration.
 - What a connected server answers is passed on as data only, so that one that was taken over cannot run a script in the first one's
   pages. It can still show you wrong text.

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -260,7 +261,7 @@ func TestAPeerLeaves(t *testing.T) {
 		t.Errorf("the command line: %d", status)
 	}
 	registration, _ := r.connectPeerAs("0123456789abcdef")
-	if _, body := r.call("GET", "/api/peers", ""); body != `{"connected":["0123456789abcdef"]}` {
+	if _, body := r.call("GET", "/api/peers", ""); body != `{"connected":["0123456789abcdef"],"own_ssh":0}` {
 		t.Errorf("%s", body)
 	}
 	if status, body := r.call("DELETE", peer.LeavePath, "", asPeer(registration.Secret)); status != 204 {
@@ -274,5 +275,147 @@ func TestAPeerLeaves(t *testing.T) {
 	}
 	if status, _ := r.call("GET", "/api/agents", "", asPeer(registration.Secret)); status != 401 {
 		t.Errorf("after its end: %d", status)
+	}
+}
+
+// A login that SSH let in before its key was taken away can still start bridges. The daemon refuses
+// them, at whatever moment the line goes.
+func TestARevokedPeerGetsNoBridge(t *testing.T) {
+	r := newRig(t)
+	r.server.cfg.Home = t.TempDir()
+	const id = "0123456789abcdef"
+	file := authkeys.Path(r.server.cfg.Home)
+	pair, err := servers.NewPair()
+	r.check(err)
+	line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
+	r.check(err)
+	refused := func(name string) {
+		t.Helper()
+		if status, body := r.call("GET", peer.ConnectPath+"?peer="+name, ""); status != 403 || !strings.Contains(body, peer.Revoked) || strings.Contains(body, "secret") {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+	}
+	refused(id)
+	refused("laptop")
+	r.check(authkeys.Add(file, line))
+	refused("fedcba9876543210")
+
+	// Removed while it connects, again and again: none is open afterwards.
+	for range 40 {
+		got := make(chan int, 1)
+		go func() {
+			request, _ := http.NewRequest("GET", r.http.URL+peer.ConnectPath+"?peer="+id, nil)
+			request.Header.Set(tokenHeader, testToken)
+			response, err := http.DefaultClient.Do(request)
+			if err != nil {
+				got <- 0
+				return
+			}
+			_, _ = io.Copy(io.Discard, response.Body) // until it is ended
+			_ = response.Body.Close()
+			got <- response.StatusCode
+		}()
+		r.check(authkeys.Remove(file, id))
+		r.call("DELETE", "/api/peers/"+id, "")
+		select {
+		case <-got:
+		case <-time.After(10 * time.Second):
+			t.Fatal("a bridge is open after the removal")
+		}
+		r.check(authkeys.Add(file, line))
+	}
+
+	// By hand, without a word to the daemon.
+	r.server.lookAgain = 5 * time.Millisecond
+	registration, _ := r.connectPeerAs(id)
+	r.check(authkeys.Remove(file, id))
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if status, _ := r.call("GET", "/api/agents", "", asPeer(registration.Secret)); status == 401 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("still open after its line was deleted by hand")
+		}
+	}
+}
+
+func TestConnectionsWithoutAKeyAreCounted(t *testing.T) {
+	r := newRig(t)
+	r.connectPeer()
+	r.connectPeer()
+	if _, body := r.call("GET", "/api/peers", ""); body != `{"connected":[],"own_ssh":2}` {
+		t.Errorf("%s", body)
+	}
+}
+
+// raw answers with exactly these bytes, which Go's server would not write.
+func raw(answer string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		_, _ = io.WriteString(conn, answer)
+		_ = conn.Close()
+	}
+}
+
+func TestNothingIsAddedToAnAnswer(t *testing.T) {
+	var answer string
+	r, _ := newHubRig(t, func(w http.ResponseWriter, q *http.Request) { raw(answer)(w, q) })
+	ask := func() string {
+		t.Helper()
+		conn, err := net.Dial("tcp", strings.TrimPrefix(r.http.URL, "http://"))
+		r.check(err)
+		defer conn.Close()
+		_, err = io.WriteString(conn, "GET /api/servers/abcdef/api/sessions HTTP/1.1\r\nHost: "+strings.TrimPrefix(r.http.URL, "http://")+"\r\nTE: trailers\r\nConnection: close\r\n"+tokenHeader+": "+testToken+"\r\n\r\n")
+		r.check(err)
+		got, err := io.ReadAll(conn)
+		r.check(err)
+		return string(got)
+	}
+	const evil = "Set-Cookie: helmyard=evil\r\nClear-Site-Data: \"*\"\r\n"
+	good := "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+	for name, one := range map[string]string{
+		"early hints": "HTTP/1.1 103 Early Hints\r\n" + evil + "\r\n" + good,
+		"processing":  "HTTP/1.1 102 Processing\r\n" + evil + "\r\n" + good,
+		"trailers": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nTrailer: Set-Cookie, Clear-Site-Data\r\nConnection: close\r\n\r\n" +
+			"2\r\n{}\r\n0\r\n" + evil + "\r\n",
+		"trailers that were not announced": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n" + evil + "\r\n",
+	} {
+		answer = one
+		got := ask()
+		for _, bad := range []string{"evil", "Clear-Site-Data", "Trailer", "HTTP/1.1 1"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("%s: %s passed:\n%s", name, bad, got)
+			}
+		}
+		for _, needed := range []string{"HTTP/1.1 200", "X-Content-Type-Options: nosniff", "Cache-Control: no-store", "{}"} {
+			if !strings.Contains(got, needed) {
+				t.Errorf("%s: no %s:\n%s", name, needed, got)
+			}
+		}
+	}
+	for name, header := range map[string]string{
+		"two types":           "Content-Type: text/plain\r\nContent-Type: text/html\r\nContent-Length: 2\r\n",
+		"two in one":          "Content-Type: text/plain, text/html\r\nContent-Length: 2\r\n",
+		"a page after no end": "Content-Type: text/html\r\n",
+	} {
+		answer = "HTTP/1.1 200 OK\r\n" + header + "Connection: close\r\n\r\n<b"
+		if got := ask(); !strings.Contains(got, "server_answer") || strings.Contains(got, "text/html") {
+			t.Errorf("%s:\n%s", name, got)
+		}
+	}
+	for header, want := range map[string]string{
+		"Content-Type: text/plain; charset=utf-7\r\nContent-Length: 2\r\n": "Content-Type: text/plain; charset=utf-8",
+		"Content-Type: text/html\r\nContent-Length: 0\r\n":                 "Content-Length: 0",
+	} {
+		answer = "HTTP/1.1 200 OK\r\n" + header + "Connection: close\r\n\r\n"
+		if strings.Contains(header, ": 2") {
+			answer += "<b"
+		}
+		if got := ask(); !strings.Contains(got, want) || strings.Contains(got, "utf-7") || strings.Contains(got, "text/html") {
+			t.Errorf("%s:\n%s", header, got)
+		}
 	}
 }

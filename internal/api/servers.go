@@ -146,7 +146,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 			p.Out.Host = "server"
 			peer.CleanRequest(p.Out.Header, tokenHeader)
 		},
-		Transport:      through,
+		Transport:      finalAnswers{through},
 		FlushInterval:  -1,
 		ModifyResponse: func(res *http.Response) error { return onlyData(res, socket) },
 		ErrorLog:       log.New(io.Discard, "", 0), // it would hold addresses of requests
@@ -167,13 +167,31 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 // errNotData refuses an answer that a browser could take for more than data.
 var errNotData = errors.New("api: a server's answer is not data")
 
-// dataTypes are what an answer of another server can be.
-var dataTypes = map[string]bool{
-	"application/json": true, "text/plain": true, "image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true,
+// dataTypes are what an answer of another server can be, and what it is then called here.
+var dataTypes = map[string]string{
+	"application/json": "application/json", "text/plain": "text/plain; charset=utf-8",
+	"image/png": "image/png", "image/jpeg": "image/jpeg", "image/gif": "image/gif", "image/webp": "image/webp",
 }
 
-// passedHeaders are all that is kept of an answer's headers.
-var passedHeaders = []string{"Content-Type", "Content-Length", "Retry-After"}
+// finalAnswers leaves of what a server says the answer alone. The proxy would pass on the headers of
+// a 1xx before it, and of the trailers after it, and nobody looks at those.
+type finalAnswers struct{ http.RoundTripper }
+
+func (f finalAnswers) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := f.RoundTripper.RoundTrip(r.WithContext(untraced{r.Context()}))
+	if err != nil {
+		return nil, err
+	}
+	// A copy, since the trailers are written into the original once its body has ended.
+	alone := *res
+	alone.Trailer = nil
+	return &alone, nil
+}
+
+// untraced hides the trace through which the proxy hears of a 1xx.
+type untraced struct{ context.Context }
+
+func (untraced) Value(any) any { return nil }
 
 func onlyData(res *http.Response, socket bool) error {
 	if res.StatusCode == http.StatusSwitchingProtocols {
@@ -187,21 +205,33 @@ func onlyData(res *http.Response, socket bool) error {
 	if res.StatusCode >= 300 && res.StatusCode < 400 || res.StatusCode == http.StatusUnauthorized {
 		return errNotData
 	}
-	kind, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	if hasBody := res.ContentLength != 0; hasBody && (err != nil || !dataTypes[kind]) {
-		return errNotData
+	kind := ""
+	if res.ContentLength != 0 {
+		// Of several types a browser takes the last, so there must be one.
+		types := res.Header.Values("Content-Type")
+		if len(types) != 1 {
+			return errNotData
+		}
+		said, _, err := mime.ParseMediaType(types[0])
+		if err != nil || dataTypes[said] == "" {
+			return errNotData
+		}
+		kind = dataTypes[said]
 	}
-	keep(res, passedHeaders...)
+	keep(res, "Content-Length", "Retry-After")
+	if kind != "" {
+		res.Header.Set("Content-Type", kind)
+	}
 	res.Header.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	return nil
 }
 
-// keep drops all other headers. Those of the guard are set already.
+// keep drops all other headers, and all but the first of the same name. Those of the guard are set already.
 func keep(res *http.Response, names ...string) {
 	kept := http.Header{}
 	for _, name := range names {
-		if values := res.Header.Values(name); len(values) > 0 {
-			kept[http.CanonicalHeaderKey(name)] = values
+		if value := res.Header.Get(name); value != "" {
+			kept.Set(name, value)
 		}
 	}
 	res.Header, res.Trailer = kept, nil

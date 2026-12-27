@@ -130,16 +130,18 @@ type Offer struct {
 
 	stream *process
 	from   *bufio.Scanner
+	shown  *plainWriter
 }
 
 // Ask begins the conversation. terminal shows what ssh says, and ssh asks the user by itself. Without
 // a public key nothing will be changed there. Close the offer in the end.
 func Ask(program, address string, terminal io.Writer, id, name, publicKey string) (*Offer, error) {
-	stream, err := openAccept(program, address, terminal)
+	shown := &plainWriter{to: terminal}
+	stream, err := openAccept(program, address, shown)
 	if err != nil {
 		return nil, fmt.Errorf("ssh could not be started: %w", err)
 	}
-	o := &Offer{stream: stream, from: bufio.NewScanner(stream)}
+	o := &Offer{stream: stream, from: bufio.NewScanner(stream), shown: shown}
 	o.from.Buffer(nil, maxLine)
 	got, err := o.say(asked{ID: id, Name: name, PublicKey: publicKey})
 	if err == nil && got.Hello == nil {
@@ -158,6 +160,8 @@ func Ask(program, address string, terminal io.Writer, id, name, publicKey string
 		_ = o.Close()
 		return nil, errors.New("the other Helmyard gave an answer that this one does not understand")
 	}
+	// From here on the user reads and answers what this program says, and the other machine adds nothing.
+	shown.mute()
 	return o, nil
 }
 

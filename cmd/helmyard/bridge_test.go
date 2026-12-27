@@ -44,9 +44,12 @@ func (h *home) serve() (stop func()) {
 }
 
 // bridge starts one as SSH would.
-func (h *home) bridge() (*exec.Cmd, pipes) {
+func (h *home) bridge() (*exec.Cmd, pipes) { h.t.Helper(); return h.piped("bridge") }
+
+// piped starts a program whose input and output the test holds.
+func (h *home) piped(args ...string) (*exec.Cmd, pipes) {
 	h.t.Helper()
-	cmd, _ := h.program("bridge", "--peer", "laptop")
+	cmd, _ := h.program(args...)
 	cmd.Stdout = nil
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -117,5 +120,16 @@ func TestBridge(t *testing.T) {
 	}
 	if code := wait(t, cmd); code != exitNoDaemon {
 		t.Errorf("exit %d", code)
+	}
+}
+
+// SSH does not end a login when its key is taken away, and that login can start the bridge again.
+func TestARevokedBridge(t *testing.T) {
+	h := newHome(t)
+	h.serve()
+	_, stream := h.piped("bridge", "--peer", "0123456789abcdef")
+	var refusal *peer.Refusal
+	if _, err := peer.Open(t.Context(), stream); !errors.As(err, &refusal) || refusal.Reason != peer.Revoked {
+		t.Errorf("%v", err)
 	}
 }

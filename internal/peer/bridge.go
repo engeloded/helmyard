@@ -30,6 +30,8 @@ const (
 	headerTimeout   = 10 * time.Second
 )
 
+var errRevoked = errors.New("the right to connect was taken away")
+
 // Registration is the first line of the daemon's answer.
 type Registration struct {
 	Secret string `json:"secret"`
@@ -61,6 +63,9 @@ func Serve(ctx context.Context, stream Stream, daemon Daemon, peer string) error
 	defer transport.CloseIdleConnections()
 	registration, ended, err := register(ctx, transport, daemon, peer)
 	if err != nil {
+		if errors.Is(err, errRevoked) {
+			return errors.Join(err, Refuse(shared, Revoked, "this Helmyard may no longer connect"))
+		}
 		return errors.Join(err, Refuse(shared, Failed, "its daemon did not answer"))
 	}
 	if err := writeHello(shared, registration.Hello); err != nil {
@@ -103,6 +108,10 @@ func register(ctx context.Context, transport http.RoundTripper, daemon Daemon, p
 		return fail(err)
 	}
 	if response.StatusCode != http.StatusOK {
+		var said struct{ Reason string }
+		if json.NewDecoder(io.LimitReader(response.Body, maxHello)).Decode(&said) == nil && said.Reason == Revoked {
+			return fail(errors.Join(errRevoked, response.Body.Close()))
+		}
 		return fail(errors.Join(errors.New(response.Status), response.Body.Close()))
 	}
 	decoder := json.NewDecoder(response.Body)

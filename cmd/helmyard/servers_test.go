@@ -329,6 +329,9 @@ func TestAddWithTheUsersOwnSSH(t *testing.T) {
 		t.Fatalf("%d %s", code, said)
 	}
 	hub.state(servers.Online)
+	if code, said := box.exit("peers"); code != 0 || !strings.Contains(said, "1 connection through an SSH login of your own") {
+		t.Errorf("%d %s", code, said)
+	}
 	if box.keys() != "" || len(hub.privateKeys()) > 0 {
 		t.Errorf("%s %v", box.keys(), hub.privateKeys())
 	}
@@ -365,5 +368,31 @@ func TestServersThatCannotBeAdded(t *testing.T) {
 	add("box", "is a link")
 	if len(hub.privateKeys()) > 0 {
 		t.Errorf("%v", hub.privateKeys())
+	}
+}
+
+// The hub may be gone in the middle, and nobody reads what is said.
+func TestAnAcceptWhoseHubIsGoneIsUndone(t *testing.T) {
+	h := newHome(t)
+	h.serve()
+	pair, err := servers.NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, stream := h.piped("peers", "accept")
+	_, _ = io.WriteString(stream, `{"id":"0123456789abcdef","name":"laptop","public_key":"`+pair.Public+`"}`+"\n")
+	said := make([]byte, 64<<10)
+	for got := ""; !strings.Contains(got, "authorized_keys"); {
+		n, err := stream.Reader.Read(said)
+		if err != nil {
+			t.Fatalf("%s %v", got, err)
+		}
+		got += string(said[:n])
+	}
+	_ = stream.Reader.(io.Closer).Close()
+	_, _ = io.WriteString(stream, `{"write":true}`+"\n")
+	wait(t, cmd)
+	if h.keys() != "" {
+		t.Errorf("the line is left: %s", h.keys())
 	}
 }
