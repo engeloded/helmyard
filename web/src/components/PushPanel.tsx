@@ -12,14 +12,10 @@ function stateOf(isSubscribed: boolean): string {
     : 'Not on yet: this device is not subscribed.'
 }
 
-// PushPanel turns push to this device on and off, in the bell, the settings and the setup. It
+// PushPanel turns push to this device on and off, in the settings and the setup. It
 // shows the real state, and where push cannot be, why.
 export function PushPanel({ look, className }: { look?: unknown; className?: string }) {
-  return <PushView push={usePushSubscription({ look })} className={className} />
-}
-
-/** The same, for who keeps the state while the block is not shown. */
-export function PushView({ push, className }: { push: ReturnType<typeof usePushSubscription>; className?: string }) {
+  const push = usePushSubscription({ look })
   if (!push.available && !push.reason) return null
   const isSubscribed = push.status === 'subscribed'
   const isBusy = push.status === 'subscribing'

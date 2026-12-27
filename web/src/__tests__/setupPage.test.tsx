@@ -27,12 +27,12 @@ const info = (by = ''): SetupInfo => ({
 const agent = (name: 'claude' | 'codex') => ({ name, harness: name, command: [name], base_url: '', api_key: null })
 const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
   public_url: '', updates: { check: true, codex: false }, recovery: { default: 'resume', prompt: 'Go on.' }, theme: { palette: 'fern' },
-  alerts: { browser: true, phone: false, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
+  alerts: { browser: true, phone: false, hide_titles: true, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
 }
 const field = (path: string, type: ConfigField['type'], value?: ConfigField['default'], choices?: string[]): ConfigField => ({ path, type, default: value, choices, description: '' })
 const FIELDS = [
   field('default_agent', 'text'), field('shell', 'command', ['zsh']), field('permissions', 'choice', 'ask', ['ask', 'accept_edits', 'plan', 'auto', 'yolo']),
-  field('recovery.prompt', 'text', 'Go on.'), field('alerts.browser', 'flag', true), field('alerts.phone', 'flag', false),
+  field('recovery.prompt', 'text', 'Go on.'), field('alerts.browser', 'flag', true), field('alerts.phone', 'flag', false), field('alerts.hide_titles', 'flag', true),
   field('updates.check', 'flag', true), field('theme.palette', 'choice', 'fern', ['fern', 'iris', 'paper', 'graphite']),
 ]
 const file = (more: Partial<ConfigFile> = {}): ConfigFile => ({
@@ -164,6 +164,19 @@ describe('SetupPage', () => {
     press('Back')
     press('Next')
     expect(await screen.findByText('push block')).toBeInTheDocument()
+  })
+
+  it('asks with web push whether pop-ups hide their details, which they do unless turned off', async () => {
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(3)
+    expect(screen.queryByRole('switch', { name: 'Hide details in pop-ups' })).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'Web push' }))
+    const hide = screen.getByRole('switch', { name: 'Hide details in pop-ups' })
+    expect(hide).toBeChecked()
+    fireEvent.click(hide)
+    for (let i = 0; i < 4; i++) press('Next')
+    press('Finish')
+    await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith(expect.stringContaining('hide_titles: false'), 'r1'))
   })
 
   it('preselects an agent that is there, unless the file names one', async () => {

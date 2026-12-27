@@ -30,7 +30,7 @@ const LABELS: Record<string, string> = {
   'recovery.helpers': 'Helpers after a reboot',
   'alerts.browser': 'Alerts in the open page',
   'alerts.phone': 'Web push',
-  'alerts.hide_titles': 'Hide names',
+  'alerts.hide_titles': 'Hide details in pop-ups',
   'alerts.ntfy.enabled': 'Alerts through ntfy',
   'alerts.ntfy.server': 'Server',
   'alerts.ntfy.topic': 'Topic',

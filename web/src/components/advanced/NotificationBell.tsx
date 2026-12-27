@@ -12,7 +12,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useNotifications } from '@/hooks/useNotifications'
-import { PushView } from '@/components/PushPanel'
+import { PushNotice } from '@/components/advanced/PushNotice'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
 import { answerView } from '@/lib/answerView'
 import type { Bell as BellItem, Wait } from '@/api/types'
@@ -43,7 +43,7 @@ export function NotificationBell({ className, daemon, waits }: Props) {
     setOpen(false)
   }, [pathname])
 
-  // Held here, not by the block in the sheet: the daemon learns again of this device at each look.
+  // Held here, not by the line in the sheet: the daemon learns again of this device at each look.
   const push = usePushSubscription({ look: `${open}|${daemon}` })
 
   return (
@@ -112,7 +112,7 @@ export function NotificationBell({ className, daemon, waits }: Props) {
             </SheetDescription>
           </SheetHeader>
 
-          <PushView push={push} className="border-b border-border px-3 py-2.5" />
+          <PushNotice push={push} onLeave={() => setOpen(false)} />
 
           <div className="flex-1 overflow-y-auto px-3 py-3">
             {items.length === 0 ? (
