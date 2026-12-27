@@ -5,7 +5,6 @@ import { code, makeWorld } from './world'
 
 const OUT = '/out'
 // Small windows at two pixels a point: a README is often read on a phone, where it is about 390 points wide.
-const DESKTOP = { viewport: { width: 780, height: 1200 }, deviceScaleFactor: 2 }
 // With the caption of 70 points this is the shape of the clip: 390 by 690.
 const PHONE = { viewport: { width: 390, height: 620 }, deviceScaleFactor: 2, userAgent: devices['iPhone 13'].userAgent, isMobile: true, hasTouch: true }
 
@@ -62,15 +61,19 @@ async function showPointer(context: BrowserContext, touch: boolean) {
   }, touch)
 }
 
-type Clip = { x: number; y: number; width: number; height: number }
 
-/** The parts of the clip, each with what it says, in the order of their names. */
+/** The two clips: upright for a phone, wide for a computer. */
+const CAPTIONS = { phone: { width: 390, height: 70, font: 22 }, desk: { width: 1280, height: 80, font: 30 } }
+type Kind = keyof typeof CAPTIONS
+
+/** A part of a clip: a folder with what it says. The parts play in the order of their names. */
 let parts = 0
-async function part(browser: Browser, caption: string) {
-  const dir = `${OUT}/frames/${String(++parts).padStart(2, '0')}`
+async function part(browser: Browser, kind: Kind, caption: string) {
+  const dir = `${OUT}/frames/${kind}/${String(++parts).padStart(2, '0')}`
   fs.mkdirSync(dir, { recursive: true })
-  const card = await browser.newPage({ viewport: { width: 390, height: 70 }, deviceScaleFactor: 2 })
-  await card.setContent(`<body style="margin:0;height:70px;display:flex;align-items:center;justify-content:center;background:#e9f5ee;color:#08130e;font:700 22px/1.25 sans-serif;text-align:center">${caption}</body>`)
+  const { width, height, font } = CAPTIONS[kind]
+  const card = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: kind === 'phone' ? 2 : 1 })
+  await card.setContent(`<body style="margin:0;height:${height}px;display:flex;align-items:center;justify-content:center;background:#e9f5ee;color:#08130e;font:700 ${font}px/1.25 sans-serif;text-align:center">${caption}</body>`)
   await card.screenshot({ path: `${dir}/caption.png` })
   await card.close()
   return dir
@@ -81,15 +84,15 @@ const listFrames = (dir: string, frames: { file: string; seconds: number }[]) =>
   fs.writeFileSync(`${dir}/list.txt`, [...frames.flatMap((f) => [`file ${f.file}`, `duration ${f.seconds}`]), `file ${frames.at(-1)!.file}`, ''].join('\n'))
 
 /** Takes pictures of the page until it is told to stop, so that no waiting is in the clip. */
-async function record(browser: Browser, page: Page, caption: string, clip?: Clip) {
-  const dir = await part(browser, caption)
+async function record(browser: Browser, kind: Kind, page: Page, caption: string) {
+  const dir = await part(browser, kind, caption)
   const frames: { file: string; at: number }[] = []
   let on = true
   const taking = (async () => {
     while (on) {
       const file = `${String(frames.length).padStart(5, '0')}.jpg`
       const at = Date.now()
-      await page.screenshot({ path: `${dir}/${file}`, type: 'jpeg', quality: 92, caret: 'initial', clip })
+      await page.screenshot({ path: `${dir}/${file}`, type: 'jpeg', quality: 92, caret: 'initial' })
       frames.push({ file, at })
       await pause(40)
     }
@@ -102,14 +105,12 @@ async function record(browser: Browser, page: Page, caption: string, clip?: Clip
   }
 }
 
-/** The part of the window around an element, in the shape of the clip's picture. */
-async function around(page: Page, target: ReturnType<Page['locator']>): Promise<Clip> {
+const click = async (page: Page, target: ReturnType<Page['locator']>) => {
+  await target.scrollIntoViewIfNeeded()
   const box = (await target.boundingBox())!
-  const window = page.viewportSize()!
-  const width = Math.min(window.width, box.width + 24)
-  const height = width * (620 / 390)
-  // From the line above it: a head of the page that is cut off would be noise.
-  return { x: Math.max(0, box.x - 12), y: Math.max(0, Math.min(box.y - 38, window.height - height)), width, height }
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 })
+  await pause(250)
+  await target.click()
 }
 
 const planCard = (page: Page) => page.getByRole('region', { name: 'The agent wants your approval for its plan' })
@@ -126,35 +127,28 @@ async function inWorld(tour: (world: World, browser: Browser, seeded: Awaited<Re
   }
 }
 
-/** A still of the window, or of the part of it around some elements. */
-async function still(page: Page, name: string, ...targets: ReturnType<Page['locator']>[]) {
+/** A still of the whole window. */
+async function still(page: Page, name: string) {
   await pause(1200) // colours and lists fade in
   await page.mouse.move(0, 0)
-  const boxes = await Promise.all(targets.map(async (t) => (await t.boundingBox())!))
-  const window = page.viewportSize()!
-  let clip: Clip | undefined
-  if (boxes.length) {
-    const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - 14)
-    const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - 14)
-    clip = { x, y, width: Math.min(window.width, Math.max(...boxes.map((b) => b.x + b.width)) + 14) - x, height: Math.min(window.height, Math.max(...boxes.map((b) => b.y + b.height)) + 14) - y }
-  }
-  await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled', clip })
+  await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled' })
 }
 
-const BIG_CHAT = { 'helmyard-chat-text-size': '130' }
+/** A computer's whole window, for the stills, and a smaller one for the clip, so that its text can be read. */
+const SCREEN = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 }
+const FILMED = { viewport: { width: 1120, height: 700 }, deviceScaleFactor: 1.25 }
+const PANEL = { 'helmyard-side-panel': 'open' }
 const SHOWN_PHONE = { ...PHONE, viewport: { width: 390, height: 700 }, deviceScaleFactor: 1.5 }
 
 /** The terminal of a session, sharp: Chromium imitates more pixels a point for a page without telling
  *  the terminal's canvas, so this browser has them from its start. */
 async function terminalStill(world: World, id: string, name: string, window: string, scale: number, touch: boolean) {
   const sharp = await chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${window}`] })
-  const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, { 'helmyard-terminal-font-size': touch ? '12' : '18' })
+  const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, touch ? { 'helmyard-terminal-font-size': '12' } : PANEL)
   await page.goto(`${world.state.baseURL}/sessions/${id}`)
   await showTerminal(page)
-  await pause(2000)
-  // At a desk, only the agent's screen, without the bars around it.
-  const screen = touch ? undefined : (await page.locator('.xterm-screen').first().boundingBox())!
-  await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled', clip: screen && { x: screen.x - 8, y: screen.y - 8, width: screen.width + 16, height: screen.height + 16 } })
+  await pause(2500)
+  await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled' })
   await sharp.close()
 }
 
@@ -171,25 +165,25 @@ async function fillNewSession(page: Page) {
 test('screenshots', async () => {
   await inWorld(async (world, browser, { bakery, bikes }) => {
     const url = world.state.baseURL
-    const desk = await visitor(browser, world, { ...DESKTOP, viewport: { width: 780, height: 1100 } }, BIG_CHAT)
+    const desk = await visitor(browser, world, SCREEN, PANEL)
     const page = desk.page
+    await expect(page.getByText('Plan to approve').first()).toBeVisible()
+    await still(page, 'home')
+
     await page.goto(`${url}/sessions/${bikes.id}?view=chat`)
     await expect(planCard(page).getByRole('heading', { name: 'Pay each refund only once' })).toBeVisible()
-    await still(page, 'chat-plan', planCard(page))
+    await still(page, 'chat-plan')
 
-    await terminalStill(world, bakery.id, 'terminal', '780,760', 2, false)
+    await terminalStill(world, bakery.id, 'terminal', '1280,800', 1.5, false)
 
     await page.goto(url + '/')
     await page.getByRole('button', { name: 'New session' }).click()
-    const dialog = await fillNewSession(page)
-    await pause(1200)
-    await dialog.screenshot({ path: `${OUT}/new-session.png`, animations: 'disabled' })
+    await fillNewSession(page)
+    await still(page, 'new-session')
 
     await page.goto(url + '/settings')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    const general = (await page.getByRole('heading', { name: 'General', exact: true }).boundingBox())!
-    await pause(1200)
-    await page.screenshot({ path: `${OUT}/settings.png`, animations: 'disabled', clip: { x: general.x - 14, y: general.y - 14, width: 780 - general.x + 14, height: 520 } })
+    await still(page, 'settings')
 
     const phone = await visitor(browser, world, SHOWN_PHONE)
     const small = phone.page
@@ -219,33 +213,26 @@ test('screenshots', async () => {
   })
 })
 
-test('clip', async () => {
+test('phone clip', async () => {
   await inWorld(async (world, browser) => {
     const url = world.state.baseURL
-    const desk = await visitor(browser, world, DESKTOP, BIG_CHAT)
-    const page = desk.page
-    await page.setViewportSize({ width: 780, height: 1300 })
-
-    // At the desk: the plan that waits.
-    await page.goto(url + '/')
-    await page.getByRole('link', { name: /Stop double refunds/ }).first().click()
-    await expect(planCard(page).getByRole('heading', { name: 'Pay each refund only once' })).toBeVisible()
-    await pause(1500)
-    let stop = await record(browser, page, 'At your desk, an agent<br>asks you to approve its plan', await around(page, planCard(page)))
-    await pause(5500)
-    await stop()
-
-    // On the phone: start a session and answer what it asks.
     const phone = await visitor(browser, world, PHONE)
     await showPointer(phone.context, true)
     const small = phone.page
-    await small.goto(url + '/')
     await expect(small.getByText('Plan to approve').first()).toBeVisible()
     await pause(1500)
-    stop = await record(browser, small, 'On your phone,<br>you see what needs you')
-    await pause(3200)
+    let stop = await record(browser, 'phone', small, 'On your phone,<br>you see what needs you')
+    await pause(3500)
     await stop()
 
+    await small.getByRole('link', { name: /Stop double refunds/ }).first().tap()
+    await expect(planCard(small).getByRole('heading', { name: 'Pay each refund only once' })).toBeVisible()
+    await pause(1500)
+    stop = await record(browser, 'phone', small, 'A plan waits<br>for your approval')
+    await pause(4800)
+    await stop()
+
+    await small.goto(url + '/')
     await small.getByRole('button', { name: 'New session' }).tap()
     const dialog = small.getByRole('dialog')
     await expect(dialog).toBeVisible()
@@ -254,7 +241,7 @@ test('clip', async () => {
     const prompt = dialog.getByLabel('Prompt')
     await prompt.scrollIntoViewIfNeeded()
     await pause(800)
-    stop = await record(browser, small, 'Start an agent<br>from wherever you are')
+    stop = await record(browser, 'phone', small, 'Start an agent<br>from wherever you are')
     await pause(500)
     await prompt.pressSequentially('Let people scale a recipe for more guests.', { delay: 35 })
     await pause(500)
@@ -264,7 +251,7 @@ test('clip', async () => {
 
     await expect(question(small)).toBeVisible({ timeout: 30_000 })
     await pause(1500)
-    stop = await record(browser, small, 'It has a question.<br>Answer with a tap')
+    stop = await record(browser, 'phone', small, 'It has a question.<br>Answer with a tap')
     await pause(3200)
     await question(small).getByText('Round to what you can measure').tap()
     await pause(800)
@@ -274,25 +261,66 @@ test('clip', async () => {
 
     await expect(small.getByText('Change the number of guests')).toBeVisible({ timeout: 30_000 })
     await pause(1500)
-    stop = await record(browser, small, 'It carries on<br>and tells you what it did')
-    await pause(3800)
+    stop = await record(browser, 'phone', small, 'It carries on<br>and tells you what it did')
+    await pause(4800)
+    await stop()
+  })
+})
+
+test('desktop clip', async () => {
+  await inWorld(async (world, browser, { bakery }) => {
+    const url = world.state.baseURL
+    const desk = await visitor(browser, world, FILMED, PANEL)
+    await showPointer(desk.context, false)
+    const page = desk.page
+    await page.goto(url + '/')
+    await expect(page.getByText('Plan to approve').first()).toBeVisible()
+    await pause(1500)
+    let stop = await record(browser, 'desk', page, 'Home shows what needs you first, then what is running')
+    await page.mouse.move(900, 560)
+    await pause(3500)
+    await click(page, page.getByRole('link', { name: /Stop double refunds/ }).first())
     await stop()
 
-    // Both devices with the same conversation, one above the other.
-    const change = (await small.getByText('recipes/scale.py').last().boundingBox())!
-    const lower = 620 - Math.round(change.y - 12)
-    const upper = (620 - 10 - lower) * 2
-    await page.setViewportSize({ width: 780, height: upper })
-    await page.goto(`${url}/sessions/${new URL(small.url()).pathname.split('/').pop()}?view=chat`)
-    await expect(page.getByText('Change the number of guests')).toBeVisible()
+    await expect(planCard(page).getByRole('heading', { name: 'Pay each refund only once' })).toBeVisible()
     await pause(1500)
-    const above = (await page.screenshot()).toString('base64')
-    const below = (await small.screenshot({ clip: { x: 0, y: 620 - lower, width: 390, height: lower } })).toString('base64')
-    const both = await browser.newPage({ viewport: { width: 390, height: 620 }, deviceScaleFactor: 2 })
-    const image = (data: string) => `<img style="display:block;width:390px" src="data:image/png;base64,${data}">`
-    await both.setContent(`<body style="margin:0;background:#e9f5ee">${image(above)}<div style="height:10px"></div>${image(below)}</body>`)
-    const dir = await part(browser, 'The same conversation<br>on your computer and phone')
-    await both.screenshot({ path: `${dir}/both.jpg`, type: 'jpeg', quality: 92 })
-    listFrames(dir, [{ file: 'both.jpg', seconds: 3 }])
+    stop = await record(browser, 'desk', page, 'An agent asks you to approve its plan')
+    await pause(5500)
+    await stop()
+
+    await page.goto(`${url}/sessions/${bakery.id}`)
+    await showTerminal(page)
+    await pause(2000)
+    stop = await record(browser, 'desk', page, 'The agent\u2019s own terminal, beside the files it changed')
+    await pause(5500)
+    await stop()
+
+    await page.goto(url + '/')
+    await page.getByRole('button', { name: 'New session' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Folder').fill(code('recipe-box'))
+    await dialog.getByLabel('Name').fill('Scale recipes')
+    await pause(800)
+    stop = await record(browser, 'desk', page, 'Start an agent in any folder')
+    await dialog.getByLabel('Prompt').pressSequentially('Let people scale a recipe for more guests.', { delay: 35 })
+    await pause(500)
+    await click(page, dialog.getByRole('button', { name: 'Launch' }))
+    await stop()
+
+    await expect(question(page)).toBeVisible({ timeout: 30_000 })
+    await pause(1500)
+    stop = await record(browser, 'desk', page, 'Answer its question in Chat')
+    await pause(2000)
+    await click(page, question(page).getByText('Round to what you can measure'))
+    await pause(500)
+    await click(page, question(page).getByRole('button', { name: 'Send answer' }))
+    await pause(1000)
+    await stop()
+
+    await expect(page.getByText('Change the number of guests')).toBeVisible({ timeout: 30_000 })
+    await pause(1500)
+    stop = await record(browser, 'desk', page, 'It carries on and tells you what it did')
+    await pause(4800)
+    await stop()
   })
 })

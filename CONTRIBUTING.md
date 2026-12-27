@@ -32,7 +32,7 @@ The tests use their own folders, their own tmux server and fake agents. They do 
 call a model. If you run your own build beside an installed one, give it other folders and another port through
 `HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.
 
-The screenshots and the clip of the README are made by `web/demo/make-media.sh`, after `make build`. It needs Linux with
+The screenshots and the clips of the README are made by `web/demo/make-media.sh`, after `make build`. It needs Linux with
 bubblewrap and ffmpeg. Run it again when a change shows in them, and look at every picture before you commit it: all they show
 is made up.
 

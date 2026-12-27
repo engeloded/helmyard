@@ -38,20 +38,25 @@ for png in "$work"/out/*.png; do
   ffmpeg -v error -y -i "$png" -q:v 3 -pix_fmt yuvj420p "$media/$(basename "${png%.png}").jpg"
 done
 
-frames=$work/out/frames
-[ -d "$frames" ] || exit 0
-# Each part is its caption above its pictures.
-for part in "$frames"/*/; do
-  name=$(basename "$part")
-  ffmpeg -v error -y -f concat -safe 0 -i "$part/list.txt" -loop 1 -i "$part/caption.png" -filter_complex \
-    '[0:v]fps=15,scale=780:1240:flags=lanczos,setsar=1[picture];[1:v]fps=15,scale=780:140,setsar=1[caption];[caption][picture]vstack=shortest=1,format=yuv420p' \
-    -c:v libx264 -crf 14 -preset fast "$work/$name.mp4"
-  echo "file $work/$name.mp4" >>"$work/parts.txt"
-done
-ffmpeg -v error -y -f concat -safe 0 -i "$work/parts.txt" \
-  -c:v libx264 -crf 24 -preset veryslow -pix_fmt yuv420p -movflags +faststart -an "$media/demo.mp4"
-# GitHub does not show a committed video inside a README, but it does a GIF.
-ffmpeg -v error -y -i "$media/demo.mp4" -filter_complex \
-  'fps=8,scale=480:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle' \
-  -loop 0 "$media/demo.gif"
+# A clip of the parts of one shape: each part is its caption above its pictures.
+clip() { # kind, width of a picture, its height, caption's height, width of the GIF
+  local kind=$1 parts=$work/$1.txt part out
+  [ -d "$work/out/frames/$kind" ] || return 0
+  for part in "$work/out/frames/$kind"/*/; do
+    out=$work/$kind-$(basename "$part").mp4
+    ffmpeg -v error -y -f concat -safe 0 -i "$part/list.txt" -loop 1 -i "$part/caption.png" -filter_complex \
+      "[0:v]fps=15,scale=$2:$3:flags=lanczos,setsar=1[picture];[1:v]fps=15,scale=$2:$4,setsar=1[caption];[caption][picture]vstack=shortest=1,format=yuv420p" \
+      -c:v libx264 -crf 14 -preset fast "$out"
+    echo "file $out" >>"$parts"
+  done
+  ffmpeg -v error -y -f concat -safe 0 -i "$parts" \
+    -c:v libx264 -crf 24 -preset veryslow -pix_fmt yuv420p -movflags +faststart -an "$media/$kind.mp4"
+  # GitHub does not show a committed video inside a README, but it does a GIF.
+  ffmpeg -v error -y -i "$media/$kind.mp4" -filter_complex \
+    "fps=8,scale=$5:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+    -loop 0 "$media/$kind.gif"
+}
+clip phone 780 1240 140 480
+clip desk 1280 800 80 1120
+
 du -h "$media"/*
