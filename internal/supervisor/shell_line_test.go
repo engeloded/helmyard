@@ -136,7 +136,8 @@ func TestDeliverShellLine(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := newTalk(t)
-			shorten(t, map[*time.Duration]time.Duration{&boxWait: 20 * time.Millisecond})
+			// Each look whether the line left the box asks tmux too, which can take longer than newTalk's wait.
+			shorten(t, map[*time.Duration]time.Duration{&boxWait: 20 * time.Millisecond, &turnStartWait: 10 * time.Second})
 			t.Cleanup(func() { _, _ = k.CancelLine(k.row.ID, "") })
 			if tc.transcript != "" {
 				k.write(t, tc.transcript)

@@ -86,7 +86,8 @@ func (w *lineWaiting) waits() {
 func shellSession(t *testing.T) *lineWaiting {
 	t.Helper()
 	k := newTalk(t)
-	shorten(t, map[*time.Duration]time.Duration{&lineLook: 5 * time.Millisecond, &boxWait: 20 * time.Millisecond})
+	// Each look whether the line left the box asks tmux too, which can take longer than newTalk's wait.
+	shorten(t, map[*time.Duration]time.Duration{&lineLook: 5 * time.Millisecond, &boxWait: 20 * time.Millisecond, &turnStartWait: 10 * time.Second})
 	w := &lineWaiting{T: t, k: k, sup: k.Supervisor, tap: &sharedTap{tap: k.tap}, row: k.row, box: &shellBox{}}
 	inShellBox(k.tap, w.box)
 	k.input = w.tap
