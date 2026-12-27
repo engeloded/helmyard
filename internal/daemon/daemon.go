@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -36,6 +37,7 @@ import (
 	"github.com/engeloded/helmyard/internal/photos"
 	"github.com/engeloded/helmyard/internal/procfs"
 	"github.com/engeloded/helmyard/internal/recovery"
+	"github.com/engeloded/helmyard/internal/servers"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
@@ -93,6 +95,7 @@ type Daemon struct {
 	rules      overview.Rules
 	jira       *jira.Cache // nil when tasks are off
 	api        *api.Server
+	servers    *servers.Hub
 	updates    *update.Watcher // nil for a build from the source
 	pruned     time.Time
 	asked      asked
@@ -261,6 +264,10 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
+	d.servers, err = servers.New(servers.Config{Ledger: d.store, SelfID: serverID, DataDir: d.dataDir, Transport: d.toServer})
+	if err != nil {
+		return err
+	}
 	self, look := ownService(runtime.GOOS, opts.Service, d.dataDir)
 	setup, err := d.hookSetup(home, opts.Config, opts.Config.Withheld())
 	if err != nil {
@@ -279,10 +286,23 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
-		ServerID: serverID, ServerName: hostName(),
+		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
 		Mail: d.mail, Programs: d.supervisor.Program, JiraTransport: opts.JiraTransport, Updates: updates,
 	})
 	return err
+}
+
+// toServer is the way to another Helmyard.
+func (d *Daemon) toServer(row store.Server) (servers.Transport, error) {
+	program, err := exec.LookPath("ssh")
+	if err != nil {
+		return nil, errors.New("the program ssh is not found")
+	}
+	out := servers.SSH{Program: program, Address: row.Address}
+	if row.Credential == store.CredentialOwnKey {
+		out.KeyFile = servers.KeyFile(d.dataDir, row.Key)
+	}
+	return out, nil
 }
 
 // hostName is this machine's, without its domain.

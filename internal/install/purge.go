@@ -22,7 +22,7 @@ var (
 	dataEntries = []string{
 		"ledger.db", "ledger.db-wal", "ledger.db-shm", "ledger.db-journal", "ledger.db.lock",
 		"token", "browser-host", "draft-key", "server-id", "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "processes.json",
-		"markers", "exits", "photos", "chat-results", "editor", update.FolderName, manifestName, appdir.PointerFile,
+		"markers", "exits", "photos", "chat-results", "editor", "servers", update.FolderName, manifestName, appdir.PointerFile,
 	}
 	// temporaryEntries begin the names of files that a write which was cut off leaves.
 	temporaryEntries = []string{

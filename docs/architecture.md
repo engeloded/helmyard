@@ -82,10 +82,19 @@ its own session and nothing else.
 The browser uses a random name, `<random>.helmyard.localhost`. The reason is that browsers share the cookies of `localhost`
 between all ports, so any local program could receive the login otherwise.
 
+## Other Helmyards
+
 A third kind of caller is another Helmyard that the user connected. It starts `helmyard bridge` here, which registers with the
 daemon and gets a secret that ends with the connection. With it a request reaches only the routes listed in `internal/peer`,
 and no new route is open to it by itself. `peer.APILevel` has to go up when one of those routes changes so that an older
 Helmyard could not use it.
+
+The Helmyard that connects is the hub. For each server in its ledger it keeps one `ssh` running, whose input and output carry all
+requests and WebSockets at once. A browser asks only the hub: `/api/servers/KEY/api/...` is passed on, for the routes on the same
+list. What comes back is data from another machine at the address whose login gives a shell, so the hub keeps only expected types,
+and drops cookies, redirects and all other headers.
+
+A transport only opens a stream of bytes, or says why it could not and whether to try again. SSH is the first one.
 
 [SECURITY.md](../SECURITY.md) has the limits of all this.
 
@@ -114,6 +123,8 @@ In the repository:
 | `internal/watcher`, `internal/marker`, `internal/hooks` | Who waits for the user |
 | `internal/notifier` | The bell, web push and ntfy |
 | `internal/store` | The ledger and its migrations |
+| `internal/servers` | The connections to other Helmyards, how SSH opens one, and how one is added |
+| `internal/authkeys` | Helmyard's own lines in `authorized_keys` |
 | `internal/recovery` | What happens after a reboot |
 | `internal/config`, `internal/agentconf` | Helmyard's configuration, and that of the agents |
 | `internal/gitview` | Branches and diffs, read only |

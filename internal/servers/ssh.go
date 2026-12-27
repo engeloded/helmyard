@@ -1,0 +1,230 @@
+package servers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/peer"
+)
+
+const (
+	// noShell is what is asked for with a key of our own. The restricted line in authorized_keys runs
+	// the bridge whatever is asked. SSH also tries the user's other keys when that line is gone, and
+	// one of them would open a shell: this is no command there, so a key that was revoked stays so.
+	noShell = "helmyard-connection-was-revoked"
+
+	exitNotFound = 127
+	exitSSH      = 255
+	maxErrors    = 8 << 10
+	// endWithin is how long ssh has to end by itself once it fell silent.
+	endWithin = 2 * time.Second
+	// undoWithin is how long the other side has to take a line out again.
+	undoWithin = 15 * time.Second
+)
+
+// find runs Helmyard on the other machine, also where a login by SSH does not have its folder in the
+// PATH. It is one argument in single quotes, which every common shell reads the same.
+func find(arguments string) string {
+	return `sh -c 'for p in "$HOME/.local/bin/helmyard" "$(command -v helmyard)"; do if [ -x "$p" ]; then exec "$p" ` + arguments + `; fi; done; exit 127'`
+}
+
+// addressPattern is a name of the user's SSH setup, or user@host, or ssh://user@host:port. It never
+// begins with a dash, which ssh would take for an option.
+var addressPattern = regexp.MustCompile(`^(ssh://)?[0-9A-Za-z_][0-9A-Za-z_.@:%+\[\]-]{0,250}$`)
+
+// ValidAddress reports whether SSH can be given this name.
+func ValidAddress(address string) bool { return addressPattern.MatchString(address) }
+
+// SSH starts the bridge of a server with the system's ssh, in the background.
+type SSH struct {
+	Program string
+	Address string
+	// KeyFile is the private key of this connection; empty means the user's own SSH setup.
+	KeyFile string
+}
+
+// arguments are those of a connection that nobody watches: it asks nothing, forwards nothing,
+// accepts no new host key and shares no connection of the user.
+func (s SSH) arguments() []string {
+	args := []string{"-T"}
+	for _, option := range []string{
+		"BatchMode=yes", "StrictHostKeyChecking=yes", "ClearAllForwardings=yes", "ForwardAgent=no", "ForwardX11=no",
+		"PermitLocalCommand=no", "ControlMaster=no", "ControlPath=none", "RequestTTY=no",
+		"RemoteCommand=none", "LogLevel=ERROR", "UpdateHostKeys=no",
+		"ConnectTimeout=20", "ServerAliveInterval=10", "ServerAliveCountMax=3",
+	} {
+		args = append(args, "-o", option)
+	}
+	command := find("bridge")
+	if s.KeyFile != "" {
+		command = noShell
+		// A % would begin one of ssh's own marks.
+		args = append(args, "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-i", strings.ReplaceAll(s.KeyFile, "%", "%%"))
+	}
+	return append(args, "--", s.Address, command)
+}
+
+// Open implements Transport.
+func (s SSH) Open(context.Context) (Stream, error) {
+	if !ValidAddress(s.Address) {
+		return nil, &Problem{Reason: ReasonFailed, Text: "this is no address for SSH", NeedsUser: true}
+	}
+	cmd := exec.Command(s.Program, s.arguments()...)
+	// A group of its own, so that its end is also that of the jump hosts' ssh.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	p := &process{cmd: cmd, own: s.KeyFile != "", group: true, grace: endWithin}
+	cmd.Stderr = &p.errors
+	if err := p.start(); err != nil {
+		return nil, &Problem{Reason: ReasonFailed, Text: "ssh could not be started: " + err.Error(), NeedsUser: true}
+	}
+	return p, nil
+}
+
+// process is a running ssh as a stream.
+type process struct {
+	io.Writer
+	io.Reader
+	in, out io.Closer
+	cmd     *exec.Cmd
+	own     bool // with a key of this connection
+	group   bool
+	grace   time.Duration
+	errors  tail
+	ended   sync.Once
+	status  int
+}
+
+func (p *process) start() error {
+	in, err := p.cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	out, err := p.cmd.StdoutPipe()
+	if err != nil {
+		return errors.Join(err, in.Close())
+	}
+	p.Writer, p.Reader, p.in, p.out = in, out, in, out
+	p.cmd.WaitDelay = endWithin // for what holds on to its output
+	return p.cmd.Start()
+}
+
+func (p *process) end() {
+	p.ended.Do(func() {
+		_ = p.in.Close() // the other side ends by this
+		kill := time.AfterFunc(p.grace, func() {
+			if p.group {
+				_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+				return
+			}
+			_ = p.cmd.Process.Kill()
+		})
+		defer kill.Stop()
+		_ = p.cmd.Wait() // its status says all
+		p.status = p.cmd.ProcessState.ExitCode()
+	})
+}
+
+// Close ends ssh, and waits for it.
+func (p *process) Close() error { p.end(); return nil }
+
+// Why implements Stream.
+func (p *process) Why() error {
+	p.end()
+	if problem := explain(p.status, p.errors.String(), p.own); problem != nil {
+		return problem
+	}
+	return nil
+}
+
+// explain tells from what ssh said why there is no connection. ssh does not translate its messages.
+func explain(status int, said string, own bool) *Problem {
+	has := func(texts ...string) bool {
+		for _, text := range texts {
+			if strings.Contains(said, text) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case status == exitNotFound && own:
+		return keyRefused()
+	case status == exitNotFound:
+		return &Problem{Reason: ReasonNotInstalled, Text: "Helmyard is not installed there", NeedsUser: true}
+	case status != exitSSH:
+		return nil
+	case has("REMOTE HOST IDENTIFICATION HAS CHANGED"):
+		return &Problem{Reason: ReasonHostKey, NeedsUser: true,
+			Text: "the machine shows another host key than before. It was set up anew, or another machine answers. Connect once with ssh in a terminal to see more"}
+	case has("Host key verification failed", "host key is known for"):
+		return &Problem{Reason: ReasonHostKey, NeedsUser: true, Text: "its host key is not known here. Connect once with ssh in a terminal and accept it"}
+	case has("Permission denied", "Too many authentication failures"):
+		if own {
+			return keyRefused()
+		}
+		return &Problem{Reason: ReasonKeyRefused, NeedsUser: true, Text: "SSH was refused. Your own SSH setup has to work without typing anything"}
+	case has("Bad owner or permissions", "Bad configuration option", "bad permissions"):
+		return &Problem{Reason: ReasonFailed, NeedsUser: true, Text: "ssh refuses its own files here: " + lastLine(said)}
+	}
+	return &Problem{Reason: ReasonUnreachable, Text: "it cannot be reached: " + lastLine(said)}
+}
+
+func keyRefused() *Problem {
+	return &Problem{Reason: ReasonKeyRefused, NeedsUser: true,
+		Text: "it no longer takes the key of this connection. It was removed there, or the machine was set up anew. Remove the server and add it again"}
+}
+
+func lastLine(said string) string {
+	lines := strings.FieldsFunc(said, func(c rune) bool { return c == '\n' || c == '\r' })
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line := peer.Plain(lines[i], 200); line != "" {
+			return line
+		}
+	}
+	return "ssh gave no reason"
+}
+
+// tail keeps the end of what is written to it.
+type tail struct {
+	mu  sync.Mutex
+	raw []byte
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.raw = append(t.raw, p...)
+	if over := len(t.raw) - maxErrors; over > 0 {
+		t.raw = append([]byte(nil), t.raw[over:]...)
+	}
+	return len(p), nil
+}
+
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return string(t.raw)
+}
+
+// openAccept starts "helmyard peers accept" on the other machine in front of the user, whom ssh can
+// ask for a password or whether a host key is right.
+func openAccept(program, address string, terminal io.Writer) (*process, error) {
+	if !ValidAddress(address) {
+		return nil, fmt.Errorf("%q is no address for SSH", address)
+	}
+	cmd := exec.Command(program, "-T", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "PermitLocalCommand=no",
+		"-o", "RemoteCommand=none", "--", address, find("peers accept 2>/dev/null"))
+	cmd.Env = os.Environ()
+	p := &process{cmd: cmd, grace: undoWithin}
+	cmd.Stderr = io.MultiWriter(terminal, &p.errors)
+	return p, p.start()
+}

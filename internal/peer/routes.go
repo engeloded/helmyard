@@ -78,12 +78,13 @@ var forwarded = []string{
 	"POST /api/update/check",
 }
 
-// live are the routes that the hub reads for itself, whether or not a page is open.
+// live are the routes that the hub uses for itself, whether or not a page is open.
 var live = []string{
 	"GET /api/sessions/derived",
 	"GET /api/ws",
 	"GET /api/notifications",
 	"GET /api/notifications/ws",
+	"DELETE " + LeavePath,
 }
 
 // Forwarded are the routes that the hub passes on, as patterns of http.ServeMux.

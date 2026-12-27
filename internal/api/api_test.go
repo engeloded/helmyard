@@ -31,7 +31,7 @@ func writeFile(t *testing.T, path, content string) {
 func (r *rig) every() []string {
 	out := []string{"GET /api/unknown", "GET /api", "PUT /api/sessions", "POST /api/healthz", "POST /", "GET /api//login", "POST /api//login"}
 	for route := range r.server.table() {
-		route = strings.NewReplacer("notifications/{id}", "notifications/1", "{id}", "a", "{name}", "build", "{message}", "x", "{photo}", "x", "{request}", "x").Replace(route)
+		route = strings.NewReplacer("notifications/{id}", "notifications/1", "{id}", "a", "{name}", "build", "{message}", "x", "{photo}", "x", "{request}", "x", "{server}", "abcdef").Replace(route)
 		if strings.Contains(route, "{") {
 			r.t.Fatalf("no request for %s", route)
 		}

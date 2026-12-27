@@ -23,6 +23,8 @@ const (
 	// ConnectPath is where the bridge registers with its daemon. The answer lasts as long as the
 	// connection, and so does the secret in it.
 	ConnectPath = "/api/peer/connect"
+	// LeavePath is where a hub gives up the right to connect.
+	LeavePath = "/api/peer"
 
 	registerTimeout = 10 * time.Second
 	headerTimeout   = 10 * time.Second

@@ -6,10 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"sync"
 
+	"github.com/engeloded/helmyard/internal/authkeys"
 	"github.com/engeloded/helmyard/internal/peer"
 )
 
@@ -20,10 +23,15 @@ var peerPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{0,64}$`)
 // bridge holds the connection, which is in no file.
 type peers struct {
 	mu   sync.Mutex
-	open map[[sha256.Size]byte]string // by the hash of the secret, so that no time tells of it
+	open map[[sha256.Size]byte]connected // by the hash of the secret, so that no time tells of it
 }
 
-func (p *peers) add(name string) (secret string, remove func()) {
+type connected struct {
+	name string // the id of its line in authorized_keys, or empty
+	end  func()
+}
+
+func (p *peers) add(name string, end func()) (secret string, remove func()) {
 	raw := make([]byte, secretBytes)
 	_, _ = rand.Read(raw) // never fails
 	secret = base64.RawURLEncoding.EncodeToString(raw)
@@ -31,9 +39,9 @@ func (p *peers) add(name string) (secret string, remove func()) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.open == nil {
-		p.open = map[[sha256.Size]byte]string{}
+		p.open = map[[sha256.Size]byte]connected{}
 	}
-	p.open[hash] = name
+	p.open[hash] = connected{name, end}
 	return secret, func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -44,8 +52,36 @@ func (p *peers) add(name string) (secret string, remove func()) {
 func (p *peers) who(secret string) (name string, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	name, ok = p.open[sha256.Sum256([]byte(secret))]
-	return name, ok
+	one, ok := p.open[sha256.Sum256([]byte(secret))]
+	return one.name, ok
+}
+
+// names are those that are connected now, each once.
+func (p *peers) names() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := []string{}
+	for _, one := range p.open {
+		if one.name != "" && !slices.Contains(out, one.name) {
+			out = append(out, one.name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// end ends the connections of a name, whose secrets are worth nothing from now on.
+func (p *peers) end(name string) (ended int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for hash, one := range p.open {
+		if one.name == name {
+			delete(p.open, hash)
+			one.end()
+			ended++
+		}
+	}
+	return ended
 }
 
 // peerRoutes are those that another Helmyard may use.
@@ -72,7 +108,40 @@ func notForPeers(open bool, next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) peerTable() map[string]http.HandlerFunc {
-	return map[string]http.HandlerFunc{"GET " + peer.ConnectPath: tokenOnly(s.connectPeer)}
+	return map[string]http.HandlerFunc{
+		"GET " + peer.ConnectPath:  tokenOnly(s.connectPeer),
+		"DELETE " + peer.LeavePath: s.leavePeer,
+		"GET /api/peers":           tokenOnly(s.listPeers),
+		"DELETE /api/peers/{id}":   tokenOnly(s.endPeer),
+	}
+}
+
+// listPeers names the Helmyards that are connected now.
+func (s *Server) listPeers(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"connected": s.peers.names()})
+}
+
+// endPeer ends the connections of one. That it cannot come back is the business of the command
+// line, which takes its line out of authorized_keys first.
+func (s *Server) endPeer(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]int{"ended": s.peers.end(r.PathValue("id"))})
+}
+
+// leavePeer gives up the right of the Helmyard that asks to connect, and of no other. It ends the
+// connection itself.
+func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
+	name, ok := r.Context().Value(peerKey{}).(string)
+	if !ok {
+		writeJSON(w, http.StatusForbidden, apiError{Error: "this is for a connected Helmyard"})
+		return
+	}
+	if name != "" {
+		if err := authkeys.Remove(authkeys.Path(s.cfg.Home), name); err != nil && !errors.Is(err, authkeys.ErrNone) {
+			writeError(w, r, err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // connectPeer registers a bridge. The answer stays open, and when it ends, whoever ended it, the
@@ -92,16 +161,19 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	defer s.gate.hold(&onClose{cancel}, false)()
-	secret, remove := s.peers.add(name)
+	secret, remove := s.peers.add(name, cancel)
 	defer remove()
 	w.Header().Set("Content-Type", "application/json")
-	registration := peer.Registration{Secret: secret, Hello: peer.Hello{
-		Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version, Alerts: s.cfg.Config.Alerts.Browser,
-	}}
+	registration := peer.Registration{Secret: secret, Hello: s.hello()}
 	if json.NewEncoder(w).Encode(registration) != nil || http.NewResponseController(w).Flush() != nil {
 		return // the bridge has left
 	}
 	<-ctx.Done()
+}
+
+// hello is what this Helmyard says of itself to another.
+func (s *Server) hello() peer.Hello {
+	return peer.Hello{Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version, Alerts: s.cfg.Config.Alerts.Browser}
 }
 
 // onClose makes something that can be closed of what ends a context.

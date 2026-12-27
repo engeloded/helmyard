@@ -1,0 +1,238 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"sync"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/helmyard/internal/servers"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// Servers is what the API needs of servers.Hub.
+type Servers interface {
+	Status() []servers.Status
+	Add(store.Server) error
+	Remove(ctx context.Context, key string) (left bool, err error)
+	Reconnect(key string) error
+	Open(key string) (http.RoundTripper, error)
+}
+
+const (
+	serversPath = "/api/servers"
+	maxLabel    = 60
+)
+
+// serverTable has the servers, and each route that is passed on to one, by itself. So no address
+// that a page makes up reaches a server.
+func (s *Server) serverTable() map[string]http.HandlerFunc {
+	if s.cfg.Servers == nil {
+		return nil
+	}
+	table := map[string]http.HandlerFunc{
+		"GET " + serversPath:                          s.listServers,
+		"POST " + serversPath:                         tokenOnly(s.addServer),
+		"DELETE " + serversPath + "/{server}":         s.removeServer,
+		"POST " + serversPath + "/{server}/reconnect": s.reconnectServer,
+	}
+	for _, route := range peer.Forwarded() {
+		method, path, _ := strings.Cut(route, " ")
+		table[method+" "+serversPath+"/{server}"+path] = s.forward
+	}
+	return table
+}
+
+func (s *Server) listServers(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"self": s.hello(), "items": s.cfg.Servers.Status()})
+}
+
+// addServer is the last step of "helmyard servers add", which has tried the connection.
+func (s *Server) addServer(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Key        string `json:"key"`
+		ServerID   string `json:"server_id"`
+		Name       string `json:"name"`
+		Address    string `json:"address"`
+		Credential string `json:"credential"`
+	}
+	if !readBody(w, r, &in) {
+		return
+	}
+	switch {
+	case !servers.ValidKey(in.Key), !peer.ServerIDPattern.MatchString(in.ServerID), !servers.ValidAddress(in.Address),
+		in.Credential != store.CredentialOwnKey && in.Credential != store.CredentialUserSSH:
+		writeError(w, r, invalidRequest("this is no server"))
+		return
+	case in.Name == "" || in.Name != peer.Plain(in.Name, maxLabel):
+		writeError(w, r, invalidRequest("the name has to be one line of up to 60 characters"))
+		return
+	}
+	_, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	err := s.cfg.Servers.Add(store.Server{Key: in.Key, ServerID: in.ServerID, Name: in.Name, Transport: store.TransportSSH, Address: in.Address, Credential: in.Credential})
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeServer says whether the other machine was told too.
+func (s *Server) removeServer(w http.ResponseWriter, r *http.Request) {
+	ctx, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	left, err := s.cfg.Servers.Remove(ctx, r.PathValue("server"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"left": left})
+}
+
+func (s *Server) reconnectServer(w http.ResponseWriter, r *http.Request) {
+	if err := s.cfg.Servers.Reconnect(r.PathValue("server")); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// forward passes a request on to a server, and its answer back. The answer arrives at the address
+// of this Helmyard, whose login gives a shell. So what another machine says is data and nothing
+// else: it can set no cookie, lead nowhere, and be no page.
+func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
+	through, err := s.cfg.Servers.Open(r.PathValue("server"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	socket := websocket.IsWebSocketUpgrade(r)
+	if socket {
+		done, ok := s.gate.begin()
+		if !ok {
+			writeError(w, r, errDaemonStopping)
+			return
+		}
+		defer done()
+		held := &heldWriter{ResponseWriter: w, hold: func(c net.Conn) func() { return s.hold(r, c) }}
+		defer held.release()
+		w = held
+	}
+	prefix := serversPath + "/" + r.PathValue("server")
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(p *httputil.ProxyRequest) {
+			// The escaped path too: an id could hold an escaped slash.
+			p.Out.URL = &url.URL{Scheme: "http", Host: "server", RawQuery: p.In.URL.RawQuery,
+				Path: strings.TrimPrefix(p.In.URL.Path, prefix), RawPath: strings.TrimPrefix(p.In.URL.RawPath, prefix)}
+			p.Out.Host = "server"
+			peer.CleanRequest(p.Out.Header, tokenHeader)
+		},
+		Transport:      through,
+		FlushInterval:  -1,
+		ModifyResponse: func(res *http.Response) error { return onlyData(res, socket) },
+		ErrorLog:       log.New(io.Discard, "", 0), // it would hold addresses of requests
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			switch {
+			case errors.Is(err, errNotData):
+				writeJSON(w, http.StatusBadGateway, apiError{Error: "the server gave an answer that is not passed on", Reason: "server_answer"})
+			case reads(r):
+				writeJSON(w, http.StatusBadGateway, apiError{Error: "the connection to the server was lost", Reason: "server_lost"})
+			default:
+				writeJSON(w, http.StatusBadGateway, apiError{Error: "the connection to the server was lost. It may have been done", Reason: "server_unclear"})
+			}
+		},
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+// errNotData refuses an answer that a browser could take for more than data.
+var errNotData = errors.New("api: a server's answer is not data")
+
+// dataTypes are what an answer of another server can be.
+var dataTypes = map[string]bool{
+	"application/json": true, "text/plain": true, "image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true,
+}
+
+// passedHeaders are all that is kept of an answer's headers.
+var passedHeaders = []string{"Content-Type", "Content-Length", "Retry-After"}
+
+func onlyData(res *http.Response, socket bool) error {
+	if res.StatusCode == http.StatusSwitchingProtocols {
+		if !socket || !strings.EqualFold(res.Header.Get("Upgrade"), "websocket") {
+			return errNotData
+		}
+		keep(res, "Connection", "Upgrade", "Sec-Websocket-Accept", "Sec-Websocket-Protocol")
+		return nil
+	}
+	// A redirect leads elsewhere, and "not logged in" would be taken for this Helmyard's word.
+	if res.StatusCode >= 300 && res.StatusCode < 400 || res.StatusCode == http.StatusUnauthorized {
+		return errNotData
+	}
+	kind, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if hasBody := res.ContentLength != 0; hasBody && (err != nil || !dataTypes[kind]) {
+		return errNotData
+	}
+	keep(res, passedHeaders...)
+	res.Header.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	return nil
+}
+
+// keep drops all other headers. Those of the guard are set already.
+func keep(res *http.Response, names ...string) {
+	kept := http.Header{}
+	for _, name := range names {
+		if values := res.Header.Values(name); len(values) > 0 {
+			kept[http.CanonicalHeaderKey(name)] = values
+		}
+	}
+	res.Header, res.Trailer = kept, nil
+}
+
+// heldWriter has the connection of a WebSocket that is passed on closed with the others: at the end
+// of the daemon, and when its browser logs out.
+type heldWriter struct {
+	http.ResponseWriter
+	hold func(net.Conn) func()
+
+	mu  sync.Mutex
+	let func()
+}
+
+func (h *heldWriter) Unwrap() http.ResponseWriter { return h.ResponseWriter }
+
+func (h *heldWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(h.ResponseWriter).Hijack()
+	if err == nil {
+		h.mu.Lock()
+		h.let = h.hold(conn)
+		h.mu.Unlock()
+	}
+	return conn, rw, err
+}
+
+func (h *heldWriter) release() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.let != nil {
+		h.let()
+	}
+}

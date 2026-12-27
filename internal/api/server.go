@@ -98,6 +98,8 @@ type Config struct {
 	Commit  string
 	// ServerID is what other Helmyards know this one by, and ServerName what they call it at first.
 	ServerID, ServerName string
+	// Servers are the other Helmyards that this one reaches; nil has none.
+	Servers Servers
 	// Port is the one the daemon listens on.
 	Port string
 	// BrowserHost is the private name of this machine where browsers log in. It is a secret.
@@ -255,6 +257,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.agentConfigTable())
 	maps.Copy(table, s.updateTable())
 	maps.Copy(table, s.peerTable())
+	maps.Copy(table, s.serverTable())
 	// For helmyard doctor, and closed to browsers.
 	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
 	if s.cfg.Config.Experimental.Jira {

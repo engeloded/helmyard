@@ -15,7 +15,12 @@ import (
 // connectPeer registers a bridge and returns its secret and what ends it.
 func (r *rig) connectPeer() (peer.Registration, *http.Response) {
 	r.t.Helper()
-	request, err := http.NewRequest("GET", r.http.URL+peer.ConnectPath+"?peer=laptop", nil)
+	return r.connectPeerAs("laptop")
+}
+
+func (r *rig) connectPeerAs(name string) (peer.Registration, *http.Response) {
+	r.t.Helper()
+	request, err := http.NewRequest("GET", r.http.URL+peer.ConnectPath+"?peer="+name, nil)
 	r.check(err)
 	request.Header.Set(tokenHeader, testToken)
 	response, err := http.DefaultClient.Do(request)
@@ -51,7 +56,7 @@ func TestWhatIsOpenToAnotherHelmyard(t *testing.T) {
 			t.Errorf("%s is open and does not exist", route)
 		}
 	}
-	if len(open) != 61 {
+	if len(open) != 62 {
 		t.Errorf("%d routes are open to other Helmyards: is each meant to be, and does peer.APILevel have to go up?", len(open))
 	}
 }
