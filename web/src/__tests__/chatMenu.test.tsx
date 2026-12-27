@@ -408,3 +408,13 @@ it('shows a request that it cannot read, without a button that could answer it',
   for (const key of ['Escape', 'Enter', '1']) fireEvent.keyDown(document.body, { key })
   expect(api.pressChatKey).not.toHaveBeenCalled()
 })
+
+it('offers no key for a request of which nothing can be told', async () => {
+  await show()
+  api.getAgentScreen.mockResolvedValue({ hold: 'request', text: '' })
+  await act(() => vi.advanceTimersByTimeAsync(4100))
+  expect(screen.getByRole('button', { name: /Terminal$/ })).toBeEnabled()
+  for (const name of ['Close', 'Cancel']) expect(screen.queryByRole('button', { name })).toBeNull()
+  for (const key of ['Escape', 'Enter', '1']) fireEvent.keyDown(document.body, { key })
+  expect(api.pressChatKey).not.toHaveBeenCalled()
+})

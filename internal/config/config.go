@@ -68,6 +68,8 @@ type Config struct {
 	AllowedOrigins []string
 	// PublicURL is the address that links to the app open, "" to take one from the others.
 	PublicURL string
+	// Servers are other Helmyards that the pages link to, in the file's order.
+	Servers []Server
 	// Warnings are problems that do not keep the file from being used.
 	Warnings []string
 	// Given are the paths of the keys that the file has, such as agents.work.models.
@@ -89,6 +91,8 @@ type Tasks struct {
 type Experimental struct {
 	// Jira allows tasks.mode jira. Off, nothing of Jira or of the ticket actions is there.
 	Jira bool
+	// Tasks allows the ticket board: helmyard tasks and helmyard taskctl.
+	Tasks bool
 }
 
 // Project says where a ticket's session opens.

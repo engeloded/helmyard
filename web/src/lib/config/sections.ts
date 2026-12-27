@@ -36,7 +36,7 @@ export const SECTIONS: Section[] = [
     ],
   },
   { id: 'hooks', title: 'Hooks', about: 'How Helmyard hears from the agents', groups: [{ title: 'Folders', keys: ['hook_folders'] }] },
-  { id: 'network', title: 'Network', about: 'Who can reach Helmyard, and where', groups: [{ title: 'Access', keys: ['listen', 'allowed_origins'] }], words: 'port address' },
+  { id: 'network', title: 'Network', about: 'Who can reach Helmyard, and where', groups: [{ title: 'Access', keys: ['listen', 'allowed_origins'] }, { title: 'Other servers', keys: ['servers'] }], words: 'port address switch' },
   { id: 'file', title: 'Config file', about: 'The same settings as text', groups: [], words: 'yaml' },
 ]
 

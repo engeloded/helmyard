@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Helmyard guide: Claude Code and Codex in your browser</title>
+<meta name="claude:search" content="An illustrated tutorial for Helmyard: install, log in, first setup, start a Claude Code or Codex session, answer it, see changes, resume, update and fix problems. Screenshots with copyable commands and a list of parts at the side. A getting started guide or manual.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Install Helmyard, log in, start Claude Code or Codex in the browser, answer its questions and plans, see diffs, resume conversations and fix problems.">
+<link rel="canonical" href="https://engeloded.github.io/helmyard/guide.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Helmyard">
+<meta property="og:title" content="Helmyard guide: Claude Code and Codex in your browser">
+<meta property="og:description" content="Install Helmyard, log in, start Claude Code or Codex in the browser, answer its questions and plans, see diffs, resume conversations and fix problems.">
+<meta property="og:url" content="https://engeloded.github.io/helmyard/guide.html">
+<meta property="og:image" content="https://engeloded.github.io/helmyard/img/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Helmyard on a computer and a phone, with a session that waits for an answer">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#dcf3e4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07130b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="icon" href="img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "headline": "Get started with Helmyard",
+   "description": "Install Helmyard, log in, start Claude Code or Codex in the browser, answer its questions and plans, see diffs, resume conversations and fix problems.",
+   "url": "https://engeloded.github.io/helmyard/guide.html",
+   "image": "https://engeloded.github.io/helmyard/img/share.png",
+   "inLanguage": "en",
+   "about": {
+    "@type": "SoftwareApplication",
+    "name": "Helmyard"
+   }
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top"><div class="wrap">
+<a class="logo" href="index.html" aria-label="Helmyard, start page"><svg class="helm" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="d" r="37"/><g class="h"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g class="r" stroke-width="1.3"><path d="M0-6V-37" transform="rotate(0)"/><path d="M0-6V-37" transform="rotate(30)"/><path d="M0-6V-37" transform="rotate(60)"/><path d="M0-6V-37" transform="rotate(90)"/><path d="M0-6V-37" transform="rotate(120)"/><path d="M0-6V-37" transform="rotate(150)"/><path d="M0-6V-37" transform="rotate(180)"/><path d="M0-6V-37" transform="rotate(210)"/><path d="M0-6V-37" transform="rotate(240)"/><path d="M0-6V-37" transform="rotate(270)"/><path d="M0-6V-37" transform="rotate(300)"/><path d="M0-6V-37" transform="rotate(330)"/></g><circle class="r" r="37" stroke-width="1.8"/><circle class="r" r="30" stroke-width="1.2"/><circle class="h" r="6"/></svg>Helmyard</a>
+<nav aria-label="Site"><a href="guide.html" aria-current="page">Guide</a><a href="phone.html">Phone</a><a class="wide" href="https://github.com/engeloded/helmyard">GitHub</a><a class="button" href="#install">Install</a></nav>
+</div></header>
+<main id="main">
+<section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Get started with Helmyard</h1>
+<p class="lead">From the install to the first agent that works for you, then the daily things. To reach it from a phone, go on to <a href="phone.html">the phone guide</a> afterwards.</p></div></section>
+<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#install">Install</a></li><li><a href="#login">Log in</a></li><li><a href="#setup">First setup</a></li><li><a href="#session">Start a session</a></li><li><a href="#answer">Answer the agent</a></li><li><a href="#chat">Work in Chat</a></li><li><a href="#changes">See what changed</a></li><li><a href="#terminal">Use the terminal</a></li><li><a href="#resume">Find and resume</a></li><li><a href="#alerts">Get alerts</a></li><li><a href="#reboot">After a reboot</a></li><li><a href="#scripts">Use it from scripts</a></li><li><a href="#update">Update or remove</a></li><li><a href="#trouble">Fix a problem</a></li></ol></nav><article>
+<section id="install"><h2>Install</h2>
+<p>You need Linux on x86_64 with a systemd user session, or a Mac. You also need tmux 3.2 or later, bash and curl, and Claude Code, Codex or both, installed and logged in. With git, Helmyard can show what the agents changed.</p>
+<p>Run this as yourself. It refuses to run as root.</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>helmyard/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
+<p>The script downloads the newest release and verifies it. The program goes to <code>~/.local/bin/helmyard</code>, and the service starts now and at every boot. On a Mac it starts when you log in. If tmux is missing or too old, the script shows the command that gets it, and runs it only if you say yes.</p>
+<p>To see first what would happen:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>helmyard/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh -s -- --dry-run</code></pre><button class="copy" type="button">Copy</button></div>
+</section>
+
+<section id="login"><h2>Log in</h2>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard login</code></pre><button class="copy" type="button">Copy</button></div>
+<p>It prints a link with a code that is good for one browser, for 10 minutes. Open the link and press Log in.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-login.webp" width="780" height="1520"><img class="shot" src="img/desk-login.webp" width="1600" height="1000" alt="The login page with a code filled in and the button Log in" loading="lazy"></picture><figcaption>The link fills in the code for you.</figcaption></figure>
+<p>The link has a strange name in it that belongs to your install. Plain <code>localhost</code> will not log you in. A login ends 90 days after its last use, and <code>helmyard logout</code> ends all of them at once.</p>
+<div class="note"><p><strong>Treat a login like an SSH key.</strong> Whoever is logged in to Helmyard can run programs as you.</p></div>
+</section>
+
+<section id="setup"><h2>First setup</h2>
+<p>A new install opens a short setup. You can pass each step by and change everything later in the Settings.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-setup-agents.webp" width="780" height="1520"><img class="shot" src="img/desk-setup-agents.webp" width="1600" height="1000" alt="The first step of the setup lists Claude Code and Codex as found" loading="lazy"></picture><figcaption>It shows the agents it found. One that runs through a wrapper can be added.</figcaption></figure>
+<p>The next steps ask about permissions, your project folders, alerts and what happens after a reboot.</p>
+<h3>Take the hooks</h3>
+<p>The hooks are how Claude Code and Codex tell Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left alone.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-setup-hooks.webp" width="780" height="1520"><img class="shot" src="img/desk-setup-hooks.webp" width="1600" height="1000" alt="The setup shows each hook it would add, above the button Install hooks" loading="lazy"></picture><figcaption>Press Install hooks. For Codex you may be asked to approve them.</figcaption></figure>
+<p>Then check the whole thing:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard doctor</code></pre><button class="copy" type="button">Copy</button></div>
+<p>It names the fix for what is wrong. It also offers to run each agent once, which costs a few tokens.</p>
+</section>
+
+<section id="session"><h2>Start a session</h2>
+<p>Press <strong>New</strong>. Choose the agent and a folder, write the first message and press Launch.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-new.webp" width="780" height="1520"><img class="shot" src="img/desk-new.webp" width="1600" height="1000" alt="The form for a new session, with agent, model, permission mode, folder, name and prompt" loading="lazy"></picture><figcaption>Model and effort can stay as they are. Then the agent’s own settings count.</figcaption></figure>
+<p>The permission mode says what the agent may do without asking. Manual asks before it changes a file or runs most commands. Bypass permissions, called <code>yolo</code> in the configuration, never asks.</p>
+<p>From a terminal it is one line:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard launch -- "Fix the failing test"</code></pre><button class="copy" type="button">Copy</button></div>
+</section>
+
+<section id="answer"><h2>Answer the agent</h2>
+<p>A session that waits for you turns amber and moves to the top of the home page. Open it, and Chat shows what the agent wants.</p>
+<h3>A permission request</h3>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-permission.webp" width="780" height="1520"><img class="shot" src="img/desk-permission.webp" width="1600" height="1000" alt="A permission request in Chat with a command and three choices" loading="lazy"></picture><figcaption>Read the command, then choose. The choices are the agent’s own.</figcaption></figure>
+<h3>A question</h3>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-question.webp" width="780" height="1520"><img class="shot" src="img/desk-question.webp" width="1600" height="1000" alt="A question in Chat with three answers and Something else" loading="lazy"></picture><figcaption>Pick an answer, or Something else to write your own.</figcaption></figure>
+<h3>A plan</h3>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-plan.webp" width="780" height="1520"><img class="shot" src="img/desk-plan.webp" width="1600" height="1000" alt="A plan in Chat with its changes, files and tests" loading="lazy"></picture><figcaption>The whole plan is there to read. Approve it, or tell the agent what to change.</figcaption></figure>
+<p>If a card looks wrong, switch to Terminal and answer there.</p>
+</section>
+
+<section id="chat"><h2>Work in Chat</h2>
+<ul>
+<li><strong>Write while it works.</strong> Your message is queued until the agent can take it. Stop interrupts the agent.</li>
+<li><strong>Attach photos</strong> with the button beside the message.</li>
+<li><strong>Run a shell command</strong> by starting the line with <code>!</code>, as in the agent’s own terminal. Claude then answers it, which costs a turn.</li>
+<li><strong>Use the agent’s commands,</strong> skills and MCP server menu from the button for commands.</li>
+<li><strong>Go back</strong> by editing an earlier message. The agent goes on from there.</li>
+<li><strong>Follow the subagents</strong> and the commands that are running.</li>
+</ul>
+<h3>Change the model</h3>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-model.webp" width="780" height="1520"><img class="shot" src="img/desk-model.webp" width="1600" height="1000" alt="The menu for the model, with effort and permission mode below the list" loading="lazy"></picture><figcaption>The model, the effort and the permission mode of a running session are in one menu.</figcaption></figure>
+</section>
+
+<section id="changes"><h2>See what changed</h2>
+<p>The panel at the side shows the branch, the changed files and the last commits. Press a file to see its diff. Branch compares with the point where the branch left the main one.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-diff.webp" width="780" height="1520"><img class="shot" src="img/desk-diff.webp" width="1600" height="1000" alt="Chat on the left and the diff of a changed file on the right" loading="lazy"></picture><figcaption>Helmyard only reads git here. It commits nothing.</figcaption></figure>
+</section>
+
+<section id="terminal"><h2>Use the terminal</h2>
+<p>Every session is a real terminal underneath. Switch to it at the top of the session, for search, copy and paste, photo upload and full screen. A session can also be a plain shell, without an agent.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-terminal.webp" width="780" height="1520"><img class="shot" src="img/desk-terminal.webp" width="1600" height="1000" alt="The terminal of a session, with search, copy and paste above it" loading="lazy"></picture><figcaption>The agent’s own screen, in the same session as Chat.</figcaption></figure>
+<p>To attach from your own terminal, take the tmux command from the session’s menu.</p>
+</section>
+
+<section id="resume"><h2>Find and resume</h2>
+<p>Ctrl+K, or Cmd+K on a Mac, finds sessions, projects, settings and actions.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-search.webp" width="780" height="1520"><img class="shot" src="img/desk-search.webp" width="1600" height="1000" alt="The search finds a live session and offers to start an agent in its project" loading="lazy"></picture><figcaption>It also starts an agent in a project.</figcaption></figure>
+<p>Resume lists the past conversations that Claude Code and Codex have on this machine, including the ones you never started from Helmyard.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-resume.webp" width="780" height="1520"><img class="shot" src="img/desk-resume.webp" width="1600" height="1000" alt="The list of past conversations, with a search" loading="lazy"></picture><figcaption>Search by words, folder or branch, then pick one to continue it.</figcaption></figure>
+</section>
+
+<section id="alerts"><h2>Get alerts</h2>
+<p>Helmyard can tell you when an agent asks something, when it has finished and when a usage limit has paused it. Choose how under Settings, Notifications, and send a test from there.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-settings-notifications.webp" width="780" height="1520"><img class="shot" src="img/desk-settings-notifications.webp" width="1600" height="1000" alt="The settings for notifications: in the open page, web push and ntfy" loading="lazy"></picture><figcaption>Alerts in the open page are on from the start. Web push is off until you turn it on, and needs HTTPS, or localhost on the machine itself.</figcaption></figure>
+<p>For your phone, see <a href="phone.html#alerts">alerts on the phone</a>.</p>
+</section>
+
+<section id="reboot"><h2>After a reboot</h2>
+<p>Helmyard opens the sessions that were open, each in the same conversation. You choose what happens then, for everything or for one session:</p>
+<div class="scroll"><table><thead><tr><th>Choice</th><th>What happens</th></tr></thead><tbody>
+<tr><td>Resume</td><td>Sessions open and wait for you. This is the default.</td></tr>
+<tr><td>Resume and go on</td><td>Each agent is told to carry on, which costs a model turn for each session.</td></tr>
+<tr><td>Ask</td><td>Sessions stay closed, and Helmyard offers to open each one.</td></tr>
+<tr><td>Off</td><td>Sessions stay closed.</td></tr></tbody></table></div>
+<p>An agent that crashed is listed with a Resume button and is never restarted by itself.</p>
+</section>
+
+<section id="scripts"><h2>Use it from scripts</h2>
+<p>Scripts and agents can use the same command. This starts a session, waits for it and sends it the next message:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>id=$(helmyard launch -- "Run the tests and list what fails" | head -n 1)
+helmyard wait "$id"
+helmyard send "$id" next-task.md</code></pre><button class="copy" type="button">Copy</button></div>
+<p>A message is typed only when the other agent is idle, and it says that it came from a session and not from you. Run <code>helmyard</code> alone to see every option.</p>
+</section>
+
+<section id="update"><h2>Update or remove</h2>
+<p>Helmyard asks GitHub every six hours whether there is a new release. Nothing is installed until you press Update or run this:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard update</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Your sessions keep running through it. If the new version does not start, the old one is put back.</p>
+<p>To remove Helmyard:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard uninstall</code></pre><button class="copy" type="button">Copy</button></div>
+<p>This stops all open sessions, so it asks first. It keeps your configuration and data unless you add <code>--purge</code>.</p>
+</section>
+
+<section id="trouble"><h2>Fix a problem</h2>
+<h3>Something does not work</h3>
+<p>Start with <code>helmyard doctor</code>. It checks tmux, the service, the agents and the configuration.</p>
+<h3>Chat looks wrong</h3>
+<p>Switch to Terminal, which always shows what the agent shows.</p>
+<h3>The login link does not work</h3>
+<p>The code is good for one browser and 10 minutes. Run <code>helmyard login</code> again.</p>
+<h3>No session ever says that it needs me</h3>
+<p>Open Settings, Hooks, and check that the hooks are installed.</p>
+<h3>Restart the service</h3>
+<p>Your sessions keep running. On Linux:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>systemctl --user restart helmyard</code></pre><button class="copy" type="button">Copy</button></div>
+<p>On a Mac:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>launchctl kickstart -k gui/$(id -u)/local.helmyard</code></pre><button class="copy" type="button">Copy</button></div>
+<h3>Report a bug</h3>
+<p><a href="https://github.com/engeloded/helmyard/blob/develop/docs/reporting-bugs.md">How to report a bug</a> says what helps and what to take out first, because the <a href="https://github.com/engeloded/helmyard/issues">issues</a> are public.</p>
+</section>
+</article></div>
+<section class="night"><div class="wrap split"><h2>Now take it with you</h2><p class="next"><a class="button" href="phone.html">Set up your phone</a><a href="https://github.com/engeloded/helmyard/blob/develop/docs/configuration.md">All of the configuration</a></p></div></section>
+</main>
+<footer class="night"><div class="wrap">
+<div class="about"><p>Helmyard is free software under the <a href="https://github.com/engeloded/helmyard/blob/develop/LICENSE">GNU AGPL v3.0</a>. It is an independent project, not affiliated with Anthropic, OpenAI or Microsoft.</p>
+<p>The pictures and clips here show made-up projects and stand-in agents. No model was used for them.</p></div>
+<ul><li><a href="guide.html">Guide</a></li><li><a href="phone.html">On your phone</a></li><li><a href="index.html#questions">Questions</a></li></ul>
+<ul><li><a href="https://github.com/engeloded/helmyard">Source on GitHub</a></li><li><a href="https://github.com/engeloded/helmyard/releases">Releases</a></li><li><a href="https://github.com/engeloded/helmyard/issues">Issues</a></li><li><a href="https://github.com/engeloded/helmyard/blob/develop/SECURITY.md">Security</a></li></ul>
+</div></footer>
+<script src="js/site.js"></script>
+</body>
+</html>

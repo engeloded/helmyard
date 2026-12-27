@@ -71,7 +71,7 @@ function Field({ label, children }: { label: string; children: (id: string) => R
  *  `shell` it opens on the shell, in that place. */
 export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; start?: TicketStart; shell?: ShellStart }) {
   const navigate = useNavigate()
-  const { healthz, toast, openResume } = useShell()
+  const { healthz, openResume } = useShell()
   const [asShell, setAsShell] = useState(Boolean(shell))
   const [agents, setAgents] = useState<Agents | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -139,7 +139,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
     run(async () => {
       try {
         const place = { cwd: folder.trim() || undefined, label: name.trim() || undefined }
-        const { session, attach_command } = await launchSession(
+        const { session } = await launchSession(
           asShell
             ? { shell: true, ticket_key: shell?.ticket_key, group: shell?.group, ...place }
             : {
@@ -154,9 +154,9 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
                 ...(start && { ticket_key: start.ticket.key, action: start.action.name }),
               },
         )
-        toast({ title: asShell ? 'Shell opened' : 'Session launched', description: attach_command })
         onClose()
-        // The user wants to work in that session, so go straight to it.
+        // The user wants to work in that session, so go straight to it. No note: it would cover the
+        // head of the page, and the command to attach is behind Attach there.
         void navigate({ to: '/sessions/$sessionId', params: { sessionId: session.id } })
       } catch (failure) {
         if (failure instanceof APIError && failure.body.session_id) setLeftBehind(failure.body.session_id)

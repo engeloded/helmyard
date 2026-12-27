@@ -56,10 +56,28 @@ type CommandRules struct {
 // at the start of an empty message box changes that to shell mode, with the "!" as its mark.
 type ShellRules struct {
 	// Untold says that the conversation has nothing of the line until it ended. Only the agent's
-	// process says that it is busy.
+	// process says that it is busy, and Runs.
 	Untold bool
+	// Runs reads from the rows below the message box whether a turn or a line runs, which subagents
+	// alone are not. It is not known without the row that tells.
+	Runs func(below []string) (runs, known bool)
 	// ComesBack says that a line which the user stops is in the message box again.
 	ComesBack bool
+}
+
+// claudeToStop is in the row of the mode while a turn or a line runs. A narrow terminal cuts the row.
+var claudeToStop = regexp.MustCompile(`\besc to (?:interrupt|i\w*…)`)
+
+// claudeRuns reads the row of the mode, which every mode has. The agents ("← 2 agents") come last
+// there, so a row that is cut before them can have lost the rest.
+func claudeRuns(below []string) (runs, known bool) {
+	at := slices.IndexFunc(below, claudeMode.MatchString)
+	if at < 0 {
+		return false, false
+	}
+	row := strings.TrimSpace(below[at])
+	runs = claudeToStop.MatchString(row)
+	return runs, runs || !strings.HasSuffix(row, "…") || strings.Contains(row, "← ")
 }
 
 var claudeRules = CommandRules{
@@ -77,7 +95,7 @@ var claudeRules = CommandRules{
 	Quits:   []string{"exit", "quit", ":q", ":wq", ":q!", ":wq!"},
 	Reads:   []string{"/plugin list", "/plugins list"},
 	Servers: claudeServers,
-	Shell:   &ShellRules{Untold: true, ComesBack: true},
+	Shell:   &ShellRules{Untold: true, ComesBack: true, Runs: claudeRuns},
 	Popup: func(home string) ([]string, map[string]string) {
 		config, _ := json.Marshal(map[string]any{ // strings and bools only
 			"hasCompletedOnboarding": true, "theme": "dark",

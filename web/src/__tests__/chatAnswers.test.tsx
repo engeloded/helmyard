@@ -50,6 +50,22 @@ afterEach(() => {
 })
 
 describe('answering a question', () => {
+  // The page hears of the answer in the conversation before the daemon takes back what it announced.
+  it('asks no more once the conversation has the answer, though the daemon still says that it waits', async () => {
+    const answered: ChatEntry = { ...asks([shape]), result: { status: 'done', answers: [{ question: shape.text, answer: 'Round' }] } }
+    const wait: Wait = { key: 'k', name: 's', session_id: 'c', cwd: '/w', outside: false, asks: 'question', prompt: shape.text, message: '', since: AT }
+    await show([answered], { wait })
+    expect(screen.queryByRole('region', { name: 'Waiting for your answer' })).toBeNull()
+    expect(screen.queryByText('Waiting for your answer')).toBeNull()
+  })
+
+  it('still shows another question that the conversation does not have yet', async () => {
+    const answered: ChatEntry = { ...asks([shape]), result: { status: 'done', answers: [{ question: shape.text, answer: 'Round' }] } }
+    const wait: Wait = { key: 'k', name: 's', session_id: 'c', cwd: '/w', outside: false, asks: 'question', prompt: sizes.text, message: '', since: AT }
+    await show([answered], { wait })
+    expect(screen.getByRole('region', { name: 'Waiting for your answer' })).toBeInTheDocument()
+  })
+
   it('sends one choice', async () => {
     await show([asks([shape])])
     expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled()

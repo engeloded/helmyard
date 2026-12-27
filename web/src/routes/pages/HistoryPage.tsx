@@ -16,6 +16,7 @@ import { plural } from '@/lib/plural'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
+import { Tip } from '@/components/ui/tip'
 
 const SHOWS: Record<HistoryShow, string> = { all: 'All', live: 'Live', ended: 'Ended' }
 
@@ -129,12 +130,16 @@ export function HistoryPage() {
             Page {Math.min(page, pages)} of {pages}
           </span>
           <div className="flex gap-1.5">
-            <Button size="sm" variant="outline" aria-label="Previous page" disabled={page <= 1} onClick={() => update({ page: page - 1 })}>
-              <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-            </Button>
-            <Button size="sm" variant="outline" aria-label="Next page" disabled={page >= pages} onClick={() => update({ page: page + 1 })}>
-              <ChevronRight aria-hidden="true" className="h-4 w-4" />
-            </Button>
+            <Tip label="Previous page">
+              <Button size="sm" variant="outline" aria-label="Previous page" disabled={page <= 1} onClick={() => update({ page: page - 1 })}>
+                <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </Tip>
+            <Tip label="Next page">
+              <Button size="sm" variant="outline" aria-label="Next page" disabled={page >= pages} onClick={() => update({ page: page + 1 })}>
+                <ChevronRight aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </Tip>
           </div>
         </div>
       )}

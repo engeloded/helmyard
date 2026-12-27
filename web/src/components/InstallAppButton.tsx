@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
+import { Tip } from '@/components/ui/tip'
 
 // Presentation-only PWA install affordance. The install-prompt state (event
 // listener, deferred prompt, dismissal tracking) lives in useInstallPrompt,
@@ -20,17 +21,18 @@ export function InstallAppButton({ available, onInstall, variant = 'button' }: I
   if (!available) return null
 
   const button = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="min-tap-44 gap-1 text-xs text-muted-foreground hover:bg-secondary/50"
-      onClick={onInstall}
-      aria-label="Install app"
-      title="Install Helmyard on this device"
-    >
-      <Download className="h-4 w-4" />
-      <span className="hidden sm:inline">Install</span>
-    </Button>
+    <Tip label="Install Helmyard on this device">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="min-tap-44 gap-1 text-xs text-muted-foreground hover:bg-secondary/50"
+        onClick={onInstall}
+        aria-label="Install app"
+      >
+        <Download className="h-4 w-4" />
+        <span className="hidden sm:inline">Install</span>
+      </Button>
+    </Tip>
   )
 
   if (variant === 'row') {

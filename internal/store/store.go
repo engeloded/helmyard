@@ -56,7 +56,7 @@ func OpenWithClock(path string, clock Clock) (*Store, error) {
 	}
 	s, err := openLocked(path, lock, clock)
 	if err != nil {
-		return nil, errors.Join(err, lock.Close())
+		return nil, errors.Join(err, unlock(lock))
 	}
 	return s, nil
 }
@@ -74,6 +74,16 @@ func lockFile(path string) (*os.File, error) {
 		return nil, fmt.Errorf("store: lock ledger: %w", err)
 	}
 	return f, nil
+}
+
+// unlock gives the lock up and closes its file. Closing alone is not enough: a child process that is
+// between fork and exec has a copy of the descriptor, which would keep the lock.
+func unlock(f *os.File) error {
+	err := syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	if err != nil {
+		err = fmt.Errorf("store: unlock ledger: %w", err)
+	}
+	return errors.Join(err, f.Close())
 }
 
 func openLocked(path string, lock *os.File, clock Clock) (*Store, error) {
@@ -114,7 +124,7 @@ func (s *Store) expireLeases() error {
 }
 
 // Close closes the database and lets another process open it.
-func (s *Store) Close() error { return errors.Join(s.db.Close(), s.lock.Close()) }
+func (s *Store) Close() error { return errors.Join(s.db.Close(), unlock(s.lock)) }
 
 func (s *Store) now() time.Time { return s.clock().UTC() }
 

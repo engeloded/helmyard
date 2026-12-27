@@ -4,9 +4,8 @@ Thank you for looking at this. Bug reports, ideas and pull requests are all welc
 
 ## Reporting a bug
 
-Open an issue with what you did, what you expected and what happened. Please add the output of `helmyard version` and
-`helmyard doctor --no-agents`, your system, and the version of Claude Code or Codex. Read the output before you paste it,
-since it can contain paths and names. Transcripts and screenshots can contain secrets, so check those too.
+Open an issue with what you did, what you expected and what happened. [Reporting a bug](docs/reporting-bugs.md) says what
+else helps, where to find it and what to remove first.
 
 Report security problems privately, as [SECURITY.md](SECURITY.md) says.
 
@@ -31,6 +30,12 @@ make lint         # golangci-lint, ESLint, types and shellcheck
 The tests use their own folders, their own tmux server and fake agents. They do not touch an installed Helmyard and do not
 call a model. If you run your own build beside an installed one, give it other folders and another port through
 `HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.
+
+The pictures and the clips of the [website](site) are made by `web/demo/make-media.sh`, after `make build`. It needs Linux
+with bubblewrap and ffmpeg. Run it again when a change shows in them, and look at every picture before you commit it: all they
+show is made up. The clip of the README is made too, but is uploaded to GitHub by hand.
+
+The README is short on purpose. How to use Helmyard, with pictures, is on the website, and reference is in [docs](docs).
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 

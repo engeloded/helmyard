@@ -153,7 +153,12 @@ func (s *Supervisor) borrowRoom(ctx context.Context, id string, to recipient, sh
 		}
 	})
 	before := ""
-	for deadline := time.Now().Add(borrowWait); time.Now().Before(deadline); time.Sleep(borrowPoll) {
+	deadline := time.Now().Add(borrowWait)
+	// A busy host can stand still until the deadline, so the clock alone does not end it before a second look.
+	for looks := 0; looks < 2 || time.Now().Before(deadline); looks++ {
+		if looks > 0 {
+			time.Sleep(borrowPoll)
+		}
 		v, err := s.input.View(ctx, to.pane)
 		if err != nil {
 			return shown, giveBack, err

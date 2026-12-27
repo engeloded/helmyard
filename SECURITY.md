@@ -62,11 +62,16 @@ What this does not cover:
 
 ## Third parties
 
+- Helmyard has no telemetry and no server of its own. If an agent uses its own endpoint, Helmyard asks that endpoint which
+  models it has.
 - Helmyard asks GitHub every few hours for a new release. The request says nothing about you or your machine, and
   `updates: { check: false }` turns it off.
 - VS Code in the browser is optional and is Microsoft's program. It downloads its server from Microsoft when first
   opened, which Helmyard's checksum does not cover. Its web views load from `vscode-cdn.net`. By its source code (not
   measured), the address of your Helmyard page, with your install's secret name, is part of that request.
+- The ticket board is experimental and off by default. `helmyard tasks install --mcp` downloads the packages of its MCP
+  server from PyPI (or the index your pip is set to), in the versions and with the checksums of
+  [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
 - Phone alerts, if turned on, go through your browser vendor's push service. Titles are hidden by default.
 - ntfy alerts, if turned on, go to the ntfy server you set, `ntfy.sh` by default. They include what the agent asked or said
   unless `include_text` is off, and on a public server anyone who knows the topic can read them.

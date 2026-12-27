@@ -153,6 +153,17 @@ func TestChooseModel(t *testing.T) {
 	}
 }
 
+// Claude's answer to the choice can leave the effort out, which its menu has.
+func TestChooseModelTellsEffort(t *testing.T) {
+	for _, tc := range []struct{ effort, want string }{{"", "high"}, {"low", "low"}} {
+		menu := modelMenuShown{at: 2, effort: 2}
+		sup, _, row := choosingFixture(t, &menu)
+		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", tc.effort); err != nil || got != (ModelResult{Outcome: ModelChanged, Effort: tc.want}) {
+			t.Errorf("%q: %+v, %v", tc.effort, got, err)
+		}
+	}
+}
+
 // The menu is no question to the user while helmyard goes through it.
 func TestNoDialogWhileChoosing(t *testing.T) {
 	menu := modelMenuShown{at: 2}
@@ -196,7 +207,7 @@ func TestChooseModelNotNow(t *testing.T) {
 			}
 			tap.view = tc.view
 			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
-			if err != nil || got != (ModelResult{ModelRefused, tc.want}) || len(tap.submitted)+len(tap.keys) > 0 {
+			if err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: tc.want}) || len(tap.submitted)+len(tap.keys) > 0 {
 				t.Errorf("%+v, %v; typed %q, pressed %q", got, err, tap.submitted, tap.keys)
 			}
 		})
@@ -271,7 +282,7 @@ func TestChooseModelFromTwoDevices(t *testing.T) {
 	press, others := tap.onKey, 0
 	tap.onKey = func(key string) error {
 		others++
-		if got, err := sup.ChooseModel(ctx, row.ID, "opus 5.6", ""); err != nil || got != (ModelResult{ModelRefused, store.RefusedBusy}) {
+		if got, err := sup.ChooseModel(ctx, row.ID, "opus 5.6", ""); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) {
 			t.Errorf("the other: %+v, %v", got, err)
 		}
 		return press(key)

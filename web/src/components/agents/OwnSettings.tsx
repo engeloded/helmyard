@@ -10,6 +10,7 @@ import { OWN_SETTINGS } from '@/lib/config/sections'
 import { AgentFieldRow } from './AgentFieldRow'
 import { GlobalInstructions } from './GlobalInstructions'
 import { McpServers } from './McpServers'
+import { Tip } from '@/components/ui/tip'
 
 /** The cards of an agent's settings. One that no card names is under More. */
 const CARDS = [
@@ -40,9 +41,11 @@ function OneAgent({ agent, config, draft, onDraft, onClose }: OneProps) {
       <div className="space-y-1 px-1.5 text-sm">
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 break-all font-mono text-xs text-muted-foreground">{agent.path}</p>
-          <Button variant="ghost" size="icon" className="min-tap-44 shrink-0" aria-label={`Close the settings of ${agentName(agent.harness)}`} title="Close" onClick={onClose}>
-            <X aria-hidden="true" className="h-4 w-4" />
-          </Button>
+          <Tip label="Close">
+            <Button variant="ghost" size="icon" className="min-tap-44 shrink-0" aria-label={`Close the settings of ${agentName(agent.harness)}`} onClick={onClose}>
+              <X aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          </Tip>
         </div>
         {agent.problem && (
           <p role="alert" className="break-words text-destructive-text">

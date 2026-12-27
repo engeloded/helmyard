@@ -8,6 +8,7 @@ import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { ResumePicker } from '@/components/ResumePicker'
+import { ServerRows, ServersMenu } from '@/components/ServersMenu'
 import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import { InstallNudge } from '@/components/InstallNudge'
@@ -38,6 +39,7 @@ import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
 import { Brand } from './Nav'
 import { ShellContext, type ShellState } from './shellContext'
+import { Tip } from '@/components/ui/tip'
 
 /** The login page stands alone; every other page is inside the shell, and needs the login. */
 export function RootLayout() {
@@ -186,14 +188,17 @@ function Shell() {
                 </div>
                 {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => setLaunchOpen(true)} onResume={shell.openResume} /> : <span />}
                 <div className="flex items-center justify-end gap-1">
-                  <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" title={`Search or start anything (${SHORTCUT})`} onClick={palette.open}>
-                    <Search aria-hidden="true" className="h-5 w-5" />
-                  </Button>
+                  <Tip label={`Search or start anything (${SHORTCUT})`}>
+                    <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
+                      <Search aria-hidden="true" className="h-5 w-5" />
+                    </Button>
+                  </Tip>
                   <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} />
                   {!showMobileShell && (
                     <>
-                      <NewWindowMenu narrow={fillsPage} />
+                      <NewWindowMenu />
                       <ModeToggle />
+                      <ServersMenu />
                       <LogoutButton toast={toast} />
                       <InstallAppButton {...installPrompt} />
                       <span className="px-2">
@@ -207,17 +212,18 @@ function Shell() {
                   {showMobileShell && (
                     <div className="flex items-center gap-2">
                       <Sheet open={overflowOpen} onOpenChange={setOverflowOpen}>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="min-tap-44 h-8 w-8 shrink-0 p-0"
-                          aria-label="More controls"
-                          aria-pressed={overflowOpen}
-                          title="More controls"
-                          onClick={() => setOverflowOpen(true)}
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
+                        <Tip label="More controls">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="min-tap-44 h-8 w-8 shrink-0 p-0"
+                            aria-label="More controls"
+                            aria-pressed={overflowOpen}
+                            onClick={() => setOverflowOpen(true)}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </Tip>
                         <SheetContent side="bottom" className="flex flex-col gap-0 p-0 pb-safe">
                           <SheetTitle className="px-4 pt-4 text-base font-semibold text-foreground">
                             More
@@ -251,6 +257,7 @@ function Shell() {
                                 the desktop button so the Sheet shows install exactly
                                 when the desktop would. */}
                             <InstallAppButton variant="row" {...installPrompt} />
+                            <ServerRows />
                             <NewWindowButton look="row" label="Open in new window" />
                             <div className="flex items-center justify-between gap-3 px-4 py-3">
                               <span className="text-sm text-muted-foreground">This browser</span>

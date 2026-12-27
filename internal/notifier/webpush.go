@@ -31,6 +31,10 @@ const (
 	// pushTTL is how long a push service keeps an alert for a device that is off. An older
 	// question is stale.
 	pushTTL = 24 * 60 * 60
+	// maxTitle and maxFolder bound, with maxPrompt, a pop-up's text in runes: a push service
+	// takes 4096 bytes, and JSON can make six of one.
+	maxTitle  = 100
+	maxFolder = 150
 )
 
 // Subscriptions are the devices that asked for alerts; the ledger keeps them.
@@ -214,14 +218,29 @@ func deepLink(ev Event) string {
 	return link
 }
 
-// payload is what the service worker shows.
+// oneLine is text in one line of at most limit runes.
+func oneLine(text string, limit int) string {
+	line := []rune(strings.Join(strings.Fields(text), " "))
+	if len(line) > limit {
+		return string(line[:limit]) + "…"
+	}
+	return string(line)
+}
+
+// payload is what the service worker shows: what the bell's entry shows, the folder under it.
 func (w *WebPush) payload(ev Event) ([]byte, error) {
 	if w.cfg.HideTitles {
 		ev = ev.Public()
 	}
 	link := cmp.Or(deepLink(ev), "/")
+	body := oneLine(cmp.Or(ev.Prompt, ev.Message), maxPrompt)
+	if folder := []rune(ev.Cwd); len(folder) > maxFolder {
+		body += "\n…" + string(folder[len(folder)-maxFolder:]) // its end names it
+	} else if len(folder) > 0 {
+		body += "\n" + ev.Cwd
+	}
 	return json.Marshal(map[string]string{
-		"title": ev.Title, "body": ev.Message, "edge": "needs_human", "ledger_id": ev.LedgerID,
+		"title": oneLine(ev.Title, maxTitle), "body": body, "edge": "needs_human", "ledger_id": ev.LedgerID,
 		"session_id": ev.SessionID, "deep_link": link,
 	})
 }

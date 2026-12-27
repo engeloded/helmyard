@@ -114,7 +114,7 @@ In the repository:
 | `internal/mail` | Messages between sessions |
 | `internal/install`, `internal/service`, `internal/doctor` | Install, service and checks |
 | `internal/tasks` | Installs and starts the ticket board, and publishes its boards |
-| `tasks` | The optional ticket board, in Python |
+| `tasks` | The experimental ticket board, in Python. Off without `experimental: { tasks: true }` |
 | `web` | The web app, and its browser tests in `web/e2e` |
 | `packaging` | Building a release |
 

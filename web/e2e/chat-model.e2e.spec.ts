@@ -92,6 +92,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await press(modelButton(page, first))
           await expect(choice(new RegExp(`^${first}`)).first()).toHaveAttribute('aria-checked', 'true')
           await expect(choice('medium')).toHaveAttribute('aria-checked', 'true')
+          await expect(page.locator('[data-model-now]')).toHaveText(`Current: ${first} · medium effort`)
           // The efforts are in sight at once, and stay there while the models scroll.
           const efforts = page.getByRole('group', { name: /^Effort of/ })
           await expect(efforts).toBeInViewport({ ratio: 1 })
@@ -122,6 +123,10 @@ for (const engine of ['webkit', 'chromium'] as const) {
           // /model opens the same list. An effort goes with the model that runs.
           await box(page).fill('/model')
           await press(page.getByRole('button', { name: 'Send', exact: true }))
+          // The list begins at the model that runs, and says which one that is wherever it is scrolled to.
+          await expect(choice(new RegExp(`^${hidden ?? second}`)).first()).toBeInViewport({ ratio: 0.9 })
+          await expect(page.locator('[data-model-now]')).toContainText(`Current: ${hidden ?? second}`)
+          await shot('current')
           await press(choice('high'))
           await expect(page.getByText('Applied.')).toBeVisible()
           await close()
@@ -209,6 +214,38 @@ test('the size of the context takes no row, also beside a keyboard', async ({ pl
     await kill(talk.id)
   }
 })
+
+for (const screen of ['phone', 'phone on its side'] as const) {
+  test(`the models on a ${screen} are closed with a tap, wherever they are scrolled to`, async ({ playwright }) => {
+    const talk = await start('claude')
+    const browser = await playwright.webkit.launch()
+    try {
+      const page = await (await browser.newContext({ ...SCREENS[screen], serviceWorkers: 'block', storageState: process.env[STORAGE_ENV] })).newPage()
+      await page.goto(`${sessionURL(talk.id)}?view=chat`)
+      await modelButton(page, talk.models.first).tap()
+      const sheet = page.getByRole('dialog', { name: 'Model' })
+      await expect(sheet.getByRole('group', { name: 'Permission mode' })).toBeAttached()
+      const close = sheet.getByRole('button', { name: 'Close' })
+      /** Whether a finger on the middle of the button meets it. */
+      const inReach = () =>
+        close.evaluate((button) => {
+          const { left, top, width, height } = button.getBoundingClientRect()
+          return button.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+        })
+      await expect.poll(inReach).toBe(true)
+      await sheet.evaluate((el) => {
+        for (const part of [el, ...el.querySelectorAll('*')]) part.scrollTop = part.scrollHeight
+      })
+      expect(await inReach()).toBe(true)
+      await expect(page.locator('[data-model-now]')).toBeInViewport({ ratio: 1 })
+      await close.tap()
+      await expect(sheet).toHaveCount(0)
+    } finally {
+      await browser.close()
+      await kill(talk.id)
+    }
+  })
+}
 
 test('a model that only the gateway has restarts the agent, after a yes', async ({ playwright }) => {
   test.setTimeout(120_000)

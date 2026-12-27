@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -121,9 +122,37 @@ func TestPushHidesTitles(t *testing.T) {
 				t.Errorf("hide %v: %s", hide, body)
 			}
 		}
-		if strings.Contains(string(body), "secret-folder") || !strings.Contains(string(body), `"deep_link":"/sessions/a?view=chat"`) {
+		if strings.Contains(string(body), "secret-folder") != want || !strings.Contains(string(body), `"deep_link":"/sessions/a?view=chat"`) {
 			t.Errorf("hide %v: %s", hide, body)
 		}
+	}
+}
+
+// With nothing to hide, a pop-up reads as the bell's entry does: the question, or else the
+// message, and the folder under it.
+func TestPushSaysWhatTheBellShows(t *testing.T) {
+	long := strings.Repeat("<&>\x01é ", 2000)
+	for name, c := range map[string]struct {
+		ev   Event
+		want string
+	}{
+		"a question": {Event{Message: "Question: go?", Prompt: "go?", Cwd: "/w/app"}, "go?\n/w/app"},
+		"no prompt":  {Event{Message: "Paused by a usage limit", Cwd: "/w/app"}, "Paused by a usage limit\n/w/app"},
+		"no folder":  {Event{Message: "Push works."}, "Push works."},
+		"lines":      {Event{Prompt: "one\n\ntwo", Cwd: "/w"}, "one two\n/w"},
+	} {
+		c.ev.Title = "app needs you"
+		body, err := NewWebPush(WebPushConfig{}).payload(c.ev)
+		var got map[string]string
+		if err != nil || json.Unmarshal(body, &got) != nil || got["title"] != c.ev.Title || got["body"] != c.want {
+			t.Errorf("%s: %s %v", name, body, err)
+		}
+	}
+	// A push service takes 4096 bytes, encryption included.
+	body, err := NewWebPush(WebPushConfig{}).payload(Event{Title: long, Prompt: long, Message: long, Cwd: "/" + long + "/end-folder",
+		LedgerID: strings.Repeat("a", 64), SessionID: strings.Repeat("b", 64), Asks: marker.Question})
+	if err != nil || len(body) > 3900 || !strings.Contains(string(body), "end-folder") {
+		t.Errorf("%d bytes, %v: %s", len(body), err, body)
 	}
 }
 

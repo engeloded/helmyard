@@ -9,8 +9,8 @@ import (
 // user chooses.
 type Field struct {
 	Path string `json:"path"`
-	// Type is text, choice, flag, list, folder, folders, command, pattern, secret, prompt or
-	// group, which only holds others.
+	// Type is text, choice, flag, list, folder, folders, command, pattern, secret, prompt,
+	// servers, or group, which only holds others.
 	Type    string   `json:"type"`
 	Choices []string `json:"choices,omitempty"`
 	// Default is what holds without the key; it is left out where that depends on others, and
@@ -61,7 +61,7 @@ var fields = []Field{
 	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you."},
 	{Path: "alerts.browser", Type: "flag", Description: "While Helmyard is open in a tab."},
 	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address among the other addresses of Network."},
-	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you."},
+	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, without its name, question or folder."},
 	{Path: "alerts.ntfy", Type: "group", Description: "Alerts through ntfy, to the ntfy app on your phone. Off unless you turn it on."},
 	{Path: "alerts.ntfy.enabled", Type: "flag", Description: "Sends each alert to the ntfy app on your phone, with the session's name and a link."},
 	{Path: "alerts.ntfy.include_text", Type: "flag", Description: "What it asked or said, shortened. This text goes to the ntfy server."},
@@ -82,6 +82,7 @@ var fields = []Field{
 	{Path: "listen", Type: "text", Description: "The IP address and port that the app is served at."},
 	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses, else the one Helmyard is served at."},
 	{Path: "allowed_origins", Type: "list", Description: "Other web addresses that you open this app at, besides the one it is served at, such as https://helmyard.example.com from a tunnel or a proxy. Whoever logs in there can start programs as you."},
+	{Path: "servers", Type: "servers", Description: "Other Helmyards that you use. The top bar and the command palette then link to them. Each keeps its own login, and nothing is sent to them from here."},
 }
 
 // Fields describes every key of the file, in the order a page shows them.

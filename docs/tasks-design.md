@@ -1,5 +1,9 @@
 # Helmyard Tasks: design
 
+**Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `helmyard tasks` and
+`helmyard taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
+registered does not start. One that runs goes on until its session ends. Turning it off deletes nothing.
+
 An optional part of Helmyard: a ticket board in Markdown files (or SQLite), for people on the command line and for agents
 over MCP. It came from another repository, without its history. What belonged to that project is now a setting.
 
@@ -16,6 +20,8 @@ over MCP. It came from another repository, without its history. What belonged to
 | `<database without .db>.publish/` | Locks and a cache for publishing, beside the database; nothing removes it |
 
 ## Use
+
+With `experimental: { tasks: true }`:
 
 ```
 helmyard tasks install [--mcp]     only --mcp downloads packages

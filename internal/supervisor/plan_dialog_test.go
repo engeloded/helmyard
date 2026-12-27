@@ -286,6 +286,25 @@ func TestPlanOutOfSight(t *testing.T) {
 	}
 }
 
+// A busy host can stand still for longer than the agent has to draw. The plan that is there after it is
+// read all the same.
+func TestPlanAfterTheHostStoodStill(t *testing.T) {
+	d := &claudePlan{clipped: true}
+	sup, tap, row, _ := askingForPlan(t, d)
+	stood := false
+	tap.onBorrow = func(roomy bool) { d.clipped = !roomy; tap.view = d.view() }
+	tap.onView = func(v harness.Screen) harness.Screen {
+		if !d.clipped && !stood {
+			stood = true
+			time.Sleep(borrowWait + 10*time.Millisecond)
+		}
+		return v
+	}
+	if p, err := sup.PlanToApprove(ctx, row.ID); err != nil || len(p.Choices) != 3 || tap.borrowed != 1 || !stood {
+		t.Errorf("read %+v, %v; borrowed %d times", p, err, tap.borrowed)
+	}
+}
+
 // Nobody's window changes for a plan that has its answer, nor while they read back in the terminal, nor
 // again right after a look.
 func TestPlanLeavesTheWindowAlone(t *testing.T) {

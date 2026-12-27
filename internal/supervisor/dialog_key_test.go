@@ -227,9 +227,10 @@ func TestChooseDialogLine(t *testing.T) {
 }
 
 // The last rows of Claude's /config, which name its keys, are others on some lines and in its tabs.
+// The value that the arrows change has marks while the cursor is on its line.
 func TestChooseASetting(t *testing.T) {
 	shorten(t, map[*time.Duration]time.Duration{&dialogWait: 40 * time.Millisecond, &dialogPoll: time.Millisecond})
-	names := []string{"Auto-compact                      on", "Auto-compact window               auto (400k tokens) ›", "Idle compaction                   on"}
+	names := []string{"Auto-compact                      on", "Auto-compact window               auto (400k tokens) ›", "Idle compaction                   on", "Default mode                      Auto"}
 	const (
 		tabs   = "  ↓ to navigate · ↑ to switch tabs · esc to go back"
 		toggle = "  ↑/↓ to navigate · space to toggle · / to search · esc to close"
@@ -257,6 +258,7 @@ func TestChooseASetting(t *testing.T) {
 			mark := "  "
 			if i == max(at, 0) {
 				mark = "❯ "
+				name = strings.Replace(name, "  Auto", "  ‹ Auto ›", 1)
 			}
 			text += "  " + mark + name + "\n"
 		}
@@ -274,6 +276,9 @@ func TestChooseASetting(t *testing.T) {
 	}{
 		{"past a line with other hints", 0, 2, false, settings, false, []string{"Down", "Down", "Enter"}, ""},
 		{"up past it", 2, 0, false, settings, false, []string{"Up", "Up", "Enter"}, ""},
+		{"to one with marks", 0, 3, false, settings, false, []string{"Down", "Down", "Down", "Enter"}, ""},
+		{"the one with marks", 3, 3, false, settings, false, []string{"Enter"}, ""},
+		{"away from it", 3, 2, false, settings, false, []string{"Up", "Enter"}, ""},
 		{"to it", 0, 1, false, settings, false, []string{"Down", "Enter"}, ""},
 		{"right after it was opened", inTabs, 2, false, settings, false, []string{"Down", "Down", "Down", "Enter"}, ""},
 		{"the first right after that", inTabs, 0, false, settings, false, []string{"Down", "Enter"}, ""},
@@ -299,7 +304,11 @@ func TestChooseASetting(t *testing.T) {
 				k.view = screen(at, tc.narrow, tc.after)
 				return nil
 			}
-			got, err := k.ChooseDialogLine(ctx, k.row.ID, names[tc.to], seen)
+			line := names[tc.to]
+			if tc.from == tc.to { // as it is shown there
+				line = strings.Replace(line, "  Auto", "  ‹ Auto ›", 1)
+			}
+			got, err := k.ChooseDialogLine(ctx, k.row.ID, line, seen)
 			if err != nil || got != tc.want || !slices.Equal(k.keys, tc.keys) {
 				t.Fatalf("refused %q, want %q, %v; pressed %q, want %q", got, tc.want, err, k.keys, tc.keys)
 			}

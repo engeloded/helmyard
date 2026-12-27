@@ -1,0 +1,77 @@
+name: Bug report
+description: Something does not work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Remove tokens, paths, company names and anything from your work before you paste.
+        [How to report a bug](https://github.com/engeloded/helmyard/blob/develop/docs/reporting-bugs.md) says where to find
+        all of this. Security problems go to the Security tab, not here.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Step by step.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Helmyard version and commit
+      description: "`helmyard version`"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: "`uname -srm`, or `sw_vers` and `uname -m` on a Mac. Add the browser and device for a problem on a page."
+    validations:
+      required: true
+  - type: input
+    id: tmux
+    attributes:
+      label: tmux version
+      description: "`tmux -V`"
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      description: "`claude --version` or `codex --version`"
+  - type: textarea
+    id: doctor
+    attributes:
+      label: helmyard doctor
+      description: "`helmyard doctor --no-agents`"
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: "Linux: `journalctl --user -u helmyard -n 100 --no-pager`. Mac: `tail -n 100 ~/.local/share/helmyard/daemon.log`."
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, session events, transcript entry types.
+  - type: checkboxes
+    id: cleaned
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed secrets and private information from what I pasted and attached.
+          required: true

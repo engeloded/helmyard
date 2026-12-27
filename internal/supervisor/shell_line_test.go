@@ -57,6 +57,8 @@ type shellBox struct {
 	// hides shows a long paste in short, stuck takes no key, and dialog is there in its place.
 	hides, stuck, dialog bool
 	ran                  []string
+	// below is the row of the mode, which shell mode hides.
+	below string
 }
 
 func (b *shellBox) view() harness.Screen {
@@ -68,7 +70,11 @@ func (b *shellBox) view() harness.Screen {
 	case b.shell:
 		return boxWith("", "!", b.text)
 	}
-	return boxWith("", b.mark, b.text)
+	shown := boxWith("", b.mark, b.text)
+	if b.below != "" {
+		shown.Styled += "\n" + b.below
+	}
+	return shown
 }
 
 func (b *shellBox) paste(text string) {

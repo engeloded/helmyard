@@ -75,6 +75,10 @@ func TestChatChooseModel(t *testing.T) {
 	if status, body := ask(http.MethodPost, "model", `{"model":"opus","effort":"low"}`); status != http.StatusOK || body != `{"outcome":"changed"}` || w.answered[0] != "opus low" {
 		t.Errorf("%d %s, %q", status, body, w.answered)
 	}
+	w.chosen.Effort = "high"
+	if _, body := ask(http.MethodPost, "model", `{"model":"opus"}`); body != `{"effort":"high","outcome":"changed"}` {
+		t.Errorf("the effort that it has: %s", body)
+	}
 	w.chosen = supervisor.ModelResult{Outcome: supervisor.ModelRefused, Reason: store.RefusedDraft}
 	if status, body := ask(http.MethodPost, "model", `{"model":"opus"}`); status != http.StatusOK || body != `{"outcome":"refused","reason":"draft"}` {
 		t.Errorf("refused: %d %s", status, body)

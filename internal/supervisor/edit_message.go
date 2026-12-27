@@ -30,6 +30,8 @@ type Edited struct {
 var (
 	rewindWait = 3 * time.Second
 	rewindPoll = 50 * time.Millisecond
+	// rewindOpenWait is for the list itself, which a busy host can take long to show.
+	rewindOpenWait = 15 * time.Second
 )
 
 const (
@@ -118,7 +120,7 @@ func (s *Supervisor) goBack(ctx context.Context, to recipient, ref MessageRef) (
 		}
 		return true, "", nil
 	}
-	if shown, err := s.input.View(ctx, to.pane); err != nil || !r.isOpen(shown) {
+	if shown, err := s.input.View(ctx, to.pane); err != nil || r.stageOf(shown) == stageNone {
 		return false, "", errUnproven
 	}
 	r.leave(ctx)
@@ -156,7 +158,7 @@ func (s *Supervisor) worksOrAsks(ctx context.Context, to recipient) (store.Messa
 	if queued, err := s.queueOf(ctx, to); err != nil || len(queued) > 0 {
 		return store.RefusedQueue, err
 	}
-	if busy, err := s.works(to); err != nil || busy {
+	if busy, err := s.works(ctx, to); err != nil || busy {
 		return store.RefusedBusy, err
 	}
 	return "", nil
@@ -197,7 +199,11 @@ func (r rewinding) choice(shown harness.Screen) (harness.RewindChoice, bool) {
 
 // await looks at the screen until it is as wanted.
 func (r rewinding) await(ctx context.Context, wanted func(harness.Screen) bool) error {
-	for deadline := time.Now().Add(rewindWait); ; time.Sleep(rewindPoll) {
+	return r.awaitFor(ctx, rewindWait, wanted)
+}
+
+func (r rewinding) awaitFor(ctx context.Context, wait time.Duration, wanted func(harness.Screen) bool) error {
+	for deadline := time.Now().Add(wait); ; time.Sleep(rewindPoll) {
 		shown, err := r.s.input.View(ctx, r.to.pane)
 		if err != nil {
 			return err
@@ -292,7 +298,7 @@ func (r rewinding) open(ctx context.Context) (mark harness.Marked, err error) {
 	if err != nil {
 		return harness.Marked{}, err
 	}
-	err = r.await(ctx, func(shown harness.Screen) (ok bool) {
+	err = r.awaitFor(ctx, rewindOpenWait, func(shown harness.Screen) (ok bool) {
 		mark, ok = r.marked(shown)
 		return ok
 	})
@@ -366,21 +372,64 @@ func (r rewinding) isOpen(shown harness.Screen) bool {
 	return marked || asks
 }
 
-// leave closes what is open. Escape with a message box on the screen would open it again.
-func (r rewinding) leave(ctx context.Context) {
-	for range 3 { // the choices, then the list
-		shown, err := r.s.input.View(ctx, r.to.pane)
-		if err != nil || !r.isOpen(shown) {
-			break
-		}
-		if err := r.press(ctx, "Escape"); err != nil {
-			break
-		}
-		if r.await(ctx, func(now harness.Screen) bool { return now.Styled != shown.Styled }) != nil {
-			break
-		}
+// stage is what the agent shows of going back.
+type stage int
+
+const (
+	stageNone stage = iota
+	stageList
+	stageChoice
+	stageUnread // it is open, and nobody can read it
+)
+
+func (r rewinding) stageOf(shown harness.Screen) stage {
+	if _, asks := r.choice(shown); asks {
+		return stageChoice
 	}
+	if _, marked := r.marked(shown); marked {
+		return stageList
+	}
+	if r.Titled != nil && r.Titled(shown.Rows()) {
+		return stageUnread
+	}
+	return stageNone
+}
+
+// leave closes what is open, also a list that comes only now: the agent can have taken the command
+// and be slow to show it.
+func (r rewinding) leave(ctx context.Context) {
+	// Keys go nowhere else while the terminal is scrolled up.
+	if err := r.s.input.LeaveCopyMode(ctx, r.to.pane); err != nil {
+		log.Printf("edit: session=%s: leave the list: %v", r.to.row.ID, err)
+	}
+	closed := r.close(ctx)
 	if shown, err := r.s.input.View(ctx, r.to.pane); err == nil && r.Command != "" && harness.ComposerHolds(shown, r.Command, 0) {
 		r.s.clearBox(ctx, r.to)
 	}
+	if !closed && r.await(ctx, func(now harness.Screen) bool { return r.stageOf(now) != stageNone }) == nil {
+		r.close(ctx)
+	}
+}
+
+// close presses Escape for each step that is open, and reports whether there was one. It waits for
+// what each key does: Escape with a message box on the screen would open the list again.
+func (r rewinding) close(ctx context.Context) (wasOpen bool) {
+	for range 3 { // the choices, then the list
+		shown, err := r.s.input.View(ctx, r.to.pane)
+		if err != nil {
+			return wasOpen
+		}
+		at := r.stageOf(shown)
+		if at == stageNone {
+			return wasOpen
+		}
+		wasOpen = true
+		if err := r.press(ctx, "Escape"); err != nil {
+			return wasOpen
+		}
+		if r.await(ctx, func(now harness.Screen) bool { return r.stageOf(now) != at }) != nil {
+			return wasOpen
+		}
+	}
+	return wasOpen
 }

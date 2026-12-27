@@ -9,6 +9,13 @@ func (h *Host) tasks() []Check {
 	}
 	status, err := h.Tasks.Status()
 	switch {
+	case h.TasksOff:
+		// Whatever state it is in: nothing runs it, so nothing of it is a fault.
+		if err != nil || !status.Installed {
+			return nil
+		}
+		return []Check{{Area: "tasks", Level: OK,
+			Message: "installed, but switched off in config.yaml; helmyard tasks uninstall removes it"}}
 	case err != nil:
 		return []Check{{"tasks", Fail, err.Error(), "helmyard tasks install"}}
 	case !status.Installed:

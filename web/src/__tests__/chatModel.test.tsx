@@ -54,6 +54,15 @@ describe('what a session runs with', () => {
     expect(currentSetup(undefined, { began: { model: 'Opus 5', effort: 'max' } })).toMatchObject({ model: 'Opus 5', effort: 'max' })
   })
 
+  it('keeps the effort that the agent leaves out, and takes none of another model', () => {
+    // Claude's answer to /model names no effort, its title does.
+    expect(currentSetup({ model: 'Sonnet 5.6' }, { began: { model: 'Sonnet 5.6', effort: 'low' } }).effort).toBe('low')
+    expect(currentSetup({ model: 'Sonnet 5.6' }, { began: { model: 'Opus 5.6', effort: 'low' } }).effort).toBeUndefined()
+    // Codex shows none while nobody chose one, but its turn has it.
+    expect(currentSetup({ model: 'GPT-6 Sol', effort: 'medium' }, { now: { model: 'GPT-6 Sol' } }).effort).toBe('medium')
+    expect(currentSetup({ model: 'GPT-6 Sol', effort: 'medium' }, { now: { model: 'GPT-6 Astra' } }).effort).toBeUndefined()
+  })
+
   it('knows the window of a model only from what says so', () => {
     const answer = { model: 'Sonnet 4.6', model_id: 'claude-sonnet-4-6', effort: 'high' }
     const chosen = { setup: { model: 'Sonnet 4.6', window: 'larger' as const }, started: 'a' }
@@ -89,6 +98,17 @@ describe('what a session runs with', () => {
     expect(currentOf(models, 'Opus 5.6')?.id).toBe('opus')
     expect(currentOf(models, 'GLM 5.3')?.id).toBe('a')
     expect(currentOf(models, undefined)).toBeUndefined()
+  })
+
+  it('finds the model that a gateway lists by another name, when only one fits', () => {
+    const other = { id: 'gpt-6-luna', name: 'GPT 6 Luna', runs: 'GPT-6 Luna', description: 'From gateway' }
+    const find = (...models: AgentModel[]) => currentOf([other, ...models], 'Sonnet 5.5', 'claude-sonnet-5-5')?.id
+    expect(find({ id: 'team/claude-sonnet-5-5', name: 'Our Sonnet', runs: 'Team/claude Sonnet 5.5' })).toBe('team/claude-sonnet-5-5')
+    expect(find({ id: 'x', name: 'claude-sonnet-5-5[1m]', runs: 'X' })).toBe('x')
+    expect(find({ id: 'house', name: 'House model', runs: 'House', description: 'From gateway (claude-sonnet-5-5) · Org default' })).toBe('house')
+    expect(find({ id: 'a/claude-sonnet-5-5', name: 'A', runs: 'A' }, { id: 'b/claude-sonnet-5-5', name: 'B', runs: 'B' })).toBeUndefined()
+    expect(find({ id: 'claude-sonnet-5', name: 'Sonnet 5', runs: 'Sonnet 5' })).toBeUndefined()
+    expect(currentOf([other], 'gpt-6-luna')?.id).toBe('gpt-6-luna')
   })
 })
 
@@ -234,6 +254,65 @@ describe('the model button', () => {
     expect(screen.queryByText('Applied.')).toBeNull()
     await click(screen.getByRole('radio', { name: /Haiku/ }))
     expect(screen.queryByText('Haiku 5.5, in this session only.')).toBeNull()
+  })
+
+  describe.each([true, false])('says what is there now (touch: %s)', (touch) => {
+    const item = touch ? 'radio' : 'menuitemradio'
+    const now = () => document.querySelector('[data-model-now]')
+    const open = async () => {
+      const button = screen.getByRole('button', { name: /^Model: / })
+      await (touch ? click(button) : act(async () => void fireEvent.keyDown(button, { key: 'Enter' })))
+    }
+    beforeEach(() => void (mockTouch = touch))
+
+    it('in a line, with the effort marked', async () => {
+      await show()
+      await open()
+      expect(now()).toHaveTextContent('Current: Opus 5.6 · high effort')
+      expect(screen.getByRole(item, { name: 'high' })).toBeChecked()
+      expect(screen.queryByText('default')).toBeNull()
+    })
+
+    it('and calls an effort default that nobody told', async () => {
+      await show('ended', 'running', { model: 'Opus 5.6' })
+      await open()
+      expect(now()).toHaveTextContent('Current: Opus 5.6 · default effort')
+      expect(within(screen.getByRole('group', { name: 'Effort of Opus 5.6' })).getByText('default')).toBeInTheDocument()
+      for (const name of ['low', 'high', 'extra high']) expect(screen.getByRole(item, { name })).not.toBeChecked()
+    })
+
+    it('also after a choice that the conversation tells without its effort', async () => {
+      api.chooseChatModel.mockResolvedValue({ outcome: 'changed', effort: 'low' })
+      await show()
+      await open()
+      await click(screen.getByRole(item, { name: /Haiku/ }))
+      expect(now()).toHaveTextContent('Current: Haiku 5.5 · low effort')
+      api.getChat.mockResolvedValue(page({ entries: [], newer: 'c~1~30', setup: { model: 'Haiku 5.5' } }))
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+      expect(now()).toHaveTextContent('Current: Haiku 5.5 · low effort')
+      expect(screen.getByRole(item, { name: 'low' })).toBeChecked()
+      api.getChat.mockResolvedValue(page({ entries: [], newer: 'c~1~40', setup: { model: 'Haiku 5.5', effort: 'high' } }))
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+      expect(now()).toHaveTextContent('Current: Haiku 5.5 · high effort')
+    })
+
+    it('without the effort of the model before', async () => {
+      await show()
+      await open()
+      await click(screen.getByRole(item, { name: /Haiku/ }))
+      expect(now()).toHaveTextContent('Current: Haiku 5.5 · default effort')
+      expect(screen.getByRole(item, { name: 'high' })).not.toBeChecked()
+    })
+
+    it('and scrolls the list to the model', async () => {
+      const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return (this.matches('[data-models]') ? { top: 0, bottom: 100 } : { top: 400, bottom: 440 }) as DOMRect
+      })
+      await show()
+      await open()
+      expect(document.querySelector('[data-models]')!.scrollTop).toBe(370)
+      rect.mockRestore()
+    })
   })
 
   it('goes by the conversation again when it tells something else than the choice', async () => {

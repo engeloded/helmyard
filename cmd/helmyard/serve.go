@@ -37,7 +37,7 @@ func serve(args []string, _, stderr io.Writer) int {
 		return status
 	}
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usage())
 		return exitUsage
 	}
 	// A daemon that was started from a session is not part of it.
@@ -142,7 +142,7 @@ func loadConfig(stderr io.Writer) (*config.Config, string, error) {
 
 func configCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 1 || args[0] != "check" {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usage())
 		return exitUsage
 	}
 	_, path, err := loadConfig(stderr)

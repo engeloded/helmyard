@@ -24,6 +24,7 @@ func claudeModels() Models {
 		LimitSettings: claudeLimitSettings,
 		NextKey:       claudeModelKey,
 		MenuShown:     claudeModelMenu,
+		MenuEffort:    claudeMenuEffort,
 		Chosen:        claudeChosen,
 		Shown:         claudeShown,
 	}
@@ -184,6 +185,20 @@ func claudeModelMenu(rows []string) bool {
 	return below(rows, claudeModelTitle) != nil || below(rows, claudeSwitchTitle) != nil
 }
 
+// claudeMenuEffort is the effort that the menu has for the model at the cursor.
+func claudeMenuEffort(rows []string, model Model) string {
+	effort := ""
+	for _, row := range below(rows, claudeModelTitle) {
+		if m := claudeEffort.FindStringSubmatch(row); m != nil {
+			effort = strings.ToLower(m[1])
+		}
+	}
+	if !slices.Contains(model.Efforts, effort) {
+		return ""
+	}
+	return effort
+}
+
 func claudeModelKey(rows []string, want ModelChoice) (key string, chooses bool) {
 	if asked := below(rows, claudeSwitchTitle); asked != nil {
 		// It costs more to go on with another model, which Chat says before the choice.
@@ -204,12 +219,7 @@ func claudeModelKey(rows []string, want ModelChoice) (key string, chooses bool) 
 		return key, false
 	}
 	if want.Effort != "" {
-		shown := -1
-		for _, row := range page {
-			if m := claudeEffort.FindStringSubmatch(row); m != nil {
-				shown = slices.Index(want.Model.Efforts, strings.ToLower(m[1]))
-			}
-		}
+		shown := slices.Index(want.Model.Efforts, claudeMenuEffort(rows, want.Model))
 		wanted := slices.Index(want.Model.Efforts, want.Effort)
 		switch {
 		case shown < 0 || wanted < 0:
@@ -260,6 +270,9 @@ func claudeShown(rows []string) SetupShown {
 		}
 		// The title stays as it was after a change, which then is on the screen too.
 		if set, _ := claudeAnswered(rows[i:]); set.Model != "" {
+			if set.Effort == "" && set.Model == began.Model { // newer ones write the title anew
+				set.Effort = began.Effort
+			}
 			began = set
 		} else if set.Effort != "" {
 			began.Effort = set.Effort

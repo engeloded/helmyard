@@ -10,6 +10,7 @@ import { ChatPhotos, ChatSession } from './ChatPhotos'
 import { ChatAgent } from './subagentList'
 import { ChatShellOutput } from './ChatShellOutput'
 import { ChatText } from './ChatText'
+import { Tip } from '@/components/ui/tip'
 
 /** ChatRow is everything in a conversation but calls of tools and open questions. */
 export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: ChatEntry; conversation: string }) {
@@ -73,15 +74,16 @@ function UserMessage({ entry, conversation }: { entry: ChatEntry; conversation: 
         <div className="ml-auto flex shrink-0 items-center">
           {entry.at && <Clock at={entry.at} />}
           {onEdit && isEditable(entry) && (
-            <button
-              type="button"
-              aria-label="Edit your message"
-              title="Edit"
-              onClick={() => onEdit(entry)}
-              className="relative ml-1 grid h-6 w-7 select-none place-items-center rounded-sm bg-card text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:mr-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:content-[''] pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:group-hover/row:opacity-100"
-            >
-              <Pencil aria-hidden="true" className="h-[15px] w-[15px]" />
-            </button>
+            <Tip label="Edit">
+              <button
+                type="button"
+                aria-label="Edit your message"
+                onClick={() => onEdit(entry)}
+                className="relative ml-1 grid h-6 w-7 select-none place-items-center rounded-sm bg-card text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:mr-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:content-[''] pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:group-hover/row:opacity-100"
+              >
+                <Pencil aria-hidden="true" className="h-[15px] w-[15px]" />
+              </button>
+            </Tip>
           )}
           {entry.text && <CopyMessage entries={[entry]} conversation={conversation} what={isTask ? 'the task' : 'your message'} className="-mr-1.5 ml-1 bg-card pointer-coarse:after:-inset-y-2.5" />}
         </div>

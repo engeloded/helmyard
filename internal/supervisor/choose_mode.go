@@ -297,5 +297,6 @@ func (c *modeChange) openMenu(ctx context.Context, choose bool) (outcome ModelOu
 			c.s.clearBox(ctx, c.to)
 		}
 	}
-	return menu.walk(ctx), now
+	outcome, _ = menu.walk(ctx)
+	return outcome, now
 }

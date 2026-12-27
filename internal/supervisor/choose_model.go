@@ -31,6 +31,8 @@ const (
 type ModelResult struct {
 	Outcome ModelOutcome
 	Reason  store.MessageRefusal // "" unless refused
+	// Effort is what the agent has after the change, "" when that is not known.
+	Effort string
 }
 
 const (
@@ -86,11 +88,12 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 			s.clearBox(ctx, to)
 		}
 	}
-	outcome := menu.walk(ctx)
-	if outcome == ModelChanged {
-		s.keepChoice(to.row, models[at].ID, effort)
+	outcome, taken := menu.walk(ctx)
+	if outcome != ModelChanged {
+		return ModelResult{Outcome: outcome}, nil
 	}
-	return ModelResult{Outcome: outcome}, nil
+	s.keepChoice(to.row, models[at].ID, effort)
+	return ModelResult{Outcome: outcome, Effort: cmp.Or(effort, taken)}, nil
 }
 
 // defaultModel is what Claude calls no choice of a model.
@@ -121,7 +124,8 @@ type modelMenu struct {
 	part func(rows []string) []string
 }
 
-func (m modelMenu) walk(ctx context.Context) ModelOutcome {
+// walk makes the choice. effort is the one that the menu had for it, "" when it did not tell.
+func (m modelMenu) walk(ctx context.Context) (outcome ModelOutcome, effort string) {
 	last, chosen := "", false
 	for range maxMenuSteps {
 		at, ok := m.settled(ctx, last)
@@ -140,19 +144,22 @@ func (m modelMenu) walk(ctx context.Context) ModelOutcome {
 			break
 		}
 		last, chosen = at.part, chosen || chooses
+		if chooses && m.models.MenuEffort != nil {
+			effort = m.models.MenuEffort(at.rows, m.want.Model)
+		}
 	}
 	switch left, blindly, closed := m.close(ctx); {
 	case !closed:
 		log.Printf("choose model: session=%s: the menu can still be open", m.to.row.ID)
-		return ModelOpen
+		return ModelOpen, ""
 	case chosen && blindly: // it can have been taken before that
-		return ModelUnconfirmed
+		return ModelUnconfirmed, ""
 	case left || !chosen:
-		return ModelKept
+		return ModelKept, ""
 	case m.confirmed(ctx):
-		return ModelChanged
+		return ModelChanged, effort
 	}
-	return ModelUnconfirmed
+	return ModelUnconfirmed, ""
 }
 
 // menuPlace is what the screen shows while someone goes through the menu.

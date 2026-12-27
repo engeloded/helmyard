@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -91,6 +92,30 @@ func TestOpenIsExclusiveAndPrivate(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	second.Close()
+}
+
+// A child between fork and exec has a copy of every descriptor. It must not keep the ledger locked.
+func TestCloseUnlocksForACopiedDescriptor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.db")
+	first, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := syscall.Dup(int(first.lock.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(copied)
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if err := second.Close(); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestOpenRefusesANewerSchema(t *testing.T) {

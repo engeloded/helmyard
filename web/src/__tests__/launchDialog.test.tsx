@@ -70,6 +70,15 @@ describe('LaunchDialog', () => {
     expect(dialog.querySelector('datalist')).toBeNull()
   })
 
+  it('goes to the new session without a note, which would cover its head and show the attach command', async () => {
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })
+    const { dialog } = await open()
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeEnabled())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(world.toast).not.toHaveBeenCalled()
+  })
+
   it('preselects the first known folder and lists all of them, whatever the folder is', async () => {
     world.choices = () => Promise.resolve(['/w/app', '/past/work', '/home/u'])
     calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })

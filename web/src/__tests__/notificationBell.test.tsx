@@ -257,104 +257,69 @@ describe('NotificationBell', () => {
     expect(await screen.findByText('5m ago')).toBeInTheDocument()
   })
 
-  // --- Web Push affordance (G13) -------------------------------------------
+  // --- Web push in the panel ------------------------------------------------
   //
-  // The bell shows the "Enable push" control ONLY when usePushSubscription
-  // reports available=true (the daemon's webpush_configured AND the browser
-  // has PushManager/SW). The control drives enable()/disable(); the push
-  // itself is sent by the daemon's notifier, so these tests pin the affordance's visibility +
-  // the click handlers, never the push delivery.
+  // The panel says nothing of push while it works. Only what needs the user takes one line with
+  // one action. Turning it off, the test and the help are in the Settings.
 
-  it('hides the push control when the hook reports unsupported', async () => {
-    mockPushState = { ...mockPushState, status: 'unsupported', available: false }
+  const noWordOfPush = () => {
+    expect(screen.queryByText(/push/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /push|Enable|Disable|test/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Fix in Settings' })).not.toBeInTheDocument()
+  }
+
+  it.each<[string, Partial<PushSubscriptionState>]>([
+    ['is on and works', { status: 'subscribed', available: true }],
+    ['is not known yet', { status: 'unknown', available: false }],
+    ['is turned off in the settings', { status: 'unsupported', available: false, reason: 'Web push is turned off.' }],
+    ['cannot be had in this browser', { status: 'unsupported', available: false, reason: 'This browser cannot do web push.' }],
+  ])('says nothing of push when it %s', async (_, state) => {
+    mockPushState = { ...mockPushState, ...state }
     await renderBellOpen()
-    expect(screen.queryByRole('button', { name: /Enable push/ })).not.toBeInTheDocument()
+    await screen.findByText('No notifications')
+    noWordOfPush()
   })
 
-  it('warns that the last notification did not arrive', async () => {
-    mockPushState = { ...mockPushState, status: 'subscribed', available: true, lastError: 'the push service answered 403' }
-    await renderBellOpen()
-    expect(screen.getByRole('alert')).toHaveTextContent('did not arrive: the push service answered 403')
-  })
-
-  it('says why push is off', async () => {
-    mockPushState = { ...mockPushState, status: 'unsupported', available: false, reason: 'Push is off: why.' }
-    await renderBellOpen()
-    expect(await screen.findByText('Push is off: why.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Enable push/ })).toBeDisabled()
-  })
-
-  it('shows Enable push when available and unsubscribed', async () => {
+  it('offers only Enable when push can be turned on and is not', async () => {
     mockPushState = { ...mockPushState, status: 'unsubscribed', available: true }
     await renderBellOpen()
-    expect(await screen.findByRole('button', { name: /Enable push notifications/ })).toBeInTheDocument()
+    expect(screen.getByText('Push is off on this device.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Enable push notifications' }))
+    expect(defaultEnable).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /Disable|test/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Fix in Settings' })).not.toBeInTheDocument()
   })
 
-  it('shows Disable push when subscribed', async () => {
-    mockPushState = { ...mockPushState, status: 'subscribed', available: true }
+  it('keeps Enable, disabled, while subscribing', async () => {
+    mockPushState = { ...mockPushState, status: 'subscribing', available: true }
     await renderBellOpen()
-    expect(await screen.findByRole('button', { name: /Disable push notifications/ })).toBeInTheDocument()
-    // The "Push enabled" label is rendered alongside.
-    expect(screen.getByText('Push enabled')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enable push notifications' })).toBeDisabled()
   })
 
-  it('clicking Enable calls the hook enable handler', async () => {
-    mockPushState = {
-      ...mockPushState,
-      status: 'unsubscribed',
-      available: true,
-      enable: () => {
-        defaultEnable()
-        return Promise.resolve()
-      },
-    }
+  it('says why turning push on failed, with Enable to try again', async () => {
+    mockPushState = { ...mockPushState, status: 'error', available: true, error: 'Push could not be turned on: refused' }
     await renderBellOpen()
-    const enableBtn = await screen.findByRole('button', { name: /Enable push notifications/ })
-    fireEvent.click(enableBtn)
-    await waitFor(() => {
-      expect(defaultEnable).toHaveBeenCalled()
-    })
+    expect(screen.getByRole('alert')).toHaveTextContent('Push could not be turned on: refused')
+    expect(screen.getByRole('button', { name: 'Enable push notifications' })).toBeEnabled()
   })
 
-  it('clicking Disable calls the hook disable handler', async () => {
-    mockPushState = {
-      ...mockPushState,
-      status: 'subscribed',
-      available: true,
-      disable: () => {
-        defaultDisable()
-        return Promise.resolve()
-      },
-    }
+  it.each<[string, Partial<PushSubscriptionState>, string]>([
+    ['is blocked', { status: 'unsupported', available: false, obstacle: 'blocked' }, 'Notifications are blocked for this site.'],
+    ['needs a restart', { status: 'unsupported', available: false, obstacle: 'restart' }, 'Web push needs a restart.'],
+    ['did not deliver', { status: 'subscribed', available: true, lastError: 'the push service answered 403' }, 'The last push to this device did not arrive.'],
+  ])('leads to the settings when push %s', async (_, state, line) => {
+    mockPushState = { ...mockPushState, ...state }
     await renderBellOpen()
-    const disableBtn = await screen.findByRole('button', { name: /Disable push notifications/ })
-    fireEvent.click(disableBtn)
-    await waitFor(() => {
-      expect(defaultDisable).toHaveBeenCalled()
-    })
+    expect(screen.getByText(line)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Fix in Settings' })).toHaveAttribute('href', '/settings/notifications')
+    expect(screen.queryByRole('button', { name: /Enable|Disable|test/i })).not.toBeInTheDocument()
   })
 
-  it('renders the hook error message when status === error', async () => {
-    mockPushState = {
-      ...mockPushState,
-      status: 'error',
-      error: 'permission denied by user',
-      available: true,
-    }
+  it('closes the sheet on Fix in Settings, also when the settings are already there', async () => {
+    mockPushState = { ...mockPushState, obstacle: 'blocked' }
     await renderBellOpen()
-    expect(await screen.findByText('permission denied by user')).toBeInTheDocument()
-  })
-
-  it('disables the Enable button while subscribing (status === subscribing)', async () => {
-    mockPushState = {
-      ...mockPushState,
-      status: 'subscribing',
-      available: true,
-    }
-    await renderBellOpen()
-    // The button is found by its label; assert it is disabled.
-    const btn = await screen.findByRole('button', { name: /Enable push notifications|Disable push notifications/ })
-    expect((btn as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('link', { name: 'Fix in Settings' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   // --- the sheet stayed open over the destination route after a --------
