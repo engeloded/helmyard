@@ -23,20 +23,20 @@ describe('the other servers', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 
-  it('links to each from the header, beside this page and without telling it where from', () => {
+  it('links to each from the header, in this window and without telling it where from', () => {
     show([desk])
     fireEvent.keyDown(screen.getByRole('button', { name: 'Other servers' }), { key: 'Enter' })
     const link = screen.getByRole('menuitem', { name: /Desk/ })
     expect(link.tagName).toBe('A')
     expect(link).toHaveAttribute('href', desk.url)
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(link).not.toHaveAttribute('target')
+    expect(link).toHaveAttribute('rel', 'noreferrer')
   })
 
   it('links to each from the sheet of a phone', () => {
     show([desk])
     const link = screen.getByRole('link', { name: 'Desk' })
     expect(link).toHaveAttribute('href', desk.url)
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(link).toHaveAttribute('rel', 'noreferrer')
   })
 })

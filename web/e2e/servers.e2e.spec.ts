@@ -39,24 +39,35 @@ test('the menu, the sheet of a phone and the palette open the other server', asy
         expect(await app.evaluate(() => [window.opener, document.referrer])).toEqual([null, ''])
         await app.close()
       }
+      const goes = async (act: () => Promise<void>) => {
+        await act()
+        await page.waitForURL((url) => url.origin === baseURL)
+        await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+        expect(await page.evaluate(() => document.referrer)).toBe('')
+        expect(context.pages()).toHaveLength(1)
+        await page.goto(run.state.baseURL)
+      }
       await page.goto(run.state.baseURL)
       if (phone) {
         await page.getByRole('button', { name: 'More controls' }).click()
         const link = page.getByRole('link', { name: 'Desk' })
         await expect(link).toBeVisible()
         await page.screenshot({ path: test.info().outputPath('phone.png') })
-        await opens(() => link.click())
-        await page.keyboard.press('Escape')
+        await goes(() => link.click())
       } else {
         await page.getByRole('button', { name: 'Other servers' }).click()
         const link = page.getByRole('menuitem', { name: /Desk/ })
         await expect(link).toBeVisible()
         await page.screenshot({ path: test.info().outputPath('menu.png') })
+        // With a key held it is the browser's own, and opens beside this page.
         await opens(() => link.click({ modifiers: ['ControlOrMeta'] }))
+        await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: 'Other servers' }).click()
+        await goes(() => link.click())
       }
       await page.getByRole('button', { name: 'Search or start anything' }).first().click()
       await page.getByRole('combobox').fill('desk')
-      await opens(() => page.keyboard.press('Enter'))
+      await goes(() => page.keyboard.press('Enter'))
       await page.goto(`${run.state.baseURL}/settings/network#servers`)
       await expect(page.getByLabel('Name of server 1')).toHaveValue('Desk')
       await page.screenshot({ path: test.info().outputPath(phone ? 'settings-phone.png' : 'settings.png') })

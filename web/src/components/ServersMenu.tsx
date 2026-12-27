@@ -2,7 +2,7 @@ import { ExternalLink, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
-import { newTab } from '@/lib/servers'
+import { away } from '@/lib/servers'
 import { useShell } from '@/routes/shellContext'
 
 /** ServersMenu links to the other Helmyards that the configuration names. */
@@ -21,7 +21,7 @@ export function ServersMenu() {
       <DropdownMenuContent align="end" className="max-h-[70vh] max-w-80 overflow-y-auto">
         {servers.map(({ name, url }) => (
           <DropdownMenuItem key={name} asChild className="min-tap-44">
-            <a href={url} {...newTab} className="flex-col !items-start">
+            <a href={url} {...away} className="flex-col !items-start">
               <span className="max-w-full truncate">{name}</span>
               <span className="max-w-full truncate text-xs text-muted-foreground">{url}</span>
             </a>
@@ -42,7 +42,7 @@ export function ServerRows() {
         Other servers
       </p>
       {servers.map(({ name, url }) => (
-        <a key={name} href={url} {...newTab} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
+        <a key={name} href={url} {...away} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
           <span className="min-w-0 truncate">{name}</span>
           <ExternalLink aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
         </a>

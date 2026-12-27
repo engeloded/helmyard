@@ -5,7 +5,8 @@ export interface OtherServer {
   url: string
 }
 
-/** What a link to another server has: it opens beside this page and learns nothing of it. */
-export const newTab = { target: '_blank', rel: 'noopener noreferrer' } as const
+/** What a link to another server has: it takes over this window, and the other learns nothing of this one. */
+export const away = { rel: 'noreferrer' } as const
 
-export const openServer = (url: string) => void window.open(url, '_blank', 'noopener,noreferrer')
+/** openServer goes there as a click on such a link does, since location.assign would say where from. */
+export const openServer = (url: string) => Object.assign(document.createElement('a'), { href: url, ...away }).click()

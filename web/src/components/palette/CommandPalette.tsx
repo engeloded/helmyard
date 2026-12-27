@@ -5,7 +5,7 @@ import { Marked } from '@/components/Marked'
 import { Dialog, DialogOverlay, DialogPortal } from '@/components/ui/dialog'
 import { usePaletteItems } from '@/hooks/usePaletteItems'
 import { paletteSections, type PaletteItem } from '@/lib/paletteItems'
-import { newTab } from '@/lib/servers'
+import { away } from '@/lib/servers'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { cn } from '@/lib/utils'
 
@@ -108,7 +108,7 @@ interface OptionProps {
 function Option({ id, item, query, active, onPoint, onRun }: OptionProps) {
   const Icon = item.icon
   // A link goes there by itself, so that a click with a key held does what it does on any link.
-  const [Row, link] = item.href ? (['a', { href: item.href, tabIndex: -1, ...newTab }] as const) : (['div', {}] as const)
+  const [Row, link] = item.href ? (['a', { href: item.href, tabIndex: -1, ...away }] as const) : (['div', {}] as const)
   return (
     // The keys are taken by the input, which keeps the focus.
     <Row

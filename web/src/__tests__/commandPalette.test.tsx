@@ -157,14 +157,18 @@ describe('CommandPalette', () => {
   })
 
   it('links to the other servers', async () => {
-    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    const went: string[][] = []
+    const opened = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      went.push([this.href, this.target, this.rel])
+    })
     world.healthz = { ...world.healthz, status: 'ok', servers: [{ name: 'Desk', url: 'https://desk.example' }] }
     const { open } = await setUp()
     const input = await open()
     type(input, 'desk')
     expect(screen.getByRole('option', { name: /Desk/ })).toHaveAttribute('href', 'https://desk.example')
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(opened).toHaveBeenLastCalledWith('https://desk.example', '_blank', 'noopener,noreferrer')
+    // In this window, and the other server learns nothing of this one.
+    expect(went).toEqual([['https://desk.example/', '', 'noreferrer']])
     // A click is the browser's own, once.
     opened.mockClear()
     await open()
