@@ -45,7 +45,7 @@ func TestALineThatBreaksTheReaderKeepsTheOthers(t *testing.T) {
 		t.Fatalf("%+v, %v", page.Entries, err)
 	}
 	broken := page.Entries[1].ID
-	if e, err := ReadEntry(file, page.Conversation, broken); err != nil || e.Kind != KindUnknown {
+	if e, err := ReadEntry(file, page.Conversation, broken); err != nil || e.Kind != KindUnknown || e.Why != UnknownReader || e.Text != "" {
 		t.Errorf("%+v, %v", e, err)
 	}
 	if glance, err := ReadGlance(file); err != nil {

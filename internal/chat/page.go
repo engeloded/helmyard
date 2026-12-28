@@ -79,7 +79,7 @@ func (f File) parser() parser {
 // contained is what a line holds. One that a parser panics on is something that Chat cannot show.
 func contained(parse parser, line []byte) (out parsed) {
 	if guard.Do("reading a line of a conversation", func() error { out = parse(line); return nil }) != nil {
-		return parsed{entries: []Entry{unknownEntry()}}
+		return parsed{entries: []Entry{unknownEntry(UnknownReader)}}
 	}
 	return out
 }
