@@ -167,7 +167,7 @@ func TestALineWithOptionsOfTheUserIsStillOurs(t *testing.T) {
 		if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(key+" mine\n"+changed+"\n"), 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{ID: id, Name: "laptop", Program: program}}) || !Allows(path, id) {
+		if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{ID: id, Name: "laptop", Program: program}}) || Allows(path, id) != nil {
 			t.Errorf("%s: %v %v", name, got, err)
 		}
 		if err := Remove(path, id); err != nil {
@@ -223,7 +223,7 @@ func TestALineThatAllowsMore(t *testing.T) {
 		if got, err := List(path); err != nil || len(got) != 1 || got[0].ID != id || got[0].Name != "laptop" || got[0].Problem == "" || got[0].Program != "" || got[0].Login == strings.Contains(changed, "command=") {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
-		if Allows(path, id) {
+		if !errors.Is(Allows(path, id), ErrChanged) {
 			t.Errorf("%s: let in", name)
 		}
 		if err := Add(path, changed); err == nil {
@@ -394,20 +394,29 @@ func TestAFileThatIsTooLargeOrNoneIsNotRead(t *testing.T) {
 
 func TestAllows(t *testing.T) {
 	path := Path(t.TempDir())
-	if Allows(path, id) {
-		t.Error("without a file")
+	if err := Allows(path, id); !errors.Is(err, ErrNone) {
+		t.Errorf("without a file: %v", err)
 	}
 	if err := Add(path, line(t, id, "laptop")); err != nil {
 		t.Fatal(err)
 	}
-	if !Allows(path, id) || Allows(path, other) {
-		t.Error("not the one that has a line")
+	if err := Allows(path, id); err != nil {
+		t.Error(err)
+	}
+	if err := Allows(path, other); !errors.Is(err, ErrNone) {
+		t.Errorf("one without a line: %v", err)
 	}
 	// Nobody can tell through which of two lines with one id a bridge was started.
 	if err := os.WriteFile(path, []byte(read(t, path)+"pty,"+line(t, id, "laptop")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if Allows(path, id) {
-		t.Error("let in with a second line that allows more")
+	if err := Allows(path, id); !errors.Is(err, ErrChanged) {
+		t.Errorf("with a second line that allows more: %v", err)
+	}
+	if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Allows(path, id); err == nil || errors.Is(err, ErrNone) || errors.Is(err, ErrChanged) {
+		t.Errorf("one that cannot be read: %v", err)
 	}
 }

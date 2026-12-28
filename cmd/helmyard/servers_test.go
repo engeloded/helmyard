@@ -450,6 +450,33 @@ func TestPeersWarnsOfALoginKey(t *testing.T) {
 	}
 }
 
+// A line that somebody changed by hand is not one that was removed: the hub says so, and the way back is
+// to undo the change.
+func TestAServerWithAChangedLine(t *testing.T) {
+	hub, box := twoMachines(t)
+	hub.serve()
+	box.serve()
+	if code, said := hub.inTerminal("yes\n", "servers", "add", "box"); code != 0 {
+		t.Fatalf("%d %s", code, said)
+	}
+	through := "/api/servers/" + hub.state(servers.Online).Key
+	line := box.keys()
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(box.keysFile(), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(strings.Replace(line, "restrict,", "restrict,pty,", 1))
+	got := hub.state(servers.Attention)
+	if got.Reason != servers.ReasonLineChanged || !strings.Contains(got.Problem, "helmyard peers") || strings.Contains(got.Problem, "no longer takes the key") {
+		t.Errorf("%+v", got)
+	}
+	write(line)
+	hub.api("POST", through+"/reconnect")
+	hub.state(servers.Online)
+}
+
 // A line that was changed to allow more is shown with a warning, and can be removed, also when it is
 // there twice.
 func TestPeersWarnsOfALineThatAllowsMore(t *testing.T) {
@@ -512,7 +539,7 @@ func TestAddWithTheUsersOwnSSH(t *testing.T) {
 	if box.keys() != "" || len(hub.privateKeys()) > 0 {
 		t.Errorf("%s %v", box.keys(), hub.privateKeys())
 	}
-	if code, said := hub.exit("servers", "remove", "box"); code != 0 || strings.Contains(said, "could not") {
+	if code, said := hub.exit("servers", "remove", "box"); code != 0 || strings.Contains(said, "could not") || strings.Contains(said, "key") {
 		t.Errorf("%d %s", code, said)
 	}
 }

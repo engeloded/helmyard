@@ -50,6 +50,8 @@ export interface Listed {
 export interface SessionSource extends Listed {
   /** Names and a filter show only from two on. */
   servers: ListServer[]
+  /** The sessions of all servers that answer are in the list. */
+  isWhole: boolean
   /** Asks a server again that did not answer. */
   retry?: (server: string) => void
 }
@@ -82,6 +84,8 @@ export function useSessionSource(): SessionSource {
   const { snapshot, servers, selfName, retryServer } = useShell()
   return useMemo(() => {
     const all = listServers(servers ?? [], selfName, snapshot !== null)
-    return { servers: all, retry: retryServer, ...listedOf(snapshot, new Set(all.filter((server) => !server.online).map(({ key }) => key))) }
+    // Before the servers are known, nobody knows whether there are more.
+    const isWhole = servers !== undefined && all.every((server) => server.listed || !server.online)
+    return { servers: all, isWhole, retry: retryServer, ...listedOf(snapshot, new Set(all.filter((server) => !server.online).map(({ key }) => key))) }
   }, [snapshot, servers, selfName, retryServer])
 }

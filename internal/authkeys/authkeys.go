@@ -33,6 +33,8 @@ var (
 	ErrUnsafe = errors.New("authkeys")
 	// ErrNone means that no line has this id.
 	ErrNone = errors.New("authkeys: there is no such line")
+	// ErrChanged means that a line with this id is not as Line makes it.
+	ErrChanged = errors.New("authkeys: the line was changed")
 	// ErrStill means that a line was taken out and is there again, written by another program meanwhile, and
 	// ErrUnsure that the file could not be read again to see that.
 	ErrStill  = errors.New("authkeys: something else wrote the file at the same time, and still there is the line of")
@@ -162,20 +164,23 @@ func Add(path, line string) (err error) {
 	return f.Sync()
 }
 
-// Allows reports whether the file lets this id use the bridge. Each line with the id has to be as it
-// should be, since nobody can tell which of them started a bridge.
-func Allows(path, id string) bool {
+// Allows says why the file does not let this id use the bridge, nil when it does. Each line with the id
+// has to be as it should be, since nobody can tell which of them started a bridge.
+func Allows(path, id string) error {
 	all, err := List(path)
-	found := false
+	if err != nil {
+		return err
+	}
+	err = ErrNone
 	for _, e := range all {
 		if e.ID == id {
 			if e.Problem != "" {
-				return false
+				return ErrChanged
 			}
-			found = true
+			err = nil
 		}
 	}
-	return err == nil && found
+	return err
 }
 
 // load reads the file, which is looked at first: one without an end would be read for ever.
