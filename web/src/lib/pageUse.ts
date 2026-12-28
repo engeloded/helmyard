@@ -1,3 +1,5 @@
+import { mayTakeFocus } from './workspace/pane'
+
 /** An id nobody guesses or makes again. (randomUUID is missing on an address without https.) */
 export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
@@ -16,7 +18,8 @@ for (const event of ['keydown', 'pointerdown', 'wheel']) {
 }
 window.addEventListener('focus', noteUse) // The window's own: an element's does not get here.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) noteUse()
+  // Of the panes that come back with the window, the user uses one.
+  if (!document.hidden && mayTakeFocus()) noteUse()
 })
 
 /** How long ago the user last did something in this page, or came back to it. */

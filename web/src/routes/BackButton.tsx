@@ -2,8 +2,9 @@ import { useRef, useState } from 'react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { leaveLayers, onLayerEntry, useHasLayers } from '@/lib/backLayers'
+import { closeTopLayer, leaveLayers, onLayerEntry, useHasLayers } from '@/lib/backLayers'
 import { useCloseRequest } from '@/lib/closeRequest'
+import { IN_PANE } from '@/lib/workspace/pane'
 import { NAV_ITEMS, isActive } from './Nav'
 import { Tip } from '@/components/ui/tip'
 
@@ -29,6 +30,8 @@ function useBack(): (() => void) | undefined {
   const [oldest, setOldest] = useState(0)
   const pending = useRef(false)
 
+  // The frames of a window share one history, whose last step may be that of another pane.
+  if (IN_PANE) return undefined
   const canGoBack = index > oldest
   if (!canGoBack && !parent) return undefined
 
@@ -78,7 +81,7 @@ export function useSystemBack() {
   const back = useBack()
   const hasLayers = useHasLayers()
   // An entry of a layer is in the way: the step back closes the top one.
-  useCloseRequest(Boolean(back) || hasLayers, () => (onLayerEntry() ? window.history.back() : back?.()))
+  useCloseRequest(Boolean(back) || hasLayers, () => closeTopLayer() || (onLayerEntry() ? window.history.back() : back?.()))
 }
 
 /** The one Back button of the app, in the header of every page. */

@@ -61,7 +61,7 @@ func TestServes(t *testing.T) {
 		}
 		for name, want := range map[string]string{
 			"Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; " +
-				"object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+				"object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
 			"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
 		} {
 			if got := res.Header.Get(name); got != want {

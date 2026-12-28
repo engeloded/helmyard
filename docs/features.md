@@ -28,6 +28,33 @@ side, and you go from one to the next without the home page between them:
 Choose the view in the last step of the setup, in Settings > General, or with the button beside the theme. Each browser keeps
 its own choice, so a phone and a desk can differ.
 
+## Tabs and split panes
+
+One window can hold several sessions, on a computer and in any window at least 768 pixels wide:
+
+- A tab is a fresh view of Helmyard. The + opens one, a double-click or `F2` renames it, and a dot says that a session in it needs you.
+- A tab splits into panes, beside or below each other, as often as there is room. Drag the line between two of them, or use the
+  arrow keys on it. A double-click gives both the same size.
+- Split in the header of a session puts another session next to it, its editor, or its Chat beside its terminal. From there it
+  also moves to a tab or a window of its own.
+- The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
+  with a click a window.
+- A session is in a window once, so opening it again goes to it. Closing a pane or a tab never stops a session.
+- Changes in the settings that you did not save are asked about before their page closes or loads again.
+- A reload brings the tabs and panes back. Each window of the browser has its own.
+
+The shortcuts work in a terminal and in VS Code too. All are with `Alt+Shift`, on a Mac with `Control+Option`. VoiceOver and some
+window managers of a Mac use the same keys, and take them first:
+
+| Key | What |
+|---|---|
+| `D`, `S` | Split right, split down |
+| `T`, `1` to `9` | New tab, go to a tab |
+| `W`, `Z` | Close the pane, bring back what was closed |
+| `Enter` | Enlarge the pane, and back |
+| Arrows | Go to the pane on that side. VS Code keeps these for itself |
+| `[`, `]` | Go to the pane before or after |
+
 ## Chat
 
 Chat is a readable view of a running agent. Messages appear as they are written, tool calls are folded, and edits are shown
@@ -90,7 +117,7 @@ Resume button and is never restarted behind your back.
 ## VS Code in the browser
 
 You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
-can have its own window, next to the chat.
+can have its own window, or a [pane](#tabs-and-split-panes) next to the session.
 
 This is Microsoft's
 program under Microsoft's license, and you have to accept that license first. Its web views load from a Microsoft
