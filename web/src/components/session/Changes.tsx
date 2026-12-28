@@ -103,6 +103,16 @@ export function useChanges(id: string, stamp: string, onCount?: (files: number) 
 
 export type Changes = ReturnType<typeof useChanges>
 
+/** ChangesCount reads how many files are not committed while the panel, which reads that itself, is
+ *  closed. It shows nothing. */
+export function ChangesCount({ sessionId, stamp, onCount }: { sessionId: string; stamp: string; onCount: (files: number) => void }) {
+  usePolled(sessionId, stamp, GIT_EVERY_MS, async () => {
+    const { repository } = await getFolderChanges(sessionId, '', '', false)
+    onCount(repository ? countOf(repository) : 0)
+  })
+  return null
+}
+
 export function Part({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="px-2 py-3">
