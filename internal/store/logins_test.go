@@ -166,7 +166,7 @@ func TestLoginsFromBeforeThereWereNames(t *testing.T) {
 	}
 	now := formatTime(time.Now())
 	steps := []string{`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`}
-	for i, step := range migrations[:10] { // 11 brought the names
+	for i, step := range migrations[:10] { // the names came with version 11
 		steps = append(steps, step, fmt.Sprintf(`INSERT INTO schema_migrations VALUES(%d,'')`, i+1))
 	}
 	for _, step := range append(steps, `INSERT INTO logins VALUES('a','hash-a','`+now+`','`+now+`')`) {

@@ -100,6 +100,7 @@ type Daemon struct {
 	watcher    *watcher.Watcher
 	notifier   *notifier.Notifier
 	bell       *notifier.InApp
+	switches   *notifier.Switches
 	mail       *mail.Room
 	rules      overview.Rules
 	jira       *jira.Cache // nil when tasks are off
@@ -244,6 +245,9 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.bell, err = notifier.NewInApp(0, d.store); err != nil {
 		return err
 	}
+	if d.switches, err = notifier.NewSwitches(d.store); err != nil {
+		return err
+	}
 	d.mail = mail.New(mail.Config{
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
@@ -258,7 +262,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		return err
 	}
 	d.notifier = notifier.New(notifier.Config{
-		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"),
+		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"), Switches: d.switches,
 	})
 	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
 	tickets, err := d.tasks(opts)
@@ -281,7 +285,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
-	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell}
+	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell, Wants: d.switches.Wants}
 	if opts.Config.Alerts.Browser {
 		alerts.Bell = d.bell
 	}
@@ -305,7 +309,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, Bell: d.bell, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,

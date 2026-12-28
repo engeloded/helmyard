@@ -29,7 +29,7 @@ export const SECTIONS: Section[] = [
     groups: [{ title: 'Projects', keys: ['projects'] }, { title: 'Tickets', keys: ['tasks'] }, { title: 'Ticket buttons', keys: ['actions'] }],
   },
   {
-    id: 'notifications', title: 'Notifications', about: 'How you hear that an agent needs you', words: 'alerts push phone public url',
+    id: 'notifications', title: 'Notifications', about: 'How you hear that an agent needs you', words: 'alerts push phone public url kinds questions finished mute',
     groups: [
       { title: 'In the browser', keys: ['alerts.browser', 'alerts.phone', 'alerts.hide_titles'] },
       { title: 'Finished turns', keys: ['alerts.seen_within_minutes'] },

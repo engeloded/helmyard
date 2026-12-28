@@ -44,6 +44,33 @@ side, and you go from one to the next without the home page between them:
 Choose the view in the last step of the setup, in Settings > General, or with the button beside the theme. Each browser keeps
 its own choice, so a phone and a desk can differ.
 
+## Tabs and split panes
+
+One window can hold several sessions, on a computer and in any window at least 768 pixels wide:
+
+- A tab is a fresh view of Helmyard. The + opens one, a double-click or `F2` renames it, and a dot says that a session in it needs you.
+- A tab splits into panes, beside or below each other, as often as there is room. Drag the line between two of them, or use the
+  arrow keys on it. A double-click gives both the same size.
+- Split in the header of a session puts another session next to it, its editor, or its Chat beside its terminal. From there it
+  also moves to a tab or a window of its own.
+- The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
+  with a click a window.
+- A session is in a window once, so opening it again goes to it. Closing a pane or a tab never stops a session.
+- Changes in the settings that you did not save are asked about before their page closes or loads again.
+- A reload brings the tabs and panes back. Each window of the browser has its own.
+
+The shortcuts work in a terminal and in VS Code too. All are with `Alt+Shift`, on a Mac with `Control+Option`. VoiceOver and some
+window managers of a Mac use the same keys, and take them first:
+
+| Key | What |
+|---|---|
+| `D`, `S` | Split right, split down |
+| `T`, `1` to `9` | New tab, go to a tab |
+| `W`, `Z` | Close the pane, bring back what was closed |
+| `Enter` | Enlarge the pane, and back |
+| Arrows | Go to the pane on that side. VS Code keeps these for itself |
+| `[`, `]` | Go to the pane before or after |
+
 ## Chat
 
 Chat is a readable view of a running agent. Messages appear as they are written, tool calls are folded, and edits are shown
@@ -85,6 +112,14 @@ you, has finished or is paused, or that a new device logged in; turn off "Hide d
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 
+You choose what you hear about, in the bell under "Notify me about" or in Settings, Notifications: questions, permission
+requests, plans, finished turns, usage and rate limits and messages between sessions that did not arrive. All are on at first. A switch
+counts at once and on every channel, for who uses this Helmyard on any device. It is read when an alert is due, so a finished
+turn that you turn off within its two minutes does not ring. Turning a kind on again rings for nothing old, and bells that rang
+before stay until they are answered or dismissed. A new device that logged in, and a change of the
+address for your devices, are always told: no switch silences them. The home page still shows what waits. Its recent activity is made from the
+bell, so questions and finished turns of a kind that is off are missing there.
+
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.
 
@@ -106,7 +141,7 @@ Resume button and is never restarted behind your back.
 ## VS Code in the browser
 
 You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
-can have its own window, next to the chat.
+can have its own window, or a [pane](#tabs-and-split-panes) next to the session.
 
 A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
 worktree, and name it: the one of the file that the agent or one of its subagents changed last, or else the one where its

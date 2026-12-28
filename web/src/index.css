@@ -410,10 +410,32 @@
    fine-pointer viewport. Apply to buttons, checkbox/kebab wrappers, and icon
    toggles reachable on a touch surface. min-width/min-height (not
    width/height) so a control with larger content is never shrunk. */
-@media (max-width: 767px), (pointer: coarse) {
+@media (pointer: coarse) {
     .min-tap-44 {
         min-width: 2.75rem;
         min-height: 2.75rem;
+    }
+}
+/* A narrow pane is no phone: a mouse is at work there. */
+@media (max-width: 767px) {
+    :where(html:not([data-pane])) .min-tap-44 {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+}
+/* Where a session was that is open already. */
+.flash-pane {
+    animation: flash-pane 0.9s;
+}
+@keyframes flash-pane {
+    0%, 60% {
+        box-shadow: 0 0 0 4px hsl(var(--signal));
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .flash-pane {
+        animation: none;
+        box-shadow: 0 0 0 4px hsl(var(--signal));
     }
 }
 

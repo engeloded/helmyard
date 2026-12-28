@@ -108,6 +108,8 @@ type Config struct {
 	// memory only.
 	StatePath string
 	Now       func() time.Time
+	// Switches are the kinds of alert that the user wants; nil wants all.
+	Switches *Switches
 }
 
 func what(kind marker.Kind) string {

@@ -43,6 +43,11 @@ vi.mock('../hooks/useNotifications', () => ({
 
 const looks: unknown[] = []
 
+const switches = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('../api/client', async (original) => ({ ...(await original<typeof import('../api/client')>()), getAlertSwitches: switches.get, setAlertSwitch: vi.fn() }))
+
+const listOf = (...off: string[]) => ['question', 'dialog', 'plan', 'message', 'limit', 'undelivered'].map((kind) => ({ kind, on: !off.includes(kind) }))
+
 vi.mock('../hooks/usePushSubscription', () => ({
   usePushSubscription: (opts: { look?: unknown }) => {
     looks.push(opts.look)
@@ -94,6 +99,7 @@ describe('NotificationBell', () => {
     defaultClearAll.mockClear()
     defaultEnable.mockClear()
     defaultDisable.mockClear()
+    switches.get.mockResolvedValue(listOf())
     mockState = {
       items: [],
       unread: 0,
@@ -415,6 +421,51 @@ describe('NotificationBell', () => {
       expect(screen.queryByRole('dialog', { name: 'Notifications' })).not.toBeInTheDocument()
     })
     expect(screen.getByText('other page')).toBeInTheDocument()
+  })
+
+  it('says how much it tells about, and opens the choice from there', async () => {
+    switches.get.mockResolvedValue(listOf('message', 'plan'))
+    await renderBellOpen()
+    const line = await screen.findByRole('button', { name: 'Notify me about: 4 of 6 kinds' })
+    expect(line).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('switch')).toBeNull()
+    fireEvent.click(line)
+    expect(line).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('switch')).toHaveLength(6)
+  })
+
+  it.each([
+    [[], 'everything'],
+    [['question', 'dialog', 'plan', 'message', 'limit', 'undelivered'], 'nothing'],
+  ])('sums up %j as %s', async (off, words) => {
+    switches.get.mockResolvedValue(listOf(...off))
+    await renderBellOpen()
+    expect(await screen.findByRole('button', { name: `Notify me about: ${words}` })).toBeInTheDocument()
+  })
+
+  it('starts with the choice closed each time, and clearing still works', async () => {
+    mockState.items = [makeItem()]
+    const bell = await renderBellOpen()
+    fireEvent.click(await screen.findByRole('button', { name: /^Notify me about/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all notifications' }))
+    expect(defaultClearAll).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(bell)
+    expect(await screen.findByRole('button', { name: /^Notify me about/ })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('says when the choice cannot be read', async () => {
+    switches.get.mockRejectedValue(new Error('no'))
+    await renderBellOpen()
+    expect(await screen.findByText('The choice of alerts could not be read')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Notify me about/ })).toBeNull()
+  })
+
+  it('does not say that a question shows here while questions are off', async () => {
+    switches.get.mockResolvedValue(listOf('question'))
+    await renderBellOpen()
+    expect(await screen.findByText('Questions are turned off above.')).toBeInTheDocument()
+    expect(screen.queryByText('A question shows here until it is answered.')).toBeNull()
   })
 
   it('tells of a new device and leads to the list of them', async () => {

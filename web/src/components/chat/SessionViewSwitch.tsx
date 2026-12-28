@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { IN_PANE } from '@/lib/workspace/pane'
 import type { SessionView } from './sessionView'
 
 const LABELS: Record<SessionView, string> = { chat: 'Chat', terminal: 'Terminal' }
@@ -16,6 +17,7 @@ export function SessionViewSwitch({ view, onView }: { view: SessionView | null; 
           className={cn(
             // The bar is 48 px high, so the area to tap reaches beyond what is drawn.
             'relative h-9 rounded-full px-3 max-[429px]:px-2 after:absolute after:-inset-y-1.5 after:inset-x-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:px-3.5 md:pointer-fine:h-[30px] md:pointer-fine:after:hidden',
+            IN_PANE && 'pointer-fine:h-6 pointer-fine:px-2.5 pointer-fine:after:hidden md:pointer-fine:h-6 md:pointer-fine:px-2.5',
             v === view ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >

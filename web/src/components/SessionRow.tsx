@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { SessionMenu, type SessionActionHandlers } from '@/components/SessionActions'
+import { SessionMenu, SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
+import { usePointMenu } from '@/components/workspace/OpenIn'
 import type { LatestOutput, LiveSession, Session } from '@/api/types'
 import { useAway } from '@/hooks/useAway'
 import { folderName } from '@/lib/folderName'
@@ -46,9 +47,11 @@ export function SessionRow({ session, view: stands, helperOf, under, ...actions 
   const view = isAway ? 'away' : stands
   const { last_activity: active, latest, paused: limit, quota: used, mail } = session as Partial<LiveSession>
   const [paused, quota] = isAway ? [] : [limit, used]
+  const point = usePointMenu(<SessionMenuItems session={session} {...actions} />)
   return (
     <div
       data-session={session.id}
+      onContextMenu={session.state === 'stopping' ? undefined : point.onContextMenu}
       className={cn('relative px-4 pb-3.5 pt-2', view === 'needs_you' ? 'glass-amber' : 'glass', under ? 'ml-8 mr-3 rounded-b-[1.25rem]' : 'rounded-[1.375rem]')}
     >
       <div className="flex min-h-9 items-center gap-2.5">
@@ -91,6 +94,7 @@ export function SessionRow({ session, view: stands, helperOf, under, ...actions 
         {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
         {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
       </div>
+      {point.menu}
     </div>
   )
 }

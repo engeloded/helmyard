@@ -31,4 +31,17 @@ describe('the sign-in in front', () => {
     clearFrontSignIn()
     expect(window.location.href).toBe(`${window.location.origin}/settings/remote?a=b#c`)
   })
+
+  it('takes the whole window when a pane finds it, since such a sign-in is in no frame', async () => {
+    const replace = vi.fn()
+    const parent = { location: { href: `${window.location.origin}/sessions/one`, replace } }
+    vi.resetModules()
+    vi.doMock('../lib/workspace/pane', () => ({ IN_PANE: true }))
+    vi.spyOn(window, 'parent', 'get').mockReturnValue(parent as unknown as Window)
+    const inPane = await import('../lib/frontSignIn')
+    inPane.openFrontSignIn()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(`${window.location.origin}/sessions/one?sign-in=1`)
+    vi.doUnmock('../lib/workspace/pane')
+    vi.restoreAllMocks()
+  })
 })

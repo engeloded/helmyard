@@ -1,10 +1,12 @@
 import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Session } from '@/api/types'
+import { OpenInItems } from '@/components/workspace/OpenIn'
 import { editorPagePath } from '@/lib/editor'
 import { openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { serverOf } from '@/lib/serverRef'
+import { sessionHref } from '@/lib/workspace/address'
 import { useShell } from '@/routes/shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -48,13 +50,12 @@ export function SessionActions({ session, onResume, onAttach, onKill, onDelete }
   )
 }
 
-/** What the menu of a session has. */
-export function useSessionItems(session: Session, { onAttach, onKill, onDelete }: Omit<SessionActionHandlers, 'onResume'>) {
+/** What the menu of a session has, but for the places where it can open. */
+function useSessionItems(session: Session, { onAttach, onKill, onDelete }: Omit<SessionActionHandlers, 'onResume'>) {
   const windows = useNewWindows()
   const editor = useShell().healthz?.editor?.installed && !serverOf(session.id)
   const isDead = session.state === 'dead'
   return [
-    { label: 'Open in new window', act: () => openInNewWindow(`/sessions/${encodeURIComponent(session.id)}`), shown: windows },
     { label: 'Open editor in new window', act: () => openInNewWindow(editorPagePath(session.cwd, session.id)), shown: windows && editor },
     { label: 'Attach', act: onAttach, shown: hasLiveTerminal(session) },
     { label: 'Kill', act: onKill, shown: !isDead },
@@ -62,10 +63,34 @@ export function useSessionItems(session: Session, { onAttach, onKill, onDelete }
   ].filter((item) => item.shown)
 }
 
+interface SessionMenuItemsProps extends Omit<SessionActionHandlers, 'onResume'> {
+  session: Session
+  /** Only where no button says it. */
+  onResume?: () => void
+  /** Where the row leads, when that is more than the session. */
+  href?: string
+}
+
+/** SessionMenuItems is the menu of a session: where to open it, and what can be done with it. */
+export function SessionMenuItems({ session, href = sessionHref(session.id), onResume, ...actions }: SessionMenuItemsProps) {
+  const items = [...(session.resumable && onResume ? [{ label: 'Resume', act: onResume }] : []), ...useSessionItems(session, actions)]
+  const windows = useNewWindows()
+  return (
+    <>
+      <OpenInItems href={href} />
+      {windows && <DropdownMenuSeparator />}
+      {items.map(({ label, act }) => (
+        <DropdownMenuItem key={label} className={label === 'Delete' ? 'min-tap-44 text-destructive-text' : 'min-tap-44'} onSelect={act}>
+          {label}
+        </DropdownMenuItem>
+      ))}
+    </>
+  )
+}
+
 /** SessionMenu is the same on a pane of a list. What an ended session is there for stays in view, and
  *  the rest is in a menu. It lies above the link that covers the pane. */
 export function SessionMenu({ session, name, onResume, onAttach, onKill, onDelete }: SessionActionHandlers & { session: Session; name: string }) {
-  const others = useSessionItems(session, { onAttach, onKill, onDelete })
   if (session.state === 'stopping') return null
   return (
     <span className="relative z-[1] -mr-2 flex items-center">
@@ -83,11 +108,7 @@ export function SessionMenu({ session, name, onResume, onAttach, onKill, onDelet
           </Tip>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {others.map(({ label, act }) => (
-            <DropdownMenuItem key={label} className={label === 'Delete' ? 'min-tap-44 text-destructive-text' : 'min-tap-44'} onSelect={act}>
-              {label}
-            </DropdownMenuItem>
-          ))}
+          <SessionMenuItems session={session} onAttach={onAttach} onKill={onKill} onDelete={onDelete} />
         </DropdownMenuContent>
       </DropdownMenu>
     </span>

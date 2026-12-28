@@ -31,6 +31,9 @@ session. This is why the daemon can stop, crash or be upgraded without touching 
 **The ledger** is a SQLite database in the data folder. It knows which sessions exist, which run is the current one, and what
 should happen after a reboot. It does not hold the conversations.
 
+The switches of the kinds of alert are in the ledger and not in the configuration file, since a change of that file needs a
+restart and a switch counts at once.
+
 ## Starting a session
 
 1. The ledger records the session and a new run before anything starts. A crash at any later moment leaves a row that says
@@ -120,6 +123,22 @@ jumped or the addresses of the machine changed (`internal/servers/watch.go`), an
 A transport only opens a stream of bytes, or says why it could not and whether to try again. SSH is the first one.
 
 [SECURITY.md](../SECURITY.md) has the limits of all this.
+
+## Tabs and panes
+
+Each pane is the web app in a frame of its own, because the app takes one page per window for granted: its history, its keys, its
+title. The window around them has the tab bar, the sidebar and all that belongs to a window, such as the login, updates and
+alerts. A window that never had more than one page has no frame. One pane that is left stays in its frame until the window is loaded
+again, because it would lose what it has not saved.
+
+- The layout is a tree in the browser's `sessionStorage`, changed only by functions without side effects (`web/src/lib/workspace`).
+  It has addresses and names of tabs, and no text of a conversation.
+- Window and pane talk through `messages.ts` there, which takes only messages of the same origin and of the expected frame.
+- A frame that is moved in the page loads again. So all frames of all tabs are siblings with a fixed order, and only their place on
+  the screen changes (`web/src/components/workspace/Stage.tsx`). Dragging panes, once there is such a thing, has to keep to that.
+- The window's address follows the pane in use. All frames share one history of the browser, so a pane adds no entries for its
+  dialogs.
+- The pages may be framed by Helmyard itself and by nobody else (`frame-ancestors 'self'`).
 
 ## Where things are
 

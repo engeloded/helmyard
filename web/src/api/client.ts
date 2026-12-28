@@ -22,6 +22,8 @@ import type {
   AgentSetup,
   Agents,
   APIErrorBody,
+  AlertKind,
+  AlertSwitch,
   Bell,
   ChatAnswer,
   ChatBeside,
@@ -788,6 +790,15 @@ export async function dismissNotification(id: number): Promise<void> {
 
 export async function clearNotifications(): Promise<void> {
   await change('POST', '/notifications/clear')
+}
+
+export async function getAlertSwitches(): Promise<AlertSwitch[]> {
+  return (await get<{ items: AlertSwitch[] }>('/notifications/kinds')).items
+}
+
+/** Turns one kind of alert on or off, and returns all of them. */
+export async function setAlertSwitch(kind: AlertKind, on: boolean): Promise<AlertSwitch[]> {
+  return (await change<{ items: AlertSwitch[] }>('PATCH', '/notifications/kinds', { kind, on })).items
 }
 
 export function getPushKey(): Promise<{ public_key: string }> {

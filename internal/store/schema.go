@@ -9,7 +9,7 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13}
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -210,8 +210,12 @@ CREATE TABLE servers (
 // schemaV10 keeps how far the bell of a server was taken over, -1 before it was first read.
 const schemaV10 = `ALTER TABLE servers ADD COLUMN bell_mark INTEGER NOT NULL DEFAULT -1;`
 
-// schemaV12 keeps the last turn of a session whose end the user has seen.
-const schemaV12 = `
+// schemaV12 keeps what the user chose on a page and what counts at once. The configuration has
+// the rest. No secret is here.
+const schemaV12 = `CREATE TABLE preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);`
+
+// schemaV13 keeps the last turn of a session whose end the user has seen.
+const schemaV13 = `
 CREATE TABLE seen_turns (
 	session_id      TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
 	conversation_id TEXT NOT NULL,
