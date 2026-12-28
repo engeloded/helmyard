@@ -1,0 +1,327 @@
+package api
+
+// The terminal in Helmyard's own view, ?view=own on the terminal's WebSocket. It has the
+// subprotocol and the query of tmux's view, so that an older Helmyard in between passes it on.
+// Which views there are is told by the terminal's check; one that tells none has only tmux's,
+// and ignores view=own. web/src/components/advanced/terminalStream.ts is the other end.
+//
+// From the daemon:
+//
+//	text   {"type":"snapshot","cols":C,"rows":R,"all_history":B,"bytes":N}
+//	       The binary messages that follow, N bytes in all, set the whole terminal anew at
+//	       C x R. Text messages can come between them.
+//	binary any other: the program's output, unchanged.
+//	text   {"type":"pong"}
+//
+// From the page:
+//
+//	binary                                              input, one key or report whole
+//	text   {"type":"paste","text":S}                    pasted as a terminal does it
+//	text   {"type":"resize","cols":C,"rows":R,"claim":B} with claim, take the window over
+//	text   {"type":"history"}                           a snapshot with all of the history
+//	text   {"type":"refresh"}                           a new snapshot
+//	text   {"type":"ack","bytes":N}                     N more bytes are in the terminal
+//	text   {"type":"ping"}                              answered once all before it is done
+//
+// Backpressure: the page acks what its terminal has taken, of snapshots and output alike.
+// While terminalWindow bytes or more are not acked, nothing more is taken from the stream,
+// which then keeps a bounded queue and starts the page over with a snapshot once it takes
+// again. So a slow page holds up neither the program, nor others, nor the daemon's memory.
+// The end is as in tmux's view: close code 4001 when the session's terminal is gone.
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tmux"
+)
+
+const (
+	// terminalWindow is how much can be on its way to a page's terminal.
+	terminalWindow = 512 << 10
+	// snapshotPart is how much of a snapshot one message has, so that a slow network shows
+	// that it gets on, and answers to pings come through.
+	snapshotPart = 64 << 10
+)
+
+// streamer is a Supervisor that can give the own view.
+type streamer interface {
+	CheckStream(ctx context.Context) error
+	Stream(ctx context.Context, id string, req supervisor.AttachRequest) (supervisor.StreamTerminal, error)
+}
+
+var _ streamer = (*supervisor.Supervisor)(nil)
+
+// terminalViews are the views that can be given, the preferred first; none where only the
+// old one was ever there.
+func (s *Server) terminalViews(ctx context.Context) []config.TerminalView {
+	st, ok := s.cfg.Supervisor.(streamer)
+	if !ok {
+		return nil
+	}
+	if s.cfg.Config.Terminal.View != config.TerminalViewTmux {
+		err := st.CheckStream(ctx)
+		if err == nil {
+			return []config.TerminalView{config.TerminalViewOwn, config.TerminalViewTmux}
+		}
+		if !errors.Is(err, supervisor.ErrNoStream) {
+			log.Printf("api: terminal views: %v", err)
+		}
+	}
+	return []config.TerminalView{config.TerminalViewTmux}
+}
+
+func (s *Server) ownTerminal(w http.ResponseWriter, r *http.Request, id string, request supervisor.AttachRequest, gone func() bool) {
+	st, ok := s.cfg.Supervisor.(streamer)
+	if !ok || s.cfg.Config.Terminal.View == config.TerminalViewTmux {
+		writeError(w, r, supervisor.ErrNoStream)
+		return
+	}
+	// Not the request's context: the stream lives as long as the WebSocket.
+	handle, err := st.Stream(context.Background(), id, request)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	defer handle.Close()
+	conn, err := upgrade(w, r, terminalProtocol)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	defer s.hold(r, conn)()
+	serveStream(conn, handle, s.limits, gone)
+}
+
+type snapshotHeader struct {
+	Type       string `json:"type"`
+	Cols       int    `json:"cols"`
+	Rows       int    `json:"rows"`
+	AllHistory bool   `json:"all_history"`
+	Bytes      int    `json:"bytes"`
+}
+
+// pageMessage is a text message of the page.
+type pageMessage struct {
+	Type  string `json:"type"`
+	Cols  uint16 `json:"cols"`
+	Rows  uint16 `json:"rows"`
+	Claim bool   `json:"claim"`
+	Text  string `json:"text"`
+	Bytes int    `json:"bytes"`
+}
+
+// streamSocket is the connection of one viewer in the own view.
+type streamSocket struct {
+	conn   *websocket.Conn
+	handle supervisor.StreamTerminal
+	limits streamLimits
+
+	done  chan struct{} // closed once the connection is to end
+	pongs chan struct{} // one for each ping of the page
+	taken chan struct{} // the page has acked something
+
+	mu      sync.Mutex
+	unacked int
+}
+
+// serveStream moves a stream to the page and the page's input to the stream until one side
+// ends. ended says, once the stream is over, whether the session's tmux is gone.
+func serveStream(conn *websocket.Conn, handle supervisor.StreamTerminal, limits streamLimits, ended func() bool) {
+	c := &streamSocket{conn: conn, handle: handle, limits: limits,
+		done: make(chan struct{}), pongs: make(chan struct{}, 16), taken: make(chan struct{}, 1)}
+	want, frames := make(chan struct{}, 1), make(chan tmux.Frame)
+	over := make(chan error, 1) // the stream's end
+	var running sync.WaitGroup
+	defer running.Wait()
+	defer func() {
+		// Both closes unblock the goroutines that read.
+		_ = conn.Close()
+		_ = handle.Close()
+	}()
+	var once sync.Once
+	stop := func() { once.Do(func() { close(c.done) }) }
+	defer stop()
+
+	running.Go(func() {
+		defer stop()
+		c.read()
+	})
+	// Next is asked only when the page has room, so that what waits stays in the stream.
+	running.Go(func() {
+		for {
+			select {
+			case <-c.done:
+				return
+			case <-want:
+			}
+			f, err := handle.Next()
+			if err != nil {
+				over <- err
+				return
+			}
+			select {
+			case frames <- f:
+			case <-c.done:
+				return
+			}
+		}
+	})
+
+	ping := time.NewTicker(limits.ping)
+	defer ping.Stop()
+	window := cmp.Or(limits.window, terminalWindow)
+	asked := false
+	for {
+		if !asked && c.waiting() < window {
+			asked = true
+			want <- struct{}{}
+		}
+		var err error
+		select {
+		case <-c.done:
+			return
+		case <-ping.C:
+			err = conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(limits.stall))
+		case <-c.pongs:
+			err = c.write(websocket.TextMessage, pong.data)
+		case <-c.taken:
+		case f := <-frames:
+			asked = false
+			err = c.send(f)
+		case gone := <-over:
+			if !errors.Is(gone, io.EOF) {
+				log.Printf("api: terminal stream: %v", gone)
+			}
+			if ended() {
+				message := websocket.FormatCloseMessage(closeNoTerminal, "tmux ended")
+				_ = conn.WriteControl(websocket.CloseMessage, message, time.Now().Add(limits.stall))
+			}
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (c *streamSocket) write(kind int, data []byte) error {
+	_ = c.conn.SetWriteDeadline(time.Now().Add(c.limits.stall))
+	return c.conn.WriteMessage(kind, data)
+}
+
+func (c *streamSocket) send(f tmux.Frame) error {
+	c.mu.Lock()
+	c.unacked += len(f.Data)
+	c.mu.Unlock()
+	if !f.Snapshot {
+		return c.write(websocket.BinaryMessage, f.Data)
+	}
+	header, err := json.Marshal(snapshotHeader{Type: "snapshot", Cols: f.Cols, Rows: f.Rows, AllHistory: f.AllHistory, Bytes: len(f.Data)})
+	if err != nil {
+		return err
+	}
+	if err := c.write(websocket.TextMessage, header); err != nil {
+		return err
+	}
+	for rest := f.Data; len(rest) > 0; {
+		select {
+		case <-c.pongs:
+			if err := c.write(websocket.TextMessage, pong.data); err != nil {
+				return err
+			}
+		default:
+		}
+		n := min(len(rest), snapshotPart)
+		if err := c.write(websocket.BinaryMessage, rest[:n]); err != nil {
+			return err
+		}
+		rest = rest[n:]
+	}
+	return nil
+}
+
+func (c *streamSocket) waiting() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.unacked
+}
+
+// read takes what the page sends until the connection or the stream refuses.
+func (c *streamSocket) read() {
+	heard := func() { _ = c.conn.SetReadDeadline(time.Now().Add(c.limits.peerTimeout)) }
+	c.conn.SetPongHandler(func(string) error { heard(); return nil })
+	for {
+		// The time the terminal took for the last message does not count against the viewer.
+		heard()
+		kind, data, err := c.conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		switch kind {
+		case websocket.BinaryMessage:
+			if _, err := c.handle.Write(data); err != nil {
+				return
+			}
+		case websocket.TextMessage:
+			if !c.message(data) {
+				return
+			}
+		}
+	}
+}
+
+// message applies a text message of the page. Anything unknown is ignored. What is pasted is
+// never logged.
+func (c *streamSocket) message(data []byte) (goOn bool) {
+	var m pageMessage
+	if json.Unmarshal(data, &m) != nil {
+		return true
+	}
+	var err error
+	switch m.Type {
+	case "paste":
+		ctx, cancel := context.WithTimeout(context.Background(), writeStall)
+		defer cancel()
+		err = c.handle.Paste(ctx, m.Text)
+	case "resize":
+		if m.Cols != 0 && m.Rows != 0 {
+			err = c.handle.SetSize(m.Cols, m.Rows, m.Claim)
+		}
+	case "history":
+		err = c.handle.LoadHistory()
+	case "refresh":
+		err = c.handle.Refresh()
+	case "ack":
+		if m.Bytes > 0 {
+			c.mu.Lock()
+			c.unacked = max(0, c.unacked-m.Bytes)
+			c.mu.Unlock()
+			select {
+			case c.taken <- struct{}{}:
+			default:
+			}
+		}
+	case "ping":
+		select {
+		case c.pongs <- struct{}{}:
+		case <-c.done:
+			return false
+		}
+	}
+	if err != nil {
+		log.Printf("api: terminal %s: %v", m.Type, err)
+	}
+	return true
+}

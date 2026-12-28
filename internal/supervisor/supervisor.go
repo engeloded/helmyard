@@ -55,6 +55,7 @@ var (
 	ErrNoTerminal = errors.New("supervisor: the session has no live terminal")
 	// ErrTooManyViewers means no more browsers can watch the session.
 	ErrTooManyViewers = errors.New("supervisor: too many viewers of this session")
+	ErrNoStream       = errors.New("supervisor: this tmux cannot stream a terminal")
 )
 
 // invalid marks an error as the request's own fault, so that a caller can tell it from a
@@ -139,6 +140,7 @@ type Supervisor struct {
 	ready    sync.Map
 	viewers  viewers
 	screens  terminals
+	streams  streamer
 	input    input
 	commands commandLists
 	// builtins, models and limits are what the agents' programs told about themselves, and said what a
@@ -212,6 +214,7 @@ func New(cfg Config) (*Supervisor, error) {
 		launch:  LaunchDir(cfg.Tmux.Dir()),
 		kin:     procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),
 		screens: tmuxTerminals{cfg.Tmux},
+		streams: tmuxStreams{cfg.Tmux},
 		input:   cfg.Tmux,
 		past:    conversations.New(),
 	}

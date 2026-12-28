@@ -196,6 +196,21 @@ func (c *Stream) takeWindowLocked() error {
 	return nil
 }
 
+// YieldStreams takes the window of a session from whichever stream holds it, for a client that
+// tmux itself sizes the window for: one that is attached, not a stream.
+func (s *Server) YieldStreams(ctx context.Context, session string) {
+	s.streamsMu.Lock()
+	defer s.streamsMu.Unlock()
+	for _, c := range s.streams[session] {
+		c.mu.Lock()
+		c.holds = false
+		c.mu.Unlock()
+		// One that is just leaving is not there to be told.
+		_, _ = s.ask(ctx, "refresh-client", "-t", c.name(), "-f", ignoreSizeFlag)
+	}
+	s.unpinLocked(session)
+}
+
 // pin is a window's size that resize-window holds, so that a tmux of the user's own that was
 // used before the viewer does not have it.
 type pin struct{ stop chan struct{} }

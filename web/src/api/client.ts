@@ -5,6 +5,7 @@ import { openFrontSignIn } from '@/lib/frontSignIn'
 import { PAGE_ID } from '@/lib/pageUse'
 import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
+import type { TerminalView } from '@/components/advanced/terminalStream'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
@@ -554,6 +555,15 @@ const TERMINAL_CHECK_TIMEOUT_MS = 10_000
  *  tell a page why its WebSocket was refused. */
 export async function checkTerminal(id: string): Promise<void> {
   await call(`${sessionPath(id)}/terminal/check?viewer=${PAGE_ID}`, { signal: AbortSignal.timeout(TERMINAL_CHECK_TIMEOUT_MS) })
+}
+
+/** The views that the Helmyard of a session can give, the one it prefers first. It rejects as
+ *  checkTerminal does. One that names none, as every older one, has tmux's only. */
+export async function getTerminalViews(id: string): Promise<TerminalView[]> {
+  const response = await call(`${sessionPath(id)}/terminal/check?viewer=${PAGE_ID}`, { signal: AbortSignal.timeout(TERMINAL_CHECK_TIMEOUT_MS) })
+  const { views } = (await response.json()) as { views?: unknown }
+  const known = Array.isArray(views) ? views.filter((view): view is TerminalView => view === 'own' || view === 'tmux') : []
+  return known.length > 0 ? known : ['tmux']
 }
 
 /** Gives a live terminal one photo: the daemon stores it and pastes its path. */

@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 )
@@ -38,6 +39,10 @@ type Terminal interface {
 // viewers knows who looks at each session: it bounds their number, lets a page take its own
 // earlier place, and decides whose size the window has. That is the viewer used last.
 type viewers struct {
+	// window is held while the window changes hands, so that what is noted here of who has it
+	// is what tmux was told. It is taken before mu and a viewer's mu.
+	window sync.Mutex
+
 	mu        sync.Mutex
 	bySession map[string][]*viewer
 	// pids are the attach clients of all viewers. Any other client of a session is someone's
@@ -45,10 +50,23 @@ type viewers struct {
 	pids map[int]struct{}
 }
 
+// viewClient is the tmux client of a viewer: an attachClient, or a streamClient.
+type viewClient interface {
+	SetSize(cols, rows uint16) error
+	PID() int
+	Close() error
+}
+
 type viewer struct {
 	registry *viewers
+	session  string
 	id       string
 	onClose  func()
+	// streaming says that the client is a stream, which tmux never gives the window to by
+	// itself: it has to claim it.
+	streaming bool
+	// yieldStreams has the streams of the session let go of the window.
+	yieldStreams func()
 
 	// input is held while a message is handled.
 	input sync.Mutex
@@ -57,7 +75,7 @@ type viewer struct {
 	drawn sync.Once
 
 	mu     sync.Mutex
-	client attachClient
+	client viewClient
 	// predecessor is the same page's earlier attach. It is mute, but its client stays until this
 	// one has drawn: without any, the window would take another viewer's size in between.
 	predecessor *viewer
@@ -67,18 +85,20 @@ type viewer struct {
 	yields   bool // its size does not count for the window
 	hasDrawn bool // tmux knows the client
 	claimDue bool // it is to stop yielding as soon as tmux knows the client
-	ended    bool
+	// superseded says that another took the window before the client was there.
+	superseded bool
+	ended      bool
 }
 
 // admit adds a viewer. One with the same id leaves its place to it.
-func (r *viewers) admit(session string, req AttachRequest) (*viewer, error) {
+func (r *viewers) admit(session string, req AttachRequest, streaming bool) (*viewer, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	predecessor, others := without(r.bySession[session], req.Viewer)
 	if len(others) >= MaxViewers {
 		return nil, fmt.Errorf("%w: session %s", ErrTooManyViewers, session)
 	}
-	v := &viewer{registry: r, id: req.Viewer, predecessor: predecessor, usedAt: time.Now().Add(-req.Idle)}
+	v := &viewer{registry: r, session: session, streaming: streaming, id: req.Viewer, predecessor: predecessor, usedAt: time.Now().Add(-req.Idle)}
 	v.size.cols, v.size.rows = req.Cols, req.Rows
 	if r.bySession == nil {
 		r.bySession = map[string][]*viewer{}
@@ -131,6 +151,24 @@ func (r *viewers) of(session string) []*viewer {
 	return append([]*viewer(nil), r.bySession[session]...)
 }
 
+// takeFrom notes that v takes the window from the others. Between attach clients tmux sees to
+// that itself, so only where a stream is one of the two is there anything to note.
+func (r *viewers) takeFrom(v *viewer) {
+	for _, other := range r.of(v.session) {
+		if other == v || !v.streaming && !other.streaming {
+			continue
+		}
+		other.mu.Lock()
+		other.yields, other.claimDue, other.superseded = true, false, true
+		other.mu.Unlock()
+	}
+}
+
+// streamsOf tells whether a viewer of the session is a stream.
+func (r *viewers) streamsOf(session string) bool {
+	return slices.ContainsFunc(r.of(session), func(v *viewer) bool { return v.streaming })
+}
+
 func (r *viewers) addPID(pid int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -163,31 +201,61 @@ func (r *viewers) ownsPID(pid int) bool {
 // ctx bounds only the questions to tmux. The attach client lives until Close, so ctx must not be
 // that of a request whose connection is hijacked.
 func (s *Supervisor) Attach(ctx context.Context, sessionRowID string, req AttachRequest) (Terminal, error) {
-	saved, _, err := s.terminalOf(ctx, sessionRowID)
+	v, tmuxSession, err := s.admit(ctx, sessionRowID, req, false)
 	if err != nil {
 		return nil, err
-	}
-	v, err := s.viewers.admit(sessionRowID, req)
-	if err != nil {
-		return nil, err
-	}
-	v.onClose = func() { s.viewerLeft(sessionRowID, saved.TmuxSession, v) }
-	if v.predecessor != nil {
-		v.predecessor.mute()
 	}
 	// A viewer whose attach fails goes again, and its predecessor with it.
-	if err := s.cfg.Tmux.FollowLatestClient(ctx, saved.TmuxSession); err != nil {
-		_ = v.Close()
-		return nil, err
+	mixed := s.viewers.streamsOf(sessionRowID)
+	var yields bool
+	if mixed {
+		// A stream may hold the window. Only a viewer used after all others takes it.
+		if yields = s.otherUsedLater(ctx, sessionRowID, tmuxSession, v); !yields {
+			s.viewers.window.Lock()
+			s.viewers.takeFrom(v)
+			v.yieldStreams()
+			s.viewers.window.Unlock()
+		}
 	}
-	yields := s.otherUsedLater(ctx, sessionRowID, saved.TmuxSession, v)
-	client, err := s.screens.Attach(saved.TmuxSession, req.Cols, req.Rows, yields)
+	if !mixed || !yields {
+		if err := s.cfg.Tmux.FollowLatestClient(ctx, tmuxSession); err != nil {
+			_ = v.Close()
+			return nil, err
+		}
+	}
+	if !mixed {
+		yields = s.otherUsedLater(ctx, sessionRowID, tmuxSession, v)
+	}
+	client, err := s.screens.Attach(tmuxSession, req.Cols, req.Rows, yields)
 	if err != nil {
 		_ = v.Close()
 		return nil, fmt.Errorf("supervisor: start tmux attach pty: %w", err)
 	}
 	v.bind(client, yields)
 	return v, nil
+}
+
+// admit gives a page its place among the viewers of a session with a live terminal, and takes
+// the input of its earlier attach away.
+func (s *Supervisor) admit(ctx context.Context, sessionRowID string, req AttachRequest, streaming bool) (*viewer, string, error) {
+	saved, _, err := s.terminalOf(ctx, sessionRowID)
+	if err != nil {
+		return nil, "", err
+	}
+	v, err := s.viewers.admit(sessionRowID, req, streaming)
+	if err != nil {
+		return nil, "", err
+	}
+	v.onClose = func() { s.viewerLeft(sessionRowID, saved.TmuxSession, v) }
+	v.yieldStreams = func() {
+		if s.viewers.streamsOf(sessionRowID) {
+			s.streams.YieldStreams(context.Background(), saved.TmuxSession)
+		}
+	}
+	if v.predecessor != nil {
+		v.predecessor.mute()
+	}
+	return v, saved.TmuxSession, nil
 }
 
 // CheckAttach returns the error Attach would for a session without a live terminal or with
@@ -241,14 +309,23 @@ func (s *Supervisor) viewerLeft(sessionRowID, tmuxSession string, gone *viewer) 
 	}
 }
 
-func (v *viewer) bind(client attachClient, yields bool) {
+func (v *viewer) bind(client viewClient, yields bool) {
 	v.registry.addPID(client.PID())
 	v.mu.Lock()
-	v.client, v.yields = client, yields
-	ended := v.ended
+	v.client, v.yields = client, yields || v.superseded
+	// A stream is known to tmux from the start: it has its first snapshot.
+	v.hasDrawn = v.streaming
+	claimDue, ended := v.streaming && v.claimDue, v.ended
 	v.mu.Unlock()
 	if ended {
 		v.end()
+		return
+	}
+	if claimDue {
+		v.claim()
+	}
+	if v.streaming {
+		v.endPredecessor()
 	}
 }
 
@@ -284,7 +361,7 @@ func (v *viewer) mute() {
 }
 
 func (v *viewer) Read(p []byte) (int, error) {
-	n, err := v.client.Read(p)
+	n, err := v.client.(attachClient).Read(p)
 	v.drawn.Do(v.onDrawn)
 	return n, err
 }
@@ -316,17 +393,25 @@ func (v *viewer) Write(p []byte) (int, error) {
 	if !terminalReply.Match(p) {
 		v.use()
 	}
-	return v.client.Write(p)
+	if v.streaming {
+		return v.client.(streamClient).Write(p)
+	}
+	return v.client.(attachClient).Write(p)
 }
 
+// claimAgain is the pause after which input of a stream's viewer claims the window anew: a
+// tmux of the user's own may have had it meanwhile.
+const claimAgain = time.Second
+
 // use notes that the user is at this viewer. tmux gives the window to a client that gets input,
-// but not to one that yields.
+// but not to one that yields, and never to a stream.
 func (v *viewer) use() {
 	v.mu.Lock()
-	v.usedAt = time.Now()
-	yields := v.yields
+	now := time.Now()
+	due := v.yields || v.streaming && now.Sub(v.usedAt) > claimAgain
+	v.usedAt = now
 	v.mu.Unlock()
-	if yields {
+	if due {
 		v.claim()
 	}
 }
@@ -338,33 +423,57 @@ func (v *viewer) SetSize(cols, rows uint16, claim bool) error {
 		return errReplaced
 	}
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	v.size.cols, v.size.rows = cols, rows
 	if !claim {
+		defer v.mu.Unlock()
 		return v.client.SetSize(cols, rows)
 	}
 	v.usedAt = time.Now()
-	return v.claimLocked()
+	v.mu.Unlock()
+	return v.takeWindow()
 }
 
 func (v *viewer) claim() {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if err := v.claimLocked(); err != nil {
+	if err := v.takeWindow(); err != nil {
 		log.Print(err)
 	}
 }
 
-// claimLocked gives the window this viewer's size.
+// takeWindow gives the window this viewer's size, and notes that the others do not have it.
+func (v *viewer) takeWindow() error {
+	v.registry.window.Lock()
+	defer v.registry.window.Unlock()
+	v.registry.takeFrom(v)
+	if !v.streaming && v.yieldStreams != nil {
+		v.yieldStreams()
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.claimLocked()
+}
+
+// claimLocked tells tmux that the window is this viewer's.
 func (v *viewer) claimLocked() error {
 	if v.client == nil {
-		v.claimDue = true
+		v.claimDue, v.superseded = true, false
+		return nil
+	}
+	if v.streaming {
+		stream := v.client.(streamClient)
+		// Noted first: a stream that holds the window sizes it with this, another only keeps it.
+		if err := stream.SetSize(v.size.cols, v.size.rows); err != nil || !v.yields {
+			return err
+		}
+		if err := stream.Claim(); err != nil {
+			return err
+		}
+		v.yields, v.claimDue = false, false
 		return nil
 	}
 	if v.yields {
 		if !v.hasDrawn {
 			v.claimDue = true
-		} else if err := v.client.StopYielding(); err != nil {
+		} else if err := v.client.(attachClient).StopYielding(); err != nil {
 			return err
 		} else {
 			v.yields, v.claimDue = false, false

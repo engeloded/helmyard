@@ -15,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
 )
@@ -32,6 +33,7 @@ type streamLimits struct {
 	stall       time.Duration // for a viewer that does not take its output
 	ping        time.Duration // between two pings
 	peerTimeout time.Duration // for a viewer that sends nothing, not even a pong
+	window      int           // of the own view; 0 is terminalWindow
 }
 
 // TerminalText is a terminal's text. ScreenOnly says that it has no scrollback, because a
@@ -41,11 +43,16 @@ type TerminalText struct {
 	ScreenOnly bool   `json:"screen_only"`
 }
 
-// terminal is the session's terminal over a WebSocket: binary frames both ways, and from the
-// viewer also JSON frames for its size. It attaches before it upgrades, so that a refusal is
-// a plain HTTP answer.
+// terminal is the session's terminal over a WebSocket, in the view that ?view= names: tmux's,
+// which is also what a page that names none gets, or own (see ownTerminal). In tmux's view
+// there are binary frames both ways, and from the viewer also JSON frames for its size. It
+// attaches before it upgrades, so that a refusal is a plain HTTP answer.
 func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	request, err := attachRequest(r.URL.Query())
+	view := config.TerminalView(r.URL.Query().Get("view"))
+	if err == nil && view != "" && view != config.TerminalViewTmux && view != config.TerminalViewOwn {
+		err = invalidRequest("view must be own or tmux")
+	}
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -57,6 +64,14 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	id := r.PathValue("id")
+	gone := func() bool {
+		err := s.cfg.Supervisor.CheckTerminal(context.Background(), id)
+		return errors.Is(err, supervisor.ErrNoTerminal) || errors.Is(err, store.ErrNotFound)
+	}
+	if view == config.TerminalViewOwn {
+		s.ownTerminal(w, r, id, request, gone)
+		return
+	}
 	// Not the request's context: the attach lives as long as the stream.
 	handle, err := s.cfg.Supervisor.Attach(context.Background(), id, request)
 	if err != nil {
@@ -70,10 +85,14 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 	defer s.hold(r, conn)()
-	streamTerminal(conn, handle, s.limits, func() bool {
-		err := s.cfg.Supervisor.CheckTerminal(context.Background(), id)
-		return errors.Is(err, supervisor.ErrNoTerminal) || errors.Is(err, store.ErrNotFound)
-	})
+	streamTerminal(conn, handle, s.limits, gone)
+}
+
+// TerminalCheck says that an attach would be admitted, and which views this Helmyard can give,
+// the one it prefers first. A Helmyard that names none has tmux's only.
+type TerminalCheck struct {
+	Attachable bool                  `json:"attachable"`
+	Views      []config.TerminalView `json:"views,omitempty"`
 }
 
 // terminalCheck says whether an attach would be admitted: a browser does not tell a page why
@@ -87,7 +106,7 @@ func (s *Server) terminalCheck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"attachable": true})
+	writeJSON(w, http.StatusOK, TerminalCheck{Attachable: true, Views: s.terminalViews(r.Context())})
 }
 
 // terminalText gives the text for a reader who selects and copies from it, which a finger

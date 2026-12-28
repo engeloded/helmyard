@@ -31,6 +31,8 @@ interface TerminalLinkOptions {
   onState: (state: TerminalLinkState) => void;
   onOpen: () => void;
   onOutput: (output: Uint8Array) => void;
+  /** A text message that is not the answer to a ping: it says true for those. */
+  onText?: (message: string) => boolean;
   onRefused: (refusal: TerminalRefusal) => void;
   /** The connection ended before anything came back after the last typed input. */
   onInputLost: () => void;
@@ -66,7 +68,7 @@ export interface TerminalLink {
  * does not try. When the daemon refuses, it says why, and tries again now and then if that may pass.
  */
 export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
-  const { openSocket, findRefusal, onState, onOpen, onOutput, onRefused, onInputLost } = options;
+  const { openSocket, findRefusal, onState, onOpen, onOutput, onText, onRefused, onInputLost } = options;
   const backoff = createReconnectBackoff();
   // idle: not asked to connect yet. trying: a socket opens, or the daemon is asked why it did not.
   // waiting: for the next attempt, or for the page to be shown.
@@ -188,8 +190,8 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     };
     opening.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (socket !== opening) return;
-      // The daemon's only text message is the answer to a ping.
-      if (typeof data === "string") unanswered.shift()?.onArrived();
+      // Without onText, the daemon's only text message is the answer to a ping.
+      if (typeof data === "string" && !onText?.(data)) unanswered.shift()?.onArrived();
       isTypedUnanswered = false;
       if (isDisposed) return endOnceDelivered();
       if (typeof data !== "string") onOutput(new Uint8Array(data));
