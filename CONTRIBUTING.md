@@ -79,6 +79,13 @@ A pull request can be merged when the check `ci` is green. It stands for all the
 - **A skipped test fails CI** unless `.github/expected-skips.txt` has it with a reason. That file also says how to run the
   tests that need a real Claude Code or Codex, which CI does not have.
 
+**Once a week**, and by hand, `.github/workflows/newest-agents.yml` tries the newest Claude Code and Codex. It is no part of
+`ci`, since a release of theirs must not hold up a pull request. It needs no login and no key: a made-up model on the same
+machine answers them. It compares the options that Helmyard passes with `--help`, starts each agent in each permission mode,
+and fails for anything in their conversations that Chat does not know, or does not show. When it fails, make up lines of the
+shape that it prints for the tests of `internal/chat`, and extend the reader. The head of
+`test/newestagents/newest_test.go` says how to run it on your machine.
+
 ## Releases
 
 For the maintainer. A tag on `develop` starts a release:
