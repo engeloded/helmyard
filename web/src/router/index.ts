@@ -10,7 +10,9 @@ import { movedToHistory } from '../lib/sessionsSearch'
 import { NotFound } from '../routes/pages/NotFound'
 import { TasksRoute } from '../routes/pages/TasksRoute'
 import { EditorPage } from '../routes/pages/EditorPage'
+import type { RemoteWay } from '../api/remote'
 import type { Harness } from '../api/types'
+import { wayOf } from '../lib/remote'
 import { agentOf, isSectionId, MOVED } from '../lib/config/sections'
 import { parseEditorSearch } from '../lib/editor'
 
@@ -60,9 +62,11 @@ const settingsIndexRoute = createRoute({
 const settingsSectionRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '$section',
-  validateSearch: (raw: Record<string, unknown>): { agent?: Harness } => {
+  // way: the guided steps of Remote access to open with, as the setup does.
+  validateSearch: (raw: Record<string, unknown>): { agent?: Harness; way?: RemoteWay } => {
     const agent = agentOf(raw)
-    return agent ? { agent } : {}
+    const way = wayOf(raw)
+    return { ...(agent && { agent }), ...(way && { way }) }
   },
   beforeLoad: ({ params, location }) => {
     // The links to other servers were there before.

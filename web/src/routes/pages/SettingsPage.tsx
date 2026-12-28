@@ -31,6 +31,7 @@ import { rootOf } from '@/lib/config/roots'
 import { isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, type SectionId } from '@/lib/config/sections'
 import { errorMessage } from '@/lib/errorMessage'
 import { setPalette } from '@/lib/palette'
+import { wayOf } from '@/lib/remote'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
 
@@ -240,7 +241,7 @@ export function SettingsPage() {
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'remote' && id === section && (
                   <>
-                    <RemoteSettings allowed={file?.settings?.allowed_origins} toast={toast} onRestarted={settings.refresh} />
+                    <RemoteSettings way={wayOf(search)} allowed={file?.settings?.allowed_origins} toast={toast} onRestarted={settings.refresh} />
                     <DevicesPanel toast={toast} />
                   </>
                 )}

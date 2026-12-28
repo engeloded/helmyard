@@ -12,6 +12,9 @@ ssh -L 7171:127.0.0.1:7171 my-server
 
 Then run `helmyard login` on the server and open the link on the laptop, in Chrome or Firefox.
 
+The setup of a new install asks under **Other devices** whether you want an address for a phone or another computer. It sets
+nothing up by itself: after **Finish** it opens Settings > Remote access with your choice.
+
 ## Tailscale
 
 [Tailscale](https://tailscale.com) gives your machines a private network of their own. Only your own network reaches the
@@ -141,6 +144,12 @@ Before you log in, open the address from a device that should be kept out. You s
 
 **Listening on the network** is possible with `listen: 0.0.0.0:7171`. A login is still needed, but the traffic is plain
 HTTP, and whoever can read it can take over your login. Do it only inside a VPN or another network you trust.
+
+**Closing the plain address.** Once you are logged in at the https address while Helmyard still listens on the network,
+Home and Settings > Remote access offer **Close the plain address**. It sets `listen` to `127.0.0.1` with the same port and
+restarts Helmyard; the sessions keep running. Browsers and other Helmyards that use the plain address have to use the new
+one. It is not offered when the page would be cut off, as behind a proxy on another computer. Another proxy on another
+computer that leads to the plain address, under `allowed_origins`, stops working too.
 
 ### What the check says
 

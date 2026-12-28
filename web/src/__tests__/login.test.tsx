@@ -7,6 +7,8 @@ import { rememberPage, takeRememberedPage } from '../lib/afterLogin'
 import { APIError } from '../api/types'
 import { changeDraft, getDraft } from '../components/advanced/commandDraft'
 
+const commonNameMock = vi.fn()
+vi.mock('../lib/loginAddress', () => ({ isCommonName: (name: string) => commonNameMock(name) }))
 const logInMock = vi.fn()
 const checkLoginMock = vi.fn()
 vi.mock('../api/client', () => ({
@@ -33,6 +35,7 @@ function renderAt(path: string) {
 const field = () => screen.findByLabelText('Login code')
 
 beforeEach(() => {
+  commonNameMock.mockReset().mockReturnValue(false)
   logInMock.mockReset().mockResolvedValue(undefined)
   checkLoginMock.mockReset().mockResolvedValue(undefined)
   sessionStorage.clear()
@@ -40,6 +43,23 @@ beforeEach(() => {
 afterEach(() => window.history.replaceState(null, '', '/'))
 
 describe('LoginPage', () => {
+  it('says before a code is typed that this address takes none, and leaves the field to who allowed it', async () => {
+    commonNameMock.mockReturnValue(true)
+    renderAt('/login')
+    expect(await screen.findByRole('note')).toHaveTextContent('open the whole link it prints')
+    expect(screen.queryByText(/type the code here/)).toBeNull()
+    expect(commonNameMock).toHaveBeenCalledWith(window.location.hostname)
+    fireEvent.change(await field(), { target: { value: 'abcd' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    await waitFor(() => expect(logInMock).toHaveBeenCalledWith('abcd', expect.any(String)))
+  })
+
+  it('offers the code at any other address', async () => {
+    renderAt('/login')
+    expect(await screen.findByText(/type the code here/)).toBeInTheDocument()
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
   it('takes the code of the link, removes it from the address and waits for the button', async () => {
     window.history.replaceState(null, '', '/login#code=ABCD1234EFGH')
     renderAt('/login')

@@ -131,22 +131,14 @@ main() {
     else
         sh "$work/$name/install.sh" "$@" </dev/null || status=$?
     fi
+    # 5 is helmyard's status for an address of --listen that did not work out. All else is done then.
+    if [ "$status" = 5 ]; then
+        exit 5
+    fi
     if [ "$status" != 0 ]; then
         echo "Helmyard was not installed. Mend what is said above, then run this again." >&2
         exit "$status"
     fi
-    case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
-    *)
-        # shellcheck disable=SC2088 # it is shown, not used
-        case ${SHELL:-} in
-        */zsh) profile='~/.zshrc' ;;
-        *) profile='~/.profile' ;;
-        esac
-        echo "To run helmyard by its name, add its folder to your PATH and open a new terminal:"
-        echo "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> $profile"
-        ;;
-    esac
 }
 
 main "$@"

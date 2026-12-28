@@ -16,12 +16,14 @@ interface Props {
   onChange: (change: NonNullable<Change>) => void
   /** There only while an address is being changed. */
   onCancel?: () => void
+  /** Chosen from the start, when it can be set up here and there is no address yet. */
+  way?: RemoteWay
 }
 
 /** The choice of the way, and the steps of the chosen one. */
-export function SetAddress({ status, alsoAllowed, busy, toast, onChange, onCancel }: Props) {
+export function SetAddress({ status, alsoAllowed, busy, toast, onChange, onCancel, way: asked }: Props) {
   const offersChoice = status.ways.length > 1
-  const [way, setWay] = useState<RemoteWay | ''>(offersChoice ? status.way : 'other')
+  const [way, setWay] = useState<RemoteWay | ''>(offersChoice ? status.way || (asked && status.ways.includes(asked) ? asked : '') : 'other')
   // What Change opens takes the focus once, and not again while the user goes through the choice.
   const [opened, setOpened] = useState(Boolean(onCancel))
   return (
