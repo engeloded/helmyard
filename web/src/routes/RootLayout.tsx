@@ -27,6 +27,7 @@ import { usePaletteKey } from '@/hooks/usePaletteKey'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
 import { useFleet } from '@/hooks/useFleet'
+import { useSeen } from '@/hooks/useSeen'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
 import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
@@ -72,7 +73,9 @@ const LONGEST_UPDATE_S = 240
 function Shell() {
   const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
   const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
-  const { snapshot, servers, selfName, retryServer } = useFleet(own)
+  const { snapshot: fleet, servers, selfName, retryServer } = useFleet(own)
+  // Above every page, so that all of them agree on what has been seen.
+  const snapshot = useSeen(fleet, servers)
   const { toasts, toast, dismiss } = useToast()
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)

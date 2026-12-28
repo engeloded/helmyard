@@ -254,6 +254,11 @@ export function resumeSession(id: string, prompt?: string): Promise<ResumeRespon
   return ofServer(id, change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined))
 }
 
+/** Says that the user has seen the finished turn of which the page showed this wait. */
+export async function markSeen(ref: string, key: string): Promise<void> {
+  await call(`${sessionPath(ref)}/seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) })
+}
+
 export function killSession(id: string): Promise<KillResponse> {
   return ofServer(id, change<KillResponse>('POST', `${sessionPath(id)}/kill`))
 }
