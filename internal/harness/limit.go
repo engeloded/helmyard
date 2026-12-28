@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"os"
-	"regexp"
 	"time"
 )
 
@@ -18,8 +18,11 @@ const (
 	LimitWeekly   LimitWindow = "weekly"
 )
 
-// Limit is a usage limit that stopped an agent.
+// Limit is a usage limit or a rate limit that stopped an agent.
 type Limit struct {
+	// Rate says that requests were refused and the agent named no usage limit, so that nothing
+	// tells when it can go on.
+	Rate   bool        `json:"rate,omitempty"`
 	Window LimitWindow `json:"window,omitempty"`
 	// Until is when the limit resets, nil when the agent did not say.
 	Until *time.Time `json:"until,omitempty"`
@@ -30,6 +33,9 @@ type Limit struct {
 // anything more, so what stopped it stands there.
 const limitTail = 256 << 10
 
+// furthestReset is how far ahead a reset is believed. A time beyond it is in another unit, or none.
+const furthestReset = 35 * 24 * time.Hour
+
 // ReadLimit returns the limit that an agent's transcript ends with, nil when there is none or
 // when the agent has worked since.
 func ReadLimit(path string, format TranscriptFormat) (*Limit, error) {
@@ -39,7 +45,7 @@ func ReadLimit(path string, format TranscriptFormat) (*Limit, error) {
 	}
 	sign, apply := []byte(`"isApiErrorMessage"`), (*limitReading).claude
 	if format == TranscriptFormatCodex {
-		sign, apply = []byte(`"usage_limit_exceeded"`), (*limitReading).codex
+		sign, apply = []byte(`"codex_error_info"`), (*limitReading).codex
 	}
 	if !bytes.Contains(tail, sign) {
 		return nil, nil
@@ -131,10 +137,11 @@ type limitReading struct {
 // hit notes a limit. One that is hit again, by a try before the reset, is still the same stop.
 func (r *limitReading) hit(at time.Time, window LimitWindow, resetsAt int64) {
 	next := &Limit{Window: window, Since: at}
-	if reset := time.Unix(resetsAt, 0).UTC(); resetsAt > 0 && reset.After(at) {
+	if resetsAt > at.Unix() && resetsAt <= at.Add(furthestReset).Unix() {
+		reset := time.Unix(resetsAt, 0).UTC()
 		next.Until = &reset
 	}
-	if r.limit != nil {
+	if r.limit != nil && !r.limit.Rate {
 		next.Since = r.limit.Since
 		if next.Until == nil {
 			next.Window, next.Until = r.limit.Window, r.limit.Until
@@ -143,11 +150,26 @@ func (r *limitReading) hit(at time.Time, window LimitWindow, resetsAt int64) {
 	r.limit = next
 }
 
-// spentText is how a provider says it that fills in none of Claude's own fields. A rate limit
-// alone is not enough: a request that came too soon after others has it too.
-var spentText = regexp.MustCompile(`(?i)usage limit reached|limit exhausted|hit your [^."]*limit`)
+// refused notes a rate limit. While a usage limit lasts, that one is still what stops the agent.
+func (r *limitReading) refused(at time.Time) {
+	if r.limit != nil && (r.limit.Rate || r.limit.Until == nil || r.limit.Until.After(at)) {
+		return
+	}
+	r.limit = &Limit{Rate: true, Since: at}
+}
+
+// asked notes that the agent was told something. After a rate limit it then tries again at once,
+// while a usage limit lasts whatever it is told.
+func (r *limitReading) asked() {
+	if r.limit != nil && r.limit.Rate {
+		r.limit = nil
+	}
+}
 
 func (r *limitReading) claude(l limitLine, at time.Time) {
+	if l.Type == "user" && !l.IsSidechain {
+		r.asked()
+	}
 	if l.Type != "assistant" || l.IsSidechain {
 		return
 	}
@@ -157,9 +179,10 @@ func (r *limitReading) claude(l limitLine, at time.Time) {
 		}
 		return
 	}
-	spent := l.APIError == "usage_limit_reached" || l.Error == "rate_limit" &&
-		(l.Quota.Status == "rejected" || l.Quota.ResetsAt > 0 || spentText.Match(l.Message.Content))
-	if !spent {
+	if l.APIError != "usage_limit_reached" && (l.Error != "rate_limit" || l.Quota.Status != "rejected") {
+		if l.Error == "rate_limit" {
+			r.refused(at)
+		}
 		return
 	}
 	var window LimitWindow
@@ -184,15 +207,42 @@ func (r *limitReading) codex(l limitLine, at time.Time) {
 		r.limit = nil
 	case l.account() != nil:
 		r.windows = *p.RateLimits
+	case p.Type == "task_started":
+		r.asked()
 	case p.Type == "task_complete":
-		var failure struct {
-			Info string `json:"codex_error_info"`
-		}
-		if json.Unmarshal(p.Error, &failure) == nil && failure.Info == "usage_limit_exceeded" {
+		switch usage, rate := codexLimited(p.Error); {
+		case usage:
 			window, resetsAt := r.windows.spent()
 			r.hit(at, window, resetsAt)
+		case rate:
+			r.refused(at)
 		}
 	}
+}
+
+// codexLimited reads the code of the error that ended a turn: a word, or an object with the HTTP
+// status under the name of what failed.
+func codexLimited(failure json.RawMessage) (usage, rate bool) {
+	var code struct {
+		Info json.RawMessage `json:"codex_error_info"`
+	}
+	if json.Unmarshal(failure, &code) != nil {
+		return false, false
+	}
+	var word string
+	if json.Unmarshal(code.Info, &word) == nil {
+		return word == "usage_limit_exceeded", false
+	}
+	var failed map[string]struct {
+		Status int `json:"http_status_code"`
+	}
+	if json.Unmarshal(code.Info, &failed) != nil {
+		return false, false
+	}
+	for _, f := range failed {
+		rate = rate || f.Status == http.StatusTooManyRequests
+	}
+	return false, rate
 }
 
 // spent is the window that is used up, the one that lasts longest of two.
