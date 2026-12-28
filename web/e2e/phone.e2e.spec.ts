@@ -58,6 +58,40 @@ test.describe('on a phone', () => {
     await kill(session.id)
   })
 
+  test("Codex's quota stays in sight in the chat header, however long the model's name is", async ({ page }) => {
+    const session = await launch('codex', 'phone codex')
+    await page.route(/\/api\/sessions\/[^/]+\/chat(\?|$)/, async (route) => {
+      const answer = await route.fetch()
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), setup: { model: 'gpt-5.6-codex-max-with-a-long-name', effort: 'xhigh' } } })
+    })
+    await page.routeWebSocket(/\/api\/ws$/, (ws) => {
+      ws.connectToServer().onMessage((message) => {
+        const said = JSON.parse(String(message)) as { type: string; data: { sessions: { quota?: object[] }[] } }
+        if (said.type !== 'derived') return ws.send(message)
+        for (const one of said.data.sessions) one.quota = [{ window: 'weekly', used_percent: 61 }]
+        ws.send(JSON.stringify(said))
+      })
+    })
+    await authenticate(page)
+    await page.goto(`${loadState().baseURL}/sessions/${session.id}`)
+    const header = page.locator('[data-chat-header]')
+    await expect(header.getByText('gpt-5.6', { exact: false })).toBeAttached()
+    for (const width of [390, 430]) {
+      await page.setViewportSize({ width, height: 800 })
+      const quota = header.locator('[data-quota]')
+      await expect(quota).toBeVisible()
+      // Not only there: nothing that hides what overflows it cuts it off.
+      await expect(quota).toBeInViewport()
+      const cut = await quota.evaluate((el) => {
+        const own = el.getBoundingClientRect()
+        const at = document.elementFromPoint(own.x + own.width / 2, own.y + own.height / 2)
+        return !el.contains(at)
+      })
+      expect(cut, `at ${width}px`).toBe(false)
+    }
+    await kill(session.id)
+  })
+
   test('an app left open looks for a new version when it is shown again and when the daemon returns', async ({ page }) => {
     await authenticate(page)
     const connections: { close: () => Promise<void> }[] = []

@@ -72,6 +72,13 @@ describe('the list of sessions', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 
+  it('says that a rate limit stopped a session', async () => {
+    world.snapshot = snapshotOf([session('alpha', 1, { paused: { rate: true, since: '' } })])
+    const { list } = await show('/sessions/alpha')
+    expect(row(list, 'alpha')).toHaveTextContent('stopped by a rate limit')
+    expect(row(list, 'alpha')).not.toHaveTextContent('paused')
+  })
+
   it('calls a finished turn finished', async () => {
     world.snapshot = snapshotOf([session('alpha', 1)], { needs_you: [waitOf({ ledger_id: 'alpha', asks: 'message', message: 'All done.' })] })
     const { list } = await show()
@@ -305,5 +312,17 @@ describe('with a connected server, as the shell tells of it', () => {
     await show()
     expect(screen.getByText(/attic has 1 session of a kind that this Helmyard does not know/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Try attic/ })).toBeNull()
+  })
+})
+
+describe("Codex's quota in a row", () => {
+  it('says how full its fullest window is', async () => {
+    world.snapshot = snapshotOf([session('alpha', 1, { harness: 'codex', quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 61 }] }), session('beta', 2)], {
+      groups: [groupOf('photos', ['alpha', 'beta'])],
+    })
+    const { list } = await show()
+    expect(row(list, 'alpha').textContent).toContain('week 61%')
+    expect(row(list, 'alpha').textContent).not.toContain('12%')
+    expect(row(list, 'beta').textContent).not.toContain('%')
   })
 })

@@ -57,7 +57,8 @@ const live = shape({
   ...SESSION,
   helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
   latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
-  paused: maybe(shape({ window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
+  paused: maybe(shape({ rate: maybe(flag), window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
+  quota: maybe(list(shape({ window: maybe(oneOf(...WORDS.window)), used_percent: number, until: maybe(time) }))),
 })
 
 const wait = shape({

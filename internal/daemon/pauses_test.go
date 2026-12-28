@@ -19,6 +19,11 @@ func limitAt(at time.Time) string {
 		`","isApiErrorMessage":true,"error":"rate_limit","apiError":"usage_limit_reached","message":{"model":"<synthetic>"}}`
 }
 
+func rateLimitAt(at time.Time) string {
+	return `{"type":"assistant","timestamp":"` + at.UTC().Format(time.RFC3339Nano) +
+		`","isApiErrorMessage":true,"error":"rate_limit","message":{"model":"<synthetic>"}}`
+}
+
 func worksAt(at time.Time) string {
 	return `{"type":"assistant","timestamp":"` + at.UTC().Format(time.RFC3339Nano) + `","message":{"model":"m","content":[]}}`
 }
@@ -48,6 +53,28 @@ func TestAPauseIsNoFinishedTurn(t *testing.T) {
 	later := start.Add(2 * time.Hour)
 	if !holds(harness.Limit{Since: start, Until: &later}, start.Add(time.Minute), snap.At) || holds(harness.Limit{Since: start, Until: &later}, start.Add(time.Minute), later) {
 		t.Error("a limit holds until it resets, also after the session was reopened")
+	}
+}
+
+// A refused request is often over in a moment, so others hear of it only when it lasts.
+func TestARateLimitIsToldOnlyWhenItLasts(t *testing.T) {
+	since := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := appendTo(path, rateLimitAt(since)); err != nil {
+		t.Fatal(err)
+	}
+	rows := []store.Session{{ID: "s", ConversationID: "c", State: store.StateRunning}}
+	var p pauses
+	for after, want := range map[time.Duration]int{time.Minute: 0, 10 * time.Minute: 1} {
+		got := p.look(func(store.Session) (string, error) { return path, nil }, rows, []store.Run{{StartedAt: since}},
+			watcher.Snapshot{At: since.Add(after), Asks: []watcher.Ask{{SessionID: "s", Asks: marker.Message}}})
+		if !got.Paused["s"].Rate || len(got.Asks) != 0 {
+			t.Fatalf("after %s: %+v", after, got)
+		}
+		told := waitingNow(got)
+		if len(told) != want || want == 1 && told[0].Reason != "rate_limit" {
+			t.Errorf("after %s: %+v", after, told)
+		}
 	}
 }
 
