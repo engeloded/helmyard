@@ -33,6 +33,8 @@ interface TerminalLinkOptions {
   onOutput: (output: Uint8Array) => void;
   /** A text message that is not the answer to a ping: it says true for those. */
   onText?: (message: string) => boolean;
+  /** How long an answer to a ping can take now, where that is longer than usual. */
+  replyTimeout?: () => number;
   onRefused: (refusal: TerminalRefusal) => void;
   /** The connection ended before anything came back after the last typed input. */
   onInputLost: () => void;
@@ -69,6 +71,7 @@ export interface TerminalLink {
  */
 export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
   const { openSocket, findRefusal, onState, onOpen, onOutput, onText, onRefused, onInputLost } = options;
+  const replyTimeout = options.replyTimeout ?? (() => REPLY_TIMEOUT_MS);
   const backoff = createReconnectBackoff();
   // idle: not asked to connect yet. trying: a socket opens, or the daemon is asked why it did not.
   // waiting: for the next attempt, or for the page to be shown.
@@ -120,13 +123,13 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
   const ping = (delivery: Delivery | null = null) => {
     socket?.send(PING);
     unanswered.push(delivery);
-    wait(REPLY_TIMEOUT_MS, () => lose());
+    wait(replyTimeout(), () => lose());
   };
 
   const awaitSilence = () => {
     // A hidden page leaves the connection alone, and its timers are not to be trusted.
     if (document.hidden) window.clearTimeout(timer);
-    else if (unanswered.length > 0) wait(REPLY_TIMEOUT_MS, () => lose());
+    else if (unanswered.length > 0) wait(replyTimeout(), () => lose());
     else wait(PING_AFTER_MS, () => ping());
   };
 

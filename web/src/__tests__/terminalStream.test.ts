@@ -146,7 +146,20 @@ describe('the stream', () => {
   it('does not take a snapshot header for the answer to a ping', () => {
     vi.advanceTimersByTime(10_000) // the link asks whether the connection works
     sockets[0].text(header)
-    vi.advanceTimersByTime(6_000) // no pong came: the connection is given up
+    vi.advanceTimersByTime(31_000) // no pong came: the connection is given up
+    expect(sockets[0].readyState).toBe(2)
+  })
+
+  it('waits longer for an answer while a snapshot is on its way, and only then', () => {
+    sockets[0].text(header)
+    sockets[0].binary('scre')
+    vi.advanceTimersByTime(10_000) // silent: the link asks
+    vi.advanceTimersByTime(20_000) // the answer is behind what is still on its way
+    expect(sockets[0].readyState).toBe(FakeSocket.OPEN)
+    sockets[0].binary('en 1')
+    sockets[0].text({ type: 'pong' })
+    vi.advanceTimersByTime(10_000)
+    vi.advanceTimersByTime(6_000)
     expect(sockets[0].readyState).toBe(2)
   })
 

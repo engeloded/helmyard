@@ -18,6 +18,11 @@ type fakeStreams struct {
 	fail    error
 	handles []*fakeStream
 	yielded int
+	// failClaimed lets a stream take the window and then fail, as with a first snapshot that
+	// does not come.
+	failClaimed error
+	// claiming, if set, holds every Claim until it is closed.
+	claiming chan struct{}
 }
 
 func (f *fakeStreams) CheckStream(context.Context) error { return f.fail }
@@ -25,6 +30,14 @@ func (f *fakeStreams) CheckStream(context.Context) error { return f.fail }
 func (f *fakeStreams) Stream(_ context.Context, _ string, o tmux.StreamOptions) (streamClient, error) {
 	if f.fail != nil {
 		return nil, f.fail
+	}
+	if f.failClaimed != nil {
+		if !o.Yield {
+			for _, other := range f.handles {
+				other.release()
+			}
+		}
+		return nil, f.failClaimed
 	}
 	c := &fakeStream{pid: 2_000_000_000 + len(f.handles), holds: !o.Yield, size: [2]uint16{o.Cols, o.Rows}}
 	for _, other := range f.handles {
@@ -76,6 +89,9 @@ func (c *fakeStream) has() bool {
 }
 
 func (c *fakeStream) Claim() error {
+	if c.all.claiming != nil {
+		<-c.all.claiming
+	}
 	for _, other := range c.all.handles {
 		other.release()
 	}
@@ -303,4 +319,46 @@ func TestTheWindowHasTheSizeOfTheStreamInUse(t *testing.T) {
 	if err := again.Refresh(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A viewer that took the window and then failed to start gives it back.
+func TestStreamViewersAFailedOneGivesTheWindowBack(t *testing.T) {
+	sup, _, fake := newStreamRig(t)
+	desk := streamAs(t, sup, "desk", time.Minute)
+	fake.failClaimed = errors.New("no snapshot")
+	if _, err := sup.Stream(ctx, sup.row.ID, AttachRequest{Viewer: "phone", Cols: 40, Rows: 20}); err == nil {
+		t.Fatal("the failure was not reported")
+	}
+	if fake.holder() != 0 {
+		t.Fatalf("nobody has the window: %d", fake.holder())
+	}
+	if _, err := desk.Write([]byte("x")); err != nil || fake.holder() != 0 {
+		t.Fatalf("typing: %v %d", err, fake.holder())
+	}
+}
+
+// The claim after a pause changes nothing as a rule, so no key waits for it.
+func TestStreamViewersAKeyDoesNotWaitForAClaimAgain(t *testing.T) {
+	sup, _, fake := newStreamRig(t)
+	desk := streamAs(t, sup, "desk", time.Minute)
+	fake.claiming = make(chan struct{})
+	typed := make(chan error, 1)
+	go func() {
+		_, err := desk.Write([]byte("a"))
+		if err == nil {
+			_, err = desk.Write([]byte("b"))
+		}
+		typed <- err
+	}()
+	select {
+	case err := <-typed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a key waited for the claim")
+	}
+	fake.handles[0].release()
+	close(fake.claiming)
+	waitFor(t, "the claim", func() bool { return fake.holder() == 0 })
 }

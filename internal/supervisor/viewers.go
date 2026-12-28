@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -404,15 +405,37 @@ func (v *viewer) Write(p []byte) (int, error) {
 const claimAgain = time.Second
 
 // use notes that the user is at this viewer. tmux gives the window to a client that gets input,
-// but not to one that yields, and never to a stream.
+// but not to one that yields, and never to a stream. A claim that only makes sure of a window
+// that the stream should have is not waited for: it takes a few milliseconds, and as a rule
+// changes nothing.
 func (v *viewer) use() {
 	v.mu.Lock()
 	now := time.Now()
-	due := v.yields || v.streaming && now.Sub(v.usedAt) > claimAgain
+	yields, again := v.yields, v.streaming && now.Sub(v.usedAt) > claimAgain
 	v.usedAt = now
 	v.mu.Unlock()
-	if due {
+	switch {
+	case yields:
 		v.claim()
+	case again:
+		go v.reclaim()
+	}
+}
+
+// reclaim claims the window anew for a stream that holds it, unless another took it meanwhile.
+func (v *viewer) reclaim() {
+	v.registry.window.Lock()
+	defer v.registry.window.Unlock()
+	v.mu.Lock()
+	gone := v.yields || v.ended || v.client == nil
+	client := v.client
+	v.mu.Unlock()
+	if gone {
+		return
+	}
+	// Not under v.mu, which the next key needs.
+	if err := client.(streamClient).Claim(); err != nil && !errors.Is(err, os.ErrClosed) {
+		log.Print(err)
 	}
 }
 

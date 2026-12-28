@@ -85,12 +85,14 @@ func (s *Supervisor) Stream(ctx context.Context, sessionRowID string, req Attach
 }
 
 // startStream holds the window while the stream starts, which claims it unless it yields.
+// Also one that then fails may have claimed it: the others are noted without it, so that the
+// one used last takes it back as this one leaves.
 func (s *Supervisor) startStream(ctx context.Context, sessionRowID, tmuxSession string, v *viewer, req AttachRequest) (streamClient, bool, error) {
 	s.viewers.window.Lock()
 	defer s.viewers.window.Unlock()
 	yields := s.otherUsedLater(ctx, sessionRowID, tmuxSession, v)
 	client, err := s.streams.Stream(ctx, tmuxSession, tmux.StreamOptions{Cols: req.Cols, Rows: req.Rows, Yield: yields})
-	if err == nil && !yields {
+	if !yields {
 		s.viewers.takeFrom(v)
 	}
 	return client, yields, err

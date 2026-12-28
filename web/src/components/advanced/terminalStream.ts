@@ -38,6 +38,10 @@ export interface TerminalSnapshot {
 
 /** More than the daemon takes in one message, so it would end the connection. */
 const MAX_MESSAGE_BYTES = 1 << 20;
+/** While a snapshot is on its way, the answer to a ping can be behind all of it that the
+ *  network has not brought yet. */
+const SNAPSHOT_REPLY_TIMEOUT_MS = 30_000;
+const REPLY_TIMEOUT_MS = 5_000;
 
 /** The address of the own view: `base` is terminalUrl of the session. */
 export function terminalStreamUrl(base: string, size: { cols: number; rows: number }, viewer: string, idleMs: number): string {
@@ -160,6 +164,7 @@ export function createTerminalStream(options: TerminalStreamOptions): TerminalSt
     onState: options.onState,
     onOpen: options.onOpen,
     onText,
+    replyTimeout: () => (header ? SNAPSHOT_REPLY_TIMEOUT_MS : REPLY_TIMEOUT_MS),
     onOutput: onBinary,
     onRefused: options.onRefused,
     onInputLost: options.onInputLost,

@@ -193,7 +193,7 @@ func serveStream(conn *websocket.Conn, handle supervisor.StreamTerminal, limits 
 		case <-c.done:
 			return
 		case <-ping.C:
-			err = conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(limits.stall))
+			err = c.ping()
 		case <-c.pongs:
 			err = c.write(websocket.TextMessage, pong.data)
 		case <-c.taken:
@@ -216,11 +216,22 @@ func serveStream(conn *websocket.Conn, handle supervisor.StreamTerminal, limits 
 	}
 }
 
+// write waits for a page as long as for one that says nothing: behind a snapshot on a slow
+// network, the buffers take that long to have room again.
 func (c *streamSocket) write(kind int, data []byte) error {
-	_ = c.conn.SetWriteDeadline(time.Now().Add(c.limits.stall))
+	_ = c.conn.SetWriteDeadline(time.Now().Add(c.limits.peerTimeout))
 	return c.conn.WriteMessage(kind, data)
 }
 
+func (c *streamSocket) ping() error {
+	return c.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(c.limits.peerTimeout))
+}
+
+// errOver says that the connection is to end.
+var errOver = errors.New("api: the terminal's connection is over")
+
+// send writes a frame. A snapshot goes in parts with a ping after each: the page answers it
+// when the part has come, which tells that it is there while it sends nothing else.
 func (c *streamSocket) send(f tmux.Frame) error {
 	c.mu.Lock()
 	c.unacked += len(f.Data)
@@ -237,6 +248,8 @@ func (c *streamSocket) send(f tmux.Frame) error {
 	}
 	for rest := f.Data; len(rest) > 0; {
 		select {
+		case <-c.done:
+			return errOver
 		case <-c.pongs:
 			if err := c.write(websocket.TextMessage, pong.data); err != nil {
 				return err
@@ -248,6 +261,9 @@ func (c *streamSocket) send(f tmux.Frame) error {
 			return err
 		}
 		rest = rest[n:]
+		if err := c.ping(); err != nil {
+			return err
+		}
 	}
 	return nil
 }

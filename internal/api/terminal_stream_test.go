@@ -297,3 +297,50 @@ func TestOwnTerminalPasteIsNotLogged(t *testing.T) {
 		t.Errorf("log: %q", got)
 	}
 }
+
+// A snapshot that takes longer than a silent viewer is waited for: the pings between its parts
+// keep the connection.
+func TestOwnTerminalASlowSnapshotKeepsTheConnection(t *testing.T) {
+	r, own := newOwnRig(t)
+	r.server.limits = streamLimits{stall: time.Second, ping: time.Hour, peerTimeout: 600 * time.Millisecond}
+	conn := r.dial(ownQuery, terminalProtocol)
+	const parts = 10
+	own.stream(0).frames <- tmux.Frame{Snapshot: true, Cols: 80, Rows: 24, Data: make([]byte, parts*snapshotPart)}
+	for range parts + 1 { // the header and the parts
+		if _, _, err := conn.ReadMessage(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	say(t, conn, `{"type":"ping"}`)
+	hears(t, conn, websocket.TextMessage, `{"type":"pong"}`)
+}
+
+// Once the connection is to end, the rest of a snapshot is not sent.
+func TestOwnTerminalASnapshotStops(t *testing.T) {
+	r, own := newOwnRig(t)
+	conn := r.dial(ownQuery, terminalProtocol)
+	stream := own.stream(0)
+	stream.fail = os.ErrClosed // the stream takes no input any more
+	const total = 32 << 20
+	stream.frames <- tmux.Frame{Snapshot: true, Cols: 80, Rows: 24, Data: make([]byte, total)}
+	if _, _, err := conn.ReadMessage(); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.WriteMessage(websocket.BinaryMessage, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the input", func() bool { return len(stream.done()) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	got := 0
+	for {
+		_, data, err := conn.ReadMessage()
+		if err != nil {
+			break
+		}
+		got += len(data)
+	}
+	if got >= total {
+		t.Fatal("the whole snapshot was sent")
+	}
+}
