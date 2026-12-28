@@ -117,14 +117,27 @@ test('panes are nested, resized, enlarged, closed and brought back', async ({ pa
   await inTerminalOf(page, 'Recipe box')
 })
 
-test('the last pane has the window for itself again', async ({ page }) => {
+test('the last pane goes on as it is, and has the window for itself after a reload', async ({ page }) => {
   await openTwo(page)
+  await inPane(page, 'Harbour lights').locator('body').evaluate((body) => (body.dataset.kept = 'yes'))
   await page.keyboard.press('Alt+Shift+KeyW')
+  await expect(panes(page)).toHaveCount(1)
+  await inTerminalOf(page, 'Harbour lights')
+  await expect(inPane(page, 'Harbour lights').locator('body')).toHaveAttribute('data-kept', 'yes')
+  await expect(inPane(page, 'Harbour lights').getByRole('button', { name: 'Close this pane' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Close the tab/ })).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.xterm')).toBeVisible()
   await expect(page.locator('iframe')).toHaveCount(0)
   await expect(page.getByRole('banner')).toBeVisible()
-  await expect(page.locator('.xterm')).toBeVisible()
   await expect(page).toHaveURL(new RegExp(harbour.id))
-  // And what was closed can still come back.
+})
+
+test('what was closed comes back, and a new pane that is left goes', async ({ page }) => {
+  await openTwo(page)
+  await page.keyboard.press('Alt+Shift+KeyW')
+  await expect(panes(page)).toHaveCount(1)
+  await inTerminalOf(page, 'Harbour lights')
   await page.keyboard.press('Alt+Shift+KeyZ')
   await expect(panes(page)).toHaveCount(2)
   await inTerminalOf(page, 'Bakery orders')
@@ -280,4 +293,124 @@ test('a narrow window has no tabs and no panes, and keeps them for later', async
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(panes(page)).toHaveCount(2)
   await expectFocused(page, 'Bakery orders')
+})
+
+test('Back from the first page goes on in the pane that had it', async ({ page }) => {
+  await inTerminal(page, harbour, bakery, recipes)
+  await page.goto(loadState().baseURL + '/')
+  await page.getByRole('link', { name: 'Open session Harbour lights' }).click()
+  await expect(page.locator('.xterm')).toBeVisible()
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await pick(page, 'bakery')
+  await inTerminalOf(page, 'Bakery orders')
+  await page.goBack()
+  await expect(paneOf(page, 'Sessions')).toBeVisible()
+  await expect(paneOf(page, 'Bakery orders')).toBeVisible()
+  await expect(paneOf(page, 'Harbour lights')).toHaveCount(0)
+})
+
+test('a terminal in a tab that is not in view leaves its size to another viewer', async ({ page }) => {
+  await openTwo(page)
+  await page.keyboard.press('Alt+Shift+KeyT')
+  await expect(tabs(page)).toHaveCount(2)
+  const mine = windowSize(bakery.tmux_session)
+  const other = await page.context().newPage()
+  await other.setViewportSize({ width: 1100, height: 700 })
+  await other.goto(address(bakery))
+  await other.locator('.xterm-screen').click()
+  await expect.poll(() => windowSize(bakery.tmux_session)).not.toBe(mine)
+  const theirs = windowSize(bakery.tmux_session)
+
+  // Neither a change of the window nor the way back to it is a use of the terminal behind.
+  await page.bringToFront()
+  await page.setViewportSize({ width: 1300, height: 820 })
+  const comeBack = () => page.evaluate(() => {
+    for (const frame of document.querySelectorAll('iframe')) frame.contentDocument!.dispatchEvent(new Event('visibilitychange'))
+  })
+  await comeBack()
+  await page.waitForTimeout(1500)
+  expect(windowSize(bakery.tmux_session)).toBe(theirs)
+
+  await page.keyboard.press('Alt+Shift+Digit1')
+  await inTerminalOf(page, 'Bakery orders')
+  await expect.poll(() => windowSize(bakery.tmux_session)).not.toBe(theirs)
+
+  // In view beside the one in use, it does not take the size back either.
+  await inPane(page, 'Harbour lights').locator('.xterm-screen').click()
+  await expectFocused(page, 'Harbour lights')
+  // The browser of the tests never takes the focus from a page, so the way back to it is told.
+  await other.bringToFront()
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => windowSize(bakery.tmux_session)).toBe(theirs)
+  await page.bringToFront()
+  await comeBack()
+  await page.waitForTimeout(1500)
+  expect(windowSize(bakery.tmux_session)).toBe(theirs)
+  await inPane(page, 'Bakery orders').locator('.xterm-screen').click()
+  await expect.poll(() => windowSize(bakery.tmux_session)).not.toBe(theirs)
+  await other.close()
+})
+
+test('the panes end above the on-screen keyboard that types into one', async ({ page }) => {
+  // No browser of a computer has such a keyboard, so the viewport is made up.
+  await page.addInitScript(() => {
+    if (window.parent !== window) return
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, scale: 1, offsetTop: 0 })
+    Object.defineProperty(window, 'visualViewport', { value: viewport })
+  })
+  await openTwo(page)
+  const keyboard = (height: number) => page.evaluate((to) => {
+    Object.assign(window.visualViewport!, { height: to })
+    window.visualViewport!.dispatchEvent(new Event('resize'))
+  }, height)
+  const end = async () => { const { y, height } = await box(page, 'Bakery orders'); return Math.round(y + height) }
+  const whole = await end()
+  await keyboard(500)
+  await expect.poll(end).toBeLessThanOrEqual(500)
+  const terminal = (await inPane(page, 'Bakery orders').locator('.xterm').boundingBox())!
+  expect(terminal.y + terminal.height).toBeLessThanOrEqual(500)
+  // The search in the same pane is no terminal: the browser shows such a box by itself.
+  await inPane(page, 'Bakery orders').getByRole('button', { name: 'Session actions' }).focus()
+  await expect.poll(end).toBe(whole)
+  await inPane(page, 'Bakery orders').locator('.xterm-helper-textarea').focus()
+  await expect.poll(end).toBeLessThanOrEqual(500)
+  await keyboard(900)
+  await expect.poll(end).toBe(whole)
+})
+
+test('changes of the settings are asked about before their page goes', async ({ page }) => {
+  await inTerminal(page, harbour, bakery, recipes)
+  await page.goto(loadState().baseURL + '/settings/file')
+  const text = (at: Page | ReturnType<typeof inPane>) => at.locator('[data-section=file] textarea')
+  const dialog = page.getByRole('dialog', { name: 'Leave without saving?' })
+  await text(page).click()
+  await page.keyboard.type('# mine ')
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await dialog.getByRole('button', { name: 'Stay' }).click()
+  await expect(text(page)).toHaveValue(/# mine/)
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Leave' }).click()
+  await expect(tabs(page)).toHaveCount(2)
+
+  // In a pane, with another beside it.
+  await page.keyboard.press('Alt+Shift+Digit1')
+  await expectFocused(page, 'Settings')
+  await text(inPane(page, 'Settings')).click()
+  await page.keyboard.type('# mine ')
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await pick(page, 'bakery')
+  await inTerminalOf(page, 'Bakery orders')
+  // The other pane and the other tab go, and it goes on.
+  await page.keyboard.press('Alt+Shift+KeyW')
+  await tabs(page).nth(1).getByRole('button', { name: /^Close the tab/ }).click()
+  await expect(panes(page)).toHaveCount(1)
+  await expect(text(inPane(page, 'Settings'))).toHaveValue(/# mine/)
+  await sidebar(page).getByRole('link', { name: /Bakery orders/ }).click()
+  await dialog.getByRole('button', { name: 'Stay' }).click()
+  await expect(text(inPane(page, 'Settings'))).toHaveValue(/# mine/)
+  await sidebar(page).getByRole('link', { name: /Bakery orders/ }).click()
+  await dialog.getByRole('button', { name: 'Leave' }).click()
+  await inTerminalOf(page, 'Bakery orders')
+  await expect(panes(page)).toHaveCount(1)
 })
