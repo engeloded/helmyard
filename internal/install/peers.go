@@ -107,14 +107,16 @@ func (u *removal) removePeers() {
 		return
 	}
 	removed, err := authkeys.RemoveWhere(k.file, func(one authkeys.Entry) bool { return slices.Contains(k.ours, one) })
-	if err != nil {
+	if err != nil && removed == nil {
 		k.unsafe = err
 		return
 	}
-	if len(removed) > 0 {
-		u.h.say("Removed from %s: %s: %s.", k.file, peerLines, named(unique(removed)))
+	// What is there now is told at the end, such as a line that was changed after the question.
+	*k = readPeerKeys(u.h.Home, u.p.program)
+	gone := slices.DeleteFunc(unique(removed), func(one authkeys.Entry) bool { return slices.Contains(k.ours, one) })
+	if len(gone) > 0 {
+		u.h.say("Removed from %s: %s: %s.", k.file, peerLines, named(gone))
 	}
-	k.ours = nil
 }
 
 func unique(all []authkeys.Entry) (out []authkeys.Entry) {
@@ -136,7 +138,10 @@ func (u *removal) sayPeers() {
 	if len(k.ours) > 0 {
 		kept, why := "Kept", ""
 		if u.purge != nil {
-			kept, why = "Left", " It was not changed: "+because(k.unsafe)+"."
+			kept, why = "Left", " The file was changed by something else meanwhile."
+			if k.unsafe != nil {
+				why = " It was not changed: " + because(k.unsafe) + "."
+			}
 		}
 		var runs []string
 		for _, one := range k.ours {

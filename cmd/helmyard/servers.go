@@ -526,7 +526,8 @@ func (c *call) removePeer(file, name string) error {
 		return fmt.Errorf("more than one is called %q: give the id that helmyard peers shows", name)
 	}
 	id := found[0].ID
-	if isLogin := slices.ContainsFunc(all, func(e authkeys.Entry) bool { return e.ID == id && e.Login }); isLogin && name != id {
+	isLogin := slices.ContainsFunc(all, func(e authkeys.Entry) bool { return e.ID == id && e.Login })
+	if isLogin && name != id {
 		return fmt.Errorf("nothing was removed: a line of %s in %s forces no command of Helmyard, so its key can log in here, and it may be your own login. "+
 			"Look at the line first. To remove it all the same: helmyard peers remove %s", name, file, id)
 	}
@@ -535,6 +536,9 @@ func (c *call) removePeer(file, name string) error {
 	}
 	if _, err := ask("DELETE", "/api/peers/"+found[0].ID, nil); err != nil && !errors.Is(err, client.ErrNoDaemon) {
 		return fmt.Errorf("its key is removed, but a connection that is open could not be ended: %w", err)
+	}
+	if isLogin {
+		fmt.Fprintf(c.stdout, "A login key was removed from %s: that of %s (%s). Whoever logged in here with it needs another one now.\n", file, found[0].Name, id)
 	}
 	fmt.Fprintf(c.stdout, "%s can no longer use this Helmyard. Your sessions keep running.\n", found[0].Name)
 	return nil

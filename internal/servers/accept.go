@@ -108,7 +108,11 @@ func (a Acceptor) Accept(in io.Reader, out io.Writer) error {
 			return nil
 		}
 	}
-	if removed := authkeys.RemoveLine(a.File, offer.Line); removed != nil {
+	removed := authkeys.RemoveLine(a.File, offer.Line)
+	if errors.Is(removed, authkeys.ErrNone) {
+		removed = errors.New("the line that was added is not in " + a.File + " as it was written, so it was not taken out: look whether it is there in another form")
+	}
+	if removed != nil {
 		return errors.Join(err, fail(ReasonFailed, removed))
 	}
 	_ = say(answered{Done: true}) // the hub may have left

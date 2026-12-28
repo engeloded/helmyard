@@ -445,7 +445,7 @@ func TestPeersWarnsOfALoginKey(t *testing.T) {
 	if code, said := h.exit("peers", "remove", "laptop"); code != exitFailed || !strings.Contains(said, "nothing was removed") || h.keys() != login {
 		t.Errorf("%d %s", code, said)
 	}
-	if code, said := h.exit("peers", "remove", id); code != 0 || h.keys() != "" {
+	if code, said := h.exit("peers", "remove", id); code != 0 || h.keys() != "" || !strings.Contains(said, "A login key was removed from "+h.keysFile()+": that of laptop ("+id+").") {
 		t.Errorf("%d %s", code, said)
 	}
 }

@@ -151,6 +151,31 @@ func TestAPurgeLeavesAFileThatIsNotPlainlyTheUsers(t *testing.T) {
 	}
 }
 
+func TestAPurgeNamesWhatWasChangedAfterTheQuestion(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	one, two := r.peerLine(r.paths().program, idOne, "main1"), r.peerLine(r.paths().program, idTwo, "box")
+	file := r.keys(one, two)
+	r.out.Reset()
+	r.host.In, r.host.lines = strings.NewReader("delete\n"), nil
+	r.check(r.uninstall(Removal{Purge: true, After: func(step string) error {
+		if step == "linger" {
+			r.keys("pty,"+one, two, strings.ReplaceAll(two, idTwo, idThree))
+		}
+		return nil
+	}}))
+	said := r.out.String()
+	for _, want := range []string{
+		"Removed from " + file + ": the lines that let other Helmyards in: box (" + idTwo + ").\n",
+		"Left in " + file + ": the lines that let other Helmyards in: box (" + idThree + "). The file was changed by something else meanwhile. ",
+		"Left in " + file + ", as this Helmyard did not make them: main1 (" + idOne + `): it has the option "pty". `,
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("no %q in\n%s", want, said)
+		}
+	}
+}
+
 func TestAnUninstallNamesTheLinesOfOtherHelmyards(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())

@@ -165,6 +165,48 @@ func TestAcceptTakesBackOnlyItsOwnLine(t *testing.T) {
 	}
 }
 
+// between changes the file before the last word is heard.
+type between struct {
+	said []string
+	last func()
+}
+
+func (b *between) Read(p []byte) (int, error) {
+	if len(b.said) == 0 {
+		return 0, io.EOF
+	}
+	if len(b.said) == 1 {
+		b.last()
+	}
+	n := copy(p, b.said[0]+"\n")
+	b.said = b.said[1:]
+	return n, nil
+}
+
+func TestAcceptSaysWhenItsLineWasChanged(t *testing.T) {
+	pair, err := NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := authkeys.Path(t.TempDir())
+	in := &between{said: []string{`{"id":"0123456789abcdef","name":"laptop","public_key":"` + pair.Public + `"}`, `{"write":true}`, `{"undo":true}`}}
+	in.last = func() {
+		raw, err := os.ReadFile(file)
+		if err := errors.Join(err, os.WriteFile(file, append([]byte("pty,"), raw...), 0o600)); err != nil {
+			t.Error(err)
+		}
+	}
+	var out bytes.Buffer
+	a := Acceptor{File: file, Program: "/bin/helmyard", Hello: func() (peer.Hello, error) { return peer.Hello{Level: 1, ServerID: thereID}, nil }}
+	err = a.Accept(in, &out)
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	last := lines[len(lines)-1]
+	// A refusal is what every version of the other side takes for "it is not certain".
+	if err == nil || !strings.Contains(last, `"refused":"failed"`) || !strings.Contains(last, "not taken out") || strings.Contains(last, `"done"`) {
+		t.Errorf("%v\n%s", err, out.String())
+	}
+}
+
 func TestAcceptKeepsALineOnlyWhenTold(t *testing.T) {
 	pair, err := NewPair()
 	if err != nil {

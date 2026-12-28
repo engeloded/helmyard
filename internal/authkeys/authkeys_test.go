@@ -262,7 +262,7 @@ func TestOnlyWhatIsAskedForGoes(t *testing.T) {
 	if err := RemoveLine(path, strings.TrimSpace(one)); err != nil || read(t, path) != login+"no-pty,"+one+two {
 		t.Errorf("%v\n%s", err, read(t, path))
 	}
-	if err := RemoveLine(path, key); err != nil || read(t, path) != login+"no-pty,"+one+two {
+	if err := RemoveLine(path, key); !errors.Is(err, ErrNone) || read(t, path) != login+"no-pty,"+one+two {
 		t.Errorf("%v\n%s", err, read(t, path))
 	}
 
@@ -311,6 +311,68 @@ func TestTheFileKeepsItsGroup(t *testing.T) {
 	}
 	if info, err = os.Stat(path); err != nil || int(info.Sys().(*syscall.Stat_t).Gid) != want || info.Mode().Perm() != 0o640 {
 		t.Errorf("%v %+v, want the group %d", err, info, want)
+	}
+}
+
+// Root made the file and gave it to the user, but not its group.
+func TestAForeignGroupDoesNotKeepALine(t *testing.T) {
+	was := keepGroup
+	defer func() { keepGroup = was }()
+	ours := line(t, id, "laptop")
+	removals := map[string]func(path string) error{
+		"Remove":     func(path string) error { return Remove(path, id) },
+		"RemoveLine": func(path string) error { return RemoveLine(path, ours) },
+		"RemoveWhere": func(path string) error {
+			_, err := RemoveWhere(path, func(Entry) bool { return true })
+			return err
+		},
+	}
+	for name, remove := range removals {
+		keepGroup = func(f *os.File, _ os.FileInfo) error {
+			return &os.PathError{Op: "chown", Path: f.Name(), Err: syscall.EPERM}
+		}
+		for mode, want := range map[os.FileMode]os.FileMode{0o600: 0o600, 0o640: 0o600, 0o644: 0o604, 0o604: 0o600} {
+			path := file(t, key+" mine\n"+ours+"\n")
+			if err := errors.Join(os.Chmod(path, mode), remove(path)); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want || read(t, path) != key+" mine\n" {
+				t.Errorf("%s: %v became %v, %v\n%s", name, mode, info.Mode(), err, read(t, path))
+			}
+		}
+		keepGroup = func(*os.File, os.FileInfo) error { return syscall.EIO }
+		path := file(t, ours+"\n")
+		if err := remove(path); !errors.Is(err, syscall.EIO) || read(t, path) != ours+"\n" {
+			t.Errorf("%s: %v", name, err)
+		}
+		if all, _ := os.ReadDir(filepath.Dir(path)); len(all) != 1 {
+			t.Errorf("%s: something was left: %v", name, all)
+		}
+	}
+}
+
+func TestALineThatIsBackIsSaid(t *testing.T) {
+	was := written
+	defer func() { written = was }()
+	ours := line(t, id, "laptop") + "\n"
+	written = func(path string) {
+		if err := os.WriteFile(path, []byte(ours), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := Remove(file(t, ours), id); !errors.Is(err, ErrStill) || !strings.Contains(err.Error(), "laptop ("+id+")") {
+		t.Error(err)
+	}
+	if removed, err := RemoveWhere(file(t, ours), func(Entry) bool { return true }); !errors.Is(err, ErrStill) || len(removed) != 1 {
+		t.Errorf("%v %v", removed, err)
+	}
+	written = func(path string) {
+		if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := Remove(file(t, ours), id); !errors.Is(err, ErrUnsure) {
+		t.Error(err)
 	}
 }
 

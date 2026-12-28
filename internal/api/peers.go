@@ -144,16 +144,18 @@ func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
 	}
 	if name != "" {
 		// It let itself in with a line that is as it should be. Another one with its id may be a login key.
-		file, others := authkeys.Path(s.cfg.Home), false
-		_, err := authkeys.RemoveWhere(file, func(e authkeys.Entry) bool {
-			others = others || e.ID == name && e.Problem != ""
-			return e.ID == name && e.Problem == ""
-		})
+		file := authkeys.Path(s.cfg.Home)
+		_, err := authkeys.RemoveWhere(file, func(e authkeys.Entry) bool { return e.ID == name && e.Problem == "" })
 		if err != nil {
 			writeError(w, r, err)
 			return
 		}
-		if others {
+		left, err := authkeys.List(file)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if slices.ContainsFunc(left, func(e authkeys.Entry) bool { return e.ID == name }) {
 			writeJSON(w, http.StatusConflict, apiError{Error: "a line with this id was changed by hand and stays: helmyard peers there says how to remove it"})
 			return
 		}
