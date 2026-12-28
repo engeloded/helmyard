@@ -252,6 +252,28 @@ test.describe('with VS Code', () => {
       await kill(talk.id)
     })
 
+    test('another worktree can be chosen, and the session keeps it', async ({ page }, info) => {
+      const talk = await claudeInTree()
+      const { baseURL, work } = loadState()
+      await page.goto(`${baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      const choose = page.getByRole('button', { name: 'Choose the folder of the editor' }).first()
+      await choose.click()
+      await page.screenshot({ path: info.outputPath('choose.png'), animations: 'disabled' })
+      await page.getByRole('menuitemradio', { name: /main checkout/ }).click()
+      // The page shows the choice at once, and still does when it is loaded anew.
+      const main = page.getByRole('link', { name: 'Open in editor', exact: true })
+      const toMain = `/editor?${new URLSearchParams({ folder: work, session: talk.id })}`
+      await expect(main).toHaveAttribute('href', toMain)
+      await page.goto(`${baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await expect(main).toHaveAttribute('href', toMain)
+      await choose.click()
+      await page.getByRole('menuitemradio', { name: /Automatic/ }).click()
+      await expect(page.getByRole('link', { name: 'Open in editor: feat-x' })).toBeVisible()
+      await kill(talk.id)
+    })
+
     test('on a phone the folder is named, and nothing sticks out', async ({ browser }, info) => {
       const talk = await claudeInTree()
       const context = await browser.newContext(PHONE)
@@ -262,7 +284,12 @@ test.describe('with VS Code', () => {
       const named = page.getByRole('link', { name: 'Open in editor: feat-x' })
       await expect(named).toBeVisible()
       await page.screenshot({ path: info.outputPath('phone-actions.png'), animations: 'disabled' })
+      await page.getByRole('button', { name: 'Choose the folder of the editor' }).click()
+      await expect(page.getByRole('menuitemradio', { name: /main checkout/ })).toBeInViewport()
+      await page.screenshot({ path: info.outputPath('phone-choose.png'), animations: 'disabled' })
       await page.keyboard.press('Escape')
+      // The next Escape would only take the tooltip of the arrow away.
+      await page.getByRole('dialog', { name: 'Session actions' }).getByRole('button', { name: 'Close', exact: true }).click()
       await page.getByRole('button', { name: 'Changes' }).click()
       await expect(page.getByText('Editor opens feat-x')).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

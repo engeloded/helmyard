@@ -1,6 +1,8 @@
 import { useAway } from '@/hooks/useAway'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
+import type { EditorChoice } from '@/hooks/useEditorFolder'
+import { EditorFolderMenu } from './EditorFolderMenu'
 import { Link } from '@tanstack/react-router'
 import { Code, Copy, ExternalLink } from 'lucide-react'
 import { getAbout } from '@/api/client'
@@ -25,8 +27,8 @@ interface SessionSideProps {
   session: Session
   /** Changes with the state of the session, to read what happened again. */
   stamp: string
-  /** The folder that the editor opens, once it is known. */
-  editorFolder?: string
+  /** What the editor opens, and the choice of it. */
+  editor?: EditorChoice
   /** Something here led to another session. */
   onLeave?: () => void
   /** Gets how many files are not committed. */
@@ -37,13 +39,13 @@ interface SessionSideProps {
 
 /** SessionSide is what there is to know beside the conversation: the folder and what changed in it,
  *  what happened to the session, and the sessions that belong with it. It reads only while it shows. */
-export function SessionSide({ session, stamp, editorFolder, onLeave, onCount, unfolds }: SessionSideProps) {
+export function SessionSide({ session, stamp, editor, onLeave, onCount, unfolds }: SessionSideProps) {
   const { id } = session
   const changes = useChanges(id, stamp, onCount)
   const about = usePolled(id, stamp, ABOUT_EVERY_MS, () => getAbout(id))
   return (
     <div className="divide-y divide-border">
-      <FolderPart session={session} editorFolder={editorFolder} />
+      <FolderPart session={session} editor={editor} />
       <ChangesParts sessionId={id} cwd={session.cwd} changes={changes} unfolds={unfolds} />
       {about.error && !about.data && <Problem>{about.error}</Problem>}
       {about.data && <AboutParts about={about.data} onLeave={onLeave} />}
@@ -57,7 +59,8 @@ const Problem = ({ children }: { children: string }) => (
   </p>
 )
 
-function FolderPart({ session, editorFolder }: { session: Session; editorFolder?: string }) {
+function FolderPart({ session, editor }: { session: Session; editor?: EditorChoice }) {
+  const editorFolder = editor?.data?.folder
   const { healthz, toast } = useShell()
   const { cwd } = session
   // The editor here has only the folders of this machine.
@@ -86,6 +89,7 @@ function FolderPart({ session, editorFolder }: { session: Session; editorFolder?
             </Link>
           </Tip>
         )}
+        {hasEditor && editor && <EditorFolderMenu editor={editor} className="h-8" />}
         {hasEditor && <NewWindowButton label="Open editor in new window" path={editorPagePath(target.folder, target.session)} />}
       </div>
       {elsewhere && (

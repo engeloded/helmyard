@@ -15,7 +15,7 @@ vi.mock('../components/advanced/WebTerminal', () => ({
 }))
 vi.mock('../api/client', () => ({
   listMessages: async () => [],
-  getEditorFolder: () => (world.editorFolder ? Promise.resolve(world.editorFolder) : Promise.reject(new APIError('not asked', 404))),
+  getEditorFolder: () => (world.editorFolder ? Promise.resolve({ folder: world.editorFolder, chosen: false, worktrees: [] }) : Promise.reject(new APIError('not asked', 404))),
   getChat: () => Promise.reject(new APIError('Not started yet.', 409, { reason: 'no_conversation' })),
   getSession: (id: string) => {
     world.reads += 1

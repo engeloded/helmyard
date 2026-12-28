@@ -43,7 +43,10 @@ export function EditorPage() {
       void navigate({ to: '/editor', search: { folder: found ?? folder }, replace: true })
     }
     const timer = setTimeout(go, LOOK_UP_MS)
-    getEditorFolder(session).then(go, () => go())
+    getEditorFolder(session).then(
+      (found) => go(found.folder),
+      () => go(),
+    )
     return () => {
       isDone = true
       clearTimeout(timer)
