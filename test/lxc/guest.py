@@ -93,6 +93,11 @@ def remember(**more):
     old = recall()
     with open(STATE, "w") as file:
         json.dump({**old, **more}, file)
+    # A power cut takes what is not on the disk yet. These are the notes of the test: what Helmyard writes is its own matter.
+    for path in (STATE, f"{HOME}/starts.jsonl"):
+        if os.path.exists(path):
+            with open(path) as file:
+                os.fsync(file.fileno())
 
 
 def recall():
