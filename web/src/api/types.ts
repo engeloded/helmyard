@@ -46,6 +46,7 @@ export interface Session {
 
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
+  activity?: Activity
   /** The live session that looks after this one. */
   helper_of?: string
   last_activity?: string
@@ -105,6 +106,9 @@ export interface LatestOutput {
 export type Asks = 'question' | 'dialog' | 'plan' | 'message'
 /** An alert can also be about a usage limit, which waits for nobody. */
 export type BellAsks = Asks | 'limit'
+
+/** How the server says a session stands; absent when nobody can tell. */
+export type Activity = 'needs_you' | 'finished' | 'working' | 'idle'
 
 /** One thing that waits for the user. */
 export interface Wait {
