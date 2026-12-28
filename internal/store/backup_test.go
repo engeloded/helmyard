@@ -54,6 +54,7 @@ var oldRows = [][]string{
 	{`UPDATE sessions SET effort='high' WHERE id='pl'`},
 	{`INSERT INTO servers(key,server_id,name,transport,address,credential,created_at) VALUES('boxbox','id','box','ssh','box','own_key','` + oldTime + `')`},
 	{`UPDATE servers SET bell_mark=7 WHERE key='boxbox'`},
+	{`UPDATE logins SET name='phone' WHERE id='l'`},
 }
 
 // oldDatabase makes the database as a program of that version left it.

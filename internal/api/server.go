@@ -257,6 +257,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/sessions/{id}/git":              s.repository,
 		"GET /api/sessions/{id}/git/diff":         s.fileDiff,
 		"GET /api/sessions/{id}/editor-folder":    s.editorFolderOf,
+		"PUT /api/sessions/{id}/editor-folder":    s.chooseEditorFolder,
 		"GET /api/sessions/{id}":                  s.getSession,
 		"PATCH /api/sessions/{id}":                s.patchSession,
 		"DELETE /api/sessions/{id}":               s.deleteSession,

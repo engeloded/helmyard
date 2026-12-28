@@ -9,7 +9,7 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12}
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -191,6 +191,12 @@ const schemaV8 = `ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '
 // schemaV11 keeps what a logged-in browser is called, "" for those from before. The browser proposes
 // it, so it is anybody's text.
 const schemaV11 = `ALTER TABLE logins ADD COLUMN name TEXT NOT NULL DEFAULT '';`
+
+// The worktree that the user chose for the editor of a session.
+const schemaV12 = `CREATE TABLE editor_folders (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  folder     TEXT NOT NULL
+);`
 
 // schemaV9 are the other Helmyards that this one reaches. The key is what the pages call one, and never
 // changes; server_id is what it calls itself. No secret is here: a private key is a file.

@@ -1,6 +1,7 @@
 package gitview
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -8,26 +9,17 @@ import (
 	"strings"
 )
 
-// Membership is how a folder stands to the repository of another one.
-type Membership int
-
-const (
-	// ForeignFolder is not in that repository, or that cannot be told.
-	ForeignFolder Membership = iota
-	// SameRepository is in one of its worktrees.
-	SameRepository
-	// GoneFolder was in or beside it and is not there any more, such as a removed worktree.
-	GoneFolder
-)
-
 // WorktreeOf is the root of the worktree that place is in, when it belongs to the same repository
-// as own. It reads the repository's own files and starts no git process, so the configuration of a
-// foreign folder never runs.
-func WorktreeOf(own, place string) (root string, is Membership) {
+// as own, and "" when not. isLinked says that it is not the main one. It reads the repository's own
+// files and starts no git process, so the configuration of a foreign folder never runs.
+//
+// What was deleted within a linked worktree leaves that one. Else a place that is gone is in none:
+// a removed worktree leaves no trace of having been one.
+func WorktreeOf(own, place string) (root string, isLinked bool) {
 	ownRoot := rootOf(own)
 	common, _ := commonDir(ownRoot, ownRoot)
 	if common == "" || !filepath.IsAbs(place) {
-		return "", ForeignFolder
+		return "", false
 	}
 	dir := filepath.Clean(place)
 	isGone := false
@@ -40,56 +32,46 @@ func WorktreeOf(own, place string) (root string, is Membership) {
 	}
 	root = rootOf(dir)
 	found, isLinked := commonDir(root, ownRoot)
-	switch {
-	// What was deleted within a linked worktree leaves that one.
-	case found == common && (!isGone || isLinked):
-		return root, SameRepository
-	case !isGone:
-		return "", ForeignFolder
+	if found != common || isGone && !isLinked {
+		return "", false
 	}
-	switch {
-	// Within a repository it is that one's: within the main worktree of this one, or foreign.
-	case root != "" && found == common:
-		return "", GoneFolder
-	case root == "" && isRemovedWorktree(dir, filepath.Clean(place), common):
-		return "", GoneFolder
-	}
-	return "", ForeignFolder
+	return root, isLinked
 }
 
-// isRemovedWorktree tells whether place, which is gone from dir and is in no repository, was in a
-// worktree. Git keeps nothing of a removed one, so it goes by where worktrees are: beside the main
-// one under a name that begins with its name, or in a folder that holds others of them.
-func isRemovedWorktree(dir, place, common string) bool {
-	main, name := common, strings.TrimSuffix(filepath.Base(common), ".git")
-	if filepath.Base(common) == ".git" {
-		main = filepath.Dir(common)
-		name = filepath.Base(main)
+// Worktree is one checkout of a repository.
+type Worktree struct {
+	Folder string `json:"folder"`
+	// Branch is the start of the commit when none is checked out.
+	Branch string `json:"branch"`
+	Main   bool   `json:"main,omitempty"`
+}
+
+const maxWorktrees = 200
+
+// Worktrees are those that git lists for the repository of dir and that are there, the main one
+// first. There is none outside a repository.
+func Worktrees(ctx context.Context, dir string) ([]Worktree, error) {
+	if root, _ := WorktreeOf(dir, dir); root == "" {
+		return nil, nil
 	}
-	for at := place; ; at = filepath.Dir(at) {
-		// The first of the folders that are gone.
-		if _, err := os.Stat(filepath.Dir(at)); err != nil && at != filepath.Dir(at) {
+	raw, err := git(ctx, dir, nil, maxOutput, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return nil, err
+	}
+	var out []Worktree
+	listed := 0
+	for line := range strings.SplitSeq(string(raw), "\x00") {
+		folder, ok := strings.CutPrefix(line, "worktree ")
+		if !ok {
 			continue
 		}
-		dir = resolved(dir)
-		if dir == filepath.Dir(main) {
-			rest, isNamed := strings.CutPrefix(filepath.Base(at), name)
-			return isNamed && rest != "" && strings.ContainsRune("-_.", rune(rest[0]))
-		}
-		break
-	}
-	links, err := os.ReadDir(filepath.Join(common, "worktrees"))
-	if err != nil {
-		return false
-	}
-	for _, link := range links {
-		gitDir := filepath.Join(common, "worktrees", link.Name())
-		other := pointedAt(filepath.Join(gitDir, "gitdir"), "", gitDir) // "" when it is gone
-		if other != "" && filepath.Dir(filepath.Dir(other)) == dir {
-			return true
+		listed++
+		// Only what belongs to the repository by its own files too.
+		if root, isLinked := WorktreeOf(dir, folder); root != "" && root == resolved(folder) && len(out) < maxWorktrees {
+			out = append(out, Worktree{Folder: root, Branch: Branch(root), Main: listed == 1 && !isLinked})
 		}
 	}
-	return false
+	return out, nil
 }
 
 // commonDir is the folder that all worktrees of the repository of root share, "" when there is
