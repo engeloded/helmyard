@@ -1,52 +1,12 @@
-import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { claudeTalk, needsPermission } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
 import { daemonApi, launch, showTerminal, tmux } from './helpers'
-import { config, makeRun } from './setup'
+import { twoServers } from './two-servers'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
-
-/** Two daemons, of which the first is connected to the second under the name my-vm. The helpers ask
- *  the one that was made last, so what the first needs of them is done in between. */
-async function twoServers(onFirst?: () => Promise<unknown>) {
-  const bin = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'helmyard-ssh-'))
-  const hub = await makeRun(() => config(), { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` })
-  await onFirst?.()
-  const there = await makeRun(() => config())
-  const teardown = async () => {
-    await there.teardown()
-    await hub.teardown()
-    fs.rmSync(bin, { recursive: true, force: true })
-  }
-  try {
-    fs.mkdirSync(path.join(there.state.home, '.local/bin'), { recursive: true })
-    fs.symlinkSync(there.state.bin, path.join(there.state.home, '.local/bin/helmyard'))
-    const env = Object.entries(there.state.env).map(([name, value]) => `'${name}=${value}'`).join(' ')
-    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nif [ -e '${bin}/off' ]; then sleep 2; echo 'ssh: connect to host box port 22: Operation timed out' >&2; exit 255; fi\necho $$ >> '${bin}/pids'\nexec env -i ${env} /bin/sh -c "$3"\n`, { mode: 0o755 })
-    cp.execFileSync(hub.state.bin, ['servers', 'add', '--use-my-ssh', '--name', 'my-vm', 'box'], { env: hub.state.env, stdio: 'pipe' })
-  } catch (error) {
-    await teardown()
-    throw error
-  }
-  // The VPN: when it goes off, nothing ends the connection, and nothing comes through it any more.
-  const vpn = {
-    off: () => {
-      fs.writeFileSync(path.join(bin, 'off'), '')
-      for (const pid of fs.readFileSync(path.join(bin, 'pids'), 'utf8').trim().split('\n').map(Number)) {
-        try {
-          process.kill(-pid, 'SIGSTOP') // the hub gives each a group of its own
-        } catch {
-          // an earlier connection, which has ended
-        }
-      }
-    },
-    on: () => fs.rmSync(path.join(bin, 'off')),
-  }
-  return { hub, there, teardown, vpn }
-}
 
 test('the sessions of a connected server are in the list, and one of them works through it', async ({ browser }) => {
   test.setTimeout(120_000)
