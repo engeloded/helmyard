@@ -84,8 +84,16 @@ test('a session is closed from its own page, which leads back to the list', asyn
   await row(page, session.id).getByRole('link', { name: /closed from inside/ }).click()
   await expect(page).toHaveURL(new RegExp(`/sessions/${session.id}$`))
   // A phone has it in the sheet: its header has no room.
-  if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
-  await page.getByRole('button', { name: 'Close session' }).click()
+  const ask = async () => {
+    if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
+    await page.getByRole('button', { name: 'Close session' }).click()
+  }
+  await ask()
+  // The sheet must be gone, with what had the focus in it.
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: isMobile ? 'Session actions' : 'Close session' })).toBeFocused()
+  await ask()
   await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
   await expect(page).toHaveURL(/\/$/)

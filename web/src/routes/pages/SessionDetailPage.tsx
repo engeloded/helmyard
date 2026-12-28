@@ -634,6 +634,7 @@ export function SessionDetailPage() {
           session={currentSession}
           open={true}
           onClose={() => setKillOpen(false)}
+          returnFocus={sheetButtonRef}
           onToast={toast}
           onSuccess={(ended) => (ended ? leaveEnded(currentSession.id) : rereadSession())}
         />

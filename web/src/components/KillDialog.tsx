@@ -50,8 +50,9 @@ export function KillDialog({ session, open, onClose, onToast, onSuccess, returnF
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         onCloseAutoFocus={(event) => {
-          const to = returnFocus?.current ?? opener
-          if (!(to instanceof HTMLElement) || !to.isConnected) return
+          const kept = opener !== document.body && opener?.isConnected
+          const to = kept ? opener : returnFocus?.current
+          if (!(to instanceof HTMLElement)) return
           event.preventDefault()
           to.focus()
         }}
