@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,29 +53,23 @@ func loginCommand(goos, shell string, names []string) []string {
 	return []string{"/bin/zsh", "-ilc", script}
 }
 
-// loginEnv is what the user has in a terminal for loginNames. A daemon started by systemd or
+// LoginEnv is what the user has in a terminal for loginNames, and so what sessions get. With an error
+// it is what this process has, since the shell gave no answer. The PATH can be pinned.
+//
+// A daemon started by systemd or
 // launchd has a short PATH that lacks the folders agents are installed in, and does not see
 // what a profile exports. The shell starts with the daemon's own variables, as those of the
 // panes do.
-func loginEnv() map[string]string {
+func LoginEnv() (map[string]string, error) {
 	found, err := askLogin(runtime.GOOS, os.Getenv("SHELL"), nil, loginNames)
-	if err == nil {
-		return found
+	if err != nil {
+		found = map[string]string{}
+		for _, name := range loginNames {
+			found[name] = os.Getenv(name)
+		}
 	}
-	log.Printf("supervisor: the login shell did not answer, using the daemon's environment: %v", err)
-	found = map[string]string{}
-	for _, name := range loginNames {
-		found[name] = os.Getenv(name)
-	}
-	return found
-}
-
-// LoginEnv is what sessions get for these variables, for a program that has to find the same agents
-// and the same folders. The PATH can be pinned.
-func LoginEnv() map[string]string {
-	found := loginEnv()
 	found[pathName] = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), found[pathName])
-	return found
+	return found, err
 }
 
 // LoginPath is the PATH that sessions get from a daemon with this one, for the installer.

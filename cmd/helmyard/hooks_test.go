@@ -58,7 +58,7 @@ func TestHooksInstallStatusAndUninstall(t *testing.T) {
 	if code, out = h.exit("hooks", "status"); !strings.Contains(out, "not approved") {
 		t.Fatal(code, out)
 	}
-	if code, out = h.exit("hooks", "approve"); code != exitOK {
+	if code, out = h.exit("hooks", "approve"); code != exitOK || !strings.Contains(out, filepath.Join(h.dir, ".codex", "config.toml")) {
 		t.Fatal(code, out)
 	}
 	if code, out = h.exit("hooks", "status"); !strings.Contains(out, codex+": installed, approved") {
@@ -89,6 +89,21 @@ func TestHooksInstallStatusAndUninstall(t *testing.T) {
 		if code, out = h.exit(args...); code != exitUsage {
 			t.Fatal(args, code, out)
 		}
+	}
+}
+
+// Without an answer of the login shell the files are those of this terminal, which is said in its words.
+func TestHooksWithoutTheLoginShell(t *testing.T) {
+	h := newHome(t)
+	named := filepath.Join(h.dir, "named")
+	h.more = []string{"SHELL=/bin/bash", "CLAUDE_CONFIG_DIR=" + named, "HELMYARD_SESSION_PATH=/usr/bin:/bin"}
+	if err := os.WriteFile(filepath.Join(h.dir, ".profile"), []byte("exit 3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := h.exit("hooks", "install")
+	if code != exitOK || !strings.Contains(out, "your login shell could not be asked") || !strings.Contains(out, "this terminal's own") ||
+		strings.Contains(out, "daemon") || !strings.Contains(out, filepath.Join(named, "settings.json")+": set the Stop hook") {
+		t.Fatal(code, out)
 	}
 }
 

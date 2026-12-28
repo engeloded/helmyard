@@ -32,13 +32,22 @@ func agentsHere(c *config.Config) (found func(store.Harness) bool, codex func() 
 
 // asSession gives this process the folders of the agents and the PATH that sessions get, which a command
 // over SSH does not have by itself. What else is in the PATH of this terminal is looked at after that.
-func asSession() error {
-	for name, value := range supervisor.LoginEnv() {
+func asSession(stderr io.Writer) error {
+	login, err := supervisor.LoginEnv()
+	if err != nil {
+		fmt.Fprintf(stderr, "warning: your login shell could not be asked (%v). Agents are looked for with this terminal's own\n"+
+			"environment. If your profile sets CLAUDE_CONFIG_DIR or CODEX_HOME, check that the files named here are the right ones.\n", err)
+	}
+	for name, value := range login {
 		if name == "PATH" {
 			value += string(filepath.ListSeparator) + os.Getenv(name)
 		}
-		if err := os.Setenv(name, value); err != nil {
-			return err
+		set := os.Setenv(name, value)
+		if value == "" {
+			set = os.Unsetenv(name)
+		}
+		if set != nil {
+			return set
 		}
 	}
 	return nil
@@ -56,7 +65,7 @@ func hooksCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "helmyard:", err)
 		return exitFailed
 	}
-	if err := asSession(); err != nil {
+	if err := asSession(stderr); err != nil {
 		fmt.Fprintln(stderr, "helmyard:", err)
 		return exitFailed
 	}
@@ -175,5 +184,9 @@ func approveHooks(setup *hooks.Setup, file hooks.File, dryRun bool, stdout io.Wr
 	if dryRun {
 		return nil
 	}
-	return setup.Approve(ctx, now.Plan)
+	if err := setup.Approve(ctx, now.Plan); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "%s: Codex keeps the approval here\n", filepath.Join(filepath.Dir(file.Path), "config.toml"))
+	return nil
 }

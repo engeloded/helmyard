@@ -37,7 +37,7 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	cfg, _, configErr := loadConfig(io.Discard)
-	sessionErr := asSession() // it judges what the sessions find, not this terminal
+	sessionErr := asSession(stderr) // it judges what the sessions find, not this terminal
 	host, dataDir, err := doctorHost(cfg)
 	cwd, cwdErr := os.Getwd()
 	if err := errors.Join(sessionErr, err, cwdErr); err != nil {
