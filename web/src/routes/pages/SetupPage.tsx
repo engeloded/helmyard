@@ -103,6 +103,7 @@ export function SetupPage() {
           draft={draft}
           onChange={setDraft}
           origins={settings.allowed_origins}
+          remote={file.remote_origin}
           listen={info.listen.by === '' ? writeListen(draft.listen) : info.listen.address}
           text={() => applyDraft(file.text, settings, draft, info).text}
         />

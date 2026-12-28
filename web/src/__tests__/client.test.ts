@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AUTH_INVALID_EVENT,
   checkLogin,
+  clearLeftovers,
   createNotificationsWebSocket,
   createServerWebSocket,
   createWebSocket,
@@ -9,6 +10,7 @@ import {
   getAgentModels,
   getAgentScreen,
   getAgents,
+  getCloudflare,
   getFolderChoices,
   getFolders,
   getHistory,
@@ -20,14 +22,19 @@ import {
   terminalUrl,
   listSessions,
   logIn,
+  removeRemote,
   resumeSession,
   setEditorTheme,
+  setRemote,
   updateSessionLabel,
 } from '../api/client'
 import { APIError } from '../api/types'
 import { make, snapshotOf } from './homeWorld'
 
 const answer = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status })
+
+const front = vi.hoisted(() => vi.fn())
+vi.mock('../lib/frontSignIn', () => ({ openFrontSignIn: front }))
 
 const fetchMock = vi.fn<typeof fetch>()
 const invalid = vi.fn()
@@ -53,13 +60,13 @@ describe('the API client', () => {
     await updateSessionLabel('s1', 'name')
     const { path, init } = asked()
     expect(path).toBe('/api/sessions/s1')
-    expect(init).toEqual({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"label":"name"}' })
+    expect(init).toEqual({ method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: '{"label":"name"}' })
   })
 
   it('sends a body only when there is something to say', async () => {
     fetchMock.mockResolvedValue(answer(200, {}))
     await resumeSession('s1')
-    expect(asked().init).toEqual({ method: 'POST' })
+    expect(asked().init).toEqual({ method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
   })
 
   it('sends quick changes of the editor\'s theme one after the other, also after a failure', async () => {
@@ -103,9 +110,9 @@ describe('the API client', () => {
     await logIn('ABCD')
     expect(asked().path).toBe('/api/login')
     expect(asked().init?.body).toBe('{"code":"ABCD"}')
-    fetchMock.mockResolvedValueOnce(answer(401, {}))
+    fetchMock.mockResolvedValueOnce(answer(401, { error: 'no' }))
     await expect(logIn('NOPE')).rejects.toMatchObject({ status: 401 })
-    fetchMock.mockResolvedValueOnce(answer(401, {}))
+    fetchMock.mockResolvedValueOnce(answer(401, { error: 'no' }))
     await expect(checkLogin()).rejects.toMatchObject({ status: 401 })
     expect(invalid).not.toHaveBeenCalled()
   })
@@ -207,5 +214,95 @@ describe('a session on another server', () => {
       fetchMock.mockResolvedValueOnce(answer(200, { ...page, items: [{ ...past, ...bad }] }))
       await expect(getHistory({}, 'kf3x9a')).rejects.toThrow('does not understand')
     }
+  })
+})
+
+describe('logIn with a name', () => {
+  const answers = (...statuses: number[]) => {
+    const fetch = vi.fn()
+    for (const status of statuses) fetch.mockResolvedValueOnce(new Response(status === 204 ? null : '{"error":"no"}', { status }))
+    vi.stubGlobal('fetch', fetch)
+    return () => fetch.mock.calls.map((call) => JSON.parse((call[1] as RequestInit).body as string) as object)
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('tries once more without it where an older daemon refuses the field', async () => {
+    const sent = answers(400, 204)
+    await logIn('ABCD', 'Chrome on Linux')
+    expect(sent()).toEqual([{ code: 'ABCD', name: 'Chrome on Linux' }, { code: 'ABCD' }])
+  })
+
+  it('does not try a third time', async () => {
+    const sent = answers(400, 400)
+    await expect(logIn('ABCD', 'x')).rejects.toMatchObject({ status: 400 })
+    expect(sent()).toHaveLength(2)
+  })
+
+  it.each([401, 429])('does not try again after %i', async (status) => {
+    const sent = answers(status)
+    await expect(logIn('ABCD', 'x')).rejects.toMatchObject({ status })
+    expect(sent()).toHaveLength(1)
+  })
+})
+
+describe('a change of the remote access', () => {
+  it.each([
+    ['setting', (signal: AbortSignal) => setRemote({ way: 'other', origin: 'https://a.example', anyway: false, leave: false }, signal)],
+    ['removing', (signal: AbortSignal) => removeRemote(false, signal)],
+  ])('can be given up while %s', async (_, change) => {
+    fetchMock.mockImplementation((_url, init) => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('given up')))))
+    const limit = new AbortController()
+    const asked = change(limit.signal)
+    limit.abort()
+    await expect(asked).rejects.toThrow('given up')
+  })
+})
+
+describe('what a change of the remote access left', () => {
+  it.each([[false, '/api/remote/leftovers'], [true, '/api/remote/leftovers?forget=true']])('is cleared with an answer that has nothing in it, forget %s', async (forget, path) => {
+    fetchMock.mockResolvedValue(answer(204))
+    await expect(clearLeftovers(forget)).resolves.toBeUndefined()
+    expect(String(fetchMock.mock.calls[0][0]).endsWith(path)).toBe(true)
+  })
+})
+
+describe('how far this machine is with cloudflared', () => {
+  it('is asked for with a GET', async () => {
+    fetchMock.mockResolvedValue(answer(200, { state: 'ready' }))
+    await expect(getCloudflare()).resolves.toEqual({ state: 'ready' })
+    expect(asked().path).toBe('/api/remote/cloudflare')
+    expect(asked().init?.method).toBeUndefined()
+  })
+
+  it('fails with what the daemon says', async () => {
+    fetchMock.mockResolvedValue(answer(400, { error: 'this version has no such way', reason: 'x' }))
+    await expect(getCloudflare()).rejects.toMatchObject({ status: 400, message: 'this version has no such way', body: { reason: 'x' } })
+    expect(invalid).not.toHaveBeenCalled()
+  })
+
+  it('fails with the status where the answer is no JSON', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>', { status: 502 }))
+    await expect(getCloudflare()).rejects.toBeInstanceOf(APIError)
+  })
+
+  it('says that the login is over on a 401', async () => {
+    fetchMock.mockResolvedValue(answer(401, { error: 'not logged in' }))
+    await expect(getCloudflare()).rejects.toMatchObject({ status: 401 })
+    expect(invalid).toHaveBeenCalled()
+  })
+})
+
+describe('a sign-in in front of Helmyard that has ended', () => {
+  it('is led to by a page load, and is not taken for the end of the login', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>', { status: 401 }))
+    await expect(checkLogin()).rejects.toMatchObject({ status: 511 })
+    expect(front).toHaveBeenCalledOnce()
+    expect(invalid).not.toHaveBeenCalled()
+  })
+
+  it('is not meant by the 401 of the daemon', async () => {
+    fetchMock.mockResolvedValue(answer(401, { error: 'not logged in' }))
+    await expect(checkLogin()).rejects.toMatchObject({ status: 401 })
+    expect(front).not.toHaveBeenCalled()
   })
 })

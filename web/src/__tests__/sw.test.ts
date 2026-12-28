@@ -364,4 +364,16 @@ describe('service worker push + notificationclick handlers', () => {
       expect(await click([pane(), windowWith(null)], '/sessions/row-9')).toContain('/sessions/row-9')
     })
   })
+
+  it('gives each new device its own notification, by the tag that the daemon names', async () => {
+    const fakeSelf = createFakeSelf()
+    await importSwWithFakeGlobal(fakeSelf)
+    for (const id of ['a', 'b']) {
+      const payload = { title: 'A new device logged in', body: '', edge: 'new_device', ledger_id: '', session_id: '', deep_link: '/settings/remote', tag: `device|${id}` }
+      fakeSelf.__dispatch('push', { data: { json: () => payload, text: () => '' }, waitUntil: () => {} })
+    }
+    expect(fakeSelf.__shown.map((one) => one.options.tag)).toEqual(['device|a', 'device|b'])
+    expect(fakeSelf.__shown[0].data?.url).toBe('/settings/remote')
+    expect(fakeSelf.__shown[0].options.requireInteraction).toBe(false)
+  })
 })

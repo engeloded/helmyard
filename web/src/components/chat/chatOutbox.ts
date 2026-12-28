@@ -143,6 +143,8 @@ const REFUSALS: Record<ChatRefusal, string> = {
   model: 'Typed as a command, this would count for new sessions too. Use the model button beside the message box.',
   address: 'This is not where the sign-in ends.',
   stays: 'The page in Terminal did not close.',
+  unanswered: 'The agent’s question is still there after its answer.',
+  unseen: 'The agent has not shown what the last key did.',
   queue: 'Helmyard cannot read the queued messages in full. Change them in Terminal.',
   answered: 'The agent’s dialog has its answer already.',
   changed: 'This is not the plan that waits now: it was changed, or the agent has begun with it. Read it again.',
