@@ -150,8 +150,9 @@ helmyard uninstall
 This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
 away what Helmyard had [Tailscale serve](remote-access.md#tailscale), and names what it could not.
 
-If other Helmyards use this one, their lines in `~/.ssh/authorized_keys` go with `--purge`, and no other line does. Without it they
-stay, of no use, and are named: `helmyard peers remove NAME` before the uninstall, or your editor after it, takes them out.
+If other Helmyards use this one, their lines in `~/.ssh/authorized_keys` go with `--purge`. Only lines go that are as this Helmyard
+made them and that run its program; it names every other line with its mark, and says why it stays. Without `--purge` all of them
+stay and are named: `helmyard peers remove NAME` before the uninstall, or your editor after it, takes them out.
 
 ## macOS
 

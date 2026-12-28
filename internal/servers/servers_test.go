@@ -148,6 +148,23 @@ func accept(t *testing.T, file string, say ...string) string {
 	return out.String()
 }
 
+// What is taken back is the line that was added, and no other with its id.
+func TestAcceptTakesBackOnlyItsOwnLine(t *testing.T) {
+	pair, err := NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := authkeys.Path(t.TempDir())
+	login := strings.TrimSpace(pair.Public) + " helmyard-peer 0123456789abcdef laptop\n"
+	if err := errors.Join(os.Mkdir(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(login), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	said := accept(t, file, `{"id":"0123456789abcdef","name":"laptop","public_key":"`+pair.Public+`"}`, `{"write":true}`, `{"undo":true}`)
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != login {
+		t.Errorf("%v %s\n%s", err, raw, said)
+	}
+}
+
 func TestAcceptKeepsALineOnlyWhenTold(t *testing.T) {
 	pair, err := NewPair()
 	if err != nil {

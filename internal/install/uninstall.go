@@ -83,7 +83,7 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 		u.h.say("Helmyard is not installed here: there is no %s.", u.p.manifest())
 	}
 	u.remote = readRemote(u.p.data)
-	u.peers = readPeerKeys(u.h.Home)
+	u.peers = readPeerKeys(u.h.Home, u.p.program)
 	if info, alive := daemon(u.p); alive && !u.ownsUnit() {
 		return stillRuns(info.PID)
 	}

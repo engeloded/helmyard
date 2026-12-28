@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -13,11 +14,13 @@ const (
 	key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"
 	id    = "0123456789abcdef"
 	other = "fedcba9876543210"
+
+	program = "/home/me/.local/bin/helmyard"
 )
 
 func line(t *testing.T, id, name string) string {
 	t.Helper()
-	got, err := Line("/home/me/.local/bin/helmyard", Entry{ID: id, Name: name}, key+" some comment")
+	got, err := Line(program, Entry{ID: id, Name: name}, key+" some comment")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +50,7 @@ func TestLine(t *testing.T) {
 		if err != nil || !strings.Contains(got, want) {
 			t.Errorf("%s: %s %v", program, got, err)
 		}
-		if e, ours := parse(got); !ours || e.ID != id || e.Problem != "" {
+		if e, ours := parse(got); !ours || e.ID != id || e.Problem != "" || e.Program != program || e.Login {
 			t.Errorf("%s: not read back", program)
 		}
 	}
@@ -82,7 +85,7 @@ func TestAddAndRemoveTouchNothingElse(t *testing.T) {
 	if got := read(t, path); got != before+"\n"+line(t, id, "laptop")+"\n"+line(t, other, "desk")+"\n" {
 		t.Errorf("%s", got)
 	}
-	if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{ID: id, Name: "laptop"}, {ID: other, Name: "desk"}}) {
+	if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{ID: id, Name: "laptop", Program: program}, {ID: other, Name: "desk", Program: program}}) {
 		t.Errorf("%v %v", got, err)
 	}
 	if err := errors.Join(Remove(path, id), Remove(path, other)); err != nil {
@@ -164,7 +167,7 @@ func TestALineWithOptionsOfTheUserIsStillOurs(t *testing.T) {
 		if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(key+" mine\n"+changed+"\n"), 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{ID: id, Name: "laptop"}}) || !Allows(path, id) {
+		if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{ID: id, Name: "laptop", Program: program}}) || !Allows(path, id) {
 			t.Errorf("%s: %v %v", name, got, err)
 		}
 		if err := Remove(path, id); err != nil {
@@ -217,7 +220,7 @@ func TestALineThatAllowsMore(t *testing.T) {
 		if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(key+" mine\n"+changed+"\n"), 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := List(path); err != nil || len(got) != 1 || got[0].ID != id || got[0].Name != "laptop" || got[0].Problem == "" {
+		if got, err := List(path); err != nil || len(got) != 1 || got[0].ID != id || got[0].Name != "laptop" || got[0].Problem == "" || got[0].Program != "" || got[0].Login == strings.Contains(changed, "command=") {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 		if Allows(path, id) {
@@ -235,6 +238,95 @@ func TestALineThatAllowsMore(t *testing.T) {
 	}
 	if e, is := parse("# " + ours); is {
 		t.Errorf("turned off: taken as %v", e)
+	}
+}
+
+func file(t *testing.T, text string) string {
+	t.Helper()
+	path := Path(t.TempDir())
+	if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(text), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestOnlyWhatIsAskedForGoes(t *testing.T) {
+	login := key + " helmyard-peer " + id + " laptop\n"
+	one, two := line(t, id, "laptop")+"\n", line(t, other, "desk")+"\r\n"
+	path := file(t, login+one+two+login)
+	removed, err := RemoveWhere(path, func(e Entry) bool { return e.Problem == "" })
+	if err != nil || len(removed) != 2 || read(t, path) != login+login {
+		t.Errorf("%v %v\n%s", removed, err, read(t, path))
+	}
+	path = file(t, login+one+"no-pty,"+one+two)
+	if err := RemoveLine(path, strings.TrimSpace(one)); err != nil || read(t, path) != login+"no-pty,"+one+two {
+		t.Errorf("%v\n%s", err, read(t, path))
+	}
+	if err := RemoveLine(path, key); err != nil || read(t, path) != login+"no-pty,"+one+two {
+		t.Errorf("%v\n%s", err, read(t, path))
+	}
+
+	// All or none, also when it cannot be written.
+	path = file(t, one+two)
+	if err := os.Chmod(filepath.Dir(path), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(filepath.Dir(path), 0o700) }()
+	if removed, err := RemoveWhere(path, func(Entry) bool { return true }); os.Geteuid() != 0 && (err == nil || removed != nil || read(t, path) != one+two) {
+		t.Errorf("%v %v", removed, err)
+	}
+}
+
+func TestAFileOfAnotherUser(t *testing.T) {
+	text := line(t, id, "laptop") + "\n"
+	path := file(t, text)
+	user = func() int { return os.Geteuid() + 1 }
+	defer func() { user = os.Geteuid }()
+	if err := Remove(path, id); !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), "belongs to another user") || read(t, path) != text {
+		t.Error(err)
+	}
+	if err := Add(path, line(t, other, "desk")); !errors.Is(err, ErrUnsafe) {
+		t.Error(err)
+	}
+}
+
+func TestTheFileKeepsItsGroup(t *testing.T) {
+	path := file(t, line(t, id, "laptop")+"\n")
+	groups, err := os.Getgroups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range groups {
+		if one != os.Getegid() && os.Chown(path, -1, one) == nil {
+			break
+		}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := int(info.Sys().(*syscall.Stat_t).Gid)
+	if err := errors.Join(os.Chmod(path, 0o640), Remove(path, id)); err != nil {
+		t.Fatal(err)
+	}
+	if info, err = os.Stat(path); err != nil || int(info.Sys().(*syscall.Stat_t).Gid) != want || info.Mode().Perm() != 0o640 {
+		t.Errorf("%v %+v, want the group %d", err, info, want)
+	}
+}
+
+func TestAFileThatIsTooLargeOrNoneIsNotRead(t *testing.T) {
+	path := file(t, line(t, id, "laptop")+"\n")
+	if err := os.Truncate(path, maxFile+1); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := List(path); got != nil || !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("%v %v", got, err)
+	}
+	if err := errors.Join(os.Remove(path), syscall.Mkfifo(path, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := List(path); got != nil || !errors.Is(err, ErrUnsafe) {
+		t.Errorf("a pipe: %v %v", got, err)
 	}
 }
 

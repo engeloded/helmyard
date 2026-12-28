@@ -496,7 +496,10 @@ func (c *call) listPeers(file string) error {
 		return err
 	}
 	for _, one := range all {
-		if one.Problem != "" {
+		if one.Login {
+			fmt.Fprintf(c.stdout, "\nWarning: the line of %s in %s forces no command of Helmyard: %s.\n"+
+				"Its key can log in here, and it may be your own login. Look at the line first. To remove it all the same:\n  helmyard peers remove %s\n", one.Name, file, one.Problem, one.ID)
+		} else if one.Problem != "" {
 			fmt.Fprintf(c.stdout, "\nWarning: the line of %s in %s is not as Helmyard made it: %s.\n"+
 				"Its bridge is refused, but SSH may still let its key in for something else. To remove it:\n  helmyard peers remove %s\n", one.Name, file, one.Problem, one.ID)
 		}
@@ -522,7 +525,12 @@ func (c *call) removePeer(file, name string) error {
 	case len(found) > 1:
 		return fmt.Errorf("more than one is called %q: give the id that helmyard peers shows", name)
 	}
-	if err := authkeys.Remove(file, found[0].ID); err != nil {
+	id := found[0].ID
+	if isLogin := slices.ContainsFunc(all, func(e authkeys.Entry) bool { return e.ID == id && e.Login }); isLogin && name != id {
+		return fmt.Errorf("nothing was removed: a line of %s in %s forces no command of Helmyard, so its key can log in here, and it may be your own login. "+
+			"Look at the line first. To remove it all the same: helmyard peers remove %s", name, file, id)
+	}
+	if err := authkeys.Remove(file, id); err != nil {
 		return err
 	}
 	if _, err := ask("DELETE", "/api/peers/"+found[0].ID, nil); err != nil && !errors.Is(err, client.ErrNoDaemon) {

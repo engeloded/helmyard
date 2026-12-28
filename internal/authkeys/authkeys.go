@@ -13,7 +13,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"syscall"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -42,6 +44,10 @@ type Entry struct {
 	ID, Name string
 	// Problem says why the line lets no bridge in, empty for one that is as it should be.
 	Problem string
+	// Program is what a line without a Problem runs the bridge of.
+	Program string
+	// Login says that no command is forced on the key: it logs its holder in, whoever that is.
+	Login bool
 }
 
 // Path is the file of the user whose home it is.
@@ -98,11 +104,21 @@ func Check(path string) (exists bool, err error) {
 			return false, fmt.Errorf("%w: %s is not what it should be", ErrUnsafe, one)
 		case info.Mode().Perm()&0o022 != 0:
 			return false, fmt.Errorf("%w: others may write to %s: make it yours alone first (chmod go-w)", ErrUnsafe, one)
+		case !isOwn(info):
+			return false, fmt.Errorf("%w: %s belongs to another user", ErrUnsafe, one)
 		case isFile && info.Size() > maxFile:
 			return false, fmt.Errorf("%w: %s is too large", ErrUnsafe, one)
 		}
 	}
 	return true, nil
+}
+
+// user is who the file has to belong to.
+var user = os.Geteuid
+
+func isOwn(info fs.FileInfo) bool {
+	owner, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(owner.Uid) == user()
 }
 
 // Add puts the line at the end of the file, which it makes when there is none.
@@ -158,14 +174,32 @@ func Allows(path, id string) bool {
 	return err == nil && found
 }
 
+// load reads the file, which is looked at first: one without an end would be read for ever.
+func load(path string) ([]byte, fs.FileInfo, error) {
+	info, err := os.Stat(path)
+	switch {
+	case err != nil:
+		return nil, nil, fmt.Errorf("authkeys: %w", err)
+	case !info.Mode().IsRegular():
+		return nil, nil, fmt.Errorf("%w: %s is not what it should be", ErrUnsafe, path)
+	case info.Size() > maxFile:
+		return nil, nil, fmt.Errorf("%w: %s is too large", ErrUnsafe, path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("authkeys: %w", err)
+	}
+	return raw, info, nil
+}
+
 // List are our lines, in the file's order, also those with a problem. Without a file there are none.
 func List(path string) ([]Entry, error) {
-	raw, err := os.ReadFile(path)
+	raw, _, err := load(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("authkeys: %w", err)
+		return nil, err
 	}
 	var out []Entry
 	for line := range strings.Lines(string(raw)) {
@@ -176,33 +210,56 @@ func List(path string) ([]Entry, error) {
 	return out, nil
 }
 
-// Remove takes out the lines with this id, and no other.
+// Remove takes out every line with this id, damaged ones too, and no other. It is for a user who named
+// it: only the mark says that the line is ours, and a login key can have it as well.
 func Remove(path, id string) error {
+	removed, err := RemoveWhere(path, func(e Entry) bool { return e.ID == id })
+	if err == nil && len(removed) == 0 {
+		return ErrNone
+	}
+	return err
+}
+
+// RemoveLine takes out what Add put there, and nothing that only has the same id.
+func RemoveLine(path, line string) error {
+	return remove(path, func(_ Entry, one string) bool { return strings.TrimRight(one, "\r\n") == line })
+}
+
+// RemoveWhere takes out those of our lines that goes says yes to, all in one step: with an error
+// none is gone. Without a file there are none.
+func RemoveWhere(path string, goes func(Entry) bool) (removed []Entry, err error) {
+	err = remove(path, func(e Entry, _ string) bool {
+		if !goes(e) {
+			return false
+		}
+		removed = append(removed, e)
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	return removed, nil
+}
+
+func remove(path string, goes func(e Entry, line string) bool) error {
 	exists, err := Check(path)
+	if err != nil || !exists {
+		return err
+	}
+	raw, info, err := load(path)
 	if err != nil {
 		return err
 	}
-	if !exists {
-		return ErrNone
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return fmt.Errorf("authkeys: %w", err)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("authkeys: %w", err)
-	}
 	var kept []byte
 	for line := range bytes.Lines(raw) {
-		if e, ours := parse(string(line)); !ours || e.ID != id {
+		if e, ours := parse(string(line)); !ours || !goes(e, string(line)) {
 			kept = append(kept, line...)
 		}
 	}
 	if len(kept) == len(raw) {
-		return ErrNone
+		return nil
 	}
-	return replace(path, kept, info.Mode().Perm())
+	return replace(path, kept, info)
 }
 
 // parse tells one of our lines by the mark in its comment. Whether it still allows the bridge and
@@ -213,55 +270,68 @@ func parse(line string) (Entry, bool) {
 	if err != nil || len(words) != 3 || words[0] != mark || !ValidID(words[1]) || !ValidName(words[2]) {
 		return Entry{}, false
 	}
-	return Entry{ID: words[1], Name: words[2], Problem: problem(options, words[1])}, true
+	e := Entry{ID: words[1], Name: words[2]}
+	e.Program, e.Login, e.Problem = check(options, e.ID)
+	return e, true
 }
 
-// problem says how the options let in for anything but the bridge of this id. The user may narrow a
+// check says how the options let in for anything but the bridge of this id. The user may narrow a
 // line further, in any place of it. Not every no-... does that: no-touch-required opens more.
-func problem(options []string, id string) string {
+func check(options []string, id string) (program string, isLogin bool, problem string) {
+	isLogin = !slices.ContainsFunc(options, func(option string) bool { return strings.HasPrefix(strings.ToLower(option), "command=") })
+	if program, problem = bridgeOnly(options, id); problem != "" {
+		program = ""
+	}
+	return program, isLogin, problem
+}
+
+func bridgeOnly(options []string, id string) (program, problem string) {
 	restricted, commands := false, 0
 	for _, option := range options {
 		name, value, hasValue := strings.Cut(option, "=")
 		switch name = strings.ToLower(name); name {
 		case "restrict":
 			if hasValue {
-				return "restrict has a value"
+				return "", "restrict has a value"
 			}
 			restricted = true
 		case "command":
-			if !onlyBridge(value, id) {
-				return "its command is not only the bridge of this id"
+			if program = bridgeOf(value, id); program == "" {
+				return "", "its command is not only the bridge of this id"
 			}
 			commands++
 		case "from", "expiry-time", "no-pty", "no-port-forwarding", "no-agent-forwarding", "no-x11-forwarding", "no-user-rc":
 		default:
-			return fmt.Sprintf("it has the option %q", name)
+			return "", fmt.Sprintf("it has the option %q", name)
 		}
 	}
 	switch {
 	case !restricted:
-		return "it has no restrict"
+		return "", "it has no restrict"
 	case commands != 1:
-		return "it does not have exactly one command"
+		return "", "it does not have exactly one command"
 	}
-	return ""
+	return program, ""
 }
 
-// onlyBridge reports whether the value is what command makes of one path. It takes the path out and
-// makes the value again, so that nothing has to be known of what else a shell could read in it.
-func onlyBridge(value, id string) bool {
+// bridgeOf is the path of which command makes the value, "" when it makes it of none. It takes the path
+// out and makes the value again, so that nothing has to be known of what else a shell could read in it.
+func bridgeOf(value, id string) string {
 	program, ok := strings.CutSuffix(strings.TrimPrefix(value, `"`), " bridge --peer "+id+`"`)
 	if !ok {
-		return false
+		return ""
 	}
 	if quoted, ok := strings.CutPrefix(program, "'"); ok {
 		program = strings.ReplaceAll(strings.TrimSuffix(quoted, "'"), strings.ReplaceAll(quoteInQuotes, `"`, `\"`), "'")
 	}
-	return validProgram(program) && command(program, id) == value
+	if !validProgram(program) || command(program, id) != value {
+		return ""
+	}
+	return program
 }
 
 // replace puts the content in the place of the file in one step.
-func replace(path string, content []byte, mode fs.FileMode) (err error) {
+func replace(path string, content []byte, was fs.FileInfo) (err error) {
 	f, err := os.CreateTemp(filepath.Dir(path), ".authorized_keys-helmyard-*")
 	if err != nil {
 		return fmt.Errorf("authkeys: %w", err)
@@ -272,8 +342,22 @@ func replace(path string, content []byte, mode fs.FileMode) (err error) {
 		}
 	}()
 	_, err = f.Write(content)
-	if err = errors.Join(err, f.Chmod(mode), f.Sync(), f.Close()); err != nil {
+	if err = errors.Join(err, keepGroup(f, was), f.Chmod(was.Mode().Perm()), f.Sync(), f.Close()); err != nil {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// keepGroup gives the new file the group of the old one.
+func keepGroup(f *os.File, was fs.FileInfo) error {
+	now, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	old, isKnown := was.Sys().(*syscall.Stat_t)
+	fresh, ok := now.Sys().(*syscall.Stat_t)
+	if !isKnown || !ok || old.Gid == fresh.Gid {
+		return nil
+	}
+	return f.Chown(-1, int(old.Gid))
 }
