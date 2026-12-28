@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -78,6 +79,8 @@ type Config struct {
 	// Paused are the sessions that a usage limit stopped; nil knows of none.
 	Paused func() map[string]harness.Limit
 	Bell   *notifier.InApp
+	// Tell sends an alert that is about no session, once; nil tells nobody.
+	Tell func(notifier.Event)
 	// Hooks says of each agent whether the app's hooks are installed; nil says nothing.
 	Hooks func() map[string]bool
 	// HookSetup installs them; nil when nothing can.
@@ -244,7 +247,10 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"POST /api/login":                         s.login,
 		"DELETE /api/login":                       s.logout,
 		"POST /api/login/code":                    s.loginCode,
+		"GET /api/logins":                         s.listLogins,
 		"DELETE /api/logins":                      s.logoutAll,
+		"PATCH /api/logins/{id}":                  s.renameLogin,
+		"DELETE /api/logins/{id}":                 s.endLogin,
 		"POST /api/sessions/{id}/terminal/photos": s.terminalPhoto,
 		"GET /api/push/key":                       s.pushKey,
 		"POST /api/push/subscription":             s.subscribe,
@@ -291,7 +297,7 @@ type gate struct {
 	mu     sync.Mutex
 	closed bool
 	wg     sync.WaitGroup
-	open   map[io.Closer]bool // true for a browser's
+	open   map[io.Closer]string // the id of a browser's login, "" for any other's
 }
 
 // begin admits one piece of work. done must be called once when ok.
@@ -305,17 +311,18 @@ func (g *gate) begin() (done func(), ok bool) {
 	return g.wg.Done, true
 }
 
-// hold has c closed when the server stops; the returned function lets go of it.
-func (g *gate) hold(c io.Closer, browser bool) (release func()) {
+// hold has c closed when the server stops, and when the login ends that it came with, if any. The
+// returned function lets go of it.
+func (g *gate) hold(c io.Closer, login string) (release func()) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.closed {
 		_ = c.Close()
 	}
 	if g.open == nil {
-		g.open = map[io.Closer]bool{}
+		g.open = map[io.Closer]string{}
 	}
-	g.open[c] = browser
+	g.open[c] = login
 	return func() {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -330,14 +337,34 @@ func (g *gate) held() int {
 }
 
 // closeBrowsers closes what logged-in browsers hold open.
-func (g *gate) closeBrowsers() {
+func (g *gate) closeBrowsers() { g.closeWhere(func(login string) bool { return login != "" }) }
+
+// closeLogins closes what the browsers with these logins hold open, and nobody else's.
+func (g *gate) closeLogins(ids ...string) {
+	g.closeWhere(func(login string) bool { return login != "" && slices.Contains(ids, login) })
+}
+
+func (g *gate) closeWhere(ends func(login string) bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for c, browser := range g.open {
-		if browser {
+	for c, login := range g.open {
+		if ends(login) {
 			_ = c.Close()
 		}
 	}
+}
+
+// active are the logins that hold something open now.
+func (g *gate) active() map[string]bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := map[string]bool{}
+	for _, login := range g.open {
+		if login != "" {
+			out[login] = true
+		}
+	}
+	return out
 }
 
 func (g *gate) close() {

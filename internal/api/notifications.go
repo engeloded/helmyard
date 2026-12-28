@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/engeloded/helmyard/internal/notifier"
@@ -26,12 +27,15 @@ func (s *Server) listBells(w http.ResponseWriter, r *http.Request) {
 			items = append(items, bell)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items[:min(len(items), limit)]})
 }
 
-// rangFor reports whether a bell is for who asks. Another Helmyard gets those of this one alone, and
-// not what this one heard from a third.
-func rangFor(r *http.Request, bell notifier.Bell) bool { return bell.Server == "" || !isPeer(r) }
+// rangFor reports whether a bell is for who asks. Another Helmyard gets those of this one alone, and not what
+// this one heard from a third. What is about this one's own devices is not for it either: its user has a list of
+// their own, and the link would lead to that one.
+func rangFor(r *http.Request, bell notifier.Bell) bool {
+	return bell.Server == "" && bell.Asks != notifier.NewDevice || !isPeer(r)
+}
 
 func (s *Server) dismissBell(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)

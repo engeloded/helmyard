@@ -59,3 +59,11 @@ describe('useNotifications', () => {
     expect(result.current.items).toEqual([])
   })
 })
+
+describe('openBells for a new device', () => {
+  it('keeps it until it is dismissed, as it waits for nobody', () => {
+    const entry = bell(1, { asks: 'new_device', edge: 'new_device', key: 'device|abc', session_id: '', ledger_id: undefined, cwd: '' })
+    expect(ids(openBells([entry], []))).toEqual([1])
+    expect(ids(openBells([entry], [wait('k9')]))).toEqual([1])
+  })
+})

@@ -155,3 +155,18 @@ func TestNtfyFailuresNameNoTopicServerOrToken(t *testing.T) {
 		}
 	}
 }
+
+func TestNtfyLinksANewDeviceToTheList(t *testing.T) {
+	for _, include := range []bool{true, false} {
+		url, got := ntfyServer(t, 200)
+		n := NewNtfy(config.Ntfy{Enabled: true, Server: url, Topic: "t", IncludeText: include}, "https://yard.example/")
+		if err := n.Send(t.Context(), DeviceEvent("id", "Safari on iPhone")); err != nil {
+			t.Fatal(err)
+		}
+		body := (<-got).body
+		if body["click"] != "https://yard.example/settings/remote" || body["title"] != "A new device logged in" ||
+			strings.Contains(body["message"].(string), "Safari") != include {
+			t.Errorf("include_text %v: %v", include, body)
+		}
+	}
+}

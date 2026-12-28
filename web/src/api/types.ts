@@ -104,7 +104,7 @@ export interface LatestOutput {
 
 export type Asks = 'question' | 'dialog' | 'plan' | 'message'
 /** An alert can also be about a usage limit, which waits for nobody. */
-export type BellAsks = Asks | 'limit'
+export type BellAsks = Asks | 'limit' | 'new_device'
 
 /** One thing that waits for the user. */
 export interface Wait {
@@ -249,7 +249,7 @@ export interface Project {
 /** One thing that happened to a session: a start, an end, or a wait for the user. */
 export interface Happening {
   at: string
-  what: Outcome | 'started' | 'resumed' | 'asked' | 'turn_ended' | 'undelivered' | 'paused'
+  what: Outcome | 'started' | 'resumed' | 'asked' | 'turn_ended' | 'undelivered' | 'paused' | 'new_device'
   /** Absent for a session that the app did not start. */
   session_id?: string
   name: string
@@ -477,6 +477,20 @@ export interface Bell {
   in_terminal?: boolean
   /** The key of the server where it rang, absent for this one. */
   server?: string
+}
+
+/** A browser that is logged in. */
+export interface Login {
+  id: string
+  /** Empty for a login from before there were names. */
+  name: string
+  created_at: string
+  /** Written down once an hour at most. */
+  last_used_at: string
+  /** It holds a connection open now. */
+  active: boolean
+  /** It is the browser that asks. */
+  current: boolean
 }
 
 export interface PushSubscribeRequest {

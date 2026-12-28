@@ -34,4 +34,19 @@ Before you log in, open the address from a device that should be kept out. You s
 **Listening on the network** is possible with `listen: 0.0.0.0:7171`. A login is still needed, but the traffic is plain
 HTTP, and whoever can read it can take over your login. Do it only inside a VPN or another network you trust.
 
+## The devices that are logged in
+
+**Settings > Remote access** lists every browser that is logged in, when it was used, and which one is yours. You can give each a
+name, and log one out. That ends its terminals and its alerts at once and leaves the others alone. On the command line:
+
+```sh
+helmyard remote devices              # the list
+helmyard remote devices remove ID    # log one out
+helmyard logout                      # log all of them out
+```
+
+When a new browser logs in, the others get an alert: "A new device logged in". If that was not you, log it out and look at
+what it did, because a login can run programs as you. The alert comes through whichever of the
+[alerts](features.md#alerts) you turned on.
+
 Never put Helmyard on the public internet with only its own login in front.

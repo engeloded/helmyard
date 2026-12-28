@@ -223,8 +223,11 @@ func titleOf(ev Event) string {
 	return Plain(ev.Title, maxTitle-len([]rune(end))) + end
 }
 
-// deepLink is the path of the alert's session, "" for one the app has no page of.
+// deepLink is the path of the alert's session or of the list of devices, "" for one the app has no page of.
 func deepLink(ev Event) string {
+	if ev.Asks == NewDevice {
+		return devicePage
+	}
 	if ev.LedgerID == "" {
 		return ""
 	}
@@ -256,10 +259,14 @@ func (w *WebPush) payload(ev Event) ([]byte, error) {
 	} else if len(folder) > 0 {
 		body += "\n" + ev.Cwd
 	}
-	return json.Marshal(map[string]string{
-		"title": titleOf(ev), "body": body, "edge": edge, "ledger_id": sessionRef(ev),
+	said := map[string]string{
+		"title": titleOf(ev), "body": body, "edge": ev.edge(), "ledger_id": sessionRef(ev),
 		"session_id": ev.SessionID, "deep_link": link,
-	})
+	}
+	if ev.Asks == NewDevice {
+		said["tag"] = ev.Key // one must not take the place of another
+	}
+	return json.Marshal(said)
 }
 
 func (w *WebPush) push(ctx context.Context, sub store.PushSubscription, ev Event) (failure error) {

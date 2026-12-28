@@ -402,4 +402,13 @@ describe('NotificationBell', () => {
     })
     expect(screen.getByText('other page')).toBeInTheDocument()
   })
+
+  it('tells of a new device and leads to the list of them', async () => {
+    mockState.items = [makeItem({ asks: 'new_device', edge: 'new_device', title: 'A new device logged in', message: 'Safari on iPhone' })]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /A new device logged in/ })
+    expect(link).toHaveAttribute('href', '/settings/remote')
+    expect(link).toHaveTextContent('Safari on iPhone')
+    expect(link).toHaveTextContent('Show devices')
+  })
 })

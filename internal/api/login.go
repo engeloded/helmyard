@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -16,6 +17,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 const (
@@ -163,6 +167,8 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Code string `json:"code"`
+		// Name is what the browser calls itself, for the list of devices.
+		Name string `json:"name"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -188,17 +194,22 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	_, _ = rand.Read(raw) // never fails
 	secret := base64.RawURLEncoding.EncodeToString(raw)
 	// The browser forgets the cookie it had, and nobody could end that login by hand.
-	old := loginHashes(r, s.cookieName())
-	if err := s.cfg.Store.AddLogin(uuid.NewString(), hashSecret(secret), old...); err != nil {
+	id, name := uuid.NewString(), deviceName(body.Name)
+	replaced, err := s.cfg.Store.AddLogin(id, name, hashSecret(secret), loginHashes(r, s.cookieName())...)
+	if err != nil {
 		writeError(w, r, err)
 		return
 	}
+	// A cookie that is worth nothing replaces nothing, so nobody can log in unseen by sending one.
+	if len(replaced) == 0 && s.cfg.Tell != nil {
+		s.cfg.Tell(notifier.DeviceEvent(id, name))
+	}
 	s.setCookie(w, r, secret, int(cookieAge/time.Second))
 	w.WriteHeader(http.StatusNoContent)
-	if len(old) > 0 {
+	if len(replaced) > 0 {
 		// The browser has the new cookie first, with which its other pages connect again.
 		_ = http.NewResponseController(w).Flush() // it has left when this fails
-		s.gate.closeBrowsers()
+		s.gate.closeLogins(replaced...)
 	}
 }
 
@@ -211,8 +222,7 @@ func (s *Server) checkLogin(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// logout ends this browser's login. All browsers' WebSockets are closed, and those that are
-// still logged in connect again.
+// logout ends this browser's login and closes its WebSockets.
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	login := loginOf(r)
 	if login == "" {
@@ -224,11 +234,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	if err := s.cfg.Store.DeleteLogin(login); err != nil {
+	// One that was ended since the guard looked is what was asked for.
+	if err := s.cfg.Store.DeleteLogin(login); err != nil && !errors.Is(err, store.ErrNotFound) {
 		writeError(w, r, err)
 		return
 	}
-	s.gate.closeBrowsers()
+	s.gate.closeLogins(login)
 	s.setCookie(w, r, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -255,12 +266,12 @@ func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int64{"ended": ended})
 }
 
-// hold has a WebSocket closed when the server stops or, if it is a browser's, on a logout.
+// hold has a WebSocket closed when the server stops or, if it is a browser's, when its login ends.
 // One that was let in just before a logout is held only after it, so the login is looked up
 // once more.
 func (s *Server) hold(r *http.Request, c io.Closer) (release func()) {
 	login := loginOf(r)
-	release = s.gate.hold(c, login != "")
+	release = s.gate.hold(c, login)
 	if login == "" {
 		return release
 	}

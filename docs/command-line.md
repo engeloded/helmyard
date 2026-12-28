@@ -5,6 +5,7 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 | Command | What it does |
 |---|---|
 | `helmyard login`, `logout` | Log a browser in, or log all of them out |
+| `helmyard remote devices` | See which browsers are logged in, and log one out with `remove ID` |
 | `helmyard launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--effort`, `--cwd` and `--permissions` choose the rest, and `helmyard launch --help` lists what there is |
 | `helmyard launch --shell` | Start a session that is only a shell |
 | `helmyard list`, `show ID` | See the sessions |

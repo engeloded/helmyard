@@ -1,0 +1,257 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+// loginAs logs a browser in that calls itself so.
+func (r *rig) loginAs(name string, more ...func(*http.Request)) *http.Cookie {
+	r.t.Helper()
+	said, err := json.Marshal(map[string]string{"code": r.code(), "name": name})
+	r.check(err)
+	res := r.send("POST", "/api/login", string(said), append([]func(*http.Request){noToken, func(q *http.Request) {
+		q.Host = strings.TrimPrefix(r.page, "http://")
+		q.Header.Set("Origin", r.page)
+	}}, more...)...)
+	if res.StatusCode != 204 || len(res.Cookies()) != 1 {
+		r.t.Fatalf("%d %d cookies", res.StatusCode, len(res.Cookies()))
+	}
+	return res.Cookies()[0]
+}
+
+// send is call for those who need the answer's headers.
+func (r *rig) send(method, path, body string, change ...func(*http.Request)) *http.Response {
+	r.t.Helper()
+	req, err := http.NewRequest(method, r.http.URL+path, strings.NewReader(body))
+	r.check(err)
+	req.Header.Set(tokenHeader, testToken)
+	for _, c := range change {
+		c(req)
+	}
+	res, err := http.DefaultClient.Do(req)
+	r.check(err)
+	_ = res.Body.Close()
+	return res
+}
+
+func (r *rig) devices(change ...func(*http.Request)) []Device {
+	r.t.Helper()
+	status, raw := r.call("GET", "/api/logins", "", change...)
+	var got struct{ Items []Device }
+	if err := json.Unmarshal([]byte(raw), &got); err != nil || status != 200 {
+		r.t.Fatalf("%d %s", status, raw)
+	}
+	return got.Items
+}
+
+func (r *rig) isIn(cookie *http.Cookie) bool {
+	status, _ := r.call("GET", "/api/login", "", browser(cookie))
+	return status == 204
+}
+
+func TestTheListOfDevices(t *testing.T) {
+	r := newRig(t)
+	if status, raw := r.call("GET", "/api/logins", ""); status != 200 || raw != `{"items":[]}` {
+		t.Errorf("without any: %d %s", status, raw)
+	}
+	phone := r.loginAs("Safari on iPhone")
+	r.later.Add(int64(time.Second))
+	laptop := r.loginAs(" Firefox\x1b[31m\non \u202eLinux" + strings.Repeat("x", 100))
+	r.dialBrowser(phone, "/api/ws", feedProtocol)
+	eventually(t, "a connection", func() bool { return r.server.gate.held() == 1 })
+	got := r.devices(browser(phone))
+	if len(got) != 2 || !got[1].Current || got[0].Current || !got[1].Active || got[0].Active || got[1].Name != "Safari on iPhone" ||
+		!got[0].CreatedAt.Equal(r.now()) || !got[0].LastUsedAt.Equal(r.now()) {
+		t.Fatalf("%+v", got)
+	}
+	if name := got[0].Name; len(name) != maxDeviceName || !strings.HasPrefix(name, "Firefox[31mon Linuxxx") {
+		t.Errorf("%q", name)
+	}
+	if of := r.devices(); of[0].Current || of[1].Current {
+		t.Error("the command line is no device")
+	}
+	// What proves a login is in no answer.
+	_, raw := r.call("GET", "/api/logins", "")
+	for _, cookie := range []*http.Cookie{phone, laptop} {
+		if strings.Contains(raw, cookie.Value) || strings.Contains(raw, hashSecret(cookie.Value)) {
+			t.Error("a secret is in the list")
+		}
+	}
+	r.later.Add(int64(store.LoginLifetime))
+	if got := r.devices(); len(got) != 0 {
+		t.Errorf("those that are over: %+v", got)
+	}
+}
+
+func TestADeviceIsRenamed(t *testing.T) {
+	r := newRig(t)
+	cookie := r.loginAs("Browser")
+	own := browser(cookie, with("Origin", r.page))
+	path := "/api/logins/" + r.devices()[0].ID
+	for body, want := range map[string]int{
+		`{"name":""}`: 400, `{"name":" \u001b\n "}`: 400, `{}`: 400, `{"name":"` + strings.Repeat("é", 61) + `"}`: 400, `{"name":"x","id":"y"}`: 400,
+	} {
+		if status, raw := r.call("PATCH", path, body, own); status != want {
+			t.Errorf("%s: %d %s", body, status, raw)
+		}
+	}
+	if status, _ := r.call("PATCH", "/api/logins/nobody", `{"name":"x"}`, own); status != 404 {
+		t.Errorf("nobody's: %d", status)
+	}
+	if status, _ := r.call("PATCH", path, `{"name":"x"}`, browser(cookie)); status != 401 {
+		t.Errorf("from no page of the app: %d", status)
+	}
+	if got := r.devices()[0].Name; got != "Browser" {
+		t.Errorf("%q", got)
+	}
+	long := strings.Repeat("é", 60)
+	if status, raw := r.call("PATCH", path, `{"name":" `+long+` "}`, own); status != 204 || r.devices()[0].Name != long {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
+// One login ends with all that it holds open. The others keep theirs.
+func TestEndingOneLogin(t *testing.T) {
+	r := newRig(t)
+	one, two := r.loginAs("one"), r.loginAs("two")
+	idOf := func(name string) string {
+		all := r.devices()
+		return all[slices.IndexFunc(all, func(d Device) bool { return d.Name == name })].ID
+	}
+	subscribe := func(cookie *http.Cookie) string {
+		id, err := r.store.UseLogin(hashSecret(cookie.Value))
+		r.check(err)
+		r.check(r.store.AddPushSubscription(id, store.PushSubscription{Endpoint: "https://push.example/" + id}))
+		return "https://push.example/" + id
+	}
+	subscribe(one)
+	kept := subscribe(two)
+	theirs, own := r.dialBrowser(one, "/api/ws", feedProtocol), r.dialBrowser(two, "/api/ws", feedProtocol)
+	script := r.dial("/api/ws", feedProtocol)
+	eventually(t, "three clients", func() bool { return r.server.gate.held() == 3 })
+
+	first := "/api/logins/" + idOf("one")
+	if status, _ := r.call("DELETE", first, "", browser(two)); status != 401 || !r.isIn(one) {
+		t.Errorf("from no page of the app: %d", status)
+	}
+	res := r.send("DELETE", first, "", browser(two, with("Origin", r.page)))
+	if res.StatusCode != 204 || len(res.Cookies()) != 0 {
+		t.Fatalf("%s %v", res.Status, res.Cookies())
+	}
+	ended(t, theirs)
+	if r.isIn(one) || !r.isIn(two) {
+		t.Error("the wrong login ended")
+	}
+	if subs, err := r.store.PushSubscriptions(); err != nil || len(subs) != 1 || subs[0].Endpoint != kept {
+		t.Errorf("%+v %v", subs, err)
+	}
+	eventually(t, "two clients", func() bool { return r.server.gate.held() == 2 })
+	r.read(own)
+	r.read(script)
+	if status, _ := r.call("DELETE", first, ""); status != 404 {
+		t.Errorf("once more: %d", status)
+	}
+
+	// The own one: a logout.
+	res = r.send("DELETE", "/api/logins/"+idOf("two"), "", browser(two, with("Origin", r.page)))
+	if c := res.Cookies(); res.StatusCode != 204 || len(c) != 1 || c[0].Name != two.Name || c[0].MaxAge >= 0 || c[0].Value != "" {
+		t.Errorf("%s %+v", res.Status, res.Cookies())
+	}
+	ended(t, own)
+	if r.isIn(two) || len(r.devices()) != 0 || r.server.gate.held() != 1 {
+		t.Error("still logged in")
+	}
+}
+
+// A logout, and a browser that logs in again, close their own connections alone.
+func TestALogoutLeavesTheOthersConnected(t *testing.T) {
+	r := newRig(t)
+	one, two, three := r.login(), r.login(), r.login()
+	again, out, stays := r.dialBrowser(one, "/api/ws", feedProtocol), r.dialBrowser(two, "/api/ws", feedProtocol), r.dialBrowser(three, "/api/ws", feedProtocol)
+	eventually(t, "three clients", func() bool { return r.server.gate.held() == 3 })
+	r.loginAs("", with("Cookie", one.Name+"="+one.Value))
+	ended(t, again)
+	if status, _ := r.call("DELETE", "/api/login", "", browser(two, with("Origin", r.page))); status != 204 {
+		t.Fatal(status)
+	}
+	ended(t, out)
+	eventually(t, "one client", func() bool { return r.server.gate.held() == 1 })
+	r.read(stays)
+	if !r.isIn(three) {
+		t.Error("logged out")
+	}
+}
+
+func TestANewDeviceIsTold(t *testing.T) {
+	r := newRig(t)
+	var told []notifier.Event
+	r.server.cfg.Tell = func(ev notifier.Event) { told = append(told, ev) }
+	if got := r.try("000000000000", r.page).StatusCode; got != 401 || len(told) != 0 {
+		t.Fatalf("a wrong code: %d %+v", got, told)
+	}
+	cookie := r.loginAs("Safari on iPhone")
+	if len(told) != 1 || told[0].Message != "Safari on iPhone" || told[0].Key != "device|"+r.devices()[0].ID || told[0].Asks != notifier.NewDevice {
+		t.Fatalf("%+v", told)
+	}
+	again := r.loginAs("Safari on iPhone", with("Cookie", cookie.Name+"="+cookie.Value))
+	if len(told) != 1 {
+		t.Errorf("a browser that replaces its own login: %+v", told[1:])
+	}
+	// Anybody can send a cookie. One that is worth nothing keeps nobody quiet.
+	for i, value := range []string{strings.Repeat("A", secretLength), cookie.Value} {
+		r.loginAs("", with("Cookie", cookie.Name+"="+value))
+		if len(told) != i+2 || told[i+1].Message != notifier.UnknownDevice {
+			t.Errorf("%+v", told)
+		}
+	}
+	if !r.isIn(again) {
+		t.Error("a stranger's cookie ended a login")
+	}
+}
+
+// What is about the devices here is for the user here.
+func TestAnotherHelmyardHearsOfNoDevice(t *testing.T) {
+	r := newRig(t)
+	registration, _ := r.connectPeer()
+	cookie := r.login()
+	id := r.devices()[0].ID
+	for _, route := range []string{"GET /api/logins", "PATCH /api/logins/" + id, "DELETE /api/logins/" + id} {
+		method, path, _ := strings.Cut(route, " ")
+		if status, raw := r.call(method, path, `{"name":"x"}`, asPeer(registration.Secret)); status != 403 || !strings.Contains(raw, "not_forwarded") {
+			t.Errorf("%s: %d %s", route, status, raw)
+		}
+	}
+	r.check(r.bell.Send(t.Context(), notifier.Event{Title: "app needs you", Message: "Question", Asks: "question", SessionID: "c"}))
+	r.check(r.bell.Send(t.Context(), notifier.DeviceEvent(id, "Safari on iPhone")))
+	for name, c := range map[string]struct {
+		change func(*http.Request)
+		sees   bool
+	}{"the browser": {browser(cookie), true}, "the command line": {func(*http.Request) {}, true}, "another Helmyard": {asPeer(registration.Secret), false}} {
+		for _, path := range []string{"/api/notifications", "/api/home", "/api/notifications?limit=1"} {
+			_, raw := r.call("GET", path, "", c.change)
+			if strings.Contains(raw, "Safari on iPhone") != c.sees || strings.Contains(raw, "new_device") != c.sees {
+				t.Errorf("%s, %s: %s", name, path, raw)
+			}
+			if !c.sees && !strings.Contains(raw, `"question"`) && !strings.Contains(raw, `"asked"`) {
+				t.Errorf("%s, %s: the question is missing: %s", name, path, raw)
+			}
+		}
+	}
+
+	conn := r.dialAs(asPeer(registration.Secret), "/api/notifications/ws")
+	eventually(t, "a listener", func() bool { return r.server.gate.held() == 2 }) // the bridge is the other
+	time.Sleep(50 * time.Millisecond)                                             // it subscribes right after
+	r.check(r.bell.Send(t.Context(), notifier.DeviceEvent(id, "Safari on iPhone")))
+	r.check(r.bell.Send(t.Context(), notifier.Event{Title: "app needs you", Message: "Question", Asks: "question"}))
+	if _, first := r.read(conn); strings.Contains(first, "new_device") || !strings.Contains(first, "app needs you") {
+		t.Errorf("%s", first)
+	}
+}

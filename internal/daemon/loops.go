@@ -140,7 +140,7 @@ func (d *Daemon) shutdown(server *http.Server, work *sync.WaitGroup) error {
 		log.Printf("daemon: requests were cut off: %v", err)
 	}
 	done := make(chan struct{})
-	go func() { work.Wait(); d.api.Wait(); close(done) }()
+	go func() { work.Wait(); d.api.Wait(); d.notifier.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(joinTimeout):

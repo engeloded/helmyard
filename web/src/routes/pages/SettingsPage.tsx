@@ -3,6 +3,7 @@ import { Link, useBlocker, useLocation, useNavigate, useRouter } from '@tanstack
 import { ChevronLeft } from 'lucide-react'
 import { AgentPlanDialog } from '@/components/agents/AgentPlanDialog'
 import { OwnSettings } from '@/components/agents/OwnSettings'
+import { DevicesPanel } from '@/components/settings/DevicesPanel'
 import { SaveBar } from '@/components/settings/SaveBar'
 import { SettingsForm } from '@/components/settings/SettingsForm'
 import { PushPanel } from '@/components/PushPanel'
@@ -236,6 +237,7 @@ export function SettingsPage() {
                 {id === 'hooks' && <HooksPanel hooks={hooks} />}
                 {formOf(id)}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
+                {id === 'remote' && id === section && <DevicesPanel toast={toast} />}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
                 {id === 'agents' && (

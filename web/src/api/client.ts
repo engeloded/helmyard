@@ -50,6 +50,7 @@ import type {
   Home,
   KillResponse,
   LaunchRequest,
+  Login,
   ModeChosen,
   ModelChosen,
   PermissionMode,
@@ -151,12 +152,29 @@ export async function checkLogin(): Promise<void> {
   await send('/login')
 }
 
-export async function logIn(code: string): Promise<void> {
-  await send('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+/** `name` is what the list of devices calls this browser. */
+export async function logIn(code: string, name?: string): Promise<void> {
+  await send('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name }) })
 }
 
 export async function logOut(): Promise<void> {
   await send('/login', { method: 'DELETE' })
+}
+
+// --- Devices: the browsers that are logged in ---
+
+const loginPath = (id: string) => `/logins/${encodeURIComponent(id)}`
+
+export async function getLogins(): Promise<Login[]> {
+  return (await get<{ items: Login[] }>('/logins')).items
+}
+
+export async function renameLogin(id: string, name: string): Promise<void> {
+  await call(loginPath(id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+}
+
+export async function endLogin(id: string): Promise<void> {
+  await call(loginPath(id), { method: 'DELETE' })
 }
 
 // --- Sessions ---

@@ -59,12 +59,12 @@ reads git here.
 
 ## Alerts
 
-Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. The
-alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
+Helmyard tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
+new browser logs in. The alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
 by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
 neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
 and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
+you, or that a new device logged in; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 

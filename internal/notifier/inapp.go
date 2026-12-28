@@ -91,7 +91,7 @@ func (a *InApp) Send(_ context.Context, ev Event) error {
 	defer a.mu.Unlock()
 	now := time.Now().UTC()
 	b := Bell{
-		ID: max(a.last+1, uint64(now.UnixMicro())), Key: ev.Key, Timestamp: now, Edge: edge, Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
+		ID: max(a.last+1, uint64(now.UnixMicro())), Key: ev.Key, Timestamp: now, Edge: ev.edge(), Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
 		Cwd: ev.Cwd, TicketKey: ev.TicketKey, Asks: ev.Asks, Prompt: ev.Prompt, Message: ev.Message,
 		InTerminal: ev.InTerminal,
 	}

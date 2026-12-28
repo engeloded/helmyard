@@ -342,7 +342,7 @@ func TestLogoutClosesWebSockets(t *testing.T) {
 		t.Fatalf("%s %+v", res.Status, c)
 	}
 	ended(t, feed)
-	ended(t, terminal)
+	eventually(t, "the other browser's and the token's", func() bool { return r.server.gate.held() == 2 })
 	if status, _ := r.call("GET", "/api/login", "", browser(one)); status != 401 {
 		t.Errorf("still logged in: %d", status)
 	}
@@ -350,13 +350,11 @@ func TestLogoutClosesWebSockets(t *testing.T) {
 		t.Errorf("the other browser: %d", status)
 	}
 
-	feed = r.dialBrowser(two, "/api/ws", feedProtocol)
-	eventually(t, "two clients", func() bool { return r.server.gate.held() == 2 })
 	code := r.code()
 	if status, raw := r.call("DELETE", "/api/logins", ""); status != 200 || raw != `{"ended":1}` {
 		t.Errorf("%d %s", status, raw)
 	}
-	ended(t, feed)
+	ended(t, terminal)
 	if status, _ := r.call("GET", "/api/login", "", browser(two)); status != 401 {
 		t.Errorf("still logged in: %d", status)
 	}

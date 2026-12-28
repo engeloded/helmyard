@@ -1,6 +1,6 @@
 # Remote access: design
 
-**Status: a plan. Nothing here is built yet.** When a part is built, move what users need to
+**Status: 1a, the devices, is built. The rest is a plan.** When a part is built, move what users need to
 [remote-access.md](remote-access.md) and correct this page.
 
 `helmyard remote`, and **Settings > Remote access**, connect a phone or another computer to Helmyard over HTTPS. Helmyard does
@@ -42,7 +42,9 @@ How should your devices connect?
 |---|---|
 | One-time codes and links, made by the command line only | `internal/api/login.go`, `cmd/helmyard/login.go` |
 | The login cookie, and the `Host` and `Origin` checks | `internal/api/auth.go` |
-| Logins, with `created_at` and `last_used_at` and no name | `logins` in `internal/store/schema.go`, `internal/store/logins.go` |
+| Logins, with `created_at`, `last_used_at` and a name | `logins` in `internal/store/schema.go`, `internal/store/logins.go` |
+| The list of devices, renaming and ending one | `internal/api/devices.go`, `cmd/helmyard/remote.go`, `web/src/components/settings/DevicesPanel.tsx` |
+| "A new device logged in" | `internal/notifier/device.go` |
 | Addresses at which browsers log in | `loginOrigins` in `internal/api/network.go` |
 | The base of the links in alerts | `LinkBase` in `internal/config/ntfy.go` |
 | Writing and running user services | `internal/service` |
@@ -79,11 +81,14 @@ restart itself, say what to do.
 
 ### Devices
 
-- A new migration adds `name` to `logins`, empty for those from before ("Unknown browser" in the page). The browser proposes one at the login, such as "Safari
+Built.
+
+- A migration (`schemaV10`) adds `name` to `logins`, empty for those from before ("Unknown browser" in the page). The browser proposes one at the login, such as "Safari
   on iPhone", and the user can change it. It is untrusted text: bound its length, drop control characters, show it as text.
 - `GET /api/logins` lists id, name, created, last used, whether it holds a connection now, and which one asks. Never the hash. Leave out those that
   are over. `last_used_at` is written once an hour at most (`LoginUseEvery`), so the page says "active now" for an open connection, and
   otherwise nothing finer than an hour.
+- A browser that logs in again takes the name of the login it replaces, which the user may have given.
 - `PATCH /api/logins/{id}` renames. `DELETE /api/logins/{id}` ends one; its push subscriptions go with it through the foreign key.
   Ending the login that asks is a logout: the cookie goes too.
 - Ending one login must close **that login's** connections and no others: terminals, streams, the editor, and those passed on to connected
@@ -97,9 +102,10 @@ Today `POST /api/login/code` refuses browsers. To show a QR code in Settings it 
 power, since a login is a shell already, but a stolen login could make itself another. So:
 
 - the devices that are logged in get an alert, "A new device logged in", with its name and a link to the list. Not for a browser that replaces its
-  own login. An `Event` of `internal/notifier` is about a session today: `Public()` would call this "A session needs you", and `deepLink`
+  own login, which means one that was still good: anybody can send a cookie that is worth nothing. An `Event` of `internal/notifier` is about a session today: `Public()` would call this "A session needs you", and `deepLink`
   knows sessions only. With hidden titles it says "A new device logged in" without the name. It goes out once and is not
-  something that waits for the user, so it must not enter `Waits`;
+  something that waits for the user, so it must not enter `Waits`. The bell has it before the login is answered, so that whoever logs in
+  cannot be faster. Built with 1a: the alert is of use for codes of the command line too;
 - `DELETE /api/logins` (all) stays with the command line;
 - the new routes stay closed to other Helmyards. Test that.
 
@@ -231,9 +237,11 @@ reaches. Agreed with that work:
   `internal/api/servers.go`). So once `hold` keeps the login's id, ending one login closes those too. Add a case with two logins
   beside `TestAForwardedSocketEndsWithTheLogin`: one ends, the other keeps its socket.
 - Other Helmyards stay refused on `POST /api/login/code`, and the new routes stay out of `peer.Routes()`.
-- "A new device logged in" is not forwarded from a connected server in the first version.
+- "A new device logged in" is not forwarded from a connected server in the first version: the bell, its stream and the activity of the
+  home page leave it out when another Helmyard asks.
 - The words: **Servers** are other Helmyards, **Remote access** is for the user's devices. "Pair" and "peer" are not used here.
-- That work has `schemaV10` in an open branch, so plan for `schemaV11`. Whoever merges second takes the next free number.
+- The devices took `schemaV10`, since `develop` was at `schemaV9` and no pushed branch had more. That work had planned the same number:
+  whoever merges second takes the next free one.
 - A login here reaches every connected server. When there are any, the setup says so before it opens an address.
 
 **Later, and not part of this work:** connected servers use SSH only for now. An HTTPS transport could use the addresses made here. Through Tailscale or the

@@ -9,7 +9,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { takeRememberedPage } from '@/lib/afterLogin'
+import { deviceName } from '@/lib/deviceName'
 import { errorMessage } from '@/lib/errorMessage'
+import { runsInstalled } from '@/lib/installHelp'
 
 /** The code of a login link. It is in the fragment, which reaches no server and no log. */
 const codeOfLink = () => new URLSearchParams(window.location.hash.slice(1)).get('code') ?? ''
@@ -49,7 +51,7 @@ export function LoginPage() {
     setBusy(true)
     setError('')
     try {
-      await logIn(code.trim())
+      await logIn(code.trim(), deviceName(navigator.userAgent, navigator.maxTouchPoints, runsInstalled()))
       await router.navigate({ to: takeRememberedPage(), replace: true })
     } catch (failure) {
       setError(refusal(failure))

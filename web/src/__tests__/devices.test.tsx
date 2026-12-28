@@ -1,0 +1,202 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { APIError, type Login } from '../api/types'
+import { ActivityFeed } from '../components/ActivityFeed'
+import { DevicesPanel } from '../components/settings/DevicesPanel'
+import { sortLogins, usedWords } from '../lib/devices'
+import { renderInRouter } from './renderInRouter'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), rename: vi.fn(), end: vi.fn(), logOut: vi.fn(), toast: vi.fn() }))
+vi.mock('../api/client', () => ({ getLogins: api.get, renameLogin: api.rename, endLogin: api.end, logOut: api.logOut }))
+
+const NOW = Date.parse('2026-03-10T12:00:00Z')
+const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
+const login = (id: string, more: Partial<Login> = {}): Login => ({ id, name: id, created_at: ago(900), last_used_at: ago(5), active: false, current: false, ...more })
+
+const HERE = login('here', { name: 'Firefox on Linux', current: true, active: true })
+const PHONE = login('phone', { name: 'Safari on iPhone', last_used_at: ago(3) })
+const OLD = login('old', { name: '', last_used_at: ago(100) })
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  Object.values(api).forEach((mock) => mock.mockReset())
+  api.get.mockResolvedValue([OLD, PHONE, HERE])
+  api.rename.mockResolvedValue(undefined)
+  api.end.mockResolvedValue(undefined)
+  api.logOut.mockResolvedValue(undefined)
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const rows = () => within(screen.getByRole('list', { name: 'Devices' })).getAllByRole('listitem')
+const row = (name: string) => rows().find((item) => item.textContent?.includes(name))!
+
+async function show() {
+  renderInRouter(() => <DevicesPanel toast={api.toast} />)
+  await screen.findByRole('list', { name: 'Devices' })
+}
+
+describe('usedWords', () => {
+  it.each([
+    [{ active: true, last_used_at: ago(50) }, 'Active now'],
+    [{ active: false, last_used_at: ago(0) }, 'Used in the last hour or so'],
+    [{ active: false, last_used_at: ago(0.9) }, 'Used in the last hour or so'],
+    [{ active: false, last_used_at: ago(1.5) }, 'Used about 1 hour ago'],
+    [{ active: false, last_used_at: ago(47) }, 'Used about 47 hours ago'],
+    [{ active: false, last_used_at: ago(72) }, 'Used 3 days ago'],
+  ])('%o', (part, words) => {
+    expect(usedWords(login('x', part), NOW)).toBe(words)
+  })
+})
+
+describe('sortLogins', () => {
+  it('puts this device first, then the active ones, then by last use', () => {
+    const active = login('active', { active: true, last_used_at: ago(200) })
+    expect(sortLogins([OLD, PHONE, active, HERE]).map((one) => one.id)).toEqual(['here', 'active', 'phone', 'old'])
+  })
+})
+
+describe('DevicesPanel', () => {
+  it('lists the logins with what is known of each', async () => {
+    await show()
+    expect(rows()).toHaveLength(3)
+    expect(rows()[0]).toHaveTextContent('Firefox on Linux')
+    expect(rows()[0]).toHaveTextContent('This device')
+    expect(rows()[0]).toHaveTextContent('Active now')
+    expect(rows()[1]).toHaveTextContent('Used about 3 hours ago')
+    expect(rows()[1]).not.toHaveTextContent('This device')
+    expect(rows()[2]).toHaveTextContent('Unknown browser')
+    expect(rows()[2]).toHaveTextContent('First logged in')
+    expect(screen.getByText(/can do everything that you can do/)).toHaveTextContent('helmyard logout')
+  })
+
+  it('shows a name as text, apart from the direction around it', async () => {
+    api.get.mockResolvedValue([login('x', { name: '<img src=x> שלום' })])
+    await show()
+    expect(screen.getByText('<img src=x> שלום').tagName).toBe('BDI')
+    expect(document.querySelector('img')).toBeNull()
+  })
+
+  it('says why the list cannot be read', async () => {
+    api.get.mockRejectedValue(new Error('no daemon'))
+    renderInRouter(() => <DevicesPanel toast={api.toast} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('no daemon')
+  })
+
+  it('says that it loads', async () => {
+    api.get.mockReturnValue(new Promise(() => {}))
+    renderInRouter(() => <DevicesPanel toast={api.toast} />)
+    expect(await screen.findByText('Loading the devices…')).toBeInTheDocument()
+  })
+
+  const rename = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: `Rename ${name}` }))
+    return screen.getByRole('textbox', { name: 'Name of this login' })
+  }
+
+  it('renames in place', async () => {
+    await show()
+    const input = rename('Safari on iPhone')
+    expect(input).toHaveValue('Safari on iPhone')
+    api.get.mockResolvedValue([HERE, { ...PHONE, name: 'My phone' }])
+    fireEvent.change(input, { target: { value: ' My phone ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(await screen.findByText('My phone')).toBeInTheDocument()
+    expect(api.rename).toHaveBeenCalledWith('phone', 'My phone')
+  })
+
+  it('leaves the name on Escape, and on an empty one', async () => {
+    await show()
+    fireEvent.keyDown(rename('Safari on iPhone'), { key: 'Escape' })
+    const input = rename('Safari on iPhone')
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(api.rename).not.toHaveBeenCalled()
+  })
+
+  it('keeps the editor and says why a name was refused', async () => {
+    api.rename.mockRejectedValue(new APIError('too long', 400))
+    await show()
+    const input = rename('Safari on iPhone')
+    fireEvent.change(input, { target: { value: 'x' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'too long' })))
+    expect(screen.getByRole('textbox')).toHaveValue('x')
+  })
+
+  it('reloads when the renamed login is gone', async () => {
+    api.rename.mockRejectedValue(new APIError('no such login', 404))
+    await show()
+    const input = rename('Safari on iPhone')
+    api.get.mockResolvedValue([HERE])
+    fireEvent.change(input, { target: { value: 'x' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'That login is gone already' }))
+  })
+
+  const logOutOf = (name: string) => {
+    fireEvent.click(within(row(name)).getByRole('button', { name: `Log out ${name}` }))
+    return screen.getByRole('dialog')
+  }
+  const confirm = async (dialog: HTMLElement) => act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: 'Log out' })))
+
+  it('asks before it ends another login', async () => {
+    await show()
+    const dialog = logOutOf('Safari on iPhone')
+    expect(api.end).not.toHaveBeenCalled()
+    expect(dialog).not.toHaveTextContent('this browser')
+    api.get.mockResolvedValue([HERE, OLD])
+    await confirm(dialog)
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(api.end).toHaveBeenCalledWith('phone')
+    expect(api.logOut).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('ends nothing when the question is answered with no', async () => {
+    await show()
+    fireEvent.click(within(logOutOf('Safari on iPhone')).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(api.end).not.toHaveBeenCalled()
+  })
+
+  it('takes a login that is gone already as done, and reads the list again', async () => {
+    api.end.mockRejectedValue(new APIError('no such login', 404))
+    await show()
+    const dialog = logOutOf('Safari on iPhone')
+    api.get.mockResolvedValue([HERE])
+    await confirm(dialog)
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('stays open and says why a login could not be ended', async () => {
+    api.end.mockRejectedValue(new APIError('the ledger is busy', 500))
+    await show()
+    const dialog = logOutOf('Safari on iPhone')
+    await confirm(dialog)
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('the ledger is busy')
+  })
+
+  it('logs this browser out as the Log out button does', async () => {
+    await show()
+    const dialog = logOutOf('Firefox on Linux')
+    expect(dialog).toHaveTextContent('logs this browser out')
+    await confirm(dialog)
+    expect(api.logOut).toHaveBeenCalled()
+    expect(api.end).not.toHaveBeenCalled()
+  })
+})
+
+describe('a new device in the activity', () => {
+  it('names it and leads to the list', async () => {
+    renderInRouter(() => <ActivityFeed items={[{ at: ago(1), what: 'new_device', name: 'Safari on iPhone' }]} />)
+    const link = await screen.findByRole('link')
+    expect(link).toHaveTextContent('Safari on iPhone logged in')
+    expect(link).toHaveAttribute('href', '/settings/remote')
+  })
+})

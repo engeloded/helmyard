@@ -25,7 +25,10 @@ sent the login cookie.
 
 - A browser logs in with a one-time code from `helmyard login`, valid for 10 minutes. The login cookie cannot be read by
   scripts.
-- A login ends 90 days after its last use. `helmyard logout` ends all of them at once.
+- A login ends 90 days after its last use. `helmyard logout` ends all of them at once, and **Settings > Remote access** or
+  `helmyard remote devices remove` ends one, with its terminals and alerts.
+- A browser that logs in is told to the others as "A new device logged in". What it is called there is what it says of itself, so
+  a stranger can choose a name that you know. Look at the time too. An alert is no lock: who is logged in can remove it.
 - Browsers use a random name of your install (`<random>.helmyard.localhost`), because a cookie for `localhost` would be
   sent to every program on every local port.
 - Every request is checked for its `Host` and `Origin`, against other sites and DNS rebinding. Apart from the web app's

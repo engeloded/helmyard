@@ -37,6 +37,7 @@ const usageText = `usage:
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   helmyard login                           a code and links that log a browser in
   helmyard logout                          log every browser out
+  helmyard remote devices [remove ID]      the logged-in browsers; remove logs one out, and ends its alerts
   helmyard notify test                     send a test message through ntfy
   helmyard list [--all]                    the sessions
   helmyard show [ID]                       one session, by default the calling one
@@ -80,7 +81,7 @@ const usageText = `usage:
   helmyard servers remove NAME
   helmyard peers [list] | remove NAME      the other Helmyards that may use this one
   helmyard bridge [--peer NAME]            what another Helmyard starts here over SSH; not for typing
-  login, logout and the session commands take --json.
+  login, logout, remote devices and the session commands take --json.
 `
 
 // tasksUsage is shown before tasksUsageBefore, and only while the ticket board is on.
@@ -116,6 +117,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"tasks":   tasksCommand,
 	"login":   loginCommand(),
 	"logout":  logoutCommand(),
+	"remote":  remoteCommand(),
 	"notify":  notifyCommand(),
 	"list":    listCommand(),
 	"show":    showCommand(),

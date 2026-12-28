@@ -166,7 +166,7 @@ func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action str
 		return
 	}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
-	release := s.gate.hold(&canceler{cancel}, false)
+	release := s.gate.hold(&canceler{cancel}, "")
 	go func() {
 		defer done()
 		defer release()

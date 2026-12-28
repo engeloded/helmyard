@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -14,22 +15,76 @@ const (
 	LoginUseEvery = time.Hour
 )
 
+// Login is a browser that is logged in. Its hash stays in here.
+type Login struct {
+	// Name is untrusted text, "" for a login from before there were names.
+	ID, Name string
+	// LastUsedAt can be up to LoginUseEvery behind.
+	CreatedAt, LastUsedAt time.Time
+}
+
 // AddLogin records a browser's login by the hash of its secret, and removes those that are over
-// and those with a replaced hash.
-func (s *Store) AddLogin(id, hash string, replaced ...string) error {
-	return s.write(func(tx *sql.Tx, now string) error {
+// and those with a replaced hash. It returns the ids of the replaced ones that were still good. The
+// login keeps the name of the one it replaces, which the user may have given.
+func (s *Store) AddLogin(id, name, hash string, replaced ...string) (ended []string, err error) {
+	err = s.write(func(tx *sql.Tx, now string) error {
+		ended = nil
 		if _, err := tx.Exec(`DELETE FROM logins WHERE last_used_at<=?`, formatTime(s.now().Add(-LoginLifetime))); err != nil {
 			return fmt.Errorf("store: remove old logins: %w", err)
 		}
 		for _, old := range replaced {
-			if _, err := tx.Exec(`DELETE FROM logins WHERE hash=?`, old); err != nil {
+			var oldID, oldName string
+			err := tx.QueryRow(`DELETE FROM logins WHERE hash=? RETURNING id,name`, old).Scan(&oldID, &oldName)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
 				return fmt.Errorf("store: replace login: %w", err)
 			}
+			ended, name = append(ended, oldID), cmp.Or(oldName, name)
 		}
-		if _, err := tx.Exec(`INSERT INTO logins(id,hash,created_at,last_used_at) VALUES(?,?,?,?)`, id, hash, now, now); err != nil {
+		if _, err := tx.Exec(`INSERT INTO logins(id,name,hash,created_at,last_used_at) VALUES(?,?,?,?,?)`, id, name, hash, now, now); err != nil {
 			return fmt.Errorf("store: add login: %w", err)
 		}
 		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ended, nil
+}
+
+// Logins lists those that are not over, the newest first.
+func (s *Store) Logins() ([]Login, error) {
+	rows, err := s.db.Query(`SELECT id,name,created_at,last_used_at FROM logins WHERE last_used_at>? ORDER BY created_at DESC,rowid DESC`,
+		formatTime(s.now().Add(-LoginLifetime)))
+	if err != nil {
+		return nil, fmt.Errorf("store: logins: %w", err)
+	}
+	defer rows.Close()
+	var out []Login
+	for rows.Next() {
+		var one Login
+		var created, used string
+		if err := rows.Scan(&one.ID, &one.Name, &created, &used); err != nil {
+			return nil, fmt.Errorf("store: logins: %w", err)
+		}
+		if one.CreatedAt, err = time.Parse(timeFormat, created); err != nil {
+			return nil, fmt.Errorf("store: logins: %w", err)
+		}
+		if one.LastUsedAt, err = time.Parse(timeFormat, used); err != nil {
+			return nil, fmt.Errorf("store: logins: %w", err)
+		}
+		out = append(out, one)
+	}
+	return out, rows.Err()
+}
+
+// RenameLogin gives a login a name of the user's. ErrNotFound means there is none, or not any more.
+func (s *Store) RenameLogin(id, name string) error {
+	return s.write(func(tx *sql.Tx, _ string) error {
+		res, err := tx.Exec(`UPDATE logins SET name=? WHERE id=? AND last_used_at>?`, name, id, formatTime(s.now().Add(-LoginLifetime)))
+		return changedOne(res, err, ErrNotFound)
 	})
 }
 
@@ -67,13 +122,11 @@ func (s *Store) HasLogin(id string) (bool, error) {
 	return n > 0, nil
 }
 
-// DeleteLogin ends one login. One that is gone already is no error.
+// DeleteLogin ends one login. ErrNotFound means there is none, or not any more.
 func (s *Store) DeleteLogin(id string) error {
 	return s.write(func(tx *sql.Tx, _ string) error {
-		if _, err := tx.Exec(`DELETE FROM logins WHERE id=?`, id); err != nil {
-			return fmt.Errorf("store: delete login: %w", err)
-		}
-		return nil
+		res, err := tx.Exec(`DELETE FROM logins WHERE id=?`, id)
+		return changedOne(res, err, ErrNotFound)
 	})
 }
 

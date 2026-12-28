@@ -217,7 +217,18 @@ func TestAForwardedSocketEndsWithTheLogin(t *testing.T) {
 		}
 		_ = conn.Close()
 	}
+	theirs := open()
+	cookie = r.login()
 	first := open()
+	// The end of one login closes its own and no other.
+	if status, _ := r.call("DELETE", "/api/logins/"+r.devices()[1].ID, ""); status != 204 {
+		t.Fatal(status)
+	}
+	ended(theirs)
+	r.check(first.WriteMessage(websocket.BinaryMessage, []byte("still")))
+	if _, got, err := first.ReadMessage(); err != nil || string(got) != "still" {
+		t.Fatalf("the other login's: %q %v", got, err)
+	}
 	if status, _ := r.call("DELETE", "/api/logins", ""); status != 200 {
 		t.Fatal(status)
 	}

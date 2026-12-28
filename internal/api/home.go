@@ -74,6 +74,8 @@ const (
 	happenedUndelivered = "undelivered"
 	// happenedPause is a usage limit that stopped the agent.
 	happenedPause = "paused"
+	// happenedDevice is a browser that logged in. It is about no session.
+	happenedDevice = "new_device"
 )
 
 // Happening is one thing that happened to a session.
@@ -103,6 +105,8 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	// A copy: the page of the next one that asks is the same.
+	home.Activity = slices.DeleteFunc(slices.Clone(home.Activity), func(h Happening) bool { return h.What == happenedDevice && isPeer(r) })
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, home)
 }
@@ -267,6 +271,8 @@ func (s *Server) asked(session func(id string) (store.Session, bool)) []Happenin
 		switch {
 		case bell.Asks == notifier.Limited:
 			h.What, h.Message = happenedPause, ""
+		case bell.Asks == notifier.NewDevice:
+			h.What, h.Name, h.Message = happenedDevice, bell.Message, ""
 		case bell.Asks != marker.Message:
 		case bell.SessionID == "":
 			// A turn ends in a conversation. Without one the bell is about a message of the app itself.
