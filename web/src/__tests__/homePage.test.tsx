@@ -208,7 +208,7 @@ describe('HomePage: live', () => {
   })
 
   it('counts questions alone as waiting, and keeps what finished apart', async () => {
-    const sessions = [make({ id: 'ask', label: 'asker' }), make({ id: 'd1', label: 'one' }), make({ id: 'd2', label: 'two' }), make({ id: 'idle' })]
+    const sessions = [make({ id: 'ask', label: 'asker' }), make({ id: 'd1', label: 'one' }), make({ id: 'd2', label: 'two' }), make({ id: 'idle', label: 'idle' })]
     world.snapshot = snapshotOf(sessions, {
       // An older server counts the finished ones too.
       groups: [groupOf('g', ['ask', 'd1', 'd2', 'idle'], { needs_you: 3 })],
