@@ -89,6 +89,18 @@ func (h *Host) serviceRuns(ctx context.Context, p paths) bool {
 
 func (h *Host) manager() service.Manager { return service.Manager{Run: h.Run} }
 
+// RestartDaemon has the service manager start the daemon anew, also one that is down.
+func (h *Host) RestartDaemon(ctx context.Context) error {
+	p, err := h.resolve(h.Env)
+	if err != nil {
+		return err
+	}
+	if h.mac() {
+		return h.launchd().Load(ctx, p.unit)
+	}
+	return h.manager().Restart(ctx, unitName(p))
+}
+
 // Line reads one answer, in lower case. The editor asks through it too, since both read the
 // same input.
 func (h *Host) Line() (string, error) { return h.line() }

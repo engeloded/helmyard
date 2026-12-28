@@ -33,6 +33,12 @@ type Options struct {
 	AcceptLicense, DryRun  bool
 	// Login prints how to log a browser in.
 	Login func(dataDir string) error
+	// Listen is the address of this machine at which others may reach it, "" for none that was given.
+	Listen string
+	// Network opens Helmyard at the address, and asks the user how to reach it for "". It logs a browser in.
+	Network func(ctx context.Context, address string) error
+	// Headless says that the user's browser is on another computer, so that a new install asks that.
+	Headless bool
 	// Timeout is how long the daemon may take to answer.
 	Timeout time.Duration
 	// After is for tests: an error cuts the install off after the named step.
@@ -53,6 +59,7 @@ type installation struct {
 	stale     string // the manifest of an earlier data folder
 	hookFiles []hooks.File
 	noLinger  error // why linger could not be turned on
+	fresh     bool  // nothing was installed before
 }
 
 // Install puts the program, its hooks and its service into the user's home, or upgrades
@@ -85,8 +92,7 @@ func Install(ctx context.Context, h *Host, o Options) error {
 			return err
 		}
 	}
-	in.finish(ctx)
-	return nil
+	return in.finish(ctx)
 }
 
 // prepare reads, checks and asks. It writes nothing.
@@ -99,6 +105,14 @@ func (in *installation) prepare(ctx context.Context) error {
 		return err
 	}
 	in.service = choose(in.o.Service, in.m.Answers.Service, true)
+	if in.o.Listen != "" {
+		switch {
+		case !in.service:
+			return errors.New("--listen needs the service: without it, give the address to helmyard serve --addr")
+		case in.p.places.Addr != "":
+			return fmt.Errorf("--listen has no effect while %s sets the address (%s): change that", appdir.AddrEnv, in.p.places.Addr)
+		}
+	}
 	if err := in.h.check(ctx, in.p, in.service); err != nil {
 		return err
 	}
@@ -148,7 +162,7 @@ func (in *installation) earlier() (*manifest, error) {
 			in.stale = before.manifest()
 		}
 	}
-	if m == nil {
+	if in.fresh = m == nil; in.fresh {
 		m = &manifest{}
 	}
 	if m.Files == nil {
@@ -236,6 +250,9 @@ func (in *installation) plan() {
 	}
 	if in.vscode {
 		in.h.say("  install VS Code")
+	}
+	if in.o.Listen != "" {
+		in.h.say("  open Helmyard to the network at %s, over plain HTTP", in.o.Listen)
 	}
 	in.h.say("  note it in %s", in.p.manifest())
 }
@@ -423,7 +440,38 @@ func (in *installation) healthy(ctx context.Context) error {
 	}
 }
 
-func (in *installation) finish(ctx context.Context) {
+// asks says that the user is asked how to open Helmyard: once, and not where that is settled already.
+func (in *installation) asks() bool {
+	return in.fresh && in.o.Headless && in.h.Terminal && in.o.Network != nil && in.o.Login != nil &&
+		in.p.places.Addr == "" && !namesAddress(in.p.config, in.h.Home)
+}
+
+// reach says how to open Helmyard, or has the user choose. Only an address that was given as a flag
+// fails the install.
+func (in *installation) reach(ctx context.Context, command string) error {
+	switch {
+	case !in.service:
+		return nil
+	case in.o.Listen != "":
+		if err := in.o.Network(ctx, in.o.Listen); err != nil {
+			return fmt.Errorf("Helmyard is installed, but is not open at %s: %w", in.o.Listen, err)
+		}
+	case in.asks():
+		if err := in.o.Network(ctx, ""); err != nil {
+			in.h.say("warning: %v\nTo choose again: %s network", err, command)
+		}
+	case in.o.Login != nil:
+		if err := in.o.Login(in.p.data); err != nil {
+			in.h.say("warning: %v: run %s login", err, command)
+		}
+	default:
+		return nil
+	}
+	in.h.say("")
+	return nil
+}
+
+func (in *installation) finish(ctx context.Context) error {
 	command := in.command()
 	if in.vscode {
 		if err := in.h.Editor.Install(ctx, in.o.AcceptLicense); err != nil {
@@ -431,12 +479,7 @@ func (in *installation) finish(ctx context.Context) {
 		}
 	}
 	in.h.say("Helmyard %s is installed.\n", in.o.Version)
-	if in.service && in.o.Login != nil {
-		if err := in.o.Login(in.p.data); err != nil {
-			in.h.say("warning: %v: run %s login", err, command)
-		}
-		in.h.say("")
-	}
+	failed := in.reach(ctx, command)
 	in.h.say("Check the setup with: %s doctor", command)
 	if in.noLinger != nil {
 		in.h.say("\nwarning: linger could not be turned on: %v\n"+
@@ -446,6 +489,7 @@ func (in *installation) finish(ctx context.Context) {
 	if in.o.Login != nil && command != appName { // an update tells nobody how to begin
 		in.sayPath()
 	}
+	return failed
 }
 
 // sayPath says how the shell finds the program by its name.
