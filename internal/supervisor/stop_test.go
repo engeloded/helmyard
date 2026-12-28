@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/envelope"
 	"github.com/engeloded/helmyard/internal/procfs"
@@ -100,6 +101,11 @@ func (r *rig) launchedWithChildren() (store.Session, agentStart, []procfs.Proces
 	if err != nil || len(tree) < 3 {
 		r.t.Fatalf("%v %v", tree, err)
 	}
+	r.t.Cleanup(func() { // the rig cannot find the one without a mark
+		if err := procfs.End(ctx, time.Second, func() ([]procfs.Process, error) { return procfs.StillAlive(tree) }); err != nil {
+			r.t.Error(err)
+		}
+	})
 	return row, agent, tree
 }
 
@@ -110,6 +116,7 @@ func TestAKillThatCannotBeProvedIsFinishedLater(t *testing.T) {
 	if err := os.Rename(socket, socket+".hidden"); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.Rename(socket+".hidden", socket) }) // for the rig, if this fails before
 	result, err := r.Kill(ctx, row.ID, KillOptions{})
 	if err != nil || result.Done || result.Reason == "" || result.Session.State != store.StateStopping {
 		t.Fatalf("%+v %v", result, err)
@@ -163,6 +170,12 @@ func TestAKillEndsTheAgentThoughItsNameIsTaken(t *testing.T) {
 	}
 	if !r.hasTerminal(row) {
 		t.Fatal("the terminal of another was ended")
+	}
+	r.tmux("kill-session", "-t", "="+row.TmuxSession)
+	r.restart()
+	r.reconcile()
+	if r.row(row.ID).State != store.StateDead {
+		t.Fatal("the kill was not finished")
 	}
 }
 

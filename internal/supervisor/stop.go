@@ -141,7 +141,7 @@ func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error
 	for _, p := range marked {
 		tree, err := procfs.Tree(p.PID)
 		if err != nil {
-			return err
+			return err // the retry can still find what is below a parent that lives
 		}
 		if len(tree) == 0 || tree[0] != p {
 			continue // it ended meanwhile
