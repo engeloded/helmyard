@@ -205,7 +205,7 @@ function Shell() {
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <BackButton />
-                  <span className={cn(!showMobileShell && fillsPage && 'max-lg:sr-only')}>
+                  <span className={cn(!showMobileShell && fillsPage && 'max-xl:sr-only')}>
                     <Brand />
                   </span>
                 </div>
