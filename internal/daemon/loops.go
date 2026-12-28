@@ -22,8 +22,10 @@ const (
 	reconcileEvery = 10 * time.Second
 	watchEvery     = time.Second
 	pruneEvery     = time.Hour
-	headerTimeout  = 10 * time.Second
-	drainTimeout   = 5 * time.Second
+	// remoteEvery is how soon an address that was made public is closed.
+	remoteEvery   = 2 * time.Minute
+	headerTimeout = 10 * time.Second
+	drainTimeout  = 5 * time.Second
 	// joinTimeout outlasts an attempt of recovery, which is finished before the end.
 	joinTimeout = 70 * time.Second
 )
@@ -54,6 +56,13 @@ func (d *Daemon) Run(ctx context.Context) error {
 	work.Go(func() { d.notifier.Run(ctx) })
 	work.Go(func() { d.mail.Run(ctx) })
 	work.Go(func() { d.servers.Run(ctx) })
+	work.Go(func() {
+		watch := func(ctx context.Context) error { return d.api.WatchRemote(ctx) }
+		if err := watch(ctx); err != nil {
+			log.Printf("remote access: %v", err)
+		}
+		every(ctx, remoteEvery, "remote access", watch)
+	})
 	if d.updates != nil {
 		work.Go(func() { d.updates.Run(ctx) })
 	}

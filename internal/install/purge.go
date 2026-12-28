@@ -22,7 +22,7 @@ var (
 	// dataEntries are all that Helmyard makes in its data folder.
 	dataEntries = []string{
 		"ledger.db", "ledger.db-wal", "ledger.db-shm", "ledger.db-journal", "ledger.db.lock",
-		"token", "browser-host", "draft-key", "server-id", remote.RecordFile, "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "processes.json",
+		"token", "browser-host", "draft-key", "server-id", remote.RecordFile, remote.UndoFile, "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "processes.json",
 		"markers", "exits", "photos", "chat-results", "editor", "servers", update.FolderName, manifestName, appdir.PointerFile,
 	}
 	// temporaryEntries begin the names of files that a write which was cut off leaves.

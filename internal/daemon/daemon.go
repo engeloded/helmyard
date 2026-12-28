@@ -42,6 +42,7 @@ import (
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tailscale"
 	"github.com/engeloded/helmyard/internal/tmux"
 	"github.com/engeloded/helmyard/internal/update"
 	"github.com/engeloded/helmyard/internal/watcher"
@@ -70,6 +71,8 @@ type Options struct {
 	// Service runs systemctl or launchctl, with which the daemon restarts itself to apply a configuration. Without
 	// it the user is told to.
 	Service service.Runner
+	// Tailscale is the program of this machine. Without it that way of the remote access is not offered.
+	Tailscale *tailscale.Program
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
 
@@ -291,7 +294,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
 		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(hooks.DefaultFiles(home, os.Getenv)),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
-		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, DataDir: d.dataDir, Pages: webui.Handler(),
+		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),

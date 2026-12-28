@@ -17,6 +17,7 @@ import (
 	"github.com/engeloded/helmyard/internal/daemon"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tailscale"
 	"github.com/engeloded/helmyard/internal/tmux"
 )
 
@@ -98,7 +99,7 @@ func runDaemon(cfg *config.Config, configPath, addr string) error {
 		log.Printf("no updates of Helmyard are looked for: %v", err)
 	}
 	d, err := daemon.Start(ctx, daemon.Options{Config: cfg, DataDir: dataDir, Addr: addr, AddrBy: by, TmuxDir: tmuxDir,
-		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Updates: updates})
+		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Tailscale: tailscale.Installed(), Updates: updates})
 	if err != nil {
 		return err
 	}

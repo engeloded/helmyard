@@ -1,0 +1,204 @@
+package tailscale
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"strconv"
+	"strings"
+)
+
+// Entry is what tailscale does at a port of this machine's name.
+type Entry string
+
+const (
+	// None is a port that nothing is served at.
+	None Entry = "none"
+	// Ours leads to this Helmyard and does nothing else.
+	Ours Entry = "ours"
+	// Foreign is anything else. It is never changed.
+	Foreign Entry = "foreign"
+	// Public is a port that Funnel opens to the whole internet, whatever it leads to.
+	Public Entry = "public"
+)
+
+// ErrTaken says that something else is served at the port.
+var ErrTaken = errors.New("tailscale serves something else at this port")
+
+// Place is an address of this machine and what it is to lead to.
+type Place struct {
+	Name string `json:"name"` // of the machine
+	Port int    `json:"port"`
+	// To is the port of Helmyard at 127.0.0.1.
+	To string `json:"to"`
+}
+
+// IsValid reports that the place can be named to the program.
+func (at Place) IsValid() bool {
+	to, err := strconv.Atoi(at.To)
+	return isMachineName(at.Name) && isPort(at.Port) && err == nil && isPort(to) && strconv.Itoa(to) == at.To
+}
+
+func isPort(n int) bool { return n >= 1 && n <= 65535 }
+
+func (at Place) key() string    { return net.JoinHostPort(at.Name, strconv.Itoa(at.Port)) }
+func (at Place) target() string { return "http://" + net.JoinHostPort("127.0.0.1", at.To) }
+
+// Origin is the address as a browser names it.
+func (at Place) Origin() string {
+	if at.Port == 443 {
+		return "https://" + at.Name
+	}
+	return "https://" + at.key()
+}
+
+type serveConfig struct {
+	TCP         map[string]json.RawMessage
+	Web         map[string]json.RawMessage
+	AllowFunnel map[string]bool
+	Foreground  map[string]*serveConfig
+}
+
+// Look says what is at the place now.
+func (p *Program) Look(ctx context.Context, at Place) (Entry, error) {
+	raw, err := p.run(ctx, readTimeout, "serve", "status", "--json")
+	if err != nil {
+		return "", err
+	}
+	var config *serveConfig
+	if json.Unmarshal(raw, &config) != nil {
+		return "", ErrUnclear
+	}
+	return config.at(at), nil
+}
+
+func (c *serveConfig) at(at Place) Entry {
+	if c == nil {
+		return None
+	}
+	port := strconv.Itoa(at.Port)
+	found := None
+	// Funnel first, and for every name of this machine: it was asked for by port.
+	for _, one := range c.all() {
+		for key, on := range one.AllowFunnel {
+			if on && portOf(key) == port {
+				return Public
+			}
+		}
+		if _, there := one.TCP[port]; there {
+			found = Foreign
+		}
+		for key := range one.Web {
+			if portOf(key) == port {
+				found = Foreign
+			}
+		}
+	}
+	if found == Foreign && c.isOurs(at, port) {
+		return Ours
+	}
+	return found
+}
+
+// all are the lasting entries and those of a serve that runs in a terminal.
+func (c *serveConfig) all() []*serveConfig {
+	out := []*serveConfig{c}
+	for _, one := range c.Foreground {
+		if one != nil {
+			out = append(out, one)
+		}
+	}
+	return out
+}
+
+// isOurs compares with exactly what Serve makes. One more path, name or setting makes it the user's own.
+func (c *serveConfig) isOurs(at Place, port string) bool {
+	for _, one := range c.all()[1:] {
+		if _, there := one.TCP[port]; there {
+			return false
+		}
+		for key := range one.Web {
+			if portOf(key) == port {
+				return false
+			}
+		}
+	}
+	for key := range c.Web {
+		if portOf(key) == port && !strings.EqualFold(key, at.key()) {
+			return false
+		}
+	}
+	var tcp map[string]any
+	if json.Unmarshal(c.TCP[port], &tcp) != nil || len(tcp) != 1 || tcp["HTTPS"] != true {
+		return false
+	}
+	var web struct{ Handlers map[string]map[string]any }
+	for key, raw := range c.Web {
+		if strings.EqualFold(key, at.key()) && json.Unmarshal(raw, &web) != nil {
+			return false
+		}
+	}
+	root := web.Handlers["/"]
+	return len(web.Handlers) == 1 && len(root) == 1 && root["Proxy"] == at.target()
+}
+
+func portOf(key string) string {
+	_, port, err := net.SplitHostPort(key)
+	if err != nil {
+		return ""
+	}
+	return port
+}
+
+// Serve has the place lead to Helmyard, also after a reboot. made is false when it did already. It changes
+// nothing at a port where something else is.
+func (p *Program) Serve(ctx context.Context, at Place) (made bool, err error) {
+	if !at.IsValid() {
+		return false, ErrUnclear
+	}
+	entry, err := p.Look(ctx, at)
+	switch {
+	case err != nil:
+		return false, err
+	case entry == Ours:
+		return false, nil
+	case entry != None:
+		return false, ErrTaken
+	}
+	// It asks nothing, and where the network has no certificates it can wait for the user: the time is bounded.
+	if _, err := p.run(ctx, writeTimeout, "serve", "--bg", "--yes", "--https="+strconv.Itoa(at.Port), at.target()); err != nil {
+		return false, err
+	}
+	// It also ends without an error when it did nothing.
+	entry, err = p.Look(ctx, at)
+	if err == nil && entry != Ours {
+		err = ErrUnclear
+	}
+	return err == nil, err
+}
+
+// OffCommand is what the user runs to take an entry away by hand.
+func (at Place) OffCommand() string {
+	return "tailscale serve --https=" + strconv.Itoa(at.Port) + " off"
+}
+
+// Unserve takes the entry away if it is still the one that Serve made. left says that something else is
+// there now, which stays.
+func (p *Program) Unserve(ctx context.Context, at Place) (left bool, err error) {
+	entry, err := p.Look(ctx, at)
+	if err != nil || entry == None {
+		return false, err
+	}
+	if entry != Ours {
+		return true, nil
+	}
+	if _, err := p.run(ctx, writeTimeout, "serve", "--yes", "--https="+strconv.Itoa(at.Port), "off"); err != nil {
+		return false, err
+	}
+	entry, err = p.Look(ctx, at)
+	if err == nil && entry == Ours {
+		err = ErrUnclear
+	}
+	return err == nil && entry != None, err
+}

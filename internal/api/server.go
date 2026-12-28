@@ -30,6 +30,7 @@ import (
 	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tailscale"
 )
 
 const (
@@ -106,6 +107,8 @@ type Config struct {
 	Servers Servers
 	// Remote is the record of the remote access that was there at the start, nil without one.
 	Remote *remote.Record
+	// Tailscale is the program of this machine, nil where that way is not offered.
+	Tailscale *tailscale.Program
 	// Port is the one the daemon listens on.
 	Port string
 	// BrowserHost is the private name of this machine where browsers log in. It is a secret.
@@ -167,7 +170,11 @@ type Server struct {
 	started  time.Time
 	// addressCheck is the check of an address that runs now.
 	addressCheck atomic.Pointer[remote.Check]
-	addressVia   func(*http.Transport) // set by tests only
+	// remoteMu is held for the whole of a change of the remote access. Nobody waits for it.
+	remoteMu sync.Mutex
+	// remoteWatch is what is known of the entry that leads here.
+	remoteWatch remoteWatch
+	addressVia  func(*http.Transport) // set by tests only
 	// settled is set once this is known to be no new install.
 	settled atomic.Bool
 }
@@ -191,13 +198,14 @@ func New(cfg Config) (*Server, error) {
 		s.results.dir = filepath.Join(cfg.DataDir, chatResultsFolder)
 		s.results.prune(time.Now().Add(-keepResults)) // they hold message text
 	}
+	s.startWatch()
 	pages := cfg.Pages
 	if pages == nil {
 		pages = http.NotFoundHandler()
 	}
 	cookie := cookieCredential{name: s.cookieName(), use: cfg.Store.UseLogin, over: func(login string) bool { return !s.stillIn(login) }}
-	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, s.origins(), s.routes(), s.editorHandler(), pages)
-	guard.drafts, guard.peers, guard.check = cfg.DraftKey, &s.peers, &s.addressCheck
+	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, remote.Origins(cfg.Config.AllowedOrigins, cfg.Remote), s.routes(), s.editorHandler(), pages)
+	guard.drafts, guard.peers, guard.check, guard.shut = cfg.DraftKey, &s.peers, &s.addressCheck, s.isShut
 	s.handler = guard
 	return s, nil
 }

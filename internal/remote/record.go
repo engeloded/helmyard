@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/engeloded/helmyard/internal/tailscale"
 )
 
 const (
@@ -31,11 +33,15 @@ const (
 // Way is how an address leads here.
 type Way string
 
-// Other is an address that the user made without Helmyard.
-const Other Way = "other"
+const (
+	// Other is an address that the user made without Helmyard.
+	Other Way = "other"
+	// Tailscale is an address in the user's own network, which the installed tailscale leads here.
+	Tailscale Way = "tailscale"
+)
 
 // Ways are those that this program can set up.
-var Ways = []Way{Other}
+var Ways = []Way{Tailscale, Other}
 
 // ErrNewer is a record of a later version of this program, which alone knows what is to be undone.
 var ErrNewer = errors.New("the record of the remote access was made by a newer version of Helmyard")
@@ -48,6 +54,22 @@ type Record struct {
 	Origin string `json:"origin"`
 	// Unproven says that no check found this Helmyard at the address, and the user saved it all the same.
 	Unproven bool `json:"unproven,omitempty"`
+	// Tailscale is what is served for that way, nil for every other one.
+	Tailscale *Served `json:"tailscale,omitempty"`
+}
+
+// Served is an entry of tailscale.
+type Served struct {
+	tailscale.Place
+	// Made says that Helmyard made it. One that the user had before is never taken away.
+	Made bool `json:"made"`
+}
+
+func (r *Record) isWhole() bool {
+	if r.Way != Tailscale {
+		return r.Tailscale == nil
+	}
+	return r.Tailscale != nil && r.Tailscale.IsValid() && r.Tailscale.Origin() == r.Origin
 }
 
 // Load reads the record, nil when there is none. One that this program does not understand is an error, and
@@ -82,6 +104,9 @@ func Load(dir string) (*Record, error) {
 	if origin, err := ParseOrigin(record.Origin); err != nil || origin != record.Origin {
 		return nil, errBroken("has no valid address")
 	}
+	if !record.isWhole() {
+		return nil, errBroken("does not say what leads to its address")
+	}
 	return &record, nil
 }
 
@@ -89,11 +114,16 @@ func errBroken(why string) error {
 	return fmt.Errorf("the record of the remote access (%s) %s", RecordFile, why)
 }
 
-// Save replaces the record so that at every moment, also after a power loss, the old or the new one is
-// there whole.
-func Save(dir string, record Record) (err error) {
+// Save replaces the record.
+func Save(dir string, record Record) error {
 	record.Version = recordVersion
-	raw, err := json.Marshal(record)
+	return write(dir, RecordFile, record)
+}
+
+// write replaces a file so that at every moment, also after a power loss, the old or the new one is there
+// whole.
+func write(dir, name string, what any) (err error) {
+	raw, err := json.Marshal(what)
 	if err != nil {
 		return fmt.Errorf("remote: %w", err)
 	}
@@ -110,7 +140,7 @@ func Save(dir string, record Record) (err error) {
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	if err = os.Rename(f.Name(), filepath.Join(dir, RecordFile)); err != nil {
+	if err = os.Rename(f.Name(), filepath.Join(dir, name)); err != nil {
 		return err
 	}
 	if folder, err := os.Open(dir); err == nil { // the file is there; this only makes it last
@@ -121,8 +151,10 @@ func Save(dir string, record Record) (err error) {
 }
 
 // Remove forgets the record. None is no error.
-func Remove(dir string) error {
-	if err := os.Remove(filepath.Join(dir, RecordFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+func Remove(dir string) error { return remove(dir, RecordFile) }
+
+func remove(dir, name string) error {
+	if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remote: %w", err)
 	}
 	return nil

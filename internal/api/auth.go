@@ -170,6 +170,8 @@ type guard struct {
 	hosts   map[string]bool // their hosts
 	// check is the check of an address that runs now, nil at any other time.
 	check *atomic.Pointer[remote.Check]
+	// shut reports that a request comes by an address that is closed for now, nil without such a one.
+	shut func(*http.Request) bool
 	// They are apart, so that what is open for the pages cannot open a route of the API or the
 	// editor.
 	api, editor, pages http.Handler
@@ -207,6 +209,10 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, answer)
 			return
 		}
+	}
+	if g.shut != nil && g.shut(r) {
+		writeJSON(w, http.StatusForbidden, apiError{Error: remote.RefusedHost})
+		return
 	}
 	onNetwork := ownIP(r) != nil
 	if !onNetwork && !g.host(r.Host) || !g.origin(r.Header.Get("Origin")) && !(onNetwork && g.own(r)) {

@@ -35,6 +35,12 @@ func DeviceEvent(id, name string, again bool) Event {
 	return Event{Key: DeviceKey(id), Title: title, Message: cmp.Or(name, UnknownDevice), Asks: NewDevice}
 }
 
+// AddressEvent is the alert of a change of the address for the user's devices. It is news of who can get in, as
+// that of a login is, and is shown like one.
+func AddressEvent(title, message string) Event {
+	return Event{Key: "device|address", Title: title, Message: message, Asks: NewDevice}
+}
+
 // edge is what the page and the service worker tell alerts apart by.
 func (e Event) edge() string {
 	if e.Asks == NewDevice {

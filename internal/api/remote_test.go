@@ -454,7 +454,7 @@ func TestACodeEndsWithTheLoginThatMadeIt(t *testing.T) {
 func TestAnotherHelmyardHasNothingToDoWithTheRemoteAccess(t *testing.T) {
 	r := newRig(t)
 	in, _ := r.connectPeer()
-	for _, route := range []string{"GET /api/remote", "PUT /api/remote", "DELETE /api/remote", "POST /api/login/code"} {
+	for _, route := range []string{"GET /api/remote", "PUT /api/remote", "DELETE /api/remote", "GET /api/remote/tailscale", "DELETE /api/remote/leftovers", "POST /api/login/code"} {
 		method, path, _ := strings.Cut(route, " ")
 		if status, raw := r.call(method, path, `{"origin":"https://tunnel.example"}`, asPeer(in.Secret)); status != 403 {
 			t.Errorf("%s: %d %s", route, status, raw)
