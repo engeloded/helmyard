@@ -1,5 +1,5 @@
 import { AppWindow, Code, Columns2, Ellipsis, MessageSquare, PanelTop, Rows2, SquareTerminal } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import type { Session } from '@/api/types'
 import type { SessionView } from '@/components/chat/sessionView'
@@ -59,6 +59,7 @@ export function SplitMenu({ session, view, editorFolder, className }: SplitMenuP
   const { healthz } = useShell()
   const { many } = usePanePlace()
   const [side, setSide] = useState<Where>('right')
+  const movesToTab = useRef(false)
   if (!useCanSplit()) return null
   const hasEditor = session && healthz?.editor?.installed && !serverOf(session.id)
   const target = session && editorTarget(session, editorFolder)
@@ -75,7 +76,17 @@ export function SplitMenu({ session, view, editorFolder, className }: SplitMenuP
           </Button>
         </Tip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent
+        align="end"
+        className="w-60"
+        onCloseAutoFocus={(event) => {
+          if (!movesToTab.current) return
+          // Move once the menu has finished closing, so focus goes to the pane.
+          movesToTab.current = false
+          event.preventDefault()
+          askCommand('to a new tab')
+        }}
+      >
         <MenuHeading>Put next to this</MenuHeading>
         <SideChoice side={side} onSide={setSide} />
         {hasEditor && target && (
@@ -97,7 +108,7 @@ export function SplitMenu({ session, view, editorFolder, className }: SplitMenuP
         <DropdownMenuSeparator />
         <MenuHeading>Move this</MenuHeading>
         {many && (
-          <DropdownMenuItem className={ITEM} onSelect={() => askCommand('to a new tab')}>
+          <DropdownMenuItem className={ITEM} onSelect={() => (movesToTab.current = true)}>
             <PanelTop aria-hidden="true" className={ICON} />
             To a new tab
           </DropdownMenuItem>
