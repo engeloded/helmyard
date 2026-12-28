@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +20,7 @@ func TestWhereAnSSHConnectionCameIn(t *testing.T) {
 		"10.0.0.2 5000 10.8.0.20 22":               {tunnelTo, add, false},
 		"10.0.0.2 5000 10.8.0.20 2222":             {tunnelTo, "ssh://me@10.8.0.20:2222", false},
 		"fd00::2 5000 fd00::1 22":                  {"me@fd00::1", "me@fd00::1", false},
-		"fd00::2 5000 fd00::1 2222":                {"me@fd00::1", "ssh://me@[fd00::1]:2222", false},
+		"fd00::2 5000 fd00::1 2222":                {"me@fd00::1", "", false},
 		"::ffff:10.0.0.2 5000 ::ffff:10.8.0.20 22": {tunnelTo, add, false},
 		"127.0.0.1 5000 127.0.0.1 22":              {"me@box", "me@box", true},
 		"127.0.0.1 5000 127.0.0.1 2222":            {"me@box", "ssh://me@box:2222", true},
@@ -39,7 +42,7 @@ func TestWhereAnSSHConnectionCameIn(t *testing.T) {
 		if got.login() != want.login || got.address() != want.address || got.guessed != want.guessed {
 			t.Errorf("%q: %s, %s, guessed %v", connection, got.login(), got.address(), got.guessed)
 		}
-		if !servers.ValidAddress(got.address()) {
+		if got.address() != "" && !servers.ValidAddress(got.address()) {
 			t.Errorf("%q: servers add would refuse %s", connection, got.address())
 		}
 	}
@@ -141,8 +144,75 @@ and with it run programs as you. Use it only inside a VPN or a network you trust
 	}
 	v6 := away
 	v6.reach = reachOf("fd00::2 1 fd00::1 2222", "me", "box")
-	if got := codeWith(privateLink).text(v6); !strings.Contains(got, "\n     helmyard servers add 'ssh://me@[fd00::1]:2222'\n") || !strings.Contains(got, " me@fd00::1\n") {
+	const second = `
+2. You already use Helmyard on that computer? Add this machine to it. No login is needed here.
+   An IPv6 address with a port needs a name of its own. Add this to ~/.ssh/config on that computer:
+     Host my-server
+       HostName fd00::1
+       Port 2222
+       User me
+   Then run there:
+     helmyard servers add my-server
+
+me@fd00::1 is where`
+	if got := codeWith(privateLink).text(v6); !strings.Contains(got, second) || !strings.Contains(got, "ssh -p 2222 ") || !strings.Contains(got, " me@fd00::1\n") {
 		t.Errorf("%s", got)
+	}
+	const replace = "Write your user name on this machine in place of USER.\n"
+	for _, connection := range []string{"10.8.0.9 1 10.8.0.20 22", "fd00::2 1 fd00::1 2222", ""} {
+		nameless := away
+		nameless.reach = reachOf(connection, "a b", "box")
+		if got := codeWith(privateLink).text(nameless); !strings.Contains(got, replace) {
+			t.Errorf("%s: %s", connection, got)
+		}
+	}
+	if got := codeWith(privateLink).text(away); strings.Contains(got, "in place of") {
+		t.Errorf("%s", got)
+	}
+}
+
+// The real ssh reads what is printed as it is meant. With -G it connects to nothing.
+func TestSSHTakesWhatIsPrinted(t *testing.T) {
+	asks := func(config string, args ...string) string {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "config")
+		if err := os.WriteFile(file, []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command("ssh", append([]string{"-G", "-F", file}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%q: %v %s", args, err, out)
+		}
+		found := map[string]string{}
+		for line := range strings.Lines(string(out)) {
+			key, value, _ := strings.Cut(strings.TrimSpace(line), " ")
+			found[key] = value
+		}
+		return found["user"] + " " + found["hostname"] + " " + found["port"]
+	}
+	for _, host := range []string{"10.8.0.20", "fd00::1"} {
+		for _, user := range []string{"me", "me@corp"} {
+			for _, port := range []string{"22", "2222"} {
+				r := reachOf("::2 1 "+host+" "+port, user, "box")
+				want := user + " " + host + " " + port
+				if got := asks("", "-p", port, r.login()); got != want {
+					t.Errorf("the tunnel: %s, not %s", got, want)
+				}
+				if address := r.address(); address == "" {
+					if got := asks(hostEntry("     ", r.user, r.host, port), entryName); got != want {
+						t.Errorf("the entry: %s, not %s", got, want)
+					}
+				} else if got := asks("", address); got != want {
+					t.Errorf("%s: %s, not %s", address, got, want)
+				}
+			}
+		}
+	}
+	if got := asks(hostEntry("", "me", "fe80::1%eth0", "2222"), entryName); got != "me fe80::1%eth0 2222" {
+		t.Error(got)
+	}
+	if got := asks(hostEntry("", "", "fd00::1", "2222"), entryName); !strings.HasSuffix(got, " fd00::1 2222") {
+		t.Error(got)
 	}
 }
 

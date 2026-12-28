@@ -38,7 +38,7 @@ func fakeSSH(args []string) int {
 	if k := slices.Index(args[:i], "-i"); k >= 0 {
 		key = args[k+1]
 	}
-	raw, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), "hosts", address))
+	raw, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), "hosts", strings.TrimPrefix(address, "ssh://")))
 	if err != nil {
 		return fail("ssh: Could not resolve hostname " + address + ": Name or service not known")
 	}
@@ -291,7 +291,7 @@ func TestAServerWithoutHooks(t *testing.T) {
 		t.Errorf("%d %s", code, said)
 	}
 	code, said := hub.inTerminal("y\n", "servers", "add", "--name", "box", "box")
-	const command = `ssh -t box 'PATH="$HOME/.local/bin:$PATH" helmyard hooks install'`
+	const command = `ssh -t box "sh -c 'PATH=~/.local/bin:\$PATH helmyard hooks install'"`
 	_, end, _ := strings.Cut(said, "Trying the connection.\n")
 	if want := `box is connected.
 
@@ -321,14 +321,60 @@ To install them, run this here, on this computer:
 	}
 }
 
+// A command over SSH has nothing of the profile. The hooks go where the sessions' agents look for them
+// nevertheless, and Codex is found and approves them. The same holds in a login shell on the machine.
+func TestTheHookCommandsKnowTheProfile(t *testing.T) {
+	fake, err := filepath.Abs("../../internal/hooks/testdata/fake-codex.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{"box", "ssh://me@box:2222", "in a login shell"} {
+		hub, box := twoMachines(t)
+		agents, claude, codex := filepath.Join(box.dir, "agents"), filepath.Join(box.dir, "my claude"), filepath.Join(box.dir, "my codex")
+		profile := "echo Good morning\nPATH=\"" + agents + ":$PATH\"\nexport CLAUDE_CONFIG_DIR='" + claude + "' CODEX_HOME='" + codex + "'\n"
+		if err := errors.Join(os.Mkdir(agents, 0o700), os.Symlink(fake, filepath.Join(agents, "codex")), os.WriteFile(filepath.Join(box.dir, ".profile"), []byte(profile), 0o600),
+			os.WriteFile(filepath.Join(hub.dir, "hosts", "me@box:2222"), []byte(box.dir), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		for _, what := range []string{"hooks install", "hooks approve"} {
+			from, command := hub, onServer(address, what)
+			if address == "in a login shell" {
+				from, command = box, "bash -lc '~/.local/bin/helmyard "+what+"'"
+			}
+			shell, out := from.program()
+			shell.Path, shell.Args = "/bin/sh", []string{"sh", "-c", command}
+			if err := shell.Start(); err != nil {
+				t.Fatal(err)
+			}
+			if code := wait(t, shell); code != 0 {
+				t.Fatalf("%s, %s: %d %s", address, what, code, out.String())
+			}
+		}
+		for path, want := range map[string]bool{filepath.Join(claude, "settings.json"): true, filepath.Join(codex, "hooks.json"): true,
+			filepath.Join(box.dir, ".claude"): false, filepath.Join(box.dir, ".codex"): false} {
+			if _, err := os.Stat(path); (err == nil) != want {
+				t.Errorf("%s, %s: %v", address, path, err)
+			}
+		}
+		if code, said := box.exit("hooks", "status"); code != 0 || !strings.Contains(said, filepath.Join(codex, "hooks.json")+": installed, approved") {
+			t.Errorf("%s: %d %s", address, code, said)
+		}
+		// The daemon looks in the same files, also when it was started without the profile.
+		box.serve()
+		if _, said := box.api("GET", "/api/hooks"); !strings.Contains(said, `"path":"`+filepath.Join(codex, "hooks.json")+`","state":"ok"`) {
+			t.Errorf("%s: the daemon: %s", address, said)
+		}
+	}
+}
+
 func TestHookAdvice(t *testing.T) {
 	want := `Sessions of Claude Code and Codex on The Box cannot say "needs you" yet: Helmyard's hooks are not installed there.
 To install them, run this here, on this computer:
-  ssh -t 'ssh://me@[fd00::1]:2222' 'PATH="$HOME/.local/bin:$PATH" helmyard hooks install'
+  ssh -t ssh://me@box:2222 "sh -c 'PATH=~/.local/bin:\$PATH helmyard hooks install'"
 Codex also has to approve them:
-  ssh -t 'ssh://me@[fd00::1]:2222' 'PATH="$HOME/.local/bin:$PATH" helmyard hooks approve'
+  ssh -t ssh://me@box:2222 "sh -c 'PATH=~/.local/bin:\$PATH helmyard hooks approve'"
 `
-	if got := hookAdvice("The Box", "ssh://me@[fd00::1]:2222", []string{"claude", "codex"}); got != want {
+	if got := hookAdvice("The Box", "ssh://me@box:2222", []string{"claude", "codex"}); got != want {
 		t.Errorf("%s", got)
 	}
 	for _, none := range [][]string{nil, {}} {
@@ -444,10 +490,17 @@ func TestServersThatCannotBeAdded(t *testing.T) {
 	add("nowhere", "Could not resolve")
 	add("me@box:2222", "helmyard servers add ssh://me@box:2222\n")
 	add("box:22", "helmyard servers add ssh://box:22\n")
-	add("me@[fd00::1]:2222", "helmyard servers add 'ssh://me@[fd00::1]:2222'\n")
-	for _, address := range []string{"fd00::1", "me@fd00::1:22", "::1", "me@[fd00::1]"} {
-		if withPort.MatchString(address) {
-			t.Errorf("%s has no port", address)
+	add("me@corp@box:2222", "helmyard servers add ssh://me%40corp@box:2222\n")
+	const entry = "Add this to ~/.ssh/config on this computer:\n  Host my-server\n    HostName fd00::1\n    Port 2222\n"
+	const then = "Then run: helmyard servers add my-server\n"
+	add("me@[fd00::1]:2222", entry+"    User me\n"+then)
+	add("ssh://me%40corp@[fd00::1]:2222", entry+"    User me@corp\n"+then)
+	add("[fd00::1]:2222", entry+then)
+	add("me@[fd00::1]:22", "helmyard servers add me@fd00::1\n")
+	add("ssh://[fd00::1]", "helmyard servers add fd00::1\n")
+	for _, address := range []string{"fd00::1", "me@fd00::1:22", "::1", "me@box", "ssh://me@box:2222", "ssh://box", "-x@box:22", "$(id)@box:22", "me@[$(id)]:22", "me@[::1\n]:22"} {
+		if got := asSSHTakesIt(address); got != "" {
+			t.Errorf("%s: %s", address, got)
 		}
 	}
 	add("box;id", "no address for SSH")

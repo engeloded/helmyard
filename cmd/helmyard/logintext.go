@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -21,6 +20,12 @@ const (
 	// otherPort is offered when the port of the tunnel is taken on the user's computer, and
 	// thirdPort when that is Helmyard's own.
 	otherPort, thirdPort = "7272", "7373"
+
+	// noUser stands where the user's name cannot be shown.
+	noUser = "USER"
+	// entryName is the name that a hostEntry gives.
+	entryName = "my-server"
+	needsName = "An IPv6 address with a port needs a name of its own. Add this to ~/.ssh/config "
 
 	plainRisk = "the traffic is not encrypted. Whoever can read it can take over the login,\n" +
 		"and with it run programs as you. Use it only inside a VPN or a network you trust.\n"
@@ -43,7 +48,7 @@ var (
 // server. What it does not tell is guessed from the machine's own name. All of it is shown as part of
 // a command, so what a shell could misread is left out.
 func reachOf(connection, username, hostname string) reach {
-	r := reach{user: "USER", host: "THIS-MACHINE", port: usualSSH, guessed: true}
+	r := reach{user: noUser, host: "THIS-MACHINE", port: usualSSH, guessed: true}
 	if plainUser.MatchString(username) {
 		r.user = username
 	}
@@ -68,29 +73,33 @@ func reachOf(connection, username, hostname string) reach {
 
 func (r reach) login() string { return r.user + "@" + r.host }
 
-// address is what "helmyard servers add" takes.
+// address is what "helmyard servers add" takes, "" when that needs an entry in the user's SSH setup.
 func (r reach) address() string {
 	if r.port == usualSSH {
 		return r.login()
 	}
-	return sshURL(r.login(), strconv.Itoa(r.port))
+	if strings.Contains(r.host, ":") {
+		return ""
+	}
+	return sshURL(r.user, r.host, strconv.Itoa(r.port))
 }
 
-// sshURL is the address of user@host, or of a host alone, with a port.
-func sshURL(login, port string) string {
-	before, host := "", login
-	if at := strings.LastIndex(login, "@"); at >= 0 {
-		before, host = strings.ReplaceAll(login[:at], "@", "%40")+"@", login[at+1:]
+// sshURL is an address with a port. ssh takes no IPv6 address in one: that needs a hostEntry.
+func sshURL(user, host, port string) string {
+	if user != "" {
+		user = strings.ReplaceAll(user, "@", "%40") + "@"
 	}
-	return "ssh://" + before + net.JoinHostPort(strings.Trim(host, "[]"), port)
+	return "ssh://" + user + host + ":" + port
 }
 
-// typed is an address as it has to be typed in a shell, some of which look for files by the brackets.
-func typed(address string) string {
-	if strings.ContainsAny(address, "[]") {
-		return "'" + address + "'"
+// hostEntry is what gives an address the name entryName in ~/.ssh/config. Without a user it leaves
+// that to ssh.
+func hostEntry(indent, user, host, port string) string {
+	lines := []string{"Host " + entryName, "  HostName " + strings.ReplaceAll(host, "%", "%%"), "  Port " + port}
+	if user != "" {
+		lines = append(lines, "  User "+user)
 	}
-	return address
+	return indent + strings.Join(lines, "\n"+indent) + "\n"
 }
 
 // seat is where the user is, and what the text for them depends on.
@@ -203,8 +212,7 @@ func (c loginCode) textAway(s seat) string {
 			fmt.Fprint(&w, "Helmyard answers only on this machine. To use it from your own computer, run ONE of these there, not here:\n\n")
 		}
 		w.WriteString(s.tunnel(all.private))
-		fmt.Fprintf(&w, "2. You already use Helmyard on that computer? Add this machine to it. No login is needed here:\n"+
-			"     helmyard servers add %s\n\n%s\n", typed(s.address()), s.about())
+		fmt.Fprintf(&w, "%s\n%s\n", s.adding(), s.about())
 	}
 	if len(all.here) > 0 {
 		fmt.Fprintln(&w, "Your configuration also has these, which open only on this machine or through a tunnel to it:")
@@ -238,10 +246,24 @@ func (s seat) tunnel(link *url.URL) string {
 		option, port, s.login(), link, other)
 }
 
+// adding is the second way: the Helmyard of the user's computer.
+func (s seat) adding() string {
+	const ask = "2. You already use Helmyard on that computer? Add this machine to it. No login is needed here"
+	if address := s.address(); address != "" {
+		return ask + ":\n     helmyard servers add " + address + "\n"
+	}
+	return ask + ".\n   " + needsName + "on that computer:\n" + hostEntry("     ", s.user, s.host, strconv.Itoa(s.port)) +
+		"   Then run there:\n     helmyard servers add " + entryName + "\n"
+}
+
 // about says where the address in the commands comes from.
 func (s seat) about() string {
-	if s.guessed {
-		return "Instead of " + s.login() + ", use the name or address that you give to ssh.\n"
+	replace := ""
+	if s.user == noUser {
+		replace = "Write your user name on this machine in place of " + noUser + ".\n"
 	}
-	return s.login() + " is where your SSH connection came in. If you connect in another way, such as by a name or\nthrough a jump host, use that.\n"
+	if s.guessed {
+		return replace + "Instead of " + s.login() + ", use the name or address that you give to ssh.\n"
+	}
+	return replace + s.login() + " is where your SSH connection came in. If you connect in another way, such as by a name or\nthrough a jump host, use that.\n"
 }

@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -35,8 +36,35 @@ const (
 	askHooksWithin = 5 * time.Second
 )
 
-// withPort is a host with a port, as ssh does not take it. An IPv6 address alone has more colons.
-var withPort = regexp.MustCompile(`^([^:\[\]]+|(?:[^:\[\]]+@)?\[[^\[\]]+\]):([0-9]{1,5})$`)
+var (
+	// withPort is a host with a port, as ssh does not take it. An IPv6 address alone has more colons.
+	withPort = regexp.MustCompile(`^(?:([0-9A-Za-z_][0-9A-Za-z_.@+-]*)@)?([0-9A-Za-z_][0-9A-Za-z_.-]*):([0-9]{1,5})$`)
+	// inBrackets is an IPv6 address as it is written elsewhere, also with a port. ssh takes no brackets.
+	inBrackets = regexp.MustCompile(`^(ssh://)?(?:([0-9A-Za-z_][0-9A-Za-z_.@%+-]*)@)?\[([0-9A-Fa-f:.]+(?:%[0-9A-Za-z_.-]+)?)\](?::([0-9]{1,5}))?$`)
+)
+
+// asSSHTakesIt says how to write an address that ssh would misread, "" for any other.
+func asSSHTakesIt(address string) string {
+	const write = "ssh does not take a port that way. Write: helmyard servers add "
+	if parts := withPort.FindStringSubmatch(address); parts != nil {
+		return write + sshURL(parts[1], parts[2], parts[3])
+	}
+	parts := inBrackets.FindStringSubmatch(address)
+	if parts == nil {
+		return ""
+	}
+	user, host, port := parts[2], parts[3], parts[4]
+	if plain, err := url.PathUnescape(user); parts[1] != "" && err == nil && plainUser.MatchString(plain) {
+		user = plain
+	}
+	if port == "" || port == strconv.Itoa(usualSSH) {
+		if user != "" {
+			host = user + "@" + host
+		}
+		return "ssh takes no brackets. Write: helmyard servers add " + host
+	}
+	return needsName + "on this computer:\n" + hostEntry("  ", user, host, port) + "Then run: helmyard servers add " + entryName
+}
 
 // errUnchanged ends an add to which the user did not agree.
 var errUnchanged = errors.New("nothing was changed")
@@ -146,9 +174,12 @@ func missingNow(all []servers.Status) [][]string {
 	return out
 }
 
-// onServer has the shell of another machine run Helmyard. It finds the program as the connection does:
-// where an install puts it, or else in the PATH.
-const onServer = `PATH="$HOME/.local/bin:$PATH" helmyard `
+// onServer runs Helmyard on another machine, whatever the login shell there is. It finds the program as
+// the connection does: where an install puts it, or else in the PATH. "helmyard hooks" itself asks for
+// what a profile sets.
+func onServer(address, what string) string {
+	return "  ssh -t " + address + ` "sh -c 'PATH=~/.local/bin:\$PATH helmyard ` + what + `'"` + "\n"
+}
 
 // hookAdvice says what a server without hooks cannot do and how to install them, "" when none lacks.
 func hookAdvice(name, address string, missing []string) string {
@@ -159,11 +190,10 @@ func hookAdvice(name, address string, missing []string) string {
 	for _, one := range missing {
 		agents = append(agents, map[string]string{"claude": "Claude Code", "codex": "Codex"}[one])
 	}
-	run := func(what string) string { return "  ssh -t " + typed(address) + " '" + onServer + what + "'\n" }
 	text := fmt.Sprintf("Sessions of %[1]s on %[2]s cannot say \"needs you\" yet: Helmyard's hooks are not installed there.\n"+
-		"To install them, run this here, on this computer:\n", strings.Join(agents, " and "), name) + run("hooks install")
+		"To install them, run this here, on this computer:\n", strings.Join(agents, " and "), name) + onServer(address, "hooks install")
 	if slices.Contains(missing, "codex") {
-		text += "Codex also has to approve them:\n" + run("hooks approve")
+		text += "Codex also has to approve them:\n" + onServer(address, "hooks approve")
 	}
 	return text
 }
@@ -206,11 +236,11 @@ type adding struct {
 }
 
 func (a *adding) run() error {
+	if better := asSSHTakesIt(a.address); better != "" {
+		return errors.New(better)
+	}
 	if !servers.ValidAddress(a.address) {
 		return fmt.Errorf("%q is no address for SSH: give what you would give to ssh, such as my-server or me@my-server", a.address)
-	}
-	if parts := withPort.FindStringSubmatch(a.address); parts != nil {
-		return fmt.Errorf("ssh does not take a port that way. Write: helmyard servers add %s", typed(sshURL(parts[1], parts[2])))
 	}
 	if !a.useMine && !isTerminal(os.Stdin.Fd()) {
 		return errors.New("this asks before it changes anything on the other machine, so run it in a terminal")

@@ -67,6 +67,7 @@ helmyard servers add my-vm
 ```
 
 Give the address that you give to ssh: a name of your SSH setup, `me@my-vm`, or `ssh://me@my-vm:2222` for another port.
+An IPv6 address with another port needs a `Host` entry in `~/.ssh/config`, whose name you then give.
 
 It makes a key for this connection only. Then it shows you which line it would add to `~/.ssh/authorized_keys` on the other machine,
 and how to take it back, and asks. Before you say yes nothing is changed there. If the new key does not work, the line is taken out

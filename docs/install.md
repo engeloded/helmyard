@@ -82,6 +82,7 @@ helmyard servers add me@my-server
 ```
 
 Give the address that you give to ssh. With another port than 22 it is `ssh://me@my-server:2222`.
+An IPv6 address with another port needs a `Host` entry in `~/.ssh/config`, whose name you then give.
 [Connected servers](configuration.md#connected-servers) says what this changes on the server and how to take it back.
 
 Nobody went through the setup in the browser there, so the server has no hooks yet, and its sessions cannot say that they need you.
