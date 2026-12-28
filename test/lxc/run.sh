@@ -115,5 +115,5 @@ tasks after_stop
 
 tasks recover
 step uninstall
-step purge
+step purge ${WITH_TASKS:+boards}
 echo "all passed"

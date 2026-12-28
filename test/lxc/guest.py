@@ -395,16 +395,16 @@ def uninstall():
     check(os.path.exists(f"{CONFIG}/config.yaml"), "a purge that is not confirmed deletes nothing")
 
 
-def purge():
+def purge(boards=""):
+    """*boards* is given if there are ticket boards, which have to survive."""
     install("new")
     check(sessions().keys() >= {"resume", "ask"}, "the next install finds the kept sessions", str(sessions()))
-    boards = os.path.isdir(BOARDS)
     if boards:
         tasks("kept")
     print(helmyard("uninstall", "--stop-sessions", "--purge", input="delete\n").stdout)
     check(not leftovers(), "no program, unit, hook or process is left", str(leftovers()))
     left = as_user(f"find {CONFIG} {DATA} -not -type d", ok=None).stdout.splitlines()
-    check(not os.path.exists(CONFIG) and os.path.exists(DATA) == boards and all(p.startswith(f"{BOARDS}/") for p in left),
+    check(not os.path.exists(CONFIG) and os.path.exists(DATA) == bool(boards) and all(p.startswith(f"{BOARDS}/") for p in left),
           "configuration and data are gone" + (", and only the ticket boards are kept" if boards else ""), "\n".join(left))
     if boards:
         tasks("purged")

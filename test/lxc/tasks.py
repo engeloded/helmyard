@@ -7,9 +7,11 @@ an environment of their own, so that they cannot find an installed Helmyard:
 
 It knows only the program, Git and files. What one way wrote is read in another one.
 """
+import calendar
 import hashlib
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -25,6 +27,7 @@ BOARDS = HOME / ".local/share/helmyard/tasks/boards"
 SHOP, REMOTE, AWAY = HOME / "shop", HOME / "tickets.git", HOME / "tickets-away.git"
 STATE, ANSWERED = HOME / "tasks-state.json", HOME / "answered.jsonl"
 NEW = ("--type", "Task", "--priority", "P2", "--component", "till", "--effort", "S")
+FOREIGN = "not from Helmyard"
 #: The daemon looks every 5 minutes, and at its start.
 TICK, AT_START, MOST_TICKETS = 360, 120, 240
 
@@ -100,26 +103,26 @@ def create(title, *more, **where):
     return ctl("create", "--title", title, *NEW, *more, **where)["id"]
 
 
-def contents(project="shop", revisions=True):
+def contents(project="shop", revisions=True, **more):
     """All that a board holds: tickets with their documents, members and detail texts. Of a revision, which begins with
     the board's id, only the count."""
-    board = ctl("board-snapshot", project=project)
+    board = ctl("board-snapshot", project=project, **more)
     same(board["chunk_errors"], {}, f"the board of {project} can be read whole")
     tickets = {t["id"]: t for t in board["tickets"]}
     for ticket in tickets.values():
         count = ticket.pop("revision", "").rpartition("-")[2]
         if revisions and count:
             ticket["revision"] = count
-    details = {i: ctl("history", i, project=project)["detail"] for i in tickets if "_history/" in tickets[i]["body"]}
+    details = {i: ctl("history", i, project=project, **more)["detail"] for i in tickets if "_history/" in tickets[i]["body"]}
     return {"tickets": tickets, "members": board["chunk_members"], "details": details}
 
 
-def board_id():
-    return ctl("read", "1")["revision"].rpartition("-")[0]
+def board_id(**more):
+    return ctl("read", "1", **more)["revision"].rpartition("-")[0]
 
 
-def sound(project="shop"):
-    same(ctl("validate", project=project)["errors"], [], f"validate finds no error in {project}")
+def sound(project="shop", **more):
+    same(ctl("validate", project=project, **more)["errors"], [], f"validate finds no error in {project}")
 
 
 def remember(**more):
@@ -174,20 +177,23 @@ def tip(remote=REMOTE):
 
 
 def commits(since="", remote=REMOTE):
-    """(number of the change, subject) of each commit of Helmyard after *since*, the oldest first."""
+    """(number of the change, subject) of each commit after *since*, the oldest first. Only FOREIGN has no number."""
     text = git(remote, "log", "--reverse", "--format=%s%x00%b%x01", f"{since}..main" if since else "main")
     entries = [one.strip().split("\0") for one in text.split("\x01") if one.strip()]
     found = [(re.search(r"^Change: (\d+)$", (entry + [""])[1], re.M), entry[0]) for entry in entries]
+    same([subject for number, subject in found if not number and subject != FOREIGN], [], "every commit names its change")
     return [(int(number[1]), subject) for number, subject in found if number]
 
 
 def senders():
-    """The processes that publish a board now."""
+    """The processes that publish the board "shop" of this home now."""
+    engine = str(HOME.resolve() / ".local/share/helmyard").encode() + b"/"
     found = []
     for path in Path("/proc").glob("[0-9]*/cmdline"):
         try:
             words = path.read_bytes().split(b"\0")
-            if path.stat().st_uid == os.getuid() and b"publish" in words and b"--background" in words:
+            if path.stat().st_uid == os.getuid() and words[-4:-1] == [b"shop", b"publish", b"--background"] and any(
+                    w.startswith(engine) and w.endswith(b"/taskctl.py") for w in words):
                 found.append(path.parent.name)
         except OSError:
             pass
@@ -261,15 +267,17 @@ def fresh():
         git(SHOP, "worktree", "add", "-q", HOME / f"shop-{name}", "-b", name)
     ctl("project", "add", "shop", "--root", SHOP, "--prefix", "SHOP", "--database", project=None)
     same(create("First"), "SHOP-001", "a new project has its first ticket")
-    same([b["kind"] for b in ctl("project", "restore", "shop", project=None)["backups"]], ["daily"], "the first write made a backup")
+    (backup,) = ctl("project", "restore", "shop", project=None)["backups"]
+    look = ctl("project", "restore", "shop", "--backup", backup["file"], project=None)
+    same((backup["kind"], look["tickets"], look["compared"]["only_now"]), ("daily", 0, ["SHOP-001"]), "a backup was made before the first write")
     publish()
     together()
     race()
     freshness()
     sound()
     no_senders()
-    same([n for n, _ in commits()], sorted({n for n, _ in commits()}), "one commit for each change, in order")
-    same(len(commits()), 1 + recall()["changes"], "none is missing")
+    numbers = [n for n, _ in commits()]
+    same(numbers, list(range(numbers[0], numbers[0] + 1 + recall()["changes"])), "one commit for each change, in order, and none is missing")
     all_sent()
 
 
@@ -335,6 +343,7 @@ def freshness():
     said = server.call("task_update", ticket_id=made, component="desk")
     check(said["ok"], "it changes the ticket", said)
     same(ctl("read", made)["component"].lower(), "desk", "and the command line sees that")
+    no_senders()  # one that began before would refuse the new settings, and its change wait for the next write
     SETTINGS.write_text(json.dumps(json.loads(SETTINGS.read_text()) | {"backup": {"keep": 5}}, indent=2))
     said = server.call("task_read", ticket_id=made)
     check(not said["ok"] and "start the MCP server again" in said["error"], "after a change of the settings it refuses, and says what to do", said)
@@ -409,6 +418,10 @@ def conflict():
     check(said["code"] == 1 and "TWIN-001" in json.dumps(said) and not list(BOARDS.glob("twins*")), "two files with one id are named, and no database is made", said)
 
 
+def seconds(stamp):
+    return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+
+
 def daemon():
     """The number of its process and when it started, None without one."""
     said = run("systemctl", "--user", "show", "helmyard", "-p", "MainPID", "-p", "ExecMainStartTimestamp", "--timestamp=unix")
@@ -451,8 +464,8 @@ def after_reboot():
     _, started = wait_for("the daemon runs", daemon)
     arrives(old["before"], old["ids"], AT_START, "what waited is delivered after the boot")
     no_senders()
-    at = time.mktime(time.strptime(ctl("publication")["confirmed"]["at"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
-    check(-3 <= at - started <= AT_START, "at the start of the daemon, not by its later look", at - started)
+    at = seconds(ctl("publication")["confirmed"]["at"])
+    check(0 <= at - started <= AT_START, "at the start of the daemon, not by its later look", at - started)
     same(contents(), old["seen"], "the board is as before")
     all_sent()
 
@@ -511,13 +524,15 @@ def after_stop():
 
     def looked():
         at = ctl("publication")["last_attempt"]
-        return at and time.mktime(time.strptime(at, "%Y-%m-%dT%H:%M:%SZ")) - time.timezone >= started - 2
+        return seconds(at) if at and seconds(at) >= started else None
 
-    wait_for("the new daemon has tried while the repository is away", looked, AT_START)
+    at = wait_for("the new daemon has tried while the repository is away", looked, AT_START)
+    check(at - started <= AT_START, "at its start", at - started)
     same(ctl("publication")["state"], "failing", "which failed")
     now = contents()["tickets"]
     slow = {i: t["title"] for i, t in now.items() if t["title"].startswith("Slow ")}
     answered = {n["id"]: n["title"] for n in done}
+    same(len(answered), len(done), "each answer named another ticket")
     same({i: slow.get(i) for i in answered}, answered, "every ticket that was answered is there")
     check(len(slow) - len(answered) <= 1, "and at most the one that was being made", set(slow) - set(answered))
     sound()
@@ -566,11 +581,17 @@ def recover():
     run("git", "clone", "-q", REMOTE, other)
     (other / "README.md").write_text("by somebody else\n")
     git(other, "add", "-A")
-    git(other, "commit", "-qm", "not from Helmyard")
+    git(other, "commit", "-qm", FOREIGN)
     git(other, "push", "-q", "origin", "main")
     foreign, made = tip(), create("Beside a foreign commit")
     no_senders()
-    same((tip(), ctl("publication")["state"]), (foreign, "stopped"), "a foreign commit stops publishing, and the ticket is written")
+    state = ctl("publication")
+    same((tip(), state["state"]), (foreign, "stopped"), "a foreign commit stops publishing")
+    check(foreign[:7] in state["reason"], "and is named", state)
+    second = create("While it is stopped")
+    no_senders()
+    same([ctl("read", i)["title"] for i in (made, second)], ["Beside a foreign commit", "While it is stopped"], "tickets can still be written")
+    same((tip(), ctl("publication")["waiting"]), (foreign, 2), "and wait")
     accept("a foreign commit")
     same(git(REMOTE, "merge-base", "main", foreign), foreign, "the foreign commit is kept")
 
@@ -602,34 +623,43 @@ def recover():
     silent()
     accept("after a restore from the repository")
 
+    latest = contents()
+    lose(*BOARDS.glob("shop*.db*"))
+    restored(latest, "a lost database from the repository", "--published")
+    boards.append(board_id())
+    silent()
+    accept("after a restore of a lost database")
+
+    latest = contents()
     lose(SETTINGS, *BOARDS.glob("shop*.db*"))
     restored(first, "without settings, from a backup", "--root", SHOP, "--backup", backup)
+    boards.append(board_id())
     lose(SETTINGS, *BOARDS.glob("shop*.db*"))
-    wanted = {**published, "tickets": dict(published["tickets"])}
-    restored_from_repository(wanted)
+    restored(latest, "without settings, from the repository", "--root", SHOP, "--published", "--remote", REMOTE)
     boards.append(board_id())
     silent()
     accept("after a restore without settings")
     same(len(set(boards)), len(boards), "each restored board has a new id")
     run("systemctl", "--user", "start", "helmyard")
     wait_for("the daemon runs", daemon)
-    remember(kept=contents())
+    no_senders()
+    remember(kept=contents(), settings=SETTINGS.read_text(), backups=backups(), databases=databases())
 
 
-def restored_from_repository(published):
-    """The repository has one ticket more by now, the one after the last restore."""
-    args = ("--root", SHOP, "--published", "--remote", REMOTE)
-    check(ctl("project", "restore", "shop", *args, "--apply", project=None)["applied"], "without settings, from the repository: made")
-    now = contents()
-    extra = set(now["tickets"]) - set(published["tickets"])
-    same([now["tickets"][i]["title"] for i in extra], ["After a restore"], "without settings, from the repository: the last ticket is there")
-    same({i: t for i, t in now["tickets"].items() if i not in extra}, published["tickets"], "and all others as they were published")
-    same(now["members"], published["members"], "and the members")
-    sound()
+def backups():
+    return {name: digest for name, digest in sums().items() if ".backups/" in name}
+
+
+def databases():
+    return sorted(set(sums()) - set(backups()))
 
 
 def kept():
     """After an uninstall and a new install of the program."""
+    old = recall()
+    check(old["backups"] and old["databases"], "there are a database and backups to keep")
+    same((SETTINGS.read_text(), backups(), databases()), (old["settings"], old["backups"], old["databases"]),
+         "an uninstall kept the settings, the database and each backup")
     said = run("helmyard", "taskctl", "list", ok=False)
     check("helmyard tasks install" in said, "the ticket board is not installed any more, and that is said", said)
     run("helmyard", "tasks", "install", "--mcp")
@@ -644,7 +674,7 @@ def sums():
 
 def purged():
     same(sums(), recall()["files"], "a purge keeps every database and backup, byte for byte")
-    check(any("backups" in name for name in sums()), "backups are among them")
+    same((sorted(backups()), databases()), (sorted(recall()["backups"]), recall()["databases"]), "the same as before the uninstall")
 
 
 def github(address, https, public, branch="main"):
@@ -660,25 +690,32 @@ def github(address, https, public, branch="main"):
     def there():
         return run("git", "ls-remote", address, f"refs/heads/{branch}").split("\t")[0]
 
-    settings = SETTINGS.read_text()
+    def all_here():
+        return SETTINGS.read_text(), contents(), board_id(), ctl("publication"), run("git", "ls-remote", public)
+
+    def sent(before, what):
+        """Read before --verify, which would send what still waits."""
+        no_senders()
+        state = ctl("publication")
+        check(there() != before, what)
+        same((state["state"], state["waiting"], state["confirmed"]["commit"]), ("current", 0, there()), "and confirmed")
+        same(ctl("publish", "--verify")["ok"], True, "and compared")
+
+    before = all_here()
     said = answer("project", "publish", "shop", "--remote", public, project=None)
     check(said["code"] == 1 and not said["data"]["applied"] and "Anybody can read" in said["data"]["problem"], "a public repository is refused", said)
-    same(SETTINGS.read_text(), settings, "and nothing is changed")
+    same(all_here(), before, "and nothing is changed, here or there")
     same(there(), "", "the private repository does not have the branch")
     done = ctl("project", "publish", "shop", "--remote", address, "--branch", branch, "--private", "--onto", "none", "--apply", project=None)
     same((done["publication"]["state"], done["publication"]["confirmed"]["commit"]), ("current", there()), "published over SSH")
     before = there()
     ctl("update", made, "--component", "changed")
-    no_senders()
-    check(there() != before, "a change is there at once")
-    same(ctl("publish", "--verify")["ok"], True, "and compared")
+    sent(before, "a change is there at once")
     done = ctl("project", "publish", "shop", "--remote", https, "--branch", branch, "--onto", there(), "--apply", project=None)
     same((done["publication"]["state"], done["publication"]["confirmed"]["commit"]), ("current", there()), "published over https, without --private")
     before = there()
     create("Over https")
-    no_senders()
-    check(there() != before, "a new ticket is there at once")
-    same(ctl("publish", "--verify")["ok"], True, "and compared")
+    sent(before, "a new ticket is there at once")
 
     wanted, second = contents(), HOME / "second"
     second.mkdir()
@@ -689,8 +726,9 @@ def github(address, https, public, branch="main"):
     repository(second / "shop")
     args = ("project", "restore", "shop", "--root", second / "shop", "--published", "--remote", address, "--branch", branch, "--apply")
     check(ctl(*args, project=None, env=env)["applied"], "restored on another computer")
-    now = ctl("board-snapshot", env=env)
-    same({t["id"]: t["body"] for t in now["tickets"]}, {i: t["body"] for i, t in wanted["tickets"].items()}, "with the same tickets")
+    same(contents(env=env), wanted, "with the same tickets, documents and revisions")
+    check(board_id(env=env) != board_id(), "in a board of its own")
+    sound(env=env)
 
 
 STEPS = {f.__name__: f for f in (fresh, move, github, outage, before_reboot, after_reboot, before_stop, writing, writer, after_stop,
@@ -702,4 +740,8 @@ if __name__ == "__main__":
     step, *given = sys.argv[1:]
     if step not in ANYWHERE and os.environ.get("HELMYARD_TEST_CONTAINER") != "1":
         sys.exit(f"{step} controls the user's services: it runs only in the container of run.sh")
+    if os.environ.get("HELMYARD_TEST_CONTAINER") != "1":
+        known = {"HOME", "PATH", "LANG", "LC_CTYPE", "PWD", "OLDPWD", "SHLVL", "_"}
+        if HOME.resolve() == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve() or set(os.environ) - known:
+            sys.exit(f"{step} changes settings of Helmyard and Git: give it an empty home and nothing else, as its first lines show")
     STEPS[step](*given)

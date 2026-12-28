@@ -118,7 +118,8 @@ def publishing_verdict(off: Sequence[Mapping[str, float]], on: Sequence[Mapping[
     """Only rounds of a quiet computer count, and only all of them."""
     if min(len(off), len(on)) < ROUNDS or max(s["load"] for s in [*off, *on]) >= QUIET_LOAD:
         return OPEN
-    return not_more(summary(on)["median"] - summary(off)["median"], PUBLISH_LIMIT)
+    more = summary(on)["median"] - summary(off)["median"]
+    return not_more(round(more, 9), PUBLISH_LIMIT)  # to the nanosecond, as the clock
 
 
 def idle_verdict(engines: int, seen_when_due: int, on: float, off: float) -> str:

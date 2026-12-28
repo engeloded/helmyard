@@ -52,7 +52,8 @@ def writes(seconds: float, *, load: float = 1.0, count: int = results.ROUNDS):
 
 @pytest.mark.parametrize(("off", "on", "wanted"), [
     (writes(0.25), writes(0.30), KEPT),
-    (writes(0.25), writes(0.3125), MISSED),
+    (writes(0.150), writes(0.200), KEPT),
+    (writes(0.150), writes(0.200000001), MISSED),
     (writes(0.25), writes(0.25, load=results.QUIET_LOAD), OPEN),
     (writes(0.25), writes(0.25, count=results.ROUNDS - 1), OPEN),
 ])

@@ -357,8 +357,10 @@ cut left is used by nobody and can be deleted.
 
 `WITH_TASKS=1 test/lxc/run.sh ...` tries a new install in a container: writes from three checkouts and an MCP server at once, a
 move into a database and back, publishing while the repository is away, across a restart of the daemon, a reboot and a hard
-stop during writes, each way of `project restore`, and an uninstall. `python3 test/lxc/tasks.py github ...` does it with a real
-server.
+stop during writes, each way of `project restore`, and an uninstall. With a real server, an empty private repository and an empty home:
+
+    env -i HOME=EMPTY-FOLDER PATH=FOLDER-OF-HELMYARD:/usr/bin:/bin LANG=C.UTF-8 python3 test/lxc/tasks.py github \
+        SSH-ADDRESS HTTPS-ADDRESS ADDRESS-OF-A-PUBLIC-REPOSITORY
 
 `tasks/tests/measure.py` compares this engine with the one it was taken from. On copies of a board with about 1,900
 tickets, on a busy computer with 32 threads, the median of 20 rounds:
@@ -374,7 +376,7 @@ tickets, on a busy computer with 32 threads, the median of 20 rounds:
 
 - `read` is slower than before: nearly all of it is the start of the program and of Python. An open MCP server answers it in 22 ms.
 - The daemon starts no engine while nothing waits, and needs 0.01 CPU seconds a minute more than without the ticket board.
-- A command does not wait for publishing, which needs 0.5 CPU seconds a change afterwards.
+- With publishing on, a new ticket needs 0.5 CPU seconds more, those of the process that sends it included.
 - The first write of a day makes the backup, 0.1 s more.
 
 ## Differences from the engine it was taken from

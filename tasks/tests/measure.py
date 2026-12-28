@@ -63,41 +63,40 @@ def said(*args: object, cwd: Path, env: dict[str, str]) -> str:
     return done.stdout
 
 
-# ---------------------------------------------------------------------- before the sandbox
-
-
 class Home:
-    """A private home with Helmyard Tasks, and the projects that it gets."""
+    """A private home with Helmyard Tasks, and the projects that it gets in the sandbox."""
 
-    def __init__(self, folder: Path, args: argparse.Namespace, *, on: bool = True) -> None:
-        self.folder, self._args = folder, args
-        (folder / ".config/helmyard/tasks").mkdir(parents=True)
-        (folder / ".config/helmyard/config.yaml").write_text(f"experimental: {{ tasks: {str(on).lower()} }}\n")
+    def __init__(self, folder: Path, plan: dict) -> None:
+        self.folder, self._plan = folder, plan
         self.env = {"HOME": str(folder), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "GIT_CONFIG_NOSYSTEM": "1", **BRANCH_NAME}
 
-    def install(self, *options: str) -> None:
-        said(self._args.helmyard, "tasks", "install", *options, cwd=self.folder, env=self.env)
+    def install(self, *options: str, on: bool = True) -> None:
+        (self.folder / ".config/helmyard/tasks").mkdir(parents=True)
+        (self.folder / ".config/helmyard/config.yaml").write_text(f"experimental: {{ tasks: {str(on).lower()} }}\n")
+        if not on:
+            return
+        said(self._plan["helmyard"], "tasks", "install", *options, cwd=self.folder, env=self.env)
 
     def clone(self, name: str) -> Path:
         """A whole checkout of the board's commit, on the branch that the settings name."""
-        clone, board = self.folder / name, self._args.board.resolve()
-        branch = json.loads(self._args.settings.read_text()).get("files", {}).get("branch") or "main"
+        clone, board = self.folder / name, self._plan["board"]
+        branch = self._plan["settings"].get("files", {}).get("branch") or "main"
         for args in (
             ("clone", "--quiet", "--shared", "--no-checkout", board, clone),
             ("-C", clone, "remote", "remove", "origin"),
-            ("-C", clone, "checkout", "--quiet", "-B", branch, self._args.commit),
+            ("-C", clone, "checkout", "--quiet", "-B", branch, self._plan["commit"]),
         ):
             said("git", *args, cwd=self.folder, env=self.env)
         return clone
 
     def project(self, name: str) -> Path:
-        raw = json.loads(self._args.settings.read_text())
+        raw = {key: value for key, value in self._plan["settings"].items() if key not in ("sqlite", "publish")}
         clone = self.clone(name)
         file = self.folder / f".config/helmyard/tasks/{name}.json"
         file.write_text(json.dumps({**raw, "root": str(clone), "backend": "files"}))
 
         def ctl(*args: object) -> None:
-            said(self._args.helmyard, "taskctl", "--json", *args, cwd=self.folder, env=self.env)
+            said(self._plan["helmyard"], "taskctl", "--json", *args, cwd=self.folder, env=self.env)
 
         ctl("project", "init", name)
         if name != FILES:
@@ -109,23 +108,24 @@ class Home:
         return clone
 
 
-def prepare(args: argparse.Namespace, scratch: Path) -> dict:
-    home = Home(scratch / "home", args)
-    home.install("--mcp")
-    plan = {"home": str(home.folder), "env": home.env, "scratch": str(scratch)}
-    if args.part == "idle":
-        home.project(PUBLISHED)
-        for name, on in (("traced", True), ("off", False)):
-            other = Home(scratch / name, args, on=on)
-            if on:
-                other.install()
-                other.project(PUBLISHED)
-            plan[name] = other.env
-        return plan
+def install(plan: dict) -> None:
+    """All that needs the network."""
+    Home(Path(plan["home"]), plan).install("--mcp")
+    if plan["part"] == "idle":
+        Home(Path(plan["traced"]), plan).install()
+        Home(Path(plan["off"]), plan).install(on=False)
+
+
+def set_up(plan: dict) -> None:
+    """In the sandbox, as settings may name places and a command."""
+    if plan["part"] == "idle":
+        for name in ("home", "traced"):
+            Home(Path(plan[name]), plan).project(PUBLISHED)
+        return
+    home = Home(Path(plan["home"]), plan)
     for side in SIDES[1:]:
         home.project(side)
     home.clone(OLD)
-    return plan
 
 
 def outside(args: argparse.Namespace) -> int:
@@ -139,10 +139,12 @@ def outside(args: argparse.Namespace) -> int:
     args.commit = said("git", "-C", args.board, "rev-parse", args.commit, cwd=Path("/"), env=clean).strip()
     with tempfile.TemporaryDirectory(prefix="measure-", dir=args.scratch) as name:
         scratch = Path(name).resolve()
-        plan = prepare(args, scratch) | {
+        plan = {
             "part": args.part, "old": str(args.old), "helmyard": str(args.helmyard), "patience": args.patience,
-            "settings": json.loads(args.settings.read_text()),
+            "settings": json.loads(args.settings.read_text()), "board": str(args.board.resolve()), "commit": args.commit,
+            "scratch": str(scratch), **{name: str(scratch / name) for name in ("home", "traced", "off")},
         }
+        install(plan)
         (scratch / "plan.json").write_text(json.dumps(plan))
         done = subprocess.run([
             "systemd-run", "--user", "--scope", "--quiet", "--collect", "env", "-i", "PATH=/usr/bin:/bin", "LANG=C.UTF-8",
@@ -166,6 +168,7 @@ class Invalid(Exception):
 class Bench:
     def __init__(self, plan: dict) -> None:
         self.plan, self.home, self.scratch = plan, Path(plan["home"]), Path(plan["scratch"])
+        self.env = Home(self.home, plan).env
         self.remote, self.out = self.home / "remote.git", self.scratch / "said"
         self._launcher = subprocess.Popen(
             [sys.executable, "-I", "-S", "-c", LAUNCHER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
@@ -175,7 +178,7 @@ class Bench:
         self.ticket = ""
 
     def command(self, side: str, *args: str) -> tuple[list[str], dict[str, str], str]:
-        clone, env = self.home / side, self.plan["env"]
+        clone, env = self.home / side, self.env
         if side == OLD:
             return [self.plan["old"], *args], env | self.old_places(), str(clone)
         return [self.plan["helmyard"], "taskctl", "--project", side, *args], env, str(clone)
@@ -205,7 +208,7 @@ class Bench:
         return answer["data"], {"seconds": seconds, "cpu": cpu, "memory_kib": memory, "load": load}
 
     def git(self, *args: str) -> str:
-        return said("git", "-C", self.remote, *args, cwd=self.scratch, env=self.plan["env"]).strip()
+        return said("git", "-C", self.remote, *args, cwd=self.scratch, env=self.env).strip()
 
     # ------------------------------------------------------------------ the same work on every side
 
@@ -235,18 +238,24 @@ class Bench:
         before = self.git("rev-parse", "main") if side == PUBLISHED and name in WRITES else ""
         answer, took = self.run(side, *self.arguments(name), trace=trace)
         self.settle()
-        if name in WRITES:
-            stored, _ = self.run(side, "read", answer["id"])
-            wanted = {"create": ("title", f"{TITLE} {self.count}"), "update": ("component", f"Measured{self.count % 2}")}[name]
-            if stored[wanted[0]] != wanted[1]:
-                raise Invalid(f"{side} {name}: the ticket is not written")
-            if before and not self.git("log", "-1", "--format=%s", f"{before}..main").startswith(answer["id"]):
-                raise Invalid(f"{side} {name}: it is not published")
-        took["what"] = {
-            "read": lambda: answer["id"], "create": lambda: answer["id"], "update": lambda: answer["id"],
-            "board-snapshot": lambda: len(answer["tickets"]),
-        }.get(name, lambda: sorted(t["id"] for t in answer))()
+        if name == "create":
+            self.effect(side, answer["id"], before, "title", f"{TITLE} {self.count}")
+        elif name == "update":
+            self.effect(side, answer["id"], before, "component", f"Measured{self.count % 2}")
+        if name in ("read", "update") and answer["id"] != self.ticket:
+            raise Invalid(f"{side} {name}: another ticket")
+        took["what"] = answer["id"] if name in ("read", *WRITES) else ids(answer)
         return took
+
+    def effect(self, side: str, ticket: str, before: str, field: str, value: str) -> None:
+        """What a write has to leave: the ticket, and its one commit after *before* on the published side alone."""
+        stored, _ = self.run(side, "read", ticket)
+        if stored["id"] != ticket or stored[field] != value:
+            raise Invalid(f"{side} {ticket}: it is not written")
+        if before:
+            commits = self.git("log", "--format=%s", f"{before}..main").splitlines()
+            if [subject.split()[0] for subject in commits] != ([ticket] if side == PUBLISHED else []):
+                raise Invalid(f"{side} {ticket}: what was published is not this one change")
 
     def settle(self) -> None:
         end = time.monotonic() + 120
@@ -263,6 +272,20 @@ class Bench:
         for one in took.values():
             del one["what"]
         return took
+
+
+def _rows(answer: dict | list) -> list[dict]:
+    """The tickets of ``list``, of ``board-snapshot``, or of the MCP list."""
+    if isinstance(answer, list):
+        return answer
+    return answer["tickets"] if "tickets" in answer else answer["items"]
+
+
+def ids(answer: dict | list) -> list[str]:
+    found = sorted(ticket["id"] for ticket in _rows(answer))
+    if not found:
+        raise Invalid("no tickets")
+    return found
 
 
 def senders() -> list[int]:
@@ -351,11 +374,10 @@ def cpu(bench: Bench) -> dict:
             old = bench.git("rev-parse", "main")
             time.sleep(0.05)
             before = used()
-            bench.run(side, *bench.arguments("create"))
+            answer, _ = bench.run(side, *bench.arguments("create"))
             bench.settle()
             spent = used() - before
-            if (bench.git("rev-parse", "main") != old) != (side == PUBLISHED):
-                raise Invalid("what was sent is not as it has to be")
+            bench.effect(side, answer["id"], old, "title", f"{TITLE} {bench.count}")
             if turn:
                 found[side].append(spent)
     medians = {side: statistics.median(values) for side, values in found.items()}
@@ -398,13 +420,14 @@ class Server:
                 return got["result"]
         raise Invalid("the MCP server ended")
 
-    def call(self, name: str, **arguments: object) -> float:
+    def call(self, name: str, **arguments: object) -> tuple[float, dict | list]:
         begun = time.monotonic()
         answer = self.ask("tools/call", name=name, arguments=arguments)
         seconds = time.monotonic() - begun
-        if not json.loads(answer["content"][0]["text"])["ok"]:
+        inner = json.loads(answer["content"][0]["text"])
+        if not inner["ok"]:
             raise Invalid(f"MCP {name} failed")
-        return seconds
+        return seconds, inner["data"]
 
     def memory_kib(self) -> int:
         status = Path(f"/proc/{self.process.pid}/status").read_text()
@@ -412,7 +435,7 @@ class Server:
 
 
 def mcp(bench: Bench) -> dict:
-    found = {}
+    found, listed = {}, []
     for side in (OLD, DATABASE, PUBLISHED):
         argv, env, cwd = bench.command(side, "mcp")
         if side == OLD:
@@ -424,8 +447,15 @@ def mcp(bench: Bench) -> dict:
                 ("task_read", {"ticket_id": bench.ticket}), ("task_list", {}),
                 ("task_update", {"ticket_id": bench.ticket, "component": f"Measured{turn % 2}"}),
             ):
-                took = server.call(name, **arguments)
+                before = bench.git("rev-parse", "main")
+                took, data = server.call(name, **arguments)
                 bench.settle()
+                if name == "task_list":
+                    listed.append(ids(data))
+                elif data["id"] != bench.ticket:
+                    raise Invalid(f"{side} MCP {name}: another ticket")
+                if name == "task_update":
+                    bench.effect(side, bench.ticket, before, "component", arguments["component"])
                 if turn:
                     calls[name].append(took)
         found[side] = {"start": server.start, "memory_kib": server.memory_kib(),
@@ -433,6 +463,8 @@ def mcp(bench: Bench) -> dict:
         server.process.stdin.close()
         server.process.wait(30)
         shown = {name: f"{took * 1000:.0f} ms" for name, took in found[side]["median"].items()}
+        if listed != [listed[0]] * len(listed):
+            raise Invalid("the MCP servers list other tickets")
         print(f"MCP {side:10} start {found[side]['start']:.2f} s, {found[side]['memory_kib'] / 1024:.0f} MiB, {shown}")
     return found
 
@@ -441,11 +473,11 @@ def idle(bench: Bench) -> dict:
     """Three daemons side by side: with the board on, off, and on under strace."""
     ticks = os.sysconf("SC_CLK_TCK")
     trace = bench.scratch / "trace"
-    traced = Path(bench.plan["traced"]["HOME"])
+    traced = Path(bench.plan["traced"])
     started = {}
     for number, (name, env, before) in enumerate((
-        ("on", bench.plan["env"], []), ("off", bench.plan["off"], []),
-        ("traced", bench.plan["traced"], ["/usr/bin/strace", "-f", "-qq", "-s", "300", "-o", str(trace),
+        ("on", bench.env, []), ("off", Home(Path(bench.plan["off"]), bench.plan).env, []),
+        ("traced", Home(traced, bench.plan).env, ["/usr/bin/strace", "-f", "-qq", "-s", "300", "-o", str(trace),
                                           "-e", "trace=execve,execveat,fork,vfork,clone,clone3"]),
     )):
         folder = bench.scratch / f"tmux-{number}"
@@ -472,7 +504,8 @@ def idle(bench: Bench) -> dict:
     # The proof that a start would have been seen: a change that waits for the daemon.
     remote, away = traced / "remote.git", traced / "away.git"
     remote.rename(away)
-    said(bench.plan["helmyard"], "taskctl", "--project", PUBLISHED, *bench.arguments("create"), cwd=traced, env=bench.plan["traced"])
+    said(bench.plan["helmyard"], "taskctl", "--project", PUBLISHED, *bench.arguments("create"), cwd=traced,
+         env=Home(traced, bench.plan).env)
     bench.settle()
     due, end = engines(), time.monotonic() + TICK
     while engines() == due and time.monotonic() < end:
@@ -492,6 +525,7 @@ PARTS = {f.__name__: f for f in (commands, publishing, backup, cpu, processes, m
 
 
 def inside(plan: dict) -> int:
+    set_up(plan)
     bench = Bench(plan)
     load = os.getloadavg()
     if plan["part"] != "idle":
@@ -503,7 +537,7 @@ def inside(plan: dict) -> int:
         return 1
     about = {
         "part": plan["part"], "load": {"before": load, "after": os.getloadavg()}, "python": sys.version.split()[0],
-        "helmyard": said(plan["helmyard"], "version", cwd=bench.scratch, env=plan["env"]).strip(), "processors": os.cpu_count(),
+        "helmyard": said(plan["helmyard"], "version", cwd=bench.scratch, env=bench.env).strip(), "processors": os.cpu_count(),
     }
     print(f"load {load[0]:.0f} before and {about['load']['after'][0]:.0f} after, on {about['processors']} processors")
     (bench.scratch / "found.json").write_text(json.dumps(about | {"found": found}, indent=1))
