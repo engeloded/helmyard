@@ -124,6 +124,9 @@ type streamRig struct {
 	e     *emulator
 	feed  string // the pipe that the program prints
 	steps int
+	// editing says that the program edits rows, after which the two emulators disagree on which
+	// of them wrapped.
+	editing bool
 }
 
 func newStreamRig(t *testing.T, cols, rows int) *streamRig {
@@ -310,8 +313,10 @@ func (r *streamRig) truth(history int) dump {
 		want.Alternate = draw(screen)
 	} else {
 		want.Normal = draw(append(past, screen...))
-		for _, line := range row(join...) {
-			want.Logical = append(want.Logical, strings.TrimRight(line, " "))
+		if !r.editing {
+			for _, line := range row(join...) {
+				want.Logical = append(want.Logical, strings.TrimRight(line, " "))
+			}
 		}
 	}
 	return want
@@ -343,6 +348,11 @@ func difference(got, want dump) string {
 			}
 		}
 		return ""
+	}
+	// A page that has followed for long has more history than the truth was asked for.
+	if n := len(got.Normal) - len(want.Normal); n > 0 && len(want.Normal) > SnapshotHistory {
+		got.Normal = got.Normal[n:]
+		got.Logical, want.Logical = nil, nil
 	}
 	if d := same("normal", got.Normal, want.Normal); d != "" {
 		return d

@@ -94,9 +94,11 @@ func (s *Server) register(c *Stream) {
 func (s *Server) unregister(c *Stream) {
 	s.streamsMu.Lock()
 	defer s.streamsMu.Unlock()
-	s.streams[c.session] = slices.DeleteFunc(s.streams[c.session], func(other *Stream) bool { return other == c })
-	if len(s.streams[c.session]) == 0 {
-		delete(s.streams, c.session)
+	rest := slices.DeleteFunc(s.streams[c.session], func(other *Stream) bool { return other == c })
+	if len(rest) == 0 {
+		delete(s.streams, c.session) // nothing to do where it never registered
+	} else {
+		s.streams[c.session] = rest
 	}
 }
 

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/harness"
 )
@@ -75,6 +77,9 @@ func (c *Stream) Write(p []byte) (int, error) {
 	if err := c.sendLocked(inputCommands(pane, p)); err != nil {
 		return 0, err
 	}
+	if classifyInput(p) != inputControl {
+		c.noteTyped()
+	}
 	return len(p), nil
 }
 
@@ -104,5 +109,29 @@ func (c *Stream) Paste(ctx context.Context, text string) error {
 		_, _ = c.server.ask(context.WithoutCancel(ctx), "delete-buffer", "-b", buffer)
 		return err
 	}
+	c.noteTyped()
 	return nil
+}
+
+func (c *Stream) noteTyped() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.typed = time.Now()
+}
+
+// typedIn tells whether somebody typed into the pane through a stream just now. tmux does
+// not count that as the activity of a control client.
+func (s *Server) typedIn(pane string) bool {
+	s.streamsMu.Lock()
+	defer s.streamsMu.Unlock()
+	for _, streams := range s.streams {
+		if slices.ContainsFunc(streams, func(c *Stream) bool {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return c.pane == pane && time.Since(c.typed) < terminalQuiet
+		}) {
+			return true
+		}
+	}
+	return false
 }

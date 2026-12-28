@@ -5,22 +5,28 @@ import (
 	"sync"
 )
 
-// frameQueue holds the frames that a viewer has not taken. When it is full the reader of the
-// control client waits, so tmux falls behind and in the end pauses the pane: a viewer that is
-// stuck costs no more memory than the queue, and holds up neither the program nor others.
+// frameQueue holds the frames that a viewer has not taken. It never makes the reader of the
+// control client wait: tmux stops reading a pane whose only clients cannot take more, which
+// would hold up the program. So a viewer that falls behind loses the output that waits, and
+// gets a snapshot once it takes again. A viewer that is stuck costs no more than one snapshot
+// and the limit, and holds up neither the program nor others.
 type frameQueue struct {
 	limit int
+	// ask asks tmux for a snapshot.
+	ask func()
 
 	mu     sync.Mutex
 	moved  *sync.Cond
 	frames []Frame
-	bytes  int
+	bytes  int   // of output, a snapshot not counted
+	behind bool  // output was thrown away, and only a snapshot makes up for it
+	asked  bool  // that snapshot is on its way
 	ended  bool  // no more comes
 	err    error // set when the viewer is gone
 }
 
-func newFrameQueue(limit int) *frameQueue {
-	q := &frameQueue{limit: limit}
+func newFrameQueue(limit int, ask func()) *frameQueue {
+	q := &frameQueue{limit: limit, ask: ask}
 	q.moved = sync.NewCond(&q.mu)
 	return q
 }
@@ -29,7 +35,11 @@ func newFrameQueue(limit int) *frameQueue {
 func (q *frameQueue) output(data []byte) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if !q.roomLocked(len(data)) {
+	switch {
+	case q.err != nil || q.behind:
+		return
+	case q.bytes > 0 && q.bytes+len(data) > q.limit:
+		q.fallBehindLocked()
 		return
 	}
 	if n := len(q.frames); n > 0 && !q.frames[n-1].Snapshot && len(q.frames[n-1].Data) < outputFrame {
@@ -41,32 +51,34 @@ func (q *frameQueue) output(data []byte) {
 	q.moved.Broadcast()
 }
 
-// put adds a frame of its own.
-func (q *frameQueue) put(f Frame) {
+// snapshot takes the place of all that waits.
+func (q *frameQueue) snapshot(f Frame) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if !q.roomLocked(len(f.Data)) {
+	if q.err != nil {
 		return
 	}
-	q.frames = append(q.frames, f)
-	q.bytes += len(f.Data)
+	q.frames, q.bytes, q.behind, q.asked = []Frame{f}, 0, false, false
 	q.moved.Broadcast()
 }
 
-// roomLocked waits until n bytes fit, or the queue is empty. It is false when no one takes
-// them any more.
-func (q *frameQueue) roomLocked(n int) bool {
-	for q.err == nil && len(q.frames) > 0 && q.bytes+n > q.limit {
-		q.moved.Wait()
-	}
-	return q.err == nil
-}
-
-// drop throws away what waits.
-func (q *frameQueue) drop() {
+// outdated throws away the output that waits, for a snapshot that has been asked for.
+func (q *frameQueue) outdated() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.frames, q.bytes = nil, 0
+	q.fallBehindLocked()
+	q.asked = true
+}
+
+func (q *frameQueue) fallBehindLocked() {
+	kept := q.frames[:0]
+	for _, f := range q.frames {
+		if f.Snapshot {
+			kept = append(kept, f)
+		}
+	}
+	clear(q.frames[len(kept):])
+	q.frames, q.bytes, q.behind = kept, 0, true
 	q.moved.Broadcast()
 }
 
@@ -75,6 +87,13 @@ func (q *frameQueue) take() (Frame, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for q.err == nil && len(q.frames) == 0 && !q.ended {
+		if q.behind && !q.asked {
+			q.asked = true
+			q.mu.Unlock()
+			q.ask()
+			q.mu.Lock()
+			continue
+		}
 		q.moved.Wait()
 	}
 	switch {
@@ -86,8 +105,9 @@ func (q *frameQueue) take() (Frame, error) {
 	f := q.frames[0]
 	q.frames[0] = Frame{}
 	q.frames = q.frames[1:]
-	q.bytes -= len(f.Data)
-	q.moved.Broadcast()
+	if !f.Snapshot {
+		q.bytes -= len(f.Data)
+	}
 	return f, nil
 }
 

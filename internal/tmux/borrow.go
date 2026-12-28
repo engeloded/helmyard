@@ -48,6 +48,9 @@ func (s *Server) CanBorrowRows(ctx context.Context, pane Pane) (bool, error) {
 	if low != "1" {
 		return false, nil
 	}
+	if s.typedIn(pane.ID) {
+		return false, ErrInUse
+	}
 	for _, at := range strings.Fields(used) {
 		if n, err := strconv.ParseInt(at, 10, 64); err != nil || time.Since(time.Unix(n, 0)) < terminalQuiet {
 			return false, ErrInUse

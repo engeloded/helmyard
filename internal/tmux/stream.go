@@ -27,7 +27,8 @@ const (
 	// streamPauseAfter is how far in seconds tmux lets a stream fall behind before it holds the
 	// pane's output back, after which the stream starts over with a snapshot.
 	streamPauseAfter = 1
-	// streamQueue bounds the output that waits for a viewer, in bytes. A snapshot may be larger.
+	// streamQueue bounds the output that waits for a viewer, in bytes. Beyond it the viewer
+	// starts over with a snapshot.
 	streamQueue = 1 << 20
 	// outputFrame is how large a frame of output grows before the next one begins.
 	outputFrame = 32 << 10
@@ -75,6 +76,7 @@ type Stream struct {
 	cols   uint16
 	rows   uint16
 	all    bool // snapshots have all of the history
+	typed  time.Time
 	timer  *time.Timer
 	since  time.Time // when the size that has not been looked at first changed
 	closed bool
@@ -112,12 +114,14 @@ func (s *Server) Stream(ctx context.Context, name string, o StreamOptions) (*Str
 		return nil, fmt.Errorf("tmux: stream: %w", err)
 	}
 	c := &Stream{
-		server: s, session: name, cmd: cmd, stdin: stdin, queue: newFrameQueue(streamQueue),
+		server: s, session: name, cmd: cmd, stdin: stdin,
 		cols: o.Cols, rows: o.Rows,
 		ready: make(chan struct{}), drawn: make(chan struct{}), done: make(chan struct{}),
 	}
 	reader := &control{nonce: rand.Text()}
 	c.marks = reader.mark
+	// A client that cannot be written to ends by itself, which the viewer learns.
+	c.queue = newFrameQueue(streamQueue, func() { _ = c.Refresh() })
 	go c.read(stdout, reader)
 	if err := c.begin(ctx, o.Yield); err != nil {
 		_ = c.Close()
@@ -248,7 +252,7 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			c.pane, c.paneAt.cols, c.paneAt.rows = state.pane, state.cols, state.rows
 			all := c.all
 			c.mu.Unlock()
-			c.queue.put(Frame{Snapshot: true, Cols: state.cols, Rows: state.rows, AllHistory: all, Data: compose(state, e.parts, tail)})
+			c.queue.snapshot(Frame{Snapshot: true, Cols: state.cols, Rows: state.rows, AllHistory: all, Data: compose(state, e.parts, tail)})
 			drawn.Do(func() { close(c.drawn) })
 		case eventSnapshotFailed:
 			c.mu.Lock()
@@ -264,7 +268,7 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			next := "refresh-client -A '" + e.pane + ":continue'"
 			if e.pane == c.shown() {
 				tail = nil
-				c.queue.drop()
+				c.queue.outdated()
 				next += " ; " + c.snapshotCommand()
 			} else {
 				next += "\n"
