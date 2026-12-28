@@ -156,7 +156,7 @@ def install(which):
         check(not os.path.exists(PROGRAM) and not os.path.exists(DATA), "a dry run writes nothing")
     # The first install needs a login: without linger the user has no systemd before that.
     done = subprocess.run(["runuser", "-l", USER, "-c", f"~/{which}/install.sh {answers}"], text=True, capture_output=True)
-    print(re.sub(r"(code=|Code: )\S+|\S+\.helmyard\.localhost", r"\1...", done.stdout + done.stderr))
+    print(re.sub(r"(code=|Code: |The code )\S+|\S+\.helmyard\.localhost", r"\1...", done.stdout + done.stderr))
     check(done.returncode == 0, f"install the {which} release")
     linger = os.path.exists(f"/var/lib/systemd/linger/{USER}")
     if not linger:

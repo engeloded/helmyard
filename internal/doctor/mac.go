@@ -32,7 +32,7 @@ func (h *Host) start() string {
 	if h != nil && h.mac() || h == nil && runtime.GOOS == "darwin" {
 		return service.LaunchdRestart
 	}
-	return "systemctl --user start helmyard"
+	return service.SystemdStart
 }
 
 func (h *Host) getTmux(linux, mac string) string {
