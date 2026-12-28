@@ -230,6 +230,8 @@ export interface PastSession extends Session {
 
 export interface History extends Omit<SessionList, 'items'> {
   items: PastSession[]
+  /** How many of this page a newer server has that cannot be shown. The page counts them, not the daemon. */
+  left_out?: number
 }
 
 /** A folder to work in. */

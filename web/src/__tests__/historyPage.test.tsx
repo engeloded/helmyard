@@ -97,6 +97,12 @@ it('has the history of another server, by its address', async () => {
   expect(await screen.findByRole('option', { name: 'theirs' })).toBeInTheDocument()
 })
 
+it('says how many it left out', async () => {
+  world.history = () => ({ ...historyOf([past('a')], 3), left_out: 2 })
+  renderHome('/history?server=kf3x9a')
+  expect(await screen.findByText(/2 sessions on this page are of a kind that this Helmyard does not know/)).toBeInTheDocument()
+})
+
 it('has no choice of a server without others', async () => {
   renderHome('/history')
   await screen.findByRole('searchbox', { name: 'Search sessions' })

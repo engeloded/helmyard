@@ -74,7 +74,7 @@ export const adoptConversations = (server: string, found: ConversationList): Con
 export function adoptHistory(server: string, said: History): History {
   if (!server) return said
   const found = checked(historyWords(said), isHistory)
-  return { ...found, groups: undefined, items: found.items.map((session) => adoptSession(server, session)) }
+  return { ...found, groups: undefined, left_out: said.items.length - found.items.length, items: found.items.map((session) => adoptSession(server, session)) }
 }
 
 export function adoptSnapshot(server: string, said: Snapshot): Snapshot {
