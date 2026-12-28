@@ -242,8 +242,7 @@ reaches. Agreed with that work:
 - "A new device logged in" is not forwarded from a connected server in the first version: the bell and its stream leave it out when
   another Helmyard asks. The activity of the home page never has it: a page of an older version, which the browser kept, would fail on it.
 - The words: **Servers** are other Helmyards, **Remote access** is for the user's devices. "Pair" and "peer" are not used here.
-- That work has `schemaV10`, and the devices have `schemaV11`. The list of migrations is by place, so that work is merged first; until then the
-  branch of the devices has its step in the tenth place, and no installed Helmyard may run it.
+- That work has `schemaV10`, and the devices have `schemaV11`.
 - A login here reaches every connected server. When there are any, the setup says so before it opens an address.
 
 **Later, and not part of this work:** connected servers use SSH only for now. An HTTPS transport could use the addresses made here. Through Tailscale or the
