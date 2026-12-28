@@ -6,8 +6,8 @@
 #   test/vm/run.sh STORAGE RELEASE.tar.gz
 #
 # STORAGE holds the machine's disk, for example local-zfs. It makes one machine with 1 core and 512 MB (MEMORY) and
-# destroys only that one; KEEP=1 leaves it. The machine is in no network of yours, see machine.sh.
-# SHOTS=folder keeps screenshots.
+# destroys only that one; KEEP=1 leaves it. Nobody on your network reaches the machine, but it reaches your network, so
+# try only a release that you trust: see machine.sh. SHOTS=folder keeps screenshots.
 #
 # This cannot run on GitHub, and nothing starts it by itself.
 set -euo pipefail
@@ -16,7 +16,7 @@ set -euo pipefail
 storage=$1 release=$2
 [ -f "$release" ] || { echo "no archive $release" >&2; exit 2; }
 here=$(dirname -- "$(readlink -f -- "$0")")
-export SHOTS=${SHOTS:-}
+export SHOTS=${SHOTS:+$(readlink -m -- "$SHOTS")}
 MEMORY=${MEMORY:-512}
 mark="run $(date +%s)-$$"
 run=$(mktemp -d)
@@ -25,10 +25,13 @@ run=$(mktemp -d)
 
 finish() {
     status=$?
-    trap - EXIT INT TERM
+    trap - EXIT
+    trap '' INT TERM HUP # a second Ctrl-C must not stop the removal half way
+    exec >&2 # an interrupt can come inside a command whose output is thrown away
+    [ -z "$part" ] || rm -f "$part"
     if [ -n "${KEEP:-}" ] && [ -n "$made" ]; then
         echo "machine $id stays, and what leads there: ssh -F $run/ssh_config vm"
-        echo "remove it with: sudo qm stop $id && sudo qm destroy $id --purge 1"
+        echo "remove it with: sudo qm stop $id && sudo qm destroy $id"
     else
         destroy_machine || status=1
         rm -rf "$run"
@@ -36,7 +39,7 @@ finish() {
     exit "$status"
 }
 trap finish EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT TERM HUP
 
 # Guest steps run as root; guest.py becomes the test user itself, without a login. As a service, since a login inside
 # the session of ssh would get none of its own from systemd.
@@ -84,7 +87,7 @@ wait_up "$before"
 step recovered
 browser remove
 
-step install new
+step install new # the same release once more, over itself
 step uninstall
 step purge
 echo "all passed"

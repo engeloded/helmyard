@@ -25,7 +25,7 @@ test('a login over plain http, and an address that is refused until it leads her
   await expect(address(page).getByRole('alert')).toContainText('changes the name of the host')
 
   // The name leads here already, and is turned away as long as it is not set up.
-  expect(await answers(browser, SECURE)).toBeGreaterThanOrEqual(400)
+  expect(await answers(browser, SECURE)).toBe(403)
   await saveAddress(page, SECURE)
   await expect(address(page)).toContainText('In force.', { timeout: 60_000 })
   await shot(page, '1-in-force')
@@ -56,7 +56,7 @@ test('a phone logs in with the code of the page, and a stranger does not get in'
   await stranger.page.goto(SECURE)
   await expect(stranger.page).toHaveURL(`${SECURE}/login`)
   expect(await stranger.page.evaluate(async () => (await fetch('/api/sessions')).status)).toBe(401)
-  // A page elsewhere cannot use the login of the phone either.
+  // The login of the phone goes on.
   expect(await mobile.page.evaluate(async () => (await fetch('/api/sessions')).status)).toBe(200)
   await Promise.all([desk, mobile, stranger].map(({ context }) => context.close()))
 })
