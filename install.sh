@@ -135,18 +135,6 @@ main() {
         echo "Helmyard was not installed. Mend what is said above, then run this again." >&2
         exit "$status"
     fi
-    case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
-    *)
-        # shellcheck disable=SC2088 # it is shown, not used
-        case ${SHELL:-} in
-        */zsh) profile='~/.zshrc' ;;
-        *) profile='~/.profile' ;;
-        esac
-        echo "To run helmyard by its name, add its folder to your PATH and open a new terminal:"
-        echo "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> $profile"
-        ;;
-    esac
 }
 
 main "$@"

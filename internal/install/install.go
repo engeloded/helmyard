@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -51,6 +52,7 @@ type installation struct {
 	service   bool
 	stale     string // the manifest of an earlier data folder
 	hookFiles []hooks.File
+	noLinger  error // why linger could not be turned on
 }
 
 // Install puts the program, its hooks and its service into the user's home, or upgrades
@@ -205,7 +207,7 @@ func (in *installation) askEditor() error {
 	}
 	if !in.vscode {
 		if in.h.Editor.Installed() {
-			in.h.say("VS Code stays as it is. To remove it: helmyard editor uninstall")
+			in.h.say("VS Code stays as it is. To remove it: %s editor uninstall", in.command())
 		}
 		return nil
 	}
@@ -278,9 +280,6 @@ func (in *installation) copyProgram(context.Context) error {
 	if err := in.m.put(in.p.manifest(), in.p.program, in.program, 0o755); err != nil {
 		return err
 	}
-	if bin := filepath.Dir(in.p.program); !slices.Contains(filepath.SplitList(in.h.Env["PATH"]), bin) {
-		in.h.say("warning: %s is not in your PATH", bin)
-	}
 	return nil
 }
 
@@ -303,7 +302,7 @@ func (in *installation) installHooks(context.Context) error {
 			return err
 		}
 		for _, warning := range result.Warnings {
-			in.h.say("%s: warning: %s", file.Path, warning)
+			in.h.say("%s: warning: %s", file.Path, strings.ReplaceAll(warning, `"helmyard `, `"`+in.command()+" "))
 		}
 	}
 	return nil
@@ -396,7 +395,7 @@ func (in *installation) linger(ctx context.Context) error {
 		return err
 	}
 	if err := systemd.SetLinger(ctx, true); err != nil {
-		in.h.say("warning: %v\nwithout linger nothing starts at boot: run  sudo loginctl enable-linger %s", err, in.h.User)
+		in.noLinger = err // said at the end, where it is seen
 		in.m.Linger = false
 		return in.save()
 	}
@@ -425,16 +424,55 @@ func (in *installation) healthy(ctx context.Context) error {
 }
 
 func (in *installation) finish(ctx context.Context) {
+	command := in.command()
 	if in.vscode {
 		if err := in.h.Editor.Install(ctx, in.o.AcceptLicense); err != nil {
-			in.h.say("warning: VS Code: %v\nTo try again: helmyard editor install", err)
+			in.h.say("warning: VS Code: %v\nTo try again: %s editor install", err, command)
 		}
 	}
-	in.h.say("Helmyard %s is installed.", in.o.Version)
+	in.h.say("Helmyard %s is installed.\n", in.o.Version)
 	if in.service && in.o.Login != nil {
 		if err := in.o.Login(in.p.data); err != nil {
-			in.h.say("warning: %v: run helmyard login", err)
+			in.h.say("warning: %v: run %s login", err, command)
 		}
+		in.h.say("")
 	}
-	in.h.say("Check the setup with: helmyard doctor")
+	in.h.say("Check the setup with: %s doctor", command)
+	if in.noLinger != nil {
+		in.h.say("\nwarning: linger could not be turned on: %v\n"+
+			"Without it Helmyard AND its sessions stop when you log out of this machine, and nothing starts at boot. Run once:\n"+
+			"  sudo loginctl enable-linger %s", in.noLinger, cmp.Or(in.h.User, `"$USER"`))
+	}
+	if in.o.Login != nil && command != appName { // an update tells nobody how to begin
+		in.sayPath()
+	}
+}
+
+// sayPath says how the shell finds the program by its name.
+func (in *installation) sayPath() {
+	profile := "~/.profile"
+	if filepath.Base(in.h.Env["SHELL"]) == "zsh" {
+		profile = "~/.zshrc"
+	}
+	in.h.say("\nYour shell does not find helmyard by its name yet, since ~/.local/bin is not in your PATH. Run this once:\n"+
+		"  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> %s\n"+
+		"It counts from your next login on. Until then, type %s", profile, shownProgram)
+}
+
+func (in *installation) command() string { return Command(in.h.Home, in.h.Env["PATH"]) }
+
+// shownProgram is the installed program as the user can type it whatever the PATH is.
+const shownProgram = "~/.local/bin/" + appName
+
+// Command is what to type for the program in a shell with this PATH: its name, or where the
+// installer put it.
+func Command(home, path string) string {
+	bin := filepath.Join(home, ".local", "bin")
+	if slices.ContainsFunc(filepath.SplitList(path), func(dir string) bool { return filepath.Clean(dir) == bin }) {
+		return appName
+	}
+	if _, err := os.Stat(filepath.Join(bin, appName)); err != nil {
+		return appName // it is somewhere else
+	}
+	return shownProgram
 }

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -98,6 +99,9 @@ func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 		OS: goos, UnitFile: appdir.UnitFileOn(goos, home),
 		ProcDir: "/proc",
 		Program: program, Version: version, Commit: commit, HookFiles: hooks.DefaultFiles(home, os.Getenv),
+	}
+	if who, err := user.Current(); err == nil {
+		h.User = who.Username
 	}
 	if cfg != nil {
 		h.TasksOff = !cfg.Experimental.Tasks
