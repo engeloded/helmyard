@@ -374,6 +374,18 @@ class Repository:
             "log", "-1", "--format=%H", "--fixed-strings", f"--grep={text}", tip, "--"
         ).decode("ascii").strip()
 
+    def newest_complete(self, line: str, tip: str) -> str:
+        """The newest commit from *tip* down that has exactly this *line* in its text, or ""."""
+        return self._local(
+            "log", "-1", "--format=%H", "--extended-regexp", f"--grep=^{line}$", tip, "--"
+        ).decode("ascii").strip()
+
+    def full_id(self, commit: str) -> str:
+        """The whole id for the start of one, "" if there is no such commit."""
+        if not re.fullmatch(r"[0-9a-f]{4,40}", commit):
+            return ""
+        return self._git("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}").stdout.decode("ascii").strip()
+
     def paths(self, commit: str) -> list[str]:
         """The names at the top."""
         return [

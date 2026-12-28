@@ -32,6 +32,8 @@ from helmyard_tasks.sqlite_backend import SqliteBackend
 #: How often one pass looks again after it found that an answer was lost.
 _LOOKS = 5
 _TITLE_LENGTH = 200
+#: The last line of a commit whose files are the whole board of one moment. Only such a one is restored.
+COMPLETE = "Complete: yes"
 #: How the folders for what is only looked at begin.
 SCRATCH = "look-"
 _OLD_SECONDS = 2 * 60 * 60
@@ -294,6 +296,8 @@ def _commits(project: Project, now: _Snapshot) -> list[tuple[int, bool, Commit]]
         files = {**first.files, export.BOARD: _first_settings(project, now)}
         made[0] = (number, whole, dataclasses.replace(first, files=files))
     number, whole, last = made[-1]
+    last = dataclasses.replace(last, message=f"{last.message}{COMPLETE}\n")
+    made[-1] = (number, whole, last)
     if not whole:  # what describes all tickets has to fit those that are there then
         head = export.head_files(project, now.board, now.stored, now.state.changes)
         made[-1] = (number, whole, dataclasses.replace(last, files={**last.files, **head}))

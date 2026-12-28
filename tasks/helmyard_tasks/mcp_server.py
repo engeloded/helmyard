@@ -160,7 +160,10 @@ class TaskTools:
         backend = self._open_backend()
         found = self._handlers[name](backend, args)
         told = publication_status.short(self._project, backend.publication) if isinstance(backend, SqliteBackend) else None
-        return found if told is None else {**found, "publication": told}
+        failure = backend.backup_failure if isinstance(backend, SqliteBackend) else None
+        return {
+            **found, **({"publication": told} if told is not None else {}), **({"backup": failure} if failure is not None else {}),
+        } if told is not None or failure is not None else found
 
     # ------------------------------------------------------------------ writes
 

@@ -1,0 +1,160 @@
+"""The way back to files for a board that has taken writes since it is in a database.
+
+The tickets are written as files, first in a private folder, where the readers of files have
+to find exactly what the database holds. Then they replace the files of the board in one
+commit, the database is marked as left, and the settings name the files.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import tempfile
+from collections.abc import Sequence
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from helmyard_tasks import chunk_sidecar, database, history, index_file, projects, publication_state
+from helmyard_tasks.database import Database, Transaction
+from helmyard_tasks.errors import BoardError, TaskCoreError
+from helmyard_tasks.export import Stored
+from helmyard_tasks.files_backend import FilesBackend
+from helmyard_tasks.import_proof import prove
+from helmyard_tasks.importing import ENDS, RESTART
+from helmyard_tasks.migration import Plan
+from helmyard_tasks.projects import Places, Registry
+from helmyard_tasks.settings import FILES, SQLITE, Project
+from helmyard_tasks.sqlite_backend import SqliteBackend
+from helmyard_tasks.ticket_file import file_name
+
+
+def write_back(places: Places, name: str, *, apply: bool = False) -> dict[str, Any]:
+    project = Registry.read(places).choose(name, Path.cwd())
+    if project.backend != SQLITE:
+        raise BoardError(f"the tickets of {name} are in files already: {project.tasks_dir}")
+    projects.check_places(project, places)
+    target, text = projects.moved_settings(project, places, FILES, project.sqlite_path)
+    with projects.registering(places):
+        projects.require_same_settings(project, places)
+        projects.check_places(target, places)
+        Registry.read(places).refuse_twins(target)
+        projects.refuse_to_dirty(target, places, project.sqlite_path)
+        files, board = FilesBackend(target.tasks_dir, target), Database(project.sqlite_path, project)
+        with files.held(for_write=apply):
+            blocks = [str(block) for block in files.write_blocks()]
+            hidden = [*files.tickets_out_of_sight(), *files.compared_with_commit().hidden] if target.tasks_dir.is_dir() else []
+            committed = False
+            try:
+                with board.write() if apply else board.read() as tx:
+                    if project.publish is not None and publication_state.pending(tx):
+                        blocks.append(
+                            "changes wait to be published. Send them first with: helmyard taskctl publish. "
+                            f"Or stop publishing: helmyard taskctl project publish {name} --off --apply"
+                        )
+                    stored = _as_read(tx, project)
+                    plan = _plan(files, target, stored)
+                    problems = [*hidden, *_unlike(tx, project, target, plan, stored)]
+                    ready = not problems and not blocks
+                    if apply and ready:
+                        files.write_board(plan)
+                        committed = True
+                        database.mark_moved_back(tx, project)
+                        projects.replace_settings(places, name, text)
+            except (TaskCoreError, OSError) as exc:
+                if not committed:
+                    raise
+                raise BoardError(
+                    f"the files are written and committed, but the change to them was not completed: {exc}. "
+                    f"Look at the project with: helmyard taskctl project check {name}, and run this again if its "
+                    "board is still the database"
+                ) from exc
+    done = apply and ready
+    return {
+        "name": name,
+        "ok": ready,
+        "applied": done,
+        "board": str(target.tasks_dir if done else project.sqlite_path),
+        "database": str(project.sqlite_path),
+        "tickets": len(stored),
+        "written": len(plan.writes),
+        "removed": len(plan.deletes),
+        "problems": problems,
+        "blocked_by": blocks,
+        "notes": [
+            f"The database at {project.sqlite_path} stays there, and no command uses it any more",
+            *([ENDS] if project.publish is not None else []), RESTART,
+        ] if done else [
+            "Nothing was changed",
+            *(["The files are written and committed with --apply"] if ready and not apply else []),
+            *([ENDS] if ready and project.publish is not None else []),
+        ],
+    }
+
+
+def _as_read(tx: Transaction, project: Project) -> list[Stored]:
+    """With the components as every reader shows them."""
+    return [
+        dataclasses.replace(one, ticket=dataclasses.replace(
+            one.ticket, component=project.components.normalize(one.ticket.component)
+        )) for one in SqliteBackend(project.sqlite_path, project).stored(tx)
+    ]
+
+
+def _plan(files: FilesBackend, target: Project, stored: Sequence[Stored]) -> Plan:
+    """Only what differs is written. A file keeps its name while its folder and priority fit."""
+    folder, ids = target.tasks_dir, target.ids
+    here = files.board_files()
+    names = {
+        (path.parent.name, ids.format(int(match[1])), match[2]): path for path in here if (match := ids.file_name.match(path.name))
+    }
+    wanted: dict[Path, str] = {}
+    for one in stored:
+        ticket = one.ticket
+        place = ticket.status.to_dir()
+        path = names.get((place, ticket.id, ticket.priority.value[1:]), folder / place / file_name(ticket))
+        wanted[path] = ticket.body
+        if one.members:
+            path = chunk_sidecar.path_for(folder, ticket.id)
+            wanted[path] = _members(files, folder, one)
+        if one.detail is not None:
+            wanted[history.history_path(ids, folder, ticket.id)] = one.detail
+    wanted[folder / index_file.FILE_NAME] = index_file.render(target.files.index_title, [one.ticket for one in stored])
+    return Plan(
+        {path: text for path, text in wanted.items() if path not in here or path.read_bytes() != text.encode("utf-8")},
+        here - set(wanted),
+    )
+
+
+def _members(files: FilesBackend, folder: Path, one: Stored) -> str:
+    """The file that is there also has a date, which no database keeps."""
+    try:
+        if chunk_sidecar.read(folder, one.ticket.id) == list(one.members):
+            return chunk_sidecar.path_for(folder, one.ticket.id).read_text(encoding="utf-8")
+    except TaskCoreError:
+        pass
+    return chunk_sidecar.render(one.ticket.id, one.members, date.today().isoformat())
+
+
+def _unlike(tx: Transaction, project: Project, target: Project, plan: Plan, stored: Sequence[Stored]) -> list[str]:
+    """What the readers of files would find otherwise than it is in the database."""
+    folder = target.tasks_dir
+    with tempfile.TemporaryDirectory(prefix="helmyard-return-") as scratch:
+        copy = Path(scratch) / "tasks"
+        kept = {path: path.read_bytes() for path in FilesBackend(folder, target).board_files() - plan.deletes}
+        for path, data in (kept | {path: text.encode("utf-8") for path, text in plan.writes.items()}).items():
+            there = copy / path.relative_to(folder)
+            there.parent.mkdir(parents=True, exist_ok=True)
+            there.write_bytes(data)
+        files = FilesBackend(copy, target)
+        whole = files.whole()
+        proof = prove(tx, project, copy, first_revisions=False, next_numbers={
+            "files": files.next_number(),
+            "database": SqliteBackend(project.sqlite_path, project).next_number_in(tx),
+        })
+    problems = [*whole.problems, *proof.discrepancies]
+    read = {entry.ticket.id: entry.ticket for entry in whole.tickets}
+    problems += [
+        f"{one.ticket.id}: a reader of files would find other fields than the database has"
+        for one in stored if read.get(one.ticket.id) != one.ticket
+    ]
+    return list(dict.fromkeys(problems))

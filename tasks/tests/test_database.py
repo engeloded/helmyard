@@ -55,7 +55,7 @@ def test_add_makes_it_in_the_data_folder_and_writes_down_where(home, shop):
     assert settings["sqlite"] == {"path": str(path)}
     assert create(home, shop)["id"] == "TASK-001"
     assert len(commits(shop)) == 1
-    assert [file.name for file in home.places.boards.iterdir()] == ["shop.db"]
+    assert [file.name for file in home.places.boards.glob("*.db*")] == ["shop.db"]
 
 
 def test_the_settings_alone_say_where_it_is(home, shop, tmp_path, monkeypatch):
@@ -265,7 +265,7 @@ def test_a_cut_between_the_two_names_of_a_new_board(home, shop):
     os.link(boards / "shop.db", boards / ".shop.db.new-abcd1234.tmp")
 
     create(home, shop)
-    assert [file.name for file in boards.iterdir()] == ["shop.db"]
+    assert [file.name for file in boards.glob("*.db*")] == ["shop.db"]
 
 
 def _task_ticket():
@@ -971,7 +971,7 @@ def test_the_server_meets_what_happened_to_the_board(home, server, tmp_path, mon
 
     os.replace(copy, path)
     assert call(tools, "task_board")["data"]["total"] == 1
-    assert [file.name for file in path.parent.iterdir()] == ["shop.db"]
+    assert [file.name for file in path.parent.glob("*.db*")] == ["shop.db"]
 
     sql(path, f"PRAGMA user_version = {TODAY + 1}")
     for name, args in (("task_board", {}), ("task_archive", {"ticket_id": "1"})):

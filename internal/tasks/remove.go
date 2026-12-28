@@ -56,7 +56,7 @@ var (
 	// settingsKeys are the engine's, in its settings.py.
 	settingsKeys = map[string]bool{
 		"version": true, "root": true, "ids": true, "backend": true, "files": true, "sqlite": true,
-		"components": true, "labels": true, "release": true, "test_labels": true, "publish": true,
+		"components": true, "labels": true, "release": true, "test_labels": true, "publish": true, "backup": true,
 	}
 )
 

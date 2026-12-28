@@ -19,6 +19,7 @@ over MCP. It came from another repository, without its history. What belonged to
 | `<config>/tasks/<project>.json` | One settings file for each project |
 | `<data>/tasks/{engine,mcp,installed}` | What an install makes; all of it can be made again |
 | `<data>/tasks/boards/<project>.db` | The tickets of a project that keeps them in a database; nothing removes them |
+| `<project>.backups/` | Copies of the database, beside it |
 | `<database without .db>.publish/` | Locks and a cache for publishing, beside the database; nothing removes it |
 
 ## Use
@@ -78,6 +79,7 @@ file, the key and the reason. `taskctl project check` checks all files.
 | `files.max_ticket_bytes` | none | size limit of a ticket file |
 | `sqlite.path` | required with `sqlite` | the database, absolute, ends in `.db`; `project add --database [FILE]` writes it |
 | `publish.remote`, `publish.branch` | none, `main` | where a database is published; written by `project publish`, below |
+| `backup.keep` | 7 | how many daily backups of a database are kept; 0 makes none |
 | `components` | as written | `aliases` to one name, `acronyms`, and a `container` word that is no component itself |
 | `labels.contract` | none | JSON file with lists of label values |
 | `labels.axes[]` | none | `name`, and `values` or `contract_key`; one may be `required`, with a `fallback` |
@@ -109,7 +111,7 @@ Without this setting the `release-*` commands do not exist.
 
 - **Place.** The settings file alone says where it is; no variable does. Refused: the project's `root`, any worktree and the Git
   folder of its repository, where Git could take it along, and Helmyard's own folders except `<data>/tasks/boards`.
-- **Made** only by `project add`, `project init` and `project import`, whole under a temporary name and then linked to its own. Refused if side
+- **Made** only by `project add`, `project init`, `project import` and `project restore`, whole under a temporary name and then linked to its own. Refused if side
   files of a lost database are there (`-wal`, `-shm`, `-journal`). `add` and `init` make no empty one beside ticket files. A
   database that is there and belongs to the project is used, with its tickets.
 - **Whose it is.** It holds the project's name, root, prefix and width, and is refused if the settings say otherwise. After a
@@ -192,8 +194,19 @@ are a copy that no command for tickets reads or updates; only `--undo` looks at 
 
 **The way back** is `project import NAME --undo`, which tells whether it can, and with `--apply` does it. It needs the files, and that
 nothing was written to the database since: every ticket has its first revision and the proof holds. Otherwise it is refused, as something
-would be lost. The database stays where it is, marked as left. Every command refuses it, except another import that finds it equal,
+would be lost (but see below). The database stays where it is, marked as left. Every command refuses it, except another import that finds it equal,
 and the owner's `--adopt`.
+
+**After writes to the database** it is `project import NAME --undo --write`. It writes every ticket, list of members and detail text as a
+file again, and a new index. The files are made in a private folder first, where the readers of files and `import_proof.py` have to find
+what the database holds; with `--apply` they then replace the board's files in one commit, the database is marked as left, and the settings
+name the files. A file whose ticket is as it was keeps its name and stays untouched. It needs what every write to files needs (branch, no
+merge, nothing uncommitted), and is refused while changes wait to be published.
+
+- A hook of the repository that itself calls `helmyard taskctl` waits for the lock that the way back holds, and fails.
+- A Git filter that changes texts is not noticed here.
+- A bold `**Priority:**` above the first section wins over the table in files. If the two differ, the ticket is named and nothing is
+  written; correct its text with `update --body`.
 
 ## Publishing
 
@@ -220,7 +233,8 @@ helmyard taskctl export FOLDER                                                  
 | `INDEX.md` | the overview by status |
 | `board.json` | the form (1), the board's id, project, prefix, width, number of tickets, number of the last change, and the settings `ids`, `components`, `labels`, `release` and `files` |
 
-Other files there stay. One change is one commit, in order, with the time of the change. Its text ends with `Change:` and `Board:`. Between
+Other files there stay. One change is one commit, in order, with the time of the change. Its text ends with `Change:` and `Board:`, and the last
+commit of a push has `Complete: yes` below them. Between
 the commits of one push the overview can be older than the tickets, and with the last one it fits.
 
 **The branch belongs to Helmyard.** It has to be a real one, not one that points to another. Before each push the program looks which
@@ -273,10 +287,49 @@ not supported.
 reader of its own (`publication_check.py`). `--verify FOLDER` does it with an export. A write meanwhile counts as a difference: run it again.
 
 **Not in it:** the queue, and the ids of sent commits. They are in the database alone, so an older copy of the database stops at the first
-look. Recovery is not here yet.
+look. See "Backup and restore".
 
 **In the code.** `publication_state.py` is the queue, `export.py` makes the files, `publishing.py` is an attempt and the owner's word,
 `publication_git.py` knows Git, and `publish_process.py` starts and ends processes.
+
+## Backup and restore
+
+```
+helmyard taskctl backup [FOLDER]                                              copy the database now
+helmyard taskctl project restore shop                                         list the backups
+helmyard taskctl project restore shop --backup FILE                           what would differ
+helmyard taskctl project restore shop --published [COMMIT]                    the same from the private repository
+helmyard taskctl project restore shop ... --apply                             do it
+helmyard taskctl project restore shop --root FOLDER --backup FILE             the settings are lost too
+helmyard taskctl project restore shop --root FOLDER --published --remote ADDRESS
+```
+
+**Backups.** Before the first write of a day (UTC) the database is copied as it is then, into `<project>.backups` beside it, also while others
+use it. The newest `backup.keep` daily ones of this board are kept. One that `taskctl backup` makes is never deleted, nor is one of another board.
+A copy is one file, private like the board, and checked when it is made. Its name holds the kind, the time, the start of the board's id and
+of the file's checksum, so a copy that changed later is refused. A backup that fails never stops the write: the reason is told
+beside its answer (over MCP as `backup`), and the next write tries again. These copies are on the same disk. For a lost disk there is
+publishing, or `taskctl backup` into a folder elsewhere.
+
+**A restore never writes into a database that is there.** It makes a new one beside it, `<project>.<random>.db`, and compares it with its source before
+it gets its name. Then it marks the old one as replaced, so that every program refuses it, and lets the settings name the new one. The old
+file stays; `project init NAME --adopt` takes it back once the settings name it again. Cut off between the two, every command says so: run the restore again. A new file that a
+cut left is used by nobody and can be deleted.
+
+- **From the repository** only a commit with the line `Complete: yes` is taken, which is the last one of each push: between the others
+  the files are of different moments. Without `COMMIT` it is the newest such one. `publication_check.py` compares the new board
+  with every file of the commit.
+- **Ids and revisions** go on as they were, but the board has a new id, so a revision that somebody read before fits no more.
+- **Publishing** starts anew. Nothing is sent until the owner accepts what is in the repository, with `project publish NAME`. Changes that still
+  wait to be published are only in the old database, so the restore is refused, unless `--leave-waiting` is given.
+- **With `--root`** the settings file is made too: ids, `components`, `labels`, `release` and `files`, from `board.json` or from the
+  backup. A backup has them only if the board was published, and as they were last queued. They are shown, and may be old. Whatever is of one
+  computer, such as the command for test labels, has to be written again.
+- **Not found:** a single wrong value inside a backup that SQLite calls sound, if it was wrong when the copy was made. `validate` finds a
+  field that differs from its document.
+- A restored board can hold again a text that was withdrawn later, such as a password. Look before you publish it.
+
+**In the code.** `backups.py` makes and keeps the copies, `restoring.py` makes a board again, and `returning.py` goes back to files.
 
 ## Safety
 
@@ -288,7 +341,7 @@ look. Recovery is not here yet.
 - A missing board is an error that names `project init`, never an empty list. `project add` and `init` make a board of files
   only in an absent or empty folder. A folder without an index and without tickets is no board.
 - No board may lie in Helmyard's data or configuration folder, so that an uninstall cannot take one along. The exception are
-  databases in `<data>/tasks/boards`, which neither an uninstall nor `--purge` deletes, nor the `.publish` folders beside them. So a
+  databases in `<data>/tasks/boards`, which neither an uninstall nor `--purge` deletes, nor the `.publish` and `.backups` folders beside them. So a
   process that outlives an uninstall and one of a new install use the same locks.
 
 ## Install
@@ -316,7 +369,7 @@ and commits. Only these differ:
 - SQLite checks labels with the contract as well.
 - The MCP server refuses all calls once the project's settings have changed.
 - Variables: `HELMYARD_TASKS_PROJECT` instead of several that gave paths.
-- `history`, `project import`, `project publish`, `publish`, `publication` and `export` are new, and so is `task_publication` over MCP.
+- `history`, `project import`, `project publish`, `publish`, `publication`, `export`, `backup` and `project restore` are new, and so is `task_publication` over MCP.
 - A ticket is found by the whole name of its file. A file like `TASK-007-notes.txt` beside it no longer hides it, and an id with
   other digits (`TASK-0007`) is not found.
 - `validate` names a file that is not UTF-8 or cannot be read, and goes on.
@@ -324,5 +377,5 @@ and commits. Only these differ:
 
 ## Not here yet
 
-A log of changes in a database itself, backup and restore, making a database from a published board, boards of files in a
+A log of changes in a database itself, boards of files in a
 repository of their own, a board page, the setup wizard's question. `tasks.mode` in `helmyard.yaml` still knows only `off` and `jira`.

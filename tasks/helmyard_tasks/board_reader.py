@@ -340,11 +340,7 @@ class BoardReader(CorpusReader):
         ``git status`` shows is an uncommitted change, and only takes the commit away."""
         checkout, folder = self.project.root, self._tasks_dir
         known = {name: found for name, found in git.committed(checkout, folder).items() if self._is_read(name)}
-        here = {
-            name for part in (*STATUS_DIRS, chunk_sidecar.DIR_NAME, HISTORY_DIR)
-            for path in self._files_of(part, require_complete=False)
-            if path.is_file() and self._is_read(name := self._name(path))
-        } | {index_file.FILE_NAME for path in (self._index_path,) if path.is_file()}
+        here = {self._name(path) for path in self.board_files()}
         differing = git.inventory(checkout, folder, here, known)
         shown = git.changed_files(checkout, folder)
         place = folder.resolve()
@@ -361,6 +357,15 @@ class BoardReader(CorpusReader):
         ]
         clean = not shown and differing == git.Inventory((), (), ())
         return Commit(git.head(checkout) if clean else None, tuple(problems))
+
+    def board_files(self) -> set[Path]:
+        """Every file that a reader of the board looks at."""
+        found = {
+            path for part in (*STATUS_DIRS, chunk_sidecar.DIR_NAME, HISTORY_DIR)
+            for path in self._files_of(part, require_complete=False)
+            if path.is_file() and self._is_read(self._name(path))
+        }
+        return found | {path for path in (self._index_path,) if path.is_file()}
 
     def _is_read(self, name: str) -> bool:
         parts = PurePosixPath(name).parts

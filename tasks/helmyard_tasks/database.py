@@ -33,6 +33,10 @@ SIDE_SUFFIXES = ("-wal", "-shm", "-journal")
 _REVISION_ID_LENGTH = 6
 
 
+class Busy(BoardError):
+    """Another program holds the board. That says nothing about the board itself."""
+
+
 @dataclass(frozen=True)
 class Transaction:
     connection: sqlite3.Connection
@@ -100,6 +104,39 @@ class Database:
                 raise BoardError(f"the board at {self.path} belongs to project {found[0]} in {found[1]}")
             tx.execute("UPDATE board SET project = ?", (name,))
             yield tx
+
+    def read_left(self):
+        """Like :meth:`read`, also of a board that this project has left."""
+        return self._left("BEGIN")
+
+    def write_left(self):
+        """Like :meth:`write`, also of a board that this project has left."""
+        return self._left("BEGIN IMMEDIATE")
+
+    @contextmanager
+    def _left(self, begin: str) -> Iterator[Transaction]:
+        with self._transaction(begin, adopting=True) as tx:
+            found = tuple(tx.execute("SELECT project, root FROM board").fetchone())
+            name = self._project.name
+            if found[0] not in (name, _moved_back(name), _replaced(name)) or found[1] != _root(self._project):
+                raise BoardError(f"the board at {self.path} belongs to project {found[0]} in {found[1]}")
+            yield tx
+
+    def copy_to(self, path: Path) -> str:
+        """Write the board as it was last committed into the empty file at *path*, which is
+        complete without side files, and check it. The board's id. SQLite's backup never ends on
+        a connection that holds a write, so this is always one of its own."""
+        with self.read() as tx:
+            try:
+                with closing(sqlite3.connect(path)) as copy:
+                    tx.connection.backup(copy)
+                    copy.execute("PRAGMA journal_mode = DELETE")
+                    broken = broken_parts(Transaction(copy, tx.board))
+            except sqlite3.Error as exc:
+                raise BoardError(f"the copy cannot be written or read: {exc}") from exc
+            if broken:
+                raise BoardError(f"the board at {self.path} is damaged: {'; '.join(broken[:3])}")
+            return tx.board
 
     @contextmanager
     def _transaction(self, begin: str, *, adopting: bool = False) -> Iterator[Transaction]:
@@ -187,6 +224,12 @@ class Database:
                 "settings say so by now, run it again. If this database is to count: helmyard taskctl "
                 f"project init {self._project.name} --adopt"
             )
+        if not adopting and board["project"] == _replaced(self._project.name):
+            raise BoardError(
+                f"the board at {self.path} was replaced by a restored one. If the settings do not name that one, "
+                "the restore was cut off: run it again. If this database is to count: helmyard taskctl "
+                f"project init {self._project.name} --adopt"
+            )
         if not adopting and (board["project"], board["root"]) != (self._project.name, _root(self._project)):
             raise BoardError(
                 f"the board at {self.path} belongs to project {board['project']} in {board['root']}, "
@@ -204,6 +247,28 @@ def _moved_back(name: str) -> str:
 def mark_moved_back(tx: Transaction, project: Project) -> None:
     """From now on the board is refused, also by a program that does not know this mark."""
     tx.execute("UPDATE board SET project = ?", (_moved_back(project.name),))
+
+
+def _replaced(name: str) -> str:
+    """Whose a board is after another one was restored in its place."""
+    return f"{name}, replaced by a restored board"
+
+
+def mark_replaced(tx: Transaction, project: Project) -> None:
+    """Like :func:`mark_moved_back`."""
+    tx.execute("UPDATE board SET project = ?", (_replaced(project.name),))
+
+
+def identity(path: Path) -> tuple[str, str, int]:
+    """The project, prefix and width that the board in a file has, whoever's it is."""
+    with _readable_errors(path):
+        with closing(sqlite3.connect(f"file:{quote(str(path))}?mode=rw", uri=True)) as connection:
+            (mark,) = connection.execute("PRAGMA application_id").fetchone()
+            found = connection.execute("SELECT project, prefix, width FROM board").fetchone() \
+                if mark == schema.APPLICATION_ID else None
+    if found is None:
+        raise _something_else(path)
+    return found
 
 
 def broken_parts(tx: Transaction) -> list[str]:
@@ -224,7 +289,7 @@ def make(path: Path, project: Project, complete: Callable[[Path], None] | None =
     gets its name when it is complete, and never in place of a file that is there. False if
     another process was faster."""
     refuse_leftovers(path)
-    _make_folders(path.parent)
+    make_folders(path.parent)
     number, name = tempfile.mkstemp(prefix=f".{path.name}.new-", suffix=".tmp", dir=path.parent)  # mode 0600
     os.close(number)
     try:
@@ -276,7 +341,7 @@ def _root(project: Project) -> str:
     return str(project.root.resolve())
 
 
-def _make_folders(folder: Path) -> None:
+def make_folders(folder: Path) -> None:
     """Private, each of them. One that is there already stays as it is."""
     missing = []
     while not folder.exists():
@@ -357,7 +422,7 @@ def _readable_errors(path: Path) -> Iterator[None]:
         if code == sqlite3.SQLITE_NOTADB:
             raise _something_else(path) from exc
         if code == sqlite3.SQLITE_BUSY:
-            raise BoardError(
+            raise Busy(
                 f"the board is locked by another program for more than {BUSY_SECONDS:g} seconds: {path}"
             ) from exc
         raise BoardError(f"the board at {path} cannot be used: {exc}") from exc

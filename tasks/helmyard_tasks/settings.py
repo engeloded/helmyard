@@ -98,6 +98,8 @@ class Project:
     release: ReleaseReport | None = None
     test_labels: TestLabelRule | None = None
     publish: Publish | None = None
+    #: How many daily backups of a database are kept. 0 makes none.
+    backup_keep: int = 7
     #: The settings that a published board tells, as the file has them, in JSON.
     portable: str = "{}"
     #: Of the name and the file, as it is. Helmyard's daemon works out the same.
@@ -155,6 +157,7 @@ def parse_project(name: str, text: str, *, file: str) -> Project:
         release=_release(top.table("release"), root, labels) if "release" in top else None,
         test_labels=_test_labels(top.table("test_labels"), labels) if "test_labels" in top else None,
         publish=_publish(top.table("publish"), root) if "publish" in top and raw.get("backend") == SQLITE else None,
+        backup_keep=_backup_keep(top.table("backup")),
         portable=json.dumps(
             {key: raw[key] for key in _PORTABLE if key in raw}, sort_keys=True, ensure_ascii=False
         ),
@@ -215,6 +218,14 @@ def _sqlite_path(table: _Table) -> Path | None:
         # One called "a.db-wal" would be taken for the log of "a.db", and deleted.
         table.refuse("path", 'must end in ".db"')
     return Path(text)
+
+
+def _backup_keep(table: _Table) -> int:
+    keep = table.integer("keep", 7)
+    if not 0 <= keep <= 1000:
+        table.refuse("keep", "must be from 0 to 1000")
+    table.done()
+    return keep
 
 
 def _publish(table: _Table, root: Path) -> Publish:

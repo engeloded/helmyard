@@ -110,6 +110,15 @@ def check_folder(backend: Any, folder: Path) -> dict[str, Any]:
     return _answer(wanted, str(folder), [*_differences(wanted, files), *_meanwhile(backend, wanted)])
 
 
+def check_restored(tx: Transaction, portable: str, files: Mapping[str, bytes | None]) -> list[str]:
+    """Compare the *files* of a published board with the database that was made from them, which
+    is another board and may have other settings."""
+    wanted = _Wanted(tx, portable)
+    head = json.loads(files["board.json"])
+    wanted.board |= {key: head[key] for key in ("board", "project", "change", "settings") if key in head}
+    return list(_differences(wanted, files))
+
+
 def _meanwhile(backend: Any, wanted: _Wanted) -> list[str]:
     with backend.publication_read() as tx:
         now = tuple(tx.execute("SELECT board.id, publication.changes FROM board, publication").fetchone())

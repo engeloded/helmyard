@@ -203,6 +203,12 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
                 self._restore_update_index(touched)
             raise
 
+    def write_board(self, plan: Plan) -> None:
+        """All files of a board that comes from elsewhere, in one commit or not at all. Hold
+        :meth:`held` for a write."""
+        self._pre_write_checks()
+        self._write_plan(plan, self._message("write the board from its database"), undo_failed_commit=True)
+
     def _replace_files(self, plan: Plan, originals: dict[Path, bytes | None]) -> None:
         temporaries: list[Path] = []
         try:
