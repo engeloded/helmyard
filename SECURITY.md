@@ -10,7 +10,9 @@ change stays after a logout. Treat a login as access to your user account.
 
 Helmyard is made for your own machine. By default the daemon listens on loopback only, at `127.0.0.1:7171` and the same port
 on `[::1]`. The setting `listen` can open it to your network. A login is still needed there, but the traffic is plain HTTP:
-whoever can read it can read the login. Do that only on a network you trust, such as a VPN.
+whoever can read it can take over the login, and with it run programs as you. Do that only on a network you trust. A VPN protects
+the traffic only as far as its gateway. `helmyard network` and the installer open one address and never all of them, and say this
+before they do. An address that is not private needs a typed "yes". Through an SSH tunnel nothing is opened to the network.
 
 For remote access, put something with its own login in front of it, such as Tailscale, Cloudflare Access or a reverse
 proxy with authentication, and add that HTTPS origin to `allowed_origins` in the configuration. A proxy must pass the

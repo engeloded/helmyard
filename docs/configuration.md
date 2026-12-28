@@ -40,6 +40,13 @@ count after a restart of Helmyard, which the Settings page offers. Your sessions
 
 The Settings page describes every key. Data is in `~/.local/share/helmyard`.
 
+## The address
+
+`listen` is the IP address and port that Helmyard answers at, `127.0.0.1:7171` by default, so on this machine only. With one address
+of your network, such as `10.8.0.20:7171`, it answers there and on this machine. `helmyard network` asks and writes it for you, checks
+that it works, and else goes back. The traffic there is plain HTTP: [SECURITY.md](../SECURITY.md#do-not-expose-it-to-the-internet)
+says what that means. HTTPS is described in [Remote access](remote-access.md).
+
 ## Several servers
 
 If you run Helmyard on more than one machine, list the others and the top bar gets a button that opens them (on a phone it

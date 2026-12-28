@@ -4,7 +4,8 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 
 | Command | What it does |
 |---|---|
-| `helmyard login`, `logout` | Log a browser in, or log all of them out. Over SSH, `login` also says [how to reach it](install.md#on-a-server-without-a-screen) from your computer |
+| `helmyard login`, `logout` | Log a browser in, or log all of them out. Over SSH, `login` also says how to open it from your computer |
+| `helmyard network` | Say how Helmyard is reached, and [choose how](install.md#on-a-server-without-a-screen): directly at one address of this machine, over plain HTTP, or through SSH. `--listen ADDRESS` does it without asking, and `--listen 127.0.0.1` closes the network again |
 | `helmyard launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--effort`, `--cwd` and `--permissions` choose the rest, and `helmyard launch --help` lists what there is |
 | `helmyard launch --shell` | Start a session that is only a shell |
 | `helmyard list`, `show ID` | See the sessions |
