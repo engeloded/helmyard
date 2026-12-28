@@ -112,7 +112,7 @@ describe('Close the plain address: the click', () => {
     api.getConfig.mockResolvedValue(file({ withheld: 'it holds a key.' }))
     await show()
     await press()
-    expect(card()).toHaveTextContent('from here: it holds a key. Nothing was changed.')
+    expect(card()).toHaveTextContent('from here: it holds a key. This click changed nothing.')
     expect(card()).not.toHaveTextContent('key..')
     expect(api.saveConfig).not.toHaveBeenCalled()
   })
@@ -350,6 +350,17 @@ describe('Close the plain address: with Tailscale', () => {
     await press()
     expect(api.saveConfig).not.toHaveBeenCalled()
     expect(card()).toHaveTextContent('nothing was changed. Tailscale could not be asked: tailscale is not running.')
+  })
+
+  it('can be pressed again when neither the look nor the file gives an answer', async () => {
+    api.getRemote.mockResolvedValue(tailscale)
+    api.lookAtRemote.mockRejectedValue(refused('tailscale is not running', 'tailscale_unavailable'))
+    api.getConfig.mockRejectedValue(new Error('The file cannot be read'))
+    await show(tailscale)
+    await press()
+    expect(screen.getByRole('alert')).toHaveTextContent('The file cannot be read')
+    expect(screen.getByRole('button', { name: 'Close the plain address' })).toBeEnabled()
+    expect(api.saveConfig).not.toHaveBeenCalled()
   })
 
   it('does not say that nothing was changed when the look fails after an earlier save', async () => {
