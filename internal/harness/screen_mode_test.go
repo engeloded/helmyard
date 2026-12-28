@@ -1,0 +1,85 @@
+package harness
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/engeloded/helmyard/internal/store"
+)
+
+func TestScreenChosen(t *testing.T) {
+	claude, codex := store.HarnessClaude, store.HarnessCodex
+	for _, tc := range []struct {
+		name    string
+		h       store.Harness
+		command []string
+		env     []string
+		files   map[string]string // below the folder of the test: config/, work/
+		want    bool
+	}{
+		{name: "nothing", h: claude},
+		{name: "nothing of Codex", h: codex},
+		{name: "a shell", h: store.HarnessShell, env: []string{ClaudeNormalScreen}},
+		{name: "the variable", h: claude, env: []string{ClaudeNormalScreen}, want: true},
+		{name: "full screen by variable", h: claude, env: []string{claudeFullScreen}, want: true},
+		{name: "a wrapper that sets it", h: claude, command: []string{"env", ClaudeNormalScreen + "=0", "claude"}, want: true},
+		{name: "settings in the command", h: claude, command: []string{"claude", "--settings", `{"tui":"fullscreen"}`}, want: true},
+		{name: "other settings in the command", h: claude, command: []string{"claude", `--settings={"model":"x"}`}},
+		{name: "a settings file in the command", h: claude, command: []string{"claude", "--settings", "mine.json"}, files: map[string]string{"work/mine.json": `{"tui":"default"}`}, want: true},
+		{name: "the renderer of /tui", h: claude, files: map[string]string{"config/settings.json": `{"tui":"fullscreen"}`}, want: true},
+		{name: "the variable in the settings", h: claude, files: map[string]string{"config/settings.json": `{"env":{"CLAUDE_CODE_NO_FLICKER":"1"}}`}, want: true},
+		{name: "a project's settings", h: claude, files: map[string]string{"work/.claude/settings.json": `{"tui":"default"}`}, want: true},
+		{name: "a project's local settings", h: claude, files: map[string]string{"work/.claude/settings.local.json": `{"tui":"default"}`}, want: true},
+		{name: "other settings", h: claude, files: map[string]string{"config/settings.json": `{"theme":"dark","env":{"A":"1"}}`}},
+		{name: "settings that are broken", h: claude, files: map[string]string{"config/settings.json": `{`}},
+		{name: "the option", h: codex, command: []string{"codex", "--no-alt-screen"}, want: true},
+		{name: "a setting in the command", h: codex, command: []string{"codex", "-c", `tui.alternate_screen="always"`}, want: true},
+		{name: "the configuration", h: codex, files: map[string]string{"config/config.toml": "[tui]\nalternate_screen = \"always\"\n"}, want: true},
+		{name: "a dotted key", h: codex, files: map[string]string{"config/config.toml": "tui.alternate_screen=\"auto\"\n"}, want: true},
+		{name: "an inline table", h: codex, files: map[string]string{"config/config.toml": "tui = { alternate_screen = \"auto\" }\n"}, want: true},
+		{name: "a project's", h: codex, files: map[string]string{"work/.codex/config.toml": "[tui]\nalternate_screen = \"always\"\n"}, want: true},
+		{name: "a comment", h: codex, files: map[string]string{"config/config.toml": "# alternate_screen = \"always\"\n[tui]\ntheme = \"x\" # alternate_screen\n"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, "work"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for name, text := range tc.files {
+				path := filepath.Join(dir, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := ScreenChosen(tc.h, ScreenSetup{
+				ConfigDir: filepath.Join(dir, "config"), Cwd: filepath.Join(dir, "work"), Command: tc.command,
+				HasEnv: func(name string) bool { return slices.Contains(tc.env, name) },
+			})
+			if got != tc.want {
+				t.Errorf("chosen is %t", got)
+			}
+		})
+	}
+}
+
+func TestNormalScreenOfCodex(t *testing.T) {
+	o := Options{PermissionMode: store.PermissionAsk, Prompt: "hi", ConversationID: "id"}
+	for _, build := range []func(store.Harness, Options) ([]string, error){LaunchArgv, ResumeArgv} {
+		for _, normal := range []bool{false, true} {
+			o.NormalScreen = normal
+			argv, err := build(store.HarnessCodex, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := slices.Index(argv, codexNormalScreen)
+			if (at > 0 && argv[at-1] == "-c" && at < slices.Index(argv, "--")) != normal {
+				t.Errorf("%t: %q", normal, argv)
+			}
+		}
+	}
+}

@@ -76,10 +76,14 @@ var (
 
 const claudeConversationOnly = "Restore conversation"
 
+// claudeRule is above what Claude shows in place of its message box: blocks on the alternate
+// screen, and the line of a message box on the normal one.
+var claudeRule = regexp.MustCompile(`^(?:▔{3}|─{20})`)
+
 // belowClaudeRule are the rows of what Claude shows in place of its message box.
 func belowClaudeRule(rows []string) []string {
 	for i := len(rows) - 1; i >= 0; i-- {
-		if strings.HasPrefix(rows[i], "▔▔▔") {
+		if claudeRule.MatchString(rows[i]) {
 			below := make([]string, 0, len(rows)-i)
 			for _, row := range rows[i+1:] {
 				below = append(below, strings.TrimRight(row, " "))
@@ -151,10 +155,14 @@ func claudeRewindChoice(rows []string) (RewindChoice, bool) {
 	return c, true
 }
 
+// codexBrowsing begins the line below a transcript that is gone through: indented on the alternate
+// screen, not on the normal one.
+var codexBrowsing = regexp.MustCompile(`^(?:  Browsing|Browsing transcript )`)
+
 func codexMarked(rows, inverse []string) (Marked, bool) {
 	browsing := false
 	for _, row := range rows {
-		browsing = browsing || strings.HasPrefix(row, "  Browsing") && strings.Contains(row, "↵ rewind")
+		browsing = browsing || codexBrowsing.MatchString(row) && strings.Contains(row, "↵ rewind")
 	}
 	if !browsing {
 		return Marked{}, false

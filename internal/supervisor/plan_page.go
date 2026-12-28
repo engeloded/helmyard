@@ -48,6 +48,8 @@ var (
 	planFileName  = regexp.MustCompile(`([^\s/…]+\.md)(?:\s|$)`)
 	twoColumns    = regexp.MustCompile(` {2,}`)
 	codexWorked   = regexp.MustCompile(`^\s*Worked for `)
+	// planTop is above Claude's dialog on the normal screen, where the alternate one has blocks.
+	planTop = regexp.MustCompile(`^─{20,}$`)
 
 	codexPlanStarts = regexp.MustCompile(`^• Proposed Plan\s*$`)
 )
@@ -112,7 +114,7 @@ func claudePlanPage(above, below []string) (planPage, bool) {
 	}
 	for i := rule - 1; i >= 0; i-- {
 		switch text := strings.TrimSpace(strings.TrimRight(above[i], " ↑↓")); {
-		case strings.HasPrefix(text, "▔"):
+		case strings.HasPrefix(text, "▔") || planTop.MatchString(text):
 			return p, true
 		// Both scroll away with the plan.
 		case text != "Ready to code?" && text != "Here is Claude's plan:":

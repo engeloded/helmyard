@@ -27,7 +27,7 @@ const (
 
 // loginNames are the variables that a session gets from the user's login shell and that the
 // supervisor has to know.
-var loginNames = []string{pathName, harness.ConfigDirEnv(store.HarnessClaude), harness.ConfigDirEnv(store.HarnessCodex)}
+var loginNames = append([]string{pathName, harness.ConfigDirEnv(store.HarnessClaude), harness.ConfigDirEnv(store.HarnessCodex)}, harness.ScreenEnv...)
 
 // loginMark comes before the answer of the login shell, and skips what a profile prints.
 const loginMark = "helmyard-login:"

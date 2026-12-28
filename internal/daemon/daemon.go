@@ -217,7 +217,8 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.supervisor, err = supervisor.New(supervisor.Config{
 		Store: d.store, Tmux: server, DataDir: d.dataDir, Resolve: opts.Config.Resolve, Shell: opts.Config.ShellSpec,
-		Executable: executable, SessionPath: opts.SessionPath, HostStopping: opts.HostStopping,
+		NormalScreen: opts.Config.Terminal.AgentScreen == config.AgentScreenNormal,
+		Executable:   executable, SessionPath: opts.SessionPath, HostStopping: opts.HostStopping,
 		// Agents report on this computer, whatever address of the network the daemon serves too.
 		Addr: localAddr(d.listeners), DraftKey: draftKey,
 		// What an agent's own calls of this program need to find the daemon. No token.

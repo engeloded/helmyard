@@ -223,7 +223,7 @@ func ownSubagents(req LaunchRequest) bool {
 func (s *Supervisor) argv(build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt string) ([]string, error) {
 	argv, err := build(row.Harness, harness.Options{
 		Command: spec.Command, Model: row.Model, Effort: row.Effort, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID,
-		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck,
+		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck, NormalScreen: s.normalScreen(spec, row),
 		DraftURL: s.draftURL(row.ID), DraftHeaders: map[string]string{chat.DraftHeader: s.cfg.DraftKey.Secret(row.ID)},
 	})
 	if err != nil {
@@ -238,6 +238,25 @@ func (s *Supervisor) argv(build func(store.Harness, harness.Options) ([]string, 
 		}
 	}
 	return argv, nil
+}
+
+// normalScreen reports that Helmyard is the one to keep the session's agent off the alternate
+// screen. What the user chose for the agent wins.
+func (s *Supervisor) normalScreen(spec AgentSpec, row store.Session) bool {
+	if !s.cfg.NormalScreen {
+		return false
+	}
+	return !harness.ScreenChosen(row.Harness, harness.ScreenSetup{
+		ConfigDir: s.configDir(row), Cwd: row.Cwd, Command: spec.Command,
+		HasEnv: func(name string) bool {
+			for _, own := range []map[string]string{spec.Secrets, spec.Env, s.cfg.Env} {
+				if _, ok := own[name]; ok {
+					return true
+				}
+			}
+			return s.login[name] != "" && !slices.Contains(spec.Unset, name)
+		},
+	})
 }
 
 func (s *Supervisor) pathOf(spec AgentSpec) string {
@@ -283,6 +302,9 @@ func (s *Supervisor) env(spec AgentSpec, row store.Session, runID string) (env m
 		}
 	}
 	unset = append(unset, spec.Unset...)
+	if row.Harness == store.HarnessClaude && s.normalScreen(spec, row) {
+		env[harness.ClaudeNormalScreen] = "1"
+	}
 	env[tmux.SessionEnv], env[tmux.RunEnv] = row.ID, runID
 	return env, unset
 }

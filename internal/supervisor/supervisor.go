@@ -104,6 +104,8 @@ type Config struct {
 	// DraftKey makes the secret that goes with it.
 	DraftKey chat.DraftKey
 	Resolve  Resolver
+	// NormalScreen starts the agents on the normal screen, where the user chose no other.
+	NormalScreen bool
 	// Shell is what a session without an agent runs, as it is configured; by default bash.
 	Shell func() AgentSpec
 	// Executable is the program whose ExecCommand is envelope.Exec; by default this one.
