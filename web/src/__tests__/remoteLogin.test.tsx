@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DeviceLogin } from '../components/remote/DeviceLogin'
 import { QrCode } from '../components/remote/QrCode'
@@ -88,6 +89,38 @@ describe('DeviceLogin', () => {
     expect(screen.queryByRole('img')).toBeNull()
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Show a new code' })))
     expect(screen.getByText('ABCD 2345 EFGH')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['in the card', true],
+    ['elsewhere', false],
+  ])('gives the new button the focus of an expired code only if it was %s', async (_, inside) => {
+    show()
+    const make = await button()
+    vi.useFakeTimers({ now: Date.now() })
+    await act(async () => void fireEvent.click(make))
+    act(() => (inside ? screen.getByRole('button', { name: 'Copy the code' }).focus() : (document.activeElement as HTMLElement).blur()))
+    act(() => void vi.advanceTimersByTime(601_000))
+    const again = screen.getByRole('button', { name: 'Show a new code' })
+    expect(document.activeElement).toBe(inside ? again : document.body)
+  })
+
+  it('drops the code when the daemon has restarted, which forgot it', async () => {
+    function Restarts() {
+      const [status, setStatus] = useState(setUp())
+      return (
+        <>
+          <button onClick={() => setStatus(setUp({ started_at: 't2' }))}>restart</button>
+          <DeviceLogin status={status} toast={api.toast} />
+        </>
+      )
+    }
+    renderInRouter(Restarts)
+    fireEvent.click(await button())
+    await screen.findByText('ABCD 2345 EFGH')
+    fireEvent.click(screen.getByRole('button', { name: 'restart' }))
+    expect(screen.queryByText('ABCD 2345 EFGH')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show a login code' })).toBeInTheDocument()
   })
 
   it('forgets the code when the panel closes', async () => {

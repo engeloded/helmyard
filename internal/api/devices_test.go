@@ -454,3 +454,21 @@ func TestTheBellKnowsItsReadersOwnLogin(t *testing.T) {
 		t.Error(raw)
 	}
 }
+
+// A login holds codes.mu while it is made, so none is made with a code of a login that ends meanwhile.
+func TestALoginEndsOnlyBetweenNewLogins(t *testing.T) {
+	r := newRig(t)
+	r.login()
+	id := r.devices()[0].ID
+	r.server.codes.mu.Lock()
+	ended := make(chan error, 1)
+	go func() { ended <- r.server.deleteLogin(id) }()
+	select {
+	case err := <-ended:
+		r.server.codes.mu.Unlock()
+		t.Error("ended while a login is being made", err)
+	case <-time.After(100 * time.Millisecond):
+		r.server.codes.mu.Unlock()
+		r.check(<-ended)
+	}
+}

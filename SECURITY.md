@@ -13,13 +13,14 @@ on `[::1]`. The setting `listen` can open it to your network. A login is still n
 whoever can read it can read the login. Do that only on a network you trust, such as a VPN.
 
 For remote access, put something with its own login in front of it, such as Tailscale, Cloudflare Access or a reverse
-proxy with authentication, and add that HTTPS origin to `allowed_origins` in the configuration. A proxy must pass the
-original `Host` header and WebSockets. Never publish the port through a tunnel or proxy without authentication of its own.
-No proxy setup has been verified end to end for this document yet.
+proxy with authentication, and add that HTTPS origin to `allowed_origins` in the configuration, or set it up as the
+address in **Settings > Remote access** or with `helmyard remote`. A proxy must pass the original `Host` header and
+WebSockets. Never publish the port through a tunnel or proxy without authentication of its own. No proxy setup has been
+verified end to end for this document yet.
 
-Each entry of `allowed_origins` is as trusted as your own machine. Use HTTPS: an `http://` origin is accepted but sends the
-login unencrypted. **Give Helmyard a hostname of its own.** Any other service on that hostname, on any port or path, is
-sent the login cookie.
+Each entry of `allowed_origins`, and the address of the remote access, is as trusted as your own machine. Use HTTPS: an
+`http://` origin is accepted but sends the login unencrypted. **Give Helmyard a hostname of its own.** Any other service
+on that hostname, on any port or path, is sent the login cookie.
 
 ## Protections
 

@@ -156,3 +156,42 @@ func TestOnlyTheChecksOwnRequestIsAnswered(t *testing.T) {
 		t.Error("the changed host is not noted")
 	}
 }
+
+// With these the user may save all the same. The others say that the address cannot work.
+func TestWhichOutcomesMayBeRight(t *testing.T) {
+	for outcome, want := range map[Outcome]bool{
+		OutcomeSignIn: true, OutcomeUnreachable: true, OutcomeUntrusted: true,
+		OutcomeHere: false, OutcomeOther: false, OutcomeHostChanged: false,
+	} {
+		if outcome.MayBeRight() != want {
+			t.Errorf("%s: %v", outcome, !want)
+		}
+	}
+}
+
+// Who asks for a change waits for the check, so it gives up by itself.
+func TestACheckGivesUpByItself(t *testing.T) {
+	before := checkTimeout
+	t.Cleanup(func() { checkTimeout = before })
+	checkTimeout = 100 * time.Millisecond
+	got := at(t, func(_ *Check, w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	if got != OutcomeUnreachable {
+		t.Errorf("%s", got)
+	}
+}
+
+// Only the start of an answer is read, so a proof behind a lot of padding is none.
+func TestTheSizeOfAnAnswerIsBounded(t *testing.T) {
+	got := at(t, func(c *Check, w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, strings.Repeat(" ", 2*maxAnswer)+c.Answer(r))
+	})
+	if got != OutcomeOther {
+		t.Errorf("%s", got)
+	}
+}

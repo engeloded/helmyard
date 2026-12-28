@@ -241,7 +241,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		log.Printf("daemon: %v: its address is not used", err)
 	}
-	transports, push, err := d.alerts(opts.Config, remote.Origins(opts.Config.AllowedOrigins, record))
+	transports, push, err := d.alerts(opts.Config, record)
 	if err != nil {
 		return err
 	}

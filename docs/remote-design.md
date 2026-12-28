@@ -1,6 +1,6 @@
 # Remote access: design
 
-**Status: 1a, the devices, is built. The rest is a plan.** When a part is built, move what users need to
+**Status: 1a, the devices, and 1b, the address and the QR code, are built. The rest is a plan.** When a part is built, move what users need to
 [remote-access.md](remote-access.md) and correct this page.
 
 `helmyard remote`, and **Settings > Remote access**, connect a phone or another computer to Helmyard over HTTPS. Helmyard does

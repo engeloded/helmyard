@@ -43,8 +43,8 @@ export function DeviceLogin({ status, toast }: { status: RemoteStatus; toast: To
             ) : (
               <p className="text-muted-foreground [overflow-wrap:anywhere]">A phone or another computer can log in at {origin}.</p>
             )}
-            {/* A code is of one address: with another choice it is gone. */}
-            <LoginCodeMaker key={origin} origin={origin} toast={toast} />
+            {/* A code is of one address, and a restart forgets all of them: then it is gone. */}
+            <LoginCodeMaker key={`${origin} ${status.started_at}`} origin={origin} toast={toast} />
           </>
         )}
       </Pane>

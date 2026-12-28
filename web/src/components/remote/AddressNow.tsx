@@ -2,7 +2,7 @@ import type { RemoteStatus } from '@/api/remote'
 import { Button } from '@/components/ui/button'
 
 /** The address that is set up, and whether the daemon runs with it. */
-export function AddressNow({ status, busy, onChange, onRemove }: { status: RemoteStatus; busy: boolean; onChange: () => void; onRemove: () => void }) {
+export function AddressNow({ status, busy, focusChange, onChange, onRemove }: { status: RemoteStatus; busy: boolean; focusChange: boolean; onChange: () => void; onRemove: () => void }) {
   return (
     <div className="space-y-3">
       <div>
@@ -13,7 +13,7 @@ export function AddressNow({ status, busy, onChange, onRemove }: { status: Remot
         {status.unproven && <p className="mt-1 text-xs">No check has found this Helmyard there. Open the address yourself before you scan a code for it.</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" className="min-tap-44" disabled={busy} onClick={onChange}>
+        <Button variant="outline" className="min-tap-44" disabled={busy} autoFocus={focusChange} onClick={onChange}>
           Change
         </Button>
         <Button variant="outline" className="min-tap-44" disabled={busy} onClick={onRemove}>

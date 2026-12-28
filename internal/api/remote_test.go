@@ -161,15 +161,9 @@ func TestNothingIsSavedThatTheNextStartCannotTake(t *testing.T) {
 func TestThePageKeepsItsOwnAddress(t *testing.T) {
 	r := newRig(t)
 	r.proxied(nil)
-	r.check(remote.Save(r.dir, remote.Record{Way: remote.Other, Origin: "https://old.example"}))
-	r.server.cfg.Remote = r.server.recordNow()
-	guarded, err := New(r.server.cfg)
-	r.check(err)
-	guarded.addressVia, guarded.codes.now, guarded.now = r.server.addressVia, r.now, r.now
-	r.server = guarded
-	r.http.Config.Handler = guarded.Handler()
+	r.inForce("https://old.example")
 	cookie := r.login()
-	there := browser(cookie, func(q *http.Request) { q.Host = "old.example" }, with("Origin", "https://old.example"))
+	there := at(cookie, "https://old.example")
 	put := `{"way":"other","origin":"` + yard + `"`
 	r.refuses("DELETE", "/api/remote", "", "own_address", there)
 	r.refuses("DELETE", "/api/remote?leave=1", "", "own_address", there)
@@ -373,5 +367,114 @@ func TestAnotherHelmyardHasNothingToDoWithTheRemoteAccess(t *testing.T) {
 		if status, raw := r.call(method, path, `{"origin":"https://tunnel.example"}`, asPeer(in.Secret)); status != 403 {
 			t.Errorf("%s: %d %s", route, status, raw)
 		}
+	}
+}
+
+// inForce has the daemon run with this record, as one that was started with it.
+func (r *rig) inForce(origin string) {
+	r.t.Helper()
+	r.check(remote.Save(r.dir, remote.Record{Way: remote.Other, Origin: origin}))
+	r.server.cfg.Remote = r.server.recordNow()
+	guarded, err := New(r.server.cfg)
+	r.check(err)
+	guarded.addressVia, guarded.codes.now, guarded.now = r.server.addressVia, r.now, r.now
+	r.server = guarded
+	r.http.Config.Handler = guarded.Handler()
+}
+
+// at is a logged-in page that is open at this address.
+func at(cookie *http.Cookie, origin string) func(*http.Request) {
+	return browser(cookie, func(q *http.Request) { q.Host = strings.TrimPrefix(origin, "https://") }, with("Origin", origin))
+}
+
+func withoutOtherAddresses(config string) string {
+	return strings.Replace(config, `allowed_origins: ["https://Tunnel.example"]`, "", 1)
+}
+
+func TestTheRecordedAddressGetsLinks(t *testing.T) {
+	sent := make(chan string, 1)
+	ntfy := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) {
+		raw, _ := io.ReadAll(q.Body)
+		sent <- string(raw)
+	}))
+	defer ntfy.Close()
+	text := "alerts:\n  ntfy:\n    enabled: true\n    server: " + ntfy.URL + "\n    topic: t\n"
+	r := newRigWith(t, func(c string) string { return withoutOtherAddresses(c) + text })
+	r.inForce(yard)
+	if status, raw := r.call("POST", "/api/login/code", ""); status != 200 || !strings.Contains(raw, yard+"/login#code=") {
+		t.Errorf("helmyard login: %d %s", status, raw)
+	}
+	for name, body := range map[string]string{"in force": `{}`, "not saved yet": `{"text":` + quoted(text) + `}`} {
+		if status, raw := r.call("POST", "/api/ntfy/test", body); status != 204 {
+			t.Fatalf("%s: %d %s", name, status, raw)
+		}
+		if got := <-sent; !strings.Contains(got, `"click":"`+yard+`"`) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+// The settings are checked against the record that the next start reads, not the one in force.
+func TestTheSettingsKnowThatTheAddressGoesAway(t *testing.T) {
+	r := newRig(t)
+	r.inForce("https://old.example")
+	cookie := r.login()
+	r.check(remote.Remove(r.dir))
+	config, _ := r.json("GET", "/api/config", nil, 200)
+	save, err := json.Marshal(map[string]string{"text": config.Text + "shell: [sh]\n", "revision": config.Revision})
+	r.check(err)
+	r.refuses("PUT", "/api/config", string(save), "origin_not_allowed", at(cookie, "https://old.example"))
+}
+
+func TestAChangeThatCannotRestartIsUndone(t *testing.T) {
+	r := newRig(t)
+	r.proxied(nil)
+	r.inForce("https://old.example")
+	r.service.broken = errors.New("no restart")
+	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status < 400 || r.service.restarted != 1 {
+		t.Errorf("%d %s", status, raw)
+	}
+	if got := r.remoteStatus(); got.Origin != "https://old.example" || !got.InForce {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestARemovalWithAListenAddressThatIsTaken(t *testing.T) {
+	r := newRig(t)
+	r.inForce("https://old.example")
+	r.server.cfg.CanListen = func(string) error { return errors.New("taken") }
+	text, err := os.ReadFile(r.configPath())
+	r.check(err)
+	r.check(os.WriteFile(r.configPath(), append(text, "listen: 127.0.0.1:7999\n"...), 0o600))
+	r.refuses("DELETE", "/api/remote", "", "listen_not_free")
+}
+
+// A change that needs no restart does not wait for the editor.
+func TestTheRecordInForceIsSavedWhileTheEditorIsInstalled(t *testing.T) {
+	r := newRig(t)
+	r.proxied(nil)
+	r.inForce(yard)
+	r.server.editorJob.mu.Lock()
+	r.server.editorJob.running = true
+	r.server.editorJob.mu.Unlock()
+	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status != 200 {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
+// An address that allowed_origins lists too stays, so its page loses nothing.
+func TestAnAddressInBothPlacesIsRemovedFromItsOwnPage(t *testing.T) {
+	r := newRig(t)
+	r.inForce("https://tunnel.example")
+	cookie := r.login()
+	if status, raw := r.call("DELETE", "/api/remote", "", at(cookie, "https://tunnel.example")); status != 202 {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
+func TestTheConnectedServersAreCounted(t *testing.T) {
+	r, _ := newHubRig(t, func(http.ResponseWriter, *http.Request) {})
+	if got := r.remoteStatus(); got.ConnectedServers != 1 {
+		t.Errorf("%+v", got)
 	}
 }

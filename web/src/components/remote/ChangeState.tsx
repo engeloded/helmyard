@@ -5,17 +5,27 @@ import type { Change, Step } from './useRemoteChange'
 
 const link = 'break-all text-foreground underline underline-offset-2'
 
-/** Where to go on when the address of this page is gone. */
-function Moved({ status, change }: { status: RemoteStatus; change: Change }) {
+function Reload() {
+  return (
+    <Button variant="outline" className="min-tap-44" onClick={() => window.location.reload()}>
+      Load the page again
+    </Button>
+  )
+}
+
+/** Where to go on when the address of this page is gone, or may be. */
+function Moved({ status, change, saved }: { status: RemoteStatus; change: Change; saved: boolean }) {
   const next = change?.origin.replace(/\/+$/, '')
   const others = next ? [next] : status.origins.filter((origin) => origin !== window.location.origin)
   return (
     // data-restarting keeps the shell from saying that the daemon is down: it is, at this address only.
     <div role="status" data-restarting className="space-y-2">
-      <p className="font-semibold">Saved. Helmyard restarts, and this page’s address is no longer served.</p>
+      <p className="font-semibold">
+        {saved ? 'Saved. Helmyard restarts, and this page’s address is no longer served.' : 'No answer came, so it is not known whether the address was changed.'}
+      </p>
       {others.length > 0 ? (
         <>
-          <p>Go on at:</p>
+          <p>{saved ? 'Go on at:' : 'If it was, go on at:'}</p>
           <ul>
             {others.map((origin) => (
               <li key={origin}>
@@ -31,9 +41,10 @@ function Moved({ status, change }: { status: RemoteStatus; change: Change }) {
         </>
       ) : (
         <p>
-          Go on on the machine that runs Helmyard: run <code className="font-mono">helmyard login</code> there and open the link it prints.
+          {saved ? 'Go on' : 'If it was, go on'} on the machine that runs Helmyard: run <code className="font-mono">helmyard login</code> there and open the link it prints.
         </p>
       )}
+      {!saved && <Reload />}
     </div>
   )
 }
@@ -52,7 +63,7 @@ export function ChangeState({ status, step }: { status: RemoteStatus; step: Step
     return (
       <p role="status" data-restarting className="flex items-center gap-2 font-medium">
         <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-        Helmyard restarts. This page goes on by itself. The sessions keep running.
+        {step.saved ? 'Helmyard restarts. This page goes on by itself. The sessions keep running.' : 'No answer came. Waiting for Helmyard…'}
       </p>
     )
   }
@@ -63,18 +74,16 @@ export function ChangeState({ status, step }: { status: RemoteStatus; step: Step
         <p className="text-muted-foreground">
           Look at it on the machine itself with <code className="font-mono text-foreground">helmyard doctor</code>. The sessions keep running.
         </p>
-        <Button variant="outline" className="min-tap-44" onClick={() => window.location.reload()}>
-          Load the page again
-        </Button>
+        <Reload />
       </div>
     )
   }
-  if (step.phase === 'moved') return <Moved status={status} change={step.change} />
+  if (step.phase === 'moved') return <Moved status={status} change={step.change} saved={step.saved} />
   if (step.phase !== 'idle') return null
-  if (step.error) {
+  if (step.error || step.unanswered) {
     return (
       <p role="alert" className="break-words rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-destructive-text">
-        Not changed: {step.error}
+        {step.unanswered ? 'No answer came, so look whether the address below is the one you want.' : `Not changed: ${step.error}`}
       </p>
     )
   }

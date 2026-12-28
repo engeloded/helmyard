@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label'
 
 interface Props {
   status: RemoteStatus
+  /** The address also stands in allowed_origins, so a change takes it from no device. */
+  alsoAllowed: boolean
   busy: boolean
   onSave: (origin: string) => void
   /** There only while an address is being changed. */
@@ -14,7 +16,7 @@ interface Props {
 }
 
 /** One's own https address, from a proxy or a tunnel that the user runs. */
-export function AddressForm({ status, busy, onSave, onCancel }: Props) {
+export function AddressForm({ status, alsoAllowed, busy, onSave, onCancel }: Props) {
   const [origin, setOrigin] = useState(status.origin)
   const servers = status.connected_servers
   const submit = (event: FormEvent) => {
@@ -24,11 +26,19 @@ export function AddressForm({ status, busy, onSave, onCancel }: Props) {
   return (
     // The daemon says what is wrong with an address, in better words than the browser.
     <form noValidate onSubmit={submit} className="space-y-3">
-      {!onCancel && <p>With an https address of your own, your phone or another computer can open Helmyard. A proxy or a tunnel that you run has to lead it here.</p>}
-      <div className="space-y-1">
+      {onCancel ? (
+        <p className="[overflow-wrap:anywhere]">
+          This replaces {status.origin}.{!alsoAllowed && ' Devices that use it lose their connection.'}
+        </p>
+      ) : (
+        <p>With an https address of your own, your phone or another computer can open Helmyard. A proxy or a tunnel that you run has to lead it here.</p>
+      )}
+      <div className="space-y-2">
         <Label htmlFor="remote-origin">Your https address</Label>
         <Input
           id="remote-origin"
+          // Change, which was pressed, is gone: the focus goes to what it opened.
+          autoFocus={Boolean(onCancel)}
           type="url"
           inputMode="url"
           autoCapitalize="none"

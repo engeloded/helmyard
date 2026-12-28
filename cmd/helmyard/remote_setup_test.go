@@ -85,8 +85,10 @@ func remoteIn(t *testing.T, d *remoteFake, typed *string, width int) *remoteFake
 	t.Helper()
 	daemonAt(t, d)
 	typing(t, typed)
-	beforeScreen, beforeWait, beforeEvery := screen, restartWait, restartEvery
-	t.Cleanup(func() { screen, restartWait, restartEvery = beforeScreen, beforeWait, beforeEvery })
+	beforeScreen, beforeWait, beforeSlow, beforeEvery := screen, restartWait, restartSlow, restartEvery
+	t.Cleanup(func() {
+		screen, restartWait, restartSlow, restartEvery = beforeScreen, beforeWait, beforeSlow, beforeEvery
+	})
 	screen = func() (int, bool) { return max(width, 0), width >= 0 }
 	restartWait, restartEvery = 2*time.Second, time.Millisecond
 	if d.stays {
@@ -279,5 +281,28 @@ func TestRemoteHelp(t *testing.T) {
 	code, out := command("remote", "--help")
 	if code != exitOK || !strings.Contains(out, "helmyard remote qr [ADDRESS]") {
 		t.Errorf("%d %s", code, out)
+	}
+}
+
+// A daemon that stops can take a while with what it still does, so the command waits longer than that.
+func TestRemoteWaitsForASlowRestart(t *testing.T) {
+	if restartWait <= 70*time.Second {
+		t.Errorf("%s is less than a daemon may take to stop", restartWait)
+	}
+	remoteIn(t, &remoteFake{status: allSet, stays: true}, nil, -1)
+	restartWait, restartSlow = 100*time.Millisecond, 10*time.Millisecond
+	if code, out := command("remote", "off", "--yes"); code != exitTimeout || strings.Count(out, "longer than usual") != 1 {
+		t.Errorf("%d %s", code, out)
+	}
+}
+
+func TestRemoteSaysWhichAddressIsReplaced(t *testing.T) {
+	const said = "This replaces https://h.example.com. Devices that use it lose their connection, unless allowed_origins lists it too."
+	for status, has := range map[string]bool{allSet: true, nothingSet: false} {
+		remoteIn(t, &remoteFake{status: status}, say("\n"), 80)
+		_, out := command("remote")
+		if at := strings.Index(out, said); at >= 0 != has || has && at > strings.Index(out, "Address, such as") {
+			t.Errorf("%v: %s", has, out)
+		}
 	}
 }

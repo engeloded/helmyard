@@ -13,18 +13,24 @@ import (
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/photos"
+	"github.com/engeloded/helmyard/internal/remote"
 )
 
 // alerts is where alerts go: the bell in the open page, web push to the devices that
-// turned it on, and ntfy. origins are all addresses at which browsers log in.
-func (d *Daemon) alerts(c *config.Config, origins []string) (out []notifier.Transport, push api.Push, err error) {
+// turned it on, and ntfy. record is that of the remote access, nil for none.
+func (d *Daemon) alerts(c *config.Config, record *remote.Record) (out []notifier.Transport, push api.Push, err error) {
+	origins := remote.Origins(c.AllowedOrigins, record)
 	if c.Alerts.Browser {
 		out = append(out, d.bell)
 	}
 	// Added last, so that the other transports keep their places in what was announced.
 	defer func() {
 		if err == nil && c.Alerts.Ntfy.Enabled {
-			base, from := config.LinkBase(c.PublicURL, origins, d.Addr())
+			address := ""
+			if record != nil {
+				address = record.Origin
+			}
+			base, from := config.LinkBase(c.PublicURL, c.AllowedOrigins, address, d.Addr())
 			log.Printf("daemon: ntfy is on, its links take their address from %s", from)
 			out = append(out, notifier.NewNtfy(c.Alerts.Ntfy, base))
 		}

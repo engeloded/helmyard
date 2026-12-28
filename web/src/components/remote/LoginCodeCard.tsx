@@ -27,11 +27,11 @@ function useTimeLeft(ends: number, onEnd: () => void) {
   return left
 }
 
-export function LoginCodeCard({ code, ends, onExpired, toast }: { code: LoginCode; ends: number; onExpired: () => void; toast: ToastFn }) {
-  const left = useTimeLeft(ends, onExpired)
-  const link = code.links[0]
+export function LoginCodeCard({ code, ends, onExpired, toast }: { code: LoginCode; ends: number; onExpired: (hadFocus: boolean) => void; toast: ToastFn }) {
   // The button that was pressed is gone, so the focus goes to what it made.
   const card = useRef<HTMLDivElement>(null)
+  const left = useTimeLeft(ends, () => onExpired(card.current?.contains(document.activeElement) ?? false))
+  const link = code.links[0]
   useEffect(() => card.current?.focus(), [])
   const copy = async (text: string) => toast(copyToast(await writeClipboardText(text)))
   return (

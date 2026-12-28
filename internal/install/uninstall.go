@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/engeloded/helmyard/internal/remote"
 )
 
 // Removal is one uninstall.
@@ -30,6 +32,8 @@ type removal struct {
 	sessions  []string
 	lingerOff bool
 	purge     *purge // nil without --purge
+	// remoteAccess says that there was a record of one, whose proxy or tunnel is the user's to remove.
+	remoteAccess bool
 }
 
 // Uninstall takes out what the manifest lists, and the app's hooks wherever they are. It works
@@ -80,6 +84,9 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 		u.m = &manifest{}
 		u.h.say("Helmyard is not installed here: there is no %s.", u.p.manifest())
 	}
+	// Looked at now, since --purge deletes it. A record that cannot be read counts as well.
+	_, err = os.Lstat(filepath.Join(u.p.data, remote.RecordFile))
+	u.remoteAccess = err == nil
 	if info, alive := daemon(u.p); alive && !u.ownsUnit() {
 		return stillRuns(info.PID)
 	}
@@ -125,6 +132,9 @@ func (u *removal) finish() error {
 		if err := u.purge.finish(u.h); err != nil {
 			return err
 		}
+	}
+	if u.remoteAccess {
+		u.h.say("Your own proxy or tunnel is not changed and still leads to this machine's port: remove it there.")
 	}
 	for _, dir := range slices.Backward(u.m.Dirs) {
 		_ = os.Remove(dir) // only an empty folder goes

@@ -20,10 +20,12 @@ const (
 	// CheckPath is where a check asks, with its challenge behind it.
 	CheckPath = "/api/remote/check/"
 
-	checkTimeout = 10 * time.Second
-	maxAnswer    = 1 << 10
-	maxHeaders   = 32 << 10
+	maxAnswer  = 1 << 10
+	maxHeaders = 32 << 10
 )
+
+// checkTimeout bounds one check. Tests make it short.
+var checkTimeout = 10 * time.Second
 
 // Outcome is what stands at an address.
 type Outcome string

@@ -160,6 +160,40 @@ describe('Address: saving', () => {
 })
 
 describe('Address: set up', () => {
+  it('keeps the focus on what follows Change and Cancel', async () => {
+    api.get.mockResolvedValue(setUp())
+    await show()
+    press('Change')
+    expect(field()).toHaveFocus()
+    press('Cancel')
+    expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus()
+  })
+
+  it('says what a change replaces, and that devices lose their connection', async () => {
+    api.get.mockResolvedValue(setUp())
+    const panel = await show()
+    press('Change')
+    expect(panel).toHaveTextContent(`This replaces ${ORIGIN}. Devices that use it lose their connection.`)
+  })
+
+  it('does not say so of an address that stands under Network too', async () => {
+    api.get.mockResolvedValue(setUp())
+    const panel = await show([ORIGIN.toUpperCase()])
+    press('Change')
+    expect(panel).toHaveTextContent(`This replaces ${ORIGIN}.`)
+    expect(panel).not.toHaveTextContent('lose their connection')
+  })
+
+  it('says after a removal that the address was removed', async () => {
+    api.get.mockResolvedValue(setUp())
+    api.remove.mockResolvedValue({ restarting: true, started_at: 't1' })
+    await show()
+    press('Remove')
+    api.get.mockResolvedValue(statusOf({ started_at: 't2' }))
+    fireEvent.click(dialog().getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith({ title: 'The address was removed' }), { timeout: 5000 })
+  }, 10_000)
+
   it('shows it, and prefills it to change', async () => {
     api.get.mockResolvedValue(setUp())
     const panel = await show()

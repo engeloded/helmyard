@@ -9,6 +9,8 @@ import { awaitRestart } from '@/lib/restart'
 const BAD_GATEWAY = 502
 /** The check could not prove the address, which may be right all the same. */
 const UNPROVEN = ['sign_in', 'unreachable', 'untrusted_certificate']
+/** With no answer to the change, this many good ones of the same daemon say that it did not restart. */
+const STAYS = 10
 
 /** An address to set, or null to remove the one there is. */
 export type Change = { origin: string } | null
@@ -20,16 +22,18 @@ interface Ask {
 }
 
 export type Step =
-  | { phase: 'idle'; error?: string; how?: string }
+  /** unanswered: no answer came, and the daemon did not restart. */
+  | { phase: 'idle'; error?: string; how?: string; unanswered?: boolean }
   | { phase: 'sending'; change: Change }
   /** Refused, but the user may say yes to it. */
   | { phase: 'asking'; reason: 'unproven' | 'leave'; says: string; next: Ask }
-  | { phase: 'restarting' | 'late' }
-  /** The address of this page is gone, so nothing is waited for here. */
-  | { phase: 'moved'; change: Change }
+  /** saved: the daemon said that it saved the change. Without that, the request may never have arrived. */
+  | { phase: 'restarting' | 'late'; saved: boolean }
+  /** The address of this page is gone, or may be, so nothing is waited for here. */
+  | { phase: 'moved'; change: Change; saved: boolean }
 
 /** Changes the address, asks what the daemon wants a yes for, and waits for its restart. */
-export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }: { onChanged: () => void; onRestarted: () => void }) {
+export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }: { onChanged: () => void; onRestarted: (change: Change, saved: boolean) => void }) {
   const [step, setStep] = useState<Step>({ phase: 'idle' })
   const gone = useRef(false)
   useEffect(() => {
@@ -39,19 +43,24 @@ export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }
     }
   }, [])
 
-  const waitFor = async (before: string) => {
-    setStep({ phase: 'restarting' })
-    const now = await awaitRestart(before, getRemote, () => gone.current)
+  const waitFor = async (before: string, change: Change, saved: boolean) => {
+    setStep({ phase: 'restarting', saved })
+    const now = await awaitRestart(before, getRemote, () => gone.current, saved ? undefined : STAYS)
     if (gone.current) return
-    if (!now) return setStep({ phase: 'late' })
+    if (!now) return setStep({ phase: 'late', saved })
+    if (now.started_at === before) {
+      setStep({ phase: 'idle', unanswered: true })
+      return onChanged()
+    }
     setStep({ phase: 'idle' })
-    onRestarted()
+    onRestarted(change, saved)
   }
 
   const send = async (ask: Ask) => {
     const { change, anyway, leave } = ask
     setStep({ phase: 'sending', change })
     let before = status.started_at
+    let saved = false
     try {
       const answer = change ? await setRemote({ way: 'other', origin: change.origin, anyway, leave }) : await removeRemote(leave)
       if (gone.current) return
@@ -60,6 +69,7 @@ export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }
         return onChanged()
       }
       before = answer.started_at
+      saved = true
     } catch (error) {
       if (gone.current) return
       if (error instanceof APIError && error.status < BAD_GATEWAY) {
@@ -70,8 +80,8 @@ export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }
       }
     }
     // With a yes to leaving, this page cannot hear of the daemon again.
-    if (leave) return setStep({ phase: 'moved', change })
-    await waitFor(before)
+    if (leave) return setStep({ phase: 'moved', change, saved })
+    await waitFor(before, change, saved)
   }
 
   return {

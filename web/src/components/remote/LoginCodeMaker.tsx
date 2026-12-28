@@ -7,7 +7,8 @@ import { codeEnds } from '@/lib/remote'
 import type { ToastFn } from '@/routes/shellContext'
 import { LoginCodeCard } from './LoginCodeCard'
 
-type Held = { code: LoginCode; ends: number } | 'expired' | null
+/** refocus: the focus was on the code as it went, so it goes to the button that makes the next one. */
+type Held = { code: LoginCode; ends: number } | { expired: true; refocus: boolean } | null
 
 /** The button that makes a code, and the code while it is good. The code is a secret for these
  *  minutes: it is in this state and nowhere else, and goes with it. */
@@ -36,17 +37,17 @@ export function LoginCodeMaker({ origin, toast }: { origin: string; toast: Toast
     }
   }
 
-  if (held && held !== 'expired') return <LoginCodeCard code={held.code} ends={held.ends} onExpired={() => setHeld('expired')} toast={toast} />
+  if (held && 'code' in held) return <LoginCodeCard code={held.code} ends={held.ends} onExpired={(refocus) => setHeld({ expired: true, refocus })} toast={toast} />
   return (
     <div className="space-y-2">
-      {held === 'expired' && <p role="status">The code has expired.</p>}
+      {held && <p role="status">The code has expired.</p>}
       {error && (
         <p role="alert" className="break-words text-destructive-text">
           No code was made: {error}
         </p>
       )}
-      <Button className="min-tap-44" disabled={busy} onClick={() => void make()}>
-        {held === 'expired' ? 'Show a new code' : 'Show a login code'}
+      <Button className="min-tap-44" disabled={busy} autoFocus={held?.refocus} onClick={() => void make()}>
+        {held ? 'Show a new code' : 'Show a login code'}
       </Button>
     </div>
   )

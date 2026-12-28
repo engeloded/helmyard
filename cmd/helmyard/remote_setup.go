@@ -42,7 +42,7 @@ func (c *call) setUpRemote() error {
 	if err != nil || !ok {
 		return err
 	}
-	return c.saveAddress(ask, way)
+	return c.saveAddress(ask, way, got.Origin)
 }
 
 // warn says, before anything is asked, what an address for other devices gives away.
@@ -81,8 +81,11 @@ func (c *call) chooseWay(ask *asker, got api.RemoteStatus) (remote.Way, bool, er
 	return ways[i], true, nil
 }
 
-// saveAddress asks until an address is taken or the user leaves.
-func (c *call) saveAddress(ask *asker, way remote.Way) error {
+// saveAddress asks until an address is taken or the user leaves. current is the one that it replaces.
+func (c *call) saveAddress(ask *asker, way remote.Way, current string) error {
+	if current != "" {
+		fmt.Fprintf(c.stdout, "This replaces %s. Devices that use it lose their connection, unless allowed_origins lists it too.\n", plain(current))
+	}
 	for {
 		typed := ask.line("Address, such as https://helmyard.example.com (Enter to leave): ")
 		if typed == "" {

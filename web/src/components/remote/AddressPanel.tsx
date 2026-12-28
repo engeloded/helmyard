@@ -39,15 +39,18 @@ function UnderNetwork({ origins }: { origins: string[] }) {
 export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Props) {
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState(false)
+  // Cancel goes with the form, so the focus goes back to the button that opened it.
+  const [cancelled, setCancelled] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const change = useRemoteChange(status, {
     onChanged: () => {
       setEditing(false)
       reload()
     },
-    onRestarted: () => {
+    onRestarted: (to, saved) => {
       setEditing(false)
-      toast({ title: 'The new address is in force' })
+      const done = to ? 'The new address is in force' : 'The address was removed'
+      toast({ title: saved ? done : 'Helmyard restarted. Look whether the address is the one you want' })
       onRestarted()
     },
   })
@@ -80,9 +83,31 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
             {status.way === '' && !status.in_force && !status.problem && (
               <p className="[overflow-wrap:anywhere]">The former address stays in force until Helmyard restarts.{status.restart.how ? ` ${status.restart.how}.` : ''}</p>
             )}
-            {status.way !== '' && !editing && <AddressNow status={status} busy={busy} onChange={() => setEditing(true)} onRemove={() => setRemoving(true)} />}
+            {status.way !== '' && !editing && <AddressNow
+                status={status}
+                busy={busy}
+                focusChange={cancelled}
+                onChange={() => {
+                  setCancelled(false)
+                  setEditing(true)
+                }}
+                onRemove={() => setRemoving(true)}
+              />}
             {!status.problem && canSet && (status.way === '' || editing) && (
-              <AddressForm status={status} busy={busy} onSave={(origin) => change.start({ origin })} onCancel={editing ? () => setEditing(false) : undefined} />
+              <AddressForm
+                status={status}
+                alsoAllowed={alsoAllowed}
+                busy={busy}
+                onSave={(origin) => change.start({ origin })}
+                onCancel={
+                  editing
+                    ? () => {
+                        setCancelled(true)
+                        setEditing(false)
+                      }
+                    : undefined
+                }
+              />
             )}
           </>
         )}

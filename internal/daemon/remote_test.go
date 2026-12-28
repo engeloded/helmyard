@@ -1,12 +1,17 @@
 package daemon
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/remote"
 )
 
@@ -41,5 +46,47 @@ func TestTheRecordedAddressIsLetIn(t *testing.T) {
 				t.Errorf("%s", res.Status)
 			}
 		})
+	}
+}
+
+// Alerts of a daemon that started with a record open its address, when nothing else names one.
+func TestTheAlertsOpenTheRecordedAddress(t *testing.T) {
+	got := make(chan string, 1)
+	ntfy := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) {
+		var said struct{ Click string }
+		_ = json.NewDecoder(q.Body).Decode(&said)
+		got <- said.Click
+	}))
+	defer ntfy.Close()
+	r := newRig(t)
+	r.opts.Config.Alerts.Ntfy.Enabled = true
+	r.opts.Config.Alerts.Ntfy.Server, r.opts.Config.Alerts.Ntfy.Topic = ntfy.URL, "t"
+	r.check(appdir.Prepare(r.opts.DataDir))
+	r.check(remote.Save(r.opts.DataDir, remote.Record{Way: remote.Other, Origin: "https://yard.example"}))
+	d, stop := r.serve()
+	defer stop()
+	c, err := client.Open(r.opts.DataDir)
+	r.check(err)
+	raw, err := c.Do(t.Context(), "POST", "/api/login/code", nil)
+	r.check(err)
+	var made struct{ Code string }
+	r.check(json.Unmarshal(raw, &made))
+	req, err := http.NewRequest("POST", "http://"+d.Addr()+"/api/login", strings.NewReader(`{"code":"`+made.Code+`"}`))
+	r.check(err)
+	req.Host = "yard.example"
+	req.Header.Set("Origin", "https://yard.example")
+	res, err := http.DefaultClient.Do(req)
+	r.check(err)
+	_ = res.Body.Close()
+	if res.StatusCode != 204 {
+		t.Fatal(res.Status)
+	}
+	select {
+	case click := <-got:
+		if !strings.HasPrefix(click, "https://yard.example") {
+			t.Errorf("%q", click)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("no alert")
 	}
 }

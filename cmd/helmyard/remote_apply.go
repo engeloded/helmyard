@@ -11,9 +11,11 @@ import (
 )
 
 var (
-	// restartWait bounds how long the daemon has to come back after a change, and restartEvery is how
-	// often it is asked.
-	restartWait  = 30 * time.Second
+	// restartWait bounds how long the daemon has to come back after a change: a daemon that stops may
+	// first wait 70 s for what it still does. After restartSlow the user is told to wait, and
+	// restartEvery is how often the daemon is asked.
+	restartWait  = 90 * time.Second
+	restartSlow  = 10 * time.Second
 	restartEvery = 250 * time.Millisecond
 )
 
@@ -35,7 +37,7 @@ func (c *call) applied(changed remoteChange) (bool, error) {
 		return true, nil
 	}
 	fmt.Fprintln(c.stdout, "Helmyard restarts. Your sessions keep running.")
-	if err := waitForRestart(changed.StartedAt); err != nil {
+	if err := c.waitForRestart(changed.StartedAt); err != nil {
 		return false, err
 	}
 	fmt.Fprintln(c.stdout, "Helmyard is back.")
@@ -44,9 +46,10 @@ func (c *call) applied(changed remoteChange) (bool, error) {
 
 // waitForRestart asks until a daemon answers that started at another time than the one that was asked
 // to restart.
-func waitForRestart(before time.Time) error {
+func (c *call) waitForRestart(before time.Time) error {
 	ctx, cancel := context.WithTimeout(context.Background(), restartWait)
 	defer cancel()
+	slow := time.After(restartSlow)
 	for {
 		if started, err := startedAt(ctx); err == nil && !started.Equal(before) {
 			return nil
@@ -55,6 +58,8 @@ func waitForRestart(before time.Time) error {
 		case <-ctx.Done():
 			return fmt.Errorf("the change is saved, but Helmyard did not come back within %s; helmyard doctor says what is wrong: %w",
 				restartWait, errTimeout)
+		case <-slow:
+			fmt.Fprintln(c.stdout, "This takes longer than usual: Helmyard finishes what it is doing first.")
 		case <-time.After(restartEvery):
 		}
 	}

@@ -712,7 +712,7 @@ describe('SettingsPage: restart', () => {
     vi.useFakeTimers()
     try {
       press('Apply')
-      await act(() => vi.advanceTimersByTimeAsync(62_000))
+      await act(() => vi.advanceTimersByTimeAsync(92_000))
       expect(screen.getByText(/has not come back/)).toBeInTheDocument()
       expect(screen.getByText('look at the daemon')).toBeInTheDocument()
       vi.useRealTimers()
