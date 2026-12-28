@@ -67,6 +67,8 @@ interface ChatViewProps {
   wait?: Wait
   /** Helmyard can type into the session. */
   canWrite: boolean
+  /** Its server cannot be reached, so nobody knows what it asks. */
+  isAway?: boolean
   /** The agent takes no messages, in the terminal neither. */
   headless?: boolean
   /** The folder the session runs in. */
@@ -96,7 +98,7 @@ const SHELL_OVER_MS = 5000
 
 /** ChatView is a session's conversation, and where the user goes on with it. It opens no
  *  connection to the terminal. */
-export function ChatView({ sessionId, state: terminalState, ended, paused, wait: waits, canWrite, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
+export function ChatView({ sessionId, state: terminalState, ended, paused, wait: waits, canWrite, isAway, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
   // Without its agent a session answers nothing here, though its terminal still runs.
   const state = ended ? 'dead' : terminalState
   const told = ended ? undefined : waits
@@ -176,7 +178,8 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
     onScreen(shown)
   }, [onScreen])
   const { said, closeSaid, onLook } = useSaid(lookAt)
-  const screen = useAgentDialog(sessionId, { active: announced !== undefined || (canWrite && canHold), canWrite: canWrite && !announced?.in_terminal, announced: announced !== undefined, menu: box.menu, sending: box.outgoing?.state === 'sending', onMenuGone: outbox.menuGone, onScreen: onLook })
+  const seen = useAgentDialog(sessionId, { active: announced !== undefined || (canWrite && canHold), canWrite: canWrite && !announced?.in_terminal, announced: announced !== undefined, menu: box.menu, sending: box.outgoing?.state === 'sending', onMenuGone: outbox.menuGone, onScreen: onLook })
+  const screen = isAway ? { ...seen, hold: '' as const, dialog: null } : seen
   const dialog = announced !== undefined || screen.hold !== ''
   // What is on the screen wins over what was announced: any other dialog there gets its own card.
   // So with the card of a plan there is no dialog that a key could go to.

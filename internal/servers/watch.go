@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"math"
 	"net"
 	"slices"
 	"strings"
@@ -13,8 +14,11 @@ const (
 	lookAround = 5 * time.Second
 	// answers is how long a link has after that to show that it lives.
 	answers = 8 * time.Second
-	// patience is how long an attempt has before a new reason to try ends it.
-	patience = 3 * time.Second
+	// patience is how long an attempt has when there is a new reason to try. After each one that was
+	// ended for a change of the network the next has three times as long, up to mostPatience: a network
+	// that changes all the time would let no slow connection come about.
+	patience     = 3 * time.Second
+	mostPatience = 9 * patience
 )
 
 // watch tries again at once when there is new hope: this machine was asleep, or a network or a VPN
@@ -47,8 +51,11 @@ func (h *Hub) stir(slept bool) {
 		case m.link != nil:
 			go m.link.Check(answers)
 		case !m.status.needsUser():
-			// The clock of an attempt stood still during the sleep.
-			m.try(slept || time.Since(m.began) >= patience && !m.spared)
+			has := min(patience*time.Duration(math.Pow(3, float64(m.ended))), mostPatience)
+			if slept {
+				has = 0 // the clock of the attempt stood still meanwhile
+			}
+			m.try(has)
 		}
 	}
 }
@@ -58,15 +65,19 @@ func (h *Hub) stir(slept bool) {
 // of now.
 func (s Status) needsUser() bool { return s.State == Attention && s.Reason != ReasonHostKey }
 
-// try asks for an attempt now. An attempt that is under way goes on, unless it is to be given up. It
-// needs the hub's lock.
-func (m *member) try(giveUp bool) {
+// try asks for an attempt now. One that is under way is ended once it has had its time. It needs the
+// hub's lock.
+func (m *member) try(has time.Duration) {
 	select {
 	case m.wake <- struct{}{}:
 	default: // it was asked already
 	}
-	if m.giveUp != nil && giveUp {
-		m.spared = true
+	if m.giveUp == nil {
+		return
+	}
+	if left := has - time.Since(m.began); left > 0 {
+		time.AfterFunc(left, m.giveUp) // which does nothing to an attempt that has ended by then
+	} else {
 		m.giveUp()
 	}
 }

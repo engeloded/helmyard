@@ -100,7 +100,8 @@ again":
   refused at once.
 - Helmyard tries again by itself, after 1 second, then 2, 4 and so on up to once a minute, for as long as it takes. It tries
   within 5 seconds when the main server wakes up or gets another network address, as when a VPN goes on. If a click or such a change
-  comes while an attempt hangs for 3 seconds or more, a new one begins.
+  comes while an attempt is under way, that one has 3 seconds in all, and then a new one begins. When the network changes again and
+  again, each attempt gets more time than the one before, up to 27 seconds.
 - A refused key is not tried again by itself, because that can lock an account. SSH never asks for a password here.
 - Its sessions stay in the lists, marked as out of reach. An open terminal or chat goes on when the server is back, and what you
   typed into the message box stays. Keys typed into a terminal are not kept: the page says when some were lost.

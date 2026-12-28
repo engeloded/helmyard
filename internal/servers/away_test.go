@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -415,6 +416,71 @@ func TestPlainWordsForANetworkThatIsAway(t *testing.T) {
 		got := explain(exitSSH, said, true)
 		if got.Reason != ReasonUnreachable || got.NeedsUser || !strings.Contains(got.Text, want) || strings.Contains(got.Text, "\n") {
 			t.Errorf("%q: %+v", said, got)
+		}
+	}
+}
+
+// First comes the Wi-Fi, and then the VPN, while the attempt for the Wi-Fi hangs.
+func TestASecondChangeOfTheNetworkCountsToo(t *testing.T) {
+	t.Parallel()
+	h, through, around := newMovingHub(t)
+	h.wait(t, Online)
+	through.set(&Problem{Reason: ReasonUnreachable, Text: "gone"})
+	h.wait(t, Offline)
+	through.set(nil)
+	around.slow(time.Hour)
+	around.begin(t, func() { around.set("wifi", 0) })
+	around.begin(t, func() { around.set("other wifi", 0) }) // ends the one before
+	around.slow(0)
+	around.set("vpn", 0) // the attempt is young
+	h.wait(t, Online)
+}
+
+func TestAClickDuringAnAttemptThatIsRefusedShowsTheKeyOnce(t *testing.T) {
+	h, through, around := newMovingHub(t)
+	h.wait(t, Online)
+	through.set(keyRefused())
+	h.wait(t, Offline)
+	around.slow(200 * time.Millisecond)
+	tries := through.tries()
+	around.begin(t, func() { around.set("b", 0) })
+	if err := h.Reconnect("boxbox"); err != nil {
+		t.Fatal(err)
+	}
+	h.wait(t, Attention)
+	time.Sleep(500 * time.Millisecond)
+	if got := through.tries() - tries; got != 1 {
+		t.Errorf("shown %d times", got)
+	}
+}
+
+// refusing is a stream that ends with a refusal while the attempt is given up.
+type refusing struct {
+	net.Conn
+	why error
+}
+
+func (r refusing) Why() error { return r.why }
+
+type openWith func(context.Context) (Stream, error)
+
+func (o openWith) Open(ctx context.Context) (Stream, error) { return o(ctx) }
+
+func TestARefusalCountsAlsoWhenTheAttemptWasGivenUp(t *testing.T) {
+	for _, why := range []error{keyRefused(), nil} {
+		ctx, giveUp := context.WithCancel(t.Context())
+		_, err := Connect(ctx, openWith(func(context.Context) (Stream, error) {
+			here, there := net.Pipe()
+			_ = there.Close()
+			giveUp()
+			return refusing{here, why}, nil
+		}))
+		var problem *Problem
+		if why != nil && (!errors.As(err, &problem) || problem.Reason != ReasonKeyRefused) {
+			t.Errorf("a refusal became %v", err)
+		}
+		if why == nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("without one: %v", err)
 		}
 	}
 }

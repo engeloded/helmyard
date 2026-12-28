@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ServerStatus } from '../api/servers'
-import { ServersAway } from '../components/ServersAway'
+import { ServersAway, ServersAwayOver } from '../components/ServersAway'
 
 const shell = vi.hoisted(() => ({ servers: undefined as unknown, retryServer: vi.fn() }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => shell }))
@@ -60,4 +60,21 @@ it('tells a screen reader once, in a place that was there before', () => {
   expect(live).toBeEmptyDOMElement()
   rerender(show(away('attic', 'the key was refused')))
   expect(live).toHaveTextContent('Cannot be reached: attic')
+})
+
+it('says nothing to a screen reader before the first attempt has failed', () => {
+  render(show({ ...vm, state: 'connecting', seen_at: '2026-06-27T10:00:00Z' }))
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+})
+
+it('over a terminal has the server of that one in full, and another as a word until a click', () => {
+  shell.servers = [away('attic', 'the key was refused')]
+  const { rerender } = render(<ServersAwayOver of="attic" />)
+  expect(line()).toHaveTextContent('the key was refused')
+  rerender(<ServersAwayOver of="" />)
+  expect(line()).not.toHaveTextContent('refused')
+  fireEvent.click(screen.getByRole('button', { name: 'attic is away' }))
+  expect(line()).toHaveTextContent('the key was refused')
+  fireEvent.click(screen.getByRole('button', { name: 'Try attic again' }))
+  expect(shell.retryServer).toHaveBeenCalledWith('attic')
 })

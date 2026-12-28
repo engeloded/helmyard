@@ -299,6 +299,10 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     needsPermission(talk, 'May I delete the build?')
     for (const [name, page] of Object.entries(pages)) {
       const line = awayOn(page)
+      if (name === 'own') {
+        await page.screenshot({ path: test.info().outputPath('vpn-off-own-folded.png') })
+        await line.getByRole('button', { name: 'my-vm is away' }).click()
+      }
       await expect(line).toContainText('my-vm is offline', { timeout: 45_000 })
       if (name === 'home') expect(Date.now() - began).toBeLessThan(30_000)
       await expect(line).toContainText('if it needs a VPN, is that on?', { timeout: 20_000 })

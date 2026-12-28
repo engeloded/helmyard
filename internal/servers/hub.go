@@ -110,9 +110,8 @@ type member struct {
 	// giveUp ends the attempt that began then, nil while there is none.
 	giveUp context.CancelFunc
 	began  time.Time
-	// spared is an attempt after one that was given up for a change of the network. It goes on to its
-	// end: a network that changes all the time would let no slow connection come about.
-	spared bool
+	// ended counts the attempts in a row that were given up.
+	ended int
 }
 
 // New returns a hub of the servers in the ledger. It connects to none before Run.
@@ -237,8 +236,20 @@ func (h *Hub) once(ctx context.Context, m *member) *Problem {
 		if problem.NeedsUser {
 			s.State = Attention
 		}
+		if s.needsUser() {
+			m.answered() // a second try would show the refused key again
+		}
 	})
 	return problem
+}
+
+// answered forgets what was asked for during an attempt. It needs the hub's lock.
+func (m *member) answered() {
+	m.asked = false
+	select {
+	case <-m.wake:
+	default:
+	}
 }
 
 func (h *Hub) connected(ctx context.Context, m *member) *Problem {
@@ -251,7 +262,11 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	link, err := Connect(attempt, through)
 	h.change(m, func(*Status) {
 		m.giveUp = nil
-		m.spared = m.spared && attempt.Err() != nil
+		if attempt.Err() != nil {
+			m.ended++
+		} else {
+			m.ended = 0
+		}
 	})
 	giveUp()
 	if err != nil {
@@ -271,11 +286,7 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	}
 	h.change(m, func(s *Status) {
 		m.link = link
-		m.asked = false
-		select {
-		case <-m.wake: // what was asked for is there
-		default:
-		}
+		m.answered()
 		s.State, s.Reason, s.Problem, s.SeenAt = Online, "", "", nil
 		s.Version, s.Alerts, s.Update = link.Hello.Version, link.Hello.Alerts, whoUpdates(link.Hello.Level)
 	})
@@ -386,7 +397,7 @@ func (h *Hub) Reconnect(key string) error {
 	if m.link == nil {
 		m.asked = true
 		m.status.State = Connecting // with the reason of before
-		m.try(time.Since(m.began) >= patience)
+		m.try(patience)
 	}
 	return nil
 }
