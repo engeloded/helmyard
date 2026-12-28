@@ -21,7 +21,7 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	if s.setupPending() {
 		body["setup"] = true
 	}
-	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil}
+	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil, "seen_within_minutes": s.cfg.Config.Alerts.SeenWithinMinutes}
 	if s.cfg.Config.Alerts.Ntfy.Enabled {
 		alerts["ntfy"] = true
 	}

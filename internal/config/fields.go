@@ -9,7 +9,7 @@ import (
 // user chooses.
 type Field struct {
 	Path string `json:"path"`
-	// Type is text, choice, flag, list, folder, folders, command, pattern, secret, prompt,
+	// Type is text, number, choice, flag, list, folder, folders, command, pattern, secret, prompt,
 	// servers, or group, which only holds others.
 	Type    string   `json:"type"`
 	Choices []string `json:"choices,omitempty"`
@@ -62,6 +62,7 @@ var fields = []Field{
 	{Path: "alerts.browser", Type: "flag", Description: "While Helmyard is open in a tab."},
 	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address among the other addresses of Network."},
 	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, has finished or has stopped, without its name, question or folder."},
+	{Path: "alerts.seen_within_minutes", Type: "number", Description: "A finished turn counts as seen when its page is visible and you have typed, clicked, touched or scrolled there within this many minutes. With 0, a visible page is enough."},
 	{Path: "alerts.ntfy", Type: "group", Description: "Alerts through ntfy, to the ntfy app on your phone. Off unless you turn it on."},
 	{Path: "alerts.ntfy.enabled", Type: "flag", Description: "Sends each alert to the ntfy app on your phone, with the session's name and a link."},
 	{Path: "alerts.ntfy.include_text", Type: "flag", Description: "What it asked or said, shortened. This text goes to the ntfy server."},

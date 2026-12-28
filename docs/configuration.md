@@ -27,6 +27,7 @@ recovery:
   default: resume                 # resume | continue | ask | off
 
 alerts:
+  seen_within_minutes: 5          # see below; 0: a visible page is enough
   ntfy: { enabled: true, topic: a-long-random-name }
 
 theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on Home
@@ -37,6 +38,10 @@ file. You name a variable, a file or a command that has them, and a file must be
 
 A mistake in the file is refused with its line and the reason. `helmyard config check` checks it without a restart. Changes
 count after a restart of Helmyard, which the Settings page offers. Your sessions keep running.
+
+A finished turn counts as seen when the page of its session is visible and you have typed, clicked, touched or scrolled
+there within `alerts.seen_within_minutes` minutes. So a page that stays open on your desk while you are away takes no alert
+from your phone. Returning to the page, or any input on it, marks it at once.
 
 The Settings page describes every key. Data is in `~/.local/share/helmyard`.
 

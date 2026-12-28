@@ -22,7 +22,9 @@ started from Helmyard, and continues the one you pick.
 | idle | None of these | empty ring |
 
 A plain shell, or an agent of which nobody can tell, is shown as open. A question stays "needs you" until it is answered, also
-after you looked at it. A finished turn is seen once the page of its session is open and visible: it then counts as idle on every
+after you looked at it. A finished turn is seen once the page of its session is open, visible and
+recently used (you typed, clicked, touched or scrolled there within
+[`alerts.seen_within_minutes`](configuration.md), 5 by default; 0 asks for a visible page only): it then counts as idle on every
 device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
 stays. A background command that goes on after a turn counts as running for up to an hour.
 

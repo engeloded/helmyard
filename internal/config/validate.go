@@ -54,6 +54,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 		},
 		"alerts": func(n *yaml.Node, f field) {
 			r.mapping(n, f, keys{"browser": r.flag(&c.Alerts.Browser), "phone": r.flag(&c.Alerts.Phone), "hide_titles": r.flag(&c.Alerts.HideTitles),
+				"seen_within_minutes": r.minutes(&c.Alerts.SeenWithinMinutes),
 				"ntfy": func(n *yaml.Node, f field) { r.ntfy(n, f, &c.Alerts.Ntfy) }})
 		},
 		"theme": func(n *yaml.Node, f field) {
