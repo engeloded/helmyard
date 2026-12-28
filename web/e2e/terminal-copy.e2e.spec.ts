@@ -409,6 +409,23 @@ test.describe('paste', () => {
   })
 })
 
+// With `mouse on`, tmux would paste its own buffer, which every session shares.
+test('a middle click pastes nothing of tmux, and leaves the browser its own paste', async ({ browser }) => {
+  const session = await launchMouseShell()
+  const page = await open(browser, session)
+  rigTmux(session, 'set-buffer', 'FROM-ANOTHER-SESSION')
+  await page.evaluate(() => {
+    const prevented: boolean[] = ((window as any).__middle = [])
+    window.addEventListener('mousedown', (event) => event.button === 1 && setTimeout(() => prevented.push(event.defaultPrevented)), true)
+  })
+  const { x, y } = await cell(page, 5, 5)
+  await page.mouse.click(x, y, { button: 'middle' })
+  await page.waitForTimeout(500)
+  expect(rigTmux(session, 'capture-pane', '-p', '-t', session.tmuxName)).not.toContain('FROM-ANOTHER-SESSION')
+  // A browser pastes its primary selection only where the press was not prevented.
+  expect(await page.evaluate(() => (window as any).__middle)).toEqual([false])
+})
+
 test('a shell line that wraps is copied as one', async ({ browser }) => {
   const session = await launchMouseShell()
   const page = await open(browser, session)

@@ -98,3 +98,22 @@ func TestHistoryLimitOfARunningServer(t *testing.T) {
 		t.Errorf("a session that ran already keeps %s lines", got)
 	}
 }
+
+// A limit the user sets while the server runs, as by reloading their tmux.conf, is theirs.
+func TestHistoryLimitRaisedWhileTheServerRuns(t *testing.T) {
+	r := newRig(t)
+	userConf(t, r, "set -g history-limit 3000\n")
+	r.historyLimit = 50000
+	r.pane("a")
+	for i, c := range []struct{ user, setting, want int }{{90000, 50000, 90000}, {90000, 100000, 100000}, {90000, 4000, 90000}, {100, 50000, 50000}} {
+		if i == 0 || c.user != 90000 {
+			r.run("set-option", "-g", "history-limit", strconv.Itoa(c.user))
+		}
+		r.historyLimit = c.setting
+		name := "s" + strconv.Itoa(i)
+		r.pane(name)
+		if got := r.historyOf(name); got != strconv.Itoa(c.want) {
+			t.Errorf("user %d, setting %d: %s lines, want %d", c.user, c.setting, got, c.want)
+		}
+	}
+}
