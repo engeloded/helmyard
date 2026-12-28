@@ -335,6 +335,16 @@ func TestAFailedWriteDoublesNothing(t *testing.T) {
 	h.connected(func() { h.want("again", "boxbox~a boxbox~b", "boxbox~b boxbox~a") })
 }
 
+func TestTwoBellsOfOneWaitAreOne(t *testing.T) {
+	h := newHere(t)
+	h.connected(func() {
+		h.marked(0)
+		h.far.set([]string{"a"}, bellOf(1, "a"), bellOf(2, "a"))
+		h.marked(2)
+		h.want("rang twice there", "boxbox~a", "boxbox~a")
+	})
+}
+
 func TestAServerThatRingsALot(t *testing.T) {
 	h := newHere(t)
 	if err := h.bell.Send(t.Context(), notifier.Event{Key: "own"}); err != nil {

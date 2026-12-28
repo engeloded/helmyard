@@ -2,6 +2,7 @@ package notifier
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -33,6 +34,24 @@ func (n *Notifier) ObserveServer(server string, waits []RemoteWait) (news []stri
 	default:
 	}
 	return news
+}
+
+// thin forgets the oldest waits of a server that rings a lot. It needs the lock.
+func (n *Notifier) thin(server string) {
+	var closed []string
+	for key, r := range n.records {
+		if r.Server == server && !r.open {
+			closed = append(closed, key)
+		}
+	}
+	if len(closed) <= maxFar {
+		return
+	}
+	slices.SortFunc(closed, func(a, b string) int { return n.records[a].LastSeen.Compare(n.records[b].LastSeen) })
+	for _, key := range closed[:len(closed)-maxFar] {
+		delete(n.records, key)
+	}
+	n.dirty = true
 }
 
 // Import adds a bell that rang at another server, with the time of that. mark is how far that

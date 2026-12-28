@@ -272,7 +272,7 @@ func (f *follower) take(bells []notifier.Bell, open map[string]bool) error {
 			if err := f.Bell.Import(f.row.Key, b.ID, f.clean(b)); err != nil {
 				return err
 			}
-			f.mark = max(f.mark, id) // Import has stored it
+			f.mark, there[key] = max(f.mark, id), true // Import has stored the mark
 		}
 		delete(f.owed, key)
 	}

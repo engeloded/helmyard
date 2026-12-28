@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,42 @@ func TestAWaitOfAnotherServerAlertsOnce(t *testing.T) {
 	r.want(1, "after the link came back and a restart")
 	if len(r.n.Waits()) != 0 {
 		t.Error("it is no wait of this machine")
+	}
+}
+
+// A laptop can be closed for weeks while a question waits at another server.
+func TestAWaitIsKnownAfterALongTimeAway(t *testing.T) {
+	r := newRig(t)
+	r.seeFar(far("a", false))
+	r.want(1, "asked")
+	r.seeFar()
+	r.now = r.now.Add(30 * 24 * time.Hour)
+	r.n = New(r.cfg)
+	r.see(0) // this machine's own list comes first
+	if news := r.n.ObserveServer("boxbox", []RemoteWait{far("a", false)}); len(news) != 0 {
+		t.Errorf("%v", news)
+	}
+	r.seeFar(far("a", false))
+	r.want(1, "a month later")
+	r.seeFar()
+	r.now = r.now.Add(keepFar)
+	r.see(0)
+	if len(r.n.records) != 0 {
+		t.Error("it is kept for ever")
+	}
+}
+
+func TestWhatIsKnownOfAServerIsBounded(t *testing.T) {
+	r := newRig(t)
+	for i := range maxFar + 20 {
+		r.n.ObserveServer("boxbox", []RemoteWait{far(strconv.Itoa(i), true)})
+		r.now = r.now.Add(time.Minute)
+	}
+	if got := len(r.n.records); got != maxFar+1 {
+		t.Errorf("%d records", got)
+	}
+	if r.n.records["boxbox~0"] != nil || r.n.records["boxbox~"+strconv.Itoa(maxFar+18)] == nil {
+		t.Error("not the oldest went")
 	}
 }
 

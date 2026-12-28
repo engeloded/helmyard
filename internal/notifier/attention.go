@@ -21,6 +21,10 @@ const (
 	// keep is how long a wait that is not seen is remembered, so that one that shows again,
 	// such as after a file could not be read, alerts no second time.
 	keep = 7 * 24 * time.Hour
+	// keepFar is the same for one of another server, which can be away for long while it waits there, and
+	// maxFar how many of a server are remembered besides those that wait now.
+	keepFar = 90 * 24 * time.Hour
+	maxFar  = 200
 	// saveSeen is how often the last sighting of a long wait is stored.
 	saveSeen = 24 * time.Hour
 	// A refused send is retried from retryMin, doubling to retryMax.
@@ -32,10 +36,10 @@ const (
 type record struct {
 	LastSeen  time.Time `json:"last_seen"`
 	Announced bool      `json:"announced,omitempty"`
+	Server    string    `json:"server,omitempty"` // where it waits, "" for this machine
 	// Delivered lists the destinations that accepted it, so a retry repeats none.
 	Delivered map[string]bool `json:"delivered,omitempty"`
 
-	server    string // where it waits, "" for this machine
 	open      bool
 	sending   map[string]bool // background destinations that have not answered
 	item      item
@@ -88,7 +92,7 @@ func (n *Notifier) observe(open []item, waits []Wait, paused map[string]harness.
 func (n *Notifier) see(server string, open []item) {
 	now := n.cfg.Now()
 	for _, r := range n.records {
-		if r.server == server {
+		if r.Server == server {
 			r.open = false
 		}
 	}
@@ -104,13 +108,16 @@ func (n *Notifier) see(server string, open []item) {
 		if now.Sub(r.LastSeen) >= saveSeen {
 			r.LastSeen, n.dirty = now, true
 		}
-		r.server, r.open, r.item = server, true, one
+		r.Server, r.open, r.item = server, true, one
 	}
 	for key, r := range n.records {
-		if !r.open && now.Sub(r.LastSeen) >= keep {
+		if !r.open && (now.Sub(r.LastSeen) >= keepFar || r.Server == "" && now.Sub(r.LastSeen) >= keep) {
 			delete(n.records, key)
 			n.dirty = true
 		}
+	}
+	if server != "" {
+		n.thin(server)
 	}
 	n.save()
 }
