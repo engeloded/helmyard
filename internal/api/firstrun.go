@@ -5,10 +5,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"os"
+	"slices"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -37,20 +38,30 @@ func (s *Server) hookTable() map[string]http.HandlerFunc {
 	}
 }
 
-// setupPending reports a new install: no configuration, no session yet, and nobody was through
+// setupPending reports a new install: nothing is configured, no session yet, and nobody was through
 // the first-run page or left it.
 func (s *Server) setupPending() bool {
 	if s.settled.Load() {
 		return false
 	}
-	_, err := os.Stat(s.cfg.ConfigPath)
-	if errors.Is(err, os.ErrNotExist) && !appdir.SetupDone(s.cfg.DataDir) {
+	if s.unconfigured() && !appdir.SetupDone(s.cfg.DataDir) {
 		if n, err := s.cfg.Store.CountSessions(store.Filter{}); err == nil && n == 0 {
 			return true
 		}
 	}
 	s.settled.Store(true)
 	return false
+}
+
+// unconfigured says that the file is not there, or has at most the address to listen at. The installer
+// and "helmyard network" write that one before a browser can get here.
+func (s *Server) unconfigured() bool {
+	file, err := config.ReadFile(s.cfg.ConfigPath)
+	if err != nil {
+		return false
+	}
+	c, err := config.Parse(file.Text, s.cfg.ConfigPath, s.cfg.Home)
+	return err == nil && !slices.ContainsFunc(c.Given, func(key string) bool { return key != "listen" })
 }
 
 func (s *Server) setup(w http.ResponseWriter, _ *http.Request) {

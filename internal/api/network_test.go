@@ -173,6 +173,15 @@ func TestTheFirstRun(t *testing.T) {
 	if pending() {
 		t.Error("it is remembered")
 	}
+	// The installer and "helmyard network" write the address before anyone was in the browser.
+	for text, want := range map[string]bool{"listen: 10.8.0.20:7171\n": true, "# nothing yet\n": true, "listen: 10.8.0.20:7171\npermissions: ask\n": false, "nope: 1\n": false} {
+		r.check(os.WriteFile(r.configPath(), []byte(text), 0o600))
+		fresh()
+		if pending() != want {
+			t.Errorf("with %q it is pending: %v", text, !want)
+		}
+	}
+	r.check(os.Remove(r.configPath()))
 	fresh()
 	r.add("a")
 	if pending() {
