@@ -20,6 +20,7 @@ import { OpenShell } from '@/components/OpenShell'
 import { SessionActions, hasLiveTerminal } from '@/components/SessionActions'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorPagePath } from '@/lib/editor'
+import { QuotaUsed } from '@/components/QuotaUsed'
 import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
@@ -371,6 +372,7 @@ export function SessionDetailPage() {
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
         </span>
       )}
+      <QuotaUsed quota={liveRow?.quota} className="text-xs font-normal text-muted-foreground" />
     </h1>
   )
   const details = currentSession && (
@@ -415,6 +417,7 @@ export function SessionDetailPage() {
                 {setupParts(setup, currentSession.harness, currentSession.agent).map((part, i) => (
                   <span key={i} className={i > 0 ? 'whitespace-pre' : undefined}>{i > 0 && ' · '}{part}</span>
                 ))}
+                <QuotaUsed quota={liveRow?.quota} short className="ml-2" />
               </p>
             )}
           </div>
