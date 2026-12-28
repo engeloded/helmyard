@@ -31,6 +31,9 @@ helmyard login     # prints a link for one browser, good for 10 minutes
 helmyard doctor    # says what is wrong, and the fix
 ```
 
+On a server without a screen, `helmyard login` also says how to open it
+[from your own computer](docs/install.md#on-a-server-without-a-screen).
+
 A short setup opens in the browser. Please take the hooks it offers: they are how Claude Code and Codex tell Helmyard that
 they finished or need an answer.
 
