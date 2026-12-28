@@ -1,7 +1,7 @@
 # Remote access: design
 
-**Status: part 1, the devices, the address and the QR code, and part 2, Tailscale, are built. Part 3 is a plan.** When a part is built, move what users need to
-[remote-access.md](remote-access.md) and correct this page.
+**Status: all three parts are built, and tried with stand-ins for Tailscale and Cloudflare only.** What users need is in
+[remote-access.md](remote-access.md). This page says why it is as it is, and what was left out.
 
 `helmyard remote`, and **Settings > Remote access**, connect a phone or another computer to Helmyard over HTTPS. Helmyard does
 the setup itself, except for what only the user can do in their own accounts. There is still no server of ours.
@@ -197,9 +197,9 @@ Built. What users need is in [remote-access.md](remote-access.md#tailscale).
 | Step | Who | How |
 |---|---|---|
 | A domain at Cloudflare, Zero Trust set up once | User | Links and a check list |
-| Install `cloudflared` | User, or Helmyard after a yes | A download to a private folder, with a checksum fixed in the release |
+| Install `cloudflared` | User | A link. A download by Helmyard is left out: it would have to keep up with its security updates |
 | Sign in and pick the domain | User, on Cloudflare's page | `cloudflared tunnel login`, unless its `cert.pem` is there |
-| The Access application and rule | User, guided; or Helmyard with a token | See below. **Before** the address exists |
+| The Access application and rule | User, guided | See below. **Before** the address exists |
 | Tunnel | Helmyard | `cloudflared tunnel create` with a name of our own |
 | Service | Helmyard | A user service through `internal/service`, with **its own `--config`** and credentials in the data folder |
 | DNS | Helmyard, last | `cloudflared tunnel route dns`, never with `--overwrite-dns` |
@@ -216,7 +216,8 @@ certain what came through the tunnel, instead of trusting a `Host` header. On th
 3. The command line's token, the agents' hook route and the bridge of other Helmyards do not count here.
 
 `ownIP` and `isLocalProcess` expect TCP addresses. They should say no for a socket; test it. A `cloudflared` that someone set up
-by hand to the port goes on working as today, without this check. Say so in `doctor`.
+by hand to the port goes on working as today, without this check. Neither the daemon nor `doctor` can tell it from a program of this
+machine, so remote-access.md says so.
 
 ### Checking the token
 
@@ -234,17 +235,21 @@ The header is `Cf-Access-Jwt-Assertion`. The keys are at `https://TEAM.cloudflar
 **Guided, the default.** Link to the right page, and show each value to enter: the hostname, and an Allow rule for the user's
 address only. Then ask for the team and the audience tag.
 
-**With an API token.** The user makes one that may edit Access applications and nothing else. It is used once, in memory. It is never written, logged,
-echoed or passed as an argument. At the end, remind the user to delete it.
+**With an API token: left out.** Helmyard could make the application itself with a token that may edit Access and nothing else. It saves
+some clicks once, and asks the user to make and hand over a key to the very lock that protects the address.
 
 **The checks.** Before the DNS record is made, a request without a token sent straight to the socket must be turned away **by the daemon**. This is the lock
 that counts, since Access cannot be tried before the address exists. Right after, a request without a token to the public address must be
-turned away **by Access**. If either gets through, stop the service and give no QR code.
+turned away **by Access**. If either gets through, stop the service and give no QR code. The public address is asked again every 15 minutes.
+
+**When the sign-in ends while the app is open.** Access answers a request of a page with a redirect to another site, which the page
+sees as a lost connection. With the header `X-Requested-With: XMLHttpRequest` it answers 401. The daemon always gives its reason with a 401, so one without a
+reason is not its own, and the app then loads its page anew, past the copy that the service worker keeps.
 
 ### Undo
 
 Stop and remove our service, delete our tunnel, remove our files. `cloudflared` has no command that removes the DNS record, so
-name the record and link to where the user deletes it; the same for the Access application, unless an API token is given. Leave
+name the record and link to where the user deletes it; the same for the Access application. Leave
 `cert.pem` and any other tunnel alone. Say that `cert.pem` can create tunnels on that domain and that it may be deleted if nothing else uses it.
 
 ## Together with connected servers

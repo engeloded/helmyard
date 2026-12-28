@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { LoaderCircle } from 'lucide-react'
-import { getCloudflare, type AccessRule, type CloudflareStatus, type RemoteStatus } from '@/api/remote'
+import { getCloudflare } from '@/api/client'
+import type { AccessRule, CloudflareStatus, RemoteStatus } from '@/api/remote'
 import { Button } from '@/components/ui/button'
 import type { ToastFn } from '@/routes/shellContext'
 import { CloudflareFields, type Values } from './CloudflareFields'

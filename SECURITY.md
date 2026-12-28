@@ -32,6 +32,19 @@ seen by the look, at any port that leads to Helmyard. Closing the address does n
 the login page is public, behind Helmyard's own login only. When Tailscale stops answering, an address that was private
 stays open, and the page says so after some minutes. The HTTPS certificate puts the name of the machine into public logs.
 
+With the Cloudflare way, Helmyard runs the installed `cloudflared` as a service of your user, with a tunnel and a configuration of
+its own, and touches no other tunnel. The tunnel does not lead to the usual port but to a socket in the private data folder.
+Whatever comes by it needs a valid token of Cloudflare Access, made for your application and your address, before anything else is
+looked at: files, the login and the health check too. When the keys to check it cannot be had, nobody gets in. Open connections end with
+their token. The token of the command line, the agents' hook and other Helmyards do not count there. What remains:
+
+- Cloudflare ends HTTPS and can read and change everything, the login cookie included. Whoever takes over your Cloudflare
+  account can too.
+- Who can read your mail can pass Access by a one-time PIN. They still need a login of Helmyard.
+- `~/.cloudflared/cert.pem` can make tunnels and names in your domain. It is yours, and stays when Helmyard is uninstalled.
+- A tunnel that you made yourself, to the usual port, has none of these checks.
+- It was tested with a stand-in for `cloudflared` and Access, not against Cloudflare itself.
+
 ## Protections
 
 - A browser logs in with a one-time code, valid for 10 minutes, from `helmyard login` or from a browser that is logged in. One from a
@@ -111,6 +124,8 @@ What this does not cover:
 - The ticket board is experimental and off by default. `helmyard tasks install --mcp` downloads the packages of its MCP
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
   [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
+- Remote access through Cloudflare, if you set it up, sends everything that your devices see and type through Cloudflare, and Helmyard
+  fetches the keys of your team from there. Tailscale carries it encrypted from end to end, and helps the devices find each other.
 - Phone alerts, if turned on, go through your browser vendor's push service. Titles are hidden by default.
 - ntfy alerts, if turned on, go to the ntfy server you set, `ntfy.sh` by default. They include what the agent asked or said
   unless `include_text` is off, and on a public server anyone who knows the topic can read them.

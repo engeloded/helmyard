@@ -7,8 +7,7 @@ import { cloudflareOf, ORIGIN, RULE, statusOf, tunnelSetUp } from './remoteFixtu
 import { renderInRouter } from './renderInRouter'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), remove: vi.fn(), look: vi.fn(), code: vi.fn(), tailscale: vi.fn(), cloudflare: vi.fn(), leftovers: vi.fn(), toast: vi.fn(), restarted: vi.fn(), copy: vi.fn() }))
-vi.mock('../api/client', () => ({ getRemote: api.get, setRemote: api.set, removeRemote: api.remove, lookAtRemote: api.look, makeLoginCode: api.code, getTailscale: api.tailscale, clearLeftovers: api.leftovers }))
-vi.mock('../api/remote', () => ({ getCloudflare: api.cloudflare }))
+vi.mock('../api/client', () => ({ getRemote: api.get, setRemote: api.set, removeRemote: api.remove, lookAtRemote: api.look, makeLoginCode: api.code, getTailscale: api.tailscale, clearLeftovers: api.leftovers, getCloudflare: api.cloudflare }))
 vi.mock('../lib/clipboard', () => ({ writeClipboardText: api.copy, copyToast: () => ({ title: 'Copied to clipboard' }) }))
 
 const WAYS = ['tailscale', 'cloudflare', 'other'] as const

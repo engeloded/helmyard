@@ -10,6 +10,7 @@ import {
   getAgentModels,
   getAgentScreen,
   getAgents,
+  getCloudflare,
   getFolderChoices,
   getFolders,
   getHistory,
@@ -27,11 +28,13 @@ import {
   setRemote,
   updateSessionLabel,
 } from '../api/client'
-import { getCloudflare } from '../api/remote'
 import { APIError } from '../api/types'
 import { make, snapshotOf } from './homeWorld'
 
 const answer = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status })
+
+const front = vi.hoisted(() => vi.fn())
+vi.mock('../lib/frontSignIn', () => ({ openFrontSignIn: front }))
 
 const fetchMock = vi.fn<typeof fetch>()
 const invalid = vi.fn()
@@ -57,13 +60,13 @@ describe('the API client', () => {
     await updateSessionLabel('s1', 'name')
     const { path, init } = asked()
     expect(path).toBe('/api/sessions/s1')
-    expect(init).toEqual({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"label":"name"}' })
+    expect(init).toEqual({ method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: '{"label":"name"}' })
   })
 
   it('sends a body only when there is something to say', async () => {
     fetchMock.mockResolvedValue(answer(200, {}))
     await resumeSession('s1')
-    expect(asked().init).toEqual({ method: 'POST' })
+    expect(asked().init).toEqual({ method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
   })
 
   it('sends quick changes of the editor\'s theme one after the other, also after a failure', async () => {
@@ -107,9 +110,9 @@ describe('the API client', () => {
     await logIn('ABCD')
     expect(asked().path).toBe('/api/login')
     expect(asked().init?.body).toBe('{"code":"ABCD"}')
-    fetchMock.mockResolvedValueOnce(answer(401, {}))
+    fetchMock.mockResolvedValueOnce(answer(401, { error: 'no' }))
     await expect(logIn('NOPE')).rejects.toMatchObject({ status: 401 })
-    fetchMock.mockResolvedValueOnce(answer(401, {}))
+    fetchMock.mockResolvedValueOnce(answer(401, { error: 'no' }))
     await expect(checkLogin()).rejects.toMatchObject({ status: 401 })
     expect(invalid).not.toHaveBeenCalled()
   })
@@ -286,5 +289,20 @@ describe('how far this machine is with cloudflared', () => {
     fetchMock.mockResolvedValue(answer(401, { error: 'not logged in' }))
     await expect(getCloudflare()).rejects.toMatchObject({ status: 401 })
     expect(invalid).toHaveBeenCalled()
+  })
+})
+
+describe('a sign-in in front of Helmyard that has ended', () => {
+  it('is led to by a page load, and is not taken for the end of the login', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>', { status: 401 }))
+    await expect(checkLogin()).rejects.toMatchObject({ status: 511 })
+    expect(front).toHaveBeenCalledOnce()
+    expect(invalid).not.toHaveBeenCalled()
+  })
+
+  it('is not meant by the 401 of the daemon', async () => {
+    fetchMock.mockResolvedValue(answer(401, { error: 'not logged in' }))
+    await expect(checkLogin()).rejects.toMatchObject({ status: 401 })
+    expect(front).not.toHaveBeenCalled()
   })
 })

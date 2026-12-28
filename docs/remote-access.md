@@ -1,7 +1,8 @@
 # Remote access
 
 By default Helmyard listens on `127.0.0.1:7171` and only this machine can reach it. For a phone, use
-[Tailscale](#tailscale), which Helmyard sets up for you, or an [HTTPS proxy](#your-own-https-address) of your own.
+[Tailscale](#tailscale) or [Cloudflare](#cloudflare), which Helmyard sets up with you, or an [HTTPS proxy](#your-own-https-address)
+of your own. With Tailscale nobody else can read what passes. Cloudflare needs no app on the phone, and can read it.
 
 **An SSH tunnel** is the simplest for a laptop, and changes nothing on the server:
 
@@ -67,6 +68,44 @@ or account it works again: look at `tailscale serve status` then, and turn it of
 `helmyard remote off` tries again when no address is set up any more. `helmyard uninstall --purge` deletes Helmyard's list of
 such entries with its data, so note the command that it prints.
 
+## Cloudflare
+
+A [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) gives Helmyard a
+name in a domain of yours that is at Cloudflare. The phone needs no app. Cloudflare Access stands in front and lets only you in.
+
+**Cloudflare can read and change everything that passes,** your terminal and your login included, because HTTPS ends on its
+servers. Take Tailscale if you do not want that.
+
+Run `helmyard remote`, or open **Settings > Remote access**, and choose Cloudflare. Helmyard says what is still missing, and looks
+again when you ask:
+
+| Step | Who | What |
+|---|---|---|
+| A domain at Cloudflare, and Zero Trust turned on | You | Cloudflare asks for a way to pay there, also on the free plan |
+| Install `cloudflared` | You | From [Cloudflare's downloads](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/). Helmyard brings none of its own |
+| Sign in and pick the domain | You | `cloudflared tunnel login` |
+| The rule of Access | You, with the values that Helmyard shows | Under **Access controls > Applications**: a self-hosted application with exactly this hostname, and a rule that allows your e-mail address only |
+| Team name and AUD tag | You | The team name is under **Settings**, the tag in the application under **Additional settings**. Helmyard needs both to check who comes, and neither is a secret |
+| Tunnel, service, DNS record | Helmyard | In this order. The name is made last, when the door behind it has turned away a request without Access's token |
+
+For the first sign-in on the phone, Access can send a code to your e-mail address: **One-time PIN**, under **Integrations >
+Identity providers**. Take a name with one part before the domain, such as `helmyard.example.com`: the usual certificate of Cloudflare
+does not cover more.
+
+**Two locks.** Access asks who you are before it lets a request through, and gives it a signed token. Helmyard checks that token on
+every request that comes by the tunnel, before anything else: the signature, your team, this application, the time, and your address. So a
+rule that was deleted or forgotten closes the address. Helmyard's own login comes after both.
+
+After the setup, and every 15 minutes, Helmyard asks the public address without a sign-in. If Access does not turn that away, a setup is undone,
+and for an address that is in use the page and `helmyard remote status` say so.
+
+When the sign-in of Access ends while the app is open, the app loads its page again, and Cloudflare asks who you are.
+
+**Undoing it.** `helmyard remote off`, another address and `helmyard uninstall` stop the service and delete the tunnel that Helmyard
+made, and no other. `cloudflared` has no command for the rest, so Helmyard names it and you delete it on Cloudflare's pages: the DNS
+record of the name, and the application in Access. The file `~/.cloudflared/cert.pem` from your sign-in stays. **Whoever has that file can make tunnels
+and names in your domain.** Delete it if nothing else uses it.
+
 ## Your own HTTPS address
 
 **An HTTPS proxy that keeps others out** works too. Whichever you use, point it at
@@ -86,7 +125,8 @@ allowed_origins: [https://helmyard.example.com]
 ```
 
 **A recipe, step by step, for [Cloudflare Tunnel](https://engeloded.github.io/helmyard/phone.html#cloudflare)** is in the
-phone guide. A warning from there:
+phone guide. That is a tunnel that you make and look after yourself, to Helmyard's usual port. Helmyard cannot tell what comes
+through it from a program on this machine, and **does not check Access's token there**. The guided way [above](#cloudflare) does. A warning from the guide:
 
 - A Cloudflare tunnel alone is public. Anyone who knows the name reaches your login page, so set up a client certificate or
   Cloudflare Access before you add the route. Cloudflare ends TLS on its own servers: it can see everything that passes,

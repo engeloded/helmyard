@@ -1,12 +1,13 @@
 // The one owner of every address the app calls. The page and the API have one origin, and the
 // login cookie goes along by itself: no script ever holds a credential.
 
+import { openFrontSignIn } from '@/lib/frontSignIn'
 import { PAGE_ID } from '@/lib/pageUse'
 import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
-import type { LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
+import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
 import type { HookStatus, SetupInfo } from './setup'
 import type { ServerList } from './servers'
 import type { UpdateStatus } from './update'
@@ -71,6 +72,12 @@ import type {
 } from './types'
 
 const API_PREFIX = '/api'
+const UNAUTHORIZED = 401
+/** "Network authentication required": a proxy wants a sign-in, not the daemon. */
+const FRONT_SIGN_IN = 511
+/** With it Cloudflare Access answers 401 when its sign-in has ended, and not with a redirect to another site,
+ *  which looks to a page like a lost connection. */
+const FROM_APP = { 'X-Requested-With': 'XMLHttpRequest' }
 
 /** The one protocol a feed's WebSocket offers, and the one the terminal's offers. */
 export const feedSubprotocol = 'helmyard'
@@ -84,13 +91,19 @@ export function resolveWsBase(): string {
 }
 
 async function send(path: string, options?: RequestInit): Promise<Response> {
-  const res = await fetch(`${window.location.origin}${API_PREFIX}${path}`, options)
+  const res = await fetch(`${window.location.origin}${API_PREFIX}${path}`, { ...options, headers: { ...options?.headers, ...FROM_APP } })
   if (res.ok) return res
   let body: APIErrorBody = {}
   try {
     body = (await res.json()) as APIErrorBody
   } catch {
     // A proxy or a lost connection may give no JSON; the status still says what happened.
+  }
+  // The daemon always says why. Without that it is what stands in front that wants a sign-in, and the login
+  // here is as good as before.
+  if (res.status === UNAUTHORIZED && !body.error) {
+    openFrontSignIn()
+    throw new APIError('the sign-in in front of Helmyard has ended: load the page again', FRONT_SIGN_IN)
   }
   throw new APIError(body.error ?? `HTTP ${res.status} ${res.statusText} for ${path}`, res.status, body)
 }
@@ -100,7 +113,7 @@ async function call(path: string, options?: RequestInit): Promise<Response> {
   try {
     return await send(path, options)
   } catch (error) {
-    if (error instanceof APIError && error.status === 401) window.dispatchEvent(new CustomEvent(AUTH_INVALID_EVENT))
+    if (error instanceof APIError && error.status === UNAUTHORIZED) window.dispatchEvent(new CustomEvent(AUTH_INVALID_EVENT))
     throw error
   }
 }
@@ -203,6 +216,11 @@ export function removeRemote(leave: boolean, signal?: AbortSignal): Promise<Remo
 /** How far this machine is with Tailscale. The daemon asks the program, so only on the user's wish. */
 export function getTailscale(): Promise<TailscaleStatus> {
   return get('/remote/tailscale')
+}
+
+/** How far this machine is with cloudflared. */
+export function getCloudflare(): Promise<CloudflareStatus> {
+  return get('/remote/cloudflare')
 }
 
 /** Has the daemon look now whether the address is as it should be. The status says what it found. */

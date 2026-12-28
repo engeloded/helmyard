@@ -1,8 +1,5 @@
 // What GET, PUT and DELETE /api/remote and the login code for a device say.
 
-import { AUTH_INVALID_EVENT } from './client'
-import { APIError, type APIErrorBody } from './types'
-
 /** How an address leads here. The daemon lists those that can be set up. */
 export type RemoteWay = 'tailscale' | 'cloudflare' | 'other'
 
@@ -109,14 +106,4 @@ export interface CloudflareStatus {
   /** Those of the tunnel that is set up, to change who comes through. */
   origin?: string
   rule?: AccessRule
-}
-
-/** How far this machine is with cloudflared. */
-export async function getCloudflare(): Promise<CloudflareStatus> {
-  const res = await fetch(`${window.location.origin}/api/remote/cloudflare`)
-  if (res.ok) return (await res.json()) as CloudflareStatus
-  // A proxy or a lost connection may give no JSON; the status still says what happened.
-  const body = (await res.json().catch(() => ({}))) as APIErrorBody
-  if (res.status === 401) window.dispatchEvent(new CustomEvent(AUTH_INVALID_EVENT))
-  throw new APIError(body.error ?? `HTTP ${res.status} ${res.statusText}`, res.status, body)
 }

@@ -15,9 +15,9 @@ import (
 
 	"github.com/engeloded/helmyard/internal/access"
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/cloudflared/cloudflaredtest"
-	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/tailscale"
 	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
@@ -145,7 +145,7 @@ func TestTheTunnelHasASocketOfItsOwn(t *testing.T) {
 	r := newRig(t)
 	r.check(appdir.Prepare(r.opts.DataDir))
 	r.check(remote.Save(r.opts.DataDir, remote.Record{Way: remote.Cloudflare, Origin: "https://yard.example.com", Cloudflare: &remote.Tunnelled{
-		Rule: access.Rule{Team: "my-team", Audience: strings.Repeat("ab12", 16), Email: "me@example.com"},
+		Rule:   access.Rule{Team: "my-team", Audience: strings.Repeat("ab12", 16), Email: "me@example.com"},
 		Tunnel: cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "helmyard-0123abcd", Host: "yard.example.com", Routed: true}}}))
 	path, err := remote.TunnelSocket(r.opts.DataDir)
 	r.check(err)
