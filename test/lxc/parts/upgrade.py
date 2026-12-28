@@ -186,8 +186,8 @@ def removed_after_peer(part, world):
     keys = server.keys()
     part.check(key not in keys and login in keys, "the line of the other Helmyard is taken out, and a login with the same mark stays", keys)
     part.check(any("helmyard-peer" not in line for line in keys), "the user's own key stays", keys)
-    part.check("authorized_keys: the lines that let other Helmyards in: main1" in shown.text, "the uninstall names what it took out", shown.text)
-    part.check("laptop (fedcba9876543210): it has no restrict" in shown.text, "and what it left, with the reason", shown.text)
+    part.check(re.search(r"Removed from \S+/authorized_keys: the lines that let other Helmyards in: main1", shown.text), "the uninstall names what it took out", shown.text)
+    part.check(re.search(r"Left in \S+/authorized_keys, as this Helmyard did not make them: laptop \(fedcba9876543210\): it has no restrict", shown.text), "and what it left, with the reason", shown.text)
 
 
 CASES = {"upgrade": upgrade, "only-listen": only_listen, "open-before": open_before, "goes-back": goes_back, "removed-after-direct": removed_after_direct,
