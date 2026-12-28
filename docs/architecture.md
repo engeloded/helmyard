@@ -116,7 +116,8 @@ A transport only opens a stream of bytes, or says why it could not and whether t
 
 Each pane is the web app in a frame of its own, because the app takes one page per window for granted: its history, its keys, its
 title. The window around them has the tab bar, the sidebar and all that belongs to a window, such as the login, updates and
-alerts. A window with one page has no frame.
+alerts. A window that never had more than one page has no frame. One pane that is left stays in its frame until the window is loaded
+again, because it would lose what it has not saved.
 
 - The layout is a tree in the browser's `sessionStorage`, changed only by functions without side effects (`web/src/lib/workspace`).
   It has addresses and names of tabs, and no text of a conversation.
