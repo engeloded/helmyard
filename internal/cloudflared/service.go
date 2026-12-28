@@ -24,8 +24,10 @@ const (
 
 	writtenBy   = "helmyard remote"
 	unitHead    = "# Written by " + writtenBy + ", which replaces it."
-	stopTimeout = 40 * time.Second // it lets requests end for 30 s
-	logName     = "tunnel.log"
+	stopTimeout = 10 * time.Second
+	// grace is how long it lets requests end. It takes all of that time, and a removal or a logout waits for it.
+	grace   = "2s"
+	logName = "tunnel.log"
 )
 
 // settings are variables that would count for more than the configuration: a token or credentials would lead
@@ -40,7 +42,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
-ExecStart="%s" tunnel --no-autoupdate --config "%s" run
+ExecStart="%s" tunnel --no-autoupdate --grace-period ` + grace + ` --config "%s" run
 UnsetEnvironment=%s
 Restart=always
 RestartSec=5
@@ -90,7 +92,7 @@ func (s *Service) text(program string) ([]byte, error) {
 	config := ConfigPath(s.Folder)
 	if s.mac() {
 		return service.Job{Label: Label, By: writtenBy, Log: filepath.Join(s.Folder, logName), ExitTimeout: stopTimeout,
-			Args: append(withoutSettings(), program, "tunnel", "--no-autoupdate", "--config", config, "run")}.Plist()
+			Args: append(withoutSettings(), program, "tunnel", "--no-autoupdate", "--grace-period", grace, "--config", config, "run")}.Plist()
 	}
 	if strings.ContainsAny(program+config, "\r\n\x00") {
 		return nil, errors.New("cloudflared: a path holds a line break")
@@ -138,6 +140,12 @@ func (s *Service) own() (bool, error) {
 	return false, fmt.Errorf("%s was not written by Helmyard: move it away", s.path())
 }
 
+// Taken says why this machine can have no service for this folder: there is another one. It is nil when it can.
+func (s *Service) Taken() error {
+	_, err := s.own()
+	return err
+}
+
 // Start writes the service and starts it anew.
 func (s *Service) Start(ctx context.Context, program string) error {
 	if _, err := s.own(); err != nil {
@@ -154,6 +162,7 @@ func (s *Service) Start(ctx context.Context, program string) error {
 		return fmt.Errorf("cloudflared: %w", err)
 	}
 	if s.mac() {
+		_ = os.Remove(filepath.Join(s.Folder, logName)) // launchd only adds to it
 		return s.launchd().Load(ctx, s.path())
 	}
 	systemd := s.manager()

@@ -46,7 +46,7 @@ func quote(text string) string { return "'" + strings.ReplaceAll(text, "'", "''"
 // RemoveFiles takes away what belongs to a tunnel, its credentials above all.
 func RemoveFiles(folder string) error {
 	var failed error
-	for _, name := range []string{configFile, setupFile, credentialsFile} {
+	for _, name := range []string{configFile, setupFile, credentialsFile, logName} {
 		if err := os.Remove(filepath.Join(folder, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			failed = errors.Join(failed, fmt.Errorf("cloudflared: %w", err))
 		}

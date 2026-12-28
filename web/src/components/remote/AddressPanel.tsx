@@ -9,11 +9,11 @@ import { AddressNow } from './AddressNow'
 import { AddressWarning } from './AddressWarning'
 import { ChangeQuestion } from './ChangeQuestion'
 import { ChangeState } from './ChangeState'
-import { Removed } from './Cleanup'
 import { Leftovers } from './Leftovers'
 import { Pane, Panel } from './Panel'
 import { RemoveDialog } from './RemoveDialog'
 import { SetAddress } from './SetAddress'
+import { StillToDelete } from './StillToDelete'
 import { useRemoteChange } from './useRemoteChange'
 
 interface Props {
@@ -48,8 +48,6 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
   // Cancel goes with the form, so the focus goes back to the button that opened it.
   const [cancelled, setCancelled] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
-  // The address of a tunnel that was removed: some of it only the user can delete.
-  const [removed, setRemoved] = useState('')
   const change = useRemoteChange(status, {
     onChanged: () => {
       setEditing(false)
@@ -77,15 +75,6 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
     <Panel title="Address" headingRef={heading}>
       <Pane>
         <ChangeState status={status} step={step} toast={toast} />
-        {removed && status.way === '' && step.phase === 'idle' && (
-          <Removed
-            origin={removed}
-            onDone={() => {
-              setRemoved('')
-              heading.current?.focus()
-            }}
-          />
-        )}
         {!waits && (
           <>
             {status.problem && (
@@ -134,6 +123,7 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
               />
             )}
             <Leftovers leftovers={status.leftovers} toast={toast} reload={reload} after={heading} />
+            <StillToDelete status={status} toast={toast} reload={reload} after={heading} />
           </>
         )}
       </Pane>
@@ -148,7 +138,6 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
           outOfReach={status.out_of_reach}
           onRemove={() => {
             setRemoving(false)
-            setRemoved(status.way === 'cloudflare' ? status.origin : '')
             change.start(null)
           }}
           onClose={() => setRemoving(false)}

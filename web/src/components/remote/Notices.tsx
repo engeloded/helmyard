@@ -18,7 +18,8 @@ export function Notices({ status, id, children }: { status: RemoteStatus; id?: s
 export function Replaces({ status, alsoAllowed }: { status: RemoteStatus; alsoAllowed: boolean }) {
   return (
     <p className="[overflow-wrap:anywhere]">
-      This replaces {status.origin}.{!alsoAllowed && ' Devices that use it lose their connection.'}
+      This replaces {status.origin}{status.way === 'cloudflare' && ' and deletes its tunnel'}.
+      {(!alsoAllowed || status.way === 'cloudflare') && ' Devices that use it lose their connection.'}
     </p>
   )
 }

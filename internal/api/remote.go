@@ -25,6 +25,7 @@ func (s *Server) remoteTable() map[string]http.HandlerFunc {
 		"GET /api/remote/cloudflare": s.cloudflareStatus,
 		// What an earlier change could not take away.
 		"DELETE /api/remote/leftovers": s.clearLeftovers,
+		"DELETE /api/remote/names":     s.forgetNames,
 		// Whether what leads here is as it should be, now and not at the next look of the daemon.
 		"POST /api/remote/look": s.lookAtRemote,
 	}
@@ -64,6 +65,8 @@ type RemoteStatus struct {
 	Leftovers []RemoteLeftover `json:"leftovers"`
 	// OutOfReach is what Tailscale serves for this address under another name of the machine. It outlives a removal.
 	OutOfReach *RemoteLeftover `json:"out_of_reach,omitempty"`
+	// Names are former ones of a tunnel. Only the user can delete what Cloudflare still has for them.
+	Names []string `json:"names,omitempty"`
 	// Ways are those that can be set up here.
 	Ways []remote.Way `json:"ways"`
 	// Origins are the https addresses in force, for each of which there can be a QR code.
@@ -84,6 +87,9 @@ func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
 	s.firstLook(r.Context())
 	record, problem := remote.Load(s.cfg.DataDir)
 	out := RemoteStatus{Changing: s.remoteBusy.Load(), Ways: s.ways(), Leftovers: s.leftovers(), Origins: remote.HTTPS(s.origins()), StartedAt: s.started, InForce: sameRecord(record, s.cfg.Remote)}
+	if !out.Changing {
+		out.Names = s.staleNames()
+	}
 	if record != nil {
 		out.Way, out.Origin, out.Unproven = record.Way, record.Origin, record.Unproven
 	}

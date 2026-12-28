@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openFrontSignIn } from '../lib/frontSignIn'
+import { clearFrontSignIn, openFrontSignIn } from '../lib/frontSignIn'
 
 const load = vi.fn()
 beforeEach(() => {
@@ -24,5 +24,11 @@ describe('the sign-in in front', () => {
     vi.advanceTimersByTime(2000)
     openFrontSignIn(load)
     expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves no trace in the address', () => {
+    window.history.replaceState(null, '', '/settings/remote?a=b&sign-in=1#c')
+    clearFrontSignIn()
+    expect(window.location.href).toBe(`${window.location.origin}/settings/remote?a=b#c`)
   })
 })

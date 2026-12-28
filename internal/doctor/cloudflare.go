@@ -35,8 +35,8 @@ func (h *Host) tunnel(ctx context.Context, running *Running) []Check {
 		out = append(out, Check{remoteArea, Warn, err.Error(), "see the tunnels with cloudflared tunnel list, then run helmyard remote"})
 	case made == nil || newer: // a newer record may name it
 	case record == nil || record.Cloudflare == nil || record.Cloudflare.Tunnel.Name != made.Name:
-		out = append(out, Check{remoteArea, Warn, "the tunnel made for https://" + made.Host + " is still at Cloudflare, without an address here",
-			made.DeleteCommand()})
+		out = append(out, Check{remoteArea, Warn, "the tunnel made for https://" + made.Host + " may still be at Cloudflare, without an address here",
+			"helmyard remote off"})
 	}
 	return out
 }

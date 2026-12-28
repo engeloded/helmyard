@@ -27,6 +27,8 @@ type remoteSetup struct {
 	// tunnels are those of Cloudflare that Helmyard made, or was about to make, and tunnelsLeft those that
 	// could not be deleted.
 	tunnels, tunnelsLeft []cloudflared.Tunnel
+	// names are those that the DNS may still lead to a tunnel of Helmyard.
+	names []string
 	// tunnelSigns says that there was a tunnel, and stuck how to stop its service when that may still run.
 	tunnelSigns bool
 	stuck       string

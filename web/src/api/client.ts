@@ -233,6 +233,11 @@ export async function clearLeftovers(forget: boolean): Promise<void> {
   await call(forget ? '/remote/leftovers?forget=true' : '/remote/leftovers', { method: 'DELETE' })
 }
 
+/** The user has deleted at Cloudflare what Helmyard cannot. */
+export async function forgetTunnelNames(): Promise<void> {
+  await call('/remote/names', { method: 'DELETE' })
+}
+
 /** A code for one more device, with the link and the QR code for `origin`. */
 export function makeLoginCode(origin: string): Promise<LoginCode> {
   return change('POST', '/login/code', { origin })

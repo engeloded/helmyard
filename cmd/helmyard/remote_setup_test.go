@@ -49,8 +49,11 @@ func (d *remoteFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer = refusal
 		}
 		_, _ = io.WriteString(w, answer)
+	case "DELETE /api/remote/names":
+		w.WriteHeader(http.StatusNoContent)
 	case "DELETE /api/remote/leftovers":
 		if !d.refused(w, &d.deletions) {
+			d.removed = d.then != ""
 			w.WriteHeader(http.StatusNoContent)
 		}
 	case "GET /api/remote":

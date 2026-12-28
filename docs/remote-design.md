@@ -240,7 +240,8 @@ some clicks once, and asks the user to make and hand over a key to the very lock
 
 **The checks.** Before the DNS record is made, a request without a token sent straight to the socket must be turned away **by the daemon**. This is the lock
 that counts, since Access cannot be tried before the address exists. Right after, a request without a token to the public address must be
-turned away **by Access**. If either gets through, stop the service and give no QR code. The public address is asked again every 15 minutes.
+turned away **by Access**. Access does so even when the tunnel is dead, so before the record is made `cloudflared tunnel list` must also say
+that the tunnel is connected. If either gets through, stop the service and give no QR code. The public address is asked again every 15 minutes.
 
 **When the sign-in ends while the app is open.** Access answers a request of a page with a redirect to another site, which the page
 sees as a lost connection. With the header `X-Requested-With: XMLHttpRequest` it answers 401. The daemon always gives its reason with a 401, so one without a
@@ -249,7 +250,8 @@ reason is not its own, and the app then loads its page anew, past the copy that 
 ### Undo
 
 Stop and remove our service, delete our tunnel, remove our files. `cloudflared` has no command that removes the DNS record, so
-name the record and link to where the user deletes it; the same for the Access application. Leave
+name the record and link to where the user deletes it; the same for the Access application. Only a name that Helmyard itself led to a tunnel is
+named (`tunnel/names.json`), until the user says that it is deleted: a record that was there before is somebody else's. Leave
 `cert.pem` and any other tunnel alone. Say that `cert.pem` can create tunnels on that domain and that it may be deleted if nothing else uses it.
 
 ## Together with connected servers

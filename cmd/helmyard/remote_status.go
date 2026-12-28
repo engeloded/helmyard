@@ -26,6 +26,7 @@ func remoteStatus(c *call, args []string) error {
 		return err
 	}
 	c.printSetUp(got)
+	c.remindNames(nil, got)
 	c.printNext(got)
 	return nil
 }
@@ -75,7 +76,7 @@ func (c *call) printSetUp(got api.RemoteStatus) {
 func (c *call) printLeftovers(left []api.RemoteLeftover) {
 	for _, one := range left {
 		if one.Way == remote.Cloudflare {
-			fmt.Fprintf(c.stdout, "Left:     the tunnel for %s is still at Cloudflare. To delete it yourself: %s\n", plain(one.Origin), plain(one.Command))
+			fmt.Fprintf(c.stdout, "Left:     the tunnel for %s may still be at Cloudflare. To delete it yourself: %s\n", plain(one.Origin), plain(one.Command))
 			continue
 		}
 		fmt.Fprintf(c.stdout, "Left:     Helmyard could not take away %s. To do it yourself: %s\n", plain(one.Origin), plain(one.Command))

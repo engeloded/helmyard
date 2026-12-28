@@ -280,7 +280,7 @@ func (s *Server) underOldName(record *remote.Record) *RemoteLeftover {
 	if name := s.remoteWatch.name; name == "" || strings.EqualFold(name, at.Name) {
 		return nil
 	}
-	return &RemoteLeftover{at.Origin(), at.OffCommand()}
+	return &RemoteLeftover{remote.Tailscale, at.Origin(), at.OffCommand()}
 }
 
 // remoteWarning is what is wrong with the entry, "" for nothing that is known.

@@ -10,7 +10,7 @@ const BAD_GATEWAY = 502
 /** The check could not prove the address, which may be right all the same. */
 const UNPROVEN = ['sign_in', 'unreachable', 'untrusted_certificate']
 /** With Cloudflare a sign-in in front is what is wanted, so only these say that the check could not be made. */
-const UNPROVEN_CLOUDFLARE = ['unreachable', 'untrusted_certificate']
+const UNPROVEN_CLOUDFLARE = ['unreachable', 'untrusted_certificate', 'no_connection']
 /** With no answer to the change, good ones of the same daemon for so long say that it did not restart. */
 const STAYS_MS = 10_000
 /** Tailscale and Cloudflare make something first: a certificate, or a tunnel and a name. */

@@ -48,8 +48,7 @@ export function Leftovers({ leftovers, toast, reload, after }: Props) {
         Helmyard could not take away what it made Tailscale serve for an earlier address.
       </LeftoverList>
       <LeftoverList leftovers={cloudflare} toast={toast}>
-        A tunnel that Helmyard made is still at Cloudflare. After a setup that did not finish, try again with the same name: it goes on with this tunnel. Or take it away, and delete the DNS record
-        of the name and the Access application at Cloudflare.
+        A tunnel that Helmyard made may still be at Cloudflare. After a setup that did not finish, try again with the same name: it goes on with this tunnel, or makes a new one. Or take it away.
       </LeftoverList>
       {failure && <Refusal says={failure.says} reason={failure.reason} command={failure.command} way={way} toast={toast} />}
       <div className="flex flex-wrap gap-2">

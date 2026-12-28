@@ -254,7 +254,7 @@ describe('set up through Tailscale', () => {
     api.get.mockResolvedValue(tailnetSetUp())
     api.look.mockResolvedValue(undefined)
     await show()
-    api.get.mockResolvedValue({ ...tailnetSetUp(), out_of_reach: { origin: 'https://old.example.com:7443', command: 'tailscale serve --https=7443 off' } })
+    api.get.mockResolvedValue({ ...tailnetSetUp(), out_of_reach: { way: 'tailscale', origin: 'https://old.example.com:7443', command: 'tailscale serve --https=7443 off' } })
     press('Remove')
     const dialog = screen.getByRole('dialog')
     await waitFor(() => expect(dialog).toHaveTextContent('The Tailscale entry stays'))

@@ -152,9 +152,8 @@ var (
 type Tunnel struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// Host is the name that leads to it, and Routed says that the DNS has it, or may have.
-	Host   string `json:"host"`
-	Routed bool   `json:"routed"`
+	// Host is the name that leads to it.
+	Host string `json:"host"`
 }
 
 // IsValid keeps whatever else stands in a file of ours from being given to the program.
@@ -193,6 +192,36 @@ func (p *Program) Create(ctx context.Context, folder string, t Tunnel) (id strin
 		return "", fmt.Errorf("cloudflared: %w", err)
 	}
 	return made.ID, nil
+}
+
+// Look asks Cloudflare whether the tunnel is there, and whether a cloudflared is connected to it now.
+func (p *Program) Look(ctx context.Context, folder string, t Tunnel) (there, connected bool, err error) {
+	if !t.IsValid() || t.ID == "" {
+		return false, false, errors.New("cloudflared: no tunnel to look for")
+	}
+	out, _, err := p.run(ctx, folder, "list", "--id", t.ID, "--output", "json")
+	if err != nil {
+		return false, false, err
+	}
+	var found []struct {
+		ID          string
+		Connections []struct {
+			Pending bool `json:"is_pending_reconnect"`
+		}
+	}
+	if json.Unmarshal([]byte(out), &found) != nil {
+		return false, false, ErrUnclear
+	}
+	for _, one := range found {
+		if one.ID != t.ID {
+			continue
+		}
+		there = true
+		for _, connection := range one.Connections {
+			connected = connected || !connection.Pending
+		}
+	}
+	return there, connected, nil
 }
 
 // routed is how the program says which name leads to the tunnel now.

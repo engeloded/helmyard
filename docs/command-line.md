@@ -53,7 +53,7 @@ On the phone you meet Cloudflare's sign-in first. If the link of `remote qr` los
 letters. To change who may come in, run `helmyard remote` again with the same address.
 
 `remote off` and `helmyard uninstall` delete the tunnel. Delete the DNS record of the name and the Access application yourself
-on Cloudflare's dashboard. `~/.cloudflared/cert.pem` stays: whoever has it can change tunnels and DNS names of your domain, so
+on Cloudflare's dashboard: Helmyard names them until you say that this is done. `~/.cloudflared/cert.pem` stays: whoever has it can change tunnels and DNS names of your domain, so
 delete it if nothing else uses it.
 
 A `cloudflared` that you set up yourself to lead to Helmyard's port is your own: Helmyard does not check who comes through it,

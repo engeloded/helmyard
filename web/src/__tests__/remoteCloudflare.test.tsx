@@ -6,8 +6,8 @@ import { RemoteSettings } from '../components/remote/RemoteSettings'
 import { cloudflareOf, ORIGIN, RULE, statusOf, tunnelSetUp } from './remoteFixtures'
 import { renderInRouter } from './renderInRouter'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), remove: vi.fn(), look: vi.fn(), code: vi.fn(), tailscale: vi.fn(), cloudflare: vi.fn(), leftovers: vi.fn(), toast: vi.fn(), restarted: vi.fn(), copy: vi.fn() }))
-vi.mock('../api/client', () => ({ getRemote: api.get, setRemote: api.set, removeRemote: api.remove, lookAtRemote: api.look, makeLoginCode: api.code, getTailscale: api.tailscale, clearLeftovers: api.leftovers, getCloudflare: api.cloudflare }))
+const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), remove: vi.fn(), look: vi.fn(), code: vi.fn(), tailscale: vi.fn(), cloudflare: vi.fn(), leftovers: vi.fn(), names: vi.fn(), toast: vi.fn(), restarted: vi.fn(), copy: vi.fn() }))
+vi.mock('../api/client', () => ({ getRemote: api.get, setRemote: api.set, removeRemote: api.remove, lookAtRemote: api.look, makeLoginCode: api.code, getTailscale: api.tailscale, clearLeftovers: api.leftovers, forgetTunnelNames: api.names, getCloudflare: api.cloudflare }))
 vi.mock('../lib/clipboard', () => ({ writeClipboardText: api.copy, copyToast: () => ({ title: 'Copied to clipboard' }) }))
 
 const WAYS = ['tailscale', 'cloudflare', 'other'] as const
@@ -230,12 +230,12 @@ describe('refusals', () => {
     stay()
   })
 
-  it.each(['unreachable', 'untrusted_certificate'])('saves after %s only after a yes', async (reason) => {
+  it.each(['unreachable', 'untrusted_certificate', 'no_connection'])('saves after %s only after a yes', async (reason) => {
     api.set.mockRejectedValueOnce(refused(reason, 'it could not be checked')).mockResolvedValue(saved)
     await ready()
     fill()
     press('Set up')
-    expect(await screen.findByRole('dialog')).toHaveTextContent('A new name can take some minutes')
+    expect(await screen.findByRole('dialog')).toHaveTextContent('It can take some minutes')
     expect(api.set).toHaveBeenCalledTimes(1)
     press('Save anyway')
     await waitFor(() => expect(api.set).toHaveBeenLastCalledWith(sent({ anyway: true }), expect.any(AbortSignal)))
@@ -322,29 +322,13 @@ describe('a tunnel that is set up', () => {
     expect(screen.getByRole('region', { name: 'Address' })).not.toHaveTextContent('no longer served')
   })
 
-  it('names before removal what the user deletes at Cloudflare, and after it too', async () => {
-    api.remove.mockResolvedValue(saved)
-    const panel = await show()
+  it('names before removal what the user deletes at Cloudflare', async () => {
+    await show()
     press('Remove')
     const dialog = screen.getByRole('dialog')
-    for (const says of ['DNS record of helmyard.example.com', 'Access application', '~/.cloudflared/cert.pem', 'if nothing else uses it']) expect(dialog).toHaveTextContent(says)
+    for (const says of ['After that', 'DNS record of helmyard.example.com', 'Access application', '~/.cloudflared/cert.pem', 'if nothing else uses it']) expect(dialog).toHaveTextContent(says)
     expect(dialog).not.toHaveTextContent('proxy')
     expect(api.remove).not.toHaveBeenCalled()
-    api.get.mockResolvedValue(all())
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
-    await waitFor(() => expect(panel).toHaveTextContent('Still to delete'))
-    for (const says of ['DNS record of helmyard.example.com', 'Access application', '~/.cloudflared/cert.pem']) expect(panel).toHaveTextContent(says)
-    press('Done')
-    expect(panel).not.toHaveTextContent('Still to delete')
-  })
-
-  it('says nothing is to delete when the removal was refused', async () => {
-    api.remove.mockRejectedValue(refused('check_runs', 'being changed already'))
-    const panel = await show()
-    press('Remove')
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
-    await screen.findByRole('alert')
-    expect(panel).not.toHaveTextContent('Still to delete')
   })
 
   it('says it also where this page loses its address', async () => {
@@ -385,5 +369,35 @@ describe('a tunnel that is left', () => {
     expect(api.leftovers).not.toHaveBeenCalled()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Forget' }))
     await waitFor(() => expect(api.leftovers).toHaveBeenCalledWith(true))
+  })
+})
+
+describe('the names that only the user can delete', () => {
+  const region = () => screen.getByRole('group', { name: 'Still to delete' })
+  const left = { way: 'cloudflare' as const, origin: ORIGIN, command: 'cloudflared tunnel delete -f abc' }
+
+  it('are named until the user has deleted them, also with another address', async () => {
+    api.get.mockResolvedValue(statusOf({ way: 'other', origin: 'https://other.example.com', ways: [...WAYS], names: ['old.example.com', 'helmyard.example.com'] }))
+    api.names.mockResolvedValue(undefined)
+    await show()
+    for (const says of ['old.example.com', 'helmyard.example.com', 'DNS record', 'Access application', '~/.cloudflared/cert.pem']) expect(region()).toHaveTextContent(says)
+    api.get.mockResolvedValue(statusOf({ ways: [...WAYS] }))
+    press('I have deleted them')
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Still to delete' })).toBeNull())
+    expect(api.names).toHaveBeenCalledOnce()
+  })
+
+  it.each([{ way: 'cloudflare' as const, origin: ORIGIN }, { leftovers: [left] }])('do not send the file away that is still needed', async (more) => {
+    api.get.mockResolvedValue(statusOf({ ways: [...WAYS], names: ['old.example.com'], ...more }))
+    await show()
+    expect(region()).not.toHaveTextContent('cert.pem')
+  })
+
+  it('stay when Helmyard could not note it', async () => {
+    api.get.mockResolvedValue(statusOf({ ways: [...WAYS], names: ['old.example.com'] }))
+    api.names.mockRejectedValue(refused('check_runs', 'being changed already'))
+    await show()
+    press('I have deleted them')
+    expect(await screen.findByRole('alert')).toHaveTextContent('being changed already')
   })
 })

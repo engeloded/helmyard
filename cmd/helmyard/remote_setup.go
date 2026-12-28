@@ -12,7 +12,7 @@ import (
 )
 
 // saveable are the outcomes of the check with which the address may be right all the same.
-var saveable = map[string]bool{"sign_in": true, "unreachable": true, "untrusted_certificate": true}
+var saveable = map[string]bool{"sign_in": true, "unreachable": true, "untrusted_certificate": true, "no_connection": true}
 
 // errNothingSaved ends a setup that was refused.
 var errNothingSaved = errors.New("nothing was saved")
@@ -30,6 +30,7 @@ func (c *call) setUpRemote() error {
 	c.printSetUp(got)
 	ask := c.asker()
 	if ask == nil {
+		c.remindNames(nil, got)
 		c.printNext(got)
 		fmt.Fprint(c.stdout, "\nTo set an address up, run helmyard remote in a terminal. Also:\n"+remoteUsage)
 		return nil
@@ -38,6 +39,7 @@ func (c *call) setUpRemote() error {
 		c.printNext(got)
 		return errors.New("an address cannot be set up over this record")
 	}
+	c.remindNames(ask, got)
 	c.warn(got.ConnectedServers)
 	way, ok, err := c.chooseWay(ask, got)
 	if err != nil || !ok {
@@ -49,7 +51,7 @@ func (c *call) setUpRemote() error {
 	case remote.Cloudflare:
 		return c.setUpCloudflare(ask, got.Origin)
 	}
-	return c.saveAddress(ask, way, got.Origin)
+	return c.saveAddress(ask, way, got)
 }
 
 // warn says, before anything is asked, what an address for other devices gives away.
@@ -88,10 +90,14 @@ func (c *call) chooseWay(ask *asker, got api.RemoteStatus) (remote.Way, bool, er
 	return ways[i], true, nil
 }
 
-// saveAddress asks until an address is taken or the user leaves. current is the one that it replaces.
-func (c *call) saveAddress(ask *asker, way remote.Way, current string) error {
-	if current != "" {
-		fmt.Fprintf(c.stdout, "This replaces %s. Devices that use it lose their connection, unless allowed_origins lists it too.\n", plain(current))
+// saveAddress asks until an address is taken or the user leaves. was is what it replaces.
+func (c *call) saveAddress(ask *asker, way remote.Way, was api.RemoteStatus) error {
+	switch was.Way {
+	case "":
+	case remote.Cloudflare: // the name leads nowhere without the tunnel
+		fmt.Fprintf(c.stdout, "This replaces %s and deletes its tunnel. Devices that use it lose their connection.\n", plain(was.Origin))
+	default:
+		fmt.Fprintf(c.stdout, "This replaces %s. Devices that use it lose their connection, unless allowed_origins lists it too.\n", plain(was.Origin))
 	}
 	for {
 		typed := ask.line("Address, such as https://helmyard.example.com (Enter to leave): ")
@@ -157,6 +163,9 @@ func (c *call) putRemote(ask *asker, body map[string]any) (changed remoteChange,
 func (c *call) afterSaving(ask *asker, origin string, changed remoteChange, before string) error {
 	fmt.Fprintln(c.stdout, "The address is saved.")
 	if inForce, err := c.applied(changed); err != nil || !inForce {
+		return err
+	}
+	if err := c.remindNow(ask); err != nil { // the way before can have been a tunnel
 		return err
 	}
 	if before != "" {

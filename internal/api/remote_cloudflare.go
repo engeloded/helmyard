@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,12 +23,13 @@ import (
 // daemon turns everybody else away itself, which is tried before the name leads anywhere.
 
 var (
-	// cloudflareTimeout bounds a whole setup, as tailscaleTimeout does.
+	// cloudflareTimeout bounds a setup. After a refusal the service is ended as well, which is quick.
 	cloudflareTimeout = 70 * time.Second
 	// nameSettles is for a new name. Whoever asks for one too early is told for long that there is none.
 	nameSettles = 3 * time.Second
 	accessWait  = 30 * time.Second
 	accessEvery = 2 * time.Second
+	connectWait = 20 * time.Second
 )
 
 const (
@@ -37,6 +39,8 @@ const (
 	reasonRestartFirst = "restart_first"
 	reasonNameTaken    = "name_taken"
 	reasonOtherZone    = "other_domain"
+	reasonNoConnection = "no_connection"
+	reasonTunnelGone   = "tunnel_gone"
 )
 
 // cloudflareSetup is what the user gives for this way.
@@ -76,11 +80,15 @@ func (s *Server) setCloudflare(w http.ResponseWriter, r *http.Request, want clou
 	case has && record.Origin != want.origin:
 		refuse(w, reasonTunnelExists, "there is a tunnel for "+record.Origin+" already: remove that address first")
 		return
+	case has && record.Cloudflare.Rule == want.rule && !sameRecord(record, s.cfg.Remote):
+		// All is made, and only the restart did not happen.
+		s.replaceRemote(w, r, record, func() bool { return s.changeRemote(ctx, w, r, record, want.leave) })
+		return
 	case has != (s.tunnel != nil), has && !sameRecord(record, s.cfg.Remote):
 		refuse(w, reasonRestartFirst, "the last change of the remote access is not in force yet: restart Helmyard first")
 		return
 	}
-	program, ok := s.cloudflareReady(ctx, w, want.rule)
+	program, ok := s.cloudflareReady(ctx, w, want.rule, !has)
 	if !ok {
 		return
 	}
@@ -98,8 +106,8 @@ func (s *Server) setCloudflare(w http.ResponseWriter, r *http.Request, want clou
 }
 
 // cloudflareReady looks at everything that the setup needs and the user provides. It gives the path of the program.
-func (s *Server) cloudflareReady(ctx context.Context, w http.ResponseWriter, rule access.Rule) (program string, ok bool) {
-	if step := s.cloudflareStep(ctx); step.State != cloudflareIsReady {
+func (s *Server) cloudflareReady(ctx context.Context, w http.ResponseWriter, rule access.Rule, signedIn bool) (program string, ok bool) {
+	if step := s.cloudflareStep(ctx, signedIn); step.State != cloudflareIsReady {
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonCloudflare, Error: step.Do, Command: step.Command})
 		return "", false
 	}
@@ -130,11 +138,23 @@ func (s *Server) changeRule(ctx context.Context, w http.ResponseWriter, r *http.
 			return
 		}
 	}
+	there, connected, err := s.awaitConnection(ctx, next.Cloudflare.Tunnel, !want.anyway)
+	switch {
+	case err != nil: // such as no longer signed in, which this change does not need
+		log.Printf("api: whether the tunnel is connected is not known: %v", err)
+		connected = true
+	case !there:
+		refuse(w, reasonTunnelGone, goneTunnel)
+		return
+	case !connected && !want.anyway:
+		s.refuseConnection(w)
+		return
+	}
 	outcome := s.checkAccess(ctx, want, false)
 	if !s.takesAccess(w, r, outcome, want.anyway) {
 		return
 	}
-	next.Unproven = outcome != remote.OutcomeHere
+	next.Unproven = outcome != remote.OutcomeHere || !connected
 	s.replaceRemote(w, r, next, func() bool { return s.changeRemote(ctx, w, r, next, want.leave) })
 }
 
@@ -170,15 +190,19 @@ func (s *Server) openTunnel(ctx context.Context, w http.ResponseWriter, r *http.
 		refuseCloudflare(w, err)
 		return false
 	}
-	if s.refuseEnded(w, r) {
+	// Access answers a stranger before the tunnel is asked, so that nothing else would show a dead one.
+	_, connected, err := s.awaitConnection(ctx, tunnel, !want.anyway)
+	switch {
+	case err != nil:
+		refuseCloudflare(w, err)
+		return false
+	case s.refuseEnded(w, r):
+		return false
+	case !connected && !want.anyway:
+		s.refuseConnection(w)
 		return false
 	}
-	tunnel.Routed = true // or may be, from here on
-	if err := remote.SaveTunnel(s.cfg.DataDir, tunnel); err != nil {
-		writeError(w, r, err)
-		return false
-	}
-	if err := s.cfg.Cloudflared.Route(ctx, s.cfg.Tunnel.Folder, tunnel); err != nil {
+	if err := s.route(ctx, tunnel); err != nil {
 		refuseCloudflare(w, err)
 		return false
 	}
@@ -190,7 +214,7 @@ func (s *Server) openTunnel(ctx context.Context, w http.ResponseWriter, r *http.
 		refuse(w, reasonCloudflare, "cloudflared does not stay up. See: "+s.tunnelLog())
 		return false
 	}
-	next.Unproven, next.Cloudflare.Tunnel = outcome != remote.OutcomeHere, tunnel
+	next.Unproven, next.Cloudflare.Tunnel = outcome != remote.OutcomeHere || !connected, tunnel
 	return s.changeRemote(ctx, w, r, next, want.leave)
 }
 
@@ -207,7 +231,11 @@ func (s *Server) makeTunnel(ctx context.Context, host string) (cloudflared.Tunne
 	}
 	if old != nil {
 		if old.Host == host && old.ID != "" && cloudflared.HasCredentials(folder) {
-			return *old, nil
+			// The user may have deleted it at Cloudflare meanwhile.
+			there, _, err := s.cfg.Cloudflared.Look(ctx, folder, *old)
+			if err != nil || there {
+				return *old, err
+			}
 		}
 		if err := s.takeTunnelAway(ctx); err != nil {
 			return cloudflared.Tunnel{}, err
@@ -234,6 +262,52 @@ func (s *Server) startTunnel(ctx context.Context, program string, tunnel cloudfl
 		return err
 	}
 	return s.cfg.Tunnel.Start(ctx, program)
+}
+
+// awaitConnection says whether the tunnel is at Cloudflare and connected. With patience it waits for that.
+func (s *Server) awaitConnection(ctx context.Context, tunnel cloudflared.Tunnel, patient bool) (there, connected bool, err error) {
+	until := time.Now().Add(connectWait)
+	for {
+		there, connected, err = s.cfg.Cloudflared.Look(ctx, s.cfg.Tunnel.Folder, tunnel)
+		if err != nil || !there || connected || !patient || !time.Now().Before(until) {
+			return there, connected, err
+		}
+		pause(ctx, accessEvery)
+	}
+}
+
+const goneTunnel = "the tunnel of this address is no longer at Cloudflare, so the address does not work: remove it here, then set it up again"
+
+func (s *Server) refuseConnection(w http.ResponseWriter) {
+	refuse(w, reasonNoConnection, "cloudflared runs, but has no connection to Cloudflare yet. A firewall may stop it: it needs port 7844 to the internet, "+
+		"over UDP or TCP. See: "+s.tunnelLog())
+}
+
+// route has the DNS lead the name to the tunnel. The name goes on the list of what only the user can delete
+// before that, and what is not ours never stays there.
+func (s *Server) route(ctx context.Context, tunnel cloudflared.Tunnel) error {
+	before, err := remote.Names(s.cfg.DataDir)
+	if err != nil {
+		log.Printf("api: %v", err) // a new list takes its place
+	}
+	with := func(name string) []string {
+		if slices.Contains(before, name) {
+			return before
+		}
+		return append(slices.Clone(before), name)
+	}
+	if err := remote.SaveNames(s.cfg.DataDir, with(tunnel.Host)); err != nil {
+		return err
+	}
+	err = s.cfg.Cloudflared.Route(ctx, s.cfg.Tunnel.Folder, tunnel)
+	var zone *cloudflared.OtherZoneError
+	switch {
+	case errors.Is(err, cloudflared.ErrNameTaken):
+		return errors.Join(err, remote.SaveNames(s.cfg.DataDir, before))
+	case errors.As(err, &zone):
+		return errors.Join(err, remote.SaveNames(s.cfg.DataDir, with(zone.Made)))
+	}
+	return err
 }
 
 // tryDoor opens the socket until the daemon restarts, and asks at it as a stranger. Nobody comes further than

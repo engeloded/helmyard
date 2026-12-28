@@ -29,6 +29,7 @@ var afterCloudflare = map[string]string{
 	"something_else":        "Look at it under Access controls > Applications, and at the team name.",
 	"unreachable":           "A new name can take some minutes.",
 	"untrusted_certificate": "A new name can take some minutes.",
+	"tunnel_gone":           "Run: helmyard remote off",
 }
 
 const tryAgain = "Press Enter to try again, or q to leave: "
@@ -107,13 +108,13 @@ func (c *call) refusedCloudflare(err error) (kept bool, stop error) {
 	}
 	c.printLeftovers(now.Leftovers)
 	if kept = hasTunnel(now.Leftovers); kept {
-		fmt.Fprintln(c.stdout, "Trying again goes on with that tunnel. helmyard remote off takes it away.")
+		fmt.Fprintln(c.stdout, "Trying again goes on with that tunnel, or makes a new one. helmyard remote off takes it away.")
 	}
 	return kept, nil
 }
 
 func mayTryAgain(refused *client.Refusal) bool {
-	if refused.Reason == halfDone || refused.Reason == "own_address" {
+	if refused.Reason == halfDone || refused.Reason == "own_address" || refused.Reason == "tunnel_gone" {
 		return false
 	}
 	return refused.Status == http.StatusBadRequest || refused.Status == http.StatusConflict || refused.Reason == "no_restart"
@@ -215,33 +216,44 @@ func (c *call) putCloudflare(ask *asker, v cloudflareValues) (remoteChange, erro
 		"audience": v.audience, "email": v.email, "anyway": false})
 }
 
-// sayWhatStays names what Helmyard cannot delete of a tunnel that is gone.
-func (c *call) sayWhatStays(origin string) {
-	fmt.Fprintf(c.stdout, "Delete these at Cloudflare yourself:\n"+
-		"  the DNS record of %s, in the DNS of your domain\n"+
-		"  its Access application, under Zero Trust > Access controls > Applications\n"+
-		"~/.cloudflared/cert.pem stays on this computer. Whoever has it can change tunnels and DNS names of your\n"+
-		"domain: delete it if nothing else uses it.\n", plain(strings.TrimPrefix(origin, "https://")))
+// remindNames tells what Cloudflare still has for former names, which only the user can delete, and lets them say
+// that it is done. Without somebody to ask it only tells.
+func (c *call) remindNames(ask *asker, got api.RemoteStatus) {
+	if len(got.Names) == 0 || *c.json {
+		return
+	}
+	fmt.Fprintln(c.stdout, "Delete these at Cloudflare yourself, since Helmyard cannot:")
+	for _, name := range got.Names {
+		fmt.Fprintf(c.stdout, "  the DNS record of %s, in the DNS of your domain, and its Access application if there is one,\n"+
+			"  under Zero Trust > Access controls > Applications\n", plain(name))
+	}
+	if got.Way != remote.Cloudflare && !hasTunnel(got.Leftovers) {
+		fmt.Fprintln(c.stdout, "~/.cloudflared/cert.pem stays on this computer. Whoever has it can change tunnels and DNS names of your\n"+
+			"domain: delete it if nothing else uses it.")
+	}
+	if ask == nil {
+		fmt.Fprintln(c.stdout, "Once that is done, run helmyard remote in a terminal and say so.")
+		return
+	}
+	if !ask.yes("Is that done, so that Helmyard need not remind you?") {
+		return
+	}
+	if err := forgetNames(); err != nil {
+		fmt.Fprintln(c.stdout, plain(err.Error()))
+	}
 }
 
-// sayStaysOf does so for each tunnel of these.
-func (c *call) sayStaysOf(left []api.RemoteLeftover) {
-	for _, one := range left {
-		if one.Way == remote.Cloudflare {
-			c.sayWhatStays(one.Origin)
-		}
-	}
+// forgetNames is answered with nothing.
+func forgetNames() error {
+	_, err := ask(http.MethodDelete, "/api/remote/names", nil)
+	return err
 }
 
 // sayTunnelsGone is for the tunnels that there were before a removal and are not left now.
 func (c *call) sayTunnelsGone(before, left []api.RemoteLeftover) {
 	for _, one := range before {
-		if one.Way != remote.Cloudflare {
-			continue
-		}
-		if !slices.ContainsFunc(left, func(l api.RemoteLeftover) bool { return l.Way == one.Way && l.Origin == one.Origin }) {
+		if one.Way == remote.Cloudflare && !slices.ContainsFunc(left, func(l api.RemoteLeftover) bool { return l.Way == one.Way && l.Origin == one.Origin }) {
 			fmt.Fprintln(c.stdout, "The tunnel was deleted at Cloudflare.")
 		}
-		c.sayWhatStays(one.Origin)
 	}
 }

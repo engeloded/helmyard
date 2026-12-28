@@ -142,7 +142,7 @@ test('a tunnel that is set up, one that is left, and removal', async ({ page }) 
   }
   await page.route('**/api/remote', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: status })
-    status = { ...status, way: '', origin: '', origins: [], leftovers: [{ way: 'cloudflare', origin: GIVEN.origin, command: 'cloudflared tunnel delete -f 11111111-2222-4333-8444-555555555555' }] }
+    status = { ...status, way: '', origin: '', origins: [], names: ['old.example.com'], leftovers: [{ way: 'cloudflare', origin: GIVEN.origin, command: 'cloudflared tunnel delete -f 11111111-2222-4333-8444-555555555555' }] }
     return route.fulfill({ json: { restarting: false, started_at: 't1' } })
   })
   await page.route('**/api/remote/cloudflare', (route) => route.fulfill({ json: { state: 'ready', origin: GIVEN.origin, rule } }))

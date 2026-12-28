@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"log"
+	"net/http"
+	"slices"
 
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/remote"
@@ -51,10 +54,57 @@ func (s *Server) forgetTunnel(ctx context.Context) error {
 	if errors.Is(err, remote.ErrNewer) || err == nil && made == nil {
 		return err
 	}
+	if record := s.recordNow(); record != nil && record.Cloudflare != nil && err != nil {
+		return remote.SaveTunnel(s.cfg.DataDir, record.Cloudflare.Tunnel) // only the file is broken: the tunnel is in use
+	}
 	if s.cfg.Tunnel != nil {
 		if err := s.cfg.Tunnel.Remove(ctx); err != nil {
 			return err
 		}
 	}
 	return remote.ForgetTunnel(s.cfg.DataDir)
+}
+
+// staleNames are those that the DNS may still lead to a tunnel of Helmyard, and that no address uses. None while
+// a tunnel for them is left: the next try goes on with it.
+func (s *Server) staleNames() []string {
+	names, err := remote.Names(s.cfg.DataDir)
+	if err != nil {
+		log.Printf("api: %v", err)
+	}
+	return slices.DeleteFunc(names, s.usesName())
+}
+
+func (s *Server) usesName() func(string) bool {
+	var used []string
+	if record := s.recordNow(); record != nil && record.Cloudflare != nil {
+		used = append(used, record.Cloudflare.Tunnel.Host)
+	}
+	if made, err := remote.MadeTunnel(s.cfg.DataDir); err == nil && made != nil {
+		used = append(used, made.Host)
+	}
+	return func(name string) bool { return slices.Contains(used, name) }
+}
+
+// forgetNames is for the user who has deleted at Cloudflare what Helmyard cannot.
+func (s *Server) forgetNames(w http.ResponseWriter, r *http.Request) {
+	_, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	if !s.lockRemote(w) {
+		return
+	}
+	defer s.unlockRemote()
+	names, err := remote.Names(s.cfg.DataDir)
+	if err != nil {
+		log.Printf("api: %v", err)
+	}
+	uses := s.usesName()
+	if err := remote.SaveNames(s.cfg.DataDir, slices.DeleteFunc(names, func(name string) bool { return !uses(name) })); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

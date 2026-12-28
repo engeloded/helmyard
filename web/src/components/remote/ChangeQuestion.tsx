@@ -11,7 +11,7 @@ const WORDS = {
 const TAILSCALE_UNPROVEN = 'A new certificate can take a minute: cancel and set up again, or save the address all the same.'
 
 const CLOUDFLARE = {
-  unproven: { ...WORDS.unproven, more: 'A new name can take some minutes: cancel and set up again later, or save the address all the same.' },
+  unproven: { ...WORDS.unproven, more: 'It can take some minutes: cancel and set up again later, or save the address all the same.' },
   // The address may stay, and only its rule change.
   leave: { ...WORDS.leave, title: 'This page may be cut off', more: 'If it is, go on at another address, or on the machine that runs Helmyard.' },
 }

@@ -39,7 +39,13 @@ case "$*" in
 	[ -e "$here/break" ] && { echo "no answer" >&2; exit 1; }
 	echo "$6" >"$here/tunnel"
 	printf '{\n  "id": "` + ID + `",\n  "name": "%s",\n  "token": "` + Planted + `"\n}\n' "$6" ;;
+"list --id ` + ID + ` --output json")
+	[ -e "$here/tunnel" ] || { echo "[]"; exit; }
+	connections=
+	[ -e "$here/runs" ] && [ ! -e "$here/unconnected" ] && connections='{"colo_name": "xyz01", "is_pending_reconnect": false}'
+	printf '[\n  {"id": "` + ID + `", "name": "%s", "connections": [%s]}\n]\n' "$(cat "$here/tunnel")" "$connections" ;;
 "route dns ` + ID + ` "*)
+	[ -e "$here/tunnel" ] || { echo "Failed to add route: no such tunnel" >&2; exit 1; }
 	name=$4
 	[ -e "$here/zone" ] && case "$name" in *."$(cat "$here/zone")") ;; *) name=$name.$(cat "$here/zone") ;; esac
 	if [ -e "$here/dns-$name" ]; then
@@ -113,8 +119,12 @@ func (f *Fake) run(_ context.Context, name string, args ...string) (string, erro
 		return "running\n", nil
 	case strings.Contains(said, " restart "):
 		f.active = true
+		f.write("runs", "", 0o600)
 	case strings.Contains(said, " disable --now "):
 		f.active = false
+		if err := os.RemoveAll(filepath.Join(f.dir, "runs")); err != nil {
+			f.t.Error(err)
+		}
 	case strings.Contains(said, " is-active ") && !f.active:
 		return "", errors.New("exit status 3")
 	}
@@ -133,7 +143,7 @@ func (f *Fake) Unit() string {
 }
 
 // Write sets how it answers. "deny" lets nothing be done, "break" fails after half of a tunnel was made, "hang"
-// never answers, "zone" holds the domain that it is signed in to, and "dns-NAME" what a name leads to.
+// never answers, "unconnected" keeps the running program from reaching Cloudflare, "zone" holds the domain that it is signed in to, and "dns-NAME" what a name leads to.
 func (f *Fake) Write(name, text string) { f.t.Helper(); f.write(name, text, 0o600) }
 
 func (f *Fake) write(name, text string, mode os.FileMode) {

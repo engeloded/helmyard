@@ -17,7 +17,7 @@ import (
 
 const cloudAt = "https://helmyard.example.com"
 
-var ourTunnel = cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "helmyard-0a1b2c3d", Host: "helmyard.example.com", Routed: true}
+var ourTunnel = cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "helmyard-0a1b2c3d", Host: "helmyard.example.com"}
 
 func cloudRecord() remote.Record {
 	rule := access.Rule{Team: "my-team", Audience: strings.Repeat("a", 64), Email: "me@example.com"}
@@ -72,9 +72,9 @@ func TestTheTunnelOfCloudflare(t *testing.T) {
 		{name: "no service", record: true, made: &ourTunnel, socket: true, level: doctor.Warn, said: "does not run", fix: "helmyard remote"},
 		{name: "no socket", record: true, made: &ourTunnel, started: true, level: doctor.Warn, said: "socket", fix: "restart"},
 		{name: "no socket without a daemon", record: true, made: &ourTunnel, started: true, stopped: true},
-		{name: "left over", made: &ourTunnel, level: doctor.Warn, said: cloudAt + " is still at Cloudflare", fix: ourTunnel.DeleteCommand()},
+		{name: "left over", made: &ourTunnel, level: doctor.Warn, said: cloudAt + " may still be at Cloudflare", fix: "helmyard remote off"},
 		{name: "another beside the record", record: true, made: &other, started: true, socket: true, level: doctor.Warn,
-			said: "still at Cloudflare", fix: other.DeleteCommand()},
+			said: "still be at Cloudflare", fix: "helmyard remote off"},
 		{name: "a file that cannot be read", broken: "{", level: doctor.Warn, said: "tunnel.json", fix: "cloudflared tunnel list"},
 	} {
 		m, fake := onCloudflare(t)

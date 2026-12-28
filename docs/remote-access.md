@@ -86,7 +86,7 @@ again when you ask:
 | Sign in and pick the domain | You | `cloudflared tunnel login` |
 | The rule of Access | You, with the values that Helmyard shows | Under **Access controls > Applications**: a self-hosted application with exactly this hostname, and a rule that allows your e-mail address only |
 | Team name and AUD tag | You | The team name is under **Settings**, the tag in the application under **Additional settings**. Helmyard needs both to check who comes, and neither is a secret |
-| Tunnel, service, DNS record | Helmyard | In this order. The name is made last, when the door behind it has turned away a request without Access's token |
+| Tunnel, service, DNS record | Helmyard | In this order. The name is made last, when the door behind it has turned away a request without Access's token, and Cloudflare says that the tunnel is connected |
 
 For the first sign-in on the phone, Access can send a code to your e-mail address: **One-time PIN**, under **Integrations >
 Identity providers**. Take a name with one part before the domain, such as `helmyard.example.com`: the usual certificate of Cloudflare
@@ -100,13 +100,15 @@ rule that was deleted or forgotten closes the address. Helmyard's own login come
 given. A rule for a whole domain has another tag than the one for this name.
 
 After the setup, and every 15 minutes, Helmyard asks the public address without a sign-in. If Access does not turn that away, a setup is undone,
-and for an address that is in use the page and `helmyard remote status` say so.
+and for an address that is in use the page and `helmyard remote status` say so. Access answers a stranger even when the tunnel behind it is
+dead. So Helmyard also asks Cloudflare whether the tunnel is there and connected, as long as `cloudflared` is signed in. A firewall that
+lets nothing out to port 7844 is the usual reason when it is not.
 
 When the sign-in of Access ends while the app is open, the app loads its page again, and Cloudflare asks who you are.
 
 **Undoing it.** `helmyard remote off`, another address and `helmyard uninstall` stop the service and delete the tunnel that Helmyard
 made, and no other. `cloudflared` has no command for the rest, so Helmyard names it and you delete it on Cloudflare's pages: the DNS
-record of the name, and the application in Access. The file `~/.cloudflared/cert.pem` from your sign-in stays. **Whoever has that file can make tunnels
+record of the name, and the application in Access. The page and `helmyard remote` go on naming them until you say that they are deleted. The file `~/.cloudflared/cert.pem` from your sign-in stays. **Whoever has that file can make tunnels
 and names in your domain.** Delete it if nothing else uses it.
 
 ## Your own HTTPS address

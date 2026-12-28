@@ -39,6 +39,17 @@ func TestATunnelIsMadeRoutedAndDeleted(t *testing.T) {
 	if err != nil || id != cloudflaredtest.ID || !HasCredentials(folder) {
 		t.Fatalf("%q %v", id, err)
 	}
+	for _, unconnected := range []bool{true, false} {
+		if unconnected {
+			fake.Write("unconnected", "")
+		} else {
+			fake.Forget("unconnected")
+		}
+		fake.Write("runs", "")
+		if there, connected, err := p.Look(t.Context(), folder, made()); err != nil || !there || connected == unconnected {
+			t.Errorf("%v %v %v", there, connected, err)
+		}
+	}
 	for range 2 { // the second time it leads there already
 		check(t, p.Route(t.Context(), folder, made()))
 	}
@@ -48,9 +59,13 @@ func TestATunnelIsMadeRoutedAndDeleted(t *testing.T) {
 	for range 2 { // the second time it is gone already
 		check(t, p.Delete(t.Context(), folder, made()))
 	}
+	if there, connected, err := p.Look(t.Context(), folder, made()); err != nil || there || connected {
+		t.Errorf("gone: %v %v %v", there, connected, err)
+	}
 	check(t, p.Delete(t.Context(), folder, fresh)) // by its name
-	want := []string{"create --credentials-file --output json helmyard-0123abcd", "route dns " + id + " " + host, "route dns " + id + " " + host,
-		"delete -f " + id, "delete -f " + id, "delete -f helmyard-0123abcd"}
+	look := "list --id " + id + " --output json"
+	want := []string{"create --credentials-file --output json helmyard-0123abcd", look, look, "route dns " + id + " " + host, "route dns " + id + " " + host,
+		"delete -f " + id, "delete -f " + id, look, "delete -f helmyard-0123abcd"}
 	if got := fake.Calls(); !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
@@ -88,15 +103,19 @@ func TestWhatCloudflaredRefuses(t *testing.T) {
 			return errors.As(err, &zone) && zone.Made == host+".example.org"
 		}},
 		"route denied":  {func(f *cloudflaredtest.Fake) { f.Write("deny", "") }, route, other},
+		"look denied":   {func(f *cloudflaredtest.Fake) { f.Write("deny", "") }, look, other},
+		"a dead tunnel": {func(f *cloudflaredtest.Fake) { f.Forget("tunnel") }, route, other},
 		"delete denied": {func(f *cloudflaredtest.Fake) { f.Write("deny", "") }, func(ctx context.Context, p *Program, d string) error { return p.Delete(ctx, d, made()) }, other},
 	} {
 		fake := cloudflaredtest.New(t)
+		fake.Write("tunnel", fresh.Name)
 		c.set(fake)
 		if err := c.do(t.Context(), fake.Program(), t.TempDir()); err == nil || !c.want(err) || strings.Contains(err.Error(), cloudflaredtest.Planted) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	if fake := cloudflaredtest.New(t); true {
+		fake.Write("tunnel", fresh.Name)
 		fake.Write("dns-"+host, "elsewhere")
 		_ = route(t.Context(), fake.Program(), t.TempDir())
 		if fake.Read("dns-"+host) != "elsewhere" {
@@ -118,6 +137,11 @@ func create(ctx context.Context, p *Program, folder string) error {
 	return err
 }
 func route(ctx context.Context, p *Program, folder string) error { return p.Route(ctx, folder, made()) }
+
+func look(ctx context.Context, p *Program, folder string) error {
+	_, _, err := p.Look(ctx, folder, made())
+	return err
+}
 
 func is(want error) func(error) bool { return func(err error) bool { return errors.Is(err, want) } }
 func other(err error) bool {
@@ -170,7 +194,7 @@ func TestTheServiceOfTheTunnel(t *testing.T) {
 	s := fake.Service(folder)
 	check(t, s.Remove(t.Context())) // none
 	check(t, s.Start(t.Context(), "/opt/my programs/cloudflared"))
-	if !s.Active(t.Context()) || !strings.Contains(fake.Unit(), "\n"+`ExecStart="/opt/my programs/cloudflared" tunnel --no-autoupdate --config "`+
+	if !s.Active(t.Context()) || !strings.Contains(fake.Unit(), "\n"+`ExecStart="/opt/my programs/cloudflared" tunnel --no-autoupdate --grace-period 2s --config "`+
 		strings.NewReplacer(`"`, `\"`, "%", "%%", "$", "$$").Replace(folder)+`/config.yml" run`+"\n") {
 		t.Errorf("%s", fake.Unit())
 	}

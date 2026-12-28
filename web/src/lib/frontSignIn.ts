@@ -6,6 +6,14 @@ const AGAIN_MS = 60_000
 /** With it the address is none that the service worker has kept, so the request reaches what is in front. */
 const PARAM = 'sign-in'
 
+/** Takes the mark out of the address again once the page is there, before anything reads the address. */
+export function clearFrontSignIn(): void {
+  const address = new URL(window.location.href)
+  if (!address.searchParams.has(PARAM)) return
+  address.searchParams.delete(PARAM)
+  window.history.replaceState(window.history.state, '', address)
+}
+
 /** Loads the page anew, so that the sign-in in front takes over. Not again within a minute: if it does not
  *  help, the app stays and says that Helmyard is away. */
 export function openFrontSignIn(load: (address: string) => void = (address) => window.location.replace(address)): void {

@@ -146,7 +146,7 @@ func TestTheTunnelHasASocketOfItsOwn(t *testing.T) {
 	r.check(appdir.Prepare(r.opts.DataDir))
 	r.check(remote.Save(r.opts.DataDir, remote.Record{Way: remote.Cloudflare, Origin: "https://yard.example.com", Cloudflare: &remote.Tunnelled{
 		Rule:   access.Rule{Team: "my-team", Audience: strings.Repeat("ab12", 16), Email: "me@example.com"},
-		Tunnel: cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "helmyard-0123abcd", Host: "yard.example.com", Routed: true}}}))
+		Tunnel: cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "helmyard-0123abcd", Host: "yard.example.com"}}}))
 	path, err := remote.TunnelSocket(r.opts.DataDir)
 	r.check(err)
 	d, stop := r.serve()

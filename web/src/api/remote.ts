@@ -23,6 +23,8 @@ export interface RemoteStatus {
   leftovers: RemoteLeftover[]
   /** What Tailscale serves for this address under another name of the machine. It outlives a removal. */
   out_of_reach?: RemoteLeftover
+  /** Former names of a tunnel. Only the user can delete what Cloudflare still has for them. */
+  names?: string[]
   ways: RemoteWay[]
   /** The https addresses in force, for each of which there can be a QR code. */
   origins: string[]

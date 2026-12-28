@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/remote"
 )
@@ -29,6 +30,8 @@ type tunnelWatch struct {
 	// outside is what a stranger found at the address at outsideAt, "" before the first time.
 	outside   remote.Outcome
 	outsideAt time.Time
+	// gone and unconnected are what Cloudflare last said of the tunnel. The sign-in answers a stranger all the same.
+	gone, unconnected bool
 }
 
 // bare is told of each request without a token.
@@ -71,21 +74,42 @@ func (s *Server) lookAtTunnel(ctx context.Context, asked bool) {
 		log.Printf("api: the program of the tunnel runs: %v", active)
 	}
 	watch.stopped = !active
-	due := active && (asked || watch.outsideAt.IsZero() || now.Sub(watch.outsideAt) >= outsideEvery)
+	// What may only have been a moment without a network is looked at again soon.
+	again := watch.unconnected || watch.outside == remote.OutcomeUnreachable || watch.outside == remote.OutcomeUntrusted
+	due := active && (asked || again || watch.outsideAt.IsZero() || now.Sub(watch.outsideAt) >= outsideEvery)
 	watch.mu.Unlock()
 	if !due {
 		return
 	}
 	outcome := remote.CheckAccess(ctx, record.Origin, record.Cloudflare.Rule.Host(), refusedTunnel, s.addressVia)
+	there, connected := s.lookAtConnection(ctx, record.Cloudflare.Tunnel)
 	if ctx.Err() != nil {
 		return
 	}
 	watch.mu.Lock()
 	watch.outside, watch.outsideAt = outcome, now
+	watch.gone, watch.unconnected = !there, there && !connected
 	if asked && outcome == remote.OutcomeHere {
 		watch.bareAt = time.Time{}
 	}
 	watch.mu.Unlock()
+}
+
+// lookAtConnection takes the tunnel for one that is well as long as nothing else is known: a user who has signed
+// cloudflared out again still has a tunnel that runs.
+func (s *Server) lookAtConnection(ctx context.Context, tunnel cloudflared.Tunnel) (there, connected bool) {
+	if s.cfg.Cloudflared == nil {
+		return true, true
+	}
+	if _, err := s.cfg.Cloudflared.Cert(); err != nil {
+		return true, true
+	}
+	there, connected, err := s.cfg.Cloudflared.Look(ctx, s.cfg.Tunnel.Folder, tunnel)
+	if err != nil {
+		log.Printf("api: whether the tunnel is connected is not known: %v", err)
+		return true, true
+	}
+	return there, connected
 }
 
 // tunnelWarning is what is wrong with the address of the tunnel, "" for nothing that is known.
@@ -98,6 +122,10 @@ func (s *Server) tunnelWarning() string {
 		return "the program of the tunnel does not run, so this address does not work. See: " + s.tunnelLog()
 	case watch.outside == remote.OutcomeOpen:
 		return "Cloudflare Access does not guard this address. Helmyard turns away everybody who comes without it, you too: look at the Access application of this address"
+	case watch.gone:
+		return goneTunnel
+	case watch.unconnected:
+		return "cloudflared runs, but has no connection to Cloudflare, so this address does not work. A firewall may stop it: it needs port 7844 to the internet. See: " + s.tunnelLog()
 	case watch.isRecent(s.now()):
 		return "in the last 24 hours a request came through the tunnel without Cloudflare Access, and Helmyard turned it away: look at the Access application of this address"
 	case watch.outside == remote.OutcomeOther:

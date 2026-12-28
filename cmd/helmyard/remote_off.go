@@ -30,6 +30,14 @@ func remoteOff(c *call, args []string) error {
 	if nothing && len(got.Leftovers) > 0 {
 		return c.clearLeftovers(got.Leftovers, yes)
 	}
+	if nothing && len(got.Names) > 0 && !*c.json {
+		var ask *asker
+		if !yes {
+			ask = c.asker()
+		}
+		c.remindNames(ask, got)
+		return nil
+	}
 	if nothing && !*c.json {
 		fmt.Fprintln(c.stdout, "Nothing is set up here, so there is nothing to remove.")
 		return nil
@@ -47,9 +55,9 @@ func remoteOff(c *call, args []string) error {
 		}
 	}
 	c.sayWhatGoes(got)
+	var ask *asker
 	if !yes {
-		ask := c.asker()
-		if ask == nil {
+		if ask = c.asker(); ask == nil {
 			return errors.New("no terminal to ask: give --yes")
 		}
 		if !ask.yes("Remove it?") {
@@ -58,10 +66,6 @@ func remoteOff(c *call, args []string) error {
 	}
 	var changed remoteChange
 	err := c.do(http.MethodDelete, "/api/remote", nil, &changed)
-	var ask *asker
-	if !yes {
-		ask = c.asker()
-	}
 	if forgot, failed := c.forgetList(ask, err); failed != nil {
 		return failed
 	} else if forgot {
@@ -74,11 +78,11 @@ func remoteOff(c *call, args []string) error {
 	if _, err := c.applied(changed); err != nil {
 		return err
 	}
-	return c.sayWhatWasUndone(got)
+	return c.sayWhatWasUndone(ask, got)
 }
 
 // sayWhatWasUndone looks whether what was made for the address is gone. was is the state before the removal.
-func (c *call) sayWhatWasUndone(was api.RemoteStatus) error {
+func (c *call) sayWhatWasUndone(ask *asker, was api.RemoteStatus) error {
 	if *c.json {
 		return nil
 	}
@@ -102,8 +106,7 @@ func (c *call) sayWhatWasUndone(was api.RemoteStatus) error {
 		if was.Way == remote.Cloudflare {
 			what = "its tunnel"
 		}
-		fmt.Fprintf(c.stdout, "Helmyard is still taking away %s. helmyard remote says later whether anything is left.\n", what)
-		c.sayStaysOf(tunnels)
+		fmt.Fprintf(c.stdout, "Helmyard is still taking away %s. helmyard remote says later what is left.\n", what)
 		return nil
 	case len(now.Leftovers) > 0:
 		c.printLeftovers(now.Leftovers)
@@ -112,6 +115,7 @@ func (c *call) sayWhatWasUndone(was api.RemoteStatus) error {
 		fmt.Fprintln(c.stdout, "What Helmyard had Tailscale serve for it was taken away. tailscale serve status shows what is left there.")
 	}
 	c.sayTunnelsGone(tunnels, now.Leftovers)
+	c.remindNames(ask, now)
 	return nil
 }
 
@@ -139,8 +143,7 @@ func (c *call) clearLeftovers(left []api.RemoteLeftover, yes bool) error {
 		}
 		if err = dropLeftovers("?forget=true"); err == nil {
 			fmt.Fprintln(c.stdout, "Forgotten.")
-			c.sayStaysOf(left)
-			return nil
+			return c.remindNow(ask)
 		}
 	}
 	switch {
@@ -149,9 +152,22 @@ func (c *call) clearLeftovers(left []api.RemoteLeftover, yes bool) error {
 		fmt.Fprintln(c.stdout, `{"cleared":true}`)
 	default:
 		fmt.Fprintln(c.stdout, "Taken away.")
-		c.sayStaysOf(left)
+		return c.remindNow(ask)
 	}
 	return err
+}
+
+// remindNow is remindNames for the state that a change has just made.
+func (c *call) remindNow(ask *asker) error {
+	if *c.json {
+		return nil
+	}
+	var now api.RemoteStatus
+	if _, err := c.ask(http.MethodGet, "/api/remote", nil, &now); err != nil {
+		return err
+	}
+	c.remindNames(ask, now)
+	return nil
 }
 
 // forgetList offers to drop the list of what is left when the daemon refuses because it cannot read it.
@@ -217,6 +233,9 @@ func (c *call) sayWhatGoes(got api.RemoteStatus) {
 				"With the old one it works again. Take it away\nthen: %s", plain(old.Command))
 		}
 	}
-	fmt.Fprintf(c.stdout, "This removes %s from Helmyard. Devices that use that address lose their connection,\n"+
-		"unless allowed_origins in your configuration lists it too. %s\n", what, after)
+	unless := ",\nunless allowed_origins in your configuration lists it too"
+	if got.Way == remote.Cloudflare {
+		unless = "" // the name leads nowhere without the tunnel
+	}
+	fmt.Fprintf(c.stdout, "This removes %s from Helmyard. Devices that use that address lose their connection%s. %s\n", what, unless, after)
 }

@@ -28,6 +28,12 @@ func (s *remoteSetup) readTunnel(data string) {
 	case made != nil && !slices.ContainsFunc(s.tunnels, func(t cloudflared.Tunnel) bool { return t.Name == made.Name }):
 		s.tunnels = append(s.tunnels, *made)
 	}
+	// Without the list, the address in use is known all the same.
+	if s.names, err = remote.Names(data); err != nil {
+		for _, t := range s.tunnels {
+			s.names = append(s.names, t.Host)
+		}
+	}
 	_, err = os.Lstat(remote.TunnelDir(data))
 	s.tunnelSigns = len(s.tunnels) > 0 || !errors.Is(err, fs.ErrNotExist)
 }
@@ -116,19 +122,18 @@ func (u *removal) noteTunnel() {
 
 // sayTunnel ends the uninstall with what only the user can delete.
 func (u *removal) sayTunnel() {
-	if len(u.remote.tunnels) == 0 && !slices.Contains(u.remote.unread, tunnelFile) {
-		return
+	for _, name := range u.remote.names {
+		u.h.say("Delete at Cloudflare yourself: the DNS record of %s, and its Access application if there is one (Zero\n"+
+			"Trust > Access controls > Applications).", name)
 	}
-	for _, t := range u.remote.tunnels {
-		record := ""
-		if t.Routed {
-			record = "the DNS record of " + t.Host + " and "
-		}
-		u.h.say("Delete at Cloudflare yourself: %sthe Access application of %s (Zero Trust > Access controls >\n"+
-			"Applications).", record, t.Host)
+	switch {
+	case len(u.remote.tunnelsLeft) > 0:
+		u.h.say("Once the tunnel is deleted, ~/.cloudflared/cert.pem can go too, if nothing else uses it: whoever has it can\n" +
+			"change tunnels and DNS names of your domain.")
+	case len(u.remote.names) > 0 || len(u.remote.tunnels) > 0 || slices.Contains(u.remote.unread, tunnelFile):
+		u.h.say("~/.cloudflared/cert.pem stays. Whoever has it can change tunnels and DNS names of your domain: delete it if\n" +
+			"nothing else uses it.")
 	}
-	u.h.say("~/.cloudflared/cert.pem stays. Whoever has it can change tunnels and DNS names of your domain: delete it if\n" +
-		"nothing else uses it.")
 	if u.purge == nil || len(u.remote.tunnelsLeft) == 0 {
 		return
 	}

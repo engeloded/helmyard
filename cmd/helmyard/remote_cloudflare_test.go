@@ -131,6 +131,10 @@ func TestRemoteStatusOfCloudflare(t *testing.T) {
 func TestRemoteOffOfCloudflare(t *testing.T) {
 	const gone, clear, forget = "DELETE /api/remote", "DELETE /api/remote/leftovers", "DELETE /api/remote/leftovers?forget=true"
 	stillThere := strings.Replace(nothingSet, `"in_force":true`, `"in_force":true,`+tunnelLeft, 1)
+	const deleted = "DELETE /api/remote/names"
+	named := `"in_force":true,"names":["helmyard.example.com"]`
+	justNames := strings.Replace(nothingSet, `"in_force":true`, named, 1)
+	leftToo := strings.Replace(stillThere, `"in_force":true`, named, 1)
 	stays := []string{"DNS record of helmyard.example.com", "Access application", "cert.pem"}
 	for _, c := range []struct {
 		name, typed         string
@@ -141,14 +145,19 @@ func TestRemoteOffOfCloudflare(t *testing.T) {
 		code                int
 		asked, said, unsaid []string
 	}{
-		{name: "undone", typed: "y\n", status: cloudSet, then: nothingSet, asked: []string{gone},
+		{name: "undone", typed: "y\n\n", status: cloudSet, then: justNames, asked: []string{gone},
 			said:   append([]string{"deletes it at Cloudflare", "The tunnel was deleted"}, stays...),
-			unsaid: []string{"Tailscale", "proxy"}},
+			unsaid: []string{"Tailscale", "proxy", "allowed_origins"}},
+		{name: "undone, and deleted there", typed: "y\ny\n", status: cloudSet, then: justNames, asked: []string{gone, deleted}, said: stays},
+		{name: "nothing was led there", typed: "y\n", status: cloudSet, then: nothingSet, asked: []string{gone}, unsaid: []string{"DNS record of helmyard"}},
 		{name: "the tunnel is left", typed: "y\n", status: cloudSet, then: stillThere, asked: []string{gone},
-			said: append([]string{"cloudflared tunnel delete -f 1111"}, stays...), unsaid: []string{"The tunnel was deleted", "Tailscale"}},
-		{name: "what is left, tried again", typed: "y\n", status: cloudKept, asked: []string{clear},
+			said: []string{"cloudflared tunnel delete -f 1111"}, unsaid: []string{"The tunnel was deleted", "Tailscale", "DNS record of helmyard", "cert.pem"}},
+		{name: "the tunnel is left, and a name of before", typed: "y\n\n", status: cloudSet, then: leftToo, asked: []string{gone},
+			said: []string{"DNS record of helmyard.example.com"}, unsaid: []string{"cert.pem"}},
+		{name: "what is left, tried again", typed: "y\n\n", status: cloudKept, then: justNames, asked: []string{clear},
 			said: append([]string{"cloudflared tunnel delete -f 1111", "Taken away"}, stays...)},
-		{name: "forgotten when the user did it", typed: "y\ny\n", status: cloudKept, asked: []string{clear, forget},
+		{name: "only names", typed: "y\n", status: justNames, asked: []string{deleted}, said: stays},
+		{name: "forgotten when the user did it", typed: "y\ny\n\n", status: cloudKept, then: justNames, asked: []string{clear, forget},
 			refusals: []string{refusedFor("cloudflare_not_ready", "cloudflared is not installed")}, said: append([]string{"Forgotten"}, stays...)},
 		{name: "not forgotten", typed: "y\n\n", status: cloudKept, code: exitFailed, asked: []string{clear},
 			refusals: []string{refusedFor("cloudflare_not_ready", "cloudflared is not installed")}, unsaid: []string{"DNS record"}},
