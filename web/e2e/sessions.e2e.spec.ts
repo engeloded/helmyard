@@ -77,3 +77,41 @@ test('the search finds live and ended sessions, and stays in the address', async
   await kill(live.id)
   expect((await read(live.id)).state).toBe('dead')
 })
+
+test('a session is closed from its own page, which leads back to the list', async ({ page, isMobile }) => {
+  const session = await launch('claude', 'closed from inside')
+  await authenticate(page)
+  await row(page, session.id).getByRole('link', { name: /closed from inside/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/sessions/${session.id}$`))
+  // A phone has it in the sheet: its header has no room.
+  if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
+  await page.getByRole('button', { name: 'Close session' }).click()
+  await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
+  await expect(dialog(page)).toBeHidden()
+  await expect(page).toHaveURL(/\/$/)
+  await expect.poll(() => hasTmux(session.tmux_session)).toBe(false)
+  await expect(page.getByRole('region', { name: 'Recent work' }).locator(`[data-session="${session.id}"]`)).toHaveCount(1)
+  // The page of the session was the way here, so Back must not show it again.
+  await page.goBack()
+  await expect(page).not.toHaveURL(new RegExp(session.id))
+})
+
+test('a session is closed from Live now, on the page of another', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone has no Live now')
+  const here = await launch('claude', 'stays open')
+  const there = await launch('claude', 'goes away')
+  await authenticate(page)
+  await page.goto(new URL(`/sessions/${here.id}`, page.url()).href)
+  await page.getByRole('button', { name: /^Live now/ }).click()
+  await page.getByRole('menuitem', { name: 'Close goes away', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
+  await expect(dialog(page)).toBeHidden()
+  await expect.poll(() => hasTmux(there.tmux_session)).toBe(false)
+  await expect(page).toHaveURL(new RegExp(`/sessions/${here.id}$`))
+  expect(hasTmux(here.tmux_session)).toBe(true)
+  // The page still takes clicks: no layer of the menu or the dialog is left over it.
+  await page.getByRole('button', { name: /^Live now/ }).click()
+  await expect(page.getByRole('menuitem', { name: 'Close goes away', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await kill(here.id)
+})
