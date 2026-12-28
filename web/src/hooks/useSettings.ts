@@ -52,12 +52,20 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
   }, [adopt])
   useEffect(load, [load])
 
+  // What is shown now, for an answer to be held against: a card that restarts the daemon calls refresh from
+  // before it wrote the file.
+  const shown = useRef({ file, text })
+  useEffect(() => {
+    shown.current = { file, text }
+  }, [file, text])
+
   /** As load, but text that was not saved gives way only when the user says so. */
   const reload = () => {
     setFailure(null)
     getConfig().then(
       (read) => {
         if (gone.current) return
+        const { text } = shown.current
         if (text === '' || text === read.text) return adopt(read)
         setFile(read)
         setTheirs(read.withheld ? null : read)
@@ -73,8 +81,11 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
     getConfig().then(
       (read) => {
         if (gone.current) return
-        if (read.text !== file?.text) return reload()
-        setFile(read)
+        const { file, text } = shown.current
+        if (read.text === file?.text) return setFile(read)
+        // Text that nobody touched is not the user's own, and gives way without a question.
+        if (text === file?.text) return adopt(read)
+        reload()
       },
       () => {}, // the page has what it had
     )
