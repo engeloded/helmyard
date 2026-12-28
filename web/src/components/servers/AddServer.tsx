@@ -49,7 +49,7 @@ export function AddServer({ selfName }: { selfName: string }) {
             </li>
             <li>The private key is made for this connection only and stays on {here}.</li>
             <li>
-              To take it back, remove the server here, or run <Code>{`helmyard peers remove ${peerName(selfName)}`}</Code> there.
+              To take it back, remove the server here, or run <Code>{`helmyard peers remove ${peerName(selfName)}`}</Code> there. <Code>helmyard peers</Code> lists the names.
             </li>
           </ul>
           <p>

@@ -17,7 +17,7 @@ interface RemoveServerDialogProps {
 }
 
 /** Asks before a connection is ended for good, and says what is left to do on the other server. */
-export function RemoveServerDialog({ server: { key, name, state }, selfName, onToast, onRemoved, onClose }: RemoveServerDialogProps) {
+export function RemoveServerDialog({ server: { key, name, state, own_ssh: ownSSH }, selfName, onToast, onRemoved, onClose }: RemoveServerDialogProps) {
   const { pending, error, run, onOpenChange } = useDialogAction(onClose)
   // The other server could not be told.
   const [isLeft, setIsLeft] = useState(false)
@@ -40,7 +40,9 @@ export function RemoveServerDialog({ server: { key, name, state }, selfName, onT
           <DialogTitle>{isLeft ? `${name} was removed here` : `Remove ${name}?`}</DialogTitle>
           <DialogDescription>
             {isLeft ? (
-              <>It could not be told. If a line for this connection is in ~/.ssh/authorized_keys there, it is of no use without the key, which is deleted. To take it out, run on {name}: {byHand}</>
+              <>It could not be told. If a line for this connection is in ~/.ssh/authorized_keys there, it is of no use without the key, which is deleted. To take it out, run on {name}: {byHand}, or with the name or ID that <code className="font-mono text-foreground">helmyard peers</code> shows there.</>
+            ) : ownSSH ? (
+              <>This ends the connection. Sessions on {name} keep running, and you can add it again. It uses your own SSH setup, so nothing was written there and nothing is left.</>
             ) : (
               <>
                 This ends the connection and deletes its key. Sessions on {name} keep running, and you can add it again.

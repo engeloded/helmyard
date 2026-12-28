@@ -14,6 +14,8 @@ export interface ServerStatus {
   update?: 'there' | 'here'
   /** Whether its bell is on. Without it nothing of it comes to the bell here. */
   alerts?: boolean
+  /** The user's own SSH setup is used: no key was made, and nothing written there. */
+  own_ssh?: boolean
   /** Its last live list made no sense and was dropped. This page finds that out, not the daemon. */
   garbled?: boolean
   /** How many of its sessions are of a kind that this Helmyard does not know. */

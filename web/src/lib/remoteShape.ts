@@ -134,5 +134,5 @@ export const isAbout = (value: unknown): value is About => about(value)
 
 export const isUpdate = shape({
   current: text, by_hand: maybe(text), error: maybe(text), offer: maybe(shape({ version: text, notes: text })),
-  job: maybe(shape({ from: text, to: text, phase: text, error: maybe(text), running: flag })),
+  job: maybe(shape({ from: text, to: text, phase: oneOf('downloading', 'installing', 'going_back', 'done', 'went_back', 'failed'), error: maybe(text), running: flag })),
 })

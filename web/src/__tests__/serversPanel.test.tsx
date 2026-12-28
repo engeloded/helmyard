@@ -67,6 +67,27 @@ it('says what is left to do when the other server could not be told', async () =
   expect(within(dialog).queryByRole('button', { name: 'Remove' })).toBeNull()
 })
 
+it('speaks of no key and no line where the own SSH setup is used', () => {
+  show({ ...vm, state: 'offline', own_ssh: true })
+  press('Remove my-vm')
+  const dialog = screen.getByRole('dialog')
+  expect(dialog).toHaveTextContent('nothing was written there and nothing is left')
+  expect(dialog).not.toHaveTextContent('authorized_keys')
+})
+
+it('leaves out how an older update ended, and says how the one from here did', async () => {
+  const old = { from: '1.0.0', to: '1.1.0', phase: 'failed', error: 'disk full', started_at: '', running: false }
+  const status = { current: '1.2.0', check: true, offer: { version: '1.3.0', notes: '' } }
+  api.lookForUpdate.mockResolvedValue({ ...status, job: old })
+  api.startUpdate.mockResolvedValue({ ...status, job: { ...old, to: '1.3.0' } })
+  show({ ...vm, update: 'there' })
+  press(/^Look for an update/)
+  expect(await screen.findByText(/^Update my-vm to 1\.3\.0\?/)).toBeInTheDocument()
+  expect(screen.queryByText(/disk full/)).toBeNull()
+  press('Update my-vm')
+  expect(await screen.findByText('Helmyard was not updated to 1.3.0: disk full')).toBeInTheDocument()
+})
+
 it('updates a server that is too old, after the user saw the version', async () => {
   const status = { current: '1.2.0', check: true }
   api.lookForUpdate.mockResolvedValue({ ...status, offer: { version: '1.3.0', notes: 'https://x.example' } })

@@ -64,7 +64,9 @@ const settingsSectionRoute = createRoute({
     const agent = agentOf(raw)
     return agent ? { agent } : {}
   },
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, location }) => {
+    // The links to other servers were there before.
+    if (params.section === 'network' && location.hash === 'servers') throw redirect({ to: '/settings/$section', params: { section: 'servers' }, hash: 'servers', replace: true })
     if (!isSectionId(params.section)) throw redirect({ to: '/settings', replace: true })
   },
 })

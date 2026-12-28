@@ -21,10 +21,12 @@ import { useSessionDialogs } from '@/components/SessionDialogs'
 import { Button } from '@/components/ui/button'
 import { YardSummary } from '@/components/YardSummary'
 import { useListPlace } from '@/hooks/useListPlace'
-import { useHome, useRecent } from '@/hooks/useHome'
+import { useHome } from '@/hooks/useHome'
+import { useRecent } from '@/hooks/useRecent'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { startersOf, useAgents, useQuickStart } from '@/hooks/useQuickStart'
 import { plural } from '@/lib/plural'
+import type { ServerStatus } from '@/api/servers'
 import { onlyServer } from '@/lib/serverRef'
 import { SHORTCUT } from '@/lib/shortcut'
 import { sessionLabel } from '@/lib/sessionName'
@@ -34,6 +36,8 @@ import { useShell } from '../shellContext'
 
 /** How much of the activity stands there before the user asks for all. */
 const ACTIVITY_SHOWN = 10
+
+const NO_SERVERS: ServerStatus[] = []
 
 /** The home page: what needs the user, what runs, what ended lately, where to start something, and
  *  what happened meanwhile. Beside the sidebar of the simple view it goes without what runs, and on a
@@ -57,7 +61,6 @@ export function HomePage() {
   const changed = () => setChanges((n) => n + 1)
   const { actionsOf, dialog } = useSessionDialogs(toast, changed, servers)
   const { data: home, error: homeError } = useHome(all, changes)
-  const recent = useRecent(home?.recent, servers, only, all, changes)
   const agents = useAgents()
   const starters = startersOf(agents)
   const quick = useQuickStart()
@@ -74,6 +77,7 @@ export function HomePage() {
   const activity = home?.activity ?? []
 
   const isBrief = isList && live > 0
+  const recent = useRecent(home?.recent, isBrief ? NO_SERVERS : servers, only, all, changes) // not shown when brief
   // Without what runs, there may be nothing for the wide column. Then the others share its place.
   const hasWork = layout === 'full' || live === 0 || Boolean(snapshot?.recovery_count || snapshot?.progress.length || recent.length)
   const recovery = ownShown && snapshot && snapshot.recovery_count > 0 && (

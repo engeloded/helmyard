@@ -12,6 +12,8 @@ export function ServerUpdate({ server: { key, name } }: { server: ServerStatus }
   const [found, setFound] = useState<UpdateStatus>()
   const [isAsking, setIsAsking] = useState(false)
   const [failure, setFailure] = useState('')
+  // The version whose update was started here. How an older one ended is no news.
+  const [started, setStarted] = useState('')
   const ask = async (question: () => Promise<UpdateStatus>) => {
     setIsAsking(true)
     setFailure('')
@@ -24,7 +26,7 @@ export function ServerUpdate({ server: { key, name } }: { server: ServerStatus }
     }
   }
   const { offer, by_hand: byHand, job, error } = found ?? {}
-  const problem = failure || error || (job && !job.running && job.phase !== 'done' && `${updateTitle(job)}: ${job.error}`)
+  const problem = failure || error || (job && !job.running && job.phase !== 'done' && (job.to === started || job.to === offer?.version) && `${updateTitle(job)}: ${job.error}`)
   return (
     <div className="space-y-2">
       {problem && (
@@ -47,7 +49,10 @@ export function ServerUpdate({ server: { key, name } }: { server: ServerStatus }
             Update {name} to {offer.version}? {RESTARTS}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" className="min-tap-44" disabled={isAsking} onClick={() => void ask(() => startUpdate(offer.version, key))}>
+            <Button size="sm" className="min-tap-44" disabled={isAsking} onClick={() => {
+                setStarted(offer.version)
+                void ask(() => startUpdate(offer.version, key))
+              }}>
               Update {name}
             </Button>
             <Button size="sm" variant="ghost" className="min-tap-44" onClick={() => setFound(undefined)}>
