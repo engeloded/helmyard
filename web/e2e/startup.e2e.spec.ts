@@ -24,7 +24,7 @@ for (const [device, options] of DEVICES) {
             await authenticate(page)
             await expect(page.locator(`main a[href="/sessions/${session.id}"]`).first()).toBeVisible()
             const wait = page.getByRole('region', { name: 'Needs you' }).getByRole('link', { name: `${agent} at its start` })
-            await expect(wait).toContainText('trust this folder?', { timeout: 15_000 })
+            await expect(wait).toHaveAccessibleDescription(/trust this folder\?/, { timeout: 15_000 })
             await wait.click()
             await expect(page).toHaveURL(sessionURL(session.id))
             const card = log(page).getByRole('region', { name: 'Permission request' })
