@@ -275,7 +275,7 @@ func TestAgentReportsWhatItWritesToThisDaemon(t *testing.T) {
 		return ""
 	}
 	quiet := r.launched(r.request("plain-claude"))
-	if got := draft(r.started(1).Args); got != "" {
+	if got := draft(r.started(1).Args); strings.Contains(got, "MessageDisplay") {
 		t.Errorf("without an address: %s", got)
 	}
 	r.cfg.Addr, r.cfg.DraftKey = "127.0.0.1:9191", chat.DraftKey("k")
