@@ -208,7 +208,7 @@ function Shell() {
               <header
                 className={cn(
                   'relative z-10 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3',
-                  showMobileShell ? 'px-3' : 'px-6',
+                  showMobileShell ? 'px-3' : 'px-3 xl:px-6',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:hidden',
                 )}
               >
