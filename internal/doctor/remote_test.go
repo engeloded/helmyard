@@ -42,6 +42,8 @@ func TestRemoteAccess(t *testing.T) {
 			level: doctor.Warn, said: "restart", fix: "restart"},
 		{name: "by hand", answer: `{"way":"other","origin":"https://h.example.com","restart":{"how":"start serve again"}}`,
 			level: doctor.Warn, said: "restart", fix: "start serve again"},
+		{name: "a warning", answer: `{"way":"tailscale","origin":"https://h.example.com","in_force":true,"warning":"Funnel \u001b[2Jis on"}`,
+			level: doctor.Warn, said: "Funnel [2Jis on", fix: "helmyard remote"},
 		{name: "a problem", answer: `{"problem":"is no \u001b[2Jrecord"}`, level: doctor.Warn, said: "is no [2Jrecord", fix: "helmyard remote off"},
 		{name: "a newer record", answer: `{"problem":"made by a newer version","newer":true}`, level: doctor.Warn, said: "newer", fix: "helmyard update"},
 	} {

@@ -41,6 +41,16 @@ func (a *asker) yes(question string) bool {
 	return answer == "y" || answer == "yes"
 }
 
+// again is true for Enter alone. Anything else, and Ctrl-D, leave.
+func (a *asker) again(question string) bool {
+	fmt.Fprint(a.out, question)
+	if !a.lines.Scan() {
+		fmt.Fprintln(a.out)
+		return false
+	}
+	return strings.TrimSpace(a.lines.Text()) == ""
+}
+
 // choose lists the items and returns the number of the chosen one, from 0. It is false when the user
 // leaves. A single item is no choice.
 func (a *asker) choose(question string, items []string) (int, bool) {

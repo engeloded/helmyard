@@ -6,6 +6,8 @@ import (
 	"net/http"
 
 	"github.com/engeloded/helmyard/internal/api"
+	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/helmyard/internal/remote"
 )
 
 // remoteOff removes what was set up here, after asking.
@@ -20,6 +22,9 @@ func remoteOff(c *call, args []string) error {
 	}
 	// Without a record that is not in force yet, a removal still waits for its restart.
 	nothing := got.Way == "" && got.Problem == "" && got.InForce
+	if nothing && len(got.Leftovers) > 0 {
+		return c.clearLeftovers(got.Leftovers, yes)
+	}
 	if nothing && !*c.json {
 		fmt.Fprintln(c.stdout, "Nothing is set up here, so there is nothing to remove.")
 		return nil
@@ -38,11 +43,106 @@ func remoteOff(c *call, args []string) error {
 		}
 	}
 	var changed remoteChange
-	if err := c.do(http.MethodDelete, "/api/remote", nil, &changed); err != nil {
+	err := c.do(http.MethodDelete, "/api/remote", nil, &changed)
+	var ask *asker
+	if !yes {
+		ask = c.asker()
+	}
+	if forgot, failed := c.forgetList(ask, err); failed != nil {
+		return failed
+	} else if forgot {
+		err = c.do(http.MethodDelete, "/api/remote", nil, &changed)
+	}
+	if err != nil {
 		return err
 	}
 	fmt.Fprintln(c.stdout, "The address was removed.")
-	_, err := c.applied(changed)
+	if _, err := c.applied(changed); err != nil {
+		return err
+	}
+	return c.sayWhatWasUndone(got.Way)
+}
+
+// sayWhatWasUndone looks whether what was served for the address is gone.
+func (c *call) sayWhatWasUndone(way remote.Way) error {
+	if *c.json {
+		return nil
+	}
+	var now api.RemoteStatus
+	if _, err := c.ask(http.MethodGet, "/api/remote", nil, &now); err != nil {
+		return err
+	}
+	switch {
+	case len(now.Leftovers) > 0:
+		c.printLeftovers(now.Leftovers)
+	case way == remote.Tailscale:
+		fmt.Fprintln(c.stdout, "What Helmyard had Tailscale serve for it was taken away. tailscale serve status shows what is left there.")
+	}
+	return nil
+}
+
+// clearLeftovers tries again to take away what an earlier change could not.
+func (c *call) clearLeftovers(left []api.RemoteLeftover, yes bool) error {
+	var ask *asker
+	if !*c.json {
+		c.printLeftovers(left)
+	}
+	if !yes {
+		if ask = c.asker(); ask == nil {
+			return errors.New("no terminal to ask: give --yes")
+		}
+		if !ask.yes("Try again to take it away?") {
+			return errors.New("cancelled, nothing was changed")
+		}
+	}
+	err := dropLeftovers("")
+	var refused *client.Refusal
+	if errors.As(err, &refused) && ask != nil {
+		// Without Tailscale the daemon can never do it, so the user may have it forgotten.
+		fmt.Fprintln(c.stdout, plain(refused.Message))
+		if !ask.yes("Have you taken it away yourself, so that Helmyard can forget it?") {
+			return errNothingSaved
+		}
+		if err = dropLeftovers("?forget=true"); err == nil {
+			fmt.Fprintln(c.stdout, "Forgotten.")
+			return nil
+		}
+	}
+	switch {
+	case err != nil:
+	case *c.json:
+		fmt.Fprintln(c.stdout, `{"cleared":true}`)
+	default:
+		fmt.Fprintln(c.stdout, "Taken away.")
+	}
+	return err
+}
+
+// forgetList offers to drop the list of what is left when the daemon refuses because it cannot read it.
+// Nothing else mends that. forgot says that the change can be tried again.
+func (c *call) forgetList(ask *asker, err error) (forgot bool, failed error) {
+	var refused *client.Refusal
+	if !errors.As(err, &refused) || refused.Reason != "leftover" {
+		return false, nil
+	}
+	if ask == nil {
+		if !*c.json {
+			fmt.Fprintln(c.stdout, "To deal with it, run this in a terminal without --yes.")
+		}
+		return false, nil
+	}
+	fmt.Fprintf(c.stdout, "%s\nIt is the list of what Tailscale may still serve for Helmyard. Look first: tailscale serve status\n"+
+		"and take away what was for Helmyard with: tailscale serve --https=PORT off\n", plain(refused.Message))
+	if !ask.yes("Forget the list?") {
+		return false, nil
+	}
+	failed = dropLeftovers("?forget=true")
+	return failed == nil, failed
+}
+
+// dropLeftovers asks the daemon to take away what is left, or to forget it. It answers with nothing.
+func dropLeftovers(query string) error {
+	_, err := ask(http.MethodDelete, "/api/remote/leftovers"+query, nil)
 	return err
 }
 
@@ -58,6 +158,11 @@ func (c *call) sayWhatGoes(got api.RemoteStatus) {
 	} else if got.Way == "" {
 		what = "the address that was removed before"
 	}
+	after := "Your proxy or tunnel stays as it is."
+	if got.Way == remote.Tailscale {
+		after = "Helmyard also takes away what it had Tailscale serve for it. An entry that you made\n" +
+			"or changed yourself stays."
+	}
 	fmt.Fprintf(c.stdout, "This removes %s from Helmyard. Devices that use that address lose their connection,\n"+
-		"unless allowed_origins in your configuration lists it too. Your proxy or tunnel stays as it is.\n", what)
+		"unless allowed_origins in your configuration lists it too. %s\n", what, after)
 }

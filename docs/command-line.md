@@ -24,16 +24,17 @@ Session commands take `--json` for scripts. `helmyard wait` exits with 4 when th
 
 ## From your other devices
 
-You can give Helmyard an https address at which your phone or another computer reaches it, from a proxy or a tunnel that
-you run. Whoever logs in there can run programs on this computer as you, and on the servers that you connected. On a
-computer of an employer, you need its permission first.
+You can give Helmyard an https address at which your phone or another computer reaches it, through
+[Tailscale](remote-access.md#tailscale) or from a proxy or a tunnel that you run. Whoever logs in there can
+run programs on this computer as you, and on the servers that you connected. On a computer of an employer, you need its
+permission first.
 
 | Command | What it does |
 |---|---|
-| `helmyard remote` | Asks for the address, checks that it leads to this Helmyard, saves it and restarts Helmyard. Needs a terminal |
+| `helmyard remote` | Asks for the way and the address or port, checks that the address leads to this Helmyard, saves it and restarts Helmyard. Needs a terminal |
 | `helmyard remote status` | What is set up, whether it is in force and what to do next. `--json` for scripts |
 | `helmyard remote qr [ADDRESS]` | A QR code, a code in letters and a link that log one more device in. The picture is drawn only in a terminal that is wide enough |
-| `helmyard remote off` | Removes the address after asking; `--yes` does not ask. Your proxy or tunnel stays as it is |
+| `helmyard remote off` | Removes the address after asking; `--yes` does not ask. It takes away what Helmyard had Tailscale serve, or tries again when that was left. Your proxy or tunnel stays as it is |
 
 Addresses in [`allowed_origins`](configuration.md) stay as they are, and `remote qr` works for those with `https://` too.
 

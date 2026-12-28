@@ -1,6 +1,6 @@
 # Remote access: design
 
-**Status: 1a, the devices, and 1b, the address and the QR code, are built. The rest is a plan.** When a part is built, move what users need to
+**Status: part 1, the devices, the address and the QR code, and part 2, Tailscale, are built. Part 3 is a plan.** When a part is built, move what users need to
 [remote-access.md](remote-access.md) and correct this page.
 
 `helmyard remote`, and **Settings > Remote access**, connect a phone or another computer to Helmyard over HTTPS. Helmyard does
@@ -152,7 +152,7 @@ helmyard remote devices [remove ID]
 helmyard remote off                  undo what Helmyard set up
 ```
 
-Only the ways that are built are offered: with part 1 alone that is "Other". `remote off` then only removes the record.
+Only the ways that are built are offered. With "Other", `remote off` only removes the record.
 
 In the web app this is a section of its own, `remote`, "Remote access", beside "Network", which keeps `listen` and `allowed_origins`.
 
@@ -161,21 +161,31 @@ The page and the command use the same routes and the same steps. A setup is a li
 
 ## Part 2: Tailscale
 
+Built. What users need is in [remote-access.md](remote-access.md#tailscale).
+
 | Step | Who | How |
 |---|---|---|
-| Install | User | Show the link or command for the system. On macOS the command may be inside the app and not on the `PATH` |
-| Sign in | User, on Tailscale's page | `tailscale status --json`; if needed `tailscale up`, and open the address it gives |
-| Allow without `sudo` (Linux) | User, once | `sudo tailscale set --operator=$USER`, only when serve is refused for it |
+| Install | User | Helmyard shows the link. It also looks for the program where it is not on the `PATH`, such as inside the app on macOS |
+| Sign in | User | `tailscale status --json`; if needed Helmyard shows `sudo tailscale up`, or names the app on macOS, and looks again |
+| Allow without `sudo` (Linux) | User, once | `sudo tailscale set --operator=USER`, shown only when serve is refused for it |
 | MagicDNS and HTTPS certificates | User, once | Link to the console. Say that machine names then appear in public certificate logs |
-| Serve | Helmyard | `tailscale serve --bg --https=PORT http://127.0.0.1:<the port of the daemon>` |
+| Serve | Helmyard | `tailscale serve --bg --yes --https=PORT http://127.0.0.1:<the port of the daemon>` |
 | Check, record, restart, QR code | Helmyard | Part 1 |
 
-- **Read `tailscale serve status --json` first and never replace an entry that is not ours.** If 443 is taken, offer another port, and
-  say that the login cookie goes to every service on that hostname, on any port.
-- **Refuse if Funnel is on** for our port. Check again at each start and in `doctor`; when it was turned on later, drop the
-  origin and raise an alert.
+- **Helmyard never runs `tailscale up`, `login` or `set`.** The plan was to run `up` on a machine that is not signed in. It
+  needs root on Linux, and can reset settings that the user chose.
+- **7443 is suggested first, 443 is the other port.** Funnel can only open 443, 8443 and 10000, so 7443 stays private whatever
+  is turned on later.
+- **`tailscale serve status --json` is read first, and an entry that is not ours is never replaced.** The login cookie goes to
+  every service on that hostname, on any port.
+- **Funnel on our port is refused.** It is checked again while the daemon runs and in `doctor`; when it was turned on later, the
+  address is closed and an alert raised, until it is off again.
 - Undo with `tailscale serve --https=PORT off`, only if the entry is still what we wrote. Never `serve reset`, `down` or `logout`.
-- A `tailscale up` with settings can reset others that the user chose. Run it only when the machine is not signed in at all.
+- **What is to be undone has a list of its own,** `remote-undo.json` in the data folder. A change writes to it what it made or
+  is about to make, and takes away what the record does not name. So a change that stops half way, or that Tailscale refuses,
+  leaves nothing that is forgotten. `helmyard uninstall` reads the list and the record, and asks Tailscale itself.
+- **The check of the address dials this machine's own address in the tailnet,** so that no name server and no proxy of the
+  machine counts. It waits for the first certificate.
 - The JSON is marked as subject to change. Parse only what is needed, and stop when something is missing.
 
 ## Part 3: Cloudflare

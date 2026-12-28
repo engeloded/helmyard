@@ -7,11 +7,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tailscale"
 )
 
 var tmuxVersion = regexp.MustCompile(`^tmux (?:next-)?(\d+)\.(\d+)`)
@@ -38,6 +40,10 @@ type Host struct {
 	// turns the board off.
 	Tasks    TasksStatus
 	TasksOff bool
+	// Tailscale is the program that serves an address of the remote access, nil to leave it alone.
+	// TailscaleWait bounds what is asked of it; 0 is the usual time.
+	Tailscale     *tailscale.Program
+	TailscaleWait time.Duration
 }
 
 // Checks looks at the host. running is nil without a daemon.
@@ -51,6 +57,7 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 		out = append(out, h.browserName(ctx)...)
 		out = append(out, h.hooks(ctx)...)
 		out = append(out, h.vsCode(ctx)...)
+		out = append(out, h.tailscaleEntry(ctx)...)
 		return append(out, h.tasks()...)
 	}
 	out = append(out, h.systemd(ctx)...)
@@ -59,6 +66,7 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 	out = append(out, h.tmuxServer(ctx))
 	out = append(out, h.hooks(ctx)...)
 	out = append(out, h.vsCode(ctx)...)
+	out = append(out, h.tailscaleEntry(ctx)...)
 	return append(out, h.tasks()...)
 }
 

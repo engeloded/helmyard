@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/engeloded/helmyard/internal/api"
 	"github.com/engeloded/helmyard/internal/client"
@@ -42,6 +43,9 @@ func (c *call) setUpRemote() error {
 	if err != nil || !ok {
 		return err
 	}
+	if way == remote.Tailscale {
+		return c.setUpTailscale(ask, got.Origin)
+	}
 	return c.saveAddress(ask, way, got.Origin)
 }
 
@@ -71,7 +75,7 @@ func (c *call) chooseWay(ask *asker, got api.RemoteStatus) (remote.Way, bool, er
 	case 0:
 		return "", false, errors.New("this program knows none of the ways that the daemon offers: restart the daemon after an update")
 	case 1:
-		fmt.Fprintf(c.stdout, "The way to set it up: %s.\n", names[0])
+		fmt.Fprintf(c.stdout, "The way to set it up: %s.\n", strings.Join(strings.Fields(names[0])[1:], " "))
 	}
 	i, ok := ask.choose("Which way?", names)
 	if !ok {
@@ -101,15 +105,38 @@ func (c *call) saveAddress(ask *asker, way remote.Way, current string) error {
 		if err != nil {
 			return err
 		}
-		return c.afterSaving(ask, typed, changed)
+		// The daemon took it, so it can be read here as well.
+		origin, err := remote.ParseOrigin(typed)
+		if err != nil {
+			return err
+		}
+		return c.afterSaving(ask, origin, changed, "")
 	}
 }
 
-// putAddress has the daemon check and save it, and asks about one that could not be checked.
-func (c *call) putAddress(ask *asker, way remote.Way, typed string) (changed remoteChange, err error) {
-	body := map[string]any{"way": way, "origin": typed, "anyway": false}
+// halfDone is the reason of a change that the daemon could neither finish nor put back.
+const halfDone = "half_done"
+
+// putAddress has the daemon check and save an address of the user's own.
+func (c *call) putAddress(ask *asker, way remote.Way, typed string) (remoteChange, error) {
 	fmt.Fprintln(c.stdout, "Checking the address. This can take some seconds.")
+	changed, err := c.putRemote(ask, map[string]any{"way": way, "origin": typed, "anyway": false})
+	var refused *client.Refusal
+	if errors.As(err, &refused) && refused.Status != http.StatusBadRequest && refused.Reason != halfDone {
+		fmt.Fprintln(c.stdout, "Nothing was changed.")
+	}
+	return changed, err
+}
+
+// putRemote asks the daemon for the change, and asks the user about what only they can decide: an address
+// that could not be checked, and a list of the daemon that cannot be read.
+func (c *call) putRemote(ask *asker, body map[string]any) (changed remoteChange, err error) {
 	_, err = c.ask(http.MethodPut, "/api/remote", body, &changed)
+	if forgot, failed := c.forgetList(ask, err); failed != nil {
+		return changed, failed
+	} else if forgot {
+		_, err = c.ask(http.MethodPut, "/api/remote", body, &changed)
+	}
 	var refused *client.Refusal
 	if errors.As(err, &refused) && saveable[refused.Reason] {
 		fmt.Fprintln(c.stdout, plain(refused.Message))
@@ -120,26 +147,21 @@ func (c *call) putAddress(ask *asker, way remote.Way, typed string) (changed rem
 		body["anyway"] = true
 		_, err = c.ask(http.MethodPut, "/api/remote", body, &changed)
 	}
-	if errors.As(err, &refused) && refused.Status != http.StatusBadRequest && refused.Reason != "half_done" {
-		fmt.Fprintln(c.stdout, "Nothing was changed.")
-	}
 	return changed, err
 }
 
-// afterSaving waits for the restart, and then offers the QR code.
-func (c *call) afterSaving(ask *asker, typed string, changed remoteChange) error {
+// afterSaving waits for the restart, and then offers the QR code. before is what the phone needs first.
+func (c *call) afterSaving(ask *asker, origin string, changed remoteChange, before string) error {
 	fmt.Fprintln(c.stdout, "The address is saved.")
 	if inForce, err := c.applied(changed); err != nil || !inForce {
 		return err
 	}
+	if before != "" {
+		fmt.Fprintln(c.stdout, before)
+	}
 	if !ask.yes("Log a phone in now with a QR code?") {
 		fmt.Fprintln(c.stdout, "Later: helmyard remote qr")
 		return nil
-	}
-	// The daemon took it, so it can be read here as well.
-	origin, err := remote.ParseOrigin(typed)
-	if err != nil {
-		return err
 	}
 	return c.showCode(origin)
 }

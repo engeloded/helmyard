@@ -1,7 +1,7 @@
 # Remote access
 
-By default Helmyard listens on `127.0.0.1:7171` and only this machine can reach it. There are three ways to open it from
-somewhere else.
+By default Helmyard listens on `127.0.0.1:7171` and only this machine can reach it. For a phone, use
+[Tailscale](#tailscale), which Helmyard sets up for you, or an [HTTPS proxy](#your-own-https-address) of your own.
 
 **An SSH tunnel** is the simplest for a laptop, and changes nothing on the server:
 
@@ -11,7 +11,53 @@ ssh -L 7171:127.0.0.1:7171 my-server
 
 Then run `helmyard login` on the server and open the link on the laptop, in Chrome or Firefox.
 
-**An HTTPS proxy that keeps others out** is what I recommend for a phone. Whichever you use, point it at
+## Tailscale
+
+[Tailscale](https://tailscale.com) gives your machines a private network of their own. Only your own network reaches the
+address, so your phone needs the Tailscale app, signed in to the same account. Run `helmyard remote`, or open **Settings >
+Remote access**, and choose Tailscale. Helmyard says what is still missing, with the command or the page for it, and looks
+again when you ask:
+
+| Step | What you do |
+|---|---|
+| Install | Install Tailscale on the computer and on the phone |
+| Sign in | `sudo tailscale up` on Linux, the Tailscale app on a Mac |
+| HTTPS certificates | Turn on MagicDNS and HTTPS certificates on the [DNS page](https://login.tailscale.com/admin/dns) of your network |
+| Allow your user (Linux) | `sudo tailscale set --operator=YOUR_USER`, only when Helmyard says that Tailscale refused |
+
+Helmyard never runs these: `up` and `set` change settings of the whole machine, and need `sudo`.
+
+**The names of your machines become public.** HTTPS certificates are listed in public logs, so anybody can read the name of
+the machine and of your network there. They cannot reach the address with it. Rename a machine first if its name should not
+be seen.
+
+Then choose a port. 7443 is suggested: Funnel, Tailscale's way to the public internet, cannot open that one. 443 gives an
+address without a number. A port at which Tailscale serves something else is not offered, and stays as it is. The login
+cookie goes to every service on the machine's name, on any port.
+
+Helmyard runs `tailscale serve` for the port, checks that the address leads here, restarts itself and offers the QR code. The
+first use of an address makes its certificate, which can take a minute.
+
+**Never turn Funnel on for this port.** It would put your login page on the public internet. Helmyard does not set up an
+address on such a port. When Funnel is turned on later, Helmyard closes the address when it sees it, which it looks for
+every two minutes, says so in an alert, and opens it again once Funnel is off. `helmyard remote status` and `helmyard doctor` say what
+is wrong with an address.
+
+**Undoing it.** `helmyard remote off`, another address and `helmyard uninstall` take away the entry that Helmyard made, if it
+is still what Helmyard wrote. An entry that you made before, or changed since, stays. Helmyard never runs `serve reset`,
+`down` or `logout`. When it cannot take an entry away, for example without Tailscale's permission, it names it with the
+command:
+
+```sh
+tailscale serve --https=7443 off
+```
+
+`helmyard remote off` tries again when no address is set up any more. `helmyard uninstall --purge` deletes Helmyard's list of
+such entries with its data, so note the command that it prints.
+
+## Your own HTTPS address
+
+**An HTTPS proxy that keeps others out** works too. Whichever you use, point it at
 `127.0.0.1:7171`, let it pass WebSockets and the original `Host` header. Then tell Helmyard its address, in **Settings > Remote access** or with
 
 ```sh
@@ -27,10 +73,9 @@ You can also write the address into the configuration yourself. The first one th
 allowed_origins: [https://helmyard.example.com]
 ```
 
-**Recipes, step by step, for [Tailscale](https://engeloded.github.io/helmyard/phone.html#tailscale) and
-[Cloudflare Tunnel](https://engeloded.github.io/helmyard/phone.html#cloudflare)** are in the phone guide. Two warnings from there:
+**A recipe, step by step, for [Cloudflare Tunnel](https://engeloded.github.io/helmyard/phone.html#cloudflare)** is in the
+phone guide. A warning from there:
 
-- With Tailscale use `serve`, not `funnel`: Funnel is public.
 - A Cloudflare tunnel alone is public. Anyone who knows the name reaches your login page, so set up a client certificate or
   Cloudflare Access before you add the route. Cloudflare ends TLS on its own servers: it can see everything that passes,
   including your terminal.
@@ -54,6 +99,7 @@ The check shows that the address leads here. It does not show who runs it: whoev
 your login codes included. So give only an address that is yours. An address that was saved without the proof is marked so.
 
 `helmyard remote status` shows what is set up, and `helmyard remote off` removes it. Neither changes your proxy.
+For an address of your own, choose **Other**.
 
 ## Logging in a phone
 

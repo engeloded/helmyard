@@ -13,6 +13,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/tailscale"
 )
 
 // API calls a running daemon.
@@ -62,6 +63,8 @@ type Host struct {
 	Open   func(dataDir string) (API, error)
 	Editor Editor
 	Tasks  Tasks
+	// Tailscale takes away what it serves for Helmyard. With nil the user is told the command.
+	Tailscale *tailscale.Program
 
 	lines *bufio.Reader
 }

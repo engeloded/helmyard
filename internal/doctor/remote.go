@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/peer"
@@ -22,6 +23,7 @@ func (r *run) remote(ctx context.Context) {
 		Way     string `json:"way"`
 		Origin  string `json:"origin"`
 		InForce bool   `json:"in_force"`
+		Warning string `json:"warning"`
 		Problem string `json:"problem"`
 		Newer   bool   `json:"newer"`
 		Restart struct {
@@ -46,6 +48,11 @@ func (r *run) remote(ctx context.Context) {
 	case !got.InForce:
 		r.add(Check{remoteArea, Warn, origin + " is set up, but not in force until a restart",
 			cmp.Or(peer.Plain(got.Restart.How, maxTold), r.o.Host.restart())})
+	case got.Warning != "":
+		// The look at Tailscale on this machine may have said it already.
+		if !slices.ContainsFunc(r.checks, func(c Check) bool { return c.Area == remoteArea }) {
+			r.add(Check{remoteArea, Warn, peer.Plain(got.Warning, maxTold), "helmyard remote"})
+		}
 	default:
 		r.add(Check{Area: remoteArea, Level: OK, Message: "at " + origin})
 	}

@@ -7,11 +7,13 @@ import (
 	"strings"
 
 	"github.com/engeloded/helmyard/internal/api"
+	"github.com/engeloded/helmyard/internal/remote"
 )
 
 // wayNames are the ways that this program can set up, as the user reads them.
 var wayNames = map[string]string{
-	"other": "An https address of my own, from a proxy or a tunnel that I run",
+	"tailscale": "Tailscale    Private. Needs the Tailscale app on your phone too",
+	"other":     "Other        An https address of my own, from a proxy or a tunnel that I run",
 }
 
 func remoteStatus(c *call, args []string) error {
@@ -34,8 +36,11 @@ func (c *call) printSetUp(got api.RemoteStatus) {
 		fmt.Fprintf(c.stdout, "Problem:  %s\n", plain(got.Problem))
 	case got.Way != "":
 		way := string(got.Way)
-		if way == "other" {
+		switch got.Way {
+		case remote.Other:
 			way = "an address of your own"
+		case remote.Tailscale:
+			way = "Tailscale"
 		}
 		state := "in force"
 		if !got.InForce {
@@ -54,6 +59,17 @@ func (c *call) printSetUp(got api.RemoteStatus) {
 	if len(others) > 0 {
 		fmt.Fprintf(c.stdout, "Other https addresses:  %s\n", plain(strings.Join(others, ", ")))
 	}
+	if got.Warning != "" {
+		fmt.Fprintf(c.stdout, "Warning:  %s\n", plain(got.Warning))
+	}
+	c.printLeftovers(got.Leftovers)
+}
+
+// printLeftovers names what is still served for an address that is gone, with the command that ends it.
+func (c *call) printLeftovers(left []api.RemoteLeftover) {
+	for _, one := range left {
+		fmt.Fprintf(c.stdout, "Left:     Helmyard could not take away %s. To do it yourself: %s\n", plain(one.Origin), plain(one.Command))
+	}
 }
 
 func (c *call) printNext(got api.RemoteStatus) {
@@ -69,6 +85,10 @@ func (c *call) printNext(got api.RemoteStatus) {
 		next = "to restart, run helmyard remote and give the same address again"
 	case !got.InForce:
 		next = "to restart, run helmyard remote off"
+	case got.Warning != "":
+		next = "do what the warning says; helmyard remote sets the address up again"
+	case got.Way == "" && len(got.Leftovers) > 0:
+		next = "helmyard remote off tries again to take away what is left"
 	case len(got.Origins) > 0:
 		next = "helmyard remote qr logs a phone in"
 	default:

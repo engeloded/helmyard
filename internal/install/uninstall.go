@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/engeloded/helmyard/internal/remote"
 )
 
 // Removal is one uninstall.
@@ -32,8 +30,7 @@ type removal struct {
 	sessions  []string
 	lingerOff bool
 	purge     *purge // nil without --purge
-	// remoteAccess says that there was a record of one, whose proxy or tunnel is the user's to remove.
-	remoteAccess bool
+	remote    remoteSetup
 }
 
 // Uninstall takes out what the manifest lists, and the app's hooks wherever they are. It works
@@ -56,7 +53,7 @@ func Uninstall(ctx context.Context, h *Host, r Removal) error {
 		name string
 		do   func(context.Context) error
 	}{
-		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"hooks", func(context.Context) error { return h.removeHooks(u.m) }},
+		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"remote", u.undoRemote}, {"hooks", func(context.Context) error { return h.removeHooks(u.m) }},
 		{"tmux", func(ctx context.Context) error { return h.endTmux(ctx, u.p) }}, {"editor", u.removeEditor},
 		{"tasks", u.removeTasks},
 		{"linger", u.undoLinger}, {"data", u.deleteData}, {"program", u.removeProgram},
@@ -84,9 +81,7 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 		u.m = &manifest{}
 		u.h.say("Helmyard is not installed here: there is no %s.", u.p.manifest())
 	}
-	// Looked at now, since --purge deletes it. A record that cannot be read counts as well.
-	_, err = os.Lstat(filepath.Join(u.p.data, remote.RecordFile))
-	u.remoteAccess = err == nil
+	u.remote = readRemote(u.p.data)
 	if info, alive := daemon(u.p); alive && !u.ownsUnit() {
 		return stillRuns(info.PID)
 	}
@@ -98,6 +93,7 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 	}
 	u.askLinger(ctx)
 	if r.Purge {
+		u.sayUnread()
 		u.purge, err = u.h.confirmPurge(u.p)
 	}
 	return err
@@ -133,9 +129,7 @@ func (u *removal) finish() error {
 			return err
 		}
 	}
-	if u.remoteAccess {
-		u.h.say("Your own proxy or tunnel is not changed and still leads to this machine's port: remove it there.")
-	}
+	u.sayRemote()
 	for _, dir := range slices.Backward(u.m.Dirs) {
 		_ = os.Remove(dir) // only an empty folder goes
 	}

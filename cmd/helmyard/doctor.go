@@ -21,6 +21,7 @@ import (
 	"github.com/engeloded/helmyard/internal/doctor"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/tailscale"
 	"github.com/engeloded/helmyard/internal/tmux"
 )
 
@@ -98,6 +99,7 @@ func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 		OS: goos, UnitFile: appdir.UnitFileOn(goos, home),
 		ProcDir: "/proc",
 		Program: program, Version: version, Commit: commit, HookFiles: hooks.DefaultFiles(home, os.Getenv),
+		Tailscale: tailscale.Installed(),
 	}
 	if cfg != nil {
 		h.TasksOff = !cfg.Experimental.Tasks

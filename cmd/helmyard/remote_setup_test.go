@@ -19,6 +19,10 @@ type remoteFake struct {
 	code      string   // of POST /api/login/code
 	asked     []string // every request but GET /api/remote
 	restarted bool
+	tail      []string // of GET /api/remote/tailscale, in turn: a body or "STATUS body"; the last stays
+	then      string   // the status once the address was removed
+	deletions []string // refusals of DELETE, in turn
+	removed   bool
 }
 
 const (
@@ -32,6 +36,20 @@ func (d *remoteFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.asked = append(d.asked, strings.TrimSpace(r.Method+" "+r.URL.RequestURI()+" "+string(body)))
 	}
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/remote/tailscale":
+		answer := d.tail[0]
+		if len(d.tail) > 1 {
+			d.tail = d.tail[1:]
+		}
+		if status, refusal, ok := strings.Cut(answer, " "); ok && status == "409" {
+			w.WriteHeader(http.StatusConflict)
+			answer = refusal
+		}
+		_, _ = io.WriteString(w, answer)
+	case "DELETE /api/remote/leftovers":
+		if !d.refused(w, &d.deletions) {
+			w.WriteHeader(http.StatusNoContent)
+		}
 	case "GET /api/remote":
 		start := before
 		if d.restarted {
@@ -41,19 +59,20 @@ func (d *remoteFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			start = after
 		}
-		_, _ = io.WriteString(w, strings.ReplaceAll(d.status, "%START%", start))
+		status := d.status
+		if d.removed && d.then != "" {
+			status = d.then
+		}
+		_, _ = io.WriteString(w, strings.ReplaceAll(status, "%START%", start))
 	case "PUT /api/remote", "DELETE /api/remote":
-		if r.Method == http.MethodPut && len(d.refusals) > 0 {
-			status, refusal, _ := strings.Cut(d.refusals[0], " ")
-			d.refusals = d.refusals[1:]
-			if status == "400" {
-				w.WriteHeader(http.StatusBadRequest)
-			} else {
-				w.WriteHeader(http.StatusConflict)
-			}
-			_, _ = io.WriteString(w, refusal)
+		refusals := &d.refusals
+		if r.Method == http.MethodDelete {
+			refusals = &d.deletions
+		}
+		if d.refused(w, refusals) {
 			return
 		}
+		d.removed = r.Method == http.MethodDelete
 		if d.change != "" {
 			_, _ = io.WriteString(w, d.change)
 			return
@@ -66,6 +85,22 @@ func (d *remoteFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusTeapot)
 	}
+}
+
+// refused answers with the next of the refusals, if there is one.
+func (d *remoteFake) refused(w http.ResponseWriter, refusals *[]string) bool {
+	if len(*refusals) == 0 {
+		return false
+	}
+	status, refusal, _ := strings.Cut((*refusals)[0], " ")
+	*refusals = (*refusals)[1:]
+	if status == "400" {
+		w.WriteHeader(http.StatusBadRequest)
+	} else {
+		w.WriteHeader(http.StatusConflict)
+	}
+	_, _ = io.WriteString(w, refusal)
+	return true
 }
 
 const (
