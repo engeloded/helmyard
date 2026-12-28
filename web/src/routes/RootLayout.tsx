@@ -50,7 +50,7 @@ import { setPalette } from '@/lib/palette'
 import { IN_PANE } from '@/lib/workspace/pane'
 import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
-import { Brand } from './Nav'
+import { Brand, FEW_PAGES, navItems } from './Nav'
 import { PaneShell } from './PaneShell'
 import { ShellContext, type ShellState } from './shellContext'
 import { Tip } from '@/components/ui/tip'
@@ -204,19 +204,22 @@ function Shell() {
             {showHeader && (
               <header
                 className={cn(
-                  'relative z-10 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3',
+                  'relative z-10 grid h-14 shrink-0 items-center',
+                  !showMobileShell && fillsPage
+                    ? 'grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-1 xl:gap-3'
+                    : 'grid-cols-[1fr_auto_1fr] gap-3',
                   showMobileShell ? 'px-3' : 'px-3 xl:px-6',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:hidden',
                 )}
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <BackButton />
-                  <span className={cn(!showMobileShell && fillsPage && 'max-xl:sr-only')}>
+                  <span className={cn(!showMobileShell && fillsPage && (navItems(healthz).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
                     <Brand />
                   </span>
                 </div>
                 {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />}
-                <div className="flex items-center justify-end gap-1">
+                <div className={cn('flex items-center justify-end', showMobileShell ? 'gap-1' : 'lg:gap-1')}>
                   <Tip label={`Search or start anything (${SHORTCUT})`}>
                     <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
                       <Search aria-hidden="true" className="h-5 w-5" />

@@ -3,7 +3,7 @@ import { Play, RotateCcw } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { LiveNow } from '@/components/LiveNow'
 import { cn } from '@/lib/utils'
-import { isActive, navItems, type NavItem } from './Nav'
+import { FEW_PAGES, isActive, navItems, type NavItem } from './Nav'
 import { useShell } from './shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -11,20 +11,18 @@ import { Tip } from '@/components/ui/tip'
  *  or in the reach of a thumb on a touch screen. */
 export type DockPlace = 'page' | 'header' | 'thumb'
 
-/** With more pages than this a phone's dock has no room for Resume. */
-const THUMB_ROOM = 3
-
 /** The dock is the app's navigation, with the start of a new session and the way back into a past conversation. */
 export function Dock({ place, onNew, onResume, className }: { place: DockPlace; onNew: () => void; onResume: () => void; className?: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { healthz } = useShell()
   const thumb = place === 'thumb'
   const items = navItems(healthz).filter((nav: NavItem) => !thumb || !nav.notInReach)
+  const isShort = items.length <= FEW_PAGES
   const item = thumb
     ? 'h-[3.25rem] min-w-14 flex-col gap-0.5 rounded-[1.375rem] px-1.5 py-1 text-xs'
-    : cn('gap-2', place === 'page' ? 'h-11 px-4' : 'px-3 lg:px-4')
-  // Between the two ends of a narrow header there is no room for words.
-  const word = place === 'header' ? 'max-lg:sr-only' : undefined
+    : cn('gap-2', place === 'page' ? 'h-11 px-4' : 'px-1.5 lg:px-4')
+  // Words where there is room for all of them, in a header between its two ends. Else a tooltip says them.
+  const word = thumb ? undefined : place === 'header' ? (isShort ? 'max-xl:sr-only' : 'max-[1439px]:sr-only') : isShort ? undefined : 'max-[879px]:sr-only'
   return (
     <div
       className={cn(
@@ -55,7 +53,7 @@ export function Dock({ place, onNew, onResume, className }: { place: DockPlace; 
       </nav>
       {!thumb && <LiveNow side={place === 'page' ? 'top' : 'bottom'} />}
       {/* On a phone with every page there is no room left: the New dialog has it too. */}
-      {(!thumb || items.length <= THUMB_ROOM) && (
+      {(!thumb || isShort) && (
         <Tip label={thumb ? undefined : 'Resume a past conversation'}>
           <button type="button" aria-label="Resume a conversation" onClick={onResume} className={cn(buttonVariants({ variant: 'ghost' }), item)}>
             <RotateCcw aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
