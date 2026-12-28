@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"runtime"
 	"strings"
 
@@ -99,6 +100,35 @@ func (h *Host) RestartDaemon(ctx context.Context) error {
 		return h.launchd().Load(ctx, p.unit)
 	}
 	return h.manager().Restart(ctx, unitName(p))
+}
+
+// DaemonFailed is why the service ended instead of starting, "" while that is not certain. launchd does not
+// tell an earlier failure from one of now, so on a Mac it never is.
+func (h *Host) DaemonFailed(ctx context.Context) string {
+	p, err := h.resolve(h.Env)
+	if err != nil || h.mac() || !h.manager().Failed(ctx, unitName(p)) {
+		return ""
+	}
+	why := "it ended right after its start"
+	for line := range strings.Lines(h.manager().Journal(ctx, unitName(p), journalLines)) {
+		if _, said, ok := strings.Cut(line, " "+appName+"["); ok { // systemd's own lines say less
+			if _, said, ok = strings.Cut(said, "]: "); ok {
+				why = strings.TrimSpace(said)
+			}
+		}
+	}
+	return why
+}
+
+// StartCommand is what starts the service of this user, "" when there is none.
+func StartCommand(goos, home string) string {
+	if _, err := os.Stat(appdir.UnitFileOn(goos, home)); err != nil {
+		return ""
+	}
+	if goos == "darwin" {
+		return service.LaunchdRestart
+	}
+	return service.SystemdStart
 }
 
 // Line reads one answer, in lower case. The editor asks through it too, since both read the

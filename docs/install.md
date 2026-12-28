@@ -83,8 +83,9 @@ included, can run programs on your computer. To read the script first, leave out
 it that works once, within 10 minutes: do not pass it on.
 
 It makes a service of yours there, with no root, that comes back after a drop, a sleep and each login. ssh has to log in without
-typing for that, so with a key. If your computer has port 7171 already, perhaps for a Helmyard of its own, it takes another one. It
-ends with the link to open, and says how to remove it. For a tunnel only while the command runs:
+typing for that, so with a key: with a password or a code each time, use the tunnel below. If your computer has port 7171 already,
+perhaps for a Helmyard of its own, it takes another one. It ends with the link to open, and says how to remove it. If it ends
+without a link, ssh could not log in. For a tunnel only while the command runs:
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 7171:127.0.0.1:7171 me@my-server

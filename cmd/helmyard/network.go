@@ -53,7 +53,9 @@ type opening struct {
 	daemon func() (install.API, error)
 	// restart has the service manager start a daemon that may be down.
 	restart func(context.Context) error
-	own     func() ([]ownAddress, error)
+	// failed says why the service ended instead of starting, "" while that is not certain.
+	failed func(context.Context) string
+	own    func() ([]ownAddress, error)
 	// answers is nil when Helmyard is reached at the address.
 	answers              func(ctx context.Context, address string) error
 	comesBack, isReached time.Duration
@@ -81,7 +83,7 @@ var errPublicAlone = errors.New("--public goes with --listen ADDRESS")
 
 func openingOn(ctx context.Context, h *install.Host, stdout io.Writer) *opening {
 	o := &opening{
-		ctx: ctx, out: stdout, seat: seatHere(), home: h.Home, restart: h.RestartDaemon, own: ownAddresses, answers: reached,
+		ctx: ctx, out: stdout, seat: seatHere(), home: h.Home, restart: h.RestartDaemon, failed: h.DaemonFailed, own: ownAddresses, answers: reached,
 		comesBack: comesBack, isReached: isReached,
 		daemon: func() (install.API, error) {
 			dataDir, err := install.DataDir(h.Home, h.Env)
@@ -254,9 +256,14 @@ func (o *opening) directly(now listening) error {
 	if err != nil {
 		return err
 	}
+	found := len(all)
 	all = usable(all, o.seat.reach)
+	others := ""
+	if len(all) < found {
+		others = fmt.Sprintf("Addresses of containers and virtual machines are left out. To take one: %s %s --listen ADDRESS", o.seat.program, networkCommandName)
+	}
 	if len(all) == 0 {
-		return errors.New("this machine has no address on a network, only those of itself")
+		return errors.New(strings.TrimSpace("this machine has no address on a network. " + others))
 	}
 	at := all[0]
 	if len(all) > 1 {
@@ -264,11 +271,16 @@ func (o *opening) directly(now listening) error {
 		for i, one := range all {
 			o.say("  %d. %s", i+1, one.text(o.seat.reach))
 		}
+		if others != "" {
+			o.say("%s", others)
+		}
 		n, err := o.choose("Your choice [1]: ", len(all), 1)
 		if err != nil {
 			return err
 		}
 		at = all[n-1]
+	} else if others != "" {
+		o.say("\n%s", others)
 	}
 	_, port := now.parts()
 	target := net.JoinHostPort(at.ip.String(), port)
@@ -461,7 +473,8 @@ On your own computer, run ONE of these there, not here.
 
 For a tunnel that stays, on a Mac or Linux. It comes back after a drop, a sleep and each login:
   ssh %[2]s %[3]s | sh -s -- %[2]s
-It needs an SSH login that works without typing. It ends with the link to open.
+It ends with the link to open. If it ends without one, ssh could not log in.
+It needs an SSH login without typing. If yours wants a password or a code each time, only the one below works.
 Your computer runs what this account sends: whoever controls the account at that moment, its agents included, can
 run programs on your computer. To read the script first, leave out everything from the | on.
 
@@ -586,6 +599,7 @@ func (o *opening) move(old configured, revision, from, to string) error {
 	err := surely.do(http.MethodPost, "/api/config/apply", nil, nil)
 	isRestarted := err == nil || !isRefused(err)
 	if isRestarted {
+		o.say("Waiting for it at %s, for about a minute at most.", webAddress(to))
 		if err = o.await(to); err == nil {
 			return nil
 		}
@@ -593,7 +607,7 @@ func (o *opening) move(old configured, revision, from, to string) error {
 	if o.ctx.Err() != nil {
 		err = errInterrupted
 	}
-	o.say("Going back to %s. Please wait.", webAddress(from))
+	o.say("Going back to %s, which can take a minute too.", webAddress(from))
 	back, done := o.despite(isBack)
 	defer done()
 	if undo := putBack(old.Path, old.Exists, []byte(old.Text), revision); undo != nil {
@@ -640,6 +654,9 @@ func putBack(path string, existed bool, text []byte, revision string) error {
 	return os.Remove(path)
 }
 
+// errServiceFailed ends the wait at once.
+var errServiceFailed = errors.New("the service failed")
+
 // await waits until the daemon has the address and is reached there from this machine.
 func (o *opening) await(address string) error {
 	try := func(limit time.Duration, look func() error) error {
@@ -647,8 +664,8 @@ func (o *opening) await(address string) error {
 		defer cancel()
 		for {
 			err := look()
-			if err == nil {
-				return nil
+			if err == nil || errors.Is(err, errServiceFailed) {
+				return err
 			}
 			select {
 			case <-ctx.Done():
@@ -664,6 +681,10 @@ func (o *opening) await(address string) error {
 		now, err := o.now()
 		if err == nil && now.Address != address {
 			err = errors.New("it still has " + now.Address)
+		} else if err != nil {
+			if why := o.failed(o.ctx); why != "" {
+				err = fmt.Errorf("%w: %s", errServiceFailed, why)
+			}
 		}
 		return err
 	}); err != nil {
@@ -693,73 +714,6 @@ func reached(ctx context.Context, address string) error {
 		return errors.New("something else answers there")
 	}
 	return nil
-}
-
-// ownAddress is one of this machine on a network.
-type ownAddress struct {
-	ip        netip.Addr
-	inter     string // the network interface
-	isVirtual bool
-}
-
-// virtual are the interfaces that programs make for containers and machines inside this one.
-var virtual = regexp.MustCompile(`^(docker|br-|virbr|veth|vnet|cni|flannel|cali|cilium|kube|lxcbr|lxdbr|incusbr|podman|vmnet|vboxnet|bridge[0-9])`)
-
-func ownAddresses() ([]ownAddress, error) {
-	all, err := net.Interfaces()
-	if err != nil {
-		return nil, err
-	}
-	var out []ownAddress
-	for _, one := range all {
-		if one.Flags&net.FlagUp == 0 {
-			continue
-		}
-		addresses, err := one.Addrs()
-		if err != nil {
-			return nil, err
-		}
-		for _, address := range addresses {
-			prefix, err := netip.ParsePrefix(address.String())
-			if err != nil {
-				continue
-			}
-			if ip := prefix.Addr().Unmap(); ip.IsGlobalUnicast() {
-				out = append(out, ownAddress{ip, one.Name, virtual.MatchString(one.Name)})
-			}
-		}
-	}
-	return out, nil
-}
-
-// usable are the addresses to offer: the one that the user's SSH connection came in at first, then
-// those of IPv4. An address of containers is offered only when it is that one.
-func usable(all []ownAddress, from reach) []ownAddress {
-	out := slices.DeleteFunc(slices.Clone(all), func(one ownAddress) bool { return one.isVirtual && !from.cameInAt(one.ip) })
-	rank := func(one ownAddress) int {
-		switch {
-		case from.cameInAt(one.ip):
-			return 0
-		case one.ip.Is4():
-			return 1
-		}
-		return 2
-	}
-	slices.SortStableFunc(out, func(a, b ownAddress) int { return cmp.Compare(rank(a), rank(b)) })
-	return out
-}
-
-func (r reach) cameInAt(ip netip.Addr) bool { return !r.guessed && r.host == ip.String() }
-
-func (a ownAddress) text(from reach) string {
-	out := a.ip.String() + " (" + a.inter + ")"
-	if from.cameInAt(a.ip) {
-		out += ", where your SSH connection came in"
-	}
-	if !isPrivate(a.ip) {
-		out += ", which is not a private address"
-	}
-	return out
 }
 
 //go:embed tunnel.sh

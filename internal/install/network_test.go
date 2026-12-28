@@ -94,3 +94,23 @@ func TestAnAddressThatCannotBeOpened(t *testing.T) {
 		t.Error(r.out.String())
 	}
 }
+
+func TestWhyTheDaemonFailed(t *testing.T) {
+	for state, want := range map[string]string{
+		"ActiveState=active\nSubState=running\n": "", "ActiveState=activating\nSubState=start\n": "",
+		"ActiveState=failed\nSubState=failed\n": "address already in use", "ActiveState=activating\nSubState=auto-restart\n": "address already in use",
+	} {
+		h := &Host{OS: "linux", Home: t.TempDir(), Env: map[string]string{}, Run: func(_ context.Context, name string, _ ...string) (string, error) {
+			if name == "journalctl" {
+				return "Jan 02 box helmyard[7]: starting\nJan 02 box helmyard[7]: address already in use\nJan 02 box systemd[1]: helmyard.service: Failed.\n", nil
+			}
+			return state, nil
+		}}
+		if got := h.DaemonFailed(t.Context()); got != want {
+			t.Errorf("%q: %q", state, got)
+		}
+		if h.OS = "darwin"; h.DaemonFailed(t.Context()) != "" {
+			t.Error("certain on a Mac")
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/creack/pty"
 
+	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/install"
@@ -118,6 +119,7 @@ func openingFor(t *testing.T, answers string) (*opening, *served, *strings.Build
 		},
 		daemon:  func() (install.API, error) { return s, nil },
 		restart: func(context.Context) error { s.start(); return nil },
+		failed:  func(context.Context) string { return "" },
 		own:     func() ([]ownAddress, error) { return ownForTests, nil },
 		answers: func(context.Context, string) error { return nil },
 	}, s, out
@@ -150,6 +152,7 @@ At which address of this machine?
   2. 192.168.1.5 (wlan0)
   3. 203.0.113.5 (eth1), which is not a private address
   4. fd00::7 (eth0)
+Addresses of containers and virtual machines are left out. To take one: helmyard network --listen ADDRESS
 Your choice [1]: 
 
 Helmyard will answer at http://10.8.0.20:7171, besides this machine itself.
@@ -158,6 +161,7 @@ as you. A VPN protects it only as far as its gateway. Do this only on a network 
 Open it? [y/N] y
 
 Restarting Helmyard. Your sessions keep running.
+Waiting for it at http://10.8.0.20:7171, for about a minute at most.
 
 Helmyard answers at http://10.8.0.20:7171 now. Open this and press "Log in":
   http://10.8.0.20:7171/login#code=ABCD
@@ -174,7 +178,8 @@ On your own computer, run ONE of these there, not here.
 
 For a tunnel that stays, on a Mac or Linux. It comes back after a drop, a sleep and each login:
   ssh me@10.8.0.20 "sh -c 'PATH=~/.local/bin:\$PATH helmyard network tunnel'" | sh -s -- me@10.8.0.20
-It needs an SSH login that works without typing. It ends with the link to open.
+It ends with the link to open. If it ends without one, ssh could not log in.
+It needs an SSH login without typing. If yours wants a password or a code each time, only the one below works.
 Your computer runs what this account sends: whoever controls the account at that moment, its agents included, can
 run programs on your computer. To read the script first, leave out everything from the | on.
 
@@ -444,6 +449,66 @@ func TestAPrivateAddressBehindAPublicOne(t *testing.T) {
 	o, s, _ := openingFor(t, "")
 	if err := o.at("203.0.113.5", false); err == nil || !strings.Contains(err.Error(), "whole internet") || !strings.Contains(err.Error(), "give --public") || len(s.asked) > 0 {
 		t.Errorf("%v %q", err, s.asked)
+	}
+}
+
+// A service that failed is not waited for.
+func TestAServiceThatFails(t *testing.T) {
+	o, s, _ := openingFor(t, "1\n\ny\n")
+	o.comesBack = time.Hour
+	usual := o.daemon
+	o.daemon = func() (install.API, error) {
+		if s.address != config.DefaultListen {
+			return nil, client.ErrNoDaemon
+		}
+		return usual()
+	}
+	o.failed = func(context.Context) string { return "address already in use" }
+	err := o.ask()
+	if err == nil || !strings.Contains(err.Error(), "the service failed: address already in use\nAll is as before.") || s.address != config.DefaultListen {
+		t.Errorf("%v, at %s", err, s.address)
+	}
+}
+
+// Only a bridge that leads to a network card is one of the machine's own network.
+func TestABridgeOfVirtualMachines(t *testing.T) {
+	dir := t.TempDir()
+	for _, one := range []string{"eno1/device", "eth9/device", "bond0/lower_eno1", "vlan5/lower_bond0", "tap1", "office/bridge", "office/lower_vlan5", "office/lower_tap1",
+		"inner/bridge", "inner/lower_tap1", "empty/bridge", "wg0"} {
+		if err := os.MkdirAll(filepath.Join(dir, one), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, want := range map[string]bool{"inner": true, "empty": true, "office": false, "eno1": false, "wg0": false, "bond0": false} {
+		if isInnerBridge(dir, name) != want {
+			t.Errorf("%s", name)
+		}
+	}
+	o, _, _ := openingFor(t, "1\n")
+	o.own = func() ([]ownAddress, error) {
+		return []ownAddress{{netip.MustParseAddr("172.17.0.1"), "docker0", true}}, nil
+	}
+	if err := o.ask(); err == nil || !strings.Contains(err.Error(), "no address on a network. Addresses of containers") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestADaemonThatIsDownNamesItsService(t *testing.T) {
+	h := newHome(t)
+	h.more = []string{"XDG_CONFIG_HOME="}
+	for _, command := range []string{"login", "network", "list"} {
+		if _, said := h.exit(command); !strings.Contains(said, "start it with helmyard serve") {
+			t.Errorf("%s: %s", command, said)
+		}
+	}
+	unit := appdir.UnitFileOn(goos, h.dir)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(unit), 0o700), os.WriteFile(unit, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"login", "network", "list"} {
+		if _, said := h.exit(command); !strings.HasSuffix(said, "no daemon is running. To start it:\n  "+install.StartCommand(goos, h.dir)+"\n") {
+			t.Errorf("%s: %s", command, said)
+		}
 	}
 }
 

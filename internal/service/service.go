@@ -138,6 +138,12 @@ func (m Manager) Active(ctx context.Context, unit string) bool {
 	return err == nil
 }
 
+// Failed reports whether the unit ended with an error, also when systemd is about to try again.
+func (m Manager) Failed(ctx context.Context, unit string) bool {
+	out, err := m.Run(ctx, "systemctl", "--user", "show", unit, "--property=ActiveState,SubState")
+	return err == nil && (strings.Contains(out, "ActiveState=failed") || strings.Contains(out, "SubState=auto-restart"))
+}
+
 // Journal are the unit's last lines.
 func (m Manager) Journal(ctx context.Context, unit string, lines int) string {
 	out, err := m.Run(ctx, "journalctl", "--user", "--unit", unit, "--lines", strconv.Itoa(lines), "--no-pager")

@@ -113,7 +113,7 @@ func installer(flags *flag.FlagSet, args []string, stdout, stderr io.Writer, do 
 		err = do(ctx, h)
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "helmyard:", err)
+		fmt.Fprintln(stderr, "helmyard:", withStart(err))
 		if errors.Is(err, install.ErrNotOpen) {
 			return exitNotOpen
 		}
