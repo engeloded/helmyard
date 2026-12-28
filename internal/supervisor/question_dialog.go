@@ -26,6 +26,7 @@ type questionDialog struct {
 	questions []chat.Question
 	asked     func() (chat.Asked, error)
 	exited    func() bool
+	room      *questionRoom
 	// touched says that a key was pressed that can change an answer.
 	touched bool
 }
@@ -89,6 +90,7 @@ func holdsAnswers(asked chat.Asked, answers []QuestionAnswer) bool {
 // confirm waits for what the conversation says of the question. The screen proves nothing: the
 // dialog is gone too when someone else answered, or when the agent ended.
 func (d *questionDialog) confirm(is func(chat.Asked) bool) error {
+	d.room.close() // no other key follows
 	for deadline := time.Now().Add(answerWait); ; time.Sleep(dialogPoll) {
 		asked, err := d.asked()
 		switch {
@@ -289,6 +291,7 @@ func (d *questionDialog) look() (questionPage, error) {
 		return questionPage{}, err
 	}
 	p, ok := readQuestionPage(v)
+	d.room.see(ok || boxShown(v)) // the message box needs no room
 	if !ok {
 		return questionPage{}, nil
 	}

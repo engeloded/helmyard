@@ -68,7 +68,7 @@ func (s *Supervisor) AnswerFromChat(ctx context.Context, sessionID, messageID st
 	if !typeable(asked.Questions) {
 		return store.SessionMessage{}, fmt.Errorf("%w: no digit chooses one of so many options", ErrBadAnswer)
 	}
-	return s.inDialog(ctx, m, file, ref, asked.Questions, func(d *questionDialog) error { return d.answer(answers) })
+	return s.inDialog(ctx, m, file, ref, asked.Questions, answers, func(d *questionDialog) error { return d.answer(answers) })
 }
 
 // DeclineFromChat closes the dialog of a question without an answer, which ends the turn.
@@ -82,7 +82,7 @@ func (s *Supervisor) DeclineFromChat(ctx context.Context, sessionID string, ref 
 	if asked.Async {
 		return store.SessionMessage{}, fmt.Errorf("%w: nothing waits for this one", ErrBadAnswer)
 	}
-	return s.inDialog(ctx, m, file, ref, asked.Questions, (*questionDialog).decline)
+	return s.inDialog(ctx, m, file, ref, asked.Questions, nil, (*questionDialog).decline)
 }
 
 func refusedAnswer(m store.SessionMessage, why store.MessageRefusal) store.SessionMessage {
@@ -160,7 +160,7 @@ func answerText(questions []chat.Question, answers []QuestionAnswer) string {
 // inDialog works in the dialog of the questions while nobody else types. Before the first key
 // it is a refusal that the dialog is not there. After it, only the conversation tells what came
 // of it.
-func (s *Supervisor) inDialog(ctx context.Context, m store.SessionMessage, file chat.File, ref QuestionRef, questions []chat.Question, work func(*questionDialog) error) (store.SessionMessage, error) {
+func (s *Supervisor) inDialog(ctx context.Context, m store.SessionMessage, file chat.File, ref QuestionRef, questions []chat.Question, answers []QuestionAnswer, work func(*questionDialog) error) (store.SessionMessage, error) {
 	to, release, refusal, err := s.takeKeys(ctx, m.SessionID)
 	if err != nil {
 		return store.SessionMessage{}, err
@@ -177,7 +177,14 @@ func (s *Supervisor) inDialog(ctx context.Context, m store.SessionMessage, file 
 	if refusal = elsewhere(shown); refusal != "" {
 		return refusedAnswer(m, refusal), nil
 	}
-	d := &questionDialog{ctx: ctx, input: s.input, to: to, questions: questions,
+	room := &questionRoom{ctx: ctx, id: m.SessionID, input: s.input, to: to, questions: questions, answers: answers}
+	defer room.close()
+	if !boxShown(shown) { // with that there is no dialog
+		if err := room.open(); err != nil {
+			return refusedAnswer(m, store.RefusedBusy), nil
+		}
+	}
+	d := &questionDialog{ctx: ctx, input: s.input, to: to, questions: questions, room: room,
 		asked:  func() (chat.Asked, error) { return chat.ReadAsked(file, ref.Conversation, ref.Entry) },
 		exited: func() bool { return s.agentLeft(ctx, to) },
 	}
