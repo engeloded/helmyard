@@ -33,6 +33,19 @@ func (r *rig) dial(path, protocol string) *websocket.Conn {
 	return conn
 }
 
+// dialAs opens a WebSocket with the credential that change sets.
+func (r *rig) dialAs(change func(*http.Request), path string) *websocket.Conn {
+	r.t.Helper()
+	req, err := http.NewRequest("GET", r.http.URL, nil)
+	r.check(err)
+	change(req)
+	conn, _, err := (&websocket.Dialer{Subprotocols: []string{feedProtocol}}).Dial("ws"+strings.TrimPrefix(r.http.URL, "http")+path, req.Header)
+	r.check(err)
+	r.t.Cleanup(func() { _ = conn.Close() })
+	r.check(conn.SetReadDeadline(time.Now().Add(10 * time.Second)))
+	return conn
+}
+
 func (r *rig) read(conn *websocket.Conn) (int, string) {
 	r.t.Helper()
 	kind, data, err := conn.ReadMessage()

@@ -178,7 +178,7 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	defer s.gate.hold(&onClose{cancel}, false)()
+	defer s.gate.hold(&onClose{cancel}, "")()
 	secret, remove := s.peers.add(name, cancel)
 	defer remove()
 	// Only after it is registered. Who takes the right away removes the line first and then ends what is
@@ -209,7 +209,8 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 
 // hello is what this Helmyard says of itself to another.
 func (s *Server) hello() peer.Hello {
-	return peer.Hello{Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version, Alerts: s.cfg.Config.Alerts.Browser}
+	return peer.Hello{Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version,
+		Alerts: s.cfg.Config.Alerts.Browser, MissingHooks: s.missingHooks()}
 }
 
 // onClose makes something that can be closed of what ends a context.

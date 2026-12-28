@@ -25,6 +25,7 @@ import (
 	"github.com/engeloded/helmyard/internal/agentconf"
 	"github.com/engeloded/helmyard/internal/api"
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/harness"
@@ -37,10 +38,12 @@ import (
 	"github.com/engeloded/helmyard/internal/photos"
 	"github.com/engeloded/helmyard/internal/procfs"
 	"github.com/engeloded/helmyard/internal/recovery"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/servers"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tailscale"
 	"github.com/engeloded/helmyard/internal/tmux"
 	"github.com/engeloded/helmyard/internal/update"
 	"github.com/engeloded/helmyard/internal/watcher"
@@ -69,6 +72,12 @@ type Options struct {
 	// Service runs systemctl or launchctl, with which the daemon restarts itself to apply a configuration. Without
 	// it the user is told to.
 	Service service.Runner
+	// Tailscale is the program of this machine. Without it that way of the remote access is not offered.
+	Tailscale *tailscale.Program
+	// Cloudflared is the program of this machine, and Tunnel makes the service that runs it for the files in a
+	// folder. Without them that way is not offered.
+	Cloudflared *cloudflared.Program
+	Tunnel      func(folder string) *cloudflared.Service
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
 
@@ -236,7 +245,11 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
-	transports, push, err := d.alerts(opts.Config)
+	record, err := remote.Load(d.dataDir)
+	if err != nil {
+		log.Printf("daemon: %v: its address is not used", err)
+	}
+	transports, push, err := d.alerts(opts.Config, record)
 	if err != nil {
 		return err
 	}
@@ -278,15 +291,19 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		return err
 	}
 	agents := d.agentConfig(home, opts.Config, setup, opts.Config.Withheld())
+	var tunnel *cloudflared.Service
+	if opts.Cloudflared != nil {
+		tunnel = opts.Tunnel(remote.TunnelDir(d.dataDir))
+	}
 	var updates api.Updates
 	if d.updates != nil {
 		updates = d.updates
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Home: home, Hooks: hookStatus(hooks.DefaultFiles(home, os.Getenv)),
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
-		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, DataDir: d.dataDir, Pages: webui.Handler(),
+		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
@@ -370,7 +387,7 @@ func (d *Daemon) hookSetup(home string, c *config.Config, without []string) (*ho
 	}
 	env := environWithout(without)
 	return &hooks.Setup{
-		Files: hooks.DefaultFiles(home, os.Getenv), Program: program,
+		Files: hooks.DefaultFiles(home, d.supervisor.Getenv), Program: program,
 		Found: func(h store.Harness) bool {
 			return slices.ContainsFunc(c.Programs(h), func(name string) bool { _, err := d.supervisor.Program(name); return err == nil })
 		},
@@ -390,7 +407,7 @@ func environWithout(names []string) []string {
 // agentConfig looks after the agents' own configuration, of the agents that the hooks are for.
 func (d *Daemon) agentConfig(home string, c *config.Config, setup *hooks.Setup, without []string) *agentconf.Service {
 	return &agentconf.Service{
-		Files: setup.Files, ClaudeState: agentconf.ClaudeStatePath(home, os.Getenv), Found: setup.Found, Codex: setup.Codex,
+		Files: setup.Files, ClaudeState: agentconf.ClaudeStatePath(home, d.supervisor.Getenv), Found: setup.Found, Codex: setup.Codex,
 		Claude: func() (agentconf.Claude, error) {
 			program, err := hooks.ProgramAmong("claude", c.Programs(store.HarnessClaude), d.supervisor.Program)
 			return agentconf.Claude{Program: program, Env: environWithout(without)}, err

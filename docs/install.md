@@ -60,6 +60,69 @@ helmyard doctor
 It checks tmux, the service, the agents and the configuration, and names the fix for what is wrong. It offers to run each
 agent once and to resume it, which costs a few tokens.
 
+## On a server without a screen
+
+Install it there as above, over SSH. At the end the installer asks how you will open Helmyard, and does the rest. Press Enter to
+change nothing: Helmyard then answers only on that machine. `helmyard network` asks the same at any time.
+
+**1. Directly, over your network or VPN.** You choose one address of the server, and open `http://ADDRESS:7171` on any device that
+reaches it. This is plain HTTP: whoever can read the traffic can take over your login and run programs as you, and a VPN protects
+it only as far as its gateway. So do it only on a network that you trust. Notifications in the browser and installing the app do
+not work without HTTPS. If you came to the server over the internet, as to one at a cloud provider, the port may be reachable from
+there too, also at an address that looks private: use the second way then. If the page does not open, a firewall may block the port. `helmyard network --listen 127.0.0.1` goes back.
+
+**2. Through SSH only.** Nothing is opened to the network. The installer prints one command for your own computer, a Mac or Linux,
+which keeps an SSH tunnel open:
+
+```sh
+ssh me@my-server "sh -c 'PATH=~/.local/bin:\$PATH helmyard network tunnel'" | sh -s -- me@my-server
+```
+
+Your computer runs the script that the server's account sends. So whoever controls that account at that moment, its agents
+included, can run programs on your computer. To read the script first, leave out everything from the `|` on. It has a login code in
+it that works once, within 10 minutes: do not pass it on.
+
+It makes a service of yours there, with no root, that comes back after a drop, a sleep and each login. ssh has to log in without
+typing for that, so with a key: with a password or a code each time, use the tunnel below. If your computer has port 7171 already,
+perhaps for a Helmyard of its own, it takes another one. It ends with the link to open, and says how to remove it. If it ends
+without a link, ssh could not log in. For a tunnel only while the command runs:
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 7171:127.0.0.1:7171 me@my-server
+```
+
+**3. From a Helmyard that you already use** on another computer. You need no login on the server. Run this on that computer:
+
+```sh
+helmyard servers add me@my-server
+```
+
+[Connected servers](configuration.md#connected-servers) says what this changes on the server and how to take it back.
+
+Give the address that you give to ssh. With another port than 22 it is `ssh://me@my-server:2222`.
+An IPv6 address with another port needs a `Host` entry in `~/.ssh/config`, whose name you then give.
+
+Without a terminal the installer asks nothing. `--listen ADDRESS` opens that address of the machine at once, over plain HTTP, with
+the risk above. An address that is not private, or any when you came to the server over the internet, needs `--public` too. If the
+address cannot be opened after the install, the exit status is 5: Helmyard is installed then, and answers as the last lines say.
+
+In the third way nobody goes through the setup in the browser there, so the server has no hooks yet, and its sessions cannot say
+that they need you.
+`helmyard servers add` tells you so and prints the command that installs them, which `helmyard servers` repeats while they are
+missing. To do it on the server itself, run `helmyard hooks install` there, and with Codex also `helmyard hooks approve`.
+
+**When you log out**, Helmyard and its sessions go on only if systemd keeps your programs, which it calls linger. The installer turns
+it on. Some systems refuse that without root. Then the installer and `helmyard doctor` say so, and you run this once on the server:
+
+```sh
+sudo loginctl enable-linger "$USER"
+```
+
+If the shell does not find `helmyard`, its folder is not in your `PATH`. The end of the install says how to add it. Until your next
+login, type `~/.local/bin/helmyard`.
+
+HTTPS, which a phone needs for the app and its notifications, is described in [Remote access](remote-access.md).
+
 ## Updates
 
 Helmyard asks GitHub every six hours whether there is a new release. When there is one, the app shows it with a link to its
@@ -82,7 +145,8 @@ setup or the Settings, or set `updates: { codex: true }`.
 helmyard uninstall
 ```
 
-This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`.
+This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
+away what Helmyard had [Tailscale serve](remote-access.md#tailscale), and names what it could not.
 
 ## macOS
 

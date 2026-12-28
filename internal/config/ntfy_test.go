@@ -69,23 +69,25 @@ func TestAPastedNtfyTokenIsNoticed(t *testing.T) {
 	}
 }
 
-func TestLinksOpenThePublicAddressElseTheFirstOriginElseTheListenAddress(t *testing.T) {
+func TestLinksOpenThePublicAddressElseAnOtherAddressElseTheListenAddress(t *testing.T) {
 	for _, one := range []struct {
 		public     string
 		origins    []string
+		remote     string
 		listen     string
 		base, from string
 	}{
-		{"https://a.example/hy", []string{"https://b.example"}, "127.0.0.1:7171", "https://a.example/hy", "public_url"},
-		{"", []string{"https://b.example", "https://c.example"}, "127.0.0.1:7171", "https://b.example", "allowed_origins"},
-		{"", nil, "127.0.0.1:7171", "http://127.0.0.1:7171", "listen"},
-		{"", nil, "[::1]:80", "http://[::1]:80", "listen"},
+		{"https://a.example/hy", []string{"https://b.example"}, "https://r.example", "127.0.0.1:7171", "https://a.example/hy", "public_url"},
+		{"", []string{"https://b.example", "https://c.example"}, "https://r.example", "127.0.0.1:7171", "https://b.example", "allowed_origins"},
+		{"", nil, "https://r.example", "127.0.0.1:7171", "https://r.example", "the remote access"},
+		{"", nil, "", "127.0.0.1:7171", "http://127.0.0.1:7171", "listen"},
+		{"", nil, "", "[::1]:80", "http://[::1]:80", "listen"},
 	} {
-		if base, from := LinkBase(one.public, one.origins, one.listen); base != one.base || from != one.from {
+		if base, from := LinkBase(one.public, one.origins, one.remote, one.listen); base != one.base || from != one.from {
 			t.Error(one, base, from)
 		}
 	}
-	if base, _ := LinkBase("", nil, "0.0.0.0:7171"); strings.Contains(base, "0.0.0.0") {
+	if base, _ := LinkBase("", nil, "", "0.0.0.0:7171"); strings.Contains(base, "0.0.0.0") {
 		t.Error(base)
 	}
 	c, err := parsed(t, "public_url: https://a.example/hy/\n")

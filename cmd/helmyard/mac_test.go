@@ -72,6 +72,7 @@ func TestTheEditorIsNotChangedFromItsOwnTerminal(t *testing.T) {
 }
 
 func TestLoginOnAMacTellsOfSafari(t *testing.T) {
+	atADesk(t)
 	c := loginCode{Links: []string{"http://ab.helmyard.localhost:7171/login#code=X", "https://app.example/login#code=X"}}
 	for system, want := range map[string]int{"darwin": 1, "linux": 0} {
 		goos = system
@@ -81,5 +82,12 @@ func TestLoginOnAMacTellsOfSafari(t *testing.T) {
 			t.Errorf("%s: %s", system, out.String())
 		}
 	}
-	goos = hostOS
+	goos = "darwin"
+	defer func() { goos = hostOS }()
+	t.Setenv("SSH_CONNECTION", "10.0.0.2 5000 10.0.0.1 22") // then the browser is on another computer
+	var out strings.Builder
+	c.print(&out)
+	if strings.Contains(out.String(), "/etc/hosts") || !strings.Contains(out.String(), "Other ways") {
+		t.Errorf("%s", out.String())
+	}
 }
