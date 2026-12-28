@@ -54,14 +54,20 @@ export function snapshotWords<T>(snapshot: T): { snapshot: T; leftOut: number } 
   const count = (value: unknown) => (isThing(value) && Array.isArray(value.sessions) ? value.sessions.length : 0)
   const known = changed(snapshot, (all) => {
     const gone = new Set((Array.isArray(all.sessions) ? all.sessions : []).flatMap((s: unknown) => (isThing(s) && sessionInOldWords(s) === null ? [s.id] : [])))
+    const isGone = (wait: unknown): wait is Thing => isThing(wait) && wait.ledger_id !== undefined && gone.has(wait.ledger_id)
+    const goneWaits = (Array.isArray(all.needs_you) ? all.needs_you : []).filter(isGone)
     const group = (one: Thing): Thing | null => {
       const ids = one.session_ids
       const left = Array.isArray(ids) ? ids.filter((id) => !gone.has(id)) : ids
       if (Array.isArray(ids) && ids.length > 0 && Array.isArray(left) && left.length === 0) return null
-      return { ...inOldWords(one, 'kind', WORDS.group, 'folder'), session_ids: left }
+      const waits = one.needs_you
+      const needsYou = typeof waits === 'number' ? Math.max(0, waits - goneWaits.filter((wait) => wait.group_key === one.key).length) : waits
+      return { ...inOldWords(one, 'kind', WORDS.group, 'folder'), session_ids: left, needs_you: needsYou }
     }
-    // Of what waits in a new way it is only certain that it waits.
-    return each(each(each(all, 'sessions', sessionInOldWords), 'needs_you', (wait) => inOldWords(wait, 'asks', WORDS.asks, 'dialog')), 'groups', group)
+    // What a session that is left out waits for has no page to answer it on. Of what waits in a new way
+    // it is only certain that it waits.
+    const wait = (one: Thing): Thing | null => (isGone(one) ? null : inOldWords(one, 'asks', WORDS.asks, 'dialog'))
+    return each(each(each(all, 'sessions', sessionInOldWords), 'needs_you', wait), 'groups', group)
   })
   return { snapshot: known, leftOut: count(snapshot) - count(known) }
 }

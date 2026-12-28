@@ -300,6 +300,33 @@ func TestARevokedServer(t *testing.T) {
 	}
 }
 
+// A line that was changed to allow more is shown with a warning, and can be removed, also when it is
+// there twice.
+func TestPeersWarnsOfALineThatAllowsMore(t *testing.T) {
+	h := newHome(t)
+	pair, err := servers.NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := func(id, name string) string {
+		return `restrict,command="/bin/helmyard bridge --peer ` + id + `" ` + pair.Public + " helmyard-peer " + id + " " + name + "\n"
+	}
+	good, wide := line("0123456789abcdef", "laptop"), "pty,"+line("fedcba9876543210", "desk")
+	if err := errors.Join(os.Mkdir(filepath.Dir(h.keysFile()), 0o700), os.WriteFile(h.keysFile(), []byte(good+wide+wide), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	code, said := h.exit("peers")
+	if code != 0 || strings.Count(said, "Warning: ") != 2 || !strings.Contains(said, `"pty"`) || !strings.Contains(said, "helmyard peers remove fedcba9876543210") || strings.Contains(said, "remove 0123456789abcdef") {
+		t.Errorf("%d %s", code, said)
+	}
+	if code, said := h.exit("peers", "remove", "desk"); code != 0 || h.keys() != good {
+		t.Errorf("%d %s\n%s", code, said, h.keys())
+	}
+	if code, said := h.exit("peers"); code != 0 || strings.Contains(said, "Warning") {
+		t.Errorf("%d %s", code, said)
+	}
+}
+
 // When the new key does not work, for example since the machine reads another file, all is as before.
 func TestAnAddThatFailsIsUndone(t *testing.T) {
 	hub, box := twoMachines(t)

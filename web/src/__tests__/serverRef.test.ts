@@ -100,12 +100,13 @@ describe('a newer server with a word that is not known here', () => {
     expect(got.left_out).toBe(0)
   })
 
-  it('leaves out and counts only the session that it cannot show, and what waits stays', () => {
+  it('leaves out and counts only the session that it cannot show, with what it waits for', () => {
     for (const word of [{ harness: 'gemini' }, { state: 'dreaming' }]) {
-      const got = adopt(word, { groups: [groupOf('g', ['a', 'b']), groupOf('only', ['a']), groupOf('h', ['b'], { kind: 'planet' as never })], needs_you: [waitOf({ ledger_id: 'a', asks: 'riddle' as never })] })
+      const got = adopt(word, { groups: [groupOf('g', ['a', 'b'], { needs_you: 2 }), groupOf('only', ['a']), groupOf('h', ['b'], { kind: 'planet' as never })], needs_you: [waitOf({ key: 'x', ledger_id: 'a', group_key: 'g' }), waitOf({ key: 'y', ledger_id: 'b', group_key: 'g', asks: 'riddle' as never }), waitOf({ key: 'z', ledger_id: undefined, outside: true })] })
       expect(got.sessions.map((s) => s.id)).toEqual(['kf3x9a~b'])
-      expect(got.groups).toMatchObject([{ key: 'kf3x9a~g', session_ids: ['kf3x9a~b'] }, { key: 'kf3x9a~h', kind: 'folder' }])
-      expect(got.needs_you).toMatchObject([{ asks: 'dialog', ledger_id: 'kf3x9a~a' }])
+      expect(got.groups).toMatchObject([{ key: 'kf3x9a~g', session_ids: ['kf3x9a~b'], needs_you: 1 }, { key: 'kf3x9a~h', kind: 'folder' }])
+      // Its question would lead to a page that cannot be opened.
+      expect(got.needs_you).toMatchObject([{ key: 'kf3x9a~y', asks: 'dialog', ledger_id: 'kf3x9a~b' }, { key: 'kf3x9a~z' }])
       expect(got.left_out).toBe(1)
     }
   })
@@ -120,6 +121,7 @@ describe('a newer server with a word that is not known here', () => {
     const past = (more: object) => ({ ...make({ id: 'a' }), end: { outcome: 'finished', at }, ...more })
     const got = adoptHistory('kf3x9a', { page: 1, limit: 25, total: 3, items: [past({ end: { outcome: 'evaporated', at } }), past({ id: 'b', harness: 'gemini' }), past({ id: 'c' })] } as never)
     expect(got.items.map((s) => [s.id, s.end?.outcome])).toEqual([['kf3x9a~a', undefined], ['kf3x9a~c', 'finished']])
+    expect(got.left_out).toBe(1)
     const related = (id: string, more = {}) => ({ id, name: id, agent: 'x', harness: 'claude', state: 'dead', agent_exited: true, created_at: at, ...more })
     const about = { timeline: [{ at, what: 'sang', name: 'x' }, { at, what: 'started', name: 'x' }], parent: related('p', { harness: 'gemini' }), helpers: [related('h', { end: { outcome: 'evaporated', at } })], same_work: [related('s', { state: 'dreaming' })], nearby: [] }
     expect(adoptAbout('kf3x9a', about as never)).toMatchObject({ timeline: [{ what: 'started' }], parent: undefined, helpers: [{ id: 'kf3x9a~h', end: undefined }], same_work: [] })

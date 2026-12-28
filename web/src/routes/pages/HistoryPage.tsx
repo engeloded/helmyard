@@ -115,6 +115,12 @@ export function HistoryPage() {
       {!data && !error && <Quiet className="animate-pulse">Loading…</Quiet>}
       {data?.total === 0 && <Quiet>{filtered ? 'No session matches.' : 'There are no sessions yet.'}</Quiet>}
 
+      {data?.left_out ? (
+        <p className="px-1.5 text-sm text-muted-foreground">
+          {plural(data.left_out, 'session')} on this page {data.left_out === 1 ? 'is' : 'are'} of a kind that this Helmyard does not know. Update this one to see{' '}
+          {data.left_out === 1 ? 'it' : 'them'}.
+        </p>
+      ) : null}
       {data &&
         byDay(data.items, (s) => (s.state === 'dead' ? (s.end?.at ?? s.updated_at) : s.updated_at)).map(({ day, items }, i) => (
           <Section key={`${day} ${i}`} title={day}>

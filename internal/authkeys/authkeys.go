@@ -23,6 +23,9 @@ const mark = "helmyard-peer"
 
 const maxFile = 4 << 20
 
+// quoteInQuotes is a single quote within single quotes, for a shell.
+const quoteInQuotes = `'"'"'`
+
 var (
 	// ErrUnsafe refuses a file that is not plainly the user's own.
 	ErrUnsafe = errors.New("authkeys")
@@ -35,7 +38,11 @@ var (
 )
 
 // Entry is one of our lines.
-type Entry struct{ ID, Name string }
+type Entry struct {
+	ID, Name string
+	// Problem says why the line lets no bridge in, empty for one that is as it should be.
+	Problem string
+}
 
 // Path is the file of the user whose home it is.
 func Path(home string) string { return filepath.Join(home, ".ssh", "authorized_keys") }
@@ -43,6 +50,10 @@ func Path(home string) string { return filepath.Join(home, ".ssh", "authorized_k
 // ValidID reports whether id can name a line, and ValidName whether name can stand in one.
 func ValidID(id string) bool     { return idPattern.MatchString(id) }
 func ValidName(name string) bool { return namePattern.MatchString(name) }
+
+func validProgram(path string) bool {
+	return filepath.IsAbs(path) && !strings.ContainsAny(path, "\n\r\x00\"\\")
+}
 
 // Line is what lets the holder of key run "program bridge" as the peer id, and nothing else.
 func Line(program string, e Entry, key string) (string, error) {
@@ -53,15 +64,19 @@ func Line(program string, e Entry, key string) (string, error) {
 	if err != nil || len(options) > 0 || len(bytes.TrimSpace(rest)) > 0 {
 		return "", errors.New("authkeys: not a public key")
 	}
-	if !filepath.IsAbs(program) || strings.ContainsAny(program, "\n\r\x00\"\\") {
+	if !validProgram(program) {
 		return "", fmt.Errorf("authkeys: the path of the program cannot stand in a line: %q", program)
 	}
-	if !plainPath.MatchString(program) { // the user's shell reads it
-		program = "'" + strings.ReplaceAll(program, "'", `'"'"'`) + "'"
-		program = strings.ReplaceAll(program, `"`, `\"`) // and the server the quotes around it
-	}
 	bare := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(parsed)))
-	return fmt.Sprintf(`restrict,command="%s bridge --peer %s" %s %s %s %s`, program, e.ID, bare, mark, e.ID, e.Name), nil
+	return fmt.Sprintf(`restrict,command=%s %s %s %s %s`, command(program, e.ID), bare, mark, e.ID, e.Name), nil
+}
+
+// command is the value of the option: the user's shell reads the path, and the server the quotes around it all.
+func command(program, id string) string {
+	if !plainPath.MatchString(program) {
+		program = "'" + strings.ReplaceAll(program, "'", quoteInQuotes) + "'"
+	}
+	return `"` + strings.ReplaceAll(program, `"`, `\"`) + " bridge --peer " + id + `"`
 }
 
 // Check says why the file cannot be changed, and whether it is there. The SSH server ignores a file
@@ -92,7 +107,7 @@ func Check(path string) (exists bool, err error) {
 
 // Add puts the line at the end of the file, which it makes when there is none.
 func Add(path, line string) (err error) {
-	if _, ours := parse(line); !ours || !strings.HasPrefix(line, `restrict,command="`) || strings.ContainsAny(line, "\n\r") {
+	if e, ours := parse(line); !ours || e.Problem != "" || !strings.HasPrefix(line, `restrict,command="`) || strings.ContainsAny(line, "\n\r") {
 		return errors.New("authkeys: not one of our lines")
 	}
 	if _, err := Check(path); err != nil {
@@ -127,7 +142,23 @@ func Add(path, line string) (err error) {
 	return f.Sync()
 }
 
-// List are our lines, in the file's order. Without a file there are none.
+// Allows reports whether the file lets this id use the bridge. Each line with the id has to be as it
+// should be, since nobody can tell which of them started a bridge.
+func Allows(path, id string) bool {
+	all, err := List(path)
+	found := false
+	for _, e := range all {
+		if e.ID == id {
+			if e.Problem != "" {
+				return false
+			}
+			found = true
+		}
+	}
+	return err == nil && found
+}
+
+// List are our lines, in the file's order, also those with a problem. Without a file there are none.
 func List(path string) ([]Entry, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -174,30 +205,59 @@ func Remove(path, id string) error {
 	return replace(path, kept, info.Mode().Perm())
 }
 
-// parse tells one of our lines by the mark in its comment, and by the restriction to the bridge of
-// the same id. The user may have added options of their own, such as from="...", in any place.
+// parse tells one of our lines by the mark in its comment. Whether it still allows the bridge and
+// nothing else is in its Problem.
 func parse(line string) (Entry, bool) {
 	_, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(line))
 	words := strings.Fields(comment)
-	if err != nil || len(words) != 3 || words[0] != mark || !ValidID(words[1]) || !ValidName(words[2]) || !onlyBridge(options, words[1]) {
+	if err != nil || len(words) != 3 || words[0] != mark || !ValidID(words[1]) || !ValidName(words[2]) {
 		return Entry{}, false
 	}
-	return Entry{ID: words[1], Name: words[2]}, true
+	return Entry{ID: words[1], Name: words[2], Problem: problem(options, words[1])}, true
 }
 
-// onlyBridge reports whether the options let in for the bridge of this id and for nothing else.
-func onlyBridge(options []string, id string) bool {
-	restricted, commands := false, []string{}
+// problem says how the options let in for anything but the bridge of this id. The user may narrow a
+// line further, in any place of it. Not every no-... does that: no-touch-required opens more.
+func problem(options []string, id string) string {
+	restricted, commands := false, 0
 	for _, option := range options {
-		name, value, _ := strings.Cut(option, "=")
-		switch strings.ToLower(name) {
+		name, value, hasValue := strings.Cut(option, "=")
+		switch name = strings.ToLower(name); name {
 		case "restrict":
+			if hasValue {
+				return "restrict has a value"
+			}
 			restricted = true
 		case "command":
-			commands = append(commands, value)
+			if !onlyBridge(value, id) {
+				return "its command is not only the bridge of this id"
+			}
+			commands++
+		case "from", "expiry-time", "no-pty", "no-port-forwarding", "no-agent-forwarding", "no-x11-forwarding", "no-user-rc":
+		default:
+			return fmt.Sprintf("it has the option %q", name)
 		}
 	}
-	return restricted && len(commands) == 1 && strings.HasSuffix(commands[0], " bridge --peer "+id+`"`)
+	switch {
+	case !restricted:
+		return "it has no restrict"
+	case commands != 1:
+		return "it does not have exactly one command"
+	}
+	return ""
+}
+
+// onlyBridge reports whether the value is what command makes of one path. It takes the path out and
+// makes the value again, so that nothing has to be known of what else a shell could read in it.
+func onlyBridge(value, id string) bool {
+	program, ok := strings.CutSuffix(strings.TrimPrefix(value, `"`), " bridge --peer "+id+`"`)
+	if !ok {
+		return false
+	}
+	if quoted, ok := strings.CutPrefix(program, "'"); ok {
+		program = strings.ReplaceAll(strings.TrimSuffix(quoted, "'"), strings.ReplaceAll(quoteInQuotes, `"`, `\"`), "'")
+	}
+	return validProgram(program) && command(program, id) == value
 }
 
 // replace puts the content in the place of the file in one step.

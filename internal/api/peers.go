@@ -152,14 +152,14 @@ func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// allowed reports whether this peer still has its line in authorized_keys. That SSH started the
+// allowed reports whether this peer still has its line in authorized_keys, and the line allows nothing
+// but the bridge. That SSH started the
 // bridge does not say so: a login that was let in before can go on to start more.
 func (s *Server) allowed(name string) bool {
 	if name == "" { // the user's own SSH setup, which opens a shell anyway
 		return true
 	}
-	lines, err := authkeys.List(authkeys.Path(s.cfg.Home))
-	return err == nil && slices.ContainsFunc(lines, func(e authkeys.Entry) bool { return e.ID == name })
+	return authkeys.Allows(authkeys.Path(s.cfg.Home), name)
 }
 
 // connectPeer registers a bridge. The answer stays open, and when it ends, whoever ended it, the

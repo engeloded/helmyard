@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -376,7 +377,16 @@ func (c *call) listPeers(file string) error {
 		}
 		fmt.Fprintf(table, "%s\t%s\t%s\n", one.Name, one.ID, connected)
 	}
-	return table.Flush()
+	if err := table.Flush(); err != nil {
+		return err
+	}
+	for _, one := range all {
+		if one.Problem != "" {
+			fmt.Fprintf(c.stdout, "\nWarning: the line of %s in %s is not as Helmyard made it: %s.\n"+
+				"Its bridge is refused, but SSH may still let its key in for something else. To remove it:\n  helmyard peers remove %s\n", one.Name, file, one.Problem, one.ID)
+		}
+	}
+	return nil
 }
 
 func (c *call) removePeer(file, name string) error {
@@ -386,7 +396,8 @@ func (c *call) removePeer(file, name string) error {
 	}
 	var found []authkeys.Entry
 	for _, one := range all {
-		if one.Name == name || one.ID == name {
+		// An id that is there twice is still one: all its lines go together.
+		if (one.Name == name || one.ID == name) && !slices.ContainsFunc(found, func(e authkeys.Entry) bool { return e.ID == one.ID }) {
 			found = append(found, one)
 		}
 	}

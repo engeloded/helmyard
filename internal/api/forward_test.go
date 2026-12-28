@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -307,6 +308,15 @@ func TestARevokedPeerGetsNoBridge(t *testing.T) {
 	refused("laptop")
 	r.check(authkeys.Add(file, line))
 	refused("fedcba9876543210")
+
+	// A line that allows more than the bridge lets no bridge in, also when it was changed meanwhile.
+	raw, err := os.ReadFile(file)
+	r.check(err)
+	for _, wider := range []string{strings.Replace(line, "restrict,", "restrict,pty,", 1), strings.Replace(line, "/bin/", "id; /bin/", 1)} {
+		r.check(os.WriteFile(file, []byte(wider+"\n"), 0o600))
+		refused(id)
+	}
+	r.check(os.WriteFile(file, raw, 0o600))
 
 	// Removed while it connects, again and again: none is open afterwards.
 	for range 40 {
