@@ -62,6 +62,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 			out.Agents[i].ProgramError = a.Reason
 		}
 	}
+	out.Versions = s.agentVersions(ctx)
 	writeJSON(w, http.StatusOK, out)
 }
 

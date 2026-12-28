@@ -269,3 +269,31 @@ describe('waiting', () => {
     expect(screen.queryByRole('button', { name: /Terminal/ })).toBeNull()
   })
 })
+
+describe('what Chat cannot show', () => {
+  it('says once, however many entries of it follow each other', async () => {
+    api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' }), entry('unknown'), entry('unknown'), entry('text', { text: 'there' }), entry('unknown')])).mockImplementation(async () => nothing())
+    await show()
+    expect(log().getAllByText('Something here cannot be shown. See Terminal.')).toHaveLength(2)
+  })
+})
+
+describe('a usage limit', () => {
+  const later = () => new Date(Date.now() + 3_600_000).toISOString()
+
+  it('is said at the message box before anything is written, and sending stays possible', async () => {
+    api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' })], { turn: 'ended' })).mockImplementation(async () => nothing())
+    await show({ canWrite: true, state: 'running', paused: { since: AT, window: 'five_hour', until: later() } })
+    expect(screen.getByText(/Paused by its 5-hour usage limit until .*\. The agent cannot answer before then\./)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'go on' } })
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('that has reset says to tell the agent to go on, and one without a time says less', async () => {
+    api.getChat.mockResolvedValue(page([entry('user', { text: 'hi' })], { turn: 'ended' }))
+    const view = await show({ canWrite: true, paused: { since: AT, until: AT } })
+    expect(screen.getByText('Stopped by a usage limit, which has reset. Tell it to go on.')).toBeInTheDocument()
+    view.rerender(<ChatView {...base} canWrite paused={{ since: AT }} />)
+    expect(screen.getByText('Paused by a usage limit. The agent cannot answer until it resets.')).toBeInTheDocument()
+  })
+})

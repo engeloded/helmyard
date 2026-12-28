@@ -48,8 +48,9 @@ import { Tip } from '@/components/ui/tip'
 
 /** The login page stands alone; every other page is inside the shell, and needs the login. */
 export function RootLayout() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
-  return pathname === '/login' ? <Outlet /> : <LoggedIn />
+  // By the page that is drawn: the address changes first, while the page before still needs the shell.
+  const isLogin = useRouterState({ select: (s) => s.matches.at(-1)?.pathname === '/login' })
+  return isLogin ? <Outlet /> : <LoggedIn />
 }
 
 function LoggedIn() {
@@ -311,7 +312,7 @@ function Shell() {
                   'relative min-w-0 flex-1 outline-none overflow-y-auto overflow-x-hidden overscroll-none',
                   !editorOpen && (showMobileShell ? 'px-3 pt-2' : hasSidebar ? (fillsPage ? 'px-4 pb-4 pt-3' : 'px-6 pb-8 pt-6') : fillsPage ? 'px-4 pb-4 pt-1' : 'px-6 pb-[var(--dock-space)] pt-4'),
                   // The end of a page clears the dock, and the editor ends above it.
-                  showMobileShell && 'pb-[var(--dock-space)]',
+                  showMobileShell && pathname !== '/setup' && 'pb-[var(--dock-space)]',
                   showMobileShell && editorOpen && 'pt-[env(safe-area-inset-top)]',
                   // A chat goes to the edges.
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
@@ -333,7 +334,8 @@ function Shell() {
         </div>
 
         {/* The floating dock. It is at the root of the shell, so that no transformed ancestor holds it. */}
-        {!hasSidebar && (showMobileShell || !fillsPage) && (
+        {/* The setup of a new install has its own ways on and out, which the dock would cover. */}
+        {!hasSidebar && (showMobileShell || !fillsPage) && pathname !== '/setup' && (
           <Dock
             place={showMobileShell ? 'thumb' : 'page'}
             onNew={() => setLaunchOpen(true)}

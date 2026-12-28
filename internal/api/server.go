@@ -112,6 +112,9 @@ type Config struct {
 	Mail Mail
 	// Programs finds a program as a session would; nil leaves that unchecked.
 	Programs func(name string) (string, error)
+	// AgentVersion is the version of the program at that path, "" when it does not tell; nil
+	// leaves that unasked.
+	AgentVersion func(ctx context.Context, program string) string
 	// ConfigPath is the configuration's file, and ConfigNamed says that a variable names it: then
 	// the daemon does not start without it.
 	ConfigPath  string
@@ -225,6 +228,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/recovery":                       s.recoveryList,
 		"GET /api/agents":                         s.agents,
 		"GET /api/agents/{name}/models":           s.agentModels,
+		"GET /api/agents/versions":                s.versions,
 		"GET /api/notifications":                  s.listBells,
 		"GET /api/notifications/ws":               s.bellStream,
 		"POST /api/notifications/{id}/dismiss":    s.dismissBell,

@@ -220,7 +220,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
       )}
       {!asked && models && models.length > 0 && (
         // The efforts below stay in sight. Where that leaves less than two models, all of it scrolls.
-        <div ref={inSight} data-models className={cn('overflow-y-auto', models.length > 2 ? 'min-h-[6.5rem]' : 'shrink-0')}>
+        <div ref={inSight} data-models className={cn('scroll-hint overflow-y-auto', models.length > 2 ? 'min-h-[6.5rem]' : 'shrink-0')}>
           {models.map((m) => (
             <Item key={m.id} checked={m === current} disabled={off} onChoose={() => void choose(m)}>
               <span className="min-w-0 flex-1">
@@ -262,7 +262,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
             <SheetTitle className="text-base">Model</SheetTitle>
             {nowLine}
           </div>
-          <div className="flex min-h-0 flex-col overflow-y-auto pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="scroll-hint flex min-h-0 flex-col overflow-y-auto pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <SheetDescription className="shrink-0 px-2 pb-2 pt-1 text-[13px]">{hint}</SheetDescription>
             {list(SheetItem)}
           </div>
@@ -273,7 +273,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
   return (
     <DropdownMenu open={open} onOpenChange={onOpen}>
       <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" aria-label="Model" className="max-h-[min(34rem,var(--radix-dropdown-menu-content-available-height))] flex w-80 flex-col overflow-y-auto">
+      <DropdownMenuContent side="top" align="start" aria-label="Model" className="max-h-[min(34rem,var(--radix-dropdown-menu-content-available-height))] scroll-hint flex w-80 flex-col overflow-y-auto">
         <div className="sticky -top-1 z-10 -mx-1 -mt-1 shrink-0 border-b border-border bg-popover px-3 py-2">{nowLine}</div>
         <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{hint}</p>
         {list(MenuItem)}

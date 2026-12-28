@@ -18,8 +18,6 @@ export interface NavItem {
   needsEditor?: true
   /** Not in the dock of a touch screen, where there is room for a few only. */
   notInReach?: true
-  /** Only its icon shows where the dock is not under a thumb. */
-  quiet?: true
 }
 
 export const NAV_ITEMS = [
@@ -27,7 +25,7 @@ export const NAV_ITEMS = [
   { label: 'History', to: '/history', match: 'exact', icon: History, notInReach: true },
   { label: 'Tasks', to: '/tasks', match: 'prefix', icon: ListChecks, needsTasks: true },
   { label: 'Editor', to: '/editor', match: 'exact', icon: Code, needsEditor: true },
-  { label: 'Settings', to: '/settings', match: 'prefix', icon: SlidersHorizontal, quiet: true },
+  { label: 'Settings', to: '/settings', match: 'prefix', icon: SlidersHorizontal },
 ] as const satisfies readonly NavItem[]
 
 /** The destinations to show, which the daemon's configuration and what is installed decide. */

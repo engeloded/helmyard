@@ -27,3 +27,10 @@ export function pauseText(limit: UsageLimit, now = new Date()): string {
   const at = new Date(limit.until)
   return at > now ? `Paused by ${which} until ${shortTime(at, now)}.` : `Stopped by ${which}, which has reset. Tell it to go on.`
 }
+
+/** And at the message box, before something is sent that the agent cannot answer yet. */
+export function pausedText(limit: UsageLimit, now = new Date()): string {
+  const reset = limit.until ? new Date(limit.until) : null
+  if (reset && reset <= now) return pauseText(limit, now)
+  return `${pauseText(limit, now)} The agent cannot answer ${reset ? 'before then' : 'until it resets'}.`
+}

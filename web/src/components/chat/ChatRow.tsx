@@ -41,6 +41,8 @@ export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: C
       )
     case 'skipped':
       return <p className="text-[13px] text-muted-foreground">Something here is too long to show. Terminal may have it.</p>
+    case 'unknown':
+      return <p className="text-[13px] text-muted-foreground">Something here cannot be shown. See Terminal.</p>
     case 'shell':
       return <ChatShellOutput entry={entry} conversation={conversation} />
     case 'tool':

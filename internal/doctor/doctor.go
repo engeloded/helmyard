@@ -124,6 +124,7 @@ func Run(ctx context.Context, o Options) []Check {
 		r.jira(ctx)
 	}
 	r.unusedDefault(told.DefaultMissing)
+	r.versions(told.Versions)
 	r.agents(ctx, told.Agents)
 	return r.checks
 }

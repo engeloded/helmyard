@@ -8,6 +8,7 @@ import type { HookStatus, SetupInfo } from './setup'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
+  AgentVersion,
   ChatModesOffered,
   About,
   ActionPrompt,
@@ -260,6 +261,11 @@ export async function listRecovery(): Promise<RecoveryItem[]> {
 
 export function getAgents(): Promise<Agents> {
   return get<Agents>('/agents')
+}
+
+/** getAgentVersions names the version of each agent's program. */
+export function getAgentVersions(): Promise<AgentVersion[]> {
+  return get<{ items: AgentVersion[] }>('/agents/versions').then((answer) => answer.items)
 }
 
 /** getAgentModels is what a configured agent offers to a new session, as getChatModels is for one
