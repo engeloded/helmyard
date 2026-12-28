@@ -32,6 +32,8 @@ export function giveLayersEntries(give: boolean) {
   hasEntries = give
   schedule()
 }
+/** Whether the history has the steps of other panes too, so that a step back could be one of theirs. */
+export const sharesHistory = () => !hasEntries
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((listener) => listener())
 const listen = (listener: () => void) => {

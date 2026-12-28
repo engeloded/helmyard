@@ -269,6 +269,29 @@ test('Back goes to the page before, in the pane that had it', async ({ page }) =
   await expect(paneOf(page, 'Bakery orders')).toBeVisible()
 })
 
+test('a session that is closed in its pane leads that pane to the list, and no other', async ({ page }) => {
+  const kiosk = await launch('shell', 'Ferry kiosk')
+  await openTwo(page)
+  // The last step in the history that the panes share is one of the other pane.
+  await sidebar(page).getByRole('link', { name: 'Sessions', exact: true }).click()
+  await inPane(page, 'Sessions').getByRole('link', { name: /Ferry kiosk/ }).first().click()
+  await expect(inPane(page, 'Ferry kiosk').getByRole('button', { name: 'Session actions' })).toBeVisible()
+  await inPane(page, 'Harbour lights').locator('.xterm-screen').click()
+  await expectFocused(page, 'Harbour lights')
+  await sidebar(page).getByRole('link', { name: 'History', exact: true }).click()
+  await expect(paneOf(page, 'History')).toBeVisible()
+
+  const pane = inPane(page, 'Ferry kiosk')
+  await expect(pane.getByRole('button', { name: 'Close session' })).toHaveCount(0) // the cross there closes the pane
+  await pane.getByRole('button', { name: 'Session actions' }).click()
+  await pane.getByRole('button', { name: 'Close session' }).click()
+  await pane.getByRole('dialog').getByRole('button', { name: 'Kill', exact: true }).click()
+  await expect(paneOf(page, 'Sessions')).toBeVisible()
+  await expect(paneOf(page, 'History')).toBeVisible()
+  await expect(panes(page)).toHaveCount(2)
+  await expect.poll(() => hasTmux(kiosk.tmux_session)).toBe(false)
+})
+
 test('without room beside, the new pane goes below', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 700 })
   await openTwo(page)
