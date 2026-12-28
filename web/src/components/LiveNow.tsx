@@ -13,6 +13,7 @@ import { ServerLabel } from '@/components/ServerLabel'
 import { StateDot } from '@/components/StateDot'
 import { waitingIn } from '@/components/GroupList'
 import type { LiveSession } from '@/api/types'
+import { knownWaits, useAway } from '@/hooks/useAway'
 import { useLeaveEnded } from '@/hooks/useToList'
 import { pauseLabel } from '@/lib/pause'
 import { isShell } from '@/lib/sessionKind'
@@ -23,7 +24,9 @@ import { Tip } from '@/components/ui/tip'
 /** LiveNow opens the list of what runs, in the groups of the home page, from any page. A helper is
  *  left out, unless it waits for the user. Each has a button that ends it, after a question. */
 export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
-  const { snapshot, toast } = useShell()
+  const { snapshot: all, toast } = useShell()
+  const isAway = useAway()
+  const snapshot = all && knownWaits(all, isAway)
   const leaveEnded = useLeaveEnded()
   // Apart from the menu, which closes, and there also when that was the last session.
   const [closing, setClosing] = useState<LiveSession | null>(null)
@@ -46,7 +49,7 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
           <Tip label="Live now">
             <Button ref={trigger} variant="ghost" className="gap-2 px-3.5" aria-label={waiting.size > 0 ? `Live now, ${waiting.size} waiting` : 'Live now'}>
               <Activity aria-hidden="true" className="h-4 w-4" />
-              <span className="tabular-nums">{snapshot.sessions.filter((s) => !s.agent_exited).length}</span>
+              <span className="tabular-nums">{snapshot.sessions.filter((s) => !s.agent_exited && !isAway(s.id)).length}</span>
               {waiting.size > 0 && <StateDot tone="waiting" label={`${waiting.size} waiting`} />}
             </Button>
           </Tip>
@@ -68,8 +71,8 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
                       activeProps={{ className: 'bg-accent' }}
                     >
                       <StateDot
-                        tone={waiting.has(session.id) ? 'waiting' : session.agent_exited ? 'ended' : session.paused ? 'quiet' : 'live'}
-                        label={waiting.has(session.id) ? 'needs you' : session.agent_exited ? 'agent ended' : session.paused ? pauseLabel(session.paused) : session.state}
+                        tone={isAway(session.id) ? 'away' : waiting.has(session.id) ? 'waiting' : session.agent_exited ? 'ended' : session.paused ? 'quiet' : 'live'}
+                        label={isAway(session.id) ? 'not known' : waiting.has(session.id) ? 'needs you' : session.agent_exited ? 'agent ended' : session.paused ? pauseLabel(session.paused) : session.state}
                       />
                       <span className="min-w-0 truncate font-medium">{sessionLabel(session)}</span>
                       {isShell(session) && <SquareTerminal aria-label="shell" className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />}

@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { serverTrouble } from '@/components/ServerLabel'
+import { useAway } from '@/hooks/useAway'
 import { serverOf } from '@/lib/serverRef'
 import { useShell } from '@/routes/shellContext'
 
@@ -9,14 +10,15 @@ interface ServerFilterProps {
   onOnly: (server: string | null) => void
 }
 
-/** ServerFilter narrows the page to one server, and says which of them cannot be reached. What
+/** ServerFilter narrows the page to one server, and says what is wrong with one. That one is away stands above every page (ServersAway). What
  *  waits on a server that is not shown keeps its count here. */
 export function ServerFilter({ only, onOnly }: ServerFilterProps) {
   const { servers = [], selfName, snapshot } = useShell()
+  const isAway = useAway()
   if (servers.length === 0) return null
   const choices = [{ key: null, name: 'All' }, { key: '', name: selfName || 'This server' }, ...servers]
-  const waiting = (key: string | null) => (key === null ? 0 : (snapshot?.needs_you.filter((wait) => serverOf(wait.key) === key).length ?? 0))
-  const troubles = servers.filter((server) => only === null || only === server.key).map((server) => ({ key: server.key, text: serverTrouble(server) })).filter(({ text }) => text)
+  const waiting = (key: string | null) => (key === null ? 0 : (snapshot?.needs_you.filter((wait) => serverOf(wait.key) === key && !isAway(wait.key)).length ?? 0))
+  const troubles = servers.filter(({ key, state }) => state === 'online' && (only === null || only === key)).map((server) => ({ key: server.key, text: serverTrouble(server) })).filter(({ text }) => text)
   return (
     <div className="space-y-2">
       <div role="group" aria-label="Servers" className="flex flex-wrap gap-1.5">

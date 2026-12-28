@@ -16,6 +16,14 @@ export function formatRelative(iso: string): string {
   return Number.isNaN(Date.parse(iso)) ? iso : `${formatElapsed(iso)} ago`
 }
 
+/** The time of day, and the date too when it was not today. */
+export function clockOrDate(iso: string, now = new Date()): string {
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return iso
+  const isToday = at.toDateString() === now.toDateString()
+  return at.toLocaleString(undefined, { ...(!isToday && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })
+}
+
 /** A timestamp in the user's own date and time format, "" for none. */
 export function formatTime(iso: string): string {
   if (!iso) return ''

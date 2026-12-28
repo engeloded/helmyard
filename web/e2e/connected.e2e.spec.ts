@@ -1,10 +1,10 @@
 import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { test, expect } from '@playwright/test'
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { claudeTalk, needsPermission } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
-import { daemonApi, launch, showTerminal } from './helpers'
+import { daemonApi, launch, showTerminal, tmux } from './helpers'
 import { config, makeRun } from './setup'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
@@ -25,13 +25,27 @@ async function twoServers(onFirst?: () => Promise<unknown>) {
     fs.mkdirSync(path.join(there.state.home, '.local/bin'), { recursive: true })
     fs.symlinkSync(there.state.bin, path.join(there.state.home, '.local/bin/helmyard'))
     const env = Object.entries(there.state.env).map(([name, value]) => `'${name}=${value}'`).join(' ')
-    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nexec env -i ${env} /bin/sh -c "$3"\n`, { mode: 0o755 })
+    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nif [ -e '${bin}/off' ]; then sleep 2; echo 'ssh: connect to host box port 22: Operation timed out' >&2; exit 255; fi\necho $$ >> '${bin}/pids'\nexec env -i ${env} /bin/sh -c "$3"\n`, { mode: 0o755 })
     cp.execFileSync(hub.state.bin, ['servers', 'add', '--use-my-ssh', '--name', 'my-vm', 'box'], { env: hub.state.env, stdio: 'pipe' })
   } catch (error) {
     await teardown()
     throw error
   }
-  return { hub, there, teardown }
+  // The VPN: when it goes off, nothing ends the connection, and nothing comes through it any more.
+  const vpn = {
+    off: () => {
+      fs.writeFileSync(path.join(bin, 'off'), '')
+      for (const pid of fs.readFileSync(path.join(bin, 'pids'), 'utf8').trim().split('\n').map(Number)) {
+        try {
+          process.kill(-pid, 'SIGSTOP') // the hub gives each a group of its own
+        } catch {
+          // an earlier connection, which has ended
+        }
+      }
+    },
+    on: () => fs.rmSync(path.join(bin, 'off')),
+  }
+  return { hub, there, teardown, vpn }
 }
 
 test('the sessions of a connected server are in the list, and one of them works through it', async ({ browser }) => {
@@ -244,3 +258,96 @@ test('the Settings list the server with its state, say how to add one, and remov
     await teardown()
   }
 })
+
+test('a server behind a VPN that goes off is said to be away on every page, and comes back by itself with all that happened', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let atHome = ''
+  const { hub, teardown, vpn } = await twoServers(async () => { atHome = (await launch('shell', 'at home')).id })
+  try {
+    const shell = await launch('shell', 'far away')
+    const talk = await claudeTalk()
+    const contexts: BrowserContext[] = []
+    const open = async (view: 'full' | 'simple', phone: boolean, at: string) => {
+      const context = await browser.newContext(phone ? { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage } : { storageState: hub.storage })
+      contexts.push(context)
+      const page = await context.newPage()
+      await page.addInitScript((view) => localStorage.setItem('helmyard-view', view), view)
+      await page.goto(hub.state.baseURL + at)
+      return page
+    }
+    const home = await open('full', false, '/')
+    await expect(home.locator('[data-session] [data-server]').filter({ hasText: 'my-vm' })).toHaveCount(2)
+    const key = (await (await home.request.get(`${hub.state.baseURL}/api/servers`)).json()).items[0].key as string
+    const terminal = await open('full', false, `/sessions/${key}~${shell.id}`)
+    await showTerminal(terminal)
+    const chat = await open('simple', true, `/sessions/${key}~${talk.id}`)
+    const box = chat.getByRole('textbox', { name: 'Message' })
+    await box.fill('typed before the VPN went off')
+    const small = await open('full', true, `/sessions/${key}~${shell.id}`)
+    await showTerminal(small)
+    // A terminal of the main server has nothing to do with it.
+    const own = await open('full', false, `/sessions/${atHome}`)
+    await showTerminal(own)
+    const pages = { home, terminal, small, own, chat, settings: await open('full', true, '/settings'), list: await open('simple', true, '/'), history: await open('simple', false, '/history') }
+    await home.waitForTimeout(4_000) // the hub knows what waited before
+
+    // No terminal changes its size, which would paint the agent anew.
+    const size = () => Promise.all([terminal, small, own].map((page) => page.locator('.terminal-shell').boundingBox()))
+    const before = await size()
+    vpn.off()
+    const began = Date.now()
+    needsPermission(talk, 'May I delete the build?')
+    for (const [name, page] of Object.entries(pages)) {
+      const line = awayOn(page)
+      if (name === 'own') {
+        await page.screenshot({ path: test.info().outputPath('vpn-off-own-folded.png') })
+        await line.getByRole('button', { name: 'my-vm is away' }).click()
+      }
+      await expect(line).toContainText('my-vm is offline', { timeout: 45_000 })
+      if (name === 'home') expect(Date.now() - began).toBeLessThan(30_000)
+      await expect(line).toContainText('if it needs a VPN, is that on?', { timeout: 20_000 })
+      await expect(line.getByRole('button', { name: 'Try my-vm again' })).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+      await page.screenshot({ path: test.info().outputPath(`vpn-off-${name}.png`) })
+    }
+    await expect(home.getByRole('link', { name: 'Open session far away' })).toBeVisible()
+    await expect(home.getByText('(offline)').first()).toBeVisible()
+    // Nothing claims to know how they stand.
+    await expect(home.getByText('One is live. Two are out of reach.')).toBeVisible()
+    await expect(home.locator('[data-session]').getByText('not known')).toHaveCount(2)
+    await expect(terminal.getByText('running', { exact: true })).toHaveCount(0)
+    const refused = await home.evaluate(async (key) => {
+      const began = Date.now()
+      const answer = await fetch(`/api/servers/${key}/api/sessions`)
+      return { status: answer.status, took: Date.now() - began }
+    }, key)
+    expect(refused.status).toBe(503)
+    expect(refused.took).toBeLessThan(1_000)
+    await expect(box).toHaveValue('typed before the VPN went off')
+
+    expect(await size()).toEqual(before)
+    const again = awayOn(pages.list).getByRole('button', { name: 'Try my-vm again' })
+    await again.click()
+    await expect(again).toHaveText('Trying…')
+    await expect(again).toHaveText('Try again', { timeout: 15_000 })
+    vpn.on() // and nobody clicks
+    for (const page of Object.values(pages)) await expect(awayOn(page)).toBeHidden({ timeout: 30_000 })
+    expect(await size()).toEqual(before)
+    await expect(box).toHaveValue('typed before the VPN went off')
+    // The terminal that was open all the time takes input again.
+    await terminal.locator('[data-terminal] textarea').first().focus()
+    await expect(async () => {
+      await terminal.keyboard.type('echo back-$((40+2))\n')
+      expect(tmux('capture-pane', '-p', '-t', shell.tmux_session)).toContain('back-42')
+    }).toPass({ timeout: 30_000 })
+    await expect(home.getByRole('button', { name: 'Notifications (1 unread)' }).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 })
+    await home.waitForTimeout(3_000)
+    await home.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
+    await expect(home.getByRole('list', { name: 'Notification history' }).getByRole('listitem')).toHaveCount(1)
+    await Promise.all(contexts.map((context) => context.close()))
+  } finally {
+    await teardown()
+  }
+})
+
+const awayOn = (page: Page) => page.getByRole('region', { name: 'Servers that are away' })
