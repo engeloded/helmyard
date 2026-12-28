@@ -187,6 +187,8 @@ test('a login that ends while panes are open takes the whole window to the login
 test('a tab is renamed by the keys and from its menu', async ({ page }) => {
   await home(page)
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  // Opening the tab gives the new pane the keyboard once its page is ready.
+  await expect(inPane(page, 'Sessions').locator('#main-content')).toBeFocused()
   const button = tabs(page).nth(1).getByRole('button').first()
   await button.focus()
   await page.keyboard.press('F2')
