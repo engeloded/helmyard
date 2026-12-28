@@ -77,7 +77,7 @@ func TestUninstallLeavesWhatIsNotOurs(t *testing.T) {
 		"the user had it": {false, func(*tailscaletest.Fake) {}, "before Helmyard"},
 		// The daemon keeps what the record names, also when a change that stopped half way listed it.
 		"the user had it, and it is on the list": {false, nil, "before Helmyard"},
-		"another name now":                       {true, func(f *tailscaletest.Fake) { f.Rename("new.example.com") }, "tailscale serve reset"},
+		"another name now":                       {true, func(f *tailscaletest.Fake) { f.Rename("new.example.com") }, "works again. Take it away then: " + place(7443).OffCommand()},
 		"something else now":                     {true, func(f *tailscaletest.Fake) { f.Write("at-7443", "http://127.0.0.1:3000") }, "something else"},
 		"made public by user":                    {true, func(f *tailscaletest.Fake) { f.Write("serve", `{"AllowFunnel":{"`+tailscaletest.Name+`:7443":true}}`) }, "something else"},
 		"changed, and leads here": {true, func(f *tailscaletest.Fake) {

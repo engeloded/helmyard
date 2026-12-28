@@ -64,11 +64,11 @@ func remoteOff(c *call, args []string) error {
 	if _, err := c.applied(changed); err != nil {
 		return err
 	}
-	return c.sayWhatWasUndone(got.Way)
+	return c.sayWhatWasUndone(got)
 }
 
-// sayWhatWasUndone looks whether what was served for the address is gone.
-func (c *call) sayWhatWasUndone(way remote.Way) error {
+// sayWhatWasUndone looks whether what was served for the address is gone. was is the state before the removal.
+func (c *call) sayWhatWasUndone(was api.RemoteStatus) error {
 	if *c.json {
 		return nil
 	}
@@ -87,7 +87,8 @@ func (c *call) sayWhatWasUndone(way remote.Way) error {
 		fmt.Fprintln(c.stdout, "Helmyard is still taking away what it had Tailscale serve for it. helmyard remote says later whether anything is left.")
 	case len(now.Leftovers) > 0:
 		c.printLeftovers(now.Leftovers)
-	case way == remote.Tailscale:
+	case was.OutOfReach != nil: // said before the question
+	case was.Way == remote.Tailscale:
 		fmt.Fprintln(c.stdout, "What Helmyard had Tailscale serve for it was taken away. tailscale serve status shows what is left there.")
 	}
 	return nil
@@ -174,6 +175,10 @@ func (c *call) sayWhatGoes(got api.RemoteStatus) {
 	if got.Way == remote.Tailscale {
 		after = "Helmyard also takes away what it had Tailscale serve for it. An entry that you made\n" +
 			"or changed yourself stays."
+		if old := got.OutOfReach; old != nil {
+			after = fmt.Sprintf("What Tailscale serves for it stays: this computer has\nanother name or account there now, so nobody gets to it. "+
+				"With the old one it works again. Take it away\nthen: %s", plain(old.Command))
+		}
 	}
 	fmt.Fprintf(c.stdout, "This removes %s from Helmyard. Devices that use that address lose their connection,\n"+
 		"unless allowed_origins in your configuration lists it too. %s\n", what, after)

@@ -126,6 +126,7 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
           way={status.way}
           alsoAllowed={alsoAllowed}
           after={heading}
+          outOfReach={status.out_of_reach}
           onRemove={() => {
             setRemoving(false)
             change.start(null)

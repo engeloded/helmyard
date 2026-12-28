@@ -249,6 +249,16 @@ describe('set up through Tailscale', () => {
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith(false, expect.any(AbortSignal)))
   })
 
+  it('says before removal that the entry of another name stays', async () => {
+    api.get.mockResolvedValue(statusOf({ way: 'tailscale', origin: 'https://old.example.com:7443', ways: ['tailscale', 'other'], out_of_reach: { origin: 'https://old.example.com:7443', command: 'tailscale serve --https=7443 off' } }))
+    await show()
+    press('Remove')
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('The Tailscale entry stays')
+    expect(dialog).toHaveTextContent('tailscale serve --https=7443 off')
+    expect(dialog).not.toHaveTextContent('takes away')
+  })
+
   it('says that a public address is closed until that is undone', async () => {
     const warning = 'Tailscale Funnel opens port 7443 to the whole internet, so Helmyard has closed this address: turn Funnel off for it'
     api.get.mockResolvedValue(tailnetSetUp({ warning, origins: [] }))

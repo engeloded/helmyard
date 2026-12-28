@@ -83,8 +83,8 @@ func (u *removal) undoRemote(ctx context.Context) error {
 		case ctx.Err() != nil:
 			return ctx.Err()
 		case errors.Is(err, tailscale.ErrOtherName):
-			u.h.say("kept: %s is of another name of this machine in Tailscale. Nobody gets to it there now. It can only\n"+
-				"be taken away with all other entries: tailscale serve reset", at.Origin())
+			u.h.say("kept: %s is of another name or account of this machine in Tailscale. Nobody gets to it there now, but with\n"+
+				"that name or account it works again. Take it away then: %s", at.Origin(), at.OffCommand())
 		case errors.Is(err, tailscale.ErrChanged):
 			u.remote.left = append(u.remote.left, at)
 			u.h.say("kept: you changed what Tailscale serves at %s, and it still leads to Helmyard's port. To take it\naway: %s",

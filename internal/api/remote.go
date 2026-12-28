@@ -60,6 +60,8 @@ type RemoteStatus struct {
 	Changing bool `json:"changing,omitempty"`
 	// Leftovers are what Helmyard made for an earlier address and could not take away.
 	Leftovers []RemoteLeftover `json:"leftovers"`
+	// OutOfReach is what Tailscale serves for this address under another name of the machine. It outlives a removal.
+	OutOfReach *RemoteLeftover `json:"out_of_reach,omitempty"`
 	// Ways are those that can be set up here.
 	Ways []remote.Way `json:"ways"`
 	// Origins are the https addresses in force, for each of which there can be a QR code.
@@ -83,6 +85,7 @@ func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
 	if record != nil {
 		out.Way, out.Origin, out.Unproven = record.Way, record.Origin, record.Unproven
 	}
+	out.OutOfReach = s.underOldName(record)
 	if out.InForce {
 		out.Warning = s.remoteWarning()
 	}

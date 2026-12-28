@@ -138,7 +138,7 @@ func TestRemoteOffOfTailscale(t *testing.T) {
 		refusals     []string
 		code         int
 		asked        []string
-		said         []string
+		said, unsaid []string
 	}{
 		{name: "undone", typed: "y\n", status: tailSet, then: nothingSet, asked: []string{gone},
 			said: []string{"Tailscale", "stays", "taken away"}},
@@ -157,6 +157,8 @@ func TestRemoteOffOfTailscale(t *testing.T) {
 			said: []string{"the list cannot be read", "without --yes"}},
 		{name: "a list that cannot be read", typed: "y\ny\n", status: tailSet, then: nothingSet,
 			refusals: []string{refusedFor("leftover", "the list cannot be read")}, asked: []string{gone, forget, gone}},
+		{name: "of another name", typed: "y\n", status: strings.Replace(tailSet, `"in_force":true`, `"in_force":true,"out_of_reach":{"origin":"https://my-machine.tail1234.ts.net:7443","command":"tailscale serve --https=7443 off"}`, 1),
+			then: nothingSet, asked: []string{gone}, said: []string{"stays: this computer has", "tailscale serve --https=7443 off"}, unsaid: []string{"was taken away", "also takes away"}},
 	} {
 		var typed *string
 		if c.typed != "" {
@@ -166,6 +168,11 @@ func TestRemoteOffOfTailscale(t *testing.T) {
 		code, out := command(append([]string{"remote", "off"}, c.args...)...)
 		if code != c.code || !slices.Equal(d.asked, c.asked) {
 			t.Errorf("%s: %d %q\n%s", c.name, code, d.asked, out)
+		}
+		for _, unsaid := range c.unsaid {
+			if strings.Contains(out, unsaid) {
+				t.Errorf("%s: %q in %s", c.name, unsaid, out)
+			}
 		}
 		for _, said := range c.said {
 			if !strings.Contains(out, said) {

@@ -182,7 +182,13 @@ func (s *Server) leaveOldPort(ctx context.Context, served *remote.Served) {
 		s.remoteMu.Unlock()
 	}()
 	changed, err := s.cfg.Tailscale.Unserve(ctx, served.Place)
-	if ctx.Err() != nil || changed {
+	if ctx.Err() != nil {
+		return
+	}
+	if changed { // something of the user's is there now, and nobody may be told to take that away
+		watch.mu.Lock()
+		watch.left = false
+		watch.mu.Unlock()
 		return
 	}
 	if err == nil {
@@ -259,6 +265,21 @@ func (s *Server) openOrigins(all []string) []string {
 	return slices.DeleteFunc(slices.Clone(all), func(one string) bool { return strings.EqualFold(one, s.cfg.Remote.Origin) })
 }
 
+// underOldName is the entry of the record when the machine has another name or account in Tailscale now: then it can
+// neither be used nor taken away, and works again with the old one.
+func (s *Server) underOldName(record *remote.Record) *RemoteLeftover {
+	if record == nil || record.Tailscale == nil || !record.Tailscale.Made {
+		return nil
+	}
+	s.remoteWatch.mu.Lock()
+	defer s.remoteWatch.mu.Unlock()
+	at := record.Tailscale.Place
+	if name := s.remoteWatch.name; name == "" || strings.EqualFold(name, at.Name) {
+		return nil
+	}
+	return &RemoteLeftover{at.Origin(), at.OffCommand()}
+}
+
 // remoteWarning is what is wrong with the entry, "" for nothing that is known.
 func (s *Server) remoteWarning() string {
 	served := s.watched()
@@ -272,10 +293,11 @@ func (s *Server) remoteWarning() string {
 	switch {
 	case shut && entry == "":
 		return "Tailscale does not answer, so Helmyard does not know whether this address is private and keeps it closed: look at tailscale status"
-	case isPublic(view):
-		return fmt.Sprintf("Tailscale Funnel opens port %d to the whole internet, so Helmyard has closed this address: turn Funnel off for it", publicPort(view, served.Port))
+	// Before Funnel, which Tailscale does not turn off for a name that is not the machine's now.
 	case name != "" && !strings.EqualFold(name, served.Name):
 		return "this machine is " + name + " in Tailscale now, so Helmyard has closed the address with the old name: set it up again, at another port. If another machine can have taken the old name, log your devices out"
+	case isPublic(view):
+		return fmt.Sprintf("Tailscale Funnel opens port %d to the whole internet, so Helmyard has closed this address: turn Funnel off for it", publicPort(view, served.Port))
 	case !view.Reaches && left:
 		return fmt.Sprintf("Helmyard has port %s now, and could not take away its entry of Tailscale that leads to port %s. Take it away with: %s. Then set the address up again. ",
 			s.cfg.Port, served.To, served.OffCommand()) + oldPort
@@ -310,7 +332,13 @@ func (s *Server) refuseOtherPort(ctx context.Context, w http.ResponseWriter, che
 		return refuse("the configuration has another port than Helmyard runs at, %s instead of %s: apply it first, or put listen back", port, s.cfg.Port)
 	}
 	first := fmt.Sprintf("give listen the port %s and remove the address of the remote access. Then change the port", s.cfg.Port)
-	if record, err := remote.Load(s.cfg.DataDir); err != nil || record != nil && record.Tailscale != nil {
+	record, err := remote.Load(s.cfg.DataDir)
+	switch {
+	case errors.Is(err, remote.ErrNewer):
+		return refuse("%v, so Tailscale may lead your devices to port %s of this computer. Use that version to change the port, or put listen back", err, s.cfg.Port)
+	case err != nil:
+		return refuse("%v, so Tailscale may lead your devices to port %s of this computer. First %s", err, s.cfg.Port, first)
+	case record != nil && record.Tailscale != nil:
 		return refuse("Tailscale leads your devices to port %s of this computer. First %s, and set the address up again", s.cfg.Port, first)
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)

@@ -465,6 +465,13 @@ func TestAnotherPortOfTheDaemon(t *testing.T) {
 	if got := r.remoteStatus().Warning; !strings.Contains(got, place7443.OffCommand()) || !strings.Contains(got, "port 7171") {
 		t.Errorf("%q", got)
 	}
+	// Nobody is told to take away what the user has put there since.
+	fake.Write("at-7443", "http://127.0.0.1:3000")
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus().Warning; strings.Contains(got, place7443.OffCommand()) || !strings.Contains(got, "your own entry") {
+		t.Errorf("%q", got)
+	}
+	fake.Write("at-7443", target)
 	fake.Forget("deny")
 	if status, raw := r.change("PUT", "/api/remote", putTail); status != 202 || fake.At("7443") != "http://127.0.0.1:7999" {
 		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
@@ -1002,16 +1009,58 @@ func TestNothingComesByFunnelWithABrokenRecord(t *testing.T) {
 
 // After a move by hand an entry that is only out of sight is still ours.
 func TestAnEntryOutOfSightIsStillOurs(t *testing.T) {
+	for _, account := range []bool{false, true} {
+		r, fake := tailscaleRig(t)
+		r.change("PUT", "/api/remote", putTail)
+		fake.Rename("new.example.com")
+		if account { // whose entries are not shown at all
+			fake.Write("serve", "null")
+		}
+		r.movedTo("7999")
+		r.restarted()
+		r.check(r.server.WatchRemote(t.Context()))
+		fake.Rename("example.com")
+		if account {
+			fake.Forget("serve")
+		}
+		r.restarted()
+		r.check(r.server.WatchRemote(t.Context()))
+		if fake.At("7443") != "" {
+			t.Errorf("another account: %v: it leads to %s", account, fake.At("7443"))
+		}
+	}
+}
+
+// Who removes the address hears before that the entry of another name or account stays, and when it works again.
+func TestWhatARemovalCannotReach(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus().OutOfReach; got != nil {
+		t.Errorf("%+v", got)
+	}
 	fake.Rename("new.example.com")
-	r.movedTo("7999")
-	r.restarted()
+	fake.Write("serve", `{"AllowFunnel":{"example.com:7443":true}}`)
 	r.check(r.server.WatchRemote(t.Context()))
-	fake.Rename("example.com")
-	r.restarted()
-	r.check(r.server.WatchRemote(t.Context()))
-	if fake.At("7443") != "" {
-		t.Errorf("it leads to %s", fake.At("7443"))
+	got := r.remoteStatus()
+	if got.OutOfReach == nil || got.OutOfReach.Origin != tailOrigin || got.OutOfReach.Command != place7443.OffCommand() {
+		t.Errorf("%+v", got.OutOfReach)
+	}
+	// Funnel cannot be turned off for the old name.
+	if !strings.Contains(got.Warning, "at another port") {
+		t.Errorf("%q", got.Warning)
+	}
+}
+
+// A record that cannot be read says nothing of Tailscale, and the refusal does not pretend that it does.
+func TestAnotherPortWithARecordThatCannotBeRead(t *testing.T) {
+	for text, says := range map[string]string{"{": "remove the address", `{"version":99}`: "that version"} {
+		r, _ := tailscaleRig(t)
+		r.check(os.WriteFile(filepath.Join(r.dir, remote.RecordFile), []byte(text), 0o600))
+		status, raw := r.change("PUT", "/api/config", r.saving("listen: 127.0.0.1:7999\n"))
+		if status != 409 || !strings.Contains(raw, "other_port") || !strings.Contains(raw, "may lead") || !strings.Contains(raw, says) {
+			t.Errorf("%s: %d %s", text, status, raw)
+		}
 	}
 }

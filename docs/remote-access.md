@@ -59,9 +59,10 @@ another port all the same, because you changed the file yourself, it takes its o
 stays: change it yourself. If others use the same computer, log your devices out then, since a program of theirs could have had the
 old port meanwhile.
 
-**When the machine gets another name in Tailscale,** Helmyard closes the address with the old one. Set it up again at another port. The
-old entry stays in Tailscale's settings, where nobody gets to it, and only `tailscale serve reset` takes it away, with all others. If you give
-the machine its old name back, the entry works again: look at `tailscale serve status` then.
+**When the machine gets another name in Tailscale, or another account,** Helmyard closes the address with the old name. Set it up again at
+another port. The old entry stays in Tailscale's settings, where nobody gets to it, and a removal does not take it away. With the old name
+or account it works again: look at `tailscale serve status` then, and turn it off with the command above. For a former name of the same account
+`tailscale serve reset` takes it away at once, with all other entries.
 
 `helmyard remote off` tries again when no address is set up any more. `helmyard uninstall --purge` deletes Helmyard's list of
 such entries with its data, so note the command that it prints.

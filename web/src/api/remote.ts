@@ -21,6 +21,8 @@ export interface RemoteStatus {
   changing?: boolean
   /** What Helmyard made for an earlier address and could not take away. None while a change is under way. */
   leftovers: RemoteLeftover[]
+  /** What Tailscale serves for this address under another name of the machine. It outlives a removal. */
+  out_of_reach?: RemoteLeftover
   ways: RemoteWay[]
   /** The https addresses in force, for each of which there can be a QR code. */
   origins: string[]
