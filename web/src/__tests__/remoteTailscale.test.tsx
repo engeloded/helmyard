@@ -241,6 +241,7 @@ describe('set up through Tailscale', () => {
   it('says what removing takes away', async () => {
     api.get.mockResolvedValue(tailnetSetUp())
     api.remove.mockResolvedValue(saved)
+    api.look.mockResolvedValue(undefined)
     await show()
     press('Remove')
     expect(screen.getByRole('dialog')).toHaveTextContent('takes away the Tailscale entry that it made')
@@ -249,12 +250,15 @@ describe('set up through Tailscale', () => {
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith(false, expect.any(AbortSignal)))
   })
 
-  it('says before removal that the entry of another name stays', async () => {
-    api.get.mockResolvedValue(statusOf({ way: 'tailscale', origin: 'https://old.example.com:7443', ways: ['tailscale', 'other'], out_of_reach: { origin: 'https://old.example.com:7443', command: 'tailscale serve --https=7443 off' } }))
+  it('looks before removal, and says that the entry of another name stays', async () => {
+    api.get.mockResolvedValue(tailnetSetUp())
+    api.look.mockResolvedValue(undefined)
     await show()
+    api.get.mockResolvedValue({ ...tailnetSetUp(), out_of_reach: { origin: 'https://old.example.com:7443', command: 'tailscale serve --https=7443 off' } })
     press('Remove')
     const dialog = screen.getByRole('dialog')
-    expect(dialog).toHaveTextContent('The Tailscale entry stays')
+    await waitFor(() => expect(dialog).toHaveTextContent('The Tailscale entry stays'))
+    expect(api.look).toHaveBeenCalledOnce()
     expect(dialog).toHaveTextContent('tailscale serve --https=7443 off')
     expect(dialog).not.toHaveTextContent('takes away')
   })

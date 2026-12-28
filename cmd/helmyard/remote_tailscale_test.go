@@ -127,7 +127,7 @@ func TestRemoteOffWaitsForTheEnd(t *testing.T) {
 }
 
 func TestRemoteOffOfTailscale(t *testing.T) {
-	const gone, clear, forget = "DELETE /api/remote", "DELETE /api/remote/leftovers", "DELETE /api/remote/leftovers?forget=true"
+	const look, gone, clear, forget = "POST /api/remote/look", "DELETE /api/remote", "DELETE /api/remote/leftovers", "DELETE /api/remote/leftovers?forget=true"
 	stillThere := strings.Replace(nothingSet, `"in_force":true`, `"in_force":true,`+leftOver, 1)
 	denied := refusedFor("tailscale_denied", "not allowed")
 	for _, c := range []struct {
@@ -140,9 +140,9 @@ func TestRemoteOffOfTailscale(t *testing.T) {
 		asked        []string
 		said, unsaid []string
 	}{
-		{name: "undone", typed: "y\n", status: tailSet, then: nothingSet, asked: []string{gone},
+		{name: "undone", typed: "y\n", status: tailSet, then: nothingSet, asked: []string{look, gone},
 			said: []string{"Tailscale", "stays", "taken away"}},
-		{name: "something is left", typed: "y\n", status: tailSet, then: stillThere, asked: []string{gone},
+		{name: "something is left", typed: "y\n", status: tailSet, then: stillThere, asked: []string{look, gone},
 			said: []string{"could not", "tailscale serve --https=7443 off"}},
 		{name: "what is left, tried again", typed: "y\n", status: leftAlone, asked: []string{clear},
 			said: []string{"tailscale serve --https=7443 off", "Taken away"}},
@@ -153,12 +153,12 @@ func TestRemoteOffOfTailscale(t *testing.T) {
 			said: []string{"Forgotten"}},
 		{name: "not forgotten", typed: "y\n\n", status: leftAlone, refusals: []string{denied}, code: exitFailed, asked: []string{clear}},
 		{name: "a list that cannot be read, without asking", args: []string{"--yes"}, status: tailSet,
-			refusals: []string{refusedFor("leftover", "the list cannot be read")}, code: exitFailed, asked: []string{gone},
+			refusals: []string{refusedFor("leftover", "the list cannot be read")}, code: exitFailed, asked: []string{look, gone},
 			said: []string{"the list cannot be read", "without --yes"}},
 		{name: "a list that cannot be read", typed: "y\ny\n", status: tailSet, then: nothingSet,
-			refusals: []string{refusedFor("leftover", "the list cannot be read")}, asked: []string{gone, forget, gone}},
+			refusals: []string{refusedFor("leftover", "the list cannot be read")}, asked: []string{look, gone, forget, gone}},
 		{name: "of another name", typed: "y\n", status: strings.Replace(tailSet, `"in_force":true`, `"in_force":true,"out_of_reach":{"origin":"https://my-machine.tail1234.ts.net:7443","command":"tailscale serve --https=7443 off"}`, 1),
-			then: nothingSet, asked: []string{gone}, said: []string{"stays: this computer has", "tailscale serve --https=7443 off"}, unsaid: []string{"was taken away", "also takes away"}},
+			then: nothingSet, asked: []string{look, gone}, said: []string{"stays: this computer has", "tailscale serve --https=7443 off"}, unsaid: []string{"was taken away", "also takes away"}},
 	} {
 		var typed *string
 		if c.typed != "" {

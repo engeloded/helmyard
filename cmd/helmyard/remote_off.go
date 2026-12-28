@@ -36,6 +36,15 @@ func remoteOff(c *call, args []string) error {
 	if got.Newer {
 		return errors.New(plain(got.Problem) + ": run helmyard update, or go back to the version that made it")
 	}
+	if got.Way == remote.Tailscale {
+		// The last look can be older than another name or account, which decides what a removal can take away.
+		if _, err := ask(http.MethodPost, "/api/remote/look", nil); err == nil {
+			got = api.RemoteStatus{}
+			if _, err := c.ask(http.MethodGet, "/api/remote", nil, &got); err != nil {
+				return err
+			}
+		}
+	}
 	c.sayWhatGoes(got)
 	if !yes {
 		ask := c.asker()

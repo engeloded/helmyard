@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { lookAtRemote } from '@/api/client'
 import type { RemoteStatus } from '@/api/remote'
 import { Button } from '@/components/ui/button'
 import { isHttps, sentence } from '@/lib/remote'
@@ -61,6 +62,11 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
   const { step } = change
   const busy = step.phase === 'sending' || step.phase === 'asking'
   const waits = step.phase === 'restarting' || step.phase === 'late' || step.phase === 'moved'
+  const askToRemove = () => {
+    setRemoving(true)
+    // The last look can be older than another name or account, which decides what a removal can take away.
+    if (status.way === 'tailscale') void lookAtRemote().then(reload, () => {})
+  }
   const own = allowed.filter(isHttps)
   const alsoAllowed = own.some((origin) => origin.toLowerCase() === status.origin)
   return (
@@ -95,7 +101,7 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
                   setCancelled(false)
                   setEditing(true)
                 }}
-                onRemove={() => setRemoving(true)}
+                onRemove={askToRemove}
               />}
             {!status.problem && status.ways.length > 0 && (status.way === '' || editing) && (
               <SetAddress

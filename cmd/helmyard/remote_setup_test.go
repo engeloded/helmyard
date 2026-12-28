@@ -37,6 +37,8 @@ func (d *remoteFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.asked = append(d.asked, strings.TrimSpace(r.Method+" "+r.URL.RequestURI()+" "+string(body)))
 	}
 	switch r.Method + " " + r.URL.Path {
+	case "POST /api/remote/look":
+		w.WriteHeader(http.StatusNoContent)
 	case "GET /api/remote/tailscale":
 		answer := d.tail[0]
 		if len(d.tail) > 1 {
