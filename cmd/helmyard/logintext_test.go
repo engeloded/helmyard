@@ -178,8 +178,11 @@ func TestSSHTakesWhatIsPrinted(t *testing.T) {
 			}
 		}
 	}
-	if got := asks(hostEntry("", "me", "fe80::1%eth0", "2222"), entryName); got != "me fe80::1%eth0 2222" {
-		t.Error(got)
+	// ssh has the system read the address. That of macOS leaves out the name of an interface that is not
+	// there, so this is one that every machine of the system has.
+	link := "fe80::1%" + map[bool]string{true: "lo0", false: "lo"}[hostOS == "darwin"]
+	if got, want := asks(hostEntry("", "me", link, "2222"), entryName), "me "+link+" 2222"; got != want {
+		t.Errorf("%s, not %s", got, want)
 	}
 	if got := asks(hostEntry("", "", "fd00::1", "2222"), entryName); !strings.HasSuffix(got, " fd00::1 2222") {
 		t.Error(got)

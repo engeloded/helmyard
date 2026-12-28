@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,9 +72,11 @@ func fakeSSH(args []string) int {
 			}
 		}
 	}
-	cmd := exec.Command("/bin/sh", "-c", "echo Welcome to this machine; "+command)
+	login, _ := os.ReadFile(filepath.Join(there, "login-shell")) // sshd runs commands with it, and names it in SHELL
+	shell := cmp.Or(string(login), "/bin/sh")
+	cmd := exec.Command(shell, "-c", "echo Welcome to this machine; "+command)
 	cmd.Env = []string{asProgram + "=1", "HOME=" + there, "PATH=/usr/bin:/bin", "HELMYARD_DATA_DIR=" + filepath.Join(there, "data"),
-		"XDG_CONFIG_HOME=" + there, "GOCOVERDIR=" + there}
+		"XDG_CONFIG_HOME=" + there, "GOCOVERDIR=" + there, "SHELL=" + shell}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	var exit *exec.ExitError
 	if err := cmd.Run(); errors.As(err, &exit) {
@@ -328,42 +331,56 @@ func TestTheHookCommandsKnowTheProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, address := range []string{"box", "ssh://me@box:2222", "in a login shell"} {
-		hub, box := twoMachines(t)
-		agents, claude, codex := filepath.Join(box.dir, "agents"), filepath.Join(box.dir, "my claude"), filepath.Join(box.dir, "my codex")
-		profile := "echo Good morning\nPATH=\"" + agents + ":$PATH\"\nexport CLAUDE_CONFIG_DIR='" + claude + "' CODEX_HOME='" + codex + "'\n"
-		if err := errors.Join(os.Mkdir(agents, 0o700), os.Symlink(fake, filepath.Join(agents, "codex")), os.WriteFile(filepath.Join(box.dir, ".profile"), []byte(profile), 0o600),
-			os.WriteFile(filepath.Join(hub.dir, "hosts", "me@box:2222"), []byte(box.dir), 0o600)); err != nil {
+	// The login shell of a Mac is zsh for most, which reads no .profile, and bash for some.
+	profiles := map[string]string{"/bin/bash": ".profile"}
+	if hostOS == "darwin" {
+		profiles["/bin/zsh"] = ".zprofile"
+	}
+	for login, file := range profiles {
+		for _, address := range []string{"box", "ssh://me@box:2222", "in a login shell"} {
+			theHookCommandsKnowTheProfile(t, fake, login, file, address)
+		}
+	}
+}
+
+func theHookCommandsKnowTheProfile(t *testing.T, fake, login, file, address string) {
+	t.Helper()
+	hub, box := twoMachines(t)
+	box.more = []string{"SHELL=" + login}
+	agents, claude, codex := filepath.Join(box.dir, "agents"), filepath.Join(box.dir, "my claude"), filepath.Join(box.dir, "my codex")
+	profile := "echo Good morning\nPATH=\"" + agents + ":$PATH\"\nexport CLAUDE_CONFIG_DIR='" + claude + "' CODEX_HOME='" + codex + "'\n"
+	if err := errors.Join(os.Mkdir(agents, 0o700), os.Symlink(fake, filepath.Join(agents, "codex")), os.WriteFile(filepath.Join(box.dir, file), []byte(profile), 0o600),
+		os.WriteFile(filepath.Join(box.dir, "login-shell"), []byte(login), 0o600),
+		os.WriteFile(filepath.Join(hub.dir, "hosts", "me@box:2222"), []byte(box.dir), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	for _, what := range []string{"hooks install", "hooks approve"} {
+		from, command := hub, onServer(address, what)
+		if address == "in a login shell" {
+			from, command = box, login+" -lc '~/.local/bin/helmyard "+what+"'"
+		}
+		shell, out := from.program()
+		shell.Path, shell.Args = "/bin/sh", []string{"sh", "-c", command}
+		if err := shell.Start(); err != nil {
 			t.Fatal(err)
 		}
-		for _, what := range []string{"hooks install", "hooks approve"} {
-			from, command := hub, onServer(address, what)
-			if address == "in a login shell" {
-				from, command = box, "bash -lc '~/.local/bin/helmyard "+what+"'"
-			}
-			shell, out := from.program()
-			shell.Path, shell.Args = "/bin/sh", []string{"sh", "-c", command}
-			if err := shell.Start(); err != nil {
-				t.Fatal(err)
-			}
-			if code := wait(t, shell); code != 0 {
-				t.Fatalf("%s, %s: %d %s", address, what, code, out.String())
-			}
+		if code := wait(t, shell); code != 0 {
+			t.Fatalf("%s, %s, %s: %d %s", login, address, what, code, out.String())
 		}
-		for path, want := range map[string]bool{filepath.Join(claude, "settings.json"): true, filepath.Join(codex, "hooks.json"): true,
-			filepath.Join(box.dir, ".claude"): false, filepath.Join(box.dir, ".codex"): false} {
-			if _, err := os.Stat(path); (err == nil) != want {
-				t.Errorf("%s, %s: %v", address, path, err)
-			}
+	}
+	for path, want := range map[string]bool{filepath.Join(claude, "settings.json"): true, filepath.Join(codex, "hooks.json"): true,
+		filepath.Join(box.dir, ".claude"): false, filepath.Join(box.dir, ".codex"): false} {
+		if _, err := os.Stat(path); (err == nil) != want {
+			t.Errorf("%s, %s, %s: %v", login, address, path, err)
 		}
-		if code, said := box.exit("hooks", "status"); code != 0 || !strings.Contains(said, filepath.Join(codex, "hooks.json")+": installed, approved") {
-			t.Errorf("%s: %d %s", address, code, said)
-		}
-		// The daemon looks in the same files, also when it was started without the profile.
-		box.serve()
-		if _, said := box.api("GET", "/api/hooks"); !strings.Contains(said, `"path":"`+filepath.Join(codex, "hooks.json")+`","state":"ok"`) {
-			t.Errorf("%s: the daemon: %s", address, said)
-		}
+	}
+	if code, said := box.exit("hooks", "status"); code != 0 || !strings.Contains(said, filepath.Join(codex, "hooks.json")+": installed, approved") {
+		t.Errorf("%s, %s: %d %s", login, address, code, said)
+	}
+	// The daemon looks in the same files, also when it was started without the profile.
+	box.serve()
+	if _, said := box.api("GET", "/api/hooks"); !strings.Contains(said, `"path":"`+filepath.Join(codex, "hooks.json")+`","state":"ok"`) {
+		t.Errorf("%s, %s: the daemon: %s", login, address, said)
 	}
 }
 
