@@ -220,7 +220,7 @@ describe('a session on another server', () => {
 describe('logIn with a name', () => {
   const answers = (...statuses: number[]) => {
     const fetch = vi.fn()
-    for (const status of statuses) fetch.mockResolvedValueOnce(new Response(status === 204 ? null : '{}', { status }))
+    for (const status of statuses) fetch.mockResolvedValueOnce(new Response(status === 204 ? null : '{"error":"no"}', { status }))
     vi.stubGlobal('fetch', fetch)
     return () => fetch.mock.calls.map((call) => JSON.parse((call[1] as RequestInit).body as string) as object)
   }
