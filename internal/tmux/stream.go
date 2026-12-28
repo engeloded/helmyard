@@ -1,0 +1,288 @@
+package tmux
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// A Stream is one viewer of a session's terminal that gets the pane's own output instead of
+// tmux's drawing of it: a tmux control client. It sends a snapshot and then what the program
+// writes, so that the viewer's terminal keeps the history, scrolls, selects and searches by
+// itself. It never changes what a program writes, and never logs it.
+
+const (
+	// SnapshotHistory is how many lines of history a snapshot has until LoadHistory.
+	SnapshotHistory = 5000
+	// streamPauseAfter is how far in seconds tmux lets a stream fall behind before it holds the
+	// pane's output back, after which the stream starts over with a snapshot.
+	streamPauseAfter = 1
+	// streamQueue bounds the output that waits for a viewer, in bytes. A snapshot may be larger.
+	streamQueue = 1 << 20
+	// outputFrame is how large a frame of output grows before the next one begins.
+	outputFrame = 32 << 10
+	// A changed size is taken after it has rested for this long, and at the latest after that.
+	sizeSettle    = 100 * time.Millisecond
+	sizeSettleMax = 500 * time.Millisecond
+	// streamEnd bounds how long a client may take to leave.
+	streamEnd = 2 * time.Second
+)
+
+// Frame is what a viewer's terminal is to take next.
+type Frame struct {
+	// Snapshot sets the whole terminal anew: give it the size Cols x Rows, then write Data,
+	// which begins with a reset. Otherwise Data is the program's output.
+	Snapshot bool
+	// Cols and Rows are the size of the pane, in a snapshot.
+	Cols, Rows int
+	// AllHistory says that a snapshot has all of the history and not only its end.
+	AllHistory bool
+	Data       []byte
+}
+
+// StreamOptions are what a viewer asks for.
+type StreamOptions struct {
+	// Cols and Rows are the size of the viewer's terminal.
+	Cols, Rows uint16
+	// Yield leaves the window's size to whoever has it, until Claim.
+	Yield bool
+}
+
+// Stream is one viewer. Next is for one goroutine; all else is safe for concurrent use.
+type Stream struct {
+	server  *Server
+	session string
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	queue   *frameQueue
+	marks   func(word string) string // the lines by which the stream knows its answers
+
+	writing sync.Mutex // holds one message to tmux, or a paste, whole and in order
+
+	mu     sync.Mutex
+	pane   string // the shown pane, "" before the first snapshot
+	paneAt struct{ cols, rows int }
+	cols   uint16
+	rows   uint16
+	all    bool // snapshots have all of the history
+	timer  *time.Timer
+	since  time.Time // when the size that has not been looked at first changed
+	closed bool
+	holds  bool          // the window has this viewer's size
+	unpin  chan struct{} // closed to end the watch over a pinned size
+
+	ready     chan struct{} // closed with the first answer
+	drawn     chan struct{} // closed with the first snapshot
+	done      chan struct{} // closed when the client has ended
+	closeOnce sync.Once
+}
+
+// Stream attaches a viewer to a session. It returns once the first snapshot waits in Next.
+// ctx bounds only that. It is ErrGone for a session that is not there, and ErrTooOld for a
+// tmux that cannot do it.
+func (s *Server) Stream(ctx context.Context, name string, o StreamOptions) (*Stream, error) {
+	if err := s.CheckStream(ctx); err != nil {
+		return nil, err
+	}
+	flags := "pause-after=" + strconv.Itoa(streamPauseAfter)
+	if o.Yield {
+		flags += "," + ignoreSizeFlag
+	}
+	cmd := exec.Command(s.bin, s.args("-C", "attach-session", "-t", exact(name), "-f", flags)...)
+	cmd.Env = s.clientEnv("TERM=xterm-256color")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("tmux: stream: %w", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("tmux: stream: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("tmux: stream: %w", err)
+	}
+	c := &Stream{
+		server: s, session: name, cmd: cmd, stdin: stdin, queue: newFrameQueue(streamQueue),
+		cols: o.Cols, rows: o.Rows,
+		ready: make(chan struct{}), drawn: make(chan struct{}), done: make(chan struct{}),
+	}
+	reader := &control{nonce: rand.Text()}
+	c.marks = reader.mark
+	go c.read(stdout, reader)
+	if err := c.begin(ctx, o.Yield); err != nil {
+		_ = c.Close()
+		if found, ferr := s.hasSession(ctx, name); ferr == nil && !found {
+			return nil, fmt.Errorf("%w: %s", ErrGone, name)
+		}
+		return nil, fmt.Errorf("tmux: stream of %q: %w", name, err)
+	}
+	return c, nil
+}
+
+func (s *Server) hasSession(ctx context.Context, name string) (bool, error) {
+	_, found, err := s.Session(ctx, name)
+	return found, err
+}
+
+// begin waits for tmux to know the client, gives the window its size and asks for the first
+// snapshot.
+func (c *Stream) begin(ctx context.Context, yield bool) error {
+	ctx, cancel := context.WithTimeout(ctx, askTimeout)
+	defer cancel()
+	wait := func(for_ <-chan struct{}) error {
+		select {
+		case <-for_:
+			return nil
+		case <-c.done:
+			return errors.New("the control client ended")
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %w", ErrUnreachable, ctx.Err())
+		}
+	}
+	if err := c.send("display-message -p '" + c.marks("ready") + "'\n"); err != nil {
+		return err
+	}
+	if err := wait(c.ready); err != nil {
+		return err
+	}
+	c.server.register(c)
+	if !yield {
+		if err := c.Claim(); err != nil {
+			return err
+		}
+	}
+	if err := c.send(c.snapshotCommand()); err != nil {
+		return err
+	}
+	return wait(c.drawn)
+}
+
+// snapshotCommand is one line, so that tmux answers all of it without a byte of output in
+// between.
+func (c *Stream) snapshotCommand() string {
+	c.mu.Lock()
+	from := "-S -" + strconv.Itoa(SnapshotHistory)
+	if c.all {
+		from = "-S -"
+	}
+	c.mu.Unlock()
+	target := quote(exactPane(c.session))
+	mark := func(word string) string { return "display-message -p '" + c.marks(word) + "'" }
+	head := "#{" + strings.Join(snapshotFields, "} #{") + "}"
+	rows := "capture-pane -p -e -N -t " + target + " "
+	joined := "capture-pane -p -J -t " + target + " "
+	alternate := strings.Join([]string{
+		rows + from + " -E -1", mark("joined"), joined + from + " -E -1",
+		mark("saved"), rows + "-a -q", mark("savedjoined"), joined + "-a -q",
+	}, " ; ")
+	normal := rows + from + " ; " + mark("joined") + " ; " + joined + from
+	return strings.Join([]string{
+		"display-message -p -t " + target + " '" + c.marks("head") + " " + head + "'",
+		"capture-pane -p -P -C -t " + target,
+		mark("screen"),
+		"capture-pane -p -e -N -t " + target,
+		mark("body"),
+		"if-shell -F -t " + target + " '#{alternate_on}' {" + alternate + "} {" + normal + "}",
+		mark("end"),
+	}, " ; ") + "\n"
+}
+
+// send writes whole lines to tmux.
+func (c *Stream) send(lines string) error {
+	c.writing.Lock()
+	defer c.writing.Unlock()
+	return c.sendLocked(lines)
+}
+
+func (c *Stream) sendLocked(lines string) error {
+	if _, err := io.WriteString(c.stdin, lines); err != nil {
+		return fmt.Errorf("tmux: write to the control client: %w", os.ErrClosed)
+	}
+	return nil
+}
+
+// read takes what tmux says until the client ends.
+func (c *Stream) read(stdout io.Reader, reader *control) {
+	defer func() {
+		c.queue.end()
+		_ = c.cmd.Wait()
+		close(c.done)
+	}()
+	var tail []byte // the last bytes of the shown pane's output
+	var ready, drawn sync.Once
+	lines := bufio.NewReaderSize(stdout, 64<<10)
+	for {
+		line, err := lines.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		e, ok := reader.line(line[:len(line)-1])
+		if !ok {
+			continue
+		}
+		switch e.kind {
+		case eventOutput:
+			tail = append(tail, e.data[max(0, len(e.data)-3):]...)
+			tail = tail[max(0, len(tail)-3):]
+			c.queue.output(e.data)
+		case eventSnapshot:
+			state, err := parseHead(e.parts.head)
+			if err != nil {
+				log.Print(err)
+				return
+			}
+			if state.pane != c.shown() {
+				tail = nil
+			}
+			c.mu.Lock()
+			c.pane, c.paneAt.cols, c.paneAt.rows = state.pane, state.cols, state.rows
+			all := c.all
+			c.mu.Unlock()
+			c.queue.put(Frame{Snapshot: true, Cols: state.cols, Rows: state.rows, AllHistory: all, Data: compose(state, e.parts, tail)})
+			drawn.Do(func() { close(c.drawn) })
+		case eventSnapshotFailed:
+			c.mu.Lock()
+			c.paneAt.cols = 0 // so that the next look asks again
+			c.mu.Unlock()
+			c.lookLater()
+		case eventPause:
+			if !validPane.MatchString(e.pane) {
+				continue
+			}
+			// Every pane is continued, or tmux keeps it paused. For the shown one, what was
+			// held back is gone: what waits is of no use, and a snapshot takes its place.
+			next := "refresh-client -A '" + e.pane + ":continue'"
+			if e.pane == c.shown() {
+				tail = nil
+				c.queue.drop()
+				next += " ; " + c.snapshotCommand()
+			} else {
+				next += "\n"
+			}
+			_ = c.send(next) // a client that cannot be written to ends by itself
+		case eventChanged:
+			c.lookLater()
+		case eventLook:
+			c.mu.Lock()
+			same := e.pane == c.pane && e.cols == c.paneAt.cols && e.rows == c.paneAt.rows
+			c.mu.Unlock()
+			if !same {
+				_ = c.send(c.snapshotCommand())
+			}
+		case eventReady:
+			ready.Do(func() { close(c.ready) })
+		case eventEnd:
+			return
+		}
+	}
+}

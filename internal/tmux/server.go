@@ -45,6 +45,9 @@ type Server struct {
 	without    []string
 	// historyLimit is the history-limit of new panes, 0 to leave it to tmux.
 	historyLimit int
+	// streams are the viewers of each session that get the pane's output, see Stream.
+	streamsMu sync.Mutex
+	streams   map[string][]*Stream
 }
 
 // Options configures a Server.
