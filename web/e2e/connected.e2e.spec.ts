@@ -228,9 +228,20 @@ test('the Settings list the server with its state, say how to add one, and remov
       await page.goto(`${hub.state.baseURL}/settings/servers`)
       const list = page.getByRole('region', { name: 'Connected servers' })
       await expect(list.getByRole('listitem')).toContainText('Connected')
-      await expect(page.getByText('helmyard servers add my-vm')).toBeVisible()
+      const howTo = page.getByRole('button', { name: 'How to add a server' })
+      const command = page.getByText('helmyard servers add user@host')
+      await expect(command).toHaveCount(0)
+      await picture('settings-closed')
+      await howTo.focus()
+      await page.keyboard.press('Enter')
+      await expect(command).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
-      await picture('settings')
+      await picture('settings-open')
+      await page.getByText('--use-my-ssh').scrollIntoViewIfNeeded()
+      await page.getByRole('button', { name: 'Add link' }).scrollIntoViewIfNeeded()
+      await picture('settings-open-end')
+      await page.keyboard.press('Enter')
+      await expect(command).toHaveCount(0)
 
       // One of another version is only looked at. The daemons here are the same program, so the answer is made up.
       await page.route('**/api/servers', async (route) => {
@@ -253,7 +264,11 @@ test('the Settings list the server with its state, say how to add one, and remov
     await page.screenshot({ path: test.info().outputPath('settings-away.png') })
     await page.getByRole('button', { name: 'Remove my-vm' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
-    await expect(page.getByText(/^None yet/)).toBeVisible()
+    await expect(page.getByText(/^No servers yet/)).toBeVisible()
+    for (const [name, width, height] of [['desktop', 1440, 900], ['phone', 390, 800]] as const) {
+      await page.setViewportSize({ width, height })
+      await page.screenshot({ path: test.info().outputPath(`settings-none-${name}.png`), fullPage: true })
+    }
     await context.close()
   } finally {
     await teardown()
