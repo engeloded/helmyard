@@ -1,11 +1,12 @@
 """What more than one part looks at: an install without a question answered, and each way to connect."""
 from .people import ENTER, LOOPBACK, RISK, WAY, WHERE
+from .proxmox import Broken
 
 
 def is_closed(part, server, laptop=None):
     part.check(server.listens() == LOOPBACK, "it listens at loopback only", server.listens())
     if laptop:
-        part.check(not laptop.reaches(server), "the laptop does not reach it at the address")
+        part.check(laptop.is_shut_out(server), "the laptop does not reach it at the address")
 
 
 def is_open(part, server, laptop, ip=None):
@@ -15,6 +16,8 @@ def is_open(part, server, laptop, ip=None):
 
 
 def nothing_there(part, server):
+    if not server.box.there(server.home):
+        raise Broken(f"there is no {server.home} to look at")
     part.check(not server.is_installed(), "nothing was installed")
 
 
@@ -44,6 +47,7 @@ def opened(part, world, server=None):
 def through_ssh(part, laptop, server, **more):
     """Has "helmyard network" print the ways through SSH: the lasting tunnel and the one for now."""
     shown = laptop.ssh(server, "~/.local/bin/helmyard network", (WAY, "2" + ENTER), **more)
+    part.need(shown.line("ssh "), "it prints commands for ssh", shown.text)
     shown.lasting, shown.for_now = shown.line("ssh ", shown.line("ssh ").split()[-1]), shown.line("ssh -N ")
     part.need("| sh -s -- " in shown.lasting and shown.for_now, "it prints the lasting tunnel and the one for now", shown.text)
     return shown

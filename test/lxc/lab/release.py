@@ -1,4 +1,5 @@
 """The releases that the suite installs: this tree, one after it that does not start, and the published one it upgrades."""
+import contextlib
 import hashlib
 import os
 import shutil
@@ -34,6 +35,16 @@ def git(where, *words, log):
 def build(source, folder, log):
     """Builds and signs both releases in a copy of the tree, with a key that dies with the run."""
     copy, out, key = f"{folder}/source", f"{folder}/releases", f"{folder}/key"
+    try:
+        _build(source, folder, copy, out, key, log)
+    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(key)
+    return out
+
+
+def _build(source, folder, copy, out, key, log):
     run(folder, "git", "clone", "--quiet", "--no-hardlinks", source, copy, log=log)
     run(folder, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "suite", "-f", key, log=log)
     run(copy, "make", "web", log=log)
@@ -63,9 +74,12 @@ def build(source, folder, log):
         os.rename(f"{copy}/dist", f"{out}/{version}")
     with open(f"{out}/latest", "w", encoding="utf-8") as file:
         file.write(THIS + "\n")
-    shutil.rmtree(copy, ignore_errors=True)
-    os.remove(key)
-    return out
+
+
+def clear(folder):
+    """The archives of a run are of no use after it."""
+    for name in ("releases", "published"):
+        shutil.rmtree(f"{folder}/{name}", ignore_errors=True)
 
 
 def published(source, folder, log):

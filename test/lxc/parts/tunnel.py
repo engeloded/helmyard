@@ -2,25 +2,28 @@
 import secrets
 
 from lab.people import ENTER, failed, says_status
+from lab.proxmox import Broken
 from lab.ways import installed, is_closed, through_ssh
 
 TYPED = secrets.token_hex(8)  # made up for this run: what the user types for the key or for the login
-UNITS = "ls ~/.config/systemd/user/helmyard-tunnel-* 2>/dev/null"
+UNITS = "for one in ~/.config/systemd/user/helmyard-tunnel-*; do if [ -e $one ]; then echo $one; fi; done"
 QUIET = 75  # seconds without a network: ssh notices after 45
 
 
 def units(laptop):
-    return laptop.look(UNITS).out.split()
+    return laptop.told(UNITS).split()
 
 
 def through(laptop, port=7171):
     """Whether something answers at the port of the laptop as Helmyard does to a name it does not know."""
-    return laptop.asks(f"http://127.0.0.1:{port}/api/healthz") not in ("000", "")
+    return laptop.asks(f"http://127.0.0.1:{port}/api/healthz") != "000"
 
 
 def leave(laptop):
     """Takes every tunnel of an earlier case away."""
-    laptop.look("for u in ~/.config/systemd/user/helmyard-tunnel-*; do [ -e $u ] && systemctl --user disable --now $(basename $u); rm -f $u; done; systemctl --user daemon-reload; systemctl --user reset-failed")
+    laptop.told("for u in ~/.config/systemd/user/helmyard-tunnel-*; do if [ -e $u ]; then systemctl --user disable --now $(basename $u); rm -f $u; fi; done; systemctl --user daemon-reload && systemctl --user reset-failed")
+    if units(laptop) or laptop.runs("ssh"):
+        raise Broken("a tunnel of an earlier case cannot be taken away")
 
 
 def is_in(part, laptop, profile, link, what):
@@ -68,6 +71,7 @@ def needs_first(part, world):
 def cut(part, world):
     laptop, server = world.laptop, world.server
     needs_first(part, world)
+    part.need(through(laptop), "the tunnel is there")
     server.root("pkill -KILL -u me sshd")
     part.soon("the connection is gone", lambda: not through(laptop), 5)
     part.soon("it comes back by itself after sshd's process was killed", lambda: through(laptop), 40)
@@ -93,6 +97,7 @@ def laptop_reboot(part, world):
     laptop = world.laptop
     needs_first(part, world)
     ip = laptop.box.address()
+    part.need(through(laptop), "the tunnel is there before the reboot")
     laptop.box.reboot()
     part.need(laptop.box.address() == ip, "the laptop has its address again")
     part.check(not through(laptop), "before the user's login there is no tunnel")
@@ -111,7 +116,7 @@ def port_taken(part, world):
         part.has(shown.text, "Port 7171 of this computer is taken, so it is at port 7272 here.")
         logs_in(part, laptop, "taken", shown.link)
     finally:
-        laptop.box.root("systemctl stop other")
+        laptop.box.must("systemctl stop other")
         leave(laptop)
 
 
@@ -125,19 +130,19 @@ def again(part, world):
     part.check(second.link and second.ends(0) and ":7171/" in second.link, "a second run ends with a link at the same port", second.text)
     part.check(len(units(laptop)) == 1, "there is still one service", units(laptop))
     logs_in(part, laptop, "again", second.link)
-    before = laptop.look(f"cat {units(laptop)[0]}").out
+    before = laptop.told(f"cat {units(laptop)[0]}")
 
     script = first.command.partition(" | sh")[0]
     shown = laptop.paste(f"{script} >~/script", says_status("head -n 2 ~/script"))
     part.has(shown.text, "Keeps an SSH tunnel to a Helmyard on another machine open")
-    server.look("systemctl --user stop helmyard")
+    server.told("systemctl --user stop helmyard")
     shown = laptop.paste(says_status(first.command))
     part.has(shown.text, "no daemon is running")
     part.check(not shown.link, "with Helmyard down the command gives no link", shown.text)
     shown = laptop.paste(says_status(f"sh ~/script {server.address}"))
     part.has(shown.text, "Helmyard did not answer through the tunnel", "The tunnel that was here before is back, at port 7171.", "[status 1]")
-    part.check(laptop.look(f"cat {units(laptop)[0]}").out == before, "the service is as it was")
-    server.look("systemctl --user start helmyard")
+    part.check(laptop.told(f"cat {units(laptop)[0]}") == before, "the service is as it was")
+    server.told("systemctl --user start helmyard")
     part.soon("the first tunnel works again", lambda: through(laptop), 40)
     is_in(part, laptop, "again", second.link, "the browser is still logged in")
     leave(laptop)
@@ -148,6 +153,7 @@ def remove(part, world):
     installed(part, world)
     leave(laptop)
     first = make(part, laptop, server)
+    is_seen(part, laptop)
     head, _, address = first.command.rpartition(" ")
     shown = laptop.paste(says_status(f"{head} --remove {address}"))
     part.has(shown.text, f"The tunnel to {address} was removed.", "[status 0]")
@@ -160,10 +166,15 @@ def remove(part, world):
     is_gone(part, laptop)
 
 
+def is_seen(part, laptop):
+    """What is_gone() looks for is found while there is a tunnel."""
+    part.need(units(laptop) and through(laptop) and laptop.runs("ssh"), "the service, its port and its ssh are there before")
+
+
 def is_gone(part, laptop):
     part.check(not units(laptop), "no service is left", units(laptop))
     part.check(not through(laptop), "nothing answers at the port")
-    part.check(not laptop.look("pgrep -u $(id -u) -x ssh").ok, "no ssh is left")
+    part.check(not laptop.runs("ssh"), "no ssh is left")
 
 
 def passphrase(part, world):
@@ -171,11 +182,11 @@ def passphrase(part, world):
     installed(part, world)
     leave(laptop)
     printed = through_ssh(part, laptop, server)
-    laptop.look(f"ssh-keygen -q -p -P '' -N '{TYPED}' -f ~/.ssh/id_ed25519")
+    laptop.told(f"ssh-keygen -q -p -P '' -N '{TYPED}' -f ~/.ssh/id_ed25519")
     try:
         cannot(part, laptop, printed, r"Enter passphrase for key .*: $", TYPED)
     finally:
-        laptop.look(f"ssh-keygen -q -p -P '{TYPED}' -N '' -f ~/.ssh/id_ed25519")
+        laptop.told(f"ssh-keygen -q -p -P '{TYPED}' -N '' -f ~/.ssh/id_ed25519")
 
 
 def password(part, world):
@@ -184,11 +195,11 @@ def password(part, world):
     leave(laptop)
     printed = through_ssh(part, laptop, server)
     server.root(f"echo 'me:{TYPED}' | chpasswd; echo 'PasswordAuthentication yes' >/etc/ssh/sshd_config.d/0-e2e.conf; systemctl reload ssh")
-    laptop.look("mv ~/.ssh/id_ed25519 ~/.ssh/away")
+    laptop.told("mv ~/.ssh/id_ed25519 ~/.ssh/away")
     try:
         cannot(part, laptop, printed, r"password: $", TYPED)
     finally:
-        laptop.look("mv ~/.ssh/away ~/.ssh/id_ed25519")
+        laptop.told("mv ~/.ssh/away ~/.ssh/id_ed25519")
         server.root("rm /etc/ssh/sshd_config.d/0-e2e.conf; systemctl reload ssh")
 
 
@@ -229,8 +240,8 @@ def ipv6(part, world):
         logs_in(part, laptop, "ipv6", shown.link)
     finally:
         leave(laptop)
-        server.box.root(f"ip addr del {net}:1/64 dev eth0")
-        laptop.box.root(f"ip addr del {net}:2/64 dev eth0")
+        server.root(f"ip addr del {net}:1/64 dev eth0")
+        laptop.box.must(f"ip addr del {net}:2/64 dev eth0")
 
 
 def no_forwarding(part, world):
