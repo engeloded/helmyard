@@ -30,6 +30,8 @@ type Live struct {
 	Paused *harness.Limit `json:"paused,omitempty"`
 	// Activity is how the session stands, absent when nobody can tell.
 	Activity watcher.Activity `json:"activity,omitempty"`
+	// Quota is how much of its usage limits a running Codex last wrote is used.
+	Quota []harness.QuotaWindow `json:"quota,omitempty"`
 	// Mail is what waits to be delivered to it, in order.
 	Mail []Message `json:"mail,omitempty"`
 }
@@ -69,6 +71,8 @@ type transcript struct {
 	at   time.Time // of its last change
 	// latest was read when the file was last changed at readOf.
 	latest *chat.Glance
+	// quota was read with it, of a Codex's file.
+	quota  []harness.QuotaWindow
 	readOf time.Time
 	readAt time.Time
 }
@@ -194,6 +198,9 @@ func (s *Server) Refresh(unparseable int) error {
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest
+			if !one.AgentExited {
+				one.Quota = file.quota
+			}
 		}
 		if limit, ok := paused[row.ID]; ok {
 			one.Paused = &limit
@@ -238,6 +245,11 @@ func (s *Server) readTranscript(row store.Session) transcript {
 		// with every change, and Chat says it to whoever opens the conversation.
 		if latest, err := chat.ReadGlance(chat.File{Path: file.path, Format: harness.FormatOf(row.Harness)}); err == nil && latest != nil {
 			file.latest = latest
+		}
+		if harness.FormatOf(row.Harness) == harness.TranscriptFormatCodex {
+			if quota, err := harness.ReadQuota(file.path); err == nil && quota != nil {
+				file.quota = quota
+			}
 		}
 	}
 	return file

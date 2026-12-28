@@ -144,6 +144,10 @@ test.describe('terminal size', () => {
           unusedWidth: main.clientWidth - panel - document.querySelector('.terminal-shell')!.clientWidth,
         }
       })
+      expect((await layout()).panel).toBe(0)
+      await page.getByRole('button', { name: 'Files and timeline' }).click()
+      await expect.poll(async () => (await layout()).panel).toBeGreaterThan(0)
+      await expectWholeScreen(page)
       const beside = await layout()
       expect(beside.scroll).toBe(0)
       expect(beside.panel).toBeGreaterThan(0)

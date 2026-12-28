@@ -235,7 +235,7 @@ func TestModelsAreThoseOfTheAgentsProvider(t *testing.T) {
 	spec.Env = map[string]string{"ANTHROPIC_BASE_URL": "http://provider"}
 	r.agents["plain-claude"] = spec
 	for range 2 {
-		if got, err := r.Models(ctx, id); err != nil || len(got) != 1 || got[0].Runs != "GLM 5.3" {
+		if got, err := r.Models(ctx, id); err != nil || len(got) != 1 || got[0].Runs != "Glm 5.3" {
 			t.Fatalf("%+v, %v", got, err)
 		}
 	}

@@ -30,10 +30,13 @@ export function sessionLine(item: ListedSession, server?: ListServer): SessionLi
   const did = latest ? [latest.verb && VERBS[latest.verb], latest.text].filter(Boolean).join(' ') : isShell(session) ? `Shell in ${folderName(session.cwd)}` : kindOf(session)
   const view = viewOf(session, wait, stale)
   const { tone, label } = LOOKS[view]
-  const line = (when: string, what = did) => ({ tone, state: label, when, what })
+  const line = (when: string, what = did, state = label) => ({ tone, state, when, what })
   if (view === 'away') return line('', server?.lastSeen ? `Last seen ${clockOf(server.lastSeen)}` : 'Not reachable')
   if (wait && (view === 'needs_you' || view === 'finished')) return line(formatElapsed(wait.since), asked(wait))
-  if (view === 'paused' && paused) return line(label, pauseLabel(paused))
+  if (view === 'paused' && paused) {
+    const words = paused.rate ? 'stopped' : label
+    return line(words, pauseLabel(paused), words)
+  }
   if (view === 'ended' || view === 'starting' || view === 'stopping') return line(label)
   return line(active ? formatElapsed(active) : '')
 }

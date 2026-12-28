@@ -43,6 +43,29 @@ describe('the choice of the view', () => {
   })
 })
 
+describe('the panel of a session', () => {
+  it.each([[1440, false], [800, true]] as const)('at %i px, by touch %s, is closed until it is asked for', (width, touch) => {
+    stubScreen(width, touch)
+    localStorage.setItem('helmyard-side-panel', 'open') // what an older version kept
+    const { result, rerender } = renderHook(({ id }) => useSidePanel(id, touch), { initialProps: { id: 's1' } })
+    expect(result.current.isOpen).toBe(false)
+    act(() => result.current.setOpen(true))
+    expect(result.current.isOpen).toBe(true)
+    rerender({ id: 's2' })
+    expect(result.current.isOpen).toBe(false)
+  })
+
+  it('does not cover the session when the window narrows under an open one', () => {
+    const { resize } = stubScreen(1440)
+    const { result } = renderHook(() => useSidePanel('s1', false))
+    act(() => result.current.setOpen(true))
+    resize(800)
+    expect(result.current.isOpen).toBe(false)
+    resize(1440)
+    expect(result.current.isOpen).toBe(true)
+  })
+})
+
 describe('the room beside the sidebar', () => {
   const inside = (width: number | null) => ({ children }: { children: ReactNode }) => <SidebarWidth.Provider value={width}>{children}</SidebarWidth.Provider>
   const beside = (taken: number | null) => renderHook(() => useSidePanel('s1', false).beside, { wrapper: inside(taken) }).result.current

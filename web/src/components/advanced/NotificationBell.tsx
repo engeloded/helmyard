@@ -120,7 +120,7 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
               )}
             </div>
             <SheetDescription className="sr-only">
-              What needs you, what has finished and what a usage limit paused, newest first.
+              What needs you, what has finished and what a usage or rate limit stopped, newest first.
             </SheetDescription>
           </SheetHeader>
 

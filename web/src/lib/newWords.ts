@@ -33,7 +33,8 @@ const sessionInOldWords = (session: Thing): Thing | null => {
   if (isNew(session.harness, WORDS.harness) || isNew(session.state, WORDS.state)) return null
   const known = within(inOldWords(session, 'permission_mode', WORDS.mode, ''), 'latest', (latest) => inOldWords(latest, 'verb', WORDS.verb, 'other'))
   const told = inOldWords(known, 'activity', WORDS.activity)
-  return withEnd(each(within(told, 'paused', (paused) => inOldWords(paused, 'window', WORDS.window)), 'mail', knownMessage))
+  const paused = within(told, 'paused', (paused) => inOldWords(paused, 'window', WORDS.window))
+  return withEnd(each(each(paused, 'quota', (one) => inOldWords(one, 'window', WORDS.window)), 'mail', knownMessage))
 }
 
 const changed = <T>(value: T, change: (thing: Thing) => Thing | null): T => (isThing(value) ? ((change(value) ?? value) as T) : value)

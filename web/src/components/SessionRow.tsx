@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { SessionMenu, type SessionActionHandlers } from '@/components/SessionActions'
+import { QuotaUsed } from '@/components/QuotaUsed'
 import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
@@ -40,7 +41,7 @@ function Latest({ latest }: { latest: LatestOutput }) {
  *  it apart, and what can be done with it. All of the pane opens the session. */
 export function SessionRow({ session, view, helperOf, under, ...actions }: SessionRowProps) {
   const name = sessionLabel(session)
-  const { last_activity: active, latest, paused, mail } = session as Partial<LiveSession>
+  const { last_activity: active, latest, paused, quota, mail } = session as Partial<LiveSession>
   return (
     <div
       data-session={session.id}
@@ -82,6 +83,7 @@ export function SessionRow({ session, view, helperOf, under, ...actions }: Sessi
         <span className="min-w-0 truncate" title={session.cwd}>
           {folderName(session.cwd)}
         </span>
+        <QuotaUsed quota={quota} />
         {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
         {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
       </div>
