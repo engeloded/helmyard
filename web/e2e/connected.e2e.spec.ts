@@ -2,7 +2,7 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test, expect } from '@playwright/test'
-import { claudeTalk, needsPermission } from './chat-talk'
+import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
 import { daemonApi, launch, showTerminal } from './helpers'
 import { config, makeRun } from './setup'
@@ -240,6 +240,36 @@ test('the Settings list the server with its state, say how to add one, and remov
     await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
     await expect(page.getByText(/^None yet/)).toBeVisible()
     await context.close()
+  } finally {
+    await teardown()
+  }
+})
+
+test('a finished turn of a connected server is seen there once its page is looked at here', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { hub, there, teardown } = await twoServers()
+  try {
+    const talk = await claudeTalk()
+    endsTurn(talk, 'All done')
+    talk.status('idle')
+    waits(talk, 'message', 'All done')
+    const stands = async () => {
+      const list = await daemonApi().get<{ sessions: { id: string; activity?: string }[]; needs_you: unknown[] }>('/sessions/derived')
+      return `${list.sessions.find((s) => s.id === talk.id)?.activity} ${list.needs_you.length}`
+    }
+    await expect.poll(stands).toBe('finished 1')
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: hub.storage })
+    const page = await context.newPage()
+    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+    await page.goto(hub.state.baseURL)
+    const far = page.locator('[data-session-list]').getByRole('region', { name: 'Finished' }).locator('a[data-item]')
+    await expect(far).toHaveCount(1)
+    await far.click()
+    await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${talk.id}`))
+    await expect.poll(stands).toBe('idle 0')
+    await context.close()
+    expect(there.state.work).not.toBe(hub.state.work)
   } finally {
     await teardown()
   }
