@@ -71,6 +71,9 @@ With [connected servers](configuration.md#connected-servers), the main one also 
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.
 
+A running Codex session also says how much of its five-hour and weekly quota is used, in the lists and on its page. Helmyard
+reads that from what Codex wrote in the session's own file, so it is as old as the session's last answer.
+
 ## On a phone
 
 The pages are made for a phone as much as for a desktop. Over HTTPS you can install Helmyard as an app from the browser's menu. You need a way to reach
