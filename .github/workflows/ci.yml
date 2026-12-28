@@ -88,8 +88,8 @@ jobs:
           go-version-file: go.mod
       - name: shellcheck
         run: shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh test/lxc/guest/as test/lxc/guest/prepare.sh .github/scripts/*.sh .github/rulesets/*.sh
-      - name: how the container suite takes numbers
-        run: python3 -B test/lxc/proxmox_test.py
+      - name: the container suite itself, without a container
+        run: python3 -B -m unittest discover -s test/lxc -p '*_test.py'
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
 

@@ -73,19 +73,19 @@ WantedBy=multi-user.target
     shown = laptop.ssh(server, f"~/.local/bin/helmyard network --listen {LATE}")
     part.need(f"http://{LATE}:7171/login#code=" in shown.text, "Helmyard moves to the VPN's address", shown.text)
     is_open(part, server, laptop, LATE)
-    part.check(not laptop.reaches(server), "the address from before is closed")
+    part.check(laptop.is_shut_out(server), "the address from before is closed")
 
     server.root(f"echo {COMES_LATE} >/etc/vpn-delay")
     server.reboot()
     part.soon("before the address is there, Helmyard answers at loopback", server.is_up, 45)
     part.need(LATE not in server.root("ip -4 addr"), "the address is not there yet")
     part.check(server.listens() == LOOPBACK, "it listens at loopback only", server.listens())
-    said = server.helmyard("network").said
+    said = server.helmyard("network")
     part.check(f"answers at http://{LATE}" not in said, "helmyard network does not claim the address", said)
     pid = server.pid()
     part.soon("when the address comes, Helmyard answers there", lambda: laptop.reaches(server, LATE), COMES_LATE + 40)
     part.check(server.pid() == pid, "without a restart")
-    said = server.helmyard("network").said
+    said = server.helmyard("network")
     part.check(f"answers at http://{LATE}:7171" in said, "helmyard network says so", said)
 
     server.root("systemctl disable vpn")
@@ -93,7 +93,7 @@ WantedBy=multi-user.target
     part.soon("without the address for good, Helmyard answers at loopback", server.is_up, 60)
     time.sleep(12)  # it has tried again by then
     part.check(server.listens() == LOOPBACK, "it listens at loopback only", server.listens())
-    said = server.helmyard("network").said
+    said = server.helmyard("network")
     part.check(f"answers at http://{LATE}" not in said and LATE in said, "helmyard network says that the address is missing", said)
     shown = laptop.ssh(server, "~/.local/bin/helmyard login")
     part.check(shown.link and LATE not in shown.link, "helmyard login gives a link that works", shown.text)

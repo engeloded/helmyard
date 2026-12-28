@@ -34,7 +34,7 @@ lint: web/node_modules/.package-lock.json
 test: test-web test-tasks
 	go vet ./...
 	go test -race -p 4 -timeout 30m ./...
-	python3 -B test/lxc/proxmox_test.py
+	python3 -B -m unittest discover -s test/lxc -p '*_test.py'
 
 test-web: web/node_modules/.package-lock.json
 	cd web && npm run typecheck && npm run test:run

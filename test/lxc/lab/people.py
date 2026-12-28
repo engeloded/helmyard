@@ -1,4 +1,5 @@
 """The company's server and the user's laptop, and what the user does on them."""
+import contextlib
 import json
 import re
 import shlex
@@ -16,6 +17,8 @@ WHERE = r"Your choice \[1\]: $"
 RISK = r"Open it\? \[y/N\] $"
 LINK = re.compile(r"^\s*(http://\S+/login#code=\w+)\s*$", re.M)
 LOOPBACK = ["127.0.0.1", "::1"]
+NOBODY = (7, 28, 52, 56)  # how curl ends when nobody answers: refused, too late, nothing said, cut off
+CONTROL = 7570  # a port that the servers' firewall opens to the laptop like Helmyard's
 
 
 class Server:
@@ -31,8 +34,11 @@ class Server:
         return self.box.must(script, **more)
 
     def look(self, script, **more):
-        """What a command says to the user, without a login."""
+        """How a command of the user ends and what it says, without a login. See told()."""
         return self.box.as_user(self.me, script, **more)
+
+    def told(self, script, **more):
+        return told(self.box, self.me, script, **more)
 
     def new_user(self, laptop, name=None):
         """Makes the user anew, with nothing installed, and lets the laptop's user in with a key."""
@@ -45,13 +51,13 @@ class Server:
             useradd --create-home --shell /bin/bash {me} && install -d -o {me} -g {me} -m 700 /home/{me}/.ssh &&
             cat >/home/{me}/.ssh/authorized_keys && chown {me}: /home/{me}/.ssh/authorized_keys && chmod 600 /home/{me}/.ssh/authorized_keys
             for agent in claude codex; do chmod 755 /usr/local/bin/$agent; done
-            [ ! -d /opt/test/away ] || rm -rf /opt/test/away""", stdin=laptop.key())
+            id {me} >/dev/null && [ -s /home/{me}/.ssh/authorized_keys ]""", stdin=laptop.key())
 
     def pid(self):
-        return self.look("systemctl --user show helmyard --property=MainPID --value").out.strip() or "0"
+        return self.told("systemctl --user show helmyard --property=MainPID --value").strip() or "0"
 
     def config(self):
-        return self.look("cat ~/.config/helmyard/config.yaml 2>/dev/null").out
+        return self.box.text_of(f"{self.home}/.config/helmyard/config.yaml")
 
     def listens(self):
         """The addresses that something has the port open at."""
@@ -68,21 +74,37 @@ class Server:
         return {"config": self.config(), "pid": self.pid(), "listens": self.listens()}
 
     def is_up(self):
-        return '"status":"ok"' in self.look(f"curl -s -m 3 --noproxy '*' http://127.0.0.1:{PORT}/api/healthz").out
+        return '"status":"ok"' in self.told(f"curl -s -m 3 --noproxy '*' http://127.0.0.1:{PORT}/api/healthz", fine=(0, *NOBODY))
 
     def is_installed(self):
-        return self.box.root(f"test -e {self.home}/.local/bin/helmyard || test -e {self.home}/.config/systemd/user/helmyard.service || test -e {self.home}/.local/share/helmyard").ok
+        return bool(self.box.there(f"{self.home}/.local/bin/helmyard", f"{self.home}/.config/systemd/user/helmyard.service", f"{self.home}/.local/share/helmyard"))
 
     def helmyard(self, words, **more):
-        return self.look(f"~/.local/bin/helmyard {words}", **more)
+        """What a command of Helmyard says that has to end well."""
+        said = self.told(f"~/.local/bin/helmyard {words} 2>&1", **more)
+        if not said.strip():
+            raise Broken(f"helmyard {words} says nothing")
+        return said
 
     def sessions(self):
-        done = self.helmyard("list --all --json")
-        return {one["label"]: one for one in json.loads(done.out)["items"]} if done.ok else {}
+        return {one["label"]: one for one in json.loads(self.told("~/.local/bin/helmyard list --all --json"))["items"]}
 
-    def starts(self):
-        """Each start of an agent: agent.py notes them."""
-        return [json.loads(line) for line in self.look("cat ~/starts.jsonl 2>/dev/null").out.splitlines()]
+    def keys(self):
+        """The keys that may log in as the user. The laptop's is among them, always."""
+        text = self.box.text_of(f"{self.home}/.ssh/authorized_keys")
+        if "ssh-ed25519 " not in text:
+            raise Broken(f"{self.home}/.ssh/authorized_keys has not even the laptop's key")
+        return text.splitlines()
+
+    def peers(self):
+        return [line for line in self.keys() if "helmyard-peer" in line]
+
+    def lingers(self):
+        return bool(self.box.there(f"/var/lib/systemd/linger/{self.me}"))
+
+    def programs(self):
+        """What runs as the user. ps ends with 1 when there is nothing."""
+        return self.box.must(f"id {self.me} >/dev/null || exit 3; ps -u {self.me} -o args=", fine=(0, 1)).splitlines()
 
     def more(self):
         """For the log of a failure."""
@@ -91,18 +113,28 @@ class Server:
 
     def launch(self, label, *more):
         """Starts a session with a fake agent, and gives its row once the agent runs."""
-        done = self.helmyard(f"launch --label {label} --cwd {self.home} {' '.join(more)}")
+        done = self.look(f"~/.local/bin/helmyard launch --label {label} --cwd {self.home} {' '.join(more)}")
         if not done.ok:
             raise Broken(f"no session was started: {done.said}")
         for _ in range(40):
             if (one := self.sessions().get(label)) and one["session_id"] and self.agents():
                 return one
             time.sleep(0.5)
-        raise Broken(f"the agent of {label} did not start: {self.helmyard('list --all').said}")
+        raise Broken(f"the agent of {label} did not start: {self.helmyard('list --all')}")
 
     def agents(self):
         """The fake agents that run, by pid."""
-        return self.box.root(f"pgrep -u {self.me} -f '/opt/test/(asking|agent)[.]py' | sort").out.split()
+        return sorted(self.box.must(f"pgrep -u {self.me} -f '/opt/test/(asking|agent)[.]py'", fine=(0, 1)).split())
+
+    @contextlib.contextmanager
+    def is_in(self, laptop):
+        """The user is logged in over SSH meanwhile."""
+        unit = f"in-{laptop.me}"
+        laptop.box.must(f"systemd-run --quiet --collect --unit={unit} -p User={laptop.me} ssh -tt {self.address} sleep 60")
+        try:
+            yield
+        finally:
+            laptop.box.must(f"systemctl stop {unit}", fine=(0, 5))
 
     def reboot(self):
         self.box.reboot()
@@ -138,6 +170,14 @@ class Shown:
         return next((line for line in lines if line.startswith(start) and line.endswith(end)), "")
 
 
+def told(box, user, script, fine=(0,), **more):
+    """What a command says that has to end well, or with a status that is an answer too."""
+    done = box.as_user(user, script, **more)
+    if done.status not in fine:
+        raise Broken(f"{box.role}: {script.strip()[:120]!r} ended for {user} with {done.status}: {done.said.strip()[-600:]}")
+    return done.out
+
+
 def terminal(run, steps, argv, patience):
     """Types into a program in a container. "run" runs a script there with an input."""
     job = json.dumps({"argv": list(argv), "steps": [[pattern, text] for pattern, text in steps], "patience": patience})
@@ -164,20 +204,19 @@ class Laptop:
     def look(self, script, **more):
         return self.box.as_user(self.me, script, **more)
 
+    def told(self, script, **more):
+        return told(self.box, self.me, script, **more)
+
     def new_user(self):
         self.leave()
         self.box.must(f"""
             if id {self.me} >/dev/null 2>&1; then systemctl stop user@$(id -u {self.me}); pkill -KILL -u {self.me}; sleep 1; userdel -rf {self.me} 2>/dev/null; fi
             useradd --create-home --shell /bin/bash {self.me}""")
         # A new server is met for the first time here, and its key is taken without a question.
-        self.look("mkdir -m 700 ~/.ssh; ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519; echo 'StrictHostKeyChecking accept-new' >~/.ssh/config; chmod 600 ~/.ssh/config")
+        self.told("mkdir -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && echo 'StrictHostKeyChecking accept-new' >~/.ssh/config && chmod 600 ~/.ssh/config")
 
     def key(self):
-        return self.look("cat ~/.ssh/id_ed25519.pub").out
-
-    def forget(self, server):
-        """The next machine at this address is another one."""
-        self.look(f"ssh-keygen -R {server.ip}; ssh-keygen -R '[{server.ip}]:2222'")
+        return self.told("cat ~/.ssh/id_ed25519.pub")
 
     # A login at the desktop: a session of systemd with its user manager, which ends with it.
     def arrive(self):
@@ -189,12 +228,20 @@ class Laptop:
         raise Broken("the laptop's user has no systemd of their own")
 
     def leave(self):
-        self.box.root(f"systemctl stop desk-{self.me}")
+        self.box.must(f"systemctl stop desk-{self.me}", fine=(0, 5))  # 5: there is none
+
+    def runs(self, program):
+        """The pids of the user's processes of that name."""
+        return self.box.must(f"pgrep -u {self.me} -x {program}", fine=(0, 1)).split()
 
     def terminal(self, steps, argv=("bash", "-l"), patience=60):
         """Types into a program on the laptop, here a shell."""
         shown = terminal(self.look, steps, argv, patience)
         self.log(f"$ {' '.join(argv)}  [status {shown.status}, stuck at {shown.stuck!r}]", shown.text)
+        if argv[0] == "ssh" and shown.status == 255 and len(shown.said) == 1:
+            raise Broken(f"ssh does not get in: {shown.text.strip()[-600:]}")
+        if not shown.text.strip():
+            raise Broken(f"{' '.join(argv)[:200]} showed nothing")
         return shown
 
     def ssh(self, server, *steps, options=(), patience=60, end=True, to=None):
@@ -211,10 +258,24 @@ class Laptop:
 
     def asks(self, url, seconds=4):
         """The status of a page, "000" when nobody answers."""
-        return self.look(f"curl -s -o /dev/null -w '%{{http_code}}' -m {seconds} --noproxy '*' {shlex.quote(url)}").out
+        return self.told(f"curl -s -o /dev/null -w '%{{http_code}}' -m {seconds} --noproxy '*' {shlex.quote(url)}", fine=(0, *NOBODY))
 
     def reaches(self, server, ip=None):
         return self.asks(f"http://{ip or server.ip}:{PORT}/api/healthz") == "200"
+
+    def is_shut_out(self, server, ip=None):
+        """That the laptop does not reach Helmyard, while it reaches something else at the same address, through the
+        same network and the same firewall. Without that a broken network would look like a closed port."""
+        ip = ip or server.ip
+        server.root(f"systemd-run --quiet --collect --unit=e2e-control -p DynamicUser=yes -p WorkingDirectory=/opt/test python3 -m http.server {CONTROL} --bind {ip}")
+        try:
+            for _ in range(15):
+                if self.asks(f"http://{ip}:{CONTROL}/") == "200":
+                    return not self.reaches(server, ip)
+                time.sleep(1)
+        finally:
+            server.root("systemctl stop e2e-control")
+        raise Broken(f"the laptop reaches nothing at all at {ip}, so nothing is known of Helmyard's port")
 
     def browse(self, profile, *steps):
         """One run of the browser. Gives the answer of each step; a step that failed is a dict and the last."""

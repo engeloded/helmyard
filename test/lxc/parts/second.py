@@ -10,16 +10,21 @@ ONLINE = re.compile(r"\bonline\b")
 
 def lets_in(main, other):
     """The user's own SSH from the main one to the other, which "servers add" starts with."""
-    main.look("mkdir -pm 700 ~/.ssh; [ -e ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519; echo 'StrictHostKeyChecking accept-new' >~/.ssh/config; rm -f ~/.ssh/known_hosts*")
-    other.look("cat >>~/.ssh/authorized_keys", stdin=main.look("cat ~/.ssh/id_ed25519.pub").out)
+    main.told("mkdir -pm 700 ~/.ssh && { [ -e ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519; } && echo 'StrictHostKeyChecking accept-new' >~/.ssh/config && rm -f ~/.ssh/known_hosts*")
+    other.told("cat >>~/.ssh/authorized_keys", stdin=main.told("cat ~/.ssh/id_ed25519.pub"))
 
 
 def keys(other):
-    return [line for line in other.look("cat ~/.ssh/authorized_keys").out.splitlines() if "helmyard-peer" in line]
+    return other.peers()
+
+
+def key_files(main):
+    """The files of the main one's own keys for its servers."""
+    return main.told("if [ -d ~/.local/share/helmyard/servers ]; then find ~/.local/share/helmyard/servers -type f; fi").split()
 
 
 def is_online(main):
-    return ONLINE.search(main.helmyard("servers").out)
+    return ONLINE.search(main.helmyard("servers"))
 
 
 def add(main, other, *answers):
@@ -43,11 +48,11 @@ def nowhere(part, world):
     part.check(not keys(other), "nothing was changed there")
     shown = world.laptop.install(other, (WAY, ENTER))
     part.need(shown.ends(0), "the other one is installed", shown.text)
-    other.look("systemctl --user stop helmyard")
+    other.told("systemctl --user stop helmyard")
     shown = add(main, other)
     part.has(shown.text, "installed there but not running", "systemctl --user start helmyard", "[status 1]")
     part.check(not keys(other), "nothing was changed there")
-    other.look("systemctl --user start helmyard")
+    other.told("systemctl --user start helmyard")
     part.soon("the other one runs again", other.is_up, 20)
 
 
@@ -66,7 +71,7 @@ def no(part, world):
         shown = add(main, other, (CHANGE, answer))
         part.check("nothing was changed" in shown.text and shown.ends(1), f"{what} changes nothing, and it says so", shown.text)
     part.check(not keys(other), "there is no key there")
-    part.check("No servers." in main.helmyard("servers").out, "there is no server here")
+    part.check("No servers." in main.helmyard("servers"), "there is no server here")
 
 
 def connected(part, world):
@@ -88,14 +93,15 @@ def yes(part, world):
         return
     key = keys(other)
     part.check(len(key) == 1 and key[0].startswith("restrict,command="), "one key is there, for the bridge alone", key)
+    part.need("cannot say" in main.helmyard("servers"), "helmyard servers says that hooks are missing")
     commands = [line.strip() for line in shown.text.splitlines() if line.strip().startswith("ssh -t ")]
     part.need(len(commands) == 2, "it prints the commands for the hooks of both agents", shown.text)
     for command in commands:
         done = main_types(main, says_status(command), *([(r"\[[yY]/[nN]\] $", "y" + ENTER)] if "approve" in command else []))
         part.check(done.ends(0), f"the printed command for {command.split()[-1].strip(chr(34) + chr(39))} works, pasted unchanged", done.text)
-    said = main.helmyard("servers").said
+    said = main.helmyard("servers")
     part.check("cannot say" not in said, "helmyard servers misses no hooks any more", said)
-    said = other.helmyard("hooks status").said
+    said = other.helmyard("hooks status")
     part.check("settings.json: installed" in said and "hooks.json: installed, approved" in said, "the hooks of both agents are there, and Codex's are approved", said)
 
 
@@ -115,8 +121,8 @@ def in_the_browser(part, world, *steps):
 def question(part, world):
     connected(part, world)
     main, other = world.servers
-    if "not installed" in other.helmyard("hooks status").said:  # this case is made alone
-        part.need(other.helmyard("hooks install").ok, "the hooks are there, which tell of a question")
+    if "not installed" in other.helmyard("hooks status"):  # this case is made alone
+        other.helmyard("hooks install")
     session = other.launch("asks", "--agent", "claude")
     name = other.box.name
     got = in_the_browser(part, world, ["wait", "asks", 30], ["text"])
@@ -138,7 +144,7 @@ def other_reboot(part, world):
     in_the_browser(part, world)
     name = other.box.name
     other.box.stop()
-    part.soon("helmyard servers says that it is offline", lambda: "offline" in main.helmyard("servers").out, 60)
+    part.soon("helmyard servers says that it is offline", lambda: "offline" in main.helmyard("servers"), 60)
     got = in_the_browser(part, world, ["wait", f"{name} is offline", 30], ["wait", "Last seen", 5], ["wait", "Try again", 5], ["text"])
     part.check(not failed(got), "the page names the server that is away, since when, and offers to try again", failed(got))
     other.box.start()
@@ -162,22 +168,24 @@ def remove_here(part, world):
     connected(part, world)
     main, other = world.servers
     name = other.box.name
+    part.need(keys(other) and key_files(main), "both ends have the key before")
     shown = main_types(main, says_status(f"~/.local/bin/helmyard servers remove {name}"))
     part.has(shown.text, f"{name} was removed, and its key here deleted.", "[status 0]")
     part.soon("its line is out of authorized_keys there", lambda: not keys(other), 10)
-    part.check("No servers." in main.helmyard("servers").out, "there is no server any more")
-    part.check(not main.look("ls ~/.local/share/helmyard/servers/* 2>/dev/null").out.strip(), "and no key")
+    part.check("No servers." in main.helmyard("servers"), "there is no server any more")
+    part.check(not key_files(main), "and no key", key_files(main))
 
 
 def remove_there(part, world):
     connected(part, world)
     main, other = world.servers
     name = re.sub(r"[^0-9A-Za-z._-]+", "-", main.box.name)
+    part.need(keys(other), "the key is there before")
     shown = world.laptop.ssh(other, "~/.local/bin/helmyard peers", says_status(f"~/.local/bin/helmyard peers remove {name}"))
     part.has(shown.text, f"{name} can no longer use this Helmyard.", "[status 0]")
     part.check(not keys(other), "its line is out of authorized_keys")
-    part.soon("the main one says that it is refused", lambda: "attention" in main.helmyard("servers").out, 60)
-    said = main.helmyard("servers").said
+    part.soon("the main one says that it is refused", lambda: "attention" in main.helmyard("servers"), 60)
+    said = main.helmyard("servers")
     part.check("refused" in said or "key" in said, "and why", said)
 
 

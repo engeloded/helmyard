@@ -113,14 +113,14 @@ def public(part, world):
         part.has(shown.text, "WARNING", "[status 0]")
         part.check(PUBLIC in server.listens(), "with --public it listens there", server.listens())
     finally:
-        server.box.root("ip link del public0")
+        server.root("ip link del public0")
 
 
 def root(part, world):
     _, server = fresh(world)
     done = server.box.root(f"export HELMYARD_RELEASES_URL=http://127.0.0.1:8000; {INSTALL}")
     part.check(not done.ok and "do not run this as root" in done.said, "root is refused", done.said)
-    part.check(not server.box.root("test -e /root/.local/bin/helmyard").ok, "and nothing is installed for root")
+    part.check(not server.box.there("/root/.local", "/root/.config/helmyard"), "and nothing is installed for root")
 
 
 def su(part, world):
@@ -134,7 +134,7 @@ def su(part, world):
         part.has(shown.text, "log in as", "Helmyard was not installed", "[status 1]")
         nothing_there(part, server)
     finally:
-        server.root("rm -f /etc/sudoers.d/e2e; systemctl stop user@$(id -u admin1); pkill -KILL -u admin1; userdel -rf admin1 2>/dev/null; true")
+        server.root("rm -f /etc/sudoers.d/e2e; systemctl stop user@$(id -u admin1); pkill -KILL -u admin1; userdel -rf admin1 2>/dev/null; ! id admin1 >/dev/null 2>&1")
 
 
 def agents(part, world):
@@ -147,6 +147,7 @@ def agents(part, world):
         has = [one for one in ("claude", "codex") if one not in missing]
         part.check(shown.ends(0) and server.is_up(), f"it installs with {' and '.join(has) or 'no agent'}", shown.text)
         said = shown.said[-2]
+        part.need("[status " in said, "the doctor ran to its end", said)
         part.check(all(re.search(rf"{one}.*(not found|not installed|missing)", said, re.I) for one in missing), f"the doctor names what is missing: {', '.join(missing)}", said)
         part.check(all(not re.search(rf"\b{one}\b.*not found", said, re.I) for one in has), "and nothing that is there", said)
         if has:

@@ -1,5 +1,6 @@
 """The checks of a run and what came of them."""
 import contextlib
+import ipaddress
 import re
 import threading
 import time
@@ -8,6 +9,20 @@ import traceback
 from .proxmox import Broken
 
 SECRET = re.compile(r"(code=|The code |Code: )[0-9A-Z]{8,}")
+# Addresses that everybody has, or that the suite made up. Others are of the network that the containers are on.
+KNOWN = [ipaddress.ip_network(one) for one in ("127.0.0.0/8", "0.0.0.0/32", "::/127", "192.0.2.0/24", "203.0.113.0/24", "10.99.0.0/24", "fd5e:e2e::/32")]
+
+
+def without_addresses(text):
+    """For what is printed: people paste it into an issue. The logs keep the addresses."""
+    def hidden(found):
+        try:
+            address = ipaddress.ip_address(found.group().rstrip(".:") or "::")
+        except ValueError:
+            return found.group()  # a time or a version
+        return found.group() if any(address in net for net in KNOWN if net.version == address.version) else "ADDRESS"
+    text = re.sub(r"(?<![\w.])\d+(?:\.\d+){3}(?![\w.]\d)", hidden, text)
+    return re.sub(r"(?<![\w:.])[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:]*", hidden, text)
 
 
 class Report:
@@ -18,6 +33,7 @@ class Report:
         self.lock = threading.Lock()
 
     def add(self, result, part, what, detail=""):
+        what, detail = without_addresses(what), without_addresses(str(detail))
         with self.lock:
             self.rows.append((result, part, what, detail))
             print(f"{result:5} {part}: {what}" + (f" ({detail})" if result == "skip" else ""), flush=True)
@@ -48,6 +64,7 @@ class Part:
         self.path = f"{report.folder}/{name}.log"
         self.on_failure = None  # gives more for the log
         self.only = None  # the chosen cases
+        self.pause = 1  # seconds between two looks
 
     def log(self, title, text=""):
         with open(self.path, "a", encoding="utf-8") as file:
@@ -76,19 +93,30 @@ class Part:
             self.check(found, f"it says {(one.pattern if isinstance(one, re.Pattern) else one)[:90]!r}", text[-2500:])
 
     def lacks(self, text, *unwanted):
+        """For a text of something that ran. Without any text nothing is known."""
+        if not text.strip():
+            raise Broken("there is no text to look at")
         for one in unwanted:
             self.check(one not in text, f"it does not say {one[:90]!r}", text[-2500:])
 
     def soon(self, what, probe, seconds=60):
-        """Waits until the probe gives something, and gives that back."""
+        """Waits until the probe gives something, and gives that back. A probe that cannot tell has given nothing yet."""
         end = time.monotonic() + seconds
-        while not (got := probe()):
-            if time.monotonic() > end:
-                self.check(False, what, f"not within {seconds} s")
+        while True:
+            got, why = None, ""
+            try:
+                got = probe()
+            except Broken as error:
+                if self.report.is_ending():
+                    raise
+                why = f": {error}"
+            if got:
+                self.check(True, what)
                 return got
-            time.sleep(1)
-        self.check(True, what)
-        return got
+            if time.monotonic() > end:
+                self.check(False, what, f"not within {seconds} s{why}")
+                return got
+            time.sleep(self.pause)
 
     def skip(self, what, why):
         self.report.add("skip", self.at, what, why)

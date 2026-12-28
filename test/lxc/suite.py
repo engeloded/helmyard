@@ -2,10 +2,13 @@
 """Installs Helmyard as a user does, in throwaway containers of a Proxmox host, and tries every way to connect.
 
     test/lxc/suite.py [--only PART,...] [--fetch] [--vscode] STORAGE TEMPLATE...
+    test/lxc/suite.py --leftovers STORAGE
 
 A server and a laptop are real containers, with systemd, sshd, logouts and reboots. The user types into
 a terminal over SSH from the laptop, and Chromium there opens the links. The checks say ok or FAIL, the
-end lists what failed and what was skipped, and the exit status is 0 only when nothing failed.
+end lists what failed and what was skipped. The exit status is 0 when nothing failed, 1 when a check failed, 2 when it
+was called wrongly, 3 when the suite could not run to its end, 4 when a container or a disk of it is left, whatever else
+happened, and 128 and the signal's number when it was stopped.
 
 What it needs:
   - a Proxmox host and a user with sudo there without a password, and what "make release" needs: Go, Node, git
@@ -18,7 +21,13 @@ What it needs:
 
 What it leaves alone: every container is named helmyard-lxc-RUN-ROLE, and no other is ever touched. In the
 containers a firewall opens Helmyard's port only to the laptop. All are destroyed at the end, also after a failure or
-Ctrl-C; KEEP=1 keeps them. The logs stay in the folder that is named at the start, or in LOGS.
+Ctrl-C; KEEP=1 keeps them. The logs stay in the folder that is named at the start, or in LOGS. They have the addresses
+of the containers, which what is printed leaves out.
+
+After a SIGKILL or a power cut nothing was destroyed. --leftovers lists what the notes of all runs (the files
+"containers" beside the logs) say was made and is still there, also of a run that goes on now. It changes nothing. For a
+container of a run that has ended, look that "pct config NUMBER" still has the name, then "pct stop NUMBER" and
+"pct destroy NUMBER". For a disk, look that "zfs get guid" gives what the notes have, then "pvesm free VOLUME".
 
 The parts, with --only by name or as PART/CASE for one case, such as --only A,B/reboot:
   run.sh  install, update, reboot and power loss with sessions: run.sh, which also runs alone
@@ -40,19 +49,21 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from lab import release  # noqa: E402
 from lab.people import Laptop, Server  # noqa: E402
-from lab.proxmox import PREFIX, Broken, Host  # noqa: E402
+from lab.proxmox import PREFIX, Broken, Host, leftovers, notes_of_runs  # noqa: E402
 from lab.report import Part, Report  # noqa: E402
 
 PARTS = {"A": "installer", "B": "direct", "C": "tunnel", "D": "second", "E": "logout", "F": "upgrade", "G": "core"}
 # Those of one row run side by side. Each part takes so many servers, and there are two.
 ROWS = [["A", "B"], ["C"], ["D"], ["E", "F"]]
 BOTH = {"C", "D"}
+FAILED, CRASHED, LEFT = 1, 3, 4  # exit statuses
 
 
 class World:
@@ -78,6 +89,7 @@ class Suite:
             part, _, case = one.partition("/")
             self.only.setdefault(part, set()).update({case} if case else set())
         self.releases = self.laptop = self.base = None
+        self.lifecycle_left = False
 
     def wants(self, part):
         return not self.only or part in self.only
@@ -135,9 +147,18 @@ class Suite:
                 self.laptop = box
                 self.bring_files(box)
             else:
-                box.destroy()
+                self.give_back(box)
         if not self.base or not self.laptop:
             raise Broken("that run has left no base and laptop")
+
+    def give_back(self, box):
+        """One that stays now is tried once more at the end, and reported then."""
+        try:
+            box.destroy()
+        except Broken as error:
+            if self.host.is_ending:
+                raise
+            print(f"container {box.number} could not be destroyed yet: {error}", flush=True)
 
     def clone(self, role):
         box = self.host.clone(self.base, role)
@@ -179,7 +200,7 @@ class Suite:
                 for one in running:
                     one.result()
             for box in boxes:
-                box.destroy()
+                self.give_back(box)
 
     def on_other_templates(self):
         others = self.options.templates[1:]
@@ -196,13 +217,13 @@ class Suite:
                 self.part("G", PARTS["G"], Laptop(self.laptop, "user1"), [Server(box)], title)
             except Broken as error:
                 Part(self.report, title).check(False, "the part ran to its end", error)
-            box.destroy()
+            self.give_back(box)
 
     def lifecycle(self):
         """run.sh as it is, with a name of this run. It makes and destroys one container by itself."""
         part = Part(self.report, "run.sh")
         old, new = f"{self.folder}/published/{release.ARCHIVE.format(release.PUBLISHED)}", f"{self.folder}/releases/{release.THIS}/{release.ARCHIVE.format(release.THIS)}"
-        env = {**os.environ, "NAME": f"{PREFIX}-{self.host.run_id}-lifecycle", "KEEP": ""}  # nothing is used of it again
+        env = {**os.environ, "NAME": f"{PREFIX}-{self.host.run_id}-lifecycle", "KEEP": "", "NOTES": f"{self.folder}/containers-lifecycle"}
         if not self.options.vscode:
             env["WITHOUT_VSCODE"] = "1"
             part.skip("VS Code in the page", "its license has to be accepted: --vscode does that")
@@ -234,6 +255,7 @@ class Suite:
             stop.set()
         if not self.host.is_ending:
             part.check(status == 0, "run.sh ran to its end", f"status {status}: see {part.path}")
+        self.lifecycle_left = status == LEFT
 
     def run(self):
         self.fits()
@@ -267,16 +289,23 @@ def main():
     parser.add_argument("--fetch", action="store_true")
     parser.add_argument("--vscode", action="store_true", help="accept the license of VS Code's server, https://aka.ms/vscode-server-license, and test it too")
     parser.add_argument("--again", metavar="LOGS", help="go on with the releases, the base and the laptop of a run that KEEP=1 left")
+    parser.add_argument("--leftovers", action="store_true", help="list what earlier runs have left, and change nothing")
     parser.add_argument("storage", metavar="STORAGE")
-    parser.add_argument("templates", metavar="TEMPLATE", nargs="+")
+    parser.add_argument("templates", metavar="TEMPLATE", nargs="*")
     options = parser.parse_args()
+    if options.leftovers:
+        lines = leftovers(options.storage, notes_of_runs())
+        print("\n".join(lines) or "nothing is left")
+        return LEFT if lines else 0
+    if not options.templates:
+        parser.error("a TEMPLATE is needed")
 
     run_id = secrets.token_hex(3)
     folder = os.environ.get("LOGS") or f"/var/tmp/{PREFIX}-{run_id}"
     if options.again:
         folder = options.again
         with open(f"{folder}/containers", encoding="utf-8") as file:
-            run_id = file.readline().split("-")[2]
+            run_id = file.readline().split()[2].split("-")[2]
     else:
         os.makedirs(folder, mode=0o700)
     print(f"run {run_id}, logs in {folder}", flush=True)
@@ -292,23 +321,37 @@ def main():
     stopped = 0
     for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(one, stop)
-    status = 1
+    status = CRASHED
     try:
         suite.run()
-        status = suite.report.end()
+        status = FAILED if suite.report.end() else 0
     except Broken as error:
         suite.report.end()
         print(f"\nThe suite did not run to its end: {error}", file=sys.stderr, flush=True)
     except SystemExit:
         suite.report.end()
         print("\nThe suite was stopped", file=sys.stderr, flush=True)
+    except Exception:  # noqa: BLE001 - it must not look like a check that failed
+        suite.report.end()
+        traceback.print_exc()
     finally:
         for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(one, signal.SIG_IGN)
-        if left := suite.host.end(keep=bool(os.environ.get("KEEP"))):
-            print("not destroyed: " + ", ".join(left), file=sys.stderr, flush=True)
-            status = 1
-    return stopped or status
+        keep = bool(os.environ.get("KEEP"))
+        left = suite.host.end(keep=keep)
+        if not keep:
+            release.clear(folder)
+    return at_the_end(left, suite.lifecycle_left, stopped, status)
 
 
-sys.exit(main())
+def at_the_end(left, lifecycle_left, stopped, status):
+    """The exit status. What is left counts most: somebody has to look at it."""
+    if left:
+        print("not destroyed:", *left, sep="\n  ", file=sys.stderr, flush=True)
+    if lifecycle_left:
+        print("run.sh has left its container or the disk: see run.sh.log", file=sys.stderr, flush=True)
+    return LEFT if left or lifecycle_left else stopped or status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

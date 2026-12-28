@@ -51,7 +51,7 @@ class Browser:
         if step == "wait":
             return self.until(lambda: args[0] in self.text(), args[1] if len(args) > 1 else 20, f"no {args[0]!r}")
         if step == "gone":
-            return self.until(lambda: args[0] not in self.text(), args[1] if len(args) > 1 else 20, f"{args[0]!r} stays")
+            return self.until(lambda: self.text().strip() and args[0] not in self.text(), args[1] if len(args) > 1 else 20, f"{args[0]!r} stays")
         if step in ("click", "click-start"):
             name = quoted(args[0])
             of = f"normalize-space()={name} or @aria-label={name}" if step == "click" else f"starts-with(normalize-space(), {name}) or starts-with(@aria-label, {name})"
