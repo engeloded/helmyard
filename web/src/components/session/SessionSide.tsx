@@ -1,3 +1,4 @@
+import { useAway } from '@/hooks/useAway'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorPagePath } from '@/lib/editor'
 import { Link } from '@tanstack/react-router'
@@ -14,7 +15,7 @@ import { endWords } from '@/lib/happenings'
 import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
-import { isAway, LOOKS, viewOf, waitFor } from '@/lib/sessionState'
+import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { ChangesParts, Part, useChanges } from './Changes'
 import { Tip } from '@/components/ui/tip'
@@ -126,14 +127,15 @@ const TicketName = ({ ticket: { key, title } }: { ticket: NonNullable<About['tic
 )
 
 function Related({ title, sessions, onLeave }: { title: string; sessions: RelatedSession[]; onLeave?: () => void }) {
-  const { snapshot, servers } = useShell()
+  const { snapshot } = useShell()
+  const isAway = useAway()
   return (
     <Part title={title}>
       <ul>
         {sessions.map((s) => {
           const over = s.state === 'dead'
           const now = snapshot?.sessions.find((one) => one.id === s.id)
-          const { tone, label } = LOOKS[now ? viewOf(now, waitFor(snapshot, s.id), isAway(s.id, servers)) : over ? 'ended' : 'open']
+          const { tone, label } = LOOKS[now ? viewOf(now, waitFor(snapshot, s.id), isAway(s.id)) : over ? 'ended' : isAway(s.id) ? 'away' : 'open']
           return (
             <li key={s.id}>
               <Link

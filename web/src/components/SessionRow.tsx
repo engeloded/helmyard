@@ -7,6 +7,7 @@ import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
 import type { LatestOutput, LiveSession, Session } from '@/api/types'
+import { useAway } from '@/hooks/useAway'
 import { folderName } from '@/lib/folderName'
 import { pauseText } from '@/lib/pause'
 import { formatElapsed, formatRelative } from '@/lib/relativeTime'
@@ -39,9 +40,12 @@ function Latest({ latest }: { latest: LatestOutput }) {
 
 /** SessionRow is the pane of one session in a list: its name and state, its latest output, what tells
  *  it apart, and what can be done with it. All of the pane opens the session. */
-export function SessionRow({ session, view, helperOf, under, ...actions }: SessionRowProps) {
+export function SessionRow({ session, view: stands, helperOf, under, ...actions }: SessionRowProps) {
   const name = sessionLabel(session)
-  const { last_activity: active, latest, paused, quota, mail } = session as Partial<LiveSession>
+  const isAway = useAway()(session.id)
+  const view = isAway ? 'away' : stands
+  const { last_activity: active, latest, paused: limit, quota: used, mail } = session as Partial<LiveSession>
+  const [paused, quota] = isAway ? [] : [limit, used]
   return (
     <div
       data-session={session.id}
@@ -62,8 +66,8 @@ export function SessionRow({ session, view, helperOf, under, ...actions }: Sessi
           {name}
         </Link>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {(session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
-          <SessionBadge view={view} agentExited={session.agent_exited} exitCode={session.exit_code} />
+          {!isAway && (session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
+          {!isAway && <SessionBadge view={view} agentExited={session.agent_exited} exitCode={session.exit_code} />}
           {active && (
             <span className="text-[13px] tabular-nums text-muted-foreground" title={`active ${formatRelative(active)}`}>
               <span className="sr-only">active </span>

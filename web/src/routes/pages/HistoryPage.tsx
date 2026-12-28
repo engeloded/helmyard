@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PAGE_SIZE, useHistory, useHistorySearch } from '@/hooks/useHistory'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
+import { useAway } from '@/hooks/useAway'
 import { useQuickStart } from '@/hooks/useQuickStart'
 import { byDay } from '@/lib/days'
 import { folderName } from '@/lib/folderName'
@@ -16,7 +17,7 @@ import { HISTORY_SHOWS, type HistorySearch, type HistoryShow } from '@/lib/histo
 import { plural } from '@/lib/plural'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { cn } from '@/lib/utils'
-import { isAway, viewOf, waitFor } from '@/lib/sessionState'
+import { viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '../shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -32,6 +33,7 @@ export function HistoryPage() {
   const quick = useQuickStart()
   const agents = useAgentsOf(search.server ?? '').agents
   const live = new Map(snapshot?.sessions.map((s) => [s.id, s]))
+  const isAway = useAway()
   usePageTitle('History')
 
   const page = search.page ?? 1
@@ -129,7 +131,7 @@ export function HistoryPage() {
                 <PastRow
                   key={session.id}
                   session={session}
-                  view={viewOf(live.get(session.id) ?? session, waitFor(snapshot, session.id), isAway(session.id, servers))}
+                  view={viewOf(live.get(session.id) ?? session, waitFor(snapshot, session.id), isAway(session.id) && session.state !== 'dead')}
                   query={search.q}
                   {...actionsOf(session)}
                   onResume={() => void quick.resume(session)}

@@ -3,7 +3,7 @@ import type { DotTone } from '@/components/StateDot'
 import type { ListedSession, ListServer } from '@/hooks/useSessionSource'
 import { folderName } from './folderName'
 import { pauseLabel } from './pause'
-import { formatElapsed } from './relativeTime'
+import { clockOrDate, formatElapsed } from './relativeTime'
 import { isShell, kindOf } from './sessionKind'
 import { LOOKS, viewOf } from './sessionState'
 import { VERBS } from './verbs'
@@ -18,8 +18,6 @@ export interface SessionLine {
   what: string
 }
 
-const clockOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-
 /** The heading above the row says already that it waits, so the line has room for the question itself. */
 const asked = ({ asks, prompt, message }: Wait) => (asks === 'plan' ? message : prompt || message)
 
@@ -31,7 +29,7 @@ export function sessionLine(item: ListedSession, server?: ListServer): SessionLi
   const view = viewOf(session, wait, stale)
   const { tone, label } = LOOKS[view]
   const line = (when: string, what = did, state = label) => ({ tone, state, when, what })
-  if (view === 'away') return line('', server?.lastSeen ? `Last seen ${clockOf(server.lastSeen)}` : 'Not reachable')
+  if (view === 'away') return line('', server?.lastSeen ? `Last seen ${clockOrDate(server.lastSeen)}` : 'Not reachable')
   if (wait && (view === 'needs_you' || view === 'finished')) return line(formatElapsed(wait.since), asked(wait))
   if (view === 'paused' && paused) {
     const words = paused.rate ? 'stopped' : label

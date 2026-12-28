@@ -1,5 +1,5 @@
+import { useAway } from '@/hooks/useAway'
 import { ExternalLink } from 'lucide-react'
-import type { ServerStatus } from '@/api/servers'
 import type { ReactNode } from 'react'
 import { Fold } from '@/components/Fold'
 import { OpenShell } from '@/components/OpenShell'
@@ -11,7 +11,7 @@ import { plural } from '@/lib/plural'
 import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
-import { finishedOf, isAway, questionsOf, viewOf, waitFor } from '@/lib/sessionState'
+import { finishedOf, questionsOf, viewOf, waitFor } from '@/lib/sessionState'
 
 /** The folders of some sessions, that of the most sessions first. */
 function foldersOf(sessions: Pick<Session, 'cwd'>[]): string[] {
@@ -59,10 +59,11 @@ function GroupCard({ group, server = '', note, folders, children }: { group: Gro
 
 /** The live sessions in the groups of the server, in its order. A helper hangs under the
  *  session it helps, where that one is in the same group. */
-export function LiveGroups({ snapshot, servers, ...context }: { snapshot: Snapshot; servers?: ServerStatus[]; actionsOf: ActionsOf }) {
+export function LiveGroups({ snapshot, ...context }: { snapshot: Snapshot; actionsOf: ActionsOf }) {
   const byId = new Map(snapshot.sessions.map((s) => [s.id, s]))
   const questions = questionsOf(snapshot)
   const finished = finishedOf(snapshot)
+  const isAway = useAway()
   const grouped = new Set(snapshot.groups.flatMap((g) => g.session_ids))
   const alone = snapshot.sessions.filter((s) => !grouped.has(s.id))
 
@@ -76,7 +77,7 @@ export function LiveGroups({ snapshot, servers, ...context }: { snapshot: Snapsh
         <SessionRow
           key={s.id}
           session={s}
-          view={viewOf(s, waitFor(snapshot, s.id), isAway(s.id, servers))}
+          view={viewOf(s, waitFor(snapshot, s.id), isAway(s.id))}
           helperOf={lead && sessionLabel(lead)}
           under={under}
           {...context.actionsOf(s)}

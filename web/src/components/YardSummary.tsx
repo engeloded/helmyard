@@ -1,19 +1,22 @@
-import type { ServerStatus } from '@/api/servers'
+import { useAway } from '@/hooks/useAway'
 import type { Snapshot } from '@/api/types'
 import { agentFailed } from '@/lib/agentEnd'
-import { isAway, isQuestion, viewOf, waitFor, type SessionView } from '@/lib/sessionState'
+import { isQuestion, viewOf, waitFor, type SessionView } from '@/lib/sessionState'
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 const inWords = (count: number) => WORDS[count] ?? String(count)
 
 /** What needs the user, and how the other sessions stand, in short sentences. */
-export function summarize(snapshot: Pick<Snapshot, 'needs_you' | 'sessions'>, servers?: ServerStatus[]): [string, string] {
-  const { needs_you, sessions } = snapshot
+export function summarize(snapshot: Pick<Snapshot, 'needs_you' | 'sessions'>, isAway: (id: string) => boolean = () => false): [string, string] {
+  // What a server that is away had is not known, so it counts only as out of reach.
+  const needs_you = snapshot.needs_you.filter((wait) => !isAway(wait.key))
+  const sessions = snapshot.sessions.filter(({ id }) => !isAway(id))
+  const away = snapshot.sessions.length - sessions.length
   const questions = new Set(needs_you.filter(isQuestion).map((wait) => wait.ledger_id ?? wait.key))
   const others = sessions.filter((s) => !questions.has(s.id))
-  const views = others.map((s) => viewOf(s, waitFor(snapshot as Snapshot, s.id), isAway(s.id, servers)))
+  const views = others.map((s) => viewOf(s, waitFor(snapshot as Snapshot, s.id)))
   const of = (view: SessionView) => views.filter((one) => one === view).length
-  const failed = others.filter((s) => agentFailed(s) && !isAway(s.id, servers)).length
+  const failed = others.filter(agentFailed).length
   const ended = of('ended') - failed
   const here = new Set(sessions.map((s) => s.id))
   // A finished turn of an agent that the app did not start has no session here.
@@ -30,15 +33,16 @@ export function summarize(snapshot: Pick<Snapshot, 'needs_you' | 'sessions'>, se
     say(of('paused'), 'is paused', 'are paused'),
     onlyFailed ? '' : say(failed, 'has failed', 'have failed'),
     say(ended, 'has ended', 'have ended'),
-    say(of('away'), 'is out of reach', 'are out of reach'),
     say(of('open') + of('starting') + of('stopping'), 'is open', 'are open'),
+    say(away, 'is out of reach', 'are out of reach'),
   ].filter(Boolean)
   return [needs, rest.length === 0 && count === 0 ? 'No session is live.' : rest.join(' ')]
 }
 
 /** The first line of the home page. */
-export function YardSummary({ snapshot, servers }: { snapshot: Snapshot | null; servers?: ServerStatus[] }) {
-  const [needs, rest] = snapshot ? summarize(snapshot, servers) : ['', '']
+export function YardSummary({ snapshot }: { snapshot: Snapshot | null }) {
+  const isAway = useAway()
+  const [needs, rest] = snapshot ? summarize(snapshot, isAway) : ['', '']
   return (
     <p className="min-h-[2lh] text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">
       <span className="block">{needs}</span>

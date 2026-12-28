@@ -1,7 +1,5 @@
-import type { ServerStatus } from '@/api/servers'
 import type { Session, Snapshot, UsageLimit, Activity, Wait } from '@/api/types'
 import type { DotTone } from '@/components/StateDot'
-import { serverOf } from './serverRef'
 
 /** How a session stands, as the pages show it. */
 export type SessionView = 'needs_you' | 'finished' | 'running' | 'idle' | 'open' | 'paused' | 'starting' | 'stopping' | 'ended' | 'away'
@@ -13,12 +11,6 @@ export const isQuestion = (wait?: Wait) => wait !== undefined && wait.asks !== '
 export function waitFor(snapshot: Snapshot | null | undefined, id: string): Wait | undefined {
   const waits = snapshot?.needs_you.filter((wait) => wait.ledger_id === id) ?? []
   return waits.find(isQuestion) ?? waits[0]
-}
-
-/** Whether the server of a session does not answer, so that what is known of it can be old. */
-export const isAway = (ref: string, servers?: ServerStatus[]) => {
-  const key = serverOf(ref)
-  return key !== '' && Boolean(servers?.some((server) => server.key === key && server.state !== 'online'))
 }
 
 /**

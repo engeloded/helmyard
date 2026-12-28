@@ -8,8 +8,8 @@ import { useShell } from '@/routes/shellContext'
 
 /** Why a server cannot be used now, '' when it can. */
 export function serverTrouble({ name, state, problem, version, seen_at: seen, update, garbled, left_out: leftOut }: ServerStatus): string {
-  if (state === 'connecting') return `Connecting to ${name}…`
-  if (state !== 'online') return `${name} is ${state === 'attention' ? 'not connected and needs you' : 'offline'}${seen ? `, last seen ${formatRelative(seen)}` : ''}${problem ? `: ${problem}` : ''}${problem?.endsWith('.') ? '' : '.'}`
+  if (state === 'connecting') return `Connecting to ${name}…${problem ? ` Before: ${problem}${problem.endsWith('.') ? '' : '.'}` : ''}`
+  if (state !== 'online') return `${name} is ${state === 'attention' ? 'not connected and needs you' : 'offline'}${problem ? `: ${problem}` : ''}${problem?.endsWith('.') ? '' : '.'}${seen ? ` Last seen ${formatRelative(seen)}.` : ''}`
   if (garbled) return `${name} sent a list of sessions that makes no sense. What you see of it is from before.`
   if (update) {
     const which = update === 'there' ? `Helmyard on ${name}${version ? ` (${version})` : ''} is too old for this one. Update it there` : `This Helmyard is too old for the one on ${name}${version ? ` (${version})` : ''}. Update this one`

@@ -32,7 +32,7 @@ import { ToList } from '@/components/simple/ToList'
 import { useLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
-import { LOOKS, isAway, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
+import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
 import { useShell } from '../shellContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSidePanel } from '@/hooks/useSidePanel'
@@ -43,7 +43,9 @@ import { agentEndWords } from '@/lib/agentEnd'
 import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
+import { ServersAwayOver } from '@/components/ServersAway'
 import { ServerLabel, serverTrouble } from '@/components/ServerLabel'
+import { tellBack } from '@/lib/networkBack'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { shownAs } from '@/lib/permissionModes'
@@ -66,6 +68,8 @@ export function SessionDetailPage() {
   const { snapshot, toast, aroundTerminal, healthz, servers } = useShell()
   const serverKey = serverOf(sessionId)
   const server = servers?.find((s) => s.key === serverKey)
+  // How the session stands is not known then.
+  const isAway = server !== undefined && server.state !== 'online'
   // The editor here has only the folders of this machine.
   const hasEditor = healthz?.editor?.installed && !serverKey
 
@@ -201,7 +205,7 @@ export function SessionDetailPage() {
 
   const liveRow = liveRowOf(snapshot, sessionId)
   const wait = waitFor(snapshot, sessionId)
-  const stands = currentSession ? viewOf({ ...currentSession, activity: liveRow?.activity, paused: liveRow?.paused }, wait, isAway(sessionId, servers)) : undefined
+  const stands = currentSession ? viewOf({ ...currentSession, activity: liveRow?.activity, paused: liveRow?.paused }, wait, isAway) : undefined
   const mail = useWaitingMail(sessionId, liveRow?.mail, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at)
 
   // The live view is ahead of the row read above. Read it again when the session comes up or
@@ -224,7 +228,10 @@ export function SessionDetailPage() {
   const serverState = server?.state
   const lastServerState = useRef(serverState)
   useEffect(() => {
-    if (serverState === 'online' && lastServerState.current && lastServerState.current !== 'online') setRefreshKey((k) => k + 1)
+    if (serverState === 'online' && lastServerState.current && lastServerState.current !== 'online') {
+      setRefreshKey((k) => k + 1)
+      tellBack() // the terminal and the chat can have given up
+    }
     lastServerState.current = serverState
   }, [serverState])
 
@@ -361,19 +368,19 @@ export function SessionDetailPage() {
       )}
       <ServerLabel of={sessionId} />
       {/* The terminal of an agent that ended still runs, which is not what the user asks. */}
-      {stands && !currentSession?.agent_exited && stands !== 'paused' && (
+      {stands && !isAway && !currentSession?.agent_exited && stands !== 'paused' && (
         <Badge variant={STATE_BADGES[stands] ?? 'secondary'} className="text-xs">
           {LOOKS[stands].label}
         </Badge>
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
-      {currentSession && <SessionBadge view={currentSession.agent_exited ? stands : undefined} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+      {currentSession && !isAway && <SessionBadge view={currentSession.agent_exited ? stands : undefined} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
       {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
         </span>
       )}
-      <QuotaUsed quota={liveRow?.quota} className="text-xs font-normal text-muted-foreground" />
+      <QuotaUsed quota={isAway ? undefined : liveRow?.quota} className="text-xs font-normal text-muted-foreground" />
     </h1>
   )
   const details = currentSession && (
@@ -424,7 +431,7 @@ export function SessionDetailPage() {
                     <span key={i} className={i > 0 ? 'whitespace-pre' : 'truncate'}>{i > 0 && ' · '}{part}</span>
                   ))}
                 </p>
-                <QuotaUsed quota={liveRow?.quota} short className="shrink-0 whitespace-nowrap" />
+                <QuotaUsed quota={isAway ? undefined : liveRow?.quota} short className="shrink-0 whitespace-nowrap" />
               </div>
             )}
           </div>
@@ -438,7 +445,7 @@ export function SessionDetailPage() {
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
           <ServerLabel of={sessionId} className="max-w-28" />
-          {currentSession && <SessionBadge view={stands} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+          {currentSession && !isAway && <SessionBadge view={stands} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
           {aroundTerminal === 'name' && viewSwitch && (
             // The area to tap goes over the corner of the terminal.
             <button
@@ -511,7 +518,7 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
-      {server && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-border px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
+      {server?.state === 'online' && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-border px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
       {(loading || navigating) && !currentSession && (
         <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
       )}
@@ -539,12 +546,13 @@ export function SessionDetailPage() {
           {inChat && currentSession && (
             <ChatView
               key={sessionId}
-              paused={liveRow?.paused}
+              paused={isAway ? undefined : liveRow?.paused}
               sessionId={sessionId}
               state={currentSession.state}
               ended={currentSession.agent_exited ? agentEndWords(currentSession) : undefined}
               cwd={currentSession.cwd}
-              wait={wait}
+              wait={isAway ? undefined : wait}
+              isAway={isAway}
               canWrite
               onTerminal={openTerminal}
               besideOpen={besideOpen}
@@ -575,6 +583,7 @@ export function SessionDetailPage() {
                     })
                   }
                   className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
+                  overlay={<ServersAwayOver of={serverKey} />}
                   touchControl={
                     titleHidden && (
                       <>

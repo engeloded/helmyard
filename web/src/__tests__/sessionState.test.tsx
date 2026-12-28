@@ -2,7 +2,7 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { LiveSession, Snapshot, Wait } from '@/api/types'
 import { StateDot, type DotTone } from '@/components/StateDot'
-import { finishedOf, isQuestion, LOOKS, questionsOf, isAway, viewOf, waitFor, type SessionView } from '@/lib/sessionState'
+import { finishedOf, isQuestion, LOOKS, questionsOf, viewOf, waitFor, type SessionView } from '@/lib/sessionState'
 
 const session = (change: Partial<LiveSession> = {}) => ({ id: 'a', harness: 'claude', state: 'running', agent_exited: false, ...change }) as LiveSession
 const wait = (asks: Wait['asks'], id = 'a') => ({ key: `${id} ${asks}`, ledger_id: id, asks }) as Wait
@@ -60,14 +60,4 @@ it('gives each tone a shape of its own', () => {
 
 it('says every state in words', () => {
   expect(Object.values(LOOKS).map(({ label }) => label)).toEqual(['needs you', 'finished', 'running', 'idle', 'open', 'paused', 'starting', 'stopping', 'ended', 'not known'])
-})
-
-describe('isAway', () => {
-  const server = { key: 'kf3x9a', name: 'my-vm', address: 'my-vm', state: 'offline' as const }
-  it('holds for the sessions of a server that does not answer, and for no others', () => {
-    expect(isAway('kf3x9a~s1', [server])).toBe(true)
-    expect(isAway('kf3x9a~s1', [{ ...server, state: 'online' }])).toBe(false)
-    expect(isAway('s1', [server])).toBe(false)
-    expect(isAway('kf3x9a~s1')).toBe(false)
-  })
 })

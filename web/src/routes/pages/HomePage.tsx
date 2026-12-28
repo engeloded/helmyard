@@ -21,6 +21,7 @@ import { useSessionDialogs } from '@/components/SessionDialogs'
 import { Button } from '@/components/ui/button'
 import { YardSummary } from '@/components/YardSummary'
 import { useListPlace } from '@/hooks/useListPlace'
+import { knownWaits, useAway } from '@/hooks/useAway'
 import { useHome } from '@/hooks/useHome'
 import { useRecent } from '@/hooks/useRecent'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -50,7 +51,8 @@ export function HomePage() {
   const layout = useLayout()
   // A server that is no longer there hides nothing. The list of the simple view has a filter of its own.
   const only = layout === 'full' && asked !== undefined && servers.length > 0 && (asked === '' || servers.some((s) => s.key === asked)) ? asked : null
-  const snapshot = useMemo(() => (all && only !== null ? onlyServer(all, only) : all), [all, only])
+  const isAway = useAway()
+  const snapshot = useMemo(() => all && knownWaits(only !== null ? onlyServer(all, only) : all, isAway), [all, only, isAway])
   // Projects, activity and what to recover are only of this server.
   const ownShown = only === null || only === ''
   // The server that the dialog starts with, '' for this one.
@@ -97,7 +99,7 @@ export function HomePage() {
       {!isList && (
         <>
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <YardSummary snapshot={snapshot} servers={servers} />
+            <YardSummary snapshot={snapshot} />
             {layout === 'full' && (
               <Button variant="outline" className="h-11 w-full justify-start gap-2.5 px-4 text-muted-foreground md:mt-2 md:w-72" onClick={openPalette}>
                 <Search aria-hidden="true" className="h-4 w-4" />
@@ -133,7 +135,7 @@ export function HomePage() {
           <div className="min-w-0 space-y-7 empty:hidden">
             {(layout === 'full' || live === 0) && (
               <Section title="Live" aside={live > 0 && <span className="tabular-nums">{[live > ended && plural(live - ended, 'session'), ended > 0 && `${ended} ended`].filter(Boolean).join(', ')}</span>}>
-                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={launch} /> : <LiveGroups snapshot={snapshot} servers={servers} actionsOf={actionsOf} />}
+                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={launch} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
               </Section>
             )}
             {layout !== 'full' && <Reports snapshot={snapshot} />}
