@@ -106,14 +106,15 @@ func (d *Daemon) observe(ctx context.Context) error {
 	snapshot = d.pauses.look(d.supervisor.TranscriptPath, rows, runs, snapshot)
 	// Scripts are told what waits, whoever has looked: a finished turn stands until the session goes on.
 	noted := d.signals.note(d.store, snapshot)
-	seen, err := d.store.SeenTurns()
-	if err != nil {
-		return err
+	// Without what has been seen, a question is still told: the last that was read stands in.
+	seen, unseen := d.store.SeenTurns()
+	if unseen == nil {
+		d.seen = seen
 	}
-	snapshot = d.activity.look(rows, runs, snapshot, seen)
+	snapshot = d.activity.look(rows, runs, snapshot, d.seen)
 	d.notifier.Observe(snapshot, rows)
-	if noted != nil {
-		return noted
+	if err := errors.Join(noted, unseen); err != nil {
+		return err
 	}
 	if err := d.api.Refresh(snapshot.Unparseable); err != nil {
 		return err

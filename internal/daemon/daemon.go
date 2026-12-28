@@ -98,14 +98,16 @@ type Daemon struct {
 	servers    *servers.Hub
 	updates    *update.Watcher // nil for a build from the source
 	pruned     time.Time
-	asked      asked
-	startups   startups
-	pauses     pauses
-	signals    signals
-	activity   *activities
-	open       opener
-	missing    string         // the address asked for, when this machine did not have it at the start
-	listeners  []net.Listener // the address asked for, then the other loopback
+	// seen is what was last read of the turns that the user has seen.
+	seen      map[string]store.SeenTurn
+	asked     asked
+	startups  startups
+	pauses    pauses
+	signals   signals
+	activity  *activities
+	open      opener
+	missing   string         // the address asked for, when this machine did not have it at the start
+	listeners []net.Listener // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.

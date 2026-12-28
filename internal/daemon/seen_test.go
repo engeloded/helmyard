@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -66,4 +67,43 @@ func TestASeenTurnWaitsNoMore(t *testing.T) {
 	r.check(err)
 	stands(d)
 	r.check(d.Close())
+}
+
+// A ledger that cannot say what has been seen must not keep a question from being told.
+func TestAQuestionIsToldWithoutWhatWasSeen(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	d, err := Start(ctx, r.opts)
+	r.check(err)
+	defer func() { r.check(d.Close()) }()
+	row, err := d.supervisor.Launch(ctx, supervisor.LaunchRequest{
+		Agent: supervisor.AgentSpec{Name: "claude", Harness: store.HarnessClaude}, Cwd: filepath.Join(r.dir, "work"), Prompt: "begin"})
+	r.check(err)
+	r.check(d.observe(ctx))
+	row, err = d.store.GetSession(row.ID)
+	r.check(err)
+	raw, err := json.Marshal(marker.Marker{Conversation: row.ConversationID, Harness: store.HarnessClaude, Cwd: row.Cwd, SessionID: row.ID,
+		Asks: marker.Dialog, Prompt: "May I?", WrittenAt: time.Now()})
+	r.check(err)
+	r.check(os.MkdirAll(marker.Dir(r.opts.DataDir), 0o700))
+	r.check(os.WriteFile(filepath.Join(marker.Dir(r.opts.DataDir), row.ConversationID+".json"), raw, 0o600))
+
+	// The ledger of this test alone.
+	found, err := filepath.Glob(filepath.Join(r.opts.DataDir, "*.db"))
+	r.check(err)
+	if len(found) != 1 {
+		t.Fatalf("ledger: %v", found)
+	}
+	db, err := sql.Open("sqlite", found[0])
+	r.check(err)
+	defer db.Close()
+	_, err = db.Exec(`DROP TABLE seen_turns`)
+	r.check(err)
+
+	if err := d.observe(ctx); err == nil {
+		t.Fatal("the failure is not told")
+	}
+	if waits := d.Waits(); len(waits) != 1 {
+		t.Fatalf("waits: %+v", waits)
+	}
 }
