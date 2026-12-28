@@ -289,6 +289,14 @@ describe('with a connected server, as the shell tells of it', () => {
     expect(refs(list)).toEqual(['gamma', 'alpha', 'beta', 'delta'])
   })
 
+  it.each(['online', 'offline'] as const)('shows the quota only while its server is there: %s', async (state) => {
+    world.servers = [server({ state })]
+    const snap = both()
+    world.snapshot = { ...snap, sessions: snap.sessions.map((s) => (s.id === `${KEY}~faraway` ? { ...s, quota: [{ window: 'weekly' as const, used_percent: 61 }] } : s)) }
+    const { list } = await show()
+    expect(item(list, `${KEY}~faraway`).textContent!.includes('week 61%')).toBe(state === 'online')
+  })
+
   it('claims nothing of what waits on a server that is away', async () => {
     world.servers = [server({ state: 'offline', problem: 'the key was refused' })]
     const { list } = await show()

@@ -241,6 +241,16 @@ describe('SessionDetailPage of a session on another server', () => {
     expect(screen.queryByText('Open in editor')).toBeNull()
   })
 
+  it.each(['online', 'offline', 'connecting'] as const)('shows the quota only while its server is there: %s', async (state) => {
+    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    world.servers = [{ ...there, state }]
+    world.session = make({ id, harness: 'codex', agent: 'codex' })
+    world.snapshot = { sessions: [{ ...world.session, quota: [{ window: 'weekly', used_percent: 61 }] }], needs_you: [], groups: [], progress: [], recovery_count: 0, unparseable_count: 0, updated_at: '' }
+    renderDetail(id)
+    await screen.findByRole('button', { name: 'Attach' })
+    expect(document.querySelectorAll('[data-quota]').length > 0).toBe(state === 'online')
+  })
+
   it('reads the session when its server is back, and wakes what had given up', async () => {
     const woken = vi.fn()
     const stop = onBack(woken)
