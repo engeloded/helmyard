@@ -1,7 +1,7 @@
 version: "2"
 run:
   # Tests that only run by hand or on a machine of CI have to build all the same.
-  build-tags: [hostinstall, realagents]
+  build-tags: [hostinstall, realagents, newestagents]
 linters:
   default: standard
   settings:
