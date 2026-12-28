@@ -98,7 +98,7 @@ describe('SessionDetailPage — state and actions', () => {
     mockSnapshot = snapshot('', { needs_you: [waitFor1('s2')] })
     mockSession = makeSession({ state: 'dead' })
     const { unmount } = renderDetail()
-    expect(await screen.findByText('dead')).toBeInTheDocument()
+    expect(await screen.findByText('ended')).toBeInTheDocument()
     expect(screen.queryByText('needs you')).not.toBeInTheDocument()
     unmount()
     mockSnapshot = snapshot('', { needs_you: [waitFor1('s1')] })
@@ -203,6 +203,20 @@ describe('SessionDetailPage — state and actions', () => {
     fireEvent.click(open)
     expect(await screen.findByRole('button', { name: 'Kill' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sessions' })).toBeInTheDocument()
+  })
+
+  it('shows how the session stands in the header of the chat on a phone', async () => {
+    mockAround = 'name'
+    localStorage.setItem('helmyard-session-views', '[["s1","chat"]]')
+    mockChat = () => Promise.resolve({})
+    mockSession = makeSession()
+    mockSnapshot = { sessions: [{ ...makeSession(), activity: 'working' }], groups: [], needs_you: [] } as unknown as Snapshot
+    renderDetail()
+    await screen.findByText(/the chat/)
+    const header = document.querySelector<HTMLElement>('[data-chat-header]')!
+    expect(within(header).getByTitle('running')).toBeInTheDocument()
+    // The dot is not part of the session's name.
+    expect(within(header).getByRole('heading', { level: 1 })).not.toHaveTextContent('running')
   })
 
   it('keeps the name for a screen reader where there is no room for it', async () => {

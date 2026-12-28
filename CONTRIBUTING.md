@@ -27,6 +27,18 @@ make lint         # golangci-lint, ESLint, types and shellcheck
 
 `make e2e` uses Playwright. Install its browsers once with `cd web && npx playwright install chromium firefox webkit`.
 
+`make e2e-lxc` installs Helmyard as a user does, in throwaway LXC containers with a real systemd, sshd, logouts and reboots,
+and tries every way to connect. CI cannot run it, since it needs a Proxmox host, so run it by hand after a change to the
+installer, `helmyard network`, the tunnel, the servers or the update:
+
+```sh
+make e2e-lxc STORAGE=local-zfs TEMPLATES="local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst local:vztmpl/ubuntu-24.04-standard_24.04-2_amd64.tar.zst"
+make e2e-lxc ARGS="--only A,B/reboot" STORAGE=... TEMPLATES=...
+```
+
+It touches only containers that it made, builds what is committed, says ok or FAIL for each check and ends with a list of them. The head of
+[test/lxc/suite.py](test/lxc/suite.py) says what it needs, which parts it has and what it does not cover.
+
 **On a Proxmox host**, `make e2e-vm STORAGE=local-zfs RELEASE=dist/helmyard-1.2.3-linux-amd64.tar.gz` tries a release for real in about
 three minutes: it makes a virtual machine with 1 core and 512 MB, installs Helmyard there, opens it over https through a proxy to a
 browser of the size of a phone, restarts, reboots and cuts the power, and uninstalls it. It needs `sudo`. Nobody on your network
@@ -94,6 +106,13 @@ A pull request can be merged when the check `ci` is green. It stands for all the
   board, `.github/workflows/ci.yml`. Raise it when the number grows, and do not lower it.
 - **A skipped test fails CI** unless `.github/expected-skips.txt` has it with a reason. That file also says how to run the
   tests that need a real Claude Code or Codex, which CI does not have.
+
+**Once a week**, and by hand, `.github/workflows/newest-agents.yml` tries the newest Claude Code and Codex. It is no part of
+`ci`, since a release of theirs must not hold up a pull request. It needs no login and no key: a made-up model on the same
+machine answers them. It compares the options that Helmyard passes with `--help`, starts each agent in each permission mode,
+and fails for anything in their conversations that Chat does not know, or does not show. When it fails, make up lines of the
+shape that it prints for the tests of `internal/chat`, and extend the reader. The head of
+`test/newestagents/newest_test.go` says how to run it on your machine.
 
 ## Releases
 

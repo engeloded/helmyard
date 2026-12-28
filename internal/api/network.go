@@ -53,11 +53,21 @@ func networkIPs(listen string) []string {
 	return out
 }
 
+// waitsFor is the address that will be served once this machine has it, "" for none.
+func (s *Server) waitsFor() string {
+	if s.cfg.WaitsFor == nil {
+		return ""
+	}
+	return s.cfg.WaitsFor()
+}
+
 // loginOrigins are those at which a browser can log in, the private name first.
 func (s *Server) loginOrigins() []string {
 	out := []string{"http://" + s.cfg.BrowserHost + ":" + s.cfg.Port}
-	for _, ip := range networkIPs(s.cfg.Listen) {
-		out = append(out, "http://"+net.JoinHostPort(ip, s.cfg.Port))
+	if s.waitsFor() == "" {
+		for _, ip := range networkIPs(s.cfg.Listen) {
+			out = append(out, "http://"+net.JoinHostPort(ip, s.cfg.Port))
+		}
 	}
 	return append(out, s.origins()...)
 }

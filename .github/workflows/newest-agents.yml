@@ -1,0 +1,61 @@
+name: Newest agents
+
+# Once a week, and by hand: does Helmyard still know the newest Claude Code and Codex? Nobody is logged
+# in, and a made-up model on the same machine answers them, so it needs no key and costs nothing. It is
+# no part of CI: what somebody else releases must not hold up a pull request here.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newest-agents-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  newest-agents:
+    name: Newest agents
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # programs that nobody here has checked run in this job, so it leaves nothing for others
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install tmux
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux
+      # Of the install scripts only that of Claude Code runs, which puts its program in place.
+      - name: Install the newest agents
+        run: |
+          agents=$RUNNER_TEMP/agents
+          mkdir -p "$agents/home"
+          export HOME=$agents/home
+          npm install --prefix "$agents" --ignore-scripts --no-audit --no-fund @anthropic-ai/claude-code@latest @openai/codex@latest
+          node "$agents/node_modules/@anthropic-ai/claude-code/install.cjs"
+          echo "HELMYARD_NEWEST_AGENTS=$agents/node_modules/.bin" >>"$GITHUB_ENV"
+      - name: Their options, and the conversations that they write
+        run: |
+          go test -count=1 -tags newestagents -v ./test/newestagents 2>&1 | tee "$RUNNER_TEMP/result"
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo '```'
+            grep -vE '^=== RUN' "$RUNNER_TEMP/result" || echo 'The tests did not run.'
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"

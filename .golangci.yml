@@ -1,7 +1,7 @@
 version: "2"
 run:
   # Tests that only run by hand or on a machine of CI have to build all the same.
-  build-tags: [hostinstall, realagents]
+  build-tags: [hostinstall, realagents, newestagents]
 linters:
   default: standard
   # Limits of size and complexity, so that the code does not grow into one large knot. See CONTRIBUTING.md.
@@ -21,6 +21,8 @@ linters:
       checks: [all, -ST1000, -ST1003, -ST1005, -ST1016, -ST1020, -ST1021, -ST1022, -QF*]
   exclusions:
     presets: [std-error-handling]
+    # npm dependencies can bundle Go sources, which are outside this repository's limits.
+    paths: ['^web/node_modules/']
     # An entry that no longer matches anything is named, so that it gets removed.
     warn-unused: true
     rules:
@@ -53,8 +55,6 @@ linters:
       # B12: the terminal connection.
       - {path: '^internal/api/terminal\.go$', linters: [funlen], text: 'Function ''streamTerminal'' '}
       - {path: '^internal/api/terminal\.go$', linters: [gocognit], text: 'complexity \d+ of func `streamTerminal` '}
-      # Room for the branch feat/helmyard-terminal, which takes this file over 500 lines.
-      - {path: '^internal/supervisor/viewers\.go$', linters: [revive], text: 'file-length-limit'}
       # The parsing plan.
       - {path: '^internal/chat/claude\.go$', linters: [revive], text: 'file-length-limit'}
       - {path: '^internal/chat/page\.go$', linters: [revive], text: 'file-length-limit'}
@@ -71,5 +71,16 @@ linters:
       - {path: '^internal/overview/overview\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*View\)\.GroupOf` '}
       - {path: '^internal/jira/jiratest/jiratest\.go$', linters: [gocyclo], text: 'complexity \d+ of func `\(\*Fake\)\.ServeHTTP` '}
       - {path: '^internal/remote/record\.go$', linters: [gocyclo], text: 'complexity \d+ of func `ParseOrigin` '}
+      # Existing violations on develop when these limits first take effect.
+      - {path: '^internal/chat/claude\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `claudeResult` '}
+      - {path: '^internal/chat/claude\.go$', linters: [gocyclo], text: 'complexity \d+ of func `parseClaudeLine` '}
+      - {path: '^internal/chat/codex\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^internal/daemon/activity\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*activities\)\.look` '}
+      - {path: '^internal/daemon/daemon\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^internal/github/cache\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*Cache\)\.take` '}
+      - {path: '^internal/github/cache\.go$', linters: [funlen], text: 'Function ''take'' '}
+      - {path: '^internal/github/classify\.go$', linters: [gocyclo], text: 'complexity \d+ of func `classify` '}
+      - {path: '^internal/github/memory\.go$', linters: [gocyclo], text: 'complexity \d+ of func `\(memory\)\.note` '}
+      - {path: '^internal/watcher/watcher\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*Watcher\)\.Refresh` '}
 formatters:
   enable: [gofmt]

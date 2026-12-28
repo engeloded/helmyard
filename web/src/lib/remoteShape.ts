@@ -25,6 +25,7 @@ const OUTCOMES = ['finished', 'crashed', 'stopped', 'lost', 'rebooted', 'not_sta
 
 /** The words that this Helmyard knows for each thing. */
 export const WORDS = {
+  activity: ['needs_you', 'finished', 'working', 'idle'],
   harness: ['claude', 'codex', 'shell'],
   state: ['pending', 'running', 'stopping', 'dead'],
   outcome: OUTCOMES,
@@ -58,6 +59,7 @@ const live = shape({
   helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
   latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
   paused: maybe(shape({ rate: maybe(flag), window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
+  activity: maybe(oneOf(...WORDS.activity)),
   quota: maybe(list(shape({ window: maybe(oneOf(...WORDS.window)), used_percent: number, until: maybe(time) }))),
 })
 

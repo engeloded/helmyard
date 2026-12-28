@@ -5,6 +5,7 @@ import { useTheme } from '@/components/ui/theme-provider'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { editorUrl } from '@/lib/editor'
 import { errorMessage } from '@/lib/errorMessage'
+import { hearEditor } from '@/lib/workspace/ask'
 import { useShell } from '../shellContext'
 import { NotFound } from './NotFound'
 
@@ -43,7 +44,10 @@ export function EditorPage() {
       void navigate({ to: '/editor', search: { folder: found ?? folder }, replace: true })
     }
     const timer = setTimeout(go, LOOK_UP_MS)
-    getEditorFolder(session).then(go, () => go())
+    getEditorFolder(session).then(
+      (found) => go(found.folder),
+      () => go(),
+    )
     return () => {
       isDone = true
       clearTimeout(timer)
@@ -66,7 +70,7 @@ export function EditorPage() {
   return (
     <div data-fill-page className="h-full">
       <h1 className="sr-only">Editor</h1>
-      {ready && !session && <iframe key={url} src={url} title="VS Code" className="block h-full w-full" />}
+      {ready && !session && <iframe key={url} src={url} title="VS Code" onLoad={(event) => hearEditor(event.currentTarget)} className="block h-full w-full" />}
     </div>
   )
 }

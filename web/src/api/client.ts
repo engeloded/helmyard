@@ -22,7 +22,10 @@ import type {
   AgentSetup,
   Agents,
   APIErrorBody,
+  AlertKind,
+  AlertSwitch,
   Bell,
+  PullList,
   ChatAnswer,
   ChatBeside,
   ChatEntry,
@@ -300,8 +303,19 @@ export async function getAbout(id: string): Promise<About> {
   return adoptAbout(splitRef(id).server, await get<About>(`${sessionPath(id)}/about`))
 }
 
+/** What the editor opens for a session, and the worktrees of its repository that it can open. */
+export interface EditorFolder {
+  folder: string
+  /** The user chose it. */
+  chosen: boolean
+  worktrees: { folder: string; branch: string; main?: boolean }[]
+}
+
 /** getEditorFolder is the folder that the editor opens for a session of this machine. */
-export const getEditorFolder = async (id: string) => (await get<{ folder: string }>(`${sessionPath(id)}/editor-folder`)).folder
+export const getEditorFolder = (id: string): Promise<EditorFolder> => get(`${sessionPath(id)}/editor-folder`)
+
+/** chooseEditorFolder keeps the worktree that the editor opens for a session; "" leaves it to the daemon. */
+export const chooseEditorFolder = (id: string, folder: string): Promise<EditorFolder> => change('PUT', `${sessionPath(id)}/editor-folder`, { folder })
 
 const gitQuery = (since: Since, folder: string) => ({ ...(since && { since }), ...(folder && { folder }) })
 
@@ -339,6 +353,11 @@ export async function launchSession(request: LaunchRequest, server = ''): Promis
 
 export function resumeSession(id: string, prompt?: string): Promise<ResumeResponse> {
   return ofServer(id, change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined))
+}
+
+/** Says that the user has seen the finished turn of which the page showed this wait. */
+export async function markSeen(ref: string, key: string): Promise<void> {
+  await call(`${sessionPath(ref)}/seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) })
 }
 
 export function killSession(id: string): Promise<KillResponse> {
@@ -530,6 +549,21 @@ export function getTickets(): Promise<TicketList> {
 /** Asks the daemon to read Jira again. The answer is what is known now. */
 export function refreshTickets(): Promise<TicketList> {
   return change<TicketList>('POST', '/tickets/refresh')
+}
+
+// --- Pull requests of GitHub ---
+
+export function getPulls(): Promise<PullList> {
+  return get<PullList>('/pulls')
+}
+
+/** Asks the daemon to read GitHub again. The answer is what is known now. */
+export function refreshPulls(): Promise<PullList> {
+  return change<PullList>('POST', '/pulls/refresh')
+}
+
+export function connectGitHub(on: boolean): Promise<PullList> {
+  return change<PullList>('PUT', '/pulls/connection', { on })
 }
 
 export function getActionPrompt(action: string, ticketKey: string, agent?: string): Promise<ActionPrompt> {
@@ -783,6 +817,15 @@ export async function dismissNotification(id: number): Promise<void> {
 
 export async function clearNotifications(): Promise<void> {
   await change('POST', '/notifications/clear')
+}
+
+export async function getAlertSwitches(): Promise<AlertSwitch[]> {
+  return (await get<{ items: AlertSwitch[] }>('/notifications/kinds')).items
+}
+
+/** Turns one kind of alert on or off, and returns all of them. */
+export async function setAlertSwitch(kind: AlertKind, on: boolean): Promise<AlertSwitch[]> {
+  return (await change<{ items: AlertSwitch[] }>('PATCH', '/notifications/kinds', { kind, on })).items
 }
 
 export function getPushKey(): Promise<{ public_key: string }> {

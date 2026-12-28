@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { PanelLeftOpen, Play, Search, SquareTerminal } from 'lucide-react'
-import { useRef, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import { useListKeys } from '@/hooks/useListKeys'
 import { useOpens } from '@/hooks/useOpens'
+import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
 import { useSessionSource, type ListedSession, type OutsideWait } from '@/hooks/useSessionSource'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
@@ -17,11 +18,15 @@ import { sessionLine } from '@/lib/sessionLine'
 import { sessionLabel } from '@/lib/sessionName'
 import { isShell } from '@/lib/sessionKind'
 import { inOrder, isBlocked, isWaiting } from '@/lib/sessionOrder'
+import { isQuestion, LOOKS } from '@/lib/sessionState'
 import { SHORTCUT } from '@/lib/shortcut'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
+import { sessionHref } from '@/lib/workspace/address'
 import { navItems } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
+import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
+import { TabMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 import { asOverview } from './pages'
 import { ViewButton } from './ViewButton'
@@ -48,7 +53,7 @@ function TileTip({ name, told, blocked }: { name: string; told: string; blocked:
 
 /** Rail is the sidebar collapsed to a column of tiles, one for each session. */
 export function Rail({ bell, install, onNew, onExpand }: RailProps) {
-  const { healthz, openPalette, daemonStatus } = useShell()
+  const { healthz, openPalette, daemonStatus, hasTabs } = useShell()
   const source = useSessionSource()
   const list = useRef<HTMLDivElement>(null)
   const { isStill, holds } = useStill()
@@ -59,8 +64,12 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   const groups = useSteadyOrder(shown, isStill, null, source.sessions)
   const waiting = groups.filter((group) => group.waits)
   const quiet = inOrder(groups.filter((group) => !group.waits))
-  const { keys, tabIndexOf } = useListKeys(list, [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)], open)
+  const items = [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
+  const { keys, tabIndexOf } = useListKeys(list, items, open)
+  useOpenInView(list, items, open, source.isWhole)
   const opens = useOpens()
+  const [pointed, setPointed] = useState('')
+  const point = usePointMenu(<OpenInItems href={pointed} />)
   const button = 'min-tap-44 shrink-0 text-muted-foreground'
 
   const tile = (item: ListedSession) => {
@@ -81,6 +90,11 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
           params={{ sessionId: ref }}
           search={wait ? answerView(wait) : {}}
           {...opens(ref === open)}
+          onContextMenu={(event) => {
+            if (item.stale) return
+            setPointed(sessionHref(ref, wait && answerView(wait).view))
+            point.onContextMenu(event)
+          }}
           data-item={ref}
           data-name={name}
           data-session={ref}
@@ -104,15 +118,15 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   // It has no page. The open sidebar says where it is.
   const outsideTile = (waits: OutsideWait) => {
     const { wait } = waits
-    const blocked = wait.asks !== 'message'
+    const blocked = isQuestion(wait)
     const server = source.servers.length > 1 ? source.servers.find(({ key }) => key === waits.server) : undefined
-    const state = blocked ? 'needs you' : 'finished'
+    const { tone, label: state } = LOOKS[blocked ? 'needs_you' : 'finished']
     const told = [`${state}, ${formatElapsed(wait.since)}`, server?.name].filter(Boolean).join(' · ')
     return (
       <Tip key={keyOf(waits)} side="right" label={<TileTip name={wait.name} told={told} blocked={blocked} />}>
         <button type="button" data-item={keyOf(waits)} data-name={wait.name} tabIndex={tabIndexOf(keyOf(waits))} aria-label={`${wait.name}, ${told}`} onClick={onExpand} className={cn(TILE, blocked && AMBER_TILE)}>
           <span aria-hidden="true">{initials(wait.name)}</span>
-          <StateDot tone="waiting" label={state} className="absolute -right-0.5 -top-0.5 rounded-full bg-card p-0.5" />
+          <StateDot tone={tone} label={state} className="absolute -right-0.5 -top-0.5 rounded-full bg-card p-0.5" />
         </button>
       </Tip>
     )
@@ -151,9 +165,11 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
         {waiting.length > 0 && quiet.length > 0 && <hr className="my-1 w-7 shrink-0 border-border" />}
         {quiet.map(tile)}
       </div>
+      {point.menu}
       <div className="flex shrink-0 flex-col items-center gap-1 border-t border-border pt-1.5">
-        <ViewButton side="right" />
-        <MoreMenu install={install} side="right" pages={navItems(healthz).map(asOverview)} />
+        {!hasTabs && <TabMenu side="right" />}
+        {!hasTabs && <ViewButton side="right" />}
+        <MoreMenu install={install} side="right" pages={hasTabs ? navItems(healthz) : navItems(healthz).map(asOverview)} />
       </div>
     </>
   )

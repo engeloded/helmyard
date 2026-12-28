@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	runtime "github.com/engeloded/helmyard/internal/harness"
 )
 
@@ -68,6 +69,22 @@ type File struct {
 
 // parser is the reader of the file's lines, nil for a format that nobody knows.
 func (f File) parser() parser {
+	parse := f.rawParser()
+	if parse == nil {
+		return nil
+	}
+	return func(line []byte) parsed { return contained(parse, line) }
+}
+
+// contained is what a line holds. One that a parser panics on is something that Chat cannot show.
+func contained(parse parser, line []byte) (out parsed) {
+	if guard.Do("reading a line of a conversation", func() error { out = parse(line); return nil }) != nil {
+		return parsed{entries: []Entry{unknownEntry(UnknownReader)}}
+	}
+	return out
+}
+
+func (f File) rawParser() parser {
 	switch {
 	case f.subagent && f.Format == runtime.TranscriptFormatClaude:
 		return parseClaudeSubagent

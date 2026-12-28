@@ -54,6 +54,8 @@ export function canShow(field: ConfigField, value: Value | undefined): boolean {
       return (Array.isArray(value) ? value : [value]).every(isLine)
     case 'command':
       return (Array.isArray(value) ? value : [value]).every(isWord)
+    case 'number':
+      return typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))
     case 'servers':
       return areServers(value)
     case 'prompt':
@@ -62,6 +64,24 @@ export function canShow(field: ConfigField, value: Value | undefined): boolean {
     default:
       return typeof value === 'string' || typeof value === 'boolean'
   }
+}
+
+function NumberControl({ id, describedBy, field, value, onSet }: ControlProps) {
+  return (
+    <input
+      id={id}
+      aria-describedby={describedBy}
+      type="number"
+      inputMode="numeric"
+      min={0}
+      step={1}
+      className={cn(inputClass, 'max-w-32')}
+      value={value === undefined || value === null ? '' : String(value)}
+      placeholder={typeof field.default === 'number' ? String(field.default) : 'not set'}
+      // What is no whole number stays as typed, so that the daemon can say why it is refused.
+      onChange={(e) => onSet(e.target.value === '' ? undefined : /^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value)}
+    />
+  )
 }
 
 function TextControl(props: ControlProps) {
@@ -394,6 +414,7 @@ export function Control(props: ControlProps) {
   if (field.path === 'recovery.prompt') return <GoOnControl {...props} />
   if (field.path === 'listen') return <ListenControl value={textOf(props.value) || String(field.default ?? '')} isWrong={props.isWrong ?? false} onSet={(next) => props.onSet(next === undefined ? next : written(next, props))} />
   if (field.type === 'flag') return <FlagControl {...props} />
+  if (field.type === 'number') return <NumberControl {...props} />
   if (field.type === 'choice' || choices) return <ChoiceControl {...props} />
   if (field.type === 'list' && field.choices) return <OrderControl {...props} />
   if (field.type === 'command') return <CommandControl {...props} placeholder={field.default ? joinCommand(field.default as string[]) : 'program --argument'} />

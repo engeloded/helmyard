@@ -12,7 +12,6 @@ const longFiles = {
   'src/components/chat/ChatView.tsx': 790, // A5
   'src/routes/pages/SessionDetailPage.tsx': 720, // B11
   'src/components/advanced/useTerminalConnection.ts': 720, // B12
-  'src/components/advanced/WebTerminal.tsx': 550, // B12; feat/helmyard-terminal takes it over 500
   'src/components/chat/chatDialog.ts': 560, // the parsing plan
   'scripts/offtoken-color-lint.mjs': 650, // no phase yet
   'scripts/contrast-floor-lint.mjs': 630, // no phase yet
@@ -36,13 +35,11 @@ const upwardImports = [
   'src/components/simple/Rail.tsx',
   'src/components/simple/Sidebar.tsx',
   'src/components/simple/pages.ts',
-  // Room for branches that were open when the rule came: feat/tabs-and-splits, feat/session-states, feat/helmyard-terminal.
   'src/hooks/useWorkspace.ts',
   'src/lib/workspace/address.ts',
   'src/lib/workspace/ask.ts',
   'src/lib/workspace/names.ts',
   'src/lib/sessionState.ts',
-  'src/api/client.ts',
 ]
 
 export default tseslint.config(

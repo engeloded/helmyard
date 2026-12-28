@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { authenticate, inTerminal, kill, launch, loadState } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
+import { expectFocused, inPane, inTerminalOf, picker } from './tabs'
 import { claudeTalk, codexTalk, PHONE } from './chat-talk'
 
 // VS Code's place in the app against a stand-in for it (fake-editor.mjs): never Microsoft's
@@ -145,17 +146,55 @@ test.describe('with VS Code', () => {
     await expect(page).toHaveURL(`${baseURL}/sessions/${session.id}`)
     await editor.close()
 
-    // From the list: the menu of the row, and a click with the key for another tab on the row itself.
+    // From the list: the menu of the row, and a click with the key for another window on the row itself.
     await page.goto(baseURL + '/')
     await page.getByRole('button', { name: 'Actions for two windows' }).click()
     const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Open in new window' }).click()])
     await expect(other).toHaveURL(`${baseURL}/sessions/${session.id}`)
     await expect(other.getByRole('heading', { name: /two windows/ })).toBeVisible()
     await other.close()
-    const [clicked] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Open session two windows' }).click({ modifiers: ['ControlOrMeta'] })])
+    const [clicked] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Open session two windows' }).click({ modifiers: ['Shift'] })])
     await expect(clicked).toHaveURL(`${baseURL}/sessions/${session.id}`)
     await expect(page).toHaveURL(baseURL + '/')
     await clicked.close()
+    await kill(session.id)
+  })
+
+  test('it stands beside its session, and the keys of the panes work in it', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => /content security policy|x-frame-options/i.test(message.text()) && errors.push(message.text()))
+    const session = await launch('shell', 'quayside')
+    const { baseURL, work } = loadState()
+    await inTerminal(page, session)
+    await page.goto(`${baseURL}/sessions/${session.id}`)
+    await expect(page.locator('.xterm')).toBeVisible()
+    await page.getByRole('button', { name: 'Split', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Editor in this folder' }).click()
+    const name = `${path.basename(work)} · editor`
+    const editor = inPane(page, name).frameLocator('iframe[title="VS Code"]')
+    await expect(editor.locator('#url')).toHaveText(`/vscode/?${new URLSearchParams({ folder: work })}`)
+    await expect(editor.locator('#socket')).toHaveText('open')
+    await expect(page).toHaveURL(/\/editor\?folder=/)
+
+    // A click in VS Code is one in its pane, two frames down.
+    await inPane(page, 'quayside').locator('.xterm-screen').click()
+    await expectFocused(page, 'quayside')
+    await editor.getByRole('heading', { name: 'Fake editor' }).click()
+    await expectFocused(page, name)
+    // These arrows are its own; the brackets are not.
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await expectFocused(page, name)
+    await page.keyboard.press('Alt+Shift+BracketLeft')
+    await inTerminalOf(page, 'quayside')
+    await editor.getByRole('heading', { name: 'Fake editor' }).click()
+    await page.keyboard.press('Alt+Shift+KeyS')
+    await expect(picker(page)).toBeFocused()
+    await expect(page.getByRole('option', { name: /^Editor/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+    // It keeps its connection while the others come and go.
+    await expect(editor.locator('#socket')).toHaveText('open')
+    expect(errors).toEqual([])
     await kill(session.id)
   })
 
@@ -252,6 +291,84 @@ test.describe('with VS Code', () => {
       await kill(talk.id)
     })
 
+    test('another worktree can be chosen, and the session keeps it', async ({ page }, info) => {
+      const talk = await claudeInTree()
+      const { baseURL, work } = loadState()
+      await page.goto(`${baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      const choose = page.getByRole('button', { name: 'Choose the folder of the editor' }).first()
+      await choose.click()
+      await page.screenshot({ path: info.outputPath('choose.png'), animations: 'disabled' })
+      await page.getByRole('menuitemradio', { name: /main checkout/ }).click()
+      // The page shows the choice at once, and still does when it is loaded anew.
+      const main = page.getByRole('link', { name: 'Open in editor', exact: true })
+      const toMain = `/editor?${new URLSearchParams({ folder: work, session: talk.id })}`
+      await expect(main).toHaveAttribute('href', toMain)
+      await page.goto(`${baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await expect(main).toHaveAttribute('href', toMain)
+      await choose.click()
+      await page.getByRole('menuitemradio', { name: /Automatic/ }).click()
+      await expect(page.getByRole('link', { name: 'Open in editor: feat-x' })).toBeVisible()
+      await kill(talk.id)
+    })
+
+    test('Split opens the worktree beside the session', async ({ page }) => {
+      const talk = await claudeInTree()
+      const { baseURL } = loadState()
+      await page.goto(`${baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Split', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Editor in feat-x' }).click()
+      await expect(inPane(page, 'feat-x · editor').frameLocator('iframe[title="VS Code"]').locator('#url')).toHaveText(opens())
+      // The address of the window has the folder that was found, for a reload to bring it back.
+      await expect(page).toHaveURL(`${baseURL}/editor?${new URLSearchParams({ folder: tree })}`)
+      await kill(talk.id)
+    })
+
+    test('many worktrees are chosen with the keyboard', async ({ page }, info) => {
+      const extra = Array.from({ length: 12 }, (_, i) => path.join(path.dirname(loadState().work), `keys-${i}`))
+      extra.forEach((folder, i) => git('worktree', 'add', '-q', '-b', `keys-${i}`, folder))
+      const talk = await claudeInTree()
+      await page.goto(`${loadState().baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await page.getByRole('button', { name: 'Choose the folder of the editor' }).first().focus()
+      await page.keyboard.press('Enter')
+      const filter = page.getByRole('textbox', { name: 'Filter the worktrees' })
+      await expect(filter).toBeFocused()
+      await page.getByRole('menuitemradio', { name: /main checkout/ }).hover()
+      await page.keyboard.type('keys-11')
+      await expect(filter).toHaveValue('keys-11')
+      await page.screenshot({ path: info.outputPath('desktop-many.png'), animations: 'disabled' })
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('link', { name: 'Open in editor: keys-11' })).toBeVisible()
+      await kill(talk.id)
+      extra.forEach((folder) => git('worktree', 'remove', '--force', folder))
+    })
+
+    test('many worktrees are filtered, and fit a phone', async ({ browser }, info) => {
+      const extra = Array.from({ length: 12 }, (_, i) => path.join(path.dirname(loadState().work), `many-${i}`))
+      extra.forEach((folder, i) => git('worktree', 'add', '-q', '-b', `many-${i}`, folder))
+      const talk = await claudeInTree()
+      const context = await browser.newContext(PHONE)
+      await context.addCookies(run.cookies)
+      const page = await context.newPage()
+      await page.goto(`${loadState().baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await page.getByRole('button', { name: 'Choose the folder of the editor' }).click()
+      const menu = page.getByRole('menu')
+      await expect(menu).toBeInViewport({ ratio: 1 })
+      await page.screenshot({ path: info.outputPath('phone-many.png'), animations: 'disabled' })
+      await page.getByRole('textbox', { name: 'Filter the worktrees' }).pressSequentially('many-11')
+      await expect(page.getByRole('menuitemradio')).toHaveCount(2)
+      await page.getByRole('menuitemradio', { name: /many-11/ }).click()
+      await expect(page.getByRole('link', { name: 'Open in editor: many-11' })).toBeVisible()
+      await context.close()
+      await kill(talk.id)
+      extra.forEach((folder) => git('worktree', 'remove', '--force', folder))
+    })
+
     test('on a phone the folder is named, and nothing sticks out', async ({ browser }, info) => {
       const talk = await claudeInTree()
       const context = await browser.newContext(PHONE)
@@ -262,7 +379,12 @@ test.describe('with VS Code', () => {
       const named = page.getByRole('link', { name: 'Open in editor: feat-x' })
       await expect(named).toBeVisible()
       await page.screenshot({ path: info.outputPath('phone-actions.png'), animations: 'disabled' })
+      await page.getByRole('button', { name: 'Choose the folder of the editor' }).click()
+      await expect(page.getByRole('menuitemradio', { name: /main checkout/ })).toBeInViewport()
+      await page.screenshot({ path: info.outputPath('phone-choose.png'), animations: 'disabled' })
       await page.keyboard.press('Escape')
+      // The next Escape would only take the tooltip of the arrow away.
+      await page.getByRole('dialog', { name: 'Session actions' }).getByRole('button', { name: 'Close', exact: true }).click()
       await page.getByRole('button', { name: 'Changes' }).click()
       await expect(page.getByText('Editor opens feat-x')).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

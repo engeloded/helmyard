@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/tmux"
@@ -122,18 +123,30 @@ func (s *Supervisor) deliver(ctx context.Context, id string, e errand) delivery 
 
 // deliverHeld is deliver for one who holds the keys. typed is called once nothing more is typed.
 func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed func()) delivery {
-	to, refusal, err := s.typeMessage(ctx, id, e)
-	typed()
+	to, refusal, err := s.typeAndRelease(ctx, id, e, typed)
 	if refusal != "" {
 		return delivery{outcome: store.MessageRefused, why: refusal, err: err}
 	}
 	if err != nil {
 		return delivery{outcome: store.MessageUnconfirmed, err: err}
 	}
-	if e.shell {
-		return s.awaitShellLine(ctx, to, e)
+	var d delivery
+	if err := guard.Do("the look for what became of a message", func() error {
+		if e.shell {
+			d = s.awaitShellLine(ctx, to, e)
+		} else {
+			d = s.awaitReceipt(ctx, to, e)
+		}
+		return nil
+	}); err != nil {
+		return delivery{outcome: store.MessageUnconfirmed, err: err}
 	}
-	return s.awaitReceipt(ctx, to, e)
+	return d
+}
+
+func (s *Supervisor) typeAndRelease(ctx context.Context, id string, e errand, typed func()) (recipient, store.MessageRefusal, error) {
+	defer typed() // also after a panic, or the session could not be stopped or resumed any more
+	return s.typeMessage(ctx, id, e)
 }
 
 // awaitReceipt looks for the message in the agent's conversation. A command the user sent may
@@ -230,7 +243,12 @@ func unknownCommand(talks []conversation) bool {
 func (s *Supervisor) typeMessage(ctx context.Context, id string, e errand) (recipient, store.MessageRefusal, error) {
 	typing, cancel := context.WithTimeout(ctx, typingBudget)
 	defer cancel()
-	to, refusal, err := s.idleRecipient(typing, id, e)
+	var to recipient
+	var refusal store.MessageRefusal
+	err := guard.Do("the check before a message", func() (err error) {
+		to, refusal, err = s.idleRecipient(typing, id, e)
+		return err
+	})
 	if err != nil {
 		return recipient{}, store.RefusedUnchecked, err
 	}
@@ -246,15 +264,21 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, e errand) (reci
 		}
 	}
 	if e.shell {
-		refusal, err := s.submitShellLine(ctx, typing, to, e)
+		err := guard.Do("typing a shell line", func() (err error) {
+			refusal, err = s.submitShellLine(ctx, typing, to, e)
+			return err
+		})
 		return to, refusal, err
 	}
-	if err = s.submit(typing, to, e); err != nil {
+	if err = guard.Do("typing a message", func() error { return s.submit(typing, to, e) }); err != nil {
 		// Somebody switched the box to shell mode meanwhile. No message may stay there, but a line
 		// that the user types there is theirs.
-		if shown, viewErr := s.input.View(ctx, to.pane); viewErr == nil && harness.RunsWith(shown, e.text) {
-			s.clearBox(ctx, to)
-		}
+		_ = guard.Do("clearing the box after a message", func() error {
+			if shown, viewErr := s.input.View(ctx, to.pane); viewErr == nil && harness.RunsWith(shown, e.text) {
+				s.clearBox(ctx, to)
+			}
+			return nil
+		})
 	}
 	return to, "", err
 }

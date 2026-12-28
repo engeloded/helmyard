@@ -12,10 +12,10 @@ import { useNow } from './useNow'
 
 const STATES: Record<State, { tone: DotTone; says: string }> = {
   running: { tone: 'live', says: 'Working' },
-  done: { tone: 'quiet', says: 'Done' },
+  done: { tone: 'idle', says: 'Done' },
   failed: { tone: 'ended', says: 'Failed or stopped' },
   left: { tone: 'ended', says: 'Ended with the session' },
-  ended: { tone: 'quiet', says: 'Ended' },
+  ended: { tone: 'idle', says: 'Ended' },
 }
 
 /** SubagentState says in a few words how a subagent stands, and how long it worked. */
