@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { AlertCircle, Ellipsis, FileDiff, PanelRight } from 'lucide-react'
+import { AlertCircle, Ellipsis, FileDiff, PanelRight, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -19,7 +19,8 @@ import { NoTerminalState, noTerminalReason } from '@/components/NoTerminalState'
 import { OpenShell } from '@/components/OpenShell'
 import { SessionActions, hasLiveTerminal } from '@/components/SessionActions'
 import { NewWindowButton } from '@/components/NewWindowButton'
-import { editorPagePath } from '@/lib/editor'
+import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
+import { useEditorFolder } from '@/hooks/useEditorFolder'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
@@ -34,6 +35,7 @@ import { navItems } from '../Nav'
 import { useShell } from '../shellContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSidePanel } from '@/hooks/useSidePanel'
+import { useLeaveEnded } from '@/hooks/useToList'
 import { useTerminalReturn } from '@/hooks/useTerminalReturn'
 import { cn } from '@/lib/utils'
 import { liveRowOf } from '@/lib/derivedRows'
@@ -101,7 +103,11 @@ export function SessionDetailPage() {
   const [sessionLandedGeneration, setSessionLandedGeneration] = useState(0)
 
   const [resumeOpen, setResumeOpen] = useState(false)
-  const [killOpen, setKillOpen] = useState(false)
+  const [killForId, setKillForId] = useState<string | null>(null)
+  const killOpen = killForId === sessionId
+  const setKillOpen = (open: boolean) => setKillForId(open ? sessionId : null)
+  // Back over several pages can leave a question open, which must not wait for a return.
+  useEffect(() => setKillForId(null), [sessionId])
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
 
@@ -199,6 +205,8 @@ export function SessionDetailPage() {
     void navigate({ to: '/', replace: true })
   }
 
+  const leaveEnded = useLeaveEnded()
+
   const liveRow = liveRowOf(snapshot, sessionId)
   const wait = snapshot?.needs_you.find((w) => w.ledger_id === sessionId)
   const needsYou = wait !== undefined
@@ -270,11 +278,16 @@ export function SessionDetailPage() {
   const backButton = layout === 'list' ? <ToList from={sessionId} /> : <BackButton />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
+  const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''
+  const found = useEditorFolder(sessionId, stamp, !!(hasEditor && currentSession))
+  const editorFolder = currentSession && editorTarget(currentSession, found)
+  const elsewhere = currentSession && editorElsewhere(currentSession.cwd, found)
   const sidePanel = currentSession && (
     <SessionSide
       key={sessionId}
       session={currentSession}
-      stamp={`${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}`}
+      stamp={stamp}
+      editorFolder={found}
       onCount={onCount}
       // Beside a terminal it stays narrow: another width would change the size of the terminal.
       unfolds={inChat && side.beside && isWide}
@@ -341,6 +354,16 @@ export function SessionDetailPage() {
     setSheetForId(null)
     setOpen(true)
   }
+  const closable = currentSession && currentSession.state !== 'dead' && currentSession.state !== 'stopping'
+  // A phone has no room for it beside the name and what the agent runs with: there the sheet has it.
+  const headerHasClose = !titleHidden || inChat
+  const closeButton = closable && (
+    <Tip label="Close session">
+      <Button size="sm" variant="ghost" className="min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground max-[429px]:hidden" aria-label="Close session" onClick={() => openDialog(setKillOpen)}>
+        <X aria-hidden="true" className="h-4 w-4" />
+      </Button>
+    </Tip>
+  )
   const heading = (
     <h1 className="text-xl font-semibold flex flex-wrap md:text-2xl items-center gap-2 md:gap-3">
       {currentSession ? (
@@ -391,17 +414,17 @@ export function SessionDetailPage() {
         onKill={() => openDialog(setKillOpen)}
         onDelete={() => openDialog(setDeleteOpen)}
       />
-      {hasEditor && (
+      {hasEditor && editorFolder && (
         <Link
           to="/editor"
-          search={{ folder: currentSession.cwd }}
-          className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 h-7 px-2 text-xs')}
-          title="Open this session's folder in VS Code"
+          search={editorFolder}
+          className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 h-7 max-w-full px-2 text-xs')}
+          title={elsewhere ? `Open ${editorFolder.folder} in VS Code` : "Open this session's folder in VS Code"}
         >
-          Open in editor
+          <span className="truncate">{elsewhere ? `Open in editor: ${elsewhere}` : 'Open in editor'}</span>
         </Link>
       )}
-      {hasEditor && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(currentSession.cwd)} />}
+      {hasEditor && editorFolder && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(editorFolder.folder, editorFolder.session)} />}
       <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
       <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
       {!inChat && <WaitingMail key={`mail ${currentSession.id}`} messages={mail} />}
@@ -434,6 +457,7 @@ export function SessionDetailPage() {
           {viewSwitch}
           {changesButton}
           {sheetButton('icon')}
+          {closeButton}
         </div>
       )}
       {titleHidden && !inChat && (
@@ -465,6 +489,7 @@ export function SessionDetailPage() {
             <span className="flex items-center">
               {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
               {sideButton}
+              {closeButton}
             </span>
           </div>
           {!inChat && details}
@@ -497,6 +522,12 @@ export function SessionDetailPage() {
             </Button>
           )}
           <nav aria-label="Leave this session" className="flex flex-wrap items-center gap-1 border-t border-border pt-2">
+            {closable && (
+              <Button variant="ghost" size="sm" className={cn('min-tap-44 gap-2 text-destructive-text', headerHasClose && 'min-[430px]:hidden')} onClick={() => openDialog(setKillOpen)}>
+                <X aria-hidden="true" className="h-4 w-4" />
+                Close session
+              </Button>
+            )}
             <BackButton />
             {navItems(healthz).map(({ to, label, icon: Icon }) => (
               <Link key={to} to={to} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 gap-2')}>
@@ -617,8 +648,9 @@ export function SessionDetailPage() {
           session={currentSession}
           open={true}
           onClose={() => setKillOpen(false)}
+          returnFocus={sheetButtonRef}
           onToast={toast}
-          onSuccess={rereadSession}
+          onSuccess={(ended) => (ended ? leaveEnded(currentSession.id) : rereadSession())}
         />
       )}
       {currentSession && deleteOpen && (

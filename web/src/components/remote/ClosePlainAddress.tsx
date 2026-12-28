@@ -110,13 +110,13 @@ function State({ step, listen }: { step: CloseStep; listen: string }) {
     case 'by-hand':
       return (
         <p role="status">
-          The file cannot be changed from here: {step.why.replace(/\.+$/, '')}. Nothing was changed. To close it by hand, put {code(`listen: ${listen}`)} in {code(step.path)} on that computer, and restart Helmyard.
+          The file cannot be changed from here: {step.why.replace(/\.+$/, '')}. This click changed nothing. To close it by hand, put {code(`listen: ${listen}`)} in {code(step.path)} on that computer, and restart Helmyard.
         </p>
       )
     case 'other-changes':
       return (
         <p role="status">
-          The configuration file has other changes that are not in force, and a restart would put them in force too. Nothing was changed. Look at them in{' '}
+          The configuration file has other changes that are not in force, and a restart would put them in force too. This click changed nothing. Look at them in{' '}
           <Link to="/settings/$section" params={{ section: 'network' }} className="text-foreground underline underline-offset-2">
             Settings
           </Link>{' '}

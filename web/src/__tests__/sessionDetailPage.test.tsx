@@ -2,6 +2,7 @@ import { onBack } from '../lib/networkBack'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError } from '../api/types'
+import { killSession } from '../api/client'
 import { make, openDetails, renderDetail, resetWorld, world } from './detailHarness'
 
 const renameMock = vi.fn()
@@ -14,6 +15,7 @@ vi.mock('../components/advanced/WebTerminal', () => ({
 }))
 vi.mock('../api/client', () => ({
   listMessages: async () => [],
+  getEditorFolder: () => (world.editorFolder ? Promise.resolve(world.editorFolder) : Promise.reject(new APIError('not asked', 404))),
   getChat: () => Promise.reject(new APIError('Not started yet.', 409, { reason: 'no_conversation' })),
   getSession: (id: string) => {
     world.reads += 1
@@ -54,7 +56,17 @@ describe('SessionDetailPage', () => {
     first.unmount()
     world.healthz = { status: 'ok', editor: { installed: true, running: true } }
     renderDetail()
-    expect(await screen.findByRole('link', { name: 'Open in editor' })).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Fa+b')
+    expect(await screen.findByRole('link', { name: 'Open in editor' })).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Fa+b&session=s1')
+  })
+
+  it('names the folder that the editor opens where that is another one', async () => {
+    world.session = make({ cwd: '/home/u/app' })
+    world.healthz = { status: 'ok', editor: { installed: true, running: true } }
+    world.editorFolder = '/home/u/feat-x'
+    renderDetail()
+    const link = await screen.findByRole('link', { name: 'Open in editor: feat-x' })
+    expect(link).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Ffeat-x&session=s1')
+    expect(link).toHaveAttribute('title', 'Open /home/u/feat-x in VS Code')
   })
 
   it('names no id while it reads the session', async () => {
@@ -156,10 +168,12 @@ describe('SessionDetailPage', () => {
       })
     })
 
-    it('refetches metadata after a successful Kill (refreshKey bump)', async () => {
+    it('refetches metadata after a Kill that is still pending (refreshKey bump)', async () => {
       // F2' regression guard: KillDialog's onSuccess must bump refreshKey so
-      // the metadata effect re-runs and the state Badge updates to dead.
+      // the metadata effect re-runs and the state Badge shows what became of it.
+      // A Kill that ended the session leaves the page instead: closeSession.test.tsx.
       world.session = make({ state: 'running' })
+      vi.mocked(killSession).mockResolvedValueOnce({ session: make({ state: 'stopping' }), outcome: 'accepted-pending', attach_command: '' })
       renderDetail()
       await waitFor(() => {
         expect(screen.getByTitle('Kill session')).toBeInTheDocument()
