@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { ExternalLink, X } from 'lucide-react'
 import { dropProgress } from '@/api/client'
 import type { Progress } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Fold } from '@/components/Fold'
+import { ServerLabel } from '@/components/ServerLabel'
 import { errorMessage } from '@/lib/errorMessage'
 import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
@@ -12,15 +14,17 @@ import { Tip } from '@/components/ui/tip'
 
 interface ProgressPanelProps {
   progress: Progress
-  /** The name of the session that reports, where another one of the group could be meant. */
+  /** The name of the session that reports, or else of its group. */
   from?: string
   /** The session that reports is no longer live, so nothing here will change. */
   ended?: boolean
+  /** Its session is not beside it: the name leads there, and the server is named. */
+  apart?: boolean
 }
 
 /** ProgressPanel is how far the work of a group is, in the words of who reports it. None of them
  *  means anything to the app, so all of it is only text, and the links open elsewhere. */
-export function ProgressPanel({ progress, from, ended }: ProgressPanelProps) {
+export function ProgressPanel({ progress, from, ended, apart }: ProgressPanelProps) {
   const { title, steps = [], current = 0, status, blocker, links = [], updated_at: updated } = progress
   const [error, setError] = useState('')
   const name = title || 'Progress'
@@ -84,7 +88,15 @@ export function ProgressPanel({ progress, from, ended }: ProgressPanelProps) {
         </div>
       )}
       <p className="mt-1.5 text-xs text-muted-foreground">
-        {from && `${from}, `}
+        {apart && <ServerLabel of={progress.group_key} className="mr-3 align-bottom" />}
+        {from && apart && progress.session && !ended ? (
+          <Link to="/sessions/$sessionId" params={{ sessionId: progress.session }} className="inline-flex min-tap-44 items-center underline underline-offset-2 hover:text-foreground">
+            {from}
+          </Link>
+        ) : (
+          from
+        )}
+        {from && ', '}
         {`reported ${formatRelative(updated)}`}
         {ended && '. Its session has ended.'}
       </p>

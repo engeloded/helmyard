@@ -4,8 +4,8 @@ What Helmyard does, part by part. The [guide](https://engeloded.github.io/helmya
 
 ## Home
 
-The home page starts with what's waiting for you. Below that are the live sessions, each with the latest line its agent wrote,
-grouped by parent session or folder. A session that an agent started stands under the one that started it.
+The home page starts with what's waiting for you. Below that is the progress that sessions report, if any,
+and then the other live sessions, each with the latest line its agent wrote, grouped by parent session or folder. A session that an agent started stands under the one that started it.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be

@@ -1,74 +1,89 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Button } from '@/components/ui/button'
 import { ServerLabel } from '@/components/ServerLabel'
+import { SessionMenu } from '@/components/SessionActions'
+import type { ActionsOf } from '@/components/SessionDialogs'
+import { SessionFacts } from '@/components/SessionRow'
 import { StateDot } from '@/components/StateDot'
-import type { Wait } from '@/api/types'
+import type { Snapshot, Wait } from '@/api/types'
 import { answerView } from '@/lib/answerView'
 import { formatElapsed } from '@/lib/relativeTime'
+import { sessionLabel } from '@/lib/sessionName'
 import { cn } from '@/lib/utils'
 
-/** How many waits a phone shows at first, so that the sessions stay on its first screen. */
-const PHONE_WAITS = 2
+interface NeedsYouZoneProps {
+  waits: Wait[]
+  /** Where the page lists these sessions nowhere else, their cards also have what their rows would:
+   *  what tells them apart, and what can be done with them. */
+  instead?: { snapshot: Snapshot; actionsOf: ActionsOf }
+}
 
-/** What waits for the user, in the order of the server. A session that the app did not start
- *  has no page, so its folder is shown instead. */
-export function NeedsYouZone({ waits }: { waits: Wait[] }) {
-  const [all, setAll] = useState(false)
-  const listId = useId()
+/** What waits for the user, in the order of the server. */
+export function NeedsYouZone({ waits, instead }: NeedsYouZoneProps) {
   if (waits.length === 0) return null
+  return (
+    <section aria-label="Needs you">
+      <h2 className="sr-only">Needs you ({waits.length})</h2>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {waits.map((wait) => (
+          <WaitCard key={wait.key} wait={wait} instead={instead} />
+        ))}
+      </div>
+    </section>
+  )
+}
 
-  const card = (wait: Wait) => (
-    <div className="glass-amber h-full space-y-1 rounded-[1.375rem] px-4 py-3.5">
+/** One wait. All of its card opens the session. One that the app did not start has no page, so its
+ *  folder is shown instead. */
+function WaitCard({ wait, instead }: { wait: Wait; instead: NeedsYouZoneProps['instead'] }) {
+  const messageId = useId()
+  const id = wait.outside ? undefined : wait.ledger_id
+  const session = id ? instead?.snapshot.sessions.find((s) => s.id === id) : undefined
+  const lead = session?.helper_of ? instead?.snapshot.sessions.find((s) => s.id === session.helper_of) : undefined
+  const group = session && instead?.snapshot.groups.find((g) => g.session_ids.includes(session.id))
+  return (
+    <div data-session={id} className={cn('glass-amber relative min-w-0 space-y-1 rounded-[1.375rem] px-4 py-3.5', id && 'hover:brightness-[1.03]')}>
       <div className="flex items-center gap-2.5" title={wait.name}>
         <StateDot tone="waiting" label="needs you" />
-        <span className="min-w-0 truncate text-[17px] font-semibold tracking-[-0.01em]">{wait.name}</span>
+        {id ? (
+          <Link
+            to="/sessions/$sessionId"
+            params={{ sessionId: id }}
+            search={answerView(wait)}
+            aria-label={`Open session ${wait.name}`}
+            aria-describedby={messageId}
+            className="min-w-0 truncate text-[17px] font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-[1.375rem] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          >
+            {wait.name}
+          </Link>
+        ) : (
+          <span className="min-w-0 truncate text-[17px] font-semibold tracking-[-0.01em]">{wait.name}</span>
+        )}
         <span className="ml-auto shrink-0 text-[13px] text-warning-foreground">
           <span className="sr-only">waiting for </span>
           {formatElapsed(wait.since)}
         </span>
+        {session && instead && (
+          <span className="-my-1 shrink-0">
+            <SessionMenu session={session} name={wait.name} {...instead.actionsOf(session)} />
+          </span>
+        )}
       </div>
-      <div className="line-clamp-5 break-words text-[15px]">{wait.message}</div>
-      <ServerLabel of={wait.key} />
+      <div id={messageId} className="line-clamp-5 break-words text-[15px]">{wait.message}</div>
+      {session ? (
+        <SessionFacts session={session} helperOf={lead && sessionLabel(lead)}>
+          {group?.url ? (
+            <a href={group.url} target="_blank" rel="noreferrer" className="relative z-[1] inline-flex min-tap-44 items-center underline-offset-2 hover:text-foreground hover:underline" aria-label={`Open ticket ${group.ticket_key}`}>
+              {group.ticket_key}
+            </a>
+          ) : (
+            group && group.kind !== 'folder' && group.kind !== 'parent_session' && <span className="min-w-0 truncate">{group.title}</span>
+          )}
+        </SessionFacts>
+      ) : (
+        <ServerLabel of={wait.key} />
+      )}
       {wait.outside && <div className="break-all font-mono text-xs text-foreground">{wait.cwd}</div>}
     </div>
-  )
-
-  return (
-    <section aria-label="Needs you">
-      <h2 className="sr-only">Needs you ({waits.length})</h2>
-      <div id={listId} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {waits.map((wait, i) => {
-          const className = cn('block min-w-0', !all && i >= PHONE_WAITS && 'max-md:hidden')
-          return wait.ledger_id && !wait.outside ? (
-            <Link
-              key={wait.key}
-              to="/sessions/$sessionId"
-              params={{ sessionId: wait.ledger_id }}
-              search={answerView(wait)}
-              className={cn(className, 'rounded-[1.375rem] outline-none hover:brightness-[1.03] focus-visible:ring-2 focus-visible:ring-ring')}
-            >
-              {card(wait)}
-            </Link>
-          ) : (
-            <div key={wait.key} className={className}>
-              {card(wait)}
-            </div>
-          )
-        })}
-      </div>
-      {waits.length > PHONE_WAITS && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="mt-2 w-full min-tap-44 md:hidden"
-          aria-expanded={all}
-          aria-controls={listId}
-          onClick={() => setAll(!all)}
-        >
-          {all ? 'Show fewer' : `Show all ${waits.length}`}
-        </Button>
-      )}
-    </section>
   )
 }

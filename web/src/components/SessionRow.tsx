@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -38,14 +39,41 @@ function Latest({ latest }: { latest: LatestOutput }) {
   )
 }
 
+interface SessionFactsProps {
+  session: Session | LiveSession
+  helperOf?: string
+  /** What else tells it apart, at the end of the line. */
+  children?: ReactNode
+}
+
+/** The small line that tells a session apart: where it is, what it is and whom it helps. */
+export function SessionFacts({ session, helperOf, children }: SessionFactsProps) {
+  const isAway = useAway()(session.id)
+  const { quota, mail } = session as Partial<LiveSession>
+  return (
+    <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+      <ServerLabel of={session.id} />
+      {helperOf && <span>helper of {helperOf}</span>}
+      <span>{kindOf(session)}</span>
+      <span className="min-w-0 truncate" title={session.cwd}>
+        {folderName(session.cwd)}
+      </span>
+      <QuotaUsed quota={isAway ? undefined : quota} />
+      {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
+      {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
+      {children}
+    </div>
+  )
+}
+
 /** SessionRow is the pane of one session in a list: its name and state, its latest output, what tells
  *  it apart, and what can be done with it. All of the pane opens the session. */
 export function SessionRow({ session, needsYou: waits, helperOf, under, ...actions }: SessionRowProps) {
   const name = sessionLabel(session)
   const isAway = useAway()(session.id)
   const needsYou = waits && !isAway
-  const { last_activity: active, latest, paused: limit, quota: used, mail } = session as Partial<LiveSession>
-  const [paused, quota] = isAway ? [] : [limit, used]
+  const { last_activity: active, latest, paused: limit } = session as Partial<LiveSession>
+  const paused = isAway ? undefined : limit
   return (
     <div
       data-session={session.id}
@@ -80,17 +108,7 @@ export function SessionRow({ session, needsYou: waits, helperOf, under, ...actio
       </div>
       {paused && <p data-paused className="mt-1 break-words text-[15px]">{pauseText(paused)}</p>}
       {latest && <Latest latest={latest} />}
-      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-        <ServerLabel of={session.id} />
-        {helperOf && <span>helper of {helperOf}</span>}
-        <span>{kindOf(session)}</span>
-        <span className="min-w-0 truncate" title={session.cwd}>
-          {folderName(session.cwd)}
-        </span>
-        <QuotaUsed quota={quota} />
-        {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
-        {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
-      </div>
+      <SessionFacts session={session} helperOf={helperOf} />
     </div>
   )
 }
