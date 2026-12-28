@@ -28,6 +28,8 @@ export interface RemoteStatus {
   ways: RemoteWay[]
   /** The https addresses in force, for each of which there can be a QR code. */
   origins: string[]
+  /** Where the daemon listens on the network, when this page came by the https address and can do without that. */
+  open_listen?: string
   /** How many other servers a login here reaches as well. */
   connected_servers: number
   restart: { available: boolean; how?: string }

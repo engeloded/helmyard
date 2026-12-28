@@ -3,6 +3,7 @@ import { getRemote } from '@/api/client'
 import { usePolled } from '@/hooks/usePolled'
 import type { ToastFn } from '@/routes/shellContext'
 import { AddressPanel } from './AddressPanel'
+import { ClosePlainAddress } from './ClosePlainAddress'
 import { DeviceLogin } from './DeviceLogin'
 import { Pane, Panel } from './Panel'
 
@@ -37,17 +38,19 @@ export function RemoteSettings({ allowed = [], toast, onRestarted }: Props) {
       </Panel>
     )
   }
+  const restarted = () => {
+    reload()
+    onRestarted()
+  }
   return (
     <>
+      <ClosePlainAddress status={data} toast={toast} onClosed={restarted} onChanged={onRestarted} />
       <AddressPanel
         status={data}
         allowed={allowed}
         toast={toast}
         reload={reload}
-        onRestarted={() => {
-          reload()
-          onRestarted()
-        }}
+        onRestarted={restarted}
       />
       <DeviceLogin status={data} toast={toast} />
     </>
