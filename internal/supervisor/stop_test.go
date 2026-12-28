@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -195,6 +197,28 @@ func TestAKillWithoutTimeToForceItSignalsNothing(t *testing.T) {
 		}
 		if left, err := procfs.StillAlive(tree); err != nil || len(left) != len(tree) {
 			t.Fatalf("only %v of %v are left, %v", left, tree, err)
+		}
+	}
+}
+
+// A daemon that was started from a session is below it.
+func TestAKillWithoutATerminalSparesTheDaemon(t *testing.T) {
+	child := exec.Command("sleep", "3008")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+	above, err := procfs.ReadStat(os.Getppid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := withBelow([]procfs.Process{above.Process})
+	if err != nil || !slices.Contains(all, above.Process) {
+		t.Fatalf("%v %v", all, err)
+	}
+	for _, p := range all {
+		if p.PID == os.Getpid() || p.PID == child.Process.Pid {
+			t.Fatalf("%d would be ended", p.PID)
 		}
 	}
 }

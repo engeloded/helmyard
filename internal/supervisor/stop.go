@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"slices"
 	"time"
 
@@ -143,20 +144,9 @@ func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error
 	if err != nil {
 		return err
 	}
-	var all []procfs.Process
-	for _, p := range marked {
-		tree, err := procfs.Tree(p.PID)
-		if err != nil {
-			return err // the retry can still find what is below a parent that lives
-		}
-		if len(tree) == 0 || tree[0] != p {
-			continue // it ended meanwhile
-		}
-		for _, below := range tree {
-			if !slices.Contains(all, below) {
-				all = append(all, below)
-			}
-		}
+	all, err := withBelow(marked)
+	if err != nil {
+		return err // the retry can still find what is below a parent that lives
 	}
 	// Asked only now, for to list them takes time. A parent that ends when none is left to force
 	// its children would hide them from the retry.
@@ -167,6 +157,31 @@ func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error
 		return errors.New("supervisor: no time is left to end its processes")
 	}
 	return s.endAll(ctx, runID, all, 0)
+}
+
+// withBelow adds to the processes all that is below them, but not this daemon with what it runs:
+// started from a session, it still is no part of that.
+func withBelow(processes []procfs.Process) ([]procfs.Process, error) {
+	spared, err := procfs.Tree(os.Getpid())
+	if err != nil {
+		return nil, err
+	}
+	var all []procfs.Process
+	for _, p := range processes {
+		tree, err := procfs.Tree(p.PID)
+		if err != nil {
+			return nil, err
+		}
+		if len(tree) == 0 || tree[0] != p {
+			continue // it ended meanwhile
+		}
+		for _, below := range tree {
+			if !slices.Contains(all, below) && !slices.Contains(spared, below) {
+				all = append(all, below)
+			}
+		}
+	}
+	return all, nil
 }
 
 // clearName ends the tmux session that has the row's name, whichever run of the row it is.
