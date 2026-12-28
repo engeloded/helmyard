@@ -148,8 +148,10 @@ HTTP, and whoever can read it can take over your login. Do it only inside a VPN 
 **Closing the plain address.** Once you are logged in at the https address while Helmyard still listens on the network,
 Home and Settings > Remote access offer **Close the plain address**. It sets `listen` to `127.0.0.1` with the same port and
 restarts Helmyard; the sessions keep running. Browsers and other Helmyards that use the plain address have to use the new
-one. It is not offered when the page would be cut off, as behind a proxy on another computer. Another proxy on another
-computer that leads to the plain address, under `allowed_origins`, stops working too.
+one. It is not offered when the page would be cut off, as behind a proxy on another computer, or while something is wrong
+with the https address. Another proxy on another computer that leads to the plain address, under `allowed_origins`, stops
+working too. A `public_url` that is a plain http address of the network stays as it is, and links in alerts go on using it:
+change it to the https address, or remove it.
 
 ### What the check says
 
