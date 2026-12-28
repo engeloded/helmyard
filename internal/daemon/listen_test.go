@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -85,6 +86,49 @@ func takenOnly(t *testing.T, taken, free string) (net.Listener, string) {
 	t.Fatalf("no port is free on %s while taken on %s", free, taken)
 	return nil, ""
 }
+
+// A tunnel, a program beside it and the command line go on over the loopbacks, whichever one address of
+// the network is served.
+func TestOneAddressKeepsTheLoopbacks(t *testing.T) {
+	needIPv6(t)
+	free, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	_ = free.Close()
+	at := func(host string) string { return net.JoinHostPort(host, strconv.Itoa(port)) }
+	var asked []string
+	listeners, err := listen(at("10.8.0.20"), func(network, address string) (net.Listener, error) {
+		asked = append(asked, network+" "+address)
+		if address == at("10.8.0.20") {
+			return elsewhere{&net.TCPAddr{IP: net.ParseIP("10.8.0.20"), Port: port}}, nil
+		}
+		return net.Listen(network, address)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeAll(listeners) }()
+	if want := []string{"tcp4 " + at("10.8.0.20"), "tcp4 " + at("127.0.0.1"), "tcp6 " + at("::1")}; !slices.Equal(asked, want) {
+		t.Errorf("%q, not %q", asked, want)
+	}
+	if got := localAddr(listeners); got != at("127.0.0.1") {
+		t.Errorf("the command line goes to %s", got)
+	}
+	to, err := net.Dial("tcp4", at("127.0.0.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = to.Close()
+}
+
+// elsewhere is a listener at an address that this machine does not have.
+type elsewhere struct{ at net.Addr }
+
+func (elsewhere) Accept() (net.Conn, error) { return nil, net.ErrClosed }
+func (elsewhere) Close() error              { return nil }
+func (e elsewhere) Addr() net.Addr          { return e.at }
 
 func TestATakenOtherLoopbackStopsTheStart(t *testing.T) {
 	needIPv6(t)
