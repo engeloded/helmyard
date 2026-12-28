@@ -207,6 +207,8 @@ func TestStreamEndsRatherThanMoveOn(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the stream went on to " + r.run("list-clients", "-F", "#{session_name}"))
 	}
+	// Nor does the client stay on there, where it would give that window its size.
+	r.wait("the client to leave", func() bool { return r.run("list-clients") == "" })
 }
 
 // The session a client attached to is known from the start, whatever tmux announces.
@@ -250,5 +252,21 @@ func TestStreamMarksOnlyWholeSnapshots(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+// A daemon that died may have left a window pinned, which the next one lets go like its own.
+func TestStreamLetsGoOfAPinThatWasLeftBehind(t *testing.T) {
+	for name, yield := range map[string]bool{"a viewer that takes the window": false, "one that yields": true} {
+		t.Run(name, func(t *testing.T) {
+			r := newStreamRig(t, 80, 24)
+			r.run("set-option", "-t", exactPane("a"), "status", "off")
+			own := r.attach("a", 90, 25)
+			r.run("resize-window", "-t", exactPane("a"), "-x", "50", "-y", "15") // what was left
+			r.open(StreamOptions{Cols: 50, Rows: 15, Yield: yield})
+			time.Sleep(1100 * time.Millisecond) // tmux counts a client's use in seconds
+			r.send(own, "x")
+			r.until("a", "#{window_width}x#{window_height}", "90x25")
+		})
 	}
 }

@@ -309,6 +309,12 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 		case eventReady:
 			ready.Do(func() { close(c.ready) })
 		case eventEnd:
+			// Where its session ended, tmux may have moved the client on to another, whose
+			// window it would size. So it leaves at once, and is read to its end.
+			_ = c.stdin.Close()
+			overdue := time.AfterFunc(streamEnd, func() { _ = c.cmd.Process.Kill() })
+			defer overdue.Stop()
+			_, _ = io.Copy(io.Discard, lines)
 			return
 		}
 	}

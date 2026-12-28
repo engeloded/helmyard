@@ -100,6 +100,10 @@ func (s *Server) register(c *Stream) {
 		s.streams = map[string][]*Stream{}
 	}
 	s.streams[c.session] = append(s.streams[c.session], c)
+	// Also for a viewer that yields: to the user's own tmux that is the same stuck window.
+	if s.pins[c.session] == nil && s.leftPinned(context.Background(), c.session) {
+		s.pinLocked(c.session)
+	}
 }
 
 // unregister takes a stream out. A size that was pinned for the viewer that held the window,
@@ -175,7 +179,7 @@ func (c *Stream) takeWindowLocked() error {
 	if err != nil {
 		return fmt.Errorf("tmux: size the window of %q: %w", c.session, err)
 	}
-	_, pinned := c.server.pins[c.session]
+	pinned := c.server.pins[c.session] != nil || c.server.leftPinned(ctx, c.session)
 	if got == size+"\n" {
 		// A pinned window has that size whoever it would follow, so it stays pinned, and
 		// watched from now.
@@ -195,6 +199,15 @@ func (c *Stream) takeWindowLocked() error {
 // pin is a window's size that resize-window holds, so that a tmux of the user's own that was
 // used before the viewer does not have it.
 type pin struct{ stop chan struct{} }
+
+// leftPinned tells whether the session's window has a pinned size that no loan of rows
+// explains: one that a daemon before this one left, as pins are not written down.
+func (s *Server) leftPinned(ctx context.Context, session string) bool {
+	target := exactPane(session)
+	out, err := s.ask(ctx, "show-options", "-w", "-q", "-v", "-t", target, "window-size",
+		";", "show-options", "-w", "-q", "-v", "-t", target, borrowedOption)
+	return err == nil && out == "manual\n"
+}
 
 // pinLocked notes that the session's window is pinned from now on, and watches until someone
 // uses a tmux of their own, or none is there: then the window follows the clients again.
