@@ -719,6 +719,14 @@ describe('a dialog on the agent’s screen', () => {
     }
   })
 
+  it('shows no dialog of a session whose server went away', async () => {
+    onScreen(CLAUDE)
+    const { rerender } = await show([])
+    await waitFor(() => expect(document.querySelector('[data-asks]')).not.toBeNull(), { timeout: 3000 })
+    rerender(<ChatView sessionId={`s${session}`} state="running" canWrite isAway onTerminal={onTerminal} />)
+    expect(document.querySelector('[data-asks]')).toBeNull()
+  })
+
   it('does not read the screen for a question that Chat has itself', async () => {
     onScreen(CLAUDE)
     await show([asks([shape])])
