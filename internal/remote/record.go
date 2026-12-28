@@ -74,7 +74,7 @@ func (r *Record) isWhole() bool {
 		return false
 	}
 	return (r.Tailscale == nil || r.Tailscale.IsValid() && r.Tailscale.Origin() == r.Origin) &&
-		(r.Cloudflare == nil || r.Cloudflare.IsValid())
+		(r.Cloudflare == nil || r.Cloudflare.isWhole(r.Origin))
 }
 
 // Load reads the record, nil when there is none. One that this program does not understand is an error, and

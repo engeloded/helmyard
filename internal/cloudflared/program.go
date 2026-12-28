@@ -126,7 +126,7 @@ func (p *Program) run(ctx context.Context, folder string, args ...string) (out, 
 	case err != nil:
 		err = failure{args[0], err}
 	}
-	return said.String(), logged.String(), err
+	return said.buffer.String(), logged.buffer.String(), err
 }
 
 // isSetting knows the variables that would count for more than the configuration.
@@ -135,10 +135,10 @@ func isSetting(variable string) bool {
 }
 
 // bounded keeps the first bytes and takes the rest without a word, so that the program is not held up.
-type bounded struct{ bytes.Buffer }
+type bounded struct{ buffer bytes.Buffer } // not embedded: it would be filled past Write
 
 func (b *bounded) Write(p []byte) (int, error) {
-	b.Buffer.Write(p[:min(len(p), maxOutput-b.Len())])
+	b.buffer.Write(p[:min(len(p), maxOutput-b.buffer.Len())])
 	return len(p), nil
 }
 

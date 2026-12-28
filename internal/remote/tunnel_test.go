@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/access"
+	"github.com/engeloded/helmyard/internal/cloudflared"
 )
 
 // short is a folder whose path leaves room for a socket.
@@ -82,7 +83,8 @@ func TestTheSocketTakesNobodysPlace(t *testing.T) {
 func TestARecordOfATunnel(t *testing.T) {
 	dir := t.TempDir()
 	rule := access.Rule{Team: "my-team", Audience: strings.Repeat("ab12", 16), Email: "me@example.com"}
-	want := Record{Way: Cloudflare, Origin: "https://yard.example.com", Cloudflare: &Tunnelled{rule}}
+	tunnel := cloudflared.Tunnel{ID: "11111111-2222-4333-8444-555555555555", Name: "helmyard-0123abcd", Host: "yard.example.com"}
+	want := Record{Way: Cloudflare, Origin: "https://yard.example.com", Cloudflare: &Tunnelled{rule, tunnel}}
 	if err := Save(dir, want); err != nil {
 		t.Fatal(err)
 	}
@@ -90,11 +92,13 @@ func TestARecordOfATunnel(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	// Without a whole rule there is no door, so there may be no record either.
-	other := rule
-	other.Email = ""
+	other, unmade, elsewhere := rule, tunnel, tunnel
+	other.Email, unmade.ID, elsewhere.Host = "", "", "other.example.com"
 	for name, record := range map[string]Record{
 		"no rule":               {Way: Cloudflare, Origin: want.Origin},
-		"nobody":                {Way: Cloudflare, Origin: want.Origin, Cloudflare: &Tunnelled{other}},
+		"nobody":                {Way: Cloudflare, Origin: want.Origin, Cloudflare: &Tunnelled{other, tunnel}},
+		"no tunnel yet":         {Way: Cloudflare, Origin: want.Origin, Cloudflare: &Tunnelled{rule, unmade}},
+		"another name":          {Way: Cloudflare, Origin: want.Origin, Cloudflare: &Tunnelled{rule, elsewhere}},
 		"a rule of another way": {Way: Other, Origin: want.Origin, Cloudflare: want.Cloudflare},
 	} {
 		if err := Save(dir, record); err != nil {
@@ -102,6 +106,42 @@ func TestARecordOfATunnel(t *testing.T) {
 		}
 		if got, err := Load(dir); err == nil {
 			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+func TestTheTunnelThatWasMade(t *testing.T) {
+	dir := t.TempDir()
+	if made, err := MadeTunnel(dir); made != nil || err != nil {
+		t.Fatalf("%v %v", made, err)
+	}
+	if err := PrepareTunnel(dir); err != nil {
+		t.Fatal(err)
+	}
+	want := cloudflared.Tunnel{Name: "helmyard-0123abcd", Host: "yard.example.com"} // about to be made
+	if err := SaveTunnel(dir, want); err != nil {
+		t.Fatal(err)
+	}
+	if made, err := MadeTunnel(dir); err != nil || made == nil || *made != want {
+		t.Fatalf("%v %v", made, err)
+	}
+	for _, name := range []string{"credentials.json", "config.yml"} {
+		if err := os.WriteFile(filepath.Join(TunnelDir(dir), name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ForgetTunnel(dir); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := os.ReadDir(TunnelDir(dir)); err != nil || len(left) != 0 {
+		t.Errorf("%v left, %v", left, err)
+	}
+	for _, raw := range []string{"", "{}", `{"name":"--config","host":"yard.example.com"}`, `{"name":"helmyard-0123abcd","id":"-f","host":"yard.example.com"}`} {
+		if err := os.WriteFile(filepath.Join(TunnelDir(dir), madeFile), []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if made, err := MadeTunnel(dir); err == nil {
+			t.Errorf("%q: %v", raw, made)
 		}
 	}
 }

@@ -38,6 +38,8 @@ const (
 	OutcomeSignIn      Outcome = "sign_in"
 	OutcomeUnreachable Outcome = "unreachable"
 	OutcomeUntrusted   Outcome = "untrusted_certificate"
+	// OutcomeOpen is an address of a tunnel before which no Access asks who comes. That is never right.
+	OutcomeOpen Outcome = "no_access_rule"
 )
 
 // MayBeRight reports that the address can work all the same, so that the user decides: a sign-in stands
@@ -96,7 +98,8 @@ func (c *Check) Run(ctx context.Context, via func(*http.Transport)) Outcome {
 	return outcome
 }
 
-func (c *Check) ask(ctx context.Context, via func(*http.Transport)) Outcome {
+// get asks once and follows nowhere. done ends the connection.
+func get(ctx context.Context, address string, via func(*http.Transport)) (res *http.Response, done func(), err error) {
 	transport := &http.Transport{
 		Proxy:                  http.ProxyFromEnvironment,
 		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
@@ -107,13 +110,20 @@ func (c *Check) ask(ctx context.Context, via func(*http.Transport)) Outcome {
 	if via != nil {
 		via(transport)
 	}
-	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.origin+CheckPath+c.challenge, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return OutcomeUnreachable
+		return nil, nil, err
 	}
-	res, err := client.Do(req)
+	if res, err = client.Do(req); err != nil {
+		transport.CloseIdleConnections()
+		return nil, nil, err
+	}
+	return res, func() { _ = res.Body.Close(); transport.CloseIdleConnections() }, nil
+}
+
+func (c *Check) ask(ctx context.Context, via func(*http.Transport)) Outcome {
+	res, done, err := get(ctx, c.origin+CheckPath+c.challenge, via)
 	if err != nil {
 		var untrusted *tls.CertificateVerificationError
 		if errors.As(err, &untrusted) {
@@ -121,7 +131,7 @@ func (c *Check) ask(ctx context.Context, via func(*http.Transport)) Outcome {
 		}
 		return OutcomeUnreachable
 	}
-	defer res.Body.Close()
+	defer done()
 	body, _ := io.ReadAll(io.LimitReader(res.Body, maxAnswer)) // cut off is no proof
 	switch {
 	case res.StatusCode == http.StatusOK && hmac.Equal([]byte(strings.TrimSpace(string(body))), []byte(c.proof(c.host))):
