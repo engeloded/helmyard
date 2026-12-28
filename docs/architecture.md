@@ -23,7 +23,8 @@ install needs neither Node nor Go. The same program is the daemon, the command l
 agents run.
 
 **The daemon** (`helmyard serve`) is a systemd user service on Linux and a launchd agent on macOS. It holds the API, the
-pages, and the loops that watch the sessions.
+pages, and the loops that watch the sessions. After a crash it is started again within seconds. When it refuses its
+configuration, or another daemon has the data folder, it stays down, since starting it again would not help.
 
 **tmux** holds the agents. Helmyard has a tmux server of its own, apart from yours, with one tmux session for each Helmyard
 session. This is why the daemon can stop, crash or be upgraded without touching an agent.

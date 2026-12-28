@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/engeloded/helmyard/internal/service"
 )
 
 const asProgram = "HELMYARD_TEST_PROGRAM"
@@ -118,11 +120,11 @@ func TestConfigCheck(t *testing.T) {
 func TestServeRefusesAndTouchesNothing(t *testing.T) {
 	h := newHome(t)
 	h.config("nope: 1\n")
-	if code, out := h.exit("serve"); code != 2 || !strings.Contains(out, "unknown key") {
+	if code, out := h.exit("serve"); code != service.ExitRefused || !strings.Contains(out, "unknown key") {
 		t.Errorf("%d %q", code, out)
 	}
 	h.config("")
-	if code, out := h.exit("serve", "--addr", "example.com:80"); code != 2 || !strings.Contains(out, "IP address") {
+	if code, out := h.exit("serve", "--addr", "example.com:80"); code != service.ExitRefused || !strings.Contains(out, "IP address") {
 		t.Errorf("%d %q", code, out)
 	}
 	if _, err := os.Stat(filepath.Join(h.dir, "data")); !os.IsNotExist(err) {
@@ -143,7 +145,7 @@ func TestOneDaemonAndACleanEnd(t *testing.T) {
 			t.Fatalf("no daemon: %s", out.String())
 		}
 	}
-	if code, said := h.exit("serve"); code != 3 || !strings.Contains(said, "runs already") {
+	if code, said := h.exit("serve"); code != service.ExitInUse || !strings.Contains(said, "runs already") {
 		t.Errorf("a second daemon: %d %q", code, said)
 	}
 	if err := first.Process.Signal(syscall.SIGTERM); err != nil {
@@ -176,14 +178,14 @@ func TestAMissingNamedConfigIsAnError(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		for _, args := range [][]string{{"config", "check"}, {"serve"}} {
-			cmd, out := h.program(args...)
+		for command, want := range map[string]int{"config check": exitUsage, "serve": service.ExitRefused} {
+			cmd, out := h.program(strings.Fields(command)...)
 			cmd.Env = append(cmd.Env, "HELMYARD_CONFIG="+named)
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			if code := wait(t, cmd); code != 2 || !strings.Contains(out.String(), "HELMYARD_CONFIG") {
-				t.Errorf("%s %v: %d %q", broken, args, code, out.String())
+			if code := wait(t, cmd); code != want || !strings.Contains(out.String(), "HELMYARD_CONFIG") {
+				t.Errorf("%s %s: %d %q", broken, command, code, out.String())
 			}
 		}
 	}

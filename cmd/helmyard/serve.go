@@ -52,16 +52,16 @@ func serve(args []string, _, stderr io.Writer) int {
 	cfg, path, err := loadConfig(stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
-		return final(exitUsage)
+		return final(service.ExitRefused)
 	}
 	if err := runDaemon(cfg, path, *addr); err != nil {
 		switch {
 		case errors.Is(err, store.ErrInUse):
 			fmt.Fprintln(stderr, "helmyard: a daemon runs already with this data folder")
-			return final(exitNoDaemon)
+			return final(service.ExitInUse)
 		case errors.Is(err, daemon.ErrAddress):
 			fmt.Fprintln(stderr, "helmyard:", err)
-			return final(exitUsage)
+			return final(service.ExitRefused)
 		}
 		fmt.Fprintln(stderr, "helmyard:", err)
 		return exitFailed
