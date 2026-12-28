@@ -199,8 +199,10 @@ start() {
 }
 
 # answers says that Helmyard is at the other end.
+# The private name goes through the input, since every user of the computer can read arguments.
 answers() {
-    curl -fsS --noproxy '*' --max-time 5 -H "Host: $browser_host:$port" "http://127.0.0.1:$port/api/healthz" 2>/dev/null |
+    printf 'header = "Host: %s:%s"\n' "$browser_host" "$port" |
+        curl -fsS --noproxy '*' --max-time 5 -K - "http://127.0.0.1:$port/api/healthz" 2>/dev/null |
         grep -q '"status":"ok"'
 }
 
@@ -212,11 +214,34 @@ await() {
     return 1
 }
 
+# undo leaves the computer as it was: with the earlier tunnel to this address, if there was one.
+undo() {
+    [ -n "$changing" ] || return 0
+    changing=
+    if [ -z "$own_port" ]; then
+        take_out
+        echo "The service was taken out again." >&2
+        return
+    fi
+    stop
+    mv -f "$old" "$file"
+    if start; then
+        echo "The tunnel that was here before is back, at port $own_port." >&2
+    else
+        echo "The file of the tunnel that was here before is back, but it could not be started: $file" >&2
+    fi
+}
+
 write_file() {
     mkdir -p "$(dirname "$file")"
     new=$file.new.$$
-    trap 'rm -f "$new"' EXIT
+    old=$file.old.$$
+    changing=
+    trap 'undo; rm -f "$new" "$old"' EXIT
     trap 'exit 1' HUP INT TERM
+    if [ -n "$own_port" ]; then cp -p "$file" "$old"; fi
+    changing=yes
+    if [ -n "$own_port" ]; then stop; fi
     if [ "$system" = linux ]; then write_unit >"$new"; else write_plist >"$new"; fi
     mv -f "$new" "$file"
 }
@@ -248,14 +273,13 @@ main() {
     echo "Checking that ssh logs in to $address without typing ..."
     check_login
     choose_port
-    if [ -n "$own_port" ]; then stop; fi
     write_file
     if ! start || ! await; then
-        take_out
-        die "Helmyard did not answer through the tunnel. The service was taken out again.
+        die "Helmyard did not answer through the tunnel.
 To see why, run this and look at what ssh says:
   ssh -N -o ExitOnForwardFailure=yes -L $port:127.0.0.1:$remote_port $address"
     fi
+    changing=
 
     echo "The tunnel to $address runs. It comes back by itself after a drop, a sleep and your next login."
     if [ "$port" != "$remote_port" ]; then

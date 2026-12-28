@@ -39,7 +39,7 @@ esac`,
 case $last in
 */api/healthz)
     [ -e "$HOME/runs" ] && [ ! -e "$HOME/dead" ] || exit 7
-    echo "curl $*" >>"$HOME/calls"
+    echo "curl $* $(cat)" >>"$HOME/calls"
     echo '{"status":"ok"}' ;;
 *) grep -qxF "$last" "$HOME/taken" || exit 7 ;;
 esac`,
@@ -153,7 +153,7 @@ WantedBy=default.target
 		t.Errorf("%s", unit)
 	}
 	for _, call := range []string{"systemctl --user daemon-reload\n", "systemctl --user enable helmyard-tunnel-me-10-8-0-20.service\n", "systemctl --user restart helmyard-tunnel-me-10-8-0-20.service\n",
-		"Host: ab12.helmyard.localhost:7171 http://127.0.0.1:7171/api/healthz", "BatchMode=yes", " agent=none\n"} {
+		"-K - http://127.0.0.1:7171/api/healthz header = \"Host: ab12.helmyard.localhost:7171\"\n", "BatchMode=yes", " agent=none\n"} {
 		if !strings.Contains(c.read("calls"), call) {
 			t.Errorf("no %q in\n%s", call, c.read("calls"))
 		}
@@ -213,6 +213,31 @@ func TestTheTunnelTakesAnotherPort(t *testing.T) {
 		}
 		if code, said := c.run("--remove", "ssh://me%40corp@box:2222"); code != 0 || len(c.files()) > 0 {
 			t.Errorf("%d %s", code, said)
+		}
+	}
+}
+
+// A run that fails leaves the tunnel that worked before as it was, at its port.
+func TestATunnelStaysWhenItsNextRunFails(t *testing.T) {
+	for system, file := range map[string]string{"Linux": unitFile, "Darwin": plistFile} {
+		c := newComputer(t, system)
+		c.put("taken", "http://127.0.0.1:7171/\n")
+		if code, said := c.run("me@10.8.0.20"); code != 0 {
+			t.Fatalf("%d %s", code, said)
+		}
+		c.put(file, c.read(file)+"\n") // to tell it from a new one
+		before := c.read(file)
+		c.put("dead", "")
+		code, said := c.run("me@10.8.0.20")
+		if _, err := os.Stat(filepath.Join(c.home, "runs")); err != nil || code != 1 || c.read(file) != before || len(c.files()) != 1 || !strings.Contains(said, "The tunnel that was here before is back, at port 7272.") {
+			t.Errorf("%s: %v %d %s %q", system, err, code, said, c.files())
+		}
+		if err := os.Remove(filepath.Join(c.home, "dead")); err != nil {
+			t.Fatal(err)
+		}
+		c.put("no-login", "")
+		if code, _ := c.run("me@10.8.0.20"); code != 1 || c.read(file) != before {
+			t.Errorf("%s without a login: %d", system, code)
 		}
 	}
 }
