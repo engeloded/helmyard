@@ -79,3 +79,11 @@ func (r *boxRoom) close() {
 	}
 	r.loan = nil
 }
+
+// closeDrawn is close for whoever looks at the screen next: the agent draws it anew for the lower window.
+func (r *boxRoom) closeDrawn() {
+	if r.loan != nil {
+		r.close()
+		time.Sleep(roomDrawn)
+	}
+}

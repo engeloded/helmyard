@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/tmux"
@@ -41,7 +43,10 @@ func clippedBox(v harness.Screen, rows int, inline bool) harness.Screen {
 		return v
 	}
 	top := slices.IndexFunc(all, func(row string) bool { return strings.HasPrefix(row, harness.Rule) })
-	first, bottom := top+1, len(all)-2
+	first, bottom := top+1, len(all)-1
+	for !strings.HasPrefix(all[bottom], harness.Rule) {
+		bottom--
+	}
 	left := bottom - first - max(3, rows/2-5)
 	if left <= 0 {
 		return v
@@ -179,5 +184,61 @@ func TestRunALongShellLineInALowWindow(t *testing.T) {
 	sent := k.send(t, UserMessage{Text: line, Shell: true})
 	if sent.Outcome != store.MessageDelivered || k.lent != 1 || k.lentRows != 0 {
 		t.Fatalf("outcome %q %q, borrowed %d, has %d", sent.Outcome, sent.Reason, k.lent, k.lentRows)
+	}
+}
+
+// Once Claude has gone back, the old message is in its box, which can be cut off as well. The conversation has
+// lost it by then, so the new one has to be sent.
+func TestEditALongMessageInALowWindow(t *testing.T) {
+	long := strings.TrimSuffix(strings.Repeat("a made up row\n", 30), "\n")
+	for _, tc := range []struct {
+		name     string
+		terminal bool
+		inline   bool
+		inUse    bool // somebody types there for a moment
+		other    bool // the box has something else in its hidden part
+	}{
+		{name: "a terminal", terminal: true},
+		{name: "a terminal, not a full screen", terminal: true, inline: true},
+		{name: "no terminal"},
+		{name: "no terminal, not a full screen", inline: true},
+		{name: "somebody has just typed there", terminal: true, inUse: true},
+		{name: "the hidden part is another", terminal: true, other: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			agent := &goingBack{}
+			sup, tap, row, mine, talk := canGoBack(t, agent, "a", long, "c")
+			tap.inline, tap.terminalCols, tap.inUse = tc.inline, 45, tc.inUse
+			tap.onLend = func() { tap.inUse = tap.lendAsked < 3 && tc.inUse }
+			press := tap.onKey
+			tap.onKey = func(key string) error {
+				err := press(key)
+				if agent.box != long {
+					return err
+				}
+				if tc.other {
+					tap.view = boxWith("", "❯", "not "+long)
+				}
+				if tc.terminal {
+					tap.terminalRows = 20
+				} else {
+					tap.view, tap.roomy = clippedBox(tap.view, 20, tc.inline), tap.view
+				}
+				return err
+			}
+			got, err := sup.EditFromChat(ctx, row.ID, uuid.NewString(), MessageRef{talk, mine[1].ID}, UserMessage{Text: "B"})
+			if err != nil || tap.lentRows != 0 {
+				t.Fatalf("%v, still has %d rows", err, tap.lentRows)
+			}
+			if tc.other {
+				if got.WentBack || got.Outcome != store.MessageUnconfirmed || len(agent.turns) > 0 || agent.box != long || slices.Contains(agent.keys, "C-u") {
+					t.Errorf("%+v: %+v", got, agent)
+				}
+				return
+			}
+			if !got.WentBack || !slices.Equal(agent.turns, []string{"B"}) || !slices.Equal(agent.messages, []string{"a"}) || (tap.lent == 1) != tc.terminal {
+				t.Errorf("%+v: sent %q, kept %q, borrowed %d", got, agent.turns, agent.messages, tap.lent)
+			}
+		})
 	}
 }
