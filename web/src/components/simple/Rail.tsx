@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { PanelLeftOpen, Play, Search, SquareTerminal } from 'lucide-react'
-import { useRef, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
@@ -20,8 +20,11 @@ import { inOrder, isBlocked, isWaiting } from '@/lib/sessionOrder'
 import { SHORTCUT } from '@/lib/shortcut'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
+import { sessionHref } from '@/lib/workspace/address'
 import { navItems } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
+import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
+import { TabMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 import { asOverview } from './pages'
 import { ViewButton } from './ViewButton'
@@ -48,7 +51,7 @@ function TileTip({ name, told, blocked }: { name: string; told: string; blocked:
 
 /** Rail is the sidebar collapsed to a column of tiles, one for each session. */
 export function Rail({ bell, install, onNew, onExpand }: RailProps) {
-  const { healthz, openPalette, daemonStatus } = useShell()
+  const { healthz, openPalette, daemonStatus, hasTabs } = useShell()
   const source = useSessionSource()
   const list = useRef<HTMLDivElement>(null)
   const { isStill, holds } = useStill()
@@ -61,6 +64,8 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   const quiet = inOrder(groups.filter((group) => !group.waits))
   const { keys, tabIndexOf } = useListKeys(list, [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)], open)
   const opens = useOpens()
+  const [pointed, setPointed] = useState('')
+  const point = usePointMenu(<OpenInItems href={pointed} />)
   const button = 'min-tap-44 shrink-0 text-muted-foreground'
 
   const tile = (item: ListedSession) => {
@@ -81,6 +86,11 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
           params={{ sessionId: ref }}
           search={wait ? answerView(wait) : {}}
           {...opens(ref === open)}
+          onContextMenu={(event) => {
+            if (item.stale) return
+            setPointed(sessionHref(ref, wait && answerView(wait).view))
+            point.onContextMenu(event)
+          }}
           data-item={ref}
           data-name={name}
           data-session={ref}
@@ -151,9 +161,11 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
         {waiting.length > 0 && quiet.length > 0 && <hr className="my-1 w-7 shrink-0 border-border" />}
         {quiet.map(tile)}
       </div>
+      {point.menu}
       <div className="flex shrink-0 flex-col items-center gap-1 border-t border-border pt-1.5">
-        <ViewButton side="right" />
-        <MoreMenu install={install} side="right" pages={navItems(healthz).map(asOverview)} />
+        {!hasTabs && <TabMenu side="right" />}
+        {!hasTabs && <ViewButton side="right" />}
+        <MoreMenu install={install} side="right" pages={hasTabs ? navItems(healthz) : navItems(healthz).map(asOverview)} />
       </div>
     </>
   )

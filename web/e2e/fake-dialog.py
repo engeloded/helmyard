@@ -9,7 +9,9 @@ null for Escape."""
 import json
 import os
 import re
+import signal
 import sys
+import textwrap
 import termios
 import tty
 
@@ -69,6 +71,19 @@ def plan_lines():
     return above + [f"   {re.sub('[#*`]', '', row).strip()}" for row in rows][: max(0, size.lines - len(above) - len(below) - 1)] + below
 
 
+def cut_off(lines):
+    """The end of a dialog that is taller than the screen, with a note."""
+    rows = os.get_terminal_size(1).lines
+    if len(lines) <= rows:
+        return lines
+    return [*lines[-rows:-2], f" ↑ {len(lines) - rows + 1} more lines", lines[-1]]
+
+
+def wrapped(text):
+    """Long words of the user's own, on as many rows as they take."""
+    return "\r\n         ".join(textwrap.wrap(text, os.get_terminal_size(1).columns - 12))
+
+
 def draw():
     if "pane" in asked:
         return draw_pane()
@@ -81,13 +96,11 @@ def draw():
         lines += [" Bash command", "╌" * 80, *(f" {row}" for row in asked["permission"].split("\n")), "╌" * 80, " Do you want to proceed?"]
         lines += [f" {'❯' if n == cursor else ' '} {n}. {text}" for n, text in enumerate(("Yes", f"Yes, and don't ask again for: {rule}", "No"), 1)]
         lines += ["", " tab to amend · esc to cancel" if cursor == 1 else " esc to cancel"]
-        rows = os.get_terminal_size(1).lines
-        if len(lines) > rows:  # the end of it, with a note
-            lines = [*lines[-rows:-2], f" ↑ {len(lines) - rows + 1} more lines", lines[-1]]
+        lines = cut_off(lines)
     elif page == len(questions):
         lines += [names(), ""]
         for q, picked, words in zip(questions, chosen, own):
-            lines.append(f"  {q['header']}:  " + ", ".join(answers(q, picked, words, quoted=q["multiSelect"])))
+            lines.append(f"  {q['header']}:  " + wrapped(", ".join(answers(q, picked, words, quoted=q["multiSelect"]))))
         lines += ["", "❯ 1. Submit answers", "  2. Cancel", "", "  esc to cancel"]
     else:
         q = questions[page]
@@ -100,10 +113,12 @@ def draw():
             lines += [f"  {at(n)} {n}. {mark(n)}{option['label']}{taken(n)}"]
             if option.get("description"):
                 lines.append(f"         {option['description']}")
-        lines.append(f"  {at(last)} {last}. {mark(last)}{own[page] or 'Type something else'}{taken(last)}")
+        lines.append(f"  {at(last)} {last}. {mark(last)}{wrapped(own[page] or 'Type something else')}{taken(last)}")
         if q["multiSelect"]:
             lines.append(f"  {at(last + 1)}    {'Next' if len(questions) > 1 else 'Submit'}")
         lines += ["", "  enter to select · esc to cancel"]
+    if questions:
+        lines = cut_off("\r\n".join(lines).split("\r\n"))
     os.write(1, ("\x1b[H\x1b[2J" + "\r\n".join(lines)).encode())
 
 
@@ -230,6 +245,8 @@ def paste(text):
 before = termios.tcgetattr(0)
 tty.setraw(0)
 os.write(1, b"\x1b[?2004h")
+if questions:
+    signal.signal(signal.SIGWINCH, lambda *_: draw())
 while True:
     draw()
     for pasted, arrow, key in KEYS.findall(os.read(0, 65536).decode("utf-8", "replace")):

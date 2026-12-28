@@ -40,7 +40,7 @@ describe('open in a new window', () => {
     menu(true)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open editor in new window' }))
     // The app's editor page, which logs in as every page does: not /vscode/ itself.
-    expect(open).toHaveBeenLastCalledWith('/editor?folder=%2Fsrv%2Fmy+app', '_blank', 'noopener')
+    expect(open).toHaveBeenLastCalledWith('/editor?folder=%2Fsrv%2Fmy+app&session=ab+1', '_blank', 'noopener')
     expect(editorPagePath()).toBe('/editor')
   })
 

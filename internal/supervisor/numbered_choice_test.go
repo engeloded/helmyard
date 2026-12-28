@@ -308,6 +308,8 @@ func TestAStepThatIsDrawnLate(t *testing.T) {
 			t.Fatalf("%q", why)
 		}
 		c.drawn()
+		// From here each step is drawn, after two looks: a slow machine is waited for.
+		shorten(t, map[*time.Duration]time.Duration{&dialogWait: 5 * time.Second, &answerDrawn: 5 * time.Second})
 		c.looks = 2
 		if why := k.tapNumber(t, "1"); why != "" || c.chosen != 1 {
 			t.Fatalf("%q, chose %d; pressed %q", why, c.chosen, k.keys)
