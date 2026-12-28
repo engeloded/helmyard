@@ -5,6 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,7 +36,7 @@ func TestEditorFolder(t *testing.T) {
 	writeFile(t, filepath.Join(root, "sub", "a"), "x")
 	git("-C", root, "add", ".")
 	git("-C", root, "commit", "-q", "-m", "x")
-	one, two, gone := filepath.Join(home, "one"), filepath.Join(root, ".claude", "worktrees", "two"), filepath.Join(home, "gone")
+	one, two, gone := filepath.Join(home, "one"), filepath.Join(root, ".claude", "worktrees", "two"), filepath.Join(home, "app-gone")
 	for _, tree := range []string{one, two, gone} {
 		git("-C", root, "worktree", "add", "-q", "--detach", tree)
 	}
@@ -116,5 +119,55 @@ func TestEditorFolder(t *testing.T) {
 	r.readInto("/api/sessions/late/editor-folder", &got)
 	if got.Folder != one {
 		t.Errorf("after a subagent: %q, want %q", got.Folder, one)
+	}
+
+	// A subagent's latest work in a removed worktree counts like the agent's own.
+	r.add("removed", func(s *store.Session) { s.Cwd = root })
+	path = filepath.Join(home, "removed.jsonl")
+	writeFile(t, path, agents[harness.TranscriptFormatClaude].edit(one))
+	r.sup.files["removed"] = chat.File{ID: "removed", Path: path, Format: harness.TranscriptFormatClaude}
+	r.check(os.MkdirAll(filepath.Join(home, "removed", "subagents"), 0o700))
+	writeFile(t, filepath.Join(home, "removed", "subagents", "agent-a1.jsonl"),
+		line(map[string]any{"type": "user", "isSidechain": true, "cwd": root, "message": map[string]any{"content": []any{map[string]any{"type": "tool_result", "tool_use_id": "t", "content": ""}}},
+			"toolUseResult": map[string]any{"filePath": filepath.Join(root, ".claude", "worktrees", "removed", "f"), "structuredPatch": []any{map[string]any{"oldStart": 1, "oldLines": 0, "newStart": 1, "newLines": 1, "lines": []string{"+a"}}}}}))
+	r.readInto("/api/sessions/removed/editor-folder", &got)
+	if got.Folder != root {
+		t.Errorf("a subagent's removed worktree: %q, want %q", got.Folder, root)
+	}
+}
+
+// Two that ask about a session at once have its conversation read once.
+func TestFoldersAreLookedForOnceAtATime(t *testing.T) {
+	var w workFolders
+	var looked atomic.Int32
+	entered, release := make(chan struct{}), make(chan struct{})
+	now := time.Now()
+	find := func(foundFolders) foundFolders {
+		if looked.Add(1) == 1 {
+			close(entered)
+		}
+		<-release
+		return foundFolders{folders: []string{"/w"}}
+	}
+	var wg sync.WaitGroup
+	got := make([]foundFolders, 5)
+	ask := func(i int) { wg.Go(func() { got[i] = w.of("a", now, find) }) }
+	ask(0)
+	<-entered
+	for i := 1; i < len(got); i++ {
+		ask(i)
+	}
+	// Another session does not wait for this one.
+	w.of("b", now, func(foundFolders) foundFolders { return foundFolders{} })
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	for _, found := range got {
+		if !slices.Equal(found.folders, []string{"/w"}) {
+			t.Errorf("%+v", found)
+		}
+	}
+	if looked.Load() != 1 {
+		t.Errorf("looked %d times", looked.Load())
 	}
 }

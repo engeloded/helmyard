@@ -23,7 +23,10 @@ func TestWorktreeOf(t *testing.T) {
 	linked, nested := add("../tree"), add(".claude/worktrees/x")
 	gone := add(".claude/worktrees/gone")
 	r.git("worktree", "remove", gone)
-	goneBeside := add("../beside")
+	goneBeside := add("../a repo-beside")
+	add("../trees/kept")
+	goneAmongTrees := add("../trees/gone")
+	r.git("worktree", "remove", goneAmongTrees)
 	r.git("worktree", "remove", goneBeside)
 	link := filepath.Join(around, "link")
 	if err := os.Symlink(linked, link); err != nil {
@@ -53,6 +56,8 @@ func TestWorktreeOf(t *testing.T) {
 	inner := mkdir(filepath.Join(main, "inner"))
 	r.git("init", "-q", "inner")
 	outside := t.TempDir()
+	beside := mkdir(filepath.Join(around, "other"))
+	r.git("init", "-q", beside)
 
 	for _, c := range []struct {
 		what, own, place, root string
@@ -66,6 +71,10 @@ func TestWorktreeOf(t *testing.T) {
 		{"a folder that was deleted in a linked one", main, filepath.Join(linked, "no/such"), linked, SameRepository},
 		{"a removed nested one", main, filepath.Join(gone, "sub"), "", GoneFolder},
 		{"a removed one beside", main, goneBeside, "", GoneFolder},
+		{"a removed one in a folder of worktrees", main, goneAmongTrees, "", GoneFolder},
+		{"a deleted folder beside, not a worktree", main, filepath.Join(around, "scratch"), "", ForeignFolder},
+		{"a deleted folder of a repository inside", main, filepath.Join(inner, "no"), "", ForeignFolder},
+		{"a deleted folder of a repository beside", main, filepath.Join(beside, "a repo-x"), "", ForeignFolder},
 		{"gone and far away", main, "/no/such/folder", "", ForeignFolder},
 		{"no repository", main, outside, "", ForeignFolder},
 		{"a repository inside", main, inner, "", ForeignFolder},

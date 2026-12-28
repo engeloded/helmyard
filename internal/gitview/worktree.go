@@ -47,15 +47,49 @@ func WorktreeOf(own, place string) (root string, is Membership) {
 	case !isGone:
 		return "", ForeignFolder
 	}
-	// Worktrees are put within the main one or beside it.
-	main := common
-	if filepath.Base(common) == ".git" {
-		main = filepath.Dir(common)
-	}
-	if rel, err := filepath.Rel(filepath.Dir(main), filepath.Clean(place)); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+	switch {
+	// Within a repository it is that one's: within the main worktree of this one, or foreign.
+	case root != "" && found == common:
+		return "", GoneFolder
+	case root == "" && isRemovedWorktree(dir, filepath.Clean(place), common):
 		return "", GoneFolder
 	}
 	return "", ForeignFolder
+}
+
+// isRemovedWorktree tells whether place, which is gone from dir and is in no repository, was in a
+// worktree. Git keeps nothing of a removed one, so it goes by where worktrees are: beside the main
+// one under a name that begins with its name, or in a folder that holds others of them.
+func isRemovedWorktree(dir, place, common string) bool {
+	main, name := common, strings.TrimSuffix(filepath.Base(common), ".git")
+	if filepath.Base(common) == ".git" {
+		main = filepath.Dir(common)
+		name = filepath.Base(main)
+	}
+	for at := place; ; at = filepath.Dir(at) {
+		// The first of the folders that are gone.
+		if _, err := os.Stat(filepath.Dir(at)); err != nil && at != filepath.Dir(at) {
+			continue
+		}
+		dir = resolved(dir)
+		if dir == filepath.Dir(main) {
+			rest, isNamed := strings.CutPrefix(filepath.Base(at), name)
+			return isNamed && rest != "" && strings.ContainsRune("-_.", rune(rest[0]))
+		}
+		break
+	}
+	links, err := os.ReadDir(filepath.Join(common, "worktrees"))
+	if err != nil {
+		return false
+	}
+	for _, link := range links {
+		gitDir := filepath.Join(common, "worktrees", link.Name())
+		other := pointedAt(filepath.Join(gitDir, "gitdir"), "", gitDir) // "" when it is gone
+		if other != "" && filepath.Dir(filepath.Dir(other)) == dir {
+			return true
+		}
+	}
+	return false
 }
 
 // commonDir is the folder that all worktrees of the repository of root share, "" when there is

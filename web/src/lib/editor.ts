@@ -18,10 +18,10 @@ export const editorPagePath = (folder?: string, session?: string) => {
   return query ? `/editor?${query}` : '/editor'
 }
 
-/** What the editor opens for a session: the folder that was found, or until it is known the
- *  session's own with the session to ask for. */
-export const editorTarget = (session: { id: string; cwd: string }, found?: string): EditorSearch =>
-  found ? { folder: found } : { folder: session.cwd, session: session.id }
+/** What the editor opens for a session. The session is named, so that its folder is looked up again
+ *  on the click: a worktree can have been removed since. `found`, or until it is known the
+ *  session's own, counts if that fails. */
+export const editorTarget = (session: { id: string; cwd: string }, found?: string): EditorSearch => ({ folder: found ?? session.cwd, session: session.id })
 
 /** The name of the folder that the editor opens, where that is not the session's own. */
 export function editorElsewhere(cwd: string, found?: string): string | undefined {

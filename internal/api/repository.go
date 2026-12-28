@@ -23,6 +23,8 @@ const foldersStand = time.Minute
 type workFolders struct {
 	mu   sync.Mutex
 	kept map[string]foundFolders
+	// looking has a channel for each session that is being looked at, closed when that is done.
+	looking map[string]chan struct{}
 }
 
 type foundFolders struct {
@@ -39,18 +41,40 @@ type foundFolders struct {
 	besideSize             int64
 }
 
-// of returns what is known, or finds it. Two that ask at once may both look.
+// of returns what is known, or finds it. Whoever asks while another looks waits for that.
 func (w *workFolders) of(id string, now time.Time, find func(last foundFolders) foundFolders) foundFolders {
 	w.mu.Lock()
-	found, ok := w.kept[id]
-	w.mu.Unlock()
-	if ok && now.Sub(found.at) < foldersStand {
-		return found
+	for {
+		found, ok := w.kept[id]
+		if ok && now.Sub(found.at) < foldersStand {
+			w.mu.Unlock()
+			return found
+		}
+		other := w.looking[id]
+		if other == nil {
+			break
+		}
+		w.mu.Unlock()
+		<-other
+		w.mu.Lock()
 	}
+	if w.looking == nil {
+		w.looking = map[string]chan struct{}{}
+	}
+	done := make(chan struct{})
+	w.looking[id] = done
+	found := w.kept[id]
+	w.mu.Unlock()
+	defer func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		delete(w.looking, id)
+		close(done)
+	}()
 	found = find(found)
 	found.at = now
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	defer w.mu.Unlock() // before the one above: what is found is kept when the others wake
 	kept := map[string]foundFolders{id: found}
 	for other, one := range w.kept {
 		if other != id && now.Sub(one.at) < foldersStand {
@@ -81,7 +105,8 @@ func (s *Server) foldersOf(ctx context.Context, row store.Session) foundFolders 
 		var size, besideSize int64
 		var beside int
 		if !row.Harness.IsShell() {
-			file, err := s.cfg.Supervisor.Conversation(ctx, row.ID)
+			// Others wait for what is found: it does not end with the request of the first.
+			file, err := s.cfg.Supervisor.Conversation(context.WithoutCancel(ctx), row.ID)
 			if err == nil {
 				from = file.Path
 				if info, statErr := os.Stat(from); statErr == nil {

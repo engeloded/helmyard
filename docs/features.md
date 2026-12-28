@@ -95,7 +95,10 @@ can have its own window, next to the chat.
 A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
 worktree, and name it: the one of the file that the agent or one of its subagents changed last, or else the one where its
 latest command ran. Only worktrees of the same repository count. Without one, or after it was removed, the session's own
-folder opens. It can take a minute until new work counts, and a session on another server has no such button. The Changes
+folder opens. A removed one is recognised when it was within the project, beside it under a name such as `app-fix` for the
+project `app`, or in a folder that holds other worktrees; git keeps no record of it, so another one can open an earlier
+worktree instead. Of subagents, the 20 that wrote last are looked at, up to 64 MB, and of a very long conversation only
+the end. It can take a minute until new work counts, and a session on another server has no such button. The Changes
 panel lists the repositories that subagents changed too.
 
 This is Microsoft's

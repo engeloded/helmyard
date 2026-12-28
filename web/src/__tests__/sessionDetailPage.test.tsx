@@ -63,7 +63,7 @@ describe('SessionDetailPage', () => {
     world.editorFolder = '/home/u/feat-x'
     renderDetail()
     const link = await screen.findByRole('link', { name: 'Open in editor: feat-x' })
-    expect(link).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Ffeat-x')
+    expect(link).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Ffeat-x&session=s1')
     expect(link).toHaveAttribute('title', 'Open /home/u/feat-x in VS Code')
   })
 

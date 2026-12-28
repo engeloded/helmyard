@@ -7,12 +7,14 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	runtime "github.com/engeloded/helmyard/internal/harness"
 )
 
-// Bounds of what is read of subagents: their files can be far larger than the conversation.
+// Bounds of what is read of subagents: their files can be far larger than the conversation. A
+// change that only an older file, or the start of a longer one, tells of is missed.
 const (
 	maxPlacesSubagents = 20
 	maxSubagentPlaces  = 8 << 20
@@ -28,12 +30,71 @@ var tellsOfChanges = map[runtime.TranscriptFormat][]string{
 
 type subagentOnDisk struct {
 	file  File
+	size  int64
 	wrote time.Time
 }
 
+// maxKeptSubagents bounds the files whose places are remembered.
+const maxKeptSubagents = 1000
+
+// subagentPlaces remembers what files of subagents said, so that only one that changed is read
+// again: most of them ended long ago.
+var subagentPlaces = struct {
+	sync.Mutex
+	of map[string]keptPlaces
+}{of: map[string]keptPlaces{}}
+
+type keptPlaces struct {
+	size, limit int64
+	wrote       time.Time
+	found       *placesFound // not changed once it is kept
+}
+
+// placesOfSubagent reads the last limit bytes of a subagent's file. Unlike open it reads nothing
+// of the file besides: a subagent is never taken back to an earlier message.
+func placesOfSubagent(one subagentOnDisk, limit int64, mayTell func([]byte) bool) (*placesFound, error) {
+	path := one.file.Path
+	subagentPlaces.Lock()
+	kept, ok := subagentPlaces.of[path]
+	subagentPlaces.Unlock()
+	if ok && kept.size == one.size && kept.wrote.Equal(one.wrote) && min(kept.size, kept.limit) == min(one.size, limit) {
+		return kept.found, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	found := newPlacesFound()
+	if _, err := found.read(f, one.size, one.file.parser(), limit, mayTell); err != nil {
+		return nil, err
+	}
+	subagentPlaces.Lock()
+	defer subagentPlaces.Unlock()
+	if len(subagentPlaces.of) >= maxKeptSubagents {
+		clear(subagentPlaces.of)
+	}
+	subagentPlaces.of[path] = keptPlaces{one.size, limit, one.wrote, found}
+	return found, nil
+}
+
+// add takes in what one subagent's file said.
+func (p *placesFound) add(other *placesFound) {
+	// The oldest first, so that of two of one time the same stays the later one.
+	for _, folder := range slices.Backward(other.edited.ordered()) {
+		p.edited.add(folder, other.edited[folder].at)
+	}
+	for _, id := range other.agents {
+		if !p.isKnownAgent[id] {
+			p.isKnownAgent[id] = true
+			p.agents = append(p.agents, id)
+		}
+	}
+}
+
 // readSubagents adds what the subagents changed, the one that wrote last first. One that cannot be
-// read is passed over. cut says that not all of them were read.
-func (p *placesFound) readSubagents(root File) (cut bool) {
+// read is passed over.
+func (p *placesFound) readSubagents(root File) {
 	words := tellsOfChanges[root.Format]
 	mayTell := func(raw []byte) bool {
 		return slices.ContainsFunc(words, func(word string) bool { return bytes.Contains(raw, []byte(word)) })
@@ -43,6 +104,7 @@ func (p *placesFound) readSubagents(root File) (cut bool) {
 		ids = claudeAgentIDs(root) // one folder holds them all, also those of subagents
 	}
 	var waiting []subagentOnDisk
+	isRead := map[string]bool{}
 	queued, named, left := 0, len(p.agents), int64(maxAllSubagents)
 	for {
 		for ; queued < len(ids); queued++ {
@@ -50,39 +112,32 @@ func (p *placesFound) readSubagents(root File) (cut bool) {
 			if err == nil {
 				var info os.FileInfo
 				if info, err = os.Stat(file.Path); err == nil {
-					waiting = append(waiting, subagentOnDisk{file, info.ModTime()})
+					waiting = append(waiting, subagentOnDisk{file, info.Size(), info.ModTime()})
 				}
 			}
 			if err != nil && !errors.Is(err, ErrNoEntry) {
 				log.Printf("chat: folders of a subagent: %v", err)
 			}
 		}
-		if len(waiting) == 0 {
-			return cut
-		}
-		if len(p.subagents) == maxPlacesSubagents || left <= 0 {
-			return true
+		if len(waiting) == 0 || len(p.subagents) == maxPlacesSubagents || left <= 0 {
+			return
 		}
 		slices.SortStableFunc(waiting, func(a, b subagentOnDisk) int { return b.wrote.Compare(a.wrote) })
-		next := waiting[0].file
+		next := waiting[0]
 		waiting = waiting[1:]
-		if p.isRead[next.Path] {
+		if isRead[next.file.Path] {
 			continue
 		}
-		p.isRead[next.Path] = true
-		r, err := open(next, pageLimits)
+		isRead[next.file.Path] = true
+		limit := min(int64(maxSubagentPlaces), left)
+		left -= min(next.size, limit)
+		found, err := placesOfSubagent(next, limit, mayTell)
 		if err != nil {
 			log.Printf("chat: folders of a subagent: %v", err)
 			continue
 		}
-		limit := min(int64(maxSubagentPlaces), left)
-		left -= min(r.size, limit)
-		isCut, err := p.read(r, limit, mayTell)
-		if err := errors.Join(err, r.f.Close()); err != nil {
-			log.Printf("chat: folders of a subagent: %v", err)
-		}
-		p.subagents = append(p.subagents, next.Path)
-		cut = cut || isCut
+		p.add(found)
+		p.subagents = append(p.subagents, next.file.Path)
 		// Codex's subagents are known only from their starter's own file.
 		if root.Format == runtime.TranscriptFormatCodex {
 			ids, named = append(ids, p.agents[named:]...), len(p.agents)

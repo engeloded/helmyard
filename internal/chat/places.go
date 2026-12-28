@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -24,7 +23,8 @@ type Places struct {
 	Ran []string
 	// Subagents are the files of subagents that were read for Edited.
 	Subagents []string
-	// Cut says that not all of a very long conversation, or of its subagents', was looked at.
+	// Cut says that only the end of a very long conversation was looked at. The bounds on what is
+	// read of subagents do not set it.
 	Cut bool
 }
 
@@ -43,19 +43,19 @@ func ReadPlaces(file File) (Places, error) {
 	}
 	defer r.f.Close()
 	found := newPlacesFound()
-	cut, err := found.read(r, maxPlacesRead, nil)
+	cut, err := found.read(r.f, r.size, r.parse, maxPlacesRead, nil)
 	if err != nil {
 		return Places{}, err
 	}
-	beside := found.readSubagents(file)
+	found.readSubagents(file)
 	out := found.places()
-	out.Cut = cut || beside
+	out.Cut = cut
 	return out, nil
 }
 
 func (r *reading) places(limit int64) (Places, error) {
 	found := newPlacesFound()
-	cut, err := found.read(r, limit, nil)
+	cut, err := found.read(r.f, r.size, r.parse, limit, nil)
 	if err != nil {
 		return Places{}, err
 	}
@@ -66,23 +66,23 @@ func (r *reading) places(limit int64) (Places, error) {
 
 // placesFound is what has been seen so far, in one conversation or several.
 type placesFound struct {
-	edited               edits
-	visited, ran         latest
-	agents               []string // the subagents that a conversation names
-	subagents            []string // the files of those that were read
-	isKnownAgent, isRead map[string]bool
+	edited       edits
+	visited, ran latest
+	agents       []string // the subagents that a conversation names
+	subagents    []string // the files of those that were read
+	isKnownAgent map[string]bool
 }
 
 func newPlacesFound() *placesFound {
-	return &placesFound{edited: edits{}, visited: latest{}, ran: latest{}, isKnownAgent: map[string]bool{}, isRead: map[string]bool{}}
+	return &placesFound{edited: edits{}, visited: latest{}, ran: latest{}, isKnownAgent: map[string]bool{}}
 }
 
 // read takes in the last limit bytes of a conversation, and says whether that left out its start.
 // A subagent's is read for its changes only, and of its lines only those that mayTell lets through.
-func (p *placesFound) read(r *reading, limit int64, mayTell func([]byte) bool) (cut bool, err error) {
-	start := max(0, r.size-limit)
+func (p *placesFound) read(file io.ReaderAt, size int64, parse parser, limit int64, mayTell func([]byte) bool) (cut bool, err error) {
+	start := max(0, size-limit)
 	cut = start > 0
-	lines := bufio.NewReaderSize(io.NewSectionReader(r.f, start, r.size-start), 256<<10)
+	lines := bufio.NewReaderSize(io.NewSectionReader(file, start, size-start), 256<<10)
 	if cut {
 		if _, err := lines.ReadBytes('\n'); err != nil && !errors.Is(err, io.EOF) {
 			return false, err
@@ -102,7 +102,7 @@ func (p *placesFound) read(r *reading, limit int64, mayTell func([]byte) bool) (
 		if !isMain && !mayTell(line) {
 			continue
 		}
-		said := r.parse(line)
+		said := parse(line)
 		if said.at != nil {
 			at = *said.at
 		}
@@ -131,9 +131,7 @@ func (p *placesFound) read(r *reading, limit int64, mayTell func([]byte) bool) (
 				if path != "" && !filepath.IsAbs(path) && cwd != "" {
 					path = filepath.Join(cwd, path)
 				}
-				// What a subagent changed in a folder that is gone, such as a worktree of its own,
-				// says nothing about where the work is.
-				if filepath.IsAbs(path) && (isMain || isFolder(filepath.Dir(path))) {
+				if filepath.IsAbs(path) {
 					p.edited.add(filepath.Dir(path), at)
 				}
 			}
@@ -163,11 +161,6 @@ func (p *placesFound) places() Places {
 	return Places{Edited: p.edited.first(), Visited: p.visited.first(), Ran: p.ran.first(), Subagents: p.subagents}
 }
 
-func isFolder(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
-}
-
 // edits are when a file was last changed in each folder.
 type edits map[string]edit
 
@@ -186,9 +179,16 @@ func (e edits) add(folder string, at time.Time) {
 
 func (e edits) first() []string {
 	delete(e, "")
+	return e.ordered()
+}
+
+// ordered leaves the map as it is, which first does not: it drops the counter.
+func (e edits) ordered() []string {
 	out := make([]string, 0, len(e))
 	for folder := range e {
-		out = append(out, folder)
+		if folder != "" {
+			out = append(out, folder)
+		}
 	}
 	slices.SortFunc(out, func(a, b string) int { return cmp.Or(e[b].at.Compare(e[a].at), cmp.Compare(e[b].n, e[a].n)) })
 	return out

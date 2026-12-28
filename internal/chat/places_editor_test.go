@@ -76,7 +76,8 @@ func TestPlacesOfClaudeSubagents(t *testing.T) {
 	writeFile(t, filepath.Join(agents, "agent-a3.jsonl"), edit("2026-01-01T12:30:00Z", made["nested"], true))
 	file := File{ID: "x", Path: main, Format: runtime.TranscriptFormatClaude}
 	got, err := ReadPlaces(file)
-	want := []string{made["late"], made["nested"], made["main"], made["early"]}
+	// One that was removed stays: the latest work was there.
+	want := []string{"/gone/away", made["late"], made["nested"], made["main"], made["early"]}
 	if err != nil || !slices.Equal(got.Edited, want) {
 		t.Errorf("%q, want %q, %v", got.Edited, want, err)
 	}
@@ -123,7 +124,34 @@ func TestPlacesReadsOnlyTheNewestSubagents(t *testing.T) {
 		}
 	}
 	got, err := ReadPlaces(File{ID: "x", Path: main, Format: runtime.TranscriptFormatClaude})
-	if err != nil || len(got.Subagents) != maxPlacesSubagents || !got.Cut {
+	// Cut is about the conversation alone, which the Changes panel says is very long.
+	if err != nil || len(got.Subagents) != maxPlacesSubagents || got.Cut {
 		t.Errorf("%d read, cut %v, %v", len(got.Subagents), got.Cut, err)
 	}
+}
+
+// A subagent's file is read again only once it grew or was written anew.
+func TestPlacesReadsOnlyWhatGrew(t *testing.T) {
+	dir := t.TempDir()
+	main := filepath.Join(dir, "x.jsonl")
+	writeFile(t, main, "{}\n")
+	agent := filepath.Join(dir, "x", "subagents", "agent-a1.jsonl")
+	edit := func(folder string) string {
+		return fmt.Sprintf(`{"type":"user","isSidechain":true,"cwd":"/w","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":""}]},"toolUseResult":{"filePath":"%s/f","structuredPatch":[{"oldStart":1,"oldLines":0,"newStart":1,"newLines":1,"lines":["+a"]}]}}`, folder) + "\n"
+	}
+	wrote := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	read := func(text string, want ...string) {
+		t.Helper()
+		writeFile(t, agent, text)
+		if err := os.Chtimes(agent, time.Time{}, wrote); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ReadPlaces(File{ID: "x", Path: main, Format: runtime.TranscriptFormatClaude})
+		if err != nil || !slices.Equal(got.Edited, want) {
+			t.Errorf("%q, want %q, %v", got.Edited, want, err)
+		}
+	}
+	read(edit("/one"), "/one")
+	read(edit("/two"), "/one") // as long and as old as before
+	read(edit("/two")+edit("/three"), "/three", "/two")
 }
