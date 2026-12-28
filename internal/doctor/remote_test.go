@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/doctor"
+	"github.com/engeloded/helmyard/internal/service"
 )
 
 // remoteAnswers is a daemon of which only the answer about the remote access counts.
@@ -26,6 +28,10 @@ func (a remoteAnswers) Do(ctx context.Context, method, path string, in any) (jso
 }
 
 func TestRemoteAccess(t *testing.T) {
+	restart := "systemctl --user restart helmyard"
+	if runtime.GOOS == "darwin" {
+		restart = service.LaunchdRestart
+	}
 	for _, c := range []struct {
 		name, answer string
 		err          error
@@ -33,13 +39,13 @@ func TestRemoteAccess(t *testing.T) {
 		said, fix    string
 	}{
 		{name: "nothing", answer: `{"way":"","in_force":true}`},
-		{name: "removed, not restarted", answer: `{"way":"","in_force":false}`, level: doctor.Warn, said: "stays in force", fix: "restart"},
+		{name: "removed, not restarted", answer: `{"way":"","in_force":false}`, level: doctor.Warn, said: "stays in force", fix: restart},
 		{name: "an older daemon", err: &client.Refusal{Status: 404, Message: "not found"}},
 		{name: "no answer", err: errors.New("it broke"), level: doctor.Warn, said: "it broke"},
 		{name: "in force", answer: `{"way":"other","origin":"https://h.example.com","in_force":true}`,
 			level: doctor.OK, said: "https://h.example.com"},
 		{name: "not in force", answer: `{"way":"other","origin":"https://h.example.com","restart":{"available":true}}`,
-			level: doctor.Warn, said: "restart", fix: "restart"},
+			level: doctor.Warn, said: "restart", fix: restart},
 		{name: "by hand", answer: `{"way":"other","origin":"https://h.example.com","restart":{"how":"start serve again"}}`,
 			level: doctor.Warn, said: "restart", fix: "start serve again"},
 		{name: "a warning", answer: `{"way":"tailscale","origin":"https://h.example.com","in_force":true,"warning":"Funnel \u001b[2Jis on"}`,
