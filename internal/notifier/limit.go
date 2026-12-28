@@ -15,12 +15,9 @@ import (
 // Limited is what an alert says of a session that a usage or rate limit stopped. No hook tells of it.
 const Limited marker.Kind = "limit"
 
-// rateSettle is how long a rate limit has to last before anyone is told. Many are over in a moment.
-const rateSettle = 5 * time.Minute
-
 // LimitLasts reports whether the limit is worth telling of now.
 func LimitLasts(limit harness.Limit, now time.Time) bool {
-	return !limit.Rate || now.Sub(limit.Since) >= rateSettle
+	return !limit.Rate || now.Sub(limit.Since) >= harness.RateSettle
 }
 
 // LimitKey tells one pause of a session from the next. The same limit, hit again by a try before

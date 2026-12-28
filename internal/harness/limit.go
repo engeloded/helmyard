@@ -33,6 +33,10 @@ type Limit struct {
 // anything more, so what stopped it stands there.
 const limitTail = 256 << 10
 
+// RateSettle is how long a rate limit has to last before anyone is told: many are over in a moment.
+// Refusals that follow each other faster are one stop.
+const RateSettle = 5 * time.Minute
+
 // ReadLimit returns the limit that an agent's transcript ends with, nil when there is none or
 // when the agent has worked since.
 func ReadLimit(path string, format TranscriptFormat) (*Limit, error) {
@@ -59,7 +63,13 @@ func ReadLimit(path string, format TranscriptFormat) (*Limit, error) {
 		if err != nil {
 			continue
 		}
+		r.line = line
 		apply(&r, l, at.UTC())
+	}
+	if r.limit != nil && r.limit.Rate {
+		if answered, err := r.answered(tail); err != nil || answered {
+			return nil, err
+		}
 	}
 	return r.limit, nil
 }
@@ -147,6 +157,9 @@ const latestReset = 1 << 32
 type limitReading struct {
 	limit   *Limit
 	windows codexLimits // as Codex last wrote them
+	line    []byte      // that is read now
+	refusal []byte      // the last line that tells of a rate limit
+	refused time.Time   // when that was
 }
 
 // hit notes a limit. One that is hit again, by a try before the reset, is still the same stop.
@@ -165,26 +178,25 @@ func (r *limitReading) hit(at time.Time, window LimitWindow, resetsAt int64) {
 	r.limit = next
 }
 
-// refused notes a rate limit. While a usage limit lasts, that one is still what stops the agent.
-func (r *limitReading) refused(at time.Time) {
-	if r.limit != nil && (r.limit.Rate || r.limit.Until == nil || r.limit.Until.After(at)) {
+// refuse notes a rate limit. While a usage limit lasts, that one is still what stops the agent.
+func (r *limitReading) refuse(at time.Time) {
+	again := at.Sub(r.refused) < RateSettle
+	r.refusal, r.refused = r.line, at
+	if r.limit != nil && (r.limit.Rate && again || r.limit.Until != nil && r.limit.Until.After(at)) {
 		return
 	}
 	r.limit = &Limit{Rate: true, Since: at}
 }
 
-// asked notes that the agent was told something. After a rate limit it then tries again at once,
-// while a usage limit lasts whatever it is told.
-func (r *limitReading) asked() {
-	if r.limit != nil && r.limit.Rate {
-		r.limit = nil
-	}
+// answered reports that a turn began after the last refusal, or ended in another way. The agent
+// then tries again at once, while a usage limit lasts whatever it is told.
+func (r *limitReading) answered(tail []byte) (bool, error) {
+	var last []byte
+	err := eachTurnLine(bytes.NewReader(tail), func(line []byte, _ turnState, _ time.Time) { last = line })
+	return !bytes.Equal(last, r.refusal), err
 }
 
 func (r *limitReading) claude(l limitLine, at time.Time) {
-	if l.Type == "user" && !l.IsSidechain {
-		r.asked()
-	}
 	if l.Type != "assistant" || l.IsSidechain {
 		return
 	}
@@ -196,7 +208,7 @@ func (r *limitReading) claude(l limitLine, at time.Time) {
 	}
 	if l.APIError != "usage_limit_reached" && (l.Error != "rate_limit" || l.Quota.Status != "rejected") {
 		if l.Error == "rate_limit" {
-			r.refused(at)
+			r.refuse(at)
 		}
 		return
 	}
@@ -222,15 +234,13 @@ func (r *limitReading) codex(l limitLine, at time.Time) {
 		r.limit = nil
 	case l.account() != nil:
 		r.windows = *p.RateLimits
-	case p.Type == "task_started":
-		r.asked()
 	case p.Type == "task_complete":
 		switch usage, rate := codexLimited(p.Error); {
 		case usage:
 			window, resetsAt := r.windows.spent()
 			r.hit(at, window, resetsAt)
 		case rate:
-			r.refused(at)
+			r.refuse(at)
 		}
 	}
 }

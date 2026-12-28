@@ -64,15 +64,15 @@ func TestARateLimitAlertsOnlyWhenItLasts(t *testing.T) {
 	}
 	stopped := map[string]harness.Limit{"row": {Rate: true, Since: since}}
 	see(0, stopped)
-	see(rateSettle-time.Second, stopped)
+	see(harness.RateSettle-time.Second, stopped)
 	r.want(0, "it can be over in a moment")
 	if len(r.n.Paused()) != 1 {
 		t.Fatal("the page shows it at once")
 	}
-	see(rateSettle, nil)
+	see(harness.RateSettle, nil)
 	r.want(0, "it went on")
-	see(rateSettle, stopped)
-	see(rateSettle+time.Hour, stopped)
+	see(harness.RateSettle, stopped)
+	see(harness.RateSettle+time.Hour, stopped)
 	if got := r.want(1, "it lasts")[0]; got.Title != "my work has stopped" || got.Message != "Stopped by a rate limit" || got.Asks != Limited {
 		t.Fatalf("%+v", got)
 	}
