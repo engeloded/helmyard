@@ -110,6 +110,9 @@ type member struct {
 	// giveUp ends the attempt that began then, nil while there is none.
 	giveUp context.CancelFunc
 	began  time.Time
+	// spared is an attempt after one that was given up for a change of the network. It goes on to its
+	// end: a network that changes all the time would let no slow connection come about.
+	spared bool
 }
 
 // New returns a hub of the servers in the ledger. It connects to none before Run.
@@ -199,18 +202,23 @@ func (h *Hub) keep(ctx context.Context, m *member) {
 		case problem.Reason == ReasonHostKey: // see needsUser
 			again = time.After(lastPause)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-again:
-		case <-m.wake:
-			pause = h.cfg.FirstPause
-			h.change(m, func(s *Status) {
-				if m.asked {
-					s.State, s.Reason, s.Problem = Connecting, "", ""
-				}
-				m.asked = false
-			})
+		for waits := true; waits; {
+			waits = false
+			select {
+			case <-ctx.Done():
+				return
+			case <-again:
+			case <-m.wake:
+				pause = h.cfg.FirstPause
+				h.change(m, func(s *Status) {
+					if m.asked {
+						s.State = Connecting
+					} else {
+						waits = s.needsUser() // the network changed while a key was refused
+					}
+					m.asked = false
+				})
+			}
 		}
 	}
 }
@@ -241,7 +249,10 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	attempt, giveUp := context.WithCancel(ctx)
 	h.change(m, func(*Status) { m.giveUp, m.began = giveUp, time.Now() })
 	link, err := Connect(attempt, through)
-	h.change(m, func(*Status) { m.giveUp = nil })
+	h.change(m, func(*Status) {
+		m.giveUp = nil
+		m.spared = m.spared && attempt.Err() != nil
+	})
 	giveUp()
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -260,6 +271,11 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	}
 	h.change(m, func(s *Status) {
 		m.link = link
+		m.asked = false
+		select {
+		case <-m.wake: // what was asked for is there
+		default:
+		}
 		s.State, s.Reason, s.Problem, s.SeenAt = Online, "", "", nil
 		s.Version, s.Alerts, s.Update = link.Hello.Version, link.Hello.Alerts, whoUpdates(link.Hello.Level)
 	})
@@ -367,7 +383,11 @@ func (h *Hub) Reconnect(key string) error {
 	if err != nil {
 		return err
 	}
-	m.try(true)
+	if m.link == nil {
+		m.asked = true
+		m.status.State = Connecting // with the reason of before
+		m.try(time.Since(m.began) >= patience)
+	}
 	return nil
 }
 

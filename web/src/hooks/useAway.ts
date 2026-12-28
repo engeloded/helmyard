@@ -15,5 +15,8 @@ export function useAway(): (ref: string) => boolean {
 }
 
 /** What a snapshot says for certain to wait. */
-export const knownWaits = <T extends Pick<Snapshot, 'needs_you'>>(snapshot: T, isAway: (ref: string) => boolean): T =>
-  snapshot.needs_you.some((wait) => isAway(wait.key)) ? { ...snapshot, needs_you: snapshot.needs_you.filter((wait) => !isAway(wait.key)) } : snapshot
+export const knownWaits = (snapshot: Snapshot, isAway: (ref: string) => boolean): Snapshot => ({
+  ...snapshot,
+  needs_you: snapshot.needs_you.filter((wait) => !isAway(wait.key)),
+  groups: snapshot.groups.map((group) => (isAway(group.key) ? { ...group, needs_you: 0 } : group)),
+})

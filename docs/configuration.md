@@ -100,7 +100,7 @@ again":
   refused at once.
 - Helmyard tries again by itself, after 1 second, then 2, 4 and so on up to once a minute, for as long as it takes. It tries
   within 5 seconds when the main server wakes up or gets another network address, as when a VPN goes on. If a click or such a change
-  comes while an attempt hangs, a new one begins.
+  comes while an attempt hangs for 3 seconds or more, a new one begins.
 - A refused key is not tried again by itself, because that can lock an account. SSH never asks for a password here.
 - Its sessions stay in the lists, marked as out of reach. An open terminal or chat goes on when the server is back, and what you
   typed into the message box stays. Keys typed into a terminal are not kept: the page says when some were lost.
@@ -110,8 +110,9 @@ And about the connection:
 - `--use-my-ssh` makes no key and changes nothing on the other machine. Your own SSH setup must then work without typing, also for a
   program in the background, which may not reach your SSH agent.
 - A jump host in your SSH configuration is used too, and must also let a program in the background through.
-- After a lost connection Helmyard tries again by itself. After a refused key or another host key it does not, since that could lock
-  your account: `helmyard servers` says what is wrong.
+- After a lost connection Helmyard tries again by itself. After a refused key it does not, since that could lock your
+  account. A machine that shows another host key gets no key at all, so that is tried again once a minute: another machine can have
+  that address while your VPN is off. `helmyard servers` says what is wrong.
 - You may narrow the line in `authorized_keys` further, with `from="10.0.0.0/8"`, `expiry-time="20300101"`, `no-pty`,
   `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding` or `no-user-rc`. It must keep `restrict` and its command as they
   are. With any other option or command the bridge is refused, and `helmyard peers` warns of the line until you correct or remove it.

@@ -200,6 +200,8 @@ type surroundings struct {
 	mu        sync.Mutex
 	addresses string
 	ahead     time.Duration
+	takes     time.Duration // an attempt
+	begun     int           // attempts
 }
 
 func (s *surroundings) set(addresses string, sleep time.Duration) {
@@ -221,8 +223,119 @@ func newMovingHub(t *testing.T) (*Hub, *pipeTransport, *surroundings) {
 	stop() // only its daemon is of use
 	around := &surroundings{addresses: "a"}
 	h := runHub(t, Config{FirstPause: time.Hour, LookAround: 5 * time.Millisecond, Addresses: around.Addresses, Now: around.Now,
-		Transport: func(store.Server) (Transport, error) { return through, nil }})
+		Transport: func(store.Server) (Transport, error) { return &slow{pipeTransport: through, around: around}, nil }})
 	return h, through, around
+}
+
+// slow is a way whose attempts take as long as a test says.
+type slow struct {
+	*pipeTransport
+	around *surroundings
+}
+
+func (s *slow) Open(ctx context.Context) (Stream, error) {
+	s.around.mu.Lock()
+	takes := s.around.takes
+	s.around.begun++
+	s.around.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(takes):
+	}
+	return s.pipeTransport.Open(ctx)
+}
+
+func (s *surroundings) slow(takes time.Duration) { s.mu.Lock(); defer s.mu.Unlock(); s.takes = takes }
+func (s *surroundings) attempts() int            { s.mu.Lock(); defer s.mu.Unlock(); return s.begun }
+
+// begin waits for the next attempt after do.
+func (s *surroundings) begin(t *testing.T, do func()) {
+	t.Helper()
+	before := s.attempts()
+	do()
+	for deadline := time.Now().Add(10 * time.Second); s.attempts() == before; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("it does not try")
+		}
+	}
+}
+
+func TestARefusedKeyIsNotShownAgainForAChangeMeanwhile(t *testing.T) {
+	h, through, around := newMovingHub(t)
+	h.wait(t, Online)
+	through.set(keyRefused())
+	h.wait(t, Offline)
+	around.slow(200 * time.Millisecond)
+	around.begin(t, func() { around.set("b", 0) })
+	around.set("c", 0) // during the attempt
+	h.wait(t, Attention)
+	tries := through.tries()
+	time.Sleep(500 * time.Millisecond)
+	if got := through.tries(); got != tries {
+		t.Errorf("shown %d more times", got-tries)
+	}
+}
+
+func TestAClickIsUsedUp(t *testing.T) {
+	h, through, around := newMovingHub(t)
+	h.wait(t, Online)
+	through.set(&Problem{Reason: ReasonUnreachable, Text: "gone"})
+	h.wait(t, Offline)
+	through.set(nil)
+	around.slow(200 * time.Millisecond)
+	around.begin(t, func() { around.set("b", 0) })
+	if err := h.Reconnect("boxbox"); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Status()[0]; got.State != Connecting || got.Problem == "" {
+		t.Errorf("right after a click: %+v", got)
+	}
+	h.wait(t, Online)
+	tries := around.attempts()
+	through.set(&Problem{Reason: ReasonUnreachable, Text: "gone"})
+	h.wait(t, Offline)
+	time.Sleep(300 * time.Millisecond)
+	if got := h.Status()[0]; got.State != Offline || around.attempts() != tries {
+		t.Errorf("the click of before counts again: %+v", got)
+	}
+}
+
+func TestASleepEndsAnAttemptOfBefore(t *testing.T) {
+	h, through, around := newMovingHub(t)
+	h.wait(t, Online)
+	through.set(&Problem{Reason: ReasonUnreachable, Text: "gone"})
+	h.wait(t, Offline)
+	through.set(nil)
+	around.slow(time.Hour)
+	around.begin(t, func() { around.set("b", 0) })
+	around.slow(0)
+	around.set("b", time.Hour)
+	h.wait(t, Online)
+}
+
+// A network that changes all the time must not keep a slow connection from coming about.
+func TestASlowConnectionComesAboutInAnUnsteadyNetwork(t *testing.T) {
+	t.Parallel()
+	h, through, around := newMovingHub(t)
+	h.wait(t, Online)
+	through.set(&Problem{Reason: ReasonUnreachable, Text: "gone"})
+	h.wait(t, Offline)
+	through.set(nil)
+	around.slow(patience + time.Second)
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			case <-time.After(patience / 4):
+				around.set(fmt.Sprint(i), 0)
+			}
+		}
+	}()
+	h.wait(t, Online)
 }
 
 func TestANetworkChangeAndAWakeTryAtOnce(t *testing.T) {

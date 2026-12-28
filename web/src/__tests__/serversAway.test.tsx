@@ -29,17 +29,35 @@ it('says why one is away, tries again, and stays until that has ended', () => {
   expect(line()).toHaveTextContent('my-vm is offline: it does not answer.')
   fireEvent.click(screen.getByRole('button', { name: 'Try my-vm again' }))
   expect(shell.retryServer).toHaveBeenCalledWith('a')
-  rerender(show({ ...vm, state: 'connecting' }))
+  rerender(show({ ...vm, state: 'connecting', problem: 'it does not answer' }))
+  expect(line()).toHaveTextContent('Connecting to my-vm… Before: it does not answer.')
   expect(screen.getByRole('button', { name: 'Try my-vm again' })).toHaveTextContent('Trying…')
   rerender(show(vm))
   expect(line()).toBeNull()
 })
 
-it('has one line for several, and unfolds them', () => {
-  render(show({ ...vm, state: 'offline' }, { ...vm, key: 'b', name: 'attic', state: 'attention', problem: 'the key was refused' }, { ...vm, key: 'c', name: 'shed' }))
-  expect(line()).toHaveTextContent(/^2 servers are away: my-vm, attic$/)
-  fireEvent.click(screen.getByRole('button', { expanded: false }))
-  expect(line()).toHaveTextContent('attic is not connected and needs you: the key was refused.')
+it('says it on a page that is opened while one that was there before is tried again', () => {
+  render(show({ ...vm, state: 'connecting', seen_at: '2026-06-27T10:00:00Z' }))
+  expect(line()).toHaveTextContent('Connecting to my-vm…')
+})
+
+const away = (key: string, problem: string): ServerStatus => ({ ...vm, key, name: key, state: 'attention', problem })
+
+it('says why for two, and folds more into one line', () => {
+  const { rerender } = render(show(away('attic', 'the key was refused'), away('shed', 'it does not answer'), { ...vm, key: 'c' }))
+  expect(line()).toHaveTextContent(/the key was refused.*it does not answer/)
+  rerender(show(away('attic', 'the key was refused'), away('shed', 'it does not answer'), away('barn', 'it does not answer')))
+  expect(line()).toHaveTextContent('3 servers are away: attic, shed, barn')
+  expect(line()).not.toHaveTextContent('refused')
+  fireEvent.click(screen.getByRole('button', { name: /^3 servers are away/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Try attic again' }))
-  expect(shell.retryServer).toHaveBeenCalledWith('b')
+  expect(shell.retryServer).toHaveBeenCalledWith('attic')
+})
+
+it('tells a screen reader once, in a place that was there before', () => {
+  const { rerender } = render(show(vm))
+  const live = screen.getByRole('status')
+  expect(live).toBeEmptyDOMElement()
+  rerender(show(away('attic', 'the key was refused')))
+  expect(live).toHaveTextContent('Cannot be reached: attic')
 })

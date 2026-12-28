@@ -419,12 +419,14 @@ describe('HomePage with other servers', () => {
 
   it('claims nothing of how those of a server that is away stand', async () => {
     world.snapshot = both()
+    world.snapshot = { ...world.snapshot, groups: world.snapshot.groups.map((group) => ({ ...group, needs_you: 1 })), sessions: world.snapshot.sessions.map((s) => (s.id === 'a' ? s : { ...s, paused: { since: '2026-06-27T10:00:00Z' } })) }
     world.servers = [{ ...there, state: 'offline' }]
     const { container } = renderHome()
     await screen.findByRole('region', { name: 'there' })
     expect(screen.getByText('One is live. One is out of reach.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
-    expect(screen.queryByText(/waiting/)).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'there' })).queryByText(/waiting/)).toBeNull()
+    expect(screen.queryByText(/usage limit/)).toBeNull()
     const far = container.querySelector<HTMLElement>('[data-session="kf3x9a~b"]')!
     expect(within(far).getByText('not known')).toBeInTheDocument()
     expect(within(far).queryByText('needs you')).toBeNull()

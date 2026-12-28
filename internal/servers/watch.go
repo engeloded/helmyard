@@ -33,13 +33,13 @@ func (h *Hub) watch(ctx context.Context) {
 		// By the clock on the wall: the other one stands still during the sleep.
 		slept := now.Round(0).Sub(at.Round(0)) > h.cfg.LookAround+10*time.Second
 		if slept || found != addresses {
-			h.stir()
+			h.stir(slept)
 		}
 		addresses, at = found, now
 	}
 }
 
-func (h *Hub) stir() {
+func (h *Hub) stir(slept bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, m := range h.members {
@@ -47,7 +47,8 @@ func (h *Hub) stir() {
 		case m.link != nil:
 			go m.link.Check(answers)
 		case !m.status.needsUser():
-			m.try(false)
+			// The clock of an attempt stood still during the sleep.
+			m.try(slept || time.Since(m.began) >= patience && !m.spared)
 		}
 	}
 }
@@ -57,14 +58,15 @@ func (h *Hub) stir() {
 // of now.
 func (s Status) needsUser() bool { return s.State == Attention && s.Reason != ReasonHostKey }
 
-// try asks for an attempt now, also when one hangs. It needs the hub's lock.
-func (m *member) try(byUser bool) {
-	m.asked = m.asked || byUser
+// try asks for an attempt now. An attempt that is under way goes on, unless it is to be given up. It
+// needs the hub's lock.
+func (m *member) try(giveUp bool) {
 	select {
 	case m.wake <- struct{}{}:
 	default: // it was asked already
 	}
-	if m.giveUp != nil && time.Since(m.began) >= patience {
+	if m.giveUp != nil && giveUp {
+		m.spared = true
 		m.giveUp()
 	}
 }

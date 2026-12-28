@@ -261,7 +261,8 @@ test('the Settings list the server with its state, say how to add one, and remov
 
 test('a server behind a VPN that goes off is said to be away on every page, and comes back by itself with all that happened', async ({ browser }) => {
   test.setTimeout(240_000)
-  const { hub, teardown, vpn } = await twoServers()
+  let atHome = ''
+  const { hub, teardown, vpn } = await twoServers(async () => { atHome = (await launch('shell', 'at home')).id })
   try {
     const shell = await launch('shell', 'far away')
     const talk = await claudeTalk()
@@ -275,16 +276,24 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
       return page
     }
     const home = await open('full', false, '/')
-    await expect(home.locator('[data-session] [data-server]').first()).toContainText('my-vm')
+    await expect(home.locator('[data-session] [data-server]').filter({ hasText: 'my-vm' })).toHaveCount(2)
     const key = (await (await home.request.get(`${hub.state.baseURL}/api/servers`)).json()).items[0].key as string
     const terminal = await open('full', false, `/sessions/${key}~${shell.id}`)
     await showTerminal(terminal)
     const chat = await open('simple', true, `/sessions/${key}~${talk.id}`)
     const box = chat.getByRole('textbox', { name: 'Message' })
     await box.fill('typed before the VPN went off')
-    const pages = { home, terminal, chat, settings: await open('full', true, '/settings'), list: await open('simple', true, '/'), history: await open('simple', false, '/history') }
+    const small = await open('full', true, `/sessions/${key}~${shell.id}`)
+    await showTerminal(small)
+    // A terminal of the main server has nothing to do with it.
+    const own = await open('full', false, `/sessions/${atHome}`)
+    await showTerminal(own)
+    const pages = { home, terminal, small, own, chat, settings: await open('full', true, '/settings'), list: await open('simple', true, '/'), history: await open('simple', false, '/history') }
     await home.waitForTimeout(4_000) // the hub knows what waited before
 
+    // No terminal changes its size, which would paint the agent anew.
+    const size = () => Promise.all([terminal, small, own].map((page) => page.locator('.terminal-shell').boundingBox()))
+    const before = await size()
     vpn.off()
     const began = Date.now()
     needsPermission(talk, 'May I delete the build?')
@@ -300,7 +309,7 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     await expect(home.getByRole('link', { name: 'Open session far away' })).toBeVisible()
     await expect(home.getByText('(offline)').first()).toBeVisible()
     // Nothing claims to know how they stand.
-    await expect(home.getByText('Two are out of reach.')).toBeVisible()
+    await expect(home.getByText('One is live. Two are out of reach.')).toBeVisible()
     await expect(home.locator('[data-session]').getByText('not known')).toHaveCount(2)
     await expect(terminal.getByText('running', { exact: true })).toHaveCount(0)
     const refused = await home.evaluate(async (key) => {
@@ -312,12 +321,14 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     expect(refused.took).toBeLessThan(1_000)
     await expect(box).toHaveValue('typed before the VPN went off')
 
+    expect(await size()).toEqual(before)
     const again = awayOn(pages.list).getByRole('button', { name: 'Try my-vm again' })
     await again.click()
     await expect(again).toHaveText('Trying…')
     await expect(again).toHaveText('Try again', { timeout: 15_000 })
     vpn.on() // and nobody clicks
     for (const page of Object.values(pages)) await expect(awayOn(page)).toBeHidden({ timeout: 30_000 })
+    expect(await size()).toEqual(before)
     await expect(box).toHaveValue('typed before the VPN went off')
     // The terminal that was open all the time takes input again.
     await terminal.locator('[data-terminal] textarea').first().focus()

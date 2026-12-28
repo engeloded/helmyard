@@ -132,7 +132,7 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     phase = "waiting";
     if (document.hidden) return;
     const delay = backoff.next();
-    if (delay === null) onState({ phase: "stopped", text: "Could not reconnect: the daemon does not answer." });
+    if (delay === null) onState({ phase: "stopped", text: "Could not reconnect: nothing answers." });
     else wait(delay, tryNow);
   };
 

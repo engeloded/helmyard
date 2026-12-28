@@ -40,6 +40,7 @@ import { agentEndWords } from '@/lib/agentEnd'
 import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
+import { ServersAway } from '@/components/ServersAway'
 import { ServerLabel, serverTrouble } from '@/components/ServerLabel'
 import { tellBack } from '@/lib/networkBack'
 import { serverOf } from '@/lib/serverRef'
@@ -535,12 +536,12 @@ export function SessionDetailPage() {
           {inChat && currentSession && (
             <ChatView
               key={sessionId}
-              paused={liveRow?.paused}
+              paused={isAway ? undefined : liveRow?.paused}
               sessionId={sessionId}
               state={currentSession.state}
               ended={currentSession.agent_exited ? agentEndWords(currentSession) : undefined}
               cwd={currentSession.cwd}
-              wait={wait}
+              wait={isAway ? undefined : wait}
               canWrite
               onTerminal={openTerminal}
               besideOpen={besideOpen}
@@ -571,6 +572,7 @@ export function SessionDetailPage() {
                     })
                   }
                   className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
+                  overlay={<ServersAway floating />}
                   touchControl={
                     titleHidden && (
                       <>

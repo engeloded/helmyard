@@ -43,7 +43,8 @@ export function SessionRow({ session, needsYou: waits, helperOf, under, ...actio
   const name = sessionLabel(session)
   const isAway = useAway()(session.id)
   const needsYou = waits && !isAway
-  const { last_activity: active, latest, paused, mail } = session as Partial<LiveSession>
+  const { last_activity: active, latest, paused: limit, mail } = session as Partial<LiveSession>
+  const paused = isAway ? undefined : limit
   return (
     <div
       data-session={session.id}
