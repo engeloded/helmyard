@@ -57,6 +57,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if d.updates != nil {
 		work.Go(func() { d.updates.Run(ctx) })
 	}
+	// A loop of its own: nothing of the sessions waits for GitHub.
+	work.Go(func() { d.pulls.Run(ctx) })
 	// A loop of its own: nothing of the sessions waits for Jira.
 	if d.jira != nil {
 		work.Go(func() { d.jira.Run(ctx) })

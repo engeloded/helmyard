@@ -70,7 +70,7 @@ func TestSwitches(t *testing.T) {
 	for _, one := range s.List() {
 		kinds = append(kinds, one.Kind)
 	}
-	want := []marker.Kind{marker.Question, marker.Dialog, marker.Plan, marker.Message, Limited, Undelivered}
+	want := []marker.Kind{marker.Question, marker.Dialog, marker.Plan, marker.Message, Limited, PullFailed, PullReady, PullReview, Undelivered}
 	if !slices.Equal(kinds, want) || len(off(s)) != 0 {
 		t.Fatalf("%v %v", kinds, off(s))
 	}
@@ -94,7 +94,7 @@ func TestSwitches(t *testing.T) {
 func TestSwitchesAndAnOddLedger(t *testing.T) {
 	// Rows of a newer version, and values that say neither, leave everything on.
 	s := switchesOf(t, &keptPreferences{values: map[string]string{"alert.newer": "off", "alert.plan": "maybe"}})
-	if len(off(s)) != 0 || len(s.List()) != 6 {
+	if len(off(s)) != 0 || len(s.List()) != 9 {
 		t.Errorf("%v", s.List())
 	}
 	if _, err := NewSwitches(&keptPreferences{broken: true}); err == nil {

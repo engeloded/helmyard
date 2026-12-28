@@ -38,6 +38,8 @@ type Bell struct {
 	// Server is the key of the Helmyard where it rang, absent for this one. The key of the wait has it
 	// in front, and the ids belong to that server.
 	Server string `json:"server,omitempty"`
+	// Page is the path that it leads to, absent for one of a session.
+	Page string `json:"page,omitempty"`
 }
 
 // History keeps the bells across restarts; the ledger does.
@@ -91,9 +93,9 @@ func (a *InApp) Send(_ context.Context, ev Event) error {
 	defer a.mu.Unlock()
 	now := time.Now().UTC()
 	b := Bell{
-		ID: max(a.last+1, uint64(now.UnixMicro())), Key: ev.Key, Timestamp: now, Edge: edge, Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
+		ID: max(a.last+1, uint64(now.UnixMicro())), Key: ev.Key, Timestamp: now, Edge: edgeOf(ev.Asks), Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
 		Cwd: ev.Cwd, TicketKey: ev.TicketKey, Asks: ev.Asks, Prompt: ev.Prompt, Message: ev.Message,
-		InTerminal: ev.InTerminal,
+		InTerminal: ev.InTerminal, Page: ev.Page,
 	}
 	body, err := json.Marshal(b)
 	if err == nil {
