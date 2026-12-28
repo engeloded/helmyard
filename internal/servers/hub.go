@@ -85,8 +85,10 @@ type Config struct {
 	// Alerts takes over what the servers announce. Nil leaves it there.
 	Alerts *Alerts
 
-	// FirstPause is set by tests only.
-	FirstPause time.Duration
+	// These are set by tests only.
+	FirstPause, LookAround time.Duration
+	Addresses              func() string
+	Now                    func() time.Time
 }
 
 // Hub keeps a connection to each server, whether or not anybody looks.
@@ -107,6 +109,12 @@ type member struct {
 	stop   context.CancelFunc
 	done   chan struct{}
 	wake   chan struct{}
+	asked  bool // by the user, who wants to see that it is tried
+	// giveUp ends the attempt that began then, nil while there is none.
+	giveUp context.CancelFunc
+	began  time.Time
+	// ended counts the attempts in a row that were given up.
+	ended int
 }
 
 // New returns a hub of the servers in the ledger. It connects to none before Run.
@@ -117,6 +125,15 @@ func New(cfg Config) (*Hub, error) {
 	}
 	if cfg.FirstPause == 0 {
 		cfg.FirstPause = firstPause
+	}
+	if cfg.LookAround == 0 {
+		cfg.LookAround = lookAround
+	}
+	if cfg.Addresses == nil {
+		cfg.Addresses = localAddresses
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
 	}
 	if cfg.Alerts != nil { // a stop can have come in the middle of a Remove
 		cfg.Alerts.Only(rows)
@@ -145,7 +162,7 @@ func (h *Hub) Run(ctx context.Context) {
 		h.start(m)
 	}
 	h.mu.Unlock()
-	<-ctx.Done()
+	h.watch(ctx)
 	h.mu.Lock()
 	h.over = true // nothing starts while the rest is waited for
 	h.mu.Unlock()
@@ -180,17 +197,30 @@ func (h *Hub) keep(ctx context.Context, m *member) {
 			pause = h.cfg.FirstPause
 		}
 		var again <-chan time.Time
-		if !problem.NeedsUser {
+		switch {
+		case !problem.NeedsUser:
 			again = time.After(pause + rand.N(pause/4+1)) // not all at once after an outage
 			pause = min(2*pause, lastPause)
+		case problem.Reason == ReasonHostKey: // see needsUser
+			again = time.After(lastPause)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-again:
-		case <-m.wake:
-			pause = h.cfg.FirstPause
-			h.change(m, func(s *Status) { s.State, s.Reason, s.Problem = Connecting, "", "" })
+		for waits := true; waits; {
+			waits = false
+			select {
+			case <-ctx.Done():
+				return
+			case <-again:
+			case <-m.wake:
+				pause = h.cfg.FirstPause
+				h.change(m, func(s *Status) {
+					if m.asked {
+						s.State = Connecting
+					} else {
+						waits = s.needsUser() // the network changed while a key was refused
+					}
+					m.asked = false
+				})
+			}
 		}
 	}
 }
@@ -209,8 +239,20 @@ func (h *Hub) once(ctx context.Context, m *member) *Problem {
 		if problem.NeedsUser {
 			s.State = Attention
 		}
+		if s.needsUser() {
+			m.answered() // a second try would show the refused key again
+		}
 	})
 	return problem
+}
+
+// answered forgets what was asked for during an attempt. It needs the hub's lock.
+func (m *member) answered() {
+	m.asked = false
+	select {
+	case <-m.wake:
+	default:
+	}
 }
 
 func (h *Hub) connected(ctx context.Context, m *member) *Problem {
@@ -218,8 +260,22 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	if err != nil {
 		return &Problem{Reason: ReasonFailed, Text: err.Error(), NeedsUser: true}
 	}
-	link, err := Connect(ctx, through)
+	attempt, giveUp := context.WithCancel(ctx)
+	h.change(m, func(*Status) { m.giveUp, m.began = giveUp, time.Now() })
+	link, err := Connect(attempt, through)
+	h.change(m, func(*Status) {
+		m.giveUp = nil
+		if attempt.Err() != nil {
+			m.ended++
+		} else {
+			m.ended = 0
+		}
+	})
+	giveUp()
 	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return &Problem{Reason: ReasonUnreachable, Text: "it did not answer yet"}
+		}
 		var problem *Problem
 		if errors.As(err, &problem) {
 			return problem
@@ -233,6 +289,7 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	}
 	h.change(m, func(s *Status) {
 		m.link = link
+		m.answered()
 		s.State, s.Reason, s.Problem, s.SeenAt = Online, "", "", nil
 		s.Version, s.Alerts, s.Update = link.Hello.Version, link.Hello.Alerts, whoUpdates(link.Hello.Level)
 		s.MissingHooks = link.Hello.MissingHooks
@@ -242,8 +299,10 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	h.follow(ctx, m, link)
 	now := h.saw(m)
 	h.change(m, func(s *Status) { m.link, s.SeenAt = nil, &now })
-	return &Problem{Reason: ReasonLost, Text: "the connection was lost"}
+	return &Problem{Reason: ReasonLost, Text: lost}
 }
+
+const lost = "the connection was lost"
 
 // follow waits until the link has ended, and takes over the server's alerts meanwhile.
 func (h *Hub) follow(ctx context.Context, m *member, link *peer.Link) {
@@ -256,6 +315,13 @@ func (h *Hub) follow(ctx context.Context, m *member, link *peer.Link) {
 	select {
 	case <-ctx.Done():
 	case <-link.Done():
+		// At once: it takes a moment until ssh has ended too.
+		h.change(m, func(s *Status) {
+			now := time.Now().UTC()
+			m.link = nil
+			s.State, s.Reason, s.Problem, s.SeenAt = Offline, ReasonLost, lost, &now
+		})
+		log.Printf("servers: %s: %s", m.Key, ReasonLost)
 	}
 	cancel()
 	work.Wait()
@@ -332,9 +398,10 @@ func (h *Hub) Reconnect(key string) error {
 	if err != nil {
 		return err
 	}
-	select {
-	case m.wake <- struct{}{}:
-	default: // it was asked already
+	if m.link == nil {
+		m.asked = true
+		m.status.State = Connecting // with the reason of before
+		m.try(patience)
 	}
 	return nil
 }

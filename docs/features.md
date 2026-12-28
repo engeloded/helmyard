@@ -53,7 +53,7 @@ the session's menu gives you the tmux command. A session can be a plain shell, w
 
 ## Changes
 
-The side panel of a session shows the branch, the changed files with their diffs and the last commits. It opens at the
+The side panel of a session opens when you ask for it. It shows the branch, the changed files with their diffs and the last commits. It opens at the
 repository where the agent last edited. It can also compare with the point where the branch left the main one. Helmyard only
 reads git here.
 
