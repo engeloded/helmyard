@@ -6,7 +6,7 @@ import { serverOf, splitRef } from '@/lib/serverRef'
 import { isQuestion, waitFor } from '@/lib/sessionState'
 import { useOpenSession } from './useOpenSession'
 
-/** How long a request that the network lost waits before it goes again. */
+/** How long before a key goes again: after the network lost it, or while its wait is still listed. */
 const RETRY_MS = 5_000
 
 const followVisibility = (changed: () => void) => {
@@ -56,11 +56,14 @@ export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[]): Sn
     if (kept.length < seen.size) setSeen(new Set(kept))
   }
 
-  /** When each key may be asked for again; never, once it was taken or refused. */
+  /** When each key may be asked for again; never, once it was refused. */
   const asked = useRef(new Map<string, number>())
   /** Keys that could not be sent while their server was away: they go only from the open page. */
   const held = useRef(new Set<string>())
   useEffect(() => {
+    // A wait that left the list and comes back is new to the server: it read the end of the turn again.
+    const listed = new Set(snapshot?.needs_you.map((wait) => wait.key))
+    for (const key of asked.current.keys()) if (!listed.has(key)) asked.current.delete(key)
     for (const wait of snapshot?.needs_you ?? []) {
       const ref = wait.ledger_id
       if (!ref || !seen.has(wait.key) || Date.now() < (asked.current.get(wait.key) ?? 0)) continue
@@ -73,9 +76,12 @@ export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[]): Sn
       }
       if (held.current.has(wait.key) && open !== ref) continue
       asked.current.set(wait.key, Infinity)
-      markSeen(ref, splitRef(wait.key).id).catch((error: unknown) => {
+      const again = () => {
+        if (asked.current.has(wait.key)) asked.current.set(wait.key, Date.now() + RETRY_MS)
+      }
+      markSeen(ref, splitRef(wait.key).id).then(again, (error: unknown) => {
         const refused = error instanceof APIError && (error.status === 403 || error.status === 404)
-        if (!refused) asked.current.set(wait.key, Date.now() + RETRY_MS)
+        if (!refused) again()
       })
     }
   }, [snapshot, servers, seen, open])

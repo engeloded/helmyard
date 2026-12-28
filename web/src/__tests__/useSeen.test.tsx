@@ -113,6 +113,24 @@ describe('useSeen', () => {
     expect(api.markSeen).toHaveBeenCalledWith('boxbox~a', 'c|message|1')
   })
 
+  // The server can find that the turn ended later than it first read, and list the wait again.
+  it('says it again when a wait that was taken is still listed, or comes back', async () => {
+    vi.useFakeTimers()
+    const { rerender } = use(live([finished()]))
+    await later()
+    rerender({ snapshot: live([finished()]) })
+    await later()
+    expect(api.markSeen).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(5_000)
+    rerender({ snapshot: live([finished()]) })
+    await later()
+    expect(api.markSeen).toHaveBeenCalledTimes(2)
+    rerender({ snapshot: live([]) })
+    rerender({ snapshot: live([finished()]) })
+    await later()
+    expect(api.markSeen).toHaveBeenCalledTimes(3)
+  })
+
   it.each([403, 404])('does not ask again after %i', async (status) => {
     vi.useFakeTimers()
     api.markSeen.mockRejectedValue(new APIError('no', status, {}))
