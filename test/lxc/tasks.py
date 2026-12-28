@@ -328,7 +328,8 @@ def race():
 def freshness():
     server = Server()
     made = create("From the command line")
-    same(server.call("task_read", ticket_id=made)["data"]["title"], "From the command line", "an open MCP server sees a new ticket at once")
+    said = server.call("task_read", ticket_id=made)
+    check(said["ok"] and said["data"]["title"] == "From the command line", "an open MCP server sees a new ticket at once", said)
     ctl("update", made, "--priority", "P0")
     same(server.call("task_read", ticket_id=made)["data"]["priority"], "P0", "and its change")
     said = server.call("task_update", ticket_id=made, component="desk")
@@ -410,10 +411,9 @@ def conflict():
 
 def daemon():
     """The number of its process and when it started, None without one."""
-    pid = run("systemctl", "--user", "show", "helmyard", "-p", "MainPID", "--value").strip()
-    if pid in ("", "0"):
-        return None
-    return int(pid), time.time() - int(run("ps", "-o", "etimes=", "-p", pid))
+    said = run("systemctl", "--user", "show", "helmyard", "-p", "MainPID", "-p", "ExecMainStartTimestamp", "--timestamp=unix")
+    shown = dict(line.split("=", 1) for line in said.splitlines())
+    return (int(shown["MainPID"]), int(shown["ExecMainStartTimestamp"].lstrip("@"))) if int(shown["MainPID"] or 0) else None
 
 
 def arrives(since, ids, seconds, what):
@@ -647,8 +647,9 @@ def purged():
     check(any("backups" in name for name in sums()), "backups are among them")
 
 
-def github(address, https, public):
-    """A real server: *address* over SSH, the same repository as *https*, and one that anybody can read."""
+def github(address, https, public, branch="main"):
+    """A real server: *address* over SSH, the same repository as *https*, and one that anybody can read. A second run
+    needs another branch."""
     turned_on()
     run("helmyard", "tasks", "install")
     configure_git()
@@ -656,22 +657,22 @@ def github(address, https, public):
     ctl("project", "add", "shop", "--root", SHOP, "--prefix", "SHOP", "--database", project=None)
     made = create("First")
 
-    def there(name="main"):
-        return run("git", "ls-remote", address, f"refs/heads/{name}").split("\t")[0]
+    def there():
+        return run("git", "ls-remote", address, f"refs/heads/{branch}").split("\t")[0]
 
     settings = SETTINGS.read_text()
     said = answer("project", "publish", "shop", "--remote", public, project=None)
     check(said["code"] == 1 and not said["data"]["applied"] and "Anybody can read" in said["data"]["problem"], "a public repository is refused", said)
     same(SETTINGS.read_text(), settings, "and nothing is changed")
-    same(there(), "", "the private repository is empty")
-    done = ctl("project", "publish", "shop", "--remote", address, "--private", "--onto", "none", "--apply", project=None)
+    same(there(), "", "the private repository does not have the branch")
+    done = ctl("project", "publish", "shop", "--remote", address, "--branch", branch, "--private", "--onto", "none", "--apply", project=None)
     same((done["publication"]["state"], done["publication"]["confirmed"]["commit"]), ("current", there()), "published over SSH")
     before = there()
     ctl("update", made, "--component", "changed")
     no_senders()
     check(there() != before, "a change is there at once")
     same(ctl("publish", "--verify")["ok"], True, "and compared")
-    done = ctl("project", "publish", "shop", "--remote", https, "--onto", there(), "--apply", project=None)
+    done = ctl("project", "publish", "shop", "--remote", https, "--branch", branch, "--onto", there(), "--apply", project=None)
     same((done["publication"]["state"], done["publication"]["confirmed"]["commit"]), ("current", there()), "published over https, without --private")
     before = there()
     create("Over https")
@@ -686,7 +687,7 @@ def github(address, https, public):
     shutil.copy(CONFIG / "config.yaml", second / ".config/helmyard/config.yaml")
     run("helmyard", "tasks", "install", env=env)
     repository(second / "shop")
-    args = ("project", "restore", "shop", "--root", second / "shop", "--published", "--remote", address, "--apply")
+    args = ("project", "restore", "shop", "--root", second / "shop", "--published", "--remote", address, "--branch", branch, "--apply")
     check(ctl(*args, project=None, env=env)["applied"], "restored on another computer")
     now = ctl("board-snapshot", env=env)
     same({t["id"]: t["body"] for t in now["tickets"]}, {i: t["body"] for i, t in wanted["tickets"].items()}, "with the same tickets")
@@ -701,5 +702,4 @@ if __name__ == "__main__":
     step, *given = sys.argv[1:]
     if step not in ANYWHERE and os.environ.get("HELMYARD_TEST_CONTAINER") != "1":
         sys.exit(f"{step} controls the user's services: it runs only in the container of run.sh")
-    os.environ.pop("HELMYARD_TEST_CONTAINER", None)
     STEPS[step](*given)
