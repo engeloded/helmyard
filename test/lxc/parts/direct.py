@@ -4,7 +4,6 @@ import time
 from lab.people import LOOPBACK, failed
 from lab.ways import is_closed, is_open, login_link, opened
 
-STEPS = 7  # of the setup before Finish
 LATE = "10.99.0.5"
 COMES_LATE = 60
 
@@ -21,7 +20,7 @@ def browser(part, world):
     part.check(shown.link.startswith(f"http://{server.ip}:7171/"), "the link has the server's address", shown.link)
     is_open(part, server, laptop)
     home = f"http://{server.ip}:7171/"
-    got = laptop.login("first", shown.link, ["wait", "Default agent"], ["url"], *[["click", "Next"]] * STEPS, ["click", "Finish"], ["gone", "Skip the setup", 60], ["sleep", 3], ["url"])
+    got = laptop.login("first", shown.link, ["wait", "Default agent"], ["url"], ["click-through", "Next", "Finish"], ["gone", "Skip the setup", 60], ["sleep", 3], ["url"])
     part.need(not failed(got), "the browser logs in and goes through the setup to Finish", failed(got))
     part.check(got[4].endswith("/setup"), "the login leads to the setup", got[4])
     is_in(part, laptop, "first", home, "the browser stays logged in, and the setup stays closed")

@@ -44,6 +44,13 @@ class Browser:
                 raise TimeoutError(why)
             time.sleep(0.3)
 
+    def press(self, step, name):
+        name = quoted(name)
+        of = f"normalize-space()={name} or @aria-label={name}" if step == "click" else f"starts-with(normalize-space(), {name}) or starts-with(@aria-label, {name})"
+        path = f"//*[self::button or self::a or @role='button' or @role='menuitem'][{of}]"
+        one = next((e for e in self.driver.find_elements(By.XPATH, path) if e.is_displayed() and e.is_enabled()), None)
+        return one is not None and (one.click() or True)
+
     def do(self, step, *args):
         if step == "open":
             self.driver.get(args[0])
@@ -53,15 +60,10 @@ class Browser:
         if step == "gone":
             return self.until(lambda: self.text().strip() and args[0] not in self.text(), args[1] if len(args) > 1 else 20, f"{args[0]!r} stays")
         if step in ("click", "click-start"):
-            name = quoted(args[0])
-            of = f"normalize-space()={name} or @aria-label={name}" if step == "click" else f"starts-with(normalize-space(), {name}) or starts-with(@aria-label, {name})"
-            path = f"//*[self::button or self::a or @role='button' or @role='menuitem'][{of}]"
-
-            def press():
-                one = next((e for e in self.driver.find_elements(By.XPATH, path) if e.is_displayed() and e.is_enabled()), None)
-                return one is not None and (one.click() or True)
-
-            return self.until(press, 20, f"no button {args[0]!r}")
+            return self.until(lambda: self.press(step, args[0]), 20, f"no button {args[0]!r}")
+        if step == "click-through":  # a button of each page, until another one is there
+            each, last = args
+            return self.until(lambda: self.press("click", last) or (self.press("click", each) and False), 60, f"no button {last!r} after the pages of {each!r}")
         if step == "type":
             label = quoted(args[0])
             path = f"//*[@aria-label={label}] | //*[@id=//label[normalize-space()={label}]/@for]"
