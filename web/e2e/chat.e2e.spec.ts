@@ -38,17 +38,22 @@ for (const [device, options] of DEVICES) {
         await expect(log(page).getByText('Please fix the bikes')).toBeVisible()
         await expect(log(page).locator('strong', { hasText: 'bookings' })).toBeVisible()
         await expect(log(page).locator('img')).toHaveCount(0)
+        // The message and the reply each say when they were written.
+        await expect(log(page).locator('time')).toHaveCount(2)
         await expect(page.locator('.xterm')).toHaveCount(0)
         await expect.poll(() => viewers(talk.tmux)).toBe('')
 
         // Half a line is no message yet.
         const written = fs.readFileSync(talk.file, 'utf8').trimEnd().split('\n').at(-1)!
-        const next = written.replace(/I look at.*?first\./, 'Now the refunds.')
+        // A time that cannot be read costs the time alone, not the reply.
+        const next = written.replace(/I look at.*?first\./, 'Now the refunds.').replace(/"timestamp":"[^"]*"/, '"timestamp":"soon"')
         talk.raw(next.slice(0, 90))
         await page.waitForTimeout(1500)
         await expect(log(page).getByText('Now the refunds.')).toHaveCount(0)
         talk.raw(`${next.slice(90)}\n`)
         await expect(log(page).getByText('Now the refunds.')).toHaveCount(1)
+        // It ends the agent's message now, so only the user's time is left.
+        await expect(log(page).locator('time')).toHaveCount(1)
 
         await page.reload()
         await expect(log(page).getByText('Please fix the bikes')).toHaveCount(1)
