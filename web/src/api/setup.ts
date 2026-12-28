@@ -16,8 +16,11 @@ export interface SetupInfo {
   pending: boolean
   /** program is "" for an agent that is not found. */
   agents: { harness: Harness; program: string }[]
-  /** by names what sets the address over the configuration. network has this machine's addresses. */
-  listen: { address: string; by: string; network: string[] }
+  /**
+   * by names what sets the address over the configuration. waits_for is the address while this machine does
+   * not have it, and "" when it is served. network has this machine's addresses.
+   */
+  listen: { address: string; by: string; waits_for: string; network: string[] }
 }
 
 /** What the setup shows of the settings, beyond what the Settings page needs. */

@@ -70,6 +70,8 @@ reaches it. This is plain HTTP: whoever can read the traffic can take over your 
 it only as far as its gateway. So do it only on a network that you trust. Notifications in the browser and installing the app do
 not work without HTTPS. If you came to the server over the internet, as to one at a cloud provider, the port may be reachable from
 there too, also at an address that looks private: use the second way then. If the page does not open, a firewall may block the port. `helmyard network --listen 127.0.0.1` goes back.
+While the server does not have the address, as when its VPN is not up, Helmyard answers only on the server and says so in
+`helmyard network`. It answers at the address too once that is there, without a restart.
 
 **2. Through SSH only.** Nothing is opened to the network. The installer prints one command for your own computer, a Mac or Linux,
 which keeps an SSH tunnel open:
@@ -147,6 +149,10 @@ helmyard uninstall
 
 This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
 away what Helmyard had [Tailscale serve](remote-access.md#tailscale), and names what it could not.
+
+If other Helmyards use this one, their lines in `~/.ssh/authorized_keys` go with `--purge`. Only lines go that are as this Helmyard
+made them and that run its program; it names every other line with its mark, and says why it stays. Without `--purge` all of them
+stay and are named: `helmyard peers remove NAME` before the uninstall, or your editor after it, takes them out.
 
 ## macOS
 

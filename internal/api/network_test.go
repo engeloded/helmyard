@@ -165,6 +165,30 @@ func TestTheLinksOfANetworkAddress(t *testing.T) {
 	}
 }
 
+// A link with an address that this machine does not have leads nowhere.
+func TestAnAddressThatIsNotThereYet(t *testing.T) {
+	r := newRig(t)
+	const vpn = "192.0.2.7:7171"
+	waits := vpn
+	r.server.cfg.Listen, r.server.cfg.WaitsFor = vpn, func() string { return waits }
+	for _, is := range []bool{true, false} {
+		if !is {
+			waits = ""
+		}
+		_, code := r.call("POST", "/api/login/code", "")
+		if strings.Contains(code, "http://"+vpn) == is || strings.Contains(code, `"waits_for":"`+vpn+`"`) != is {
+			t.Error(is, code)
+		}
+		_, setup := r.call("GET", "/api/setup", "")
+		if !strings.Contains(setup, `"address":"`+vpn+`"`) || !strings.Contains(setup, `"waits_for":"`+waits+`"`) {
+			t.Error(is, setup)
+		}
+		if _, raw := r.call("GET", "/api/diagnostics", ""); strings.Contains(raw, `"waits_for":"`+vpn+`"`) != is {
+			t.Error(is, raw)
+		}
+	}
+}
+
 func TestTheFirstRun(t *testing.T) {
 	r := newRig(t)
 	pending := func() bool {

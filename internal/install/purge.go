@@ -91,7 +91,7 @@ func tasksFolder(parent string, own func(folder string) ([]string, error)) (*pur
 }
 
 // confirmPurge shows what --purge deletes and has the user type the word.
-func (h *Host) confirmPurge(p paths) (*purge, error) {
+func (h *Host) confirmPurge(p paths, peers peerKeys) (*purge, error) {
 	out := &purge{}
 	add := func(path string, names, temporary []string, inTasks func(string) ([]string, error)) error {
 		folder, err := newPurgeFolder(path, names, temporary)
@@ -141,6 +141,7 @@ func (h *Host) confirmPurge(p paths) (*purge, error) {
 		h.say("  %s, with its backups", out.file)
 		out.link(out.file)
 	}
+	peers.show(h)
 	fmt.Fprint(h.Out, `Type "delete" to go on: `)
 	if word, err := h.line(); err != nil || word != "delete" {
 		return nil, errors.New("cancelled, nothing was changed")

@@ -55,7 +55,7 @@ beforeEach(() => {
   api.get.mockResolvedValue(fileOf())
   api.validate.mockResolvedValue(checkOf())
   api.hooks.mockResolvedValue([])
-  api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '', network: ['192.0.2.7'] } })
+  api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '', waits_for: '', network: ['192.0.2.7'] } })
   api.agents.mockResolvedValue({ agents: [], fields: [] })
   api.offered.mockResolvedValue({ default: 'work', permission_mode: 'ask', items: [] })
   api.versions.mockResolvedValue([])
@@ -672,7 +672,7 @@ describe('SettingsPage: what a choice decides', () => {
   })
 
   it.each([['fixed', () => type('Address to listen at', '10.0.0.5')], ['cleared', () => press('Take it out of the file')]])('lets a wrong address be %s while the command line sets another', async (how, act) => {
-    api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '--addr', network: [] } })
+    api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '--addr', waits_for: '', network: [] } })
     api.validate.mockResolvedValue(checkOf())
     await start('listen: nowhere\n', 'network', { valid: false, settings: null, problems: [{ line: 1, path: 'listen', reason: 'needs an IP address and a port' }] })
     expect(await screen.findByText('--addr')).toBeInTheDocument()
@@ -682,6 +682,12 @@ describe('SettingsPage: what a choice decides', () => {
     if (how === 'fixed') expect(screen.getByLabelText('Address to listen at')).toHaveValue('10.0.0.5')
     await showFile()
     expect(area().value.trim()).toBe(how === 'fixed' ? 'listen: "10.0.0.5:7171"' : '')
+  })
+
+  it('says that an address is waited for', async () => {
+    api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '10.8.0.20:7171', by: '', waits_for: '10.8.0.20:7171', network: [] } })
+    await start('listen: 10.8.0.20:7171\n', 'network')
+    expect(await screen.findByText(/Helmyard waits for/)).toHaveTextContent('10.8.0.20:7171, an address that this machine does not have now (a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly only from this machine, and from elsewhere through the remote access')
   })
 
   it('always asks about helpers, and about folders only with hooks', async () => {

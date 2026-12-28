@@ -175,6 +175,9 @@ func (c loginCode) textHere(s seat) string {
 	for _, link := range c.Links {
 		fmt.Fprintln(&w, " ", link)
 	}
+	if c.WaitsFor != "" {
+		fmt.Fprintln(&w, waits(c.WaitsFor))
+	}
 	all := sorted(c.Links)
 	if len(all.plain) > 0 {
 		var at []string
@@ -209,7 +212,11 @@ func (c loginCode) textAway(s seat) string {
 		}
 	case all.private != nil:
 		address, needs := s.target()
-		fmt.Fprint(&w, "Helmyard answers only on this machine. ", needs, "On your own computer, run this and leave it running:\n  ",
+		where := onlyHere + " "
+		if c.WaitsFor != "" {
+			where = waits(c.WaitsFor) + "\n"
+		}
+		fmt.Fprint(&w, where, needs, "On your own computer, run this and leave it running:\n  ",
 			tunnelLine(address, all.private), "\n", openThere, "\n  ", all.private, "\n", s.about())
 	}
 	fmt.Fprintf(&w, "\n%s\nOther ways, such as your network, a VPN or a tunnel that stays: %s %s\n", c.validity(s), s.program, networkCommandName)

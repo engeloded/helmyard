@@ -427,6 +427,29 @@ func TestARevokedServer(t *testing.T) {
 	}
 }
 
+// A login key can have Helmyard's mark. It goes only when its id is given.
+func TestPeersWarnsOfALoginKey(t *testing.T) {
+	h := newHome(t)
+	pair, err := servers.NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "0123456789abcdef"
+	login := strings.TrimSpace(pair.Public) + " helmyard-peer " + id + " laptop\n"
+	if err := errors.Join(os.Mkdir(filepath.Dir(h.keysFile()), 0o700), os.WriteFile(h.keysFile(), []byte(login), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if code, said := h.exit("peers"); code != 0 || !strings.Contains(said, "it may be your own login") || !strings.Contains(said, "helmyard peers remove "+id) {
+		t.Errorf("%d %s", code, said)
+	}
+	if code, said := h.exit("peers", "remove", "laptop"); code != exitFailed || !strings.Contains(said, "nothing was removed") || h.keys() != login {
+		t.Errorf("%d %s", code, said)
+	}
+	if code, said := h.exit("peers", "remove", id); code != 0 || h.keys() != "" || !strings.Contains(said, "A login key was removed from "+h.keysFile()+": that of laptop ("+id+").") {
+		t.Errorf("%d %s", code, said)
+	}
+}
+
 // A line that somebody changed by hand is not one that was removed: the hub says so, and the way back is
 // to undo the change.
 func TestAServerWithAChangedLine(t *testing.T) {
