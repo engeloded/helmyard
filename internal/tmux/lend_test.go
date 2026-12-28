@@ -227,7 +227,7 @@ func TestKeepLeavesAZoomedPaneAlone(t *testing.T) {
 	t.Cleanup(func() { terminalQuiet = quiet })
 	terminalQuiet = 0
 	r := newRig(t)
-	r.shell("a", `exec bash -c 'n=0; trap "n=\$((n+1)); echo drawn \$n" WINCH; echo ready; while :; do read -t 0.05 _; done'`)
+	r.shell("a", `exec bash -c 'n=0; trap "n=\$((n+1)); echo drawn \$n" WINCH; echo ready; while :; do sleep 0.05; done'`)
 	r.shows("a", "ready")
 	pane := Pane{ID: r.run("display-message", "-p", "-t", exactPane("a"), "#{pane_id}")}
 	r.attach("a", 45, 21)
