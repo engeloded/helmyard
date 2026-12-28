@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bell, Wait } from '../api/types'
+import { APIError, type Bell, type Wait } from '../api/types'
 import { useNotifications } from '../hooks/useNotifications'
 import { openBells } from '../lib/openBells'
 
@@ -70,7 +70,7 @@ describe('openBells for a new device', () => {
 
 describe('the badge for a new device', () => {
   let say: (bell: Bell) => void
-  let feed: { close: () => void; onopen?: () => void }
+  let feed: { close: () => void; onopen?: (() => void) | null }
   const device = (id: number, more: Partial<Bell> = {}) => bell(id, { asks: 'new_device', edge: 'new_device', session_id: '', ledger_id: undefined, ...more })
   const start = async (items: Bell[], open = false) => {
     api.getNotifications.mockResolvedValue({ items })
@@ -209,9 +209,28 @@ describe('the badge for a new device', () => {
   it('brings back what could not be dismissed', async () => {
     const { result } = await start([device(5)])
     api.dismissNotification.mockRejectedValueOnce(new Error('offline'))
-    await act(async () => expect(result.current.dismiss(5)).rejects.toThrow('offline'))
-    act(() => feed.onopen?.())
+    await act(() => result.current.dismiss(5))
     await waitFor(() => expect(ids(result.current.items)).toEqual([5]))
+    api.clearNotifications.mockRejectedValueOnce(new Error('offline'))
+    await act(() => result.current.clearAll())
+    await waitFor(() => expect(ids(result.current.items)).toEqual([5]))
+  })
+
+  it('leaves away what was dismissed on another device', async () => {
+    const { result } = await start([device(5), device(4)])
+    api.dismissNotification.mockRejectedValueOnce(new APIError('not found', 404))
+    const answer = await onItsWay(() => act(() => result.current.dismiss(5)))
+    await answer([device(5), device(4)])
+    expect(ids(result.current.items)).toEqual([4])
+  })
+
+  it('takes nothing from a feed that it has left', async () => {
+    const hook = await start([])
+    api.getNotifications.mockClear()
+    const { onopen } = feed
+    hook.unmount()
+    expect(onopen).toBeTypeOf('function')
+    expect(feed.onopen).toBeNull()
   })
 
   it('does no harm where the storage throws', async () => {

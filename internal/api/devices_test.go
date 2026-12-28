@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/photos"
 	"github.com/engeloded/helmyard/internal/store"
@@ -353,6 +355,8 @@ func TestAnUploadUnderWayEndsWithItsLogin(t *testing.T) {
 		"POST /api/ntfy/test":                  string(settings),
 		"POST /api/config/validate":            string(settings),
 		"PATCH /api/sessions/a":                `{"label":"late"}`,
+		"POST /api/sessions/a/chat/stop":       `{"id":"` + uuid.NewString() + `","known":[]}`,
+		"POST /api/sessions/a/chat/queue":      `{"id":"` + uuid.NewString() + `","action":"take","known":[]}`,
 	} {
 		send := func(end func()) int {
 			cookie := r.loginAs("one")
@@ -386,6 +390,44 @@ func TestAnUploadUnderWayEndsWithItsLogin(t *testing.T) {
 	}
 	if row, err := r.store.GetSession("a"); err != nil || row.Label == "late" {
 		t.Errorf("%q %v", row.Label, err)
+	}
+}
+
+// With a known length the last bytes come together with the end, and the other side must not have them all.
+func TestABodyIsNotPassedOnWhole(t *testing.T) {
+	const body = `{"text":"late"}`
+	var got atomic.Pointer[string]
+	r, _ := newHubRig(t, func(_ http.ResponseWriter, q *http.Request) {
+		raw, _ := io.ReadAll(q.Body)
+		text := string(raw)
+		got.Store(&text)
+	})
+	f := r.fakeEditor()
+	for path, want := range map[string]int{"/api/servers/abcdef/api/sessions/a/chat/messages": 401, "/vscode/a": 503} {
+		cookie := r.loginAs("one")
+		come, more := io.Pipe()
+		req, err := http.NewRequest("POST", r.http.URL+path, come)
+		r.check(err)
+		req.ContentLength = int64(len(body))
+		browser(cookie, with("Origin", r.page))(req)
+		go func() {
+			_, _ = io.WriteString(more, body[:len(body)-1])
+			_, err := r.store.DeleteLogins() // as one that is over by itself: nothing is closed for it
+			r.check(err)
+			_, _ = io.WriteString(more, body[len(body)-1:])
+			_ = more.Close()
+		}()
+		res, err := http.DefaultClient.Do(req)
+		r.check(err)
+		_ = res.Body.Close()
+		for _, text := range []*string{got.Load(), f.body.Load()} {
+			if text != nil && *text == body {
+				t.Errorf("%s: the other side has it all", path)
+			}
+		}
+		if res.StatusCode != want {
+			t.Errorf("%s: %d", path, res.StatusCode)
+		}
 	}
 }
 

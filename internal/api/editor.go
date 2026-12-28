@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -99,7 +100,7 @@ func (s *Server) editorProxy() http.Handler {
 		},
 		ModifyResponse: s.cleanEditorAnswer,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			if r.Context().Err() != nil { // the browser left, or was logged out
+			if r.Context().Err() != nil || errors.Is(err, errLoginEnded) { // the browser left, or was logged out
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}

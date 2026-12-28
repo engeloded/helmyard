@@ -6,7 +6,7 @@ import {
   createNotificationsWebSocket,
 } from '../api/client'
 import type { ServerStatus } from '../api/servers'
-import type { Bell, Wait } from '../api/types'
+import { APIError, type Bell, type Wait } from '../api/types'
 import { openBells } from '../lib/openBells'
 
 // useNotifications is the in-app bell's data hook. It mirrors useSessionsDerived:
@@ -237,19 +237,18 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
   }, [open, poll])
 
   const dismiss = useCallback(async (id: number) => {
-    // Optimistic: remove locally first, then call the daemon. On a daemon
-    // error the next poll/WS refresh reconciles — the bell tolerates a
-    // transient divergence between local + server state because the source of
-    // truth is the ring buffer, which the WS+poll feed back.
+    // Optimistic: remove locally first, then call the daemon. On an error a poll
+    // brings back what the daemon still has: its ring buffer is the source of truth.
     setItems((prev) => prev.filter((n) => n.id !== id))
     goneRef.current.ids.add(id)
     try {
       await dismissNotification(id)
     } catch (e) {
+      if (e instanceof APIError && e.status === 404) return // it was dismissed elsewhere
       goneRef.current.ids.delete(id)
-      throw e
+      void poll()
     }
-  }, [])
+  }, [poll])
 
   const clearAll = useCallback(async () => {
     setItems([])
@@ -257,11 +256,11 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
     goneRef.current.upTo = highestSeenRef.current
     try {
       await clearNotifications()
-    } catch (e) {
+    } catch {
       goneRef.current.upTo = before
-      throw e
+      void poll()
     }
-  }, [])
+  }, [poll])
 
   const markRead = useCallback(() => {
     setUnreadIds([])

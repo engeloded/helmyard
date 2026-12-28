@@ -158,6 +158,8 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 		ErrorLog:       log.New(io.Discard, "", 0), // it would hold addresses of requests
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			switch {
+			case errors.Is(err, errLoginEnded):
+				writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
 			case errors.Is(err, errNotData):
 				writeJSON(w, http.StatusBadGateway, apiError{Error: "the server gave an answer that is not passed on", Reason: "server_answer"})
 			case reads(r):

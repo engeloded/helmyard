@@ -413,6 +413,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 func readBody(w http.ResponseWriter, r *http.Request, into any) bool {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	decoder.DisallowUnknownFields()
+	return readJSON(w, decoder, into)
+}
+
+func readJSON(w http.ResponseWriter, decoder *json.Decoder, into any) bool {
 	err := decoder.Decode(into)
 	if errors.Is(err, io.EOF) {
 		return true
