@@ -18,7 +18,17 @@ type RemoteWait struct {
 // again, and neither is anything while the server is away: then nobody knows what still waits.
 // It returns the keys of which it had not known.
 func (n *Notifier) ObserveServer(server string, waits []RemoteWait) (news []string) {
+	news = n.observeServer(server, waits)
+	select {
+	case n.wake <- struct{}{}:
+	default:
+	}
+	return news
+}
+
+func (n *Notifier) observeServer(server string, waits []RemoteWait) (news []string) {
 	n.mu.Lock()
+	defer n.mu.Unlock()
 	open := make([]item, 0, len(waits))
 	for _, wait := range waits {
 		if n.records[wait.Event.Key] == nil {
@@ -28,11 +38,6 @@ func (n *Notifier) ObserveServer(server string, waits []RemoteWait) (news []stri
 		open = append(open, item{event: wait.Event, alerts: true})
 	}
 	n.see(server, open)
-	n.mu.Unlock()
-	select {
-	case n.wake <- struct{}{}:
-	default:
-	}
 	return news
 }
 

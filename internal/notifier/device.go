@@ -7,6 +7,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/marker"
 )
 
@@ -59,7 +60,7 @@ func (n *Notifier) Tell(ev Event) {
 		n.telling.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), tellTimeout)
 			defer cancel()
-			if err := do(ctx); err != nil {
+			if err := guard.Do("sending an alert", func() error { return do(ctx) }); err != nil {
 				log.Printf("notifier: %s: %v", name, err)
 			}
 		})

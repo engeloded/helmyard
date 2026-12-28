@@ -7,6 +7,7 @@ import (
 	"log"
 	"sync"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
 )
@@ -37,7 +38,9 @@ func (r *Recovery) Run(ctx context.Context) error {
 	var wg sync.WaitGroup
 	for _, item := range items {
 		if item.State == store.RecoveryWaiting && item.Follows == "" {
-			wg.Go(func() { r.bringBack(ctx, item.SessionID, slots) })
+			wg.Go(func() {
+				_ = guard.Do("recovering a session", func() error { r.bringBack(ctx, item.SessionID, slots); return nil })
+			})
 		}
 	}
 	wg.Wait()
@@ -88,7 +91,8 @@ func (r *Recovery) attempt(ctx context.Context, id string) error {
 	}
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), attemptTimeout)
 	defer cancel()
-	seen, err := r.look(bounded, item)
+	var seen outcome
+	err = guard.Do("looking at a session to recover", func() (err error) { seen, err = r.look(bounded, item); return err })
 	if err != nil {
 		return r.failed(item, "", err)
 	}
@@ -98,7 +102,11 @@ func (r *Recovery) attempt(ctx context.Context, id string) error {
 	if item.Attempts > maxAttempts {
 		return r.end(id, outcome{state: store.RecoveryListed, runID: seen.runID, reason: item.Reason})
 	}
-	return r.reopen(ctx, bounded, item, seen)
+	err = guard.Do("reopening a session", func() error { return r.reopen(ctx, bounded, item, seen) })
+	if guard.IsCrash(err) {
+		return r.failed(item, "", err) // the user is told, and the attempts end
+	}
+	return err
 }
 
 // outcome is what a look at a session found. waiting means it can be reopened.

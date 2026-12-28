@@ -128,6 +128,7 @@ In the repository:
 |---|---|
 | `cmd/helmyard` | The command line |
 | `internal/daemon` | Puts the parts together and runs the loops |
+| `internal/guard` | Turns a panic into an error, so that one line, session or loop does not end the daemon |
 | `internal/api` | HTTP and WebSocket routes, and the guard |
 | `internal/peer` | The link between two Helmyards: the bridge, and what it may carry |
 | `internal/supervisor` | Starts, resumes, stops and types into sessions |

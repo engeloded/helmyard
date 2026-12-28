@@ -28,6 +28,7 @@ import (
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/jira"
@@ -194,7 +195,7 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 		return err
 	}
 	// What waits is known before the first request is served.
-	if err := d.observe(ctx); err != nil {
+	if err := guard.Do("watcher", func() error { return d.observe(ctx) }); err != nil {
 		log.Printf("watcher: %v", err)
 	}
 	return nil
@@ -450,7 +451,7 @@ func catchUp(ctx context.Context, note noter, sessions reconciler) error {
 	if err := note.Note(ctx); err != nil {
 		return fmt.Errorf("daemon: the list of what the reboot closed would be lost: %w", err)
 	}
-	if err := sessions.Reconcile(ctx); err != nil {
+	if err := guard.Do("reconcile", func() error { return sessions.Reconcile(ctx) }); err != nil {
 		log.Printf("reconcile: %v", err)
 	}
 	return nil
