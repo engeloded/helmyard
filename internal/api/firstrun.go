@@ -90,7 +90,8 @@ func (s *Server) setup(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pending": s.setupPending(), "agents": agents,
 		// by names what sets the address over the configuration, "" when nothing does.
-		"listen": map[string]any{"address": s.cfg.Listen, "by": s.cfg.ListenBy, "network": networkIPs("0.0.0.0:1")},
+		// waits_for is the address while this machine does not have it, "" when it is served.
+		"listen": map[string]any{"address": s.cfg.Listen, "by": s.cfg.ListenBy, "waits_for": s.waitsFor(), "network": networkIPs("0.0.0.0:1")},
 	})
 }
 

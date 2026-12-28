@@ -69,6 +69,27 @@ func TestAPastedNtfyTokenIsNoticed(t *testing.T) {
 	}
 }
 
+func TestLinksDoNotOpenAMissingAddressIfAnotherIsThere(t *testing.T) {
+	const missing, gone = "10.8.0.20:7171", "http://10.8.0.20:7171"
+	for _, one := range []struct {
+		public  string
+		origins []string
+		remote  string
+		want    string
+	}{
+		{"", nil, "", gone},
+		{"", nil, "https://r.example", "https://r.example"},
+		{gone, nil, "", gone},
+		{gone, []string{gone, "https://b.example"}, "https://r.example", "https://b.example"},
+		{gone + "/hy", []string{gone}, "https://r.example", "https://r.example"},
+		{"https://a.example", nil, "https://r.example", "https://a.example"},
+	} {
+		if base, _ := LinkBase(one.public, one.origins, one.remote, missing, missing); base != one.want {
+			t.Error(one, base)
+		}
+	}
+}
+
 func TestLinksOpenThePublicAddressElseAnOtherAddressElseTheListenAddress(t *testing.T) {
 	for _, one := range []struct {
 		public     string
@@ -83,11 +104,11 @@ func TestLinksOpenThePublicAddressElseAnOtherAddressElseTheListenAddress(t *test
 		{"", nil, "", "127.0.0.1:7171", "http://127.0.0.1:7171", "listen"},
 		{"", nil, "", "[::1]:80", "http://[::1]:80", "listen"},
 	} {
-		if base, from := LinkBase(one.public, one.origins, one.remote, one.listen); base != one.base || from != one.from {
+		if base, from := LinkBase(one.public, one.origins, one.remote, one.listen, ""); base != one.base || from != one.from {
 			t.Error(one, base, from)
 		}
 	}
-	if base, _ := LinkBase("", nil, "", "0.0.0.0:7171"); strings.Contains(base, "0.0.0.0") {
+	if base, _ := LinkBase("", nil, "", "0.0.0.0:7171", ""); strings.Contains(base, "0.0.0.0") {
 		t.Error(base)
 	}
 	c, err := parsed(t, "public_url: https://a.example/hy/\n")
