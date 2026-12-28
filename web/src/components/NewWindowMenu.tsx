@@ -3,19 +3,14 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
-import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useShell } from '@/routes/shellContext'
 
-/** A window with no tabs and no address bar. In full screen the installed app is no longer "standalone". */
-const NO_TABS = '(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)'
-
-/** NewWindowMenu opens another window of the whole app or of the editor. It is in the header only where
- *  the browser shows no tabs to do this with, which is mostly the installed app. */
+/** NewWindowMenu opens another window of the whole app or of the editor, from the header of the full view.
+ *  The installed app has no other way to do this; from a browser's tab it is another tab. */
 export function NewWindowMenu() {
   const { healthz } = useShell()
   const can = useNewWindows()
-  const hasNoTabs = useMediaQuery(NO_TABS)
-  if (!can || !hasNoTabs) return null
+  if (!can) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

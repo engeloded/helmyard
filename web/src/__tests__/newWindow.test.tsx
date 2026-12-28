@@ -95,16 +95,13 @@ describe('open in a new window', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Helmyard'])
   })
 
-  it('keeps the control in full screen, where the installed app has another display mode', () => {
-    media('display-mode: fullscreen')
+  it.each(['browser', 'standalone', 'fullscreen'])('has the control in the header of a window whose display mode is %s', (mode) => {
+    media(`display-mode: ${mode}`)
     header(true)
     expect(screen.getByRole('button', { name: 'New window' })).toBeTruthy()
   })
 
-  it('has no control in the header of a tab, nor on a phone', () => {
-    header(true)
-    expect(screen.queryByRole('button')).toBeNull()
-    cleanup()
+  it('has no control in the header on a phone', () => {
     media('display-mode: standalone', 'max-width')
     header(true)
     expect(screen.queryByRole('button')).toBeNull()

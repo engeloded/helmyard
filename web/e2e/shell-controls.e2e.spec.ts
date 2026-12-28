@@ -20,9 +20,17 @@ const SIDEBAR_OPEN_FROM = 1024
 type Control = [role: 'button' | 'link' | 'menuitem', name: string | RegExp, place?: 'in the page']
 type DisplayMode = 'browser' | 'standalone' | 'fullscreen'
 
+/** The pages of sessions that show their terminal: of this server, and of the connected one. */
+interface Terminals {
+  own: string
+  far?: string
+}
+
 interface Setup {
   /** Tasks, the editor and another server: all that the shell can hold. */
   isRich: boolean
+  /** The connected server cannot be reached, which every page says. */
+  isAway?: boolean
   mode: DisplayMode
   isTouch: boolean
   view: 'full' | 'simple'
@@ -44,6 +52,12 @@ const pagesOf = (isRich: boolean, first = 'Sessions'): Control[] =>
 const hasInstall = (mode: DisplayMode) => mode !== 'standalone'
 
 const isSession = (path: string) => path.startsWith('/sessions/')
+
+/** How a page says that a server is away: over a terminal of another one, only in a word. */
+function awayNotice(path: string, { own, far }: Terminals): Control {
+  if (path === own) return ['button', 'my-vm is away', 'in the page']
+  return path === far ? ['button', 'Try my-vm again', 'in the page'] : ['button', 'Try my-vm again']
+}
 
 /** What is on the screen of that layout with nothing opened. */
 function expected({ isRich, mode, isTouch, view }: Setup, width: number, path: string): Control[] {
@@ -68,7 +82,7 @@ function expected({ isRich, mode, isTouch, view }: Setup, width: number, path: s
     SEARCH,
     BELL,
     viewButton('simple'),
-    ...only(mode !== 'browser', ['button', 'New window']),
+    ['button', 'New window'],
     THEME,
     ...only(isRich, ['button', 'Other servers']),
     ['button', 'Log out'],
@@ -171,11 +185,12 @@ async function openShell(browser: Browser, setup: Setup, options: BrowserContext
 }
 
 /** Looks at every page at every width, and tells what is wrong. */
-async function look(browser: Browser, options: BrowserContextOptions, baseURL: string, setup: Setup, sessions: { id: string }[], terminal: { id: string }) {
+async function look(browser: Browser, options: BrowserContextOptions, baseURL: string, setup: Setup, chat: string, terminals: Terminals) {
   const { context, page } = await openShell(browser, setup, options)
-  await inTerminal(page, terminal)
+  const shown = [terminals.own, terminals.far].filter((path) => path !== undefined)
+  await inTerminal(page, ...shown.map((path) => ({ id: path.replace('/sessions/', '') })))
   const wrong: string[] = []
-  const paths = ['/', ...sessions.map(({ id }) => `/sessions/${id}`), '/history', '/settings', ...(setup.isRich ? ['/tasks', '/editor'] : [])]
+  const paths = ['/', chat, ...shown, '/history', '/settings', ...(setup.isRich ? ['/tasks', '/editor'] : [])]
   for (const path of paths) {
     await page.goto(baseURL + path)
     await expect(page.locator('#main-content')).toBeVisible()
@@ -184,7 +199,7 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       const where = `${setup.view} view, ${setup.mode}, ${setup.isTouch ? 'touch' : 'mouse'}, ${path}, ${width}:`
-      wrong.push(...(await troubles(page, expected(setup, width, path))).map((why) => `${where} ${why}`))
+      wrong.push(...(await troubles(page, [...expected(setup, width, path), ...only(setup.isAway === true, awayNotice(path, terminals))])).map((why) => `${where} ${why}`))
       for (const { opener, inside } of path === '/' ? openings(setup, width) : []) {
         const button = page.getByRole(opener[0], { name: opener[1], exact: true })
         if (!(await button.isVisible())) continue // told above
@@ -202,15 +217,24 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
   return wrong
 }
 
-for (const isRich of [false, true]) {
+const SITUATIONS = [
+  ['on a server alone', { isRich: false }],
+  ['with a connected server and every page', { isRich: true }],
+  ['while the connected server is away', { isRich: true, isAway: true }],
+] as const
+
+for (const [situation, { isRich, ...rest }] of SITUATIONS) {
+  const isAway = 'isAway' in rest
   for (const view of ['full', 'simple'] as const) {
-    test(`every control of the ${view} view can be used at every width, ${isRich ? 'with a connected server and every page' : 'on a server alone'}`, async ({ browser }) => {
+    test(`every control of the ${view} view can be used at every width, ${situation}`, async ({ browser }) => {
       test.setTimeout(300_000)
-      let near: { id: string }[] = []
+      let chat = ''
+      const terminals: Terminals = { own: '' }
       const start = async () => {
         const talk = await claudeTalk()
         needsPermission(talk) // the dock is at its widest while something waits
-        near = [talk, await launch('shell', 'a terminal with quite a long name')]
+        chat = `/sessions/${talk.id}`
+        terminals.own = `/sessions/${(await launch('shell', 'a terminal with quite a long name')).id}`
       }
       const alone = async () => {
         const run = await makeRun(() => config())
@@ -220,14 +244,26 @@ for (const isRich of [false, true]) {
           await run.teardown()
           throw error
         }
-        return { hub: run, teardown: run.teardown }
+        return { hub: run, teardown: run.teardown, vpn: undefined }
       }
-      const { hub, teardown } = isRich ? await twoServers(start) : await alone()
+      const { hub, teardown, vpn } = isRich ? await twoServers(start) : await alone()
       try {
-        if (isRich) await launch('shell', 'far away')
+        if (isRich) {
+          const far = await launch('shell', 'far away')
+          const context = await browser.newContext({ storageState: hub.storage })
+          const states = async () => ((await (await context.request.get(`${hub.state.baseURL}/api/servers`)).json()) as { items: { key: string; state: string }[] }).items
+          await expect.poll(async () => (await states())[0].state, { timeout: 30_000 }).toBe('online')
+          terminals.far = `/sessions/${(await states())[0].key}~${far.id}`
+          if (isAway) {
+            vpn?.off()
+            await expect.poll(async () => (await states())[0].state, { timeout: 45_000 }).toBe('offline')
+          }
+          await context.close()
+        }
         const wrong: string[] = []
-        for (const [mode, isTouch] of [['browser', false], ['fullscreen', false], ['standalone', true]] as const)
-          wrong.push(...(await look(browser, { storageState: hub.storage }, hub.state.baseURL, { isRich, mode, isTouch, view }, near, near[1])))
+        const windows = [['browser', false], ...(isAway ? [] : [['standalone', false] as const]), ['standalone', true]] as const
+        for (const [mode, isTouch] of windows)
+          wrong.push(...(await look(browser, { storageState: hub.storage }, hub.state.baseURL, { isRich, isAway, mode, isTouch, view }, chat, terminals)))
         expect(wrong).toEqual([])
       } finally {
         await teardown()
@@ -236,7 +272,7 @@ for (const isRich of [false, true]) {
   }
 }
 
-test('an app window has New window, also in full screen and after a change of the view, and a tab has not', async ({ browser }) => {
+test('the full view has New window in a tab, in the app and in full screen, also after a change of the view', async ({ browser }) => {
   const { baseURL } = loadState()
   const session = await launch('shell', 'one')
   try {
@@ -245,15 +281,10 @@ test('an app window has New window, also in full screen and after a change of th
       await page.goto(baseURL)
       await page.getByRole('button', { name: 'Switch to the full view' }).click()
       const button = page.getByRole('banner').getByRole('button', { name: 'New window' })
-      if (mode === 'browser') {
-        await expect(page.getByRole('banner').getByRole('button', { name: 'Log out' })).toBeVisible()
-        await expect(button).toHaveCount(0)
-      } else {
-        await button.click()
-        await expect(page.getByRole('menuitem')).toHaveText(['Helmyard', 'Editor'])
-        const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Helmyard' }).click()])
-        await expect(other).toHaveURL(baseURL + '/')
-      }
+      await button.click()
+      await expect(page.getByRole('menuitem')).toHaveText(['Helmyard', 'Editor'])
+      const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Helmyard' }).click()])
+      await expect(other).toHaveURL(baseURL + '/')
       await page.unrouteAll({ behavior: 'ignoreErrors' })
       await context.close()
     }
