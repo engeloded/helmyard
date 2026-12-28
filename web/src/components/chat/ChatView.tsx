@@ -20,7 +20,7 @@ import { ChatModels } from './ChatModels'
 import { outboxOf, type Editing } from './chatOutbox'
 import { CopyMessage } from './ChatCopy'
 import { ChatSession } from './ChatPhotos'
-import { ChatAnswers, ChatEdit, ChatRow } from './ChatRow'
+import { ChatAnswers, ChatEdit, ChatRow, Clock } from './ChatRow'
 import { useAgentDialog } from './chatDialog'
 import { useAgentPlan } from './planForm'
 import { ChatBesidePanel } from './ChatBeside'
@@ -345,7 +345,10 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
           <>
             <ChatRow entry={block.entry} conversation={conversation} />
             {block.message && held && isWhole(block.message, held) && (
-              <CopyMessage entries={block.message} conversation={conversation} what="this message" className="-mb-2.5 ml-auto bg-background pointer-coarse:after:-bottom-1 pointer-coarse:after:-top-4" />
+              <div className="-mb-2.5 flex items-center justify-end gap-1">
+                {block.entry.at && <Clock at={block.entry.at} />}
+                <CopyMessage entries={block.message} conversation={conversation} what="this message" className="bg-background pointer-coarse:after:-bottom-1 pointer-coarse:after:-top-4" />
+              </div>
             )}
           </>
         )

@@ -57,6 +57,12 @@ describe('copying a message', () => {
     expect(clipboard.writeClipboardText).toHaveBeenLastCalledWith('One.\n\nTwo.')
   })
 
+  it('says under a message when its last text was written, once for all its texts', async () => {
+    await show([entry('text', { text: 'Looking.' }), run(), entry('text', { text: 'One.', at: '2026-01-01T12:01:00Z' }), entry('text', { text: 'Two.', at: '2026-01-01T12:02:00Z' })])
+    const times = [...document.querySelectorAll('time')].map((t) => t.getAttribute('datetime'))
+    expect(times).toEqual(['2026-01-01T12:00:00Z', '2026-01-01T12:02:00Z'])
+  })
+
   it('offers a message only once the agent has written it to its end', async () => {
     const asked = entry('user', { text: 'go' })
     const draft = { id: 'd1', text: 'Half of', at: '2026-01-01T12:00:01Z' }
