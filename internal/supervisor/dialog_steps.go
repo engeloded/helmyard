@@ -57,6 +57,7 @@ func placeIn(part []string) dialogPlace {
 // leadsOut reports that there is no line in that direction. Some lists go on at their other end there.
 // What a line says can go on below it, further in, and lines can have gaps between them.
 func leadsOut(part []string, key string) bool {
+	part = trimBlank(part) // as splitHints does, so that the rows stay the same
 	unmarked, row := cursorRow(part)
 	if row < 0 {
 		return false

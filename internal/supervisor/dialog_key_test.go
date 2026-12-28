@@ -912,8 +912,9 @@ func TestKeyWhileTheAgentDraws(t *testing.T) {
 		looked <- err
 	}()
 	began := <-given
-	time.Sleep(50 * time.Millisecond)                                                                                                               // the lock is only for the change itself
-	if why, err := k.PressDialogKey(ctx, k.row.ID, "1", Seen{Text: got.Text, Reading: got.Reading}); why != store.RefusedUnanswered || err != nil { // it stays there
+	time.Sleep(50 * time.Millisecond) // the lock is only for the change itself
+	// It stays there after its answer.
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "1", Seen{Text: got.Text, Reading: got.Reading}); why != store.RefusedUnanswered || err != nil {
 		t.Errorf("%q, %v", why, err)
 	}
 	if waited := time.Since(began); waited < roomDrawn {

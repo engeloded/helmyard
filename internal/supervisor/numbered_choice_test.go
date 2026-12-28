@@ -460,3 +460,35 @@ func TestStepsWithoutNumbers(t *testing.T) {
 		}
 	}
 }
+
+// A dialog can have blank rows above its first words, which are no line to go to.
+func TestBlankRowsAboveADialog(t *testing.T) {
+	for blank := range 3 {
+		screen := func(at int) harness.Screen {
+			text := "● ok\n" + strings.Repeat("─", 40) + "\n" + strings.Repeat("\n", blank) + " Go on?\n\n"
+			for i, line := range []string{"Yes", "No"} {
+				text += map[bool]string{true: " ❯ ", false: "   "}[i == at] + line + "\n"
+			}
+			return harness.Screen{Styled: text + "\n esc to cancel\n"}
+		}
+		k := newTalk(t)
+		claudeSays(t, "waiting", "permission prompt")
+		k.view = screen(0)
+		k.onKey = func(key string) error {
+			if key == "Down" {
+				k.view = screen(1)
+			}
+			return nil
+		}
+		got, err := k.AgentScreen(ctx, k.row.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if why, err := k.ChooseDialogLine(ctx, k.row.ID, "No", Seen{Text: got.Text, Reading: got.Reading}); why != "" || err != nil || !slices.Equal(k.keys, []string{"Down", "Enter"}) {
+			t.Errorf("%d blank rows: %q, %v; pressed %q", blank, why, err, k.keys)
+		}
+		if !leadsOut(dialogPart(screen(1).Rows()), "Down") || !leadsOut(dialogPart(screen(0).Rows()), "Up") {
+			t.Errorf("%d blank rows: an end is not known", blank)
+		}
+	}
+}
