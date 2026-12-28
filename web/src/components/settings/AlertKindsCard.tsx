@@ -9,9 +9,9 @@ export function AlertKindsCard({ active, channels }: { active: boolean; channels
   return (
     <section aria-label="What you hear about">
       <h3 className="mb-2 px-1.5 text-sm font-semibold">What you hear about</h3>
-      <div className="glass space-y-2 rounded-[1.375rem] px-4 py-3">
+      <div className="space-y-2">
         <AlertSwitches {...alerts} />
-        {silent && <p className="text-xs text-muted-foreground">No channel is on, so nothing is sent.</p>}
+        {silent && <p className="px-1.5 text-xs text-muted-foreground">No channel is on, so nothing is sent.</p>}
       </div>
     </section>
   )

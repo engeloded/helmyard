@@ -108,4 +108,26 @@ describe('AlertSwitches', () => {
     expect(toggle('Questions')).toBeChecked()
     expect(toggle('Plans')).not.toBeChecked()
   })
+
+  it('is the same in every place that shows it', async () => {
+    api.set.mockResolvedValue(listOf('plan'))
+    render(<><Harness /><Harness active={false} /></>)
+    await waitFor(() => expect(screen.getAllByRole('switch', { name: 'Plans' })).toHaveLength(2))
+    fireEvent.click(screen.getAllByRole('switch', { name: 'Plans' })[0])
+    for (const one of screen.getAllByRole('switch', { name: 'Plans' })) expect(one).not.toBeChecked()
+  })
+
+  it('goes back to what the daemon has when the second of two changes fails', async () => {
+    const first = held()
+    const second = held()
+    api.set.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    render(<Harness />)
+    fireEvent.click(await screen.findByRole('switch', { name: 'Plans' }))
+    fireEvent.click(toggle('Plans'))
+    expect(toggle('Plans')).toBeChecked()
+    await first.answer(listOf('plan'))
+    await second.refuse(new Error('no'))
+    expect(toggle('Plans')).not.toBeChecked()
+    expect(screen.getByRole('alert')).toHaveTextContent('no')
+  })
 })

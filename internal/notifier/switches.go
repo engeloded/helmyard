@@ -42,6 +42,8 @@ type Switches struct {
 	writing sync.Mutex
 	mu      sync.RWMutex
 	off     map[marker.Kind]bool
+	// dropped is told of a kind that was turned off. The Notifier sets it before anything runs.
+	dropped func(marker.Kind)
 }
 
 // NewSwitches reads what was chosen. What it does not know can be of a newer version and is ignored.
@@ -83,8 +85,12 @@ func (s *Switches) Set(kind marker.Kind, on bool) error {
 		return err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.off[kind] = !on
+	s.mu.Unlock()
+	// Not under mu: it takes the Notifier's lock, under which Wants is asked.
+	if !on && s.dropped != nil {
+		s.dropped(kind)
+	}
 	return nil
 }
 
@@ -94,13 +100,19 @@ func (s *Switches) Wants(asks marker.Kind, sessionID string) bool {
 	if s == nil {
 		return true
 	}
-	switch {
-	case asks == marker.Message && sessionID == "":
-		asks = Undelivered
-	case !slices.Contains(kinds, asks):
-		asks = marker.Dialog
-	}
+	kind := switchOf(asks, sessionID)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return !s.off[asks]
+	return !s.off[kind]
+}
+
+// switchOf is the kind whose switch an alert obeys.
+func switchOf(asks marker.Kind, sessionID string) marker.Kind {
+	switch {
+	case asks == marker.Message && sessionID == "":
+		return Undelivered
+	case !slices.Contains(kinds, asks):
+		return marker.Dialog
+	}
+	return asks
 }

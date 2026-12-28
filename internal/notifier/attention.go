@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/marker"
 )
 
 const (
@@ -39,6 +40,9 @@ type record struct {
 	Server    string    `json:"server,omitempty"` // where it waits, "" for this machine
 	// Delivered lists the destinations that accepted it, so a retry repeats none.
 	Delivered map[string]bool `json:"delivered,omitempty"`
+	// Tried is the switch of an alert whose send has begun and not succeeded everywhere. It is
+	// stored, so that turning the kind off drops the retry also after a restart.
+	Tried marker.Kind `json:"tried,omitempty"`
 
 	open      bool
 	sending   map[string]bool // background destinations that have not answered
@@ -77,6 +81,9 @@ func New(cfg Config) *Notifier {
 	n := &Notifier{cfg: cfg, wake: make(chan struct{}, 1), records: map[string]*record{}}
 	if err := n.load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Printf("notifier: what was announced cannot be read, starting over: %v", err)
+	}
+	if cfg.Switches != nil {
+		cfg.Switches.dropped = n.drop
 	}
 	return n
 }
@@ -138,8 +145,9 @@ func (n *Notifier) deliver(ctx context.Context) bool {
 			n.save()
 			return true
 		}
+		r.Tried = switchOf(r.item.event.Asks, r.item.event.SessionID)
 		if n.send(ctx, r) {
-			r.Announced, r.Delivered = true, nil
+			r.Announced, r.Delivered, r.Tried = true, nil, ""
 		} else {
 			r.backoff = min(max(r.backoff*2, retryMin), retryMax)
 			r.nextTry = now.Add(r.backoff)
@@ -149,6 +157,18 @@ func (n *Notifier) deliver(ctx context.Context) bool {
 		return true
 	}
 	return false
+}
+
+// drop deals with every alert of a kind that has been tried and would be tried again.
+func (n *Notifier) drop(kind marker.Kind) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, r := range n.records {
+		if r.Tried == kind && !r.Announced {
+			r.Announced, r.Delivered, r.Tried, n.dirty = true, nil, "", true
+		}
+	}
+	n.save()
 }
 
 // send reports whether every destination has accepted the alert. It is called with the lock
@@ -161,7 +181,7 @@ func (n *Notifier) send(ctx context.Context, r *record) (all bool) {
 		if r.Delivered[destination] {
 			return
 		}
-		if !r.open {
+		if !r.open || r.Announced {
 			all = false
 			return
 		}
@@ -206,7 +226,7 @@ func (n *Notifier) send(ctx context.Context, r *record) (all bool) {
 // sendAside sends to a background transport. It is called with the lock held. Stopping the
 // daemon does not cut the send off, which the transport's own timeout bounds.
 func (n *Notifier) sendAside(ctx context.Context, r *record, destination string, t Transport) {
-	if !r.open || r.sending[destination] {
+	if !r.open || r.Announced || r.sending[destination] {
 		return
 	}
 	if r.sending == nil {

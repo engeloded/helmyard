@@ -134,7 +134,7 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
               type="button"
               aria-expanded={choosing}
               onClick={() => setChoosing(!choosing)}
-              className="min-tap-44 flex w-full items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-left text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="min-tap-44 flex w-full items-center justify-between gap-2 border-b border-border px-4 py-3 text-left text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <span>
                 Notify me about: <strong className="font-semibold text-foreground">{summaryOf(alerts.switches)}</strong>
@@ -147,8 +147,8 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
 
           <div className="flex flex-1 flex-col overflow-y-auto px-3 py-3">
             {choosing && alerts.switches && (
-              <div className="mb-3 border-b border-border pb-3">
-                <AlertSwitches {...alerts} />
+              <div className="mb-4">
+                <AlertSwitches {...alerts} rowClassName="py-3" />
               </div>
             )}
             {items.length === 0 ? (

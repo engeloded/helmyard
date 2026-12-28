@@ -323,3 +323,32 @@ func TestASwitchIsAskedWhenTheAlertIsDue(t *testing.T) {
 	r.see(0, end, q)
 	r.want(0, "turned off before the retry")
 }
+
+// Off and on again before the retry is due: the alert that failed is not sent after all.
+func TestTurningAKindOffDropsItsRetries(t *testing.T) {
+	for name, restart := range map[string]bool{"running": false, "over a restart": true} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			switches := switchesOf(t, &keptPreferences{})
+			r.cfg.Switches = switches
+			r.n = New(r.cfg)
+			r.to.refuse = 1
+			q, plan := ask(marker.Question, "q", "?"), ask(marker.Plan, "p", "!")
+			r.see(0, q)
+			r.want(0, "refused")
+			for _, on := range []bool{false, true} {
+				if restart && on {
+					r.n = New(r.cfg)
+				}
+				if err := switches.Set(marker.Question, on); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.see(time.Hour, q)
+			r.see(0, q)
+			r.want(0, "dropped")
+			r.see(0, q, plan)
+			r.want(1, "another kind goes on")
+		})
+	}
+}
