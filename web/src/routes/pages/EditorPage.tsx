@@ -5,6 +5,7 @@ import { useTheme } from '@/components/ui/theme-provider'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { editorUrl } from '@/lib/editor'
 import { errorMessage } from '@/lib/errorMessage'
+import { hearEditor } from '@/lib/workspace/ask'
 import { useShell } from '../shellContext'
 import { NotFound } from './NotFound'
 
@@ -45,7 +46,7 @@ export function EditorPage() {
   return (
     <div data-fill-page className="h-full">
       <h1 className="sr-only">Editor</h1>
-      {ready && <iframe key={url} src={url} title="VS Code" className="block h-full w-full" />}
+      {ready && <iframe key={url} src={url} title="VS Code" onLoad={(event) => hearEditor(event.currentTarget)} className="block h-full w-full" />}
     </div>
   )
 }

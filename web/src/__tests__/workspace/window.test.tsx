@@ -1,0 +1,297 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Link, Outlet, RouterProvider, createBrowserHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FromPane } from '@/lib/workspace/messages'
+import { make, resetWorld, snapshotOf, waitOf, world } from '../homeWorld'
+import { stubScreen } from '../screen'
+
+// The window with its tabs and panes. The frames load nothing here, so the tests speak for them.
+
+vi.mock('@/routes/shellContext', async () => {
+  const { world } = await import('../homeWorld')
+  return { useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, servers: [] }) }
+})
+vi.mock('@/pwa/registerSW', () => ({ onAlertAsked: (ask: (url: string) => boolean) => ((alerts.ask = ask), () => {}) }))
+const alerts = vi.hoisted(() => ({ ask: (_: string): boolean => false }))
+
+import { TabButtons, TabMenu } from '@/components/workspace/TabButtons'
+import { Workspace } from '@/components/workspace/Workspace'
+import { useWorkspace } from '@/hooks/useWorkspace'
+import { AUTH_INVALID_EVENT } from '@/api/client'
+import { startWith } from '@/lib/workspace/state'
+import { getWorkspace, setWorkspace } from '@/lib/workspace/store'
+
+const calls = { palette: vi.fn(), resume: vi.fn(), onNew: vi.fn() }
+let stop = () => {}
+
+function Shell() {
+  const { isActive, desk } = useWorkspace({ toast: world.toast, openPalette: calls.palette, openResume: calls.resume })
+  return (
+    <>
+      <nav>
+        <Link to="/history">History</Link>
+        <Link to="/sessions/$sessionId" params={{ sessionId: 'a' }}>Session a</Link>
+      </nav>
+      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><TabButtons canSplitHere /><TabMenu /><Outlet /></main>}
+    </>
+  )
+}
+
+async function show(path = '/sessions/a') {
+  window.history.pushState(null, '', path)
+  const root = createRootRoute({ component: Shell })
+  const at = (to: string) => createRoute({ getParentRoute: () => root, path: to, component: () => <p>page {to}</p> })
+  const history = createBrowserHistory()
+  const router = createRouter({ routeTree: root.addChildren([at('/'), at('/history'), at('/login'), at('/sessions/$sessionId')]), history })
+  const { unmount } = render(<RouterProvider router={router} />)
+  stop = () => {
+    unmount()
+    history.destroy()
+  }
+  await screen.findByText(/^page/)
+  return router
+}
+
+const key = (code: string, target: Element | Window = window) => fireEvent.keyDown(target, { code, key: code, altKey: true, shiftKey: true })
+const frames = () => screen.queryAllByTitle(/.*/).filter((element): element is HTMLIFrameElement => element instanceof HTMLIFrameElement)
+const names = () => frames().map((frame) => frame.title)
+const paneId = (frame: HTMLIFrameElement) => Number(frame.name.split('-').at(-1))
+const say = (frame: HTMLIFrameElement, message: FromPane) =>
+  act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { from: 'helmyard', ...message }, origin: window.location.origin, source: frame.contentWindow })))
+const picker = () => screen.getByRole('combobox')
+const pick = async (words: string) => {
+  fireEvent.change(picker(), { target: { value: words } })
+  await act(async () => void fireEvent.keyDown(picker(), { key: 'Enter' }))
+}
+const told = () => world.toast.mock.calls.map(([message]) => (message as { title: string }).title)
+const tabs = () => within(screen.getByRole('list', { name: 'Tabs' })).getAllByRole('listitem')
+
+/** Session a on the left and b on the right. */
+async function split() {
+  const router = await show()
+  key('KeyD')
+  await screen.findByRole('combobox')
+  await pick('boat')
+  await waitFor(() => expect(names()).toEqual(['Photo import', 'Boat house']))
+  return router
+}
+
+beforeEach(() => {
+  stubScreen(1440)
+  // Nothing has a size here, and a pane without one has no room for another.
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1400)
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(900)
+  sessionStorage.clear()
+  resetWorld()
+  setWorkspace(startWith('/'))
+  world.healthz = { ...world.healthz!, editor: { installed: true, running: true } }
+  world.snapshot = snapshotOf([make({ id: 'a', label: 'Photo import' }), make({ id: 'b', label: 'Boat house' }), make({ id: 'c', label: 'Third' })])
+  Object.values(calls).forEach((call) => call.mockReset())
+})
+afterEach(() => {
+  stop()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('a window with tabs and panes', () => {
+  it('is the page by itself until the first split', async () => {
+    await show()
+    expect(frames()).toHaveLength(0)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Split this view' }), { button: 0 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Split down/ }))
+    expect(await screen.findByRole('combobox')).toBeInTheDocument()
+    expect(screen.queryByText(/^page/)).toBeNull()
+    expect(frames().map((frame) => frame.getAttribute('src'))).toEqual(['/sessions/a'])
+    expect(sessionStorage.getItem('helmyard-workspace')).toContain('/sessions/a')
+  })
+
+  it('asks in a new pane, those that wait first, and opens what is chosen', async () => {
+    world.snapshot = { ...world.snapshot!, needs_you: [waitOf({ ledger_id: 'c', name: 'Third' })] }
+    await show()
+    key('KeyD')
+    await screen.findByRole('combobox')
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Third'), expect.stringMatching(/Photo import.*Open, moves here/), expect.stringContaining('Boat house'), expect.stringContaining('Editor'), expect.stringContaining('Sessions'), 'New session',
+    ])
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Needs you')
+    fireEvent.keyDown(picker(), { key: 'ArrowUp' })
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('New session')
+    fireEvent.keyDown(picker(), { key: 'Enter' })
+    expect(calls.onNew).toHaveBeenCalledTimes(1)
+    fireEvent.change(picker(), { target: { value: 'zzz' } })
+    expect(screen.getByText('Nothing has that name.')).toBeInTheDocument()
+    fireEvent.change(picker(), { target: { value: '' } })
+    await act(async () => void fireEvent.click(screen.getByRole('option', { name: /Third/ })))
+    // Where its question is answered.
+    expect(frames()[1].getAttribute('src')).toBe('/sessions/c?view=chat')
+  })
+
+  it('has the address and the title of the pane in use, and sends it where a link leads', async () => {
+    const router = await split()
+    expect(router.state.location.href).toBe('/sessions/b')
+    await say(frames()[1], { kind: 'title', title: 'Boat house' })
+    await waitFor(() => expect(document.title).toBe('Boat house · Helmyard'))
+    const post = vi.spyOn(frames()[1].contentWindow!, 'postMessage')
+    await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'History' })))
+    expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'go', href: '/history', replace: false }, window.location.origin)
+    await waitFor(() => expect(router.state.location.href).toBe('/history'))
+    await waitFor(() => expect(names()).toEqual(['Photo import', 'History']))
+    // Code of the app that goes somewhere is sent there too.
+    await act(async () => router.history.push('/sessions/c'))
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'go', href: '/sessions/c' }), window.location.origin)
+    // One that is open already is gone to.
+    await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'Session a' })))
+    await waitFor(() => expect(router.state.location.href).toBe('/sessions/a'))
+    expect(names()).toEqual(['Photo import', 'Third'])
+  })
+
+  it('hears its panes: where they are, what they open and what they ask of it', async () => {
+    const router = await split()
+    const [left, right] = frames()
+    await say(left, { kind: 'focus' })
+    await waitFor(() => expect(router.state.location.href).toBe('/sessions/a'))
+    await say(left, { kind: 'at', href: '/sessions/a?view=chat', stepped: false })
+    await waitFor(() => expect(router.state.location.href).toBe('/sessions/a?view=chat'))
+    await say(right, { kind: 'at', href: '/history', stepped: true })
+    await waitFor(() => expect(router.state.location.href).toBe('/history'))
+    await say(right, { kind: 'open', href: '/sessions/c', place: 'tab' })
+    expect(tabs()).toHaveLength(2)
+    await say(right, { kind: 'action', action: 'palette' })
+    await say(right, { kind: 'action', action: 'resume' })
+    expect([calls.palette.mock.calls.length, calls.resume.mock.calls.length]).toEqual([1, 1])
+    const login = vi.fn()
+    window.addEventListener(AUTH_INVALID_EVENT, login, { once: true })
+    await say(right, { kind: 'action', action: 'login' })
+    expect(login).toHaveBeenCalledTimes(1)
+    expect(alerts.ask('/sessions/c')).toBe(true)
+    expect(alerts.ask('/sessions/z')).toBe(false)
+  })
+
+  it('tells a page that has loaded its place, and where it belongs', async () => {
+    await split()
+    const [left, right] = frames()
+    const post = vi.spyOn(right.contentWindow!, 'postMessage')
+    await say(right, { kind: 'ready', href: '/history' })
+    expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'place', many: true, enlarged: false, focused: true, others: ['/sessions/a'] }, window.location.origin)
+    expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'go', href: '/sessions/b', replace: true }, window.location.origin)
+    await say(left, { kind: 'command', command: 'enlarge' })
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'place', focused: false }), window.location.origin)
+  })
+
+  it('never has the same view of a session twice', async () => {
+    await split()
+    const [left, right] = frames()
+    await say(left, { kind: 'at', href: '/sessions/a?view=terminal', stepped: false })
+    const post = vi.spyOn(right.contentWindow!, 'postMessage')
+    await say(right, { kind: 'at', href: '/sessions/a?view=terminal', stepped: true })
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ kind: 'go', href: '/', replace: true }), window.location.origin)
+    expect(getWorkspace().panes[paneId(right)].href).toBe('/')
+  })
+
+  it('closes and brings back, and never moves a frame in the page', async () => {
+    await split()
+    const [left] = frames()
+    key('KeyW')
+    await screen.findByText('page /sessions/$sessionId')
+    expect(told()).toContain('Pane closed. The session keeps running.')
+    const undo = world.toast.mock.calls.at(-1)![0] as { action: { onClick: () => void } }
+    await act(async () => undo.action.onClick())
+    await waitFor(() => expect(names()).toEqual(['Photo import', 'Boat house']))
+    key('KeyZ')
+    expect(told()).toContain('Nothing to reopen.')
+    expect(left.isConnected).toBe(false) // that one gave way to the page itself
+
+    const [again] = frames()
+    await say(again, { kind: 'command', command: 'to a new tab' })
+    expect(tabs()).toHaveLength(2)
+    expect(frames()[0]).toBe(again)
+    expect(again.isConnected).toBe(true)
+  })
+
+  it('opens another window, and gives up the pane for it', async () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    await split()
+    await say(frames()[1], { kind: 'command', command: 'to a new window' })
+    expect(open).toHaveBeenCalledWith('/sessions/b', '_blank', 'noopener')
+    await screen.findByText('page /sessions/$sessionId')
+    expect(frames()).toHaveLength(0)
+  })
+
+  it('has tabs with names, a count and a dot, which close', async () => {
+    const router = await split()
+    fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+    await waitFor(() => expect(tabs()).toHaveLength(2))
+    expect(tabs()[0]).toHaveTextContent('Boat house2 panes')
+    expect(tabs()[1]).toHaveTextContent('Sessions')
+    fireEvent.doubleClick(within(tabs()[0]).getByRole('button', { name: /^Boat house/ }))
+    const box = screen.getByRole('textbox', { name: 'Name of the tab' })
+    fireEvent.change(box, { target: { value: 'Evening' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(tabs()[0]).toHaveTextContent('Evening')
+    fireEvent.doubleClick(within(tabs()[0]).getByRole('button', { name: /^Evening/ }))
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name of the tab' }), { key: 'Escape' })
+    expect(tabs()[0]).toHaveTextContent('Evening')
+
+    key('Digit1')
+    await waitFor(() => expect(router.state.location.href).toBe('/sessions/b'))
+    key('Digit9')
+    fireEvent.click(within(tabs()[1]).getByRole('button', { name: 'Close the tab Sessions' }))
+    await waitFor(() => expect(tabs()).toHaveLength(1))
+    expect(told()).toContain('Tab closed. Its sessions keep running.')
+    fireEvent(tabs()[0], new MouseEvent('auxclick', { button: 1, bubbles: true }))
+    expect(told()).toContain('This is the last tab.')
+  })
+
+  it('moves the line between panes by its keys and by the pointer', async () => {
+    await split()
+    const line = screen.getByRole('separator', { name: 'Width of the panes' })
+    fireEvent.keyDown(line, { key: 'ArrowRight' })
+    expect(line).toHaveAttribute('aria-valuenow', '53')
+    fireEvent.keyDown(line, { key: 'ArrowUp' })
+    fireEvent.keyDown(line, { key: 'ArrowRight', shiftKey: true })
+    expect(line).toHaveAttribute('aria-valuenow', '53')
+    fireEvent.doubleClick(line)
+    expect(line).toHaveAttribute('aria-valuenow', '50')
+    line.setPointerCapture = vi.fn()
+    Object.defineProperty(line.parentElement!, 'clientWidth', { value: 1000, configurable: true })
+    fireEvent.pointerDown(line, { button: 0, clientX: 500, pointerId: 1 })
+    fireEvent.pointerMove(line, { clientX: 700, pointerId: 1 })
+    expect(line).toHaveAttribute('aria-valuenow', '70')
+    expect(getWorkspace().tabs[0].tree).toMatchObject({ ratio: 0.5 })
+    fireEvent.pointerUp(line, { pointerId: 1 })
+    expect(getWorkspace().tabs[0].tree).toMatchObject({ ratio: 0.7 })
+  })
+
+  it('says when there is no room for more', async () => {
+    await split()
+    const stage = document.querySelector('[data-stage]')!
+    Object.defineProperty(stage, 'clientWidth', { value: 800 })
+    Object.defineProperty(stage, 'clientHeight', { value: 300 })
+    key('KeyD')
+    expect(told()).toContain('There is no room for another pane here.')
+  })
+
+  it('opens a tab or a window from a click with a key', async () => {
+    await show('/')
+    await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'Session a' }), { ctrlKey: true }))
+    expect(tabs()).toHaveLength(2)
+    expect(getWorkspace().panes[getWorkspace().tabs[1].focused].href).toBe('/sessions/a')
+    // The browser opens the window, and the pane here gives it up.
+    await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'Session a' }), { shiftKey: true }))
+    await screen.findByText('page /')
+  })
+
+  it('goes with a narrow window, and comes back with a wide one', async () => {
+    stop()
+    const wide = stubScreen(1440)
+    await split()
+    wide.resize(600)
+    await screen.findByText(/^page/)
+    expect(frames()).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'New tab or split' })).toBeNull()
+    key('KeyD')
+    expect(Object.keys(getWorkspace().panes)).toHaveLength(2)
+  })
+})

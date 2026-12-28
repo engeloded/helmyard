@@ -38,6 +38,8 @@ export interface ShellState {
   /** What stands around a live terminal: the whole page; on a touch screen, one line with the name;
    *  or nothing, where a phone is held sideways or its keyboard is open under the terminal. */
   aroundTerminal: 'page' | 'name' | 'nothing'
+  /** The window has tabs and panes, and the pages are in those. */
+  hasTabs?: boolean
   // Toast surface — pages call this for user-facing messages.
   toast: ToastFn
   /** Opens the command palette. */

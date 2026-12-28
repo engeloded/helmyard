@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { IN_PANE } from './workspace/pane'
 
 // The Back button of a phone or a browser closes what lies on top. Each open layer has a history
 // entry of its own, a copy of the page's, so Back lands on the page and only closes the layer. The
@@ -6,6 +7,10 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 //
 // This module is loaded before the router makes its history, which keeps the history methods of
 // that moment: the ones patched here.
+//
+// With tabs and panes, the frames of a window share one history. A step back that takes away the entry
+// of a layer could then be one of another pane, so layers have no entries there: Back goes to the page
+// before, and closes them with the page.
 
 interface Layer {
   close: () => void
@@ -18,6 +23,15 @@ interface EntryState {
 }
 
 const layers: Layer[] = []
+let hasEntries = !IN_PANE
+/** How many layers have an entry of their own. */
+const wanted = () => (hasEntries ? layers.length : 0)
+
+/** Whether a layer that opens gets an entry in the history. */
+export function giveLayersEntries(give: boolean) {
+  hasEntries = give
+  schedule()
+}
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((listener) => listener())
 const listen = (listener: () => void) => {
@@ -94,8 +108,8 @@ function sync() {
   scheduled = undefined
   if (pending) return
   const have = depth()
-  if (have > layers.length) return travel(layers.length - have)
-  const want = layers.length - have
+  if (have > wanted()) return travel(wanted() - have)
+  const want = wanted() - have
   // An entry that Back has just left is gone to again, not made anew: a browser may skip the entry
   // before one that was made without a tap, and the next Back would leave the page.
   if (want > 0 && ahead > 0 && state()?.__TSR_key === guarded) {
@@ -104,13 +118,13 @@ function sync() {
     return travel(steps)
   }
   if (want > 0) ahead = 0
-  for (let layer = have + 1; layer <= layers.length; layer++) push({ ...state(), __layer: layer }, '')
+  for (let layer = have + 1; layer <= wanted(); layer++) push({ ...state(), __layer: layer }, '')
   if (layers.length > 0) guarded = state()?.__TSR_key
 }
 
 /** Later, so that one layer that gives way to another keeps its entry. */
 function schedule() {
-  if (scheduled === undefined && (layers.length > 0 || depth() > 0)) scheduled = setTimeout(sync)
+  if (scheduled === undefined && (wanted() > 0 || depth() > 0)) scheduled = setTimeout(sync)
 }
 
 function onPop(event: PopStateEvent) {
@@ -131,10 +145,13 @@ function onPop(event: PopStateEvent) {
       return
     }
   }
-  if (layers.length > at && key === guarded && key === routed) {
+  if (!hasEntries && at === 0) {
+    routed = key
+    closeLayers()
+  } else if (layers.length > at && key === guarded && key === routed) {
     swallow()
     ahead += layers.length - at
-    for (const layer of layers.slice(at).reverse()) layer.close()
+    closeLayers(at)
     // One that does not close gets its entry again.
     schedule()
   } else if (at > layers.length) {
@@ -150,10 +167,27 @@ window.addEventListener('popstate', onPop, { capture: true })
 // A reload keeps the entries and forgets the layers.
 schedule()
 
+const closeLayers = (from = 0) => {
+  for (const layer of layers.slice(from).reverse()) layer.close()
+}
+
+/** Closes the layer on top, if it has no entry that a step back would leave. */
+export function closeTopLayer(): boolean {
+  if (hasEntries || layers.length === 0) return false
+  closeLayers(layers.length - 1)
+  return true
+}
+
 /** Takes the entries of the layers out of the history, and then goes on. */
 export function leaveLayers(then: () => void) {
   const have = depth()
-  if (have === 0) then()
+  if (pending) {
+    const { then: first } = pending
+    pending.then = () => {
+      first?.()
+      then()
+    }
+  } else if (have === 0) then()
   else travel(-have, then)
 }
 
@@ -167,7 +201,7 @@ export function useBackLayer(open: boolean, close: () => void) {
     layers.push(layer)
     changed()
     // At once, since a Back can follow right away. Where one layer gives way to another, the entry is there.
-    if (layers.length > depth()) sync()
+    if (wanted() > depth()) sync()
     return () => {
       layers.splice(layers.indexOf(layer), 1)
       changed()

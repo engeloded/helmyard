@@ -4,6 +4,7 @@ import { isMac } from '@/lib/platform'
 export const COMMANDS = [
   'split right', 'split down', 'new tab', 'reopen', 'close', 'enlarge',
   'left', 'right', 'up', 'down', 'next', 'previous',
+  'to a new tab', 'to a new window',
   'tab 1', 'tab 2', 'tab 3', 'tab 4', 'tab 5', 'tab 6', 'tab 7', 'tab 8', 'tab 9',
 ] as const
 export type Command = (typeof COMMANDS)[number]

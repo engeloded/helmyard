@@ -1,4 +1,5 @@
 // The terminal stays dark in both themes: its palette is that of a console.
+import { mayTakeFocus } from "@/lib/workspace/pane";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { isMac } from "@/lib/platform";
@@ -265,7 +266,7 @@ export function WebTerminal({
   // The click that toggled left the focus on its button; typing belongs to the terminal.
   // On a touch screen that would open the keyboard over the terminal.
   useEffect(() => {
-    if (!showAdaptedMode) focusTerminalRef.current();
+    if (!showAdaptedMode && mayTakeFocus()) focusTerminalRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen]);
 
