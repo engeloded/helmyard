@@ -111,7 +111,7 @@ function OthersMessage({ entry, conversation }: { entry: ChatEntry; conversation
   )
 }
 
-function Clock({ at }: { at: string }) {
+export function Clock({ at }: { at: string }) {
   const time = new Date(at)
   const today = new Date().toDateString() === time.toDateString()
   const text = time.toLocaleString(undefined, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
