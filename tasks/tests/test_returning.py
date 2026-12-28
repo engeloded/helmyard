@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -106,3 +107,19 @@ def test_run_again_after_the_settings_could_not_be_written(moved, monkeypatch):
 
 def test_write_goes_with_undo(moved):
     assert "--undo" in moved.home.refusal("project", "import", "shop", "--write")
+
+
+def test_what_nobody_changed_stays_and_the_index_leads_to_it(moved):
+    path = moved.folder / "future/TASK-003-P3-a-ticket.md"
+    moved.run("create", "--title", "New", *NEW)
+    moved.move("--undo", "--write", "--apply")
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    git(moved.root, "-c", "core.autocrlf=false", "commit", "--quiet", "-am", "line ends")
+    before = path.read_bytes()
+    moved.move("--apply", "--database", str(moved.database.with_name("second.db")))
+    moved.run("create", "--title", "Newer", *NEW)
+    assert moved.move("--undo", "--write", "--apply")["applied"]
+
+    assert path.read_bytes() == before and b"\r\n" in before
+    links = re.findall(r"^\| \[TASK-\d+\]\(([^)]+)\)", (moved.folder / "INDEX.md").read_text(), flags=re.MULTILINE)
+    assert len(links) == 9 and all((moved.folder / link).is_file() for link in links)

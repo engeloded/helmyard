@@ -85,6 +85,7 @@ def backups_of(places: Places, name: str) -> dict[str, Any]:
 def restore(places: Places, name: str, wish: Wish, *, apply: bool = False) -> dict[str, Any]:
     """Tell what a restore would change, or make it."""
     _check(wish)
+    projects.require_name(name)
     project = _with_database(places, name) if wish.root is None else None
     with tempfile.TemporaryDirectory(prefix="helmyard-restore-") as folder:
         scratch = Path(folder)
@@ -155,11 +156,13 @@ def _from_backup(path: Path, scratch: Path) -> _Source:
 
 
 def _address(places: Places, name: str, project: Project | None, wish: Wish) -> Publish:
+    known = project.publish if project is not None else None
+    branch = wish.branch or (known.branch if known is not None else "main")
     if wish.remote is None:
-        if project is None or project.publish is None:
+        if known is None:
             raise ProjectChoiceError("the settings name no repository: give it with --remote ADDRESS")
-        return replace(project.publish, branch=wish.branch or project.publish.branch)
-    given = {"remote": wish.remote, "branch": wish.branch or "main"}
+        return replace(known, branch=branch)
+    given = {"remote": wish.remote, "branch": branch}
     if project is not None:
         return projects.published_settings(project, places, given)[0].publish
     raw = {"root": str(wish.root.resolve()), "backend": SQLITE, "sqlite": {"path": "/x.db"}, "publish": given}
@@ -169,6 +172,10 @@ def _address(places: Places, name: str, project: Project | None, wish: Wish) -> 
 def _from_repository(name: str, publish: Publish, wanted: str, scratch: Path) -> _Source:
     try:
         repository = Repository(scratch / "repository.git", publish)
+        if repository.addresses() != {publish.remote}:
+            raise BoardError(
+                "nothing was restored: your Git configuration changes this address. Give the one that Git uses with --remote"
+            )
         tip = repository.look().tip
         if not tip:
             raise BoardError(f"there is no branch {publish.branch} in {publish.remote}")

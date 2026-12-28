@@ -108,21 +108,33 @@ def _plan(files: FilesBackend, target: Project, stored: Sequence[Stored]) -> Pla
         (path.parent.name, ids.format(int(match[1])), match[2]): path for path in here if (match := ids.file_name.match(path.name))
     }
     wanted: dict[Path, str] = {}
+    links: dict[str, str] = {}
     for one in stored:
         ticket = one.ticket
         place = ticket.status.to_dir()
         path = names.get((place, ticket.id, ticket.priority.value[1:]), folder / place / file_name(ticket))
         wanted[path] = ticket.body
+        links[ticket.id] = path.relative_to(folder).as_posix()
         if one.members:
             path = chunk_sidecar.path_for(folder, ticket.id)
             wanted[path] = _members(files, folder, one)
         if one.detail is not None:
             wanted[history.history_path(ids, folder, ticket.id)] = one.detail
-    wanted[folder / index_file.FILE_NAME] = index_file.render(target.files.index_title, [one.ticket for one in stored])
+    wanted[folder / index_file.FILE_NAME] = index_file.render(
+        target.files.index_title, [one.ticket for one in stored], link=lambda ticket: links[ticket.id]
+    )
     return Plan(
-        {path: text for path, text in wanted.items() if path not in here or path.read_bytes() != text.encode("utf-8")},
+        {path: text for path, text in wanted.items() if path not in here or _text(path) != text},
         here - set(wanted),
     )
+
+
+def _text(path: Path) -> str | None:
+    """As a reader sees it, for whom every line end is the same. None if it is no text."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeError:
+        return None
 
 
 def _members(files: FilesBackend, folder: Path, one: Stored) -> str:

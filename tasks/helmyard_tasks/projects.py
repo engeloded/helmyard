@@ -540,16 +540,20 @@ def write_new_settings(places: Places, name: str, text: str) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def require_name(name: str) -> None:
+    if not valid_name(name):
+        raise ProjectChoiceError(
+            f"{name!r} is no project name: use a-z, 0-9, _ and -, and start with a letter or digit"
+        )
+
+
 def new_settings(
     places: Places, name: str, root: Path, prefix: str | None, *,
     database_path: Path | None = None, use_database: bool = False,
 ) -> tuple[Project, str]:
     """The project and its file's text; nothing is written. A database is given with its full
     path: from then on the file alone says where it is."""
-    if not valid_name(name):
-        raise ProjectChoiceError(
-            f"{name!r} is no project name: use a-z, 0-9, _ and -, and start with a letter or digit"
-        )
+    require_name(name)
     settings: dict[str, object] = {"version": VERSION, "root": str(root.resolve())}
     if prefix is not None:
         settings["ids"] = {"prefix": prefix}

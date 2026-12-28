@@ -124,10 +124,37 @@ def test_an_older_commit_and_only_a_complete_one(published):
     between = run_git(published.remote, "rev-parse", "main~1").stdout.strip()
     said = published.home.refusal("project", "restore", "shop", "--published", between)
     assert "different moments" in said
-    foreign = published.foreign()
-    assert foreign[:12] in restore(published, "--published")["source"]
+    newest = published.tip()
+    published.foreign()
+    told = restore(published, "--published")
+    assert told["source"].startswith(f"commit {newest[:12]} ") and told["tickets"] == 5
     restore(published, "--published", older, "--apply")
     assert snapshot(published) == before
+
+
+def test_the_branch_of_the_settings_counts_with_an_address_too(published):
+    filled(published)
+    published.on("--branch", "tickets")
+    assert restore(published, "--published", "--remote", published.remote)["tickets"] == 3
+    assert "no branch main" in published.home.refusal("project", "restore", "shop", "--published", "--branch", "main")
+
+
+def test_an_address_that_git_changes_is_refused(published, monkeypatch):
+    filled(published)
+    published.on()
+    config = published.home.folder / "gitconfig"
+    config.write_text(f'[url "/elsewhere/"]\n insteadOf = {published.remote.parent}/\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    assert "changes this address" in published.home.refusal("project", "restore", "shop", "--published")
+
+
+def test_a_name_that_no_project_can_have(published):
+    filled(published)
+    backup = published.home.data_of("backup", at=published.root)["file"]
+    for apply in ([], ["--apply"]):
+        said = published.home.refusal("project", "restore", "Shop", "--root", published.root, "--backup", backup, *apply)
+        assert "is no project name" in said
+    assert not published.home.places.file("Shop").exists()
 
 
 def test_a_repository_that_somebody_changed(published):
