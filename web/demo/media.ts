@@ -137,15 +137,15 @@ async function still(page: Page, name: string) {
 /** A computer's whole window, for the stills, and a smaller one for the clip, so that its text can be read. */
 const SCREEN = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 }
 const FILMED = { viewport: { width: 1120, height: 700 }, deviceScaleFactor: 1.25 }
-const PANEL = { 'helmyard-side-panel': 'open' }
 
 /** The terminal of a session, sharp: Chromium imitates more pixels a point for a page without telling
  *  the terminal's canvas, so this browser has them from its start. */
 async function terminalStill(world: World, id: string, name: string, window: string, scale: number, touch: boolean) {
   const sharp = await chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${window}`] })
-  const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, touch ? { 'helmyard-terminal-font-size': '12' } : PANEL)
+  const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, touch ? { 'helmyard-terminal-font-size': '12' } : {})
   await page.goto(`${world.state.baseURL}/sessions/${id}`)
   await showTerminal(page)
+  if (!touch) await page.getByRole('button', { name: 'Files and timeline' }).click()
   await pause(2500)
   await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled' })
   await sharp.close()
@@ -181,7 +181,7 @@ test('stills', async () => {
         await still(page, `${kind}-login`)
       })
       await fresh.close()
-      const { page } = await visitor(browser, world, options, kind === 'desk' ? PANEL : {})
+      const { page } = await visitor(browser, world, options)
       page.setDefaultTimeout(8000)
       const chat = (id: string) => page.goto(`${url}/sessions/${id}?view=chat`)
       await attempt(`${kind}-home`, async () => { await page.goto(url + '/'); await pause(1500); await still(page, `${kind}-home`) })
@@ -191,7 +191,7 @@ test('stills', async () => {
       await attempt(`${kind}-chat`, async () => { await chat(bakery.id); await expect(page.getByText('The page now says').first()).toBeVisible(); await still(page, `${kind}-chat`) })
       await attempt(`${kind}-diff`, async () => {
         // Beside the chat on a computer, in a sheet above it on a phone. The chat names the file too.
-        if (kind === 'phone') await page.getByRole('button', { name: /Changes/ }).first().click()
+        await page.getByRole('button', { name: /^Changes(?:,|$)/ }).click()
         const side = kind === 'phone' ? page.getByRole('dialog') : page.getByRole('complementary')
         await side.getByRole('button', { name: /hours\.py/ }).first().click()
         await pause(1000)
@@ -346,7 +346,7 @@ test('phone clip', async () => {
 test('desktop clip', async () => {
   await inWorld(async (world, browser, { bakery }) => {
     const url = world.state.baseURL
-    const desk = await visitor(browser, world, FILMED, PANEL)
+    const desk = await visitor(browser, world, FILMED)
     await showPointer(desk.context, false)
     const page = desk.page
     await page.goto(url + '/')
@@ -366,6 +366,7 @@ test('desktop clip', async () => {
 
     await page.goto(`${url}/sessions/${bakery.id}`)
     await showTerminal(page)
+    await page.getByRole('button', { name: 'Files and timeline' }).click()
     await pause(2000)
     stop = await record(browser, 'desk', page, 'The agent\u2019s own terminal, beside the files it changed')
     await pause(5500)
