@@ -22,6 +22,8 @@ def empty(**more):
         "stopped": [],
         "unmounted": [],
         "holders": 0,  # how often the disk is still used when somebody looks
+        "unmount_busy": 0,  # how often it cannot be unmounted
+        "half": False,  # a create fails and leaves the container
         "taken": [],  # numbers that somebody else takes just before a create
         "says": {},  # the start of a command: [status, out, err] instead of doing it
         "after": {},  # the start of a command: what somebody else does right after it, [what, number]
@@ -101,6 +103,11 @@ def shell(state, script):
         return 1, "", ""
     name = dataset.rpartition("/")[2]
     if what == "zfs unmount":
+        if state["unmount_busy"]:
+            state["unmount_busy"] -= 1
+            return 1, "", f"cannot unmount '{dataset}': pool or dataset is busy"
+        if name in state["unmounted"]:
+            return 1, "", f"cannot unmount '{dataset}': not currently mounted"
         state["unmounted"].append(name)
     elif state["holders"]:
         state["holders"] -= 1
@@ -142,7 +149,7 @@ def make(state, number, words):
         return 255, "", f"unable to create CT {number} - {'CT' if number in state['lxc'] else 'VM'} {number} already exists on node 'here'\n"
     state["lxc"][number] = words[words.index("--hostname") + 1]
     new_disk(state, number)
-    return 0, "", ""
+    return (255, "", "it broke off") if state["half"] else (0, "", "")
 
 
 def main():

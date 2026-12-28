@@ -136,6 +136,46 @@ class Disks(WithNotes):
         self.assertIn("4242 bwrap", left[0])
         self.assertEqual(host.state["lxc"], {"500": NAME})
 
+    def test_an_unmount_that_is_busy_is_tried_again(self):
+        host = self.one(unmount_busy=3)
+        host.patience = 5
+        self.assertEqual((host.end(), host.state["lxc"], host.state["zfs"]), ([], {}, {}))
+        self.assertEqual(len(host.calls("zfs unmount")), 4)
+        self.assertFalse(host.calls("zfs unmount -f", "umount -"))
+
+    def test_only_our_own_disk_is_unmounted(self):
+        host = self.one(unmount_busy=1)
+        host.patience, real = 5, host.command
+
+        def command(*words, **more):
+            done = real(*words, **more)
+            if "zfs unmount" in " ".join(words):
+                host.state["zfs"]["subvol-500-disk-0"] = "77"
+            return done
+
+        host.command = command
+        self.assertEqual((len(host.end()), len(host.calls("zfs unmount")), host.calls("pct destroy")), (1, 1, []))
+
+    def test_what_was_cut_off_is_not_done_again(self):
+        """A command that is not done in time can still go on as root."""
+        for start in ("pct stop", "sh -c [", "pct destroy"):
+            host = self.one(says={start: [None, "", "(not done within 300 s)"]})
+            with self.assertRaises(Broken):
+                host.destroy(500)
+            left = host.end()
+            self.assertEqual((len(left), len(host.calls(start))), (1, 1), start)
+            self.assertIn("may still go on", left[0])
+            self.assertFalse(host.calls(FREES))
+
+    def test_a_free_that_was_cut_off_is_not_done_again(self):
+        host = self.one()
+        host.disks[500], host.made = ("store:subvol-500-disk-0", "1001"), {}
+        host.state["lxc"].clear()
+        host.state["says"] = {"sh -c [": [None, "", "(not done within 300 s)"]}
+        with self.assertRaises(Broken):
+            host.destroy(500)
+        self.assertEqual((len(host.end()), len(host.calls(FREES))), (1, 1))
+
     def test_our_own_disk_that_stayed_is_freed(self):
         host = self.one(says={"pct destroy": [0, "", "WARN: dataset is busy"]})
         host.state["after"] = {}
@@ -178,6 +218,71 @@ class Disks(WithNotes):
         self.assertEqual((len(host.end()), host.changes()), (1, []))
 
 
+class Unfinished(WithNotes):
+    def test_a_create_that_was_cut_off_is_told(self):
+        host = Stand(self.notes, says={"pct create": [None, "", "(not done within 900 s)"]})
+        with self.assertRaises(Broken):
+            host.create("one", "a-template")
+        left = host.end()
+        self.assertEqual((len(left), host.changes()), (1, []))
+        self.assertIn("500: making helmyard-lxc-abc123-one was not done in time", left[0])
+
+    def test_a_container_that_is_half_made_is_told_and_left(self):
+        host = Stand(self.notes, half=True)
+        with self.assertRaises(Broken):
+            host.create("one", "a-template")
+        self.assertEqual((len(host.end()), host.changes(), len(host.calls("pct create"))), (1, [], 1))
+
+    def test_a_failure_that_the_host_does_not_explain_is_told(self):
+        host = Stand(self.notes, says={"pct create": [255, "", "it broke off"], "pct config": [255, "", "ipcc_send_rec failed"]})
+        with self.assertRaises(Broken):
+            host.create("one", "a-template")
+        self.assertEqual((len(host.end()), host.changes()), (1, []))
+
+    def test_the_program_says_so_too(self):
+        host = Stand(self.notes, says={"pct create": [None, "", "(not done within 900 s)"]})
+        with unittest.mock.patch.object(proxmox, "Host", lambda *_: host), unittest.mock.patch.object(proxmox.signal, "signal"), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(proxmox.main(["create", self.notes, "store", "vmbr0", NAME, "a-template"]), proxmox.LEFT)
+
+
+class Leftovers(WithNotes):
+    def look(self, *lines, own=True, **state):
+        """What is listed and what is passed over, and the storages that were asked."""
+        with open(self.notes, "w", encoding="utf-8") as file:
+            file.writelines(line + "\n" for line in lines)
+        host, storages = Stand(self.notes, **state), []
+
+        def make(_, storage, *__):
+            storages.append(storage)
+            host.storage, host._pool = storage, None
+            return host
+
+        with unittest.mock.patch.object(proxmox, "Host", make), unittest.mock.patch.object(proxmox.os, "getuid", lambda: os.stat(self.notes).st_uid + (not own)):
+            return *proxmox.leftovers([self.notes]), storages
+
+    def test_the_storage_is_the_one_of_the_notes(self):
+        lines, passed, storages = self.look(f"disk 500 {NAME} elsewhere:subvol-500-disk-0 7", zfs={"subvol-500-disk-0": "7"})
+        self.assertEqual((len(lines), passed, storages), (1, [], ["elsewhere"]))
+        self.assertIn("disk elsewhere:subvol-500-disk-0", lines[0])
+
+    def test_only_names_of_the_suite_are_listed(self):
+        for name in ("helmyard-test", "database", "helmyard-lxc-abc123-one-more", "helmyard-lxc-abcxyz-one", "xhelmyard-lxc-abc123-one"):
+            lines, passed, _ = self.look(f"made 500 {name}", lxc={"500": name})
+            self.assertEqual((lines, len(passed)), ([], 1), name)
+        self.assertEqual(len(self.look(f"made 500 {NAME}", lxc={"500": NAME})[0]), 1)
+
+    def test_only_notes_of_the_caller_are_read(self):
+        lines, passed, storages = self.look(f"made 500 {NAME}", own=False, lxc={"500": NAME})
+        self.assertEqual((lines, len(passed), storages), ([], 1, []))
+        os.symlink(self.notes, f"{self.folder}/link")
+        self.assertFalse(proxmox.is_own_file(f"{self.folder}/link"))
+
+    def test_notes_that_are_nonsense(self):
+        lines, passed, storages = self.look("made x y", f"made 500;id {NAME}", f"disk 501 {NAME} store:$(id) 7", "made 5")
+        self.assertEqual((lines, len(passed), storages), ([], 1, []))
+
+
 class Ending(WithNotes):
     def three(self, **state):
         host = Stand(self.notes, **state)
@@ -212,7 +317,7 @@ class Ending(WithNotes):
         self.assertEqual(self.noted()[-1], "disk 501 helmyard-lxc-abc123-one store:subvol-501-disk-0 1002")
         host.command = real
         with unittest.mock.patch.object(proxmox, "Host", lambda *_: host):
-            self.assertEqual(len(proxmox.leftovers("store", [self.notes])), 3)
+            self.assertEqual(len(proxmox.leftovers([self.notes])[0]), 3)
         self.assertEqual(sorted(host.state["lxc"]), ["500", "501", "502"])
 
     def test_leftovers_lists_and_changes_nothing(self):
@@ -221,12 +326,12 @@ class Ending(WithNotes):
         host.note("disk", 501, "helmyard-lxc-abc123-one", "store:subvol-501-disk-0", "1002")
         host.state["lxc"]["502"] = "somebody-elses"
         host.note("disk", 502, "helmyard-lxc-abc123-two", "store:subvol-502-disk-0", "77")
-        host.note("making", 503, "helmyard-lxc-abc123-new")
+        host.note("making", 503, "helmyard-lxc-abc123-other1")
         with unittest.mock.patch.object(proxmox, "Host", lambda *_: host):
-            lines = proxmox.leftovers("store", [self.notes])
+            lines, _ = proxmox.leftovers([self.notes])
         self.assertEqual([line.split(" (")[0] for line in lines],
                          ["container 500 helmyard-lxc-abc123-base", "disk store:subvol-501-disk-0 of helmyard-lxc-abc123-one",
-                          "perhaps something of number 503, helmyard-lxc-abc123-new: the notes do not tell more"])
+                          "perhaps something of number 503, helmyard-lxc-abc123-other1: the notes do not tell more"])
         self.assertEqual(host.changes(), [])
 
     def test_a_number_that_has_another_name_by_now_is_left_alone(self):
@@ -321,6 +426,18 @@ class RunSh(unittest.TestCase):
         status, out, state = self.ends(self.start(says={"pct create": [255, "", "mkfs: 4k blocks: no space"]}))
         self.assertEqual((status, len([one for one in state["calls"] if one.startswith("pct create")])), (1, 1), out)
         self.assertFalse([one for one in state["calls"] if "destroy" in one or "free" in one])
+
+    def test_nothing_is_done_to_a_number_that_is_somebody_elses_by_now(self):
+        """Before the reboot, and before the power loss."""
+        for before in ("pct exec 500 -- python3 /opt/test/guest.py install new", "pct exec 500 -- python3 /opt/test/guest.py recovered"):
+            status, out, state = self.ends(self.start(after={before: ["container", 500]}))
+            self.assertEqual((status, state["lxc"]), (4, {"500": "somebody-elses"}), out)
+            later = state["calls"][state["calls"].index(before) + 1:]
+            self.assertFalse([one for one in later if not one.startswith(("pct config", "pvesh get", "zfs get"))], later)
+
+    def test_it_says_when_a_create_breaks_off_half_way(self):
+        status, out, state = self.ends(self.start(half=True))
+        self.assertEqual((status, state["lxc"]), (4, {"500": "e2e-of-the-test"}), out)
 
     def test_a_signal_while_the_container_is_made(self):
         child = self.start(slow=1.5)

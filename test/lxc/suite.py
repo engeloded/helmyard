@@ -2,7 +2,7 @@
 """Installs Helmyard as a user does, in throwaway containers of a Proxmox host, and tries every way to connect.
 
     test/lxc/suite.py [--only PART,...] [--fetch] [--vscode] STORAGE TEMPLATE...
-    test/lxc/suite.py --leftovers STORAGE
+    test/lxc/suite.py --leftovers
 
 A server and a laptop are real containers, with systemd, sshd, logouts and reboots. The user types into
 a terminal over SSH from the laptop, and Chromium there opens the links. The checks say ok or FAIL, the
@@ -24,8 +24,9 @@ containers a firewall opens Helmyard's port only to the laptop. All are destroye
 Ctrl-C; KEEP=1 keeps them. The logs stay in the folder that is named at the start, or in LOGS. They have the addresses
 of the containers, which what is printed leaves out.
 
-After a SIGKILL or a power cut nothing was destroyed. --leftovers lists what the notes of all runs (the files
-"containers" beside the logs) say was made and is still there, also of a run that goes on now. It changes nothing. For a
+After a SIGKILL or a power cut nothing was destroyed. --leftovers lists what your runs with logs in /var/tmp have made
+and what is still there, also of a run that goes on now, by their notes (the files "containers" beside the logs). It
+changes nothing, and says which notes it passed over: a container that run.sh made alone has another name. For a
 container of a run that has ended, look that "pct config NUMBER" still has the name, then "pct stop NUMBER" and
 "pct destroy NUMBER". For a disk, look that "zfs get guid" gives what the notes have, then "pvesm free VOLUME".
 
@@ -56,14 +57,14 @@ sys.path.insert(0, HERE)
 
 from lab import release  # noqa: E402
 from lab.people import Laptop, Server  # noqa: E402
-from lab.proxmox import PREFIX, Broken, Host, leftovers, notes_of_runs  # noqa: E402
+from lab.proxmox import LEFT, PREFIX, Broken, Host, leftovers, notes_of_runs  # noqa: E402
 from lab.report import Part, Report  # noqa: E402
 
 PARTS = {"A": "installer", "B": "direct", "C": "tunnel", "D": "second", "E": "logout", "F": "upgrade", "G": "core"}
 # Those of one row run side by side. Each part takes so many servers, and there are two.
 ROWS = [["A", "B"], ["C"], ["D"], ["E", "F"]]
 BOTH = {"C", "D"}
-FAILED, CRASHED, LEFT = 1, 3, 4  # exit statuses
+FAILED, CRASHED = 1, 3  # exit statuses, beside LEFT
 
 
 class World:
@@ -290,15 +291,17 @@ def main():
     parser.add_argument("--vscode", action="store_true", help="accept the license of VS Code's server, https://aka.ms/vscode-server-license, and test it too")
     parser.add_argument("--again", metavar="LOGS", help="go on with the releases, the base and the laptop of a run that KEEP=1 left")
     parser.add_argument("--leftovers", action="store_true", help="list what earlier runs have left, and change nothing")
-    parser.add_argument("storage", metavar="STORAGE")
+    parser.add_argument("storage", metavar="STORAGE", nargs="?")
     parser.add_argument("templates", metavar="TEMPLATE", nargs="*")
     options = parser.parse_args()
     if options.leftovers:
-        lines = leftovers(options.storage, notes_of_runs())
-        print("\n".join(lines) or "nothing is left")
+        lines, passed = leftovers(notes_of_runs())
+        print("\n".join(lines) or "nothing that is noted is left")
+        if passed:
+            print("not looked at:", *passed, sep="\n  ")
         return LEFT if lines else 0
     if not options.templates:
-        parser.error("a TEMPLATE is needed")
+        parser.error("STORAGE and a TEMPLATE are needed")
 
     run_id = secrets.token_hex(3)
     folder = os.environ.get("LOGS") or f"/var/tmp/{PREFIX}-{run_id}"

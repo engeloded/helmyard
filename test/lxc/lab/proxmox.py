@@ -19,9 +19,11 @@ run.sh uses this file as a program: proxmox.py create|destroy, see main().
 """
 import glob
 import json
+import os
 import re
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -29,7 +31,10 @@ import time
 
 PREFIX = "helmyard-lxc"
 TRIES = 8  # numbers, for one container
+NAMES = re.compile(PREFIX + r"-[0-9a-f]{6}-(base|laptop|one|two|other[0-9]+|lifecycle)")  # each name that the suite gives
+VOLUMES = re.compile(r"[A-Za-z][\w.-]*:[\w-]+(/[\w-]+)*")
 FREE_TRIES = 20  # to remove a disk that stayed, a few seconds apart
+LEFT = 4  # the exit status when something stays, of run.sh and the suite too
 MOST = 4  # containers at once, the stopped one that the others are cloned from included
 GUEST_ENV = ["env", "-i", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LANG=C.UTF-8"]
 RAN = "e2e-ran-to"  # with the status, the last line that a script in a container says when it was run at all
@@ -60,6 +65,7 @@ class Host:
         self.run_id, self.storage, self.bridge, self.notes = run_id, storage, bridge, notes
         self.made = {}  # number: name
         self.disks = {}  # number: (volume, guid), of those that this run destroys
+        self.unsure = {}  # number: why, where a command was cut off and may still go on: nothing more is done to it
         self.is_ending = False
         self.pause = 3  # seconds between two tries
         self.patience = 120  # seconds for the host to let go of a disk
@@ -87,6 +93,15 @@ class Host:
     def note(self, what, number, name, *more):
         with open(self.notes, "a", encoding="utf-8") as file:
             file.write(" ".join([what, str(number), name, *more]) + "\n")
+
+    def once(self, number, *words, timeout=300):
+        """A command that changes a guest or a disk. One that is not done in time may go on, and could then meet what
+        somebody else has at that number, so it is not tried again and nothing else is done after it."""
+        done = self.command(*words, ending=True, timeout=timeout)
+        if done.status is None:
+            self.unsure[number] = f"{' '.join(words[:3])} was not done within {timeout} s and may still go on: look at number {number}"
+            raise Broken(self.unsure[number])
+        return done
 
     # ---- What the host has ----
 
@@ -177,6 +192,14 @@ class Host:
                 say(f"somebody else took the number {number} meanwhile: the next one is tried")
                 continue
             say(f"container {number} may be half made, or a disk of that number: look at it, it is left alone")
+            if done.status is None:
+                self.unsure[number] = f"making {name} was not done in time and may still go on: look at the container and the disk of this number"
+            else:
+                try:
+                    if self.name_of(number) == name:
+                        self.unsure[number] = f"{name} is there, but only half made: look at it"
+                except Broken as error:
+                    self.unsure[number] = f"making {name} failed, and what it left is not known: {error}"
             raise Broken(f"container {number}, {name}, was not made: {done.said.strip()[-600:]}")
         raise Broken(f"no free number for the container {name}")
 
@@ -221,11 +244,14 @@ class Host:
                 try:
                     self.destroy(number)
                 except Exception as error:  # noqa: BLE001 - whatever it is, the next one has its turn
-                    left.append(f"{number} {name or self.disks[number][0]}: {error}")
-        return left
+                    if number not in self.unsure:
+                        left.append(f"{number} {name or self.disks[number][0]}: {error}")
+        return left + [f"{number}: {why}" for number, why in self.unsure.items()]
 
     def destroy(self, number):
         """Raises when the container or its disk stays, or when that cannot be told."""
+        if number in self.unsure:
+            raise Broken(self.unsure[number])
         if number in self.made:
             name = self.made[number]
             settings = self.config(number)
@@ -248,29 +274,36 @@ class Host:
             raise Broken(f"it has no disk {volume}")
         self.disks[number] = (volume, guid)
         self.note("disk", number, name, volume, guid)
-        self.command("pct", "stop", str(number), ending=True)
+        self.once(number, "pct", "stop", str(number))
         if "stopped" not in self.must("pct", "status", str(number), ending=True):
             raise Broken("it does not stop")
         if dataset := self._dataset(volume):
-            self._let_go(dataset, guid)
+            self._let_go(number, volume, dataset, guid)
         if self.name_of(number) != name:
             raise Broken(f"container {number} is not {name} any more")
-        self.must("pct", "destroy", str(number), ending=True)
+        done = self.once(number, "pct", "destroy", str(number))
+        if not done.ok:
+            raise Broken(f"pct destroy ended with {done.status}: {done.said.strip()[-600:]}")
         del self.made[number]
 
-    def _let_go(self, dataset, guid):
+    def _let_go(self, number, volume, dataset, guid):
         """ZFS removes no disk that is mounted somewhere. The host's own mount is not the only one: every program with
         a view of its own of the files, such as a sandbox or another container that starts at this moment, has a copy.
         "pct destroy" tries for six seconds, then it removes the container, warns, ends well and leaves the disk. So
         the disk is unmounted while the container, and with it the number, is still ours, and nothing is destroyed
         before the last copy is gone."""
-        done = self.command("sh", "-c", f'[ "$(zfs get -H -p -o value guid {dataset})" = {guid} ] && zfs unmount {dataset}', ending=True)
-        if not done.ok and "not currently mounted" not in done.said:
-            say(f"{dataset} cannot be unmounted yet: {done.said.strip()[-200:]}")
         end = time.monotonic() + self.patience
-        while holders := self.holders(dataset):
+        while True:
+            if self.guid_of(volume) != guid:
+                raise Broken(f"{volume} is not its disk any more")
+            done = self.once(number, "sh", "-c", f'[ "$(zfs get -H -p -o value guid {dataset})" = {guid} ] && zfs unmount {dataset}')
+            is_unmounted = done.ok or "not currently mounted" in done.said
+            holders = self.holders(dataset)
+            if is_unmounted and not holders:
+                return
             if time.monotonic() > end:
-                raise Broken(f"its disk is still in use, so it was not destroyed, by: {', '.join(holders[:8])}")
+                why = "" if is_unmounted else f" ({done.said.strip()[-200:]})"
+                raise Broken(f"its disk is still in use{why}, so it was not destroyed, by: {', '.join(holders[:8]) or 'nobody that is seen'}")
             time.sleep(self.pause)
 
     def holders(self, dataset):
@@ -304,7 +337,7 @@ class Host:
                 raise Broken(f"its disk {volume} is left, and the number is a guest's now, {guests[0]}: look at it")
             # While ours is there under its name nobody can make another of that name, so what was just looked at is
             # what is freed.
-            done = self.command("sh", "-c", f'[ "$(zfs get -H -p -o value guid {dataset})" = {guid} ] && exec pvesm free {shlex.quote(volume)}', ending=True)
+            done = self.once(number, "sh", "-c", f'[ "$(zfs get -H -p -o value guid {dataset})" = {guid} ] && exec pvesm free {shlex.quote(volume)}')
             why = done.said.strip()[-200:]
             if not done.ok:
                 time.sleep(self.pause)
@@ -412,10 +445,10 @@ class Box:
 def read_notes(path):
     """What the notes say last of each number: its name, "state" and its "disk", (volume, guid) or None."""
     found = {}
-    with open(path, encoding="utf-8") as file:
+    with open(path, encoding="utf-8", errors="replace") as file:
         for words in map(str.split, file):
-            if len(words) < 3:
-                continue  # the last line of a run that was cut off
+            if len(words) < 3 or not re.fullmatch(r"[1-9][0-9]{0,8}", words[1]):
+                continue  # such as the last line of a run that was cut off
             what, number, name = words[0], int(words[1]), words[2]
             one = found.setdefault(number, {"disk": None})
             if what == "disk" and len(words) == 5:
@@ -426,24 +459,42 @@ def read_notes(path):
     return found
 
 
-def leftovers(storage, files):
-    """What earlier runs have left, by their notes. It only looks."""
-    lines = []
+def is_own_file(path):
+    """A file of the caller, and no link: anybody can put one into /var/tmp."""
+    found = os.lstat(path)
+    return stat.S_ISREG(found.st_mode) and found.st_uid == os.getuid()
+
+
+def leftovers(files):
+    """What earlier runs have left, by their notes, and what was not looked at. It only looks. A thing is listed only
+    under a name that nothing but the suite gives, since whoever reads the list may destroy it."""
+    lines, passed = [], []
     for path in files:
-        host = Host("", storage, "", path)
+        if not is_own_file(path):
+            passed.append(f"{path}: not a file of yours")
+            continue
         for number, one in sorted(read_notes(path).items()):
             if one["state"] in ("gone", "refused"):
                 continue
-            try:
-                if host.name_of(number) == one["name"]:
-                    lines.append(f"container {number} {one['name']} (notes: {path})")
-                elif one["disk"] and one["disk"][1] != "-" and host.guid_of(one["disk"][0]) == one["disk"][1]:
-                    lines.append(f"disk {one['disk'][0]} of {one['name']} (notes: {path})")
-                elif one["state"] == "making" or (one["disk"] and one["disk"][1] == "-"):
-                    lines.append(f"perhaps something of number {number}, {one['name']}: the notes do not tell more ({path})")
-            except Broken as error:
-                lines.append(f"perhaps {number} {one['name']}: {error} (notes: {path})")
-    return lines
+            if not NAMES.fullmatch(one["name"]) or (one["disk"] and not VOLUMES.fullmatch(one["disk"][0])):
+                passed.append(f"number {number} in {path}: it has no name of the suite")
+                continue
+            if line := _leftover(number, one, path):
+                lines.append(line)
+    return lines, passed
+
+
+def _leftover(number, one, path):
+    volume, guid = one["disk"] or ("", "")
+    host = Host("", volume.partition(":")[0], "", path)  # the storage is the one that the disk was on
+    try:
+        if host.name_of(number) == one["name"]:
+            return f"container {number} {one['name']} (notes: {path})"
+        if volume and guid != "-":
+            return f"disk {volume} of {one['name']} (notes: {path})" if host.guid_of(volume) == guid else ""
+        return f"perhaps something of number {number}, {one['name']}: the notes do not tell more ({path})"
+    except Broken as error:
+        return f"perhaps {number} {one['name']}: {error} (notes: {path})"
 
 
 def notes_of_runs():
@@ -456,7 +507,9 @@ def say(text):
 
 def main(words):
     """create NOTES STORAGE BRIDGE NAME TEMPLATE   makes a container and prints its number
-    destroy NOTES STORAGE NUMBER                   destroys it, by the notes, and its disk"""
+    destroy NOTES STORAGE NUMBER                   destroys it, by the notes, and its disk
+    It ends with 4 when something may be left that nobody can tell of yet."""
+    host = None
     # What is begun is brought to its end: run.sh has the signal too, and acts on it afterwards.
     for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(one, lambda *_: None)
@@ -481,7 +534,7 @@ def main(words):
             raise Broken(main.__doc__)
     except (Broken, OSError) as error:
         print(error, file=sys.stderr)
-        return 1
+        return LEFT if host and host.unsure else 1
     return 0
 
 

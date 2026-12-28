@@ -7,7 +7,7 @@
 # STORAGE holds the container's disk, TEMPLATE is a Debian one as "pveam list" names it, and the
 # archives are two releases: NEW upgrades OLD. BRIDGE (vmbr0) needs DHCP and the internet.
 # It makes one container and destroys only that one; KEEP=1 leaves it. The exit status is 4 when the
-# container or its disk stays all the same: "suite.py --leftovers STORAGE" lists it. WITHOUT_VSCODE=1 skips
+# container or its disk stays all the same: it says where its notes of them are. WITHOUT_VSCODE=1 skips
 # VS Code. Otherwise you accept its license for that container:
 # https://aka.ms/vscode-server-license
 # NAME names the container otherwise than helmyard-test; suite.py, which runs this too, does that.
@@ -20,8 +20,15 @@ here=$(dirname -- "$(readlink -f -- "$0")")
 name=${NAME:-helmyard-test}
 for file in "$old" "$new"; do [ -f "$file" ] || { echo "no archive $file" >&2; exit 2; }; done
 
-pct() { sudo -n pct "$@"; }
-in_ct() { pct exec "$id" -- "$@"; }
+# Every command for the container goes through this: its number must still have our name.
+pct() {
+    if ! sudo -n pct config "$id" | grep -qxF "hostname: $name"; then
+        echo "container $id is not $name, or the host does not say so: nothing is done to it" >&2
+        exit 1
+    fi
+    sudo -n pct "$1" "$id" "${@:2}"
+}
+in_ct() { pct exec -- "$@"; }
 # Guest steps run as root; guest.py becomes the test user itself, without a login.
 step() { echo "== $*"; in_ct python3 /opt/test/guest.py "$@"; }
 
@@ -51,7 +58,7 @@ trap finish EXIT
 # A signal while it is being made counts afterwards, when it is known whether there is one to destroy.
 stopped=
 trap 'stopped=1' INT TERM HUP
-if id=$(python3 -B "$here/lab/proxmox.py" create "$notes" "$storage" "${BRIDGE:-vmbr0}" "$name" "$template"); then made=1; else exit 1; fi
+if id=$(python3 -B "$here/lab/proxmox.py" create "$notes" "$storage" "${BRIDGE:-vmbr0}" "$name" "$template"); then made=1; else exit; fi
 trap 'exit 130' INT TERM HUP
 [ -z "$stopped" ] || exit 130
 echo "== container $id from $template"
@@ -65,15 +72,15 @@ wait_up() {
     exit 1
 }
 
-pct start "$id"
+pct start
 wait_up
 for _ in $(seq 60); do in_ct getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 1; done
 in_ct sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get -q update && apt-get -qy install tmux curl python3' >/dev/null 2>&1
 in_ct mkdir -p /opt/test
-pct push "$id" "$here/guest.py" /opt/test/guest.py --perms 644
-pct push "$id" "$here/agent.py" /opt/test/agent.py --perms 644
-pct push "$id" "$old" /opt/test/old.tar.gz --perms 644
-pct push "$id" "$new" /opt/test/new.tar.gz --perms 644
+pct push "$here/guest.py" /opt/test/guest.py --perms 644
+pct push "$here/agent.py" /opt/test/agent.py --perms 644
+pct push "$old" /opt/test/old.tar.gz --perms 644
+pct push "$new" /opt/test/new.tar.gz --perms 644
 
 step prepare
 step install old
@@ -84,14 +91,14 @@ step crash
 step install new
 
 echo "== reboot"
-pct reboot "$id"
+pct reboot
 wait_up
 step recovered
 [ -n "${WITHOUT_VSCODE:-}" ] || step editor
 
 echo "== power loss"
-pct stop "$id"
-pct start "$id"
+pct stop
+pct start
 wait_up
 step recovered
 
