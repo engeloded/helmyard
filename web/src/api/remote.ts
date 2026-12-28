@@ -9,8 +9,12 @@ export interface RemoteStatus {
   origin: string
   /** The daemon runs with the record. If not, it needs a restart. */
   in_force: boolean
+  /** The address was saved although no check found this Helmyard there. */
+  unproven?: boolean
   /** Why the record is not used. */
   problem?: string
+  /** A newer version made the record, and only that one removes it. */
+  newer?: boolean
   ways: RemoteWay[]
   /** The https addresses in force, for each of which there can be a QR code. */
   origins: string[]

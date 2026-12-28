@@ -318,6 +318,12 @@ func (g *gate) begin() (done func(), ok bool) {
 	return g.wg.Done, true
 }
 
+func (g *gate) isClosed() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.closed
+}
+
 // hold has c closed when the server stops, and when the login ends that it came with, if any. The
 // returned function lets go of it.
 func (g *gate) hold(c io.Closer, login string) (release func()) {

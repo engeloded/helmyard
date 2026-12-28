@@ -42,6 +42,9 @@ func (c *call) printSetUp(got api.RemoteStatus) {
 			state = "not in force yet: Helmyard needs a restart"
 		}
 		fmt.Fprintf(c.stdout, "Way:      %s\nAddress:  %s\nState:    %s\n", plain(way), plain(got.Origin), state)
+		if got.Unproven {
+			fmt.Fprintln(c.stdout, "Check:    it did not find this Helmyard there, and the address was saved all the same")
+		}
 	case !got.InForce:
 		fmt.Fprintln(c.stdout, "The address was removed, but stays in force until Helmyard restarts.")
 	default:
@@ -56,6 +59,8 @@ func (c *call) printSetUp(got api.RemoteStatus) {
 func (c *call) printNext(got api.RemoteStatus) {
 	var next string
 	switch {
+	case got.Newer:
+		next = "helmyard update, or go back to the version that made it"
 	case got.Problem != "":
 		next = "helmyard remote off removes what cannot be used"
 	case !got.InForce && got.Restart.How != "":

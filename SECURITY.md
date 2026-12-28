@@ -27,7 +27,8 @@ sent the login cookie.
   browser ends with the login that made it. The login cookie cannot be read by
   scripts.
 - A login ends 90 days after its last use. `helmyard logout` ends all of them at once, and **Settings > Remote access** or
-  `helmyard remote devices remove` ends one, with its terminals and alerts.
+  `helmyard remote devices remove` ends one, with its terminals and alerts. What it did before stays, as the work of any program
+  of yours does: also an address that it set up. `helmyard remote status` shows that.
 - A browser that logs in is told to the others: "A new device logged in", or "A device logged in again". What it is called there is what it says of itself, so
   a stranger can choose a name that you know. Look at the time too. An alert is no lock: who is logged in can remove it.
 - Browsers use a random name of your install (`<random>.helmyard.localhost`), because a cookie for `localhost` would be

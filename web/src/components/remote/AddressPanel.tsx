@@ -68,9 +68,13 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
                 <p role="alert" className="break-words text-destructive-text">
                   The address that was set up is not used: {status.problem}.
                 </p>
-                <Button variant="outline" className="min-tap-44" disabled={busy} onClick={() => setRemoving(true)}>
-                  Remove
-                </Button>
+                {status.newer ? (
+                  <p>Update Helmyard, or go back to the version that made it.</p>
+                ) : (
+                  <Button variant="outline" className="min-tap-44" disabled={busy} onClick={() => setRemoving(true)}>
+                    Remove
+                  </Button>
+                )}
               </div>
             )}
             {status.way === '' && !status.in_force && !status.problem && (

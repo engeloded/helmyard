@@ -24,6 +24,9 @@ func remoteOff(c *call, args []string) error {
 		fmt.Fprintln(c.stdout, "Nothing is set up here, so there is nothing to remove.")
 		return nil
 	}
+	if got.Newer {
+		return errors.New(plain(got.Problem) + ": run helmyard update, or go back to the version that made it")
+	}
 	c.sayWhatGoes(got)
 	if !yes {
 		ask := c.asker()

@@ -50,6 +50,9 @@ HTTP, and whoever can read it can take over your login. Do it only inside a VPN 
 | Not reached from this machine | Some networks do not lead back to themselves. Save it if it opens on your phone |
 | The certificate is not trusted | Your phone will most likely not trust it either |
 
+The check shows that the address leads here. It does not show who runs it: whoever runs a proxy or tunnel sees what passes through it,
+your login codes included. So give only an address that is yours. An address that was saved without the proof is marked so.
+
 `helmyard remote status` shows what is set up, and `helmyard remote off` removes it. Neither changes your proxy.
 
 ## Logging in a phone

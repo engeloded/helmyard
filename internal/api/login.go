@@ -63,7 +63,8 @@ type loginCodes struct {
 	wrong []time.Time
 }
 
-// add makes a code. The oldest goes when there are too many: the user wants the new one.
+// add makes a code. The oldest of the same maker goes when there are too many: the user wants the new one.
+// Nobody pushes out the code of another, or a stolen login could keep the user from logging in a device.
 func (c *loginCodes) add(by string) loginCode {
 	raw := make([]byte, codeLength)
 	_, _ = rand.Read(raw) // never fails
@@ -72,16 +73,32 @@ func (c *loginCodes) add(by string) loginCode {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.dropOld()
 	code := loginCode{string(raw), c.now().Add(codeLifetime).UTC(), by}
 	c.open = append(c.open, code)
-	c.open = c.open[max(0, len(c.open)-maxCodes):]
+	same := func(one loginCode) bool { return one.by == by }
+	made := 0
+	for _, one := range c.open {
+		if same(one) {
+			made++
+		}
+	}
+	if made > maxCodes {
+		oldest := slices.IndexFunc(c.open, same)
+		c.open = slices.Delete(c.open, oldest, oldest+1)
+	}
 	return code
+}
+
+func (c *loginCodes) dropOld() {
+	now := c.now()
+	c.open = slices.DeleteFunc(c.open, func(code loginCode) bool { return !now.Before(code.ends) })
 }
 
 // take uses a code up. wait is above zero when there were too many wrong ones. The caller holds mu.
 func (c *loginCodes) take(text string) (by string, ok bool, wait time.Duration) {
 	now := c.now()
-	c.open = slices.DeleteFunc(c.open, func(code loginCode) bool { return !now.Before(code.ends) })
+	c.dropOld()
 	text = typed(text)
 	for i, code := range c.open {
 		if subtle.ConstantTimeCompare([]byte(code.text), []byte(text)) == 1 {

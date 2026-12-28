@@ -192,6 +192,20 @@ describe('Address: set up', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('also stands under Network')
   })
 
+  it('leaves the record of a newer version alone', async () => {
+    api.get.mockResolvedValue(statusOf({ problem: 'made by a newer version', newer: true }))
+    show()
+    expect(await screen.findByRole('alert')).toHaveTextContent('made by a newer version')
+    expect(screen.getByText(/Update Helmyard/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+  })
+
+  it('says that no check has proven the address', async () => {
+    api.get.mockResolvedValue(statusOf({ way: 'other', origin: 'https://yard.example', unproven: true }))
+    show()
+    expect(await screen.findByText(/No check has found this Helmyard there/)).toBeInTheDocument()
+  })
+
   it('shows a problem with a way to remove it, and no form', async () => {
     api.get.mockResolvedValue(statusOf({ problem: 'the record is no record' }))
     api.remove.mockResolvedValue(saved)

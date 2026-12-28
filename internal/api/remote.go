@@ -43,8 +43,11 @@ type RemoteStatus struct {
 	Origin string     `json:"origin"`
 	// InForce says that the daemon runs with this record. If not, it needs a restart.
 	InForce bool `json:"in_force"`
-	// Problem says why the record is not used.
+	// Unproven says that the address was saved although no check found this Helmyard there.
+	Unproven bool `json:"unproven,omitempty"`
+	// Problem says why the record is not used. A newer one is not removed here either.
 	Problem string `json:"problem,omitempty"`
+	Newer   bool   `json:"newer,omitempty"`
 	// Ways are those that can be set up here.
 	Ways []remote.Way `json:"ways"`
 	// Origins are the https addresses in force, for each of which there can be a QR code.
@@ -65,10 +68,10 @@ func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
 	record, problem := remote.Load(s.cfg.DataDir)
 	out := RemoteStatus{Ways: remote.Ways, Origins: remote.HTTPS(s.origins()), StartedAt: s.started, InForce: sameRecord(record, s.cfg.Remote)}
 	if record != nil {
-		out.Way, out.Origin = record.Way, record.Origin
+		out.Way, out.Origin, out.Unproven = record.Way, record.Origin, record.Unproven
 	}
 	if problem != nil {
-		out.Problem = problem.Error()
+		out.Problem, out.Newer = problem.Error(), errors.Is(problem, remote.ErrNewer)
 	}
 	if s.cfg.Servers != nil {
 		out.ConnectedServers = len(s.cfg.Servers.Status())
@@ -122,16 +125,23 @@ func (s *Server) setRemote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	// A check can take long, and is not to go on for a login that ends or a daemon that stops.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer s.hold(r, &canceler{cancel})()
 	outcome, ok := s.checkAddress(ctx, origin)
 	if !ok {
 		writeJSON(w, http.StatusConflict, apiError{Error: "another address is being checked: try again in some seconds", Reason: reasonCheckRuns})
+		return
+	}
+	if s.refuseEnded(w, r) {
 		return
 	}
 	if outcome != remote.OutcomeHere && !(outcome.MayBeRight() && body.Anyway) {
 		writeJSON(w, http.StatusConflict, apiError{Error: outcomeWords[outcome], Reason: string(outcome)})
 		return
 	}
-	s.changeRemote(ctx, w, r, &remote.Record{Way: body.Way, Origin: origin}, body.Leave)
+	s.changeRemote(ctx, w, r, &remote.Record{Way: body.Way, Origin: origin, Unproven: outcome != remote.OutcomeHere}, body.Leave)
 }
 
 var outcomeWords = map[remote.Outcome]string{
@@ -193,6 +203,12 @@ func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *htt
 	if byHandOnly == nil && !inForce && s.refuseBusyEditor(w) {
 		return
 	}
+	// No login ends from here until it is written: what is written stays after a logout.
+	s.codes.mu.Lock()
+	defer s.codes.mu.Unlock()
+	if s.refuseEnded(w, r) {
+		return
+	}
 	if err := s.writeRecord(next); err != nil {
 		writeError(w, r, err)
 		return
@@ -207,13 +223,31 @@ func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *htt
 		writeJSON(w, http.StatusOK, answer)
 		return
 	}
-	log.Printf("api: restarting to change the remote access")
+	who := "the command line"
+	if loginOf(r) != "" {
+		who = "a browser"
+	}
+	log.Printf("api: %s changed the remote access; restarting", who)
 	if err := s.cfg.Service.Restart(ctx); err != nil {
 		writeError(w, r, errors.Join(err, s.writeRecord(before)))
 		return
 	}
 	answer["restarting"] = true
 	writeJSON(w, http.StatusAccepted, answer)
+}
+
+// refuseEnded answers for a change that is under way while its login ends or the daemon stops, which would
+// otherwise come up again.
+func (s *Server) refuseEnded(w http.ResponseWriter, r *http.Request) bool {
+	switch {
+	case s.gate.isClosed():
+		writeError(w, r, errDaemonStopping)
+	case s.hasEnded(r):
+		writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
+	default:
+		return false
+	}
+	return true
 }
 
 func (s *Server) writeRecord(record *remote.Record) error {

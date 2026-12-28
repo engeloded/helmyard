@@ -23,6 +23,7 @@ func (r *run) remote(ctx context.Context) {
 		Origin  string `json:"origin"`
 		InForce bool   `json:"in_force"`
 		Problem string `json:"problem"`
+		Newer   bool   `json:"newer"`
 		Restart struct {
 			How string `json:"how"`
 		} `json:"restart"`
@@ -34,9 +35,14 @@ func (r *run) remote(ctx context.Context) {
 	case errors.As(err, &refused) && refused.Status == http.StatusNotFound: // a daemon from before
 	case err != nil:
 		r.add(Check{Area: remoteArea, Level: Warn, Message: "could not be read: " + peer.Plain(err.Error(), maxTold)})
+	case got.Newer:
+		r.add(Check{remoteArea, Warn, peer.Plain(got.Problem, maxTold), "helmyard update, or go back to the version that made it"})
 	case got.Problem != "":
 		r.add(Check{remoteArea, Warn, peer.Plain(got.Problem, maxTold), "helmyard remote off"})
+	case got.Way == "" && got.InForce:
 	case got.Way == "":
+		r.add(Check{remoteArea, Warn, "the address was removed, but stays in force until a restart",
+			cmp.Or(peer.Plain(got.Restart.How, maxTold), r.o.Host.restart())})
 	case !got.InForce:
 		r.add(Check{remoteArea, Warn, origin + " is set up, but not in force until a restart",
 			cmp.Or(peer.Plain(got.Restart.How, maxTold), r.o.Host.restart())})

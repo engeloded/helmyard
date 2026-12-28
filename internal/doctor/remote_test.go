@@ -33,7 +33,7 @@ func TestRemoteAccess(t *testing.T) {
 		said, fix    string
 	}{
 		{name: "nothing", answer: `{"way":"","in_force":true}`},
-		{name: "removed, not restarted", answer: `{"way":"","in_force":false}`},
+		{name: "removed, not restarted", answer: `{"way":"","in_force":false}`, level: doctor.Warn, said: "stays in force", fix: "restart"},
 		{name: "an older daemon", err: &client.Refusal{Status: 404, Message: "not found"}},
 		{name: "no answer", err: errors.New("it broke"), level: doctor.Warn, said: "it broke"},
 		{name: "in force", answer: `{"way":"other","origin":"https://h.example.com","in_force":true}`,
@@ -43,6 +43,7 @@ func TestRemoteAccess(t *testing.T) {
 		{name: "by hand", answer: `{"way":"other","origin":"https://h.example.com","restart":{"how":"start serve again"}}`,
 			level: doctor.Warn, said: "restart", fix: "start serve again"},
 		{name: "a problem", answer: `{"problem":"is no \u001b[2Jrecord"}`, level: doctor.Warn, said: "is no [2Jrecord", fix: "helmyard remote off"},
+		{name: "a newer record", answer: `{"problem":"made by a newer version","newer":true}`, level: doctor.Warn, said: "newer", fix: "helmyard update"},
 	} {
 		api := remoteAnswers{answers{}, c.err}
 		if c.answer != "" {

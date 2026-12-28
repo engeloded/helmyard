@@ -79,6 +79,7 @@ func TestWhatStandsAtAnAddress(t *testing.T) {
 		"a page":                          {status(200, "<html>"), OutcomeOther},
 		"nothing there":                   {status(404, ""), OutcomeOther},
 		"a proxy with nothing behind":     {status(502, ""), OutcomeOther},
+		"no client certificate":           {status(400, "<html>No required SSL certificate was sent</html>"), OutcomeSignIn},
 		"a sign-in elsewhere":             {status(302, ""), OutcomeSignIn},
 		"a password":                      {status(401, "<html>"), OutcomeSignIn},
 		"a ban":                           {status(403, "<html>"), OutcomeSignIn},

@@ -200,6 +200,8 @@ func TestRemoteStatus(t *testing.T) {
 		{`{"way":"other","origin":"https://h.example.com","in_force":false,"restart":{"how":"start serve again"}}`, []string{"not in force", "start serve again"}},
 		{`{"way":"","in_force":false,"origins":["https://h.example.com"],"restart":{"available":true}}`, []string{"restart", "helmyard remote off"}},
 		{`{"problem":"made by a newer \u001b]0;x\u0007version","restart":{"available":true}}`, []string{"made by a newer ]0;xversion", "helmyard remote off"}},
+		{`{"problem":"made by a newer version","newer":true}`, []string{"made by a newer version", "helmyard update"}},
+		{strings.Replace(allSet, `"in_force":true`, `"in_force":true,"unproven":true`, 1), []string{"Check:", "saved all the same"}},
 		{`{"way":"other","origin":"https://\u001b[2J","in_force":true,"restart":{"available":true}}`, []string{"https://[2J"}},
 	} {
 		remoteIn(t, &remoteFake{status: c.status}, nil, -1)
@@ -256,6 +258,8 @@ func TestRemoteOff(t *testing.T) {
 		{name: "nothing to remove", args: []string{"--yes"}, status: nothingSet, code: exitOK, said: []string{"Nothing is set up"}},
 		{name: "a broken record", args: []string{"--yes"}, status: `{"problem":"is no record","in_force":true}`,
 			change: `{"restarting":false,"how":"start serve again"}`, code: exitOK, asked: []string{gone}, said: []string{"is no record", "start serve again"}},
+		{name: "a newer record", args: []string{"--yes"}, status: `{"problem":"made by a newer version","newer":true}`, code: exitFailed,
+			said: []string{"made by a newer version", "helmyard update"}},
 		{name: "extra", args: []string{"now"}, status: allSet, code: exitUsage},
 	} {
 		d := remoteIn(t, &remoteFake{status: c.status, change: c.change}, c.typed, 80)

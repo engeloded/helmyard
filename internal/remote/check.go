@@ -126,7 +126,9 @@ func (c *Check) ask(ctx context.Context, via func(*http.Transport)) Outcome {
 		return OutcomeHere
 	case isHelmyard(body):
 		return OutcomeOther // another one: this one would have answered, or noted the host
-	case res.StatusCode >= 300 && res.StatusCode < 400, res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden:
+	// 400 is what nginx says to who comes without the certificate that it wants.
+	case res.StatusCode >= 300 && res.StatusCode < 400, res.StatusCode == http.StatusBadRequest,
+		res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden:
 		return OutcomeSignIn
 	}
 	return OutcomeOther

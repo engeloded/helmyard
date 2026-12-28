@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/remote"
 )
@@ -76,7 +77,7 @@ func TestAnAddressIsCheckedSavedAndRemoved(t *testing.T) {
 	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":" https://Example.com:443/ "}`); status != 202 || !strings.Contains(raw, `"restarting":true`) {
 		t.Fatalf("%d %s", status, raw)
 	}
-	if got := r.remoteStatus(); got.Origin != yard || got.Way != remote.Other || got.InForce || slices.Contains(got.Origins, yard) || r.service.restarted != 1 {
+	if got := r.remoteStatus(); got.Unproven || got.Origin != yard || got.Way != remote.Other || got.InForce || slices.Contains(got.Origins, yard) || r.service.restarted != 1 {
 		t.Fatalf("%+v, restarts %d", got, r.service.restarted)
 	}
 	r.server.cfg.Remote = r.server.recordNow() // as the next start does
@@ -119,7 +120,7 @@ func TestAnAddressThatIsRefused(t *testing.T) {
 	if status, raw := r.call("PUT", "/api/remote", put("true")); status != 200 || !strings.Contains(raw, "helmyard serve") || r.service.restarted != 0 {
 		t.Errorf("saved anyway, by hand: %d %s", status, raw)
 	}
-	if got := r.remoteStatus(); got.Origin != yard || got.InForce || got.Restart.How == "" {
+	if got := r.remoteStatus(); got.Origin != yard || got.InForce || got.Restart.How == "" || !got.Unproven {
 		t.Errorf("%+v", got)
 	}
 }
@@ -138,7 +139,7 @@ func TestNothingIsSavedThatTheNextStartCannotTake(t *testing.T) {
 	r.check(os.WriteFile(path, []byte(`{"version":9}`), 0o600))
 	r.refuses("PUT", "/api/remote", put, "newer_record")
 	r.refuses("DELETE", "/api/remote?leave=true", "", "newer_record")
-	if got := r.remoteStatus(); got.Problem == "" || got.Origin != "" {
+	if got := r.remoteStatus(); got.Problem == "" || got.Origin != "" || !got.Newer {
 		t.Errorf("%+v", got)
 	}
 	r.check(os.WriteFile(path, []byte(`{`), 0o600))
@@ -227,6 +228,64 @@ func TestTheDoorOfACheck(t *testing.T) {
 	}
 	if status, _ := ask("example.com", path); status != 403 {
 		t.Errorf("after the check: %d", status)
+	}
+}
+
+// The address stays after a logout, so nobody who was logged out may still set one.
+func TestAChangeEndsWithItsLogin(t *testing.T) {
+	const put = `{"way":"other","origin":"` + yard + `","anyway":true,"leave":true}`
+	for name, end := range map[string]func(r *rig, id string){
+		"ended from the list": func(r *rig, id string) { r.call("DELETE", "/api/logins/"+id, "") },
+		"all ended":           func(r *rig, _ string) { r.call("DELETE", "/api/logins", "") },
+		"stopping":            func(r *rig, _ string) { go r.server.Stop() },
+	} {
+		r := newRig(t)
+		own := browser(r.loginAs("one"), with("Origin", r.page))
+		id := r.devices()[0].ID
+		r.reachedAt(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) {
+			end(r, id)
+			select {
+			case <-q.Context().Done(): // the check is given up at once
+			case <-time.After(5 * time.Second):
+				t.Errorf("%s: the check goes on", name)
+			}
+		}))
+		if status, raw := r.call("PUT", "/api/remote", put, own); status != 401 && status != 503 {
+			t.Errorf("%s: %d %s", name, status, raw)
+		}
+		if _, err := os.Stat(filepath.Join(r.dir, remote.RecordFile)); err == nil || r.service.restarted != 0 {
+			t.Errorf("%s: written, restarts %d", name, r.service.restarted)
+		}
+	}
+	// After the check, too: here the login ends while the service is asked.
+	r := newRig(t)
+	r.proxied(nil)
+	own := browser(r.loginAs("one"), with("Origin", r.page))
+	r.service.asked = func() { r.call("DELETE", "/api/logins", "") }
+	if status, raw := r.call("PUT", "/api/remote", put, own); status != 401 || r.service.restarted != 0 {
+		t.Errorf("%d %s", status, raw)
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, remote.RecordFile)); err == nil {
+		t.Error("written")
+	}
+}
+
+// Nobody pushes out the code of another.
+func TestTheCodesOfOneMakerLeaveTheOthers(t *testing.T) {
+	r := newRig(t)
+	own := browser(r.loginAs("one"), with("Origin", r.page))
+	first := r.code()
+	var made []string
+	for range maxCodes + 1 {
+		_, raw := r.call("POST", "/api/login/code", `{"origin":"https://tunnel.example"}`, own)
+		var got struct{ Code string }
+		r.check(json.Unmarshal([]byte(raw), &got))
+		made = append(made, got.Code)
+	}
+	for text, want := range map[string]int{first: 204, made[0]: 401, made[1]: 204, made[maxCodes]: 204} {
+		if res := r.try(text, r.page); res.StatusCode != want {
+			t.Errorf("%d, not %d", res.StatusCode, want)
+		}
 	}
 }
 

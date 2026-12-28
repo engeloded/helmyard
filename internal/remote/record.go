@@ -46,6 +46,8 @@ type Record struct {
 	Way     Way `json:"way"`
 	// Origin is the address, as a browser names it.
 	Origin string `json:"origin"`
+	// Unproven says that no check found this Helmyard at the address, and the user saved it all the same.
+	Unproven bool `json:"unproven,omitempty"`
 }
 
 // Load reads the record, nil when there is none. One that this program does not understand is an error, and
@@ -87,7 +89,8 @@ func errBroken(why string) error {
 	return fmt.Errorf("the record of the remote access (%s) %s", RecordFile, why)
 }
 
-// Save replaces the record in one step.
+// Save replaces the record so that at every moment, also after a power loss, the old or the new one is
+// there whole.
 func Save(dir string, record Record) (err error) {
 	record.Version = recordVersion
 	raw, err := json.Marshal(record)
@@ -104,10 +107,17 @@ func Save(dir string, record Record) (err error) {
 		}
 	}()
 	_, err = f.Write(raw)
-	if err = errors.Join(err, f.Close()); err != nil {
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(dir, RecordFile))
+	if err = os.Rename(f.Name(), filepath.Join(dir, RecordFile)); err != nil {
+		return err
+	}
+	if folder, err := os.Open(dir); err == nil { // the file is there; this only makes it last
+		_ = folder.Sync()
+		_ = folder.Close()
+	}
+	return nil
 }
 
 // Remove forgets the record. None is no error.
@@ -143,6 +153,10 @@ func HTTPS(origins []string) []string {
 // hostName is a name as it stands in a certificate. One with other letters has its xn-- form here.
 var hostName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// oldNumber is the end of what a browser takes for an IPv4 address in one of its old forms, such as 127.1
+// or 0x7f.1, and so reads as another address than the one that was typed.
+var oldNumber = regexp.MustCompile(`(^|\.)([0-9]+|0x[0-9a-f]*)$`)
+
 // ParseOrigin makes the address that a user typed what a browser sends as Origin, or says what is wrong
 // with it.
 func ParseOrigin(typed string) (string, error) {
@@ -158,6 +172,8 @@ func ParseOrigin(typed string) (string, error) {
 	switch {
 	case host == "localhost" || strings.HasSuffix(host, ".localhost") || ip != nil && (ip.IsLoopback() || ip.IsUnspecified()):
 		return "", errors.New("this name means the device itself on every device: give the one that others reach")
+	case ip == nil && oldNumber.MatchString(host), ip != nil && ip.To4() != nil && strings.Contains(host, ":"):
+		return "", errors.New("write an IPv4 address as four numbers, such as https://192.0.2.7")
 	case ip == nil && (len(host) > 253 || !hostName.MatchString(host)):
 		return "", errors.New("this is no full name of a host. Write one with other letters in its xn-- form")
 	case ip != nil:

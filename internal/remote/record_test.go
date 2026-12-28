@@ -91,6 +91,7 @@ func TestParseOrigin(t *testing.T) {
 		"https://yard.example:443":      "https://yard.example",
 		"https://yard.example:8443":     "https://yard.example:8443",
 		"https://192.0.2.7":             "https://192.0.2.7",
+		"https://a1.b2.c3":              "https://a1.b2.c3",
 		"https://[2001:DB8::1]:8443":    "https://[2001:db8::1]:8443",
 		"https://xn--bcher-kva.example": "https://xn--bcher-kva.example",
 	} {
@@ -106,7 +107,7 @@ func TestParseOrigin(t *testing.T) {
 		"", "yard.example", "http://yard.example", "https://", "https:yard.example", "https://yard", "https://yard.example/x", "https://yard.example/?", "https://yard.example?a=b",
 		"https://yard.example#x", "https://yard.example#", "https://me@yard.example", "https://yard.example:", "https://yard.example:0", "https://yard.example:99999",
 		"https://localhost", "https://a.localhost", "https://127.0.0.1", "https://[::1]", "https://0.0.0.0", "https://bücher.example", "https://-a.example", "https://a..example",
-		"https://yard.example.", "https://yard.example\r\nX: y", "https://*.example", "https://yard.example\\evil", "javascript:alert(1)", "https://yard .example",
+		"https://yard.example.", "https://yard.example\r\nX: y", "https://*.example", "https://yard.example\\evil", "javascript:alert(1)", "https://127.1", "https://0x7f.1", "https://0177.0.0.1", "https://1.2.3.4.5", "https://a.0x", "https://[::ffff:192.0.2.7]", "https://yard .example",
 		"https://" + strings.Repeat("a", 64) + ".example", "https://" + strings.Repeat("abcdefgh.", 30) + "example",
 	} {
 		if got, err := ParseOrigin(typed); err == nil {
