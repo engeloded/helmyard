@@ -9,7 +9,7 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -205,6 +205,15 @@ CREATE TABLE servers (
 
 // schemaV10 keeps how far the bell of a server was taken over, -1 before it was first read.
 const schemaV10 = `ALTER TABLE servers ADD COLUMN bell_mark INTEGER NOT NULL DEFAULT -1;`
+
+// schemaV11 keeps the last turn of a session whose end the user has seen.
+const schemaV11 = `
+CREATE TABLE seen_turns (
+	session_id      TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+	conversation_id TEXT NOT NULL,
+	turn_ended_at   TEXT NOT NULL
+);
+`
 
 // schemaV4 is the queue of messages between sessions. seq is the order in which they came. The
 // sessions are no references: what became of a message can be asked after either is deleted. The
