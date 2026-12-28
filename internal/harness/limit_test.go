@@ -105,6 +105,12 @@ func TestReadQuota(t *testing.T) {
 		"both windows":        {[]string{codexWindows, both}, `[{"window":"five_hour","used_percent":42.4,"until":"2026-11-03T10:00:00Z"},{"window":"weekly","used_percent":17,"until":"2026-11-04T06:35:24Z"}]`},
 		"another limit's":     {[]string{codexWindows, other}, `[{"window":"weekly","used_percent":100,"until":"2026-11-04T06:35:24Z"}]`},
 		"no reset, no length": {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":3}}}}`}, `[{"used_percent":3}]`},
+		"a reset in ms":       {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":3,"resets_at":1793774124000}}}}`}, `[{"used_percent":3}]`},
+		"no percentage":       {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":300}}}}`}, `null`},
+		"a null percentage":   {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":null}}}}`}, `null`},
+		"a text percentage":   {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":"42"}}}}`}, `null`},
+		"a negative one":      {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":-1}}}}`}, `null`},
+		"none used":           {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":0}}}}`}, `[{"used_percent":0}]`},
 		"nothing said":        {[]string{codexHit, `{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":null}}`}, `null`},
 	} {
 		t.Run(name, func(t *testing.T) {

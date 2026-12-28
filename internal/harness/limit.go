@@ -124,10 +124,28 @@ type codexLimits struct {
 }
 
 type codexWindow struct {
-	Used     float64 `json:"used_percent"`
+	Used     percent `json:"used_percent"`
 	Minutes  int     `json:"window_minutes"`
 	ResetsAt int64   `json:"resets_at"`
 }
+
+// percent is a share that Codex wrote. Anything but a number from 0 up counts as not said.
+type percent struct {
+	value float64
+	said  bool
+}
+
+func (p *percent) UnmarshalJSON(raw []byte) error {
+	var value *float64
+	if json.Unmarshal(raw, &value) == nil && value != nil && *value >= 0 {
+		*p = percent{*value, true}
+	}
+	return nil
+}
+
+// latestReset is in the year 2106, in seconds. A time beyond it is in another unit, and one past
+// the year 9999 cannot be written as JSON at all.
+const latestReset = 1 << 32
 
 type limitReading struct {
 	limit   *Limit
@@ -248,7 +266,7 @@ func codexLimited(failure json.RawMessage) (usage, rate bool) {
 // spent is the window that is used up, the one that lasts longest of two.
 func (c codexLimits) spent() (window LimitWindow, resetsAt int64) {
 	for _, w := range []*codexWindow{c.Primary, c.Secondary} {
-		if w == nil || w.Used < 100 || w.ResetsAt <= resetsAt {
+		if w == nil || w.Used.value < 100 || w.ResetsAt <= resetsAt {
 			continue
 		}
 		window, resetsAt = w.window(), w.ResetsAt
@@ -300,11 +318,11 @@ func ReadQuota(path string) ([]QuotaWindow, error) {
 	}
 	var quota []QuotaWindow
 	for _, w := range []*codexWindow{last.Primary, last.Secondary} {
-		if w == nil {
+		if w == nil || !w.Used.said {
 			continue
 		}
-		one := QuotaWindow{Window: w.window(), Used: w.Used}
-		if w.ResetsAt > 0 {
+		one := QuotaWindow{Window: w.window(), Used: w.Used.value}
+		if w.ResetsAt > 0 && w.ResetsAt < latestReset {
 			until := time.Unix(w.ResetsAt, 0).UTC()
 			one.Until = &until
 		}

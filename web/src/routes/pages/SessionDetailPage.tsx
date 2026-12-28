@@ -410,15 +410,18 @@ export function SessionDetailPage() {
           {backButton}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
-            {/* A part that does not fit goes to a second line, which is out of sight. */}
+            {/* A part that does not fit goes to a second line, which is out of sight. The quota
+                stands beside them, so that a long model name does not push it there. */}
             {currentSession && (
-              <p data-session-setup className="flex h-4 flex-wrap overflow-hidden text-xs leading-4 text-muted-foreground">
-                <ServerLabel of={sessionId} className="mr-2" />
-                {setupParts(setup, currentSession.harness, currentSession.agent).map((part, i) => (
-                  <span key={i} className={i > 0 ? 'whitespace-pre' : undefined}>{i > 0 && ' · '}{part}</span>
-                ))}
-                <QuotaUsed quota={liveRow?.quota} short className="ml-2" />
-              </p>
+              <div className="flex h-4 gap-2 text-xs leading-4 text-muted-foreground">
+                <p data-session-setup className="flex h-4 min-w-0 flex-wrap overflow-hidden">
+                  <ServerLabel of={sessionId} className="mr-2" />
+                  {setupParts(setup, currentSession.harness, currentSession.agent).map((part, i) => (
+                    <span key={i} className={i > 0 ? 'whitespace-pre' : 'truncate'}>{i > 0 && ' · '}{part}</span>
+                  ))}
+                </p>
+                <QuotaUsed quota={liveRow?.quota} short className="shrink-0 whitespace-nowrap" />
+              </div>
             )}
           </div>
           {viewSwitch}
