@@ -38,15 +38,32 @@ free_number() {
     fi
 }
 
+# The host can be busy with the disk for a moment. Then pct destroys the container, only warns and leaves the disk.
+free_disk() {
+    for _ in $(seq 20); do
+        rows=$(sudo -n pvesm list "$storage" --vmid "$id") || return 1
+        case $rows in *"$disk "*) ;; *) return 0 ;; esac
+        # Somebody can have the number by now, and the disk's name with it.
+        if pct config "$id" >/dev/null 2>&1; then return 1; fi
+        sudo -n pvesm free "$disk" >/dev/null 2>&1 || sleep 3
+    done
+    return 1
+}
+
 made=
 finish() {
     status=$?
     trap - EXIT INT TERM
     # Only ours: the number must still have our name.
     if [ -n "$made" ] && [ -z "${KEEP:-}" ] && [ "$(pct config "$id" | sed -n 's/^hostname: //p')" = "$name" ]; then
+        disk=$(pct config "$id" | sed -n 's/^rootfs: \([^,]*\).*/\1/p')
         pct stop "$id" >/dev/null 2>&1 || true
-        pct destroy "$id" >/dev/null
-        echo "container $id is destroyed"
+        if pct destroy "$id" >/dev/null && free_disk; then
+            echo "container $id is destroyed"
+        else
+            echo "container $id or its disk $disk is left: look at it" >&2
+            status=1
+        fi
     fi
     exit "$status"
 }

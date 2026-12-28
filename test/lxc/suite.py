@@ -28,7 +28,7 @@ The parts, with --only by name or as PART/CASE for one case, such as --only A,B/
   F       the upgrade of the published release, going back, and the uninstall
   G       the core on the other templates
 
-It takes about an hour. It does not cover macOS, real agents, HTTPS and phones.
+It takes about half an hour. It does not cover macOS, real agents, HTTPS and phones.
 """
 import argparse
 import concurrent.futures
@@ -202,7 +202,7 @@ class Suite:
         """run.sh as it is, with a name of this run. It makes and destroys one container by itself."""
         part = Part(self.report, "run.sh")
         old, new = f"{self.folder}/published/{release.ARCHIVE.format(release.PUBLISHED)}", f"{self.folder}/releases/{release.THIS}/{release.ARCHIVE.format(release.THIS)}"
-        env = {**os.environ, "NAME": f"{PREFIX}-{self.host.run_id}-lifecycle"}
+        env = {**os.environ, "NAME": f"{PREFIX}-{self.host.run_id}-lifecycle", "KEEP": ""}  # nothing is used of it again
         if not self.options.vscode:
             env["WITHOUT_VSCODE"] = "1"
             part.skip("VS Code in the page", "its license has to be accepted: --vscode does that")
