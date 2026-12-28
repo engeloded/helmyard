@@ -24,6 +24,7 @@ import { QuotaUsed } from '@/components/QuotaUsed'
 import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
+import { ChangesCount } from '@/components/session/Changes'
 import { SessionSide } from '@/components/session/SessionSide'
 import { checkTerminal, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
@@ -500,6 +501,9 @@ export function SessionDetailPage() {
           </nav>
         </SheetContent>
       </Sheet>
+      {currentSession && inChat && !sideOpen && (
+        <ChangesCount key={sessionId} sessionId={sessionId} stamp={`${currentSession.state} ${currentSession.updated_at}`} onCount={onCount} />
+      )}
       <Sheet open={!side.beside && side.isOpen} onOpenChange={setSideOpen}>
         <SheetContent side="right" className="w-[min(26rem,calc(100vw-2rem))] max-w-none overflow-y-auto pb-safe pt-3">
           <SheetTitle className="px-4 pr-14 text-sm text-muted-foreground">Files and timeline</SheetTitle>
