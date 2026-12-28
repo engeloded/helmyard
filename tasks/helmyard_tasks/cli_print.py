@@ -41,8 +41,38 @@ def move_text(data: dict[str, Any], *, undo: bool) -> str:
             [f"{c['ticket_id']} {c['field']}: {c['counts']!r}, and further on {c['other']!r}" for c in data["copies"]],
         )
         lines += _part("Not taken along: INDEX.md, the dates in the lists of members, and", data["left_out"])
+    if "written" in data:
+        lines += [f"  tickets       {data['tickets']}", f"  files         {data['written']} to write, {data['removed']} to remove"]
     lines += _part("Problems, to be corrected in the files" if not undo else "Problems", data["problems"])
     lines += _part("What keeps a write to the files from being made now", data["blocked_by"])
+    return "\n".join([*lines, "", *data["notes"]])
+
+
+def backups_text(data: dict[str, Any]) -> str:
+    lines = [f"  {one['at']}  {one['kind']:<6}  {one['bytes']:>10} bytes  {one['file']}" for one in data["backups"]]
+    return "\n".join([f"Backups of {data['name']} in {data['folder']}:", *(lines or ["  (none)"])])
+
+
+def restore_text(data: dict[str, Any]) -> str:
+    """What ``project restore`` did, or would do."""
+    said = "is restored" if data["applied"] else "can be restored" if data["ok"] else "cannot be restored now"
+    lines = [
+        f"{data['name']}: {said}", f"  source    {data['source']}, of project {data['source_project']}",
+        f"  tickets   {data['tickets']}",
+    ]
+    lines += [f"  database  {data['database']}"] if data["database"] else []
+    lines += [f"  replaces  {data['replaces']}"] if data["replaces"] else []
+    if data["not_readable"]:
+        lines += ["", f"The board that is there now cannot be compared: {data['not_readable']}"]
+    if data["compared"] is not None:
+        for key, title in (
+            ("only_now", "Tickets that only the board of now has"), ("only_restored", "Tickets that only the restored board has"),
+            ("different", "Tickets that differ"),
+        ):
+            lines += _part(f"{title} ({len(data['compared'][key])})", data["compared"][key])
+    if data["settings"] is not None:
+        lines += ["", "Settings:", json.dumps(data["settings"], indent=2, ensure_ascii=False)]
+    lines += _part("What keeps it from being made now", data["blocked_by"])
     return "\n".join([*lines, "", *data["notes"]])
 
 

@@ -255,3 +255,10 @@ def test_what_a_board_tells_of_its_settings_and_their_digest(tmp_path):
     second = load_project(file)
     assert second == first and second.digest != first.digest
     assert first.digest == hashlib.sha256(b"shop\0" + file.read_bytes()[:-1]).hexdigest()
+
+
+def test_how_many_backups_are_kept():
+    assert _parse().backup_keep == 7 and _parse(backup={"keep": 0}).backup_keep == 0
+    for wrong in (-1, 1001, "7"):
+        with pytest.raises(SettingsError, match="backup.keep"):
+            _parse(backup={"keep": wrong})

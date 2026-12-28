@@ -137,3 +137,10 @@ def test_a_place_that_is_helmyards_own(published):  # noqa: F811
     make_remote(inside)
     code, answer = published.publish("--remote", inside, "--private", onto="none")
     assert code == 1 and "Helmyard's own folder" in answer["error"]
+
+
+def test_a_write_over_mcp_tells_that_the_backup_failed(published):
+    published.path.with_name("shop.backups").write_text("in the way")
+    assert "daily backup" in ask_to_write(published)["backup"]
+    published.path.with_name("shop.backups").unlink()
+    assert "backup" not in ask_to_write(published)

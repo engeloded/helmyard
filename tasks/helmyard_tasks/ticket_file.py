@@ -432,10 +432,14 @@ def parse_legacy_file(
 # ---------------------------------------------------------------------- writing
 
 
+#: A file system takes names of 255 bytes.
+_SLUG_LENGTH = 200
+
+
 def file_name(ticket: Ticket) -> str:
     """``<id>-<priority>-<first five words of the title>.md``."""
     words = re.sub(r"[^a-z0-9\s]", "", ticket.title.lower()).split()
-    slug = "-".join(words[:5]) or "task"
+    slug = "-".join(words[:5])[:_SLUG_LENGTH] or "task"
     return f"{ticket.id}-{ticket.priority.value}-{slug}.md"
 
 

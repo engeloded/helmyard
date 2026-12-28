@@ -15,13 +15,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from helmyard_tasks import importing, projects, publication_status, publish_commands
+from helmyard_tasks import backups, importing, projects, publication_status, publish_commands, restoring, returning
 from helmyard_tasks.backend import TaskBackend
 from helmyard_tasks.branch import check_branch
 from helmyard_tasks.cli_parser import axis_dest, build_parser
-from helmyard_tasks.cli_print import move_text, print_answer, publish_text
+from helmyard_tasks.cli_print import backups_text, move_text, print_answer, publish_text, restore_text
 from helmyard_tasks.errors import (
     BackendUnsupportedError,
+    BoardError,
     DefaultMappingMissingError,
     ProjectChoiceError,
     TaskCoreError,
@@ -322,6 +323,13 @@ def _release_readiness_report(backend: ReleaseReports, args: argparse.Namespace)
     return (EXIT_OK if result[backend.project.release.ready_key] else EXIT_ERROR), result
 
 
+def _backup(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    if not isinstance(backend, SqliteBackend):
+        raise BoardError("this board is in files, which their own repository keeps")
+    folder = args.folder.absolute() if args.folder is not None else backups.folder_of(backend.project)
+    return EXIT_OK, {"file": str(backups.make(backend.project, folder))}
+
+
 COMMANDS: dict[str, Callable[[TaskBackend, argparse.Namespace], Answer]] = {
     "create": _create,
     "chunk-create": _chunk_create,
@@ -346,6 +354,7 @@ COMMANDS: dict[str, Callable[[TaskBackend, argparse.Namespace], Answer]] = {
     "status": _board,
     "release-rollup": _release_rollup,
     "publication": lambda backend, _args: publish_commands.publication(backend),
+    "backup": _backup,
     "export": lambda backend, args: publish_commands.write_export(backend, args.folder),
     "validate": _validate,
     "migrate": _migrate,
@@ -375,6 +384,8 @@ def _project_command(args: argparse.Namespace) -> int:
         )
     if args.action == "import":
         return _import(args, places)
+    if args.action == "restore":
+        return _restore(args, places)
     if args.action == "publish":
         return _project_publish(args, places)
     registry = Registry.read(places)
@@ -415,12 +426,26 @@ def _add_project(args: argparse.Namespace, places: Places) -> int:
 def _import(args: argparse.Namespace, places: Places) -> int:
     if args.undo and args.database is not None:
         raise ProjectChoiceError("--database is for the way into a database, not for --undo")
-    if args.undo:
+    if args.write and not args.undo:
+        raise ProjectChoiceError("--write goes with --undo")
+    if args.write:
+        answer = returning.write_back(places, args.name, apply=args.apply)
+    elif args.undo:
         answer = importing.undo(places, args.name, apply=args.apply)
     else:
         path = Path(args.database) if args.database is not None else None
         answer = importing.import_board(places, args.name, path=path, apply=args.apply)
     _done(args, answer, move_text(answer, undo=args.undo))
+    return EXIT_OK if answer["ok"] else EXIT_ERROR
+
+
+def _restore(args: argparse.Namespace, places: Places) -> int:
+    wish = restoring.Wish(args.backup, args.published, args.root, args.remote, args.branch, args.leave_waiting)
+    if wish == restoring.Wish() and not args.apply:
+        found = restoring.backups_of(places, args.name)
+        return _done(args, found, backups_text(found))
+    answer = restoring.restore(places, args.name, wish, apply=args.apply)
+    _done(args, answer, restore_text(answer))
     return EXIT_OK if answer["ok"] else EXIT_ERROR
 
 
@@ -564,7 +589,9 @@ def main(argv: list[str] | None = None) -> int:
     def work() -> int:
         return _told(use_json, run)
 
-    publishes = words[:1] == ["publish"] or words[:2] == ["project", "publish"]
+    publishes = words[:1] == ["publish"] or words[:2] == ["project", "publish"] or (
+        words[:2] == ["project", "restore"] and "--published" in words
+    )
     return publish_commands.alone(work) if publishes else work()
 
 
@@ -620,6 +647,7 @@ def _run(project: Project, args: argparse.Namespace) -> int:
         return _fail(f"failed to open task backend: {exc}", EXIT_ERROR, args.use_json)
     exit_code, data = COMMANDS[args.command](backend, args)
     _warn_of_publication(project, backend)
+    _warn_of_backup(backend)
     if args.use_json:
         print(json.dumps({"ok": True, "data": data}, indent=2))
     else:
@@ -632,6 +660,11 @@ def _warn_of_publication(project: Project, backend: TaskBackend) -> None:
     found = publication_status.short(project, backend.publication) if isinstance(backend, SqliteBackend) else None
     if found is not None and found["reason"] is not None:
         print(f"note: publishing is {found['state']}. {found['reason']}", file=sys.stderr)
+
+
+def _warn_of_backup(backend: TaskBackend) -> None:
+    if isinstance(backend, SqliteBackend) and backend.backup_failure is not None:
+        print(f"note: {backend.backup_failure}", file=sys.stderr)
 
 
 def _fail(message: str, exit_code: int, use_json: bool) -> int:

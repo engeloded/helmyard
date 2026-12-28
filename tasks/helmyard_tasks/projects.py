@@ -17,7 +17,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from helmyard_tasks import database, git, index_file, publish_process
+from helmyard_tasks import backups, database, git, index_file, publish_process
 from helmyard_tasks.backend import TaskBackend
 from helmyard_tasks.contract import load_contract, load_mapping
 from helmyard_tasks.errors import BoardError, GitStateError, ProjectChoiceError, SettingsError, TaskCoreError
@@ -330,6 +330,7 @@ def open_backend(project: Project, places: Places) -> TaskBackend:
     )
     backend.check_settings = lambda: require_same_settings(project, places)
     if isinstance(backend, SqliteBackend):
+        backend.before_write = lambda board: backups.daily(project, board)
         backend.after_write = lambda: publish_process.start(project.name)
         backend.check_target = lambda: Registry.read(places).refuse_same_target(project, strict=True)
     return backend
@@ -483,12 +484,24 @@ def _refuse_board_beside(project: Project, places: Places, *, adopt: bool) -> No
             "moved into a database once, these files are an old copy, and sqlite.path of the old settings names "
             "the database"
         )
-    usual = places.boards / f"{project.name}.db" if places.boards is not None else None
-    if usual is not None and os.path.lexists(usual) and (asked is None or not _same_file(usual, asked)):
-        raise BoardError(
-            f"there is a database for a project of this name at {usual}. If it is this one's, put the settings "
-            f"file {file} back, or add the project with --database alone. Else move the database away"
-        )
+    refuse_database_beside(project, places)
+
+
+def refuse_database_beside(project: Project, places: Places) -> None:
+    """Refuse a new project while a board of its name is at the usual place, or where a restore
+    puts one."""
+    if places.boards is None:
+        return
+    asked = project.sqlite_path if project.backend == SQLITE else None
+    usual = places.boards / f"{project.name}.db"
+    # No project's name has a dot in it.
+    for found in (usual, *sorted(places.boards.glob(f"{project.name}.*.db"))):
+        if os.path.lexists(found) and (asked is None or not _same_file(found, asked)):
+            advice = "or add the project with --database alone" if found == usual else "with this path in it (sqlite.path)"
+            raise BoardError(
+                f"there is a database for a project of this name at {found}. If it is this one's, put the settings "
+                f"file {places.file(project.name)} back, {advice}. Else move the database away"
+            )
 
 
 def add_project(
@@ -505,9 +518,16 @@ def add_project(
     if name in registry.names:
         raise ProjectChoiceError(f"there is a project {name!r} already: {file}")
     registry.refuse_twins(project, new=True)
-    _refuse_linked_worktree(project)
+    refuse_linked_worktree(project)
     _refuse_board_beside(project, places, adopt=adopt)
     _check_new_board(project, places, adopt=adopt)
+    write_new_settings(places, name, text)
+    return project
+
+
+def write_new_settings(places: Places, name: str, text: str) -> None:
+    """Hold :func:`registering`."""
+    file = places.file(name)
     temporary = file.with_name(f".{file.name}.tmp-{os.getpid()}")
     try:
         temporary.write_text(text, encoding="utf-8")
@@ -518,7 +538,13 @@ def add_project(
         raise ProjectChoiceError(f"cannot write {file}: {exc}") from exc
     finally:
         temporary.unlink(missing_ok=True)
-    return project
+
+
+def require_name(name: str) -> None:
+    if not valid_name(name):
+        raise ProjectChoiceError(
+            f"{name!r} is no project name: use a-z, 0-9, _ and -, and start with a letter or digit"
+        )
 
 
 def new_settings(
@@ -527,10 +553,7 @@ def new_settings(
 ) -> tuple[Project, str]:
     """The project and its file's text; nothing is written. A database is given with its full
     path: from then on the file alone says where it is."""
-    if not valid_name(name):
-        raise ProjectChoiceError(
-            f"{name!r} is no project name: use a-z, 0-9, _ and -, and start with a letter or digit"
-        )
+    require_name(name)
     settings: dict[str, object] = {"version": VERSION, "root": str(root.resolve())}
     if prefix is not None:
         settings["ids"] = {"prefix": prefix}
@@ -610,7 +633,7 @@ def refuse_to_dirty(project: Project, places: Places, path: Path) -> None:
             )
 
 
-def _refuse_linked_worktree(project: Project) -> None:
+def refuse_linked_worktree(project: Project) -> None:
     """A worktree comes and goes. Its project belongs to the main checkout, if there is one."""
     mine = git.repository(project.root)
     if mine is None or not mine.linked:

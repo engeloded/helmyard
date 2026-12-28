@@ -92,10 +92,38 @@ def _add_projects(sub) -> None:
         "--undo", action="store_true",
         help="back to the files, while nothing was written to the database; without --apply only tell whether it can",
     )
+    move.add_argument(
+        "--write", action="store_true",
+        help="with --undo, also after writes: write the tickets as files again and commit them",
+    )
+    _add_restore(actions)
     _add_publishing(actions)
     actions.add_parser("list", help="list all projects")
     check = actions.add_parser("check", help="check one project or all")
     check.add_argument("name", nargs="?")
+
+
+def _add_restore(actions) -> None:
+    restore = actions.add_parser(
+        "restore", help="list the backups of a database, or make the board again from one or from its repository",
+        description="Without --apply nothing is changed: it tells what would differ. The board gets a new database, "
+        "and the old one stays where it is. Nothing is published afterwards until you accept it with project publish.",
+    )
+    restore.add_argument("name")
+    restore.add_argument("--backup", type=Path, metavar="FILE", help="from this backup")
+    restore.add_argument(
+        "--published", nargs="?", const="", metavar="COMMIT",
+        help="from the private repository: its newest whole board, or the one of a commit",
+    )
+    restore.add_argument(
+        "--root", type=Path, metavar="FOLDER", help="the project's folder, if its settings are lost too: they are made again"
+    )
+    restore.add_argument("--remote", metavar="ADDRESS", help="the repository (default: that of the settings)")
+    restore.add_argument("--branch", help="its branch (default: that of the settings, else main)")
+    restore.add_argument(
+        "--leave-waiting", action="store_true", help="also if changes wait to be published, which then stay in the old database"
+    )
+    restore.add_argument("--apply", action="store_true", help="do it (default: only tell)")
 
 
 def _add_publishing(actions) -> None:
@@ -274,6 +302,8 @@ def _add_maintenance(sub, project: Project) -> None:
     )
     publish.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
     sub.add_parser("publication", help="show how far the board is published")
+    backup = sub.add_parser("backup", help="copy a database now, also while it is used; such a copy is never deleted")
+    backup.add_argument("folder", nargs="?", type=Path, help="default: the folder of the daily backups")
     export = sub.add_parser("export", help="write a database's tickets as files into a new folder")
     export.add_argument("folder", type=Path)
     branch = sub.add_parser(

@@ -71,6 +71,10 @@ class SqliteBackend(ReleaseReports):
         self._today = today
         #: Called after a write that leaves something to publish.
         self.after_write: Callable[[], None] = lambda: None
+        #: Called with the board's id at the start of a write. What it answers is wrong with the backup.
+        self.before_write: Callable[[str], str | None] = lambda _board: None
+        #: Why the last write could make no backup, None if nothing is wrong.
+        self.backup_failure: str | None = None
         #: Before tickets are sent: raises if another board is published to the same place.
         self.check_target: Callable[[], None] = lambda: None
         #: How the publication was at the last write, None if this board is not published.
@@ -204,6 +208,8 @@ class SqliteBackend(ReleaseReports):
         waits = False
         with self._database.write() as tx:
             self.check_settings()
+            if not unnamed:
+                self.backup_failure = self.before_write(tx.board)
             queues = self.project.publish is not None and not unnamed
             if queues:
                 publication_state.catch_up(tx, self.project)
@@ -498,10 +504,12 @@ class SqliteBackend(ReleaseReports):
             return updates if dry_run else [self._store(tx, ticket) for ticket in updates]
 
     def fill(
-        self, tickets: Iterable[Ticket], members: Mapping[str, Sequence[str]], details: Mapping[str, str]
+        self, tickets: Iterable[Ticket], members: Mapping[str, Sequence[str]], details: Mapping[str, str],
+        *, revisions: Mapping[str, int] | None = None, changes: int = 0,
     ) -> None:
         """Write a whole board into this empty one, all or nothing, with ids, dates, order and
-        documents exactly as they are given. *members* and *details* are by ticket id."""
+        documents exactly as they are given. *members*, *details* and *revisions* are by ticket
+        id. A ticket's revision is 1 unless it is given. *changes* is how many there were before."""
         ids = self.project.ids
         with self._write("imported", unnamed=True) as tx:
             if tx.execute("SELECT 1 FROM tickets").fetchone():
@@ -514,13 +522,15 @@ class SqliteBackend(ReleaseReports):
                 if ticket.id in known:
                     raise ValueError(f"{ticket.id} is there twice")
                 known.add(ticket.id)
-                self._write_row(tx, ticket, 1, new=True)
+                self._write_row(tx, ticket, (revisions or {}).get(ticket.id, 1), new=True)
             if strange := sorted((set(members) | set(details)) - known):
                 raise ValueError("members or a detail text of no ticket: " + ", ".join(strange))
             for epic_id, listed in members.items():
                 _replace_list(tx, "chunk_members", "epic_id", "member_id", epic_id, listed)
             for ticket_id, text in details.items():
                 tx.execute("INSERT INTO ticket_details (ticket_id, text) VALUES (?, ?)", (ticket_id, text))
+            if changes:
+                publication_state.change(tx, changes=changes)
 
 
 def _verified_status(ticket: Ticket) -> TicketStatus | None:
