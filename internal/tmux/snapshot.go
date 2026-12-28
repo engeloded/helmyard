@@ -73,7 +73,10 @@ func compose(p paneState, parts *snapshotParts, tail []byte) []byte {
 	if p.history == 0 && p.alternate {
 		body, joined = nil, nil // capture-pane gives the first row where there is no history
 	}
-	w := &lineWriter{b: &b}
+	w := &lineWriter{b: &b, past: len(body) - p.rows}
+	if p.alternate {
+		w.past = len(body) // the normal screen follows, and is not changed any more
+	}
 	w.rows(body, joined)
 	if p.alternate {
 		w.rows(parts.saved, parts.savedJoined)
@@ -136,6 +139,17 @@ type lineWriter struct {
 	written bool
 	open    bool // the row written last goes on in the next
 	painted bool // the line written last had a background
+	lines   int  // the attributes in force that show on a blank, a bit for each
+	past    int  // how many of the rows to come are history, which nothing edits any more
+}
+
+// onBlank are the SGR parameters that show on a blank cell too, and those that end them.
+var onBlank = map[int]struct {
+	bit int
+	on  bool
+}{
+	4: {1, true}, 21: {1, true}, 24: {1, false}, 7: {2, true}, 27: {2, false},
+	9: {4, true}, 29: {4, false}, 53: {8, true}, 55: {8, false},
 }
 
 // rows writes rows, of which those that wrapped run on into the next by themselves.
@@ -152,8 +166,19 @@ func (w *lineWriter) rows(rows, joined [][]byte) {
 		}
 		w.written, w.open = true, goesOn[i]
 		w.painted = w.painted || w.bg != ""
-		w.b.Write(row)
 		w.follow(row)
+		// tmux fills a row with blanks up to what it has room for, which the program never
+		// wrote. Where nothing shows on them, a search and a line's end are not to see them.
+		isPast := w.past > 0
+		w.past--
+		if isPast && !goesOn[i] && w.bg == "" && w.lines == 0 {
+			// A row of blanks alone stays: what a terminal erases, it keeps in its history
+			// only down to the last row that has something.
+			if cut := bytes.TrimRight(row, " "); len(cut) > 0 {
+				row = cut
+			}
+		}
+		w.b.Write(row)
 	}
 }
 
@@ -188,8 +213,22 @@ func (w *lineWriter) follow(line []byte) {
 func (w *lineWriter) apply(params []string) {
 	for i := 0; i < len(params); i++ {
 		n, _ := strconv.Atoi(params[i])
+		// "4:0" ends an underline; other "4:n" begin one.
+		if m, ok := onBlank[n]; ok || strings.HasPrefix(params[i], "4:") {
+			if !ok {
+				m.bit, m.on = 1, params[i] != "4:0"
+			}
+			if m.on {
+				w.lines |= m.bit
+			} else {
+				w.lines &^= m.bit
+			}
+			continue
+		}
 		switch {
-		case params[i] == "" || params[i] == "0" || n == 49:
+		case params[i] == "" || params[i] == "0":
+			w.bg, w.lines = "", 0
+		case n == 49:
 			w.bg = ""
 		case n >= 40 && n <= 47 || n >= 100 && n <= 107:
 			w.bg, w.painted = params[i], true

@@ -267,6 +267,27 @@ func TestBackgroundBetweenRows(t *testing.T) {
 	}
 }
 
+// tmux fills rows with blanks that the program never wrote. They go from the history, where
+// nothing shows on them.
+func TestBlanksAtTheEndOfARow(t *testing.T) {
+	for _, step := range []struct{ name, row, want string }{
+		{"plain", "one    ", "one"},
+		{"after a reset", "\x1b[7mmarked\x1b[0m    ", "\x1b[7mmarked\x1b[0m"},
+		{"a colour of the text", "\x1b[31mred    ", "\x1b[31mred"},
+		{"reversed", "\x1b[7mbar    ", "\x1b[7mbar    "},
+		{"underlined", "\x1b[4mfield    ", "\x1b[4mfield    "},
+		{"underlined and ended", "\x1b[4:3mfield\x1b[4:0m    ", "\x1b[4:3mfield\x1b[4:0m"},
+		{"a background", "\x1b[41mred    ", "\x1b[41mred    "},
+	} {
+		var b bytes.Buffer
+		w := &lineWriter{b: &b, past: 1}
+		w.rows([][]byte{[]byte(step.row)}, [][]byte{[]byte(step.row)})
+		if b.String() != step.want {
+			t.Errorf("%s: %q, want %q", step.name, b.String(), step.want)
+		}
+	}
+}
+
 func TestWrappedRows(t *testing.T) {
 	list := func(s ...string) [][]byte {
 		var all [][]byte
