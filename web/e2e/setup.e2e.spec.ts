@@ -240,7 +240,8 @@ async function proxyTo(port: number, folder: string) {
   return { port: (server.address() as net.AddressInfo).port, close }
 }
 
-test('logged in at the https address, one button closes the plain one', async ({ browser }, info) => {
+for (const from of ['Home', 'the Settings']) test(`logged in at the https address, one button on ${from} closes the plain one`, async ({ browser }, info) => {
+  const where = from === 'Home' ? '' : 'settings/remote'
   const ip = Object.values(os.networkInterfaces()).flat().find((one) => one?.family === 'IPv4' && !one.internal)?.address
   test.skip(!ip, 'this machine is on no network')
   const port = await freePort()
@@ -271,19 +272,22 @@ test('logged in at the https address, one button closes the plain one', async ({
     await expect(card.getByRole('button', { name: 'Not now' })).toHaveCount(0)
     expect(await fits()).toBe(true)
     await shot(page, 'close-settings')
-    await page.goto(`https://${NAME}/`)
+    await page.goto(`https://${NAME}/${where}`)
     expect((await fetch(`http://${ip}:${port}/api/healthz`)).ok).toBe(true)
 
     await card.getByRole('button', { name: 'Close the plain address' }).click()
     await expect(card).toContainText('Helmyard restarts')
-    await shot(page, 'close-restarting')
+    await shot(page, `close-restarting${where && '-settings'}`)
     await restarted(async () => {}, '')
     await expect(page.getByText('The plain address is closed', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(card).toHaveCount(0)
-    await shot(page, 'close-done')
+    // The written file is taken for the page's own, so nothing asks to undo the close.
+    await expect(page.getByRole('button', { name: 'Keep my text' })).toHaveCount(0)
+    await expect(page.getByText(/unsaved changes/i)).toHaveCount(0)
+    await shot(page, `close-done${where && '-settings'}`)
     expect(fs.readFileSync(file, 'utf8')).toBe(`# mine\nlisten: "127.0.0.1:${port}"\n`)
     await expect(fetch(`http://${ip}:${port}/api/healthz`)).rejects.toThrow()
-    await page.reload()
+    await page.goto(`https://${NAME}/`)
     await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
     await expect(card).toHaveCount(0)
   } finally {
