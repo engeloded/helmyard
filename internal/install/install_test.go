@@ -200,7 +200,91 @@ func TestARefusedLingerIsAWarning(t *testing.T) {
 	r := newRig(t)
 	r.fails["loginctl enable-linger"] = true
 	r.check(r.install())
-	if !strings.Contains(r.out.String(), "sudo loginctl enable-linger someone") || strings.Contains(r.read(r.paths().manifest()), `"linger": true`) {
+	out := r.out.String()
+	if at := strings.Index(out, "stop when you log out"); at < strings.Index(out, "helmyard doctor") || !strings.HasSuffix(out, "\n  sudo loginctl enable-linger someone\n") {
+		t.Error("not said at the end")
+	}
+	if strings.Contains(r.read(r.paths().manifest()), `"linger": true`) {
+		t.Error(out)
+	}
+}
+
+func TestAgentsThatTheInstallerWarnsOf(t *testing.T) {
+	const none = "warning: neither claude nor codex is in the PATH"
+	for name, c := range map[string]struct {
+		config  string
+		missing []string
+		want    []string
+	}{
+		"both there": {"", nil, nil}, "only claude": {"", []string{"codex"}, nil}, "only codex": {"", []string{"claude"}, nil},
+		"none":             {"", []string{"claude", "codex"}, []string{none}},
+		"a refused file":   {"nope: 1\n", []string{"claude", "codex"}, []string{none}},
+		"a chosen default": {"default_agent: codex\n", []string{"codex"}, []string{"warning: codex is not"}},
+		"a wrapper": {"agents: {work: {harness: claude, command: [my-wrapper]}, codex: {harness: codex}}\n", []string{"my-wrapper", "claude"},
+			[]string{"warning: my-wrapper is not"}},
+	} {
+		r := newRig(t)
+		if c.config != "" {
+			r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), c.config)
+		}
+		for _, program := range c.missing {
+			r.fails["bash -lc command -v '"+program+"'"] = true
+		}
+		r.check(r.install())
+		out := r.out.String()
+		if strings.Count(out, "PATH of the login shell") != len(c.want) {
+			t.Errorf("%s: %s", name, out)
+		}
+		for _, text := range c.want {
+			if !strings.Contains(out, text) {
+				t.Errorf("%s: no %q in %s", name, text, out)
+			}
+		}
+	}
+}
+
+// The way into the PATH is said once, last, and what is to be typed works before it was gone.
+func TestAnInstallOutsideThePATH(t *testing.T) {
+	const command = "~/.local/bin/helmyard"
+	for _, c := range []struct{ shell, profile string }{{"/usr/bin/zsh", "~/.zshrc"}, {"/bin/bash", "~/.profile"}, {"", "~/.profile"}} {
+		r := newRig(t)
+		r.host.Env["PATH"], r.host.Env["SHELL"] = "/usr/bin:/bin", c.shell
+		r.options.Login = func(string) error { r.host.say("LOGIN"); return nil }
+		r.fails["loginctl enable-linger"], r.answers["loginctl enable-linger"] = true, "Access denied\n"
+		r.check(r.install())
+		_, end, _ := strings.Cut(r.out.String(), "Helmyard 1.0.0")
+		want := ` is installed.
+
+LOGIN
+
+Check the setup with: ~/.local/bin/helmyard doctor
+
+warning: linger could not be turned on: loginctl enable-linger: exit status 1: Access denied
+Without it Helmyard AND its sessions stop when you log out of this machine, and nothing starts at boot. Run once:
+  sudo loginctl enable-linger someone
+
+Your shell does not find helmyard by its name yet, since ~/.local/bin is not in your PATH. Run this once:
+  echo 'export PATH="$HOME/.local/bin:$PATH"' >> ` + c.profile + `
+It counts from your next login on. Until then, type ~/.local/bin/helmyard
+`
+		if end != want {
+			t.Errorf("%s\nwant\n%s", end, want)
+		}
+		if out := r.out.String(); strings.Contains(out, "not in your PATH\n") || strings.Contains(out, `"helmyard hooks`) || !strings.Contains(out, `"`+command+` hooks approve"`) {
+			t.Error(out)
+		}
+		if got := Command(r.home, "/bin:"+filepath.Join(r.home, ".local", "bin")+"/"); got != "helmyard" {
+			t.Errorf("%q", got)
+		}
+		if got := Command(t.TempDir(), "/bin"); got != "helmyard" {
+			t.Errorf("without an install: %q", got)
+		}
+	}
+	// An update has nobody to tell.
+	r := newRig(t)
+	r.host.Env["PATH"] = "/usr/bin"
+	r.check(r.install())
+	if strings.Contains(r.out.String(), "export PATH") {
 		t.Error(r.out.String())
 	}
 }
