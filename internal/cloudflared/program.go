@@ -229,23 +229,26 @@ func (p *Program) Look(ctx context.Context, folder string, t Tunnel) (there bool
 }
 
 // linkOf reads what the program says of the connectors of a tunnel, each with its connections. Cloudflare still
-// names some for a while after they ended.
+// names some for a while after they ended. The program prints both lists also when they are empty, which can be a
+// null. So only one that is missing says nothing.
 func linkOf(info string) Link {
 	var said struct {
-		Connectors []struct {
-			Connections []struct {
-				Ended bool `json:"is_pending_reconnect"`
-			} `json:"conns"`
-		} `json:"conns"`
+		Connectors json.RawMessage `json:"conns"`
 	}
-	if json.Unmarshal([]byte(info), &said) != nil || said.Connectors == nil {
+	var connectors []struct {
+		Connections json.RawMessage `json:"conns"`
+	}
+	if json.Unmarshal([]byte(info), &said) != nil || json.Unmarshal(said.Connectors, &connectors) != nil {
 		return LinkUnknown
 	}
-	for _, connector := range said.Connectors {
-		if connector.Connections == nil {
+	for _, connector := range connectors {
+		var connections []struct {
+			Ended bool `json:"is_pending_reconnect"`
+		}
+		if json.Unmarshal(connector.Connections, &connections) != nil {
 			return LinkUnknown
 		}
-		for _, connection := range connector.Connections {
+		for _, connection := range connections {
 			if !connection.Ended {
 				return LinkUp
 			}

@@ -586,3 +586,40 @@ func TestADoorThatIsOpenIsNoticed(t *testing.T) {
 		t.Error("it passes as shut")
 	}
 }
+
+// The program has only just started when it is asked for its connection, also for a user who saves anyway.
+func TestCloudflareWaitsForTheConnection(t *testing.T) {
+	for _, more := range []string{`"anyway":false`, `"anyway":true`} {
+		r, fake, _ := cloudRig(t)
+		connectWait = 10 * time.Second
+		fake.Write("unconnected", "")
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for strings.Count(fake.Read("calls"), " info ") < 2 {
+				time.Sleep(time.Millisecond)
+			}
+			fake.Forget("unconnected")
+		}()
+		if status, raw := r.change("PUT", "/api/remote", with2(putCloud, more)); status != 202 || r.remoteStatus().Unproven {
+			t.Errorf("%s: %d %s", more, status, raw)
+		}
+		<-done
+	}
+}
+
+// The list knows which tunnel a name leads to now, or a later refusal would name the wrong origin of a record.
+func TestTheNameIsNotedForItsLastTunnel(t *testing.T) {
+	r, fake, _ := cloudRig(t)
+	r.setUpCloud()
+	first := r.server.recordNow().Cloudflare.Tunnel.ID
+	r.change("DELETE", "/api/remote", "")
+	r.restarted()
+	fake.Forget("dns-" + cloudHost)
+	r.setUpCloud()
+	now := r.server.recordNow().Cloudflare.Tunnel.ID
+	names, err := remote.Names(r.dir)
+	if err != nil || now == first || !slices.Equal(names, []remote.Name{{Host: cloudHost, Tunnel: now}}) {
+		t.Errorf("%+v %v, first %s", names, err, first)
+	}
+}

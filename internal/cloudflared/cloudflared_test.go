@@ -255,3 +255,18 @@ func TestTheServiceOnAMac(t *testing.T) {
 		t.Errorf("still there: %q", calls)
 	}
 }
+
+func TestWhatIsSaidOfConnections(t *testing.T) {
+	fake := cloudflaredtest.New(t)
+	fake.Write("tunnel", fresh.Name)
+	for answer, want := range map[string]Link{
+		`{"conns":null}`: LinkDown, `{"conns":[]}`: LinkDown, `{"conns":[{"conns":null}]}`: LinkDown,
+		`{"conns":[{"conns":[{"is_pending_reconnect":true},{"is_pending_reconnect":false}]}]}`: LinkUp,
+		`{}`: LinkUnknown, `{"conns":[{}]}`: LinkUnknown, `{"conns":"some"}`: LinkUnknown, `no JSON`: LinkUnknown, ``: LinkUnknown,
+	} {
+		fake.Write("info", answer)
+		if there, link, err := fake.Program().Look(t.Context(), t.TempDir(), made()); err != nil || !there || link != want {
+			t.Errorf("%s: %v %v %v", answer, there, link, err)
+		}
+	}
+}

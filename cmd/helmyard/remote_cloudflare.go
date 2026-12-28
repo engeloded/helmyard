@@ -29,7 +29,7 @@ var afterCloudflare = map[string]string{
 	"something_else":        "Look at it under Access controls > Applications, and at the team name.",
 	"unreachable":           "A new name can take some minutes.",
 	"untrusted_certificate": "A new name can take some minutes.",
-	"tunnel_gone":           "Run: helmyard remote off",
+	"tunnel_gone":           "If the tunnel is deleted, run: helmyard remote off",
 }
 
 const tryAgain = "Press Enter to try again, or q to leave: "

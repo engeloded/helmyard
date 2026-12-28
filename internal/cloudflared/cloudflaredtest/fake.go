@@ -48,6 +48,7 @@ case "$*" in
 	printf '[\n  {"id": "%s", "name": "%s"}\n]\n' "$id" "$name" ;;
 "info --output json "*)
 	[ "$name" ] && [ "$4" = "$id" ] || { echo "Can't get tunnel information" >&2; exit 1; }
+	[ -e "$here/info" ] && { cat "$here/info"; exit; }
 	[ -e "$here/unknown" ] && { printf '{"id": "%s", "name": "%s"}\n' "$id" "$name"; exit; }
 	pending=false
 	[ -e "$here/ended" ] && pending=true
@@ -154,7 +155,8 @@ func (f *Fake) Unit() string {
 
 // Write sets how it answers. "deny" lets nothing be done, "break" fails after half of a tunnel was made, "hang"
 // never answers, "unconnected" keeps the running program from reaching Cloudflare, "ended" says of its
-// connections that they have ended, "unknown" leaves them out of the answer, "zone" holds the domain that it is signed in to, and "dns-NAME" what a name leads to.
+// connections that they have ended, "unknown" leaves them out of the answer, "info" is the whole
+// answer, "zone" holds the domain that it is signed in to, and "dns-NAME" what a name leads to.
 func (f *Fake) Write(name, text string) { f.t.Helper(); f.write(name, text, 0o600) }
 
 func (f *Fake) write(name, text string, mode os.FileMode) {
