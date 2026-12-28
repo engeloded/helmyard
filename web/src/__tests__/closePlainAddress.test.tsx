@@ -9,7 +9,7 @@ import { useClosePlainAddress } from '../components/remote/useClosePlainAddress'
 import { ORIGIN, setUp } from './remoteFixtures'
 import { renderInRouter } from './renderInRouter'
 
-const api = vi.hoisted(() => ({ getRemote: vi.fn(), getConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), toast: vi.fn(), closed: vi.fn(), changed: vi.fn() }))
+const api = vi.hoisted(() => ({ getRemote: vi.fn(), lookAtRemote: vi.fn(), getConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), toast: vi.fn(), closed: vi.fn(), changed: vi.fn() }))
 vi.mock('../api/client', () => api)
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast }) }))
 
@@ -29,6 +29,7 @@ beforeEach(() => {
   Object.values(api).forEach((mock) => mock.mockReset())
   window.localStorage.clear()
   api.getRemote.mockResolvedValue(offered)
+  api.lookAtRemote.mockResolvedValue(undefined)
   api.getConfig.mockResolvedValue(file())
   api.saveConfig.mockResolvedValue(saved())
   api.applyConfig.mockResolvedValue({ restarting: true, started_at: 't1' })
@@ -89,8 +90,8 @@ describe('Close the plain address: the click', () => {
     api.getRemote.mockReturnValue(new Promise(() => {}))
     const { result } = renderHook(() => useClosePlainAddress({ onClosed: api.closed }))
     await act(async () => {
-      void result.current.close()
-      void result.current.close()
+      void result.current.close('0.0.0.0:7171')
+      void result.current.close('0.0.0.0:7171')
     })
     expect(api.getRemote).toHaveBeenCalledTimes(1)
   })
@@ -103,7 +104,6 @@ describe('Close the plain address: the click', () => {
     api.getRemote.mockResolvedValue(now)
     await press()
     expect(screen.getByRole('alert').textContent).toBe(`The plain address cannot be closed right now, so nothing was changed.${why}`)
-    expect(api.getConfig).not.toHaveBeenCalled()
     expect(api.saveConfig).not.toHaveBeenCalled()
     expect(api.applyConfig).not.toHaveBeenCalled()
   })
@@ -295,6 +295,29 @@ describe('Close the plain address: after the daemon started anew', () => {
     expect(card()).toBeNull()
   })
 
+  it.each([
+    ['the words on other changes', () => file({ changed: ['shell'], restart: { needed: true, available: true } }), 'other changes'],
+    ['the words on changing it by hand', () => file({ withheld: 'it holds a key' }), 'by hand'],
+  ])('goes back to the plain offer from %s', async (_, read, says) => {
+    api.getConfig.mockResolvedValue(read())
+    const change = await showChanging()
+    await press()
+    expect(card()).toHaveTextContent(says)
+    await change({ ...offered, started_at: 't2' })
+    expect(card()).not.toHaveTextContent(says)
+    expect(button()).toBeEnabled()
+  })
+
+  it('goes back to the plain offer from a refused restart', async () => {
+    api.applyConfig.mockRejectedValue(refused('busy', 'busy'))
+    const change = await showChanging()
+    await press()
+    expect(button('Try the restart again')).toBeEnabled()
+    await change({ ...offered, started_at: 't2' })
+    expect(card()).not.toHaveTextContent('Saved')
+    expect(button()).toBeEnabled()
+  })
+
   it('goes with "has not come back"', async () => {
     vi.useFakeTimers()
     const change = await showChanging()
@@ -304,6 +327,84 @@ describe('Close the plain address: after the daemon started anew', () => {
     expect(card()).toHaveTextContent('Helmyard restarts')
     for (let i = 0; i < 95; i++) await tick(1000)
     expect(card()).toBeNull()
+  })
+})
+
+describe('Close the plain address: with Tailscale', () => {
+  const tailscale = setUp({ open_listen: '0.0.0.0:7171', way: 'tailscale' })
+
+  it('has Tailscale looked at first, and writes only if the address is offered after that', async () => {
+    api.getRemote.mockResolvedValue(tailscale)
+    api.lookAtRemote.mockImplementation(async () => void api.getRemote.mockResolvedValue(setUp({ way: 'tailscale', warning: 'Tailscale does not answer.' })))
+    await show(tailscale)
+    await press()
+    expect(api.lookAtRemote).toHaveBeenCalledOnce()
+    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(card()).toHaveTextContent('nothing was changed. Tailscale does not answer.')
+  })
+
+  it('writes nothing when the look fails, and says so', async () => {
+    api.getRemote.mockResolvedValue(tailscale)
+    api.lookAtRemote.mockRejectedValue(refused('tailscale is not running', 'tailscale_unavailable'))
+    await show(tailscale)
+    await press()
+    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(card()).toHaveTextContent('nothing was changed. Tailscale could not be asked: tailscale is not running.')
+  })
+
+  it('does not say that nothing was changed when the look fails after an earlier save', async () => {
+    api.getRemote.mockResolvedValue(tailscale)
+    api.applyConfig.mockRejectedValueOnce(refused('VS Code is being installed or removed', 'editor_busy'))
+    await show(tailscale)
+    await press()
+    api.getConfig.mockResolvedValue(saved())
+    api.lookAtRemote.mockRejectedValue(refused('tailscale is not running', 'tailscale_unavailable'))
+    await press('Try the restart again')
+    expect(card()).toHaveTextContent('Saved, but not in force yet. Tailscale could not be asked: tailscale is not running.')
+    expect(card()).not.toHaveTextContent('nothing was changed')
+    expect(api.applyConfig).toHaveBeenCalledOnce()
+  })
+
+  it('writes when the look went well', async () => {
+    api.getRemote.mockResolvedValue(tailscale)
+    await show(tailscale)
+    await press()
+    expect(api.saveConfig).toHaveBeenCalled()
+  })
+
+  it('asks for no look by another way', async () => {
+    await show()
+    await press()
+    expect(api.lookAtRemote).not.toHaveBeenCalled()
+    expect(api.saveConfig).toHaveBeenCalled()
+  })
+})
+
+describe('Close the plain address: no longer offered at the click', () => {
+  const click = async (now: ConfigFile) => {
+    api.getRemote.mockResolvedValue(setUp({ warning: 'The address does not answer.' }))
+    api.getConfig.mockResolvedValue(now)
+    await show()
+    await press()
+    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(api.applyConfig).not.toHaveBeenCalled()
+  }
+
+  it('says that it is closed where the daemon runs with the change', async () => {
+    await click(saved({ restart: { needed: false, available: true } }))
+    expect(api.toast).toHaveBeenCalledWith({ title: 'The plain address is closed' })
+    expect(card()).toBeNull()
+  })
+
+  it('says that it is saved where the change is in the file and not in force', async () => {
+    await click(saved())
+    expect(card()).toHaveTextContent('Saved, but not in force yet. The address does not answer.')
+    expect(card()).not.toHaveTextContent('nothing was changed')
+  })
+
+  it('says that nothing was changed only where the file has no such change', async () => {
+    await click(file())
+    expect(card()).toHaveTextContent('cannot be closed right now, so nothing was changed. The address does not answer.')
   })
 })
 

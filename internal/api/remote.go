@@ -99,8 +99,8 @@ func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
 	if out.InForce {
 		out.Warning = s.remoteWarning()
 		// A restart closes an address of Tailscale until it has answered again, so only one of which nothing
-		// is wrong may be left as the only one.
-		if out.Warning == "" && !s.lastLookFailed() {
+		// is wrong, and that would open again, may be left as the only one.
+		if out.Warning == "" && s.opensAgain() {
 			out.OpenListen = s.openListen(r)
 		}
 	}

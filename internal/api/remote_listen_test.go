@@ -6,13 +6,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
 )
 
 const (
@@ -69,7 +71,6 @@ func (r *rig) runsWith(record remote.Record) {
 
 func TestOpenListenIsOfferedAtTheAddress(t *testing.T) {
 	other := remote.Record{Way: remote.Other, Origin: ownOrigin}
-	tailnet := remote.Record{Way: remote.Tailscale, Origin: netOrigin, Tailscale: &remote.Served{Place: tailscale.Place{Name: "example.com", Port: 7443, To: testPort}}}
 	for name, c := range map[string]struct {
 		listen string
 		record remote.Record
@@ -80,7 +81,6 @@ func TestOpenListenIsOfferedAtTheAddress(t *testing.T) {
 		"the host in other letters":            {plainPlace, other, "Tunnel.Example", overLoopback},
 		"every address of both kinds":          {"[::]:7171", other, "tunnel.example", overLoopback},
 		"one address with a proxy on loopback": {"192.0.2.7:7171", other, "tunnel.example", overLoopback},
-		"Tailscale":                            {plainPlace, tailnet, "example.com:7443", overLoopback},
 		"a proxy over the loopback of v6":      {plainPlace, other, "tunnel.example", &net.TCPAddr{IP: net.IPv6loopback, Port: 7171}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -147,8 +147,6 @@ func TestOpenListenIsLeftOut(t *testing.T) {
 		"a proxy on another computer":  {local: overNetwork},
 		// Debian gives the machine's own name such an address. 0.0.0.0 answers there, 127.0.0.1 does not.
 		"a proxy at another loopback": {local: &net.TCPAddr{IP: net.ParseIP("127.0.1.1"), Port: 7171}},
-		// An address of Tailscale stays closed after a restart until Tailscale has answered.
-		"the last look failed": {change: func(r *rig) { r.server.remoteWatch.failed = 1 }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRigWith(t, func(config string) string {
@@ -174,5 +172,65 @@ func TestOpenListenIsLeftOut(t *testing.T) {
 				t.Errorf("offered: %q", got)
 			}
 		})
+	}
+}
+
+// An address of Tailscale is closed after a restart until Tailscale itself has said the entry and the name of the
+// machine. So it is the only address only while the last look heard both from it.
+func TestOpenListenWithTailscale(t *testing.T) {
+	r := newRigWith(t, func(config string) string {
+		return strings.Replace(config, `["https://Tunnel.example"]`, `["https://Tunnel.example", "`+netOrigin+`"]`, 1)
+	})
+	fake := tailscaletest.New(t)
+	fake.Rename("example.com")
+	fake.Write("at-7443", target)
+	fake.Write("name-7443", "example.com")
+	r.server.cfg.Listen = plainPlace
+	r.runsWith(remote.Record{Way: remote.Tailscale, Origin: netOrigin, Tailscale: &remote.Served{Place: place7443}})
+	cookie := r.loggedInAt("example.com:7443", netOrigin, overLoopback)
+	offered := func() string {
+		res := arriving(r.server.Handler(), "GET", "/api/remote", "", "example.com:7443", overLoopback, cookie)
+		if res.Code == 403 { // the address is shut, so nothing is offered there
+			return ""
+		}
+		got, _ := r.openListenOf(res)
+		return got
+	}
+	if got := offered(); got != "" {
+		t.Errorf("without a look: %q", got)
+	}
+	r.server.cfg.Tailscale = fake.Program()
+	if got := offered(); got != plainPlace {
+		t.Fatalf("after the first look: %q", got)
+	}
+	up, err := os.ReadFile(filepath.Join(fake.Dir(), "status"))
+	r.check(err)
+	for name, c := range map[string]struct {
+		file, text string
+		answers    bool // the look is taken for one that went well, by the name from before
+	}{
+		"status fails":          {"status", "no answer", true},
+		"status gives no name":  {"status", `{"BackendState":"Running","Self":{"DNSName":""}}`, true},
+		"serve status fails":    {"serve", "no answer", false},
+		"the entry is not ours": {"at-7443", "http://127.0.0.1:1", true},
+	} {
+		fake.Write(c.file, c.text)
+		if err := r.server.WatchRemote(context.Background()); (err == nil) != c.answers {
+			t.Errorf("%s: %v", name, err)
+		}
+		// The watch goes on as before: an address is not shut for a name that it remembers.
+		if shut := r.server.isShutNow(); shut != (c.file == "at-7443") {
+			t.Errorf("%s: shut %v", name, shut)
+		}
+		if got := offered(); got != "" {
+			t.Errorf("%s: offered %q", name, got)
+		}
+		fake.Write("status", string(up))
+		_ = os.Remove(filepath.Join(fake.Dir(), "serve"))
+		fake.Write("at-7443", target)
+		r.check(r.server.WatchRemote(context.Background()))
+		if got := offered(); got != plainPlace {
+			t.Errorf("%s, and well again: %q", name, got)
+		}
 	}
 }

@@ -344,7 +344,8 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     await expect(home.getByRole('button', { name: 'Notifications (1 unread)' }).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 })
     await home.waitForTimeout(3_000)
     await home.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
-    await expect(home.getByRole('list', { name: 'Notification history' }).getByRole('listitem')).toHaveCount(1)
+    // The login of the test is there as well.
+    await expect(home.getByRole('list', { name: 'Notification history' }).getByRole('listitem').filter({ hasText: 'May I delete' })).toHaveCount(1)
     await Promise.all(contexts.map((context) => context.close()))
   } finally {
     await teardown()
