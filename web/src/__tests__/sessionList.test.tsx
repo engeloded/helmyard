@@ -107,6 +107,45 @@ describe('the list of sessions', () => {
   })
 })
 
+describe('the open session', () => {
+  const scrolled = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((row) => (row as HTMLElement).dataset.item)
+  beforeEach(() => { Element.prototype.scrollIntoView = vi.fn() })
+
+  it('comes into view once the list is there, and then leaves it to the user', async () => {
+    world.snapshot = null
+    await show('/sessions/delta')
+    expect(scrolled()).toEqual([])
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta'])
+    snapshotNow({ ...usual(), needs_you: [] })
+    snapshotNow(snapshotOf([]))
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta'])
+  })
+
+  it('comes into view again when the sessions of a server have come in above it', async () => {
+    const server = (listed: boolean): ServerStatus[] => [{ key: 'k1', name: 'attic', address: 'box', state: 'online', listed }]
+    world.servers = server(false)
+    await show('/sessions/delta')
+    expect(scrolled()).toEqual(['delta'])
+    world.servers = server(true)
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta', 'delta'])
+    world.servers = server(false)
+    snapshotNow(usual())
+    world.servers = server(true)
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta', 'delta'])
+  })
+
+  it('comes into view when another one is opened', async () => {
+    const { router } = await show('/sessions/delta')
+    await act(() => router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'alpha' } }))
+    await act(() => router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'delta' } }))
+    expect(scrolled()).toEqual(['delta', 'alpha', 'delta'])
+  })
+})
+
 describe('the keys of the list', () => {
   const key = (name: string) => fireEvent.keyDown(document.activeElement!, { key: name })
   const at = () => document.activeElement?.getAttribute('data-name')
@@ -133,6 +172,21 @@ describe('the keys of the list', () => {
     expect(at()).toBe('gamma')
     key('Escape')
     expect(document.activeElement).toBe(screen.getByRole('main'))
+  })
+
+  it('find a name with a space in it', async () => {
+    world.snapshot = snapshotOf([session('photo alt', 1), session('photo import', 2), session('refunds', 3)])
+    const { list } = await show()
+    act(() => row(list, 'refunds').focus())
+    // Without a word before it, the key is the page's, or the button's.
+    expect(key(' ')).toBe(true)
+    for (const letter of 'photo') key(letter)
+    expect(at()).toBe('photo alt')
+    expect(key(' ')).toBe(false)
+    key('i')
+    expect(at()).toBe('photo import')
+    key('ArrowUp')
+    expect(key(' ')).toBe(true)
   })
 })
 

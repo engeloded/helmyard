@@ -112,6 +112,48 @@ test.describe('on a desktop', () => {
     await expect(page).toHaveURL(/\/history$/)
   })
 
+  test('a sidebar over the page closes with one Escape, also while a tip shows', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 800 })
+    const talk = keep(await claudeTalk())
+    await inSimpleView(page)
+    await page.goto(sessionURL(talk.id))
+    const button = page.getByRole('button', { name: 'Open the sidebar' })
+    const over = page.getByRole('dialog', { name: 'Sidebar' })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    await expect(over).toBeVisible()
+    await expect(page.getByRole('tooltip', { name: /^Search or start anything/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(over).toHaveCount(0)
+    await expect(button).toBeFocused()
+    // The same from a row of the list.
+    await page.keyboard.press('Enter')
+    await over.locator(`a[data-item="${talk.id}"]`).focus()
+    await page.keyboard.press('Escape')
+    await expect(over).toHaveCount(0)
+    await expect(button).toBeFocused()
+  })
+
+  test('the row of the open session is in view after a reload, and a name with a space is found', async ({ page }) => {
+    const sessions = []
+    for (let i = 0; i < 14; i++) sessions.push(keep(await launch('claude', `row number ${String.fromCharCode(97 + i)}`)))
+    await page.setViewportSize({ width: 1440, height: 500 })
+    await inSimpleView(page)
+    const last = sessions[13].id
+    await page.goto(sessionURL(last))
+    await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+    await page.reload()
+    await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+    await page.locator('body').press('F6')
+    await expect(row(page, last)).toBeFocused()
+    await page.keyboard.type('row number d')
+    await expect(row(page, sessions[3].id)).toBeFocused()
+    await page.getByRole('button', { name: 'Collapse the sidebar' }).click()
+    await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+    await page.reload()
+    await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+  })
+
   test('the Settings show both views', async ({ page }) => {
     const { baseURL } = await authenticate(page)
     await page.goto(baseURL + '/settings/general')

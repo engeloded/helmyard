@@ -132,6 +132,47 @@ describe('the sidebar', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('collapsed, has the open session in view once the sessions are there', async () => {
+    stubScreen(900)
+    const now = world.snapshot
+    world.snapshot = null
+    await show('/sessions/a')
+    await screen.findByRole('navigation', { name: 'Sessions' })
+    const scroll = vi.mocked(Element.prototype.scrollIntoView)
+    expect(scroll).not.toHaveBeenCalled()
+    act(() => {
+      world.snapshot = now
+      told.tell()
+    })
+    expect(scroll.mock.contexts.map((tile) => (tile as HTMLElement).dataset.item)).toEqual(['a'])
+  })
+
+  it('over the page, closes with one Escape from anywhere in it, and gives the focus back', async () => {
+    stubScreen(900)
+    await show('/sessions/a')
+    const open = async () => {
+      const button = await screen.findByRole('button', { name: 'Open the sidebar' })
+      act(() => button.focus())
+      fireEvent.click(button)
+      return screen.findByRole('dialog', { name: 'Sidebar' })
+    }
+    const escape = async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await waitFor(() => expect(document.activeElement).toHaveAccessibleName('Open the sidebar'))
+    }
+    await open()
+    await escape()
+    const over = await open()
+    act(() => within(over).getByRole('link', { name: /Photo import/ }).focus())
+    await escape()
+    // A menu that is open in it takes the first one.
+    fireEvent.keyDown(within(await open()).getByRole('button', { name: 'More' }), { key: 'Enter' })
+    fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(screen.getByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument()
+  })
+
   it('collapsed, shows a wait of an agent from outside', async () => {
     stubScreen(900)
     world.snapshot = { ...world.snapshot!, needs_you: [waitOf({ name: 'elsewhere', outside: true })] }

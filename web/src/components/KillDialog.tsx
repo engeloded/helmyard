@@ -15,6 +15,8 @@ import type { Session } from '../api/types'
 
 interface Props {
   session: Session
+  /** The other server that it runs on. */
+  serverName?: string
   open: boolean
   onClose: () => void
   onToast: (msg: { title: string; description?: string; variant?: 'default' | 'destructive' | 'warning' }) => void
@@ -26,7 +28,7 @@ interface Props {
   onSuccess?: () => void
 }
 
-export function KillDialog({ session, open, onClose, onToast, onSuccess }: Props) {
+export function KillDialog({ session, serverName, open, onClose, onToast, onSuccess }: Props) {
   const { pending: loading, error, run, onOpenChange } = useDialogAction(onClose)
 
   const handleKill = () =>
@@ -48,7 +50,8 @@ export function KillDialog({ session, open, onClose, onToast, onSuccess }: Props
           <DialogTitle>Kill Session</DialogTitle>
           <DialogDescription>
             {isShell(session) ? 'End the shell and all that runs in ' : 'End the agent and the terminal of '}
-            <span className="text-foreground">{session.name}</span> — {session.cwd}.{' '}
+            <span className="text-foreground">{session.name}</span>
+            {serverName && ` on ${serverName}`} — {session.cwd}.{' '}
             {isShell(session) ? 'Resume then opens a new shell in this folder.' : 'The conversation is kept and can be resumed.'}
           </DialogDescription>
         </DialogHeader>

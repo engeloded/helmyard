@@ -53,6 +53,9 @@ export interface SessionSource extends Listed {
   retry?: (server: string) => void
 }
 
+/** Whether the sessions of all servers that answer are in the list. */
+export const isWhole = (servers: ListServer[]) => servers.every((server) => server.listed || !server.online)
+
 /** The servers of the list, this one first. */
 export const listServers = (others: ServerStatus[], selfName = '', isListed = true): ListServer[] => [
   { key: '', name: selfName || 'This server', online: true, listed: isListed },

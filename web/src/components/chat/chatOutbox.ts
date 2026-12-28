@@ -99,6 +99,8 @@ interface Pending {
   ask: ChatAsk
   /** The command that waited here then. Its text comes back by itself. */
   line?: string
+  /** A command ran then. The conversation can tell of its end before the answer comes. */
+  shell?: boolean
 }
 
 interface LineOfMine {
@@ -418,12 +420,12 @@ export class Outbox {
   readonly ask = async (ask: ChatAsk) => {
     if (this.state.pending) return
     const id = randomId()
-    const { waiting, outgoing } = this.state
+    const { waiting, outgoing, shell } = this.state
     // One that is still on its way to the agent has its own answer too.
     const line = waiting?.id ?? (outgoing?.shell ? outgoing.id : undefined)
     this.asked = id
     // Kept before it goes: what the agent gives back is nowhere else.
-    this.set({ pending: { id, ask, ...(line && { line }) }, notice: null })
+    this.set({ pending: { id, ask, ...(line && { line }), ...(shell && { shell: true }) }, notice: null })
     try {
       this.apply(id, await askChatAgent(this.sessionId, id, ask, this.known()))
       if (ask === 'stop' && waiting) await this.lookAtLine(waiting.id) // it does not run then
@@ -474,7 +476,7 @@ export class Outbox {
       queued: gone ? undefined : queued,
       outgoing: gone && outgoing?.state === 'queued' ? undefined : outgoing,
       pending: undefined,
-      notice: noticeOf(pending.ask, { ...result, returned }) ?? (stopped && shell ? { text: 'Your command was stopped.', calm: true } : null),
+      notice: noticeOf(pending.ask, { ...result, returned }) ?? (stopped && (shell || pending.shell) ? { text: 'Your command was stopped.', calm: true } : null),
       shell: stopped ? null : shell,
     })
     // From another page. The text is here too, since here is where the user pressed Stop.

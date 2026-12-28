@@ -599,6 +599,7 @@ export function SessionDetailPage() {
       )}
       {currentSession && killOpen && (
         <KillDialog
+          serverName={server?.name}
           session={currentSession}
           open={true}
           onClose={() => setKillOpen(false)}
@@ -608,6 +609,7 @@ export function SessionDetailPage() {
       )}
       {currentSession && deleteOpen && (
         <DeleteDialog
+          serverName={server?.name}
           session={currentSession}
           open={true}
           onClose={() => setDeleteOpen(false)}

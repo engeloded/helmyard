@@ -25,12 +25,13 @@ export function useSessionDialogs(toast: ToastFn, onChanged: () => void, servers
     onDelete: () => setOpen({ kind: 'delete', session }),
   })
   const common = open && { session: open.session, open: true, onClose: close, onToast: toast }
+  const serverName = open ? servers.find((s) => s.key === serverOf(open.session.id))?.name : undefined
   const dialog = common && (
     <>
       {open.kind === 'resume' && <ResumeDialog {...common} onSuccess={onChanged} />}
-      {open.kind === 'attach' && <AttachDialog {...common} serverName={servers.find((s) => s.key === serverOf(open.session.id))?.name} />}
-      {open.kind === 'kill' && <KillDialog {...common} onSuccess={onChanged} />}
-      {open.kind === 'delete' && <DeleteDialog {...common} onSuccess={onChanged} onConflict={onChanged} />}
+      {open.kind === 'attach' && <AttachDialog {...common} serverName={serverName} />}
+      {open.kind === 'kill' && <KillDialog {...common} serverName={serverName} onSuccess={onChanged} />}
+      {open.kind === 'delete' && <DeleteDialog {...common} serverName={serverName} onSuccess={onChanged} onConflict={onChanged} />}
     </>
   )
   return { actionsOf, dialog }

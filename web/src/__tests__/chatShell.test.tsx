@@ -95,6 +95,22 @@ it('goes on showing one that hangs, and stops it', async () => {
   expect(screen.getByText('Your command was stopped.')).toBeInTheDocument()
 })
 
+it('says that it was stopped also when the conversation tells of the end first', async () => {
+  await show()
+  api.getAgentScreen.mockResolvedValue({ hold: '', text: '', works: true })
+  write('!sleep 600')
+  await press('Run')
+  let answer = (_: unknown) => {}
+  api.askChatAgent.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  await press('Stop')
+  api.getAgentScreen.mockResolvedValue({ hold: '', text: '' })
+  api.getChat.mockResolvedValueOnce({ conversation: 'c~1', newer: 'c~1~30', turn: 'ended', entries: [{ id: '20.0', kind: 'user', at: LATER, text: '! sleep 600' }, { id: '21.0', kind: 'shell', at: LATER, result: { status: 'failed', output: 'aborted', lines: 1 } }] })
+  await pass(1100)
+  expect(screen.getByRole('region', { name: 'Output of your command' })).toHaveTextContent('aborted')
+  await act(async () => answer({ outcome: 'stopped', returned: [] }))
+  expect(screen.getByText('Your command was stopped.')).toBeInTheDocument()
+})
+
 it('has Stop for one that it knows only from the agent', async () => {
   api.getAgentScreen.mockResolvedValue({ hold: '', text: '', works: true })
   await show()

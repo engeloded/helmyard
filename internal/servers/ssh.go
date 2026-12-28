@@ -182,7 +182,7 @@ func explain(status int, said string, own bool) *Problem {
 
 func keyRefused() *Problem {
 	return &Problem{Reason: ReasonKeyRefused, NeedsUser: true,
-		Text: "it no longer takes the key of this connection. It was removed there, or the machine was set up anew. Remove the server and add it again"}
+		Text: "it no longer takes the key of this connection. Its line in ~/.ssh/authorized_keys there was removed or changed, or the machine was set up anew. Remove the server and add it again"}
 }
 
 func lastLine(said string) string {

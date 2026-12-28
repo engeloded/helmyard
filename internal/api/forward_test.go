@@ -301,23 +301,23 @@ func TestARevokedPeerGetsNoBridge(t *testing.T) {
 	r.check(err)
 	line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
 	r.check(err)
-	refused := func(name string) {
+	refused := func(name, reason string) {
 		t.Helper()
-		if status, body := r.call("GET", peer.ConnectPath+"?peer="+name, ""); status != 403 || !strings.Contains(body, peer.Revoked) || strings.Contains(body, "secret") {
+		if status, body := r.call("GET", peer.ConnectPath+"?peer="+name, ""); status != 403 || !strings.Contains(body, `"`+reason+`"`) || strings.Contains(body, "secret") {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
 	}
-	refused(id)
-	refused("laptop")
+	refused(id, peer.Revoked)
+	refused("laptop", peer.Revoked)
 	r.check(authkeys.Add(file, line))
-	refused("fedcba9876543210")
+	refused("fedcba9876543210", peer.Revoked)
 
 	// A line that allows more than the bridge lets no bridge in, also when it was changed meanwhile.
 	raw, err := os.ReadFile(file)
 	r.check(err)
 	for _, wider := range []string{strings.Replace(line, "restrict,", "restrict,pty,", 1), strings.Replace(line, "/bin/", "id; /bin/", 1)} {
 		r.check(os.WriteFile(file, []byte(wider+"\n"), 0o600))
-		refused(id)
+		refused(id, peer.LineChanged)
 	}
 	r.check(os.WriteFile(file, raw, 0o600))
 

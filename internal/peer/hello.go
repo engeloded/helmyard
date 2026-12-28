@@ -26,6 +26,8 @@ const (
 	NotRunning = "not_running" // there is no daemon on that machine
 	Failed     = "failed"
 	Revoked    = "revoked" // its line in authorized_keys is gone
+	// LineChanged is that the line is there, and is not as Helmyard made it.
+	LineChanged = "line_changed"
 )
 
 // ErrNoBridge is that something else than a bridge answered.

@@ -57,6 +57,19 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
         <SheetContent
           side="left"
           className="flex w-72 max-w-none flex-col p-0"
+          // One Escape closes it from anywhere in it: a tip that shows would take the first one, and the
+          // list sends the focus to the page, which it cannot reach from here. A menu in it is drawn
+          // elsewhere and has its own.
+          onKeyDownCapture={(event) => {
+            if (event.key !== 'Escape' || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
+            event.stopPropagation()
+            setOver(false)
+          }}
+          // Else the focus is lost, since no SheetTrigger opened it.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            passFocus('[data-sidebar-toggle]')
+          }}
           // The open session has the address of the page below, so that nothing changes there.
           onClick={(event) => {
             const isNewTab = event.ctrlKey || event.metaKey || event.shiftKey
