@@ -56,6 +56,20 @@ func TestAnInterruptedTurnIsStoppedUntilTheNextAnswer(t *testing.T) {
 	}
 }
 
+// A command such as /model writes lines in the user's name, which begin no turn.
+func TestAnInterruptedTurnStaysStoppedThroughACommand(t *testing.T) {
+	r := newRig(t)
+	user := func(offset time.Duration, content string) string {
+		return `{"type":"user","timestamp":"` + at(offset) + `","message":{"role":"user","content":"` + content + `"}}`
+	}
+	path := r.file("t.jsonl", said(-time.Minute, "working"), interrupted(-30*time.Second),
+		user(-20*time.Second, "<command-name>/model</command-name>"), user(-20*time.Second, "<local-command-stdout>Set model</local-command-stdout>"))
+	r.mark(marker.Marker{Transcript: path, Asks: marker.Message})
+	if got := r.one(); !got.Stopped {
+		t.Fatalf("after /model = %+v", got)
+	}
+}
+
 func TestBackgroundWorkIsTold(t *testing.T) {
 	r := newRig(t)
 	started := `{"type":"user","timestamp":"` + at(-time.Minute) + `","toolUseResult":{"backgroundTaskId":"b1"}}`

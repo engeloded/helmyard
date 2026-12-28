@@ -24,7 +24,7 @@ type facts struct {
 
 	activity time.Time // of the last message of the user or the agent
 	spoke    time.Time // of the last line of the agent
-	stopped  bool      // the last message is the one that says the user stopped it
+	stopped  bool      // the user stopped it, and the agent has not answered since
 	asks     []askCall
 	last     string // the last text the agent wrote to the user
 	work     backgroundWork
@@ -77,7 +77,8 @@ func (f *facts) apply(raw []byte) {
 	case "assistant":
 		f.spoke, f.stopped = latest(f.spoke, at), false
 	case "user":
-		f.stopped = harness.ClaudeStopped(raw)
+		// A command such as /model writes such lines too, and only an answer shows a new turn.
+		f.stopped = f.stopped || harness.ClaudeStopped(raw)
 	}
 	f.applyQuestions(l, at)
 	f.applyMessage(l)
