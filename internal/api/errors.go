@@ -70,7 +70,7 @@ func classify(err error) (int, apiError) {
 	case errors.Is(err, servers.ErrUnknown):
 		return http.StatusNotFound, apiError{Error: "there is no such server", Reason: "no_server"}
 	case errors.Is(err, servers.ErrOffline):
-		return http.StatusServiceUnavailable, apiError{Error: "this server is not connected", Reason: "server_offline"}
+		return http.StatusServiceUnavailable, apiError{Error: "this server is not connected now", Reason: "server_offline"}
 	case errors.Is(err, servers.ErrVersion):
 		return http.StatusConflict, apiError{Error: "the two Helmyards do not fit each other: update the older one", Reason: "server_version"}
 	case errors.Is(err, servers.ErrSelf):

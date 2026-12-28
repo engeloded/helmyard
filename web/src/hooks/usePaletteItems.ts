@@ -1,3 +1,4 @@
+import { useAway } from '@/hooks/useAway'
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { AppWindow, ArrowDown, History, LayoutGrid, Moon, PanelLeft, Play, RotateCcw, Server, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
@@ -78,7 +79,8 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
 
   const open = (sessionId: string, chat = false) => void navigate({ to: '/sessions/$sessionId', params: { sessionId }, search: chat ? { view: 'chat' } : {} })
   const iconOf = (s: Session) => (isShell(s) ? SquareTerminal : Sparkles)
-  const waits = (snapshot?.needs_you ?? []).filter((wait) => wait.ledger_id)
+  const isAway = useAway()
+  const waits = (snapshot?.needs_you ?? []).filter((wait) => wait.ledger_id && !isAway(wait.key))
   const waiting = new Set(waits.map((wait) => wait.ledger_id))
   const dark = mode === 'dark'
 
