@@ -11,7 +11,7 @@ import (
 	"github.com/engeloded/helmyard/internal/watcher"
 )
 
-// pauses finds the sessions that a usage limit stopped, by what their agents wrote down. It
+// pauses finds the sessions that a usage or rate limit stopped, by what their agents wrote down. It
 // only reads: going on is the user's to decide.
 type pauses struct {
 	files map[string]limitFile // by session and conversation
