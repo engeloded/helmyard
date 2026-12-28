@@ -1,5 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
-import { leaveLayers } from '@/lib/backLayers'
+import { leaveLayers, sharesHistory } from '@/lib/backLayers'
 import { openSessionOf } from './useOpenSession'
 
 /** Leads from a session to the list of them. */
@@ -7,7 +7,7 @@ export function useToList() {
   const router = useRouter()
   return () => {
     // Where the list is the screen before, this is a step back, so that no visit adds two.
-    if (router.history.location.state.fromList) leaveLayers(() => router.history.back())
+    if (router.history.location.state.fromList && !sharesHistory()) leaveLayers(() => router.history.back())
     else void router.navigate({ to: '/', replace: true })
   }
 }

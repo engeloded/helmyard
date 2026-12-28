@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { IN_PANE } from './workspace/pane'
 
 // The canonical mobile breakpoint predicate. `md` (768px) is the Tailwind
 // mobile/desktop threshold: `< md` (max-width: 767px) is the mobile surface.
@@ -17,7 +18,7 @@ export function useIsMobile(): boolean {
   const [isMobile, setIsMobile] = useState<boolean>(() => readMobile())
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) {
+    if (IN_PANE || typeof window === 'undefined' || !window.matchMedia) {
       return
     }
     const mql = window.matchMedia(MOBILE_MEDIA_QUERY)
@@ -39,6 +40,8 @@ export function useIsMobile(): boolean {
 }
 
 function readMobile(): boolean {
+  // A narrow pane is in a window of a computer.
+  if (IN_PANE) return false
   if (typeof window === 'undefined' || !window.matchMedia) {
     return false
   }
