@@ -98,6 +98,7 @@ const (
 	reasonOwnAddress   = "own_address"
 	reasonCheckRuns    = "check_runs"
 	reasonHalfDone     = "half_done"
+	reasonNoRestart    = "no_restart"
 )
 
 // setRemote checks an address, records it and restarts the daemon. Anyway saves one that the check could
@@ -177,8 +178,8 @@ func (s *Server) removeRemote(w http.ResponseWriter, r *http.Request) {
 func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *http.Request, next *remote.Record, leave bool) {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
-	before, err := remote.Load(s.cfg.DataDir)
-	switch {
+	before, broken := remote.Load(s.cfg.DataDir)
+	switch err := broken; {
 	case errors.Is(err, remote.ErrNewer):
 		writeJSON(w, http.StatusConflict, apiError{Error: err.Error() + ": use that version to change it", Reason: reasonNewerRecord})
 		return
@@ -233,13 +234,19 @@ func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *htt
 	restarting, stop := context.WithTimeout(context.WithoutCancel(ctx), serviceTimeout)
 	defer stop()
 	if err := s.cfg.Service.Restart(restarting); err != nil {
-		if undo := s.writeRecord(before); undo != nil {
-			log.Printf("api: %v", errors.Join(err, undo))
+		log.Printf("api: %v", err)
+		undo := broken // a file that could not be read cannot be written again
+		if undo == nil {
+			undo = s.writeRecord(before)
+		}
+		if undo != nil {
+			log.Printf("api: %v", undo)
 			writeJSON(w, http.StatusInternalServerError, apiError{Reason: reasonHalfDone,
 				Error: "Helmyard could not restart, and could not put back what was set up before. The change is in force after the next start"})
 			return
 		}
-		writeError(w, r, err)
+		// Also when somebody stops the daemon at this moment.
+		writeJSON(w, http.StatusInternalServerError, apiError{Reason: reasonNoRestart, Error: "Helmyard could not restart, so everything stays as it was. The reason is in its log"})
 		return
 	}
 	answer["restarting"] = true

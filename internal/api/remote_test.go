@@ -324,6 +324,17 @@ func TestAChangeThatCannotBePutBackIsSaid(t *testing.T) {
 	}
 }
 
+// A record that cannot be read is gone after its removal, whether the restart works or not.
+func TestABrokenRecordIsNotSaidToBeBack(t *testing.T) {
+	r := newRig(t)
+	r.inForce("https://old.example")
+	r.check(os.WriteFile(filepath.Join(r.dir, remote.RecordFile), []byte("{broken"), 0o600))
+	r.service.broken = errors.New("no restart")
+	if status, raw := r.call("DELETE", "/api/remote", ""); status != 500 || !strings.Contains(raw, `"half_done"`) {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
 // Whoever logs a browser out knows after it what that browser had changed, and that no more will come.
 func TestALogoutWaitsForAChangeThatIsBeingWritten(t *testing.T) {
 	r := newRig(t)
@@ -512,7 +523,7 @@ func TestAChangeThatCannotRestartIsUndone(t *testing.T) {
 	r.proxied(nil)
 	r.inForce("https://old.example")
 	r.service.broken = errors.New("no restart")
-	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status < 400 || r.service.restarted != 1 {
+	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status != 500 || !strings.Contains(raw, `"no_restart"`) || r.service.restarted != 1 {
 		t.Errorf("%d %s", status, raw)
 	}
 	if got := r.remoteStatus(); got.Origin != "https://old.example" || !got.InForce {

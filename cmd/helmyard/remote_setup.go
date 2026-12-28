@@ -120,7 +120,7 @@ func (c *call) putAddress(ask *asker, way remote.Way, typed string) (changed rem
 		body["anyway"] = true
 		_, err = c.ask(http.MethodPut, "/api/remote", body, &changed)
 	}
-	if errors.As(err, &refused) && refused.Status != http.StatusBadRequest {
+	if errors.As(err, &refused) && refused.Status != http.StatusBadRequest && refused.Reason != "half_done" {
 		fmt.Fprintln(c.stdout, "Nothing was changed.")
 	}
 	return changed, err
