@@ -9,19 +9,20 @@ import (
 type RemoteWait struct {
 	// Event has the server's key in front of its own.
 	Event Event
-	// Old marks one that was known here before. It alerts only when it is remembered as one that did
-	// not get through.
+	// Old marks one that waited before anybody here asked. It does not alert.
 	Old bool
 }
 
 // ObserveServer records all that waits now at one server. What is not among it any more is not sent
 // again, and neither is anything while the server is away: then nobody knows what still waits.
-func (n *Notifier) ObserveServer(server string, waits []RemoteWait) {
+// It returns the keys of which it had not known.
+func (n *Notifier) ObserveServer(server string, waits []RemoteWait) (news []string) {
 	n.mu.Lock()
 	open := make([]item, 0, len(waits))
 	for _, wait := range waits {
-		if wait.Old && n.records[wait.Event.Key] == nil {
-			n.records[wait.Event.Key], n.dirty = &record{Announced: true}, true
+		if n.records[wait.Event.Key] == nil {
+			news = append(news, wait.Event.Key)
+			n.records[wait.Event.Key], n.dirty = &record{Announced: wait.Old}, true
 		}
 		open = append(open, item{event: wait.Event, alerts: true})
 	}
@@ -31,6 +32,7 @@ func (n *Notifier) ObserveServer(server string, waits []RemoteWait) {
 	case n.wake <- struct{}{}:
 	default:
 	}
+	return news
 }
 
 // Import adds a bell that rang at another server, with the time of that. mark is how far that
@@ -51,7 +53,22 @@ func (a *InApp) Import(server string, mark uint64, b Bell) error {
 		return err
 	}
 	a.add(b)
+	a.thin(server)
 	return nil
+}
+
+// thin removes the oldest bells of a server beyond half of all, so that one that rings a lot leaves
+// room for the others. It needs the lock.
+func (a *InApp) thin(server string) {
+	count := 0
+	for i := len(a.bells) - 1; i >= 0; i-- {
+		if a.bells[i].Server != server {
+			continue
+		}
+		if count++; count > max(1, a.size/2) {
+			a.remove(i)
+		}
+	}
 }
 
 // Settle removes the bells of a server that are not to be kept.

@@ -143,11 +143,16 @@ func (a *InApp) Dismiss(id uint64) bool {
 	if i < 0 {
 		return false
 	}
+	a.remove(i)
+	return true
+}
+
+func (a *InApp) remove(i int) {
+	id := a.bells[i].ID
 	a.bells = slices.Delete(a.bells, i, i+1)
 	if err := a.history.DeleteBell(id); err != nil {
 		log.Printf("notifier: bell history: %v", err)
 	}
-	return true
 }
 
 // Clear empties the history.

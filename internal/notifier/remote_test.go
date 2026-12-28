@@ -33,6 +33,9 @@ func TestAWaitOfAnotherServerAlertsOnce(t *testing.T) {
 	r.seeFar()
 	r.seeFar(far("new", false))
 	r.n = New(r.cfg)
+	if news := r.n.ObserveServer("boxbox", []RemoteWait{far("old", false), far("third", true)}); len(news) != 1 || news[0] != "boxbox~third" {
+		t.Errorf("%v", news)
+	}
 	r.seeFar(far("old", false), far("new", false))
 	r.want(1, "after the link came back and a restart")
 	if len(r.n.Waits()) != 0 {

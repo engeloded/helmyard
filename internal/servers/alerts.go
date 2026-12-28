@@ -29,12 +29,22 @@ const (
 	listPath   = "/api/sessions/derived"
 	maxAnswer  = 32 << 20
 	askTimeout = 30 * time.Second
-	// unsure is how long a bell can be ahead of the list that says what waits.
-	unsure = 3 * time.Second
-	// lookEvery is how often it is looked again whether something still waits, and the pause after a look
-	// that failed. While nothing waits, the bell alone says when to look, and idleEvery is for a doubt.
+	// A bell can be a moment ahead of the list that says what waits, so after a new one that seems to be
+	// answered it is soon looked again.
+	soon = 3 * time.Second
+	// lookEvery is how often it is looked whether something still waits, and the pause after a look that
+	// failed. While nothing does, the bell says when to look, and idleEvery is for a wait that comes back.
 	lookEvery = 30 * time.Second
-	idleEvery = 5 * time.Minute
+	idleEvery = 2 * time.Minute
+	// lookGap is the least time between two looks, however often it rings there.
+	lookGap = time.Second
+	// settled is how long a wait has to be gone before its bell goes: one can leave the list for a while,
+	// such as while a finished agent has work in the background. The page hides it at once.
+	settled = 10 * time.Minute
+
+	// maxBells is how many bells a Helmyard keeps, and maxKey how long the key of one can be.
+	maxBells = 50
+	maxKey   = 300
 	// maxID is the last whole number that a page can tell from the next.
 	maxID = 1<<53 - 1
 
@@ -52,12 +62,13 @@ type Link interface {
 // server has decided what is worth an alert and when; here it is only looked at whether it still waits.
 type Alerts struct {
 	// Bell is nil where the bell is off.
-	Bell   *notifier.InApp
-	Notify func(server string, waits []notifier.RemoteWait)
+	Bell *notifier.InApp
+	// Notify is told all that waits at a server, and says of which it had not known.
+	Notify func(server string, waits []notifier.RemoteWait) (news []string)
 	Mark   func(server string, mark uint64) error
 
-	// Unsure is set by tests only.
-	Unsure time.Duration
+	// Soon, Gap and Settled are set by tests only.
+	Soon, Gap, Settled time.Duration
 }
 
 // follower follows one server for as long as one link lasts.
@@ -65,15 +76,18 @@ type follower struct {
 	*Alerts
 	row  store.Server
 	link Link
+	// mark is the last bell that was dealt with.
 	mark int64
-	// seen is when a bell was first read of which it is not known whether it waits.
-	seen map[uint64]time.Time
+	// owed are the keys of waits whose bell is not taken over yet although the mark is past it.
+	owed map[string]bool
+	// gone is since when a bell that was taken over tells of nothing that waits.
+	gone map[string]time.Time
 }
 
 // Follow takes over the bells of a server until ctx ends, first those that rang while there was no
 // link. It returns how far it came.
 func (a *Alerts) Follow(ctx context.Context, row store.Server, link Link) int64 {
-	f := &follower{Alerts: a, row: row, link: link, mark: row.BellMark, seen: map[uint64]time.Time{}}
+	f := &follower{Alerts: a, row: row, link: link, mark: row.BellMark, owed: map[string]bool{}, gone: map[string]time.Time{}}
 	// Nobody knows any more what waits there.
 	defer a.Notify(row.Key, nil)
 	failed := ""
@@ -94,6 +108,18 @@ func (a *Alerts) Follow(ctx context.Context, row store.Server, link Link) int64 
 	return f.mark
 }
 
+// Only drops the bells of all servers but these.
+func (a *Alerts) Only(rows []store.Server) {
+	if a.Bell == nil {
+		return
+	}
+	for _, b := range a.Bell.Recent(0) {
+		if b.Server != "" && !slices.ContainsFunc(rows, func(row store.Server) bool { return row.Key == b.Server }) {
+			a.Bell.Dismiss(b.ID)
+		}
+	}
+}
+
 // Forget drops all that is kept of a server's alerts.
 func (a *Alerts) Forget(server string) {
 	a.Notify(server, nil)
@@ -108,7 +134,13 @@ func (f *follower) listen(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	dialer := websocket.Dialer{HandshakeTimeout: askTimeout, Subprotocols: []string{"helmyard"},
-		NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return f.link.Dial(ctx) }}
+		NetDialContext: func(dial context.Context, _, _ string) (net.Conn, error) {
+			conn, err := f.link.Dial(dial)
+			if err == nil { // the handshake does not end with its context
+				context.AfterFunc(ctx, func() { _ = conn.Close() })
+			}
+			return conn, err
+		}}
 	conn, response, err := dialer.DialContext(ctx, "ws://server"+bellsPath+"/ws", nil)
 	if err != nil {
 		if response != nil {
@@ -135,6 +167,11 @@ func (f *follower) listen(ctx context.Context) error {
 		again, err := f.look(ctx)
 		if err != nil {
 			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(cmp.Or(f.Gap, lookGap)):
 		}
 		select {
 		case <-ctx.Done():
@@ -181,42 +218,36 @@ func (f *follower) look(ctx context.Context) (again time.Duration, err error) {
 	if err := f.ask(ctx, listPath, &list); err != nil {
 		return 0, err
 	}
-	bells.Items = slices.DeleteFunc(bells.Items, func(b notifier.Bell) bool { return b.ID == 0 || b.ID > maxID || b.Key == "" || b.Server != "" })
+	bells.Items = slices.DeleteFunc(bells.Items, func(b notifier.Bell) bool {
+		return b.ID == 0 || b.ID > maxID || b.Key == "" || len(b.Key) > maxKey || b.Server != ""
+	})
 	slices.SortFunc(bells.Items, func(a, b notifier.Bell) int { return cmp.Compare(a.ID, b.ID) })
+	bells.Items = bells.Items[max(0, len(bells.Items)-maxBells):]
+
 	open := list.keys()
 	again = idleEvery
-	due := len(bells.Items) // the first bell of which nothing is known yet
-	for i, b := range bells.Items {
-		if int64(b.ID) > f.mark && !open[b.Key] && !stands(b) && f.isUnsure(b.ID) { //nolint:gosec // up to maxID
-			due, again = i, cmp.Or(f.Unsure, unsure)
-			break
-		}
-	}
-	isFirst := f.mark == store.NoBellMark
-	if isFirst && due < len(bells.Items) {
-		return again, nil
-	}
 	var waits []notifier.RemoteWait
 	for _, b := range bells.Items {
 		if open[b.Key] {
-			waits = append(waits, notifier.RemoteWait{Event: f.event(b), Old: isFirst || int64(b.ID) <= f.mark}) //nolint:gosec // up to maxID
+			// What waited before the server was first asked does not ring.
+			waits = append(waits, notifier.RemoteWait{Event: f.event(b), Old: f.mark == store.NoBellMark})
+			again = lookEvery
 		}
 	}
-	if len(waits) > 0 {
-		again = min(again, lookEvery)
+	for _, b := range bells.Items {
+		if isNew := int64(b.ID) > f.mark; isNew && !open[b.Key] && !stands(b) { //nolint:gosec // up to maxID
+			again = cmp.Or(f.Soon, soon)
+		}
 	}
 	// First what to send, which is stored too: were the mark first, a stop in between would lose it.
-	f.Notify(f.row.Key, waits)
-	return again, f.take(bells.Items[:due], open)
-}
-
-func (f *follower) isUnsure(id uint64) bool {
-	first, ok := f.seen[id]
-	if !ok {
-		first = time.Now()
-		f.seen[id] = first
+	for _, key := range f.Notify(f.row.Key, waits) {
+		f.owed[key] = true
 	}
-	return time.Since(first) < cmp.Or(f.Unsure, unsure)
+	err = f.take(bells.Items, open)
+	if len(f.gone) > 0 {
+		again = min(again, cmp.Or(f.Settled, settled))
+	}
+	return again, err
 }
 
 // stands reports a bell that tells of no wait, and stays until the user dismisses it.
@@ -224,25 +255,31 @@ func stands(b notifier.Bell) bool {
 	return b.Asks == notifier.Limited || b.Asks == marker.Message && b.SessionID == ""
 }
 
-// take puts the new bells into the one of this server, those that say something still, and drops
-// what was answered there.
+// take puts into the bell of this server what is new and says something still. A bell that seemed to be
+// answered when the mark passed it is taken when its wait comes back.
 func (f *follower) take(bells []notifier.Bell, open map[string]bool) error {
-	mark := max(f.mark, 0)
-	for _, b := range bells {
-		id := int64(b.ID) //nolint:gosec // up to maxID
-		if id <= f.mark {
-			continue
+	isFirst := f.mark == store.NoBellMark
+	there := map[string]bool{}
+	if f.Bell != nil {
+		for _, b := range f.Bell.Recent(0) {
+			there[b.Key] = true
 		}
-		if f.Bell != nil && (open[b.Key] || stands(b)) {
+	}
+	for _, b := range bells {
+		key, id := f.key(b), int64(b.ID) //nolint:gosec // up to maxID
+		isNew := id > f.mark
+		if f.Bell != nil && !there[key] && (open[b.Key] && (isNew || f.owed[key]) || isNew && stands(b) && !isFirst) {
 			if err := f.Bell.Import(f.row.Key, b.ID, f.clean(b)); err != nil {
 				return err
 			}
+			f.mark = max(f.mark, id) // Import has stored it
 		}
-		mark = id
-		delete(f.seen, b.ID)
+		delete(f.owed, key)
 	}
-	if f.Bell != nil {
-		f.Bell.Settle(f.row.Key, func(b notifier.Bell) bool { return stands(b) || open[strings.TrimPrefix(b.Key, f.row.Key+"~")] })
+	f.settle(open)
+	mark := max(f.mark, 0)
+	if len(bells) > 0 {
+		mark = max(mark, int64(bells[len(bells)-1].ID)) //nolint:gosec // up to maxID
 	}
 	if mark == f.mark {
 		return nil
@@ -253,6 +290,29 @@ func (f *follower) take(bells []notifier.Bell, open map[string]bool) error {
 	f.mark = mark
 	return nil
 }
+
+// settle removes the bells of what was answered there.
+func (f *follower) settle(open map[string]bool) {
+	if f.Bell == nil {
+		return
+	}
+	still := map[string]time.Time{}
+	f.Bell.Settle(f.row.Key, func(b notifier.Bell) bool {
+		if stands(b) || open[strings.TrimPrefix(b.Key, f.row.Key+"~")] {
+			return true
+		}
+		since, ok := f.gone[b.Key]
+		if !ok {
+			since = time.Now()
+		}
+		still[b.Key] = since
+		return time.Since(since) < cmp.Or(f.Settled, settled)
+	})
+	f.gone = still
+}
+
+// key is what a bell of the server is called here.
+func (f *follower) key(b notifier.Bell) string { return f.row.Key + "~" + b.Key }
 
 var (
 	idPattern   = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
@@ -268,7 +328,7 @@ func (f *follower) clean(b notifier.Bell) notifier.Bell {
 		return ""
 	}
 	out := notifier.Bell{
-		Key: f.row.Key + "~" + b.Key, Timestamp: b.Timestamp, Title: notifier.Plain(b.Title, maxBellName), LedgerID: id(b.LedgerID), SessionID: id(b.SessionID),
+		Key: f.key(b), Timestamp: b.Timestamp, Title: notifier.Plain(b.Title, maxBellName), LedgerID: id(b.LedgerID), SessionID: id(b.SessionID),
 		Cwd: notifier.Plain(b.Cwd, maxBellText), TicketKey: id(b.TicketKey), Asks: b.Asks, Prompt: notifier.Plain(b.Prompt, maxBellText),
 		Message: notifier.Plain(b.Message, maxBellText), InTerminal: b.InTerminal,
 	}

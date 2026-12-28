@@ -3,10 +3,13 @@ package servers
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -140,7 +143,7 @@ func (h *here) restart() {
 		h.t.Fatal(err)
 	}
 	h.note = notifier.New(notifier.Config{Transports: []notifier.Transport{h.bell, h}, StatePath: h.state})
-	h.alerts = &Alerts{Bell: h.bell, Notify: h.note.ObserveServer, Mark: h.ledger.MarkBell, Unsure: 50 * time.Millisecond}
+	h.alerts = &Alerts{Bell: h.bell, Notify: h.note.ObserveServer, Mark: h.ledger.MarkBell, Soon: 50 * time.Millisecond, Gap: time.Millisecond, Settled: 50 * time.Millisecond}
 }
 
 // connected follows the other server while do runs.
@@ -237,7 +240,7 @@ func TestAlertsOfAServerComeOnce(t *testing.T) {
 // A bell can ring a moment before the live list has what it tells of.
 func TestABellThatIsAheadOfTheList(t *testing.T) {
 	h := newHere(t)
-	h.alerts.Unsure = time.Second
+	h.alerts.Soon = 300 * time.Millisecond
 	h.connected(func() {
 		h.marked(0)
 		h.far.set(nil, bellOf(1, "a"))
@@ -265,6 +268,135 @@ func TestWhatAServerSaysIsMadePlain(t *testing.T) {
 	if got.LedgerID != "" || got.SessionID != "" || strings.ContainsAny(got.Title, "\x1b\u202e") || len([]rune(got.Prompt)) > maxBellText || got.Asks != marker.Dialog {
 		t.Errorf("%+v", got)
 	}
+}
+
+// A server can have a long history. None of it holds up what is asked right after.
+func TestOldBellsHoldNothingUp(t *testing.T) {
+	h := newHere(t)
+	h.alerts.Soon = time.Hour
+	var bells []notifier.Bell
+	for id := range uint64(50) {
+		bells = append(bells, bellOf(id+1, "old"+strconv.FormatUint(id, 10)))
+	}
+	limit := bellOf(60, "old limit")
+	limit.Asks = notifier.Limited
+	bells = append(bells, limit)
+	h.far.set(nil, bells...)
+	h.connected(func() {
+		h.marked(60)
+		h.far.set([]string{"a"}, append(bells, bellOf(61, "a"))...)
+		h.want("right after", "boxbox~a", "boxbox~a")
+	})
+}
+
+// A wait leaves the list for a while when a file cannot be read, or a finished agent goes on in the
+// background.
+func TestAWaitThatComesBack(t *testing.T) {
+	h := newHere(t)
+	h.alerts.Settled = time.Hour
+	h.connected(func() {
+		h.marked(0)
+		h.far.set([]string{"a"}, bellOf(1, "a"))
+		h.want("asked", "boxbox~a", "boxbox~a")
+		h.far.set(nil, bellOf(1, "a"), bellOf(2, "b"))
+		h.marked(2)
+		h.want("neither waits now", "boxbox~a", "boxbox~a")
+		h.far.set([]string{"a", "b"}, bellOf(1, "a"), bellOf(2, "b"))
+		h.want("both are back", "boxbox~a boxbox~b", "boxbox~b boxbox~a")
+	})
+}
+
+// failing is a ledger that cannot be written now and then.
+type failing struct {
+	*store.Store
+	mu   sync.Mutex
+	left int // writes until one fails
+}
+
+func (f *failing) AddBellFrom(server string, mark, id uint64, body []byte, keep int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.left--; f.left == 0 {
+		return errors.New("the disk is full")
+	}
+	return f.Store.AddBellFrom(server, mark, id, body, keep)
+}
+
+func TestAFailedWriteDoublesNothing(t *testing.T) {
+	h := newHere(t)
+	bell, err := notifier.NewInApp(0, &failing{Store: h.ledger, left: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.bell, h.alerts.Bell = bell, bell
+	h.connected(func() { h.marked(0) })
+	h.far.set([]string{"a", "b"}, bellOf(1, "a"), bellOf(2, "b"))
+	h.connected(func() { h.marked(1) })
+	h.connected(func() { h.want("again", "boxbox~a boxbox~b", "boxbox~b boxbox~a") })
+}
+
+func TestAServerThatRingsALot(t *testing.T) {
+	h := newHere(t)
+	if err := h.bell.Send(t.Context(), notifier.Event{Key: "own"}); err != nil {
+		t.Fatal(err)
+	}
+	h.connected(func() { h.marked(0) })
+	var bells []notifier.Bell
+	var waits []string
+	for id := range uint64(500) {
+		key := "k" + strconv.FormatUint(id, 10)
+		bells, waits = append(bells, bellOf(id+1, key)), append(waits, key)
+	}
+	long := bellOf(501, strings.Repeat("x", maxKey+1))
+	h.far.set(append(waits, long.Key), append(bells, long)...)
+	h.connected(func() { h.marked(500) })
+	all := h.bell.Recent(0)
+	if len(all) != 26 || all[len(all)-1].Key != "own" {
+		t.Errorf("%d bells, the last %q", len(all), all[len(all)-1].Key)
+	}
+	if len(h.sent) > maxBells+1 {
+		t.Errorf("%d alerts", len(h.sent))
+	}
+}
+
+// silent takes a connection and never answers.
+type silent struct {
+	*farBell
+	dialed chan struct{}
+}
+
+func (s silent) Dial(context.Context) (net.Conn, error) {
+	here, there := net.Pipe()
+	s.t.Cleanup(func() { _ = there.Close() })
+	go func() { _, _ = io.Copy(io.Discard, there) }()
+	close(s.dialed)
+	return here, nil
+}
+
+func TestTheEndDoesNotWaitForAServer(t *testing.T) {
+	h := newHere(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	link, done := silent{h.far, make(chan struct{})}, make(chan struct{})
+	go func() { defer close(done); h.alerts.Follow(ctx, store.Server{Key: "boxbox"}, link) }()
+	<-link.dialed
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it waits")
+	}
+}
+
+func TestBellsOfAServerThatIsGone(t *testing.T) {
+	h := newHere(t)
+	if err := errors.Join(h.bell.Send(t.Context(), notifier.Event{Key: "own"}), h.bell.Import("boxbox", 1, notifier.Bell{Key: "boxbox~a"}), h.ledger.RemoveServer("boxbox")); err != nil {
+		t.Fatal(err)
+	}
+	h.sent = nil
+	if _, err := New(Config{Ledger: h.ledger, Alerts: h.alerts}); err != nil {
+		t.Fatal(err)
+	}
+	h.want("removed, but not to the end", "", "own")
 }
 
 // Where the bell is off, the devices still hear of it.

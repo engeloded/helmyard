@@ -113,6 +113,9 @@ func New(cfg Config) (*Hub, error) {
 	if cfg.FirstPause == 0 {
 		cfg.FirstPause = firstPause
 	}
+	if cfg.Alerts != nil { // a stop can have come in the middle of a Remove
+		cfg.Alerts.Only(rows)
+	}
 	h := &Hub{cfg: cfg}
 	for _, row := range rows {
 		h.members = append(h.members, newMember(row))
