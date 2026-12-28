@@ -9,6 +9,7 @@ import { plural } from '@/lib/plural'
 import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
+import { finishedOf, questionsOf, viewOf } from '@/lib/sessionState'
 
 /** The sessions that wait for the user. */
 export const waitingIn = (snapshot: Snapshot | null): ReadonlySet<string> =>
@@ -64,6 +65,8 @@ function GroupCard({ group, server = '', note, folders, children }: { group: Gro
 export function LiveGroups({ snapshot, actionsOf }: { snapshot: Snapshot; actionsOf: ActionsOf }) {
   const byId = new Map(snapshot.sessions.map((s) => [s.id, s]))
   const waiting = waitingIn(snapshot)
+  const questions = questionsOf(snapshot)
+  const finished = finishedOf(snapshot)
   const grouped = new Set(snapshot.groups.flatMap((g) => g.session_ids))
   const alone = snapshot.sessions.filter((s) => !grouped.has(s.id))
   const sessionsOf = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])
@@ -74,7 +77,7 @@ export function LiveGroups({ snapshot, actionsOf }: { snapshot: Snapshot; action
     const hangs = (s: LiveSession) => Boolean(s.helper_of && here.has(s.helper_of))
     const row = (s: LiveSession, under = false) => {
       const lead = !under && s.helper_of ? byId.get(s.helper_of) : undefined
-      return <SessionRow key={s.id} session={s} needsYou={false} helperOf={lead && sessionLabel(lead)} under={under} {...actionsOf(s)} />
+      return <SessionRow key={s.id} session={s} view={viewOf(s)} helperOf={lead && sessionLabel(lead)} under={under} {...actionsOf(s)} />
     }
     return inside
       .filter((s) => !hangs(s))
@@ -103,11 +106,14 @@ export function LiveGroups({ snapshot, actionsOf }: { snapshot: Snapshot; action
   const head = (sessions: LiveSession[], group?: Group) => {
     const others = calm(sessions)
     const above = sessions.length - others.length
+    const asking = sessions.filter((s) => questions.has(s.id)).length
+    const done = sessions.filter((s) => finished.has(s.id)).length
     // What the group did last can be of a session that is not here.
     const active = above === 0 ? group?.last_activity : others.flatMap((s) => s.last_activity ?? []).sort((a, b) => Date.parse(b) - Date.parse(a))[0]
     return (
       <>
-        {above > 0 && <span className="font-medium text-warning-foreground">{above} waiting above</span>}
+        {asking > 0 && <span className="font-medium text-warning-foreground">{asking} waiting above</span>}
+        {done > 0 && <span className="font-medium text-news-text">{done} finished above</span>}
         {active && <span>active {formatRelative(active)}</span>}
       </>
     )

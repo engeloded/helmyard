@@ -62,6 +62,10 @@ export const TOKEN_PAIRS = Object.freeze([
   { name: "success on background (emerald text)", fg: "--success", bg: "--background", floor: 4.5 },
   { name: "success on success-soft (success body text)", fg: "--success", bg: "--success-soft", floor: 4.5 },
   { name: "warning-foreground on warning-soft (warn text)", fg: "--warning-foreground", bg: "--warning-soft", floor: 4.5 },
+  { name: "news on background (finished mark)", fg: "--news", bg: "--background", floor: 3.0 },
+  { name: "news on accent (finished mark on the selected row)", fg: "--news", bg: "--accent", floor: 3.0 },
+  { name: "news-text on background", fg: "--news-text", bg: "--background", floor: 4.5 },
+  { name: "news-text on news-soft (finished badge)", fg: "--news-text", bg: "--news-soft", floor: 4.5 },
 ]);
 
 /** The palette without a rule of its own: what :root and .dark say by themselves. */

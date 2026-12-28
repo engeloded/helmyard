@@ -76,7 +76,7 @@ describe('HomePage: progress and pauses', () => {
     world.snapshot = snapshotOf([{ ...make({ id: 'a', label: 'alpha' }), paused }, make({ id: 'b' })], { groups: [groupOf('g', ['a', 'b'])] })
     renderHome()
     expect(await screen.findByText(/^Paused by its weekly usage limit until /)).toBeInTheDocument()
-    expect(screen.getByText('One is live. One is paused.')).toBeInTheDocument()
+    expect(screen.getByText('One is paused. One is open.')).toBeInTheDocument()
   })
 })
 
@@ -180,19 +180,61 @@ describe('HomePage: live', () => {
     const live = (count: number) => Array.from({ length: count }, (_, i) => make({ id: `${i}` }))
     const said = (count: number, ...waits: string[]) =>
       summarize({ sessions: live(count), needs_you: waits.map((id) => waitOf({ key: id, ledger_id: id })) }).join(' ')
-    expect(said(7, '0', '1')).toBe('Two sessions need you. Five are fine.')
-    expect(said(2, '0')).toBe('One session needs you. One is fine.')
+    expect(said(7, '0', '1')).toBe('Two sessions need you. Five are open.')
+    expect(said(2, '0')).toBe('One session needs you. One is open.')
     expect(said(1, '0', '0')).toBe('One session needs you. ')
-    expect(said(12)).toBe('Nothing needs you. 12 are live.')
+    expect(said(12)).toBe('Nothing needs you. 12 are open.')
     expect(said(0)).toBe('Nothing needs you. No session is live.')
+  })
+
+  it('says how the others stand', () => {
+    const sessions = [
+      make({ id: 'ask' }), make({ id: 'done' }), make({ id: 'done too' }), { ...make({ id: 'runs' }), activity: 'working' as const },
+      { ...make({ id: 'rests' }), activity: 'idle' as const }, make({ id: 'shell' }),
+    ]
+    const waits = [waitOf({ key: '1', ledger_id: 'ask' }), waitOf({ key: '2', ledger_id: 'done', asks: 'message' }), waitOf({ key: '3', ledger_id: 'done too', asks: 'message' })]
+    expect(summarize({ sessions, needs_you: waits })).toEqual(['One session needs you.', 'Two have finished. One is running. One is idle. One is open.'])
+    expect(summarize({ sessions: [], needs_you: [waitOf({ key: 'far', asks: 'message', outside: true })] })).toEqual(['Nothing needs you.', 'One has finished.'])
+  })
+
+  it('calls nothing running on a server that is away', async () => {
+    world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'offline' }]
+    world.snapshot = snapshotOf([{ ...make({ id: 'kf3x9a~s1', label: 'far' }), activity: 'working' }], { groups: [groupOf('g', ['kf3x9a~s1'])] })
+    renderHome()
+    const group = await screen.findByRole('region', { name: 'g' })
+    expect(within(group).getByTitle('not known')).toBeInTheDocument()
+    expect(within(group).queryByTitle('running')).toBeNull()
+    expect(screen.getByText('One is out of reach.')).toBeInTheDocument()
+  })
+
+  it('counts questions alone as waiting, and keeps what finished apart', async () => {
+    const sessions = [make({ id: 'ask', label: 'asker' }), make({ id: 'd1', label: 'one' }), make({ id: 'd2', label: 'two' }), make({ id: 'idle' })]
+    world.snapshot = snapshotOf(sessions, {
+      // An older server counts the finished ones too.
+      groups: [groupOf('g', ['ask', 'd1', 'd2', 'idle'], { needs_you: 3 })],
+      needs_you: [
+        waitOf({ key: '1', ledger_id: 'ask', name: 'asker' }),
+        waitOf({ key: '2', ledger_id: 'd1', name: 'one', asks: 'message' }),
+        waitOf({ key: '3', ledger_id: 'd2', name: 'two', asks: 'message' }),
+        waitOf({ key: '4', ledger_id: 'ask', name: 'asker', asks: 'message' }),
+      ],
+    })
+    renderHome()
+    const group = await screen.findByRole('region', { name: 'g' })
+    expect(within(group).getByText('1 waiting above')).toBeInTheDocument()
+    expect(within(group).getByText('2 finished above')).toBeInTheDocument()
+    expect(rows(group)).toEqual(['idle'])
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Needs you (1)')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Finished' })).getByText('Finished (2)')).toBeInTheDocument()
+    expect(document.title).toMatch(/^\(1\) /)
   })
 
   it('never calls a session live or fine whose agent has ended', () => {
     const over = (id: string, exit_code?: number) => make({ id, agent_exited: true, exit_code })
     const said = (sessions: ReturnType<typeof make>[], ...waits: string[]) => summarize({ sessions, needs_you: waits.map((id) => waitOf({ key: id, ledger_id: id })) }).join(' ')
     expect(said([over('a', 1)])).toBe('One agent has failed. No session is live.')
-    expect(said([over('a', 1), make({ id: 'b' })])).toBe('One agent has failed. One is live.')
-    expect(said([over('a', 1), make({ id: 'b' }), make({ id: 'c' })], 'b')).toBe('One session needs you. One is fine. One has failed.')
+    expect(said([over('a', 1), make({ id: 'b' })])).toBe('One agent has failed. One is open.')
+    expect(said([over('a', 1), make({ id: 'b' }), make({ id: 'c' })], 'b')).toBe('One session needs you. One has failed. One is open.')
     expect(said([over('a', 0), over('b', 130), over('c')])).toBe('Nothing needs you. Three have ended.')
   })
 
@@ -473,7 +515,7 @@ describe('HomePage with other servers', () => {
     world.servers = [{ ...there, state: 'offline' }]
     const { container } = renderHome()
     await screen.findByRole('region', { name: 'there' })
-    expect(screen.getByText('One is live. One is out of reach.')).toBeInTheDocument()
+    expect(screen.getByText('One is open. One is out of reach.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
     expect(within(screen.getByRole('region', { name: 'there' })).queryByText(/waiting/)).toBeNull()
     expect(screen.queryByText(/usage limit/)).toBeNull()

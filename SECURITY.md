@@ -134,6 +134,10 @@ What this does not cover:
 - The ticket board is experimental and off by default. `helmyard tasks install --mcp` downloads the packages of its MCP
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
   [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
+- Pull requests are off until you turn them on. Helmyard then asks GitHub, through `gh` and with the login it has, for your
+  open pull requests, those that ask for your review and their checks: every five minutes, every minute while checks run, and
+  when you ask. It holds no token and only reads. The list is kept in `pulls-cache.json` in the data folder, readable by your
+  user alone. Their alerts go the ways below. Without `include_text`, ntfy gets what happened and not which repository or title.
 - Remote access through Cloudflare, if you set it up, sends everything that your devices see and type through Cloudflare, and Helmyard
   fetches the keys of your team from there. Tailscale carries it encrypted from end to end, and helps the devices find each other.
 - Phone alerts, if turned on, go through your browser vendor's push service. Titles are hidden by default.

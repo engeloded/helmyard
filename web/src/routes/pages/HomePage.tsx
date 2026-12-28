@@ -8,6 +8,7 @@ import { HomeClock } from '@/components/home/HomeClock'
 import { HomeClosePlain } from '@/components/home/HomeClosePlain'
 import { ServerFilter } from '@/components/home/ServerFilter'
 import { ProjectList } from '@/components/home/ProjectList'
+import { PullsLine } from '@/components/home/PullsLine'
 import { Welcome } from '@/components/home/Welcome'
 import { YardGlance } from '@/components/home/YardGlance'
 import { LaunchDialog } from '@/components/LaunchDialog'
@@ -31,6 +32,7 @@ import { plural } from '@/lib/plural'
 import type { ServerStatus } from '@/api/servers'
 import { onlyServer } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
+import { isQuestion, waitFor } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { useLayout } from '@/lib/view'
 import { useShell } from '../shellContext'
@@ -66,11 +68,13 @@ export function HomePage() {
   const agents = useAgents()
   const starters = startersOf(agents)
   const quick = useQuickStart()
-  const waits = snapshot?.needs_you ?? []
+  const waits = snapshot?.needs_you.filter((wait) => !wait.ledger_id || waitFor(snapshot, wait.ledger_id) === wait) ?? []
+  const waitActions = layout === 'full' && snapshot ? { snapshot, actionsOf } : undefined
   const isList = layout === 'list'
   useListPlace(isList)
   const title = layout === 'sidebar' ? 'Overview' : 'Sessions'
-  usePageTitle(waits.length > 0 ? `(${waits.length}) ${title}` : title)
+  const questions = waits.filter(isQuestion)
+  usePageTitle(questions.length > 0 ? `(${questions.length}) ${title}` : title)
 
   const live = snapshot?.sessions.length ?? 0
   // Those that wait have their cards at the top, and nothing shows them again.
@@ -103,9 +107,12 @@ export function HomePage() {
         <>
           <YardSummary snapshot={snapshot} />
           {layout === 'full' && <ServerFilter only={only} onOnly={(server) => void navigate({ to: '.', search: server === null ? {} : { server }, replace: true })} />}
-          <NeedsYouZone waits={waits} instead={layout === 'full' && snapshot ? { snapshot, actionsOf } : undefined} />
+          <NeedsYouZone waits={questions} instead={waitActions} />
+          <NeedsYouZone kind="finished" waits={waits.filter((wait) => !isQuestion(wait))} instead={waitActions} />
+          {ownShown && <PullsLine counts={snapshot?.pulls} />}
         </>
       )}
+      {isList && <PullsLine counts={snapshot?.pulls} />}
 
       {error && !snapshot && <Problem text={error} />}
       {homeError && !home && <Problem text={homeError} />}
