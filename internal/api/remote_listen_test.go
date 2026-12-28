@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/remote"
@@ -110,6 +111,11 @@ func TestOpenListenThroughCloudflare(t *testing.T) {
 	if got, _ := ask(); got != plainPlace {
 		t.Errorf("%q", got)
 	}
+	r.server.tunnelWatch.bareAt = r.now()
+	if got, none := ask(); !none {
+		t.Errorf("with a warning: %q", got)
+	}
+	r.server.tunnelWatch.bareAt = time.Time{}
 	r.server.cfg.Listen = "127.0.0.1:7171"
 	if got, none := ask(); !none {
 		t.Errorf("on a loopback: %q", got)
@@ -139,6 +145,10 @@ func TestOpenListenIsLeftOut(t *testing.T) {
 		"by the network address":       {host: "192.0.2.7:7171", origin: "http://192.0.2.7:7171", local: overNetwork},
 		"the host with another port":   {change: func(r *rig) { r.runsWith(remote.Record{Way: remote.Other, Origin: netOrigin}) }},
 		"a proxy on another computer":  {local: overNetwork},
+		// Debian gives the machine's own name such an address. 0.0.0.0 answers there, 127.0.0.1 does not.
+		"a proxy at another loopback": {local: &net.TCPAddr{IP: net.ParseIP("127.0.1.1"), Port: 7171}},
+		// An address of Tailscale stays closed after a restart until Tailscale has answered.
+		"the last look failed": {change: func(r *rig) { r.server.remoteWatch.failed = 1 }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRigWith(t, func(config string) string {

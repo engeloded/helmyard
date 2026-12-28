@@ -247,6 +247,12 @@ func (s *Server) isShutNow() bool {
 	return s.remoteWatch.shut
 }
 
+func (s *Server) lastLookFailed() bool {
+	s.remoteWatch.mu.Lock()
+	defer s.remoteWatch.mu.Unlock()
+	return s.remoteWatch.failed > 0
+}
+
 // isShut reports that a request comes by the closed address, or from a page of it. Whether allowed_origins has
 // it as well does not matter.
 func (s *Server) isShut(r *http.Request) bool {

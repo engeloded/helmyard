@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { AgentPlanDialog } from '@/components/agents/AgentPlanDialog'
@@ -31,7 +31,6 @@ import { rootOf } from '@/lib/config/roots'
 import { isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, type SectionId } from '@/lib/config/sections'
 import { errorMessage } from '@/lib/errorMessage'
 import { setPalette } from '@/lib/palette'
-import { wayOf } from '@/lib/remote'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
 
@@ -61,6 +60,14 @@ export function SettingsPage() {
   const router = useRouter()
   const { pathname, hash, state, search } = useLocation()
   const chosen = agentOf(search)
+  // The way that the setup chose. It is taken out of the history at once, so that no reload and no way back asks
+  // Tailscale or Cloudflare again.
+  const [way, setWay] = useState(state.remoteWay)
+  const useUpWay = useCallback(() => setWay(undefined), [])
+  useEffect(() => {
+    const at = router.history.location
+    if (at.state.remoteWay) router.history.replace(at.href, { ...at.state, remoteWay: undefined })
+  }, [router])
   // Without a section, a phone shows the list of them and a wide screen the first one.
   const named = sectionAt(pathname)
   const section = named ?? 'general'
@@ -241,7 +248,7 @@ export function SettingsPage() {
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'remote' && id === section && (
                   <>
-                    <RemoteSettings way={wayOf(search)} allowed={file?.settings?.allowed_origins} toast={toast} onRestarted={settings.refresh} />
+                    <RemoteSettings way={way} onWayUsed={useUpWay} unsaved={isDirty} startedAt={file?.started_at} allowed={file?.settings?.allowed_origins} toast={toast} onRestarted={settings.refresh} />
                     <DevicesPanel toast={toast} />
                   </>
                 )}

@@ -1,9 +1,11 @@
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { act, cleanup, fireEvent, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APIError, type ConfigFile } from '../api/types'
 import { HomeClosePlain } from '../components/home/HomeClosePlain'
 import { ClosePlainAddress } from '../components/remote/ClosePlainAddress'
 import { RemoteSettings } from '../components/remote/RemoteSettings'
+import { useClosePlainAddress } from '../components/remote/useClosePlainAddress'
 import { ORIGIN, setUp } from './remoteFixtures'
 import { renderInRouter } from './renderInRouter'
 
@@ -52,13 +54,19 @@ describe('Close the plain address: the card', () => {
     expect(card()).toBeNull()
   })
 
-  it('says what closing does', async () => {
+  it('says what closing does, shortly', async () => {
     await show()
-    expect(card()).toHaveTextContent('You are here over https now')
-    expect(card()).toHaveTextContent('over plain http on the network too, at 0.0.0.0:7171')
-    expect(card()).toHaveTextContent(`Then only ${ORIGIN} and the computer that runs Helmyard itself lead here`)
-    expect(card()).toHaveTextContent('Sessions keep running')
+    expect(card()).toHaveTextContent('Others on the network can still open Helmyard over plain http at port 7171.')
+    expect(card()).toHaveTextContent(`Then only ${ORIGIN} and the computer that runs Helmyard lead here. Sessions keep running.`)
+    expect(card()).not.toHaveTextContent('0.0.0.0')
+    expect(card()).not.toHaveTextContent('another computer')
     expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()
+  })
+
+  it('names every address that goes on working, and which of them may not', async () => {
+    await show(setUp({ open_listen: '0.0.0.0:7171', origins: ['https://a.example.com', ORIGIN, 'https://b.example.com'] }))
+    expect(card()).toHaveTextContent(`Then only https://a.example.com, ${ORIGIN}, https://b.example.com and the computer that runs Helmyard lead here.`)
+    expect(card()).toHaveTextContent('If the proxy of https://a.example.com or https://b.example.com runs on another computer, that address stops working.')
   })
 })
 
@@ -75,6 +83,75 @@ describe('Close the plain address: the click', () => {
     expect(api.closed).toHaveBeenCalled()
     expect(api.toast).toHaveBeenCalledWith({ title: 'The plain address is closed' })
     expect(card()).toBeNull()
+  })
+
+  it('runs once, also when asked twice before the card could show that it runs', async () => {
+    api.getRemote.mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useClosePlainAddress({ onClosed: api.closed }))
+    await act(async () => {
+      void result.current.close()
+      void result.current.close()
+    })
+    expect(api.getRemote).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['without a reason', setUp(), ''],
+    ['with the warning of the daemon', setUp({ warning: 'tailscale does not answer.' }), ' Tailscale does not answer.'],
+  ])('asks the daemon first, and writes nothing where it cannot be closed any more, %s', async (_, now, why) => {
+    await show()
+    api.getRemote.mockResolvedValue(now)
+    await press()
+    expect(screen.getByRole('alert').textContent).toBe(`The plain address cannot be closed right now, so nothing was changed.${why}`)
+    expect(api.getConfig).not.toHaveBeenCalled()
+    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(api.applyConfig).not.toHaveBeenCalled()
+  })
+
+  it('takes a file whose text is withheld for one to change by hand, whatever else it says', async () => {
+    api.getConfig.mockResolvedValue(file({ withheld: 'it holds a key.' }))
+    await show()
+    await press()
+    expect(card()).toHaveTextContent('from here: it holds a key. Nothing was changed.')
+    expect(card()).not.toHaveTextContent('key..')
+    expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('does not take a change of listen to another address for its own', async () => {
+    api.getConfig.mockResolvedValue(saved({ settings: settings('0.0.0.0:8000') }))
+    await show()
+    await press()
+    expect(card()).toHaveTextContent('other changes that are not in force')
+    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(api.applyConfig).not.toHaveBeenCalled()
+  })
+
+  it('does not say "closed" just because nothing was to restart', async () => {
+    api.applyConfig.mockResolvedValue({ restarting: false, started_at: 't1' })
+    await show()
+    api.getConfig.mockResolvedValueOnce(file()).mockResolvedValue(file())
+    await press()
+    expect(screen.getByRole('alert')).toHaveTextContent('does not run with listen: 127.0.0.1:7171')
+    expect(api.closed).not.toHaveBeenCalled()
+    expect(api.toast).not.toHaveBeenCalled()
+  })
+
+  it('says "closed" where nothing was to restart and the daemon runs with the change', async () => {
+    api.applyConfig.mockResolvedValue({ restarting: false, started_at: 't1' })
+    await show()
+    api.getConfig.mockResolvedValueOnce(file()).mockResolvedValue(saved({ changed: [], restart: { needed: false, available: true } }))
+    await press()
+    expect(api.closed).toHaveBeenCalled()
+  })
+
+  it('does not say "closed" after a restart that did not put it in force', async () => {
+    vi.useFakeTimers()
+    await show()
+    api.getConfig.mockResolvedValueOnce(file()).mockResolvedValue(file({ started_at: 't2' }))
+    await press()
+    await tick(1000)
+    expect(screen.getByRole('alert')).toHaveTextContent('does not run with listen: 127.0.0.1:7171')
+    expect(api.closed).not.toHaveBeenCalled()
   })
 
   it('does nothing on a second click while it runs', async () => {
@@ -143,17 +220,28 @@ describe('Close the plain address: the click', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('changed meanwhile, so nothing was written')
   })
 
-  it('says that it is saved when the restart is refused, and then tries the restart alone', async () => {
+  it('says that it is saved when the restart is refused, and reads the file again before it tries once more', async () => {
     api.applyConfig.mockRejectedValueOnce(refused('VS Code is being installed or removed', 'editor_busy'))
     await show()
     await press()
-    expect(screen.getByRole('alert')).toHaveTextContent('Saved, but not in force yet. VS Code is being installed or removed')
+    expect(screen.getByRole('alert')).toHaveTextContent('Saved, but not in force yet. VS Code is being installed or removed.')
     expect(api.changed).toHaveBeenCalled()
+    api.getConfig.mockResolvedValue(saved())
     api.applyConfig.mockReturnValue(new Promise(() => {}))
     await press('Try the restart again')
-    expect(api.getConfig).toHaveBeenCalledTimes(1)
+    expect(api.getConfig).toHaveBeenCalledTimes(2)
     expect(api.saveConfig).toHaveBeenCalledTimes(1)
     expect(api.applyConfig).toHaveBeenCalledTimes(2)
+  })
+
+  it('puts nothing else in force when the file changed before the second try', async () => {
+    api.applyConfig.mockRejectedValueOnce(refused('VS Code is being installed or removed', 'editor_busy'))
+    await show()
+    await press()
+    api.getConfig.mockResolvedValue(saved({ changed: ['listen', 'shell'] }))
+    await press('Try the restart again')
+    expect(card()).toHaveTextContent('other changes that are not in force')
+    expect(api.applyConfig).toHaveBeenCalledTimes(1)
   })
 
   it('says that Helmyard did not restart when no answer came and it stays', async () => {
@@ -177,12 +265,63 @@ describe('Close the plain address: the click', () => {
   })
 })
 
+describe('Close the plain address: after the daemon started anew', () => {
+  const later = setUp({ started_at: 't2' })
+  /** The card with a status that the test can change. */
+  async function showChanging() {
+    let now = offered
+    let redraw = () => {}
+    function Changing() {
+      const [, setTurn] = useState(0)
+      redraw = () => setTurn((turn) => turn + 1)
+      return <ClosePlainAddress status={now} toast={api.toast} />
+    }
+    renderInRouter(Changing)
+    await act(async () => {})
+    return async (next: typeof offered) =>
+      act(async () => {
+        now = next
+        redraw()
+      })
+  }
+
+  it('goes with its words about a restart by hand', async () => {
+    api.saveConfig.mockResolvedValue(saved({ restart: { needed: true, available: false, how: 'start it again.' } }))
+    const change = await showChanging()
+    await press()
+    expect(card()).toHaveTextContent('Saved, but not in force yet. Start it again.')
+    expect(card()).not.toHaveTextContent('again..')
+    await change(later)
+    expect(card()).toBeNull()
+  })
+
+  it('goes with "has not come back"', async () => {
+    vi.useFakeTimers()
+    const change = await showChanging()
+    api.getConfig.mockResolvedValueOnce(file()).mockRejectedValue(new Error('away'))
+    await press()
+    await change(later)
+    expect(card()).toHaveTextContent('Helmyard restarts')
+    for (let i = 0; i < 95; i++) await tick(1000)
+    expect(card()).toBeNull()
+  })
+})
+
 describe('Close the plain address: in the Settings', () => {
   it('stands above the address, without "Not now", also after it was put aside on Home', async () => {
     window.localStorage.setItem('helmyard-close-plain-dismissed', '1')
     renderInRouter(() => <RemoteSettings toast={api.toast} onRestarted={api.changed} />)
     expect(await screen.findByRole('region', { name: 'Plain address' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()
+  })
+})
+
+describe('Close the plain address: with unsaved changes', () => {
+  it('does not offer the click', async () => {
+    renderInRouter(() => <ClosePlainAddress status={offered} toast={api.toast} unsaved />)
+    await act(async () => {})
+    expect(card()).toHaveTextContent('Save or discard your unsaved changes first.')
+    expect(screen.queryByRole('button', { name: 'Close the plain address' })).toBeNull()
   })
 })
 

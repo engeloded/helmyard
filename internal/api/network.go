@@ -101,8 +101,10 @@ func (s *Server) outOfReach(r *http.Request, next string) string {
 			": with port " + port + " it would not be reached any more. Change listen on the machine itself, and the tunnel or proxy with it"
 	}
 	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
-	if !ok || local.IP.IsLoopback() || serves(net.ParseIP(host), local.IP) {
-		return "" // the loopbacks are always served
+	// Of the loopbacks only these two are served whatever the address is. A proxy can come by another one of
+	// 127/8, which 0.0.0.0 answers too: Debian gives the machine's own name 127.0.1.1.
+	if !ok || local.IP.Equal(net.IPv4(127, 0, 0, 1)) || local.IP.Equal(net.IPv6loopback) || serves(net.ParseIP(host), local.IP) {
+		return ""
 	}
 	return "with this address the page you are on would not be reached any more: change it on the machine itself"
 }

@@ -16,12 +16,16 @@ interface Props {
   onChanged?: () => void
   /** There where the user can put the offer aside. */
   onDismiss?: () => void
+  /** The page has changes that are not saved, which the restart and the written file would cross. */
+  unsaved?: boolean
 }
 
+const eitherOr = (all: string[], last: string) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} ${last} ${all.at(-1)}` : all.join(''))
+
 /** Offers to stop answering over plain http on the network, once the page is here over https. */
-export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismiss }: Props) {
+export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismiss, unsaved }: Props) {
   // Kept from the click: the status stops naming it during the restart, and the card says how it went.
-  const [clicked, setClicked] = useState('')
+  const [clicked, setClicked] = useState<{ address: string; startedAt: string }>()
   const { step, close } = useClosePlainAddress({
     onChanged,
     onClosed: () => {
@@ -29,10 +33,14 @@ export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismis
       onClosed?.()
     },
   })
-  const address = status.open_listen || clicked
-  if (step.phase === 'done' || !address || (!status.open_listen && step.phase === 'idle' && !step.error)) return null
+  const address = status.open_listen || clicked?.address
   const busy = step.phase === 'working' || step.phase === 'restarting'
-  const offers = step.phase === 'idle' || step.phase === 'working' || step.phase === 'saved'
+  // What the card said of the daemon before is old once another one answers without the offer.
+  const isOld = !status.open_listen && !busy && clicked !== undefined && status.started_at !== clicked.startedAt
+  if (step.phase === 'done' || isOld || !address || (!status.open_listen && step.phase === 'idle' && !step.error)) return null
+  const offers = step.phase === 'idle' || step.phase === 'working' || step.phase === 'saved' || step.phase === 'unavailable'
+  const origins = status.origins.length > 0 ? status.origins : [status.origin]
+  const others = origins.filter((origin) => origin !== status.origin.toLowerCase())
   return (
     <section aria-label="Plain address" className="space-y-2 rounded-2xl border border-primary/25 bg-card/80 px-4 py-3 text-sm [overflow-wrap:anywhere]">
       <h2 className="flex items-center gap-2 font-medium">
@@ -40,20 +48,21 @@ export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismis
         Close the plain address?
       </h2>
       <p className="text-muted-foreground">
-        You are here over https now. Helmyard still answers over plain http on the network too, at <code className="font-mono text-foreground">{address}</code>. Close that? Then only{' '}
-        <span className="text-foreground">{status.origin}</span> and the computer that runs Helmyard itself lead here. Browsers and other Helmyards that use the plain address have to use the new one.
-        Sessions keep running.
+        Others on the network can still open Helmyard over plain http at port {readListen(address).port}. Close that? Then only{' '}
+        <span className="text-foreground">{origins.join(', ')}</span> and the computer that runs Helmyard lead here. Sessions keep running.
       </p>
+      {others.length > 0 && <p className="text-muted-foreground">If the proxy of {eitherOr(others, 'or')} runs on another computer, that address stops working.</p>}
       <State step={step} listen={`${THIS_MACHINE}:${readListen(address).port}`} />
       <div className="flex flex-wrap items-center gap-2">
-        {offers && (
+        {offers && unsaved && <p>Save or discard your unsaved changes first.</p>}
+        {offers && !unsaved && (
           <Button
             size="sm"
             className="min-tap-44"
             disabled={busy}
             onClick={() => {
-              setClicked(address)
-              void close(address)
+              setClicked({ address, startedAt: status.started_at })
+              void close()
             }}
           >
             {step.phase === 'saved' ? 'Try the restart again' : 'Close the plain address'}
@@ -83,13 +92,19 @@ function State({ step, listen }: { step: CloseStep; listen: string }) {
     case 'saved':
       return (
         <p role="alert" className={failed}>
-          Saved, but not in force yet. {step.error}
+          Saved, but not in force yet. {sentence(step.error)}
+        </p>
+      )
+    case 'unavailable':
+      return (
+        <p role="alert" className={failed}>
+          The plain address cannot be closed right now, so nothing was changed.{step.warning && ` ${sentence(step.warning)}`}
         </p>
       )
     case 'by-hand':
       return (
         <p role="status">
-          The file cannot be changed from here: {step.why}. Nothing was changed. To close it by hand, put {code(`listen: ${listen}`)} in {code(step.path)} on that computer, and restart Helmyard.
+          The file cannot be changed from here: {step.why.replace(/\.+$/, '')}. Nothing was changed. To close it by hand, put {code(`listen: ${listen}`)} in {code(step.path)} on that computer, and restart Helmyard.
         </p>
       )
     case 'other-changes':

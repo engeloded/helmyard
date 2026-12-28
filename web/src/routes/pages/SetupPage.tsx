@@ -79,7 +79,7 @@ export function SetupPage() {
   const [way, setWay] = useState<RemoteWay | ''>('')
   const remote = useAsked(getRemote, false)
   const goHome = () => void navigate({ to: '/' })
-  const setup = useSetup(() => (way ? void navigate({ to: '/settings/$section', params: { section: 'remote' }, search: { way } }) : goHome()), goHome)
+  const setup = useSetup(() => (way ? void navigate({ to: '/settings/$section', params: { section: 'remote' }, state: { remoteWay: way } }) : goHome()), goHome)
   const hooks = useAgentHooks()
   const editor = useEditorSetup()
   const hasEditor = editor.setup?.supported ?? false
