@@ -155,9 +155,8 @@ func (s *Server) noEditor(w http.ResponseWriter) {
 // runEditorJob answers at once. The end of the daemon cuts the job off; an install that is asked for
 // again completes it.
 func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action string, do func(context.Context) error) {
-	done, ok := s.gate.begin()
+	done, ok := s.begin(w, r)
 	if !ok {
-		writeError(w, r, errDaemonStopping)
 		return
 	}
 	if !s.editorJob.begin(action) {
@@ -166,7 +165,7 @@ func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action str
 		return
 	}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
-	release := s.gate.hold(&canceler{cancel}, false)
+	release := s.gate.hold(&canceler{cancel}, "")
 	go func() {
 		defer done()
 		defer release()

@@ -47,7 +47,8 @@ const enableIn = (place: Locator) => place.getByRole('button', { name: 'Enable p
 test('@small the bell says nothing of push while it is off', async ({ page }) => {
   await fakePushManager(page)
   const bell = await openBell(page)
-  await expect(bell.getByText('No notifications')).toBeVisible()
+  // This browser's own login is there, so the list has come.
+  await expect(bell.getByText('A new device logged in').first()).toBeVisible()
   await expect(bell.getByText(/push/i)).toBeHidden()
 })
 
