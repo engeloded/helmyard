@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -24,7 +25,7 @@ type remoteWatch struct {
 
 	mu   sync.Mutex
 	view tailscale.View // of the last answer, with no entry while there was none
-	// name is the one that this machine has in Tailscale now, when it is not that of the address.
+	// name is the one that this machine has in Tailscale, as far as it said.
 	name string
 	// failed is how many looks in a row had no answer.
 	failed int
@@ -40,6 +41,8 @@ type remoteWatch struct {
 // failedLooks are so many without an answer that the user is told. Each is two minutes after the one before.
 const failedLooks = 3
 
+var errNoName = errors.New("tailscale does not say which name this machine has")
+
 const oldPort = "If others use this machine too, log your devices out: a program of theirs could have had the old port"
 
 // funnelHeader is on each request that comes by Funnel. Tailscale takes away one that the sender wrote.
@@ -54,9 +57,9 @@ func (s *Server) startWatch() {
 // weighFunnel decides whether what comes by Funnel is refused: as long as anything that Helmyard made in Tailscale
 // is there or may be. Without that a Funnel is the user's own business.
 func (s *Server) weighFunnel() {
-	record := s.recordNow()
+	record, unread := remote.Load(s.cfg.DataDir)
 	places, err := remote.ToUndo(s.cfg.DataDir)
-	s.noFunnel.Store(s.watched() != nil || record != nil && record.Tailscale != nil || len(places) > 0 || err != nil)
+	s.noFunnel.Store(s.watched() != nil || record != nil && record.Tailscale != nil || len(places) > 0 || errors.Join(unread, err) != nil)
 }
 
 // watched is the entry of the record that the daemon runs with, nil when there is none to look at.
@@ -112,10 +115,7 @@ func (s *Server) look(ctx context.Context) error {
 	view, err := s.cfg.Tailscale.View(ctx, at)
 	name := ""
 	if err == nil {
-		// Without an answer to this one the entry alone counts.
-		if machine, err := s.cfg.Tailscale.Machine(ctx); err == nil && machine.Name != "" && !strings.EqualFold(machine.Name, served.Name) {
-			name = machine.Name
-		}
+		name, err = s.nameNow(ctx)
 	}
 	if ctx.Err() != nil {
 		return nil // the daemon stops, or nobody waits any more
@@ -132,7 +132,7 @@ func (s *Server) look(ctx context.Context) error {
 	// One that leads elsewhere is closed as well: whoever is there gets the login cookie of each device, and
 	// could come here with it, or with a new code.
 	watch.view, watch.name, watch.failed = view, name, 0
-	watch.shut = isPublic(view) || !view.LeadsHere || name != ""
+	watch.shut = isPublic(view) || !view.Reaches || !strings.EqualFold(name, served.Name)
 	shut := watch.shut
 	watch.mu.Unlock()
 	if shut && !wasShut {
@@ -151,6 +151,20 @@ func (s *Server) look(ctx context.Context) error {
 	return nil
 }
 
+// nameNow is the name of this machine in Tailscale. One that signed out or gives no answer still has the last one.
+func (s *Server) nameNow(ctx context.Context) (string, error) {
+	machine, err := s.cfg.Tailscale.Machine(ctx)
+	if err == nil && machine.Name != "" {
+		return machine.Name, nil
+	}
+	s.remoteWatch.mu.Lock()
+	defer s.remoteWatch.mu.Unlock()
+	if s.remoteWatch.name == "" {
+		return "", errors.Join(errNoName, err)
+	}
+	return s.remoteWatch.name, nil
+}
+
 // leaveOldPort takes our entry away when it leads to a port that Helmyard had before. Whoever has that port now
 // would get what the devices send, the login's cookie too. It is done once: what is there later is not ours.
 func (s *Server) leaveOldPort(ctx context.Context, served *remote.Served) {
@@ -162,7 +176,11 @@ func (s *Server) leaveOldPort(ctx context.Context, served *remote.Served) {
 	if !served.Made || gone || served.To == s.cfg.Port || !s.remoteMu.TryLock() {
 		return
 	}
-	defer s.remoteMu.Unlock()
+	s.remoteLooks.Store(true)
+	defer func() {
+		s.remoteLooks.Store(false)
+		s.remoteMu.Unlock()
+	}()
 	_, err := s.cfg.Tailscale.Unserve(ctx, served.Place)
 	if ctx.Err() != nil {
 		return
@@ -189,13 +207,15 @@ func (s *Server) disown(at tailscale.Place) error {
 	return remote.Save(s.cfg.DataDir, next)
 }
 
-func isPublic(view tailscale.View) bool { return view.Entry == tailscale.Public || view.OpenAt != 0 }
+func isPublic(view tailscale.View) bool {
+	return view.Entry == tailscale.Public || len(view.OpenAt) > 0
+}
 
 func publicPort(view tailscale.View, own int) int {
 	if view.Entry == tailscale.Public {
 		return own
 	}
-	return view.OpenAt
+	return view.OpenAt[0]
 }
 
 // lookAtRemote is for the user who has just put something right. What was found is in the status.
@@ -254,18 +274,18 @@ func (s *Server) remoteWarning() string {
 		return "Tailscale does not answer, so Helmyard does not know whether this address is private and keeps it closed: look at tailscale status"
 	case isPublic(view):
 		return fmt.Sprintf("Tailscale Funnel opens port %d to the whole internet, so Helmyard has closed this address: turn Funnel off for it", publicPort(view, served.Port))
-	case name != "":
+	case name != "" && !strings.EqualFold(name, served.Name):
 		return "this machine is " + name + " in Tailscale now, so Helmyard has closed the address with the old name: set it up again. If another machine can have taken the old name, log your devices out"
-	case !view.LeadsHere && left:
+	case !view.Reaches && left:
 		return fmt.Sprintf("Helmyard has port %s now, and could not take away its entry of Tailscale that leads to port %s. Take it away with: %s. Then set the address up again. ",
 			s.cfg.Port, served.To, served.OffCommand()) + oldPort
-	case !view.LeadsHere && served.To != s.cfg.Port && entry != tailscale.None:
+	case !view.Reaches && served.To != s.cfg.Port && entry != tailscale.None:
 		return fmt.Sprintf("your own entry of Tailscale at this address does not lead to port %s, which Helmyard has now, so it has closed this address: change the entry, or set up another port here. ", s.cfg.Port) + oldPort
-	case !view.LeadsHere && served.To != s.cfg.Port:
+	case !view.Reaches && served.To != s.cfg.Port:
 		return "Helmyard has another port now, so this address does not lead to it any more: set it up again. " + oldPort
 	case entry == tailscale.None:
 		return "Tailscale does not serve this address any more: set it up again"
-	case !view.LeadsHere:
+	case !view.Reaches:
 		return "Tailscale serves something else at this address now, so Helmyard has closed it: set it up again with another port"
 	case failed >= failedLooks:
 		return "Tailscale has not said for some minutes whether this address is still private: look at tailscale status"
@@ -273,23 +293,15 @@ func (s *Server) remoteWarning() string {
 	return ""
 }
 
-// leavePort takes our entry away before the daemon leaves its port, so that nothing leads there for whoever takes
-// it next. The daemon that comes looks again, and says that the address is to be set up anew.
-func (s *Server) leavePort(ctx context.Context, next string) (putBack func()) {
-	served := s.watched()
-	_, port, err := net.SplitHostPort(next)
-	if served == nil || !served.Made || s.cfg.ListenBy != "" || err != nil || port == served.To || !s.remoteMu.TryLock() {
-		return func() {}
+// refuseOtherPort refuses to restart at another port while Tailscale leads the devices to this one: whoever took
+// it next would get what they send.
+func (s *Server) refuseOtherPort(w http.ResponseWriter, check configCheck, record *remote.Record) bool {
+	_, port, err := net.SplitHostPort(check.Settings.Listen)
+	if record == nil || record.Tailscale == nil || s.cfg.ListenBy != "" || err != nil || port == s.cfg.Port {
+		return false
 	}
-	defer s.remoteMu.Unlock()
-	if left, err := s.cfg.Tailscale.Unserve(ctx, served.Place); err != nil || left {
-		return func() {} // the daemon that comes says it
-	}
-	return func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), serviceTimeout)
-		defer cancel()
-		if _, err := s.cfg.Tailscale.Serve(ctx, served.Place); err != nil {
-			log.Printf("api: the entry of tailscale is not back: %v", err)
-		}
-	}
+	writeJSON(w, http.StatusConflict, apiError{Reason: reasonOtherPort, Error: fmt.Sprintf(
+		"the configuration changes the port of Helmyard from %s to %s, and Tailscale leads your devices to %s: remove the address of the remote access, apply the configuration, and set the address up again",
+		s.cfg.Port, port, s.cfg.Port)})
+	return true
 }

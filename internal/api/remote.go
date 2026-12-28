@@ -119,6 +119,7 @@ const (
 	reasonNewerRecord  = "newer_record"
 	reasonBrokenRecord = "broken_record"
 	reasonOwnAddress   = "own_address"
+	reasonOtherPort    = "other_port"
 	reasonCheckRuns    = "check_runs"
 	reasonHalfDone     = "half_done"
 	reasonNoRestart    = "no_restart"
@@ -183,16 +184,17 @@ const clearingWait = 5 * time.Second
 
 // lockRemote lets one change of the remote access run at a time, or answers that one does.
 func (s *Server) lockRemote(w http.ResponseWriter) bool {
-	for until := time.Now().Add(clearingWait); ; time.Sleep(50 * time.Millisecond) {
-		// Asked before the lock: a change that ends between the two would look like one that goes on.
-		clearing := s.remoteClearing.Load()
+	refused := 0
+	for until := time.Now().Add(clearingWait); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
 		if s.remoteMu.TryLock() {
 			s.remoteBusy.Store(true)
 			return true
 		}
-		// The change before has its answer already and only takes away what is not needed: the user, who has
-		// answered a question to it, is not to be told to come again.
-		if !clearing || time.Now().After(until) {
+		// Two are waited for: a change that has its answer already and only takes away what is not needed, since
+		// the user has seen that answer, and a look. Asked twice, as either can begin or end between the questions.
+		if s.remoteClearing.Load() || s.remoteLooks.Load() {
+			refused = 0
+		} else if refused++; refused > 1 {
 			break
 		}
 	}
@@ -276,7 +278,7 @@ func (s *Server) readyToChange(ctx context.Context, w http.ResponseWriter, r *ht
 		writeJSON(w, http.StatusConflict, apiError{Error: "this page is open at the address that goes away, and would lose its connection", Reason: reasonOwnAddress})
 		return nil, nil, false
 	}
-	if s.refuseListen(w, r, check) {
+	if s.refuseListen(w, r, check) || s.refuseOtherPort(w, check, next) {
 		return nil, nil, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)

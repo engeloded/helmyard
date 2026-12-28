@@ -337,7 +337,7 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"restarting": false, "started_at": s.started})
 		return
 	}
-	if s.refuseShutOut(w, r, check) || s.refuseListen(w, r, check) {
+	if s.refuseShutOut(w, r, check) || s.refuseOtherPort(w, check, s.recordNow()) || s.refuseListen(w, r, check) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
@@ -350,9 +350,7 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("api: restarting to apply the configuration, changed: %v", check.Changed)
-	putBack := s.leavePort(ctx, check.Settings.Listen)
 	if err := s.cfg.Service.Restart(ctx); err != nil {
-		putBack()
 		writeError(w, r, err)
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -78,10 +79,12 @@ func (p *Program) Look(ctx context.Context, at Place) (Entry, error) {
 // View is an entry and whatever else decides whether its address is safe to use.
 type View struct {
 	Entry Entry
-	// LeadsHere says that something at the port hands requests to Helmyard, be it what Serve made or not.
+	// Reaches says that who opens the address gets Helmyard, by what Serve made or by an entry of the user's.
+	Reaches bool
+	// LeadsHere says that anything at the port hands requests to Helmyard, be it only at some path.
 	LeadsHere bool
-	// OpenAt is another port at which Funnel opens Helmyard to the internet, 0 for none.
-	OpenAt int
+	// OpenAt are the other ports at which Funnel opens Helmyard to the internet, the lowest first.
+	OpenAt []int
 }
 
 // View looks at the place, and at whatever else leads to the same port of this machine.
@@ -94,15 +97,19 @@ func (p *Program) View(ctx context.Context, at Place) (View, error) {
 	if config == nil {
 		return out, nil
 	}
-	out.LeadsHere = config.leadsHere(at)
+	out.Reaches, out.LeadsHere = config.leadsHere(at)
 	for _, one := range config.all() {
 		for key, on := range one.AllowFunnel {
 			port, err := strconv.Atoi(portOf(key))
-			if on && err == nil && port != at.Port && config.leadsHere(Place{Name: at.Name, Port: port, To: at.To}) {
-				out.OpenAt = port
+			if !on || err != nil || port == at.Port || slices.Contains(out.OpenAt, port) {
+				continue
+			}
+			if _, here := config.leadsHere(Place{Name: at.Name, Port: port, To: at.To}); here {
+				out.OpenAt = append(out.OpenAt, port)
 			}
 		}
 	}
+	slices.Sort(out.OpenAt)
 	return out, nil
 }
 
@@ -146,13 +153,13 @@ func (c *serveConfig) at(at Place) Entry {
 	return found
 }
 
-// leadsHere reports whether anything at the port hands requests to Helmyard, whatever else it does.
-func (c *serveConfig) leadsHere(at Place) bool {
+// leadsHere reports whether the address itself hands requests to Helmyard, and whether anything at its port does.
+func (c *serveConfig) leadsHere(at Place) (address, anything bool) {
 	port := strconv.Itoa(at.Port)
 	for _, one := range c.all() {
 		var tcp struct{ TCPForward string }
 		if json.Unmarshal(one.TCP[port], &tcp) == nil && isLocal(tcp.TCPForward, at.To) {
-			return true
+			return true, true
 		}
 		for key, raw := range one.Web {
 			var web struct {
@@ -161,14 +168,20 @@ func (c *serveConfig) leadsHere(at Place) bool {
 			if portOf(key) != port || json.Unmarshal(raw, &web) != nil {
 				continue
 			}
-			for _, handler := range web.Handlers {
+			for path, handler := range web.Handlers {
 				if to, err := url.Parse(handler.Proxy); err == nil && isLocal(to.Host, at.To) {
-					return true
+					anything = true
+					address = address || path == "/" && strings.EqualFold(key, at.key())
 				}
 			}
 		}
 	}
-	return false
+	return address, anything
+}
+
+func (c *serveConfig) anyLeadsHere(at Place) bool {
+	_, anything := c.leadsHere(at)
+	return anything
 }
 
 func isLocal(address, port string) bool {
@@ -277,7 +290,7 @@ func (p *Program) Unserve(ctx context.Context, at Place) (left bool, err error) 
 	}
 	switch {
 	case config.isOurs(at, strconv.Itoa(at.Port)):
-	case config.leadsHere(at):
+	case config.anyLeadsHere(at):
 		return true, ErrChanged
 	default:
 		return config.at(at) != None, nil
@@ -286,7 +299,7 @@ func (p *Program) Unserve(ctx context.Context, at Place) (left bool, err error) 
 		return false, err
 	}
 	config, err = p.served(ctx)
-	if err == nil && config != nil && config.leadsHere(at) {
+	if err == nil && config != nil && config.anyLeadsHere(at) {
 		err = ErrUnclear
 	}
 	return false, err

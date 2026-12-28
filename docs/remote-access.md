@@ -53,9 +53,10 @@ command:
 sudo tailscale serve --https=7443 off      # on a Mac without sudo
 ```
 
-**When `listen` gets another port,** the entry no longer leads to Helmyard. Helmyard takes its own away before it leaves the
-port, and closes the address, so set it up again. An entry of your own stays: change it yourself. If others use the same
-computer, log your devices out after such a change, since a program of theirs could have had the old port meanwhile.
+**Another port in `listen`** needs the address removed first, since Tailscale would go on leading your devices to the old
+port. Helmyard refuses to apply such a change until then. If it starts at another port all the same, after you changed the file
+and restarted it yourself, it takes its own entry away and closes the address. An entry of your own stays: change it yourself. If others
+use the same computer, log your devices out then, since a program of theirs could have had the old port meanwhile.
 
 `helmyard remote off` tries again when no address is set up any more. `helmyard uninstall --purge` deletes Helmyard's list of
 such entries with its data, so note the command that it prints.

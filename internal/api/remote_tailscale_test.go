@@ -42,6 +42,15 @@ func tailscaleRig(t *testing.T) (*rig, *tailscaletest.Fake) {
 
 var place7443 = tailscale.Place{Name: "example.com", Port: 7443, To: testPort}
 
+// movedTo has the daemon at another port, as after a restart by hand with a changed configuration.
+func (r *rig) movedTo(port string) {
+	r.t.Helper()
+	text, err := os.ReadFile(r.configPath())
+	r.check(err)
+	r.check(os.WriteFile(r.configPath(), append(text, "listen: 127.0.0.1:"+port+"\n"...), 0o600))
+	r.server.cfg.Port, r.server.cfg.Config.Listen = port, "127.0.0.1:"+port
+}
+
 // change is a call that waits until what the change takes away is gone. The answer comes before.
 func (r *rig) change(method, path, body string, change ...func(*http.Request)) (int, string) {
 	r.t.Helper()
@@ -419,7 +428,7 @@ func TestNothingStaysOpenAtAClosedAddress(t *testing.T) {
 func TestAnotherPortOfTheDaemon(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.change("PUT", "/api/remote", putTail)
-	r.server.cfg.Port = "7999"
+	r.movedTo("7999")
 	r.restarted()
 	r.proxied(nil)
 	r.check(r.server.WatchRemote(t.Context()))
@@ -438,7 +447,7 @@ func TestAnotherPortOfTheDaemon(t *testing.T) {
 	// Where the look could not do it, the setup does.
 	r, fake = tailscaleRig(t)
 	r.change("PUT", "/api/remote", putTail)
-	r.server.cfg.Port = "7999"
+	r.movedTo("7999")
 	r.restarted()
 	r.proxied(nil)
 	fake.Write("deny", "")
@@ -454,7 +463,7 @@ func TestAnotherPortOfTheDaemon(t *testing.T) {
 	r, fake = tailscaleRig(t)
 	fake.Write("at-7443", target)
 	r.change("PUT", "/api/remote", putTail)
-	r.server.cfg.Port = "7999"
+	r.movedTo("7999")
 	r.restarted()
 	r.check(r.server.WatchRemote(t.Context()))
 	if got := r.remoteStatus(); fake.At("7443") != target || !strings.Contains(got.Warning, "your own entry") {
@@ -590,9 +599,12 @@ func TestAnAddressThatLeadsElsewhereIsClosed(t *testing.T) {
 		own    bool
 		says   string
 	}{
-		"the user's own entry leads to the old port": {func(r *rig, _ *tailscaletest.Fake) { r.server.cfg.Port = "7999" }, true, "your own entry"},
-		"ours could not be taken away":               {func(r *rig, f *tailscaletest.Fake) { r.server.cfg.Port = "7999"; f.Write("deny", "") }, false, "could not take away"},
-		"something else is served":                   {func(_ *rig, f *tailscaletest.Fake) { f.Write("at-7443", "http://127.0.0.1:9") }, false, "something else"},
+		"the user's own entry leads to the old port": {func(r *rig, _ *tailscaletest.Fake) { r.movedTo("7999") }, true, "your own entry"},
+		"ours could not be taken away":               {func(r *rig, f *tailscaletest.Fake) { r.movedTo("7999"); f.Write("deny", "") }, false, "could not take away"},
+		"only a path leads here": {func(_ *rig, f *tailscaletest.Fake) {
+			f.Write("serve", `{"TCP":{"7443":{"HTTPS":true}},"Web":{"example.com:7443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"},"/x":{"Proxy":"`+target+`"}}}}}`)
+		}, false, "something else"},
+		"something else is served": {func(_ *rig, f *tailscaletest.Fake) { f.Write("at-7443", "http://127.0.0.1:9") }, false, "something else"},
 		"the machine has another name": {func(_ *rig, f *tailscaletest.Fake) {
 			f.Write("status", `{"BackendState":"Running","Self":{"DNSName":"new.example.com."},"CertDomains":["new.example.com"]}`)
 		}, false, "new.example.com"},
@@ -695,22 +707,72 @@ func TestTheSameAddressAgain(t *testing.T) {
 	}
 }
 
-// Our entry goes before the daemon leaves its port, and comes back when the restart fails.
-func TestTheEntryGoesBeforeThePort(t *testing.T) {
+// While Tailscale leads the devices to this port the daemon does not leave it, and nothing is set up at a port that
+// the next start leaves.
+func TestThePortStaysWhileTailscaleLeadsToIt(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	text, err := os.ReadFile(r.configPath())
+	r.check(err)
+	moved := append(slices.Clone(text), "listen: 127.0.0.1:7999\n"...)
+	r.check(os.WriteFile(r.configPath(), moved, 0o600))
+	r.refuses("PUT", "/api/remote", putTail, "other_port")
+	if fake.At("7443") != "" {
+		t.Error("something is served")
+	}
+	r.check(os.WriteFile(r.configPath(), text, 0o600))
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	r.check(os.WriteFile(r.configPath(), moved, 0o600))
+	restarts := r.service.restarted
+	if status, raw := r.call("POST", "/api/config/apply", ""); status != 409 || !strings.Contains(raw, "other_port") {
+		t.Errorf("%d %s", status, raw)
+	}
+	if fake.At("7443") != target || r.service.restarted != restarts {
+		t.Errorf("%q, %d restarts", fake.At("7443"), r.service.restarted-restarts)
+	}
+	// Without the address it does, and the entry is gone.
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 || fake.At("7443") != "" {
+		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
+	}
+}
+
+// What is known of the name still counts when tailscale does not say it, and without any the address stays closed.
+func TestTheNameThatTailscaleDoesNotSay(t *testing.T) {
+	const renamed = `{"BackendState":"Running","Self":{"DNSName":"new.example.com."},"CertDomains":["new.example.com"]}`
+	for _, answer := range []string{"{", `{"BackendState":"Stopped"}`} {
+		r, fake := tailscaleRig(t)
+		r.change("PUT", "/api/remote", putTail)
+		r.restarted()
+		fake.Write("status", answer)
+		if err := r.server.WatchRemote(t.Context()); err == nil || !r.isClosed(r.login()) || r.remoteStatus().Warning == "" {
+			t.Errorf("%s: never heard of the name, and open: %v", answer, err)
+		}
+		fake.Rename("example.com")
+		r.check(r.server.WatchRemote(t.Context()))
+		fake.Write("status", answer)
+		r.check(r.server.WatchRemote(t.Context()))
+		if r.isClosed(r.login()) {
+			t.Errorf("%s: closed, though the name was right", answer)
+		}
+		fake.Write("status", renamed)
+		r.check(r.server.WatchRemote(t.Context()))
+		fake.Write("status", answer)
+		r.check(r.server.WatchRemote(t.Context()))
+		if got := r.remoteStatus(); !r.isClosed(r.login()) || !strings.Contains(got.Warning, "new.example.com") {
+			t.Errorf("%s: open again after another name: %+v", answer, got)
+		}
+	}
+}
+
+// With a new name the machine takes the same port again, where our entry of the old name still is.
+func TestANewNameAtTheSamePort(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.change("PUT", "/api/remote", putTail)
 	r.restarted()
-	text, err := os.ReadFile(r.configPath())
-	r.check(err)
-	r.check(os.WriteFile(r.configPath(), append(text, "listen: 127.0.0.1:7999\n"...), 0o600))
-	at := "?"
-	r.service.during = func(context.Context) error { at = fake.At("7443"); return errors.New("no restart") }
-	if status, raw := r.call("POST", "/api/config/apply", ""); status < 500 || at != "" || fake.At("7443") != target {
-		t.Errorf("%d %s, %q, %q", status, raw, at, fake.At("7443"))
-	}
-	r.service.during = nil
-	if status, raw := r.call("POST", "/api/config/apply", ""); status != 202 || fake.At("7443") != "" {
-		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
+	fake.Write("status", `{"BackendState":"Running","Self":{"DNSName":"new.example.com.","TailscaleIPs":["127.0.0.1"]},"CertDomains":["new.example.com"]}`)
+	r.proxied(nil)
+	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":7443,"anyway":true}`); strings.Contains(raw, "port_taken") {
+		t.Errorf("%d %s", status, raw)
 	}
 }
 
@@ -775,7 +837,7 @@ func TestTheStatusDoesNotWaitForEachLook(t *testing.T) {
 func TestTheLookGivesWayToAChange(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.change("PUT", "/api/remote", putTail)
-	r.server.cfg.Port = "7999"
+	r.movedTo("7999")
 	r.restarted()
 	r.server.remoteMu.Lock()
 	r.check(r.server.WatchRemote(t.Context()))
@@ -803,11 +865,42 @@ func TestTheUserWasFaster(t *testing.T) {
 	}
 }
 
-// Every change can be made again at once, also after one that failed.
-func TestAChangeLeavesNothingLocked(t *testing.T) {
-	r, _ := tailscaleRig(t)
+// A change waits for one that has its answer and for a look, and not for one that is still under way.
+func TestWhatAChangeWaitsFor(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	fake.Write("deny", "")
 	r.change("PUT", "/api/remote", putTail)
-	if r.server.remoteClearing.Load() || r.server.remoteBusy.Load() {
-		t.Error("it still looks like a change")
+	fake.Forget("deny")
+	r.change("PUT", "/api/remote", putTail)
+	r.server.remoteMu.Lock()
+	began := time.Now()
+	if status, raw := r.call("DELETE", "/api/remote", ""); status != 409 || !strings.Contains(raw, "check_runs") {
+		t.Errorf("%d %s", status, raw)
+	}
+	if took := time.Since(began); took > clearingWait/2 {
+		t.Errorf("refused after %s: a change before left its mark", took)
+	}
+	r.server.remoteLooks.Store(true)
+	time.AfterFunc(300*time.Millisecond, func() {
+		r.server.remoteLooks.Store(false)
+		r.server.remoteMu.Unlock()
+	})
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 200 { // it was not in force yet
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
+// A record that cannot be read may be one of Tailscale.
+func TestNothingComesByFunnelWithABrokenRecord(t *testing.T) {
+	r, _ := tailscaleRig(t)
+	r.server.cfg.Config.AllowedOrigins = []string{yard}
+	r.check(os.WriteFile(filepath.Join(r.dir, "remote.json"), []byte(`{"version":99}`), 0o600))
+	r.restarted()
+	status, _ := r.call("GET", "/", "", noToken, func(q *http.Request) {
+		q.Header.Set(funnelHeader, "?1")
+		q.Host = strings.TrimPrefix(yard, "https://")
+	})
+	if status != 403 {
+		t.Errorf("%d", status)
 	}
 }

@@ -167,12 +167,15 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 	}
 	view, err := s.cfg.Tailscale.View(ctx, at)
 	entry := view.Entry
+	open := slices.DeleteFunc(view.OpenAt, func(port int) bool { // one of ours goes with this change
+		return slices.ContainsFunc(s.made(), func(ours tailscale.Place) bool { return ours.Port == port })
+	})
 	switch {
 	case err != nil:
 		refuseTailscale(w, err)
 		return
-	case view.OpenAt != 0 && !slices.ContainsFunc(s.made(), func(ours tailscale.Place) bool { return ours.Port == view.OpenAt }): // ours goes with this change
-		writeJSON(w, http.StatusConflict, apiError{Reason: reasonFunnel, Error: fmt.Sprintf("Tailscale Funnel opens Helmyard to the whole internet at port %d: turn it off there first", view.OpenAt)})
+	case len(open) > 0:
+		writeJSON(w, http.StatusConflict, apiError{Reason: reasonFunnel, Error: fmt.Sprintf("Tailscale Funnel opens Helmyard to the whole internet at port %d: turn it off there first", open[0])})
 		return
 	case entry == tailscale.Public:
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonFunnel, Error: "Tailscale Funnel opens this port to the whole internet: turn it off there, or take another port"})
@@ -228,10 +231,11 @@ func (s *Server) made() []tailscale.Place {
 	return places
 }
 
-// takeOldPortAway makes room where an entry of ours leads to a port that Helmyard had before.
+// takeOldPortAway makes room where an entry of ours leads to a port that Helmyard had before, or has a name that
+// this machine had before.
 func (s *Server) takeOldPortAway(ctx context.Context, at tailscale.Place) error {
 	for _, old := range s.made() {
-		if old.Name != at.Name || old.Port != at.Port || old.To == at.To {
+		if old.Port != at.Port || old == at {
 			continue
 		}
 		if _, err := s.cfg.Tailscale.Unserve(ctx, old); err != nil && !errors.Is(err, tailscale.ErrChanged) {
