@@ -42,6 +42,11 @@ func (c *Config) Agent(name string) (Agent, bool) {
 	return c.Agents[i], true
 }
 
+// Names reports whether the file itself names this agent, and not only the defaults.
+func (c *Config) Names(agent string) bool {
+	return slices.Contains(c.Given, "agents."+agent) || slices.Contains(c.Given, "default_agent") && c.DefaultAgent == agent
+}
+
 // Programs are what an agent of this kind can be started with: the program's own name, and those
 // that the agents name.
 func (c *Config) Programs(h store.Harness) []string {

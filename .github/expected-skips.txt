@@ -19,6 +19,7 @@ macos    packaging TestReleaseInstallUpgradeAndUninstall
 macos    internal/servers TestWithARealSSHServer
 macos    internal/servers TestASilentNetworkIsNoticedAndComesBack
 macos    packaging TestInstallFromTheWebUpdateAndGoBack
+macos    cmd/helmyard TestTheNetworkWithARealDaemon
 
 pytest   no ticket has a file in a database
 

@@ -60,6 +60,9 @@ type Status struct {
 	Alerts bool   `json:"alerts"`
 	// OwnSSH says that the user's own SSH setup is used: no key was made, and nothing written there.
 	OwnSSH bool `json:"own_ssh,omitempty"`
+	// MissingHooks are the agents there without the app's hooks, as they were when it connected. It is
+	// absent when that is not known.
+	MissingHooks []string `json:"missing_hooks,omitzero"`
 }
 
 // Ledger is what a Hub needs of store.Store.
@@ -289,6 +292,7 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 		m.answered()
 		s.State, s.Reason, s.Problem, s.SeenAt = Online, "", "", nil
 		s.Version, s.Alerts, s.Update = link.Hello.Version, link.Hello.Alerts, whoUpdates(link.Hello.Level)
+		s.MissingHooks = link.Hello.MissingHooks
 	})
 	h.saw(m)
 	log.Printf("servers: %s: connected", m.Key)

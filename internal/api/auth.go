@@ -165,6 +165,10 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	onNetwork := ownIP(r) != nil
 	if !onNetwork && !g.host(r.Host) || !g.origin(r.Header.Get("Origin")) && !(onNetwork && g.own(r)) {
+		if !isAPI && !isEditor && reads(r) {
+			refusePage(w)
+			return
+		}
 		writeJSON(w, http.StatusForbidden, apiError{Error: "this host or origin is not allowed"})
 		return
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -35,7 +36,7 @@ func host(stdout io.Writer) (*install.Host, error) {
 		}
 	}
 	h := &install.Host{
-		OS: goos, Home: home, UID: os.Getuid(), Env: env, Run: service.Run, LookPath: exec.LookPath,
+		OS: goos, Home: home, UID: os.Getuid(), Env: env, LoginEnv: supervisor.LoginEnv, Run: service.Run, LookPath: exec.LookPath,
 		In: os.Stdin, Out: stdout,
 		Open: func(dataDir string) (install.API, error) { return client.Open(dataDir) },
 	}
@@ -108,13 +109,44 @@ func installer(flags *flag.FlagSet, args []string, stdout, stderr io.Writer, do 
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
 		context.AfterFunc(ctx, stop) // a second signal ends it at once
+		h.In = &interruptible{ctx: ctx, from: h.In}
 		err = do(ctx, h)
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "helmyard:", err)
+		fmt.Fprintln(stderr, "helmyard:", withStart(err))
+		if errors.Is(err, install.ErrNotOpen) {
+			return exitNotOpen
+		}
 		return exitFailed
 	}
 	return exitOK
+}
+
+var errInterrupted = errors.New("interrupted")
+
+// interruptible ends a read when the context does, so that one Ctrl-C ends a question. The read that waits
+// is left behind, which is right only since the program ends then.
+type interruptible struct {
+	ctx  context.Context
+	from io.Reader
+}
+
+func (r *interruptible) Read(to []byte) (int, error) {
+	type result struct {
+		n   int
+		err error
+	}
+	own, done := make([]byte, len(to)), make(chan result, 1) // not into "to", which the caller has back by then
+	go func() {
+		n, err := r.from.Read(own)
+		done <- result{n, err}
+	}()
+	select {
+	case <-r.ctx.Done():
+		return 0, errInterrupted
+	case got := <-done:
+		return copy(to, own[:got.n]), got.err
+	}
 }
 
 func installCommand(args []string, stdout, stderr io.Writer) int {
@@ -124,11 +156,26 @@ func installCommand(args []string, stdout, stderr io.Writer) int {
 	service := pair(flags, "service", "no-service")
 	license := flags.Bool("accept-vscode-license", false, "")
 	dryRun := flags.Bool("dry-run", false, "")
+	listen, public := flags.String("listen", "", ""), flags.Bool("public", false, "")
 	noLogin := flags.Bool("no-login", false, "") // an update has an older program give this and --no-vscode
 	return installer(flags, args, stdout, stderr, func(ctx context.Context, h *install.Host) error {
 		o := install.Options{
 			Version: version, Commit: commit, AcceptLicense: *license, DryRun: *dryRun,
-			Login: func(dataDir string) error { return printLogin(ctx, dataDir, stdout) },
+			Login:  func(dataDir string) error { return printLogin(ctx, dataDir, stdout) },
+			Listen: *listen, Headless: seatHere().away,
+			Network: func(ctx context.Context, address string) error {
+				if address != "" {
+					return openingOn(ctx, h, stdout).at(address, *public)
+				}
+				return openingOn(ctx, h, stdout).ask()
+			},
+		}
+		if *listen != "" { // refused before anything is installed
+			if _, err := openingOn(ctx, h, stdout).mayOpen(*listen, *public); err != nil {
+				return err
+			}
+		} else if *public {
+			return errPublicAlone
 		}
 		if *noLogin {
 			o.Login = nil

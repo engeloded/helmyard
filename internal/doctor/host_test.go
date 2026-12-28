@@ -31,7 +31,7 @@ func healthy(t *testing.T) *machine {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	m := &machine{Host: doctor.Host{
 		OS:  "linux", // the tests of macOS set theirs
-		UID: 1000, DataDir: filepath.Join(dir, "data"), ConfigFile: filepath.Join(dir, "config.yaml"),
+		UID: 1000, User: "someone", DataDir: filepath.Join(dir, "data"), ConfigFile: filepath.Join(dir, "config.yaml"),
 		Socket: filepath.Join(dir, "tmux.sock"), UnitFile: filepath.Join(dir, "helmyard.service"), ProcDir: filepath.Join(dir, "proc"),
 		Program: filepath.Join(dir, "helmyard"), Version: "1.0.0", Commit: "abc",
 		HookFiles: []hooks.File{{Harness: store.HarnessClaude, Path: filepath.Join(dir, "settings.json")}},
@@ -111,7 +111,7 @@ func TestHostFaults(t *testing.T) {
 		"no tmux":     {func(m *machine) { delete(m.answers, "tmux -V") }, "tmux", doctor.Fail, "missing"},
 		"old tmux":    {func(m *machine) { m.answers["tmux -V"] = "tmux 3.1c" }, "tmux", doctor.Fail, "3.2"},
 		"no systemd":  {func(m *machine) { delete(m.answers, "systemctl --user is-system-running") }, "systemd", doctor.Warn, "does not answer"},
-		"no linger":   {func(m *machine) { m.answers["loginctl show-user 1000 --property=Linger --value"] = "no" }, "linger", doctor.Warn, "boot"},
+		"no linger":   {func(m *machine) { m.answers["loginctl show-user 1000 --property=Linger --value"] = "no" }, "linger", doctor.Warn, "stop when you log out of this machine, and nothing starts at bootsudo loginctl enable-linger someone"},
 		"no unit":     {func(m *machine) { _ = os.Remove(m.UnitFile) }, "service", doctor.Warn, "not installed"},
 		"disabled":    {func(m *machine) { delete(m.answers, "systemctl --user is-enabled helmyard.service") }, "service", doctor.Fail, "enabled"},
 		"inactive":    {func(m *machine) { delete(m.answers, "systemctl --user is-active helmyard.service") }, "service", doctor.Fail, "does not run"},

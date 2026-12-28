@@ -137,7 +137,8 @@ describe('SetupPage', () => {
     press('Finish')
     expect(await screen.findByText(/moves to port 8181/)).toBeInTheDocument()
     expect(api.saveConfig).toHaveBeenCalledWith(want, 'r1')
-    expect(api.finishSetup).toHaveBeenCalled()
+    // Known to the daemon before the restart, since this page never hears of it again.
+    expect(api.finishSetup.mock.invocationCallOrder[0]).toBeLessThan(api.applyConfig.mock.invocationCallOrder[0])
   })
 
   it('warns of a project folder that is not there, and keeps it only when the user goes on', async () => {

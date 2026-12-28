@@ -26,6 +26,8 @@ const (
 	AgentFile = Label + ".plist"
 	// LaunchdRestart is the command that restarts the daemon, for hints.
 	LaunchdRestart = "launchctl kickstart -k gui/$(id -u)/" + Label
+	// SystemdStart is the command that starts it on Linux.
+	SystemdStart = "systemctl --user start helmyard"
 
 	// maxFiles replaces launchd's limit of 256 open files, which the agents would inherit.
 	maxFiles = 10240
