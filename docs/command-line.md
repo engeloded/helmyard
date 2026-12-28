@@ -4,7 +4,7 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 
 | Command | What it does |
 |---|---|
-| `helmyard login`, `logout` | Log a browser in, or log all of them out |
+| `helmyard login`, `logout` | Log a browser in, or log all of them out. Over SSH, `login` also says [how to reach it](install.md#on-a-server-without-a-screen) from your computer |
 | `helmyard launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--effort`, `--cwd` and `--permissions` choose the rest, and `helmyard launch --help` lists what there is |
 | `helmyard launch --shell` | Start a session that is only a shell |
 | `helmyard list`, `show ID` | See the sessions |
@@ -15,7 +15,7 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 | `helmyard progress` | Report how far some work is |
 | `helmyard doctor` | Find what is wrong and how to fix it |
 | `helmyard update` | Install the newest release |
-| `helmyard servers`, `peers` | [Connect Helmyards](configuration.md#connected-servers) on several machines |
+| `helmyard servers`, `peers` | [Connect Helmyards](configuration.md#connected-servers) on several machines. `servers add ADDRESS` takes what you give to ssh, or `ssh://me@my-server:2222` for another port |
 | `helmyard hooks`, `editor` | Install, remove or check the optional parts |
 
 Session commands take `--json` for scripts. `helmyard wait` exits with 4 when the time is up.

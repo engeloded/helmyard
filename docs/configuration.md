@@ -66,9 +66,15 @@ running on both, and `ssh my-vm` must work in a terminal on the first one, where
 helmyard servers add my-vm
 ```
 
+Give the address that you give to ssh: a name of your SSH setup, `me@my-vm`, or `ssh://me@my-vm:2222` for another port.
+
 It makes a key for this connection only. Then it shows you which line it would add to `~/.ssh/authorized_keys` on the other machine,
 and how to take it back, and asks. Before you say yes nothing is changed there. If the new key does not work, the line is taken out
 again.
+
+A session says that it needs you through the hooks of Claude Code and Codex. If they are not installed on the other machine,
+`helmyard servers add` and `helmyard servers` say so and print the command for it, which you run on the first machine. Nothing installs
+them without you.
 
 | To | Run |
 |---|---|

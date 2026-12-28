@@ -60,6 +60,46 @@ helmyard doctor
 It checks tmux, the service, the agents and the configuration, and names the fix for what is wrong. It offers to run each
 agent once and to resume it, which costs a few tokens.
 
+## On a server without a screen
+
+Install it there as above, over SSH. Helmyard then answers only on that machine, and the end of the install, like
+`helmyard login`, shows two ways to use it from your own computer. You need one of them. Both commands run on your own computer, not
+on the server.
+
+**In a browser, through an SSH tunnel.** Leave this running, and open the link that `helmyard login` printed in Chrome or Firefox:
+
+```sh
+ssh -o ExitOnForwardFailure=yes -L 7171:127.0.0.1:7171 me@my-server
+```
+
+If ssh says that the address is in use, something on your computer has that port already, perhaps a Helmyard of its own. Take
+another one with `-L 7272:127.0.0.1:7171`, and write 7272 for 7171 in the link.
+
+**From the Helmyard on your computer**, if you have one there. You need no login on the server:
+
+```sh
+helmyard servers add me@my-server
+```
+
+Give the address that you give to ssh. With another port than 22 it is `ssh://me@my-server:2222`.
+[Connected servers](configuration.md#connected-servers) says what this changes on the server and how to take it back.
+
+Nobody went through the setup in the browser there, so the server has no hooks yet, and its sessions cannot say that they need you.
+`helmyard servers add` tells you so and prints the command that installs them, which `helmyard servers` repeats while they are
+missing. To do it on the server itself, run `helmyard hooks install` there, and with Codex also `helmyard hooks approve`.
+
+**When you log out**, Helmyard and its sessions go on only if systemd keeps your programs, which it calls linger. The installer turns
+it on. Some systems refuse that without root. Then the installer and `helmyard doctor` say so, and you run this once on the server:
+
+```sh
+sudo loginctl enable-linger "$USER"
+```
+
+If the shell does not find `helmyard`, its folder is not in your `PATH`. The end of the install says how to add it. Until your next
+login, type `~/.local/bin/helmyard`.
+
+For a phone, or an address with HTTPS, see [Remote access](remote-access.md).
+
 ## Updates
 
 Helmyard asks GitHub every six hours whether there is a new release. When there is one, the app shows it with a link to its
