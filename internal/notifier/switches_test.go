@@ -148,3 +148,19 @@ func TestSwitchesInParallel(t *testing.T) {
 	}
 	all.Wait()
 }
+
+// A device that logged in is told whatever the switches say: it is news of who can get in.
+func TestNoSwitchSilencesANewDevice(t *testing.T) {
+	r := newRig(t)
+	switches := switchesOf(t, &keptPreferences{})
+	for _, kind := range kinds {
+		if err := switches.Set(kind, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.cfg.Switches = switches
+	r.n = New(r.cfg)
+	r.n.Tell(DeviceEvent("l", "Safari on iPhone", false))
+	r.n.Wait()
+	r.want(1, "a new device")
+}

@@ -39,6 +39,9 @@ test('a kind that is turned off does not ring, and the choice outlives the daemo
   await context.addCookies(run.cookies)
   if (isMobile) await page.setViewportSize({ width: 360, height: 740 })
   await authenticate(page)
+  // The login of the run is on the bell as a new device, which no switch silences.
+  await daemonApi().post('/notifications/clear')
+  await page.reload()
 
   let sheet = await openBell(page)
   await sheet.getByRole('button', { name: 'Notify me about: everything' }).click()

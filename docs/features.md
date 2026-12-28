@@ -89,7 +89,8 @@ requests, plans, finished turns, usage and rate limits and messages between sess
 are on at first. A switch
 counts at once and on every channel, for who uses this Helmyard on any device. It is read when an alert is due, so a finished
 turn that you turn off within its two minutes does not ring. Turning a kind on again rings for nothing old, and bells that rang
-before stay until they are answered or dismissed. The home page still shows what waits. Its recent activity is made from the
+before stay until they are answered or dismissed. A new device that logged in, and a change of the
+address for your devices, are always told: no switch silences them. The home page still shows what waits. Its recent activity is made from the
 bell, so questions and finished turns of a kind that is off are missing there.
 
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
