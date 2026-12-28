@@ -192,12 +192,12 @@ export function getRemote(signal?: AbortSignal): Promise<RemoteStatus> {
   return get('/remote', { signal })
 }
 
-export function setRemote(request: RemoteRequest): Promise<RemoteAnswer> {
-  return change('PUT', '/remote', request)
+export function setRemote(request: RemoteRequest, signal?: AbortSignal): Promise<RemoteAnswer> {
+  return change('PUT', '/remote', request, signal)
 }
 
-export function removeRemote(leave: boolean): Promise<RemoteAnswer> {
-  return change('DELETE', leave ? '/remote?leave=true' : '/remote')
+export function removeRemote(leave: boolean, signal?: AbortSignal): Promise<RemoteAnswer> {
+  return change('DELETE', leave ? '/remote?leave=true' : '/remote', undefined, signal)
 }
 
 /** A code for one more device, with the link and the QR code for `origin`. */

@@ -11,6 +11,8 @@ const BAD_GATEWAY = 502
 const UNPROVEN = ['sign_in', 'unreachable', 'untrusted_certificate']
 /** With no answer to the change, this many good ones of the same daemon say that it did not restart. */
 const STAYS = 10
+/** The daemon has answered by then: 10 s for the check, as much for the service, and some to spare. */
+const ANSWER_MS = 40_000
 
 /** An address to set, or null to remove the one there is. */
 export type Change = { origin: string } | null
@@ -61,8 +63,11 @@ export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }
     setStep({ phase: 'sending', change })
     let before = status.started_at
     let saved = false
+    // A connection can hang without an end, as when a phone changes its network.
+    const limit = new AbortController()
+    const timer = window.setTimeout(() => limit.abort(), ANSWER_MS)
     try {
-      const answer = change ? await setRemote({ way: 'other', origin: change.origin, anyway, leave }) : await removeRemote(leave)
+      const answer = change ? await setRemote({ way: 'other', origin: change.origin, anyway, leave }, limit.signal) : await removeRemote(leave, limit.signal)
       if (gone.current) return
       if (!answer.restarting) {
         setStep({ phase: 'idle', how: answer.how })
@@ -78,6 +83,8 @@ export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }
         if (!leave && reason === 'own_address') return setStep({ phase: 'asking', reason: 'leave', says: error.message, next: { ...ask, leave: true } })
         return setStep({ phase: 'idle', error: errorMessage(error) })
       }
+    } finally {
+      window.clearTimeout(timer)
     }
     // With a yes to leaving, this page cannot hear of the daemon again.
     if (leave) return setStep({ phase: 'moved', change, saved })

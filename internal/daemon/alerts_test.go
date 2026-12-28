@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/remote"
 )
 
 func TestAlertChannels(t *testing.T) {
@@ -28,12 +30,19 @@ func TestAlertChannels(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(out) != c.transports || (push != nil) != c.phone || (c.phone && contact(c.origins) != c.contact) {
-			t.Errorf("%s: %d transports, push %v, contact %q", name, len(out), push != nil, contact(c.origins))
+		if len(out) != c.transports || (push != nil) != c.phone {
+			t.Errorf("%s: %d transports, push %v", name, len(out), push != nil)
+		}
+		if got := d.webPush(cfg, nil, notifier.PushKeys{}).Contact; c.phone && got != c.contact {
+			t.Errorf("%s: contact %q", name, got)
 		}
 		_, err = os.Stat(filepath.Join(d.dataDir, "webpush.json"))
 		if (err == nil) != c.phone {
 			t.Errorf("%s: keys made: %v", name, err == nil)
 		}
+	}
+	record := &remote.Record{Way: remote.Other, Origin: "https://yard.example"}
+	if got := (&Daemon{}).webPush(&config.Config{}, record, notifier.PushKeys{}).Contact; got != record.Origin {
+		t.Errorf("with a remote access: contact %q", got)
 	}
 }

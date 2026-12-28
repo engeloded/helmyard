@@ -147,7 +147,7 @@ func (s *Server) setRemote(w http.ResponseWriter, r *http.Request) {
 var outcomeWords = map[remote.Outcome]string{
 	remote.OutcomeOther:       "something else answers at this address, or nothing behind it does: it has to lead to this Helmyard",
 	remote.OutcomeHostChanged: "the address leads here, but the proxy on the way changes the name of the host: let it pass the Host header on unchanged",
-	remote.OutcomeSignIn:      "a sign-in or a redirect stands in front of this address, so it could not be checked",
+	remote.OutcomeSignIn:      "a sign-in or a redirect stands in front of this address, or it refused the request, so it could not be checked",
 	remote.OutcomeUnreachable: "this address could not be reached from this machine",
 	remote.OutcomeUntrusted:   "this machine does not trust the certificate at this address, and most phones will not either",
 }
@@ -228,7 +228,10 @@ func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *htt
 		who = "a browser"
 	}
 	log.Printf("api: %s changed the remote access; restarting", who)
-	if err := s.cfg.Service.Restart(ctx); err != nil {
+	// The restart stops this daemon, which gives up what the request holds, and may not give up the restart with it.
+	restarting, stop := context.WithTimeout(context.WithoutCancel(ctx), serviceTimeout)
+	defer stop()
+	if err := s.cfg.Service.Restart(restarting); err != nil {
 		writeError(w, r, errors.Join(err, s.writeRecord(before)))
 		return
 	}

@@ -62,6 +62,16 @@ describe('waiting for a restart', () => {
 })
 
 describe('a change with no answer', () => {
+  it('is given up when the connection hangs', async () => {
+    api.set.mockImplementation((_, signal: AbortSignal) => new Promise((_done, fail) => signal.addEventListener('abort', () => fail(signal.reason))))
+    await send()
+    await pass(39_000)
+    expect(screen.getByText(/^Checking that/)).toBeTruthy()
+    await pass(2000)
+    expect(screen.queryByText(/^Checking that/)).toBeNull()
+    expect(api.get.mock.calls.length).toBeGreaterThan(1)
+  })
+
   it.each([
     ['a network error', lost()],
     ['an answer of a proxy', new APIError('bad gateway', 502, {})],

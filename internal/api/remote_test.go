@@ -227,7 +227,10 @@ func TestTheDoorOfACheck(t *testing.T) {
 
 // The address stays after a logout, so nobody who was logged out may still set one.
 func TestAChangeEndsWithItsLogin(t *testing.T) {
-	const put = `{"way":"other","origin":"` + yard + `","anyway":true,"leave":true}`
+	const (
+		plain = `{"way":"other","origin":"` + yard + `","leave":true}`
+		put   = `{"way":"other","origin":"` + yard + `","anyway":true,"leave":true}`
+	)
 	for name, end := range map[string]func(r *rig, id string){
 		"ended from the list": func(r *rig, id string) { r.call("DELETE", "/api/logins/"+id, "") },
 		"all ended":           func(r *rig, _ string) { r.call("DELETE", "/api/logins", "") },
@@ -244,7 +247,7 @@ func TestAChangeEndsWithItsLogin(t *testing.T) {
 				t.Errorf("%s: the check goes on", name)
 			}
 		}))
-		if status, raw := r.call("PUT", "/api/remote", put, own); status != 401 && status != 503 {
+		if status, raw := r.call("PUT", "/api/remote", plain, own); status != 401 && status != 503 { // not that the check failed
 			t.Errorf("%s: %d %s", name, status, raw)
 		}
 		if _, err := os.Stat(filepath.Join(r.dir, remote.RecordFile)); err == nil || r.service.restarted != 0 {
@@ -262,6 +265,54 @@ func TestAChangeEndsWithItsLogin(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(r.dir, remote.RecordFile)); err == nil {
 		t.Error("written")
 	}
+}
+
+// systemd can stop the daemon before the command that asked for it has ended.
+func TestTheRestartIsNotCutOffByItself(t *testing.T) {
+	for name, change := range map[string][3]string{"set": {"PUT", "/api/remote", `{"way":"other","origin":"` + yard + `"}`}, "removed": {"DELETE", "/api/remote", ""}} {
+		r := newRig(t)
+		r.proxied(nil)
+		if name == "removed" {
+			r.check(remote.Save(r.dir, remote.Record{Way: remote.Other, Origin: yard}))
+			r.server.cfg.Remote = r.server.recordNow()
+		}
+		r.service.during = func(ctx context.Context) error {
+			r.server.Stop()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+				return nil
+			}
+		}
+		if status, raw := r.call(change[0], change[1], change[2]); status != 202 {
+			t.Errorf("%s: %d %s", name, status, raw)
+		}
+		if got := r.server.recordNow(); (got != nil) != (name == "set") {
+			t.Errorf("%s: %+v is recorded", name, got)
+		}
+	}
+}
+
+// Whoever logs a browser out knows after it what that browser had changed, and that no more will come.
+func TestALogoutWaitsForAChangeThatIsBeingWritten(t *testing.T) {
+	r := newRig(t)
+	r.proxied(nil)
+	own := browser(r.loginAs("one"), with("Origin", r.page))
+	out := make(chan struct{})
+	r.service.during = func(context.Context) error {
+		go func() { defer close(out); r.call("DELETE", "/api/logins", "") }()
+		select {
+		case <-out:
+			t.Error("the logout did not wait")
+		case <-time.After(100 * time.Millisecond):
+		}
+		return nil
+	}
+	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`","leave":true}`, own); status != 202 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	<-out
 }
 
 // Nobody pushes out the code of another.

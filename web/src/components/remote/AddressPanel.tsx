@@ -37,7 +37,9 @@ function UnderNetwork({ origins }: { origins: string[] }) {
 
 /** The one address that is set up from here: none yet, or what it is and how to change or remove it. */
 export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Props) {
-  const [editing, setEditing] = useState(false)
+  const [wantsEdit, setEditing] = useState(false)
+  // The address can be removed elsewhere while its form is open.
+  const editing = wantsEdit && status.way !== ''
   const [removing, setRemoving] = useState(false)
   // Cancel goes with the form, so the focus goes back to the button that opened it.
   const [cancelled, setCancelled] = useState(false)

@@ -19,7 +19,6 @@ import (
 // alerts is where alerts go: the bell in the open page, web push to the devices that
 // turned it on, and ntfy. record is that of the remote access, nil for none.
 func (d *Daemon) alerts(c *config.Config, record *remote.Record) (out []notifier.Transport, push api.Push, err error) {
-	origins := remote.Origins(c.AllowedOrigins, record)
 	if c.Alerts.Browser {
 		out = append(out, d.bell)
 	}
@@ -42,8 +41,12 @@ func (d *Daemon) alerts(c *config.Config, record *remote.Record) (out []notifier
 	if err != nil {
 		return nil, nil, err
 	}
-	web := notifier.NewWebPush(notifier.WebPushConfig{Keys: keys, Contact: contact(origins), Subscriptions: d.store, HideTitles: c.Alerts.HideTitles})
+	web := notifier.NewWebPush(d.webPush(c, record, keys))
 	return append(out, web), web, nil
+}
+
+func (d *Daemon) webPush(c *config.Config, record *remote.Record, keys notifier.PushKeys) notifier.WebPushConfig {
+	return notifier.WebPushConfig{Keys: keys, Contact: contact(remote.Origins(c.AllowedOrigins, record)), Subscriptions: d.store, HideTitles: c.Alerts.HideTitles}
 }
 
 // publicContact is who push services can ask about an installation that has no https address.

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APIError } from '../api/types'
 import { RemoteSettings } from '../components/remote/RemoteSettings'
@@ -78,7 +78,7 @@ describe('Address: saving', () => {
     enter(` ${ORIGIN} `)
     expect(await screen.findByText(/takes up to 10 seconds/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Check and save' })).toBeDisabled()
-    expect(api.set).toHaveBeenCalledWith({ way: 'other', origin: ORIGIN, anyway: false, leave: false })
+    expect(api.set).toHaveBeenCalledWith({ way: 'other', origin: ORIGIN, anyway: false, leave: false }, expect.any(AbortSignal))
   })
 
   it.each([
@@ -106,7 +106,7 @@ describe('Address: saving', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('It could not be checked')
     expect(api.set).toHaveBeenCalledTimes(1)
     fireEvent.click(dialog().getByRole('button', { name: 'Save anyway' }))
-    await waitFor(() => expect(api.set).toHaveBeenLastCalledWith({ way: 'other', origin: ORIGIN, anyway: true, leave: false }))
+    await waitFor(() => expect(api.set).toHaveBeenLastCalledWith({ way: 'other', origin: ORIGIN, anyway: true, leave: false }, expect.any(AbortSignal)))
   })
 
   it('sends nothing after a no', async () => {
@@ -130,7 +130,7 @@ describe('Address: saving', () => {
     expect(api.set).toHaveBeenCalledTimes(2)
     press('Go ahead')
     expect(await screen.findByRole('link', { name: 'https://new.example.com' })).toHaveAttribute('href', 'https://new.example.com/settings/remote')
-    expect(api.set).toHaveBeenLastCalledWith({ way: 'other', origin: 'https://new.example.com', anyway: true, leave: true })
+    expect(api.set).toHaveBeenLastCalledWith({ way: 'other', origin: 'https://new.example.com', anyway: true, leave: true }, expect.any(AbortSignal))
     expect(document.querySelector('[data-restarting]')).not.toBeNull()
     expect(api.get).toHaveBeenCalledTimes(1)
   })
@@ -167,6 +167,19 @@ describe('Address: set up', () => {
     expect(field()).toHaveFocus()
     press('Cancel')
     expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus()
+  })
+
+  it('shows the form for a first address when the one that is changed was removed elsewhere', async () => {
+    api.get.mockResolvedValue(setUp())
+    const panel = await show()
+    press('Change')
+    api.get.mockResolvedValue(statusOf())
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await waitFor(() => expect(panel).not.toHaveTextContent('This replaces'))
+    expect(panel).toHaveTextContent('With an https address of your own')
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
   })
 
   it('says what a change replaces, and that devices lose their connection', async () => {
@@ -215,7 +228,7 @@ describe('Address: set up', () => {
     fireEvent.click(dialog().getByRole('button', { name: 'Remove' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Go ahead' }))
     expect(await screen.findByText(/no longer served/)).toBeInTheDocument()
-    expect(api.remove.mock.calls).toEqual([[false], [true]])
+    expect(api.remove.mock.calls.map(([leave]) => leave as boolean)).toEqual([false, true])
     expect(screen.getByText('helmyard login')).toBeInTheDocument()
   })
 
@@ -248,6 +261,6 @@ describe('Address: set up', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
     press('Remove')
     fireEvent.click(dialog().getByRole('button', { name: 'Remove' }))
-    await waitFor(() => expect(api.remove).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(api.remove).toHaveBeenCalledWith(false, expect.any(AbortSignal)))
   })
 })

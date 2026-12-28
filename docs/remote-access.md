@@ -46,7 +46,7 @@ HTTP, and whoever can read it can take over your login. Do it only inside a VPN 
 |---|---|
 | Something else answers | The proxy leads to another program, or to nothing. The address is not saved |
 | The name of the host is changed | The proxy sends its own `Host` header. Let it pass the original one. The address is not saved |
-| A sign-in or a redirect stands in front | That is right for a proxy that keeps others out. Helmyard cannot look behind it, so open the address yourself, and save it if you know that it is yours |
+| A sign-in or a redirect stands in front, or the address refused the request | That is right for a proxy that keeps others out, with a login or a client certificate. If yours does not, look at its settings. Helmyard cannot look behind it, so open the address yourself, and save it if you know that it is yours |
 | Not reached from this machine | Some networks do not lead back to themselves. Save it if it opens on your phone |
 | The certificate is not trusted | Your phone will most likely not trust it either |
 
