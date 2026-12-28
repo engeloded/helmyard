@@ -134,6 +134,11 @@ export function getServers(): Promise<ServerList> {
   return get('/servers')
 }
 
+/** reconnectServer tries now to reach a server that is away. */
+export async function reconnectServer(server: string): Promise<void> {
+  await change('POST', `/servers/${server}/reconnect`)
+}
+
 // --- Login ---
 
 /** Rejects with a 401 APIError when this browser is not logged in. */

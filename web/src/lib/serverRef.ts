@@ -1,4 +1,5 @@
 import { isAbout, isConversations, isHistory, isMessage, isSession, isSnapshot } from './remoteShape'
+import { aboutWords, historyWords, sessionWords, snapshotWords } from './newWords'
 import type { About, ConversationList, Group, History, LiveSession, Progress, RelatedSession, Session, SessionMessage, Snapshot, Wait } from '@/api/types'
 
 // A session on another server is called KEY~ID everywhere in the app: in addresses, in the storage
@@ -40,8 +41,11 @@ const withRefs = (server: string, message: SessionMessage): SessionMessage => ({
 export const adoptMessage = (server: string, message: SessionMessage): SessionMessage =>
   server ? withRefs(server, checked(message, isMessage)) : message
 
-export const adoptSession = <T extends Session>(server: string, session: T): T =>
-  server ? { ...checked(session, isSession), id: refOf(server, session.id), parent_id: optional(server, session.parent_id), group_key: refOf(server, session.group_key) } : session
+export function adoptSession<T extends Session>(server: string, said: T): T {
+  if (!server) return said
+  const session = checked(sessionWords(said), isSession)
+  return { ...session, id: refOf(server, session.id), parent_id: optional(server, session.parent_id), group_key: refOf(server, session.group_key) }
+}
 
 const adoptLive = (server: string, session: LiveSession): LiveSession => ({
   ...adoptSession(server, session),
@@ -67,23 +71,29 @@ export const adoptConversations = (server: string, found: ConversationList): Con
     : found
 
 /** Without the groups, which no page shows of another server. */
-export const adoptHistory = (server: string, found: History): History =>
-  server ? { ...checked(found, isHistory), groups: undefined, items: found.items.map((session) => adoptSession(server, session)) } : found
+export function adoptHistory(server: string, said: History): History {
+  if (!server) return said
+  const found = checked(historyWords(said), isHistory)
+  return { ...found, groups: undefined, items: found.items.map((session) => adoptSession(server, session)) }
+}
 
-export const adoptSnapshot = (server: string, snapshot: Snapshot): Snapshot =>
-  server
-    ? {
-        ...checked(snapshot, isSnapshot),
-        sessions: snapshot.sessions.map((s) => adoptLive(server, s)),
-        needs_you: snapshot.needs_you.map((wait) => adoptWait(server, wait)),
-        groups: snapshot.groups.map((group) => adoptGroup(server, group)),
-        progress: snapshot.progress.map((progress) => adoptProgress(server, progress)),
-      }
-    : snapshot
+export function adoptSnapshot(server: string, said: Snapshot): Snapshot {
+  if (!server) return said
+  const { snapshot, leftOut } = snapshotWords(said)
+  checked(snapshot, isSnapshot)
+  return {
+    ...snapshot,
+    left_out: leftOut,
+    sessions: snapshot.sessions.map((s) => adoptLive(server, s)),
+    needs_you: snapshot.needs_you.map((wait) => adoptWait(server, wait)),
+    groups: snapshot.groups.map((group) => adoptGroup(server, group)),
+    progress: snapshot.progress.map((progress) => adoptProgress(server, progress)),
+  }
+}
 
-export function adoptAbout(server: string, about: About): About {
-  if (!server) return about
-  checked(about, isAbout)
+export function adoptAbout(server: string, said: About): About {
+  if (!server) return said
+  const about = checked(aboutWords(said), isAbout)
   const related = (session: RelatedSession) => ({ ...session, id: refOf(server, session.id) })
   return {
     timeline: about.timeline.map((item) => ({ ...item, session_id: optional(server, item.session_id) })),

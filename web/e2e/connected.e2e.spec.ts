@@ -2,22 +2,41 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test, expect } from '@playwright/test'
+import { stopDaemon } from './daemon'
 import { launch, showTerminal } from './helpers'
 import { config, makeRun } from './setup'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
 
-test('the sessions of a connected server are in the list, and one of them works through it', async ({ browser }) => {
-  test.setTimeout(120_000)
+/** Two daemons, of which the first is connected to the second under the name my-vm. The helpers ask
+ *  the one that was made last, so what the first needs of them is done in between. */
+async function twoServers(onFirst?: () => Promise<unknown>) {
   const bin = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'helmyard-ssh-'))
   const hub = await makeRun(() => config(), { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` })
+  await onFirst?.()
   const there = await makeRun(() => config())
+  const teardown = async () => {
+    await there.teardown()
+    await hub.teardown()
+    fs.rmSync(bin, { recursive: true, force: true })
+  }
   try {
     fs.mkdirSync(path.join(there.state.home, '.local/bin'), { recursive: true })
     fs.symlinkSync(there.state.bin, path.join(there.state.home, '.local/bin/helmyard'))
     const env = Object.entries(there.state.env).map(([name, value]) => `'${name}=${value}'`).join(' ')
     fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nexec env -i ${env} /bin/sh -c "$3"\n`, { mode: 0o755 })
     cp.execFileSync(hub.state.bin, ['servers', 'add', '--use-my-ssh', '--name', 'my-vm', 'box'], { env: hub.state.env, stdio: 'pipe' })
+  } catch (error) {
+    await teardown()
+    throw error
+  }
+  return { hub, there, teardown }
+}
+
+test('the sessions of a connected server are in the list, and one of them works through it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { hub, there, teardown } = await twoServers()
+  try {
     // This run was made last, so the helpers ask its daemon.
     const session = await launch('shell', 'far away')
 
@@ -73,8 +92,62 @@ test('the sessions of a connected server are in the list, and one of them works 
       await context.close()
     }
   } finally {
-    await there.teardown()
-    await hub.teardown()
-    fs.rmSync(bin, { recursive: true, force: true })
+    await teardown()
+  }
+})
+
+test('the simple view has them beside its own, by name and by filter', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { hub, there, teardown } = await twoServers(() => launch('shell', 'near by'))
+  try {
+    const session = await launch('shell', 'far away')
+
+    for (const [size, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, narrow: { width: 900, height: 800 }, phone: { width: 390, height: 800 } })) {
+      const isPhone = size === 'phone'
+      const context = await browser.newContext({ viewport, isMobile: isPhone, hasTouch: isPhone, storageState: hub.storage })
+      const page = await context.newPage()
+      await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+      const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`simple-${name}-${size}.png`) })
+      await page.goto(hub.state.baseURL)
+      if (size === 'narrow') await page.getByRole('button', { name: 'Open the sidebar' }).click()
+      const list = page.getByRole('navigation', { name: 'Sessions' }).filter({ visible: true }).last()
+      const [near, far] = ['near by', 'far away'].map((name) => list.locator(`[data-name="${name}"]`))
+      await expect(far).toContainText('on my-vm')
+      await expect(near).toContainText(/on (?!my-vm)\S+/)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+      await picture('all')
+
+      const filter = page.getByRole('radiogroup', { name: 'Server' }).filter({ visible: true }).last()
+      await filter.getByRole('radio', { name: 'my-vm' }).click()
+      await expect(near).toBeHidden()
+      await expect(far).toBeVisible()
+      await filter.getByRole('radio').nth(1).click()
+      await expect(far).toBeHidden()
+      await expect(near).toBeVisible()
+      await filter.getByRole('radio', { name: 'All' }).click()
+
+      await far.click()
+      await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${session.id}`))
+      await showTerminal(page)
+      await expect(page.locator('[data-server]').filter({ visible: true }).first()).toContainText('my-vm')
+      await picture('session')
+      await context.close()
+    }
+
+    // The other server goes away: what ran there stays in sight, and nothing else is lost.
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: hub.storage })
+    const page = await context.newPage()
+    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+    await page.goto(hub.state.baseURL)
+    const far = page.locator('[data-session-list] [data-name="far away"]')
+    await expect(far).toBeVisible()
+    await stopDaemon(there.state)
+    await expect(page.getByText(/my-vm is (offline|not connected)/)).toBeVisible({ timeout: 40_000 })
+    await expect(far).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Try my-vm again' })).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath('simple-away-desktop.png') })
+    await context.close()
+  } finally {
+    await teardown()
   }
 })

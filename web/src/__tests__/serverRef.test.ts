@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { About, LiveSession, SessionMessage } from '../api/types'
-import { adoptAbout, adoptMessage, adoptSession, adoptSnapshot, mergeSnapshots, onlyServer, serverOf, serverPath, splitRef } from '../lib/serverRef'
+import { adoptAbout, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, mergeSnapshots, onlyServer, serverOf, serverPath, splitRef } from '../lib/serverRef'
 import { groupOf, make, snapshotOf, waitOf } from './homeWorld'
 
 const at = '2026-06-27T12:00:00Z'
@@ -86,5 +86,47 @@ describe('the live lists of several servers', () => {
     const all = mergeSnapshots(own, [there])
     expect(onlyServer(all, 'kf3x9a')).toMatchObject({ sessions: [{ id: 'kf3x9a~a' }], groups: [{ key: 'kf3x9a~g' }], needs_you: [{ key: 'kf3x9a~early' }] })
     expect(onlyServer(all, '').sessions.map((s) => s.id)).toEqual(['a'])
+  })
+})
+
+describe('a newer server with a word that is not known here', () => {
+  const live = (more: object) => ({ ...make({ id: 'a' }), ...more }) as LiveSession
+  const adopt = (session: object, more = {}) => adoptSnapshot('kf3x9a', snapshotOf([live(session), live({ id: 'b' })], more))
+
+  it('keeps its list, and the session with it where another word will do', () => {
+    const got = adopt({ permission_mode: 'dream', latest: { verb: 'paint', text: 'x' }, paused: { window: 'monthly', since: at }, mail: [mail, { ...mail, id: 'n', kind: 'song' }, { ...mail, id: 'o', state: 'lost' }] })
+    expect(got.sessions.map((s) => s.id)).toEqual(['kf3x9a~a', 'kf3x9a~b'])
+    expect(got.sessions[0]).toMatchObject({ permission_mode: '', latest: { verb: 'other', text: 'x' }, paused: { window: undefined, since: at }, mail: [{ id: 'kf3x9a~m' }] })
+    expect(got.left_out).toBe(0)
+  })
+
+  it('leaves out and counts only the session that it cannot show, and what waits stays', () => {
+    for (const word of [{ harness: 'gemini' }, { state: 'dreaming' }]) {
+      const got = adopt(word, { groups: [groupOf('g', ['a', 'b']), groupOf('only', ['a']), groupOf('h', ['b'], { kind: 'planet' as never })], needs_you: [waitOf({ ledger_id: 'a', asks: 'riddle' as never })] })
+      expect(got.sessions.map((s) => s.id)).toEqual(['kf3x9a~b'])
+      expect(got.groups).toMatchObject([{ key: 'kf3x9a~g', session_ids: ['kf3x9a~b'] }, { key: 'kf3x9a~h', kind: 'folder' }])
+      expect(got.needs_you).toMatchObject([{ asks: 'dialog', ledger_id: 'kf3x9a~a' }])
+      expect(got.left_out).toBe(1)
+    }
+  })
+
+  it('cannot say itself how many were left out, and what has another shape is refused as before', () => {
+    expect(adoptSnapshot('kf3x9a', { ...snapshotOf([]), left_out: { evil: 1 } as never }).left_out).toBe(0)
+    for (const bad of [{ state: { evil: 1 } }, { harness: 7 }, { latest: { verb: {}, text: 'x' } }]) expect(() => adopt(bad)).toThrow('does not understand')
+    for (const bad of [null, 'x', { sessions: 'x' }, { sessions: [null] }]) expect(() => adoptSnapshot('kf3x9a', bad as never)).toThrow('does not understand')
+  })
+
+  it('has a history and a page about a session without the parts that are new', () => {
+    const past = (more: object) => ({ ...make({ id: 'a' }), end: { outcome: 'finished', at }, ...more })
+    const got = adoptHistory('kf3x9a', { page: 1, limit: 25, total: 3, items: [past({ end: { outcome: 'evaporated', at } }), past({ id: 'b', harness: 'gemini' }), past({ id: 'c' })] } as never)
+    expect(got.items.map((s) => [s.id, s.end?.outcome])).toEqual([['kf3x9a~a', undefined], ['kf3x9a~c', 'finished']])
+    const related = (id: string, more = {}) => ({ id, name: id, agent: 'x', harness: 'claude', state: 'dead', agent_exited: true, created_at: at, ...more })
+    const about = { timeline: [{ at, what: 'sang', name: 'x' }, { at, what: 'started', name: 'x' }], parent: related('p', { harness: 'gemini' }), helpers: [related('h', { end: { outcome: 'evaporated', at } })], same_work: [related('s', { state: 'dreaming' })], nearby: [] }
+    expect(adoptAbout('kf3x9a', about as never)).toMatchObject({ timeline: [{ what: 'started' }], parent: undefined, helpers: [{ id: 'kf3x9a~h', end: undefined }], same_work: [] })
+  })
+
+  it('is not opened when its page needs the word', () => {
+    expect(adoptSession('kf3x9a', make({ permission_mode: 'dream' as never })).permission_mode).toBe('')
+    expect(() => adoptSession('kf3x9a', make({ harness: 'gemini' as never }))).toThrow('does not understand')
   })
 })

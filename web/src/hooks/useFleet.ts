@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { createServerWebSocket, getServers } from '@/api/client'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createServerWebSocket, getServers, reconnectServer } from '@/api/client'
 import type { ServerList, ServerStatus } from '@/api/servers'
 import type { Snapshot } from '@/api/types'
 import { mergeSnapshots } from '@/lib/serverRef'
@@ -34,9 +34,12 @@ function follow(server: string, onSnapshot: (snapshot: Snapshot | null) => void,
 }
 
 export interface Fleet {
-  /** This server's name, and the others. No others, and the app says nothing of servers. */
+  /** This server's name, and the others, absent until they are known. No others, and the app says
+   *  nothing of servers. */
   selfName: string
-  servers: ServerStatus[]
+  servers?: ServerStatus[]
+  /** Tries now to reach one that is away. */
+  retryServer: (server: string) => void
   /** What runs on all of them. Of a server that is not online it is what was known last. */
   snapshot: Snapshot | null
 }
@@ -45,8 +48,8 @@ const NONE: ServerList = { self: { name: '' }, items: [] }
 
 /** useFleet adds the live lists of the connected servers to that of this one. */
 export function useFleet(own: Snapshot | null): Fleet {
-  const { data = NONE, reload } = usePolled('servers', '', SERVERS_EVERY_MS, getServers)
-  const { items } = data
+  const { data, reload } = usePolled('servers', '', SERVERS_EVERY_MS, getServers)
+  const { self, items } = data ?? NONE
   const [lists, setLists] = useState<Record<string, Snapshot>>({})
   const [garbled, setGarbled] = useState<Record<string, boolean>>({})
   const online = items.filter((server) => server.state === 'online').map((server) => server.key).join(' ')
@@ -58,6 +61,15 @@ export function useFleet(own: Snapshot | null): Fleet {
     return () => stops.forEach((stop) => stop())
   }, [online, reload])
   const snapshot = useMemo(() => own && mergeSnapshots(own, items.flatMap((server) => lists[server.key] ?? [])), [own, items, lists])
-  const servers = useMemo(() => items.map((server) => (garbled[server.key] ? { ...server, garbled: true } : server)), [items, garbled])
-  return { selfName: data.self.name, servers, snapshot }
+  const isKnown = data !== undefined
+  const servers = useMemo(
+    () =>
+      isKnown
+        ? items.map((server) => ({ ...server, garbled: garbled[server.key] || undefined, left_out: lists[server.key]?.left_out || undefined, listed: Boolean(lists[server.key]) }))
+        : undefined,
+    [isKnown, items, garbled, lists],
+  )
+  // How it went is in the list either way.
+  const retryServer = useCallback((server: string) => void reconnectServer(server).then(reload, reload), [reload])
+  return { selfName: self.name, servers, retryServer, snapshot }
 }

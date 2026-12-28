@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Outlet, RouterProvider, createBrowserHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ServerStatus } from '../api/servers'
+import { adoptSnapshot, mergeSnapshots } from '../lib/serverRef'
 import { groupOf, make, resetWorld, snapshotOf, waitOf, world } from './homeWorld'
 import { stubScreen } from './screen'
 
@@ -21,7 +23,7 @@ vi.mock('../routes/shellContext', async () => {
   const { told } = await import('./told')
   return {
     useShell: () => ({
-      snapshot: useSyncExternalStore(told.subscribe, () => world.snapshot), healthz: world.healthz, toast: world.toast, daemonStatus: 'up', usingPoll: false, openPalette: shell.palette, openResume: shell.resume,
+      snapshot: useSyncExternalStore(told.subscribe, () => world.snapshot), healthz: world.healthz, toast: world.toast, daemonStatus: 'up', usingPoll: false, openPalette: shell.palette, openResume: shell.resume, servers: world.servers,
     }),
   }
 })
@@ -206,6 +208,28 @@ describe('the sidebar', () => {
     asks('w3')
     expect(news).toHaveTextContent('Photo import has finished.')
     expect(news.firstElementChild).not.toBe(said)
+  })
+
+  it('takes what waited on a server before it came into the list for no news', async () => {
+    stubScreen(1440)
+    const KEY = 'kf3x9a'
+    const now = (state: ServerStatus['state'], listed: boolean, waits: string[]) => act(() => {
+      world.servers = [{ key: KEY, name: 'attic', address: 'box', state, listed }]
+      world.snapshot = mergeSnapshots(snapshotOf([make({ id: 'a' })]), listed ? [adoptSnapshot(KEY, snapshotOf([make({ id: 'b', label: 'Far away' })], { needs_you: waits.map((key) => waitOf({ key, ledger_id: 'b' })) }))] : [])
+      told.tell()
+    })
+    await show('/history')
+    await screen.findByRole('navigation', { name: 'Sessions' })
+    const news = document.querySelector('[data-wait-news]')!
+    now('connecting', false, [])
+    now('online', true, ['w1'])
+    expect(news).toBeEmptyDOMElement()
+    // Nor is it when the server was away for a moment.
+    now('offline', true, ['w1'])
+    now('online', true, ['w1'])
+    expect(news).toBeEmptyDOMElement()
+    now('online', true, ['w2'])
+    expect(news).toHaveTextContent('Far away needs you.')
   })
 })
 

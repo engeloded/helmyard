@@ -203,7 +203,7 @@ describe('a session on another server', () => {
     expect(got).toMatchObject({ ...page, items: [{ id: 'kf3x9a~s1', parent_id: 'kf3x9a~p', end: past.end }] })
     expect(got.groups).toBeUndefined()
     expect(asked().path).toBe('/api/servers/kf3x9a/api/sessions?q=x&history=true')
-    for (const bad of [{ end: { outcome: 'x', at } }, { last_message: {} }, { id: {} }]) {
+    for (const bad of [{ end: { outcome: {}, at } }, { last_message: {} }, { id: {} }]) {
       fetchMock.mockResolvedValueOnce(answer(200, { ...page, items: [{ ...past, ...bad }] }))
       await expect(getHistory({}, 'kf3x9a')).rejects.toThrow('does not understand')
     }

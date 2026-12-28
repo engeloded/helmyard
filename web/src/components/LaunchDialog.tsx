@@ -71,11 +71,11 @@ function Field({ label, children }: { label: string; children: (id: string) => R
 
 /** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
  *  it starts an action of a ticket: the daemon fills the fields in and the user may change them. With
- *  `shell` it opens on the shell, in that place. */
-export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; start?: TicketStart; shell?: ShellStart }) {
+ *  `shell` it opens on the shell, in that place, and else on `server`. */
+export function LaunchDialog({ onClose, start, shell, server: first = '' }: { onClose: () => void; start?: TicketStart; shell?: ShellStart; server?: string }) {
   const navigate = useNavigate()
   const { healthz, openResume, servers = [] } = useShell()
-  const [server, setServer] = useState(shell?.server ?? '')
+  const [server, setServer] = useState(shell?.server ?? first)
   const [asShell, setAsShell] = useState(Boolean(shell))
   const { agents, error: loadError } = useAgentsOf(server)
   // null until the user chooses, so that these follow the daemon's answers, however late.

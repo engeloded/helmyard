@@ -95,7 +95,7 @@ export function ServerNotes({ source, filter, onFilter }: ServerFilterProps) {
   if (servers.length < 2) return null
   const hidden = hiddenWaits(source, filter)
   const nameOf = (key: string) => servers.find((server) => server.key === key)?.name ?? key
-  const away = servers.filter((server) => !server.online && (filter === null || filter === server.key))
+  const troubled = servers.filter((server) => (!server.online || server.trouble) && (filter === null || filter === server.key))
   const act = (label: string, name: string, onClick: () => void) => (
     <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[13px] text-inherit" aria-label={name} onClick={onClick}>
       {label}
@@ -112,13 +112,13 @@ export function ServerNotes({ source, filter, onFilter }: ServerFilterProps) {
           {act('Show', 'Show all servers', () => onFilter(null))}
         </p>
       )}
-      {away.map((server) => (
+      {troubled.map((server) => (
         <p key={server.key} className={cn(NOTE, 'min-h-9 bg-muted text-muted-foreground')}>
-          <ServerOff aria-hidden="true" className="h-4 w-4 shrink-0" />
-          <span className="min-w-0 flex-1 truncate" title={server.name}>
-            {server.name} can’t be reached
+          {server.online ? <Server aria-hidden="true" className="h-4 w-4 shrink-0" /> : <ServerOff aria-hidden="true" className="h-4 w-4 shrink-0" />}
+          <span className="line-clamp-3 min-w-0 flex-1 break-words" title={server.trouble}>
+            {server.trouble ?? `${server.name} can’t be reached`}
           </span>
-          {retry && act('Try again', `Try ${server.name} again`, () => retry(server.key))}
+          {retry && !server.online && act('Try again', `Try ${server.name} again`, () => retry(server.key))}
         </p>
       ))}
     </>

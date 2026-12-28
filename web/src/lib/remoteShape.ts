@@ -21,36 +21,52 @@ const shape = (fields: Record<string, Check>): Check => {
   return (value) => typeof value === 'object' && value !== null && !Array.isArray(value) && checks.every(([name, check]) => check((value as Record<string, unknown>)[name]))
 }
 
-const HARNESS = oneOf('claude', 'codex', 'shell')
-const STATE = oneOf('pending', 'running', 'stopping', 'dead')
 const OUTCOMES = ['finished', 'crashed', 'stopped', 'lost', 'rebooted', 'not_started']
+
+/** The words that this Helmyard knows for each thing. */
+export const WORDS = {
+  harness: ['claude', 'codex', 'shell'],
+  state: ['pending', 'running', 'stopping', 'dead'],
+  outcome: OUTCOMES,
+  happening: [...OUTCOMES, 'started', 'resumed', 'asked', 'turn_ended', 'undelivered', 'paused'],
+  mode: ['', 'ask', 'accept_edits', 'plan', 'auto', 'yolo'],
+  mail: ['message', 'notice'],
+  mailState: ['waiting', 'typing', 'delivered', 'unclear', 'refused', 'expired', 'cancelled'],
+  verb: ['read', 'edit', 'run', 'search', 'fetch', 'agent', 'ask', 'other'],
+  window: ['five_hour', 'weekly'],
+  asks: ['question', 'dialog', 'plan', 'message'],
+  group: ['epic', 'ticket', 'name', 'parent_session', 'folder'],
+} as const satisfies Record<string, readonly string[]>
+
+const HARNESS = oneOf(...WORDS.harness)
+const STATE = oneOf(...WORDS.state)
 
 const SESSION: Record<string, Check> = {
   id, name: text, label: maybe(text), agent: text, harness: HARNESS, model: text, effort: maybe(text),
-  permission_mode: oneOf('', 'ask', 'accept_edits', 'plan', 'auto', 'yolo'), cwd: text, tmux_session: text, attach_command: text,
+  permission_mode: oneOf(...WORDS.mode), cwd: text, tmux_session: text, attach_command: text,
   session_id: text, state: STATE, agent_exited: flag, exit_code: maybe(number), resumable: flag, ticket_key: maybe(text), group_name: maybe(text),
   group_key: text, parent_id: maybe(id), action: maybe(text), recovery: maybe(text), created_at: time, updated_at: time,
 }
 
 const message = shape({
-  id, kind: oneOf('message', 'notice'), to: id, from: maybe(id), from_name: maybe(text),
-  state: oneOf('waiting', 'typing', 'delivered', 'unclear', 'refused', 'expired', 'cancelled'), says: text, created_at: time, expires_at: time, text: maybe(text),
+  id, kind: oneOf(...WORDS.mail), to: id, from: maybe(id), from_name: maybe(text),
+  state: oneOf(...WORDS.mailState), says: text, created_at: time, expires_at: time, text: maybe(text),
 })
 
 const live = shape({
   ...SESSION,
   helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
-  latest: maybe(shape({ verb: maybe(oneOf('read', 'edit', 'run', 'search', 'fetch', 'agent', 'ask', 'other')), text })),
-  paused: maybe(shape({ window: maybe(oneOf('five_hour', 'weekly')), until: maybe(time), since: time })),
+  latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
+  paused: maybe(shape({ window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
 })
 
 const wait = shape({
   key: text, name: text, ledger_id: maybe(id), session_id: text, cwd: text, ticket_key: maybe(text), group_key: maybe(text),
-  asks: oneOf('question', 'dialog', 'plan', 'message'), prompt: maybe(text), message: text, since: time, outside: flag, in_terminal: maybe(flag),
+  asks: oneOf(...WORDS.asks), prompt: maybe(text), message: text, since: time, outside: flag, in_terminal: maybe(flag),
 })
 
 const group = shape({
-  key: text, title: text, kind: oneOf('epic', 'ticket', 'name', 'parent_session', 'folder'), ticket_key: maybe(text), url: maybe(text),
+  key: text, title: text, kind: oneOf(...WORDS.group), ticket_key: maybe(text), url: maybe(text),
   session_ids: list(id), live: number, needs_you: number, last_activity: orNull(time),
 })
 
@@ -69,7 +85,7 @@ const related = shape({
 })
 
 const happening = shape({
-  at: time, what: oneOf(...OUTCOMES, 'started', 'resumed', 'asked', 'turn_ended', 'undelivered', 'paused'), session_id: maybe(id), name: text,
+  at: time, what: oneOf(...WORDS.happening), session_id: maybe(id), name: text,
   harness: maybe(HARNESS), exit_code: maybe(number), message: maybe(text),
 })
 

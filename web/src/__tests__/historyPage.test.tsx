@@ -102,3 +102,13 @@ it('has no choice of a server without others', async () => {
   await screen.findByRole('searchbox', { name: 'Search sessions' })
   expect(screen.queryByRole('combobox', { name: 'Server' })).toBeNull()
 })
+
+it('says of an old link that its server was removed, and leads back to this one', async () => {
+  const { router } = renderHome('/history?server=kf3x9a')
+  const servers = await screen.findByRole('combobox', { name: 'Server' })
+  expect(servers).toHaveValue('kf3x9a')
+  expect(screen.getByRole('option', { name: 'A server that was removed' })).toHaveProperty('selected', true)
+  fireEvent.change(servers, { target: { value: '' } })
+  await waitFor(() => expect(router.state.location.search).toEqual({}))
+  await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Server' })).toBeNull())
+})

@@ -151,6 +151,8 @@ export interface Snapshot {
   progress: Progress[]
   recovery_count: number
   unparseable_count: number
+  /** How many sessions of a newer server this page cannot show. The page counts them, not the daemon. */
+  left_out?: number
   updated_at: string
   /** When the tickets last changed: read them again. Absent with tasks off. */
   tickets_updated_at?: string

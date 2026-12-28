@@ -71,7 +71,7 @@ const LONGEST_UPDATE_S = 240
 function Shell() {
   const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
   const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
-  const { snapshot, servers, selfName } = useFleet(own)
+  const { snapshot, servers, selfName, retryServer } = useFleet(own)
   const { toasts, toast, dismiss } = useToast()
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)
@@ -81,7 +81,9 @@ function Shell() {
 
   useEffect(() => setPalette(healthz?.palette), [healthz?.palette])
 
-  const [launchOpen, setLaunchOpen] = useState(false)
+  // The server that the dialog starts with, '' for this one.
+  const [launchOn, setLaunchOn] = useState<string | null>(null)
+  const launch = (server = '') => setLaunchOn(server)
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
   useSystemBack()
@@ -156,6 +158,7 @@ function Shell() {
     snapshot,
     servers,
     selfName,
+    retryServer,
     loading,
     error,
     usingPoll,
@@ -189,7 +192,7 @@ function Shell() {
           style={shellStyle}
         >
           <Canopy />
-          {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={() => setLaunchOpen(true)} />}
+          {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} />}
           {layout === 'list' && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             {showHeader && (
@@ -206,7 +209,7 @@ function Shell() {
                     <Brand />
                   </span>
                 </div>
-                {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => setLaunchOpen(true)} onResume={shell.openResume} /> : <span />}
+                {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />}
                 <div className="flex items-center justify-end gap-1">
                   <Tip label={`Search or start anything (${SHORTCUT})`}>
                     <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
@@ -342,14 +345,14 @@ function Shell() {
         {!hasSidebar && (showMobileShell || !fillsPage) && pathname !== '/setup' && (
           <Dock
             place={showMobileShell ? 'thumb' : 'page'}
-            onNew={() => setLaunchOpen(true)}
+            onNew={() => launch()}
             onResume={shell.openResume}
             className={compact ? 'peer-has-[[data-terminal],[data-chat]]/shell:hidden' : undefined}
           />
         )}
 
-        {palette.isOpen && <CommandPalette onClose={palette.close} onNew={() => setLaunchOpen(true)} onResume={shell.openResume} />}
-        {launchOpen && <LaunchDialog onClose={() => setLaunchOpen(false)} />}
+        {palette.isOpen && <CommandPalette onClose={palette.close} onNew={() => launch()} onResume={shell.openResume} />}
+        {launchOn !== null && <LaunchDialog server={launchOn} onClose={() => setLaunchOn(null)} />}
         {resumeOpen && <ResumePicker onClose={() => setResumeOpen(false)} />}
 
         {/* Toasts — app-global, owned by the shell */}

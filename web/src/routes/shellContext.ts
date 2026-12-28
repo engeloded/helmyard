@@ -27,9 +27,11 @@ export interface ShellState {
   lastContactAgo: number | null
   // The live snapshot: sessions, waits and groups, of this server and of those it is connected to.
   snapshot: Snapshot | null
-  /** The other servers, and what this one is called beside them. */
+  /** The other servers, absent until they are known, and what this one is called beside them. */
   servers?: ServerStatus[]
   selfName?: string
+  /** Asks a server again that did not answer. */
+  retryServer?: (server: string) => void
   loading: boolean
   error: string | null
   usingPoll: boolean

@@ -72,7 +72,7 @@ export function HistoryPage() {
               ))}
             </TabsList>
           </Tabs>
-          {servers.length > 0 && (
+          {(servers.length > 0 || search.server) && (
             <ServerSelect
               className="min-tap-44 h-10 max-w-full rounded-full border border-input bg-card/80 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={search.server ?? ''}

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useFleet } from '../hooks/useFleet'
 import { make, snapshotOf } from './homeWorld'
 
-const { getServers, createServerWebSocket } = vi.hoisted(() => ({ getServers: vi.fn(), createServerWebSocket: vi.fn() }))
-vi.mock('../api/client', () => ({ getServers, createServerWebSocket }))
+const { getServers, createServerWebSocket, reconnectServer } = vi.hoisted(() => ({ getServers: vi.fn(), createServerWebSocket: vi.fn(), reconnectServer: vi.fn() }))
+vi.mock('../api/client', () => ({ getServers, createServerWebSocket, reconnectServer }))
 
 const list = (state: string) => ({ self: { name: 'laptop' }, items: [{ key: 'kf3x9a', name: 'my-vm', address: 'my-vm', state }] })
 const own = snapshotOf([make({ id: 'a' })])
@@ -40,7 +40,7 @@ it('adds what runs there, and keeps it while the server is away', async () => {
   expect(ids(result.current)).toEqual(['a', 'kf3x9a~b'])
   getServers.mockResolvedValue(list('offline'))
   act(() => sockets[0].onclose!())
-  await waitFor(() => expect(result.current.servers[0].state).toBe('offline'))
+  await waitFor(() => expect(result.current.servers?.[0]?.state).toBe('offline'))
   expect(ids(result.current)).toEqual(['a', 'kf3x9a~b'])
   unmount()
   expect(sockets[0].onclose).toBeNull()
@@ -74,7 +74,27 @@ it('keeps what it had when a list makes no sense, and says so until the next one
   act(() => send(there))
   act(() => send(null))
   expect(ids(result.current)).toEqual(['a', 'kf3x9a~b'])
-  expect(result.current.servers[0].garbled).toBe(true)
+  expect(result.current.servers?.[0]?.garbled).toBe(true)
   act(() => send(there))
-  expect(result.current.servers[0].garbled).toBeUndefined()
+  expect(result.current.servers?.[0]?.garbled).toBeUndefined()
+})
+
+it('says nothing of the servers until they are known, and then whose list has been here', async () => {
+  getServers.mockResolvedValue(list('online'))
+  const { result } = renderHook(() => useFleet(own))
+  expect(result.current.servers).toBeUndefined()
+  await waitFor(() => expect(result.current.servers?.[0]).toMatchObject({ key: 'kf3x9a', listed: false }))
+  act(() => createServerWebSocket.mock.calls[0][1]({ ...there, left_out: 2 }))
+  expect(result.current.servers?.[0]).toMatchObject({ listed: true, left_out: 2 })
+})
+
+it('tries a server again and then looks how it went, also when that failed', async () => {
+  getServers.mockResolvedValue(list('offline'))
+  reconnectServer.mockRejectedValue(new Error('no'))
+  const { result } = renderHook(() => useFleet(own))
+  await waitFor(() => expect(result.current.servers).toHaveLength(1))
+  getServers.mockResolvedValue(list('connecting'))
+  act(() => result.current.retryServer('kf3x9a'))
+  expect(reconnectServer).toHaveBeenCalledWith('kf3x9a')
+  await waitFor(() => expect(result.current.servers?.[0].state).toBe('connecting'))
 })

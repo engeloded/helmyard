@@ -48,7 +48,9 @@ export function HomePage() {
   const snapshot = useMemo(() => (all && only !== null ? onlyServer(all, only) : all), [all, only])
   // What stands beside the live sessions is only of this server.
   const ownShown = only === null || only === ''
-  const [launchOpen, setLaunchOpen] = useState(false)
+  // The server that the dialog starts with, '' for this one.
+  const [launchOn, setLaunchOn] = useState<string | null>(null)
+  const launch = () => setLaunchOn('')
   const [allActivity, setAllActivity] = useState(false)
   // Bumped after an action of this page: a deleted ended session changes no snapshot.
   const [changes, setChanges] = useState(0)
@@ -82,7 +84,7 @@ export function HomePage() {
   return (
     <div className="space-y-6" data-plain={isList || undefined}>
       <h1 className="sr-only">{title}</h1>
-      {isList && <SessionList isPhone onNew={() => setLaunchOpen(true)} />}
+      {isList && <SessionList isPhone onNew={(server = '') => setLaunchOn(server)} />}
       {/* Not before the daemon says whether it is wanted, so that a hidden one never flashes. */}
       {!isList && healthz && healthz.clock !== false && <HomeClock />}
       {!isList && (
@@ -106,7 +108,7 @@ export function HomePage() {
       {homeError && !home && <Problem text={homeError} />}
       {!snapshot && !error && !isList && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Loading…</p>}
 
-      {isNew && <Welcome healthz={healthz} agents={agents} projects={home.projects} starters={starters} quick={quick} onLaunch={() => setLaunchOpen(true)} />}
+      {isNew && <Welcome healthz={healthz} agents={agents} projects={home.projects} starters={starters} quick={quick} onLaunch={launch} />}
 
       {snapshot && isBrief && (
         <>
@@ -123,7 +125,7 @@ export function HomePage() {
           <div className="min-w-0 space-y-7 empty:hidden">
             {(layout === 'full' || live === 0) && (
               <Section title="Live" aside={live > 0 && <span className="tabular-nums">{[live > ended && plural(live - ended, 'session'), ended > 0 && `${ended} ended`].filter(Boolean).join(', ')}</span>}>
-                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={() => setLaunchOpen(true)} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
+                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={launch} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
               </Section>
             )}
             {layout !== 'full' && <Reports snapshot={snapshot} />}
@@ -176,7 +178,7 @@ export function HomePage() {
       )}
 
       {dialog}
-      {launchOpen && <LaunchDialog onClose={() => setLaunchOpen(false)} />}
+      {launchOn !== null && <LaunchDialog server={launchOn} onClose={() => setLaunchOn(null)} />}
     </div>
   )
 }

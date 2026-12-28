@@ -14,6 +14,10 @@ export interface ServerStatus {
   update?: 'there' | 'here'
   /** Its last live list made no sense and was dropped. This page finds that out, not the daemon. */
   garbled?: boolean
+  /** How many of its sessions are of a kind that this Helmyard does not know. */
+  left_out?: number
+  /** Its live list has been here. */
+  listed?: boolean
 }
 
 export interface ServerList {
