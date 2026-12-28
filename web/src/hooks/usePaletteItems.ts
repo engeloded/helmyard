@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AppWindow, ArrowDown, History, LayoutGrid, Moon, PanelLeft, Play, RotateCcw, Server, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
+import { CircleCheck, AppWindow, ArrowDown, History, LayoutGrid, Moon, PanelLeft, Play, RotateCcw, Server, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
 import { getHistory, getHome } from '@/api/client'
-import type { Home, PastSession, Session } from '@/api/types'
+import type { Home, PastSession, Session, Wait } from '@/api/types'
 import { useTheme } from '@/components/ui/theme-provider'
 import { OWN_SETTINGS, SECTIONS } from '@/lib/config/sections'
 import { folderName } from '@/lib/folderName'
@@ -17,6 +17,7 @@ import { inOrder, arrange } from '@/lib/sessionOrder'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
 import { useLayout, viewChoice } from '@/lib/view'
 import { navItems } from '@/routes/Nav'
+import { isQuestion, LOOKS, questionsOf, viewOf } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { useOpenSession } from './useOpenSession'
 import { useSessionSource } from './useSessionSource'
@@ -80,6 +81,10 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
   const iconOf = (s: Session) => (isShell(s) ? SquareTerminal : Sparkles)
   const waits = (snapshot?.needs_you ?? []).filter((wait) => wait.ledger_id)
   const waiting = new Set(waits.map((wait) => wait.ledger_id))
+  const waitItem = ({ key, ledger_id, name, message, in_terminal }: Wait, urgent: boolean): PaletteItem => ({
+    id: `wait ${key}`, section: urgent ? 'Needs you' : 'Finished', label: name, hint: [serverName(key), message].filter(Boolean).join(': '), icon: urgent ? MessageCircleQuestion : CircleCheck, ...(urgent && { urgent }), run: () => open(ledger_id!, !in_terminal),
+  })
+  const asking = questionsOf(snapshot)
   const dark = mode === 'dark'
 
   // The simple view goes from one session to another, so the open one is not among the choices there.
@@ -103,12 +108,11 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
   ]
 
   return [
-    ...waits.filter((wait) => wait.ledger_id !== here).map(({ key, ledger_id, name, message, in_terminal }): PaletteItem => ({
-      id: `wait ${key}`, section: 'Needs you', label: name, hint: [serverName(key), message].filter(Boolean).join(': '), icon: MessageCircleQuestion, urgent: true, run: () => open(ledger_id!, !in_terminal),
-    })),
+    ...waits.filter((wait) => wait.ledger_id !== here && isQuestion(wait)).map((wait) => waitItem(wait, true)),
+    ...waits.filter((wait) => wait.ledger_id !== here && !isQuestion(wait) && !asking.has(wait.ledger_id!)).map((wait) => waitItem(wait, false)),
     ...(snapshot?.sessions ?? [])
       .filter((s) => !waiting.has(s.id) && s.id !== here)
-      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: [kindOf(s), folderName(s.cwd), serverName(s.id)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(s.id)}`, icon: iconOf(s), run: () => open(s.id) })),
+      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: [LOOKS[viewOf(s)].label, kindOf(s), folderName(s.cwd), serverName(s.id)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(s.id)}`, icon: iconOf(s), run: () => open(s.id) })),
     { id: 'new', section: 'Actions', label: 'New session…', hint: 'Choose the agent, the folder and the first message', words: 'start launch', icon: Play, run: onNew },
     { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
     ...(windows ? appWindows(healthz) : []).map(({ name, path }): PaletteItem => ({

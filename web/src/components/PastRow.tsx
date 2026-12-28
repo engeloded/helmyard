@@ -10,18 +10,20 @@ import { endedBadly, endWords } from '@/lib/happenings'
 import { formatRelative, formatTime } from '@/lib/relativeTime'
 import { isShell, kindOf } from '@/lib/sessionKind'
 import { sessionLabel } from '@/lib/sessionName'
+import { LOOKS, type SessionView } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 
 interface PastRowProps extends SessionActionHandlers {
   session: PastSession
-  needsYou?: boolean
+  /** How it stands, for one that the live list has. */
+  view?: SessionView
   /** What was searched for. */
   query?: string
 }
 
 /** PastRow is one session of the history: how it ended, what its agent said last, and the way back
  *  into it. All of the row opens the session. */
-export function PastRow({ session, needsYou, query, ...actions }: PastRowProps) {
+export function PastRow({ session, view, query, ...actions }: PastRowProps) {
   const name = sessionLabel(session)
   const { end, last_message: said } = session
   const over = session.state === 'dead'
@@ -29,7 +31,7 @@ export function PastRow({ session, needsYou, query, ...actions }: PastRowProps) 
   return (
     <li data-session={session.id} className="relative px-4 py-3 first:rounded-t-[1.375rem] last:rounded-b-[1.375rem]">
       <div className="flex min-h-8 items-center gap-2.5">
-        <StateDot tone={needsYou ? 'waiting' : over ? 'ended' : 'live'} label={needsYou ? 'needs you' : session.state} />
+        <StateDot {...LOOKS[view ?? (over ? 'ended' : 'open')]} />
         {isShell(session) && <SquareTerminal aria-hidden="true" data-shell className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />}
         <Link
           to="/sessions/$sessionId"

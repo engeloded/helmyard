@@ -30,6 +30,7 @@ import type { ServerStatus } from '@/api/servers'
 import { onlyServer } from '@/lib/serverRef'
 import { SHORTCUT } from '@/lib/shortcut'
 import { sessionLabel } from '@/lib/sessionName'
+import { isQuestion } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { useLayout } from '@/lib/view'
 import { useShell } from '../shellContext'
@@ -68,7 +69,8 @@ export function HomePage() {
   const isList = layout === 'list'
   useListPlace(isList)
   const title = layout === 'sidebar' ? 'Overview' : 'Sessions'
-  usePageTitle(waits.length > 0 ? `(${waits.length}) ${title}` : title)
+  const questions = waits.filter(isQuestion)
+  usePageTitle(questions.length > 0 ? `(${questions.length}) ${title}` : title)
 
   const live = snapshot?.sessions.length ?? 0
   const ended = snapshot?.sessions.filter((s) => s.agent_exited).length ?? 0
@@ -105,7 +107,8 @@ export function HomePage() {
             )}
           </div>
           {layout === 'full' && <ServerFilter only={only} onOnly={(server) => void navigate({ to: '.', search: server === null ? {} : { server }, replace: true })} />}
-          <NeedsYouZone waits={waits} />
+          <NeedsYouZone waits={questions} />
+          <NeedsYouZone kind="finished" waits={waits.filter((wait) => !isQuestion(wait))} />
         </>
       )}
 

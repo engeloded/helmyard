@@ -10,10 +10,7 @@ import { plural } from '@/lib/plural'
 import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
-
-/** The sessions that wait for the user. */
-export const waitingIn = (snapshot: Snapshot | null): ReadonlySet<string> =>
-  new Set(snapshot?.needs_you.flatMap((wait) => wait.ledger_id ?? []))
+import { finishedOf, questionsOf, viewOf, waitFor } from '@/lib/sessionState'
 
 /** The folders of some sessions, that of the most sessions first. */
 function foldersOf(sessions: Pick<Session, 'cwd'>[]): string[] {
@@ -63,7 +60,8 @@ function GroupCard({ group, server = '', note, folders, children }: { group: Gro
  *  session it helps, where that one is in the same group. */
 export function LiveGroups({ snapshot, ...context }: { snapshot: Snapshot; actionsOf: ActionsOf }) {
   const byId = new Map(snapshot.sessions.map((s) => [s.id, s]))
-  const waiting = waitingIn(snapshot)
+  const questions = questionsOf(snapshot)
+  const finished = finishedOf(snapshot)
   const grouped = new Set(snapshot.groups.flatMap((g) => g.session_ids))
   const alone = snapshot.sessions.filter((s) => !grouped.has(s.id))
 
@@ -77,7 +75,7 @@ export function LiveGroups({ snapshot, ...context }: { snapshot: Snapshot; actio
         <SessionRow
           key={s.id}
           session={s}
-          needsYou={waiting.has(s.id)}
+          view={viewOf(s, waitFor(snapshot, s.id))}
           helperOf={lead && sessionLabel(lead)}
           under={under}
           {...context.actionsOf(s)}
@@ -88,8 +86,8 @@ export function LiveGroups({ snapshot, ...context }: { snapshot: Snapshot; actio
       .filter((s) => !folded(s))
       .map((s) => {
         const helpers = inside.filter((h) => h.helper_of === s.id)
-        const urgent = helpers.filter((h) => waiting.has(h.id))
-        const quiet = helpers.filter((h) => !waiting.has(h.id))
+        const urgent = [...helpers.filter((h) => questions.has(h.id)), ...helpers.filter((h) => finished.has(h.id))]
+        const quiet = helpers.filter((h) => !urgent.includes(h))
         const room = Math.max(0, HELPERS_SHOWN - urgent.length)
         const folded = quiet.slice(room)
         return (
@@ -122,12 +120,18 @@ export function LiveGroups({ snapshot, ...context }: { snapshot: Snapshot; actio
         )
       })
 
-  const head = (group: Group) => (
-    <>
-      {group.needs_you > 0 && <span className="font-medium text-warning-foreground">{group.needs_you} waiting</span>}
-      {group.last_activity && <span>active {formatRelative(group.last_activity)}</span>}
-    </>
-  )
+  // Counted here: an older server counts finished turns among what waits in a group.
+  const head = (group: Group) => {
+    const asking = group.session_ids.filter((id) => questions.has(id)).length
+    const done = group.session_ids.filter((id) => finished.has(id)).length
+    return (
+      <>
+        {asking > 0 && <span className="font-medium text-warning-foreground">{asking} waiting</span>}
+        {done > 0 && <span className="font-medium text-news-text">{done} finished</span>}
+        {group.last_activity && <span>active {formatRelative(group.last_activity)}</span>}
+      </>
+    )
+  }
 
   return (
     <div className={GRID}>

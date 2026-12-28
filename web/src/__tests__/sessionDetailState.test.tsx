@@ -98,7 +98,7 @@ describe('SessionDetailPage — state and actions', () => {
     mockSnapshot = snapshot('', { needs_you: [waitFor1('s2')] })
     mockSession = makeSession({ state: 'dead' })
     const { unmount } = renderDetail()
-    expect(await screen.findByText('dead')).toBeInTheDocument()
+    expect(await screen.findByText('ended')).toBeInTheDocument()
     expect(screen.queryByText('needs you')).not.toBeInTheDocument()
     unmount()
     mockSnapshot = snapshot('', { needs_you: [waitFor1('s1')] })

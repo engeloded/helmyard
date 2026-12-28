@@ -4,8 +4,8 @@ import type { ListedSession, ListServer } from '@/hooks/useSessionSource'
 import { folderName } from './folderName'
 import { pauseLabel } from './pause'
 import { formatElapsed } from './relativeTime'
-import { isBlocked, isWaiting } from './sessionOrder'
 import { isShell, kindOf } from './sessionKind'
+import { LOOKS, viewOf } from './sessionState'
 import { VERBS } from './verbs'
 
 export interface SessionLine {
@@ -26,13 +26,14 @@ const asked = ({ asks, prompt, message }: Wait) => (asks === 'plan' ? message : 
 /** sessionLine is what a row of the list says of a session, beside its name. */
 export function sessionLine(item: ListedSession, server?: ListServer): SessionLine {
   const { session, wait, stale } = item
-  const { latest, paused, state, last_activity: active } = session
+  const { latest, paused, last_activity: active } = session
   const did = latest ? [latest.verb && VERBS[latest.verb], latest.text].filter(Boolean).join(' ') : isShell(session) ? `Shell in ${folderName(session.cwd)}` : kindOf(session)
-  const line = (tone: DotTone, words: string, when: string, what = did) => ({ tone, state: words, when, what })
-  if (stale) return line('away', 'not known', '', server?.lastSeen ? `Last seen ${clockOf(server.lastSeen)}` : 'Not reachable')
-  if (wait && isWaiting(item)) return line('waiting', isBlocked(item) ? 'needs you' : 'finished', formatElapsed(wait.since), asked(wait))
-  if (state === 'dead' || session.agent_exited) return line('ended', 'ended', 'ended')
-  if (paused) return line('quiet', 'paused', 'paused', pauseLabel(paused))
-  if (state !== 'running') return line('quiet', state, state === 'pending' ? 'starting' : state)
-  return line('live', 'running', active ? formatElapsed(active) : '')
+  const view = viewOf(session, wait, stale)
+  const { tone, label } = LOOKS[view]
+  const line = (when: string, what = did) => ({ tone, state: label, when, what })
+  if (view === 'away') return line('', server?.lastSeen ? `Last seen ${clockOf(server.lastSeen)}` : 'Not reachable')
+  if (wait && (view === 'needs_you' || view === 'finished')) return line(formatElapsed(wait.since), asked(wait))
+  if (view === 'paused' && paused) return line(label, pauseLabel(paused))
+  if (view === 'ended' || view === 'starting' || view === 'stopping') return line(label)
+  return line(active ? formatElapsed(active) : '')
 }

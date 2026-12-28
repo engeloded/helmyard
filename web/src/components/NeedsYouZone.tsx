@@ -6,25 +6,33 @@ import { StateDot } from '@/components/StateDot'
 import type { Wait } from '@/api/types'
 import { answerView } from '@/lib/answerView'
 import { formatElapsed } from '@/lib/relativeTime'
+import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 
 /** How many waits a phone shows at first, so that the sessions stay on its first screen. */
 const PHONE_WAITS = 2
 
-/** What waits for the user, in the order of the server. A session that the app did not start
- *  has no page, so its folder is shown instead. */
-export function NeedsYouZone({ waits }: { waits: Wait[] }) {
+/** The two kinds of what waits. Only the first is amber. */
+const KINDS = {
+  needs: { title: 'Needs you', view: 'needs_you', pane: 'glass-amber', time: 'text-warning-foreground', since: 'waiting for ' },
+  finished: { title: 'Finished', view: 'finished', pane: 'glass', time: 'text-muted-foreground', since: 'finished ' },
+} as const
+
+/** What waits for the user, in the order of the server: what needs an answer, or what has finished.
+ *  A session that the app did not start has no page, so its folder is shown instead. */
+export function NeedsYouZone({ waits, kind = 'needs' }: { waits: Wait[]; kind?: keyof typeof KINDS }) {
+  const { title, view, pane, time, since } = KINDS[kind]
   const [all, setAll] = useState(false)
   const listId = useId()
   if (waits.length === 0) return null
 
   const card = (wait: Wait) => (
-    <div className="glass-amber h-full space-y-1 rounded-[1.375rem] px-4 py-3.5">
+    <div className={cn(pane, 'h-full space-y-1 rounded-[1.375rem] px-4 py-3.5')}>
       <div className="flex items-center gap-2.5" title={wait.name}>
-        <StateDot tone="waiting" label="needs you" />
+        <StateDot {...LOOKS[view]} />
         <span className="min-w-0 truncate text-[17px] font-semibold tracking-[-0.01em]">{wait.name}</span>
-        <span className="ml-auto shrink-0 text-[13px] text-warning-foreground">
-          <span className="sr-only">waiting for </span>
+        <span className={cn('ml-auto shrink-0 text-[13px]', time)}>
+          <span className="sr-only">{since}</span>
           {formatElapsed(wait.since)}
         </span>
       </div>
@@ -35,8 +43,8 @@ export function NeedsYouZone({ waits }: { waits: Wait[] }) {
   )
 
   return (
-    <section aria-label="Needs you">
-      <h2 className="sr-only">Needs you ({waits.length})</h2>
+    <section aria-label={title}>
+      <h2 className="sr-only">{title} ({waits.length})</h2>
       <div id={listId} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {waits.map((wait, i) => {
           const className = cn('block min-w-0', !all && i >= PHONE_WAITS && 'max-md:hidden')

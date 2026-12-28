@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { serverTrouble } from '@/components/ServerLabel'
 import { serverOf } from '@/lib/serverRef'
+import { isQuestion } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 
 interface ServerFilterProps {
@@ -15,7 +16,7 @@ export function ServerFilter({ only, onOnly }: ServerFilterProps) {
   const { servers = [], selfName, snapshot } = useShell()
   if (servers.length === 0) return null
   const choices = [{ key: null, name: 'All' }, { key: '', name: selfName || 'This server' }, ...servers]
-  const waiting = (key: string | null) => (key === null ? 0 : (snapshot?.needs_you.filter((wait) => serverOf(wait.key) === key).length ?? 0))
+  const waiting = (key: string | null) => (key === null ? 0 : (snapshot?.needs_you.filter((wait) => isQuestion(wait) && serverOf(wait.key) === key).length ?? 0))
   const troubles = servers.filter((server) => only === null || only === server.key).map((server) => ({ key: server.key, text: serverTrouble(server) })).filter(({ text }) => text)
   return (
     <div className="space-y-2">

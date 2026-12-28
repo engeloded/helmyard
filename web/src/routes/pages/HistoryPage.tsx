@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AlertCircle, ChevronLeft, ChevronRight, Folder, Search, X } from 'lucide-react'
-import { waitingIn } from '@/components/GroupList'
 import { PastRow } from '@/components/PastRow'
 import { Section } from '@/components/Section'
 import { ServerSelect } from '@/components/ServerSelect'
@@ -17,6 +16,7 @@ import { HISTORY_SHOWS, type HistorySearch, type HistoryShow } from '@/lib/histo
 import { plural } from '@/lib/plural'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { cn } from '@/lib/utils'
+import { viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '../shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -31,7 +31,7 @@ export function HistoryPage() {
   const { actionsOf, dialog } = useSessionDialogs(toast, () => setChanges((n) => n + 1))
   const quick = useQuickStart()
   const agents = useAgentsOf(search.server ?? '').agents
-  const waiting = waitingIn(snapshot)
+  const live = new Map(snapshot?.sessions.map((s) => [s.id, s]))
   usePageTitle('History')
 
   const page = search.page ?? 1
@@ -129,7 +129,7 @@ export function HistoryPage() {
                 <PastRow
                   key={session.id}
                   session={session}
-                  needsYou={waiting.has(session.id)}
+                  view={viewOf(live.get(session.id) ?? session, waitFor(snapshot, session.id))}
                   query={search.q}
                   {...actionsOf(session)}
                   onResume={() => void quick.resume(session)}

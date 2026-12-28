@@ -17,6 +17,7 @@ import { sessionLine } from '@/lib/sessionLine'
 import { sessionLabel } from '@/lib/sessionName'
 import { isShell } from '@/lib/sessionKind'
 import { inOrder, isBlocked, isWaiting } from '@/lib/sessionOrder'
+import { isQuestion, LOOKS } from '@/lib/sessionState'
 import { SHORTCUT } from '@/lib/shortcut'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
@@ -104,15 +105,15 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   // It has no page. The open sidebar says where it is.
   const outsideTile = (waits: OutsideWait) => {
     const { wait } = waits
-    const blocked = wait.asks !== 'message'
+    const blocked = isQuestion(wait)
     const server = source.servers.length > 1 ? source.servers.find(({ key }) => key === waits.server) : undefined
-    const state = blocked ? 'needs you' : 'finished'
+    const { tone, label: state } = LOOKS[blocked ? 'needs_you' : 'finished']
     const told = [`${state}, ${formatElapsed(wait.since)}`, server?.name].filter(Boolean).join(' · ')
     return (
       <Tip key={keyOf(waits)} side="right" label={<TileTip name={wait.name} told={told} blocked={blocked} />}>
         <button type="button" data-item={keyOf(waits)} data-name={wait.name} tabIndex={tabIndexOf(keyOf(waits))} aria-label={`${wait.name}, ${told}`} onClick={onExpand} className={cn(TILE, blocked && AMBER_TILE)}>
           <span aria-hidden="true">{initials(wait.name)}</span>
-          <StateDot tone="waiting" label={state} className="absolute -right-0.5 -top-0.5 rounded-full bg-card p-0.5" />
+          <StateDot tone={tone} label={state} className="absolute -right-0.5 -top-0.5 rounded-full bg-card p-0.5" />
         </button>
       </Tip>
     )

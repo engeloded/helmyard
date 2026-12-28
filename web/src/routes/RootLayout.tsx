@@ -44,6 +44,7 @@ import { setPalette } from '@/lib/palette'
 import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
 import { Brand } from './Nav'
+import { isQuestion } from '@/lib/sessionState'
 import { ShellContext, type ShellState } from './shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -188,7 +189,7 @@ function Shell() {
         </a>
         <div
           className="group/shell peer/shell flex h-[var(--visible-height,100%)] w-full max-w-[100vw] atmosphere overflow-hidden text-foreground"
-          data-needs-you={(snapshot?.needs_you?.length ?? 0) > 0 || undefined}
+          data-needs-you={snapshot?.needs_you?.some(isQuestion) || undefined}
           style={shellStyle}
         >
           <Canopy />
