@@ -37,6 +37,7 @@ const { StubTerminal, StubFitAddon, StubSearchAddon, StubWebLinksAddon, lastTerm
     }
     scrollToBottom() {}
     onCursorMove() {}
+    onRender() {}
     onData(cb: (data: string) => void) {
       this._onData = cb
     }

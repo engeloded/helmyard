@@ -75,7 +75,7 @@ test.describe('terminal size', () => {
     await focusWindow(desktop)
     await expectWholeScreen(desktop)
     const sizes = agentSizes(session)
-    expect(sizes).toContain(`${cols}x${rows - 1}`)
+    expect(sizes).toContain(`${cols}x${rows}`)
     // Every size is one a phone's or this desktop's layout gave, never tmux's default client.
     expect(sizes.filter((size) => size === '80x23' || size === '80x24')).toEqual([])
   })
@@ -249,7 +249,7 @@ test.describe('terminal size', () => {
       const page = await open(browser, { ...PHONE, viewport })
       await expectWholeScreen(page)
       await typeInTerminal(page, keyboard)
-      await expect.poll(async () => (await viewerScreen(page)).lastRow).toMatch(/^LAST-ROW \d+x4$/)
+      await expect.poll(async () => (await viewerScreen(page)).lastRow).toMatch(/^LAST-ROW \d+x5$/)
       const { above, below, row } = await cursorView(page)
       expect(above).toBeLessThanOrEqual(1)
       expect(below).toBeLessThanOrEqual(1)
@@ -331,7 +331,7 @@ test.describe('terminal size', () => {
     serveFonts()
     const { grid, rows } = await expectWholeScreen(page)
     await page.waitForTimeout(500)
-    expect(agentSizes(session)).toEqual([`${grid.split('x')[0]}x${rows - 1}`])
+    expect(agentSizes(session)).toEqual([`${grid.split('x')[0]}x${rows}`])
   })
 
   test('reconnecting changes no size', async ({ browser }) => {

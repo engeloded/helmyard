@@ -28,7 +28,7 @@ const FALLBACK_FONT_FAMILY = "monospace";
 const FONT_FAMILY = `'JetBrains Mono', ${FALLBACK_FONT_FAMILY}`;
 
 /** A smaller grid is of no use to an agent. Where less fits, the terminal keeps this size and
- *  shows the part around the cursor. The rows include tmux's status line. */
+ *  shows the part around the cursor. With an older server the rows include tmux's status line. */
 const MIN_GRID = { cols: 20, rows: 5 };
 
 /** Whether the web font is on its way. WebKit's check() says true of a font that another part of the
@@ -387,13 +387,18 @@ export function useTerminalConnection({
     let connectStarted = false;
     let isClaimDue = false;
     /** Scrolls a terminal that is larger than its host to its last rows, or less far where the
-     *  cursor would leave the view. */
+     *  cursor would leave the view. Only the screen's own overflow counts: after the grid shrinks,
+     *  xterm can leave its hidden textarea where the cursor was, below the screen. */
     const showCursor = () => {
       const host = terminalRef.current;
       const screen = host?.querySelector(".xterm-screen");
-      if (host && screen) host.scrollTop = (screen.clientHeight / term.rows) * term.buffer.active.cursorY;
+      if (!host || !screen) return;
+      const cursorTop = (screen.clientHeight / term.rows) * term.buffer.active.cursorY;
+      host.scrollTop = Math.min(cursorTop, Math.max(screen.clientHeight - host.clientHeight, 0));
     };
     term.onCursorMove(showCursor);
+    // A new grid has its height only once it is drawn, and the cursor need not move after that.
+    term.onRender(showCursor);
     /** Fits the terminal to its host and tells tmux. The first grid measured starts the connection. */
     const sendResize = () => {
       const grid = document.hidden || !fontSettled ? undefined : fitAddon.proposeDimensions();
