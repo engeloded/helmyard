@@ -62,6 +62,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 		"updates": func(n *yaml.Node, f field) {
 			r.mapping(n, f, keys{"check": r.flag(&c.Updates.Check), "codex": r.flag(&c.Updates.Codex)})
 		},
+		"terminal": func(n *yaml.Node, f field) { r.terminal(n, f, &c.Terminal) },
 		"hook_folders": func(n *yaml.Node, f field) {
 			r.list(n, f, func(item *yaml.Node, value string) {
 				if dir, ok := r.folder(item, f, value); ok {
