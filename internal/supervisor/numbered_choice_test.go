@@ -76,7 +76,14 @@ func (c *askingClaude) view() harness.Screen {
 // asks has the session's agent show that request.
 func (c *askingClaude) asks(t *testing.T) *talk {
 	t.Helper()
-	k := newTalk(t)
+	return c.asksIn(t, newTalk(t))
+}
+
+// asksIn does so in a session that had another one before, which nobody remembers.
+func (c *askingClaude) asksIn(t *testing.T, k *talk) *talk {
+	t.Helper()
+	k.fresh(t)
+	k.answered, k.steps = answeredDialogs{}, dialogSteps{}
 	claudeSays(t, "waiting", "permission prompt")
 	k.view = c.view()
 	k.onKey = func(key string) error {
@@ -103,12 +110,13 @@ func (k *talk) tapNumber(t *testing.T, key string) store.MessageRefusal {
 
 // The line that was tapped gets the answer wherever the cursor is, and nothing is typed into the rule.
 func TestANumberChoosesItsLine(t *testing.T) {
+	k := newTalk(t)
 	for _, narrow := range []bool{false, true} {
 		for from := range 4 {
 			for number := 1; number <= 4; number++ {
 				t.Run(fmt.Sprintf("narrow %t, from %d to %d", narrow, from+1, number), func(t *testing.T) {
 					c := &askingClaude{command: "gh pr view 1", rule: "gh pr *", at: from, narrow: narrow}
-					k := c.asks(t)
+					c.asksIn(t, k)
 					if why := k.tapNumber(t, fmt.Sprint(number)); why != "" || c.chosen != number || c.rule != "gh pr *" {
 						t.Fatalf("refused %q; chose %d with the rule %q; pressed %q", why, c.chosen, c.rule, k.keys)
 					}
@@ -231,9 +239,9 @@ type slowClaude struct {
 	late  []harness.Screen
 }
 
-func (c *slowClaude) asks(t *testing.T) *talk {
+func (c *slowClaude) asksIn(t *testing.T, k *talk) *talk {
 	t.Helper()
-	c.k = c.askingClaude.asks(t)
+	c.k = c.askingClaude.asksIn(t, k)
 	c.k.onKey = func(key string) error {
 		c.press(key)
 		c.late = append(c.late, c.view())
@@ -260,10 +268,11 @@ func (c *slowClaude) drawn() {
 // Enter goes to the line that the agent is on, not to the one that a late screen still shows. So nothing
 // but Escape is pressed until every step that was sent is in sight.
 func TestAStepThatIsDrawnLate(t *testing.T) {
+	k := newTalk(t)
 	newSlow := func(t *testing.T, looks int) (*slowClaude, *talk) {
 		shorten(t, map[*time.Duration]time.Duration{&stepDrawn: 10 * time.Millisecond})
 		c := &slowClaude{askingClaude: &askingClaude{command: "gh pr view 1", rule: "gh pr *"}, looks: looks}
-		return c, c.asks(t)
+		return c, c.asksIn(t, k)
 	}
 	for _, what := range []string{"a step of the person", "a tap that gave up"} {
 		t.Run(what, func(t *testing.T) {
