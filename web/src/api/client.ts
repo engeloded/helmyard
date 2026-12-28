@@ -2,9 +2,12 @@
 // login cookie goes along by itself: no script ever holds a credential.
 
 import { PAGE_ID } from '@/lib/pageUse'
+import { isAgents, isFolders, isModels, isPlaces, isTexts } from '@/lib/remoteShape'
+import { adoptAbout, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
+import type { ServerList } from './servers'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -113,7 +116,23 @@ async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: stri
   return (await call(path, init)).json() as Promise<T>
 }
 
-const sessionPath = (id: string) => `/sessions/${encodeURIComponent(id)}`
+/** The address of a session at the server that has it. */
+function sessionPath(ref: string): string {
+  const { server, id } = splitRef(ref)
+  return serverPath(server, `/sessions/${encodeURIComponent(id)}`)
+}
+
+/** What was said of the session `ref`, with the ids that the pages know. */
+async function ofServer<T extends { session: Session }>(ref: string, answer: Promise<T>): Promise<T> {
+  const said = await answer
+  return { ...said, session: adoptSession(splitRef(ref).server, said.session) }
+}
+
+// --- Other servers that this one is connected to ---
+
+export function getServers(): Promise<ServerList> {
+  return get('/servers')
+}
 
 // --- Login ---
 
@@ -151,19 +170,31 @@ export function listSessions(query: SessionListQuery = {}): Promise<SessionList>
 }
 
 /** The same list, where each session has how it ended and what its agent said last. */
-export function getHistory(query: SessionListQuery): Promise<History> {
+export async function getHistory(query: SessionListQuery, server = ''): Promise<History> {
   const params = listParams(query)
   params.set('history', 'true')
-  return get<History>(`/sessions?${params}`)
+  return adoptHistory(server, await get<History>(serverPath(server, `/sessions?${params}`)))
 }
 
-export function getFolders(path: string, hidden: boolean): Promise<Folders> {
-  return get<Folders>(`/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`)
+/** Asks a server, '' for this one, whose own answer needs no look. */
+async function ask<T>(server: string, path: string, fits: (value: unknown) => boolean, init?: RequestInit): Promise<T> {
+  const answer = await get<T>(serverPath(server, path), init)
+  return server ? checked(answer, fits) : answer
+}
+
+export function getFolders(path: string, hidden: boolean, server = ''): Promise<Folders> {
+  return ask(server, `/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`, isFolders)
 }
 
 /** The folders to offer where one is asked for, the one to take first at the front. */
-export async function getFolderChoices(): Promise<string[]> {
-  return (await get<{ folders: string[] }>('/folders/choices')).folders
+export async function getFolderChoices(server = ''): Promise<string[]> {
+  const { folders } = await get<{ folders: string[] }>(serverPath(server, '/folders/choices'))
+  return server ? checked(folders, isTexts) : folders
+}
+
+/** Where the projects of a server are. */
+export async function getPlaces(server = ''): Promise<string[]> {
+  return (await ask<Pick<Home, 'projects'>>(server, '/home', isPlaces)).projects.map((project) => project.folder)
 }
 
 export function getHome(): Promise<Home> {
@@ -171,8 +202,8 @@ export function getHome(): Promise<Home> {
 }
 
 /** What happened to a session, and the sessions that belong with it. */
-export function getAbout(id: string): Promise<About> {
-  return get<About>(`${sessionPath(id)}/about`)
+export async function getAbout(id: string): Promise<About> {
+  return adoptAbout(splitRef(id).server, await get<About>(`${sessionPath(id)}/about`))
 }
 
 const gitQuery = (since: Since, folder: string) => ({ ...(since && { since }), ...(folder && { folder }) })
@@ -192,23 +223,29 @@ export function getFileDiff(id: string, path: string, since: Since = '', folder 
 /** The session, or null when there is none of that id. */
 export async function getSession(id: string): Promise<Session | null> {
   try {
-    return (await get<{ session: Session }>(sessionPath(id))).session
+    return (await ofServer(id, get<{ session: Session }>(sessionPath(id)))).session
   } catch (error) {
     if (error instanceof APIError && error.status === 404) return null
     throw error
   }
 }
 
-export function launchSession(request: LaunchRequest): Promise<SessionResponse> {
-  return change<SessionResponse>('POST', '/sessions', request)
+/** Starts a session on a server, '' for this one. */
+export async function launchSession(request: LaunchRequest, server = ''): Promise<SessionResponse> {
+  try {
+    return await ofServer(refOf(server, 'new'), change<SessionResponse>('POST', serverPath(server, '/sessions'), request))
+  } catch (error) {
+    if (!server || !(error instanceof APIError) || !error.body.session_id) throw error
+    throw new APIError(error.message, error.status, { ...error.body, session_id: refOf(server, error.body.session_id) })
+  }
 }
 
 export function resumeSession(id: string, prompt?: string): Promise<ResumeResponse> {
-  return change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined)
+  return ofServer(id, change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined))
 }
 
 export function killSession(id: string): Promise<KillResponse> {
-  return change<KillResponse>('POST', `${sessionPath(id)}/kill`)
+  return ofServer(id, change<KillResponse>('POST', `${sessionPath(id)}/kill`))
 }
 
 export function deleteSession(id: string): Promise<DeleteResponse> {
@@ -217,34 +254,41 @@ export function deleteSession(id: string): Promise<DeleteResponse> {
 
 /** An empty label clears it. */
 export async function updateSessionLabel(id: string, label: string): Promise<Session> {
-  return (await change<{ session: Session }>('PATCH', sessionPath(id), { label })).session
+  return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { label }))).session
 }
 
 // --- The conversations that the agents keep ---
 
-export function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal): Promise<ConversationList> {
-  return get(`/conversations?${new URLSearchParams({ agent, q, limit: String(limit) })}`, { signal })
+export async function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal, server = ''): Promise<ConversationList> {
+  return adoptConversations(server, await get(serverPath(server, `/conversations?${new URLSearchParams({ agent, q, limit: String(limit) })}`), { signal }))
 }
 
 /** Goes on with a conversation in its own folder, as a session of the app. */
-export function resumeConversation(id: string, request: { agent: string; by_user?: boolean; model?: string; effort?: string; permission_mode?: PermissionMode }): Promise<ResumeResponse> {
-  return change('POST', `/conversations/${encodeURIComponent(id)}/resume`, request)
+export function resumeConversation(id: string, request: { agent: string; by_user?: boolean; model?: string; effort?: string; permission_mode?: PermissionMode }, server = ''): Promise<ResumeResponse> {
+  return ofServer(refOf(server, 'new'), change<ResumeResponse>('POST', serverPath(server, `/conversations/${encodeURIComponent(id)}/resume`), request))
 }
 
 // --- Messages between sessions ---
 
+function messagePath(ref: string): string {
+  const { server, id } = splitRef(ref)
+  return serverPath(server, `/messages/${encodeURIComponent(id)}`)
+}
+
 /** Those to and from the session, without their texts. */
 export async function listMessages(session: string): Promise<SessionMessage[]> {
-  return (await get<{ items: SessionMessage[] }>(`/messages?session=${encodeURIComponent(session)}`)).items
+  const { server, id } = splitRef(session)
+  const { items } = await get<{ items: SessionMessage[] }>(serverPath(server, `/messages?session=${encodeURIComponent(id)}`))
+  return items.map((message) => adoptMessage(server, message))
 }
 
 export async function getMessage(id: string): Promise<SessionMessage> {
-  return (await get<{ message: SessionMessage }>(`/messages/${encodeURIComponent(id)}`)).message
+  return adoptMessage(splitRef(id).server, (await get<{ message: SessionMessage }>(messagePath(id))).message)
 }
 
 /** Takes back one of which nothing was typed yet. */
 export async function cancelMessage(id: string): Promise<SessionMessage> {
-  return (await change<{ message: SessionMessage }>('DELETE', `/messages/${encodeURIComponent(id)}`)).message
+  return adoptMessage(splitRef(id).server, (await change<{ message: SessionMessage }>('DELETE', messagePath(id))).message)
 }
 
 export function getSnapshot(): Promise<Snapshot> {
@@ -259,8 +303,8 @@ export async function listRecovery(): Promise<RecoveryItem[]> {
   return (await get<{ items: RecoveryItem[] }>('/recovery')).items
 }
 
-export function getAgents(): Promise<Agents> {
-  return get<Agents>('/agents')
+export function getAgents(server = ''): Promise<Agents> {
+  return ask(server, '/agents', isAgents)
 }
 
 /** getAgentVersions names the version of each agent's program. */
@@ -270,8 +314,9 @@ export function getAgentVersions(): Promise<AgentVersion[]> {
 
 /** getAgentModels is what a configured agent offers to a new session, as getChatModels is for one
  *  that is there. A model's `id` is what launchSession takes. */
-export async function getAgentModels(agent: string): Promise<AgentModel[]> {
-  return (await get<{ models: AgentModel[] }>(`/agents/${encodeURIComponent(agent)}/models`, chatRead())).models
+export async function getAgentModels(agent: string, server = ''): Promise<AgentModel[]> {
+  const { models } = await get<{ models: AgentModel[] }>(serverPath(server, `/agents/${encodeURIComponent(agent)}/models`), chatRead())
+  return server ? checked(models, isModels) : models
 }
 
 // --- The configuration ---
@@ -395,6 +440,9 @@ export function getActionPrompt(action: string, ticketKey: string, agent?: strin
 
 // --- Terminal ---
 
+/** The address of the WebSocket of a live terminal. */
+export const terminalUrl = (id: string) => `${resolveWsBase()}${sessionPath(id)}/terminal`
+
 /** What a live terminal shows, with the lines scrolled off above it. */
 export function getTerminalText(id: string): Promise<TerminalText> {
   return get<TerminalText>(`${sessionPath(id)}/terminal/text`)
@@ -479,8 +527,10 @@ export const answerChatQuestion = (session: string, id: string, ref: ChatQuestio
 export const declineChatQuestion = (session: string, id: string, ref: ChatQuestionRef) => postAnswer(session, { id, ...ref, decline: true })
 
 /** getAgentScreen reads what holds the agent in place of its message box. */
-export function getAgentScreen(session: string): Promise<AgentScreen> {
-  return get(chatPath(session, '/screen'), chatRead())
+export async function getAgentScreen(session: string): Promise<AgentScreen> {
+  const screen = await get<AgentScreen>(chatPath(session, '/screen'), chatRead())
+  // The link is what an MCP server gave, through whatever machine the agent runs on.
+  return screen.servers?.link ? { ...screen, servers: { ...screen.servers, link: webUrl(screen.servers.link) } } : screen
 }
 
 /** getAgentReady says whether the agent has started. */
@@ -598,6 +648,19 @@ function feed<T>(path: string, type: string, onData: (data: T) => void, onError?
 
 export function createWebSocket(onData: (snapshot: Snapshot) => void, onError?: () => void): WebSocket {
   return feed('/ws', 'derived', onData, onError)
+}
+
+/** The live list of another server, null for one that cannot be used. */
+export function createServerWebSocket(server: string, onData: (snapshot: Snapshot | null) => void): WebSocket {
+  return feed<Snapshot>(serverPath(server, '/ws'), 'derived', (sent) => {
+    let snapshot: Snapshot | null = null
+    try {
+      snapshot = adoptSnapshot(server, sent)
+    } catch (error) {
+      console.warn('The live list of a server was dropped:', error)
+    }
+    onData(snapshot)
+  })
 }
 
 export function createNotificationsWebSocket(onData: (bell: Bell) => void, onError?: () => void): WebSocket {

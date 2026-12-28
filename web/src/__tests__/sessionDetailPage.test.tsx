@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError } from '../api/types'
 import { make, openDetails, renderDetail, resetWorld, world } from './detailHarness'
 
@@ -19,7 +19,7 @@ vi.mock('../api/client', () => ({
     return world.read ? world.read(id) : Promise.resolve(world.session)
   },
   terminalSubprotocol: 'terminal',
-  resolveWsBase: () => 'ws://localhost:7171/api',
+  terminalUrl: (id: string) => `ws://localhost:7171/api/sessions/${id}/terminal`,
   checkTerminal: () => Promise.resolve(),
   resumeSession: vi.fn(async () => ({ session: { id: 's1' }, attach_command: 'tmux attach' })),
   killSession: vi.fn(async () => ({ session: { name: 's1', state: 'dead' }, outcome: 'completed' })),
@@ -27,7 +27,7 @@ vi.mock('../api/client', () => ({
   updateSessionLabel: (...args: unknown[]) => renameMock(...args),
 }))
 vi.mock('../routes/shellContext', () => ({
-  useShell: () => ({ snapshot: world.snapshot, toast: world.toast, aroundTerminal: 'page', healthz: world.healthz }),
+  useShell: () => ({ servers: world.servers, selfName: 'laptop', snapshot: world.snapshot, toast: world.toast, aroundTerminal: 'page', healthz: world.healthz }),
 }))
 
 beforeEach(() => {
@@ -213,5 +213,37 @@ describe('SessionDetailPage of a shell', () => {
     world.session = make({ agent: 'shell', harness: 'shell', state: 'dead', resumable: true })
     renderDetail()
     expect(await screen.findByText(/new shell in the same folder/)).toBeInTheDocument()
+  })
+})
+
+describe('SessionDetailPage of a session on another server', () => {
+  const there = { key: 'kf3x9a', name: 'my-vm', address: 'my-vm', state: 'online' as const }
+  const id = 'kf3x9a~s1'
+
+  it('names the server, connects the terminal through it, and offers no editor of this machine', async () => {
+    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    world.healthz = { status: 'ok', editor: { installed: true, running: true } }
+    world.servers = [there]
+    world.session = make({ id })
+    renderDetail(id)
+    fireEvent.click(await screen.findByRole('button', { name: 'Attach' }))
+    expect(await screen.findByText('Run this command on my-vm to attach to the tmux session:')).toBeInTheDocument()
+    expect(document.querySelector('h1 [data-server]')).toHaveTextContent('on my-vm')
+    expect(world.wire?.connectUrl).toContain(id)
+    expect(screen.queryByText('Open in editor')).toBeNull()
+  })
+
+  it('says that the server is away, and reads the session when it is back', async () => {
+    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    world.servers = [{ ...there, state: 'offline' }]
+    world.read = () => Promise.reject(new Error('this server is not connected'))
+    const { router } = renderDetail(id)
+    expect(await screen.findByText('my-vm is offline.')).toBeInTheDocument()
+    expect(await screen.findByText('this server is not connected')).toBeInTheDocument()
+    world.servers = [there]
+    world.read = () => Promise.resolve(make({ id, label: 'back again' }))
+    await act(() => router.navigate({ to: '.', search: { again: 1 } as never }))
+    expect(await screen.findByText('back again')).toBeInTheDocument()
+    expect(screen.queryByText('my-vm is offline.')).toBeNull()
   })
 })

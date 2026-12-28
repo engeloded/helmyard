@@ -15,6 +15,8 @@ macos    internal/service TestSystemdReadsTheUnit
 macos    internal/editor TestUnit
 macos    internal/supervisor TestTheAgentIsThePreferredVictim
 macos    packaging TestReleaseInstallUpgradeAndUninstall
+# Its SSH server does not run as a user's program. The tests with a stand-in for ssh do run there.
+macos    internal/servers TestWithARealSSHServer
 macos    packaging TestInstallFromTheWebUpdateAndGoBack
 
 pytest   no ticket has a file in a database

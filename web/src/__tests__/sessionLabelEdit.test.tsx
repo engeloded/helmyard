@@ -19,7 +19,7 @@ vi.mock('../api/client', () => ({
     return world.read ? world.read(id) : Promise.resolve(world.session)
   },
   terminalSubprotocol: 'terminal',
-  resolveWsBase: () => 'ws://localhost:7171/api',
+  terminalUrl: (id: string) => `ws://localhost:7171/api/sessions/${id}/terminal`,
   checkTerminal: () => Promise.resolve(),
   resumeSession: vi.fn(async () => ({ session: { id: 's1' }, attach_command: 'tmux attach' })),
   killSession: vi.fn(async () => ({ session: { name: 's1', state: 'dead' }, outcome: 'completed' })),

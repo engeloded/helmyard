@@ -4,6 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import type { Session } from '@/api/types'
 import { editorPagePath } from '@/lib/editor'
 import { openInNewWindow, useNewWindows } from '@/lib/newWindow'
+import { serverOf } from '@/lib/serverRef'
 import { useShell } from '@/routes/shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -50,7 +51,7 @@ export function SessionActions({ session, onResume, onAttach, onKill, onDelete }
 /** What the menu of a session has. */
 export function useSessionItems(session: Session, { onAttach, onKill, onDelete }: Omit<SessionActionHandlers, 'onResume'>) {
   const windows = useNewWindows()
-  const editor = useShell().healthz?.editor?.installed
+  const editor = useShell().healthz?.editor?.installed && !serverOf(session.id)
   const isDead = session.state === 'dead'
   return [
     { label: 'Open in new window', act: () => openInNewWindow(`/sessions/${encodeURIComponent(session.id)}`), shown: windows },

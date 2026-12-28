@@ -14,6 +14,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/peer"
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
@@ -30,7 +31,7 @@ func writeFile(t *testing.T, path, content string) {
 func (r *rig) every() []string {
 	out := []string{"GET /api/unknown", "GET /api", "PUT /api/sessions", "POST /api/healthz", "POST /", "GET /api//login", "POST /api//login"}
 	for route := range r.server.table() {
-		route = strings.NewReplacer("notifications/{id}", "notifications/1", "{id}", "a", "{name}", "build", "{message}", "x", "{photo}", "x", "{request}", "x").Replace(route)
+		route = strings.NewReplacer("notifications/{id}", "notifications/1", "{id}", "a", "{name}", "build", "{message}", "x", "{photo}", "x", "{request}", "x", "{server}", "abcdef").Replace(route)
 		if strings.Contains(route, "{") {
 			r.t.Fatalf("no request for %s", route)
 		}
@@ -301,8 +302,8 @@ func TestErrorCodesAndNoSecrets(t *testing.T) {
 	r.sup.setErr(nil)
 	for _, route := range r.every() {
 		method, path, _ := strings.Cut(route, " ")
-		if strings.HasSuffix(path, "ws") || strings.HasSuffix(path, "terminal") {
-			continue
+		if strings.HasSuffix(path, "ws") || strings.HasSuffix(path, "terminal") || path == peer.ConnectPath {
+			continue // they do not end by themselves
 		}
 		_, raw := r.call(method, path, "")
 		if path == "/api/config" {

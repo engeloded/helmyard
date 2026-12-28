@@ -12,6 +12,7 @@ import { copyToast, writeClipboardText } from '@/lib/clipboard'
 import { folderName } from '@/lib/folderName'
 import { endWords } from '@/lib/happenings'
 import { formatRelative } from '@/lib/relativeTime'
+import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { ChangesParts, Part, useChanges } from './Changes'
@@ -56,6 +57,8 @@ const Problem = ({ children }: { children: string }) => (
 function FolderPart({ session }: { session: Session }) {
   const { healthz, toast } = useShell()
   const { cwd } = session
+  // The editor here has only the folders of this machine.
+  const hasEditor = healthz?.editor?.installed && !serverOf(session.id)
   const icon = 'h-8 w-8 shrink-0 p-0'
   return (
     <section aria-label="Folder" className="space-y-1 px-4 py-3">
@@ -71,14 +74,14 @@ function FolderPart({ session }: { session: Session }) {
             <Copy aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
-        {healthz?.editor?.installed && (
+        {hasEditor && (
           <Tip label="Open in VS Code">
             <Link to="/editor" search={{ folder: cwd }} aria-label="Open the folder in VS Code" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
               <Code aria-hidden="true" className="h-4 w-4" />
             </Link>
           </Tip>
         )}
-        {healthz?.editor?.installed && <NewWindowButton label="Open editor in new window" path={editorPagePath(cwd)} />}
+        {hasEditor && <NewWindowButton label="Open editor in new window" path={editorPagePath(cwd)} />}
       </div>
     </section>
   )

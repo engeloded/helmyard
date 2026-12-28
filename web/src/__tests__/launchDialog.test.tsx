@@ -4,6 +4,7 @@ import { APIError, type Agents } from '../api/types'
 import { offeredOf, settingsOf } from './homeWorld'
 import { calls, make, renderHome, resetWorld, world } from './homeHarness'
 
+const there = vi.hoisted(() => ({ servers: [] as unknown[], agents: vi.fn() }))
 vi.mock('../api/client', async () => {
   const { world, make } = await import('./homeWorld')
   const { calls } = await import('./homeWorld')
@@ -11,22 +12,24 @@ vi.mock('../api/client', async () => {
     listSessions: () => Promise.resolve({ items: [make({ cwd: '/past/work' })], page: 1, limit: 100, total: 1 }),
     listRecovery: () => Promise.resolve([]),
     getHome: () => Promise.resolve(world.home),
-    getFolderChoices: () => world.choices(),
-    getAgents: () => Promise.resolve(world.agents),
+    getFolderChoices: (server = '') => (server ? Promise.resolve(['/there/code']) : world.choices()),
+    getAgents: (server = '') => (server ? there.agents(server) : Promise.resolve(world.agents)),
     getAgentConfig: () => Promise.resolve(world.agentConfig),
     getAgentModels: (agent: string) => world.modelsOf(agent),
-    launchSession: (request: unknown) => calls.launch(request),
+    launchSession: (request: unknown, server = '') => calls.launch(request, ...(server ? [server] : [])),
   }
 })
 vi.mock('../routes/shellContext', async () => {
   const { world } = await import('./homeWorld')
   return {
-    useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null, loading: false }),
+    useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null, loading: false, servers: there.servers, selfName: 'laptop' }),
   }
 })
 
 beforeEach(() => {
   resetWorld()
+  there.servers = []
+  there.agents.mockReset()
   Object.values(calls).forEach((call) => call.mockReset())
   world.agents = {
     default: 'work',
@@ -269,5 +272,55 @@ describe('LaunchDialog', () => {
     expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeDisabled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Shell' }))
     expect(within(dialog).getByRole('button', { name: 'Open shell' })).toBeEnabled()
+  })
+})
+
+describe('LaunchDialog with other servers', () => {
+  const vm = { key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' }
+  beforeEach(() => {
+    there.servers = [vm, { ...vm, key: 'abcdef', name: 'old', update: 'there' }, { ...vm, key: 'bcdefg', name: 'away', state: 'offline' }]
+    there.agents.mockResolvedValue({ default: 'theirs', permission_mode: 'plan', items: [{ name: 'theirs', harness: 'claude', models: ['haiku'] }] })
+  })
+
+  it('says nothing of servers without any', async () => {
+    there.servers = []
+    const { dialog } = await open()
+    expect(within(dialog).queryByLabelText('Server')).toBeNull()
+  })
+
+  it('starts on this one unless another is chosen, and offers only those that can', async () => {
+    const { field } = await open()
+    expect(field('Server')).toHaveValue('')
+    const options = within(field('Server')).getAllByRole('option')
+    expect(options.map((o) => [o.textContent, (o as HTMLOptionElement).disabled])).toEqual([['laptop', false], ['my-vm', false], ['old (needs an update)', true], ['away (offline)', true]])
+  })
+
+  it('asks the chosen server for its agents and folders, and keeps what was typed', async () => {
+    calls.launch.mockResolvedValue({ session: make({ id: 'kf3x9a~new' }), attach_command: '' })
+    const { field, dialog, router } = await open()
+    fireEvent.change(field('Prompt'), { target: { value: 'do it' } })
+    fireEvent.change(field('Folder'), { target: { value: '/only/here' } })
+    fireEvent.change(field('Server'), { target: { value: 'kf3x9a' } })
+    await waitFor(() => expect(field('Agent')).toHaveValue('theirs'))
+    await waitFor(() => expect(field('Folder')).toHaveValue('/there/code'))
+    expect(field('Permission mode')).toHaveValue('plan')
+    expect(field('Prompt')).toHaveValue('do it')
+    expect(dialog).toHaveTextContent('Start an agent in a folder of my-vm.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/kf3x9a~new'))
+    expect(calls.launch).toHaveBeenCalledWith({ by_user: true, agent: 'theirs', permission_mode: 'plan', cwd: '/there/code', prompt: 'do it' }, 'kf3x9a')
+  })
+
+  it('never starts with the agents of the server before, also when the other does not answer', async () => {
+    let fail = (_: Error) => {}
+    there.agents.mockReturnValue(new Promise((_, no) => (fail = no)))
+    const { field, dialog } = await open()
+    fireEvent.change(field('Server'), { target: { value: 'kf3x9a' } })
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeDisabled()
+    fail(new Error('it is gone'))
+    await waitFor(() => expect(dialog).toHaveTextContent('it is gone'))
+    fireEvent.change(field('Server'), { target: { value: '' } })
+    await waitFor(() => expect(field('Agent')).toHaveValue('work'))
+    expect(dialog).not.toHaveTextContent('it is gone')
   })
 })

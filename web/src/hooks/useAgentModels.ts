@@ -20,12 +20,13 @@ const DEFAULT = 'default'
 type Asked<T> = T | 'failed' | null
 
 /** The models of the agent: those that Helmyard's configuration lists, or else those that the
- *  installed program or the agent's gateway offers, as in the Settings. */
-export function useAgentModels(agent: Agent | undefined): AgentModels {
+ *  installed program or the agent's gateway offers, as in the Settings. What the agent's own settings
+ *  say is known of this server only. */
+export function useAgentModels(agent: Agent | undefined, server = ''): AgentModels {
   const [config, setConfig] = useState<Asked<AgentConfig>>(null)
-  const [offered, setOffered] = useState<{ agent: string; models: AgentModel[] | 'failed' } | null>(null)
+  const [offered, setOffered] = useState<{ agent: string; server: string; models: AgentModel[] | 'failed' } | null>(null)
   const isListed = agent !== undefined && agent.models.length > 0
-  const readsOwn = agent !== undefined && !isListed
+  const readsOwn = agent !== undefined && !isListed && !server
   // Also for a list of the configuration, which has only what the agent calls them.
   const asks = agent?.name ?? null
 
@@ -44,21 +45,21 @@ export function useAgentModels(agent: Agent | undefined): AgentModels {
   useEffect(() => {
     if (asks === null) return
     let left = false
-    getAgentModels(asks).then(
-      (models) => !left && setOffered({ agent: asks, models }),
-      () => !left && setOffered({ agent: asks, models: 'failed' }),
+    getAgentModels(asks, server).then(
+      (models) => !left && setOffered({ agent: asks, server, models }),
+      () => !left && setOffered({ agent: asks, server, models: 'failed' }),
     )
     return () => {
       left = true
     }
-  }, [asks])
+  }, [asks, server])
 
   if (!agent) return { own: '', list: [], effortsOf: () => [] }
-  const answer = offered?.agent === asks ? offered.models : null
+  const answer = offered?.agent === asks && offered.server === server ? offered.models : null
   const models = Array.isArray(answer) ? answer : []
   const effortsOf = (model: string) => effortsFor(models, model || (agent.models[0] ?? DEFAULT))
   if (isListed) return { own: nameOf(agent.models[0], models), list: agent.models.map((model) => ({ value: model, label: nameOf(model, models) })), effortsOf }
-  const own = ownOf(agent, config, models)
+  const own = server ? '' : ownOf(agent, config, models)
   if (answer === null) return { own, list: [], effortsOf, note: 'Asking the agent for its models…' }
   const list = models.filter((model) => model.id !== DEFAULT).map((model) => ({ value: model.id, label: modelLabel(model.name, model.runs) }))
   return { own, list, effortsOf, note: list.length === 0 ? 'The agent did not tell its models. Another one can be typed.' : undefined }

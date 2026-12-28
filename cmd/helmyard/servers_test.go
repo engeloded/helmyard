@@ -1,0 +1,398 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/creack/pty"
+	"golang.org/x/crypto/ssh"
+
+	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/servers"
+)
+
+// fakeSSH stands in for ssh and the server behind it. The home of a machine is in the file hosts of
+// this one's home. With a key it runs what the line of authorized_keys says, and without a line for
+// that key it does what the real one does when the user has other keys too: it runs what was asked.
+// Everything else is real: both programs, both daemons and the file.
+func fakeSSH(args []string) int {
+	fail := func(why string) int { fmt.Fprintln(os.Stderr, why); return 255 }
+	i := slices.Index(args, "--")
+	if i < 0 || len(args) != i+3 {
+		return fail("Bad arguments")
+	}
+	address, command, key := args[i+1], args[i+2], ""
+	if k := slices.Index(args[:i], "-i"); k >= 0 {
+		key = args[k+1]
+	}
+	raw, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), "hosts", address))
+	if err != nil {
+		return fail("ssh: Could not resolve hostname " + address + ": Name or service not known")
+	}
+	there := strings.TrimSpace(string(raw))
+	if _, err := os.Stat(filepath.Join(there, "refuses-keys")); key != "" && err == nil {
+		return fail("me@" + address + ": Permission denied (publickey).")
+	}
+	if key != "" {
+		if background := strings.Join(args, " "); !strings.Contains(background, "BatchMode=yes") || !strings.Contains(background, "StrictHostKeyChecking=yes") {
+			return fail("not safe in the background")
+		}
+		private, err := os.ReadFile(key)
+		if err != nil {
+			return fail(err.Error())
+		}
+		signer, err := ssh.ParsePrivateKey(private)
+		if err != nil {
+			return fail(err.Error())
+		}
+		lines, _ := os.ReadFile(filepath.Join(there, ".ssh", "authorized_keys"))
+		for line := range strings.Lines(string(lines)) {
+			known, _, options, _, err := ssh.ParseAuthorizedKey([]byte(line))
+			if err != nil || string(known.Marshal()) != string(signer.PublicKey().Marshal()) {
+				continue
+			}
+			for _, option := range options {
+				if forced, ok := strings.CutPrefix(option, "command="); ok {
+					command = strings.ReplaceAll(strings.Trim(forced, `"`), `\"`, `"`)
+				}
+			}
+		}
+	}
+	cmd := exec.Command("/bin/sh", "-c", "echo Welcome to this machine; "+command)
+	cmd.Env = []string{asProgram + "=1", "HOME=" + there, "PATH=/usr/bin:/bin", "HELMYARD_DATA_DIR=" + filepath.Join(there, "data"),
+		"XDG_CONFIG_HOME=" + there, "GOCOVERDIR=" + there}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	var exit *exec.ExitError
+	if err := cmd.Run(); errors.As(err, &exit) {
+		return exit.ExitCode()
+	} else if err != nil {
+		return fail(err.Error())
+	}
+	return 0
+}
+
+// twoMachines are two homes, of which hub reaches box over the fake ssh.
+func twoMachines(t *testing.T) (hub, box *home) {
+	t.Helper()
+	hub, box = newHome(t), newHome(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, to := range map[string]string{
+		filepath.Join(hub.dir, "bin", "ssh"):                self,
+		filepath.Join(box.dir, ".local", "bin", "helmyard"): self,
+	} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.Symlink(to, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(os.Mkdir(filepath.Join(hub.dir, "hosts"), 0o700), os.WriteFile(filepath.Join(hub.dir, "hosts", "box"), []byte(box.dir), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	hub.path = filepath.Join(hub.dir, "bin")
+	return hub, box
+}
+
+func (h *home) keysFile() string { return filepath.Join(h.dir, ".ssh", "authorized_keys") }
+
+func (h *home) keys() string {
+	raw, err := os.ReadFile(h.keysFile())
+	if err != nil && !os.IsNotExist(err) {
+		h.t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// inTerminal runs the program in a terminal and types answer once it is asked.
+func (h *home) inTerminal(answer string, args ...string) (int, string) {
+	h.t.Helper()
+	cmd, _ := h.program(args...)
+	cmd.Stdout, cmd.Stderr = nil, nil
+	screen, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 50, Cols: 200})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer screen.Close()
+	kill := time.AfterFunc(60*time.Second, func() { _ = cmd.Process.Kill() })
+	defer kill.Stop()
+	var said strings.Builder
+	part := make([]byte, 4096)
+	for asked := false; ; {
+		n, err := screen.Read(part)
+		said.Write(part[:n])
+		if !asked && strings.Contains(said.String(), "[y/N]") {
+			asked = true
+			_, _ = io.WriteString(screen, answer)
+		}
+		if err != nil { // it has ended
+			break
+		}
+	}
+	_ = cmd.Wait()
+	return cmd.ProcessState.ExitCode(), strings.ReplaceAll(said.String(), "\r\n", "\n")
+}
+
+func (h *home) api(method, path string) (int, string) {
+	h.t.Helper()
+	data := filepath.Join(h.dir, "data")
+	info, err := appdir.ReadInfo(data)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	token, err := appdir.ReadToken(data)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	request, _ := http.NewRequest(method, "http://"+info.Address+path, nil)
+	request.Header.Set("X-Helmyard-Token", token)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, _ := io.ReadAll(response.Body)
+	return response.StatusCode, string(body)
+}
+
+// state waits until the one server is in this state, and returns it.
+func (h *home) state(want servers.State) servers.Status {
+	h.t.Helper()
+	var last string
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		var got serverList
+		_, last = h.api("GET", "/api/servers")
+		if json.Unmarshal([]byte(last), &got) == nil && len(got.Items) == 1 && got.Items[0].State == want {
+			return got.Items[0]
+		}
+	}
+	h.t.Fatalf("not %s: %s", want, last)
+	panic("not reached")
+}
+
+func (h *home) privateKeys() []string {
+	found, _ := filepath.Glob(filepath.Join(h.dir, "data", "servers", "*", "*"))
+	return found
+}
+
+func TestAddUseAndRemoveAServer(t *testing.T) {
+	hub, box := twoMachines(t)
+	stopHub, stopBox := hub.serve(), box.serve()
+	const mine = "# my own line\n"
+	if err := errors.Join(os.Mkdir(filepath.Dir(box.keysFile()), 0o700), os.WriteFile(box.keysFile(), []byte(mine), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+
+	// A no changes nothing, and neither does silence or somebody who cannot be asked.
+	for _, answer := range []string{"n\n", "\n", "yep\n", "\x04"} {
+		if code, said := hub.inTerminal(answer, "servers", "add", "box"); code != 1 || !strings.Contains(said, "nothing was changed") {
+			t.Fatalf("%q: %d %s", answer, code, said)
+		}
+	}
+	if code, said := hub.exit("servers", "add", "box"); code != 1 || !strings.Contains(said, "in a terminal") {
+		t.Errorf("without a terminal: %d %s", code, said)
+	}
+	if box.keys() != mine || len(hub.privateKeys()) > 0 {
+		t.Fatalf("something was changed: %s %v", box.keys(), hub.privateKeys())
+	}
+
+	code, said := hub.inTerminal("y\n", "servers", "add", "--name", "The Box", "box")
+	if code != 0 || !strings.Contains(said, "The Box is connected.") {
+		t.Fatalf("%d %s", code, said)
+	}
+	line, ok := strings.CutPrefix(box.keys(), mine)
+	line = strings.TrimSpace(line)
+	if !ok || !strings.HasPrefix(line, `restrict,command="`) || strings.Contains(line, "\n") {
+		t.Fatalf("%s", box.keys())
+	}
+	for _, text := range []string{"  File:  " + box.keysFile() + "\n", "  Adds:  " + line + "\n", "helmyard servers remove 'The Box'", "helmyard peers remove", "run programs as you"} {
+		before, _, _ := strings.Cut(said, "[y/N]")
+		if !strings.Contains(before, text) {
+			t.Errorf("not said before the question: %s\n%s", text, before)
+		}
+	}
+	files := hub.privateKeys()
+	if len(files) != 1 {
+		t.Fatalf("%v", files)
+	}
+	if info, err := os.Stat(files[0]); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("%v %v", info.Mode(), err)
+	}
+
+	server := hub.state(servers.Online)
+	through := "/api/servers/" + server.Key
+	if status, body := hub.api("GET", through+"/api/healthz"); status != 200 || !strings.Contains(body, `"default_cwd":"`+box.dir+`"`) {
+		t.Errorf("not the other machine: %d %s", status, body)
+	}
+	if status, _ := hub.api("GET", through+"/api/config"); status != 404 {
+		t.Errorf("its configuration: %d", status)
+	}
+	if code, said := hub.exit("servers"); code != 0 || !strings.Contains(said, "The Box") || !strings.Contains(said, "online") {
+		t.Errorf("%d %s", code, said)
+	}
+	if code, said := box.exit("peers"); code != 0 || !strings.Contains(said, "yes") {
+		t.Errorf("%d %s", code, said)
+	}
+	if code, said := hub.inTerminal("y\n", "servers", "add", "--name", "Other", "box"); code != 1 || !strings.Contains(said, "is there already") {
+		t.Errorf("the same server again: %d %s", code, said)
+	}
+	if strings.TrimSpace(strings.TrimPrefix(box.keys(), mine)) != line {
+		t.Errorf("a second line stayed: %s", box.keys())
+	}
+
+	// The connection comes back by itself, after either daemon was started anew.
+	stopBox()
+	hub.state(servers.Offline)
+	if status, body := hub.api("GET", through+"/api/sessions"); status != 503 || !strings.Contains(body, "server_offline") {
+		t.Errorf("%d %s", status, body)
+	}
+	box.serve()
+	hub.api("POST", through+"/reconnect")
+	hub.state(servers.Online)
+	stopHub()
+	hub.serve()
+	hub.state(servers.Online)
+
+	if code, said := hub.exit("servers", "remove", "the box"); code != 0 || strings.Contains(said, "could not be told") {
+		t.Errorf("%d %s", code, said)
+	}
+	if box.keys() != mine || len(hub.privateKeys()) > 0 {
+		t.Errorf("something is left: %s %v", box.keys(), hub.privateKeys())
+	}
+	if status, _ := hub.api("GET", through+"/api/sessions"); status != 404 {
+		t.Errorf("after the removal: %d", status)
+	}
+}
+
+// Whoever takes the key away on the other machine ends the connection, and no other key of the user
+// opens it again.
+func TestARevokedServer(t *testing.T) {
+	hub, box := twoMachines(t)
+	hub.serve()
+	box.serve()
+	if code, said := hub.inTerminal("yes\n", "servers", "add", "box"); code != 0 {
+		t.Fatalf("%d %s", code, said)
+	}
+	server := hub.state(servers.Online)
+	fields := strings.Fields(box.keys())
+	name := fields[len(fields)-1]
+	if code, said := box.exit("peers", "remove", name); code != 0 || !strings.Contains(said, "can no longer use") {
+		t.Fatalf("%d %s", code, said)
+	}
+	if got := hub.state(servers.Attention); got.Reason != servers.ReasonKeyRefused {
+		t.Errorf("%+v", got)
+	}
+	if code, said := box.exit("peers"); code != 0 || !strings.Contains(said, "No other Helmyard") {
+		t.Errorf("%d %s", code, said)
+	}
+	if code, said := hub.exit("servers", "remove", server.Name); code != 0 || !strings.Contains(said, "helmyard peers remove") {
+		t.Errorf("%d %s", code, said)
+	}
+}
+
+// When the new key does not work, for example since the machine reads another file, all is as before.
+func TestAnAddThatFailsIsUndone(t *testing.T) {
+	hub, box := twoMachines(t)
+	hub.serve()
+	box.serve()
+	if err := os.WriteFile(filepath.Join(box.dir, "refuses-keys"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, said := hub.inTerminal("y\n", "servers", "add", "box")
+	if code != 1 || !strings.Contains(said, "it is not there yet and will be made") || !strings.Contains(said, "does not take the new key") || !strings.Contains(said, "the line is out of the file again") {
+		t.Errorf("%d %s", code, said)
+	}
+	if box.keys() != "" || len(hub.privateKeys()) > 0 {
+		t.Errorf("%s %v", box.keys(), hub.privateKeys())
+	}
+	if _, body := hub.api("GET", "/api/servers"); !strings.Contains(body, `"items":[]`) {
+		t.Errorf("%s", body)
+	}
+}
+
+func TestAddWithTheUsersOwnSSH(t *testing.T) {
+	hub, box := twoMachines(t)
+	hub.serve()
+	box.serve()
+	code, said := hub.exit("servers", "add", "--use-my-ssh", "--name", "box", "box")
+	if code != 0 || !strings.Contains(said, "Nothing is changed on box") {
+		t.Fatalf("%d %s", code, said)
+	}
+	hub.state(servers.Online)
+	if code, said := box.exit("peers"); code != 0 || !strings.Contains(said, "1 connection through an SSH login of your own") {
+		t.Errorf("%d %s", code, said)
+	}
+	if box.keys() != "" || len(hub.privateKeys()) > 0 {
+		t.Errorf("%s %v", box.keys(), hub.privateKeys())
+	}
+	if code, said := hub.exit("servers", "remove", "box"); code != 0 || strings.Contains(said, "could not") {
+		t.Errorf("%d %s", code, said)
+	}
+}
+
+func TestServersThatCannotBeAdded(t *testing.T) {
+	hub, box := twoMachines(t)
+	hub.serve()
+	add := func(address, want string) {
+		t.Helper()
+		code, said := hub.inTerminal("y\n", "servers", "add", address)
+		if code != 1 || !strings.Contains(said, want) || strings.Contains(said, "[y/N]") {
+			t.Errorf("%s: %d %s", address, code, said)
+		}
+	}
+	add("nowhere", "Could not resolve")
+	add("box;id", "no address for SSH")
+	add("box", "not running")
+	hosts := filepath.Join(hub.dir, "hosts")
+	empty := newHome(t)
+	if err := errors.Join(os.WriteFile(filepath.Join(hosts, "me"), []byte(hub.dir), 0o600), os.WriteFile(filepath.Join(hosts, "empty"), []byte(empty.dir), 0o600),
+		os.Symlink(filepath.Join(box.dir, ".local"), filepath.Join(hub.dir, ".local"))); err != nil {
+		t.Fatal(err)
+	}
+	add("me", "this Helmyard itself")
+	add("empty", "not installed")
+	box.serve()
+	if err := os.Symlink(hub.dir, filepath.Join(box.dir, ".ssh")); err != nil {
+		t.Fatal(err)
+	}
+	add("box", "is a link")
+	if len(hub.privateKeys()) > 0 {
+		t.Errorf("%v", hub.privateKeys())
+	}
+}
+
+// The hub may be gone in the middle, and nobody reads what is said.
+func TestAnAcceptWhoseHubIsGoneIsUndone(t *testing.T) {
+	h := newHome(t)
+	h.serve()
+	pair, err := servers.NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, stream := h.piped("peers", "accept")
+	_, _ = io.WriteString(stream, `{"id":"0123456789abcdef","name":"laptop","public_key":"`+pair.Public+`"}`+"\n")
+	said := make([]byte, 64<<10)
+	for got := ""; !strings.Contains(got, "authorized_keys"); {
+		n, err := stream.Reader.Read(said)
+		if err != nil {
+			t.Fatalf("%s %v", got, err)
+		}
+		got += string(said[:n])
+	}
+	_ = stream.Reader.(io.Closer).Close()
+	_, _ = io.WriteString(stream, `{"write":true}`+"\n")
+	wait(t, cmd)
+	if h.keys() != "" {
+		t.Errorf("the line is left: %s", h.keys())
+	}
+}

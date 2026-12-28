@@ -9,7 +9,7 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9}
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -187,6 +187,21 @@ const schemaV6 = `ALTER TABLE sessions ADD COLUMN own_subagents INTEGER NOT NULL
 
 // schemaV8 keeps the reasoning effort that a session was given, "" for the agent's own.
 const schemaV8 = `ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '';`
+
+// schemaV9 are the other Helmyards that this one reaches. The key is what the pages call one, and never
+// changes; server_id is what it calls itself. No secret is here: a private key is a file.
+const schemaV9 = `
+CREATE TABLE servers (
+	key        TEXT PRIMARY KEY,
+	server_id  TEXT NOT NULL UNIQUE,
+	name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+	transport  TEXT NOT NULL CHECK (transport IN ('ssh','https')),
+	address    TEXT NOT NULL,
+	credential TEXT NOT NULL CHECK (credential IN ('own_key','user_ssh','token')),
+	created_at TEXT NOT NULL,
+	seen_at    TEXT NOT NULL DEFAULT ''
+);
+`
 
 // schemaV4 is the queue of messages between sessions. seq is the order in which they came. The
 // sessions are no references: what became of a message can be asked after either is deleted. The

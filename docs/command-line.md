@@ -15,6 +15,7 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 | `helmyard progress` | Report how far some work is |
 | `helmyard doctor` | Find what is wrong and how to fix it |
 | `helmyard update` | Install the newest release |
+| `helmyard servers`, `peers` | [Connect Helmyards](configuration.md#connected-servers) on several machines |
 | `helmyard hooks`, `editor` | Install, remove or check the optional parts |
 
 Session commands take `--json` for scripts. `helmyard wait` exits with 4 when the time is up.

@@ -291,3 +291,25 @@ func TestPurgeDeletesChatResults(t *testing.T) {
 		t.Error("message text is left")
 	}
 }
+
+func TestPurgeDeletesTheServerID(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, "server-id"), "made up")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}
+
+func TestPurgeDeletesTheKeysToOtherServers(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, "servers", "abcdef", "key"), "made up")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}

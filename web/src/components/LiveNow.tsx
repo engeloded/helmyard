@@ -7,6 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ServerLabel } from '@/components/ServerLabel'
 import { StateDot } from '@/components/StateDot'
 import { waitingIn } from '@/components/GroupList'
 import { pauseLabel } from '@/lib/pause'
@@ -40,7 +41,10 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
       <DropdownMenuContent side={side} sideOffset={12} align="center" className="max-h-[min(70vh,34rem)] w-80 overflow-y-auto p-2">
         {snapshot.groups.map((group) => (
           <div key={group.key} role="group" aria-label={group.title} className="py-1">
-            <p className="truncate px-2 pb-1 text-xs text-muted-foreground">{group.title}</p>
+            <p className="flex gap-2 px-2 pb-1 text-xs text-muted-foreground">
+              <span className="min-w-0 truncate">{group.title}</span>
+              <ServerLabel of={group.key} className="ml-auto" />
+            </p>
             {group.session_ids.flatMap(shown).map((session) => (
               <DropdownMenuItem key={session.id} asChild>
                 <Link

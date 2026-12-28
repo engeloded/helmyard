@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { AgentModel, Agents, Group, Healthz, History, Home, LiveSession, PastSession, RecoveryItem, SessionListQuery, Snapshot, Wait } from '../api/types'
+import type { ServerStatus } from '../api/servers'
 import type { AgentConfig, AgentSettings } from '../api/agentConfig'
 import { make } from './sessionFixture'
 
@@ -33,6 +34,7 @@ export const settingsOf = (harness: 'claude' | 'codex', model?: string): AgentSe
 export const world = {
   snapshot: null as Snapshot | null,
   healthz: null as Healthz | null,
+  servers: [] as ServerStatus[],
   agents: { default: 'claude', permission_mode: 'ask', items: [{ name: 'claude', harness: 'claude', models: [] }] } as Agents,
   agentConfig: { agents: [], fields: [] } as AgentConfig,
   modelsOf: (_agent: string): Promise<AgentModel[]> => Promise.resolve([]),
@@ -49,6 +51,7 @@ export function resetWorld() {
   world.agents = { default: 'claude', permission_mode: 'ask', items: [{ name: 'claude', harness: 'claude', models: [] }] }
   world.agentConfig = { agents: [], fields: [] }
   world.modelsOf = () => Promise.resolve([])
+  world.servers = []
   world.recovery = []
   world.home = homeOf()
   world.choices = () => Promise.resolve([])

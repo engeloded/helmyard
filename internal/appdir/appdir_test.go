@@ -171,3 +171,23 @@ func TestADaemonRecordedWithTheOlderBootIDIsAlive(t *testing.T) {
 		t.Errorf("%v %v", alive, err)
 	}
 }
+
+func TestServerIDStays(t *testing.T) {
+	dir := t.TempDir()
+	first, err := ServerID(dir)
+	if err != nil || len(first) != 32 {
+		t.Fatalf("%q %v", first, err)
+	}
+	if again, err := ServerID(dir); err != nil || again != first {
+		t.Errorf("%q %v", again, err)
+	}
+	if other, err := ServerID(t.TempDir()); err != nil || other == first {
+		t.Errorf("%q %v", other, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, serverFile), []byte("nonsense"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ServerID(dir); err == nil {
+		t.Errorf("took %q", got)
+	}
+}
