@@ -2,8 +2,8 @@
 // login cookie goes along by itself: no script ever holds a credential.
 
 import { PAGE_ID } from '@/lib/pageUse'
-import { isAgents, isFolders, isModels, isPlaces, isTexts } from '@/lib/remoteShape'
-import { adoptAbout, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
+import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
+import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
@@ -137,6 +137,11 @@ export function getServers(): Promise<ServerList> {
 /** reconnectServer tries now to reach a server that is away. */
 export async function reconnectServer(server: string): Promise<void> {
   await change('POST', `/servers/${server}/reconnect`)
+}
+
+/** Ends a connection for good. `left` says that the other server was told, or had nothing to forget. */
+export function removeServer(server: string): Promise<{ left: boolean }> {
+  return change('DELETE', `/servers/${server}`)
 }
 
 // --- Login ---
@@ -392,14 +397,15 @@ export async function approveHooks(plan: string[]): Promise<HookStatus[]> {
 
 // --- Updates of Helmyard ---
 
-/** Asks for the newest release now. */
-export function lookForUpdate(): Promise<UpdateStatus> {
-  return change('POST', '/update/check')
-}
+/** Asks for the newest release now, for the Helmyard of a server, '' for this one. */
+export const lookForUpdate = (server = ''): Promise<UpdateStatus> => updateOf(server, '/update/check')
 
 /** Only for a user who approved this version. The daemon restarts meanwhile. */
-export function startUpdate(version: string): Promise<UpdateStatus> {
-  return change('POST', '/update', { version })
+export const startUpdate = (version: string, server = ''): Promise<UpdateStatus> => updateOf(server, '/update', { version })
+
+async function updateOf(server: string, path: string, body?: object): Promise<UpdateStatus> {
+  const status = await change<UpdateStatus>('POST', serverPath(server, path), body)
+  return server ? checked(status, isUpdate) : status
 }
 
 // --- VS Code ---
@@ -669,7 +675,7 @@ export function createServerWebSocket(server: string, onData: (snapshot: Snapsho
 }
 
 export function createNotificationsWebSocket(onData: (bell: Bell) => void, onError?: () => void): WebSocket {
-  return feed('/notifications/ws', 'notification', onData, onError)
+  return feed<Bell>('/notifications/ws', 'notification', (bell) => onData(adoptBell(bell)), onError)
 }
 
 /** Takes a report away until its session or tool reports again. */
@@ -679,8 +685,9 @@ export async function dropProgress({ session, group_key }: Pick<Progress, 'sessi
 
 // --- The bell and web push ---
 
-export function getNotifications(limit?: number): Promise<{ items: Bell[] }> {
-  return get(limit && limit > 0 ? `/notifications?limit=${limit}` : '/notifications')
+export async function getNotifications(limit?: number): Promise<{ items: Bell[] }> {
+  const { items } = await get<{ items: Bell[] }>(limit && limit > 0 ? `/notifications?limit=${limit}` : '/notifications')
+  return { items: items.map(adoptBell) }
 }
 
 export async function dismissNotification(id: number): Promise<void> {

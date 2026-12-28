@@ -101,6 +101,9 @@ func TestARequestIsPassedOn(t *testing.T) {
 	if status, body := r.call("GET", "/api/servers/abcdef/api/sessions/derived", ""); status != 409 || !strings.HasPrefix(body, "GET /api/sessions/derived") {
 		t.Errorf("the live list of another version: %d %s", status, body)
 	}
+	if status, body := r.call("POST", "/api/servers/abcdef/api/update", `{"version":"2"}`); status != 409 || !strings.HasPrefix(body, "POST /api/update") {
+		t.Errorf("the update that ends the difference: %d %s", status, body)
+	}
 	f.err = nil
 	f.there.Close()
 	if status, body := r.call("GET", "/api/servers/abcdef/api/sessions", ""); status != 502 || !strings.Contains(body, "server_lost") {

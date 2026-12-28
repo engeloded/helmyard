@@ -26,6 +26,13 @@ describe('openBells', () => {
     expect(ids(openBells([bell(1, { asks: 'limit' }), bell(2, { asks: 'message', session_id: '' })], []))).toEqual([1, 2])
   })
 
+  it('keeps those of a server until its live list has been here', () => {
+    const far = bell(1, { key: 'kf3x9a~k1', server: 'kf3x9a' })
+    expect(ids(openBells([far, bell(2)], []))).toEqual([1])
+    expect(ids(openBells([far, bell(2)], [], ['kf3x9a']))).toEqual([])
+    expect(ids(openBells([far], [wait('kf3x9a~k1')], ['kf3x9a']))).toEqual([1])
+  })
+
   it('goes by the session for a bell of an older daemon', () => {
     const old = bell(1, { key: undefined })
     expect(ids(openBells([old], [wait('x')]))).toEqual([1])

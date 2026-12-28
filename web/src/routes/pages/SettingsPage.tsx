@@ -13,6 +13,7 @@ import { ViewChoice } from '@/components/simple/ViewChoice'
 import { EditorPanel } from '@/components/editor/EditorPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
 import { HooksPanel } from '@/components/setup/HooksPanel'
+import { ServersPanel } from '@/components/servers/ServersPanel'
 import { NtfySettings } from '@/components/setup/Ntfy'
 import { Button } from '@/components/ui/button'
 import { useAgentConfig } from '@/hooks/useAgentConfig'
@@ -231,6 +232,7 @@ export function SettingsPage() {
                   <p className="text-sm text-muted-foreground">{about}</p>
                 </div>
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
+                {id === 'servers' && <ServersPanel />}
                 {id === 'hooks' && <HooksPanel hooks={hooks} />}
                 {formOf(id)}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}

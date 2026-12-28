@@ -55,13 +55,16 @@ type Event struct {
 	LedgerID, SessionID, TicketKey         string
 	Asks                                   marker.Kind
 	InTerminal                             bool
+	// Server is the key of the Helmyard where it waits, "" for this one, and ServerName what the user
+	// calls it.
+	Server, ServerName string
 }
 
 // Public is the event without anything the session or the user wrote, for channels that
 // pass through others' servers.
 func (e Event) Public() Event {
 	return Event{Key: e.Key, Title: "A session needs you", Message: what(e.Asks), Asks: e.Asks,
-		LedgerID: e.LedgerID, SessionID: e.SessionID, InTerminal: e.InTerminal}
+		LedgerID: e.LedgerID, SessionID: e.SessionID, InTerminal: e.InTerminal, Server: e.Server}
 }
 
 // Transport delivers alerts. It must not block for long.

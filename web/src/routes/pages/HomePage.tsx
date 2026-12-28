@@ -22,9 +22,11 @@ import { Button } from '@/components/ui/button'
 import { YardSummary } from '@/components/YardSummary'
 import { useListPlace } from '@/hooks/useListPlace'
 import { useHome } from '@/hooks/useHome'
+import { useRecent } from '@/hooks/useRecent'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { startersOf, useAgents, useQuickStart } from '@/hooks/useQuickStart'
 import { plural } from '@/lib/plural'
+import type { ServerStatus } from '@/api/servers'
 import { onlyServer } from '@/lib/serverRef'
 import { SHORTCUT } from '@/lib/shortcut'
 import { sessionLabel } from '@/lib/sessionName'
@@ -34,6 +36,8 @@ import { useShell } from '../shellContext'
 
 /** How much of the activity stands there before the user asks for all. */
 const ACTIVITY_SHOWN = 10
+
+const NO_SERVERS: ServerStatus[] = []
 
 /** The home page: what needs the user, what runs, what ended lately, where to start something, and
  *  what happened meanwhile. Beside the sidebar of the simple view it goes without what runs, and on a
@@ -46,7 +50,7 @@ export function HomePage() {
   // A server that is no longer there hides nothing. The list of the simple view has a filter of its own.
   const only = layout === 'full' && asked !== undefined && servers.length > 0 && (asked === '' || servers.some((s) => s.key === asked)) ? asked : null
   const snapshot = useMemo(() => (all && only !== null ? onlyServer(all, only) : all), [all, only])
-  // What stands beside the live sessions is only of this server.
+  // Projects, activity and what to recover are only of this server.
   const ownShown = only === null || only === ''
   // The server that the dialog starts with, '' for this one.
   const [launchOn, setLaunchOn] = useState<string | null>(null)
@@ -73,8 +77,9 @@ export function HomePage() {
   const activity = home?.activity ?? []
 
   const isBrief = isList && live > 0
+  const recent = useRecent(home?.recent, isBrief ? NO_SERVERS : servers, only, all, changes) // not shown when brief
   // Without what runs, there may be nothing for the wide column. Then the others share its place.
-  const hasWork = layout === 'full' || live === 0 || Boolean(snapshot?.recovery_count || snapshot?.progress.length || home?.recent.length)
+  const hasWork = layout === 'full' || live === 0 || Boolean(snapshot?.recovery_count || snapshot?.progress.length || recent.length)
   const recovery = ownShown && snapshot && snapshot.recovery_count > 0 && (
     <Section title="To recover" aside={<span className="tabular-nums">{plural(snapshot.recovery_count, 'session')}</span>}>
       <RecoveryList stamp={`${snapshot.recovery_count} ${changes}`} onChanged={changed} />
@@ -132,10 +137,10 @@ export function HomePage() {
 
             {recovery}
 
-            {ownShown && home && home.recent.length > 0 && (
+            {recent.length > 0 && (
               <Section title="Recent work" aside={<HistoryLink />}>
                 <ul className="glass divide-y divide-border rounded-[1.375rem]">
-                  {home.recent.map((session) => (
+                  {recent.map((session) => (
                     <PastRow key={session.id} session={session} {...actionsOf(session)} onResume={() => void quick.resume(session)} />
                   ))}
                 </ul>

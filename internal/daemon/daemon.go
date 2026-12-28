@@ -264,7 +264,11 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
-	d.servers, err = servers.New(servers.Config{Ledger: d.store, SelfID: serverID, DataDir: d.dataDir, Transport: d.toServer})
+	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell}
+	if opts.Config.Alerts.Browser {
+		alerts.Bell = d.bell
+	}
+	d.servers, err = servers.New(servers.Config{Ledger: d.store, SelfID: serverID, DataDir: d.dataDir, Transport: d.toServer, Alerts: alerts})
 	if err != nil {
 		return err
 	}

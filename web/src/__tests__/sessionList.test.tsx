@@ -292,9 +292,9 @@ describe('with a connected server, as the shell tells of it', () => {
   })
 
   it('says why a server is away and asks it again, and claims nothing of what waits there', async () => {
-    world.servers = [server({ state: 'offline', problem: 'The key was refused.' })]
+    world.servers = [server({ state: 'offline', problem: 'the key was refused' })]
     const { list } = await show()
-    expect(screen.getByText(/attic is offline.*The key was refused\./)).toBeInTheDocument()
+    expect(screen.getByText(/attic is offline.*the key was refused\./)).toBeInTheDocument()
     expect(names(list)[0]).toEqual(['Needs you', 'gamma'])
     fireEvent.click(screen.getByRole('button', { name: 'Try attic again' }))
     expect(retry).toHaveBeenCalledWith(KEY)

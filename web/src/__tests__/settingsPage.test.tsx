@@ -615,15 +615,15 @@ describe('SettingsPage: what a choice decides', () => {
 
   it('adds, changes and removes the other servers, and keeps comments', async () => {
     const text = 'servers:\n  - name: Desk # upstairs\n    url: https://desk.example\n'
-    await start(text, 'network')
+    await start(text, 'servers')
     type('Name of server 1', 'Attic')
-    press('Add server')
+    press('Add link')
     type('Name of server 2', 'Lab')
     type('Address of server 2', ' https://lab.example ')
     await showFile()
     expect(area().value).toContain('# upstairs')
     expect(readConfig(area().value)?.get('servers')).toEqual([new Map([['name', 'Attic'], ['url', 'https://desk.example']]), new Map([['name', 'Lab'], ['url', 'https://lab.example']])])
-    await go('Network')
+    await go('Servers')
     press('Remove Lab')
     press('Remove Attic')
     expect(screen.queryByLabelText('Name of server 1')).toBeNull()
@@ -632,7 +632,7 @@ describe('SettingsPage: what a choice decides', () => {
   })
 
   it('leaves servers with something unknown to the file', async () => {
-    await start('servers: [{ name: a, url: https://a.example, more: x }]\n', 'network')
+    await start('servers: [{ name: a, url: https://a.example, more: x }]\n', 'servers')
     expect(screen.getByText('Change this one in the file')).toBeInTheDocument()
   })
 

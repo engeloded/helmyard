@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Marked } from '@/components/Marked'
 import { SessionMenu, type SessionActionHandlers } from '@/components/SessionActions'
+import { ServerLabel } from '@/components/ServerLabel'
 import { StateDot } from '@/components/StateDot'
 import type { PastSession } from '@/api/types'
 import { folderName } from '@/lib/folderName'
@@ -53,6 +54,7 @@ export function PastRow({ session, needsYou, query, ...actions }: PastRowProps) 
           {over ? !end && 'Ended ' : 'Started '}
           {formatRelative(at)}
         </span>
+        <ServerLabel of={session.id} />
         {session.ticket_key && (
           <span>
             <Marked text={session.ticket_key} query={query} />

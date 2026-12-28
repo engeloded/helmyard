@@ -359,6 +359,14 @@ func TestAnotherVersionThere(t *testing.T) {
 	}
 }
 
+func TestStatusSaysWhoseSSHItIs(t *testing.T) {
+	for credential, own := range map[string]bool{store.CredentialOwnKey: false, store.CredentialUserSSH: true} {
+		if got := newMember(store.Server{Credential: credential}).status.OwnSSH; got != own {
+			t.Errorf("%s: %v", credential, got)
+		}
+	}
+}
+
 func TestRemove(t *testing.T) {
 	h, _, _ := newHub(t, peer.Hello{Level: 1, ServerID: thereID})
 	h.wait(t, Online)

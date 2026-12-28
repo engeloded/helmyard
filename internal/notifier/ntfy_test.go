@@ -92,7 +92,7 @@ func TestNtfyBoundsTheTextAndDropsControlCharacters(t *testing.T) {
 	_ = n.Send(t.Context(), ev)
 	p := <-got
 	title, message := p.body["title"].(string), p.body["message"].(string)
-	if len([]rune(title)) > ntfyMaxTitle || len([]rune(message)) > ntfyMaxText || strings.ContainsAny(title+message, "\x1b\x00\r\n\u202e") || !strings.HasPrefix(message, "one two") {
+	if len([]rune(title)) > maxTitle || len([]rune(message)) > ntfyMaxText || strings.ContainsAny(title+message, "\x1b\x00\r\n\u202e") || !strings.HasPrefix(message, "one two") {
 		t.Fatalf("%q %q", title, message)
 	}
 }

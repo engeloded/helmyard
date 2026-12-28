@@ -2,8 +2,9 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test, expect } from '@playwright/test'
-import { stopDaemon } from './daemon'
-import { launch, showTerminal } from './helpers'
+import { claudeTalk, needsPermission } from './chat-talk'
+import { startDaemon, stopDaemon } from './daemon'
+import { daemonApi, launch, showTerminal } from './helpers'
 import { config, makeRun } from './setup'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
@@ -146,6 +147,98 @@ test('the simple view has them beside its own, by name and by filter', async ({ 
     await expect(far).toBeVisible()
     await expect(page.getByRole('button', { name: 'Try my-vm again' })).toBeVisible()
     await page.screenshot({ path: test.info().outputPath('simple-away-desktop.png') })
+    await context.close()
+  } finally {
+    await teardown()
+  }
+})
+
+test('the bell has the questions of a connected server, also those from while the main one was off, each once', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { hub, teardown } = await twoServers()
+  try {
+    const first = await claudeTalk()
+    const context = await browser.newContext({ storageState: hub.storage })
+    const page = await context.newPage()
+    await page.goto(hub.state.baseURL)
+    await expect(page.locator('[data-session] [data-server]').first()).toContainText('my-vm')
+    // The link is new, and what waited before it would not count as unread.
+    await page.waitForTimeout(4_000)
+    needsPermission(first, 'May I delete the first build?')
+    await expect(page.getByRole('button', { name: 'Notifications (1 unread)' }).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 })
+
+    const second = await claudeTalk()
+    await stopDaemon(hub.state)
+    needsPermission(second, 'May I delete the second build?')
+    await page.waitForTimeout(3_000)
+    await startDaemon(hub.state, new URL(hub.state.apiURL).host)
+    for (const phone of [false, true]) {
+      const again = await browser.newContext(phone ? { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage } : { storageState: hub.storage })
+      const view = await again.newPage()
+      await view.goto(hub.state.baseURL)
+      await expect(view.locator('[data-session] [data-server]').first()).toContainText('my-vm', { timeout: 20_000 })
+      await view.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
+      const items = view.getByRole('list', { name: 'Notification history' }).getByRole('listitem')
+      await expect(items).toHaveCount(2)
+      await expect(items.first()).toContainText('the second build')
+      await expect(items.first()).toContainText('my-vm')
+      await view.waitForTimeout(500) // the sheet slides in
+      await view.screenshot({ path: test.info().outputPath(`bell-${phone ? 'phone' : 'desktop'}.png`) })
+      await items.first().getByRole('link').click()
+      await expect(view).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${second.id}`))
+      await again.close()
+    }
+    await context.close()
+  } finally {
+    await teardown()
+  }
+})
+
+test('the Settings list the server with its state, say how to add one, and remove it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { hub, there, teardown } = await twoServers()
+  try {
+    const session = await launch('shell', 'ended there')
+    await daemonApi().post(`/sessions/${session.id}/kill`)
+    for (const phone of [false, true]) {
+      const context = await browser.newContext(phone ? { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage } : { storageState: hub.storage })
+      const page = await context.newPage()
+      const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`${name}-${phone ? 'phone' : 'desktop'}.png`), fullPage: true })
+      await page.goto(hub.state.baseURL)
+      const recent = page.getByRole('region', { name: 'Recent work' })
+      await expect(recent.getByRole('link', { name: 'Open session ended there' })).toBeVisible()
+      await expect(recent).toContainText('my-vm')
+      await picture('recent')
+
+      await page.goto(`${hub.state.baseURL}/settings/servers`)
+      const list = page.getByRole('region', { name: 'Connected servers' })
+      await expect(list.getByRole('listitem')).toContainText('Connected')
+      await expect(page.getByText('helmyard servers add my-vm')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+      await picture('settings')
+
+      // One of another version is only looked at. The daemons here are the same program, so the answer is made up.
+      await page.route('**/api/servers', async (route) => {
+        const answer = await route.fetch()
+        const said = await answer.json()
+        await route.fulfill({ response: answer, json: { ...said, items: said.items.map((one: object) => ({ ...one, version: '0.1.0', update: 'there' })) } })
+      })
+      await page.reload()
+      await expect(list.getByRole('button', { name: 'Look for an update of my-vm…' })).toBeVisible()
+      await picture('settings-old')
+      await page.unroute('**/api/servers')
+      await context.close()
+    }
+
+    const context = await browser.newContext({ storageState: hub.storage })
+    const page = await context.newPage()
+    await stopDaemon(there.state)
+    await page.goto(`${hub.state.baseURL}/settings/servers`)
+    await expect(page.getByRole('region', { name: 'Connected servers' })).toContainText('Offline', { timeout: 40_000 })
+    await page.screenshot({ path: test.info().outputPath('settings-away.png') })
+    await page.getByRole('button', { name: 'Remove my-vm' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+    await expect(page.getByText(/^None yet/)).toBeVisible()
     await context.close()
   } finally {
     await teardown()
