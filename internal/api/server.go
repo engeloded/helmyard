@@ -379,19 +379,28 @@ func (g *gate) close() {
 // act admits a change, or answers that the daemon stops. The context does not end with the
 // request: a start cut off halfway would leave a session nobody knows the state of.
 func (s *Server) act(w http.ResponseWriter, r *http.Request) (ctx context.Context, done func(), ok bool) {
-	leave, ok := s.gate.begin()
+	leave, ok := s.begin(w, r)
 	if !ok {
-		writeError(w, r, errDaemonStopping)
-		return nil, nil, false
-	}
-	// The guard looked before the body was read, for which the sender can take its time.
-	if login := loginOf(r); login != "" && !s.stillIn(login) {
-		leave()
-		writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
 		return nil, nil, false
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), actTimeout)
 	return ctx, func() { cancel(); leave() }, true
+}
+
+// begin admits what goes on after the answer, or answers why not. The guard looked at the login before the
+// body was read, for which the sender can take its time, so it is looked at again.
+func (s *Server) begin(w http.ResponseWriter, r *http.Request) (done func(), ok bool) {
+	done, ok = s.gate.begin()
+	if !ok {
+		writeError(w, r, errDaemonStopping)
+		return nil, false
+	}
+	if s.hasEnded(r) {
+		done()
+		writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
+		return nil, false
+	}
+	return done, true
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

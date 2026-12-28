@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/photos"
 	"github.com/engeloded/helmyard/internal/store"
 )
 
@@ -266,11 +269,17 @@ func TestDeviceNames(t *testing.T) {
 		"Oded\u2019s phone":                      "Oded\u2019s phone",
 		"\u05d4\u05d8\u05dc\u05e4\u05d5\u05df 2": "\u05d4\u05d8\u05dc\u05e4\u05d5\u05df 2",
 		"e\u0301te\u0301":                        "e\u0301te\u0301",
-		"a" + strings.Repeat("\u0301", 50) + "b": "a\u0301\u0301b",
+		"a" + strings.Repeat("\u0301", 50) + "b": "a" + strings.Repeat("\u0301", 5) + "b",
 		"Safari   2026-01-02    now":             "Safari 2026-01-02 now",
 		"\u3164\u115f\u2800\u034f":               "",
 		" \u200b\u202e ":                         "",
 		"\xff\xfe":                               "",
+		"\u092c\u0922\u093c\u0947\u0902":         "\u092c\u0922\u093c\u0947\u0902",
+		"\u1019\u103c\u102d\u102f\u1037":         "\u1019\u103c\u102d\u102f\u1037",
+		"\u05e9\u05bc\u05b7\u05c1\u05d1":         "\u05e9\u05bc\u05b7\u05c1\u05d1",
+		"Phone\u2800\u2800 2026\u2800now":        "Phone 2026 now",
+		"\u0301Pho\u034f\u17b4ne \u0301x":        "Phone x",
+		"\U00013441\U0001d159":                   "",
 	} {
 		if got := deviceName(said); got != want {
 			t.Errorf("%+q: %+q", said, got)
@@ -316,4 +325,47 @@ func TestAConnectionEndsWithALoginThatIsOver(t *testing.T) {
 	r.server.CloseOldLogins()
 	ended(t, conn)
 	r.read(script)
+}
+
+// Neither the install of the editor nor a photo goes through act.
+func TestAnUploadUnderWayEndsWithItsLogin(t *testing.T) {
+	r := newRig(t)
+	r.add("a")
+	r.editorHost()
+	folder := filepath.Join(t.TempDir(), "photos")
+	r.server.cfg.Photos = photos.New(folder)
+	cookie := r.loginAs("one")
+	id := r.devices()[0].ID
+	png := "\x89PNG\r\n\x1a\n" + strings.Repeat("x", 600)
+	r.check(r.store.DeleteLogin(id))
+	for route, body := range map[string]string{
+		"POST /api/editor/install": `{"accept_license":true,"version":"1.2.3"}`, "POST /api/sessions/{id}/chat/photos": png, "POST /api/sessions/{id}/terminal/photos": png,
+	} {
+		method, path, _ := strings.Cut(route, " ")
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		browser(cookie)(req)
+		req.SetPathValue("id", "a")
+		answer := httptest.NewRecorder()
+		r.server.table()[route](answer, withLogin(req, id))
+		if answer.Code != 401 {
+			t.Errorf("%s: %d %s", route, answer.Code, answer.Body)
+		}
+	}
+	if left, _ := os.ReadDir(folder); len(left) != 0 || r.server.editorJob.isRunning() {
+		t.Errorf("%d photos were kept, or the editor is being installed", len(left))
+	}
+}
+
+func TestTheBellKnowsItsReadersOwnLogin(t *testing.T) {
+	r := newRig(t)
+	mine := r.loginAs("mine")
+	r.check(r.bell.Send(t.Context(), notifier.DeviceEvent(r.devices()[0].ID, "mine", false)))
+	r.check(r.bell.Send(t.Context(), notifier.DeviceEvent("another", "theirs", false)))
+	_, raw := r.call("GET", "/api/notifications", "", browser(mine))
+	if strings.Count(raw, `"own":true`) != 1 || strings.Index(raw, `"own":true`) < strings.Index(raw, "theirs") {
+		t.Error(raw)
+	}
+	if _, raw := r.call("GET", "/api/notifications", ""); strings.Contains(raw, `"own"`) {
+		t.Error(raw)
+	}
 }

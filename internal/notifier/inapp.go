@@ -38,6 +38,8 @@ type Bell struct {
 	// Server is the key of the Helmyard where it rang, absent for this one. The key of the wait has it
 	// in front, and the ids belong to that server.
 	Server string `json:"server,omitempty"`
+	// Own is set in an answer to the browser whose login it tells of. It is not kept.
+	Own bool `json:"own,omitempty"`
 }
 
 // History keeps the bells across restarts; the ledger does.

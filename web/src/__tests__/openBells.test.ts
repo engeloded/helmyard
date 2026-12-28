@@ -122,6 +122,56 @@ describe('the badge for a new device', () => {
     expect(again.result.current.unread).toBe(0)
   })
 
+  it('asks again each time the live feed opens, for what came in the gap', async () => {
+    localStorage.setItem('helmyard-bell-seen', '3')
+    const feeds: { onopen?: () => void }[] = []
+    api.createNotificationsWebSocket.mockImplementation(() => {
+      const feed: { close: () => void; onopen?: () => void } = { close: () => {} }
+      feeds.push(feed)
+      return feed
+    })
+    const { result } = await start([])
+    api.getNotifications.mockResolvedValue({ items: [device(5)] })
+    act(() => feeds[0].onopen?.())
+    await waitFor(() => expect(result.current.unread).toBe(1))
+  })
+
+  it('keeps what came live while an answer was on its way, and only that', async () => {
+    const feed: { close: () => void; onopen?: () => void } = { close: () => {} }
+    api.createNotificationsWebSocket.mockImplementation((onData: (bell: Bell) => void) => {
+      say = onData
+      return feed
+    })
+    const { result } = await start([device(5), device(4)])
+    let answer: (list: { items: Bell[] }) => void = () => {}
+    api.getNotifications.mockReturnValue(new Promise((done) => (answer = done)))
+    act(() => feed.onopen?.())
+    act(() => say(device(6)))
+    await act(async () => answer({ items: [device(5)] }))
+    expect(ids(result.current.items)).toEqual([6, 5])
+  })
+
+  it('does not count the login of this very browser', async () => {
+    localStorage.setItem('helmyard-bell-seen', '3')
+    const { result } = await start([device(6, { own: true }), device(5)])
+    expect(result.current.unread).toBe(1)
+  })
+
+  it('does not count what came while the bell was open', async () => {
+    const hook = await start([], true)
+    act(() => say(device(5)))
+    hook.rerender({ open: false })
+    expect(hook.result.current.unread).toBe(0)
+  })
+
+  it('does not go back behind what another tab has seen', async () => {
+    const hook = await start([device(5)])
+    localStorage.setItem('helmyard-bell-seen', '9')
+    hook.rerender({ open: true })
+    await act(async () => {})
+    expect(localStorage.getItem('helmyard-bell-seen')).toBe('9')
+  })
+
   it('does no harm where the storage throws', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('denied')

@@ -55,6 +55,8 @@ function NameEditor({ login, onDone, toast }: { login: Login; onDone: (changed: 
       readOnly={saving}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
+        // Enter and Escape are the input method's while it puts a word together.
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return
         if (event.key === 'Enter') {
           event.preventDefault()
           void finish(true, true)

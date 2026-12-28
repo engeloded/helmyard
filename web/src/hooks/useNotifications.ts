@@ -76,10 +76,9 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
     setSeen((last) => Math.max(last ?? 0, id))
     storeSeen(Math.max(storedSeen() ?? 0, id))
   }, [])
-  const isMissed = (n: Bell) => n.asks === 'new_device' && seen !== null && n.id > seen
+  const isMissed = (n: Bell) => n.asks === 'new_device' && !n.own && seen !== null && n.id > seen
   const unread = items.filter((n) => unreadIds.includes(n.id) || isMissed(n)).length
   const hasMark = useRef(seen !== null)
-  const hasLoaded = useRef(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [usingPoll, setUsingPoll] = useState(false)
@@ -96,6 +95,11 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
   // addOne is the live WS feed callback: a single new event from the daemon's
   // notifier. It merges into the local list (newest-first) and
   // bumps the unread counter when the id is genuinely new.
+  // What comes while the bell is open is read at once.
+  const openRef = useRef(open)
+  useEffect(() => {
+    openRef.current = open
+  }, [open])
   const addOne = useCallback((ev: Bell) => {
     if (!mountedRef.current) return
     setItems((prev) => {
@@ -105,7 +109,7 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
     })
     if (ev.id > highestSeenRef.current) {
       highestSeenRef.current = ev.id
-      setUnreadIds((ids) => [...ids, ev.id])
+      if (!openRef.current) setUnreadIds((ids) => [...ids, ev.id])
     }
   }, [])
 
@@ -119,14 +123,13 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
   // bell. A browser without that mark takes what is there at its first poll as seen, its
   // own login included.
   const poll = useCallback(async () => {
+    const before = highestSeenRef.current
     try {
       const res = await getNotifications()
       if (!mountedRef.current) return
-      // The first answer must not lose what came live while it was on its way.
-      const isFirst = !hasLoaded.current
-      hasLoaded.current = true
       const newest = highestOf(res.items)
-      setItems((prev) => (isFirst ? [...prev.filter((n) => n.id > newest), ...res.items] : res.items))
+      // What came live while the answer was on its way must not get lost.
+      setItems((prev) => [...prev.filter((n) => n.id > Math.max(before, newest)), ...res.items])
       if (!hasMark.current) {
         hasMark.current = true
         see(newest)
@@ -177,6 +180,9 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
       },
     )
 
+    // The live feed brings nothing of what was before it, the first time and after each gap.
+    ws.onopen = () => void poll()
+
     ws.onclose = () => {
       if (!mountedRef.current) return
       startPolling()
@@ -189,12 +195,11 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
     }
 
     wsRef.current = ws
-  }, [addOne, startPolling, stopPolling])
+  }, [addOne, poll, startPolling, stopPolling])
 
   useEffect(() => {
     mountedRef.current = true
     connectWS()
-    // The live feed brings nothing of what was before it.
     void poll()
 
     return () => {

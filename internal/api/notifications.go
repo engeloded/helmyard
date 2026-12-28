@@ -26,6 +26,11 @@ func (s *Server) listBells(w http.ResponseWriter, r *http.Request) {
 			items = append(items, bell)
 		}
 	}
+	if login := loginOf(r); login != "" {
+		for i := range items { // a copy of the bell's
+			items[i].Own = items[i].Key == notifier.DeviceKey(login)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 

@@ -477,6 +477,8 @@ export interface Bell {
   in_terminal?: boolean
   /** The key of the server where it rang, absent for this one. */
   server?: string
+  /** It tells of this browser's own login. */
+  own?: boolean
 }
 
 /** A browser that is logged in. */

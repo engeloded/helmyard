@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
+	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/notifier"
 )
@@ -59,5 +65,44 @@ func TestALoginIsToldBeforeTheDaemonEnds(t *testing.T) {
 		}
 	default:
 		t.Error("the daemon ended before the alert was sent")
+	}
+}
+
+// Once an hour the loop closes what a login still holds that is over, and each login is on the bell once.
+func TestTheLoopClosesWhatALoginLeftOpen(t *testing.T) {
+	r := newRig(t)
+	r.opts.Config.Alerts.Browser = true
+	d, err := Start(t.Context(), r.opts)
+	r.check(err)
+	defer func() { d.api.Stop(); d.api.Wait(); r.check(d.Close()) }()
+	server := httptest.NewServer(d.api.Handler())
+	defer server.Close()
+
+	secret := strings.Repeat("s", 43)
+	hash := sha256.Sum256([]byte(secret))
+	_, err = d.store.AddLogin("one", "Safari on iPhone", hex.EncodeToString(hash[:]))
+	r.check(err)
+	host, err := appdir.BrowserHost(r.opts.DataDir)
+	r.check(err)
+	_, port, err := net.SplitHostPort(d.Addr())
+	r.check(err)
+	conn, _, err := (&websocket.Dialer{Subprotocols: []string{"helmyard"}}).Dial(strings.Replace(server.URL, "http", "ws", 1)+"/api/ws",
+		http.Header{"Host": {host}, "Origin": {"http://" + host}, "Cookie": {"helmyard-" + port + "=" + secret}})
+	r.check(err)
+	defer conn.Close()
+	r.check(d.store.DeleteLogin("one")) // closes nothing by itself
+	d.pruned = time.Time{}              // an hour ago or more
+	r.check(d.observe(t.Context()))
+	r.check(conn.SetReadDeadline(time.Now().Add(10 * time.Second)))
+	for err == nil {
+		_, _, err = conn.ReadMessage()
+	}
+	if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
+		t.Error("the connection stayed open")
+	}
+
+	d.tell(true)(notifier.DeviceEvent("two", "Firefox on Linux", false))
+	if bells := d.Bell().Recent(0); len(bells) != 1 {
+		t.Errorf("%+v", bells)
 	}
 }

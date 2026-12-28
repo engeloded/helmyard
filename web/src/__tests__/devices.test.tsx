@@ -146,6 +146,35 @@ describe('DevicesPanel', () => {
     expect(api.rename).toHaveBeenCalledTimes(key === 'Enter' ? 1 : 0)
   })
 
+  it('leaves Enter and Escape to an input method that puts a word together', async () => {
+    await show()
+    const input = rename('Safari on iPhone')
+    fireEvent.change(input, { target: { value: 'My ph' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('textbox')).toHaveValue('My ph')
+    expect(api.rename).not.toHaveBeenCalled()
+  })
+
+  it('does not take the focus back when the field was left for something else', async () => {
+    await show()
+    const input = rename('Safari on iPhone')
+    fireEvent.change(input, { target: { value: 'My phone' } })
+    await act(async () => void fireEvent.blur(input))
+    expect(pencil('Safari on iPhone')).not.toHaveFocus()
+  })
+
+  it('can be saved again after a failure', async () => {
+    await show()
+    const input = rename('Safari on iPhone')
+    fireEvent.change(input, { target: { value: 'My phone' } })
+    api.rename.mockRejectedValueOnce(new Error('offline'))
+    await act(async () => void fireEvent.keyDown(input, { key: 'Enter' }))
+    await act(async () => void fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }))
+    expect(api.rename).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
   it('moves the focus to the heading once another login is ended', async () => {
     await show()
     const dialog = logOutOf('Safari on iPhone')

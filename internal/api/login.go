@@ -290,6 +290,12 @@ func (s *Server) stillIn(login string) bool {
 	return there
 }
 
+// hasEnded reports that the browser that asks was logged out since the request came in.
+func (s *Server) hasEnded(r *http.Request) bool {
+	login := loginOf(r)
+	return login != "" && !s.stillIn(login)
+}
+
 // CloseOldLogins closes what a login still holds open that was over in the meantime. An open connection is
 // no use of a login, and the list of devices does not have one that is over.
 func (s *Server) CloseOldLogins() {

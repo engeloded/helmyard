@@ -451,3 +451,39 @@ func TestNothingIsAddedToAnAnswer(t *testing.T) {
 		}
 	}
 }
+
+// The body of a change can come long after its head. Without its login it goes no further.
+func TestAForwardedChangeEndsWithTheLogin(t *testing.T) {
+	arrived, ended := make(chan struct{}), make(chan error, 1)
+	r, _ := newHubRig(t, func(w http.ResponseWriter, q *http.Request) {
+		_, _ = q.Body.Read(make([]byte, 1))
+		close(arrived)
+		_, err := io.ReadAll(q.Body)
+		ended <- err
+	})
+	cookie := r.login()
+	body, more := io.Pipe()
+	defer more.Close()
+	req, err := http.NewRequest("POST", r.http.URL+"/api/servers/abcdef/api/sessions/a/chat/messages", body)
+	r.check(err)
+	browser(cookie, with("Origin", r.page))(req)
+	go func() {
+		if res, err := http.DefaultClient.Do(req); err == nil {
+			_ = res.Body.Close()
+		}
+	}()
+	_, err = more.Write([]byte(`{"text":`))
+	r.check(err)
+	<-arrived
+	if status, _ := r.call("DELETE", "/api/logins/"+r.devices()[0].ID, ""); status != 204 {
+		t.Fatal(status)
+	}
+	select {
+	case err := <-ended:
+		if err == nil {
+			t.Error("the server got a whole body")
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the change is still under way")
+	}
+}

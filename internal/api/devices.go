@@ -27,22 +27,29 @@ type Device struct {
 	Current bool `json:"current"`
 }
 
-// maxMarks is how many accents one letter can carry. More would run into the lines around it.
-const maxMarks = 2
+// maxMarks is how many vowels, accents and the like one letter can carry. Hindi, Burmese and Tibetan need
+// some. Many more would run into the lines around them.
+const maxMarks = 5
 
-// blankLetters count as letters and show nothing.
-const blankLetters = "\u115f\u1160\u3164\uffa0"
+// invisible count as letters, marks or signs and show nothing.
+const invisible = "\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0\U00013441\U00013442\U0001d159"
+
+// blankSign looks like a space and does not count as one.
+const blankSign = '\u2800'
 
 // deviceName makes one line of what a browser says of itself, "" when nothing of it could be read. The
 // blanks in it are single ones, so that it does not look like the columns of a table. A login does not fail
 // for its name.
 func deviceName(said string) string {
-	marks, readable := 0, false
+	marks, readable := maxMarks, false // a mark needs a letter before it
 	kept := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(blankLetters, r) {
+		switch {
+		case strings.ContainsRune(invisible, r):
 			return -1
-		}
-		if unicode.Is(unicode.M, r) {
+		case r == blankSign, unicode.IsSpace(r):
+			marks = maxMarks
+			return ' '
+		case unicode.Is(unicode.M, r):
 			if marks++; marks > maxMarks {
 				return -1
 			}
