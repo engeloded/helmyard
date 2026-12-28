@@ -25,6 +25,12 @@ const (
 // ScreenEnv are the variables with which a user chooses the screen of Claude.
 var ScreenEnv = []string{ClaudeNormalScreen, claudeFullScreen}
 
+// Where the host's administrator sets the agents up, for all users.
+var (
+	claudeManagedDirs = []string{"/etc/claude-code", "/Library/Application Support/ClaudeCode"}
+	codexSystemDir    = "/etc/codex"
+)
+
 // ScreenSetup is what can say which screen an agent of a session draws on.
 type ScreenSetup struct {
 	// ConfigDir is the folder of the agent's own files, and Cwd the one it starts in.
@@ -70,13 +76,16 @@ func claudeScreenChosen(s ScreenSetup) bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc([]string{
+	files := []string{
 		filepath.Join(s.ConfigDir, "settings.json"),
 		filepath.Join(s.Cwd, ".claude", "settings.json"),
 		filepath.Join(s.Cwd, ".claude", "settings.local.json"),
-		"/etc/claude-code/managed-settings.json",
-		"/Library/Application Support/ClaudeCode/managed-settings.json",
-	}, claudeFileChooses)
+	}
+	for _, dir := range claudeManagedDirs {
+		parts, _ := filepath.Glob(filepath.Join(dir, "managed-settings.d", "*.json")) // the pattern is good
+		files = append(append(files, filepath.Join(dir, "managed-settings.json")), parts...)
+	}
+	return slices.ContainsFunc(files, claudeFileChooses)
 }
 
 func claudeFileChooses(path string) bool {
@@ -101,7 +110,15 @@ func codexScreenChosen(s ScreenSetup) bool {
 	if slices.ContainsFunc(s.Command, func(arg string) bool { return arg == "--no-alt-screen" || strings.Contains(arg, "alternate_screen") }) {
 		return true
 	}
-	files := []string{filepath.Join(s.ConfigDir, "config.toml"), "/etc/codex/config.toml"}
+	files := []string{
+		filepath.Join(s.ConfigDir, "config.toml"),
+		filepath.Join(codexSystemDir, "config.toml"),
+		filepath.Join(codexSystemDir, "managed_config.toml"),
+	}
+	// A profile has a file of its own.
+	for _, name := range codexProfiles(s.Command) {
+		files = append(files, filepath.Join(s.ConfigDir, name+".config.toml"))
+	}
 	// A project can have its own, in its folder or above.
 	for dir := s.Cwd; filepath.IsAbs(dir); dir = filepath.Dir(dir) {
 		files = append(files, filepath.Join(dir, ".codex", "config.toml"))
@@ -110,6 +127,20 @@ func codexScreenChosen(s ScreenSetup) bool {
 		}
 	}
 	return slices.ContainsFunc(files, codexFileChooses)
+}
+
+// codexProfiles are the ones that the command names.
+func codexProfiles(command []string) (names []string) {
+	for i, arg := range command {
+		name, ok := strings.CutPrefix(arg, "--profile=")
+		if !ok && (arg == "--profile" || arg == "-p") && i+1 < len(command) {
+			name, ok = command[i+1], true
+		}
+		if ok && name != "" && name == filepath.Base(name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // codexFileChooses looks for the key in any table or profile, outside comments.

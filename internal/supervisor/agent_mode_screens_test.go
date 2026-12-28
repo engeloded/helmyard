@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -202,5 +203,64 @@ func testPlan(t *testing.T, kind store.Harness, screen func(string) harness.Scre
 	rows, no := dialogIn(screen("plan-small"))
 	if hold, err := toldHold(rows, nil); no != "" || err != nil || hold != HoldPlan {
 		t.Errorf("plan-small: %q, %q, %v", no, hold, err)
+	}
+}
+
+// A plan that is longer than the window has its beginning in the scrollback on the normal screen. The
+// dialog is known then by the file that it names and the words in sight.
+func TestPlanWhoseBeginningScrolledOff(t *testing.T) {
+	recorded := recordedScreens(t, "agent_mode_screens.txt")
+	const file = "/h/.claude/plans/plan-a-file-00000000-0000-4000-8000-000000000000.md"
+	text := "Context: you asked for an empty file named b. Change: create /work/shop/b, leaving it untouched if it already " +
+		"exists: touch /work/shop/b. Verification: wc -c /work/shop/b reports 0 for a newly created file."
+	// The same dialog in windows of 24 rows and of 16, below which the rest has no room.
+	tall := recorded["claude-normal-plan"]
+	rows := strings.Split(tall.Styled, "\n")
+	ask := slices.IndexFunc(rows, func(row string) bool { return strings.Contains(row, claudePlanAsks) })
+	cut := harness.Screen{Styled: strings.Join(rows[ask-7:], "\n")}
+	for name, view := range map[string]harness.Screen{"a window of 24 rows": cut, "a window of 16": recorded["claude-normal-plan-small"]} {
+		p, ok := readPlanPage(view)
+		if !ok || len(p.choices) != 3 || p.clipped || p.cursor != 1 || p.own != 3 {
+			t.Fatalf("%s: %t %+v", name, ok, p)
+		}
+		if strings.Contains(p.choices[2].label, "more lines") {
+			t.Errorf("%s: the footer is in a choice: %q", name, p.choices[2].label)
+		}
+		if !p.shows(text, file) {
+			t.Errorf("%s: the plan is not known: %+v", name, p)
+		}
+		if p.shows(text, "/h/.claude/plans/another.md") || p.shows("# Another plan", file) {
+			t.Errorf("%s: another plan is taken for it", name)
+		}
+	}
+	// What the messages say below it, or a box, means that the dialog is gone.
+	for name, below := range map[string]string{"a message box": "\n────────\n❯ \n────────", "more output": "\n● Done\n"} {
+		if _, ok := readPlanPage(harness.Screen{Styled: cut.Styled + below}); ok {
+			t.Errorf("%s below it: read", name)
+		}
+	}
+}
+
+// On the normal screen the line of the keys follows the transcript at once, with no message box.
+func TestCodexGoesBackOnTheNormalScreen(t *testing.T) {
+	rewind := harness.RewindOf(store.HarnessCodex)
+	read := func(v harness.Screen) (harness.Marked, bool) {
+		return rewind.Marked(v.Rows(), harness.InverseOnly(v.Styled))
+	}
+	footer := "  \x1b[38;5;75mBrowsing transcript\x1b[39m · ↑↓/jk scroll · ↵ rewind · esc back"
+	footer = strings.TrimPrefix(footer, "  ")
+	// A message that is higher than the window: what is marked goes on to the line of the keys.
+	rows := strings.Split(recordedScreens(t, "rewind_screens.txt")["x45t-1"].Styled, "\n")
+	end := slices.IndexFunc(rows, func(row string) bool { return strings.Contains(row, "note 6 of a long message") })
+	tall := harness.Screen{Styled: strings.Join(append(slices.Clone(rows[:end+1]), footer), "\n")}
+	whole := "Reply with just: tall\nnote 1 of a long message\nnote 2 of a long message\nnote 3 of a long message\n" +
+		"note 4 of a long message\nnote 5 of a long message\nnote 6 of a long message\nnote 7 of a long message"
+	if marked, ok := read(tall); !ok || !rewind.Shows(marked.Text, whole) {
+		t.Errorf("a message that is higher than the window reads %+v, %t", marked, ok)
+	}
+	// What a message says about the keys is not the line of the keys.
+	quoted := harness.Screen{Styled: "\x1b[7mhello\x1b[0m\n" + footer + "\n\n› Ask Codex to do anything\n  status"}
+	if marked, ok := read(quoted); ok {
+		t.Errorf("a quoted line of keys reads %+v", marked)
 	}
 }

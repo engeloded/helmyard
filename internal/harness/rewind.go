@@ -159,12 +159,17 @@ func claudeRewindChoice(rows []string) (RewindChoice, bool) {
 // screen, not on the normal one.
 var codexBrowsing = regexp.MustCompile(`^(?:  Browsing|Browsing transcript )`)
 
+func isCodexBrowsing(row string) bool {
+	return codexBrowsing.MatchString(row) && strings.Contains(row, "↵ rewind")
+}
+
 func codexMarked(rows, inverse []string) (Marked, bool) {
-	browsing := false
-	for _, row := range rows {
-		browsing = browsing || codexBrowsing.MatchString(row) && strings.Contains(row, "↵ rewind")
+	// The line of the keys is the last one: what a message says above it is none.
+	keys := len(rows) - 1
+	for keys >= 0 && strings.TrimSpace(rows[keys]) == "" {
+		keys--
 	}
-	if !browsing {
+	if keys < 0 || !isCodexBrowsing(rows[keys]) {
 		return Marked{}, false
 	}
 	marked, last := Marked{Row: -1, Later: -1}, 0
@@ -184,7 +189,8 @@ func codexMarked(rows, inverse []string) (Marked, bool) {
 	marked.Text = strings.Join(text, "\n")
 	// One that is higher than the screen shows its beginning.
 	for _, row := range rows[last+1:] {
-		if strings.HasPrefix(row, "───") {
+		// The message box is below it on the alternate screen, the keys at once on the normal one.
+		if strings.HasPrefix(row, "───") || isCodexBrowsing(row) {
 			marked.Text += "…"
 		}
 		if strings.TrimSpace(row) != "" {

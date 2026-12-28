@@ -40,6 +40,13 @@ func TestScreenChosen(t *testing.T) {
 		{name: "a dotted key", h: codex, files: map[string]string{"config/config.toml": "tui.alternate_screen=\"auto\"\n"}, want: true},
 		{name: "an inline table", h: codex, files: map[string]string{"config/config.toml": "tui = { alternate_screen = \"auto\" }\n"}, want: true},
 		{name: "a project's", h: codex, files: map[string]string{"work/.codex/config.toml": "[tui]\nalternate_screen = \"always\"\n"}, want: true},
+		{name: "a profile's file", h: codex, command: []string{"codex", "--profile", "work"}, files: map[string]string{"config/work.config.toml": "[tui]\nalternate_screen = \"always\"\n"}, want: true},
+		{name: "a profile in one word", h: codex, command: []string{"codex", "--profile=work"}, files: map[string]string{"config/work.config.toml": "tui.alternate_screen = \"always\"\n"}, want: true},
+		{name: "a profile by its short option", h: codex, command: []string{"codex", "-p", "work"}, files: map[string]string{"config/work.config.toml": "tui.alternate_screen = \"always\"\n"}, want: true},
+		{name: "a profile that is not used", h: codex, files: map[string]string{"config/work.config.toml": "tui.alternate_screen = \"always\"\n"}},
+		{name: "Claude's managed parts", h: claude, files: map[string]string{"managed/managed-settings.d/10-screen.json": `{"tui":"default"}`}, want: true},
+		{name: "other managed parts", h: claude, files: map[string]string{"managed/managed-settings.d/10-theme.json": `{"theme":"x"}`}},
+		{name: "Codex's managed configuration", h: codex, files: map[string]string{"managed/managed_config.toml": "[tui]\nalternate_screen = \"always\"\n"}, want: true},
 		{name: "a comment", h: codex, files: map[string]string{"config/config.toml": "# alternate_screen = \"always\"\n[tui]\ntheme = \"x\" # alternate_screen\n"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,6 +63,10 @@ func TestScreenChosen(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			// The folders of the host's administrator.
+			claudeDirs, codexDir := claudeManagedDirs, codexSystemDir
+			t.Cleanup(func() { claudeManagedDirs, codexSystemDir = claudeDirs, codexDir })
+			claudeManagedDirs, codexSystemDir = []string{filepath.Join(dir, "managed")}, filepath.Join(dir, "managed")
 			got := ScreenChosen(tc.h, ScreenSetup{
 				ConfigDir: filepath.Join(dir, "config"), Cwd: filepath.Join(dir, "work"), Command: tc.command,
 				HasEnv: func(name string) bool { return slices.Contains(tc.env, name) },

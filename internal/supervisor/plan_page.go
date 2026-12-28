@@ -51,6 +51,7 @@ var (
 	// planTop is above Claude's dialog on the normal screen, where the alternate one has blocks.
 	planTop = regexp.MustCompile(`^─{20,}$`)
 
+	planMore        = regexp.MustCompile(`^\s*[↑↓] \d+ more lines?\s*$`)
 	codexPlanStarts = regexp.MustCompile(`^• Proposed Plan\s*$`)
 )
 
@@ -112,6 +113,9 @@ func claudePlanPage(above, below []string) (planPage, bool) {
 		}
 		rule--
 	}
+	if rule < 0 {
+		return planPage{}, false
+	}
 	for i := rule - 1; i >= 0; i-- {
 		switch text := strings.TrimSpace(strings.TrimRight(above[i], " ↑↓")); {
 		case strings.HasPrefix(text, "▔") || planTop.MatchString(text):
@@ -121,7 +125,10 @@ func claudePlanPage(above, below []string) (planPage, bool) {
 			p.shown = append(p.shown, text)
 		}
 	}
-	return planPage{}, false
+	// On the normal screen the beginning of a long plan is in the scrollback. shows asks for the file
+	// that the footer names and for each word in sight, so the dialog is still known by those. With
+	// no top, nothing may follow the footer: that would be a dialog that is gone.
+	return p, p.file != "" && strings.HasSuffix(plain(strings.Join(footer, "")), "esctocancel")
 }
 
 func codexPlanPage(above, below []string) (planPage, bool) {
@@ -151,6 +158,13 @@ func codexPlanPage(above, below []string) (planPage, bool) {
 // readPlanChoices reads the numbered lines, each with the rows it takes, and returns what is
 // below them. An arrow in place of the cursor says that there are more of them that way.
 func readPlanChoices(rows []string) (p planPage, below []string, ok bool) {
+	// Claude can count what it could not draw of the plan, where the empty row below the choices is.
+	rows = slices.Clone(rows)
+	for i, row := range rows {
+		if planMore.MatchString(row) {
+			rows[i] = ""
+		}
+	}
 	list, below := untilBlank(rows)
 	for _, row := range list {
 		m := planChoiceRow.FindStringSubmatch(row)
