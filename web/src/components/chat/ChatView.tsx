@@ -179,7 +179,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   }, [onScreen])
   const { said, closeSaid, onLook } = useSaid(lookAt)
   const seen = useAgentDialog(sessionId, { active: announced !== undefined || (canWrite && canHold), canWrite: canWrite && !announced?.in_terminal, announced: announced !== undefined, menu: box.menu, sending: box.outgoing?.state === 'sending', onMenuGone: outbox.menuGone, onScreen: onLook })
-  const screen = isAway ? { ...seen, hold: '' as const, dialog: null } : seen
+  const screen = isAway ? { ...seen, hold: '' as const, dialog: null, isMenu: false } : seen
   const dialog = announced !== undefined || screen.hold !== ''
   // What is on the screen wins over what was announced: any other dialog there gets its own card.
   // So with the card of a plan there is no dialog that a key could go to.

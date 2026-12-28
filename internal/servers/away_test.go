@@ -484,3 +484,11 @@ func TestARefusalCountsAlsoWhenTheAttemptWasGivenUp(t *testing.T) {
 		}
 	}
 }
+
+func TestPatienceGrowsUpToAnEnd(t *testing.T) {
+	for ended, want := range map[int]time.Duration{0: patience, 1: 3 * patience, 2: mostPatience, 3: mostPatience, 20: mostPatience, 40: mostPatience} {
+		if got := patienceAfter(ended); got != want {
+			t.Errorf("after %d: %s, not %s", ended, got, want)
+		}
+	}
+}

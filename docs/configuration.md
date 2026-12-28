@@ -94,7 +94,7 @@ server and get its alerts, but cannot open or start sessions there. If the conne
 Two different releases that still fit each other work as usual.
 
 When a server cannot be reached, such as while your VPN is off, a line at the top of every page says which one and why, with "Try
-again":
+again". Over a terminal of another server it is only a word in the corner, which opens with a click:
 
 - A connection that dies without a word is noticed within about 20 seconds. Until then, what you do there waits. After that it is
   refused at once.

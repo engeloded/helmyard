@@ -2,7 +2,6 @@ package servers
 
 import (
 	"context"
-	"math"
 	"net"
 	"slices"
 	"strings"
@@ -51,13 +50,22 @@ func (h *Hub) stir(slept bool) {
 		case m.link != nil:
 			go m.link.Check(answers)
 		case !m.status.needsUser():
-			has := min(patience*time.Duration(math.Pow(3, float64(m.ended))), mostPatience)
 			if slept {
-				has = 0 // the clock of the attempt stood still meanwhile
+				m.try(0) // the clock of the attempt stood still meanwhile
+			} else {
+				m.try(patienceAfter(m.ended))
 			}
-			m.try(has)
 		}
 	}
+}
+
+// patienceAfter is the patience after so many attempts in a row that were given up.
+func patienceAfter(ended int) time.Duration {
+	has := patience
+	for ; ended > 0 && has < mostPatience; ended-- {
+		has *= 3
+	}
+	return has
 }
 
 // needsUser says that trying again by itself is of no use, or does harm. Another host key is seen
