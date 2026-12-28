@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { HookStatus, SetupInfo, SetupSettings } from '../api/setup'
 import { APIError, type ConfigField, type ConfigFile } from '../api/types'
 import { HooksPanel } from '../components/setup/HooksPanel'
+import { ListenStep } from '../components/setup/ListenStep'
 import { useAgentHooks } from '../hooks/useAgentHooks'
 import { SetupPage } from '../routes/pages/SetupPage'
+import { readListen } from '../lib/listen'
 import { viewChoice } from '../lib/view'
 import { renderInRouter } from './renderInRouter'
 
@@ -23,7 +25,7 @@ const MISSING = [hook('claude', 'missing', ["set the Stop hook: 'x' hook claude"
 const UNAPPROVED = [hook('claude', 'ok'), hook('codex', 'unapproved', ["approve the Stop hook: 'x' hook codex"])]
 const info = (by = ''): SetupInfo => ({
   pending: true, agents: [{ harness: 'claude', program: '/bin/claude' }, { harness: 'codex', program: '' }],
-  listen: { address: '127.0.0.1:7171', by, network: ['192.0.2.7'] },
+  listen: { address: '127.0.0.1:7171', by, waits_for: '', network: ['192.0.2.7'] },
 })
 const agent = (name: 'claude' | 'codex') => ({ name, harness: name, command: [name], base_url: '', api_key: null })
 const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
@@ -113,6 +115,17 @@ describe('SetupPage', () => {
     press('Skip the setup')
     await waitFor(() => expect(api.finishSetup).toHaveBeenCalled())
     expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('says that an address is waited for, also one that the command line sets', async () => {
+    const address = '10.8.0.20:7171'
+    for (const by of ['', '--addr']) {
+      const shown = render(<ListenStep info={{ ...info(by), listen: { address, by, waits_for: address, network: [] } }} listen={readListen(address)} onChange={() => {}} />)
+      expect(screen.getByText(/At present Helmyard answers only on this machine/)).toBeInTheDocument()
+      shown.unmount()
+    }
+    render(<ListenStep info={info()} listen={readListen(address)} onChange={() => {}} />)
+    expect(screen.queryByText(/At present/)).toBeNull()
   })
 
   it('writes only what changed, warns of plain HTTP, and says where a new port leads', async () => {

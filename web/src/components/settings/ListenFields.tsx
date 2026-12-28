@@ -72,13 +72,27 @@ export function ListenFields({ listen, network, port, onChange }: Props) {
   )
 }
 
+/** Says that the address is not served, while this machine does not have it. */
+export function ListenWaits({ info }: { info: SetupInfo }) {
+  if (!info.listen.waits_for) return null
+  return (
+    <p className="break-words text-sm">
+      At present Helmyard answers only on this machine. It waits for <code className="font-mono">{info.listen.waits_for}</code>, an address that this machine does not have now (a VPN that is not up?), and will answer there too once
+      the address is there.
+    </p>
+  )
+}
+
 /** What sets the address over the configuration. */
 export function ListenOverride({ info }: { info: SetupInfo }) {
   return (
-    <p className="break-words text-sm">
-      Helmyard is served at <code className="font-mono">{info.listen.address}</code>. That is set by <code className="font-mono">{info.listen.by}</code> on the machine, which counts more than the configuration, so it cannot be
-      changed here.
-    </p>
+    <div className="space-y-3">
+      <ListenWaits info={info} />
+      <p className="break-words text-sm">
+        The address of Helmyard is <code className="font-mono">{info.listen.address}</code>. That is set by <code className="font-mono">{info.listen.by}</code> on the machine, which counts more than the configuration, so it cannot be
+        changed here.
+      </p>
+    </div>
   )
 }
 
@@ -120,6 +134,7 @@ export function ListenControl({ value, isWrong, onSet }: ControlProps) {
           <code className="font-mono">{info.listen.by}</code> on the machine sets the address now, but the one in the file has to be right before anything can be saved.
         </p>
       )}
+      {info && <ListenWaits info={info} />}
       <ListenFields
         listen={readListen(value)}
         network={info?.listen.network ?? []}

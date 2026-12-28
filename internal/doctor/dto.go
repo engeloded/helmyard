@@ -17,6 +17,8 @@ type Diagnostics struct {
 	DefaultMissing string `json:"default_missing,omitempty"`
 	// Versions are those of the agents' programs.
 	Versions []AgentVersion `json:"versions,omitempty"`
+	// WaitsFor is the address to listen at while the machine does not have it.
+	WaitsFor string `json:"waits_for,omitempty"`
 }
 
 // AgentVersion is one program of Claude Code or Codex, and the newest version of it that

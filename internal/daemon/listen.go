@@ -108,6 +108,7 @@ func (d *Daemon) awaitAddress(ctx context.Context, serve func(net.Listener)) {
 		l, err := d.open(networkOf(net.ParseIP(host)), d.missing)
 		if err == nil {
 			log.Printf("daemon: %s is there now, and served", d.missing)
+			d.came.Store(true)
 			serve(l)
 			return
 		}

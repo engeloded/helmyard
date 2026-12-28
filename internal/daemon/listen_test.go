@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/client"
 )
 
 func needIPv6(t *testing.T) {
@@ -241,7 +243,29 @@ func TestAMissingAddressIsTakenOnceItIsThere(t *testing.T) {
 	if port == "0" || d.Addr() != "192.0.2.1:"+port {
 		t.Fatal(d.Addr())
 	}
+	told := func(want bool) {
+		t.Helper()
+		says := ""
+		if want {
+			says = d.Addr()
+		}
+		var got struct {
+			Listen struct {
+				Address string `json:"address"`
+				Waits   string `json:"waits_for"`
+			} `json:"listen"`
+		}
+		api, err := client.Open(d.dataDir)
+		r.check(err)
+		raw, err := api.Do(t.Context(), "GET", "/api/setup", nil)
+		r.check(err)
+		r.check(json.Unmarshal(raw, &got))
+		if d.WaitsFor() != says || got.Listen.Waits != says || got.Listen.Address != d.Addr() {
+			t.Errorf("%q, %+v; want %q", d.WaitsFor(), got, says)
+		}
+	}
 	answers("127.0.0.1:" + port)
+	told(true)
 	isThere.Store(true)
 	select {
 	case got := <-came:
@@ -250,6 +274,7 @@ func TestAMissingAddressIsTakenOnceItIsThere(t *testing.T) {
 			t.Error(asked)
 		}
 		answers(at)
+		told(false)
 		stop()
 		if _, err := http.Get("http://" + at); !errors.Is(err, syscall.ECONNREFUSED) {
 			t.Errorf("it still listens: %v", err)

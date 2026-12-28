@@ -119,6 +119,7 @@ func Run(ctx context.Context, o Options) []Check {
 		return r.checks
 	}
 	r.add(Check{Area: "daemon", Level: OK, Message: "runs, version " + running.Version})
+	r.waits(told.WaitsFor)
 	r.environment(told.Env)
 	r.remote(ctx)
 	if r.jiraOn() {
@@ -128,6 +129,14 @@ func Run(ctx context.Context, o Options) []Check {
 	r.versions(told.Versions)
 	r.agents(ctx, told.Agents)
 	return r.checks
+}
+
+// waits says that the address to listen at is not there.
+func (r *run) waits(address string) {
+	if address != "" {
+		r.add(Check{"network", Warn, "Helmyard answers only on this machine at present. It waits for " + address + ", an address that this machine does not have now",
+			"bring the address up, such as by starting its VPN, or choose another: helmyard network"})
+	}
 }
 
 // jiraOn says that the configuration turns the experimental Jira on. Without, it is not named.

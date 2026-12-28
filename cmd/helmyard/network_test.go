@@ -34,6 +34,7 @@ type served struct {
 	refuses       string // the path that it refuses
 	pending       bool   // the setup in the browser is to come
 	stuck         bool   // it does not come back at a new address
+	waits         int    // so many more times it says that this machine does not have the address
 	asked         []string
 }
 
@@ -50,7 +51,12 @@ func (s *served) Do(_ context.Context, method, path string, in any) (json.RawMes
 	switch method + " " + path {
 	case "GET /api/setup":
 		answer["pending"] = s.pending
-		answer["listen"] = map[string]string{"address": s.address, "by": s.by}
+		waits := ""
+		if ip, _ := (listening{Address: s.address}).parts(); s.waits > 0 && !ip.IsLoopback() {
+			s.waits--
+			waits = s.address
+		}
+		answer["listen"] = map[string]string{"address": s.address, "by": s.by, "waits_for": waits}
 	case "GET /api/config":
 		answer = map[string]any{"path": s.path, "exists": file.Exists, "revision": file.Revision, "text": string(file.Text),
 			"withheld": s.withheld, "restart": map[string]any{"available": s.how == "", "how": s.how}}
@@ -68,10 +74,12 @@ func (s *served) Do(_ context.Context, method, path string, in any) (json.RawMes
 		return nil, errors.New("the restart cut the answer off")
 	case "POST /api/login/code":
 		links := []string{"http://ab12.helmyard.localhost:7171/login#code=ABCD"}
-		if ip, _ := (listening{Address: s.address}).parts(); !ip.IsLoopback() {
+		if ip, _ := (listening{Address: s.address}).parts(); s.waits > 0 && !ip.IsLoopback() {
+			answer["waits_for"] = s.address
+		} else if !ip.IsLoopback() {
 			links = append(links, "http://"+s.address+"/login#code=ABCD")
 		}
-		answer = map[string]any{"code": "ABCD", "expires_at": time.Date(2030, 1, 2, 9, 14, 0, 0, time.Local), "links": links}
+		answer["code"], answer["expires_at"], answer["links"] = "ABCD", time.Date(2030, 1, 2, 9, 14, 0, 0, time.Local), links
 	default:
 		s.t.Fatalf("%s %s", method, path)
 	}
@@ -276,6 +284,71 @@ func TestAnAddressGivenAsAFlag(t *testing.T) {
 	s.start()
 	if err := o.at("127.0.0.1", false); err != nil || s.file() != "listen: \"127.0.0.1:7171\" # the VPN\ntasks: {mode: off}\n" || !strings.HasSuffix(out.String(), "only on this machine now.\n\n"+onLoopback) {
 		t.Errorf("%v %q\n%s", err, s.file(), out)
+	}
+}
+
+const forever = 1 << 30
+
+const saysItWaits = `At present Helmyard answers only on this machine. It waits for http://10.8.0.20:7171, an address that this
+machine does not have now (a VPN that is not up?), and will answer there too once the address is there.
+`
+
+// waitingFor is a daemon whose address this machine did not have at its start.
+func waitingFor(t *testing.T, answers string, times int) (*opening, *served, *strings.Builder) {
+	t.Helper()
+	o, s, out := openingFor(t, answers)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(s.path), 0o700), os.WriteFile(s.path, []byte("listen: 10.8.0.20:7171\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	s.start()
+	s.waits = times
+	return o, s, out
+}
+
+func TestAnAddressThatThisMachineDoesNotHaveNow(t *testing.T) {
+	o, _, out := waitingFor(t, "\n", forever)
+	if err := o.ask(); err != nil {
+		t.Fatal(err)
+	}
+	said := out.String()
+	if !strings.HasPrefix(said, saysItWaits+"\nHow will you") || strings.Count(said, saysItWaits) != 2 || !strings.Contains(said, "ssh -N") || strings.Contains(said, "10.8.0.20:7171/login") {
+		t.Error(said)
+	}
+
+	// Closing it takes back what was to come.
+	o, s, out := waitingFor(t, "2\ny\n", forever)
+	if err := o.ask(); err != nil || s.file() != "listen: \"127.0.0.1:7171\"\n" {
+		t.Errorf("%v %q", err, s.file())
+	}
+	if !strings.Contains(out.String(), "\nHelmyard will be open to the network at http://10.8.0.20:7171 once this machine has that address. Close that? [y/N] ") {
+		t.Error(out)
+	}
+}
+
+// The VPN is up again, and the daemon has not looked yet.
+func TestAnAddressThatHasJustCome(t *testing.T) {
+	o, s, out := waitingFor(t, "", 1)
+	if err := o.at("10.8.0.20", false); err != nil || !strings.Contains(out.String(), "answers at http://10.8.0.20:7171 now") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if slices.Contains(s.asked, "POST /api/config/apply") {
+		t.Error("it was restarted")
+	}
+	o, _, out = waitingFor(t, "", forever)
+	if err := o.at("10.8.0.20", false); err == nil || !strings.Contains(err.Error(), "does not answer at 10.8.0.20:7171: it still waits for that address") || strings.Contains(out.String(), "/login#") {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// Back is to a daemon that waits, which is not reached at its address.
+func TestGoingBackToAnAddressThatIsWaitedFor(t *testing.T) {
+	o, s, out := waitingFor(t, "", forever)
+	o.answers = func(_ context.Context, address string) error { return errors.New("no answer at " + address) }
+	if err := o.at("192.168.1.5", false); err == nil || !strings.HasSuffix(err.Error(), "All is as before. "+strings.TrimSpace(saysItWaits)) || s.file() != "listen: 10.8.0.20:7171\n" {
+		t.Errorf("%v %q\n%s", err, s.file(), out)
+	}
+	if !strings.Contains(out.String(), "Going back to waiting for http://10.8.0.20:7171, which can take a minute too.") {
+		t.Error(out)
 	}
 }
 

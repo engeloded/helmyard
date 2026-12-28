@@ -70,6 +70,8 @@ reaches it. This is plain HTTP: whoever can read the traffic can take over your 
 it only as far as its gateway. So do it only on a network that you trust. Notifications in the browser and installing the app do
 not work without HTTPS. If you came to the server over the internet, as to one at a cloud provider, the port may be reachable from
 there too, also at an address that looks private: use the second way then. If the page does not open, a firewall may block the port. `helmyard network --listen 127.0.0.1` goes back.
+If the server does not have the address when Helmyard starts, as when its VPN is not up yet, Helmyard answers only on the server and
+says so in `helmyard network`. It answers at the address too once that is there, without a restart.
 
 **2. Through SSH only.** Nothing is opened to the network. The installer prints one command for your own computer, a Mac or Linux,
 which keeps an SSH tunnel open:

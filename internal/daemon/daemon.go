@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/agentconf"
@@ -113,6 +114,7 @@ type Daemon struct {
 	signals    signals
 	open       opener
 	missing    string         // the address asked for, when this machine did not have it at the start
+	came       atomic.Bool    // the missing address is served since
 	listeners  []net.Listener // the address asked for, then the other loopback
 }
 
@@ -128,12 +130,22 @@ func (d *Daemon) Store() *store.Store { return d.store }
 // Supervisor acts on the daemon's sessions.
 func (d *Daemon) Supervisor() *supervisor.Supervisor { return d.supervisor }
 
-// Addr is the address the daemon was asked to listen on, with its real port.
+// Addr is the address the daemon was asked to listen on, with its real port. WaitsFor says whether it
+// is served.
 func (d *Daemon) Addr() string {
 	if d.missing != "" {
 		return d.missing
 	}
 	return d.listeners[0].Addr().String()
+}
+
+// WaitsFor is Addr while this machine does not have that address and the daemon answers at the
+// loopbacks alone, else "".
+func (d *Daemon) WaitsFor() string {
+	if d.came.Load() {
+		return ""
+	}
+	return d.missing
 }
 
 // Start opens the ledger, takes the address and catches up with what happened while no
@@ -302,7 +314,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
 		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
-		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
+		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), WaitsFor: d.WaitsFor, ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
