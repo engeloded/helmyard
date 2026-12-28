@@ -39,6 +39,8 @@ func (s *Server) savePhoto(w http.ResponseWriter, r *http.Request) (path string,
 	switch {
 	case errors.As(err, &large):
 		writeJSON(w, http.StatusRequestEntityTooLarge, apiError{Error: "The photo is larger than 20 MB."})
+	case errors.Is(err, errLoginEnded):
+		writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
 	case errors.Is(err, photos.ErrNotPhoto):
 		writeJSON(w, http.StatusUnsupportedMediaType, apiError{Error: "The file is not a PNG, JPEG, GIF or WebP picture."})
 	case err != nil:

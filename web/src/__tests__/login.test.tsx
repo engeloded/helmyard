@@ -12,7 +12,7 @@ vi.mock('../lib/loginAddress', () => ({ isCommonName: (name: string) => commonNa
 const logInMock = vi.fn()
 const checkLoginMock = vi.fn()
 vi.mock('../api/client', () => ({
-  logIn: (code: string) => logInMock(code),
+  logIn: (code: string, name: string) => logInMock(code, name),
   checkLogin: () => checkLoginMock(),
   AUTH_INVALID_EVENT: 'helmyard:auth-invalid',
 }))
@@ -51,7 +51,7 @@ describe('LoginPage', () => {
     expect(commonNameMock).toHaveBeenCalledWith(window.location.hostname)
     fireEvent.change(await field(), { target: { value: 'abcd' } })
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
-    await waitFor(() => expect(logInMock).toHaveBeenCalledWith('abcd'))
+    await waitFor(() => expect(logInMock).toHaveBeenCalledWith('abcd', expect.any(String)))
   })
 
   it('offers the code at any other address', async () => {
@@ -90,7 +90,8 @@ describe('LoginPage', () => {
     fireEvent.change(await field(), { target: { value: ' abcd ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s9'))
-    expect(logInMock).toHaveBeenCalledWith('abcd')
+    // With a name for the device, as the browser tells what it is.
+    expect(logInMock).toHaveBeenCalledWith('abcd', expect.stringContaining('Browser'))
   })
 
   it.each([

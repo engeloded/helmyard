@@ -59,7 +59,7 @@ func (s *Server) loginOrigins() []string {
 	for _, ip := range networkIPs(s.cfg.Listen) {
 		out = append(out, "http://"+net.JoinHostPort(ip, s.cfg.Port))
 	}
-	return append(out, s.cfg.Config.AllowedOrigins...)
+	return append(out, s.origins()...)
 }
 
 // refuseListen refuses a configuration whose address the next start could not take, or at which

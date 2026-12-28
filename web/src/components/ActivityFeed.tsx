@@ -15,7 +15,8 @@ interface ActivityFeedProps {
 export function ActivityFeed({ items, ofOne, onFollow }: ActivityFeedProps) {
   return (
     <ol className="space-y-0.5">
-      {items.map((item, i) => {
+      {/* A page that the service worker kept can be older than the daemon: what it has no look for is left out. */}
+      {items.filter((item) => lookOf(item.what)).map((item, i) => {
         const { icon: Icon, tone } = lookOf(item.what)
         const words = wordsOf(item)
         const body = (
