@@ -20,6 +20,7 @@ const (
 	UnknownType    UnknownWhy = "type"     // a type of line
 	UnknownBlock   UnknownWhy = "block"    // a type of block or item in a line
 	UnknownShape   UnknownWhy = "shape"    // a known type, without what it has to say where that belongs
+	UnknownReader  UnknownWhy = "reader"   // the reader broke while reading the line
 )
 
 // The types of lines that the agents' files have. Those that are not read say nothing to a reader.
