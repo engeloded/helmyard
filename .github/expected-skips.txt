@@ -26,4 +26,5 @@ pytest   no ticket has a file in a database
 e2e      the phone project runs it
 e2e      a phone has no such keys
 e2e      a desktop has room
+e2e      a phone has no Live now
 e2e      a phone has its dock at the bottom

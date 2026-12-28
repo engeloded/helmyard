@@ -2,6 +2,7 @@ import { onBack } from '../lib/networkBack'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError } from '../api/types'
+import { killSession } from '../api/client'
 import { make, openDetails, renderDetail, resetWorld, world } from './detailHarness'
 
 const renameMock = vi.fn()
@@ -167,10 +168,12 @@ describe('SessionDetailPage', () => {
       })
     })
 
-    it('refetches metadata after a successful Kill (refreshKey bump)', async () => {
+    it('refetches metadata after a Kill that is still pending (refreshKey bump)', async () => {
       // F2' regression guard: KillDialog's onSuccess must bump refreshKey so
-      // the metadata effect re-runs and the state Badge updates to dead.
+      // the metadata effect re-runs and the state Badge shows what became of it.
+      // A Kill that ended the session leaves the page instead: closeSession.test.tsx.
       world.session = make({ state: 'running' })
+      vi.mocked(killSession).mockResolvedValueOnce({ session: make({ state: 'stopping' }), outcome: 'accepted-pending', attach_command: '' })
       renderDetail()
       await waitFor(() => {
         expect(screen.getByTitle('Kill session')).toBeInTheDocument()
