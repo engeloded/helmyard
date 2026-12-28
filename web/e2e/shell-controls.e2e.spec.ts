@@ -52,7 +52,7 @@ const pagesOf = (isRich: boolean, first = 'Sessions'): Control[] =>
 const hasInstall = (mode: DisplayMode) => mode !== 'standalone'
 
 /** The sections of the Settings, which may need a scroll. */
-const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Hooks', 'Servers', 'Network', 'Config file'].map((name): Control => ['link', new RegExp(`^${name}(,|$)`), 'in the page'])
+const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Hooks', 'Servers', 'Network', 'Remote access', 'Config file'].map((name): Control => ['link', new RegExp(`^${name}(,|$)`), 'in the page'])
 
 const isSession = (path: string) => path.startsWith('/sessions/')
 
@@ -197,7 +197,7 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
   const shown = [terminals.own, terminals.far].filter((path) => path !== undefined)
   await inTerminal(page, ...shown.map((path) => ({ id: path.replace('/sessions/', '') })))
   const wrong: string[] = []
-  const paths = ['/', chat, ...shown, '/history', '/settings', '/settings/network', ...(setup.isRich ? ['/tasks', '/editor'] : [])]
+  const paths = ['/', chat, ...shown, '/history', '/settings', '/settings/remote', ...(setup.isRich ? ['/tasks', '/editor'] : [])]
   for (const path of paths) {
     await visit(page, baseURL + path, setup)
     for (const width of WIDTHS) {
