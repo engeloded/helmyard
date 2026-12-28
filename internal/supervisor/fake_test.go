@@ -35,6 +35,9 @@ func TestMain(m *testing.M) {
 	case "claude":
 		fakeAgent(fakeClaude)
 	case "codex":
+		if len(os.Args) > 1 && os.Args[1] == "app-server" {
+			fakeAppServer()
+		}
 		fakeAgent(fakeCodex)
 	case "router":
 		fakeRouter()
@@ -134,9 +137,84 @@ func fakeClaude(args []string) string {
 	must(err)
 	dir := filepath.Join(fakeDir(store.HarnessClaude), "sessions")
 	must(os.MkdirAll(dir, 0o700))
-	must(os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", os.Getpid())),
-		fmt.Appendf(nil, `{"sessionId":%q,"procStart":%q}`, id, harness.ClaudeStart(stat.Process)), 0o600))
+	// Claude keeps the name of a conversation that it resumes, unless it is given another.
+	name := ""
+	if raw, err := os.ReadFile(path); err == nil {
+		for _, m := range fakeTitle.FindAllStringSubmatch(string(raw), -1) {
+			name = m[1]
+		}
+	}
+	for _, arg := range args {
+		if given, ok := strings.CutPrefix(arg, "--name="); ok {
+			name = given
+			if _, err := os.Stat(path); err == nil {
+				sayTitle(path, name)
+			}
+		}
+	}
+	process := map[string]string{"sessionId": id, "procStart": harness.ClaudeStart(stat.Process)}
+	if name != "" {
+		process["name"], process["nameSource"] = name, "user"
+	}
+	raw, err := json.Marshal(process)
+	must(err)
+	must(os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", os.Getpid())), raw, 0o600))
 	return id
+}
+
+var fakeTitle = regexp.MustCompile(`"customTitle":"([^"]*)"`)
+
+// sayTitle writes a title as Claude does, with a message of the folder, which every real transcript has.
+func sayTitle(path, name string) {
+	cwd, err := os.Getwd()
+	must(err)
+	titleIn(path, cwd, name)
+}
+
+func titleIn(path, cwd, name string) {
+	must(os.MkdirAll(filepath.Dir(path), 0o700))
+	message, err := json.Marshal(map[string]any{"type": "user", "cwd": cwd, "message": map[string]string{"role": "user", "content": "hello"}})
+	must(err)
+	title, err := json.Marshal(map[string]string{"type": "custom-title", "customTitle": name})
+	must(err)
+	sayTo(path, string(message))
+	sayTo(path, string(title))
+}
+
+// failNames is a file in the folder of the fake Codex with which it refuses every new name.
+const failNames = "fail-names"
+
+// fakeAppServer answers a request to rename a conversation as Codex does.
+func fakeAppServer() {
+	dir := fakeDir(store.HarnessCodex)
+	for in := bufio.NewScanner(os.Stdin); in.Scan(); {
+		var request struct {
+			ID     int    `json:"id"`
+			Method string `json:"method"`
+			Params struct {
+				ThreadID string `json:"threadId"`
+				Name     string `json:"name"`
+			} `json:"params"`
+		}
+		must(json.Unmarshal(in.Bytes(), &request))
+		if request.Method != "thread/name/set" {
+			continue
+		}
+		sayTo(filepath.Join(dir, "asked"), string(in.Bytes()))
+		if _, err := os.Stat(filepath.Join(dir, failNames)); err == nil {
+			fmt.Printf(`{"id":%d,"error":{"code":-32600,"message":"no"}}`+"\n", request.ID)
+			continue
+		}
+		indexCodex(dir, request.Params.ThreadID, request.Params.Name)
+		fmt.Printf(`{"id":%d,"result":{}}`+"\n", request.ID)
+	}
+	os.Exit(0)
+}
+
+func indexCodex(dir, id, name string) {
+	line, err := json.Marshal(map[string]string{"id": id, "thread_name": name, "updated_at": time.Now().UTC().Format(time.RFC3339Nano)})
+	must(err)
+	sayTo(filepath.Join(dir, "session_index.jsonl"), string(line))
 }
 
 const turnEnded = `{"type":"assistant","timestamp":"2026-01-02T03:04:05Z","message":{"stop_reason":"end_turn"}}`

@@ -120,7 +120,7 @@ func (s *Supervisor) ResumeConversation(ctx context.Context, id string, req Laun
 		req.ByUser = row.OwnSubagents // as the conversation had it
 	}
 	req.PermissionMode = cmp.Or(req.PermissionMode, usual)
-	if req.Label == "" {
+	if req.titled = req.Label == ""; req.titled {
 		req.Label = string([]rune(found.Title)[:min(len([]rune(found.Title)), maxLabel)])
 	}
 	if had && row.State != store.StateDead {

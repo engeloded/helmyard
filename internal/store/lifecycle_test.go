@@ -81,7 +81,7 @@ func TestOneConversationHasOneLiveSession(t *testing.T) {
 	wantErr(t, err, ErrConversationClaimed)
 	c := session("c")
 	c.ConversationID = "conv"
-	_, err = s.CreateLaunch(c, Run{ID: "c1", SessionID: "c", Kind: RunLaunch}, "")
+	_, err = s.CreateLaunch(c, Run{ID: "c1", SessionID: "c", Kind: RunLaunch}, nil)
 	wantErr(t, err, ErrConversationClaimed)
 	if row, err := s.FindByConversation("conv"); err != nil || row.ID != "b" {
 		t.Fatalf("found %q, %v", row.ID, err)

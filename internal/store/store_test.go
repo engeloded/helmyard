@@ -34,7 +34,7 @@ func session(id string) Session {
 func launch(t *testing.T, s *Store, in Session) (Session, Run) {
 	t.Helper()
 	run := Run{ID: in.ID + "-run1", SessionID: in.ID, Kind: RunLaunch, Argv: []string{"claude"}, ConversationID: in.ConversationID}
-	row, err := s.CreateLaunch(in, run, "")
+	row, err := s.CreateLaunch(in, run, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestListAndCount(t *testing.T) {
 func TestSetters(t *testing.T) {
 	s, _ := newStore(t)
 	launch(t, s, session("a"))
-	if row, err := s.SetLabel("a", "x"); err != nil || row.Label != "x" {
+	if row, err := s.Rename("a", "x", nil); err != nil || row.Label != "x" {
 		t.Fatalf("%+v %v", row, err)
 	}
 	if row, err := s.SetGroup("a", "g"); err != nil || row.GroupName != "g" {
@@ -224,7 +224,7 @@ func TestSetters(t *testing.T) {
 	if _, err := s.SetRecovery("a", "sometimes"); err == nil {
 		t.Fatal("accepted an unknown recovery setting")
 	}
-	_, err := s.SetLabel("missing", "x")
+	_, err := s.Rename("missing", "x", nil)
 	wantErr(t, err, ErrNotFound)
 }
 

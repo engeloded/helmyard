@@ -54,7 +54,7 @@ func TestANewSessionKeepsTheNameItIsToGet(t *testing.T) {
 	s, _ := newStore(t)
 	one := session("a")
 	one.ConversationID, one.Label = "c", "mine"
-	if _, err := s.CreateLaunch(one, Run{ID: "r", SessionID: "a", Kind: RunLaunch}, "mine"); err != nil {
+	if _, err := s.CreateLaunch(one, Run{ID: "r", SessionID: "a", Kind: RunLaunch}, &AgentName{Conversation: "c", Wanted: "mine"}); err != nil {
 		t.Fatal(err)
 	}
 	if have, known, err := s.AgentName("a"); !known || err != nil || have != (AgentName{Conversation: "c", Wanted: "mine"}) {

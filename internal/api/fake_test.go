@@ -120,7 +120,7 @@ func (f *fakeSupervisor) SetLabel(_ context.Context, id, label string) (store.Se
 	if err := f.fail(); err != nil {
 		return store.Session{}, err
 	}
-	return f.store.SetLabel(id, label)
+	return f.store.Rename(id, label, nil)
 }
 
 func (f *fakeSupervisor) AgentEnded(id string) (bool, error)     { return f.exited[id], nil }
@@ -347,7 +347,7 @@ func (r *rig) add(id string, change ...func(*store.Session)) store.Session {
 		c(&in)
 	}
 	run := store.Run{ID: "run-" + id, SessionID: id, Kind: store.RunLaunch, Argv: []string{"claude", "the prompt"}, ConversationID: in.ConversationID}
-	_, err := r.store.CreateLaunch(in, run, "")
+	_, err := r.store.CreateLaunch(in, run, nil)
 	r.check(err)
 	row, err := r.store.FinishStart(id, run.ID)
 	r.check(err)

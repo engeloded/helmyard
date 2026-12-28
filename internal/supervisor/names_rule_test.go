@@ -97,8 +97,8 @@ func TestRenamed(t *testing.T) {
 	}
 }
 
-// naming is a session and its agent, of which only the rule connects the two.
-type naming struct {
+// nameModel is a session and its agent, of which only the rule connects the two.
+type nameModel struct {
 	codex bool
 
 	conversation int
@@ -111,9 +111,9 @@ type naming struct {
 	arrived bool
 }
 
-func (n *naming) id() string { return fmt.Sprint(n.conversation) }
+func (n *nameModel) id() string { return fmt.Sprint(n.conversation) }
 
-func (n *naming) look(t *testing.T) (wrote bool) {
+func (n *nameModel) look(t *testing.T) (wrote bool) {
 	t.Helper()
 	sent := n.sent
 	next, label := decide(n.label, n.known, n.id(), n.agent, sent)
@@ -129,14 +129,14 @@ func (n *naming) look(t *testing.T) (wrote bool) {
 	return next != nil || label != nil
 }
 
-func (n *naming) here(name string) {
+func (n *nameModel) here(name string) {
 	next := renamed(name, n.known, n.id(), n.agent, n.sent)
 	n.label, n.known = name, &next
 }
 
 // handOver is what the hook, or the request to Codex, does with what the ledger says. A request to
 // Codex always follows a look, while the hook compares the name itself.
-func (n *naming) handOver(t *testing.T) {
+func (n *nameModel) handOver(t *testing.T) {
 	t.Helper()
 	if n.codex && n.sent == "" {
 		n.look(t)
@@ -156,7 +156,7 @@ func (n *naming) handOver(t *testing.T) {
 	}
 }
 
-func (n *naming) arrive() {
+func (n *nameModel) arrive() {
 	if n.sent != "" && !n.arrived {
 		n.agent, n.arrived = harness.Name{Text: n.sent, Origin: harness.NameByUser}, true
 	}
@@ -167,7 +167,7 @@ func (n *naming) arrive() {
 func TestTheLastRenameWins(t *testing.T) {
 	for seed := range uint64(5000) {
 		random := rand.New(rand.NewPCG(seed, 1))
-		n := &naming{codex: seed%2 == 0}
+		n := &nameModel{codex: seed%2 == 0}
 		last, names, done := "", 0, []string{}
 		for range 25 {
 			step := random.IntN(7)

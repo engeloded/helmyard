@@ -135,6 +135,9 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	if err != nil {
 		return err
 	}
+	if row, err = s.withNewestName(ctx, row); err != nil {
+		return err
+	}
 	build, err := s.continuing(row)
 	if err != nil {
 		return err

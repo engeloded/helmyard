@@ -23,6 +23,7 @@ import (
 const (
 	reconcileEvery = 10 * time.Second
 	watchEvery     = time.Second
+	namesEvery     = 5 * time.Second
 	pruneEvery     = time.Hour
 	headerTimeout  = 10 * time.Second
 	drainTimeout   = 5 * time.Second
@@ -74,6 +75,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	})
 	work.Go(func() { every(ctx, reconcileEvery, "reconcile", d.supervisor.Reconcile) })
 	work.Go(func() { every(ctx, watchEvery, "watcher", d.observe) })
+	// A loop of its own: an agent's program that is slow to rename holds nothing else up.
+	work.Go(func() { everyOr(ctx, namesEvery, d.supervisor.NamesChanged(), "names", d.supervisor.SyncNames) })
 	work.Go(func() { guard.Keep(ctx, "notifier", d.notifier.Run) })
 	work.Go(func() { guard.Keep(ctx, "mail", d.mail.Run) })
 	work.Go(func() { d.servers.Run(ctx) })
@@ -205,6 +208,11 @@ func (d *Daemon) shutdown(servers []*http.Server, work *sync.WaitGroup) error {
 // every does the work now and then until ctx ends. An error is logged when it changes, not
 // each time, and a panic is one.
 func every(ctx context.Context, pause time.Duration, name string, do func(context.Context) error) {
+	everyOr(ctx, pause, nil, name, do)
+}
+
+// everyOr is every that also does the work when wake asks for it.
+func everyOr(ctx context.Context, pause time.Duration, wake <-chan struct{}, name string, do func(context.Context) error) {
 	tick := time.NewTicker(pause)
 	defer tick.Stop()
 	last := ""
@@ -213,6 +221,7 @@ func every(ctx context.Context, pause time.Duration, name string, do func(contex
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case <-wake:
 		}
 		if ctx.Err() != nil {
 			return // both were ready

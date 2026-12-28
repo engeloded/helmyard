@@ -92,6 +92,10 @@ func (s *Supervisor) resume(ctx context.Context, id, prompt string, choice Choic
 	if err := allow(); err != nil {
 		return ResumeResult{Session: row}, err
 	}
+	// A rename from outside is in the label before the agent starts.
+	if row, err = s.withNewestName(ctx, row); err != nil {
+		return ResumeResult{Session: row}, err
+	}
 	row, runID, err := s.reopen(ctx, row, prompt, choice)
 	return ResumeResult{Session: row, RunID: runID}, err
 }

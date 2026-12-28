@@ -60,8 +60,10 @@ type LaunchRequest struct {
 	// KeptModel is what a session that ResumeConversation goes on with changes to, "" to keep its own.
 	KeptModel string
 
-	// conversation is one to go on with, "" for a new one. Only ResumeConversation sets it.
+	// conversation is one to go on with, "" for a new one, and titled says that the label is the
+	// name it has already. Only ResumeConversation sets them.
 	conversation string
+	titled       bool
 }
 
 // Launch starts a new session. When it returns an error along with a session, the session is
@@ -78,7 +80,7 @@ func (s *Supervisor) Launch(ctx context.Context, req LaunchRequest) (store.Sessi
 		return store.Session{}, err
 	}
 	defer release()
-	if row, err = s.cfg.Store.CreateLaunch(row, run, ""); err != nil {
+	if row, err = s.cfg.Store.CreateLaunch(row, run, nameToGet(req, row)); err != nil {
 		return store.Session{}, err
 	}
 	if row, err = s.start(ctx, row, run, req.Agent); err != nil {
@@ -413,6 +415,7 @@ func (s *Supervisor) learnConversation(ctx context.Context, row store.Session, r
 		if err != nil {
 			return row, err
 		}
+		s.wakeNames() // it may have a name to get
 		return learned, nil
 	}
 	if _, err := s.cfg.Store.FollowConversation(row.ID, runID, row.ConversationID, id); err != nil {
@@ -434,23 +437,4 @@ func (s *Supervisor) conversationBelow(row store.Session, panePID int) (string, 
 		return "", fmt.Errorf("supervisor: Claude names an invalid conversation %q", id)
 	}
 	return id, nil
-}
-
-// SetLabel renames a session. The ledger holds the name; the tmux window only shows it, so
-// a failure there is logged.
-func (s *Supervisor) SetLabel(ctx context.Context, id, label string) (store.Session, error) {
-	label, err := cleanLabel(label)
-	if err != nil {
-		return store.Session{}, invalid{err}
-	}
-	row, err := s.cfg.Store.SetLabel(id, label)
-	if err != nil {
-		return store.Session{}, err
-	}
-	if row.State != store.StateDead && label != "" {
-		if err := s.cfg.Tmux.SetTitle(ctx, row.TmuxSession, label); err != nil {
-			log.Printf("session %s: its window keeps the old title: %v", id, err)
-		}
-	}
-	return row, nil
 }

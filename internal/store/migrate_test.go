@@ -79,7 +79,7 @@ func TestUpgradeKeepsWhatIsThere(t *testing.T) {
 	launch(t, s, shell)
 	agent := session("bad")
 	agent.PermissionMode = ""
-	if _, err := s.CreateLaunch(agent, Run{ID: "x", SessionID: "bad", Kind: RunLaunch}, ""); err == nil {
+	if _, err := s.CreateLaunch(agent, Run{ID: "x", SessionID: "bad", Kind: RunLaunch}, nil); err == nil {
 		t.Error("an agent without a permission mode")
 	}
 }

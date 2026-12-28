@@ -24,7 +24,7 @@ func (r *rig) halfStarted(withPane bool) (store.Session, store.Run) {
 	}
 	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunLaunch, ConversationID: row.ConversationID,
 		Argv: []string{filepath.Join(r.dir, "bin", "claude"), "--session-id", row.ConversationID}}
-	if row, err = r.store.CreateLaunch(row, run, ""); err != nil {
+	if row, err = r.store.CreateLaunch(row, run, nil); err != nil {
 		r.t.Fatal(err)
 	}
 	command, err := envelope.Write(r.launch, envelope.Launch{RunID: run.ID, Argv: run.Argv, Cwd: row.Cwd, Env: agentEnv(r, row, run.ID)})
