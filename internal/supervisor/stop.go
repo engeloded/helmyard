@@ -182,12 +182,35 @@ func withBelow(processes []procfs.Process) ([]procfs.Process, error) {
 // notOfDaemon leaves out this daemon with what it runs: started from a session, it still is no
 // part of that.
 func notOfDaemon(all []procfs.Process) ([]procfs.Process, error) {
-	// Read after them, so that it has whatever the daemon started before they were listed.
-	own, err := procfs.Tree(os.Getpid())
-	if err != nil {
-		return nil, err
+	var out []procfs.Process
+	for _, p := range all {
+		own, err := ofDaemon(p.PID)
+		if err != nil {
+			return nil, err
+		}
+		if !own {
+			out = append(out, p)
+		}
 	}
-	return slices.DeleteFunc(slices.Clone(all), func(p procfs.Process) bool { return slices.Contains(own, p) }), nil
+	return out, nil
+}
+
+// ofDaemon tells whether the process is this daemon or below it.
+func ofDaemon(pid int) (bool, error) {
+	for pid > 1 {
+		if pid == os.Getpid() {
+			return true, nil
+		}
+		stat, err := procfs.ReadStat(pid)
+		if procfs.Exited(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		pid = stat.Parent
+	}
+	return false, nil
 }
 
 // clearName ends the tmux session that has the row's name, whichever run of the row it is.
