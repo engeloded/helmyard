@@ -60,7 +60,7 @@ func TestWhatIsOpenToAnotherHelmyard(t *testing.T) {
 			t.Errorf("%s is open and does not exist", route)
 		}
 	}
-	if len(open) != 62 {
+	if len(open) != 63 {
 		t.Errorf("%d routes are open to other Helmyards: is each meant to be, and does peer.APILevel have to go up?", len(open))
 	}
 }

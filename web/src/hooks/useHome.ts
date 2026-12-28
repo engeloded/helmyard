@@ -9,7 +9,7 @@ const EVERY_MS = 20_000
 export const homeStamp = (snapshot: Snapshot | null) =>
   snapshot
     ? [
-        ...snapshot.sessions.map((s) => `${s.id} ${s.state} ${s.agent_exited} ${s.exit_code}`),
+        ...snapshot.sessions.map((s) => `${s.id} ${s.state} ${s.agent_exited} ${s.exit_code} ${s.activity}`),
         ...snapshot.needs_you.map((wait) => wait.key),
         snapshot.recovery_count,
       ].join('|')

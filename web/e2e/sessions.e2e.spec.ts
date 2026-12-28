@@ -23,9 +23,9 @@ test('a session is stopped, listed as ended, resumed and at last deleted', async
   await authenticate(page)
   const one = row(page, session.id)
   await one.getByRole('button', { name: /^Actions for / }).click()
-  // A phone has one window.
-  const beside = test.info().project.name === 'phone' ? [] : ['Open in new window']
-  await expect(page.getByRole('menuitem')).toHaveText([...beside, 'Attach', 'Kill'])
+  // A phone has one window, and no tabs and panes in it.
+  const places = test.info().project.name === 'phone' ? [] : ['Open here', 'Split right', 'Split down', /^New tab/, /^New window/]
+  await expect(page.getByRole('menuitem')).toHaveText([...places, 'Attach', 'Kill'])
   await page.keyboard.press('Escape')
 
   await choose(page, session.id, 'Attach')

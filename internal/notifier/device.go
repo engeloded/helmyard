@@ -46,10 +46,13 @@ func AddressEvent(title, message string) Event {
 
 // edge is what the page and the service worker tell alerts apart by.
 func (e Event) edge() string {
-	if e.Asks == NewDevice {
+	switch {
+	case e.Asks == NewDevice:
 		return string(NewDevice)
+	case IsPull(e.Asks):
+		return pullEdge
 	}
-	return "needs_human"
+	return edgeOf(e.Asks)
 }
 
 // Tell sends an alert that is about no session. It is not among what waits, and goes out once: what a

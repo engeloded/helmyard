@@ -6,8 +6,8 @@ import { readConfig } from '../lib/config/configText'
 import { setUp, statusOf } from './remoteFixtures'
 import { renderSettings } from './renderSettings'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn(), versions: vi.fn(), logins: vi.fn(), remote: vi.fn() }))
-const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
+const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn(), versions: vi.fn(), logins: vi.fn(), remote: vi.fn(), kinds: vi.fn(), setKind: vi.fn() }))
+const shell = vi.hoisted(() => ({ healthz: null as { alerts: { browser?: boolean; push: boolean; ntfy?: boolean } } | null }))
 const looks = vi.hoisted(() => [] as unknown[])
 vi.mock('../components/PushPanel', () => ({
   PushPanel: ({ look }: { look?: unknown }) => {
@@ -16,7 +16,7 @@ vi.mock('../components/PushPanel', () => ({
   },
 }))
 vi.mock('../api/client', () => ({
-  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getLogins: api.logins, getRemote: api.remote, getAgentConfig: api.agents, getAgents: api.offered, getAgentVersions: api.versions, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
+  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getLogins: api.logins, getRemote: api.remote, getAgentConfig: api.agents, getAgents: api.offered, getAgentVersions: api.versions, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents, getAlertSwitches: api.kinds, setAlertSwitch: api.setKind,
 }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast, healthz: shell.healthz }) }))
 
@@ -59,6 +59,8 @@ beforeEach(() => {
   api.agents.mockResolvedValue({ agents: [], fields: [] })
   api.offered.mockResolvedValue({ default: 'work', permission_mode: 'ask', items: [] })
   api.versions.mockResolvedValue([])
+  api.kinds.mockResolvedValue([{ kind: 'question', on: true }, { kind: 'plan', on: true }])
+  api.setKind.mockResolvedValue([{ kind: 'question', on: false }, { kind: 'plan', on: true }])
   api.logins.mockResolvedValue([])
   api.remote.mockReturnValue(new Promise(() => {}))
 })
@@ -188,6 +190,35 @@ describe('Push to this device in the Settings', () => {
     api.get.mockResolvedValue(fileOf({ started_at: 't2' }))
     renderSettings('/settings/notifications')
     await waitFor(() => expect(looks.at(-1)).toContain('t2|true'))
+    shell.healthz = null
+  })
+})
+
+describe('What you hear about, in the Settings', () => {
+  const card = () => screen.getByRole('region', { name: 'What you hear about' })
+
+  it('is in force at once, without a bar to save', async () => {
+    await open('notifications')
+    fireEvent.click(await within(card()).findByRole('switch', { name: 'Questions' }))
+    await waitFor(() => expect(api.setKind).toHaveBeenCalledWith('question', false))
+    expect(within(card()).getByRole('switch', { name: 'Questions' })).not.toBeChecked()
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull()
+  })
+
+  it('is read only when it is looked at', async () => {
+    await open('general')
+    expect(api.kinds).not.toHaveBeenCalled()
+  })
+
+  it('says when no channel is on', async () => {
+    shell.healthz = { alerts: { browser: false, push: false, ntfy: false } }
+    await open('notifications')
+    expect(within(card()).getByText('No channel is on, so nothing is sent.')).toBeInTheDocument()
+    cleanup()
+    shell.healthz = { alerts: { browser: true, push: false } }
+    await open('notifications')
+    expect(within(card()).queryByText('No channel is on, so nothing is sent.')).toBeNull()
     shell.healthz = null
   })
 })
@@ -647,6 +678,17 @@ describe('SettingsPage: what a choice decides', () => {
     expect(at('notifications').getByText(/kept in the config file: Topic\./)).toBeInTheDocument()
     flip('Web push')
     expect(screen.getByLabelText('Hide details in pop-ups')).toBeInTheDocument()
+  })
+
+  it('takes a number of minutes, and writes it as a number', async () => {
+    const seen: ConfigField[] = [{ path: 'alerts.seen_within_minutes', type: 'number', default: 5, description: 'Minutes without input.' }]
+    await start('alerts:\n  seen_within_minutes: 3\n', 'notifications', { fields: [...fields, ...seen] })
+    const box = screen.getByLabelText('Seen needs input within (minutes)')
+    expect(box).toHaveValue(3)
+    expect(box).toHaveAttribute('inputmode', 'numeric')
+    type('Seen needs input within (minutes)', '0')
+    await showFile()
+    expect(area().value).toBe('alerts:\n  seen_within_minutes: 0\n')
   })
 
   it('has a switch for the update check of Codex, off unless the file turns it on', async () => {

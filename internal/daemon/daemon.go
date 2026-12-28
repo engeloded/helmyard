@@ -28,6 +28,7 @@ import (
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/github"
 	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/hooks"
@@ -101,20 +102,25 @@ type Daemon struct {
 	watcher    *watcher.Watcher
 	notifier   *notifier.Notifier
 	bell       *notifier.InApp
+	switches   *notifier.Switches
 	mail       *mail.Room
 	rules      overview.Rules
 	jira       *jira.Cache // nil when tasks are off
+	pulls      *github.Cache
 	api        *api.Server
 	servers    *servers.Hub
 	updates    *update.Watcher // nil for a build from the source
 	pruned     time.Time
-	asked      asked
-	startups   startups
-	pauses     pauses
-	signals    signals
-	open       opener
-	missing    string         // the address asked for, when this machine did not have it at the start
-	listeners  []net.Listener // the address asked for, then the other loopback
+	// seen is what was last read of the turns that the user has seen.
+	seen      map[string]store.SeenTurn
+	asked     asked
+	startups  startups
+	pauses    pauses
+	signals   signals
+	activity  *activities
+	open      opener
+	missing   string         // the address asked for, when this machine did not have it at the start
+	listeners []net.Listener // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.
@@ -242,10 +248,14 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.bell, err = notifier.NewInApp(0, d.store); err != nil {
 		return err
 	}
+	if d.switches, err = notifier.NewSwitches(d.store); err != nil {
+		return err
+	}
 	d.mail = mail.New(mail.Config{
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
+	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
 	record, err := remote.Load(d.dataDir)
 	if err != nil {
 		log.Printf("daemon: %v: its address is not used", err)
@@ -255,8 +265,11 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		return err
 	}
 	d.notifier = notifier.New(notifier.Config{
-		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"),
+		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"), Switches: d.switches,
 	})
+	if d.pulls, err = d.pullRequests(); err != nil {
+		return err
+	}
 	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
 	tickets, err := d.tasks(opts)
 	if err != nil {
@@ -278,7 +291,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
-	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell}
+	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell, Wants: d.switches.Wants}
 	if opts.Config.Alerts.Browser {
 		alerts.Bell = d.bell
 	}
@@ -302,10 +315,10 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
-		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
+		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,

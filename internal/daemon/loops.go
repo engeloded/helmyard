@@ -81,6 +81,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if d.updates != nil {
 		work.Go(func() { guard.Keep(ctx, "updates", d.updates.Run) })
 	}
+	// A loop of its own: nothing of the sessions waits for GitHub.
+	work.Go(func() { d.pulls.Run(ctx) })
 	// A loop of its own: nothing of the sessions waits for Jira.
 	if d.jira != nil {
 		work.Go(func() { guard.Keep(ctx, "jira", d.jira.Run) })
@@ -144,8 +146,16 @@ func (d *Daemon) observe(ctx context.Context) error {
 	starting, unread := d.startups.look(ctx, d.supervisor.StartScreen, rows, runs, snapshot)
 	snapshot.Asks = append(withoutEnds(snapshot.Asks, starting), starting...)
 	snapshot = d.pauses.look(d.supervisor.TranscriptPath, rows, runs, snapshot)
+	// Scripts are told what waits, whoever has looked: a finished turn stands until the session goes on.
+	noted := d.signals.note(d.store, snapshot)
+	// Without what has been seen, a question is still told: the last that was read stands in.
+	seen, unseen := d.store.SeenTurns()
+	if unseen == nil {
+		d.seen = seen
+	}
+	snapshot = d.activity.look(rows, runs, snapshot, d.seen)
 	d.notifier.Observe(snapshot, rows)
-	if err := d.signals.note(d.store, snapshot); err != nil {
+	if err := errors.Join(noted, unseen); err != nil {
 		return err
 	}
 	if err := d.api.Refresh(snapshot.Unparseable); err != nil {

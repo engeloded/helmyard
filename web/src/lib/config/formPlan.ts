@@ -32,6 +32,7 @@ const LABELS: Record<string, string> = {
   'alerts.browser': 'Alerts in the open page',
   'alerts.phone': 'Web push',
   'alerts.hide_titles': 'Hide details in pop-ups',
+  'alerts.seen_within_minutes': 'Seen needs input within (minutes)',
   'alerts.ntfy.enabled': 'Alerts through ntfy',
   'alerts.ntfy.server': 'Server',
   'alerts.ntfy.topic': 'Topic',
