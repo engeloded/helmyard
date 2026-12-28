@@ -43,17 +43,25 @@ fetch_image() {
     mv "$image.part" "$image"
 }
 
+# find_number sets id to one that no machine and no disk has. Another could be made at this moment, whose disk is there
+# first, and a number that some disk still has would mix that disk up with ours.
+find_number() {
+    local next
+    next=$(sudo -n pvesh get /cluster/nextid | tr -dc 0-9)
+    for id in $(seq "$next" $((next + 50))); do
+        sudo -n pvesh get /cluster/nextid --vmid "$id" >/dev/null 2>&1 || continue
+        sudo -n pvesm list "$storage" --vmid "$id" | tail -n +2 | grep -q . || return 0
+    done
+    echo "no free number for a machine from $next on" >&2
+    exit 1
+}
+
 create_machine() {
     if machine list | awk '{ print $2 }' | grep -qx "$name"; then
         echo "a machine named $name exists already: remove it first" >&2
         exit 1
     fi
-    id=$(sudo -n pvesh get /cluster/nextid | tr -dc 0-9)
-    # A number that some disk still has would mix that disk up with ours.
-    if sudo -n pvesm list "$storage" --vmid "$id" | tail -n +2 | grep -q .; then
-        echo "the storage has a disk of number $id already" >&2
-        exit 1
-    fi
+    find_number
     ssh-keygen -q -t ed25519 -N '' -C "$name" -f "$run/key"
     # The number is taken only if no other machine got it meanwhile: qm create refuses one that exists.
     machine create "$id" --name "$name" --description "A throwaway of test/vm/run.sh, $mark" --memory "$MEMORY" --balloon 0 --cores 1 --cpu host \
