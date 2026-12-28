@@ -24,6 +24,8 @@ import (
 type Outline struct {
 	// Title is the name the agent keeps in the file, that of the user before its own.
 	Title string
+	// Named is the title that the user, or a hook, gave a conversation of Claude, as it is written.
+	Named string
 	// First and Last are messages to the agent. Last is "" when it is the first, or is not found near
 	// the end of the file.
 	First, Last string
@@ -150,8 +152,12 @@ func (o *outliner) scan() error {
 	}
 	o.lines(start)
 	ofStart := o.last
-	o.last, o.apart = message{}, true
+	given, made := o.given, o.made
+	o.given, o.made, o.last, o.apart = "", "", message{}, true
 	o.lines(end)
+	// The titles of the end are the latest ones, whatever is read after it.
+	endGiven, endMade := o.given, o.made
+	o.given, o.made = cmp.Or(endGiven, given), cmp.Or(endMade, made)
 	if o.last.text != "" || o.prompt != "" {
 		return nil
 	}
@@ -160,6 +166,7 @@ func (o *outliner) scan() error {
 	if o.lines(middle); o.last.text == "" && back == int64(len(start)) {
 		o.last = ofStart // all of the file was read
 	}
+	o.given, o.made = cmp.Or(endGiven, o.given), cmp.Or(endMade, o.made)
 	return err
 }
 
@@ -202,7 +209,7 @@ func (o *outliner) outline() (Outline, bool, error) {
 		last = ""
 	}
 	out := Outline{
-		Title: oneLine(cmp.Or(o.given, o.made)), First: o.first.text, Last: last,
+		Title: oneLine(cmp.Or(o.given, o.made)), Named: o.given, First: o.first.text, Last: last,
 		Cwd: cmp.Or(o.cwd, o.anyCwd), Branch: oneLine(o.branch),
 	}
 	if o.script && !o.person || !cleanPath(out.Cwd) || out.Title+out.First+out.Last == "" {

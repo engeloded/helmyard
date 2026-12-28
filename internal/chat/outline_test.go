@@ -47,7 +47,7 @@ func TestOutlineOfClaude(t *testing.T) {
 			Outline{First: "fix it", Cwd: "/w/app", Branch: "main"}, true},
 		{"the folder that names the project", claudeSaid("/elsewhere", "a") + claudeSaid("/w/app", "b"), Outline{First: "a", Last: "b", Cwd: "/w/app", Branch: "main"}, true},
 		{"the user's title before Claude's", claudeSaid("/w/app", "a") + `{"type":"custom-title","customTitle":"mine"}` + "\n" + `{"type":"ai-title","aiTitle":"its"}` + "\n",
-			Outline{Title: "mine", First: "a", Cwd: "/w/app", Branch: "main"}, true},
+			Outline{Title: "mine", Named: "mine", First: "a", Cwd: "/w/app", Branch: "main"}, true},
 		{"a long one", claudeSaid("/w/app", "a") + filler + claudeSaid("/w/app", "z"), Outline{First: "a", Last: "z", Cwd: "/w/app", Branch: "main"}, true},
 		{"the last one far from the end", claudeSaid("/w/app", "a") + claudeSaid("/w/app", "z") + filler, Outline{First: "a", Last: "z", Cwd: "/w/app", Branch: "main"}, true},
 		{"a script's", strings.ReplaceAll(claudeSaid("/w/app", "a"), `"cli"`, `"sdk-cli"`), Outline{}, false},
