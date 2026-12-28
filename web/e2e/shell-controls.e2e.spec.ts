@@ -51,6 +51,9 @@ const pagesOf = (isRich: boolean, first = 'Sessions'): Control[] =>
 /** Chrome offers it in a tab, also in full screen, but not in the app's own window. */
 const hasInstall = (mode: DisplayMode) => mode !== 'standalone'
 
+/** The sections of the Settings, which may need a scroll. */
+const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Hooks', 'Servers', 'Network', 'Config file'].map((name): Control => ['link', new RegExp(`^${name}(,|$)`), 'in the page'])
+
 const isSession = (path: string) => path.startsWith('/sessions/')
 
 /** How a page says that a server is away: over a terminal of another one, only in a word. */
@@ -128,7 +131,7 @@ async function trouble(page: Page, [role, name, place]: Control, isScrolled = fa
   const found = await all.evaluateAll((elements, { scroll, inPage }) => {
     // The page may have one of the same name.
     return elements.filter((el) => Boolean(el.closest('main')) === inPage).map((el) => {
-      if (scroll) el.scrollIntoView({ block: 'nearest' })
+      if (scroll) el.scrollIntoView({ block: 'center' })
       const box = el.getBoundingClientRect()
       if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)
         return `is outside of the window: ${Math.round(box.left)} to ${Math.round(box.right)}, ${Math.round(box.top)} to ${Math.round(box.bottom)}`
@@ -194,13 +197,14 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
   const shown = [terminals.own, terminals.far].filter((path) => path !== undefined)
   await inTerminal(page, ...shown.map((path) => ({ id: path.replace('/sessions/', '') })))
   const wrong: string[] = []
-  const paths = ['/', chat, ...shown, '/history', '/settings', ...(setup.isRich ? ['/tasks', '/editor'] : [])]
+  const paths = ['/', chat, ...shown, '/history', '/settings', '/settings/network', ...(setup.isRich ? ['/tasks', '/editor'] : [])]
   for (const path of paths) {
     await visit(page, baseURL + path, setup)
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       const where = `${setup.view} view, ${setup.mode}, ${setup.isTouch ? 'touch' : 'mouse'}, ${path}, ${width}:`
       wrong.push(...(await troubles(page, [...expected(setup, width, path), ...only(setup.isAway === true, awayNotice(path, terminals))])).map((why) => `${where} ${why}`))
+      if (path === '/settings') wrong.push(...(await troubles(page, SECTIONS, true)).map((why) => `${where} ${why}`))
       if (setup.isTouch && (await page.getByRole('banner').getByRole('button', { name: 'New window' }).count()) > 0) wrong.push(`${where} New window is in the header`)
       for (const { opener, inside } of path === '/' ? openings(setup, width) : []) {
         const button = page.getByRole(opener[0], { name: opener[1], exact: true })
