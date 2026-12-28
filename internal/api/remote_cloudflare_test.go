@@ -396,3 +396,17 @@ func TestTheTunnelIsLookedAt(t *testing.T) {
 	r.check(fake.Service(remote.TunnelDir(r.dir)).Remove(t.Context()))
 	look("does not run")
 }
+
+type openToAll struct{}
+
+func (openToAll) Check(*http.Request) (time.Time, error) { return time.Now().Add(time.Hour), nil }
+
+// The setup has to notice a door that lets everybody in.
+func TestADoorThatIsOpenIsNoticed(t *testing.T) {
+	r, _ := tunnelRig(t)
+	r.check(os.RemoveAll(filepath.Join(r.dir, remote.TunnelFolder)))
+	if shut, err := r.server.tryDoor(t.Context(), cloudflareSetup{host: cloudHost, origin: tunnelOrigin}, openToAll{}); err == nil {
+		shut()
+		t.Error("it passes as shut")
+	}
+}

@@ -96,6 +96,9 @@ does not cover more.
 every request that comes by the tunnel, before anything else: the signature, your team, this application, the time, and your address. So a
 rule that was deleted or forgotten closes the address. Helmyard's own login comes after both.
 
+**"not allowed here"** after Cloudflare's sign-in comes from Helmyard: the AUD tag, the team or the e-mail address is not the one that it was
+given. A rule for a whole domain has another tag than the one for this name.
+
 After the setup, and every 15 minutes, Helmyard asks the public address without a sign-in. If Access does not turn that away, a setup is undone,
 and for an address that is in use the page and `helmyard remote status` say so.
 

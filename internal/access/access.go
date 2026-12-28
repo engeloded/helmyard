@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -107,10 +108,20 @@ func (c *Checker) Check(r *http.Request) (until time.Time, err error) {
 	}
 	var said claims
 	token, err := c.parser.ParseWithClaims(sent[0], &said, func(t *jwt.Token) (any, error) { return c.key(r.Context(), t) })
-	if err != nil || !token.Valid || said.Type != "app" || !strings.EqualFold(said.Email, c.rule.Email) {
+	if err != nil || !token.Valid || said.Type != "app" || !sameEmail(said.Email, c.rule.Email) {
 		return time.Time{}, ErrRefused
 	}
 	return said.ExpiresAt.Add(leeway), nil
+}
+
+// sameEmail lets only A to Z stand for a to z. Some letters of other alphabets count as such to EqualFold, and are
+// somebody else's address.
+func sameEmail(a, b string) bool {
+	return a == b || isASCII(a) && isASCII(b) && strings.EqualFold(a, b)
+}
+
+func isASCII(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII })
 }
 
 func (c *Checker) key(ctx context.Context, t *jwt.Token) (any, error) {

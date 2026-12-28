@@ -345,3 +345,14 @@ func TestTheRule(t *testing.T) {
 		t.Error("a rule that nobody gave is valid")
 	}
 }
+
+// Letters that only count as K and S when case is ignored are of another address.
+func TestAnAddressThatOnlyLooksTheSame(t *testing.T) {
+	c, _, _ := newChecker(t)
+	c.rule.Email = "kris@example.com"
+	for email, in := range map[string]bool{"Kris@Example.com": true, "\u212aris@example.com": false, "kri\u017f@example.com": false} {
+		if _, err := ask(c, sign(mine, head(), with(body(), "email", email))); (err == nil) != in {
+			t.Errorf("%q: %v", email, err)
+		}
+	}
+}

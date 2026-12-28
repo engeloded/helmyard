@@ -253,3 +253,43 @@ func TestAMissingRuleIsTold(t *testing.T) {
 		t.Errorf("told %d times", len(told))
 	}
 }
+
+// What a slow request asks for is not done once its token has ended.
+func TestABodyDoesNotOutliveItsToken(t *testing.T) {
+	r, team := tunnelRig(t)
+	r.add("a")
+	cookie := r.loginThrough(team)
+	for name, c := range map[string]struct {
+		left time.Duration
+		done bool
+	}{"ended": {time.Second, false}, "good": {time.Hour, true}} {
+		body, w := io.Pipe()
+		q, err := http.NewRequestWithContext(t.Context(), "PATCH", r.http.URL+"/api/sessions/a", body)
+		r.check(err)
+		r.through(team, cookied(cookie), with("Origin", tunnelOrigin))(q)
+		q.Header.Set(access.Header, team.Token(me, r.now().Add(-time.Hour), r.now().Add(c.left-30*time.Second))) // and the leeway
+		go func() {
+			_, _ = io.WriteString(w, `{"label":`)
+			time.Sleep(1500 * time.Millisecond)
+			_, _ = io.WriteString(w, `"`+name+`"}`)
+			_ = w.Close()
+		}()
+		if res, err := http.DefaultClient.Do(q); err == nil {
+			_ = res.Body.Close()
+		}
+		row, err := r.server.cfg.Store.GetSession("a")
+		r.check(err)
+		if (row.Label == name) != c.done {
+			t.Errorf("%s: the label is %q", name, row.Label)
+		}
+	}
+}
+
+// The machine slept: the clock of the wall has gone on, and the other stood still.
+func TestALifeEndsByTheClockOfTheWall(t *testing.T) {
+	now := time.Now()
+	life := tokenLife{until: now.Add(time.Hour).Round(0), end: now.Add(time.Hour), now: func() time.Time { return now.Add(2 * time.Hour).Round(0) }}
+	if life.left() > 0 {
+		t.Error("it goes on")
+	}
+}

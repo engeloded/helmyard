@@ -28,8 +28,10 @@ const (
 	logName     = "tunnel.log"
 )
 
-// A token or credentials in the environment would count for more than the configuration, and lead another
-// tunnel here.
+// settings are variables that would count for more than the configuration: a token or credentials would lead
+// another tunnel here.
+const settings = "TUNNEL_TOKEN TUNNEL_TOKEN_FILE TUNNEL_CRED_FILE TUNNEL_CRED_CONTENTS TUNNEL_ID TUNNEL_NAME TUNNEL_URL TUNNEL_UNIX_SOCKET TUNNEL_HOSTNAME TUNNEL_LOGFILE TUNNEL_LOGLEVEL"
+
 const unitText = unitHead + ` Changes belong in
 # systemctl --user edit helmyard-tunnel
 [Unit]
@@ -39,7 +41,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=exec
 ExecStart="%s" tunnel --no-autoupdate --config "%s" run
-UnsetEnvironment=TUNNEL_TOKEN TUNNEL_TOKEN_FILE TUNNEL_CRED_FILE TUNNEL_CRED_CONTENTS TUNNEL_ID TUNNEL_NAME TUNNEL_URL TUNNEL_UNIX_SOCKET TUNNEL_HOSTNAME TUNNEL_LOGFILE TUNNEL_LOGLEVEL
+UnsetEnvironment=%s
 Restart=always
 RestartSec=5
 NoNewPrivileges=yes
@@ -88,12 +90,21 @@ func (s *Service) text(program string) ([]byte, error) {
 	config := ConfigPath(s.Folder)
 	if s.mac() {
 		return service.Job{Label: Label, By: writtenBy, Log: filepath.Join(s.Folder, logName), ExitTimeout: stopTimeout,
-			Args: []string{program, "tunnel", "--no-autoupdate", "--config", config, "run"}}.Plist()
+			Args: append(withoutSettings(), program, "tunnel", "--no-autoupdate", "--config", config, "run")}.Plist()
 	}
 	if strings.ContainsAny(program+config, "\r\n\x00") {
 		return nil, errors.New("cloudflared: a path holds a line break")
 	}
-	return fmt.Appendf(nil, unitText, escape.Replace(program), escape.Replace(config)), nil
+	return fmt.Appendf(nil, unitText, escape.Replace(program), escape.Replace(config), settings), nil
+}
+
+// withoutSettings begins a command that does not get them. launchd itself can only set variables.
+func withoutSettings() []string {
+	args := []string{"/usr/bin/env"}
+	for _, name := range strings.Fields(settings) {
+		args = append(args, "-u", name)
+	}
+	return args
 }
 
 // own reports whether the service is there. The user has one, whichever data folder it is for: one of another

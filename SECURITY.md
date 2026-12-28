@@ -42,6 +42,8 @@ their token. The token of the command line, the agents' hook and other Helmyards
   account can too.
 - Who can read your mail can pass Access by a one-time PIN. They still need a login of Helmyard.
 - `~/.cloudflared/cert.pem` can make tunnels and names in your domain. It is yours, and stays when Helmyard is uninstalled.
+- While it runs, `cloudflared` has a port of its own on this machine for its counters and diagnostics. Other users of the machine can read
+  there which name and socket the tunnel has. By its source code, its keys are not among it.
 - A tunnel that you made yourself, to the usual port, has none of these checks.
 - It was tested with a stand-in for `cloudflared` and Access, not against Cloudflare itself.
 

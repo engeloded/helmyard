@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -215,7 +216,8 @@ func TestTheServiceOnAMac(t *testing.T) {
 	check(t, s.Start(t.Context(), "/opt/homebrew/bin/cloudflared"))
 	plist, err := os.ReadFile(filepath.Join(home, "Library", "LaunchAgents", Label+".plist"))
 	check(t, err)
-	if !strings.Contains(string(plist), "a &amp; b/config.yml</string>") || !s.Active(t.Context()) {
+	if !strings.Contains(string(plist), "a &amp; b/config.yml</string>") || !s.Active(t.Context()) ||
+		!regexp.MustCompile(`(?s)<string>/usr/bin/env</string>\s*<string>-u</string>\s*<string>TUNNEL_TOKEN</string>.*<string>/opt/homebrew/bin/cloudflared</string>`).Match(plist) {
 		t.Errorf("%s", plist)
 	}
 	other := *s

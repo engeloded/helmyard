@@ -149,7 +149,7 @@ func (s *Server) openTunnel(ctx context.Context, w http.ResponseWriter, r *http.
 		refuseCloudflare(w, err)
 		return false
 	}
-	closeDoor, err := s.tryDoor(ctx, want)
+	closeDoor, err := s.tryDoor(ctx, want, access.New(want.rule, s.cfg.AccessTransport, s.now))
 	if err != nil {
 		log.Printf("api: the door of the tunnel: %v", err)
 		refuse(w, reasonCloudflare, "Helmyard could not open its own side of the tunnel, or did not turn a stranger away there. Nothing was opened: see its log")
@@ -238,14 +238,17 @@ func (s *Server) startTunnel(ctx context.Context, program string, tunnel cloudfl
 
 // tryDoor opens the socket until the daemon restarts, and asks at it as a stranger. Nobody comes further than
 // the door meanwhile, not even with a token.
-func (s *Server) tryDoor(ctx context.Context, want cloudflareSetup) (closeDoor func(), err error) {
+func (s *Server) tryDoor(ctx context.Context, want cloudflareSetup, checker tokenChecker) (closeDoor func(), err error) {
 	listener, err := remote.ListenTunnel(s.cfg.DataDir)
 	if err != nil {
 		return nil, err
 	}
 	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: &door{
-		host: want.host, origin: want.origin, access: access.New(want.rule, s.cfg.AccessTransport, s.now), now: s.now, bare: func() {},
-		next: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { refuseTunnel(w) }),
+		host: want.host, origin: want.origin, access: checker, now: s.now, bare: func() {},
+		// Another answer than that of the door, or one that lets everybody in would look like one that is shut.
+		next: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusServiceUnavailable, apiError{Error: "this address is being set up: try again in a minute"})
+		}),
 	}}
 	go func() { _ = server.Serve(listener) }()
 	closeDoor = func() { _ = server.Close() }
