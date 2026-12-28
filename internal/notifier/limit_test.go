@@ -32,7 +32,7 @@ func TestAPauseAlertsOnce(t *testing.T) {
 	if got.Title != "my work is paused" || got.Message != "Paused by its 5-hour usage limit until 04:00 "+zone || got.LedgerID != "row" {
 		t.Fatalf("%+v", got)
 	}
-	if public := got.Public(); public.Message != "Paused by a usage limit" || public.Name != "" {
+	if public := got.Public(); public.Message != "Stopped by a usage or rate limit" || public.Name != "" {
 		t.Fatalf("%+v", public)
 	}
 	if len(r.n.Paused()) != 2 {
@@ -49,6 +49,31 @@ func TestAPauseAlertsOnce(t *testing.T) {
 	}
 	see(map[string]harness.Limit{"helper": first})
 	if got := r.want(3, "a helper on its own")[2]; got.Asks != Limited || got.Asks == marker.Message {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestARateLimitAlertsOnlyWhenItLasts(t *testing.T) {
+	r := newRig(t)
+	since := time.Date(2030, 1, 2, 3, 0, 0, 0, time.Local)
+	see := func(after time.Duration, paused map[string]harness.Limit) {
+		t.Helper()
+		r.n.Observe(watcher.Snapshot{Paused: paused, At: since.Add(after)}, r.sessions)
+		for r.n.deliver(t.Context()) {
+		}
+	}
+	stopped := map[string]harness.Limit{"row": {Rate: true, Since: since}}
+	see(0, stopped)
+	see(harness.RateSettle-time.Second, stopped)
+	r.want(0, "it can be over in a moment")
+	if len(r.n.Paused()) != 1 {
+		t.Fatal("the page shows it at once")
+	}
+	see(harness.RateSettle, nil)
+	r.want(0, "it went on")
+	see(harness.RateSettle, stopped)
+	see(harness.RateSettle+time.Hour, stopped)
+	if got := r.want(1, "it lasts")[0]; got.Title != "my work has stopped" || got.Message != "Stopped by a rate limit" || got.Asks != Limited {
 		t.Fatalf("%+v", got)
 	}
 }

@@ -126,7 +126,7 @@ func ModelsOf(h store.Harness) Models {
 const ModelMenuCommand = "/model"
 
 // upperNames are parts of a model's name that are short for something.
-var upperNames = []string{"gpt", "glm"}
+var upperNames = []string{"gpt"}
 
 var modelIDExtra = regexp.MustCompile(`(?:-\d{8})?(?:\[[^\]]*\]| \(1M context\))?$`)
 
