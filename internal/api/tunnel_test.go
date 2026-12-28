@@ -293,3 +293,12 @@ func TestALifeEndsByTheClockOfTheWall(t *testing.T) {
 		t.Error("it goes on")
 	}
 }
+
+// The clock of the machine stops while it sleeps, and only the one of the wall ends what ended meanwhile.
+func TestTheDoorGoesByTheClockOfTheWall(t *testing.T) {
+	r, _ := tunnelRig(t)
+	r.server.now = time.Now // that of the rig has no other clock in it
+	if now := r.server.TunnelHandler().(*door).now(); now != now.Round(0) {
+		t.Errorf("%s", now)
+	}
+}

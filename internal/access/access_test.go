@@ -356,3 +356,31 @@ func TestAnAddressThatOnlyLooksTheSame(t *testing.T) {
 		}
 	}
 }
+
+// Ages that a clock gives which was ahead before do not make old keys fresh, nor keep new ones from being asked for.
+func TestAClockThatIsPutBack(t *testing.T) {
+	good := sign(mine, head(), with(body(), "exp", start.Add(500*time.Hour).Unix()))
+	c, from, at := newChecker(t)
+	from.fails.Store(true)
+	at.Store(int64(100 * time.Hour)) // the machine began with a clock that was ahead, and without a network
+	_, _ = ask(c, good)
+	from.fails.Store(false)
+	at.Store(int64(time.Hour))
+	if _, err := ask(c, good); err != nil {
+		t.Errorf("an hour after the clock was put right: %v, asked %d times", err, from.asked.Load())
+	}
+
+	c, from, at = newChecker(t)
+	at.Store(int64(100 * time.Hour))
+	if _, err := ask(c, good); err != nil {
+		t.Fatal(err)
+	}
+	from.keys = map[string]*rsa.PrivateKey{"two": other} // withdrawn
+	at.Store(int64(time.Hour))
+	_, _ = ask(c, good)
+	at.Store(int64(50 * time.Hour)) // 49 h later
+	_, _ = ask(c, good)
+	if _, err := ask(c, good); err == nil {
+		t.Errorf("a key that was withdrawn 49 h ago still opens, asked %d times", from.asked.Load())
+	}
+}

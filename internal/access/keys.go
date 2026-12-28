@@ -77,17 +77,22 @@ func (k *keys) get(ctx context.Context, id string) *rsa.PublicKey {
 	return nil
 }
 
-func (k *keys) look(id string) (*rsa.PublicKey, time.Duration) {
+func (k *keys) look(id string) (key *rsa.PublicKey, age time.Duration) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.known[id], k.now().Sub(k.got)
+	age = k.now().Sub(k.got)
+	if age < 0 { // the clock was put back, so it says nothing of how old they are
+		age = goodFor
+	}
+	return k.known[id], age
 }
 
 // refresh asks unless that was just done. The caller holds fetching.
 func (k *keys) refresh(ctx context.Context) {
 	k.mu.Lock()
 	now := k.now()
-	tooSoon := !k.asked.IsZero() && now.Sub(k.asked) < fetchPause
+	since := now.Sub(k.asked)
+	tooSoon := !k.asked.IsZero() && since >= 0 && since < fetchPause
 	if !tooSoon {
 		k.asked = now
 	}
