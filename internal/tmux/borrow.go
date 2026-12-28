@@ -66,6 +66,11 @@ func (s *Server) BorrowRows(ctx context.Context, pane Pane) (giveBack func() err
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
+	window, err := s.ask(ctx, "display-message", "-p", "-t", pane.ID, "#{window_id}")
+	if err != nil {
+		return nil, fmt.Errorf("tmux: borrow rows: %w", err)
+	}
+	window = strings.TrimSpace(window)
 	// The name keeps the timer of an earlier loan from ending this one.
 	name := rand.Text()
 	back := fmt.Sprintf("set-option -w -u -t %[1]s window-size ; set-option -w -u -t %[1]s %[2]s", pane.ID, borrowedOption)
@@ -73,13 +78,23 @@ func (s *Server) BorrowRows(ctx context.Context, pane Pane) (giveBack func() err
 	// the doubled marks.
 	borrow := fmt.Sprintf(`set-option -w -t %[1]s %[2]s %[3]s ; run-shell -b -d %[4]d -C 'if-shell -F -t %[1]s "##{==:##{%[2]s},%[3]s}" "%[5]s"' ; resize-window -t %[1]s -y %[6]d ; display-message -p borrowed`,
 		pane.ID, borrowedOption, name, int(borrowedFor.Seconds()), back, LowRows)
+	returned := s.lend(window)
 	giveBack = func() error {
+		defer returned()
+		// A window that was pinned to a viewer's size goes back to that, and stays pinned.
+		// The lock keeps the pin as it is while it is looked at and restored.
+		s.streamsMu.Lock()
+		defer s.streamsMu.Unlock()
+		restore := back
+		if cols, rows, ok := s.pinnedSizeLocked(window); ok {
+			restore = fmt.Sprintf("resize-window -t %[1]s -x %[2]d -y %[3]d ; set-option -w -u -t %[1]s %[4]s", pane.ID, cols, rows, borrowedOption)
+		}
 		var err error
 		for try := range giveBackTries {
 			if try > 0 {
 				time.Sleep(giveBackPause)
 			}
-			if _, err = s.ask(ctx, "if-shell", "-F", "-t", pane.ID, "1", back); err == nil {
+			if _, err = s.ask(ctx, "if-shell", "-F", "-t", pane.ID, "1", restore); err == nil {
 				return nil
 			}
 			if gone, _ := s.gone(err); gone {
@@ -94,6 +109,7 @@ func (s *Server) BorrowRows(ctx context.Context, pane Pane) (giveBack func() err
 		return nil, errors.Join(fmt.Errorf("tmux: borrow rows: %w", err), giveBack())
 	}
 	if out == "" {
+		returned()
 		return nil, nil
 	}
 	return giveBack, nil

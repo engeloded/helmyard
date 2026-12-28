@@ -48,6 +48,7 @@ type Server struct {
 	// streams are the viewers of each session that get the pane's output, see Stream.
 	streamsMu sync.Mutex
 	streams   map[string][]*Stream
+	pins      map[string]*pin // the sessions whose window has a pinned size, under streamsMu
 }
 
 // Options configures a Server.

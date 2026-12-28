@@ -33,6 +33,10 @@ var (
 	// modifiedF3 is F3 with Shift, Alt or Ctrl, which looks like a report of the cursor in
 	// the first row. A key is never dropped; the page drops such a report itself.
 	modifiedF3 = regexp.MustCompile(`^\x1b\[1;[2-8]R$`)
+	// byItself is what a viewer sends without anybody doing something: a change of the
+	// focus, or the mouse moving over a program that tracks it. All else is somebody at work,
+	// the arrows in a dialog too.
+	byItself = regexp.MustCompile(`^(?:\x1b\[[IO]|\x1b\[<35;\d+;\d+M)+$`)
 )
 
 // isAnswer tells that a message of input is nothing but a terminal's answers.
@@ -77,7 +81,7 @@ func (c *Stream) Write(p []byte) (int, error) {
 	if err := c.sendLocked(inputCommands(pane, p)); err != nil {
 		return 0, err
 	}
-	if classifyInput(p) != inputControl {
+	if !byItself.Match(p) {
 		c.noteTyped()
 	}
 	return len(p), nil

@@ -97,7 +97,7 @@ func TestControlOrdersAnswersAndOutput(t *testing.T) {
 	c := &control{nonce: "n"}
 	mark := func(s string) string { return c.mark(s) }
 	lines := []string{"%output %1 before the pane is known"}
-	lines = append(lines, answer(1, mark("head %1 80"))...)
+	lines = append(lines, answer(1, mark("head end %1 80"))...)
 	lines = append(lines, "%output %1 while it is answered")
 	lines = append(lines, answer(2, "half", "%end 9 9 1 is only text")...)
 	lines = append(lines, answer(3, mark("screen"))...)
@@ -152,7 +152,7 @@ func TestControlNotices(t *testing.T) {
 			t.Errorf("%q: %v", line, kinds(got))
 		}
 	}
-	look := readLines(c, answer(1, c.mark("look %4 90 30"))...)
+	look := readLines(c, answer(1, c.mark("look %4 90 30 0"))...)
 	if len(look) != 1 || look[0].pane != "%4" || look[0].cols != 90 || look[0].rows != 30 {
 		t.Fatalf("%+v", look)
 	}
@@ -167,7 +167,7 @@ func TestControlFailedSnapshot(t *testing.T) {
 	if got := readLines(c, "%begin 1 1 1", "can't find pane", "%error 1 1 1"); len(got) != 0 {
 		t.Fatal("a failed command of input tells nothing", kinds(got))
 	}
-	got := readLines(c, append(answer(2, c.mark("head %1")), "%begin 1 3 1", "no", "%error 1 3 1")...)
+	got := readLines(c, append(answer(2, c.mark("head end %1")), "%begin 1 3 1", "no", "%error 1 3 1")...)
 	if !slices.Equal(kinds(got), []eventKind{eventSnapshotFailed}) {
 		t.Fatal(kinds(got))
 	}
@@ -176,7 +176,7 @@ func TestControlFailedSnapshot(t *testing.T) {
 	}
 }
 
-const headOfAShell = "%1 20 3 0 0 2 1 4294967295 4294967295 0 2 0 0 0 0 0 0 0 1 0 0 1"
+const headOfAShell = "%1 20 3 0 0 2 1 4294967295 4294967295 0 2 0 0 0 0 0 0 0 1 0 0 1 @1 80x24,0,0,0"
 
 func headWith(change map[string]string) string {
 	fields := strings.Split(headOfAShell, " ")

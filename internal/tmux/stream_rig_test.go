@@ -196,8 +196,12 @@ func (r *streamRig) open(o StreamOptions) *page {
 		r.t.Fatal(err)
 	}
 	p := &page{r: r, id: r.e.open(int(o.Cols), int(o.Rows)), stream: s, gone: make(chan struct{})}
-	r.t.Cleanup(func() { _ = s.Close() })
 	go p.follow()
+	// The page is done with the emulator before that goes.
+	r.t.Cleanup(func() {
+		_ = s.Close()
+		<-p.gone
+	})
 	return p
 }
 

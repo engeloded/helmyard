@@ -75,11 +75,14 @@ A viewer is a tmux control client (`tmux -C attach`). The daemon sends the brows
    another viewer.
 5. **Answers.** tmux answers a program's questions (DA, DSR, colours). The browser's answers are dropped, in the page and in
    the daemon. Focus reports and mouse reports still go to a program that asked.
-6. **Input** goes through `send-keys -H` in batches, in order. A paste goes through a tmux buffer with `paste-buffer -p`, as
+6. **Input** goes through `send-keys -H` in batches, in order. tmux keeps a control client's commands in its log, so Helmyard's
+   own server gets `message-limit` 0. A paste goes through a tmux buffer with `paste-buffer -p`, as
    tmux tells the state of bracketed paste only from 3.7 on. Buffers are deleted at once and their text is never logged.
 7. **Size.** `refresh-client -C`. The rules of `internal/supervisor/viewers.go` stay: the viewer used last has the window. A new
    size brings a new snapshot, because xterm.js and tmux wrap differently; several in a row bring one. The reader keeps
-   their place by line and not by row. While a selection exists its text stays the same.
+   their place by line and not by row. While a selection exists its text stays the same. Rows borrowed for a
+   plan are not shown to a viewer. Leaving the alternate screen brings a snapshot too, as only tmux knows what becomes of the
+   screen behind it after a resize.
 8. A window with several panes shows the active one, and follows it. If that cannot be done well, such a session uses the
    old view: say so in the pull request.
 

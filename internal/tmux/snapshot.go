@@ -18,6 +18,7 @@ var snapshotFields = []string{
 	"alternate_saved_x", "alternate_saved_y", "scroll_region_upper", "scroll_region_lower",
 	"keypad_cursor_flag", "keypad_flag", "mouse_standard_flag", "mouse_button_flag", "mouse_all_flag",
 	"mouse_sgr_flag", "mouse_utf8_flag", "wrap_flag", "insert_flag", "origin_flag", "cursor_flag",
+	"window_id", "window_visible_layout",
 }
 
 type paneState struct {
@@ -30,6 +31,7 @@ type paneState struct {
 	mouseStandard, mouseButton, mouseAll      bool
 	mouseSGR, mouseUTF8                       bool
 	wrap, insert, origin, cursorShown, parsed bool
+	window, layout                            string
 }
 
 // parseHead reads the fields of a head. One that a version of tmux does not know is empty,
@@ -53,7 +55,7 @@ func parseHead(head string) (paneState, error) {
 		upper: number(9), lower: number(10), cursorKeys: flag(11), keypad: flag(12),
 		mouseStandard: flag(13), mouseButton: flag(14), mouseAll: flag(15), mouseSGR: flag(16),
 		mouseUTF8: flag(17), wrap: fields[18] != "0", insert: flag(19), origin: flag(20),
-		cursorShown: fields[21] != "0", parsed: true,
+		cursorShown: fields[21] != "0", parsed: true, window: fields[22], layout: fields[23],
 	}
 	if p.cols <= 0 || p.rows <= 0 {
 		return paneState{}, fmt.Errorf("tmux: unexpected size of a pane: %q", head)

@@ -72,16 +72,23 @@ type Stream struct {
 
 	mu     sync.Mutex
 	pane   string // the shown pane, "" before the first snapshot
-	paneAt struct{ cols, rows int }
-	cols   uint16
-	rows   uint16
-	all    bool // snapshots have all of the history
-	typed  time.Time
-	timer  *time.Timer
-	since  time.Time // when the size that has not been looked at first changed
-	closed bool
-	holds  bool          // the window has this viewer's size
-	unpin  chan struct{} // closed to end the watch over a pinned size
+	paneAt struct {
+		cols, rows int
+		// window and layout are the shown pane's window and its layout, as last heard of.
+		window, layout string
+		// alternate says that the last snapshot was taken on the alternate screen.
+		alternate bool
+	}
+	resized bool // the layout changed since the last snapshot, also if it is back as it was
+	loans   int  // rows of the window are borrowed: the viewer is to see none of it
+	cols    uint16
+	rows    uint16
+	all     bool // snapshots have all of the history
+	typed   time.Time
+	timer   *time.Timer
+	since   time.Time // when the size that has not been looked at first changed
+	closed  bool
+	holds   bool // the window has this viewer's size
 
 	ready     chan struct{} // closed with the first answer
 	drawn     chan struct{} // closed with the first snapshot
@@ -100,7 +107,10 @@ func (s *Server) Stream(ctx context.Context, name string, o StreamOptions) (*Str
 	if o.Yield {
 		flags += "," + ignoreSizeFlag
 	}
-	cmd := exec.Command(s.bin, s.args("-C", "attach-session", "-t", exact(name), "-f", flags)...)
+	// tmux keeps the commands of a control client in its log, and input is commands: what is
+	// typed, a password among it, must not stay there. This is Helmyard's own server.
+	cmd := exec.Command(s.bin, s.args("-C", "set-option", "-s", "message-limit", "0", ";",
+		"attach-session", "-t", exact(name), "-f", flags)...)
 	cmd.Env = s.clientEnv("TERM=xterm-256color")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -153,7 +163,7 @@ func (c *Stream) begin(ctx context.Context, yield bool) error {
 			return fmt.Errorf("%w: %w", ErrUnreachable, ctx.Err())
 		}
 	}
-	if err := c.send("display-message -p '" + c.marks("ready") + "'\n"); err != nil {
+	if err := c.send("display-message -p '" + c.marks("ready") + " #{session_id}'\n"); err != nil {
 		return err
 	}
 	if err := wait(c.ready); err != nil {
@@ -175,9 +185,9 @@ func (c *Stream) begin(ctx context.Context, yield bool) error {
 // between.
 func (c *Stream) snapshotCommand() string {
 	c.mu.Lock()
-	from := "-S -" + strconv.Itoa(SnapshotHistory)
+	from, amount := "-S -"+strconv.Itoa(SnapshotHistory), "end"
 	if c.all {
-		from = "-S -"
+		from, amount = "-S -", "all"
 	}
 	c.mu.Unlock()
 	target := quote(exactPane(c.session))
@@ -191,7 +201,7 @@ func (c *Stream) snapshotCommand() string {
 	}, " ; ")
 	normal := rows + from + " ; " + mark("joined") + " ; " + joined + from
 	return strings.Join([]string{
-		"display-message -p -t " + target + " '" + c.marks("head") + " " + head + "'",
+		"display-message -p -t " + target + " '" + c.marks("head") + " " + amount + " " + head + "'",
 		"capture-pane -p -P -C -t " + target,
 		mark("screen"),
 		"capture-pane -p -e -N -t " + target,
@@ -239,6 +249,12 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			tail = append(tail, e.data[max(0, len(e.data)-3):]...)
 			tail = tail[max(0, len(tail)-3):]
 			c.queue.output(e.data)
+			// The normal screen behind the alternate one has the size it was left at, which
+			// only tmux knows how to bring back. So the way out of it takes a snapshot, and
+			// tmux says of it only when it is asked.
+			if c.onAlternate() {
+				c.lookLater()
+			}
 		case eventSnapshot:
 			state, err := parseHead(e.parts.head)
 			if err != nil {
@@ -250,9 +266,10 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			}
 			c.mu.Lock()
 			c.pane, c.paneAt.cols, c.paneAt.rows = state.pane, state.cols, state.rows
-			all := c.all
+			c.paneAt.window, c.paneAt.layout, c.paneAt.alternate = state.window, state.layout, state.alternate
+			c.resized = false
 			c.mu.Unlock()
-			c.queue.snapshot(Frame{Snapshot: true, Cols: state.cols, Rows: state.rows, AllHistory: all, Data: compose(state, e.parts, tail)})
+			c.queue.snapshot(Frame{Snapshot: true, Cols: state.cols, Rows: state.rows, AllHistory: e.parts.all, Data: compose(state, e.parts, tail)})
 			drawn.Do(func() { close(c.drawn) })
 		case eventSnapshotFailed:
 			c.mu.Lock()
@@ -275,10 +292,16 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			}
 			_ = c.send(next) // a client that cannot be written to ends by itself
 		case eventChanged:
+			c.mu.Lock()
+			if e.window != "" && e.window == c.paneAt.window && e.layout != c.paneAt.layout {
+				c.paneAt.layout, c.resized = e.layout, true
+			}
+			c.mu.Unlock()
 			c.lookLater()
 		case eventLook:
 			c.mu.Lock()
-			same := e.pane == c.pane && e.cols == c.paneAt.cols && e.rows == c.paneAt.rows
+			same := e.pane == c.pane && e.cols == c.paneAt.cols && e.rows == c.paneAt.rows &&
+				e.alternate == c.paneAt.alternate && !c.resized
 			c.mu.Unlock()
 			if !same {
 				_ = c.send(c.snapshotCommand())

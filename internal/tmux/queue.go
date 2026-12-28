@@ -21,6 +21,7 @@ type frameQueue struct {
 	bytes  int   // of output, a snapshot not counted
 	behind bool  // output was thrown away, and only a snapshot makes up for it
 	asked  bool  // that snapshot is on its way
+	held   bool  // the window is not to be seen: nothing is taken in until release
 	ended  bool  // no more comes
 	err    error // set when the viewer is gone
 }
@@ -36,7 +37,7 @@ func (q *frameQueue) output(data []byte) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	switch {
-	case q.err != nil || q.behind:
+	case q.err != nil || q.held || q.behind:
 		return
 	case q.bytes > 0 && q.bytes+len(data) > q.limit:
 		q.fallBehindLocked()
@@ -55,7 +56,7 @@ func (q *frameQueue) output(data []byte) {
 func (q *frameQueue) snapshot(f Frame) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.err != nil {
+	if q.err != nil || q.held {
 		return
 	}
 	q.frames, q.bytes, q.behind, q.asked = []Frame{f}, 0, false, false
@@ -68,6 +69,21 @@ func (q *frameQueue) outdated() {
 	defer q.mu.Unlock()
 	q.fallBehindLocked()
 	q.asked = true
+}
+
+// hold takes in nothing until release, and throws away the output that waits: the snapshot
+// asked for after release has it.
+func (q *frameQueue) hold() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.fallBehindLocked()
+	q.held, q.asked = true, true
+}
+
+func (q *frameQueue) release() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.held = false
 }
 
 func (q *frameQueue) fallBehindLocked() {

@@ -29,17 +29,22 @@ const (
 )
 
 type event struct {
-	kind  eventKind
-	data  []byte
-	pane  string
-	cols  int
-	rows  int
-	parts *snapshotParts
+	kind eventKind
+	data []byte
+	pane string
+	cols int
+	rows int
+	// alternate is what a look says of the alternate screen.
+	alternate bool
+	parts     *snapshotParts
+	// window and layout are what a change of the layout says.
+	window, layout string
 }
 
 // snapshotParts are the answers of the commands of one snapshot.
 type snapshotParts struct {
 	head    string
+	all     bool     // all of the history was asked for
 	pending [][]byte // the beginning of an escape sequence that tmux has not finished
 	screen  [][]byte // the visible rows as they stand
 	body    [][]byte // the history and the screen; on the alternate screen the history alone
@@ -97,7 +102,14 @@ func (c *control) line(l []byte) (event, bool) {
 		return c.output(pane, data)
 	case "%pause":
 		return event{kind: eventPause, pane: string(rest)}, true
-	case "%layout-change", "%window-pane-changed", "%session-window-changed", "%window-close", "%unlinked-window-close":
+	case "%layout-change":
+		// The window, its layout, and from the layout the one that shows while a pane is zoomed.
+		fields := strings.Fields(string(rest))
+		if len(fields) >= 3 {
+			return event{kind: eventChanged, window: fields[0], layout: fields[2]}, true
+		}
+		return event{kind: eventChanged}, true
+	case "%window-pane-changed", "%session-window-changed", "%window-close", "%unlinked-window-close":
 		return event{kind: eventChanged}, true
 	case "%session-changed":
 		id, _, _ := bytes.Cut(rest, []byte(" "))
@@ -153,16 +165,21 @@ func (c *control) marked(said string) (event, bool) {
 	word, rest, _ := strings.Cut(said, " ")
 	switch word {
 	case "ready":
+		// The session it attached to, so that a move to another is noticed.
+		if rest != "" {
+			c.session = rest
+		}
 		return event{kind: eventReady}, true
 	case "head":
-		c.parts = &snapshotParts{head: rest}
+		from, head, _ := strings.Cut(rest, " ")
+		c.parts = &snapshotParts{head: head, all: from == "all"}
 		c.part = &c.parts.pending
 	case "look":
 		fields := strings.Fields(rest)
-		if len(fields) == 3 {
+		if len(fields) == 4 {
 			cols, _ := strconv.Atoi(fields[1])
 			rows, _ := strconv.Atoi(fields[2])
-			return event{kind: eventLook, pane: fields[0], cols: cols, rows: rows}, true
+			return event{kind: eventLook, pane: fields[0], cols: cols, rows: rows, alternate: fields[3] == "1"}, true
 		}
 	}
 	if c.parts == nil {

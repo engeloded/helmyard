@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,12 @@ func (c *Stream) Next() (Frame, error) {
 		return f, fmt.Errorf("tmux: stream of %q: %w", c.session, err)
 	}
 	return f, err
+}
+
+func (c *Stream) onAlternate() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.paneAt.alternate
 }
 
 func (c *Stream) shown() string {
@@ -77,9 +84,13 @@ func (c *Stream) lookLater() {
 func (c *Stream) look() {
 	c.mu.Lock()
 	c.timer = nil
+	borrowed := c.loans > 0
 	c.mu.Unlock()
+	if borrowed {
+		return // a snapshot comes when the rows are back
+	}
 	// A client that cannot be written to ends by itself.
-	_ = c.send("display-message -p -t " + quote(exactPane(c.session)) + " '" + c.marks("look") + " #{pane_id} #{pane_width} #{pane_height}'\n")
+	_ = c.send("display-message -p -t " + quote(exactPane(c.session)) + " '" + c.marks("look") + " #{pane_id} #{pane_width} #{pane_height} #{alternate_on}'\n")
 }
 
 func (s *Server) register(c *Stream) {
@@ -91,6 +102,8 @@ func (s *Server) register(c *Stream) {
 	s.streams[c.session] = append(s.streams[c.session], c)
 }
 
+// unregister takes a stream out. A size that was pinned for the viewer that held the window,
+// or for the last one, is let go.
 func (s *Server) unregister(c *Stream) {
 	s.streamsMu.Lock()
 	defer s.streamsMu.Unlock()
@@ -99,6 +112,12 @@ func (s *Server) unregister(c *Stream) {
 		delete(s.streams, c.session) // nothing to do where it never registered
 	} else {
 		s.streams[c.session] = rest
+	}
+	c.mu.Lock()
+	holds := c.holds
+	c.mu.Unlock()
+	if holds || len(rest) == 0 {
+		s.unpinLocked(c.session)
 	}
 }
 
@@ -139,7 +158,6 @@ func (c *Stream) takeWindowLocked() error {
 		other.mu.Lock()
 		other.holds = false
 		other.mu.Unlock()
-		other.stopPinWatch()
 		// One that is just leaving is not there to be told.
 		_, _ = c.server.ask(ctx, "refresh-client", "-t", other.name(), "-f", ignoreSizeFlag)
 	}
@@ -157,82 +175,134 @@ func (c *Stream) takeWindowLocked() error {
 	if err != nil {
 		return fmt.Errorf("tmux: size the window of %q: %w", c.session, err)
 	}
+	_, pinned := c.server.pins[c.session]
 	if got == size+"\n" {
-		c.stopPinWatch()
+		// A pinned window has that size whoever it would follow, so it stays pinned, and
+		// watched from now.
+		if pinned {
+			c.server.pinLocked(c.session)
+		}
 		return nil
 	}
 	// Another client is the latest one that tmux knows: a control client never is.
 	if _, err := c.server.ask(ctx, "resize-window", "-t", target, "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows)); err != nil {
 		return fmt.Errorf("tmux: size the window of %q: %w", c.session, err)
 	}
-	others, err := c.server.Clients(ctx, c.session)
-	if err != nil {
-		return err
-	}
-	if len(others) == 0 {
-		return c.unpinWindow(ctx)
-	}
-	c.startPinWatch(time.Now())
+	c.server.pinLocked(c.session)
 	return nil
 }
 
-// startPinWatch gives the window back to tmux's own choice once someone uses a tmux of their
-// own, which a pinned size would keep from it.
-func (c *Stream) startPinWatch(since time.Time) {
-	c.stopPinWatch()
-	stop := make(chan struct{})
-	c.mu.Lock()
-	c.unpin = stop
-	c.mu.Unlock()
+// pin is a window's size that resize-window holds, so that a tmux of the user's own that was
+// used before the viewer does not have it.
+type pin struct{ stop chan struct{} }
+
+// pinLocked notes that the session's window is pinned from now on, and watches until someone
+// uses a tmux of their own, or none is there: then the window follows the clients again.
+func (s *Server) pinLocked(session string) {
+	if old := s.pins[session]; old != nil {
+		close(old.stop)
+	}
+	if s.pins == nil {
+		s.pins = map[string]*pin{}
+	}
+	p, since := &pin{stop: make(chan struct{})}, time.Now()
+	s.pins[session] = p
 	go func() {
 		ticker := time.NewTicker(pinWatch)
 		defer ticker.Stop()
 		for {
+			clients, err := s.Clients(context.Background(), session)
+			if err == nil && (len(clients) == 0 || slices.ContainsFunc(clients, func(other ClientInfo) bool { return other.UsedAt.Unix() > since.Unix() })) {
+				break
+			}
 			select {
-			case <-stop:
-				return
-			case <-c.done:
+			case <-p.stop:
 				return
 			case <-ticker.C:
 			}
-			clients, err := c.server.Clients(context.Background(), c.session)
-			if err != nil {
-				continue
-			}
-			if slices.ContainsFunc(clients, func(other ClientInfo) bool { return other.UsedAt.Unix() > since.Unix() }) {
-				c.release()
-				return
-			}
+		}
+		s.streamsMu.Lock()
+		defer s.streamsMu.Unlock()
+		if s.pins[session] == p {
+			s.unpinLocked(session)
 		}
 	}()
 }
 
-// stopPinWatch ends the watch, and tells whether there was one.
-func (c *Stream) stopPinWatch() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.unpin == nil {
-		return false
+// unpinLocked lets the size of a pinned window follow the clients again.
+func (s *Server) unpinLocked(session string) {
+	p := s.pins[session]
+	if p == nil {
+		return
 	}
-	close(c.unpin)
-	c.unpin = nil
-	return true
-}
-
-func (c *Stream) release() {
-	c.stopPinWatch()
-	if err := c.unpinWindow(context.Background()); err != nil {
-		log.Print(err)
-	}
-}
-
-// unpinWindow lets the window's size follow the clients again.
-func (c *Stream) unpinWindow(ctx context.Context) error {
-	_, err := c.server.ask(ctx, "set-option", "-w", "-u", "-t", exactPane(c.session), "window-size")
+	close(p.stop)
+	delete(s.pins, session)
+	_, err := s.ask(context.Background(), "set-option", "-w", "-u", "-t", exactPane(session), "window-size")
 	if err != nil {
-		_, err = c.server.gone(err)
+		if _, err = s.gone(err); err != nil {
+			log.Print(err)
+		}
 	}
-	return err
+}
+
+// pinnedSizeLocked is the size that a pinned window of that id is to have.
+func (s *Server) pinnedSizeLocked(window string) (cols, rows uint16, ok bool) {
+	for session := range s.pins {
+		for _, c := range s.streams[session] {
+			c.mu.Lock()
+			holds := c.holds && c.paneAt.window == window
+			cols, rows = c.cols, c.rows
+			c.mu.Unlock()
+			if holds {
+				return cols, rows, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// lend keeps the viewers of a window from seeing it while rows of it are borrowed, and gives
+// them a snapshot when the returned function says they are back. tmux takes them back by
+// itself after borrowedFor, and so does this.
+func (s *Server) lend(window string) (back func()) {
+	s.streamsMu.Lock()
+	var lent []*Stream
+	for _, streams := range s.streams {
+		for _, c := range streams {
+			c.mu.Lock()
+			if c.paneAt.window == window {
+				c.loans++
+				lent = append(lent, c)
+			}
+			c.mu.Unlock()
+		}
+	}
+	for _, c := range lent {
+		c.queue.hold()
+	}
+	s.streamsMu.Unlock()
+
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			for _, c := range lent {
+				c.mu.Lock()
+				c.loans--
+				free := c.loans == 0 && !c.closed
+				c.resized = false
+				c.mu.Unlock()
+				if free {
+					c.queue.release()
+					_ = c.Refresh() // a client that cannot be written to ends by itself
+				}
+			}
+		})
+	}
+	late := time.AfterFunc(borrowedFor, release)
+	return func() {
+		late.Stop()
+		release()
+	}
 }
 
 // Close lets the control client go, and waits for it. The session, its program and its other
@@ -246,9 +316,6 @@ func (c *Stream) Close() error {
 			c.timer.Stop()
 		}
 		c.mu.Unlock()
-		if c.stopPinWatch() {
-			c.release()
-		}
 		c.queue.close(os.ErrClosed)
 		// At the end of its input the client detaches, which tmux takes better than a
 		// client that is killed.
