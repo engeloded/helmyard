@@ -270,7 +270,9 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, e errand) (reci
 		})
 		return to, refusal, err
 	}
-	if err = guard.Do("typing a message", func() error { return s.submit(typing, to, e) }); err != nil {
+	room := s.roomForBox(to)
+	defer room.close() // after the look below, which needs it too
+	if err = guard.Do("typing a message", func() error { return s.submitIn(typing, room, to, e) }); err != nil {
 		// Somebody switched the box to shell mode meanwhile. No message may stay there, but a line
 		// that the user types there is theirs.
 		_ = guard.Do("clearing the box after a message", func() error {
@@ -285,7 +287,13 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, e errand) (reci
 
 // submit types the text and sends it, or queues it with an agent that works.
 func (s *Supervisor) submit(ctx context.Context, to recipient, e errand) error {
-	return s.input.Submit(ctx, to.pane, e.photos, e.text, func() string {
+	room := s.roomForBox(to)
+	defer room.close()
+	return s.submitIn(ctx, room, to, e)
+}
+
+func (s *Supervisor) submitIn(ctx context.Context, room *boxRoom, to recipient, e errand) error {
+	return s.input.Submit(ctx, to.pane, e.photos, e.text, room.whole(ctx, func() string {
 		if !s.unchanged(to, e) {
 			return ""
 		}
@@ -302,7 +310,7 @@ func (s *Supervisor) submit(ctx context.Context, to recipient, e errand) error {
 			return ""
 		}
 		return key
-	})
+	}))
 }
 
 // unchanged reports that the agent is where it was found, asks nothing and, unless it is the

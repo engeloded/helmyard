@@ -56,11 +56,13 @@ type tap struct {
 	onSubmit     func() error
 	onView       func(harness.Screen) harness.Screen
 	submitKey    string
+	looks        int // how often Submit looks whether the text is ready, 0 for once
 	onKey        func(key string) error
 	onPasteText  func(text string)
 	// A terminal of that size is open, unless terminalRows is 0. lentRows is what its window has more.
 	terminalRows, terminalCols, lentRows int
 	lent, lendAsked                      int
+	inline                               bool // Claude does not draw a full screen
 	lendErr                              error
 	onLend                               func()
 	onKeep                               func() (resized bool, err error) // each time that a loan is renewed
@@ -74,7 +76,12 @@ func (f *tap) View(context.Context, tmux.Pane) (harness.Screen, error) {
 	}
 	view.Cramped = f.roomy.Styled != ""
 	if f.terminalRows > 0 && view.Styled != claudeEmpty.Styled {
-		view = clipped(view, max(f.terminalRows, f.lentRows))
+		rows := max(f.terminalRows, f.lentRows)
+		if harness.ReadComposer(view) != harness.ComposerMissing {
+			view = clippedBox(view, rows, f.inline)
+		} else {
+			view = clipped(view, rows)
+		}
 	}
 	return view, f.viewErr
 }
@@ -161,7 +168,10 @@ func (f *tap) Submit(_ context.Context, _ tmux.Pane, photos []string, text strin
 	if f.onPaste != nil {
 		f.onPaste()
 	}
-	if f.submitKey = ready(); f.submitKey == "" {
+	for look := 0; look == 0 || look < f.looks && f.submitKey == ""; look++ {
+		f.submitKey = ready()
+	}
+	if f.submitKey == "" {
 		return tmux.ErrNotSubmitted
 	}
 	f.submitted = append(f.submitted, text)

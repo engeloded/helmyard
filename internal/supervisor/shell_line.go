@@ -152,7 +152,9 @@ func (s *Supervisor) untold(ctx context.Context, to recipient) (works, idle bool
 // alone. An error without a refusal means that nobody knows whether the line ran.
 func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, e errand) (store.MessageRefusal, error) {
 	entered, why, began := false, store.RefusedShellUnread, time.Now()
-	mayEnter := func() string {
+	room := s.roomForBox(to)
+	defer room.close()
+	mayEnter := room.whole(typing, func() string {
 		why = store.RefusedShellBusy
 		if !s.unchanged(to, e) || e.wanted != nil && !e.wanted() {
 			return ""
@@ -168,7 +170,7 @@ func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, 
 		}
 		entered = true
 		return "Enter"
-	}
+	})
 	err := s.input.Submit(typing, to.pane, nil, e.text, func() (key string) {
 		// After a panic nothing is entered, and the line is taken out below.
 		_ = guard.Do("the look before a shell line", func() error { key = mayEnter(); return nil })

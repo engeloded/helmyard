@@ -265,12 +265,14 @@ func (s *Supervisor) sendQueued(ctx context.Context, to recipient, known []UserM
 			return QueueResult{Outcome: QueueUnconfirmed, Returned: back}, nil
 		}
 		all := together(back.Messages)
-		err = s.input.Submit(ctx, to.pane, all.Photos, all.typed(), func() string {
+		room := s.roomForBox(to)
+		defer room.close()
+		err = s.input.Submit(ctx, to.pane, all.Photos, all.typed(), room.whole(ctx, func() string {
 			if shown, err := s.input.View(ctx, to.pane); err != nil || harness.InShellMode(shown) || !boxHoldsAll(shown, back.Messages) {
 				return ""
 			}
 			return "Enter"
-		})
+		}))
 		if err != nil {
 			// The text is in the message box, or nowhere but here.
 			if shown, err := s.input.View(ctx, to.pane); err == nil && (harness.ReadComposer(shown) == harness.ComposerEmpty || harness.InShellMode(shown) && s.clearBox(ctx, to)) {

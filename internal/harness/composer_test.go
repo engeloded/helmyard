@@ -98,3 +98,37 @@ func TestComposerHoldsATallText(t *testing.T) {
 		}
 	}
 }
+
+// Claude leaves the first rows of a long text out of a low window, and says so in the rule above it. The
+// screens are those of Claude 2.1.358 in windows of 45 columns.
+func TestBoxCut(t *testing.T) {
+	const (
+		rule = "─────────────────────────────────────────────\n"
+		cut  = "─── ↑ 14 more ───────────────────────────────\n"
+		end  = "  juliet79 echo80 golf81 bravo82 juliet83\n  charlie84 charl\n"
+	)
+	for name, tc := range map[string]struct {
+		view Screen
+		want bool
+	}{
+		"a long text":           {Screen{Styled: "an answer\n" + cut + end + rule, CursorX: 17, CursorY: 3}, true},
+		"a very low window":     {Screen{Styled: "an answer\n" + cut + strings.TrimSuffix(end, "\n"), CursorX: 17, CursorY: 3}, true},
+		"a shell line":          {Screen{Styled: cut + "!" + end[1:] + rule, CursorX: 17, CursorY: 2}, true},
+		"scrolled off":          {Screen{Styled: end + rule + "  auto mode on", CursorX: 17, CursorY: 1}, true},
+		"only the rule is off":  {Screen{Styled: "❯" + end[1:] + rule, CursorX: 17, CursorY: 1}, true},
+		"a shell":               {Screen{Styled: "$ ls\n  a\n" + rule, CursorX: 2, CursorY: 1}, false},
+		"no box":                {Screen{Styled: end, CursorX: 17, CursorY: 1}, false},
+		"all of it":             {Screen{Styled: "an answer\n" + rule + "❯" + end[1:] + rule, CursorX: 17, CursorY: 3}, false},
+		"it is in the answer":   {Screen{Styled: cut + rule + "❯ hello\n" + rule, CursorX: 7, CursorY: 2}, false},
+		"scrolled up":           {Screen{Styled: cut + end + rule, CursorX: 17, CursorY: 2, Scrolled: true}, false},
+		"no cursor on the pane": {Screen{Styled: cut + end + rule, CursorY: 90}, false},
+		"nothing":               {Screen{}, false},
+	} {
+		if got := BoxCut(tc.view); got != tc.want {
+			t.Errorf("%s: cut = %v", name, got)
+		}
+		if tc.want && !strings.Contains(tc.view.Styled, "❯") && (ComposerHolds(tc.view, "alpha74 juliet79 echo80 golf81 bravo82 juliet83 charlie84 charl", 0) || ShellHolds(tc.view, "!alpha74 juliet79 echo80 golf81 bravo82 juliet83 charlie84 charl")) {
+			t.Errorf("%s: a part of the text passes for all of it", name)
+		}
+	}
+}
