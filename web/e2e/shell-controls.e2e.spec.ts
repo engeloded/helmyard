@@ -8,7 +8,10 @@ import { twoServers } from './two-servers'
 // width. What must be there is written out for each layout, so that one that gets lost fails here.
 // A control that is new in the shell belongs in these lists.
 
-const WIDTHS = [1920, 1440, 1280, 1100, 1024, 900, 768, 390]
+// Those of usual windows, and the narrowest at which the dock and the header say more.
+const WIDTHS = [1920, 1536, 1440, 1280, 1100, 1024, 900, 880, 768, 390]
+/** As many problems tell enough, and waiting for each to settle takes time. */
+const MOST_PROBLEMS = 12
 const PHONE_BELOW = 768
 const SIDEBAR_OPEN_FROM = 1024
 
@@ -37,6 +40,9 @@ const only = (isThere: boolean, ...controls: Control[]) => (isThere ? controls :
 const pagesOf = (isRich: boolean, first = 'Sessions'): Control[] =>
   [first, 'History', ...(isRich ? ['Tasks', 'Editor'] : []), 'Settings'].map((name) => ['link', name])
 
+/** Chrome offers it in a tab, also in full screen, but not in the app's own window. */
+const hasInstall = (mode: DisplayMode) => mode !== 'standalone'
+
 const isSession = (path: string) => path.startsWith('/sessions/')
 
 /** What is on the screen of that layout with nothing opened. */
@@ -56,7 +62,7 @@ function expected({ isRich, mode, isTouch, view }: Setup, width: number, path: s
   return [
     ...back,
     ...pagesOf(isRich),
-    ['button', /^Live now/],
+    ['button', /^Live now, \d+ waiting$/],
     RESUME,
     NEW,
     SEARCH,
@@ -66,35 +72,43 @@ function expected({ isRich, mode, isTouch, view }: Setup, width: number, path: s
     THEME,
     ...only(isRich, ['button', 'Other servers']),
     ['button', 'Log out'],
-    ...only(mode === 'browser', ['button', 'Install app']),
+    ...only(hasInstall(mode), ['button', 'Install app']),
   ]
 }
 
-/** The control that opens the rest, and what is in it. */
-function more({ isRich, mode, isTouch, view }: Setup, width: number): { opener: Control; inside: Control[] } | undefined {
+interface Opening {
+  opener: Control
+  inside: Control[]
+}
+
+/** The controls that open the rest, and what is in each. */
+function openings({ isRich, mode, isTouch, view }: Setup, width: number): Opening[] {
   const isPhone = isTouch || width < PHONE_BELOW
   if (view === 'simple' && width >= (isTouch ? 1024 : PHONE_BELOW)) {
     const items = [
       ...(width < SIDEBAR_OPEN_FROM ? ['Overview', 'History', ...(isRich ? ['Tasks', 'Editor'] : []), 'Settings', /^Switch to (light|dark) mode$/] : []),
       'New Helmyard window',
       ...(isRich ? ['New editor window', /^Desk/] : []),
-      ...(mode === 'browser' ? ['Install app'] : []),
+      ...(hasInstall(mode) ? ['Install app'] : []),
       'Log out',
     ]
-    return { opener: ['button', 'More'], inside: items.map((name) => ['menuitem', name]) }
+    const menu: Opening = { opener: ['button', 'More'], inside: items.map((name) => ['menuitem', name]) }
+    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More'], ['button', 'Close']] }
+    return width < SIDEBAR_OPEN_FROM ? [menu, over] : [menu]
   }
-  if (!isPhone) return undefined
-  return {
+  if (!isPhone) return []
+  const sheet: Opening = {
     opener: ['button', 'More controls'],
     inside: [
       viewButton(view === 'full' ? 'simple' : 'full'),
       THEME,
-      ...only(mode === 'browser', ['button', 'Install app']),
+      ...only(hasInstall(mode), ['button', 'Install app']),
       ...only(isRich, ['link', 'Desk']),
       ...only(width >= PHONE_BELOW, ['button', 'Open in new window']),
       ['button', 'Log out'],
     ],
   }
+  return [sheet]
 }
 
 /** Why a control cannot be used, '' if it can. */
@@ -123,12 +137,14 @@ async function trouble(page: Page, [role, name, place]: Control, isScrolled = fa
 async function troubles(page: Page, controls: Control[], isScrolled = false): Promise<string[]> {
   const until = Date.now() + 4_000
   for (;;) {
+    // One look takes a while, and the page may settle within it: the last begins after that time.
+    const isLast = Date.now() > until
     const found: string[] = []
     for (const control of controls) {
       const why = await trouble(page, control, isScrolled)
       if (why) found.push(`${control[1]} ${why}`)
     }
-    if (found.length === 0 || Date.now() > until) return found
+    if (found.length === 0 || isLast) return found
     await page.waitForTimeout(100)
   }
 }
@@ -162,20 +178,26 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
   const paths = ['/', ...sessions.map(({ id }) => `/sessions/${id}`), '/history', '/settings', ...(setup.isRich ? ['/tasks', '/editor'] : [])]
   for (const path of paths) {
     await page.goto(baseURL + path)
+    await expect(page.locator('#main-content')).toBeVisible()
     // As Chrome does where the app can be installed.
-    if (setup.mode === 'browser') await page.evaluate(() => window.dispatchEvent(new Event('beforeinstallprompt')))
+    if (hasInstall(setup.mode)) await page.evaluate(() => window.dispatchEvent(new Event('beforeinstallprompt')))
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       const where = `${setup.view} view, ${setup.mode}, ${setup.isTouch ? 'touch' : 'mouse'}, ${path}, ${width}:`
       wrong.push(...(await troubles(page, expected(setup, width, path))).map((why) => `${where} ${why}`))
-      const rest = more(setup, width)
-      if (path !== '/' || !rest) continue
-      await page.getByRole(rest.opener[0], { name: rest.opener[1], exact: true }).click()
-      wrong.push(...(await troubles(page, rest.inside, true)).map((why) => `${where} in More, ${why}`))
-      await page.keyboard.press('Escape')
-      await expect(page.locator('[role=menu], [role=dialog]')).toHaveCount(0)
+      for (const { opener, inside } of path === '/' ? openings(setup, width) : []) {
+        const button = page.getByRole(opener[0], { name: opener[1], exact: true })
+        if (!(await button.isVisible())) continue // told above
+        await button.click()
+        wrong.push(...(await troubles(page, inside, true)).map((why) => `${where} in ${opener[1]}, ${why}`))
+        await page.keyboard.press('Escape')
+        await expect(page.locator('[role=menu], [role=dialog]')).toHaveCount(0)
+      }
+      if (wrong.length >= MOST_PROBLEMS) break
     }
+    if (wrong.length >= MOST_PROBLEMS) break
   }
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
   await context.close()
   return wrong
 }
@@ -192,14 +214,19 @@ for (const isRich of [false, true]) {
       }
       const alone = async () => {
         const run = await makeRun(() => config())
-        await start()
+        try {
+          await start()
+        } catch (error) {
+          await run.teardown()
+          throw error
+        }
         return { hub: run, teardown: run.teardown }
       }
       const { hub, teardown } = isRich ? await twoServers(start) : await alone()
       try {
         if (isRich) await launch('shell', 'far away')
         const wrong: string[] = []
-        for (const [mode, isTouch] of [['browser', false], ['standalone', false], ['standalone', true]] as const)
+        for (const [mode, isTouch] of [['browser', false], ['fullscreen', false], ['standalone', true]] as const)
           wrong.push(...(await look(browser, { storageState: hub.storage }, hub.state.baseURL, { isRich, mode, isTouch, view }, near, near[1])))
         expect(wrong).toEqual([])
       } finally {
@@ -227,6 +254,7 @@ test('an app window has New window, also in full screen and after a change of th
         const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Helmyard' }).click()])
         await expect(other).toHaveURL(baseURL + '/')
       }
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
       await context.close()
     }
   } finally {

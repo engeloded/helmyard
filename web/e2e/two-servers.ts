@@ -8,22 +8,24 @@ import { config, makeRun } from './setup'
 export async function twoServers(onFirst?: () => Promise<unknown>) {
   const bin = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'helmyard-ssh-'))
   const hub = await makeRun(() => config(), { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` })
-  await onFirst?.()
-  const there = await makeRun(() => config())
+  let second: Awaited<ReturnType<typeof makeRun>> | undefined
   const teardown = async () => {
-    await there.teardown()
+    await second?.teardown()
     await hub.teardown()
     fs.rmSync(bin, { recursive: true, force: true })
   }
   try {
+    await onFirst?.()
+    const there = await makeRun(() => config())
+    second = there
     fs.mkdirSync(path.join(there.state.home, '.local/bin'), { recursive: true })
     fs.symlinkSync(there.state.bin, path.join(there.state.home, '.local/bin/helmyard'))
     const env = Object.entries(there.state.env).map(([name, value]) => `'${name}=${value}'`).join(' ')
     fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nexec env -i ${env} /bin/sh -c "$3"\n`, { mode: 0o755 })
     cp.execFileSync(hub.state.bin, ['servers', 'add', '--use-my-ssh', '--name', 'my-vm', 'box'], { env: hub.state.env, stdio: 'pipe' })
+    return { hub, there, teardown }
   } catch (error) {
     await teardown()
     throw error
   }
-  return { hub, there, teardown }
 }
