@@ -12,6 +12,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/tasks"
 	"github.com/engeloded/helmyard/internal/update"
@@ -21,14 +22,14 @@ var (
 	// dataEntries are all that Helmyard makes in its data folder.
 	dataEntries = []string{
 		"ledger.db", "ledger.db-wal", "ledger.db-shm", "ledger.db-journal", "ledger.db.lock",
-		"token", "browser-host", "draft-key", "server-id", "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "processes.json",
+		"token", "browser-host", "draft-key", "server-id", remote.RecordFile, "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "processes.json",
 		"markers", "exits", "photos", "chat-results", "editor", "servers", update.FolderName, manifestName, appdir.PointerFile,
 	}
 	// temporaryEntries begin the names of files that a write which was cut off leaves.
 	temporaryEntries = []string{
 		"ledger.db" + store.BackupMark, // the copies made before an upgrade, whole ones too
 		".token-", ".browser-host-", ".draft-key-", ".server-id-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", ".setup.json-", "processes.json.tmp",
-		"." + manifestName + "-", "." + appdir.PointerFile + "-",
+		remote.TemporaryPrefix, "." + manifestName + "-", "." + appdir.PointerFile + "-",
 	}
 	// configEntries are the configuration and the token that the documentation puts beside it.
 	configEntries = []string{"config.yaml", "jira-token"}

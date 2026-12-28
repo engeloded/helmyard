@@ -37,6 +37,7 @@ import (
 	"github.com/engeloded/helmyard/internal/photos"
 	"github.com/engeloded/helmyard/internal/procfs"
 	"github.com/engeloded/helmyard/internal/recovery"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/servers"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
@@ -236,7 +237,11 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
-	transports, push, err := d.alerts(opts.Config)
+	record, err := remote.Load(d.dataDir)
+	if err != nil {
+		log.Printf("daemon: %v: its address is not used", err)
+	}
+	transports, push, err := d.alerts(opts.Config, remote.Origins(opts.Config.AllowedOrigins, record))
 	if err != nil {
 		return err
 	}
@@ -286,7 +291,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
 		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(hooks.DefaultFiles(home, os.Getenv)),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
-		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, DataDir: d.dataDir, Pages: webui.Handler(),
+		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),

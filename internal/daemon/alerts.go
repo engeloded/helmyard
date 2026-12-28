@@ -16,15 +16,15 @@ import (
 )
 
 // alerts is where alerts go: the bell in the open page, web push to the devices that
-// turned it on, and ntfy.
-func (d *Daemon) alerts(c *config.Config) (out []notifier.Transport, push api.Push, err error) {
+// turned it on, and ntfy. origins are all addresses at which browsers log in.
+func (d *Daemon) alerts(c *config.Config, origins []string) (out []notifier.Transport, push api.Push, err error) {
 	if c.Alerts.Browser {
 		out = append(out, d.bell)
 	}
 	// Added last, so that the other transports keep their places in what was announced.
 	defer func() {
 		if err == nil && c.Alerts.Ntfy.Enabled {
-			base, from := config.LinkBase(c.PublicURL, c.AllowedOrigins, d.Addr())
+			base, from := config.LinkBase(c.PublicURL, origins, d.Addr())
 			log.Printf("daemon: ntfy is on, its links take their address from %s", from)
 			out = append(out, notifier.NewNtfy(c.Alerts.Ntfy, base))
 		}
@@ -36,7 +36,7 @@ func (d *Daemon) alerts(c *config.Config) (out []notifier.Transport, push api.Pu
 	if err != nil {
 		return nil, nil, err
 	}
-	web := notifier.NewWebPush(notifier.WebPushConfig{Keys: keys, Contact: contact(c.AllowedOrigins), Subscriptions: d.store, HideTitles: c.Alerts.HideTitles})
+	web := notifier.NewWebPush(notifier.WebPushConfig{Keys: keys, Contact: contact(origins), Subscriptions: d.store, HideTitles: c.Alerts.HideTitles})
 	return append(out, web), web, nil
 }
 

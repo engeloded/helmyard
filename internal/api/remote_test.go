@@ -1,0 +1,318 @@
+package api
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/engeloded/helmyard/internal/remote"
+)
+
+const yard = "https://example.com" // the name in the certificate of a test server
+
+// proxied puts an https proxy in front of the rig, to which every address that is checked leads.
+func (r *rig) proxied(change func(*httputil.ProxyRequest)) {
+	r.t.Helper()
+	to, err := url.Parse(r.http.URL)
+	r.check(err)
+	r.reachedAt(&httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
+		p.SetURL(to)
+		p.Out.Host = p.In.Host
+		if change != nil {
+			change(p)
+		}
+	}})
+}
+
+func (r *rig) reachedAt(h http.Handler) {
+	r.t.Helper()
+	server := httptest.NewTLSServer(h)
+	r.t.Cleanup(server.Close)
+	r.server.addressVia = func(t *http.Transport) {
+		t.TLSClientConfig = &tls.Config{RootCAs: server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs}
+		t.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+		}
+	}
+}
+
+func (r *rig) refuses(method, path, body, reason string, change ...func(*http.Request)) {
+	r.t.Helper()
+	before, _ := os.ReadFile(filepath.Join(r.dir, remote.RecordFile))
+	status, raw := r.call(method, path, body, change...)
+	if status != 409 || !strings.Contains(raw, `"reason":"`+reason+`"`) {
+		r.t.Errorf("%s %s: %d %s, not %s", method, body, status, raw, reason)
+	}
+	if after, _ := os.ReadFile(filepath.Join(r.dir, remote.RecordFile)); string(after) != string(before) || r.service.restarted != 0 {
+		r.t.Errorf("%s %s: refused, and the record is %s, restarts %d", method, body, after, r.service.restarted)
+	}
+}
+
+func (r *rig) remoteStatus() (out RemoteStatus) {
+	r.t.Helper()
+	r.readInto("/api/remote", &out)
+	return out
+}
+
+func TestAnAddressIsCheckedSavedAndRemoved(t *testing.T) {
+	r := newRig(t)
+	r.proxied(nil)
+	if got := r.remoteStatus(); got.Origin != "" || got.Problem != "" || !got.InForce || !got.Restart.Available ||
+		!slices.Equal(got.Ways, []remote.Way{remote.Other}) || !slices.Equal(got.Origins, []string{"https://tunnel.example"}) {
+		t.Fatalf("%+v", got)
+	}
+	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":" https://Example.com:443/ "}`); status != 202 || !strings.Contains(raw, `"restarting":true`) {
+		t.Fatalf("%d %s", status, raw)
+	}
+	if got := r.remoteStatus(); got.Origin != yard || got.Way != remote.Other || got.InForce || slices.Contains(got.Origins, yard) || r.service.restarted != 1 {
+		t.Fatalf("%+v, restarts %d", got, r.service.restarted)
+	}
+	r.server.cfg.Remote = r.server.recordNow() // as the next start does
+	if got := r.remoteStatus(); !got.InForce || !slices.Equal(got.Origins, []string{"https://tunnel.example", yard}) {
+		t.Fatalf("%+v", got)
+	}
+	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status != 200 || !strings.Contains(raw, `"restarting":false`) || r.service.restarted != 1 {
+		t.Errorf("the same again: %d %s", status, raw)
+	}
+	if status, raw := r.call("DELETE", "/api/remote", ""); status != 202 || r.service.restarted != 2 {
+		t.Errorf("%d %s", status, raw)
+	}
+	if got := r.remoteStatus(); got.Origin != "" || got.InForce {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestAnAddressThatIsRefused(t *testing.T) {
+	r := newRig(t)
+	put := func(anyway string) string { return `{"way":"other","origin":"` + yard + `","anyway":` + anyway + `}` }
+	for _, body := range []string{
+		`{}`, `{"way":"other"}`, `{"way":"other","origin":"http://example.com"}`, `{"way":"other","origin":"https://example.com/x"}`,
+		`{"way":"other","origin":"https://localhost"}`, `{"way":"tailscale","origin":"https://example.com"}`, `{"origin":"https://example.com"}`,
+	} {
+		if status, raw := r.call("PUT", "/api/remote", body); status != 400 {
+			t.Errorf("%s: %d %s", body, status, raw)
+		}
+	}
+	r.proxied(func(p *httputil.ProxyRequest) { p.Out.Host = p.Out.URL.Host })
+	r.refuses("PUT", "/api/remote", put("true"), "host_changed")
+	r.reachedAt(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "a page with a word") }))
+	r.refuses("PUT", "/api/remote", put("true"), "something_else")
+	other := newRig(t)
+	r.reachedAt(other.server.Handler())
+	r.refuses("PUT", "/api/remote", put("true"), "something_else")
+
+	r.reachedAt(http.RedirectHandler("https://sign-in.example", http.StatusFound))
+	r.refuses("PUT", "/api/remote", put("false"), "sign_in")
+	r.service.absent = errors.New("the daemon does not run as a service")
+	if status, raw := r.call("PUT", "/api/remote", put("true")); status != 200 || !strings.Contains(raw, "helmyard serve") || r.service.restarted != 0 {
+		t.Errorf("saved anyway, by hand: %d %s", status, raw)
+	}
+	if got := r.remoteStatus(); got.Origin != yard || got.InForce || got.Restart.How == "" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestNothingIsSavedThatTheNextStartCannotTake(t *testing.T) {
+	r := newRig(t)
+	r.proxied(nil)
+	put := `{"way":"other","origin":"` + yard + `"}`
+	before, err := os.ReadFile(r.configPath())
+	r.check(err)
+	r.check(os.WriteFile(r.configPath(), []byte("nope: 1\n"), 0o600))
+	r.refuses("PUT", "/api/remote", put, "invalid_config")
+	r.check(os.WriteFile(r.configPath(), before, 0o600))
+
+	path := filepath.Join(r.dir, remote.RecordFile)
+	r.check(os.WriteFile(path, []byte(`{"version":9}`), 0o600))
+	r.refuses("PUT", "/api/remote", put, "newer_record")
+	r.refuses("DELETE", "/api/remote?leave=true", "", "newer_record")
+	if got := r.remoteStatus(); got.Problem == "" || got.Origin != "" {
+		t.Errorf("%+v", got)
+	}
+	r.check(os.WriteFile(path, []byte(`{`), 0o600))
+	r.refuses("PUT", "/api/remote", put, "broken_record")
+	if status, raw := r.call("DELETE", "/api/remote", ""); status != 200 {
+		t.Errorf("a broken one is removed: %d %s", status, raw)
+	}
+	if got := r.remoteStatus(); got.Problem != "" {
+		t.Errorf("%+v", got)
+	}
+
+	r.server.editorJob.mu.Lock()
+	r.server.editorJob.running = true
+	r.server.editorJob.mu.Unlock()
+	r.refuses("PUT", "/api/remote", put, "editor_busy")
+}
+
+// A page must not take away the address that it is open at without a word.
+func TestThePageKeepsItsOwnAddress(t *testing.T) {
+	r := newRig(t)
+	r.proxied(nil)
+	r.check(remote.Save(r.dir, remote.Record{Way: remote.Other, Origin: "https://old.example"}))
+	r.server.cfg.Remote = r.server.recordNow()
+	guarded, err := New(r.server.cfg)
+	r.check(err)
+	guarded.addressVia, guarded.codes.now, guarded.now = r.server.addressVia, r.now, r.now
+	r.server = guarded
+	r.http.Config.Handler = guarded.Handler()
+	cookie := r.login()
+	there := browser(cookie, func(q *http.Request) { q.Host = "old.example" }, with("Origin", "https://old.example"))
+	put := `{"way":"other","origin":"` + yard + `"`
+	r.refuses("DELETE", "/api/remote", "", "own_address", there)
+	r.refuses("DELETE", "/api/remote?leave=1", "", "own_address", there)
+	r.refuses("PUT", "/api/remote", put+"}", "own_address", there)
+	// Neither may the settings, which do not know the record's address.
+	config, _ := r.json("GET", "/api/config", nil, 200)
+	if config.RemoteOrigin != "https://old.example" {
+		t.Errorf("%q", config.RemoteOrigin)
+	}
+	save, err := json.Marshal(map[string]string{"text": config.Text + "shell: [sh]\n", "revision": config.Revision})
+	r.check(err)
+	if status, raw := r.call("PUT", "/api/config", string(save), there); status != 200 {
+		t.Errorf("a page at the record's address saves the settings: %d %s", status, raw)
+	}
+	r.refuses("DELETE", "/api/remote", "", "own_address", there)
+	if status, raw := r.call("DELETE", "/api/remote?leave=true", "", there); status != 202 || r.service.restarted != 1 {
+		t.Errorf("%d %s", status, raw)
+	}
+	r.check(remote.Save(r.dir, remote.Record{Way: remote.Other, Origin: "https://old.example"}))
+	if status, raw := r.call("DELETE", "/api/remote", "", browser(cookie, with("Origin", r.page))); status != 202 {
+		t.Errorf("from this machine: %d %s", status, raw)
+	}
+}
+
+// Nothing of the daemon is open at an address that is only being checked, but the answer to the check.
+func TestTheDoorOfACheck(t *testing.T) {
+	r := newRig(t)
+	ask := func(host, path string) (int, string) {
+		return r.call("GET", path, "", noToken, func(q *http.Request) { q.Host = host })
+	}
+	var path string
+	r.reachedAt(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		path = q.URL.Path
+		for _, c := range [][2]string{
+			{"example.com", "/api/healthz"}, {"example.com", "/"}, {"example.com", "/api/sessions"}, {"example.com", remote.CheckPath + "x"},
+			{"example.com", path + "/"}, {"evil.example", path}, {"example.com:8443", path},
+		} {
+			if status, raw := ask(c[0], c[1]); status != 403 {
+				t.Errorf("%s%s during the check: %d %s", c[0], c[1], status, raw)
+			}
+		}
+		if status, raw := ask("127.0.0.1", path); status != 401 {
+			t.Errorf("with a loopback's name: %d %s", status, raw)
+		}
+		if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"https://b.example"}`); status != 409 || !strings.Contains(raw, "check_runs") {
+			t.Errorf("a second check: %d %s", status, raw)
+		}
+		status, raw := ask("example.com", path)
+		if status != 200 || len(raw) != 64 {
+			t.Errorf("the check itself: %d %q", status, raw)
+		}
+		_, _ = io.WriteString(w, raw)
+	}))
+	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status != 202 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	if status, _ := ask("example.com", path); status != 403 {
+		t.Errorf("after the check: %d", status)
+	}
+}
+
+func TestACodeFromABrowser(t *testing.T) {
+	r := newRig(t)
+	cookie := r.login()
+	own := browser(cookie, with("Origin", r.page))
+	for body, want := range map[string]int{
+		``: 403, `{}`: 403, `{"origin":""}`: 403, `{"origin":"https://evil.example"}`: 400, `{"origin":"` + r.page + `"}`: 400,
+		`{"origin":"https://tunnel.example/x"}`: 400, `{"origin":"http://tunnel.example"}`: 400,
+	} {
+		if status, raw := r.call("POST", "/api/login/code", body, own); status != want || strings.Contains(raw, "code=") {
+			t.Errorf("%s: %d %s", body, status, raw)
+		}
+	}
+	if status, _ := r.call("POST", "/api/login/code", `{"origin":"https://tunnel.example"}`, browser(cookie, with("Origin", "https://evil.example"))); status != 403 && status != 401 {
+		t.Errorf("another site: %d", status)
+	}
+	type made struct {
+		Code    string
+		Links   []string
+		Squares []string
+	}
+	ask := func(change ...func(*http.Request)) (got made) {
+		status, raw := r.call("POST", "/api/login/code", `{"origin":"https://Tunnel.example"}`, change...)
+		if err := json.Unmarshal([]byte(raw), &got); err != nil || status != 200 {
+			t.Fatalf("%d %s", status, raw)
+		}
+		return got
+	}
+	got := ask(own)
+	if len(got.Links) != 1 || got.Links[0] != "https://tunnel.example/login#code="+got.Code || len(got.Squares) < 21 || len(got.Squares[0]) != len(got.Squares) {
+		t.Fatalf("%+v", got)
+	}
+	if res := r.try(got.Code, r.page); res.StatusCode != 204 {
+		t.Errorf("%d", res.StatusCode)
+	}
+	if got := ask(); len(got.Squares) == 0 {
+		t.Errorf("the command line: %+v", got)
+	}
+}
+
+// What a login made must not outlive it, or ending a stolen one would not help.
+func TestACodeEndsWithTheLoginThatMadeIt(t *testing.T) {
+	for name, end := range map[string]func(r *rig, id string, own func(*http.Request)){
+		"ended from the list": func(r *rig, id string, _ func(*http.Request)) {
+			if status, raw := r.call("DELETE", "/api/logins/"+id, ""); status != 204 {
+				t.Errorf("%d %s", status, raw)
+			}
+		},
+		"logged out": func(r *rig, _ string, own func(*http.Request)) {
+			if status, raw := r.call("DELETE", "/api/login", "", own); status != 204 {
+				t.Errorf("%d %s", status, raw)
+			}
+		},
+		"all ended": func(r *rig, _ string, _ func(*http.Request)) { r.call("DELETE", "/api/logins", "") },
+	} {
+		r := newRig(t)
+		cookie := r.loginAs("one")
+		id := r.devices()[0].ID
+		own := browser(cookie, with("Origin", r.page))
+		status, raw := r.call("POST", "/api/login/code", `{"origin":"https://tunnel.example"}`, own)
+		var got struct{ Code string }
+		if err := json.Unmarshal([]byte(raw), &got); err != nil || status != 200 {
+			t.Fatalf("%d %s", status, raw)
+		}
+		end(r, id, own)
+		if res := r.try(got.Code, r.page); res.StatusCode != 401 {
+			t.Errorf("%s: %d", name, res.StatusCode)
+		}
+		if left := r.devices(); len(left) != 0 {
+			t.Errorf("%s: %+v", name, left)
+		}
+		if res := r.try(r.code(), r.page); res.StatusCode != 204 {
+			t.Errorf("%s: a code of the command line: %d", name, res.StatusCode)
+		}
+	}
+}
+
+func TestAnotherHelmyardHasNothingToDoWithTheRemoteAccess(t *testing.T) {
+	r := newRig(t)
+	in, _ := r.connectPeer()
+	for _, route := range []string{"GET /api/remote", "PUT /api/remote", "DELETE /api/remote", "POST /api/login/code"} {
+		method, path, _ := strings.Cut(route, " ")
+		if status, raw := r.call(method, path, `{"origin":"https://tunnel.example"}`, asPeer(in.Secret)); status != 403 {
+			t.Errorf("%s: %d %s", route, status, raw)
+		}
+	}
+}

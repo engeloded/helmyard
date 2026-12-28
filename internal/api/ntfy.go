@@ -5,6 +5,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/remote"
 )
 
 // ntfyTest sends one test message. With a text, it goes by that configuration, so that a page
@@ -17,7 +18,7 @@ func (s *Server) ntfyTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.cfg.Config
-	to, public, origins, listen := c.Alerts.Ntfy, c.PublicURL, c.AllowedOrigins, s.cfg.Listen
+	to, public, origins, listen := c.Alerts.Ntfy, c.PublicURL, s.origins(), s.cfg.Listen
 	if body.Text == nil {
 		if !to.Enabled {
 			writeJSON(w, http.StatusConflict, apiError{Error: "ntfy is off: turn it on in the settings and apply them", Reason: "ntfy_off"})
@@ -33,7 +34,7 @@ func (s *Server) ntfyTest(w http.ResponseWriter, r *http.Request) {
 			refuseConfig(w, http.StatusUnprocessableEntity, check)
 			return
 		}
-		to, public, origins = check.Settings.Alerts.Ntfy, check.Settings.PublicURL, check.Settings.AllowedOrigins
+		to, public, origins = check.Settings.Alerts.Ntfy, check.Settings.PublicURL, remote.Origins(check.Settings.AllowedOrigins, s.cfg.Remote)
 		if s.cfg.ListenBy == "" {
 			listen = check.Settings.Listen
 		}

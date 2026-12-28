@@ -1,0 +1,181 @@
+// Package remote is how the user's own devices reach this Helmyard from elsewhere: the record of what was
+// set up, and the check that an address leads here.
+package remote
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+const (
+	// RecordFile is in the data folder. It holds no secret.
+	RecordFile = "remote.json"
+	// TemporaryPrefix begins the names of files that a write which was cut off leaves.
+	TemporaryPrefix = "." + RecordFile + "-"
+
+	recordVersion = 1
+	maxRecord     = 64 << 10
+)
+
+// Way is how an address leads here.
+type Way string
+
+// Other is an address that the user made without Helmyard.
+const Other Way = "other"
+
+// Ways are those that this program can set up.
+var Ways = []Way{Other}
+
+// ErrNewer is a record of a later version of this program, which alone knows what is to be undone.
+var ErrNewer = errors.New("the record of the remote access was made by a newer version of Helmyard")
+
+// Record is what Helmyard set up. It is not in the configuration, which is the user's own file.
+type Record struct {
+	Version int `json:"version"`
+	Way     Way `json:"way"`
+	// Origin is the address, as a browser names it.
+	Origin string `json:"origin"`
+}
+
+// Load reads the record, nil when there is none. One that this program does not understand is an error, and
+// never a part of a record.
+func Load(dir string) (*Record, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, RecordFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("remote: %w", err)
+	}
+	// The version first: a newer one can have fields that are not known here.
+	var version struct {
+		Version int `json:"version"`
+	}
+	if len(raw) > maxRecord || json.Unmarshal(raw, &version) != nil || version.Version < 1 {
+		return nil, errBroken("is no record")
+	}
+	if version.Version > recordVersion {
+		return nil, ErrNewer
+	}
+	var record Record
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&record); err != nil {
+		return nil, errBroken("is no record")
+	}
+	if !slices.Contains(Ways, record.Way) {
+		return nil, errBroken("names a way that this version does not know")
+	}
+	if origin, err := ParseOrigin(record.Origin); err != nil || origin != record.Origin {
+		return nil, errBroken("has no valid address")
+	}
+	return &record, nil
+}
+
+func errBroken(why string) error {
+	return fmt.Errorf("the record of the remote access (%s) %s", RecordFile, why)
+}
+
+// Save replaces the record in one step.
+func Save(dir string, record Record) (err error) {
+	record.Version = recordVersion
+	raw, err := json.Marshal(record)
+	if err != nil {
+		return fmt.Errorf("remote: %w", err)
+	}
+	f, err := os.CreateTemp(dir, TemporaryPrefix+"*") // mode 0600
+	if err != nil {
+		return fmt.Errorf("remote: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(fmt.Errorf("remote: %w", err), os.Remove(f.Name()))
+		}
+	}()
+	_, err = f.Write(raw)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, RecordFile))
+}
+
+// Remove forgets the record. None is no error.
+func Remove(dir string) error {
+	if err := os.Remove(filepath.Join(dir, RecordFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remote: %w", err)
+	}
+	return nil
+}
+
+// Origins are all addresses at which browsers log in besides this machine's own: those of the
+// configuration, in their order, and then the record's.
+func Origins(allowed []string, record *Record) []string {
+	out := slices.Clone(allowed)
+	if record != nil && !slices.ContainsFunc(out, func(one string) bool { return strings.EqualFold(one, record.Origin) }) {
+		out = append(out, record.Origin)
+	}
+	return out
+}
+
+// HTTPS are those of the origins that a phone can use for everything, each once and in lower case.
+func HTTPS(origins []string) []string {
+	out := []string{}
+	for _, origin := range origins {
+		origin = strings.ToLower(origin)
+		if strings.HasPrefix(origin, "https://") && !slices.Contains(out, origin) {
+			out = append(out, origin)
+		}
+	}
+	return out
+}
+
+// hostName is a name as it stands in a certificate. One with other letters has its xn-- form here.
+var hostName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// ParseOrigin makes the address that a user typed what a browser sends as Origin, or says what is wrong
+// with it.
+func ParseOrigin(typed string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(typed))
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" {
+		return "", errors.New("the address begins with https://, such as https://helmyard.example.com")
+	}
+	if u.User != nil || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.ForceQuery || strings.Contains(typed, "#") {
+		return "", errors.New("the address is a name only, with nothing behind it")
+	}
+	host := strings.ToLower(u.Hostname())
+	ip := net.ParseIP(host)
+	switch {
+	case host == "localhost" || strings.HasSuffix(host, ".localhost") || ip != nil && (ip.IsLoopback() || ip.IsUnspecified()):
+		return "", errors.New("this name means the device itself on every device: give the one that others reach")
+	case ip == nil && (len(host) > 253 || !hostName.MatchString(host)):
+		return "", errors.New("this is no full name of a host. Write one with other letters in its xn-- form")
+	case ip != nil:
+		host = ip.String()
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if text := u.Port(); text != "" {
+		port, err := strconv.Atoi(text)
+		if err != nil || port < 1 || port > 65535 {
+			return "", errors.New("the port is a number up to 65535")
+		}
+		if port != 443 {
+			host += ":" + strconv.Itoa(port)
+		}
+	} else if strings.HasSuffix(u.Host, ":") {
+		return "", errors.New("a port is missing behind the colon")
+	}
+	return "https://" + host, nil
+}

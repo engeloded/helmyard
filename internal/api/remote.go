@@ -1,0 +1,224 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/remote"
+)
+
+// Remote access is an address at which the user's own devices reach this Helmyard. The record of it is
+// read at the start, as the configuration is, so a change is in force after a restart.
+
+func (s *Server) remoteTable() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/remote":    s.remoteStatus,
+		"PUT /api/remote":    s.setRemote,
+		"DELETE /api/remote": s.removeRemote,
+	}
+}
+
+// origins are the addresses at which browsers log in besides this machine's own, as of the start.
+func (s *Server) origins() []string {
+	return remote.Origins(s.cfg.Config.AllowedOrigins, s.cfg.Remote)
+}
+
+// recordNow is the record that the next start will read, nil when it will take none from it.
+func (s *Server) recordNow() *remote.Record {
+	record, err := remote.Load(s.cfg.DataDir)
+	if err != nil {
+		return nil
+	}
+	return record
+}
+
+// RemoteStatus is what the user is told of the remote access.
+type RemoteStatus struct {
+	// Way and Origin are of the record as it is now, "" without one.
+	Way    remote.Way `json:"way"`
+	Origin string     `json:"origin"`
+	// InForce says that the daemon runs with this record. If not, it needs a restart.
+	InForce bool `json:"in_force"`
+	// Problem says why the record is not used.
+	Problem string `json:"problem,omitempty"`
+	// Ways are those that can be set up here.
+	Ways []remote.Way `json:"ways"`
+	// Origins are the https addresses in force, for each of which there can be a QR code.
+	Origins []string `json:"origins"`
+	// ConnectedServers is how many other Helmyards a login here reaches as well.
+	ConnectedServers int           `json:"connected_servers"`
+	Restart          remoteRestart `json:"restart"`
+	StartedAt        time.Time     `json:"started_at"`
+}
+
+type remoteRestart struct {
+	// Available means that a change restarts the daemon by itself. Else How says what the user does.
+	Available bool   `json:"available"`
+	How       string `json:"how,omitempty"`
+}
+
+func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
+	record, problem := remote.Load(s.cfg.DataDir)
+	out := RemoteStatus{Ways: remote.Ways, Origins: remote.HTTPS(s.origins()), StartedAt: s.started, InForce: sameRecord(record, s.cfg.Remote)}
+	if record != nil {
+		out.Way, out.Origin = record.Way, record.Origin
+	}
+	if problem != nil {
+		out.Problem = problem.Error()
+	}
+	if s.cfg.Servers != nil {
+		out.ConnectedServers = len(s.cfg.Servers.Status())
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), serviceTimeout)
+	defer cancel()
+	if err := s.supervised(ctx); err != nil {
+		out.Restart.How = byHand(err)
+	} else {
+		out.Restart.Available = true
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func sameRecord(a, b *remote.Record) bool {
+	return a == nil && b == nil || a != nil && b != nil && a.Way == b.Way && a.Origin == b.Origin
+}
+
+// The reasons with which a change of the remote access is refused. The outcomes of a check are such
+// reasons as well.
+const (
+	reasonNewerRecord  = "newer_record"
+	reasonBrokenRecord = "broken_record"
+	reasonOwnAddress   = "own_address"
+	reasonCheckRuns    = "check_runs"
+)
+
+// setRemote checks an address, records it and restarts the daemon. Anyway saves one that the check could
+// not prove, and Leave one with which the page that asks loses its own address.
+func (s *Server) setRemote(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Way    remote.Way `json:"way"`
+		Origin string     `json:"origin"`
+		Anyway bool       `json:"anyway"`
+		Leave  bool       `json:"leave"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if !slices.Contains(remote.Ways, body.Way) {
+		writeError(w, r, invalidRequest("this version has no such way"))
+		return
+	}
+	origin, err := remote.ParseOrigin(body.Origin)
+	if err != nil {
+		writeError(w, r, invalidRequest(err.Error()))
+		return
+	}
+	ctx, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	outcome, ok := s.checkAddress(ctx, origin)
+	if !ok {
+		writeJSON(w, http.StatusConflict, apiError{Error: "another address is being checked: try again in some seconds", Reason: reasonCheckRuns})
+		return
+	}
+	if outcome != remote.OutcomeHere && !(outcome.MayBeRight() && body.Anyway) {
+		writeJSON(w, http.StatusConflict, apiError{Error: outcomeWords[outcome], Reason: string(outcome)})
+		return
+	}
+	s.changeRemote(ctx, w, r, &remote.Record{Way: body.Way, Origin: origin}, body.Leave)
+}
+
+var outcomeWords = map[remote.Outcome]string{
+	remote.OutcomeOther:       "something else answers at this address, or nothing behind it does: it has to lead to this Helmyard",
+	remote.OutcomeHostChanged: "the address leads here, but the proxy on the way changes the name of the host: let it pass the Host header on unchanged",
+	remote.OutcomeSignIn:      "a sign-in or a redirect stands in front of this address, so it could not be checked",
+	remote.OutcomeUnreachable: "this address could not be reached from this machine",
+	remote.OutcomeUntrusted:   "this machine does not trust the certificate at this address, and most phones will not either",
+}
+
+// checkAddress asks at the address whether it leads here. Only one check runs at a time.
+func (s *Server) checkAddress(ctx context.Context, origin string) (remote.Outcome, bool) {
+	check := remote.NewCheck(origin)
+	if !s.addressCheck.CompareAndSwap(nil, check) {
+		return "", false
+	}
+	defer s.addressCheck.Store(nil)
+	return check.Run(ctx, s.addressVia), true
+}
+
+func (s *Server) removeRemote(w http.ResponseWriter, r *http.Request) {
+	ctx, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	s.changeRemote(ctx, w, r, nil, r.URL.Query().Get("leave") == "true")
+}
+
+// changeRemote replaces the record, nil for none, and restarts the daemon. Whatever would keep the
+// daemon from coming back is looked for before anything is written.
+func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *http.Request, next *remote.Record, leave bool) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	before, err := remote.Load(s.cfg.DataDir)
+	switch {
+	case errors.Is(err, remote.ErrNewer):
+		writeJSON(w, http.StatusConflict, apiError{Error: err.Error() + ": use that version to change it", Reason: reasonNewerRecord})
+		return
+	case err != nil && next != nil:
+		writeJSON(w, http.StatusConflict, apiError{Error: err.Error() + ": remove it first", Reason: reasonBrokenRecord})
+		return
+	}
+	check, ok := s.nextConfig(w, r)
+	if !ok {
+		return
+	}
+	if !leave && !s.letsIn(r, remote.Origins(check.Settings.AllowedOrigins, next)) {
+		writeJSON(w, http.StatusConflict, apiError{Error: "this page is open at the address that goes away, and would lose its connection", Reason: reasonOwnAddress})
+		return
+	}
+	if s.refuseListen(w, r, check) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
+	defer cancel()
+	byHandOnly := s.supervised(ctx)
+	inForce := sameRecord(next, s.cfg.Remote)
+	if byHandOnly == nil && !inForce && s.refuseBusyEditor(w) {
+		return
+	}
+	if err := s.writeRecord(next); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	answer := map[string]any{"restarting": false, "started_at": s.started}
+	switch {
+	case inForce:
+		writeJSON(w, http.StatusOK, answer)
+		return
+	case byHandOnly != nil:
+		answer["how"] = byHand(byHandOnly)
+		writeJSON(w, http.StatusOK, answer)
+		return
+	}
+	log.Printf("api: restarting to change the remote access")
+	if err := s.cfg.Service.Restart(ctx); err != nil {
+		writeError(w, r, errors.Join(err, s.writeRecord(before)))
+		return
+	}
+	answer["restarting"] = true
+	writeJSON(w, http.StatusAccepted, answer)
+}
+
+func (s *Server) writeRecord(record *remote.Record) error {
+	if record == nil {
+		return remote.Remove(s.cfg.DataDir)
+	}
+	return remote.Save(s.cfg.DataDir, *record)
+}

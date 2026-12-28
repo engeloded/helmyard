@@ -24,7 +24,7 @@ func TestAlertChannels(t *testing.T) {
 	} {
 		d := &Daemon{dataDir: t.TempDir()}
 		cfg := &config.Config{Alerts: config.Alerts{Browser: c.browser, Phone: c.phone}, AllowedOrigins: c.origins}
-		out, push, err := d.alerts(cfg)
+		out, push, err := d.alerts(cfg, cfg.AllowedOrigins)
 		if err != nil {
 			t.Fatal(err)
 		}

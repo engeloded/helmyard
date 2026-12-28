@@ -19,6 +19,7 @@ import (
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 )
 
@@ -167,6 +168,8 @@ type guard struct {
 	private string          // this machine's name for browsers, which nobody else knows
 	origins map[string]bool // whole origins, lower case
 	hosts   map[string]bool // their hosts
+	// check is the check of an address that runs now, nil at any other time.
+	check *atomic.Pointer[remote.Check]
 	// They are apart, so that what is open for the pages cannot open a route of the API or the
 	// editor.
 	api, editor, pages http.Handler
@@ -197,9 +200,17 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// A link to elsewhere must not tell the private name.
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	// The address that is checked is not allowed yet. Nothing but the answer to the check goes out.
+	if check := g.checking(); check != nil && isAPI {
+		if answer := check.Answer(r); answer != "" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = io.WriteString(w, answer)
+			return
+		}
+	}
 	onNetwork := ownIP(r) != nil
 	if !onNetwork && !g.host(r.Host) || !g.origin(r.Header.Get("Origin")) && !(onNetwork && g.own(r)) {
-		writeJSON(w, http.StatusForbidden, apiError{Error: "this host or origin is not allowed"})
+		writeJSON(w, http.StatusForbidden, apiError{Error: remote.RefusedHost})
 		return
 	}
 	// Who says to be another Helmyard is that or nobody, whatever else the request brings.
@@ -250,7 +261,14 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 		return
 	}
-	writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
+	writeJSON(w, http.StatusUnauthorized, apiError{Error: remote.RefusedLogin})
+}
+
+func (g *guard) checking() *remote.Check {
+	if g.check == nil {
+		return nil
+	}
+	return g.check.Load()
 }
 
 func within(clean, root string) bool { return clean == root || strings.HasPrefix(clean, root+"/") }

@@ -27,6 +27,7 @@ import (
 	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/overview"
 	"github.com/engeloded/helmyard/internal/recovery"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
 )
@@ -103,6 +104,8 @@ type Config struct {
 	ServerID, ServerName string
 	// Servers are the other Helmyards that this one reaches; nil has none.
 	Servers Servers
+	// Remote is the record of the remote access that was there at the start, nil without one.
+	Remote *remote.Record
 	// Port is the one the daemon listens on.
 	Port string
 	// BrowserHost is the private name of this machine where browsers log in. It is a secret.
@@ -162,6 +165,9 @@ type Server struct {
 	// configMu admits one writer of the configuration.
 	configMu sync.Mutex
 	started  time.Time
+	// addressCheck is the check of an address that runs now.
+	addressCheck atomic.Pointer[remote.Check]
+	addressVia   func(*http.Transport) // set by tests only
 	// settled is set once this is known to be no new install.
 	settled atomic.Bool
 }
@@ -190,8 +196,8 @@ func New(cfg Config) (*Server, error) {
 		pages = http.NotFoundHandler()
 	}
 	cookie := cookieCredential{name: s.cookieName(), use: cfg.Store.UseLogin, over: func(login string) bool { return !s.stillIn(login) }}
-	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, cfg.Config.AllowedOrigins, s.routes(), s.editorHandler(), pages)
-	guard.drafts, guard.peers = cfg.DraftKey, &s.peers
+	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, s.origins(), s.routes(), s.editorHandler(), pages)
+	guard.drafts, guard.peers, guard.check = cfg.DraftKey, &s.peers, &s.addressCheck
 	s.handler = guard
 	return s, nil
 }
@@ -260,6 +266,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	}
 	maps.Copy(table, s.chatTable())
 	maps.Copy(table, s.configTable())
+	maps.Copy(table, s.remoteTable())
 	maps.Copy(table, s.signalTable())
 	maps.Copy(table, s.mailTable())
 	maps.Copy(table, s.setupTable())

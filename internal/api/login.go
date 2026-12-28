@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 )
 
@@ -49,6 +50,7 @@ const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 type loginCode struct {
 	text string
 	ends time.Time
+	by   string // the login that made it, "" for the command line
 }
 
 // loginCodes are the codes that are open. They are kept in memory only.
@@ -62,7 +64,7 @@ type loginCodes struct {
 }
 
 // add makes a code. The oldest goes when there are too many: the user wants the new one.
-func (c *loginCodes) add() loginCode {
+func (c *loginCodes) add(by string) loginCode {
 	raw := make([]byte, codeLength)
 	_, _ = rand.Read(raw) // never fails
 	for i, b := range raw {
@@ -70,29 +72,29 @@ func (c *loginCodes) add() loginCode {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	code := loginCode{string(raw), c.now().Add(codeLifetime).UTC()}
+	code := loginCode{string(raw), c.now().Add(codeLifetime).UTC(), by}
 	c.open = append(c.open, code)
 	c.open = c.open[max(0, len(c.open)-maxCodes):]
 	return code
 }
 
 // take uses a code up. wait is above zero when there were too many wrong ones. The caller holds mu.
-func (c *loginCodes) take(text string) (ok bool, wait time.Duration) {
+func (c *loginCodes) take(text string) (by string, ok bool, wait time.Duration) {
 	now := c.now()
 	c.open = slices.DeleteFunc(c.open, func(code loginCode) bool { return !now.Before(code.ends) })
 	text = typed(text)
 	for i, code := range c.open {
 		if subtle.ConstantTimeCompare([]byte(code.text), []byte(text)) == 1 {
 			c.open = slices.Delete(c.open, i, i+1)
-			return true, 0
+			return code.by, true, 0
 		}
 	}
 	c.wrong = slices.DeleteFunc(c.wrong, func(at time.Time) bool { return now.Sub(at) >= wrongWindow })
 	if len(c.wrong) >= maxWrong {
-		return false, c.wrong[0].Add(wrongWindow).Sub(now)
+		return "", false, c.wrong[0].Add(wrongWindow).Sub(now)
 	}
 	c.wrong = append(c.wrong, now)
-	return false, 0
+	return "", false, 0
 }
 
 // typed is the code that a person meant.
@@ -146,9 +148,29 @@ func commandLine(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // loginCode makes a code and the links that carry it. It stands behind the #, which a
-// browser sends to no server.
+// browser sends to no server. With an origin there is one link, and the squares of its QR code.
+//
+// A logged-in browser gets one too, for an address that a phone can open. That gives it no new power,
+// since a login is a shell, but it could stay when its own login is ended: so a code ends with the
+// login that made it, and each login is told to the others.
 func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
-	if !commandLine(w, r) {
+	if isPeer(r) {
+		commandLine(w, r)
+		return
+	}
+	var body struct {
+		Origin string `json:"origin"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	by, origin := loginOf(r), strings.ToLower(body.Origin)
+	if by != "" && origin == "" {
+		commandLine(w, r)
+		return
+	}
+	if origin != "" && !slices.Contains(remote.HTTPS(s.origins()), origin) {
+		writeError(w, r, invalidRequest("Helmyard is not reached at this address over https"))
 		return
 	}
 	_, done, ok := s.act(w, r)
@@ -156,12 +178,26 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	code := s.codes.add()
+	code := s.codes.add(by)
+	if origin != "" {
+		link := loginLink(origin, code)
+		squares, err := remote.Squares(link)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": []string{link}, "squares": squares})
+		return
+	}
 	links := []string{}
 	for _, origin := range s.loginOrigins() {
-		links = append(links, strings.ToLower(origin)+"/login#code="+code.text)
+		links = append(links, loginLink(origin, code))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": links})
+}
+
+func loginLink(origin string, code loginCode) string {
+	return strings.ToLower(origin) + "/login#code=" + code.text
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -180,13 +216,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	s.codes.mu.Lock()
 	defer s.codes.mu.Unlock()
-	ok, wait := s.codes.take(body.Code)
+	by, ok, wait := s.codes.take(body.Code)
 	if wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
 		writeJSON(w, http.StatusTooManyRequests, apiError{Error: "too many wrong codes: wait a minute", Reason: "too_many_codes"})
 		return
 	}
-	if !ok {
+	if !ok || by != "" && !s.stillIn(by) {
 		writeJSON(w, http.StatusUnauthorized, apiError{Error: "this code is wrong, used or too old", Reason: "bad_code"})
 		return
 	}
@@ -235,13 +271,20 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	// One that was ended since the guard looked is what was asked for.
-	if err := s.cfg.Store.DeleteLogin(login); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err := s.deleteLogin(login); err != nil && !errors.Is(err, store.ErrNotFound) {
 		writeError(w, r, err)
 		return
 	}
 	s.gate.closeLogins(login)
 	s.setCookie(w, r, "", -1)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// deleteLogin waits for a login that is being made, so that none is made with a code of this one after it.
+func (s *Server) deleteLogin(id string) error {
+	s.codes.mu.Lock()
+	defer s.codes.mu.Unlock()
+	return s.cfg.Store.DeleteLogin(id)
 }
 
 // logoutAll ends every browser's login and every open code.

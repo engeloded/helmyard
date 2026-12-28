@@ -116,7 +116,7 @@ func (s *Server) endLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	id := r.PathValue("id")
-	if err := s.cfg.Store.DeleteLogin(id); err != nil {
+	if err := s.deleteLogin(id); err != nil {
 		writeError(w, r, err)
 		return
 	}
