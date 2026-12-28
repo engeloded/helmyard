@@ -151,6 +151,9 @@ func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error
 	if err := procfs.End(ctx, stopGrace, func() ([]procfs.Process, error) { return procfs.StillAlive(unmarked) }); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err // before the parents are touched
+	}
 	return s.endAll(ctx, runID, marked, 0)
 }
 
