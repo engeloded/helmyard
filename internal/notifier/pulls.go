@@ -23,14 +23,6 @@ func IsPull(kind marker.Kind) bool {
 	return kind == PullFailed || kind == PullReady || kind == PullReview
 }
 
-// edgeOf is the edge of an alert.
-func edgeOf(kind marker.Kind) string {
-	if IsPull(kind) {
-		return pullEdge
-	}
-	return edge
-}
-
 // publicPull is what a pull request is told of through others' servers.
 func publicPull(kind marker.Kind) string {
 	switch kind {

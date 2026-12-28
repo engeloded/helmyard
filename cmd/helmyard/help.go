@@ -36,6 +36,9 @@ var helpOf = map[string]func(io.Writer, *flag.FlagSet){
 		printFlags(out, f)
 		printAgents(out)
 	},
+	"remote": func(out io.Writer, _ *flag.FlagSet) {
+		fmt.Fprint(out, "usage:\n"+remoteUsage)
+	},
 }
 
 func printFlags(out io.Writer, f *flag.FlagSet) {

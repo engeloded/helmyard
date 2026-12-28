@@ -267,6 +267,8 @@ func (s *Server) asked(session func(id string) (store.Session, bool)) []Happenin
 		switch {
 		case bell.Asks == notifier.Limited:
 			h.What, h.Message = happenedPause, ""
+		case bell.Asks == notifier.NewDevice:
+			continue // about no session
 		case bell.Asks != marker.Message:
 		case bell.SessionID == "":
 			// A turn ends in a conversation. Without one the bell is about a message of the app itself.

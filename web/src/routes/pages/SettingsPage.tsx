@@ -3,6 +3,8 @@ import { Link, useBlocker, useLocation, useNavigate, useRouter } from '@tanstack
 import { ChevronLeft } from 'lucide-react'
 import { AgentPlanDialog } from '@/components/agents/AgentPlanDialog'
 import { OwnSettings } from '@/components/agents/OwnSettings'
+import { RemoteSettings } from '@/components/remote/RemoteSettings'
+import { DevicesPanel } from '@/components/settings/DevicesPanel'
 import { SaveBar } from '@/components/settings/SaveBar'
 import { SettingsForm } from '@/components/settings/SettingsForm'
 import { PushPanel } from '@/components/PushPanel'
@@ -169,7 +171,7 @@ export function SettingsPage() {
     }
     return (
       <fieldset key={discards} disabled={busy} className="min-w-0">
-        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} firsts={{ Look: <div className="py-4"><ViewChoice /></div> }} extras={{ ntfy: <NtfySettings text={text} root={root} edit={edit} /> }} />
+        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} firsts={{ Look: <div className="py-4"><ViewChoice /></div> }} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
       </fieldset>
     )
   }
@@ -239,6 +241,12 @@ export function SettingsPage() {
                 {id === 'notifications' && <AlertKindsCard active={id === section} channels={healthz?.alerts} github={healthz?.github} />}
                 {formOf(id)}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
+                {id === 'remote' && id === section && (
+                  <>
+                    <RemoteSettings allowed={file?.settings?.allowed_origins} toast={toast} onRestarted={settings.refresh} />
+                    <DevicesPanel toast={toast} />
+                  </>
+                )}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
                 {id === 'general' && id === section && <GitHubPanel />}

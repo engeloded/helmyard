@@ -335,4 +335,16 @@ describe('service worker push + notificationclick handlers', () => {
     // No existing window matched → openWindow was called with the deep_link.
     expect(fakeSelf.__opened).toContain('/sessions/row-77')
   })
+
+  it('gives each new device its own notification, by the tag that the daemon names', async () => {
+    const fakeSelf = createFakeSelf()
+    await importSwWithFakeGlobal(fakeSelf)
+    for (const id of ['a', 'b']) {
+      const payload = { title: 'A new device logged in', body: '', edge: 'new_device', ledger_id: '', session_id: '', deep_link: '/settings/remote', tag: `device|${id}` }
+      fakeSelf.__dispatch('push', { data: { json: () => payload, text: () => '' }, waitUntil: () => {} })
+    }
+    expect(fakeSelf.__shown.map((one) => one.options.tag)).toEqual(['device|a', 'device|b'])
+    expect(fakeSelf.__shown[0].data?.url).toBe('/settings/remote')
+    expect(fakeSelf.__shown[0].options.requireInteraction).toBe(false)
+  })
 })

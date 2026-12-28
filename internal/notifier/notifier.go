@@ -69,6 +69,13 @@ func (e Event) Public() Event {
 	if IsPull(e.Asks) {
 		return Event{Key: e.Key, Title: publicPull(e.Asks), Message: what(e.Asks), Asks: e.Asks, Page: e.Page, About: e.About}
 	}
+	if e.Asks == NewDevice {
+		message := what(e.Asks)
+		if e.Key == addressKey {
+			message = "See the remote access in the settings"
+		}
+		return Event{Key: e.Key, Title: e.Title, Message: message, Asks: e.Asks}
+	}
 	return Event{Key: e.Key, Title: "A session needs you", Message: what(e.Asks), Asks: e.Asks,
 		LedgerID: e.LedgerID, SessionID: e.SessionID, InTerminal: e.InTerminal, Server: e.Server}
 }
@@ -118,6 +125,8 @@ func what(kind marker.Kind) string {
 		return "Ready to merge"
 	case PullReview:
 		return "Review asked"
+	case NewDevice:
+		return "See which devices are logged in"
 	}
 	return "Finished its turn and waits for you"
 }

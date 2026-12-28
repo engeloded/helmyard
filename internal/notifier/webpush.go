@@ -114,6 +114,9 @@ func NewWebPush(cfg WebPushConfig) *WebPush {
 // PublicKey is what a browser subscribes with.
 func (w *WebPush) PublicKey() string { return w.cfg.Keys.Public }
 
+// Contact is whom the push services are told to ask.
+func (w *WebPush) Contact() string { return w.cfg.Contact }
+
 // destination names a device without telling its endpoint, which is a secret.
 func destination(endpoint string) string {
 	sum := sha256.Sum256([]byte(endpoint))
@@ -223,10 +226,13 @@ func titleOf(ev Event) string {
 	return Plain(ev.Title, maxTitle-len([]rune(end))) + end
 }
 
-// deepLink is the path of the alert's session, "" for one the app has no page of.
+// deepLink is the path of the alert's session or of the list of devices, "" for one the app has no page of.
 func deepLink(ev Event) string {
 	if ev.Page != "" {
 		return ev.Page
+	}
+	if ev.Asks == NewDevice {
+		return devicePage
 	}
 	if ev.LedgerID == "" {
 		return ""
@@ -259,15 +265,18 @@ func (w *WebPush) payload(ev Event) ([]byte, error) {
 	} else if len(folder) > 0 {
 		body += "\n" + ev.Cwd
 	}
-	out := map[string]string{
-		"title": titleOf(ev), "body": body, "edge": edgeOf(ev.Asks), "ledger_id": sessionRef(ev),
+	said := map[string]string{
+		"title": titleOf(ev), "body": body, "edge": ev.edge(), "ledger_id": sessionRef(ev),
 		"session_id": ev.SessionID, "deep_link": link,
 	}
 	// Without a session the service worker would let every such alert replace the one before.
 	if ev.About != "" {
-		out["tag"] = ev.About
+		said["tag"] = ev.About
 	}
-	return json.Marshal(out)
+	if ev.Asks == NewDevice {
+		said["tag"] = ev.Key // one must not take the place of another
+	}
+	return json.Marshal(said)
 }
 
 func (w *WebPush) push(ctx context.Context, sub store.PushSubscription, ev Event) (failure error) {

@@ -148,6 +148,8 @@ In the repository:
 | `internal/notifier` | The bell, web push and ntfy |
 | `internal/github` | The user's pull requests, read with gh |
 | `internal/store` | The ledger and its migrations |
+| `internal/remote`, `internal/tailscale` | The address for the user's own devices: its record and check, and how Tailscale leads there |
+| `internal/cloudflared`, `internal/access` | The tunnel of Cloudflare, and the check of Access's token |
 | `internal/servers` | The connections to other Helmyards, how SSH opens one, and how one is added |
 | `internal/authkeys` | Helmyard's own lines in `authorized_keys` |
 | `internal/recovery` | What happens after a reboot |

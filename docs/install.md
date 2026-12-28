@@ -145,7 +145,8 @@ setup or the Settings, or set `updates: { codex: true }`.
 helmyard uninstall
 ```
 
-This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`.
+This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
+away what Helmyard had [Tailscale serve](remote-access.md#tailscale), and names what it could not.
 
 ## macOS
 

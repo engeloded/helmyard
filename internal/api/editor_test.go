@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 
 // fakeEditor listens as the editor's service does, and keeps what it was sent.
 type fakeEditor struct {
+	body atomic.Pointer[string] // what came last, cut off or not
 	mu   sync.Mutex
 	seen []string // each request as it came
 	stop func()
@@ -76,7 +78,9 @@ func (r *rig) fakeEditor() *fakeEditor {
 			return
 		}
 		body, _ := io.ReadAll(q.Body)
-		_, _ = io.WriteString(w, "editor "+string(body))
+		text := string(body)
+		f.body.Store(&text)
+		_, _ = io.WriteString(w, "editor "+text)
 	})}
 	go func() { _ = server.Serve(l) }()
 	f.stop = func() { _ = server.Close() }

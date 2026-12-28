@@ -10,6 +10,7 @@ import (
 	"github.com/engeloded/helmyard/internal/mail"
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 )
 
@@ -29,17 +30,32 @@ func TestAlertChannels(t *testing.T) {
 	} {
 		d := &Daemon{dataDir: t.TempDir()}
 		cfg := &config.Config{Alerts: config.Alerts{Browser: c.browser, Phone: c.phone}, AllowedOrigins: c.origins}
-		out, push, err := d.alerts(cfg)
+		out, push, err := d.alerts(cfg, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(out) != c.transports || (push != nil) != c.phone || (c.phone && contact(c.origins) != c.contact) {
-			t.Errorf("%s: %d transports, push %v, contact %q", name, len(out), push != nil, contact(c.origins))
+		if len(out) != c.transports || (push != nil) != c.phone {
+			t.Errorf("%s: %d transports, push %v", name, len(out), push != nil)
+		}
+		if got := d.webPush(cfg, nil, notifier.PushKeys{}).Contact; c.phone && got != c.contact {
+			t.Errorf("%s: contact %q", name, got)
 		}
 		_, err = os.Stat(filepath.Join(d.dataDir, "webpush.json"))
 		if (err == nil) != c.phone {
 			t.Errorf("%s: keys made: %v", name, err == nil)
 		}
+	}
+	record := &remote.Record{Way: remote.Other, Origin: "https://yard.example"}
+	d := &Daemon{dataDir: t.TempDir()}
+	out, _, err := d.alerts(&config.Config{Alerts: config.Alerts{Phone: true}}, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if push := out[0].(*notifier.WebPush); push.Contact() != record.Origin || push.PublicKey() == "" {
+		t.Errorf("with a remote access: contact %q", push.Contact())
+	}
+	if !d.webPush(&config.Config{Alerts: config.Alerts{HideTitles: true}}, record, notifier.PushKeys{}).HideTitles {
+		t.Error("titles that are to be hidden are sent")
 	}
 }
 
