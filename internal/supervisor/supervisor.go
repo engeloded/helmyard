@@ -63,6 +63,9 @@ type invalid struct{ cause error }
 func (e invalid) Error() string   { return e.cause.Error() }
 func (e invalid) Unwrap() []error { return []error{ErrInvalid, e.cause} }
 
+// ConfigDir is the folder that the session's agent keeps its own files in.
+func (s *Supervisor) ConfigDir(row store.Session) string { return s.configDir(row) }
+
 // TranscriptPath is the file of the session's conversation, "" while there is none. It looks
 // in the folder the session's agent was started with.
 func (s *Supervisor) TranscriptPath(row store.Session) (string, error) {

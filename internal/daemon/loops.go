@@ -104,9 +104,16 @@ func (d *Daemon) observe(ctx context.Context) error {
 	starting, unread := d.startups.look(ctx, d.supervisor.StartScreen, rows, runs, snapshot)
 	snapshot.Asks = append(withoutEnds(snapshot.Asks, starting), starting...)
 	snapshot = d.pauses.look(d.supervisor.TranscriptPath, rows, runs, snapshot)
-	d.notifier.Observe(snapshot, rows)
-	if err := d.signals.note(d.store, snapshot); err != nil {
+	// Scripts are told what waits, whoever has looked: a finished turn stands until the session goes on.
+	noted := d.signals.note(d.store, snapshot)
+	seen, err := d.store.SeenTurns()
+	if err != nil {
 		return err
+	}
+	snapshot = d.activity.look(rows, runs, snapshot, seen)
+	d.notifier.Observe(snapshot, rows)
+	if noted != nil {
+		return noted
 	}
 	if err := d.api.Refresh(snapshot.Unparseable); err != nil {
 		return err

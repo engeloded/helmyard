@@ -102,6 +102,7 @@ type Daemon struct {
 	startups   startups
 	pauses     pauses
 	signals    signals
+	activity   *activities
 	open       opener
 	missing    string         // the address asked for, when this machine did not have it at the start
 	listeners  []net.Listener // the address asked for, then the other loopback
@@ -236,6 +237,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
+	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
 	transports, push, err := d.alerts(opts.Config)
 	if err != nil {
 		return err
