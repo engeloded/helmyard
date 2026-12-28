@@ -21,6 +21,9 @@ CONFIG = f"{HOME}/.config/helmyard"
 PROGRAM = f"{HOME}/.local/bin/helmyard"
 STATE = "/opt/test/state.json"
 AGENT = "python3, /opt/test/agent.py"
+BOARDS = f"{DATA}/tasks/boards"
+# Puts the repository back before the user's services start.
+BACK = "/etc/systemd/system/tickets-back.service"
 EDITOR_FLAGS = ["editor", "install", "--accept-vscode-license"]
 
 
@@ -353,6 +356,23 @@ def editor_back():
     wait_for("VS Code opens after the boot", lambda: browser.curl("/vscode/")[0] == "200")
 
 
+def tasks(step):
+    """A step of tasks.py, as the user."""
+    if step == "before_stop":  # the repository stays away this time
+        subprocess.run(["systemctl", "disable", "--quiet", os.path.basename(BACK)], check=True)
+        os.remove(BACK)
+    done = as_user(f"HELMYARD_TEST_CONTAINER=1 python3 /opt/test/tasks.py {step}", ok=None)
+    print(done.stdout + done.stderr, end="")
+    check(done.returncode == 0, f"tasks: {step}")
+    if step == "fresh":  # the daemon reads the switch for the ticket board when it starts
+        same_agents(lambda _: as_user("systemctl --user restart helmyard"), "a restart for the ticket board")
+    if step == "before_reboot":
+        with open(BACK, "w") as file:
+            file.write(f"[Unit]\nBefore=user@{uid()}.service\n[Service]\nType=oneshot\n"
+                       f"ExecStart=/bin/mv {HOME}/tickets-away.git {HOME}/tickets.git\n[Install]\nWantedBy=multi-user.target\n")
+        subprocess.run(["systemctl", "enable", "--quiet", os.path.basename(BACK)], check=True)
+
+
 def leftovers():
     found = [p for p in (PROGRAM, f"{PROGRAM}.previous", f"{HOME}/.config/systemd/user/helmyard.service",
                          f"{HOME}/.config/systemd/user/helmyard-editor.service", f"{DATA}/editor/cli") if os.path.exists(p)]
@@ -378,12 +398,18 @@ def uninstall():
 def purge():
     install("new")
     check(sessions().keys() >= {"resume", "ask"}, "the next install finds the kept sessions", str(sessions()))
+    boards = os.path.isdir(BOARDS)
+    if boards:
+        tasks("kept")
     print(helmyard("uninstall", "--stop-sessions", "--purge", input="delete\n").stdout)
     check(not leftovers(), "no program, unit, hook or process is left", str(leftovers()))
-    check(not os.path.exists(CONFIG) and not os.path.exists(DATA), "configuration and data are gone",
-          as_user(f"find {CONFIG} {DATA}", ok=None).stdout)
+    left = as_user(f"find {CONFIG} {DATA} -not -type d", ok=None).stdout.splitlines()
+    check(not os.path.exists(CONFIG) and os.path.exists(DATA) == boards and all(p.startswith(f"{BOARDS}/") for p in left),
+          "configuration and data are gone" + (", and only the ticket boards are kept" if boards else ""), "\n".join(left))
+    if boards:
+        tasks("purged")
     check(glob.glob(f"{HOME}/.claude/projects/*/*.jsonl"), "the agents' conversations are kept")
 
 
-STEPS = {f.__name__: f for f in (prepare, install, doctor, launch, restart, crash, recovered, editor, editor_back, uninstall, purge)}
+STEPS = {f.__name__: f for f in (prepare, install, doctor, launch, restart, crash, recovered, editor, editor_back, tasks, uninstall, purge)}
 STEPS[sys.argv[1]](*sys.argv[2:])

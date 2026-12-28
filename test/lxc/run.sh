@@ -6,13 +6,14 @@
 #
 # STORAGE holds the container's disk, TEMPLATE is a Debian one as "pveam list" names it, and the
 # archives are two releases: NEW upgrades OLD. BRIDGE (vmbr0) needs DHCP and the internet.
-# It makes one container and destroys only that one; KEEP=1 leaves it. WITHOUT_VSCODE=1 skips
+# It makes one container and destroys only that one; KEEP=1 leaves it. CTID is its number, else the
+# next free one. WITH_TASKS=1 also tries the ticket board, about 20 minutes. WITHOUT_VSCODE=1 skips
 # VS Code. Otherwise you accept its license for that container:
 # https://aka.ms/vscode-server-license
 # shellcheck disable=SC2032,SC2033 # "sudo pct" means the program
 set -euo pipefail
 
-[ $# = 4 ] || { sed -n '2,13s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# = 4 ] || { sed -n '2,14s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 storage=$1 template=$2 old=$3 new=$4
 here=$(dirname -- "$(readlink -f -- "$0")")
 name=helmyard-test
@@ -22,12 +23,15 @@ pct() { sudo -n pct "$@"; }
 in_ct() { pct exec "$id" -- "$@"; }
 # Guest steps run as root; guest.py becomes the test user itself, without a login.
 step() { echo "== $*"; in_ct python3 /opt/test/guest.py "$@"; }
+tasks() { [ -z "${WITH_TASKS:-}" ] || step tasks "$1"; }
 
 if sudo -n pct list | awk '{print $NF}' | grep -qx "$name"; then
     echo "a container named $name exists already: remove it first" >&2
     exit 1
 fi
-id=$(sudo -n pvesh get /cluster/nextid | tr -dc 0-9)
+# With a number it fails if a guest has it.
+id=$(sudo -n pvesh get /cluster/nextid ${CTID:+--vmid "$CTID"} | tr -dc 0-9)
+[ -n "$id" ] || exit 1
 # A number that some disk still has would mix that disk up with ours.
 if sudo -n pvesm list "$storage" --vmid "$id" | tail -n +2 | grep -q .; then
     echo "the storage has a disk of number $id already" >&2
@@ -67,10 +71,11 @@ wait_up() {
 pct start "$id"
 wait_up
 for _ in $(seq 60); do in_ct getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 1; done
-in_ct sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get -q update && apt-get -qy install tmux curl python3' >/dev/null 2>&1
+in_ct sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get -q update && apt-get -qy install tmux curl python3 '"${WITH_TASKS:+git python3-venv procps}" >/dev/null 2>&1
 in_ct mkdir -p /opt/test
 pct push "$id" "$here/guest.py" /opt/test/guest.py --perms 644
 pct push "$id" "$here/agent.py" /opt/test/agent.py --perms 644
+pct push "$id" "$here/tasks.py" /opt/test/tasks.py --perms 644
 pct push "$id" "$old" /opt/test/old.tar.gz --perms 644
 pct push "$id" "$new" /opt/test/new.tar.gz --perms 644
 
@@ -82,20 +87,33 @@ step restart
 step crash
 step install new
 
+tasks fresh
+# "move" needs neither the daemon nor the board of the others, and "outage" mostly waits.
+tasks move &
+moved=$!
+tasks outage
+wait "$moved"
+tasks before_reboot
+
 echo "== reboot"
 pct reboot "$id"
 wait_up
 step recovered
+tasks after_reboot
 [ -n "${WITHOUT_VSCODE:-}" ] || step editor
 
 echo "== power loss"
+tasks before_stop
+tasks writing
 pct stop "$id"
 pct start "$id"
 wait_up
 step recovered
+tasks after_stop
 
 [ -n "${WITHOUT_VSCODE:-}" ] || step editor_back
 
+tasks recover
 step uninstall
 step purge
 echo "all passed"
