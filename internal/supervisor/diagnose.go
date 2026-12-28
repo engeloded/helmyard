@@ -1,7 +1,6 @@
 package supervisor
 
 import (
-	"cmp"
 	"os"
 )
 
@@ -10,8 +9,14 @@ func (s *Supervisor) Program(name string) (string, error) {
 	return FindProgram(name, s.pathOf(AgentSpec{}))
 }
 
-// Getenv is os.Getenv, but as a session has it where the user's login shell says something else.
-func (s *Supervisor) Getenv(name string) string { return cmp.Or(s.login[name], os.Getenv(name)) }
+// Getenv is os.Getenv, but as a session has it: what the user's login shell says goes first, also
+// that a variable is not set.
+func (s *Supervisor) Getenv(name string) string {
+	if value, asked := s.login[name]; asked {
+		return value
+	}
+	return os.Getenv(name)
+}
 
 // ProgramEnv is the environment in which a program that belongs to no session is asked something:
 // with the PATH of a session, and without what the daemon keeps to itself.
