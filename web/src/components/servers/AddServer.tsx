@@ -34,7 +34,7 @@ export function AddServer() {
               Run this in a terminal on this computer:
               <CopyCommand />
             </li>
-            <li>It shows what it would change on the other server. Answer “y” to go on. The server then shows here.</li>
+            <li>It shows what it would change on the other server and asks. Nothing changes there before you answer “y”. The server then shows here.</li>
           </ol>
           <div className="space-y-2.5">
             <h4 className="font-medium text-foreground">What it changes on the other server</h4>
@@ -43,7 +43,7 @@ export function AddServer() {
             </p>
             <p className={cn(box, 'break-words px-3 py-2 font-mono text-xs text-foreground')}>{LINE}</p>
             <ul className="list-disc space-y-1.5 pl-5">
-              <li>The key only starts Helmyard’s bridge: no shell, no terminal and no port forwarding.</li>
+              <li>The key only starts Helmyard’s bridge. By itself it opens no shell, no terminal and no port forwarding.</li>
               <li>
                 Whoever is logged in here can start sessions there and type into them, <strong className="font-medium text-foreground">so they can run programs there as you</strong>.
               </li>
