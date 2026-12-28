@@ -7,6 +7,7 @@ import { LiveGroups } from '@/components/GroupList'
 import { HomeClock } from '@/components/home/HomeClock'
 import { ServerFilter } from '@/components/home/ServerFilter'
 import { ProjectList } from '@/components/home/ProjectList'
+import { PullsLine } from '@/components/home/PullsLine'
 import { Welcome } from '@/components/home/Welcome'
 import { YardGlance } from '@/components/home/YardGlance'
 import { LaunchDialog } from '@/components/LaunchDialog'
@@ -108,8 +109,10 @@ export function HomePage() {
           </div>
           {layout === 'full' && <ServerFilter only={only} onOnly={(server) => void navigate({ to: '.', search: server === null ? {} : { server }, replace: true })} />}
           <NeedsYouZone waits={waits} />
+          {ownShown && <PullsLine counts={snapshot?.pulls} />}
         </>
       )}
+      {isList && <PullsLine counts={snapshot?.pulls} />}
 
       {error && !snapshot && <Problem text={error} />}
       {homeError && !home && <Problem text={homeError} />}

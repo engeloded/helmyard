@@ -40,6 +40,8 @@ interface PushPayload {
   edge?: string
   ledger_id?: string
   session_id?: string
+  /** What it tells of where that is no session, so that one does not replace another. */
+  tag?: string
   deep_link?: string
   urgency?: string
   timestamp?: string
@@ -59,7 +61,7 @@ self.addEventListener('push', (event: PushEvent) => {
   // the original needs-you ping rather than stacking beside it. Falls back to
   // the edge when no session identity is present (so different edges still
   // render separately).
-  const tag = payload.ledger_id || payload.session_id || payload.edge || 'Helmyard'
+  const tag = payload.tag || payload.ledger_id || payload.session_id || payload.edge || 'Helmyard'
   // The standard TS DOM lib's NotificationOptions type omits a few Web
   // Notification properties the SW uses (renotify is part of the Web
   // Notifications spec — the tag + renotify pair is how a new question replaces

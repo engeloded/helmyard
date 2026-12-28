@@ -43,7 +43,7 @@ export interface NotificationsState {
 
 /** `waits` is what waits for the user now, null while that is not known. A question that was
  *  answered, wherever that was, is neither listed nor counted. `servers` say whose waits are among them. */
-export function useNotifications(open: boolean, waits?: Wait[] | null, servers?: ServerStatus[]): NotificationsState {
+export function useNotifications(open: boolean, waits?: Wait[] | null, servers?: ServerStatus[], stamp?: string): NotificationsState {
   const [all, setItems] = useState<Bell[]>([])
   const [unreadIds, setUnreadIds] = useState<number[]>([])
   const items = useMemo(() => openBells(all, waits, servers?.filter((server) => server.listed).map((server) => server.key)), [all, waits, servers])
@@ -161,6 +161,15 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
       if (pollTimerRef.current) clearInterval(pollTimerRef.current)
     }
   }, [connectWS])
+
+  // The daemon takes down the bell of a pull request that was repaired or merged. The feed only
+  // adds, so the list is read again when the pull requests have changed.
+  const seenStamp = useRef(stamp)
+  useEffect(() => {
+    if (seenStamp.current === stamp) return
+    seenStamp.current = stamp
+    void poll()
+  }, [stamp, poll])
 
   // When the bell opens: mark every currently-held item as read (badge → 0)
   // + reconcile the history with a fresh poll (so a bell opened after the WS

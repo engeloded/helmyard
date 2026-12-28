@@ -23,6 +23,7 @@ import type {
   AlertKind,
   AlertSwitch,
   Bell,
+  PullList,
   ChatAnswer,
   ChatBeside,
   ChatEntry,
@@ -445,6 +446,21 @@ export function getTickets(): Promise<TicketList> {
 /** Asks the daemon to read Jira again. The answer is what is known now. */
 export function refreshTickets(): Promise<TicketList> {
   return change<TicketList>('POST', '/tickets/refresh')
+}
+
+// --- Pull requests of GitHub ---
+
+export function getPulls(): Promise<PullList> {
+  return get<PullList>('/pulls')
+}
+
+/** Asks the daemon to read GitHub again. The answer is what is known now. */
+export function refreshPulls(): Promise<PullList> {
+  return change<PullList>('POST', '/pulls/refresh')
+}
+
+export function connectGitHub(on: boolean): Promise<PullList> {
+  return change<PullList>('PUT', '/pulls/connection', { on })
 }
 
 export function getActionPrompt(action: string, ticketKey: string, agent?: string): Promise<ActionPrompt> {

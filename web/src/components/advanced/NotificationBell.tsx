@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bell, ChevronRight, X, CheckCheck } from 'lucide-react'
+import { Bell, ChevronRight, X, CheckCheck, GitPullRequest } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -17,7 +17,9 @@ import { useAlertSwitches } from '@/hooks/useAlertSwitches'
 import { ServerTag } from '@/components/ServerLabel'
 import { PushNotice } from '@/components/advanced/PushNotice'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
+import { shownSwitches } from '@/lib/alertKinds'
 import { answerView } from '@/lib/answerView'
+import { pullPage } from '@/lib/pulls'
 import type { ServerStatus } from '@/api/servers'
 import type { AlertSwitch, Bell as BellItem, Wait } from '@/api/types'
 import { formatRelative } from '@/lib/relativeTime'
@@ -32,6 +34,9 @@ interface Props {
   className?: string
   /** Changes when the daemon reconnects or what it can do changes, so that push is asked anew. */
   daemon?: string
+  /** Whether pull requests are read, and when they last changed. */
+  github?: 'off' | 'on'
+  pulls?: string
   /** What waits for the user now, null while that is not known. */
   waits?: Wait[] | null
   /** The other servers, absent until they are known, and what this one is called beside them. */
@@ -39,9 +44,9 @@ interface Props {
   selfName?: string
 }
 
-export function NotificationBell({ className, daemon, waits, servers, selfName }: Props) {
+export function NotificationBell({ className, daemon, github, pulls, waits, servers, selfName }: Props) {
   const [open, setOpen] = useState(false)
-  const { items, unread, dismiss, clearAll } = useNotifications(open, waits, servers)
+  const { items, unread, dismiss, clearAll } = useNotifications(open, waits, servers, pulls)
   // Close the sheet on any navigation — mirrors the same pathname effect
   // RootLayout uses for its own overlays. Without this, following a deep-link
   // out of the bell (e.g. "Open session") leaves the sheet open floating over
@@ -137,7 +142,7 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
               className="min-tap-44 flex w-full items-center justify-between gap-2 border-b border-border px-4 py-3 text-left text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <span>
-                Notify me about: <strong className="font-semibold text-foreground">{summaryOf(alerts.switches)}</strong>
+                Notify me about: <strong className="font-semibold text-foreground">{summaryOf(shownSwitches(alerts.switches, github))}</strong>
               </span>
               <ChevronRight aria-hidden="true" className={cn('h-4 w-4 shrink-0 transition-transform', choosing && 'rotate-90')} />
             </button>
@@ -148,7 +153,7 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
           <div className="flex flex-1 flex-col overflow-y-auto px-3 py-3">
             {choosing && alerts.switches && (
               <div className="mb-4">
-                <AlertSwitches {...alerts} rowClassName="py-3" />
+                <AlertSwitches {...alerts} github={github} rowClassName="py-3" />
               </div>
             )}
             {items.length === 0 ? (
@@ -189,16 +194,21 @@ function EmptyState({ questionsOff }: { questionsOff: boolean }) {
 // NotificationItem is one question, with a link to its session and a button that dismisses it.
 function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: ReactNode; onDismiss: () => void }) {
   const hasSession = !!item.ledger_id
+  // A pull request waits for nothing that only an answer ends, so its card is the usual one.
+  const isPull = item.asks.startsWith('pr_')
+  const pull = isPull ? pullPage(item.page) : undefined
+  const tone = isPull ? 'text-foreground' : 'text-warning-foreground'
+  const Icon = isPull ? GitPullRequest : Bell
 
   const body = (
     <Card
-      className="border-warning bg-warning-soft transition-all"
+      className={cn('transition-all', isPull ? '' : 'border-warning bg-warning-soft')}
     >
       <CardContent className="px-3 py-2.5 space-y-1">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Bell className="h-3.5 w-3.5 text-warning-foreground animate-pulse" />
-            <span className="truncate text-xs font-semibold text-warning-foreground">{item.title || 'Needs you'}</span>
+            <Icon className={cn('h-3.5 w-3.5 shrink-0', tone, !isPull && 'animate-pulse')} />
+            <span className={cn('truncate text-xs font-semibold', tone)}>{item.title || 'Needs you'}</span>
           </div>
           <Tip label="Dismiss notification">
             <button
@@ -217,7 +227,7 @@ function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: R
         </div>
 
         {/* The actual prompt / message — the user-visible reason for the ping. */}
-        <p className="text-sm text-warning-foreground [overflow-wrap:anywhere]">
+        <p className={cn('text-sm [overflow-wrap:anywhere]', tone)}>
           {item.prompt || item.message}
         </p>
 
@@ -229,9 +239,9 @@ function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: R
             <span className="shrink-0">{formatRelative(item.timestamp)}</span>
             {label}
           </span>
-          {hasSession && (
-            <span className="shrink-0 text-[10px] text-warning-foreground underline-offset-2 hover:underline">
-              Open session
+          {(hasSession || pull) && (
+            <span className={cn('shrink-0 text-[10px] underline-offset-2 hover:underline', tone)}>
+              {pull ? 'Open pull request' : 'Open session'}
             </span>
           )}
         </div>
@@ -239,6 +249,15 @@ function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: R
     </Card>
   )
 
+  if (pull) {
+    return (
+      <li>
+        <Link to="/pulls" search={{ pr: pull }} className="block transition hover:opacity-90" title="Open pull request">
+          {body}
+        </Link>
+      </li>
+    )
+  }
   if (hasSession) {
     return (
       <li>
