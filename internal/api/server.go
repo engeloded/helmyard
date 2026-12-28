@@ -189,7 +189,7 @@ func New(cfg Config) (*Server, error) {
 	if pages == nil {
 		pages = http.NotFoundHandler()
 	}
-	cookie := cookieCredential{name: s.cookieName(), use: cfg.Store.UseLogin}
+	cookie := cookieCredential{name: s.cookieName(), use: cfg.Store.UseLogin, over: func(login string) bool { return !s.stillIn(login) }}
 	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, cfg.Config.AllowedOrigins, s.routes(), s.editorHandler(), pages)
 	guard.drafts, guard.peers = cfg.DraftKey, &s.peers
 	s.handler = guard
@@ -387,8 +387,8 @@ func (s *Server) act(w http.ResponseWriter, r *http.Request) (ctx context.Contex
 	return ctx, func() { cancel(); leave() }, true
 }
 
-// begin admits what goes on after the answer, or answers why not. The guard looked at the login before the
-// body was read, for which the sender can take its time, so it is looked at again.
+// begin admits what goes on after the answer, or answers why not. The login is looked at once more, since
+// it can have ended while the request was looked into.
 func (s *Server) begin(w http.ResponseWriter, r *http.Request) (done func(), ok bool) {
 	done, ok = s.gate.begin()
 	if !ok {
@@ -418,12 +418,20 @@ func readBody(w http.ResponseWriter, r *http.Request, into any) bool {
 		return true
 	}
 	if err == nil {
-		if _, end := decoder.Token(); !errors.Is(end, io.EOF) {
+		_, end := decoder.Token()
+		switch {
+		case errors.Is(end, errLoginEnded):
+			err = end
+		case !errors.Is(end, io.EOF):
 			err = errors.New("more than one value")
 		}
 	}
 	if err == nil {
 		return true
+	}
+	if errors.Is(err, errLoginEnded) {
+		writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
+		return false
 	}
 	status := http.StatusBadRequest
 	var large *http.MaxBytesError

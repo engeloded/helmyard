@@ -49,6 +49,8 @@ func deviceName(said string) string {
 		case r == blankSign, unicode.IsSpace(r):
 			marks = maxMarks
 			return ' '
+		case !unicode.IsPrint(r):
+			return -1
 		case unicode.Is(unicode.M, r):
 			if marks++; marks > maxMarks {
 				return -1

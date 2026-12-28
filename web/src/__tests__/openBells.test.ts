@@ -70,6 +70,7 @@ describe('openBells for a new device', () => {
 
 describe('the badge for a new device', () => {
   let say: (bell: Bell) => void
+  let feed: { close: () => void; onopen?: () => void }
   const device = (id: number, more: Partial<Bell> = {}) => bell(id, { asks: 'new_device', edge: 'new_device', session_id: '', ledger_id: undefined, ...more })
   const start = async (items: Bell[], open = false) => {
     api.getNotifications.mockResolvedValue({ items })
@@ -79,12 +80,24 @@ describe('the badge for a new device', () => {
   }
   beforeEach(() => {
     localStorage.clear()
+    api.dismissNotification.mockResolvedValue(undefined)
+    api.clearNotifications.mockResolvedValue(undefined)
+    feed = { close: () => {} }
     api.createNotificationsWebSocket.mockImplementation((onData: (bell: Bell) => void) => {
       say = onData
-      return { close: () => {} }
+      return feed
     })
   })
   afterEach(() => vi.restoreAllMocks())
+
+  /** Asks anew, does `meanwhile`, and gives the way to answer. */
+  const onItsWay = async (meanwhile: () => unknown) => {
+    let answer: (list: { items: Bell[] }) => void = () => {}
+    api.getNotifications.mockReturnValueOnce(new Promise((done) => (answer = done)))
+    act(() => feed.onopen?.())
+    await meanwhile()
+    return (items: Bell[]) => act(async () => answer({ items }))
+  }
 
   it('takes what is there at the first poll as seen where nothing is known', async () => {
     const { result } = await start([device(5), bell(4, { asks: 'limit' })])
@@ -137,11 +150,6 @@ describe('the badge for a new device', () => {
   })
 
   it('keeps what came live while an answer was on its way, and only that', async () => {
-    const feed: { close: () => void; onopen?: () => void } = { close: () => {} }
-    api.createNotificationsWebSocket.mockImplementation((onData: (bell: Bell) => void) => {
-      say = onData
-      return feed
-    })
     const { result } = await start([device(5), device(4)])
     let answer: (list: { items: Bell[] }) => void = () => {}
     api.getNotifications.mockReturnValue(new Promise((done) => (answer = done)))
@@ -170,6 +178,40 @@ describe('the badge for a new device', () => {
     hook.rerender({ open: true })
     await act(async () => {})
     expect(localStorage.getItem('helmyard-bell-seen')).toBe('9')
+  })
+
+  it('does not count the own login when it came live first', async () => {
+    const { result } = await start([])
+    act(() => say(device(5)))
+    api.getNotifications.mockResolvedValue({ items: [device(5, { own: true })] })
+    act(() => feed.onopen?.())
+    await waitFor(() => expect(result.current.items[0].own).toBe(true))
+    expect(result.current.unread).toBe(0)
+  })
+
+  it('shows once what came live and is in the answer too, and drops what is gone elsewhere', async () => {
+    const { result } = await start([device(5), device(4)])
+    const answer = await onItsWay(() => act(() => say(device(6))))
+    await answer([device(6), device(4)])
+    expect(ids(result.current.items)).toEqual([6, 4])
+  })
+
+  it('does not bring back what was dismissed or cleared while an answer was on its way', async () => {
+    const { result } = await start([device(5), device(4)])
+    const first = await onItsWay(() => act(() => result.current.dismiss(5)))
+    await first([device(5), device(4)])
+    expect(ids(result.current.items)).toEqual([4])
+    const second = await onItsWay(() => act(() => result.current.clearAll()))
+    await second([device(4)])
+    expect(result.current.items).toEqual([])
+  })
+
+  it('brings back what could not be dismissed', async () => {
+    const { result } = await start([device(5)])
+    api.dismissNotification.mockRejectedValueOnce(new Error('offline'))
+    await act(async () => expect(result.current.dismiss(5)).rejects.toThrow('offline'))
+    act(() => feed.onopen?.())
+    await waitFor(() => expect(ids(result.current.items)).toEqual([5]))
   })
 
   it('does no harm where the storage throws', async () => {

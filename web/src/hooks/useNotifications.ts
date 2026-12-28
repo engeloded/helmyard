@@ -76,8 +76,8 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
     setSeen((last) => Math.max(last ?? 0, id))
     storeSeen(Math.max(storedSeen() ?? 0, id))
   }, [])
-  const isMissed = (n: Bell) => n.asks === 'new_device' && !n.own && seen !== null && n.id > seen
-  const unread = items.filter((n) => unreadIds.includes(n.id) || isMissed(n)).length
+  const isMissed = (n: Bell) => n.asks === 'new_device' && seen !== null && n.id > seen
+  const unread = items.filter((n) => !n.own && (unreadIds.includes(n.id) || isMissed(n))).length
   const hasMark = useRef(seen !== null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -92,14 +92,17 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
   // races with a poll refresh) does not double-count toward the badge.
   const highestSeenRef = useRef(0)
 
-  // addOne is the live WS feed callback: a single new event from the daemon's
-  // notifier. It merges into the local list (newest-first) and
-  // bumps the unread counter when the id is genuinely new.
   // What comes while the bell is open is read at once.
   const openRef = useRef(open)
   useEffect(() => {
     openRef.current = open
   }, [open])
+  // What was dismissed here, which an answer that was on its way can still have.
+  const goneRef = useRef({ ids: new Set<number>(), upTo: 0 })
+
+  // addOne is the live WS feed callback: a single new event from the daemon's
+  // notifier. It merges into the local list (newest-first) and
+  // bumps the unread counter when the id is genuinely new.
   const addOne = useCallback((ev: Bell) => {
     if (!mountedRef.current) return
     setItems((prev) => {
@@ -127,9 +130,11 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
     try {
       const res = await getNotifications()
       if (!mountedRef.current) return
+      const gone = goneRef.current
+      const there = res.items.filter((n) => n.id > gone.upTo && !gone.ids.has(n.id))
       const newest = highestOf(res.items)
       // What came live while the answer was on its way must not get lost.
-      setItems((prev) => [...prev.filter((n) => n.id > Math.max(before, newest)), ...res.items])
+      setItems((prev) => [...prev.filter((n) => n.id > Math.max(before, newest)), ...there])
       if (!hasMark.current) {
         hasMark.current = true
         see(newest)
@@ -206,6 +211,8 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
       mountedRef.current = false
       if (wsRef.current) {
         wsRef.current.onclose = null
+        wsRef.current.onerror = null
+        wsRef.current.onopen = null
         wsRef.current.close()
       }
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
@@ -235,12 +242,25 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
     // transient divergence between local + server state because the source of
     // truth is the ring buffer, which the WS+poll feed back.
     setItems((prev) => prev.filter((n) => n.id !== id))
-    await dismissNotification(id)
+    goneRef.current.ids.add(id)
+    try {
+      await dismissNotification(id)
+    } catch (e) {
+      goneRef.current.ids.delete(id)
+      throw e
+    }
   }, [])
 
   const clearAll = useCallback(async () => {
     setItems([])
-    await clearNotifications()
+    const before = goneRef.current.upTo
+    goneRef.current.upTo = highestSeenRef.current
+    try {
+      await clearNotifications()
+    } catch (e) {
+      goneRef.current.upTo = before
+      throw e
+    }
   }, [])
 
   const markRead = useCallback(() => {

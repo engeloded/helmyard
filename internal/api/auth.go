@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -49,6 +50,7 @@ type cookieCredential struct {
 	here func(*http.Request) bool // browsers log in at the host it names
 	own  func(*http.Request) bool // the Origin is the app's own
 	use  func(hash string) (login string, err error)
+	over func(login string) bool // it has ended since
 }
 
 // login is the login that the request proves, "" without one.
@@ -106,6 +108,32 @@ func withLogin(r *http.Request, login string) *http.Request {
 func loginOf(r *http.Request) string {
 	login, _ := r.Context().Value(loginKey{}).(string)
 	return login
+}
+
+var errLoginEnded = errors.New("api: the login ended before the request had come in")
+
+// asBrowser is the request of a logged-in browser. Its body can come long after its head, from which the
+// login was read. When the login has ended by then the body fails at its end, for every route: so nobody
+// who was logged out goes on with what was begun.
+func (c cookieCredential) asBrowser(r *http.Request, login string) *http.Request {
+	r = withLogin(r, login)
+	if r.Body != nil && r.Body != http.NoBody {
+		r.Body = &browserBody{r.Body, func() bool { return c.over(login) }}
+	}
+	return r
+}
+
+type browserBody struct {
+	io.ReadCloser
+	isOver func() bool
+}
+
+func (b *browserBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if errors.Is(err, io.EOF) && b.isOver() {
+		return 0, errLoginEnded
+	}
+	return n, err
 }
 
 type peerKey struct{}
@@ -208,7 +236,7 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if login := g.cookie.login(r); login != "" {
-		next.ServeHTTP(w, withLogin(r, login))
+		next.ServeHTTP(w, g.cookie.asBrowser(r, login))
 		return
 	}
 	// That it is there is all that anybody learns.
@@ -233,7 +261,7 @@ func (g *guard) serveEditor(w http.ResponseWriter, r *http.Request, clean string
 		refuseEditor(w)
 		return
 	}
-	g.editor.ServeHTTP(w, withLogin(r, login))
+	g.editor.ServeHTTP(w, g.cookie.asBrowser(r, login))
 }
 
 // own reports that the request comes from a page of the app itself: of an allowed origin, or

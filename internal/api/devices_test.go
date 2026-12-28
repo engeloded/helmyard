@@ -2,12 +2,14 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -266,20 +268,24 @@ func TestAnotherHelmyardHearsOfNoDevice(t *testing.T) {
 
 func TestDeviceNames(t *testing.T) {
 	for said, want := range map[string]string{
-		"Oded\u2019s phone":                      "Oded\u2019s phone",
-		"\u05d4\u05d8\u05dc\u05e4\u05d5\u05df 2": "\u05d4\u05d8\u05dc\u05e4\u05d5\u05df 2",
-		"e\u0301te\u0301":                        "e\u0301te\u0301",
-		"a" + strings.Repeat("\u0301", 50) + "b": "a" + strings.Repeat("\u0301", 5) + "b",
-		"Safari   2026-01-02    now":             "Safari 2026-01-02 now",
-		"\u3164\u115f\u2800\u034f":               "",
-		" \u200b\u202e ":                         "",
-		"\xff\xfe":                               "",
-		"\u092c\u0922\u093c\u0947\u0902":         "\u092c\u0922\u093c\u0947\u0902",
-		"\u1019\u103c\u102d\u102f\u1037":         "\u1019\u103c\u102d\u102f\u1037",
-		"\u05e9\u05bc\u05b7\u05c1\u05d1":         "\u05e9\u05bc\u05b7\u05c1\u05d1",
-		"Phone\u2800\u2800 2026\u2800now":        "Phone 2026 now",
-		"\u0301Pho\u034f\u17b4ne \u0301x":        "Phone x",
-		"\U00013441\U0001d159":                   "",
+		"Oded\u2019s phone":                                        "Oded\u2019s phone",
+		"\u05d4\u05d8\u05dc\u05e4\u05d5\u05df 2":                   "\u05d4\u05d8\u05dc\u05e4\u05d5\u05df 2",
+		"e\u0301te\u0301":                                          "e\u0301te\u0301",
+		"a" + strings.Repeat("\u0301", 50) + "b":                   "a" + strings.Repeat("\u0301", 5) + "b",
+		"Safari   2026-01-02    now":                               "Safari 2026-01-02 now",
+		"\u3164\u115f\u2800\u034f":                                 "",
+		" \u200b\u202e ":                                           "",
+		"\xff\xfe":                                                 "",
+		"\u092c\u0922\u093c\u0947\u0902":                           "\u092c\u0922\u093c\u0947\u0902",
+		"\u1019\u103c\u102d\u102f\u1037":                           "\u1019\u103c\u102d\u102f\u1037",
+		"\u05e9\u05bc\u05b7\u05c1\u05d1":                           "\u05e9\u05bc\u05b7\u05c1\u05d1",
+		"Phone\u2800\u2800 2026\u2800now":                          "Phone 2026 now",
+		"\u0301Pho\u034f\u17b4ne \u0301x":                          "Phone x",
+		"\U00013441\U0001d159":                                     "",
+		"a \u200b \u200b \u200b 2026":                              "a 2026",
+		"a\u0301\u0301\u0301\u200b\u0301\u0301\u200d\u0301\u0301b": "a\u0301\u0301\u0301\u0301\u0301b",
+		"\u200b\u0301Phone":                                        "Phone",
+		"a" + invisible + "b":                                      "ab",
 	} {
 		if got := deviceName(said); got != want {
 			t.Errorf("%+q: %+q", said, got)
@@ -327,32 +333,59 @@ func TestAConnectionEndsWithALoginThatIsOver(t *testing.T) {
 	r.read(script)
 }
 
-// Neither the install of the editor nor a photo goes through act.
+// Whatever a route does with it: a body that ends after its login has ended is no body.
 func TestAnUploadUnderWayEndsWithItsLogin(t *testing.T) {
 	r := newRig(t)
 	r.add("a")
 	r.editorHost()
 	folder := filepath.Join(t.TempDir(), "photos")
 	r.server.cfg.Photos = photos.New(folder)
-	cookie := r.loginAs("one")
-	id := r.devices()[0].ID
+	var sent atomic.Int32
+	ntfy := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { sent.Add(1) }))
+	defer ntfy.Close()
+	settings, err := json.Marshal(map[string]string{"text": "agents: {main: {harness: claude}}\nalerts: {ntfy: {enabled: true, server: \"" + ntfy.URL + "\", topic: t, token_env: HY_TEST_KEY}}\n"})
+	r.check(err)
 	png := "\x89PNG\r\n\x1a\n" + strings.Repeat("x", 600)
-	r.check(r.store.DeleteLogin(id))
 	for route, body := range map[string]string{
-		"POST /api/editor/install": `{"accept_license":true,"version":"1.2.3"}`, "POST /api/sessions/{id}/chat/photos": png, "POST /api/sessions/{id}/terminal/photos": png,
+		"POST /api/editor/install":             acceptEditor,
+		"POST /api/sessions/a/chat/photos":     png,
+		"POST /api/sessions/a/terminal/photos": png,
+		"POST /api/ntfy/test":                  string(settings),
+		"POST /api/config/validate":            string(settings),
+		"PATCH /api/sessions/a":                `{"label":"late"}`,
 	} {
-		method, path, _ := strings.Cut(route, " ")
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		browser(cookie)(req)
-		req.SetPathValue("id", "a")
-		answer := httptest.NewRecorder()
-		r.server.table()[route](answer, withLogin(req, id))
-		if answer.Code != 401 {
-			t.Errorf("%s: %d %s", route, answer.Code, answer.Body)
+		send := func(end func()) int {
+			cookie := r.loginAs("one")
+			come, more := io.Pipe()
+			method, path, _ := strings.Cut(route, " ")
+			req, err := http.NewRequest(method, r.http.URL+path, come)
+			r.check(err)
+			browser(cookie, with("Origin", r.page))(req)
+			go func() {
+				_, _ = io.WriteString(more, body[:len(body)-1])
+				end()
+				_, _ = io.WriteString(more, body[len(body)-1:])
+				_ = more.Close()
+			}()
+			res, err := http.DefaultClient.Do(req)
+			r.check(err)
+			_ = res.Body.Close()
+			return res.StatusCode
+		}
+		if status := send(func() { r.call("DELETE", "/api/logins", "") }); status != 401 {
+			t.Errorf("%s: %d", route, status)
+		}
+		if route == "POST /api/ntfy/test" { // it is the login alone that keeps it back
+			if status := send(func() {}); status != 204 || sent.Load() != 1 {
+				t.Errorf("%s with its login: %d, sent %d", route, status, sent.Load())
+			}
 		}
 	}
-	if left, _ := os.ReadDir(folder); len(left) != 0 || r.server.editorJob.isRunning() {
-		t.Errorf("%d photos were kept, or the editor is being installed", len(left))
+	if left, _ := os.ReadDir(folder); len(left) != 0 || r.server.editorJob.isRunning() || sent.Load() != 1 {
+		t.Errorf("%d photos were kept, %d alerts sent, or the editor is being installed", len(left), sent.Load())
+	}
+	if row, err := r.store.GetSession("a"); err != nil || row.Label == "late" {
+		t.Errorf("%q %v", row.Label, err)
 	}
 }
 

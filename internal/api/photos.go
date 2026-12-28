@@ -28,29 +28,13 @@ func (s *Server) photoPath(name string) (string, error) {
 	return s.cfg.Photos.Path(name)
 }
 
-var errLoginEnded = errors.New("api: the login ended during the upload")
-
-// photoBody fails at its end when the login has ended by then, so that nothing is kept of it.
-type photoBody struct {
-	io.Reader
-	hasEnded func() bool
-}
-
-func (b *photoBody) Read(p []byte) (int, error) {
-	n, err := b.Reader.Read(p)
-	if errors.Is(err, io.EOF) && b.hasEnded() {
-		return 0, errLoginEnded
-	}
-	return n, err
-}
-
 // savePhoto stores the picture that is the request's body, or says why not.
 func (s *Server) savePhoto(w http.ResponseWriter, r *http.Request) (path string, ok bool) {
 	if s.cfg.Photos == nil {
 		writeError(w, r, errNoPhotos)
 		return "", false
 	}
-	path, err := s.cfg.Photos.Save(&photoBody{http.MaxBytesReader(w, r.Body, maxPhotoBytes), func() bool { return s.hasEnded(r) }})
+	path, err := s.cfg.Photos.Save(http.MaxBytesReader(w, r.Body, maxPhotoBytes))
 	var large *http.MaxBytesError
 	switch {
 	case errors.As(err, &large):
