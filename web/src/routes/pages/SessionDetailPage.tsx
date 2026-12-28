@@ -19,7 +19,8 @@ import { NoTerminalState, noTerminalReason } from '@/components/NoTerminalState'
 import { OpenShell } from '@/components/OpenShell'
 import { SessionActions, hasLiveTerminal } from '@/components/SessionActions'
 import { NewWindowButton } from '@/components/NewWindowButton'
-import { editorPagePath } from '@/lib/editor'
+import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
+import { useEditorFolder } from '@/hooks/useEditorFolder'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
@@ -271,11 +272,16 @@ export function SessionDetailPage() {
   const backButton = layout === 'list' ? <ToList from={sessionId} /> : <BackButton />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
+  const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''
+  const found = useEditorFolder(sessionId, stamp, !!(hasEditor && currentSession))
+  const editorFolder = currentSession && editorTarget(currentSession, found)
+  const elsewhere = currentSession && editorElsewhere(currentSession.cwd, found)
   const sidePanel = currentSession && (
     <SessionSide
       key={sessionId}
       session={currentSession}
-      stamp={`${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}`}
+      stamp={stamp}
+      editorFolder={found}
       onCount={onCount}
       // Beside a terminal it stays narrow: another width would change the size of the terminal.
       unfolds={inChat && side.beside && isWide}
@@ -392,17 +398,17 @@ export function SessionDetailPage() {
         onKill={() => openDialog(setKillOpen)}
         onDelete={() => openDialog(setDeleteOpen)}
       />
-      {hasEditor && (
+      {hasEditor && editorFolder && (
         <Link
           to="/editor"
-          search={{ folder: currentSession.cwd }}
-          className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 h-7 px-2 text-xs')}
-          title="Open this session's folder in VS Code"
+          search={editorFolder}
+          className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 h-7 max-w-full px-2 text-xs')}
+          title={elsewhere ? `Open ${editorFolder.folder} in VS Code` : "Open this session's folder in VS Code"}
         >
-          Open in editor
+          <span className="truncate">{elsewhere ? `Open in editor: ${elsewhere}` : 'Open in editor'}</span>
         </Link>
       )}
-      {hasEditor && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(currentSession.cwd)} />}
+      {hasEditor && editorFolder && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(editorFolder.folder, editorFolder.session)} />}
       <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
       <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
       {!inChat && <WaitingMail key={`mail ${currentSession.id}`} messages={mail} />}

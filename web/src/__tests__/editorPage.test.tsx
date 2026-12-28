@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import { ThemeProvider, useTheme } from '@/components/ui/theme-provider'
-import { setEditorTheme } from '../api/client'
+import { getEditorFolder, setEditorTheme } from '../api/client'
 import type { Healthz } from '../api/types'
 import { parseEditorSearch } from '../lib/editor'
 import { EditorPage } from '../routes/pages/EditorPage'
 
 const shell = { healthz: null as Healthz | null, toast: vi.fn() }
 
-vi.mock('../api/client', () => ({ setEditorTheme: vi.fn(() => Promise.resolve()) }))
+vi.mock('../api/client', () => ({ setEditorTheme: vi.fn(() => Promise.resolve()), getEditorFolder: vi.fn() }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => shell }))
 
 const editor = (running: boolean): Healthz => ({ status: 'ok', editor: { installed: true, running } })
@@ -45,6 +45,27 @@ describe('the editor page', () => {
   ])('%s opens %s', async (entry, src) => {
     renderAt(entry)
     expect(await screen.findByTitle('VS Code')).toHaveAttribute('src', src)
+  })
+
+  it.each([
+    ['the folder that the session works in', () => Promise.resolve('/w/tree'), '%2Fw%2Ftree'],
+    ['the folder in the address when that cannot be asked', () => Promise.reject(new Error('gone')), '%2Fw%2Fapp'],
+  ])('opens on %s', async (_, answer, folder) => {
+    vi.mocked(getEditorFolder).mockImplementationOnce(answer)
+    renderAt('/editor?folder=/w/app&session=s1')
+    expect(await screen.findByTitle('VS Code')).toHaveAttribute('src', `/vscode/?folder=${folder}`)
+    expect(getEditorFolder).toHaveBeenCalledExactlyOnceWith('s1')
+  })
+
+  it('shows no editor while the folder is looked for, and does not wait for ever', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.mocked(getEditorFolder).mockReturnValueOnce(new Promise(() => {}))
+    renderAt('/editor?folder=/w/app&session=s1')
+    await waitFor(() => expect(getEditorFolder).toHaveBeenCalled())
+    expect(screen.queryByTitle('VS Code')).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(await screen.findByTitle('VS Code')).toHaveAttribute('src', '/vscode/?folder=%2Fw%2Fapp')
+    vi.useRealTimers()
   })
 
   it("follows the app's day and night mode while it stays open", async () => {
