@@ -11,6 +11,7 @@ import { NotFound } from '../routes/pages/NotFound'
 import { TasksRoute } from '../routes/pages/TasksRoute'
 import { EditorPage } from '../routes/pages/EditorPage'
 import type { Harness } from '../api/types'
+import type { SessionView } from '../components/chat/sessionView'
 import { agentOf, isSectionId, MOVED } from '../lib/config/sections'
 import { parseEditorSearch } from '../lib/editor'
 
@@ -99,8 +100,8 @@ const sessionDetailRoute = createRoute({
       return { sessionId }
     },
   },
-  // An alert about a question opens Chat.
-  validateSearch: (raw: Record<string, unknown>): { view?: 'chat' } => (raw.view === 'chat' ? { view: 'chat' } : {}),
+  // An alert about a question opens Chat. A pane always has its view here.
+  validateSearch: (raw: Record<string, unknown>): { view?: SessionView } => (raw.view === 'chat' || raw.view === 'terminal' ? { view: raw.view } : {}),
   component: SessionDetailPage,
   errorComponent: SessionProblem,
 })

@@ -1,8 +1,8 @@
 //go:build realagents
 
 // TestRealHooks runs the real claude and codex programs with the installer's hook commands,
-// and so costs model turns: two for Claude and one for Codex. It never runs by default. Run
-// it with a clean environment, so that no agent reports to anything that variables of the
+// and so costs model turns: two for Claude and one for Codex. TestRealQuestions costs seven of
+// Claude. They never run by default. Run them with a clean environment, so that no agent reports to anything that variables of the
 // calling shell point at:
 //
 //	go test -c -tags realagents -o /tmp/hy-hooks.test ./internal/daemon
@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,12 +28,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tmux"
 )
 
 const realWait = 2 * time.Minute
@@ -115,7 +120,7 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 	cfg, err := config.Load(filepath.Join(dir, "config.yaml"), dir)
 	r.check(err)
 	r.opts = Options{
-		Config: cfg, DataDir: filepath.Join(dir, "data"), Addr: "127.0.0.1:0", TmuxDir: filepath.Join(dir, "run"),
+		Config: cfg, ConfigPath: filepath.Join(dir, "config.yaml"), DataDir: filepath.Join(dir, "data"), Addr: "127.0.0.1:0", TmuxDir: filepath.Join(dir, "run"),
 		Executable: program, NoSystemd: true, SessionPath: os.Getenv("PATH"),
 		HostStopping: func(context.Context) (bool, error) { return false, nil },
 	}
@@ -250,4 +255,107 @@ func TestRealHooks(t *testing.T) {
 		r.reached("Stop")
 		t.Log(r.seen())
 	})
+}
+
+// One turn for each case: Claude cuts off a dialog that is higher than the terminal in which it is open.
+// Long answers from Chat arrive all the same, and the terminal has its size again after it.
+func TestRealQuestions(t *testing.T) {
+	const longest = 2000
+	r := realSetup(t, store.HarnessClaude, "Reply with only: ok")
+	sup, session := r.d.Supervisor(), "="+r.row.TmuxSession+":"
+	server, err := tmux.New(tmux.Options{Dir: filepath.Join(r.dir, "run"), NoSystemd: true})
+	r.check(err)
+	r.await("the first turn", func() bool { return r.asks(marker.Message) })
+	size := func() string {
+		return r.tmux("display-message", "-p", "-t", session, "#{window_width}x#{window_height}")
+	}
+	screen := func() string { return r.tmux("capture-pane", "-p", "-t", session) }
+	for i, tc := range []struct {
+		name       string
+		cols, rows uint16 // 0 for no terminal
+		letters    int
+		decline    bool
+	}{
+		{name: "desktop, 600 letters", cols: 80, rows: 24, letters: 600},
+		{name: "desktop, 2000 letters", cols: 80, rows: 24, letters: longest},
+		{name: "phone, 150 letters", cols: 45, rows: 20, letters: 150},
+		{name: "phone, 600 letters", cols: 45, rows: 20, letters: 600},
+		{name: "no terminal, 2000 letters", letters: longest},
+		{name: "phone, declined", cols: 45, rows: 12, decline: true},
+	} {
+		ok := t.Run(tc.name, func(t *testing.T) {
+			whole := r.t
+			r.t = t
+			defer func() { r.t = whole }()
+			ctx := context.Background()
+			prompt := fmt.Sprintf(`Call the AskUserQuestion tool once, with exactly these 3 questions: `+
+				`1. question "Which colour should the window of shop %[1]d have?", header "Colour", multiSelect false, options "Red" (description "As a fire engine") and "Blue" (description "As the sea"). `+
+				`2. question "Which sizes should shop %[1]d offer?", header "Sizes", multiSelect true, options "Small" (description "For children"), "Medium" (description "For most") and "Large" (description "For the tall"). `+
+				`3. question "Which name should shop %[1]d have?", header "Name", multiSelect false, options "Sun" (description "Short") and "Moon" (description "Round"). `+
+				`After the answers reply with only: ok`, i+1)
+			r.await("the message to go", func() bool {
+				// Chat looks at the screen first, and so gives it room. A small box holds only a part of the message.
+				if _, err := sup.AgentScreen(ctx, r.row.ID); err != nil || size() != "80x400" {
+					return false
+				}
+				sent, err := sup.SendFromChat(ctx, r.row.ID, uuid.NewString(), supervisor.UserMessage{Text: prompt})
+				r.check(err)
+				return sent.Outcome != store.MessageRefused
+			})
+			var ref supervisor.QuestionRef
+			var asked chat.Asked
+			r.await("the questions", func() bool {
+				file, err := sup.Conversation(ctx, r.row.ID)
+				if err != nil {
+					return false
+				}
+				page, err := chat.Latest(file)
+				r.check(err)
+				for _, entry := range slices.Backward(page.Entries) {
+					ref = supervisor.QuestionRef{Conversation: page.Conversation, Entry: entry.ID}
+					if asked, err = chat.ReadAsked(file, ref.Conversation, ref.Entry); err == nil {
+						return asked.Open() && len(asked.Questions) == 3 && r.asks(marker.Question)
+					}
+				}
+				return false
+			})
+			var before string
+			if tc.cols > 0 {
+				client, err := server.Attach(r.row.TmuxSession, tc.cols, tc.rows, false)
+				r.check(err)
+				defer client.Close()
+				go func() { _, _ = io.Copy(io.Discard, client) }()
+				time.Sleep(3 * time.Second) // Claude draws, and the terminal is quiet
+				before = size()
+			}
+			var answers []supervisor.QuestionAnswer
+			for n := range asked.Questions {
+				own := strings.Repeat(fmt.Sprintf("made up words %d, ", n), tc.letters)[:tc.letters]
+				answers = append(answers, supervisor.QuestionAnswer{Own: own})
+			}
+			start := time.Now()
+			var m store.SessionMessage
+			if tc.decline {
+				m, err = sup.DeclineFromChat(ctx, r.row.ID, ref)
+			} else {
+				answers[1].Choices = []int{0, 2}
+				m, err = sup.AnswerFromChat(ctx, r.row.ID, uuid.NewString(), ref, answers)
+			}
+			if err != nil || m.Outcome != store.MessageDelivered {
+				t.Fatalf("outcome %q %q, %v; size %s\n%s", m.Outcome, m.Reason, err, size(), screen())
+			}
+			t.Logf("%s after %.1fs", m.Outcome, time.Since(start).Seconds())
+			time.Sleep(time.Second)
+			if now := size(); before != "" && now != before {
+				t.Errorf("the window was %s, is %s", before, now)
+			}
+			if !tc.decline {
+				r.await("the end of the turn", func() bool { return r.asks(marker.Message) })
+			}
+			t.Logf("the screen after it:\n%s", screen())
+		})
+		if !ok {
+			break // the question is still there
+		}
+	}
 }

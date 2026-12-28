@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"maps"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -122,6 +123,7 @@ func parseCodex(raw []byte) parsed {
 		return parsed{}
 	}
 	noteLineType("Codex", l.Type, codexLineTypes)
+	l.Payload.Cwd, l.Payload.Item.Cwd = plainFolder(l.Payload.Cwd), plainFolder(l.Payload.Item.Cwd)
 	var out parsed
 	switch {
 	// The other lines of this type say again, in the form of Codex's provider, what an event says.
@@ -153,6 +155,21 @@ func parseCodex(raw []byte) parsed {
 	}
 	out.cwd = cmp.Or(l.Payload.Item.Cwd, l.Payload.Cwd)
 	return out
+}
+
+// plainFolder is the path of a folder that Codex names as a file: address, as it does for a
+// command. A path, and an address of another machine, stay as they are. url.Parse would cut a
+// name at a "?" or "#".
+func plainFolder(s string) string {
+	rest, isAddress := strings.CutPrefix(s, "file://")
+	if !isAddress {
+		return s
+	}
+	rest = strings.TrimPrefix(rest, "localhost")
+	if path, err := url.PathUnescape(rest); err == nil && strings.HasPrefix(path, "/") {
+		return path
+	}
+	return s
 }
 
 func codexSetup(l codexLine) Setup {

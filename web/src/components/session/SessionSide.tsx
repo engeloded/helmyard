@@ -1,6 +1,6 @@
 import { useAway } from '@/hooks/useAway'
 import { NewWindowButton } from '@/components/NewWindowButton'
-import { editorPagePath } from '@/lib/editor'
+import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
 import { Link } from '@tanstack/react-router'
 import { Code, Copy, ExternalLink } from 'lucide-react'
 import { getAbout } from '@/api/client'
@@ -25,6 +25,8 @@ interface SessionSideProps {
   session: Session
   /** Changes with the state of the session, to read what happened again. */
   stamp: string
+  /** The folder that the editor opens, once it is known. */
+  editorFolder?: string
   /** Something here led to another session. */
   onLeave?: () => void
   /** Gets how many files are not committed. */
@@ -35,13 +37,13 @@ interface SessionSideProps {
 
 /** SessionSide is what there is to know beside the conversation: the folder and what changed in it,
  *  what happened to the session, and the sessions that belong with it. It reads only while it shows. */
-export function SessionSide({ session, stamp, onLeave, onCount, unfolds }: SessionSideProps) {
+export function SessionSide({ session, stamp, editorFolder, onLeave, onCount, unfolds }: SessionSideProps) {
   const { id } = session
   const changes = useChanges(id, stamp, onCount)
   const about = usePolled(id, stamp, ABOUT_EVERY_MS, () => getAbout(id))
   return (
     <div className="divide-y divide-border">
-      <FolderPart session={session} />
+      <FolderPart session={session} editorFolder={editorFolder} />
       <ChangesParts sessionId={id} cwd={session.cwd} changes={changes} unfolds={unfolds} />
       {about.error && !about.data && <Problem>{about.error}</Problem>}
       {about.data && <AboutParts about={about.data} onLeave={onLeave} />}
@@ -55,12 +57,14 @@ const Problem = ({ children }: { children: string }) => (
   </p>
 )
 
-function FolderPart({ session }: { session: Session }) {
+function FolderPart({ session, editorFolder }: { session: Session; editorFolder?: string }) {
   const { healthz, toast } = useShell()
   const { cwd } = session
   // The editor here has only the folders of this machine.
   const hasEditor = healthz?.editor?.installed && !serverOf(session.id)
   const icon = 'h-8 w-8 shrink-0 p-0'
+  const target = editorTarget(session, editorFolder)
+  const elsewhere = hasEditor ? editorElsewhere(cwd, editorFolder) : undefined
   return (
     <section aria-label="Folder" className="space-y-1 px-4 py-3">
       <div className="flex items-center gap-1">
@@ -76,14 +80,19 @@ function FolderPart({ session }: { session: Session }) {
           </Button>
         </Tip>
         {hasEditor && (
-          <Tip label="Open in VS Code">
-            <Link to="/editor" search={{ folder: cwd }} aria-label="Open the folder in VS Code" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
+          <Tip label={elsewhere ? `Open ${elsewhere} in VS Code` : 'Open in VS Code'}>
+            <Link to="/editor" search={target} aria-label={elsewhere ? `Open ${elsewhere} in VS Code` : 'Open the folder in VS Code'} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
               <Code aria-hidden="true" className="h-4 w-4" />
             </Link>
           </Tip>
         )}
-        {hasEditor && <NewWindowButton label="Open editor in new window" path={editorPagePath(cwd)} />}
+        {hasEditor && <NewWindowButton label="Open editor in new window" path={editorPagePath(target.folder, target.session)} />}
       </div>
+      {elsewhere && (
+        <p className="truncate text-xs text-muted-foreground" title={editorFolder}>
+          Editor opens {elsewhere}
+        </p>
+      )}
     </section>
   )
 }

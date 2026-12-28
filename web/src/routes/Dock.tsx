@@ -20,7 +20,7 @@ export function Dock({ place, onNew, onResume, className }: { place: DockPlace; 
   const isShort = items.length <= FEW_PAGES
   const item = thumb
     ? 'h-[3.25rem] min-w-14 flex-col gap-0.5 rounded-[1.375rem] px-1.5 py-1 text-xs'
-    : cn('gap-2', place === 'page' ? 'h-11 px-4' : 'px-2 lg:px-4')
+    : cn('gap-2', place === 'page' ? 'h-11 px-4' : 'px-1.5 lg:px-4')
   // Words where there is room for all of them, in a header between its two ends. Else a tooltip says them.
   const word = thumb ? undefined : place === 'header' ? (isShort ? 'max-xl:sr-only' : 'max-[1439px]:sr-only') : isShort ? undefined : 'max-[879px]:sr-only'
   return (
