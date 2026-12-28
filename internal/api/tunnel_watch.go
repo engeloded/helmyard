@@ -82,13 +82,13 @@ func (s *Server) lookAtTunnel(ctx context.Context, asked bool) {
 		return
 	}
 	outcome := remote.CheckAccess(ctx, record.Origin, record.Cloudflare.Rule.Host(), refusedTunnel, s.addressVia)
-	there, connected := s.lookAtConnection(ctx, record.Cloudflare.Tunnel)
+	there, link := s.lookAtConnection(ctx, record.Cloudflare.Tunnel)
 	if ctx.Err() != nil {
 		return
 	}
 	watch.mu.Lock()
 	watch.outside, watch.outsideAt = outcome, now
-	watch.gone, watch.unconnected = !there, there && !connected
+	watch.gone, watch.unconnected = !there, link == cloudflared.LinkDown
 	if asked && outcome == remote.OutcomeHere {
 		watch.bareAt = time.Time{}
 	}
@@ -97,19 +97,19 @@ func (s *Server) lookAtTunnel(ctx context.Context, asked bool) {
 
 // lookAtConnection takes the tunnel for one that is well as long as nothing else is known: a user who has signed
 // cloudflared out again still has a tunnel that runs.
-func (s *Server) lookAtConnection(ctx context.Context, tunnel cloudflared.Tunnel) (there, connected bool) {
+func (s *Server) lookAtConnection(ctx context.Context, tunnel cloudflared.Tunnel) (there bool, link cloudflared.Link) {
 	if s.cfg.Cloudflared == nil {
-		return true, true
+		return true, cloudflared.LinkUnknown
 	}
 	if _, err := s.cfg.Cloudflared.Cert(); err != nil {
-		return true, true
+		return true, cloudflared.LinkUnknown
 	}
-	there, connected, err := s.cfg.Cloudflared.Look(ctx, s.cfg.Tunnel.Folder, tunnel)
+	there, link, err := s.cfg.Cloudflared.Look(ctx, s.cfg.Tunnel.Folder, tunnel)
 	if err != nil {
 		log.Printf("api: whether the tunnel is connected is not known: %v", err)
-		return true, true
+		return true, cloudflared.LinkUnknown
 	}
-	return there, connected
+	return there, link
 }
 
 // tunnelWarning is what is wrong with the address of the tunnel, "" for nothing that is known.

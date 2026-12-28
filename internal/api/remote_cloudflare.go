@@ -138,15 +138,14 @@ func (s *Server) changeRule(ctx context.Context, w http.ResponseWriter, r *http.
 			return
 		}
 	}
-	there, connected, err := s.awaitConnection(ctx, next.Cloudflare.Tunnel, !want.anyway)
+	there, link, err := s.awaitConnection(ctx, next.Cloudflare.Tunnel)
 	switch {
 	case err != nil: // such as no longer signed in, which this change does not need
 		log.Printf("api: whether the tunnel is connected is not known: %v", err)
-		connected = true
 	case !there:
 		refuse(w, reasonTunnelGone, goneTunnel)
 		return
-	case !connected && !want.anyway:
+	case link == cloudflared.LinkDown && !want.anyway:
 		s.refuseConnection(w)
 		return
 	}
@@ -154,7 +153,7 @@ func (s *Server) changeRule(ctx context.Context, w http.ResponseWriter, r *http.
 	if !s.takesAccess(w, r, outcome, want.anyway) {
 		return
 	}
-	next.Unproven = outcome != remote.OutcomeHere || !connected
+	next.Unproven = outcome != remote.OutcomeHere || link == cloudflared.LinkDown
 	s.replaceRemote(w, r, next, func() bool { return s.changeRemote(ctx, w, r, next, want.leave) })
 }
 
@@ -191,14 +190,14 @@ func (s *Server) openTunnel(ctx context.Context, w http.ResponseWriter, r *http.
 		return false
 	}
 	// Access answers a stranger before the tunnel is asked, so that nothing else would show a dead one.
-	_, connected, err := s.awaitConnection(ctx, tunnel, !want.anyway)
+	_, link, err := s.awaitConnection(ctx, tunnel)
 	switch {
 	case err != nil:
 		refuseCloudflare(w, err)
 		return false
 	case s.refuseEnded(w, r):
 		return false
-	case !connected && !want.anyway:
+	case link == cloudflared.LinkDown && !want.anyway:
 		s.refuseConnection(w)
 		return false
 	}
@@ -214,7 +213,7 @@ func (s *Server) openTunnel(ctx context.Context, w http.ResponseWriter, r *http.
 		refuse(w, reasonCloudflare, "cloudflared does not stay up. See: "+s.tunnelLog())
 		return false
 	}
-	next.Unproven, next.Cloudflare.Tunnel = outcome != remote.OutcomeHere || !connected, tunnel
+	next.Unproven, next.Cloudflare.Tunnel = outcome != remote.OutcomeHere || link == cloudflared.LinkDown, tunnel
 	return s.changeRemote(ctx, w, r, next, want.leave)
 }
 
@@ -264,44 +263,56 @@ func (s *Server) startTunnel(ctx context.Context, program string, tunnel cloudfl
 	return s.cfg.Tunnel.Start(ctx, program)
 }
 
-// awaitConnection says whether the tunnel is at Cloudflare and connected. With patience it waits for that.
-func (s *Server) awaitConnection(ctx context.Context, tunnel cloudflared.Tunnel, patient bool) (there, connected bool, err error) {
+// awaitConnection says whether the tunnel is at Cloudflare and connected, and gives a service that has just
+// started some time for it.
+func (s *Server) awaitConnection(ctx context.Context, tunnel cloudflared.Tunnel) (there bool, link cloudflared.Link, err error) {
 	until := time.Now().Add(connectWait)
 	for {
-		there, connected, err = s.cfg.Cloudflared.Look(ctx, s.cfg.Tunnel.Folder, tunnel)
-		if err != nil || !there || connected || !patient || !time.Now().Before(until) {
-			return there, connected, err
+		there, link, err = s.cfg.Cloudflared.Look(ctx, s.cfg.Tunnel.Folder, tunnel)
+		if err != nil || !there || link != cloudflared.LinkDown || !time.Now().Before(until) {
+			return there, link, err
 		}
 		pause(ctx, accessEvery)
 	}
 }
 
-const goneTunnel = "the tunnel of this address is no longer at Cloudflare, so the address does not work: remove it here, then set it up again"
+const goneTunnel = "the account that cloudflared is signed in to does not have the tunnel of this address any more. If you signed it in to another account since, " +
+	"sign in to the one of this domain again. Else remove the address here, delete its DNS record at Cloudflare, and set it up again"
 
 func (s *Server) refuseConnection(w http.ResponseWriter) {
 	refuse(w, reasonNoConnection, "cloudflared runs, but has no connection to Cloudflare yet. A firewall may stop it: it needs port 7844 to the internet, "+
 		"over UDP or TCP. See: "+s.tunnelLog())
 }
 
-// route has the DNS lead the name to the tunnel. The name goes on the list of what only the user can delete
-// before that, and what is not ours never stays there.
+// errOldRecord is a record that an earlier tunnel of Helmyard left, as far as is known here.
+var errOldRecord = errors.New("the DNS still leads this name to an earlier tunnel")
+
+// route has the DNS lead the name to the tunnel. Before that, the name goes on the list of what only the user can
+// delete. A record that turns out to be somebody else's does not stay on it.
 func (s *Server) route(ctx context.Context, tunnel cloudflared.Tunnel) error {
 	before, err := remote.Names(s.cfg.DataDir)
 	if err != nil {
 		log.Printf("api: %v", err) // a new list takes its place
 	}
-	with := func(name string) []string {
-		if slices.Contains(before, name) {
-			return before
-		}
-		return append(slices.Clone(before), name)
+	// This tunnel's own record would have been no refusal, so one noted for it was never made.
+	before = slices.DeleteFunc(before, func(one remote.Name) bool { return one.Host == tunnel.Host && one.Tunnel == tunnel.ID })
+	noted := slices.ContainsFunc(before, func(one remote.Name) bool { return one.Host == tunnel.Host })
+	with := func(host string) []remote.Name {
+		others := slices.DeleteFunc(slices.Clone(before), func(one remote.Name) bool { return one.Host == host })
+		return append(others, remote.Name{Host: host, Tunnel: tunnel.ID})
 	}
-	if err := remote.SaveNames(s.cfg.DataDir, with(tunnel.Host)); err != nil {
-		return err
+	if !noted {
+		if err := remote.SaveNames(s.cfg.DataDir, with(tunnel.Host)); err != nil {
+			return err
+		}
 	}
 	err = s.cfg.Cloudflared.Route(ctx, s.cfg.Tunnel.Folder, tunnel)
 	var zone *cloudflared.OtherZoneError
 	switch {
+	case err == nil:
+		return remote.SaveNames(s.cfg.DataDir, with(tunnel.Host))
+	case errors.Is(err, cloudflared.ErrNameTaken) && noted:
+		return errOldRecord
 	case errors.Is(err, cloudflared.ErrNameTaken):
 		return errors.Join(err, remote.SaveNames(s.cfg.DataDir, before))
 	case errors.As(err, &zone):
@@ -415,6 +426,9 @@ func refuseCloudflare(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, cloudflared.ErrMissing), errors.Is(err, cloudflared.ErrSignedOut):
 		refuse(w, reasonCloudflare, err.Error())
+	case errors.Is(err, errOldRecord):
+		refuse(w, reasonNameTaken, "the DNS of your domain still has the record for this name from an earlier tunnel of Helmyard, unless you changed it since. "+
+			"cloudflared cannot delete it: do that at Cloudflare, then try again")
 	case errors.Is(err, cloudflared.ErrNameTaken):
 		refuse(w, reasonNameTaken, "the DNS of your domain has a record for this name already, which stays as it is: take another name, or delete the record at Cloudflare")
 	case errors.As(err, &zone):

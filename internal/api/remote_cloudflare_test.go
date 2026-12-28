@@ -112,7 +112,7 @@ func TestCloudflareIsSetUpAndUndone(t *testing.T) {
 		t.Errorf("not open: %q", fake.Calls())
 	}
 	// The tunnel is made first, and the name leads to it last, once the tunnel is connected.
-	if calls := fake.Calls(); len(calls) != 3 || !strings.HasPrefix(calls[0], "create ") || !strings.HasPrefix(calls[1], "list ") || !strings.HasPrefix(calls[2], "route ") {
+	if calls := fake.Calls(); len(calls) != 4 || !strings.HasPrefix(calls[0], "create ") || !strings.HasPrefix(calls[1], "list ") || !strings.HasPrefix(calls[3], "route ") {
 		t.Errorf("%q", calls)
 	}
 	var said CloudflareStatus
@@ -349,6 +349,7 @@ func TestATunnelThatIsLeft(t *testing.T) {
 	}
 	r.noTunnel("tried again", fake)
 
+	fake.Forget("dns-" + cloudHost) // as the user was told
 	r.setUpCloud()
 	fake.Write("deny", "")
 	r.change("DELETE", "/api/remote", "")
@@ -407,16 +408,25 @@ func TestTheTunnelIsLookedAt(t *testing.T) {
 	look("") // not yet
 	r.later.Add(int64(outsideEvery))
 	look("no connection to Cloudflare")
+	other := strings.Replace(putCloud, "me@example.com", "you@example.com", 1)
+	r.declines("PUT", "/api/remote", other, "no_connection")
+	fake.Write("unknown", "") // an answer of a later version is no reason to warn
+	look("")
+	fake.Forget("unknown")
 	fake.Forget("unconnected")
 	look("")
 	tunnel := fake.Read("tunnel")
 	fake.Forget("tunnel")
 	r.later.Add(int64(outsideEvery))
-	look("no longer at Cloudflare")
-	r.declines("PUT", "/api/remote", strings.Replace(putCloud, "me@example.com", "you@example.com", 1), "tunnel_gone")
+	look("does not have the tunnel")
+	r.declines("PUT", "/api/remote", other, "tunnel_gone")
 	fake.Forget("cert.pem") // who signs out has a tunnel all the same
 	r.later.Add(int64(outsideEvery))
 	look("")
+	if status, raw := r.change("PUT", "/api/remote", other); status != 202 { // nor does another rule need it
+		t.Errorf("%d %s", status, raw)
+	}
+	r.restarted()
 	fake.Write("cert.pem", "made up")
 	fake.Write("tunnel", tunnel)
 	r.check(fake.Service(remote.TunnelDir(r.dir)).Remove(t.Context()))
@@ -446,6 +456,13 @@ func TestTheNamesThatStay(t *testing.T) {
 			r.change("PUT", "/api/remote", other)
 		}, want: []string{cloudHost}},
 		"somebody else's": {do: func(r *rig, f *cloudflaredtest.Fake, _ *edge) {
+			f.Write("dns-"+cloudHost, "elsewhere")
+			r.declines("PUT", "/api/remote", putCloud, "name_taken")
+			r.change("DELETE", "/api/remote/leftovers", "")
+		}},
+		"somebody else's, after a try that had no answer": {do: func(r *rig, f *cloudflaredtest.Fake, e *edge) {
+			e.is("down")
+			r.declines("PUT", "/api/remote", putCloud, "unreachable") // the name is noted, and stands for a try whose end is not known
 			f.Write("dns-"+cloudHost, "elsewhere")
 			r.declines("PUT", "/api/remote", putCloud, "name_taken")
 			r.change("DELETE", "/api/remote/leftovers", "")
@@ -490,7 +507,12 @@ func TestATunnelThatIsGoneIsNotUsedAgain(t *testing.T) {
 	r.declines("PUT", "/api/remote", putCloud, "unreachable")
 	fake.Forget("tunnel")
 	e.is("")
-	if status, raw := r.change("PUT", "/api/remote", putCloud); status != 202 || fake.Read("tunnel") == "" {
+	// The record in the DNS is still that of the first one, which the user hears.
+	if status, raw := r.change("PUT", "/api/remote", putCloud); status != 409 || !strings.Contains(raw, "earlier tunnel of Helmyard") {
+		t.Errorf("%d %s %q", status, raw, fake.Calls())
+	}
+	fake.Forget("dns-" + cloudHost)
+	if status, raw := r.change("PUT", "/api/remote", putCloud); status != 202 || fake.Read("dns-"+cloudHost) != r.server.recordNow().Cloudflare.Tunnel.ID {
 		t.Errorf("%d %s %q", status, raw, fake.Calls())
 	}
 }

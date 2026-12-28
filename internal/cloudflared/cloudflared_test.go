@@ -39,15 +39,15 @@ func TestATunnelIsMadeRoutedAndDeleted(t *testing.T) {
 	if err != nil || id != cloudflaredtest.ID || !HasCredentials(folder) {
 		t.Fatalf("%q %v", id, err)
 	}
-	for _, unconnected := range []bool{true, false} {
-		if unconnected {
-			fake.Write("unconnected", "")
-		} else {
-			fake.Forget("unconnected")
+	for _, c := range []struct {
+		file string
+		want Link
+	}{{"", LinkDown}, {"runs", LinkUp}, {"ended", LinkDown}, {"unknown", LinkUnknown}} { // one after the other
+		if c.file != "" {
+			fake.Write(c.file, "")
 		}
-		fake.Write("runs", "")
-		if there, connected, err := p.Look(t.Context(), folder, made()); err != nil || !there || connected == unconnected {
-			t.Errorf("%v %v %v", there, connected, err)
+		if there, link, err := p.Look(t.Context(), folder, made()); err != nil || !there || link != c.want {
+			t.Errorf("%s: %v %v %v", c.file, there, link, err)
 		}
 	}
 	for range 2 { // the second time it leads there already
@@ -59,12 +59,12 @@ func TestATunnelIsMadeRoutedAndDeleted(t *testing.T) {
 	for range 2 { // the second time it is gone already
 		check(t, p.Delete(t.Context(), folder, made()))
 	}
-	if there, connected, err := p.Look(t.Context(), folder, made()); err != nil || there || connected {
-		t.Errorf("gone: %v %v %v", there, connected, err)
+	if there, link, err := p.Look(t.Context(), folder, made()); err != nil || there || link != LinkUnknown {
+		t.Errorf("gone: %v %v %v", there, link, err)
 	}
 	check(t, p.Delete(t.Context(), folder, fresh)) // by its name
-	look := "list --id " + id + " --output json"
-	want := []string{"create --credentials-file --output json helmyard-0123abcd", look, look, "route dns " + id + " " + host, "route dns " + id + " " + host,
+	look, info := "list --id "+id+" --output json", "info --output json "+id
+	want := []string{"create --credentials-file --output json helmyard-0123abcd", look, info, look, info, look, info, look, info, "route dns " + id + " " + host, "route dns " + id + " " + host,
 		"delete -f " + id, "delete -f " + id, look, "delete -f helmyard-0123abcd"}
 	if got := fake.Calls(); !slices.Equal(got, want) {
 		t.Errorf("%q", got)
@@ -79,6 +79,7 @@ func TestATunnelIsMadeRoutedAndDeleted(t *testing.T) {
 			t.Errorf("%s: %v %v", one.Name(), info.Mode(), err)
 		}
 	}
+	check(t, os.WriteFile(filepath.Join(folder, "tunnel.log"), nil, 0o600)) // of launchd
 	check(t, RemoveFiles(folder))
 	if entries, _ := os.ReadDir(folder); len(entries) != 0 {
 		t.Errorf("%v left", entries)

@@ -28,11 +28,14 @@ func (s *remoteSetup) readTunnel(data string) {
 	case made != nil && !slices.ContainsFunc(s.tunnels, func(t cloudflared.Tunnel) bool { return t.Name == made.Name }):
 		s.tunnels = append(s.tunnels, *made)
 	}
-	// Without the list, the address in use is known all the same.
-	if s.names, err = remote.Names(data); err != nil {
+	names, err := remote.Names(data)
+	if err != nil { // the address in use is known all the same
 		for _, t := range s.tunnels {
-			s.names = append(s.names, t.Host)
+			names = append(names, remote.Name{Host: t.Host})
 		}
+	}
+	for _, one := range names {
+		s.names = append(s.names, one.Host)
 	}
 	_, err = os.Lstat(remote.TunnelDir(data))
 	s.tunnelSigns = len(s.tunnels) > 0 || !errors.Is(err, fs.ErrNotExist)

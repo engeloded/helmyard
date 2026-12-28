@@ -33,7 +33,7 @@ func withTunnel(t *testing.T) (*rig, *cloudflaredtest.Fake) {
 	data := r.paths().data
 	r.check(remote.PrepareTunnel(data))
 	r.check(remote.SaveTunnel(data, madeTunnel))
-	r.check(remote.SaveNames(data, []string{"old.example.com", tunnelHost}))
+	r.check(remote.SaveNames(data, []remote.Name{{Host: "old.example.com"}, {Host: tunnelHost, Tunnel: madeTunnel.ID}}))
 	rule := access.Rule{Team: "my-team", Audience: strings.Repeat("a", 64), Email: "me@example.com"}
 	r.check(remote.Save(data, remote.Record{Way: remote.Cloudflare, Origin: "https://" + tunnelHost,
 		Cloudflare: &remote.Tunnelled{Rule: rule, Tunnel: madeTunnel}}))

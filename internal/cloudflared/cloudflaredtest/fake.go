@@ -23,7 +23,7 @@ const (
 )
 
 // script knows the commands that Helmyard uses, and ends with an error at every other one. It answers in the
-// words of the real program.
+// words of the real program. There is one tunnel at a time, and the first has ID.
 const script = `#!/bin/sh
 here=$(dirname "$0")
 echo "$*" >>"$here/calls"
@@ -32,34 +32,44 @@ env | grep -E '^(TUNNEL_|NO_AUTOUPDATE)' >>"$here/settings"
 [ "$1 $2 $4" = "tunnel --config --origincert" ] && [ -s "$3" ] && [ -s "$5" ] || { echo "the fake does not know: $*" >&2; exit 8; }
 shift 5
 [ -e "$here/deny" ] && { echo "ERR Failed: Unauthorized ` + Planted + `" >&2; exit 1; }
+name=$(cat "$here/tunnel" 2>/dev/null)
+id=$(cat "$here/id" 2>/dev/null || echo ` + ID + `)
 case "$*" in
 "create --credentials-file "*" --output json helmyard-"*)
 	[ -e "$3" ] && { echo "$3 already exists" >&2; exit 1; }
 	echo '{"TunnelSecret":"` + Planted + `"}' >"$3"
 	[ -e "$here/break" ] && { echo "no answer" >&2; exit 1; }
+	[ -e "$here/id" ] && id=${id%?}$((${id##*5555} + 1))
+	echo "$id" >"$here/id"
 	echo "$6" >"$here/tunnel"
-	printf '{\n  "id": "` + ID + `",\n  "name": "%s",\n  "token": "` + Planted + `"\n}\n' "$6" ;;
-"list --id ` + ID + ` --output json")
-	[ -e "$here/tunnel" ] || { echo "[]"; exit; }
-	connections=
-	[ -e "$here/runs" ] && [ ! -e "$here/unconnected" ] && connections='{"colo_name": "xyz01", "is_pending_reconnect": false}'
-	printf '[\n  {"id": "` + ID + `", "name": "%s", "connections": [%s]}\n]\n' "$(cat "$here/tunnel")" "$connections" ;;
-"route dns ` + ID + ` "*)
-	[ -e "$here/tunnel" ] || { echo "Failed to add route: no such tunnel" >&2; exit 1; }
-	name=$4
-	[ -e "$here/zone" ] && case "$name" in *."$(cat "$here/zone")") ;; *) name=$name.$(cat "$here/zone") ;; esac
-	if [ -e "$here/dns-$name" ]; then
-		[ "$(cat "$here/dns-$name")" = ` + ID + ` ] || { echo "Failed to add route: code: 1003, reason: An A, AAAA, or CNAME record with that host already exists." >&2; exit 1; }
-		echo "2030-01-02T03:04:05Z INF $name is already configured to route to your tunnel tunnelID=` + ID + `" >&2
+	printf '{\n  "id": "%s",\n  "name": "%s",\n  "token": "` + Planted + `"\n}\n' "$id" "$6" ;;
+"list --id "*" --output json")
+	[ "$name" ] && [ "$3" = "$id" ] || { echo "[]"; exit; }
+	printf '[\n  {"id": "%s", "name": "%s"}\n]\n' "$id" "$name" ;;
+"info --output json "*)
+	[ "$name" ] && [ "$4" = "$id" ] || { echo "Can't get tunnel information" >&2; exit 1; }
+	[ -e "$here/unknown" ] && { printf '{"id": "%s", "name": "%s"}\n' "$id" "$name"; exit; }
+	pending=false
+	[ -e "$here/ended" ] && pending=true
+	connectors=
+	[ -e "$here/runs" ] && [ ! -e "$here/unconnected" ] && connectors='{"version": "2030.1.0", "conns": [{"colo_name": "xyz01", "is_pending_reconnect": '$pending'}]}'
+	printf '{\n  "id": "%s",\n  "name": "%s",\n  "conns": [%s]\n}\n' "$id" "$name" "$connectors" ;;
+"route dns "*)
+	[ "$name" ] && [ "$3" = "$id" ] || { echo "Failed to add route: no such tunnel" >&2; exit 1; }
+	host=$4
+	[ -e "$here/zone" ] && case "$host" in *."$(cat "$here/zone")") ;; *) host=$host.$(cat "$here/zone") ;; esac
+	if [ -e "$here/dns-$host" ]; then
+		[ "$(cat "$here/dns-$host")" = "$id" ] || { echo "Failed to add route: code: 1003, reason: An A, AAAA, or CNAME record with that host already exists." >&2; exit 1; }
+		echo "2030-01-02T03:04:05Z INF $host is already configured to route to your tunnel tunnelID=$id" >&2
 	else
-		echo ` + ID + ` >"$here/dns-$name"
-		echo "2030-01-02T03:04:05Z INF Added CNAME $name which will route to this tunnel tunnelID=` + ID + `" >&2
+		echo "$id" >"$here/dns-$host"
+		echo "2030-01-02T03:04:05Z INF Added CNAME $host which will route to this tunnel tunnelID=$id" >&2
 	fi ;;
-"delete -f ` + ID + `")
-	[ -e "$here/tunnel" ] || { echo "Tunnel ` + ID + ` has already been deleted" >&2; exit 1; }
-	rm "$here/tunnel" ;;
 "delete -f helmyard-"*)
-	[ "$(cat "$here/tunnel" 2>/dev/null)" = "$3" ] || { echo "there should only be 1 non-deleted Tunnel named $3" >&2; exit 1; }
+	[ "$name" = "$3" ] || { echo "there should only be 1 non-deleted Tunnel named $3" >&2; exit 1; }
+	rm "$here/tunnel" ;;
+"delete -f "*)
+	[ "$name" ] && [ "$3" = "$id" ] || { echo "Tunnel $3 has already been deleted" >&2; exit 1; }
 	rm "$here/tunnel" ;;
 *) echo "the fake does not know: $*" >&2; exit 8 ;;
 esac
@@ -143,7 +153,8 @@ func (f *Fake) Unit() string {
 }
 
 // Write sets how it answers. "deny" lets nothing be done, "break" fails after half of a tunnel was made, "hang"
-// never answers, "unconnected" keeps the running program from reaching Cloudflare, "zone" holds the domain that it is signed in to, and "dns-NAME" what a name leads to.
+// never answers, "unconnected" keeps the running program from reaching Cloudflare, "ended" says of its
+// connections that they have ended, "unknown" leaves them out of the answer, "zone" holds the domain that it is signed in to, and "dns-NAME" what a name leads to.
 func (f *Fake) Write(name, text string) { f.t.Helper(); f.write(name, text, 0o600) }
 
 func (f *Fake) write(name, text string, mode os.FileMode) {

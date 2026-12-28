@@ -240,8 +240,8 @@ some clicks once, and asks the user to make and hand over a key to the very lock
 
 **The checks.** Before the DNS record is made, a request without a token sent straight to the socket must be turned away **by the daemon**. This is the lock
 that counts, since Access cannot be tried before the address exists. Right after, a request without a token to the public address must be
-turned away **by Access**. Access does so even when the tunnel is dead, so before the record is made `cloudflared tunnel list` must also say
-that the tunnel is connected. If either gets through, stop the service and give no QR code. The public address is asked again every 15 minutes.
+turned away **by Access**. Access does so even when the tunnel is dead, so before the record is made `cloudflared tunnel info` must also say
+that the tunnel is connected. (`tunnel list` named the connections until October 2026.) An answer that is not understood stops nothing. If either gets through, stop the service and give no QR code. The public address is asked again every 15 minutes.
 
 **When the sign-in ends while the app is open.** Access answers a request of a page with a redirect to another site, which the page
 sees as a lost connection. With the header `X-Requested-With: XMLHttpRequest` it answers 401. The daemon always gives its reason with a 401, so one without a

@@ -108,7 +108,7 @@ When the sign-in of Access ends while the app is open, the app loads its page ag
 
 **Undoing it.** `helmyard remote off`, another address and `helmyard uninstall` stop the service and delete the tunnel that Helmyard
 made, and no other. `cloudflared` has no command for the rest, so Helmyard names it and you delete it on Cloudflare's pages: the DNS
-record of the name, and the application in Access. The page and `helmyard remote` go on naming them until you say that they are deleted. The file `~/.cloudflared/cert.pem` from your sign-in stays. **Whoever has that file can make tunnels
+record of the name, and the application in Access. The page and `helmyard remote` go on naming them until you say that they are deleted. While the old DNS record is there, the same name cannot be set up again. The file `~/.cloudflared/cert.pem` from your sign-in stays. **Whoever has that file can make tunnels
 and names in your domain.** Delete it if nothing else uses it.
 
 ## Your own HTTPS address

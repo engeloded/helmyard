@@ -72,10 +72,17 @@ func (s *Server) staleNames() []string {
 	if err != nil {
 		log.Printf("api: %v", err)
 	}
-	return slices.DeleteFunc(names, s.usesName())
+	uses := s.usesName()
+	var out []string
+	for _, one := range names {
+		if !uses(one) {
+			out = append(out, one.Host)
+		}
+	}
+	return out
 }
 
-func (s *Server) usesName() func(string) bool {
+func (s *Server) usesName() func(remote.Name) bool {
 	var used []string
 	if record := s.recordNow(); record != nil && record.Cloudflare != nil {
 		used = append(used, record.Cloudflare.Tunnel.Host)
@@ -83,7 +90,7 @@ func (s *Server) usesName() func(string) bool {
 	if made, err := remote.MadeTunnel(s.cfg.DataDir); err == nil && made != nil {
 		used = append(used, made.Host)
 	}
-	return func(name string) bool { return slices.Contains(used, name) }
+	return func(one remote.Name) bool { return slices.Contains(used, one.Host) }
 }
 
 // forgetNames is for the user who has deleted at Cloudflare what Helmyard cannot.
@@ -102,7 +109,7 @@ func (s *Server) forgetNames(w http.ResponseWriter, r *http.Request) {
 		log.Printf("api: %v", err)
 	}
 	uses := s.usesName()
-	if err := remote.SaveNames(s.cfg.DataDir, slices.DeleteFunc(names, func(name string) bool { return !uses(name) })); err != nil {
+	if err := remote.SaveNames(s.cfg.DataDir, slices.DeleteFunc(names, func(one remote.Name) bool { return !uses(one) })); err != nil {
 		writeError(w, r, err)
 		return
 	}

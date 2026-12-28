@@ -194,34 +194,64 @@ func (p *Program) Create(ctx context.Context, folder string, t Tunnel) (id strin
 	return made.ID, nil
 }
 
-// Look asks Cloudflare whether the tunnel is there, and whether a cloudflared is connected to it now.
-func (p *Program) Look(ctx context.Context, folder string, t Tunnel) (there, connected bool, err error) {
+// Link says whether a cloudflared is connected to a tunnel now.
+type Link string
+
+const (
+	LinkUnknown Link = "unknown"
+	LinkDown    Link = "down"
+	LinkUp      Link = "up"
+)
+
+// Look asks Cloudflare whether the tunnel is there and connected. The link is only down when Cloudflare says so:
+// what this package does not understand is not known.
+func (p *Program) Look(ctx context.Context, folder string, t Tunnel) (there bool, link Link, err error) {
 	if !t.IsValid() || t.ID == "" {
-		return false, false, errors.New("cloudflared: no tunnel to look for")
+		return false, LinkUnknown, errors.New("cloudflared: no tunnel to look for")
 	}
 	out, _, err := p.run(ctx, folder, "list", "--id", t.ID, "--output", "json")
 	if err != nil {
-		return false, false, err
+		return false, LinkUnknown, err
 	}
-	var found []struct {
-		ID          string
-		Connections []struct {
-			Pending bool `json:"is_pending_reconnect"`
-		}
-	}
+	var found []struct{ ID string }
 	if json.Unmarshal([]byte(out), &found) != nil {
-		return false, false, ErrUnclear
+		return false, LinkUnknown, ErrUnclear
 	}
-	for _, one := range found {
-		if one.ID != t.ID {
-			continue
+	if !slices.ContainsFunc(found, func(one struct{ ID string }) bool { return one.ID == t.ID }) {
+		return false, LinkUnknown, nil
+	}
+	// The list has said for itself which are connected, and does no longer.
+	out, _, err = p.run(ctx, folder, "info", "--output", "json", t.ID)
+	if err != nil {
+		return true, LinkUnknown, ctx.Err()
+	}
+	return true, linkOf(out), nil
+}
+
+// linkOf reads what the program says of the connectors of a tunnel, each with its connections. Cloudflare still
+// names some for a while after they ended.
+func linkOf(info string) Link {
+	var said struct {
+		Connectors []struct {
+			Connections []struct {
+				Ended bool `json:"is_pending_reconnect"`
+			} `json:"conns"`
+		} `json:"conns"`
+	}
+	if json.Unmarshal([]byte(info), &said) != nil || said.Connectors == nil {
+		return LinkUnknown
+	}
+	for _, connector := range said.Connectors {
+		if connector.Connections == nil {
+			return LinkUnknown
 		}
-		there = true
-		for _, connection := range one.Connections {
-			connected = connected || !connection.Pending
+		for _, connection := range connector.Connections {
+			if !connection.Ended {
+				return LinkUp
+			}
 		}
 	}
-	return there, connected, nil
+	return LinkDown
 }
 
 // routed is how the program says which name leads to the tunnel now.
