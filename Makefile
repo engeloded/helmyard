@@ -28,7 +28,7 @@ lint: web/node_modules/.package-lock.json
 	golangci-lint run
 	GOOS=darwin golangci-lint run
 	cd web && npm run lint && npm run typecheck
-	shellcheck install.sh packaging/*.sh test/lxc/run.sh .github/scripts/*.sh .github/rulesets/*.sh
+	shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh .github/scripts/*.sh .github/rulesets/*.sh
 
 # Few packages at a time: they start tmux servers and the host can be shared.
 test: test-web test-tasks

@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -196,10 +197,11 @@ func New(cfg Config) (*Supervisor, error) {
 			return AgentSpec{Name: string(store.HarnessShell), Harness: store.HarnessShell, Command: []string{"bash"}}
 		}
 	}
-	login := loginEnv()
-	if cfg.SessionPath == "" {
-		cfg.SessionPath = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), login[pathName])
+	login, err := LoginEnv()
+	if err != nil {
+		log.Printf("supervisor: the login shell did not answer, using the daemon's environment: %v", err)
 	}
+	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
 	s := &Supervisor{liveLog: findLiveLog, markKey: []byte(rand.Text()),
 		cfg:     cfg,
 		login:   login,

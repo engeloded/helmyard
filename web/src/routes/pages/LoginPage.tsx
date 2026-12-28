@@ -12,6 +12,7 @@ import { takeRememberedPage } from '@/lib/afterLogin'
 import { deviceName } from '@/lib/deviceName'
 import { errorMessage } from '@/lib/errorMessage'
 import { runsInstalled } from '@/lib/installHelp'
+import { isCommonName } from '@/lib/loginAddress'
 
 /** The code of a login link. It is in the fragment, which reaches no server and no log. */
 const codeOfLink = () => new URLSearchParams(window.location.hash.slice(1)).get('code') ?? ''
@@ -65,11 +66,18 @@ export function LoginPage() {
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-4 p-6">
           <h1 className="text-xl font-semibold">Log in to Helmyard</h1>
-          <p className="text-sm text-muted-foreground">
-            Run <code className="font-mono text-foreground">helmyard login</code> on the machine that runs Helmyard. Open the
-            link it prints, or type the code here. On a device that is logged in, a code can also be made in Settings, under Remote
-            access.
-          </p>
+          {isCommonName(window.location.hostname) ? (
+            <p role="note" className="text-sm text-warning-foreground">
+              A code does not work at this address, {window.location.hostname}, unless your configuration allows it. Run{' '}
+              <code className="font-mono">helmyard login</code> on the machine that runs Helmyard, and open the whole link it prints.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Run <code className="font-mono text-foreground">helmyard login</code> on the machine that runs Helmyard. Open the
+              link it prints, or type the code here. On a device that is logged in, a code can also be made in Settings, under
+              Remote access.
+            </p>
+          )}
           <form onSubmit={(event) => void submit(event)} className="space-y-3">
             <div className="space-y-1">
               <Label htmlFor="login-code">Login code</Label>

@@ -147,6 +147,15 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   await expect(page.getByRole('heading', { level: 1, name: 'Setup' })).toBeVisible()
 })
 
+test('a setup at which the page was loaded can be left', async ({ page, context }) => {
+  await context.addCookies(run.cookies)
+  await page.goto(run.state.baseURL + '/setup')
+  await expect(step(page, 'Agents')).toContainText('Claude Code')
+  await page.getByRole('button', { name: 'Skip the setup' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Setup' })).toBeHidden()
+})
+
 const freePort = () =>
   new Promise<number>((done) => {
     const server = net.createServer().listen(0, '127.0.0.1', () => {
