@@ -71,6 +71,8 @@ type RemoteStatus struct {
 	Ways []remote.Way `json:"ways"`
 	// Origins are the https addresses in force, for each of which there can be a QR code.
 	Origins []string `json:"origins"`
+	// OpenListen is the address on the network that the page which asks can have closed. See openListen.
+	OpenListen string `json:"open_listen,omitempty"`
 	// ConnectedServers is how many other Helmyards a login here reaches as well.
 	ConnectedServers int           `json:"connected_servers"`
 	Restart          remoteRestart `json:"restart"`
@@ -96,6 +98,11 @@ func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
 	out.OutOfReach = s.underOldName(record)
 	if out.InForce {
 		out.Warning = s.remoteWarning()
+		// A restart closes an address of Tailscale until it has answered again, so only one of which nothing
+		// is wrong, and that would open again, may be left as the only one.
+		if out.Warning == "" && s.opensAgain() {
+			out.OpenListen = s.openListen(r)
+		}
 	}
 	if problem != nil {
 		out.Problem, out.Newer = problem.Error(), errors.Is(problem, remote.ErrNewer)
