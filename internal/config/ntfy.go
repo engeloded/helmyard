@@ -2,7 +2,9 @@ package config
 
 import (
 	"net"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -49,20 +51,36 @@ func (r *reader) address(out *string) func(*yaml.Node, field) {
 
 // LinkBase is the address that links to the app open, and what it was taken from: the public
 // address, else the first allowed origin, else the address of the remote access ("" for none), else
-// the one the daemon listens at.
-func LinkBase(publicURL string, allowedOrigins []string, remoteOrigin, listen string) (base, from string) {
-	switch {
-	case publicURL != "":
-		return publicURL, "public_url"
-	case len(allowedOrigins) > 0:
-		return allowedOrigins[0], "allowed_origins"
-	case remoteOrigin != "":
-		return remoteOrigin, "the remote access"
+// the one the daemon listens at. missing is the address that this machine does not have now, "" for
+// none: what leads there gives way to the next one that does not. When all lead there it stays.
+func LinkBase(publicURL string, allowedOrigins []string, remoteOrigin, listen, missing string) (base, from string) {
+	type way struct{ base, from string }
+	ways := []way{{publicURL, "public_url"}}
+	for _, origin := range allowedOrigins {
+		ways = append(ways, way{origin, "allowed_origins"})
+	}
+	ways = append(ways, way{remoteOrigin, "the remote access"})
+	ways = slices.DeleteFunc(ways, func(one way) bool { return one.base == "" })
+	for _, one := range ways {
+		if !LeadsTo(one.base, missing) {
+			return one.base, one.from
+		}
+	}
+	if len(ways) > 0 {
+		return ways[0].base, ways[0].from
 	}
 	if host, port, err := net.SplitHostPort(listen); err == nil && net.ParseIP(host).IsUnspecified() {
 		listen = net.JoinHostPort(ownAddress(), port)
 	}
 	return "http://" + listen, "listen"
+}
+
+// LeadsTo says that the link names the IP address of listen.
+func LeadsTo(link, listen string) bool {
+	at, err := url.Parse(link)
+	host, _, bad := net.SplitHostPort(listen)
+	ip := net.ParseIP(host)
+	return err == nil && bad == nil && ip != nil && ip.Equal(net.ParseIP(at.Hostname()))
 }
 
 // ownAddress is one address of this machine that others can reach, else loopback.

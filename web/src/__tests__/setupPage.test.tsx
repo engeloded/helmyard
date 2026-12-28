@@ -121,11 +121,11 @@ describe('SetupPage', () => {
     const address = '10.8.0.20:7171'
     for (const by of ['', '--addr']) {
       const shown = render(<ListenStep info={{ ...info(by), listen: { address, by, waits_for: address, network: [] } }} listen={readListen(address)} onChange={() => {}} />)
-      expect(screen.getByText(/At present Helmyard answers only on this machine/)).toBeInTheDocument()
+      expect(screen.getByText(/Helmyard waits for/)).toBeInTheDocument()
       shown.unmount()
     }
     render(<ListenStep info={info()} listen={readListen(address)} onChange={() => {}} />)
-    expect(screen.queryByText(/At present/)).toBeNull()
+    expect(screen.queryByText(/Helmyard waits for/)).toBeNull()
   })
 
   it('writes only what changed, warns of plain HTTP, and says where a new port leads', async () => {

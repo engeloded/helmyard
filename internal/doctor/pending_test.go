@@ -10,7 +10,7 @@ func TestAnAddressThatIsWaitedForIsSaid(t *testing.T) {
 	r := &run{o: Options{}}
 	r.waits("")
 	r.waits("10.8.0.20:7171")
-	const want = "warning network: Helmyard answers only on this machine at present. It waits for 10.8.0.20:7171, an address that this machine does not have now (fix: bring the address up, such as by starting its VPN, or choose another: helmyard network)"
+	const want = "warning network: Helmyard waits for 10.8.0.20:7171, an address that this machine does not have now. Until then it is reached directly only from this machine (fix: bring the address up, such as by starting its VPN, or choose another: helmyard network)"
 	if len(r.checks) != 1 || r.checks[0].String() != want {
 		t.Error(r.checks)
 	}

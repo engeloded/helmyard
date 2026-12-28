@@ -588,7 +588,7 @@ describe('SettingsPage: what a choice decides', () => {
   it('says that an address is waited for', async () => {
     api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '10.8.0.20:7171', by: '', waits_for: '10.8.0.20:7171', network: [] } })
     await start('listen: 10.8.0.20:7171\n', 'network')
-    expect(await screen.findByText(/At present Helmyard answers only on this machine/)).toHaveTextContent('It waits for 10.8.0.20:7171, an address that this machine does not have now')
+    expect(await screen.findByText(/Helmyard waits for/)).toHaveTextContent('10.8.0.20:7171, an address that this machine does not have now (a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly only from this machine, and from elsewhere through the remote access')
   })
 
   it('always asks about helpers, and about folders only with hooks', async () => {

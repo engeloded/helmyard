@@ -77,8 +77,8 @@ export function ListenWaits({ info }: { info: SetupInfo }) {
   if (!info.listen.waits_for) return null
   return (
     <p className="break-words text-sm">
-      At present Helmyard answers only on this machine. It waits for <code className="font-mono">{info.listen.waits_for}</code>, an address that this machine does not have now (a VPN that is not up?), and will answer there too once
-      the address is there.
+      Helmyard waits for <code className="font-mono">{info.listen.waits_for}</code>, an address that this machine does not have now (a VPN that is not up?), and will answer there once the address is there. Until then it is reached
+      directly only from this machine, and from elsewhere through the remote access or an SSH tunnel, if you have one.
     </p>
   )
 }

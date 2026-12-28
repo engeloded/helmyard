@@ -177,8 +177,8 @@ const onlyHere = "Helmyard answers only on this machine."
 
 // waits is for an address that is to be served and that this machine does not have.
 func waits(address string) string {
-	return "At present " + onlyHere + " It waits for " + webAddress(address) + ", an address that this\n" +
-		"machine does not have now (a VPN that is not up?), and will answer there too once the address is there."
+	return "Helmyard waits for " + webAddress(address) + ", an address that this machine does not have now\n" +
+		"(a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly\nonly from this machine."
 }
 
 func webAddress(address string) string { return "http://" + address }

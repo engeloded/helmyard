@@ -289,8 +289,9 @@ func TestAnAddressGivenAsAFlag(t *testing.T) {
 
 const forever = 1 << 30
 
-const saysItWaits = `At present Helmyard answers only on this machine. It waits for http://10.8.0.20:7171, an address that this
-machine does not have now (a VPN that is not up?), and will answer there too once the address is there.
+const saysItWaits = `Helmyard waits for http://10.8.0.20:7171, an address that this machine does not have now
+(a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly
+only from this machine.
 `
 
 // waitingFor is a daemon whose address this machine did not have at its start.
