@@ -3,7 +3,7 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import { startDaemon, stopDaemon } from '../e2e/daemon'
 import { showTerminal } from '../e2e/helpers'
-import { code, makeWorld } from './world'
+import { code, makeFarWorld, makeWorld } from './world'
 
 const OUT = '/out'
 // The clip is 390 by 760 points; the start page shows it in the frame of a phone.
@@ -212,6 +212,49 @@ test('stills', async () => {
         })
     await terminalStill(world, bakery.id, 'desk-terminal', '1280,800', 1.5, false)
     await terminalStill(world, bakery.id, 'phone-terminal', '390,760', 2, true)
+  })
+})
+
+test('simple view and servers', async () => {
+  test.setTimeout(600_000)
+  await inWorld(async (world, browser, { bakery }) => {
+    const url = world.state.baseURL
+    const recipe = await world.launch('claude', 'recipe-box', 'Scale recipes')
+    await world.shows(recipe, 'enter to select')
+    const kinds = [['desk', SCREEN], ['phone', PHONE]] as const
+    const simple = { 'helmyard-view': 'simple' }
+    for (const [kind, options] of kinds) {
+      const { context, page } = await visitor(browser, world, options)
+      await attempt(`${kind}-simple`, async () => {
+        await page.evaluate((kept) => Object.entries(kept).forEach(([key, value]) => localStorage.setItem(key, value)), simple)
+        // On a phone the list is a page of its own.
+        await page.goto(kind === 'phone' ? `${url}/` : `${url}/sessions/${bakery.id}?view=chat`)
+        const list = page.getByRole('navigation', { name: 'Sessions' })
+        await expect(list.getByText('Stop double refunds')).toBeVisible()
+        if (kind === 'desk') await expect(page.getByText('The page now says').first()).toBeVisible()
+        await still(page, `${kind}-simple`)
+      })
+      await context.close()
+    }
+
+    const there = await makeFarWorld()
+    try {
+      const photos = await there.launch('claude', 'photo-sorter', 'Remove double photos')
+      await there.shows(photos, 'Do you want to proceed?')
+      const notes = await there.launch('claude', 'notes', 'Tidy up the README')
+      await there.shows(notes, 'broken links')
+      world.connect(there.state, 'studio')
+      for (const [kind, options] of kinds) {
+        const { context, page } = await visitor(browser, world, options)
+        await attempt(`${kind}-servers`, async () => {
+          await expect(page.locator('[data-session] [data-server]', { hasText: 'studio' }).first()).toBeVisible()
+          await still(page, `${kind}-servers`)
+        })
+        await context.close()
+      }
+    } finally {
+      await there.end()
+    }
   })
 })
 
