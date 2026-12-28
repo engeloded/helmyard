@@ -22,13 +22,22 @@ type remoteWatch struct {
 	looking sync.Mutex
 
 	mu    sync.Mutex
-	entry tailscale.Entry // "" while it is not known
-	// shut is so from the start until the first look, so that a public address is not open for a moment.
+	entry tailscale.Entry // of the last answer, "" while there was none
+	// shut is so from the start until tailscale has said that the address is private.
 	shut bool
+	// looked says that one look has ended, with an answer or without.
+	looked bool
 }
 
+// funnelHeader is on each request that comes by Funnel. Tailscale takes away one that the sender wrote.
+const funnelHeader = "Tailscale-Funnel-Request"
+
 // startWatch is called once, before anything is served.
-func (s *Server) startWatch() { s.remoteWatch.shut = s.watched() != nil }
+func (s *Server) startWatch() {
+	s.remoteWatch.shut = s.watched() != nil
+	places, err := remote.ToUndo(s.cfg.DataDir)
+	s.noFunnel.Store(s.watched() != nil || len(places) > 0 || err != nil)
+}
 
 // watched is the entry of the record that the daemon runs with, nil when there is none to look at.
 func (s *Server) watched() *remote.Served {
@@ -38,23 +47,54 @@ func (s *Server) watched() *remote.Served {
 	return s.cfg.Remote.Tailscale
 }
 
+// RemoteIsUnknown reports that the address is closed since tailscale has not answered yet.
+func (s *Server) RemoteIsUnknown() bool {
+	s.remoteWatch.mu.Lock()
+	defer s.remoteWatch.mu.Unlock()
+	return s.remoteWatch.shut && s.remoteWatch.entry == ""
+}
+
 // WatchRemote looks at the entry once.
 func (s *Server) WatchRemote(ctx context.Context) error {
+	s.remoteWatch.looking.Lock()
+	defer s.remoteWatch.looking.Unlock()
+	return s.look(ctx)
+}
+
+// firstLook waits for the look after the start, so that nobody is told of an address that is still being looked at.
+func (s *Server) firstLook(ctx context.Context) {
+	s.remoteWatch.looking.Lock()
+	defer s.remoteWatch.looking.Unlock()
+	s.remoteWatch.mu.Lock()
+	looked := s.remoteWatch.looked
+	s.remoteWatch.mu.Unlock()
+	if !looked {
+		_ = s.look(ctx) // the warning says it
+	}
+}
+
+// look needs the lock on looking.
+func (s *Server) look(ctx context.Context) error {
 	served := s.watched()
 	if served == nil {
 		return nil
 	}
-	s.remoteWatch.looking.Lock()
-	defer s.remoteWatch.looking.Unlock()
+	// Whoever has that port now would get what the devices send, the login's cookie too.
+	if served.Made && served.To != s.cfg.Port {
+		if _, err := s.cfg.Tailscale.Unserve(ctx, served.Place); err != nil && ctx.Err() == nil {
+			log.Printf("api: the entry of tailscale that leads to the port from before is left: %v", err)
+		}
+	}
 	entry, err := s.cfg.Tailscale.Look(ctx, served.Place)
 	if ctx.Err() != nil {
-		return nil // the daemon stops
+		return nil // the daemon stops, or nobody waits any more
 	}
 	s.remoteWatch.mu.Lock()
 	was := s.remoteWatch.entry
-	if err != nil && was == tailscale.Public {
+	s.remoteWatch.looked = true
+	if err != nil {
 		s.remoteWatch.mu.Unlock()
-		return err // it stays shut until it is known to be private
+		return err // what was known last still counts
 	}
 	s.remoteWatch.entry, s.remoteWatch.shut = entry, entry == tailscale.Public
 	s.remoteWatch.mu.Unlock()
@@ -69,7 +109,7 @@ func (s *Server) WatchRemote(ctx context.Context) error {
 	case was == tailscale.Public:
 		log.Printf("api: the address of the remote access is private again, so it is open")
 	}
-	return err
+	return nil
 }
 
 // lookAtRemote is for the user who has just put something right. What was found is in the status.
@@ -95,6 +135,10 @@ func (s *Server) isShutNow() bool {
 // isShut reports that a request comes by the closed address, or from a page of it. Whether allowed_origins has
 // it as well does not matter.
 func (s *Server) isShut(r *http.Request) bool {
+	// With Helmyard's way through Tailscale nothing comes by Funnel, whatever address it names.
+	if s.noFunnel.Load() && len(r.Header.Values(funnelHeader)) > 0 {
+		return true
+	}
 	if s.cfg.Remote == nil || !s.isShutNow() {
 		return false
 	}
@@ -116,13 +160,17 @@ func (s *Server) remoteWarning() string {
 		return ""
 	}
 	s.remoteWatch.mu.Lock()
-	entry := s.remoteWatch.entry
+	entry, shut := s.remoteWatch.entry, s.remoteWatch.shut
 	s.remoteWatch.mu.Unlock()
 	switch {
+	case shut && entry == "":
+		return "Tailscale does not answer, so Helmyard does not know whether this address is private and keeps it closed: look at tailscale status"
 	case entry == tailscale.Public:
 		return fmt.Sprintf("Tailscale Funnel opens port %d to the whole internet, so Helmyard has closed this address: turn Funnel off for it", served.Port)
+	case served.To != s.cfg.Port && !served.Made:
+		return fmt.Sprintf("your own entry of Tailscale leads to port %s, and Helmyard has port %s now: change it, or set up another port here", served.To, s.cfg.Port)
 	case served.To != s.cfg.Port:
-		return "the address leads to the port that Helmyard had before: set it up again"
+		return "Helmyard has another port now, so this address does not lead to it any more: set it up again"
 	case entry == tailscale.None:
 		return "Tailscale does not serve this address any more: set it up again"
 	case entry == tailscale.Foreign:

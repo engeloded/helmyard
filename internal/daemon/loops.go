@@ -22,12 +22,17 @@ const (
 	reconcileEvery = 10 * time.Second
 	watchEvery     = time.Second
 	pruneEvery     = time.Hour
-	// remoteEvery is how soon an address that was made public is closed.
-	remoteEvery   = 2 * time.Minute
-	headerTimeout = 10 * time.Second
-	drainTimeout  = 5 * time.Second
+	headerTimeout  = 10 * time.Second
+	drainTimeout   = 5 * time.Second
 	// joinTimeout outlasts an attempt of recovery, which is finished before the end.
 	joinTimeout = 70 * time.Second
+)
+
+var (
+	// remoteEvery is how soon an address that was made public is closed.
+	remoteEvery = 2 * time.Minute
+	// remoteSoon is how soon tailscale is asked again after a start, while the address is closed until it answers.
+	remoteSoon = 10 * time.Second
 )
 
 // Run serves and looks after the sessions until ctx ends, and then closes the daemon.
@@ -56,13 +61,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	work.Go(func() { d.notifier.Run(ctx) })
 	work.Go(func() { d.mail.Run(ctx) })
 	work.Go(func() { d.servers.Run(ctx) })
-	work.Go(func() {
-		watch := func(ctx context.Context) error { return d.api.WatchRemote(ctx) }
-		if err := watch(ctx); err != nil {
-			log.Printf("remote access: %v", err)
-		}
-		every(ctx, remoteEvery, "remote access", watch)
-	})
+	work.Go(func() { d.watchRemote(ctx) })
 	if d.updates != nil {
 		work.Go(func() { d.updates.Run(ctx) })
 	}
@@ -79,6 +78,22 @@ func (d *Daemon) Run(ctx context.Context) error {
 		cancel()
 	}
 	return errors.Join(failed, d.shutdown(server, &work))
+}
+
+// watchRemote looks at once, and often until there is an answer: at a start of the machine tailscale can come later.
+func (d *Daemon) watchRemote(ctx context.Context) {
+	if err := d.api.WatchRemote(ctx); err != nil {
+		log.Printf("remote access: %v", err)
+	}
+	for d.api.RemoteIsUnknown() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(remoteSoon):
+		}
+		_ = d.api.WatchRemote(ctx) // the page has the warning
+	}
+	every(ctx, remoteEvery, "remote access", d.api.WatchRemote)
 }
 
 // observe reads the markers and tells the notifier what waits, and now and then removes the

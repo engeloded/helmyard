@@ -15,6 +15,7 @@ var (
 	// first wait 70 s for what it still does. After restartSlow the user is told to wait, and
 	// restartEvery is how often the daemon is asked.
 	restartWait  = 90 * time.Second
+	undoWait     = 50 * time.Second // longer than the daemon tries
 	restartSlow  = 10 * time.Second
 	restartEvery = 250 * time.Millisecond
 )

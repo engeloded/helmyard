@@ -25,7 +25,7 @@ type remoteSetup struct {
 	left []tailscale.Place
 }
 
-// readRemote looks before anything is changed, since --purge deletes these files.
+// readRemote looks before the data goes, since --purge deletes these files.
 func readRemote(data string) remoteSetup {
 	var out remoteSetup
 	_, err := os.Lstat(filepath.Join(data, remote.RecordFile))
@@ -54,17 +54,23 @@ func (s *remoteSetup) madeEntry() *tailscale.Place {
 	return &s.record.Tailscale.Place
 }
 
-// sayUnread warns before --purge is agreed to that the files which name what is to undo go with the data.
-func (u *removal) sayUnread() {
+// sayUnread warns of files that name what is to undo and cannot be understood, before --purge is agreed to, with
+// which they go.
+func (u *removal) sayUnread(purge bool) {
+	goes := ""
+	if purge {
+		goes = ", and --purge deletes it"
+	}
 	for _, file := range u.remote.unread {
-		u.h.say("warning: %s cannot be read, so what it names is not undone, and --purge deletes it. Look at\n"+
-			"what Tailscale serves with: tailscale serve status", filepath.Join(u.p.data, file))
+		u.h.say("warning: %s cannot be read, so what it names is not undone%s. Look at\n"+
+			"what Tailscale serves with: tailscale serve status", filepath.Join(u.p.data, file), goes)
 	}
 }
 
 // undoRemote takes away the entries that Helmyard made. The daemon has stopped, so it asks Tailscale itself.
 // What it cannot do never ends the uninstall: the command for it is named.
 func (u *removal) undoRemote(ctx context.Context) error {
+	u.remote = readRemote(u.p.data) // an address can have been set up while the user was asked
 	if len(u.remote.places) == 0 {
 		return nil
 	}
@@ -76,12 +82,15 @@ func (u *removal) undoRemote(ctx context.Context) error {
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
+		case errors.Is(err, tailscale.ErrChanged):
+			u.remote.left = append(u.remote.left, at)
+			u.h.say("kept: you changed what Tailscale serves at %s, and it still leads to Helmyard's port. To take it\naway: %s",
+				at.Origin(), at.OffCommand())
 		case err != nil:
 			u.remote.left = append(u.remote.left, at)
 			u.h.say("warning: Helmyard could not take away %s (%v). Do it yourself: %s", at.Origin(), err, at.OffCommand())
 		case left:
-			u.h.say("kept: Tailscale serves something else at %s now, or Funnel opens it, so it stays. If it is for\n"+
-				"Helmyard: %s", at.Origin(), at.OffCommand())
+			u.h.say("kept: Tailscale serves something else at %s now, so it stays.", at.Origin())
 		default:
 			u.h.say("Tailscale does not serve %s any more.", at.Origin())
 		}

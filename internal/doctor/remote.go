@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/peer"
@@ -48,11 +49,10 @@ func (r *run) remote(ctx context.Context) {
 	case !got.InForce:
 		r.add(Check{remoteArea, Warn, origin + " is set up, but not in force until a restart",
 			cmp.Or(peer.Plain(got.Restart.How, maxTold), r.o.Host.restart())})
+	// The look at Tailscale on this machine has said what is wrong already.
+	case slices.ContainsFunc(r.checks, func(c Check) bool { return c.Area == remoteArea && strings.Contains(c.Message+" ", got.Origin+" ") }):
 	case got.Warning != "":
-		// The look at Tailscale on this machine may have said it already.
-		if !slices.ContainsFunc(r.checks, func(c Check) bool { return c.Area == remoteArea }) {
-			r.add(Check{remoteArea, Warn, peer.Plain(got.Warning, maxTold), "helmyard remote"})
-		}
+		r.add(Check{Area: remoteArea, Level: Warn, Message: peer.Plain(got.Warning, maxTold), Fix: "helmyard remote"})
 	default:
 		r.add(Check{Area: remoteArea, Level: OK, Message: "at " + origin})
 	}

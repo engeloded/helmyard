@@ -146,7 +146,7 @@ test('removal, and what Tailscale does not let be taken away', async ({ page }) 
   const left = panel(page).getByRole('group', { name: 'Left behind' })
   await expect(async () => {
     await open(page)
-    await expect(left).toContainText('tailscale serve --https=7443 off', { timeout: 2000 })
+    await expect(left).toContainText('sudo tailscale serve --https=7443 off', { timeout: 2000 })
   }).toPass()
 
   await left.getByRole('button', { name: 'Try again' }).click()

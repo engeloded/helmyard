@@ -11,10 +11,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -172,6 +174,8 @@ type Server struct {
 	addressCheck atomic.Pointer[remote.Check]
 	// remoteMu is held for the whole of a change of the remote access. Nobody waits for it.
 	remoteMu sync.Mutex
+	// remoteBusy says that it is held, and remoteClearing that the change has its answer already. noFunnel refuses what comes by Tailscale Funnel.
+	remoteBusy, remoteClearing, noFunnel atomic.Bool
 	// remoteWatch is what is known of the entry that leads here.
 	remoteWatch remoteWatch
 	addressVia  func(*http.Transport) // set by tests only
@@ -416,6 +420,11 @@ func (s *Server) begin(w http.ResponseWriter, r *http.Request) (done func(), ok 
 		writeError(w, r, errDaemonStopping)
 		return nil, false
 	}
+	if s.isShut(r) { // closed while the request was on its way
+		done()
+		writeJSON(w, http.StatusForbidden, apiError{Error: remote.RefusedHost})
+		return nil, false
+	}
 	if s.hasEnded(r) {
 		done()
 		writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
@@ -425,9 +434,16 @@ func (s *Server) begin(w http.ResponseWriter, r *http.Request) (done func(), ok 
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		log.Printf("api: an answer cannot be written: %v", err)
+		status, raw = http.StatusInternalServerError, []byte(`{"error":"internal error"}`)
+	}
 	w.Header().Set("Content-Type", "application/json")
+	// Whoever reads it knows where it ends, also while the handler goes on.
+	w.Header().Set("Content-Length", strconv.Itoa(len(raw)+1))
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body) // the caller has left when it fails
+	_, _ = w.Write(append(raw, '\n')) // the caller has left when it fails
 }
 
 // readBody reads one JSON object with no unknown field. An absent body leaves into as it is.

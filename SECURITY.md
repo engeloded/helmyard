@@ -24,8 +24,10 @@ on that hostname, on any port or path, is sent the login cookie.
 
 With the Tailscale way, Helmyard runs the installed `tailscale` to serve one port of your own network, and never uses
 Funnel, `up`, `set`, `reset` or `logout`. It changes nothing at a port where something else is served. It looks at the entry
-every two minutes, and closes the address when Funnel has made it public; between two looks the address can be public,
-behind Helmyard's own login only. The HTTPS certificate puts the name of the machine into public logs.
+every two minutes, and closes the address when Funnel has made it public. After a start it stays closed until Tailscale has
+answered. Each request that Tailscale marks as one of Funnel is refused at once, whatever address it names. A version of
+Tailscale that does not mark them, or a Funnel that forwards plain TCP, is only seen by the look; until then such an address
+is public, behind Helmyard's own login only. The HTTPS certificate puts the name of the machine into public logs.
 
 ## Protections
 

@@ -23,8 +23,9 @@ import (
 var tailscalePorts = []int{7443, 443}
 
 var (
-	// tailscaleTimeout bounds a whole setup, below the time that the command line waits.
-	tailscaleTimeout = 80 * time.Second
+	// tailscaleTimeout bounds a whole setup. With the wait for the change before and the restart it stays below the
+	// 90 s that the command line waits.
+	tailscaleTimeout = 70 * time.Second
 	// The certificate is made at the first use of the address, which takes a while.
 	certificateWait  = 45 * time.Second
 	certificateEvery = 2 * time.Second
@@ -120,6 +121,8 @@ func refuseTailscale(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonPortTaken, Error: "Tailscale serves something else at this port already, which stays as it is: take another port"})
 	case errors.Is(err, tailscale.ErrMissing):
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonTailscale, Error: err.Error()})
+	case errors.Is(err, tailscale.ErrChanged):
+		writeJSON(w, http.StatusConflict, apiError{Reason: reasonLeftover, Error: err.Error() + ": take it away yourself, and have Helmyard forget it"})
 	default:
 		log.Printf("api: %v", err)
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonTailscale, Error: "Tailscale did not do it, or not in time. See what it says to: tailscale status"})
@@ -157,6 +160,11 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 		return
 	}
 	at := s.placeAt(machine, port)
+	s.noFunnel.Store(true)
+	if err := s.takeOldPortAway(ctx, at); err != nil {
+		refuseTailscale(w, err)
+		return
+	}
 	entry, err := s.cfg.Tailscale.Look(ctx, at)
 	switch {
 	case err != nil:
@@ -178,9 +186,17 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 		if s.refuseEnded(w, r) {
 			return false
 		}
-		if _, err := s.cfg.Tailscale.Serve(ctx, at); err != nil {
+		made, err := s.cfg.Tailscale.Serve(ctx, at)
+		if err != nil {
 			refuseTailscale(w, err)
 			return false
+		}
+		if !made && entry == tailscale.None { // the user was faster, so it is the user's
+			next.Tailscale.Made = false
+			if err := s.unlist(at); err != nil {
+				writeError(w, r, err)
+				return false
+			}
 		}
 		outcome := s.checkTailscale(ctx, machine, at.Origin(), !anyway)
 		if !s.takesOutcome(w, r, outcome, anyway) {
@@ -192,9 +208,37 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 }
 
 // madeBefore reports that the entry there is one that Helmyard made earlier.
-func (s *Server) madeBefore(at tailscale.Place) bool {
-	record := s.recordNow()
-	return record != nil && record.Tailscale != nil && record.Tailscale.Made && record.Tailscale.Place == at
+func (s *Server) madeBefore(at tailscale.Place) bool { return slices.Contains(s.made(), at) }
+
+// made are the entries that Helmyard made, or was about to make: that of the record, and those of the list,
+// where a setup that was stopped half way left its own.
+func (s *Server) made() []tailscale.Place {
+	places, _ := remote.ToUndo(s.cfg.DataDir) // one that cannot be read refuses the change later
+	if record := s.recordNow(); record != nil && record.Tailscale != nil && record.Tailscale.Made {
+		places = append(places, record.Tailscale.Place)
+	}
+	return places
+}
+
+// takeOldPortAway makes room where an entry of ours leads to a port that Helmyard had before.
+func (s *Server) takeOldPortAway(ctx context.Context, at tailscale.Place) error {
+	for _, old := range s.made() {
+		if old.Name != at.Name || old.Port != at.Port || old.To == at.To {
+			continue
+		}
+		if _, err := s.cfg.Tailscale.Unserve(ctx, old); err != nil && !errors.Is(err, tailscale.ErrChanged) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) unlist(at tailscale.Place) error {
+	places, err := remote.ToUndo(s.cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	return remote.SaveUndo(s.cfg.DataDir, slices.DeleteFunc(places, func(one tailscale.Place) bool { return one == at }))
 }
 
 // checkTailscale asks this machine's own address in the network, so that no name server and no proxy of this
@@ -252,8 +296,11 @@ func (s *Server) replaceRemote(w http.ResponseWriter, r *http.Request, next *rem
 		writeError(w, r, err)
 		return false
 	}
+	// The page has its whole answer before an entry goes that it may be open at. It asks its next question on
+	// another connection, since this one is busy until the end.
+	w.Header().Set("Connection", "close")
 	changed := change()
-	// The page has its answer before an entry goes that it may be open at.
+	s.remoteClearing.Store(true)
 	_ = http.NewResponseController(w).Flush() // it has left when this fails
 	// Also when the login has ended or the caller has left meanwhile.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), undoTimeout)
@@ -284,7 +331,10 @@ func (s *Server) takeAway(ctx context.Context) error {
 		if s.cfg.Tailscale == nil {
 			err = tailscale.ErrMissing
 		} else {
-			_, err = s.cfg.Tailscale.Unserve(ctx, at)
+			var other bool
+			if other, err = s.cfg.Tailscale.Unserve(ctx, at); other && err == nil {
+				log.Printf("api: tailscale serves something else at port %d now, which stays", at.Port)
+			}
 		}
 		if err != nil {
 			left, failed = append(left, at), errors.Join(failed, err)
@@ -300,7 +350,11 @@ type RemoteLeftover struct {
 	Command string `json:"command"`
 }
 
+// leftovers are none while a change is still taking things away.
 func (s *Server) leftovers() []RemoteLeftover {
+	if s.remoteBusy.Load() {
+		return []RemoteLeftover{}
+	}
 	places, err := remote.ToUndo(s.cfg.DataDir)
 	if err != nil {
 		log.Printf("api: %v", err)
@@ -325,12 +379,13 @@ func (s *Server) clearLeftovers(w http.ResponseWriter, r *http.Request) {
 	if !s.lockRemote(w) {
 		return
 	}
-	defer s.remoteMu.Unlock()
+	defer s.unlockRemote()
 	if r.URL.Query().Get("forget") == "true" {
 		if err := remote.SaveUndo(s.cfg.DataDir, nil); err != nil {
 			writeError(w, r, err)
 			return
 		}
+		log.Print("api: the list of what is left of the remote access was dropped, as the user asked")
 	} else if err := s.takeAway(ctx); err != nil {
 		if isTailscaleError(err) {
 			refuseTailscale(w, err)
@@ -343,5 +398,5 @@ func (s *Server) clearLeftovers(w http.ResponseWriter, r *http.Request) {
 }
 
 func isTailscaleError(err error) bool {
-	return errors.Is(err, tailscale.ErrDenied) || errors.Is(err, tailscale.ErrMissing) || errors.Is(err, tailscale.ErrUnclear)
+	return errors.Is(err, tailscale.ErrDenied) || errors.Is(err, tailscale.ErrMissing) || errors.Is(err, tailscale.ErrUnclear) || errors.Is(err, tailscale.ErrChanged)
 }

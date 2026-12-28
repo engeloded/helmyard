@@ -3,6 +3,8 @@ package tailscale_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -98,12 +100,46 @@ func TestWhatIsAtAPort(t *testing.T) {
 		if made, err := fake.Program().Serve(t.Context(), place); made || !errors.Is(err, tailscale.ErrTaken) {
 			t.Errorf("%s: served %v %v", config, made, err)
 		}
-		if left, err := fake.Program().Unserve(t.Context(), place); !left || err != nil {
+		if want == tailscale.Public {
+			continue // see TestAPublicEntryIsTakenAway
+		}
+		// One that still leads to Helmyard is not said to be gone.
+		left, err := fake.Program().Unserve(t.Context(), place)
+		if here := strings.Contains(config, "127.0.0.1:7171"); !left || errors.Is(err, tailscale.ErrChanged) != here || !here && err != nil {
 			t.Errorf("%s: left %v %v", config, left, err)
 		}
 		if done := fake.Changes(); len(done) != 0 {
 			t.Errorf("%s: %q", config, done)
 		}
+	}
+}
+
+// Funnel makes what Serve made public, which is a reason to take it away and none to leave it.
+func TestAPublicEntryIsTakenAway(t *testing.T) {
+	fake := tailscaletest.New(t)
+	fake.Write("at-7443", "http://127.0.0.1:7171")
+	fake.Write("public-7443", "")
+	p := fake.Program()
+	if got, err := p.Look(t.Context(), place); got != tailscale.Public || err != nil {
+		t.Fatalf("%q %v", got, err)
+	}
+	if left, err := p.Unserve(t.Context(), place); left || err != nil || fake.At("7443") != "" {
+		t.Errorf("%v %v, still %q", left, err, fake.At("7443"))
+	}
+	// The same words, and nothing done.
+	fake.Write("serve", `{"AllowFunnel":{"`+name+`:7443":true},"TCP":{"7443":{"HTTPS":true}},"Web":{"`+name+`:7443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:7171"}}}}}`)
+	if left, err := p.Unserve(t.Context(), place); left || !errors.Is(err, tailscale.ErrUnclear) {
+		t.Errorf("not taken away: %v %v", left, err)
+	}
+	// Public, but something else of the user's.
+	fake.Write("serve", `{"AllowFunnel":{"`+name+`:7443":true},"TCP":{"7443":{"HTTPS":true}},"Web":{"`+name+`:7443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}}}`)
+	before := len(fake.Changes())
+	if left, err := p.Unserve(t.Context(), place); !left || err != nil || len(fake.Changes()) != before {
+		t.Errorf("the user's own: %v %v", left, err)
+	}
+	fake.Write("serve", `{"TCP":{"7443":{"TCPForward":"localhost:7171"}}}`)
+	if left, err := p.Unserve(t.Context(), place); !left || !errors.Is(err, tailscale.ErrChanged) {
+		t.Errorf("forwarded: %v %v", left, err)
 	}
 }
 
@@ -151,5 +187,37 @@ func TestOrigin(t *testing.T) {
 		if got := (tailscale.Place{Name: name, Port: port}).Origin(); got != want {
 			t.Errorf("%s", got)
 		}
+	}
+}
+
+// On a Mac the program can be the app itself. One that hangs is ended with what it started, and one that talks
+// without an end is not kept whole.
+func TestHowTheProgramIsRun(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tailscale")
+	program := &tailscale.Program{Find: func() (string, error) { return path, nil }}
+	script := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte("#!/bin/sh\ncd "+dir+"\n"+text), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script(`[ "$TAILSCALE_BE_CLI" = 1 ] && echo '{}' || exit 1`)
+	if _, err := program.Look(t.Context(), place); err != nil {
+		t.Errorf("%v", err)
+	}
+	script(`echo '{}'; head -c 5000000 /dev/zero | tr '\0' ' '`)
+	if _, err := program.Look(t.Context(), place); !errors.Is(err, tailscale.ErrUnclear) {
+		t.Errorf("too long an answer: %v", err)
+	}
+	script("(sleep 1; echo alive >late) & sleep 60")
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := program.Look(ctx, place); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("%v", err)
+	}
+	time.Sleep(1200 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(dir, "late")); err == nil {
+		t.Error("what it started goes on")
 	}
 }

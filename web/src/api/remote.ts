@@ -17,7 +17,7 @@ export interface RemoteStatus {
   newer?: boolean
   /** What is wrong with an address that is in force. */
   warning?: string
-  /** What Helmyard made for an earlier address and could not take away. */
+  /** What Helmyard made for an earlier address and could not take away. None while a change is under way. */
   leftovers: RemoteLeftover[]
   ways: RemoteWay[]
   /** The https addresses in force, for each of which there can be a QR code. */

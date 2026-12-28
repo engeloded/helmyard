@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/http/httputil"
 	"os"
 	"path/filepath"
@@ -39,6 +40,19 @@ func tailscaleRig(t *testing.T) (*rig, *tailscaletest.Fake) {
 	return r, fake
 }
 
+// change is a call that waits until what the change takes away is gone. The answer comes before.
+func (r *rig) change(method, path, body string, change ...func(*http.Request)) (int, string) {
+	r.t.Helper()
+	status, raw := r.call(method, path, body, change...)
+	r.settled()
+	return status, raw
+}
+
+func (r *rig) settled() {
+	r.t.Helper()
+	eventually(r.t, "the end of the change", func() bool { return !r.server.remoteBusy.Load() })
+}
+
 // restarted has the daemon run as after a restart.
 func (r *rig) restarted() {
 	r.t.Helper()
@@ -67,7 +81,7 @@ func TestTailscaleIsSetUpChangedAndRemoved(t *testing.T) {
 	if said.State != tailscale.Ready || len(said.Ports) != 2 || said.Ports[0] != (TailscalePort{7443, tailOrigin, tailscale.None}) || said.Ports[1].Origin != "https://example.com" {
 		t.Fatalf("%+v", said)
 	}
-	if status, raw := r.call("PUT", "/api/remote", putTail); status != 202 || fake.At("7443") != target {
+	if status, raw := r.change("PUT", "/api/remote", putTail); status != 202 || fake.At("7443") != target {
 		t.Fatalf("%d %s, served %q", status, raw, fake.At("7443"))
 	}
 	if got := r.remoteStatus(); got.Way != remote.Tailscale || got.Origin != tailOrigin || got.Unproven || len(got.Leftovers) != 0 {
@@ -79,16 +93,16 @@ func TestTailscaleIsSetUpChangedAndRemoved(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	// Another port: the old entry goes, once the new one is recorded.
-	if status, raw := r.call("PUT", "/api/remote", `{"way":"tailscale","port":443}`); status != 202 || fake.At("443") != target {
+	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":443}`); status != 202 || fake.At("443") != target {
 		t.Fatalf("%d %s", status, raw)
 	}
 	r.nothingLeft("another port", fake, "7443")
 	r.restarted()
 	// The same again changes nothing, and Helmyard still knows that it made the entry.
-	if status, raw := r.call("PUT", "/api/remote", `{"way":"tailscale","port":443}`); status != 200 {
+	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":443}`); status != 200 {
 		t.Fatalf("%d %s", status, raw)
 	}
-	if status, raw := r.call("DELETE", "/api/remote", ""); status != 202 {
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 {
 		t.Fatalf("%d %s", status, raw)
 	}
 	r.nothingLeft("removed", fake, "443")
@@ -96,9 +110,9 @@ func TestTailscaleIsSetUpChangedAndRemoved(t *testing.T) {
 
 func TestAnotherWayTakesTheEntryAway(t *testing.T) {
 	r, fake := tailscaleRig(t)
-	r.call("PUT", "/api/remote", putTail)
+	r.change("PUT", "/api/remote", putTail)
 	r.restarted()
-	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status != 202 {
+	if status, raw := r.change("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status != 202 {
 		t.Fatalf("%d %s", status, raw)
 	}
 	r.nothingLeft("another way", fake, "7443")
@@ -141,7 +155,7 @@ func TestTailscaleIsRefused(t *testing.T) {
 	}
 	r, fake := tailscaleRig(t)
 	for _, body := range []string{`{"way":"tailscale"}`, `{"way":"tailscale","port":70000}`, `{"way":"tailscale","port":-1}`, `{"way":"tailscale","port":7443,"origin":"https://a.example"}`} {
-		if status, raw := r.call("PUT", "/api/remote", body); status != 400 || len(fake.Changes()) != 0 {
+		if status, raw := r.change("PUT", "/api/remote", body); status != 400 || len(fake.Changes()) != 0 {
 			t.Errorf("%s: %d %s", body, status, raw)
 		}
 	}
@@ -165,7 +179,7 @@ func (r *rig) unreachable() {
 func TestTailscaleThatIsNotProven(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.unreachable()
-	if status, raw := r.call("PUT", "/api/remote", `{"way":"tailscale","port":7443,"anyway":true}`); status != 202 || fake.At("7443") != target {
+	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":7443,"anyway":true}`); status != 202 || fake.At("7443") != target {
 		t.Fatalf("%d %s", status, raw)
 	}
 	if got := r.remoteStatus(); !got.Unproven {
@@ -186,7 +200,7 @@ func TestTailscaleWaitsForTheCertificate(t *testing.T) {
 		}
 		good(tr)
 	}
-	if status, raw := r.call("PUT", "/api/remote", putTail); status != 202 || tries != 3 {
+	if status, raw := r.change("PUT", "/api/remote", putTail); status != 202 || tries != 3 {
 		t.Errorf("%d %s after %d", status, raw, tries)
 	}
 }
@@ -195,19 +209,19 @@ func TestTailscaleWaitsForTheCertificate(t *testing.T) {
 func TestAnEntryOfTheUserStays(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	fake.Write("at-7443", target)
-	if status, raw := r.call("PUT", "/api/remote", putTail); status != 202 {
+	if status, raw := r.change("PUT", "/api/remote", putTail); status != 202 {
 		t.Fatalf("%d %s", status, raw)
 	}
 	r.restarted()
-	if status, raw := r.call("DELETE", "/api/remote", ""); status != 202 || len(fake.Changes()) != 0 || fake.At("7443") == "" {
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 || len(fake.Changes()) != 0 || fake.At("7443") == "" {
 		t.Errorf("%d %s, %q", status, raw, fake.Changes())
 	}
 	// One that became something else since is not ours any more either.
 	r, fake = tailscaleRig(t)
-	r.call("PUT", "/api/remote", putTail)
+	r.change("PUT", "/api/remote", putTail)
 	r.restarted()
 	fake.Write("at-7443", "http://127.0.0.1:3000")
-	if status, raw := r.call("DELETE", "/api/remote", ""); status != 202 || fake.At("7443") == "" {
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 || fake.At("7443") == "" {
 		t.Errorf("%d %s", status, raw)
 	}
 }
@@ -218,7 +232,7 @@ func TestWhatIsLeft(t *testing.T) {
 	place := tailscale.Place{Name: "example.com", Port: 7443, To: testPort}
 	r.check(remote.SaveUndo(r.dir, []tailscale.Place{place})) // stopped after it was served
 	fake.Write("at-7443", target)
-	if got := r.remoteStatus(); len(got.Leftovers) != 1 || got.Leftovers[0].Origin != tailOrigin || got.Leftovers[0].Command != "tailscale serve --https=7443 off" {
+	if got := r.remoteStatus(); len(got.Leftovers) != 1 || got.Leftovers[0].Origin != tailOrigin || got.Leftovers[0].Command != place.OffCommand() {
 		t.Fatalf("%+v", got.Leftovers)
 	}
 	fake.Write("deny", "")
@@ -227,7 +241,7 @@ func TestWhatIsLeft(t *testing.T) {
 		t.Errorf("%+v", got.Leftovers)
 	}
 	fake.Forget("deny")
-	if status, raw := r.call("DELETE", "/api/remote/leftovers", ""); status != 204 {
+	if status, raw := r.change("DELETE", "/api/remote/leftovers", ""); status != 204 {
 		t.Errorf("%d %s", status, raw)
 	}
 	r.nothingLeft("cleared", fake, "7443")
@@ -235,30 +249,30 @@ func TestWhatIsLeft(t *testing.T) {
 	// The way of another address clears it as well.
 	r.check(remote.SaveUndo(r.dir, []tailscale.Place{place}))
 	fake.Write("at-7443", target)
-	r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`)
+	r.change("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`)
 	r.nothingLeft("another change", fake, "7443")
 
 	// Stopped after the record was written: what the record names stays.
 	r, fake = tailscaleRig(t)
-	r.call("PUT", "/api/remote", putTail)
+	r.change("PUT", "/api/remote", putTail)
 	r.check(remote.SaveUndo(r.dir, []tailscale.Place{place}))
 	if got := r.remoteStatus(); len(got.Leftovers) != 0 {
 		t.Errorf("%+v", got.Leftovers)
 	}
-	if status, _ := r.call("DELETE", "/api/remote/leftovers", ""); status != 204 || fake.At("7443") == "" {
+	if status, _ := r.change("DELETE", "/api/remote/leftovers", ""); status != 204 || fake.At("7443") == "" {
 		t.Errorf("%d, and the entry in use is gone", status)
 	}
 
 	// The removal could not do it: the address goes all the same, and the user is told what is left.
 	r.restarted()
 	fake.Write("deny", "")
-	if status, raw := r.call("DELETE", "/api/remote", ""); status != 202 {
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 {
 		t.Errorf("%d %s", status, raw)
 	}
 	if got := r.remoteStatus(); got.Origin != "" || len(got.Leftovers) != 1 {
 		t.Errorf("%+v", got)
 	}
-	if status, _ := r.call("DELETE", "/api/remote/leftovers?forget=true", ""); status != 204 || len(r.remoteStatus().Leftovers) != 0 {
+	if status, _ := r.change("DELETE", "/api/remote/leftovers?forget=true", ""); status != 204 || len(r.remoteStatus().Leftovers) != 0 {
 		t.Errorf("%d", status)
 	}
 }
@@ -267,7 +281,7 @@ func TestASetupOfTailscaleEndsWithItsLogin(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	own := browser(r.loginAs("one"), with("Origin", r.page))
 	r.reachedAt(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { r.call("DELETE", "/api/logins", "") }))
-	if status, raw := r.call("PUT", "/api/remote", `{"way":"tailscale","port":7443,"anyway":true}`, own); status != 401 || r.service.restarted != 0 {
+	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":7443,"anyway":true}`, own); status != 401 || r.service.restarted != 0 {
 		t.Errorf("%d %s", status, raw)
 	}
 	if record := r.server.recordNow(); record != nil {
@@ -279,7 +293,7 @@ func TestASetupOfTailscaleEndsWithItsLogin(t *testing.T) {
 // An address that Funnel makes public is closed, to those who are in as well, and opens when that is over.
 func TestAPublicAddressIsClosed(t *testing.T) {
 	r, fake := tailscaleRig(t)
-	r.call("PUT", "/api/remote", putTail)
+	r.change("PUT", "/api/remote", putTail)
 	var told []notifier.Event
 	r.server.cfg.Tell = func(ev notifier.Event) { told = append(told, ev) }
 	r.restarted()
@@ -325,16 +339,183 @@ func TestAPublicAddressIsClosed(t *testing.T) {
 	if len(told) != 1 {
 		t.Errorf("%+v", told)
 	}
-	// While nothing bad is known, an answer that does not come closes nothing: at a start of the machine
-	// tailscale can come later.
-	r.restarted()
+	// An answer that does not come closes nothing that is known to be private.
 	fake.Write("serve", "{")
 	look(true, true)
+	// After a start nothing is known: it can have been public before.
+	r.restarted()
+	look(false, true)
+	if got := r.remoteStatus(); !strings.Contains(got.Warning, "does not answer") || slices.Contains(got.Origins, tailOrigin) || !r.server.RemoteIsUnknown() {
+		t.Errorf("%+v", got)
+	}
+	fake.Forget("serve")
+	look(true, false)
+	if r.server.RemoteIsUnknown() {
+		t.Error("still unknown")
+	}
+}
+
+// Whoever comes by Funnel can name any host. Tailscale says which requests those are.
+func TestNothingComesByFunnel(t *testing.T) {
+	r, _ := tailscaleRig(t)
+	r.server.cfg.Config.AllowedOrigins = []string{yard}
+	r.restarted()
+	funnel := func(q *http.Request) { q.Header.Set("Tailscale-Funnel-Request", "?1") }
+	get := func(change ...func(*http.Request)) int {
+		status, _ := r.call("GET", "/", "", append(change, noToken)...)
+		return status
+	}
+	host := func(name string) func(*http.Request) { return func(q *http.Request) { q.Host = name } }
+	other := strings.TrimPrefix(yard, "https://")
+	if got := get(funnel, host(other)); got != 200 {
+		t.Errorf("a Funnel that the user made for an address of their own: %d", got)
+	}
+	r.change("PUT", "/api/remote", putTail)
+	for _, when := range []string{"set up", "restarted", "removed, and left"} {
+		switch when {
+		case "restarted":
+			r.restarted()
+			r.check(r.server.WatchRemote(t.Context()))
+		case "removed, and left":
+			r.check(remote.SaveUndo(r.dir, []tailscale.Place{{Name: "example.com", Port: 7443, To: testPort}}))
+			r.check(remote.Remove(r.dir))
+			r.restarted()
+		}
+		for _, name := range []string{other, "example.com:7443", "127.0.0.1", "localhost"} {
+			if got := get(funnel, host(name)); got != 403 {
+				t.Errorf("%s, by Funnel as %s: %d", when, name, got)
+			}
+		}
+		if got := get(host(other)); got != 200 {
+			t.Errorf("%s, another way: %d", when, got)
+		}
+	}
+}
+
+// What was let in just before the closing does not stay.
+func TestNothingStaysOpenAtAClosedAddress(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	r.check(r.server.WatchRemote(t.Context()))
+	fake.Write("public-7443", "")
+	r.check(r.server.WatchRemote(t.Context()))
+	q := httptest.NewRequest("POST", "/api/sessions", nil)
+	q.Host = "example.com:7443"
+	ctx, cancel := context.WithCancel(t.Context())
+	defer r.server.hold(q, &canceler{cancel})()
+	if ctx.Err() == nil {
+		t.Error("a connection stays")
+	}
+	w := httptest.NewRecorder()
+	if _, ok := r.server.begin(w, q); ok || w.Code != 403 {
+		t.Errorf("a change goes on: %d", w.Code)
+	}
+}
+
+// What Helmyard made for the port that it had before leads to whoever has that port now.
+func TestAnotherPortOfTheDaemon(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.server.cfg.Port = "7999"
+	r.restarted()
+	r.proxied(nil)
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus(); fake.At("7443") != "" || !strings.Contains(got.Warning, "another port now") {
+		t.Errorf("%q, %+v", fake.At("7443"), got)
+	}
+	fake.Write("at-7443", target) // the look could not do it
+	if status, raw := r.change("PUT", "/api/remote", putTail); status != 202 || fake.At("7443") != "http://127.0.0.1:7999" {
+		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
+	}
+	// One of the user's own stays.
+	r, fake = tailscaleRig(t)
+	fake.Write("at-7443", target)
+	r.change("PUT", "/api/remote", putTail)
+	r.server.cfg.Port = "7999"
+	r.restarted()
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus(); fake.At("7443") != target || !strings.Contains(got.Warning, "your own entry") {
+		t.Errorf("%q, %+v", fake.At("7443"), got)
+	}
+}
+
+// A setup that was stopped after it was served goes on with an entry that is still Helmyard's.
+func TestASetupThatWasStoppedGoesOn(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.check(remote.SaveUndo(r.dir, []tailscale.Place{{Name: "example.com", Port: 7443, To: testPort}}))
+	fake.Write("at-7443", target)
+	if status, raw := r.change("PUT", "/api/remote", putTail); status != 202 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	r.restarted()
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	r.nothingLeft("removed", fake, "7443")
+}
+
+// With Funnel on, the entry goes with the address. What the user changed and still leads here is not forgotten.
+func TestAPublicOrChangedEntryIsNotForgotten(t *testing.T) {
+	for _, change := range []struct{ method, body string }{{"DELETE", ""}, {"PUT", `{"way":"tailscale","port":443}`}} {
+		r, fake := tailscaleRig(t)
+		r.change("PUT", "/api/remote", putTail)
+		r.restarted()
+		fake.Write("public-7443", "")
+		if status, raw := r.change(change.method, "/api/remote", change.body); status != 202 {
+			t.Fatalf("%d %s", status, raw)
+		}
+		r.nothingLeft(change.method+" while public", fake, "7443")
+	}
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	fake.Write("serve", `{"TCP":{"7443":{"HTTPS":true}},"Web":{"example.com:7443":{"Handlers":{"/":{"Proxy":"`+target+`"},"/x":{"Text":"mine"}}}}}`)
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	if got := r.remoteStatus(); len(got.Leftovers) != 1 {
+		t.Errorf("%+v", got)
+	}
+	r.server.cfg.Remote = nil
+	r.service.restarted = 0
+	r.refuses("DELETE", "/api/remote/leftovers", "", "leftover")
+}
+
+// The user says yes to an address that was not proven, while the first try is still being undone.
+func TestTheAnswerToAQuestionWaitsForTheTakingAway(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.unreachable()
+	fake.Write("slow", "1")
+	if status, raw := r.call("PUT", "/api/remote", putTail); status != 409 || !strings.Contains(raw, "unreachable") {
+		t.Fatalf("%d %s", status, raw)
+	}
+	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":7443,"anyway":true}`); status != 202 || fake.At("7443") != target {
+		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
+	}
+}
+
+// The page can be open at the entry that goes, and the taking away can be slow: the answer is whole before.
+func TestTheAnswerComesBeforeTheTakingAway(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	fake.Write("slow", "2")
+	began := time.Now()
+	status, raw := r.call("DELETE", "/api/remote", "")
+	if took := time.Since(began); status != 202 || !strings.Contains(raw, "restarting") || took > 1500*time.Millisecond {
+		t.Errorf("%d %s after %s", status, raw, took)
+	}
+	if got := r.remoteStatus(); !got.Changing || len(got.Leftovers) != 0 {
+		t.Errorf("%+v", got)
+	}
+	eventually(t, "the entry goes", func() bool { return !r.remoteStatus().Changing })
+	r.nothingLeft("slowly", fake, "7443")
 }
 
 func TestWarningsAboutTheEntry(t *testing.T) {
 	r, fake := tailscaleRig(t)
-	r.call("PUT", "/api/remote", putTail)
+	r.change("PUT", "/api/remote", putTail)
 	r.restarted()
 	for text, want := range map[string]string{"{}": "does not serve", `{"TCP":{"7443":{"HTTP":true}}}`: "something else"} {
 		fake.Write("serve", text)
@@ -342,10 +523,6 @@ func TestWarningsAboutTheEntry(t *testing.T) {
 		if got := r.remoteStatus(); !strings.Contains(got.Warning, want) {
 			t.Errorf("%s: %q", text, got.Warning)
 		}
-	}
-	r.server.cfg.Port = "7999"
-	if got := r.server.remoteWarning(); !strings.Contains(got, "the port that Helmyard had before") {
-		t.Errorf("%q", got)
 	}
 }
 

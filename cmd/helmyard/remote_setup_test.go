@@ -22,6 +22,7 @@ type remoteFake struct {
 	tail      []string // of GET /api/remote/tailscale, in turn: a body or "STATUS body"; the last stays
 	then      string   // the status once the address was removed
 	deletions []string // refusals of DELETE, in turn
+	clears    int      // so many answers after a removal say that it still takes things away
 	removed   bool
 }
 
@@ -62,6 +63,10 @@ func (d *remoteFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status := d.status
 		if d.removed && d.then != "" {
 			status = d.then
+		}
+		if d.removed && d.clears > 0 {
+			d.clears--
+			status = strings.Replace(nothingSet, `"in_force":true`, `"in_force":true,"changing":true`, 1)
 		}
 		_, _ = io.WriteString(w, strings.ReplaceAll(status, "%START%", start))
 	case "PUT /api/remote", "DELETE /api/remote":

@@ -78,7 +78,10 @@ func TestUninstallLeavesWhatIsNotOurs(t *testing.T) {
 		// The daemon keeps what the record names, also when a change that stopped half way listed it.
 		"the user had it, and it is on the list": {false, nil, "before Helmyard"},
 		"something else now":                     {true, func(f *tailscaletest.Fake) { f.Write("at-7443", "http://127.0.0.1:3000") }, "something else"},
-		"made public by user":                    {true, func(f *tailscaletest.Fake) { f.Write("serve", `{"AllowFunnel":{"`+tailscaletest.Name+`:7443":true}}`) }, "Funnel"},
+		"made public by user":                    {true, func(f *tailscaletest.Fake) { f.Write("serve", `{"AllowFunnel":{"`+tailscaletest.Name+`:7443":true}}`) }, "something else"},
+		"changed, and leads here": {true, func(f *tailscaletest.Fake) {
+			f.Write("serve", `{"TCP":{"7443":{"TCPForward":"127.0.0.1:7171"}}}`)
+		}, "sudo tailscale serve --https=7443 off"},
 	} {
 		r, fake := withTailscale(t, c.made)
 		if c.before != nil {
@@ -91,7 +94,7 @@ func TestUninstallLeavesWhatIsNotOurs(t *testing.T) {
 		if len(fake.Changes()) != 0 || fake.At("7443") != had {
 			t.Errorf("%s: %q", name, fake.Changes())
 		}
-		r.said(name, c.said, "tailscale serve --https=7443 off")
+		r.said(name, c.said)
 	}
 }
 
@@ -146,4 +149,35 @@ func TestUninstallKeepsTheWordOnAProxy(t *testing.T) {
 	r.check(remote.Save(r.paths().data, remote.Record{Way: remote.Other, Origin: "https://h.example.com"}))
 	r.check(r.uninstall(Removal{}))
 	r.said("other", "Your own proxy or tunnel is not changed")
+}
+
+// The files that name what is to undo can be broken, and the data is kept.
+func TestUninstallSaysWhatItCannotRead(t *testing.T) {
+	for _, file := range []string{remote.RecordFile, remote.UndoFile} {
+		r, _ := withTailscale(t, true)
+		r.check(os.WriteFile(filepath.Join(r.paths().data, file), []byte("{"), 0o600))
+		r.check(r.uninstall(Removal{}))
+		r.said(file, file+" cannot be read", "tailscale serve status")
+		if strings.Contains(r.out.String(), "--purge deletes it") {
+			t.Errorf("%s: %s", file, r.out.String())
+		}
+	}
+}
+
+type askedNow func() string
+
+func (f askedNow) Read(p []byte) (int, error) { return copy(p, f()), nil }
+
+// The questions can stand for a while, and the daemon still runs then.
+func TestUninstallTakesAwayWhatWasSetUpWhileItAsked(t *testing.T) {
+	r, fake := withTailscale(t, true)
+	r.host.In, r.host.lines = askedNow(func() string {
+		fake.Write("at-443", tailTarget)
+		r.check(remote.SaveUndo(r.paths().data, []tailscale.Place{place(443)}))
+		return "delete\n"
+	}), nil
+	r.check(r.uninstall(Removal{Purge: true}))
+	if fake.At("443") != "" || fake.At("7443") != "" {
+		t.Errorf("still served: %q", fake.Changes())
+	}
 }

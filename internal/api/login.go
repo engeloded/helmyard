@@ -186,6 +186,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 		commandLine(w, r)
 		return
 	}
+	s.firstLook(r.Context())
 	if origin != "" && !slices.Contains(remote.HTTPS(s.origins()), origin) {
 		writeError(w, r, invalidRequest("Helmyard is not reached at this address over https"))
 		return
@@ -327,15 +328,12 @@ func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
 }
 
 // hold has a WebSocket closed when the server stops or, if it is a browser's, when its login ends.
-// One that was let in just before a logout is held only after it, so the login is looked up
-// once more.
+// One that was let in just before a logout, or before its address was closed, is held only after it, so both are
+// looked at once more.
 func (s *Server) hold(r *http.Request, c io.Closer) (release func()) {
 	login := loginOf(r)
 	release = s.gate.hold(c, login)
-	if login == "" {
-		return release
-	}
-	if !s.stillIn(login) {
+	if login != "" && !s.stillIn(login) || s.isShut(r) {
 		_ = c.Close()
 	}
 	return release

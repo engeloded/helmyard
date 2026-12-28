@@ -64,7 +64,11 @@ type Event struct {
 // pass through others' servers.
 func (e Event) Public() Event {
 	if e.Asks == NewDevice {
-		return Event{Key: e.Key, Title: e.Title, Message: what(e.Asks), Asks: e.Asks}
+		message := what(e.Asks)
+		if e.Key == addressKey {
+			message = "See the remote access in the settings"
+		}
+		return Event{Key: e.Key, Title: e.Title, Message: message, Asks: e.Asks}
 	}
 	return Event{Key: e.Key, Title: "A session needs you", Message: what(e.Asks), Asks: e.Asks,
 		LedgerID: e.LedgerID, SessionID: e.SessionID, InTerminal: e.InTerminal, Server: e.Server}

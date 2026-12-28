@@ -2,6 +2,7 @@ package doctor_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -116,5 +117,45 @@ func TestAListThatCannotBeReadIsSaid(t *testing.T) {
 		return c.Area == "remote access" && strings.Contains(c.Message, remote.UndoFile)
 	}) {
 		t.Errorf("%+v", checks)
+	}
+}
+
+// Each address has one line, and one that does not work is not called good by the daemon, which cannot see that.
+func TestOneLineForEachAddress(t *testing.T) {
+	place := tailscale.Place{Name: tailscaletest.Name, Port: 7443, To: "7171"}
+	other := tailscale.Place{Name: tailscaletest.Name, Port: 443, To: "7171"}
+	for name, c := range map[string]struct {
+		status string
+		answer string
+		left   []tailscale.Place
+		want   []string
+	}{
+		"turned off": {`{"BackendState":"Stopped"}`, `{"way":"tailscale","origin":"` + tailAt + `","in_force":true}`, nil, []string{"turned off"}},
+		"a leftover beside a warning": {tailscaletest.Up, `{"way":"tailscale","origin":"` + tailAt + `","in_force":true,"warning":"it is closed"}`,
+			[]tailscale.Place{other}, []string{other.Origin() + " is still served", "it is closed"}},
+	} {
+		fake := tailscaletest.New(t)
+		fake.Write("status", c.status)
+		fake.Write("at-7443", tailTarget)
+		fake.Write("at-443", tailTarget)
+		m := healthy(t)
+		m.Tailscale = fake.Program()
+		if err := os.MkdirAll(m.DataDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		record := remote.Record{Way: remote.Tailscale, Origin: tailAt, Tailscale: &remote.Served{Place: place, Made: true}}
+		if err := errors.Join(remote.Save(m.DataDir, record), remote.SaveUndo(m.DataDir, c.left)); err != nil {
+			t.Fatal(err)
+		}
+		checks := doctor.Run(t.Context(), doctor.Options{API: remoteAnswers{answers{"GET /api/remote": c.answer}, nil}, Host: &m.Host, NoAgents: true, Timing: quick})
+		checks = slices.DeleteFunc(checks, func(c doctor.Check) bool { return c.Area != "remote access" })
+		if len(checks) != len(c.want) {
+			t.Fatalf("%s: %+v", name, checks)
+		}
+		for i, want := range c.want {
+			if checks[i].Level == doctor.OK || !strings.Contains(checks[i].Message, want) {
+				t.Errorf("%s: %+v, not %q", name, checks[i], want)
+			}
+		}
 	}
 }

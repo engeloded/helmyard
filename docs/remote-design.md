@@ -179,8 +179,10 @@ Built. What users need is in [remote-access.md](remote-access.md#tailscale).
 - **`tailscale serve status --json` is read first, and an entry that is not ours is never replaced.** The login cookie goes to
   every service on that hostname, on any port.
 - **Funnel on our port is refused.** It is checked again while the daemon runs and in `doctor`; when it was turned on later, the
-  address is closed and an alert raised, until it is off again.
-- Undo with `tailscale serve --https=PORT off`, only if the entry is still what we wrote. Never `serve reset`, `down` or `logout`.
+  address is closed and an alert raised, until it is off again. After a start the address is closed until there was an answer. A
+  request with the header `Tailscale-Funnel-Request`, which Tailscale sets itself, is refused whatever host it names.
+- Undo with `tailscale serve --https=PORT off`, only if the entry is still what we wrote, with Funnel on or off. One that was
+  changed and still leads here stays on the list. Never `serve reset`, `down` or `logout`.
 - **What is to be undone has a list of its own,** `remote-undo.json` in the data folder. A change writes to it what it made or
   is about to make, and takes away what the record does not name. So a change that stops half way, or that Tailscale refuses,
   leaves nothing that is forgotten. `helmyard uninstall` reads the list and the record, and asks Tailscale itself.

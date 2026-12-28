@@ -205,14 +205,14 @@ export function getTailscale(): Promise<TailscaleStatus> {
   return get('/remote/tailscale')
 }
 
-/** Tries again to take away what an earlier change left, or with `forget` only drops the list. */
 /** Has the daemon look now whether the address is as it should be. The status says what it found. */
 export async function lookAtRemote(): Promise<void> {
   await call('/remote/look', { method: 'POST' })
 }
 
-export function clearLeftovers(forget: boolean): Promise<void> {
-  return change('DELETE', forget ? '/remote/leftovers?forget=true' : '/remote/leftovers')
+/** Tries again to take away what an earlier change left, or drops the list of it. */
+export async function clearLeftovers(forget: boolean): Promise<void> {
+  await call(forget ? '/remote/leftovers?forget=true' : '/remote/leftovers', { method: 'DELETE' })
 }
 
 /** A code for one more device, with the link and the QR code for `origin`. */

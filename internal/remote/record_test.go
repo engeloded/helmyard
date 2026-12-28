@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/helmyard/internal/tailscale"
 )
 
 func TestTheRecord(t *testing.T) {
@@ -112,6 +114,28 @@ func TestParseOrigin(t *testing.T) {
 	} {
 		if got, err := ParseOrigin(typed); err == nil {
 			t.Errorf("%q: %q", typed, got)
+		}
+	}
+}
+
+// A list of another version can name what this one would not take away.
+func TestAListThatIsNotKnownIsNoEmptyOne(t *testing.T) {
+	place := tailscale.Place{Name: "yard.tail1234.ts.net", Port: 7443, To: "7171"}
+	dir := t.TempDir()
+	if err := SaveUndo(dir, []tailscale.Place{place}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, UndoFile)
+	good, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"", "{", "{}", strings.Replace(string(good), `"version":1`, `"version":2`, 1), strings.Replace(string(good), "7443", "0", 1)} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if places, err := ToUndo(dir); err == nil {
+			t.Errorf("%q: %v", text, places)
 		}
 	}
 }

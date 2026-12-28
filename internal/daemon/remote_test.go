@@ -13,6 +13,8 @@ import (
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
 )
 
 // The address of the record is let in by the daemon that starts with it, and a broken record adds none
@@ -89,4 +91,44 @@ func TestTheAlertsOpenTheRecordedAddress(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("no alert")
 	}
+}
+
+// The daemon looks at the entry by itself: often until Tailscale answers, and then again and again.
+func TestTheDaemonLooksAtTheEntry(t *testing.T) {
+	every, soon := remoteEvery, remoteSoon
+	remoteEvery, remoteSoon = 50*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { remoteEvery, remoteSoon = every, soon })
+	r := newRig(t)
+	fake := tailscaletest.New(t)
+	fake.Write("serve", "{") // not up yet
+	r.opts.Tailscale = fake.Program()
+	r.check(appdir.Prepare(r.opts.DataDir))
+	place := tailscale.Place{Name: tailscaletest.Name, Port: 7443, To: "7171"}
+	r.check(remote.Save(r.opts.DataDir, remote.Record{Way: remote.Tailscale, Origin: place.Origin(), Tailscale: &remote.Served{Place: place}}))
+	d, stop := r.serve()
+	defer stop()
+	becomes := func(when string, want int) {
+		t.Helper()
+		got := 0
+		for deadline := time.Now().Add(10 * time.Second); got != want; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %d", when, got)
+			}
+			req, err := http.NewRequest("GET", "http://"+d.Addr()+"/", nil)
+			r.check(err)
+			req.Host = place.Name + ":7443"
+			res, err := http.DefaultClient.Do(req)
+			r.check(err)
+			_ = res.Body.Close()
+			got = res.StatusCode
+		}
+	}
+	becomes("no answer yet", 403)
+	fake.Write("at-7443", "http://127.0.0.1:7171")
+	fake.Forget("serve")
+	becomes("private", 200)
+	fake.Write("public-7443", "")
+	becomes("public", 403)
+	fake.Forget("public-7443")
+	becomes("private again", 200)
 }

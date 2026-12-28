@@ -117,6 +117,15 @@ func TestRemoteStatusWarnsAndTellsWhatIsLeft(t *testing.T) {
 	}
 }
 
+// Nothing is said to be gone before it is known.
+func TestRemoteOffWaitsForTheEnd(t *testing.T) {
+	stillThere := strings.Replace(nothingSet, `"in_force":true`, `"in_force":true,`+leftOver, 1)
+	remoteIn(t, &remoteFake{status: tailSet, then: stillThere, clears: 3}, nil, 80)
+	if code, out := command("remote", "off", "--yes"); code != 0 || strings.Contains(out, "taken away") || !strings.Contains(out, "could not") {
+		t.Errorf("%d %s", code, out)
+	}
+}
+
 func TestRemoteOffOfTailscale(t *testing.T) {
 	const gone, clear, forget = "DELETE /api/remote", "DELETE /api/remote/leftovers", "DELETE /api/remote/leftovers?forget=true"
 	stillThere := strings.Replace(nothingSet, `"in_force":true`, `"in_force":true,`+leftOver, 1)

@@ -39,18 +39,22 @@ Helmyard runs `tailscale serve` for the port, checks that the address leads here
 first use of an address makes its certificate, which can take a minute.
 
 **Never turn Funnel on for this port.** It would put your login page on the public internet. Helmyard does not set up an
-address on such a port. When Funnel is turned on later, Helmyard closes the address when it sees it, which it looks for
-every two minutes, says so in an alert, and opens it again once Funnel is off. `helmyard remote status` and `helmyard doctor` say what
-is wrong with an address.
+address on such a port. When Funnel is turned on later, Helmyard refuses what comes by it. It also looks every two minutes,
+closes the address while Funnel is on for it, and says so in an alert. After a start the address is closed until Tailscale has
+answered once. `helmyard remote status` and `helmyard doctor` say what is wrong with an address.
 
 **Undoing it.** `helmyard remote off`, another address and `helmyard uninstall` take away the entry that Helmyard made, if it
-is still what Helmyard wrote. An entry that you made before, or changed since, stays. Helmyard never runs `serve reset`,
+is still what Helmyard wrote. An entry that you made before, or changed since, stays; one that you changed and that still leads
+to Helmyard is named. Helmyard never runs `serve reset`,
 `down` or `logout`. When it cannot take an entry away, for example without Tailscale's permission, it names it with the
 command:
 
 ```sh
-tailscale serve --https=7443 off
+sudo tailscale serve --https=7443 off      # on a Mac without sudo
 ```
+
+**When `listen` gets another port,** the entry no longer leads to Helmyard. Helmyard takes its own away, so that no other
+program on the old port gets what your devices send. Set the address up again.
 
 `helmyard remote off` tries again when no address is set up any more. `helmyard uninstall --purge` deletes Helmyard's list of
 such entries with its data, so note the command that it prints.

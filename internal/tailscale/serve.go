@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -23,8 +25,12 @@ const (
 	Public Entry = "public"
 )
 
-// ErrTaken says that something else is served at the port.
-var ErrTaken = errors.New("tailscale serves something else at this port")
+var (
+	// ErrTaken says that something else is served at the port.
+	ErrTaken = errors.New("tailscale serves something else at this port")
+	// ErrChanged is an entry that is no longer what Serve made, and still leads to this Helmyard.
+	ErrChanged = errors.New("the entry of tailscale was changed by hand and still leads to Helmyard, so it stays")
+)
 
 // Place is an address of this machine and what it is to lead to.
 type Place struct {
@@ -62,15 +68,23 @@ type serveConfig struct {
 
 // Look says what is at the place now.
 func (p *Program) Look(ctx context.Context, at Place) (Entry, error) {
-	raw, err := p.run(ctx, readTimeout, "serve", "status", "--json")
+	config, err := p.served(ctx)
 	if err != nil {
 		return "", err
 	}
+	return config.at(at), nil
+}
+
+func (p *Program) served(ctx context.Context) (*serveConfig, error) {
+	raw, err := p.run(ctx, readTimeout, "serve", "status", "--json")
+	if err != nil {
+		return nil, err
+	}
 	var config *serveConfig
 	if json.Unmarshal(raw, &config) != nil {
-		return "", ErrUnclear
+		return nil, ErrUnclear
 	}
-	return config.at(at), nil
+	return config, nil
 }
 
 func (c *serveConfig) at(at Place) Entry {
@@ -99,6 +113,37 @@ func (c *serveConfig) at(at Place) Entry {
 		return Ours
 	}
 	return found
+}
+
+// leadsHere reports whether anything at the port hands requests to Helmyard, whatever else it does.
+func (c *serveConfig) leadsHere(at Place) bool {
+	port := strconv.Itoa(at.Port)
+	for _, one := range c.all() {
+		var tcp struct{ TCPForward string }
+		if json.Unmarshal(one.TCP[port], &tcp) == nil && isLocal(tcp.TCPForward, at.To) {
+			return true
+		}
+		for key, raw := range one.Web {
+			var web struct {
+				Handlers map[string]struct{ Proxy string }
+			}
+			if portOf(key) != port || json.Unmarshal(raw, &web) != nil {
+				continue
+			}
+			for _, handler := range web.Handlers {
+				if to, err := url.Parse(handler.Proxy); err == nil && isLocal(to.Host, at.To) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func isLocal(address, port string) bool {
+	host, to, err := net.SplitHostPort(address)
+	ip := net.ParseIP(host)
+	return err == nil && to == port && (host == "" || host == "localhost" || ip != nil && ip.IsLoopback())
 }
 
 // all are the lasting entries and those of a serve that runs in a terminal.
@@ -178,27 +223,40 @@ func (p *Program) Serve(ctx context.Context, at Place) (made bool, err error) {
 	return err == nil, err
 }
 
-// OffCommand is what the user runs to take an entry away by hand.
-func (at Place) OffCommand() string {
-	return "tailscale serve --https=" + strconv.Itoa(at.Port) + " off"
+// OffCommand is what the user runs to take an entry away by hand. On Linux only root may always do it.
+func (at Place) OffCommand() string { return at.offCommand(runtime.GOOS) }
+
+func (at Place) offCommand(goos string) string {
+	command := "tailscale serve --https=" + strconv.Itoa(at.Port) + " off"
+	if goos == "linux" {
+		return "sudo " + command
+	}
+	return command
 }
 
-// Unserve takes the entry away if it is still the one that Serve made. left says that something else is
-// there now, which stays.
+// Unserve takes the entry away if it is still the one that Serve made, also when Funnel opens it. left says that
+// something else is there now, which stays. If that leads to Helmyard, it is ErrChanged.
 func (p *Program) Unserve(ctx context.Context, at Place) (left bool, err error) {
-	entry, err := p.Look(ctx, at)
-	if err != nil || entry == None {
+	if !at.IsValid() {
+		return false, ErrUnclear
+	}
+	config, err := p.served(ctx)
+	if err != nil || config == nil {
 		return false, err
 	}
-	if entry != Ours {
-		return true, nil
+	switch {
+	case config.isOurs(at, strconv.Itoa(at.Port)):
+	case config.leadsHere(at):
+		return true, ErrChanged
+	default:
+		return config.at(at) != None, nil
 	}
 	if _, err := p.run(ctx, writeTimeout, "serve", "--yes", "--https="+strconv.Itoa(at.Port), "off"); err != nil {
 		return false, err
 	}
-	entry, err = p.Look(ctx, at)
-	if err == nil && entry == Ours {
+	config, err = p.served(ctx)
+	if err == nil && config != nil && config.leadsHere(at) {
 		err = ErrUnclear
 	}
-	return err == nil && entry != None, err
+	return false, err
 }

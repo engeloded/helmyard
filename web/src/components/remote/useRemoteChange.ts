@@ -17,7 +17,7 @@ const answerMs = (change: Change) => (change?.way === 'tailscale' ? 110_000 : 40
 
 /** Setting up Tailscale can go on for 80 s after its answer was lost, so it takes longer to tell that the
  *  daemon stays. Below the 90 s after which the wait gives up. */
-const STAYS_TAILSCALE = 60
+const STAYS_TAILSCALE = 85
 
 /** An address to set, or null to remove the one there is. With Tailscale the origin is the one that the
  *  daemon named for the port. */

@@ -39,14 +39,15 @@ case "$*" in
 "status --json --peers=false") cat status ;;
 "serve status --json")
 	[ -e serve ] && { cat serve; exit; }
-	tcp=; web=
+	tcp=; web=; public=
 	for one in at-*; do
 		[ -e "$one" ] || continue
 		port=${one#at-}
 		tcp="$tcp${tcp:+,}\"$port\":{\"HTTPS\":true}"
 		web="$web${web:+,}\"` + Name + `:$port\":{\"Handlers\":{\"/\":{\"Proxy\":\"$(cat "$one")\"}}}"
+		[ -e "public-$port" ] && public="$public${public:+,}\"` + Name + `:$port\":true"
 	done
-	echo "{\"TCP\":{$tcp},\"Web\":{$web}}" ;;
+	echo "{\"TCP\":{$tcp},\"Web\":{$web},\"AllowFunnel\":{$public}}" ;;
 "serve --bg --yes --https="*" http://127.0.0.1:"*)
 	[ -e deny ] && { echo "error: Access denied: serve config denied" >&2; exit 1; }
 	[ -e idle ] && { echo "To use it, visit: https://login.example/secret"; exit; }
@@ -55,7 +56,8 @@ case "$*" in
 "serve --yes --https="*" off")
 	[ -e deny ] && { echo "error: Access denied: serve config denied" >&2; exit 1; }
 	port=${3#--https=}
-	rm "at-$port" ;;
+	[ -e slow ] && sleep "$(cat slow)"
+	rm -f "at-$port" "public-$port" ;;
 *) echo "the fake does not know: $*" >&2; exit 8 ;;
 esac
 `
@@ -78,7 +80,8 @@ func (f *Fake) Program() *tailscale.Program {
 }
 
 // Write sets what it answers: "status", or "serve" for the whole of what is served. With "deny" it lets nothing
-// be changed, with "idle" it does nothing and says a link, and with "hang" it does not end.
+// be changed, with "idle" it does nothing and says a link, with "hang" it does not end, and with "slow" it takes
+// that many seconds to take an entry away. "public-PORT" is Funnel turned on for what is served there.
 func (f *Fake) Write(name, text string) { f.t.Helper(); f.write(name, text, 0o600) }
 
 func (f *Fake) write(name, text string, mode os.FileMode) {

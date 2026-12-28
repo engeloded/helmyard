@@ -56,6 +56,8 @@ type RemoteStatus struct {
 	Newer   bool   `json:"newer,omitempty"`
 	// Warning says what is wrong with an address that is in force.
 	Warning string `json:"warning,omitempty"`
+	// Changing says that a change is under way. What it leaves is known after it.
+	Changing bool `json:"changing,omitempty"`
 	// Leftovers are what Helmyard made for an earlier address and could not take away.
 	Leftovers []RemoteLeftover `json:"leftovers"`
 	// Ways are those that can be set up here.
@@ -75,8 +77,9 @@ type remoteRestart struct {
 }
 
 func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
+	s.firstLook(r.Context())
 	record, problem := remote.Load(s.cfg.DataDir)
-	out := RemoteStatus{Ways: s.ways(), Leftovers: s.leftovers(), Origins: remote.HTTPS(s.origins()), StartedAt: s.started, InForce: sameRecord(record, s.cfg.Remote)}
+	out := RemoteStatus{Changing: s.remoteBusy.Load(), Ways: s.ways(), Leftovers: s.leftovers(), Origins: remote.HTTPS(s.origins()), StartedAt: s.started, InForce: sameRecord(record, s.cfg.Remote)}
 	if record != nil {
 		out.Way, out.Origin, out.Unproven = record.Way, record.Origin, record.Unproven
 	}
@@ -144,7 +147,7 @@ func (s *Server) setRemote(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if s.lockRemote(w) {
-			defer s.remoteMu.Unlock()
+			defer s.unlockRemote()
 			s.setTailscale(w, r, body.Port, body.Anyway, body.Leave)
 		}
 		return
@@ -157,7 +160,7 @@ func (s *Server) setRemote(w http.ResponseWriter, r *http.Request) {
 	if !s.lockRemote(w) {
 		return
 	}
-	defer s.remoteMu.Unlock()
+	defer s.unlockRemote()
 	ctx, done, ok := s.act(w, r)
 	if !ok {
 		return
@@ -175,13 +178,30 @@ func (s *Server) setRemote(w http.ResponseWriter, r *http.Request) {
 	s.replaceRemote(w, r, next, func() bool { return s.changeRemote(ctx, w, r, next, body.Leave) })
 }
 
+// clearingWait is how long a change waits for the end of the one before it.
+const clearingWait = 5 * time.Second
+
 // lockRemote lets one change of the remote access run at a time, or answers that one does.
 func (s *Server) lockRemote(w http.ResponseWriter) bool {
-	if s.remoteMu.TryLock() {
-		return true
+	for until := time.Now().Add(clearingWait); ; time.Sleep(50 * time.Millisecond) {
+		if s.remoteMu.TryLock() {
+			s.remoteBusy.Store(true)
+			return true
+		}
+		// The change before has its answer already and only takes away what is not needed: the user, who has
+		// answered a question to it, is not to be told to come again.
+		if !s.remoteClearing.Load() || time.Now().After(until) {
+			break
+		}
 	}
 	writeJSON(w, http.StatusConflict, apiError{Error: "the remote access is being changed already: try again in some seconds", Reason: reasonCheckRuns})
 	return false
+}
+
+func (s *Server) unlockRemote() {
+	s.remoteBusy.Store(false)
+	s.remoteClearing.Store(false)
+	s.remoteMu.Unlock()
 }
 
 // takesOutcome says whether an address may be recorded after its check, or answers why not.
@@ -221,7 +241,7 @@ func (s *Server) removeRemote(w http.ResponseWriter, r *http.Request) {
 	if !s.lockRemote(w) {
 		return
 	}
-	defer s.remoteMu.Unlock()
+	defer s.unlockRemote()
 	s.replaceRemote(w, r, nil, func() bool { return s.changeRemote(ctx, w, r, nil, r.URL.Query().Get("leave") == "true") })
 }
 

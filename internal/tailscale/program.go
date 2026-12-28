@@ -88,14 +88,14 @@ func (p *Program) run(ctx context.Context, limit time.Duration, args ...string) 
 	switch {
 	case ctx.Err() != nil:
 		return nil, failure{args[0], ctx.Err()}
-	case err != nil && isDenied(complaint.String()+out.String()):
+	case err != nil && isDenied(complaint.buffer.String()+out.buffer.String()):
 		return nil, ErrDenied
 	case err != nil:
 		return nil, failure{args[0], err}
 	case out.over:
 		return nil, ErrUnclear
 	}
-	return out.Bytes(), nil
+	return out.buffer.Bytes(), nil
 }
 
 func isDenied(said string) bool {
@@ -105,15 +105,15 @@ func isDenied(said string) bool {
 
 // bounded keeps the first max bytes and takes the rest without a word, so that the program is not held up.
 type bounded struct {
-	bytes.Buffer
-	max  int
-	over bool
+	buffer bytes.Buffer // not embedded: it would be filled past Write
+	max    int
+	over   bool
 }
 
 func (b *bounded) Write(p []byte) (int, error) {
-	keep := min(len(p), b.max-b.Len())
+	keep := min(len(p), b.max-b.buffer.Len())
 	b.over = b.over || keep < len(p)
-	b.Buffer.Write(p[:keep])
+	b.buffer.Write(p[:keep])
 	return len(p), nil
 }
 

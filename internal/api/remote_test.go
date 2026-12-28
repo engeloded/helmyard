@@ -52,7 +52,7 @@ func (r *rig) reachedAt(h http.Handler) {
 func (r *rig) refuses(method, path, body, reason string, change ...func(*http.Request)) {
 	r.t.Helper()
 	before, _ := os.ReadFile(filepath.Join(r.dir, remote.RecordFile))
-	status, raw := r.call(method, path, body, change...)
+	status, raw := r.change(method, path, body, change...)
 	if status != 409 || !strings.Contains(raw, `"reason":"`+reason+`"`) {
 		r.t.Errorf("%s %s: %d %s, not %s", method, body, status, raw, reason)
 	}

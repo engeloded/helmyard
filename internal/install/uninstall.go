@@ -92,8 +92,8 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 		return err
 	}
 	u.askLinger(ctx)
+	u.sayUnread(r.Purge)
 	if r.Purge {
-		u.sayUnread()
 		u.purge, err = u.h.confirmPurge(u.p)
 	}
 	return err

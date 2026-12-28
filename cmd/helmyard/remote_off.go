@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/api"
 	"github.com/engeloded/helmyard/internal/client"
@@ -69,10 +70,18 @@ func (c *call) sayWhatWasUndone(way remote.Way) error {
 		return nil
 	}
 	var now api.RemoteStatus
-	if _, err := c.ask(http.MethodGet, "/api/remote", nil, &now); err != nil {
-		return err
+	for until := time.Now().Add(undoWait); ; time.Sleep(restartEvery) {
+		now = api.RemoteStatus{}
+		if _, err := c.ask(http.MethodGet, "/api/remote", nil, &now); err != nil {
+			return err
+		}
+		if !now.Changing || time.Now().After(until) {
+			break
+		}
 	}
 	switch {
+	case now.Changing:
+		fmt.Fprintln(c.stdout, "Helmyard is still taking away what it had Tailscale serve for it. helmyard remote says later whether anything is left.")
 	case len(now.Leftovers) > 0:
 		c.printLeftovers(now.Leftovers)
 	case way == remote.Tailscale:
@@ -132,7 +141,7 @@ func (c *call) forgetList(ask *asker, err error) (forgot bool, failed error) {
 		return false, nil
 	}
 	fmt.Fprintf(c.stdout, "%s\nIt is the list of what Tailscale may still serve for Helmyard. Look first: tailscale serve status\n"+
-		"and take away what was for Helmyard with: tailscale serve --https=PORT off\n", plain(refused.Message))
+		"and take away what was for Helmyard with: tailscale serve --https=PORT off (with sudo on Linux)\n", plain(refused.Message))
 	if !ask.yes("Forget the list?") {
 		return false, nil
 	}

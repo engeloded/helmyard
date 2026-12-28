@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AUTH_INVALID_EVENT,
   checkLogin,
+  clearLeftovers,
   createNotificationsWebSocket,
   createServerWebSocket,
   createWebSocket,
@@ -250,5 +251,13 @@ describe('a change of the remote access', () => {
     const asked = change(limit.signal)
     limit.abort()
     await expect(asked).rejects.toThrow('given up')
+  })
+})
+
+describe('what a change of the remote access left', () => {
+  it.each([[false, '/api/remote/leftovers'], [true, '/api/remote/leftovers?forget=true']])('is cleared with an answer that has nothing in it, forget %s', async (forget, path) => {
+    fetchMock.mockResolvedValue(answer(204))
+    await expect(clearLeftovers(forget)).resolves.toBeUndefined()
+    expect(String(fetchMock.mock.calls[0][0]).endsWith(path)).toBe(true)
   })
 })
