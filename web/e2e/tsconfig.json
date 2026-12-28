@@ -10,5 +10,5 @@
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": [".", "../demo", "../playwright.config.ts"]
+  "include": [".", "../demo", "../e2e-vm", "../playwright.config.ts", "../playwright.vm.config.ts"]
 }

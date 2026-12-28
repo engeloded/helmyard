@@ -3,7 +3,7 @@
 
 DIST := internal/webui/dist
 
-.PHONY: build web release lint test test-web test-tasks e2e e2e-small
+.PHONY: build web release lint test test-web test-tasks e2e e2e-small e2e-vm
 
 build: web
 	go build -trimpath -o bin/helmyard ./cmd/helmyard
@@ -28,7 +28,7 @@ lint: web/node_modules/.package-lock.json
 	golangci-lint run
 	GOOS=darwin golangci-lint run
 	cd web && npm run lint && npm run typecheck
-	shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh .github/scripts/*.sh .github/rulesets/*.sh
+	shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh test/vm/*.sh .github/scripts/*.sh .github/rulesets/*.sh
 
 # Few packages at a time: they start tmux servers and the host can be shared.
 test: test-web test-tasks
@@ -54,3 +54,7 @@ e2e: build
 
 e2e-small: build
 	cd web && npm run test:e2e:small
+
+# Only on a Proxmox host: installs a release in a throwaway virtual machine there. See test/vm/run.sh.
+e2e-vm: web/node_modules/.package-lock.json
+	test/vm/run.sh "$(STORAGE)" "$(RELEASE)"
