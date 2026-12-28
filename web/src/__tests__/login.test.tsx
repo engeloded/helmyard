@@ -51,7 +51,7 @@ describe('LoginPage', () => {
     expect(commonNameMock).toHaveBeenCalledWith(window.location.hostname)
     fireEvent.change(await field(), { target: { value: 'abcd' } })
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
-    await waitFor(() => expect(logInMock).toHaveBeenCalledWith('abcd'))
+    await waitFor(() => expect(logInMock).toHaveBeenCalledWith('abcd', expect.any(String)))
   })
 
   it('offers the code at any other address', async () => {
