@@ -35,6 +35,10 @@ const (
 	comesBack = 60 * time.Second
 	isReached = 10 * time.Second
 	lookEvery = 200 * time.Millisecond
+	// isBack bounds the way back, which goes on after a Ctrl-C.
+	isBack = 2 * time.Minute
+	// isSaved bounds a request that changes something, which a Ctrl-C does not cut off either.
+	isSaved = 30 * time.Second
 )
 
 // opening is one run of the question how the user opens Helmyard.
@@ -60,15 +64,20 @@ func networkCommand(args []string, stdout, stderr io.Writer) int {
 		return tunnelCommand(args[1:], stdout, stderr)
 	}
 	flags := flag.NewFlagSet(networkCommandName, flag.ContinueOnError)
-	listen := flags.String("listen", "", "")
+	listen, public := flags.String("listen", "", ""), flags.Bool("public", false, "")
 	return installer(flags, args, stdout, stderr, func(ctx context.Context, h *install.Host) error {
 		o := openingOn(ctx, h, stdout)
 		if *listen != "" {
-			return o.at(*listen)
+			return o.at(*listen, *public)
+		}
+		if *public {
+			return errPublicAlone
 		}
 		return o.ask()
 	})
 }
+
+var errPublicAlone = errors.New("--public goes with --listen ADDRESS")
 
 func openingOn(ctx context.Context, h *install.Host, stdout io.Writer) *opening {
 	o := &opening{
@@ -83,7 +92,13 @@ func openingOn(ctx context.Context, h *install.Host, stdout io.Writer) *opening 
 		},
 	}
 	if h.Terminal {
-		o.line = h.Line
+		o.line = func() (string, error) {
+			line, err := h.Line()
+			if ctx.Err() != nil {
+				err = fmt.Errorf("nothing was changed: %w", errInterrupted)
+			}
+			return line, err
+		}
 	}
 	return o
 }
@@ -154,6 +169,14 @@ func (o *opening) ask() error {
 		return err
 	}
 	o.say("%s", now.text())
+	file, err := o.file()
+	if err != nil {
+		return err
+	}
+	later := file.later(now)
+	if later != "" {
+		o.say("After its next start it answers at %s too: that is saved in the configuration.", webAddress(later))
+	}
 	if o.line == nil {
 		o.say("\nTo open it at one address of this machine, over plain HTTP:  %[1]s %[2]s --listen ADDRESS\n"+
 			"To have it answer on this machine only:                       %[1]s %[2]s --listen 127.0.0.1\n"+
@@ -161,11 +184,15 @@ func (o *opening) ask() error {
 		return nil
 	}
 	fmt.Fprint(o.out, question)
-	switch o.choose("Your choice (Enter changes nothing): ", 3, 0) {
+	way, err := o.choose("Your choice (Enter changes nothing): ", 3, 0)
+	if err != nil {
+		return err
+	}
+	switch way {
 	case 1:
 		return o.directly(now)
 	case 2:
-		return o.throughSSH(now)
+		return o.throughSSH(now, later)
 	case 3:
 		o.say("%s", o.seat.fromAnother())
 		return nil
@@ -174,19 +201,30 @@ func (o *opening) ask() error {
 	return o.login()
 }
 
+// answer reads a line. The end of the input is an empty one, and only a Ctrl-C is an error.
+func (o *opening) answer() (string, error) {
+	line, err := o.line()
+	if errors.Is(err, errInterrupted) {
+		o.say("")
+		return "", err
+	}
+	if err != nil {
+		o.say("")
+		return "", nil
+	}
+	return line, nil
+}
+
 // choose reads a number up to most. Enter, or an end of the input, is the fallback.
-func (o *opening) choose(ask string, most, fallback int) int {
+func (o *opening) choose(ask string, most, fallback int) (int, error) {
 	for {
 		fmt.Fprint(o.out, ask)
-		line, err := o.line()
+		line, err := o.answer()
 		if err != nil || line == "" {
-			if err != nil {
-				o.say("")
-			}
-			return fallback
+			return fallback, err
 		}
 		if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= most {
-			return n
+			return n, nil
 		}
 		o.say("Type a number from 1 to %d.", most)
 	}
@@ -226,43 +264,60 @@ func (o *opening) directly(now listening) error {
 		for i, one := range all {
 			o.say("  %d. %s", i+1, one.text(o.seat.reach))
 		}
-		at = all[o.choose("Your choice [1]: ", len(all), 1)-1]
+		n, err := o.choose("Your choice [1]: ", len(all), 1)
+		if err != nil {
+			return err
+		}
+		at = all[n-1]
 	}
 	_, port := now.parts()
 	target := net.JoinHostPort(at.ip.String(), port)
 	if target != now.Address {
-		o.say("\nHelmyard will answer at %s, besides this machine itself.\n%s", webAddress(target), risk(at.ip))
-		if !o.agrees(at.ip) {
+		o.say("\nHelmyard will answer at %s, besides this machine itself.\n%s", webAddress(target), plainHTTP)
+		warning := o.warning(at.ip)
+		if warning != "" {
+			o.say("\nWARNING: %s", warning)
+		}
+		agreed, err := o.agrees(warning != "")
+		if err != nil {
+			return err
+		}
+		if !agreed {
 			o.say("\nNothing was changed.\n")
 			return o.login()
 		}
-		if err := o.move(now.Address, target); err != nil {
-			return err
-		}
+	}
+	if err := o.settle(now, target); err != nil {
+		return err
 	}
 	return o.opened(target)
 }
 
-// risk is said before an address is opened, whoever asked for it.
-func risk(ip netip.Addr) string {
-	text := `This is plain HTTP and not encrypted. Whoever can read the traffic can take over the login and run programs
+// plainHTTP is said before an address is opened, whoever asked for it.
+const plainHTTP = `This is plain HTTP and not encrypted. Whoever can read the traffic can take over the login and run programs
 as you. A VPN protects it only as far as its gateway. Do this only on a network that you trust.`
-	if !isPrivate(ip) {
-		text += "\n\nWARNING: " + ip.String() + " is not a private address. This may open Helmyard to the whole internet, where\n" +
+
+// warning says why an address may be open to the internet, "" when nothing speaks for that. A provider
+// can lead a public address to a private one, which shows only in where the user comes from.
+func (o *opening) warning(ip netip.Addr) string {
+	from := o.seat.client
+	switch {
+	case !isPrivate(ip):
+		return ip.String() + " is not a private address. This may open Helmyard to the whole internet, where\n" +
 			"nobody should put it with only its own login in front."
+	case !ip.IsLoopback() && from.IsValid() && from.IsGlobalUnicast() && !isPrivate(from):
+		return "you came in from the internet, from " + from.String() + ". So this port may be reachable from there too,\n" +
+			"if the firewall lets it, where nobody should put Helmyard with only its own login in front.\n" +
+			"And a link with " + ip.String() + " may not open from your computer. Then use way 2, through SSH only."
 	}
-	return text
+	return ""
 }
 
 // agrees wants a whole word for an address that may be on the internet.
-func (o *opening) agrees(ip netip.Addr) bool {
-	fmt.Fprint(o.out, map[bool]string{true: "Open it? [y/N] ", false: "Type yes to open it all the same: "}[isPrivate(ip)])
-	line, err := o.line()
-	if err != nil {
-		o.say("")
-		return false
-	}
-	return line == "yes" || line == "y" && isPrivate(ip)
+func (o *opening) agrees(isRisky bool) (bool, error) {
+	fmt.Fprint(o.out, map[bool]string{false: "Open it? [y/N] ", true: "Type yes to open it all the same: "}[isRisky])
+	line, err := o.answer()
+	return line == "yes" || line == "y" && !isRisky, err
 }
 
 var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
@@ -271,9 +326,29 @@ func isPrivate(ip netip.Addr) bool {
 	return ip.IsPrivate() || sharedSpace.Contains(ip) || ip.IsLoopback()
 }
 
-// at opens the address that was given with the command, which is the user's yes.
-func (o *opening) at(given string) error {
+// mayOpen reads an address that was given with the command, which is the user's yes to plain HTTP. One that
+// may be on the internet needs the yes of --public too.
+func (o *opening) mayOpen(given string, public bool) (netip.Addr, error) {
 	ip, err := listenAddress(given)
+	if err != nil || ip.IsLoopback() {
+		return ip, err
+	}
+	all, err := o.own()
+	if err != nil {
+		return ip, err
+	}
+	if !slices.ContainsFunc(all, func(one ownAddress) bool { return one.ip == ip }) {
+		return ip, fmt.Errorf("this machine does not have the address %s%s", ip, listed(usable(all, o.seat.reach)))
+	}
+	if warning := o.warning(ip); warning != "" && !public {
+		return ip, fmt.Errorf("%s was not opened: %s\n%s\nTo open it all the same, give --public besides --listen", ip, warning, plainHTTP)
+	}
+	return ip, nil
+}
+
+// at opens the address that was given with the command.
+func (o *opening) at(given string, public bool) error {
+	ip, err := o.mayOpen(given, public)
 	if err != nil {
 		return err
 	}
@@ -287,19 +362,13 @@ func (o *opening) at(given string) error {
 	_, port := now.parts()
 	target := net.JoinHostPort(ip.String(), port)
 	if !ip.IsLoopback() {
-		all, err := o.own()
-		if err != nil {
-			return err
+		o.say("Opening Helmyard at %s, besides this machine itself.\n%s", webAddress(target), plainHTTP)
+		if warning := o.warning(ip); warning != "" {
+			o.say("\nWARNING: %s", warning)
 		}
-		if !slices.ContainsFunc(all, func(one ownAddress) bool { return one.ip == ip }) {
-			return fmt.Errorf("this machine does not have the address %s%s", ip, listed(usable(all, o.seat.reach)))
-		}
-		o.say("Opening Helmyard at %s, besides this machine itself.\n%s", webAddress(target), risk(ip))
 	}
-	if target != now.Address && (now.isOpen() || !ip.IsLoopback()) {
-		if err := o.move(now.Address, target); err != nil {
-			return err
-		}
+	if err := o.settle(now, target); err != nil {
+		return err
 	}
 	if ip.IsLoopback() {
 		o.say("Helmyard answers only on this machine now.\n")
@@ -339,7 +408,7 @@ func listed(all []ownAddress) string {
 func (o *opening) opened(address string) error {
 	code, err := o.code()
 	if err != nil {
-		return err
+		return fmt.Errorf("Helmyard answers at %s now, but gave no code to log in with: %w. To get one: %s login", webAddress(address), err, o.seat.program)
 	}
 	_, port, _ := net.SplitHostPort(address)
 	link := code.linkAt(address)
@@ -360,12 +429,17 @@ func (c loginCode) linkAt(address string) string {
 }
 
 // throughSSH leaves the network closed, or closes it, and says how to make a tunnel.
-func (o *opening) throughSSH(now listening) error {
-	if now.isOpen() && now.By == "" {
-		ip, port := now.parts()
-		fmt.Fprintf(o.out, "\nHelmyard is open to the network at %s. Close that? [y/N] ", ip)
-		if line, err := o.line(); err == nil && (line == "y" || line == "yes") {
-			if err := o.move(now.Address, net.JoinHostPort("127.0.0.1", port)); err != nil {
+func (o *opening) throughSSH(now listening, later string) error {
+	open := cmp.Or(later, now.Address)
+	if (now.isOpen() || later != "") && now.By == "" {
+		fmt.Fprintf(o.out, "\nHelmyard is open to the network at %s%s. Close that? [y/N] ", webAddress(open), map[bool]string{true: " after its next start"}[!now.isOpen()])
+		line, err := o.answer()
+		if err != nil {
+			return err
+		}
+		if line == "y" || line == "yes" {
+			_, port := now.parts()
+			if err := o.settle(now, net.JoinHostPort("127.0.0.1", port)); err != nil {
 				return err
 			}
 		}
@@ -388,6 +462,8 @@ On your own computer, run ONE of these there, not here.
 For a tunnel that stays, on a Mac or Linux. It comes back after a drop, a sleep and each login:
   ssh %[2]s %[3]s | sh -s -- %[2]s
 It needs an SSH login that works without typing. It ends with the link to open.
+Your computer runs what this account sends: whoever controls the account at that moment, its agents included, can
+run programs on your computer. To read the script first, leave out everything from the | on.
 
 For a tunnel only while the command runs:
   %[4]s
@@ -408,58 +484,139 @@ func (s seat) fromAnother() string {
 		address + "\n\n" + strings.TrimSpace(s.about())
 }
 
-// move has the daemon listen at another address, and goes back when it is not reached there.
-func (o *opening) move(from, to string) error {
-	var file struct {
-		Path     string `json:"path"`
-		Exists   bool   `json:"exists"`
-		Revision string `json:"revision"`
-		Text     string `json:"text"`
-		Withheld string `json:"withheld"`
-		Restart  struct {
-			Available bool   `json:"available"`
-			How       string `json:"how"`
-		} `json:"restart"`
-	}
+// configured is the configuration as the daemon tells of it.
+type configured struct {
+	Path     string `json:"path"`
+	Exists   bool   `json:"exists"`
+	Revision string `json:"revision"`
+	Text     string `json:"text"`
+	Withheld string `json:"withheld"`
+	Restart  struct {
+		Available bool   `json:"available"`
+		How       string `json:"how"`
+	} `json:"restart"`
+	// listen is the address in it, "" when it cannot be read.
+	listen string
+}
+
+func (o *opening) file() (configured, error) {
+	var file configured
 	if err := o.do(http.MethodGet, "/api/config", nil, &file); err != nil {
+		return file, err
+	}
+	if file.Withheld == "" {
+		if read, err := config.Parse([]byte(file.Text), file.Path, o.home); err == nil {
+			file.listen = read.Listen
+		}
+	}
+	return file, nil
+}
+
+// later is the address on the network that is saved but not in force yet, "" for none.
+func (f configured) later(now listening) string {
+	if now.By != "" || f.listen == now.Address || !(listening{Address: f.listen}).isOpen() {
+		return ""
+	}
+	return f.listen
+}
+
+// isAt says that one address does as well as the other: every loopback stands for both.
+func isAt(address, target string) bool {
+	return address == target || address != "" && !(listening{Address: address}).isOpen() && !(listening{Address: target}).isOpen()
+}
+
+// settle has the daemon listen at target now and after each start.
+func (o *opening) settle(now listening, target string) error {
+	file, err := o.file()
+	if err != nil {
 		return err
 	}
+	isNow := isAt(now.Address, target)
+	if isNow && isAt(file.listen, target) {
+		return nil
+	}
 	byHand := func(why string) error {
-		return fmt.Errorf("nothing was changed: %s\nTo do it by hand, write this in %s and start Helmyard again:\n  listen: %q", why, file.Path, to)
+		return fmt.Errorf("nothing was changed: %s\nTo do it by hand, write this in %s and start Helmyard again:\n  listen: %q", why, file.Path, target)
 	}
 	switch {
 	case file.Withheld != "":
 		return byHand(file.Withheld)
-	case !file.Restart.Available:
+	case !isNow && !file.Restart.Available:
 		return byHand(cmp.Or(file.Restart.How, "the configuration is not valid: helmyard config check says why"))
 	}
-	text, err := config.SetListen([]byte(file.Text), to, file.Path, o.home)
+	text, err := config.SetListen([]byte(file.Text), target, file.Path, o.home)
 	if err != nil {
 		return byHand(err.Error())
+	}
+	if o.ctx.Err() != nil {
+		return fmt.Errorf("nothing was changed: %w", errInterrupted)
 	}
 	var saved struct {
 		Revision string `json:"revision"`
 	}
-	if err := o.do(http.MethodPut, "/api/config", map[string]string{"text": string(text), "revision": file.Revision}, &saved); err != nil {
-		return fmt.Errorf("nothing was changed: %w", err)
-	}
-	undo := func(why error) error {
-		if err := putBack(file.Path, file.Exists, []byte(file.Text), saved.Revision); err != nil {
-			return fmt.Errorf("%w. The configuration could not be put back: %w. Look at %s", why, err, file.Path)
+	// From here on a Ctrl-C is looked at only between the steps, so that it is known what was done.
+	surely, done := o.despite(isSaved)
+	defer done()
+	if err := surely.do(http.MethodPut, "/api/config", map[string]string{"text": string(text), "revision": file.Revision}, &saved); err != nil {
+		if isRefused(err) {
+			return fmt.Errorf("nothing was changed: %w", err)
 		}
-		return why
+		return fmt.Errorf("the configuration may not be saved: %w. Look at %s", err, file.Path)
 	}
-	o.say("\nRestarting Helmyard. Your sessions keep running.")
-	if err := o.do(http.MethodPost, "/api/config/apply", nil, nil); err != nil && isRefused(err) {
-		return undo(fmt.Errorf("nothing was changed: %w", err))
-	}
-	if err = o.await(to); err == nil {
+	if isNow {
 		return nil
 	}
-	if err := undo(err); err != nil && o.restart(o.ctx) == nil && o.await(from) == nil {
-		return fmt.Errorf("%w. It is back at %s", err, from)
+	return o.move(file, saved.Revision, now.Address, target)
+}
+
+// despite is the same without the user's Ctrl-C, for a limited time.
+func (o *opening) despite(limit time.Duration) (*opening, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(o.ctx), limit)
+	out := *o
+	out.ctx = ctx
+	return &out, cancel
+}
+
+// move restarts the daemon with the configuration that was saved, and goes back when it is not reached at
+// the new address, or the user does not wait for that.
+func (o *opening) move(old configured, revision, from, to string) error {
+	o.say("\nRestarting Helmyard. Your sessions keep running.")
+	surely, done := o.despite(isSaved)
+	defer done()
+	err := surely.do(http.MethodPost, "/api/config/apply", nil, nil)
+	isRestarted := err == nil || !isRefused(err)
+	if isRestarted {
+		if err = o.await(to); err == nil {
+			return nil
+		}
 	}
-	return fmt.Errorf("%w. It did not come back at %s either: %s doctor says what is wrong", err, from, o.seat.program)
+	if o.ctx.Err() != nil {
+		err = errInterrupted
+	}
+	o.say("Going back to %s. Please wait.", webAddress(from))
+	back, done := o.despite(isBack)
+	defer done()
+	if undo := putBack(old.Path, old.Exists, []byte(old.Text), revision); undo != nil {
+		return fmt.Errorf("%w\nThe configuration could not be put back: %w. Look at %s\n%s", err, undo, old.Path, back.truth())
+	}
+	if isRestarted {
+		if undo := back.restart(back.ctx); undo != nil {
+			return fmt.Errorf("%w\nThe configuration is as before, but Helmyard could not be started again: %w\n%s", err, undo, back.truth())
+		}
+		if undo := back.await(from); undo != nil {
+			return fmt.Errorf("%w\nThe configuration is as before, but %w\n%s", err, undo, back.truth())
+		}
+	}
+	return fmt.Errorf("%w\nAll is as before. %s", err, back.truth())
+}
+
+// truth is what the daemon itself says of where it answers.
+func (o *opening) truth() string {
+	now, err := o.now()
+	if err != nil {
+		return "Helmyard does not answer now: " + o.seat.program + " doctor says what is wrong"
+	}
+	return now.text()
 }
 
 // isRefused tells an answer of the daemon from one that the restart cut off.
@@ -495,6 +652,9 @@ func (o *opening) await(address string) error {
 			}
 			select {
 			case <-ctx.Done():
+				if o.ctx.Err() != nil {
+					return o.ctx.Err()
+				}
 				return err
 			case <-time.After(lookEvery):
 			}

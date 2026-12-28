@@ -18,6 +18,7 @@ const (
 	exitUsage    = 2 // wrong usage, or a configuration that is refused
 	exitNoDaemon = 3 // no daemon to talk to, or one too many
 	exitTimeout  = 4 // what was waited for did not happen in time
+	exitNotOpen  = 5 // it is installed, but not at the address of --listen: install.sh knows it too
 	exitNoExec   = 126
 )
 
@@ -25,7 +26,7 @@ const usageText = `usage:
   helmyard install                         install for this user, or upgrade
       [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license]
       [--no-service|--service] [--no-login] [--dry-run]
-      [--listen ADDRESS]                   open it to the network at once, over plain HTTP: whoever can read
+      [--listen ADDRESS [--public]]        open it to the network at once, over plain HTTP: whoever can read
                                            the traffic can run programs as you
   helmyard update [--check] [--yes]        to the newest release, after asking; --check only looks
   helmyard uninstall [--stop-sessions] [--purge]
@@ -38,9 +39,10 @@ const usageText = `usage:
       [--claude-settings FILE] [--codex-hooks FILE]
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   helmyard login                           a code and links that log a browser in
-  helmyard network [--listen ADDRESS]      how to open Helmyard from another computer: directly at one address
-                                           of this machine, over plain HTTP, or through SSH. It asks; with
-                                           --listen it does not, and 127.0.0.1 closes the network again
+  helmyard network                         how to open Helmyard from another computer: directly at one address
+                                           of this machine, over plain HTTP, or through SSH
+      [--listen ADDRESS [--public]]        does it without asking; --public is for an address that may be
+                                           reached from the internet, and 127.0.0.1 closes the network again
   helmyard network tunnel                  a script for your own computer that keeps an SSH tunnel open;
                                            helmyard network shows how to run it
   helmyard logout                          log every browser out

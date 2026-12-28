@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -173,6 +175,8 @@ On your own computer, run ONE of these there, not here.
 For a tunnel that stays, on a Mac or Linux. It comes back after a drop, a sleep and each login:
   ssh me@10.8.0.20 "sh -c 'PATH=~/.local/bin:\$PATH helmyard network tunnel'" | sh -s -- me@10.8.0.20
 It needs an SSH login that works without typing. It ends with the link to open.
+Your computer runs what this account sends: whoever controls the account at that moment, its agents included, can
+run programs on your computer. To read the script first, leave out everything from the | on.
 
 For a tunnel only while the command runs:
   ssh -N -o ExitOnForwardFailure=yes -L 7171:127.0.0.1:7171 me@10.8.0.20
@@ -248,7 +252,7 @@ func TestAnAddressGivenAsAFlag(t *testing.T) {
 	} {
 		o, s, out := openingFor(t, "")
 		o.line = nil // for a script
-		if err := o.at(given); err != nil {
+		if err := o.at(given, given == "203.0.113.5"); err != nil {
 			fmt.Fprint(out, err)
 		}
 		if s.file() != want.file || !strings.Contains(out.String(), want.said) {
@@ -261,7 +265,7 @@ func TestAnAddressGivenAsAFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.start()
-	if err := o.at("127.0.0.1"); err != nil || s.file() != "listen: \"127.0.0.1:7171\" # the VPN\ntasks: {mode: off}\n" || !strings.HasSuffix(out.String(), "only on this machine now.\n\n"+onLoopback) {
+	if err := o.at("127.0.0.1", false); err != nil || s.file() != "listen: \"127.0.0.1:7171\" # the VPN\ntasks: {mode: off}\n" || !strings.HasSuffix(out.String(), "only on this machine now.\n\n"+onLoopback) {
 		t.Errorf("%v %q\n%s", err, s.file(), out)
 	}
 }
@@ -269,13 +273,43 @@ func TestAnAddressGivenAsAFlag(t *testing.T) {
 // An install with an address that cannot be opened stops before it begins.
 func TestAnInstallAtAWrongAddress(t *testing.T) {
 	h := newHome(t)
-	for given, want := range map[string]string{"0.0.0.0": "every address", "box": "is no IP address"} {
+	for given, want := range map[string]string{"0.0.0.0": "every address", "box": "is no IP address", "192.0.2.77": "does not have the address"} {
 		if code, said := h.exit("install", "--listen", given); code != exitFailed || !strings.Contains(said, want) {
 			t.Errorf("%s: %d %s", given, code, said)
 		}
 	}
+	for _, command := range []string{"install", "network"} {
+		if code, said := h.exit(command, "--public"); code != exitFailed || !strings.Contains(said, "goes with --listen") {
+			t.Errorf("%s: %d %s", command, code, said)
+		}
+	}
 	if _, err := os.Stat(filepath.Join(h.dir, ".local")); !os.IsNotExist(err) {
 		t.Errorf("something was installed: %v", err)
+	}
+}
+
+// Scripts tell an install whose address did not work out from one that failed.
+func TestTheStatusOfAnInstall(t *testing.T) {
+	for err, want := range map[error]int{nil: exitOK, errors.New("no"): exitFailed, fmt.Errorf("%w x", install.ErrNotOpen): exitNotOpen} {
+		var out strings.Builder
+		if got := installer(flag.NewFlagSet("install", flag.ContinueOnError), nil, &out, &out, func(context.Context, *install.Host) error { return err }); got != want {
+			t.Errorf("%v: %d", err, got)
+		}
+	}
+}
+
+func TestAReadEndsWithTheContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	from, to := io.Pipe()
+	defer to.Close()
+	go func() { _, _ = io.WriteString(to, "yes\n") }()
+	r, part := &interruptible{ctx: ctx, from: from}, make([]byte, 10)
+	if n, err := r.Read(part); err != nil || string(part[:n]) != "yes\n" {
+		t.Errorf("%q %v", part[:n], err)
+	}
+	time.AfterFunc(20*time.Millisecond, cancel)
+	if _, err := r.Read(part); !errors.Is(err, errInterrupted) {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -298,7 +332,7 @@ func TestSSHClosesTheNetworkOnlyAfterAYes(t *testing.T) {
 	for answer, want := range map[string]string{"y\n": "127.0.0.1:7171", "\n": "10.8.0.20:7171", "": "10.8.0.20:7171"} {
 		o, s, out := openingFor(t, "2\n"+answer)
 		s.address = "10.8.0.20:7171"
-		if err := o.ask(); err != nil || s.address != want || !strings.Contains(out.String(), "open to the network at 10.8.0.20. Close that? [y/N]") {
+		if err := o.ask(); err != nil || s.address != want || !strings.Contains(out.String(), "open to the network at http://10.8.0.20:7171. Close that? [y/N]") {
 			t.Errorf("%q: %v %s\n%s", answer, err, s.address, out)
 		}
 	}
@@ -315,7 +349,7 @@ func TestWhatKeepsTheAddress(t *testing.T) {
 		"no service":   {func(_ *opening, s *served) { s.how = "the daemon does not run as a service" }, "nothing was changed: the daemon does not run as a service", ""},
 		"a key in it":  {func(_ *opening, s *served) { s.withheld = "line 3 seems to hold a key" }, "line 3 seems to hold a key", ""},
 		"a taken port": {func(_ *opening, s *served) { s.refuses = "/api/config" }, "the daemon says no", ""},
-		"no restart":   {func(_ *opening, s *served) { s.refuses = "/api/config/apply" }, "nothing was changed: the daemon says no", ""},
+		"no restart":   {func(_ *opening, s *served) { s.refuses = "/api/config/apply" }, "the daemon says no\nAll is as before. Helmyard answers only on this machine.", ""},
 		"not reached": {func(o *opening, _ *served) {
 			o.answers = func(_ context.Context, at string) error {
 				if at != config.DefaultListen {
@@ -323,11 +357,11 @@ func TestWhatKeepsTheAddress(t *testing.T) {
 				}
 				return nil
 			}
-		}, "does not answer at 10.8.0.20:7171: no route. It is back at 127.0.0.1:7171", ""},
+		}, "does not answer at 10.8.0.20:7171: no route\nAll is as before. Helmyard answers only on this machine.", ""},
 		"did not start": {func(o *opening, s *served) { s.stuck = true }, "did not start at 10.8.0.20:7171", ""},
 		"did not come back": {func(o *opening, _ *served) {
 			o.answers = func(context.Context, string) error { return errors.New("no route") }
-		}, "It did not come back at 127.0.0.1:7171 either: helmyard doctor says", ""},
+		}, "The configuration is as before, but Helmyard does not answer at 127.0.0.1:7171", ""},
 	} {
 		for _, text := range []string{old, ""} {
 			o, s, _ := openingFor(t, "1\n\ny\n")
@@ -371,15 +405,138 @@ func TestOwnAddressesOfThisMachine(t *testing.T) {
 	}
 }
 
-// A real daemon goes to an address of this machine and back, under a stand-in for systemd. The page of the
-// setup still opens for a new user.
+const strongWarning = "WARNING: you came in from the internet, from 198.51.100.7. So this port may be reachable from there too,\n" +
+	"if the firewall lets it, where nobody should put Helmyard with only its own login in front.\n" +
+	"And a link with 10.0.0.5 may not open from your computer. Then use way 2, through SSH only.\n"
+
+// A provider can lead a public address to a private one of the machine.
+func TestAPrivateAddressBehindAPublicOne(t *testing.T) {
+	for client, isRisky := range map[string]bool{"198.51.100.7": true, "2001:db8::7": true, "::ffff:198.51.100.7": true, "10.0.0.9": false, "100.64.3.4": false, "fd00::9": false, "fe80::1%eth0": false, "127.0.0.1": false} {
+		cloud := func(answers string) (*opening, *served, *strings.Builder) {
+			o, s, out := openingFor(t, answers)
+			o.seat.reach = reachOf(client+" 5000 10.0.0.5 22", "me", "box")
+			o.own = func() ([]ownAddress, error) {
+				return []ownAddress{{netip.MustParseAddr("10.0.0.5"), "eth0", false}}, nil
+			}
+			return o, s, out
+		}
+		for answer, opens := range map[string]bool{"y\n": !isRisky, "yes\n": true} {
+			o, s, out := cloud("1\n" + answer)
+			err := o.ask()
+			if err != nil || (s.file() != "") != opens || strings.Contains(out.String(), "WARNING: you came in from the internet") != isRisky {
+				t.Errorf("%s, %q: %v %q\n%s", client, answer, err, s.file(), out)
+			}
+			if client == "198.51.100.7" && !strings.Contains(out.String(), "\n\n"+strongWarning+"Type yes to open it all the same: ") {
+				t.Errorf("%s", out)
+			}
+		}
+		o, s, _ := cloud("")
+		if err := o.at("10.0.0.5", false); (err != nil) != isRisky || isRisky && (len(s.asked) > 0 || !strings.Contains(err.Error(), "give --public") || !strings.Contains(err.Error(), "not encrypted")) {
+			t.Errorf("%s: %v", client, err)
+		}
+		if o, s, _ = cloud(""); o.at("10.0.0.5", true) != nil || s.file() == "" {
+			t.Errorf("%s: not opened with --public", client)
+		}
+		if o, _, _ = cloud(""); o.at("127.0.0.1", false) != nil {
+			t.Errorf("%s: this machine itself needs --public", client)
+		}
+	}
+	o, s, _ := openingFor(t, "")
+	if err := o.at("203.0.113.5", false); err == nil || !strings.Contains(err.Error(), "whole internet") || !strings.Contains(err.Error(), "give --public") || len(s.asked) > 0 {
+		t.Errorf("%v %q", err, s.asked)
+	}
+}
+
+// A Ctrl-C while the daemon restarts takes the way back too, and what is said then is what the daemon says.
+func TestACtrlCDuringTheRestart(t *testing.T) {
+	for name, c := range map[string]struct {
+		restart func(s *served) error
+		want    string
+		at      string
+	}{
+		"it goes back":        {func(s *served) error { s.start(); return nil }, "interrupted\nAll is as before. Helmyard answers only on this machine.", config.DefaultListen},
+		"it cannot":           {func(*served) error { return errors.New("no systemd") }, "could not be started again: no systemd\nHelmyard answers at http://10.8.0.20:7171, over plain HTTP", "10.8.0.20:7171"},
+		"the file is changed": {nil, "could not be put back: config: the file was changed meanwhile", "10.8.0.20:7171"},
+	} {
+		o, s, out := openingFor(t, "1\n\ny\n")
+		ctx, cancel := context.WithCancel(t.Context())
+		o.ctx = ctx
+		o.answers = func(_ context.Context, at string) error {
+			if at == config.DefaultListen {
+				return nil
+			}
+			if c.restart == nil {
+				if err := os.WriteFile(s.path, []byte("# mine\n"), 0o600); err != nil {
+					t.Error(err)
+				}
+			}
+			cancel()
+			return context.Canceled
+		}
+		o.restart = func(ctx context.Context) error {
+			if ctx.Err() != nil {
+				t.Error("the way back is cut off too")
+			}
+			return c.restart(s)
+		}
+		err := o.ask()
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "interrupted") || s.address != c.at || !strings.Contains(out.String(), "Going back to http://127.0.0.1:7171") {
+			t.Errorf("%s: %v, at %s\n%s", name, err, s.address, out)
+		}
+	}
+}
+
+// Settings can save an address that only the next start takes.
+func TestAnAddressThatIsSavedOnly(t *testing.T) {
+	saved := func(answers string) (*opening, *served, *strings.Builder) {
+		o, s, out := openingFor(t, answers)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(s.path), 0o700), os.WriteFile(s.path, []byte("listen: 10.8.0.20:7171\n"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		s.how = "no service" // none is needed: only the file changes
+		return o, s, out
+	}
+	o, s, out := saved("")
+	if err := o.at("127.0.0.1", false); err != nil || s.file() != "listen: \"127.0.0.1:7171\"\n" || strings.Contains(strings.Join(s.asked, " "), "apply") {
+		t.Errorf("%v %q %q\n%s", err, s.file(), s.asked, out)
+	}
+	for answer, want := range map[string]string{"y\n": "listen: \"127.0.0.1:7171\"\n", "n\n": "listen: 10.8.0.20:7171\n"} {
+		o, s, out = saved("2\n" + answer)
+		if err := o.ask(); err != nil || s.file() != want || !strings.Contains(out.String(), "After its next start it answers at http://10.8.0.20:7171 too") ||
+			!strings.Contains(out.String(), "open to the network at http://10.8.0.20:7171 after its next start. Close that?") {
+			t.Errorf("%q: %v %q\n%s", answer, err, s.file(), out)
+		}
+	}
+}
+
+// networkTests names an address of this machine that TestTheNetworkWithARealDaemon may open.
+const networkTests = "HELMYARD_TEST_NETWORK"
+
+// A real daemon goes to an address of the network and back, under a stand-in for systemd. The page of the
+// setup still opens for a new user. It runs in a network of its own, which nobody outside reaches. CI has
+// none for a user's program, and lets it use the address of its own machine.
 func TestTheNetworkWithARealDaemon(t *testing.T) {
 	if hostOS != "linux" {
 		t.Skip("the stand-in is one for systemd")
 	}
+	if os.Getenv(networkTests) == "" {
+		const own = `ip link set lo up && ip address add 10.8.0.20/32 dev lo && exec "$0" "$@"`
+		if out, err := exec.Command("unshare", "-Urn", "sh", "-c", own, "true").CombinedOutput(); err != nil {
+			t.Skipf("no network of its own here: %v %s", err, out)
+		}
+		cmd := exec.Command("unshare", "-Urn", "sh", "-c", own, os.Args[0], "-test.run=^TestTheNetworkWithARealDaemon$", "-test.v")
+		cmd.Env = append(os.Environ(), networkTests+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestTheNetworkWithARealDaemon") {
+			t.Errorf("%v %s", err, out)
+		}
+		return
+	}
 	all, err := ownAddresses()
-	if err != nil || len(all) == 0 {
-		t.Skipf("this machine has no address on a network: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all = usable(all, reach{}); len(all) == 0 {
+		t.Fatal("no address on a network")
 	}
 	h := newHome(t)
 	bin := filepath.Join(h.dir, "bin")
@@ -416,7 +573,7 @@ esac
 		return got.Listen.Address
 	}
 	target := net.JoinHostPort(all[0].ip.String(), port)
-	code, said := h.exit("network", "--listen", all[0].ip.String())
+	code, said := h.exit("network", "--listen", all[0].ip.String(), "--public")
 	if code != exitOK || !strings.Contains(said, "http://"+target+"/login#code=") || at() != target {
 		t.Fatalf("%d %s", code, said)
 	}
@@ -432,6 +589,12 @@ esac
 	}
 	if err := reached(t.Context(), target); err == nil {
 		t.Error("it is still open")
+	}
+	// One Ctrl-C is enough at a question.
+	begun := time.Now()
+	code, said = h.typed([]string{"nothing): ", "\x03"}, "network")
+	if code != exitFailed || !strings.HasSuffix(said, "helmyard: nothing was changed: interrupted\n") || time.Since(begun) > 10*time.Second {
+		t.Errorf("%d %s", code, said)
 	}
 	if code, script := h.exit("network", "tunnel"); code != exitOK || !strings.Contains(script, "remote_port='"+port+"'") || strings.Contains(script, "='@") {
 		t.Errorf("%d %s", code, script)

@@ -131,6 +131,10 @@ main() {
     else
         sh "$work/$name/install.sh" "$@" </dev/null || status=$?
     fi
+    # 5 is helmyard's status for an address of --listen that did not work out. All else is done then.
+    if [ "$status" = 5 ]; then
+        exit 5
+    fi
     if [ "$status" != 0 ]; then
         echo "Helmyard was not installed. Mend what is said above, then run this again." >&2
         exit "$status"

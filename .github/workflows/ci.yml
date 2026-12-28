@@ -112,6 +112,8 @@ jobs:
       # Those of packaging/ are in the job "install". Those that need a real Claude Code or Codex
       # never run here: see .github/expected-skips.txt.
       - name: go test
+        env:
+          HELMYARD_TEST_NETWORK: 1 # a test daemon may open an address of this machine, which is thrown away
         run: |
           go list ./... | grep -v '/packaging$' >"$RUNNER_TEMP/packages"
           xargs go test -race -p 2 -timeout 30m -covermode=atomic -coverprofile="$RUNNER_TEMP/go.cov" -json <"$RUNNER_TEMP/packages" |

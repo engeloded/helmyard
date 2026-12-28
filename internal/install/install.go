@@ -440,6 +440,9 @@ func (in *installation) healthy(ctx context.Context) error {
 	}
 }
 
+// ErrNotOpen means that all is installed, and only the address of Options.Listen did not work out.
+var ErrNotOpen = errors.New("Helmyard is installed, but something is wrong with the address")
+
 // asks says that the user is asked how to open Helmyard: once, and not where that is settled already.
 func (in *installation) asks() bool {
 	return in.fresh && in.o.Headless && in.h.Terminal && in.o.Network != nil && in.o.Login != nil &&
@@ -454,7 +457,7 @@ func (in *installation) reach(ctx context.Context, command string) error {
 		return nil
 	case in.o.Listen != "":
 		if err := in.o.Network(ctx, in.o.Listen); err != nil {
-			return fmt.Errorf("Helmyard is installed, but is not open at %s: %w", in.o.Listen, err)
+			return fmt.Errorf("%w %s: %w", ErrNotOpen, in.o.Listen, err)
 		}
 	case in.asks():
 		if err := in.o.Network(ctx, ""); err != nil {

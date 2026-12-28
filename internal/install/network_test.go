@@ -81,7 +81,7 @@ func TestAnAddressThatCannotBeOpened(t *testing.T) {
 		t.Error(r.out.String())
 	}
 	r.options.DryRun = false
-	if err := r.install(); err == nil || !strings.Contains(err.Error(), "is installed, but is not open at 10.8.0.20: no such address") {
+	if err := r.install(); err == nil || !strings.Contains(err.Error(), "is installed, but something is wrong with the address 10.8.0.20: no such address") || !errors.Is(err, ErrNotOpen) {
 		t.Errorf("%v", err)
 	}
 	// The question alone never fails an install.

@@ -35,6 +35,8 @@ type reach struct {
 	port       int
 	// guessed says that the host is only the machine's own name, which need not lead here.
 	guessed bool
+	// client is the address that the user's SSH connection came from, if it is known.
+	client netip.Addr
 }
 
 var (
@@ -56,6 +58,9 @@ func reachOf(connection, username, hostname string) reach {
 	fields := strings.Fields(connection)
 	if len(fields) != 4 {
 		return r
+	}
+	if client, err := netip.ParseAddr(fields[0]); err == nil {
+		r.client = client.Unmap()
 	}
 	ip, err := netip.ParseAddr(fields[2])
 	port, bad := strconv.ParseUint(fields[3], 10, 16)
