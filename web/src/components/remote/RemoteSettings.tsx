@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getRemote } from '@/api/client'
+import type { RemoteWay } from '@/api/remote'
 import { usePolled } from '@/hooks/usePolled'
 import type { ToastFn } from '@/routes/shellContext'
 import { AddressPanel } from './AddressPanel'
@@ -16,10 +17,12 @@ interface Props {
   allowed?: string[]
   toast: ToastFn
   onRestarted: () => void
+  /** The way whose steps are open while no address is set up. */
+  way?: RemoteWay
 }
 
 /** The address of this Helmyard for other devices, and the login of one more of them. */
-export function RemoteSettings({ allowed = [], toast, onRestarted }: Props) {
+export function RemoteSettings({ allowed = [], toast, onRestarted, way }: Props) {
   const [changing, setChanging] = useState(false)
   const { data, error, reload } = usePolled('remote', '', changing ? CHANGING_MS : EVERY_MS, getRemote)
   useEffect(() => setChanging(data?.changing === true), [data])
@@ -46,6 +49,7 @@ export function RemoteSettings({ allowed = [], toast, onRestarted }: Props) {
     <>
       <ClosePlainAddress status={data} toast={toast} onClosed={restarted} onChanged={onRestarted} />
       <AddressPanel
+        way={way}
         status={data}
         allowed={allowed}
         toast={toast}

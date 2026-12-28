@@ -1,17 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import type { ReactElement } from 'react'
 import type { HookStatus, SetupInfo, SetupSettings } from '../api/setup'
 import { APIError, type ConfigField, type ConfigFile } from '../api/types'
 import { HooksPanel } from '../components/setup/HooksPanel'
 import { useAgentHooks } from '../hooks/useAgentHooks'
 import { SetupPage } from '../routes/pages/SetupPage'
 import { viewChoice } from '../lib/view'
+import { ORIGIN, setUp, statusOf } from './remoteFixtures'
 import { renderInRouter } from './renderInRouter'
 
 const api = vi.hoisted(() => ({
   getSetup: vi.fn(), finishSetup: vi.fn(), getHooks: vi.fn(), installHooks: vi.fn(), approveHooks: vi.fn(),
   getConfig: vi.fn(), validateConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), testNtfy: vi.fn(),
-  getFolders: vi.fn(), getAgentVersions: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
+  getFolders: vi.fn(), getRemote: vi.fn(), getAgentVersions: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
 }))
 const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
 vi.mock('../api/client', () => api)
@@ -53,6 +56,7 @@ beforeEach(() => {
   shell.healthz = null
   api.getAgentVersions.mockResolvedValue([])
   api.getEditorSetup.mockResolvedValue({ supported: false })
+  api.getRemote.mockResolvedValue(statusOf({ ways: ['tailscale', 'cloudflare', 'other'] }))
 })
 
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -60,6 +64,21 @@ async function openAt(step: number) {
   renderInRouter(SetupPage, '/setup')
   await screen.findByText('/bin/claude')
   for (let i = 0; i < step; i++) press('Next')
+}
+
+/** As openAt, in a router that has the pages that the setup leads to. */
+async function openAtRouter(step: number) {
+  const root = createRootRoute({ component: () => <Outlet /> })
+  const at = (path: string, component: () => ReactElement) => createRoute({ getParentRoute: () => root, path, component })
+  const router = createRouter({
+    routeTree: root.addChildren([at('/setup', SetupPage), at('/', () => <p>home</p>), at('/settings/$section', () => <p>settings</p>)]),
+    history: createMemoryHistory({ initialEntries: ['/setup'] }),
+    defaultPreload: false,
+  })
+  render(<RouterProvider router={router} />)
+  await screen.findByText('/bin/claude')
+  for (let i = 0; i < step; i++) press('Next')
+  return { router }
 }
 
 const Hooks = () => <HooksPanel hooks={useAgentHooks()} />
@@ -133,6 +152,7 @@ describe('SetupPage', () => {
     fireEvent.change(screen.getByLabelText('Port'), { target: { value: '8181' } })
     fireEvent.change(screen.getByRole('textbox', { name: /^Shell/ }), { target: { value: 'bash --norc' } })
     press('Next')
+    press('Next')
     expect(screen.getByText('0.0.0.0:8181')).toBeInTheDocument()
     press('Finish')
     expect(await screen.findByText(/moves to port 8181/)).toBeInTheDocument()
@@ -176,7 +196,7 @@ describe('SetupPage', () => {
     const hide = screen.getByRole('switch', { name: 'Hide details in pop-ups' })
     expect(hide).toBeChecked()
     fireEvent.click(hide)
-    for (let i = 0; i < 4; i++) press('Next')
+    for (let i = 0; i < 5; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith(expect.stringContaining('hide_titles: false'), 'r1'))
   })
@@ -198,7 +218,7 @@ describe('SetupPage', () => {
     expect(screen.getByRole('radio', { name: /Skip the check/ })).toBeChecked()
     expect(screen.getByText(/nothing is written into Codex’s config/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /Keep it/ }))
-    for (let i = 0; i < 7; i++) press('Next')
+    for (let i = 0; i < 8; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith(expect.stringContaining('codex: true'), 'r1'))
   })
@@ -215,6 +235,7 @@ describe('SetupPage', () => {
     await openAt(6)
     fireEvent.click(screen.getByRole('radio', { name: /One address/ }))
     expect(screen.getByLabelText('Address to listen at')).toHaveValue('192.0.2.7')
+    press('Next')
     press('Next')
     press('Finish')
     expect(await screen.findByRole('alert')).toHaveTextContent('could not start')
@@ -235,6 +256,7 @@ describe('SetupPage', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Look for new releases' }))
     fireEvent.change(screen.getByLabelText('Palette'), { target: { value: 'iris' } })
     press('Next')
+    press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     expect(api.saveConfig.mock.calls[0][0]).toBe('default_agent: codex\npermissions: plan\nalerts:\n  phone: true\nupdates:\n  check: false\ntheme:\n  palette: iris\n')
@@ -254,7 +276,7 @@ describe('SetupPage', () => {
     fireEvent.change(screen.getByLabelText('Default agent'), { target: { value: 'work' } })
     press('Next')
     await screen.findByRole('region', { name: 'Permissions' })
-    for (let i = 0; i < 6; i++) press('Next')
+    for (let i = 0; i < 7; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     const text = api.saveConfig.mock.calls[0][0] as string
@@ -302,7 +324,7 @@ describe('SetupPage', () => {
     fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router' } })
     press('Next')
     await screen.findByRole('region', { name: 'Permissions' })
-    for (let i = 0; i < 6; i++) press('Next')
+    for (let i = 0; i < 7; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     expect(api.saveConfig.mock.calls[0][0]).toContain('default_agent: team')
@@ -340,7 +362,7 @@ describe('After a reboot in the setup', () => {
   const keeps = (value: 'continue' | 'off', prompt: string, text: string) =>
     api.getConfig.mockResolvedValue(file({ text, settings: { ...settings, recovery: { default: value, prompt } } as SetupSettings }))
   async function finish() {
-    for (let i = 0; i < 3; i++) press('Next')
+    for (let i = 0; i < 4; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.finishSetup).toHaveBeenCalled())
   }
@@ -415,7 +437,7 @@ describe('Phone alerts in the setup', () => {
     expect(screen.getByRole('switch', { name: /Include what the agent said/ })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }))
     await waitFor(() => expect(api.testNtfy).toHaveBeenCalledWith(expect.stringContaining(`topic: ${topic}`)))
-    for (let i = 0; i < 4; i++) press('Next')
+    for (let i = 0; i < 5; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     expect(api.saveConfig.mock.calls[0][0]).toMatch(/ntfy:\n\s+enabled: true/)
@@ -436,6 +458,7 @@ describe('VS Code in the setup', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Downloading')
     press('Next')
     press('Next')
+    press('Next')
     expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled()
   })
 
@@ -445,11 +468,102 @@ describe('VS Code in the setup', () => {
   })
 })
 
+describe('Other devices in the setup', () => {
+  const notNow = () => screen.getByRole('radio', { name: /^Not now/ })
+  const way = (name: string) => screen.getByRole('radio', { name: new RegExp(`^${name}`) })
+  const changed = () => fireEvent.change(screen.getByRole('textbox', { name: /^Shell/ }), { target: { value: 'bash' } })
+  async function openStep() {
+    await openAt(7)
+    return screen.findByRole('region', { name: 'Other devices' })
+  }
+
+  it('asks with "Not now" chosen, and runs nothing', async () => {
+    await openStep()
+    expect(await screen.findByRole('radio', { name: /^Tailscale/ })).not.toBeChecked()
+    expect(notNow()).toBeChecked()
+    expect(way('Cloudflare')).not.toBeChecked()
+    expect(way('Other')).not.toBeChecked()
+    expect(api.getRemote).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes Home with "Not now", and Finish names nothing to come', async () => {
+    const { router } = await openAtRouter(7)
+    await screen.findByRole('radio', { name: /^Not now/ })
+    press('Next')
+    expect(screen.queryByText(/^Then:/)).toBeNull()
+    press('Finish')
+    await waitFor(() => expect(router.state.location.href).toBe('/'))
+  })
+
+  it.each([
+    ['Tailscale', 'tailscale', 'Then: set up Tailscale'],
+    ['Cloudflare', 'cloudflare', 'Then: set up Cloudflare'],
+    ['Other', 'other', 'Then: set up your own https address'],
+  ])('leads to the guided steps of %s after Finish', async (name, word, then) => {
+    const { router } = await openAtRouter(7)
+    fireEvent.click(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }))
+    press('Next')
+    expect(screen.getByText(then)).toBeInTheDocument()
+    press('Finish')
+    await waitFor(() => expect(router.state.location.href).toBe(`/settings/remote?way=${word}`))
+    expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('goes on there only after the restart', async () => {
+    api.saveConfig.mockResolvedValue(file({ restart: { needed: true, available: true } }))
+    api.applyConfig.mockResolvedValue({ restarting: true, started_at: 't1' })
+    const { router } = await openAtRouter(6)
+    changed()
+    press('Next')
+    fireEvent.click(await screen.findByRole('radio', { name: /^Tailscale/ }))
+    press('Next')
+    api.getConfig.mockResolvedValue(file({ started_at: 't2' }))
+    press('Finish')
+    expect(await screen.findByText(/This page goes on by itself/)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/setup')
+    await waitFor(() => expect(router.state.location.href).toBe('/settings/remote?way=tailscale'), { timeout: 3000 })
+  })
+
+  it('says where to go on when the page cannot do it itself', async () => {
+    api.saveConfig.mockResolvedValue(file({ restart: { needed: true, available: false, how: 'start it again' } }))
+    await openAt(6)
+    changed()
+    press('Next')
+    fireEvent.click(await screen.findByRole('radio', { name: /^Tailscale/ }))
+    press('Next')
+    press('Finish')
+    expect(await screen.findByRole('status')).toHaveTextContent('Then set up Tailscale under Settings > Remote access')
+  })
+
+  it('only says which address is set up already', async () => {
+    api.getRemote.mockResolvedValue(setUp())
+    await openStep()
+    expect(await screen.findByText(ORIGIN)).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+
+  it('says that the address could not be read, and goes on', async () => {
+    api.getRemote.mockRejectedValue(new Error('no daemon'))
+    await openStep()
+    expect(await screen.findByText(/no daemon/)).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).toBeNull()
+    press('Next')
+    expect(screen.getByRole('button', { name: 'Finish' })).toBeEnabled()
+  })
+
+  it('is skipped to Home with the whole setup', async () => {
+    const { router } = await openAtRouter(7)
+    fireEvent.click(await screen.findByRole('radio', { name: /^Tailscale/ }))
+    press('Skip the setup')
+    await waitFor(() => expect(router.state.location.href).toBe('/'))
+  })
+})
+
 describe('the last step', () => {
   it('shows the two views with the full one chosen, and takes a choice at once', async () => {
     localStorage.clear()
     viewChoice.recall()
-    await openAt(7)
+    await openAt(8)
     expect(await screen.findByRole('radio', { name: /^Full/ })).toBeChecked()
     fireEvent.click(screen.getByRole('radio', { name: /^Simple/ }))
     expect(localStorage.getItem('helmyard-view')).toBe('simple')

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { lookAtRemote } from '@/api/client'
-import type { RemoteStatus } from '@/api/remote'
+import type { RemoteStatus, RemoteWay } from '@/api/remote'
 import { Button } from '@/components/ui/button'
 import { isHttps, sentence } from '@/lib/remote'
 import type { ToastFn } from '@/routes/shellContext'
@@ -22,6 +22,7 @@ interface Props {
   toast: ToastFn
   reload: () => void
   onRestarted: () => void
+  way?: RemoteWay
 }
 
 /** The other https addresses of the configuration, which need nothing from here. */
@@ -40,7 +41,7 @@ function UnderNetwork({ origins }: { origins: string[] }) {
 }
 
 /** The one address that is set up from here: none yet, or what it is and how to change or remove it. */
-export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Props) {
+export function AddressPanel({ status, allowed, toast, reload, onRestarted, way }: Props) {
   const [wantsEdit, setEditing] = useState(false)
   // The address can be removed elsewhere while its form is open.
   const editing = wantsEdit && status.way !== ''
@@ -107,6 +108,7 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
               />}
             {!status.problem && status.ways.length > 0 && (status.way === '' || editing) && (
               <SetAddress
+                way={editing ? undefined : way}
                 status={status}
                 alsoAllowed={alsoAllowed}
                 busy={busy}
