@@ -365,6 +365,11 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 		return refusal, err
 	}
 	s.awaitDrawn(id)
+	if key != "Escape" {
+		if arrived, err := s.awaitStep(ctx, id, to, dialogWait); err != nil || !arrived {
+			return store.RefusedUnseen, err
+		}
+	}
 	now := time.Now()
 	shown, err := s.viewPrompt(ctx, to, true)
 	if err != nil {
@@ -392,7 +397,7 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 		return store.RefusedQuestion, nil
 	}
 	d := shownDialog{pane: to.pane, hold: hold, part: dialogPart(rows), to: to, servers: servers,
-		numberMoves: asksAtStart(to, shown, rows) && harness.ReadStart(shown).Wait.NumberMoves()}
+		asks: hold != HoldMenu || asksAtStart(to, shown, rows)}
 	if servers == nil {
 		d.rows = endingWith(rows, seen.Text)
 		if d.rows == nil && hold == HoldMenu && slices.Contains(pageKeys, key) && sameTitle(rows, seen.Text) {
@@ -441,6 +446,7 @@ func (s *Supervisor) dialogOf(ctx context.Context, to recipient, shown harness.S
 	}
 	if no == "" || no == store.RefusedQuestion && !shown.Scrolled && boxShown(shown) {
 		s.answered.see(id, dialogPart(rows), taken)
+		s.steps.see(id, dialogPart(rows), taken)
 	}
 	return rows, no
 }
@@ -452,8 +458,8 @@ type shownDialog struct {
 	to   recipient
 	// servers is the menu of MCP servers, nil for any other.
 	servers *harness.ServersPage
-	// numberMoves says that the number of a line chooses nothing for certain, see StartWait.NumberMoves.
-	numberMoves bool
+	// asks says that the agent asks this, or may do so. A menu of the user's own asks nothing.
+	asks bool
 	// part is all of it that is on the screen, rows what the person saw, and choices where its
 	// choices are.
 	part, rows, choices []string
@@ -567,26 +573,20 @@ func (s *Supervisor) PressDialogKey(ctx context.Context, id, key string, seen Se
 			return store.RefusedQuestion, nil
 		}
 		if slices.Contains(movingKeys, key) {
-			return "", s.input.Press(ctx, d.pane, key)
+			if err := s.step(ctx, id, d, key); err != nil {
+				return "", err
+			}
+			_, err := s.awaitStep(ctx, id, d.to, stepDrawn)
+			return "", err
 		}
-		if d.numberMoves && key >= "1" && key <= "9" {
-			return s.chooseLine(ctx, id, d, numberedLine(d.choices, key))
+		if d.asks && key >= "1" && key <= "9" {
+			return s.chooseNumber(ctx, id, d, key)
 		}
 		if d.hold == HoldMenu && key == "Escape" && endsWithHint(d.part, escGoesBack) {
 			return "", s.closeSearch(ctx, id, d)
 		}
 		return "", s.answer(ctx, id, d, key)
 	})
-}
-
-// numberedLine is the line with that number, without the mark of the cursor, "" for none.
-func numberedLine(rows []string, number string) string {
-	unmarked, _ := cursorRow(rows)
-	at := slices.IndexFunc(unmarked, func(row string) bool { return strings.HasPrefix(strings.TrimLeft(row, " "), number+". ") })
-	if at < 0 {
-		return ""
-	}
-	return unmarked[at]
 }
 
 // What the last lines of a menu say about its keys, without white space.
@@ -704,12 +704,15 @@ func (s *Supervisor) chooseLine(ctx context.Context, id string, d shownDialog, l
 		if target < at {
 			key = "Up"
 		}
-		if err := s.input.Press(ctx, d.pane, key); err != nil {
+		if err := s.step(ctx, id, d, key); err != nil {
 			return "", err
 		}
 		next, err := s.awaitCursor(ctx, d, asked, func(_ []string, now int) bool { return now != at })
 		if err != nil {
 			return "", err
+		}
+		if next >= 0 {
+			s.steps.arrived(id)
 		}
 		// It went the other way, or past the line, which then is none to choose.
 		if nearer := at < next && next <= target || target <= next && next < at; !nearer {
