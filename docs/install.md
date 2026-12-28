@@ -150,6 +150,9 @@ helmyard uninstall
 This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
 away what Helmyard had [Tailscale serve](remote-access.md#tailscale), and names what it could not.
 
+If other Helmyards use this one, their lines in `~/.ssh/authorized_keys` go with `--purge`, and no other line does. Without it they
+stay, of no use, and are named: `helmyard peers remove NAME` before the uninstall, or your editor after it, takes them out.
+
 ## macOS
 
 Use the same one-line installer in Terminal on the Mac itself. It gets tmux through [Homebrew](https://brew.sh) if you

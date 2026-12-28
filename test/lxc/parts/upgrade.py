@@ -158,7 +158,8 @@ def removed_after_peer(part, world):
     shown = uninstall(part, laptop, server)
     time.sleep(1)
     keys = server.look("cat ~/.ssh/authorized_keys").out
-    part.check("helmyard-peer" not in keys or "authorized_keys" in shown.text, "the key of the other Helmyard is taken out, or the uninstall says where it is", shown.text)
+    part.check("helmyard-peer" not in keys and keys.strip(), "the key of the other Helmyard is taken out, and the user's own stays", keys)
+    part.check("authorized_keys: the lines that let other Helmyards in: main1" in shown.text, "the uninstall names it", shown.text)
 
 
 CASES = {"upgrade": upgrade, "only-listen": only_listen, "open-before": open_before, "goes-back": goes_back, "removed-after-direct": removed_after_direct,
