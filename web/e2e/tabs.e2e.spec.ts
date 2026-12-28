@@ -92,6 +92,9 @@ test('a click with Ctrl opens a tab, and one with Shift a window', async ({ page
   await expect(tabs(page)).toHaveCount(3)
   const [other] = await Promise.all([context.waitForEvent('page'), sidebar(page).getByRole('link', { name: new RegExp(ORCHARD) }).click({ modifiers: ['Shift'] })])
   await expect(other).toHaveURL(new RegExp(orchard.id))
+  // A window of its own, without the tabs of this one.
+  await expect(other.locator('.xterm')).toBeVisible()
+  await expect(other.locator('iframe')).toHaveCount(0)
   await expect(tabs(page)).toHaveCount(2)
   await other.close()
 })
@@ -114,6 +117,9 @@ test('a pane moves to a tab, and to a window', async ({ page, context }) => {
   await expect(inPane(page, ORCHARD).getByRole('menuitem', { name: 'To a new tab' })).toHaveCount(0)
   const [other] = await Promise.all([context.waitForEvent('page'), inPane(page, ORCHARD).getByRole('menuitem', { name: 'To a new window' }).click()])
   await expect(other).toHaveURL(new RegExp(orchard.id))
+  // A window of its own, without the tabs of this one.
+  await expect(other.locator('.xterm')).toBeVisible()
+  await expect(other.locator('iframe')).toHaveCount(0)
   await expect(page.locator('iframe')).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(lantern.id))
   await other.close()
