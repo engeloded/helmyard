@@ -68,7 +68,8 @@ change nothing: Helmyard then answers only on that machine. `helmyard network` a
 **1. Directly, over your network or VPN.** You choose one address of the server, and open `http://ADDRESS:7171` on any device that
 reaches it. This is plain HTTP: whoever can read the traffic can take over your login and run programs as you, and a VPN protects
 it only as far as its gateway. So do it only on a network that you trust. Notifications in the browser and installing the app do
-not work without HTTPS. If the page does not open, a firewall may block the port. `helmyard network --listen 127.0.0.1` goes back.
+not work without HTTPS. If you came to the server over the internet, as to one at a cloud provider, the port may be reachable from
+there too, also at an address that looks private: use the second way then. If the page does not open, a firewall may block the port. `helmyard network --listen 127.0.0.1` goes back.
 
 **2. Through SSH only.** Nothing is opened to the network. The installer prints one command for your own computer, a Mac or Linux,
 which keeps an SSH tunnel open:
@@ -76,6 +77,10 @@ which keeps an SSH tunnel open:
 ```sh
 ssh me@my-server "sh -c 'PATH=~/.local/bin:\$PATH helmyard network tunnel'" | sh -s -- me@my-server
 ```
+
+Your computer runs the script that the server's account sends. So whoever controls that account at that moment, its agents
+included, can run programs on your computer. To read the script first, leave out everything from the `|` on. It has a login code in
+it that works once, within 10 minutes: do not pass it on.
 
 It makes a service of yours there, with no root, that comes back after a drop, a sleep and each login. ssh has to log in without
 typing for that, so with a key. If your computer has port 7171 already, perhaps for a Helmyard of its own, it takes another one. It
@@ -97,7 +102,8 @@ Give the address that you give to ssh. With another port than 22 it is `ssh://me
 An IPv6 address with another port needs a `Host` entry in `~/.ssh/config`, whose name you then give.
 
 Without a terminal the installer asks nothing. `--listen ADDRESS` opens that address of the machine at once, over plain HTTP, with
-the risk above.
+the risk above. An address that is not private, or any when you came to the server over the internet, needs `--public` too. If the
+address cannot be opened after the install, the exit status is 5: Helmyard is installed then, and answers as the last lines say.
 
 In the third way nobody goes through the setup in the browser there, so the server has no hooks yet, and its sessions cannot say
 that they need you.
