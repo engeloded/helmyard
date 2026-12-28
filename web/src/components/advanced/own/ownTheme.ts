@@ -39,7 +39,8 @@ function tokenReader(): { read: (token: string) => string; done: () => void } {
 
 const isNight = () => !document.documentElement.classList.contains("light");
 
-export function ownLook(): OwnLook {
+/** While searching, the selection is the match that is looked at, and marked as one. */
+export function ownLook(isSearching = false): OwnLook {
   const night = isNight();
   const { read, done } = tokenReader();
   const background = read("--term");
@@ -48,6 +49,7 @@ export function ownLook(): OwnLook {
   const muted = read("--muted-foreground");
   done();
   const hues = night ? NIGHT : DAY;
+  const found = isSearching ? searchColours().activeMatchBackground : null;
   return {
     theme: {
       ...hues,
@@ -55,8 +57,8 @@ export function ownLook(): OwnLook {
       foreground,
       cursor: accent,
       cursorAccent: background,
-      selectionBackground: accent + (night ? "4d" : "38"),
-      selectionInactiveBackground: accent + (night ? "40" : "30"),
+      selectionBackground: found ?? accent + (night ? "4d" : "38"),
+      selectionInactiveBackground: found ?? accent + (night ? "40" : "30"),
       scrollbarSliderBackground: accent + "40",
       scrollbarSliderHoverBackground: accent + "70",
       scrollbarSliderActiveBackground: accent + "90",

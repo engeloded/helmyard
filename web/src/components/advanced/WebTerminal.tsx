@@ -16,6 +16,7 @@ import { useFileDrop } from "./useFileDrop";
 import type { TerminalText } from "@/api/types";
 import { OwnTerminalBar } from "./own/OwnTerminalBar";
 import { searchColours } from "./own/ownTheme";
+import { clearSearchMarks } from "./own/searchMarks";
 import { TerminalMenu, type MenuPoint } from "./own/TerminalMenu";
 import { useTerminalView } from "./own/useTerminalView";
 import type { TerminalView } from "./terminalStream";
@@ -198,6 +199,7 @@ export function WebTerminal({
     reconnect,
     toggleOutputPause,
   } = useTerminalConnection({
+    isSearching: searchQuery.trim() !== "",
     view,
     onOldView: fallBack,
     onMenu: (at) => setMenu({ ...at, hasSelection: Boolean(xtermRef.current?.hasSelection()) }),
@@ -245,14 +247,18 @@ export function WebTerminal({
     if (!searchAddonRef.current) {
       return;
     }
+    const clearMarks = () => {
+      if (isOwn && xtermRef.current) clearSearchMarks(xtermRef.current, searchAddonRef.current!);
+      else searchAddonRef.current!.clearDecorations();
+    };
     if (!query) {
-      searchAddonRef.current.clearDecorations();
+      clearMarks();
       setSearchError(null);
       setSearchMatches(0, 0);
       return;
     }
     // The addon does not mark anew by itself when only an option changed.
-    if (isOwn) searchAddonRef.current.clearDecorations();
+    if (isOwn) clearMarks();
     if (
       !runSearchWithAddon(firstDirection, query, true, searchPreferences)
     ) {

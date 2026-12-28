@@ -296,6 +296,8 @@ for (const engine of [chromium, firefox, webkit]) {
       await expect(found).toHaveText(/ of 2$/)
       await page.keyboard.press('Escape')
       await expect(searchBox(page)).toHaveValue('')
+      // No mark stays behind, also none of a line that is gone.
+      expect(await term(page, '[...term._core._decorationService.decorations].length')).toBe(0)
       await page.keyboard.press('Control+c')
       await expect.poll(() => capture(session)).toContain('^C')
     })

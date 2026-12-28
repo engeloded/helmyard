@@ -29,6 +29,8 @@ export function config(): string {
       agent(`${kind}-asks`, kind, `${kind}, asks`, 'fake-talk.py'),
     ]),
     'default_agent: shell',
+    // HELMYARD_E2E_VIEW=tmux runs the specs against tmux's view of a terminal, the way back.
+    ...(process.env.HELMYARD_E2E_VIEW === 'tmux' ? ['terminal: { view: tmux }'] : []),
     '',
   ].join('\n')
 }

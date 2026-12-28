@@ -20,6 +20,7 @@ import type { TerminalView } from "./terminalStream";
 import { dropAnswers } from "./own/answers";
 import { AT_END, type Reading } from "./own/newLines";
 import { createOwnConnection, type OwnConnection } from "./own/ownConnection";
+import { clearSearchMarks } from "./own/searchMarks";
 import { onLookChange, ownLook } from "./own/ownTheme";
 
 /** Encode a string-or-bytes payload to the Uint8Array the PTY WS expects. */
@@ -105,6 +106,8 @@ export type SendLine = (line: string, delivery: Delivery) => boolean;
 type TerminalChunk = string | Uint8Array;
 
 interface TerminalConnectionOptions {
+  /** A search is under way in the own view. */
+  isSearching: boolean;
   /** Which view to show, or null while the daemon has not said which it can give. */
   view: TerminalView | null;
   /** What came was not the own view: the daemon has only tmux's. */
@@ -146,6 +149,7 @@ interface TerminalConnectionOptions {
  *  carries bytes and sizes between them, and holds back output while it is paused. The xterm
  *  outlives a lost connection, so the last screen stays readable until the next one draws. */
 export function useTerminalConnection({
+  isSearching,
   view,
   onOldView,
   onMenu,
@@ -248,13 +252,13 @@ export function useTerminalConnection({
     isDayRef.current = isDay;
     const paint = () => {
       if (!xtermRef.current) return;
-      Object.assign(xtermRef.current.options, view === "own" ? ownLook() : terminalLook(isDay, currentPalette()));
+      Object.assign(xtermRef.current.options, view === "own" ? ownLook(isSearching) : terminalLook(isDay, currentPalette()));
     };
     paint();
     // The own view reads the page's tokens, which are in place when the page's mode and palette are.
     if (view === "own") return onLookChange(paint);
     return onPalette(paint);
-  }, [isDay, view]);
+  }, [isDay, view, isSearching]);
 
   useEffect(() => {
     isOutputPausedRef.current = isOutputPaused;
@@ -522,6 +526,8 @@ export function useTerminalConnection({
           isFrozen: () => isOutputPausedRef.current || copyPaste.isPressed(),
           onHeld: setPausedChunkCount,
           onReplacing: () => {
+            // While their rows are there: xterm cannot take away the marks of rows that are gone.
+            clearSearchMarks(term, searchAddon);
             restoreSelection = copyPaste.keepSelection();
           },
           onReplaced: () => {
