@@ -47,14 +47,17 @@ func (r *reader) address(out *string) func(*yaml.Node, field) {
 	}
 }
 
-// LinkBase is the address that links to the app open, and the key it was taken from: the
-// public address, else the first allowed origin, else the address the daemon listens at.
-func LinkBase(publicURL string, allowedOrigins []string, listen string) (base, from string) {
+// LinkBase is the address that links to the app open, and what it was taken from: the public
+// address, else the first allowed origin, else the address of the remote access ("" for none), else
+// the one the daemon listens at.
+func LinkBase(publicURL string, allowedOrigins []string, remoteOrigin, listen string) (base, from string) {
 	switch {
 	case publicURL != "":
 		return publicURL, "public_url"
 	case len(allowedOrigins) > 0:
 		return allowedOrigins[0], "allowed_origins"
+	case remoteOrigin != "":
+		return remoteOrigin, "the remote access"
 	}
 	if host, port, err := net.SplitHostPort(listen); err == nil && net.ParseIP(host).IsUnspecified() {
 		listen = net.JoinHostPort(ownAddress(), port)

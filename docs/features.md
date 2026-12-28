@@ -59,13 +59,13 @@ reads git here.
 
 ## Alerts
 
-Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. A
-request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
+Helmyard tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
+new browser logs in. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
 still stands there after five minutes. The alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
 by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
 neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
 and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
+you, or that a new device logged in; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 
@@ -73,7 +73,8 @@ You choose what you hear about, in the bell under "Notify me about" or in Settin
 requests, plans, finished turns, usage and rate limits and messages between sessions that did not arrive. All are on at first. A switch
 counts at once and on every channel, for who uses this Helmyard on any device. It is read when an alert is due, so a finished
 turn that you turn off within its two minutes does not ring. Turning a kind on again rings for nothing old, and bells that rang
-before stay until they are answered or dismissed. The home page still shows what waits. Its recent activity is made from the
+before stay until they are answered or dismissed. A new device that logged in, and a change of the
+address for your devices, are always told: no switch silences them. The home page still shows what waits. Its recent activity is made from the
 bell, so questions and finished turns of a kind that is off are missing there.
 
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or

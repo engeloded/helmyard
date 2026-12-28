@@ -10,13 +10,15 @@ interface Props {
   draft: Draft
   onChange: (next: Draft) => void
   origins: string[]
+  /** The address that the remote access adds, if any. */
+  remote?: string
   listen: string
   /** The configuration with what is chosen here. */
   text: () => string
 }
 
 /** Alerts to a phone through ntfy. Off unless the user turns it on. */
-export function NtfyStep({ draft, onChange, origins, listen, text }: Props) {
+export function NtfyStep({ draft, onChange, origins, remote, listen, text }: Props) {
   const { ntfy } = draft
   const set = (change: Partial<Draft['ntfy']>) => onChange({ ...draft, ntfy: { ...ntfy, ...change } })
   const field = (label: string, detail: string, value: string, put: (next: string) => void, placeholder: string) => (
@@ -46,7 +48,7 @@ export function NtfyStep({ draft, onChange, origins, listen, text }: Props) {
             <p className="text-muted-foreground">This text goes to the ntfy server. The session’s name is sent even with this off.</p>
           </div>
           {field('Public URL', 'Where you open Helmyard from your phone. You can leave this empty.', draft.publicUrl, (publicUrl) => onChange({ ...draft, publicUrl }), 'https://helmyard.example.com')}
-          <LinkNote publicUrl={draft.publicUrl} origins={origins} listen={listen} />
+          <LinkNote publicUrl={draft.publicUrl} origins={origins} remote={remote} listen={listen} />
           <NtfyTest text={text} />
         </>
       )}

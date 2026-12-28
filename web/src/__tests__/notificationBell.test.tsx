@@ -453,4 +453,26 @@ describe('NotificationBell', () => {
     expect(await screen.findByText('Questions are turned off above.')).toBeInTheDocument()
     expect(screen.queryByText('A question shows here until it is answered.')).toBeNull()
   })
+
+  it('tells of a new device and leads to the list of them', async () => {
+    mockState.items = [makeItem({ asks: 'new_device', edge: 'new_device', title: 'A new device logged in', message: 'Safari on iPhone' })]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /A new device logged in/ })
+    expect(link).toHaveAttribute('href', '/settings/remote')
+    expect(link).toHaveTextContent('Safari on iPhone')
+    expect(link).toHaveTextContent('Show devices')
+  })
+
+  it('shows the title that the daemon gives a browser that logged in again', async () => {
+    mockState.items = [makeItem({ asks: 'new_device', edge: 'new_device', title: 'A device logged in again', message: 'Safari on iPhone' })]
+    await renderBellOpen()
+    expect(await screen.findByRole('link', { name: /A device logged in again/ })).toHaveAttribute('href', '/settings/remote')
+    expect(screen.queryByText('A new device logged in')).toBeNull()
+  })
+
+  it('shows an entry of a newer daemon that asks what it does not know', async () => {
+    mockState.items = [makeItem({ asks: 'from_the_future' as Bell['asks'], title: 'Something new', message: 'from later' })]
+    await renderBellOpen()
+    expect(await screen.findByText('from later')).toBeInTheDocument()
+  })
 })

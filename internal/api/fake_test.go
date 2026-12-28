@@ -231,10 +231,24 @@ type rig struct {
 type fakeService struct {
 	absent    error
 	restarted int
+	asked     func()                      // runs while a change asks for the service
+	broken    error                       // of a restart
+	during    func(context.Context) error // runs in a restart
 }
 
-func (f *fakeService) Supervised(context.Context) error { return f.absent }
-func (f *fakeService) Restart(context.Context) error    { f.restarted++; return nil }
+func (f *fakeService) Supervised(context.Context) error {
+	if f.asked != nil {
+		f.asked()
+	}
+	return f.absent
+}
+func (f *fakeService) Restart(ctx context.Context) error {
+	f.restarted++
+	if f.during != nil {
+		return f.during(ctx)
+	}
+	return f.broken
+}
 
 func (r *rig) now() time.Time {
 	return time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC).Add(time.Duration(r.later.Load()))

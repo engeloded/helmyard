@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/helmyard/internal/remote"
 )
 
 const tagged = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'/old/helmyard' hook claude # helmyard-hook"}]}]}}`
@@ -311,5 +313,33 @@ func TestPurgeDeletesTheKeysToOtherServers(t *testing.T) {
 	r.check(r.purge("delete\n"))
 	if r.exists(p.data) {
 		t.Error("the data folder is left")
+	}
+}
+
+func TestPurgeDeletesTheRecordOfTheRemoteAccess(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, remote.RecordFile), "made up")
+	r.write(filepath.Join(p.data, remote.TemporaryPrefix+"123"), "cut off")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}
+
+// What the user set up outside still leads here, and only they can remove it.
+func TestUninstallSaysThatTheProxyStays(t *testing.T) {
+	const said = "proxy or tunnel is not changed"
+	for _, has := range []bool{false, true} {
+		r := newRig(t)
+		r.check(r.install())
+		if has {
+			r.write(filepath.Join(r.paths().data, remote.RecordFile), "made up")
+		}
+		r.check(r.uninstall(Removal{}))
+		if got := r.out.String(); strings.Contains(got, said) != has {
+			t.Errorf("record %v: %s", has, got)
+		}
 	}
 }

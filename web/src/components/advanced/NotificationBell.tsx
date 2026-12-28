@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bell, ChevronRight, X, CheckCheck } from 'lucide-react'
+import { Bell, ChevronRight, X, CheckCheck, MonitorSmartphone } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -123,7 +123,7 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
               )}
             </div>
             <SheetDescription className="sr-only">
-              What waits for you and what a usage or rate limit stopped, newest first.
+              What waits for you, what a usage or rate limit stopped and new devices, newest first.
             </SheetDescription>
           </SheetHeader>
 
@@ -156,7 +156,13 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
             ) : (
               <ul className="space-y-2" aria-label="Notification history">
                 {items.map((n) => (
-                  <NotificationItem key={n.id} item={n} label={<ServerTag server={n.server ?? ''} servers={servers} selfName={selfName} className="text-[11px]" />} onDismiss={() => void dismiss(n.id)} />
+                  <NotificationItem
+                    key={n.id}
+                    item={n}
+                    label={<ServerTag server={n.server ?? ''} servers={servers} selfName={selfName} className="text-[11px]" />}
+                    onDismiss={() => void dismiss(n.id)}
+                    onFollow={() => setOpen(false)}
+                  />
                 ))}
               </ul>
             )}
@@ -187,8 +193,12 @@ function EmptyState({ questionsOff }: { questionsOff: boolean }) {
 }
 
 // NotificationItem is one question, with a link to its session and a button that dismisses it.
-function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: ReactNode; onDismiss: () => void }) {
+// The news of a new device leads to the list of devices instead.
+function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem; label: ReactNode; onDismiss: () => void; onFollow: () => void }) {
   const hasSession = !!item.ledger_id
+  const isDevice = item.asks === 'new_device'
+  const Icon = isDevice ? MonitorSmartphone : Bell
+  const text = item.prompt || item.message
 
   const body = (
     <Card
@@ -197,7 +207,7 @@ function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: R
       <CardContent className="px-3 py-2.5 space-y-1">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Bell className="h-3.5 w-3.5 text-warning-foreground animate-pulse" />
+            <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-warning-foreground animate-pulse" />
             <span className="truncate text-xs font-semibold text-warning-foreground">{item.title || 'Needs you'}</span>
           </div>
           <Tip label="Dismiss notification">
@@ -217,9 +227,11 @@ function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: R
         </div>
 
         {/* The actual prompt / message — the user-visible reason for the ping. */}
-        <p className="text-sm text-warning-foreground [overflow-wrap:anywhere]">
-          {item.prompt || item.message}
-        </p>
+        {text && (
+          <p dir="auto" className="text-sm text-warning-foreground [overflow-wrap:anywhere]">
+            {text}
+          </p>
+        )}
 
         {item.cwd && (
           <p className="text-[11px] font-mono text-muted-foreground truncate">{item.cwd}</p>
@@ -229,9 +241,9 @@ function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: R
             <span className="shrink-0">{formatRelative(item.timestamp)}</span>
             {label}
           </span>
-          {hasSession && (
+          {(hasSession || isDevice) && (
             <span className="shrink-0 text-[10px] text-warning-foreground underline-offset-2 hover:underline">
-              Open session
+              {isDevice ? 'Show devices' : 'Open session'}
             </span>
           )}
         </div>
@@ -239,6 +251,16 @@ function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: R
     </Card>
   )
 
+  if (isDevice) {
+    return (
+      <li>
+        {/* The sheet closes by itself only when the page changes, which it may not here. */}
+        <Link to="/settings/$section" params={{ section: 'remote' }} onClick={onFollow} className="block transition hover:opacity-90">
+          {body}
+        </Link>
+      </li>
+    )
+  }
   if (hasSession) {
     return (
       <li>
