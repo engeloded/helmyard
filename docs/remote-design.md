@@ -40,7 +40,9 @@ How should your devices connect?
 
 | What | Where |
 |---|---|
-| One-time codes and links, made by the command line only | `internal/api/login.go`, `cmd/helmyard/login.go` |
+| One-time codes and links | `internal/api/login.go`, `cmd/helmyard/login.go` |
+| The record, the check of an address, the squares of a QR code | `internal/remote` |
+| The routes of the remote access | `internal/api/remote.go` |
 | The login cookie, and the `Host` and `Origin` checks | `internal/api/auth.go` |
 | Logins, with `created_at`, `last_used_at` and a name | `logins` in `internal/store/schema.go`, `internal/store/logins.go` |
 | The list of devices, renaming and ending one | `internal/api/devices.go`, `cmd/helmyard/remote.go`, `web/src/components/settings/DevicesPanel.tsx` |
@@ -71,7 +73,7 @@ Make them in one place and use that everywhere origins are used today:
 | Links in ntfy alerts, and their test | `LinkBase` in `internal/daemon/alerts.go` and `internal/api/ntfy.go`; the web's copy in `web/src/lib/ntfy.ts` |
 | The contact of web push | `contact` in `internal/daemon/alerts.go` |
 
-The record has a version. One that is broken, or of a version or a way that this program does not know, adds no origin, and `doctor` says so.
+Built. The record has a version. One that is broken, or of a version or a way that this program does not know, adds no origin, and `doctor` says so.
 `helmyard uninstall --purge` must know the file (`internal/install/purge.go`).
 
 The daemon owns the record; the command line goes through the API. The guard takes its origins at start, so applying means a
@@ -99,9 +101,10 @@ Built.
 
 ### Codes from a logged-in browser
 
-Today `POST /api/login/code` refuses browsers. To show a QR code in Settings it must accept a logged-in one. This gives no new
-power, since a login is a shell already, but a stolen login could make itself another. So:
+Built. `POST /api/login/code` accepts a logged-in browser that names one of the https addresses in force, to show a QR code in Settings.
+This gives no new power, since a login is a shell already, but a stolen login could make itself another. So:
 
+- a code that a browser made is worth nothing once the login that made it has ended, so ending a stolen login ends its open codes as well;
 - the devices that are logged in get an alert, "A new device logged in", with its name and a link to the list. Not for a browser that replaces its
   own login: that one says "A device logged in again" (the plan was no alert at all, but then whoever has a stolen cookie could log in
   with it and stay unseen). An `Event` of `internal/notifier` is about a session today: `Public()` would call this "A session needs you", and `deepLink`
@@ -135,7 +138,7 @@ does not know, so `/api/healthz` cannot be the check. Instead:
    the `Host` that arrived, made with the key. So neither a server that repeats what it gets nor a proxy that changes `Host` passes.
    At any other time the path is refused like every other.
 
-Do not follow redirects, check certificates, bound time and size, and never show or log a body. The outcomes are: it is this Helmyard; something else
+Built. Only one check runs at a time. Do not follow redirects, check certificates, bound time and size, and never show or log a body. The outcomes are: it is this Helmyard; something else
 answers; the `Host` is changed on the way; a sign-in or a redirect stands in front; it cannot be reached from here. The last two are not failures: the address may be
 right all the same, so say so and let the user save it.
 

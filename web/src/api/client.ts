@@ -6,6 +6,7 @@ import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/li
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
+import type { LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus } from './remote'
 import type { HookStatus, SetupInfo } from './setup'
 import type { ServerList } from './servers'
 import type { UpdateStatus } from './update'
@@ -183,6 +184,25 @@ export async function renameLogin(id: string, name: string): Promise<void> {
 
 export async function endLogin(id: string): Promise<void> {
   await call(loginPath(id), { method: 'DELETE' })
+}
+
+// --- Remote access: the address at which the user's devices reach this Helmyard ---
+
+export function getRemote(signal?: AbortSignal): Promise<RemoteStatus> {
+  return get('/remote', { signal })
+}
+
+export function setRemote(request: RemoteRequest): Promise<RemoteAnswer> {
+  return change('PUT', '/remote', request)
+}
+
+export function removeRemote(leave: boolean): Promise<RemoteAnswer> {
+  return change('DELETE', leave ? '/remote?leave=true' : '/remote')
+}
+
+/** A code for one more device, with the link and the QR code for `origin`. */
+export function makeLoginCode(origin: string): Promise<LoginCode> {
+  return change('POST', '/login/code', { origin })
 }
 
 // --- Sessions ---

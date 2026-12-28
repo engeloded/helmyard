@@ -49,9 +49,16 @@ const (
 
 func loginsIn(t *testing.T, list string) *loginsDaemon {
 	t.Helper()
+	d := &loginsDaemon{list: list}
+	daemonAt(t, d)
+	return d
+}
+
+// daemonAt has the commands talk to this in place of a daemon, with a data folder of its own.
+func daemonAt(t *testing.T, d http.Handler) {
+	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("HELMYARD_DATA_DIR", dir)
-	d := &loginsDaemon{list: list}
 	server := httptest.NewServer(d)
 	t.Cleanup(server.Close)
 	info, err := appdir.OwnInfo(strings.TrimPrefix(server.URL, "http://"))
@@ -64,7 +71,6 @@ func loginsIn(t *testing.T, list string) *loginsDaemon {
 	if err := os.WriteFile(filepath.Join(dir, "token"), []byte(strings.Repeat("ab", 32)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return d
 }
 
 func TestRemoteDevicesLists(t *testing.T) {
@@ -148,7 +154,7 @@ func TestRemoteDevicesRemove(t *testing.T) {
 func TestRemoteUsage(t *testing.T) {
 	d := loginsIn(t, logins)
 	for _, args := range [][]string{
-		{"remote"}, {"remote", "nothing"}, {"remote", "--json"}, {"remote", "devices", "nothing"},
+		{"remote", "nothing"}, {"remote", "--yes"}, {"remote", "status", "x"}, {"remote", "devices", "--yes"}, {"remote", "devices", "nothing"},
 		{"remote", "devices", "remove"}, {"remote", "devices", "remove", "aa", "bb"}, {"remote", "devices", "list", "x"},
 		{"remote", "devices", "--", "x"}, {"remote", "devices", "--all"},
 	} {

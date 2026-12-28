@@ -19,9 +19,10 @@ describe('ntfy', () => {
   })
 
   it('takes the address of links as the daemon does', () => {
-    expect(linkBase('https://a.example/', ['https://b.example'], '127.0.0.1:7171')).toEqual({ base: 'https://a.example', from: 'Address in links' })
-    expect(linkBase('', ['https://b.example'], '127.0.0.1:7171')).toEqual({ base: 'https://b.example', from: 'the first of Other addresses' })
-    expect(linkBase('', [], '127.0.0.1:7171')).toEqual({ base: 'http://127.0.0.1:7171', from: 'the listen address' })
+    expect(linkBase('https://a.example/', ['https://b.example'], 'https://r.example', '127.0.0.1:7171')).toEqual({ base: 'https://a.example', from: 'Address in links' })
+    expect(linkBase('', ['https://b.example'], 'https://r.example', '127.0.0.1:7171')).toEqual({ base: 'https://b.example', from: 'the first of Other addresses' })
+    expect(linkBase('', [], 'https://r.example', '127.0.0.1:7171')).toEqual({ base: 'https://r.example', from: 'the address of Remote access' })
+    expect(linkBase('', [], '', '127.0.0.1:7171')).toEqual({ base: 'http://127.0.0.1:7171', from: 'the listen address' })
   })
 
   it('is offered on the Settings page only while it is on', () => {

@@ -1,0 +1,74 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/api"
+)
+
+var (
+	// restartWait bounds how long the daemon has to come back after a change, and restartEvery is how
+	// often it is asked.
+	restartWait  = 30 * time.Second
+	restartEvery = 250 * time.Millisecond
+)
+
+// remoteChange is the daemon's answer to a change that it took.
+type remoteChange struct {
+	Restarting bool      `json:"restarting"`
+	StartedAt  time.Time `json:"started_at"`
+	// How says what the user does by hand, when the daemon cannot restart itself.
+	How string `json:"how"`
+}
+
+// applied waits for the restart of a change, if there is one, and says whether it is in force now.
+func (c *call) applied(changed remoteChange) (bool, error) {
+	if !changed.Restarting {
+		if changed.How != "" {
+			fmt.Fprintf(c.stdout, "This is not in force yet: %s\n", plain(changed.How))
+			return false, nil
+		}
+		return true, nil
+	}
+	fmt.Fprintln(c.stdout, "Helmyard restarts. Your sessions keep running.")
+	if err := waitForRestart(changed.StartedAt); err != nil {
+		return false, err
+	}
+	fmt.Fprintln(c.stdout, "Helmyard is back.")
+	return true, nil
+}
+
+// waitForRestart asks until a daemon answers that started at another time than the one that was asked
+// to restart.
+func waitForRestart(before time.Time) error {
+	ctx, cancel := context.WithTimeout(context.Background(), restartWait)
+	defer cancel()
+	for {
+		if started, err := startedAt(ctx); err == nil && !started.Equal(before) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the change is saved, but Helmyard did not come back within %s; helmyard doctor says what is wrong: %w",
+				restartWait, errTimeout)
+		case <-time.After(restartEvery):
+		}
+	}
+}
+
+func startedAt(ctx context.Context) (time.Time, error) {
+	daemon, err := toDaemon()
+	if err != nil {
+		return time.Time{}, err
+	}
+	raw, err := daemon.Do(ctx, http.MethodGet, "/api/remote", nil)
+	if err != nil {
+		return time.Time{}, err
+	}
+	var got api.RemoteStatus
+	return got.StartedAt, json.Unmarshal(raw, &got)
+}

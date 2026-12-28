@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,26 +19,51 @@ import (
 const (
 	shortID = 8  // how much of a login's id is shown, unless two begin alike
 	maxName = 60 // of a device's name in a terminal
+	// maxSentence bounds any other text that the daemon sends, such as why it refuses.
+	maxSentence = 500
 )
 
-// remoteCommands are what "helmyard remote" can do, each with what follows its name.
+// remoteCommands are what "helmyard remote" can do, each with what follows its name. Alone, it sets up.
 var remoteCommands = map[string]func(c *call, args []string) error{
+	"status":  remoteStatus,
+	"qr":      remoteQR,
+	"off":     remoteOff,
 	"devices": remoteDevices,
 }
 
 // remoteCommand is about reaching this Helmyard from the user's other devices.
 func remoteCommand() func([]string, io.Writer, io.Writer) int {
-	return sessionCommand("remote", nil, func(c *call) error {
-		if len(c.args) == 0 || len(c.tail) > 0 {
+	var yes *bool
+	return sessionCommand("remote", func(f *flag.FlagSet) { yes = f.Bool("yes", false, "off: do not ask") }, func(c *call) error {
+		name, args := "", c.args
+		if len(args) > 0 {
+			name, args = args[0], args[1:]
+		}
+		if len(c.tail) > 0 || *yes && name != "off" {
 			return errUsage
 		}
-		command, ok := remoteCommands[c.args[0]]
+		if name == "" {
+			return plainly(c.setUpRemote())
+		}
+		command, ok := remoteCommands[name]
 		if !ok {
 			return errUsage
 		}
-		return command(c, c.args[1:])
+		return plainly(command(c, args))
 	})
 }
+
+// plainly makes what the daemon refused safe for a terminal.
+func plainly(err error) error {
+	var refused *client.Refusal
+	if errors.As(err, &refused) {
+		refused.Message = plain(refused.Message)
+	}
+	return err
+}
+
+// plain is a text of the daemon or the user as it can be printed on a terminal.
+func plain(text string) string { return peer.Plain(text, maxSentence) }
 
 func remoteDevices(c *call, args []string) error {
 	switch {

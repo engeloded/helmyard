@@ -645,6 +645,8 @@ export interface ConfigFile extends ConfigCheck {
   fields: ConfigField[]
   restart: { needed: boolean; available: boolean; how?: string; look?: string }
   started_at: string
+  /** An address that the remote access adds behind allowed_origins. */
+  remote_origin?: string
   backup?: string
 }
 

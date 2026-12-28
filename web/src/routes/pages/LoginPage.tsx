@@ -67,7 +67,8 @@ export function LoginPage() {
           <h1 className="text-xl font-semibold">Log in to Helmyard</h1>
           <p className="text-sm text-muted-foreground">
             Run <code className="font-mono text-foreground">helmyard login</code> on the machine that runs Helmyard. Open the
-            link it prints, or type the code here.
+            link it prints, or type the code here. On a device that is logged in, a code can also be made in Settings, under Remote
+            access.
           </p>
           <form onSubmit={(event) => void submit(event)} className="space-y-3">
             <div className="space-y-1">

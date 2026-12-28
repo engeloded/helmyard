@@ -4,7 +4,7 @@ import { APIError, type ConfigCheck, type ConfigField, type ConfigFile, type Con
 import { readConfig } from '../lib/config/configText'
 import { renderSettings } from './renderSettings'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn(), versions: vi.fn(), logins: vi.fn() }))
+const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn(), versions: vi.fn(), logins: vi.fn(), remote: vi.fn() }))
 const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
 const looks = vi.hoisted(() => [] as unknown[])
 vi.mock('../components/PushPanel', () => ({
@@ -14,7 +14,7 @@ vi.mock('../components/PushPanel', () => ({
   },
 }))
 vi.mock('../api/client', () => ({
-  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getLogins: api.logins, getAgentConfig: api.agents, getAgents: api.offered, getAgentVersions: api.versions, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
+  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getLogins: api.logins, getRemote: api.remote, getAgentConfig: api.agents, getAgents: api.offered, getAgentVersions: api.versions, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
 }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast, healthz: shell.healthz }) }))
 
@@ -58,6 +58,7 @@ beforeEach(() => {
   api.offered.mockResolvedValue({ default: 'work', permission_mode: 'ask', items: [] })
   api.versions.mockResolvedValue([])
   api.logins.mockResolvedValue([])
+  api.remote.mockReturnValue(new Promise(() => {}))
 })
 
 const link = (name: string | RegExp) => within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name })

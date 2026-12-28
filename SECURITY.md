@@ -23,7 +23,8 @@ sent the login cookie.
 
 ## Protections
 
-- A browser logs in with a one-time code from `helmyard login`, valid for 10 minutes. The login cookie cannot be read by
+- A browser logs in with a one-time code, valid for 10 minutes, from `helmyard login` or from a browser that is logged in. One from a
+  browser ends with the login that made it. The login cookie cannot be read by
   scripts.
 - A login ends 90 days after its last use. `helmyard logout` ends all of them at once, and **Settings > Remote access** or
   `helmyard remote devices remove` ends one, with its terminals and alerts.

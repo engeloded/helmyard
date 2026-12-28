@@ -21,6 +21,15 @@ const (
 	exitNoExec   = 126
 )
 
+// remoteUsage is also the help of "helmyard remote".
+const remoteUsage = `  helmyard remote                          set up an https address for your other devices; asks, so it
+                                           needs a terminal
+  helmyard remote status                   what is set up, and whether it is in force
+  helmyard remote qr [ADDRESS]             a QR code and a code that log one more device in
+  helmyard remote off [--yes]              remove the address that was set up, after asking
+  helmyard remote devices [remove ID]      the logged-in browsers; remove logs one out, and ends its alerts
+`
+
 const usageText = `usage:
   helmyard install                         install for this user, or upgrade
       [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license]
@@ -37,8 +46,7 @@ const usageText = `usage:
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   helmyard login                           a code and links that log a browser in
   helmyard logout                          log every browser out
-  helmyard remote devices [remove ID]      the logged-in browsers; remove logs one out, and ends its alerts
-  helmyard notify test                     send a test message through ntfy
+` + remoteUsage + `  helmyard notify test                     send a test message through ntfy
   helmyard list [--all]                    the sessions
   helmyard show [ID]                       one session, by default the calling one
   helmyard launch [--agent NAME] [--model M] [--effort E] [--permissions ask|accept_edits|plan|auto|yolo]
@@ -81,7 +89,7 @@ const usageText = `usage:
   helmyard servers remove NAME
   helmyard peers [list] | remove NAME      the other Helmyards that may use this one
   helmyard bridge [--peer NAME]            what another Helmyard starts here over SSH; not for typing
-  login, logout, remote devices and the session commands take --json.
+  login, logout, remote and the session commands take --json.
 `
 
 // tasksUsage is shown before tasksUsageBefore, and only while the ticket board is on.

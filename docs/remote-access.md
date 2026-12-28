@@ -12,14 +12,20 @@ ssh -L 7171:127.0.0.1:7171 my-server
 Then run `helmyard login` on the server and open the link on the laptop, in Chrome or Firefox.
 
 **An HTTPS proxy that keeps others out** is what I recommend for a phone. Whichever you use, point it at
-`127.0.0.1:7171`, let it pass WebSockets and the original `Host` header, and add its address to the configuration:
+`127.0.0.1:7171`, let it pass WebSockets and the original `Host` header. Then tell Helmyard its address, in **Settings > Remote access** or with
+
+```sh
+helmyard remote
+```
+
+Helmyard asks at the address whether it really leads here before it saves it, and restarts itself; the sessions live on. Give
+Helmyard a hostname of its own, because the login cookie goes to everything on that hostname.
+
+You can also write the address into the configuration yourself. The first one there is the one that links in alerts open:
 
 ```yaml
 allowed_origins: [https://helmyard.example.com]
 ```
-
-Restart Helmyard, and `helmyard login` prints a link for that address too. Give Helmyard a hostname of its own, because the
-login cookie goes to everything on that hostname.
 
 **Recipes, step by step, for [Tailscale](https://engeloded.github.io/helmyard/phone.html#tailscale) and
 [Cloudflare Tunnel](https://engeloded.github.io/helmyard/phone.html#cloudflare)** are in the phone guide. Two warnings from there:
@@ -33,6 +39,27 @@ Before you log in, open the address from a device that should be kept out. You s
 
 **Listening on the network** is possible with `listen: 0.0.0.0:7171`. A login is still needed, but the traffic is plain
 HTTP, and whoever can read it can take over your login. Do it only inside a VPN or another network you trust.
+
+### What the check says
+
+| It says | What it means |
+|---|---|
+| Something else answers | The proxy leads to another program, or to nothing. The address is not saved |
+| The name of the host is changed | The proxy sends its own `Host` header. Let it pass the original one. The address is not saved |
+| A sign-in or a redirect stands in front | That is right for a proxy that keeps others out. Helmyard cannot look behind it, so open the address yourself, and save it if you know that it is yours |
+| Not reached from this machine | Some networks do not lead back to themselves. Save it if it opens on your phone |
+| The certificate is not trusted | Your phone will most likely not trust it either |
+
+`helmyard remote status` shows what is set up, and `helmyard remote off` removes it. Neither changes your proxy.
+
+## Logging in a phone
+
+**Settings > Remote access** on a device that is logged in, or `helmyard remote qr` on the machine itself, shows a QR code. Scan it
+with the camera of the phone, and press **Log in**. The code in letters beside it does the same when you type it into the login page.
+You need the letters when a sign-in page comes first, which can lose the code of the link, and for the app on the Home Screen of an iPhone,
+which can need a login of its own.
+
+A code logs in one device, once, for 10 minutes. One that was made on a device ends when that device is logged out.
 
 ## The devices that are logged in
 

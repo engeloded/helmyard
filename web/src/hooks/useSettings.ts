@@ -2,11 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyConfig, getConfig, saveConfig, validateConfig } from '@/api/client'
 import { APIError, type ConfigCheck, type ConfigFile, type ConfigProblem } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
+import { awaitRestart } from '@/lib/restart'
 
 const CHECK_DELAY_MS = 400
-const ASK_EVERY_MS = 1000
-const ASK_TIMEOUT_MS = 5000
-const RESTART_TIMEOUT_MS = 60_000
 /** Such an answer is one of a proxy: the daemon is away already. */
 const BAD_GATEWAY = 502
 
@@ -18,8 +16,6 @@ export interface Failure {
 
 const failureOf = (error: unknown): Failure =>
   error instanceof APIError ? { message: error.message, reason: error.body.reason, problems: error.body.problems } : { message: errorMessage(error) }
-
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /** useSettings holds the configuration file as it was read and the text that the user makes of it. */
 export function useSettings(onRestarted: (now: ConfigFile) => void) {
@@ -68,6 +64,19 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
         setRestart('no')
       },
       (error: unknown) => !gone.current && setFailure(failureOf(error)),
+    )
+  }
+
+  /** Reads the file anew after a restart that something else asked for. Text that was not saved stays,
+   *  and nothing is asked unless the file itself differs. */
+  const refresh = () => {
+    getConfig().then(
+      (read) => {
+        if (gone.current) return
+        if (read.text !== file?.text) return reload()
+        setFile(read)
+      },
+      () => {}, // the page has what it had
     )
   }
 
@@ -147,20 +156,11 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
   }
 
   const waitFor = async (before: string) => {
-    const deadline = Date.now() + RESTART_TIMEOUT_MS
-    while (!gone.current && Date.now() < deadline) {
-      await pause(ASK_EVERY_MS)
-      try {
-        const now = await getConfig(AbortSignal.timeout(ASK_TIMEOUT_MS))
-        if (gone.current) return
-        if (now.started_at !== before) {
-          adopt(now)
-          setRestart('no')
-          return onRestarted(now)
-        }
-      } catch {
-        // It is still away.
-      }
+    const now = await awaitRestart(before, getConfig, () => gone.current)
+    if (now) {
+      adopt(now)
+      setRestart('no')
+      return onRestarted(now)
     }
     if (!gone.current) setRestart('late')
   }
@@ -188,7 +188,7 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
     await waitFor(before)
   }
 
-  return { file, text, change, dirty, check, failure, saving, theirs, restart, load, reload, review, save, useTheirs, keepMine, apply }
+  return { file, text, change, dirty, check, failure, saving, theirs, restart, load, reload, refresh, review, save, useTheirs, keepMine, apply }
 }
 
 export type Settings = ReturnType<typeof useSettings>

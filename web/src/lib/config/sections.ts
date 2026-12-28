@@ -38,7 +38,7 @@ export const SECTIONS: Section[] = [
   { id: 'hooks', title: 'Hooks', about: 'How Helmyard hears from the agents', groups: [{ title: 'Folders', keys: ['hook_folders'] }] },
   { id: 'servers', title: 'Servers', about: 'Other Helmyards, connected to this one or as links', groups: [{ title: 'Links to other servers', keys: ['servers'] }], words: 'connect ssh add remove switch' },
   { id: 'network', title: 'Network', about: 'Who can reach Helmyard, and where', groups: [{ title: 'Access', keys: ['listen', 'allowed_origins'] }], words: 'port address' },
-  { id: 'remote', title: 'Remote access', about: 'Your phone or another computer, and who is logged in', words: 'devices logins log out phone computer browser connect', groups: [] },
+  { id: 'remote', title: 'Remote access', about: 'Your phone or another computer, and who is logged in', words: 'devices logins log out phone computer browser connect address https qr code', groups: [] },
   { id: 'file', title: 'Config file', about: 'The same settings as text', groups: [], words: 'yaml' },
 ]
 

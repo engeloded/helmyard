@@ -1,0 +1,89 @@
+import { LoaderCircle } from 'lucide-react'
+import type { RemoteStatus } from '@/api/remote'
+import { Button } from '@/components/ui/button'
+import type { Change, Step } from './useRemoteChange'
+
+const link = 'break-all text-foreground underline underline-offset-2'
+
+/** Where to go on when the address of this page is gone. */
+function Moved({ status, change }: { status: RemoteStatus; change: Change }) {
+  const next = change?.origin.replace(/\/+$/, '')
+  const others = next ? [next] : status.origins.filter((origin) => origin !== window.location.origin)
+  return (
+    // data-restarting keeps the shell from saying that the daemon is down: it is, at this address only.
+    <div role="status" data-restarting className="space-y-2">
+      <p className="font-semibold">Saved. Helmyard restarts, and this page’s address is no longer served.</p>
+      {others.length > 0 ? (
+        <>
+          <p>Go on at:</p>
+          <ul>
+            {others.map((origin) => (
+              <li key={origin}>
+                <a href={`${origin}/settings/remote`} className={`min-tap-44 inline-flex items-center ${link}`}>
+                  {origin}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground">
+            To log in there, run <code className="font-mono">helmyard login</code> on the machine that runs Helmyard.
+          </p>
+        </>
+      ) : (
+        <p>
+          Go on on the machine that runs Helmyard: run <code className="font-mono">helmyard login</code> there and open the link it prints.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** What a change is doing, or why it did not happen. */
+export function ChangeState({ status, step }: { status: RemoteStatus; step: Step }) {
+  if (step.phase === 'sending') {
+    return (
+      <p role="status" className="flex items-center gap-2 text-muted-foreground">
+        <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+        {step.change ? 'Checking that the address leads here. This takes up to 10 seconds.' : 'Removing the address…'}
+      </p>
+    )
+  }
+  if (step.phase === 'restarting') {
+    return (
+      <p role="status" data-restarting className="flex items-center gap-2 font-medium">
+        <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+        Helmyard restarts. This page goes on by itself. The sessions keep running.
+      </p>
+    )
+  }
+  if (step.phase === 'late') {
+    return (
+      <div role="alert" data-restarting className="space-y-2">
+        <p className="font-semibold">Helmyard has not come back.</p>
+        <p className="text-muted-foreground">
+          Look at it on the machine itself with <code className="font-mono text-foreground">helmyard doctor</code>. The sessions keep running.
+        </p>
+        <Button variant="outline" className="min-tap-44" onClick={() => window.location.reload()}>
+          Load the page again
+        </Button>
+      </div>
+    )
+  }
+  if (step.phase === 'moved') return <Moved status={status} change={step.change} />
+  if (step.phase !== 'idle') return null
+  if (step.error) {
+    return (
+      <p role="alert" className="break-words rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-destructive-text">
+        Not changed: {step.error}
+      </p>
+    )
+  }
+  if (step.how) {
+    return (
+      <p role="status" className="rounded-md border border-primary/50 px-3 py-2 [overflow-wrap:anywhere]">
+        Saved. To put it in force: {step.how}.
+      </p>
+    )
+  }
+  return null
+}

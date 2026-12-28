@@ -1,0 +1,24 @@
+// How a page waits for a restart of the daemon that it asked for.
+
+const ASK_EVERY_MS = 1000
+const ASK_TIMEOUT_MS = 5000
+const RESTART_TIMEOUT_MS = 60_000
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/** Asks until the daemon that answers started at another time than `before`, and gives that answer.
+ *  Gives null when it takes too long, or when `isGone` says that nobody waits any more. */
+export async function awaitRestart<T extends { started_at: string }>(before: string, ask: (signal: AbortSignal) => Promise<T>, isGone: () => boolean): Promise<T | null> {
+  const deadline = Date.now() + RESTART_TIMEOUT_MS
+  while (!isGone() && Date.now() < deadline) {
+    await pause(ASK_EVERY_MS)
+    try {
+      const now = await ask(AbortSignal.timeout(ASK_TIMEOUT_MS))
+      if (isGone()) return null
+      if (now.started_at !== before) return now
+    } catch {
+      // It is still away.
+    }
+  }
+  return null
+}
