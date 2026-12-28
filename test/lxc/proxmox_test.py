@@ -278,6 +278,11 @@ class Leftovers(WithNotes):
         os.symlink(self.notes, f"{self.folder}/link")
         self.assertFalse(proxmox.is_own_file(f"{self.folder}/link"))
 
+    def test_a_disk_that_is_a_file_is_told(self):
+        lines, passed, storages = self.look(f"disk 500 {NAME} local:500/vm-500-disk-0.raw -")
+        self.assertEqual((len(lines), passed, storages), (1, [], ["local"]))
+        self.assertEqual(len(self.look(f"disk 500 {NAME} local:../500/x.raw -")[1]), 1)
+
     def test_notes_that_are_nonsense(self):
         lines, passed, storages = self.look("made x y", f"made 500;id {NAME}", f"disk 501 {NAME} store:$(id) 7", "made 5")
         self.assertEqual((lines, len(passed), storages), ([], 1, []))
@@ -434,6 +439,12 @@ class RunSh(unittest.TestCase):
             self.assertEqual((status, state["lxc"]), (4, {"500": "somebody-elses"}), out)
             later = state["calls"][state["calls"].index(before) + 1:]
             self.assertFalse([one for one in later if not one.startswith(("pct config", "pvesh get", "zfs get"))], later)
+
+    def test_long_settings_are_read_to_their_end(self):
+        """grep -q stops at the name. What still writes is cut off then, which is no answer about the name."""
+        settings = "hostname: e2e-of-the-test\nrootfs: store:subvol-500-disk-0,size=8G\n" + "description: more\n" * 50000
+        status, out, state = self.ends(self.start(says={"pct config 500": [0, settings, ""]}))
+        self.assertEqual((status, state["lxc"]), (0, {}), out)
 
     def test_it_says_when_a_create_breaks_off_half_way(self):
         status, out, state = self.ends(self.start(half=True))

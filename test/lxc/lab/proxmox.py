@@ -32,7 +32,7 @@ import time
 PREFIX = "helmyard-lxc"
 TRIES = 8  # numbers, for one container
 NAMES = re.compile(PREFIX + r"-[0-9a-f]{6}-(base|laptop|one|two|other[0-9]+|lifecycle)")  # each name that the suite gives
-VOLUMES = re.compile(r"[A-Za-z][\w.-]*:[\w-]+(/[\w-]+)*")
+VOLUMES = re.compile(r"[A-Za-z][\w.-]*:\w[\w.-]*(/\w[\w.-]*)*")
 FREE_TRIES = 20  # to remove a disk that stayed, a few seconds apart
 LEFT = 4  # the exit status when something stays, of run.sh and the suite too
 MOST = 4  # containers at once, the stopped one that the others are cloned from included

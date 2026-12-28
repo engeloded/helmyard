@@ -22,7 +22,9 @@ for file in "$old" "$new"; do [ -f "$file" ] || { echo "no archive $file" >&2; e
 
 # Every command for the container goes through this: its number must still have our name.
 pct() {
-    if ! sudo -n pct config "$id" | grep -qxF "hostname: $name"; then
+    local settings
+    settings=$(sudo -n pct config "$id") || settings=
+    if ! grep -qxF "hostname: $name" <<<"$settings"; then
         echo "container $id is not $name, or the host does not say so: nothing is done to it" >&2
         exit 1
     fi
