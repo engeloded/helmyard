@@ -105,7 +105,7 @@ func what(kind marker.Kind) string {
 	case marker.Plan:
 		return "Plan to approve"
 	case Limited:
-		return "Paused by a usage limit"
+		return "Stopped by a usage or rate limit"
 	}
 	return "Finished its turn and waits for you"
 }
