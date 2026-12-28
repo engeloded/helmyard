@@ -25,7 +25,7 @@ func TestOnlyTheServiceRestartsItself(t *testing.T) {
 		if err := self.Restart(context.Background()); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
 		}
-		if got := slices.Contains(asked, "systemctl --user restart --no-block helmyard.service"); got != c.ok {
+		if got := slices.Contains(asked, "systemctl --user restart --no-block --job-mode=fail helmyard.service"); got != c.ok {
 			t.Errorf("%s: asked %q", name, asked)
 		}
 	}

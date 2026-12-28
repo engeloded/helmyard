@@ -132,6 +132,7 @@ type Supervisor struct {
 	sending sessionLocks
 	// answered keeps a second key from a dialog that has its answer.
 	answered answeredDialogs
+	steps    dialogSteps
 	// ready holds the runs whose agent has been seen to have started.
 	ready    sync.Map
 	viewers  viewers

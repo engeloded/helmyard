@@ -61,6 +61,8 @@ type Notifier struct {
 	wake chan struct{}
 	// sending counts the sends to background transports.
 	sending sync.WaitGroup
+	// telling counts those of Tell, which can come after Run has ended.
+	telling sync.WaitGroup
 
 	mu      sync.Mutex // guards what follows; not held during a send
 	records map[string]*record

@@ -63,6 +63,13 @@ type Event struct {
 // Public is the event without anything the session or the user wrote, for channels that
 // pass through others' servers.
 func (e Event) Public() Event {
+	if e.Asks == NewDevice {
+		message := what(e.Asks)
+		if e.Key == addressKey {
+			message = "See the remote access in the settings"
+		}
+		return Event{Key: e.Key, Title: e.Title, Message: message, Asks: e.Asks}
+	}
 	return Event{Key: e.Key, Title: "A session needs you", Message: what(e.Asks), Asks: e.Asks,
 		LedgerID: e.LedgerID, SessionID: e.SessionID, InTerminal: e.InTerminal, Server: e.Server}
 }
@@ -104,6 +111,8 @@ func what(kind marker.Kind) string {
 		return "Plan to approve"
 	case Limited:
 		return "Stopped by a usage or rate limit"
+	case NewDevice:
+		return "See which devices are logged in"
 	}
 	return "Finished its turn and waits for you"
 }
