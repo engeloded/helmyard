@@ -1,3 +1,4 @@
+import { useAway } from '@/hooks/useAway'
 import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Marked } from '@/components/Marked'
@@ -26,12 +27,13 @@ export function PastRow({ session, needsYou, query, ...actions }: PastRowProps) 
   const name = sessionLabel(session)
   const { end, last_message: said } = session
   const over = session.state === 'dead'
+  const isUnknown = useAway()(session.id) && !over
   const at = over ? (end?.at ?? session.updated_at) : session.created_at
   const point = usePointMenu(<SessionMenuItems session={session} {...actions} />)
   return (
     <li data-session={session.id} onContextMenu={session.state === 'stopping' ? undefined : point.onContextMenu} className="relative px-4 py-3 first:rounded-t-[1.375rem] last:rounded-b-[1.375rem]">
       <div className="flex min-h-8 items-center gap-2.5">
-        <StateDot tone={needsYou ? 'waiting' : over ? 'ended' : 'live'} label={needsYou ? 'needs you' : session.state} />
+        <StateDot tone={isUnknown ? 'away' : needsYou ? 'waiting' : over ? 'ended' : 'live'} label={isUnknown ? 'not known' : needsYou ? 'needs you' : session.state} />
         {isShell(session) && <SquareTerminal aria-hidden="true" data-shell className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />}
         <Link
           to="/sessions/$sessionId"
