@@ -1,4 +1,5 @@
-// The terminal stays dark in both themes: its palette is that of a console.
+// The own view (own/) has the colours of the page's palette, by day and by night. tmux's view
+// stays dark at night and white by day: its palette is that of a console.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { isMac } from "@/lib/platform";
@@ -7,12 +8,17 @@ import { ConnectionBanner } from "./ConnectionBanner";
 import { MobileTerminalChrome } from "./MobileTerminalChrome";
 import { TerminalToolbar } from "./TerminalToolbar";
 import type { TerminalNotice } from "./terminalCopyPaste";
-import { TerminalNoticeBar } from "./TerminalNoticeBar";
+import { NoticeTimer, TerminalNoticeBar } from "./TerminalNoticeBar";
 import { TerminalSelectionOverlay } from "./TerminalSelectionOverlay";
 import { TerminalPasteSheet } from "./TerminalPasteSheet";
 import { createPhotoQueue } from "./terminalPhotos";
 import { useFileDrop } from "./useFileDrop";
 import type { TerminalText } from "@/api/types";
+import { OwnTerminalBar } from "./own/OwnTerminalBar";
+import { searchColours } from "./own/ownTheme";
+import { TerminalMenu, type MenuPoint } from "./own/TerminalMenu";
+import { useTerminalView } from "./own/useTerminalView";
+import type { TerminalView } from "./terminalStream";
 import type { SearchPreferences } from "./terminalSearch";
 import { TerminalTextSheet } from "./TerminalTextSheet";
 import { LINE_MAYBE_LOST, NOT_SENT, useTerminalConnection } from "./useTerminalConnection";
@@ -54,6 +60,10 @@ export interface WebTerminalProps {
   touchControl?: ReactNode;
   /** What the page says over the terminal, without a change of its size. */
   overlay?: ReactNode;
+  /** The views that the session's Helmyard can give. Without it there is tmux's only. */
+  getViews?: () => Promise<TerminalView[]>;
+  /** What the page adds at the start of the own view's bar. */
+  barLead?: ReactNode;
 }
 
 export function WebTerminal({
@@ -71,7 +81,13 @@ export function WebTerminal({
   onMaximizeToggle,
   touchControl,
   overlay,
+  getViews,
+  barLead,
 }: WebTerminalProps) {
+  const { view, fallBack } = useTerminalView({ connectUrl, getViews });
+  const isOwn = view === "own";
+  const [menu, setMenu] = useState<(MenuPoint & { hasSelection: boolean }) | null>(null);
+  const redrawnRef = useRef<() => void>(() => {});
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResultIndex, setSearchResultIndex] = useState(0);
   const [searchResultCount, setSearchResultCount] = useState(0);
@@ -107,6 +123,8 @@ export function WebTerminal({
     }
 
     try {
+      // It throws at once for a pattern that is none, before anything is marked.
+      if (isOwn && preferences.regex) new RegExp(query);
       const searchMethod =
         direction === "previous"
           ? searchAddonRef.current.findPrevious.bind(searchAddonRef.current)
@@ -116,12 +134,14 @@ export function WebTerminal({
         caseSensitive: preferences.caseSensitive,
         regex: preferences.regex,
         wholeWord: preferences.wholeWord,
+        decorations: isOwn ? searchColours() : undefined,
       });
       setSearchError(null);
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Invalid search pattern";
       setSearchError(message);
+      if (isOwn) searchAddonRef.current.clearDecorations();
       setSearchMatches(0, 0);
       return false;
     }
@@ -160,6 +180,8 @@ export function WebTerminal({
     setSearchResultCount(count);
   };
   const {
+    ownRef,
+    reading,
     xtermRef,
     searchAddonRef,
     sendResizeRef,
@@ -176,6 +198,10 @@ export function WebTerminal({
     reconnect,
     toggleOutputPause,
   } = useTerminalConnection({
+    view,
+    onOldView: fallBack,
+    onMenu: (at) => setMenu({ ...at, hasSelection: Boolean(xtermRef.current?.hasSelection()) }),
+    onRedrawn: () => redrawnRef.current(),
     terminalRef,
     connectUrl,
     subprotocols,
@@ -202,6 +228,14 @@ export function WebTerminal({
     },
   });
 
+  // The own view looks from the end of the history upwards.
+  const firstDirection = isOwn ? "previous" : "next";
+  // A redraw took the marks away. The match stays where it was.
+  redrawnRef.current = () => {
+    const query = searchQuery.trim();
+    if (query && !searchError) runSearchWithAddon("previous", query, true, searchPreferences);
+  };
+
   const isInputRefused = notice === NOT_SENT && connectionState.phase !== "connected";
 
   useFileDrop(outerRef, (data) => copyPasteRef.current?.dropFiles(data));
@@ -217,8 +251,10 @@ export function WebTerminal({
       setSearchMatches(0, 0);
       return;
     }
+    // The addon does not mark anew by itself when only an option changed.
+    if (isOwn) searchAddonRef.current.clearDecorations();
     if (
-      !runSearchWithAddon("next", query, true, searchPreferences)
+      !runSearchWithAddon(firstDirection, query, true, searchPreferences)
     ) {
       return;
     }
@@ -251,7 +287,8 @@ export function WebTerminal({
       ...current,
       [key]: !current[key],
     }));
-    focusTerminalRef.current();
+    // The own view's search stays open, for Enter and Escape.
+    if (!isOwn) focusTerminalRef.current();
   };
 
   // Full screen is a `fixed` overlay and not the browser's own, which reserves F11 in some
@@ -278,6 +315,8 @@ export function WebTerminal({
     else if (!showAdaptedMode) focusTerminalRef.current();
   };
   const paste = () => void copyPasteRef.current?.pasteClipboard();
+  // All of it, so the history comes first.
+  const selectAll = () => ownRef.current?.loadHistory(() => copyPasteRef.current?.selectAll());
 
   const clearTerminal = () => {
     copyPasteRef.current?.endSelection();
@@ -333,15 +372,55 @@ export function WebTerminal({
       ref={outerRef}
       data-terminal
       className={cn(
-        "flex w-full flex-col overflow-hidden rounded-md border border-border bg-white dark:border-white/10 dark:bg-[var(--terminal-night)]",
+        "flex w-full flex-col overflow-hidden rounded-md border",
+        view === "tmux" ? "border-border bg-white dark:border-white/10 dark:bg-[var(--terminal-night)]" : "border-transparent",
         className,
         // Fullscreen overlay: over the page and its tabs, under the dialogs (z-50).
         isFullscreen && "fixed inset-0 z-[45] rounded-none border-0",
+        isFullscreen && isOwn && "bg-card p-1.5",
       )}
+      data-view={view ?? undefined}
     >
       {/* A touch surface gets MobileTerminalChrome below instead: this toolbar would take
           most of a phone's screen. */}
-      {showToolbar && !showAdaptedMode ? (
+      {showToolbar && !showAdaptedMode && isOwn ? (
+        <OwnTerminalBar
+          font={{ size: fontSize, onAdjust: adjustFontSize, onReset: resetFontSize }}
+          search={{
+            query: searchQuery,
+            inputRef: searchInputRef,
+            preferences: searchPreferences,
+            resultIndex: searchResultIndex,
+            resultCount: searchResultCount,
+            error: searchError,
+            onQuery: setSearchQuery,
+            onRun: runSearch,
+            onTogglePreference: toggleSearchPreference,
+            onOpen: () => ownRef.current?.loadHistory(),
+          }}
+          lead={barLead}
+          notice={isInputRefused ? null : notice}
+          onDismissNotice={dismissNotice}
+          isOutputWaiting={isOutputWaiting}
+          reading={reading}
+          onEnd={() => xtermRef.current?.scrollToBottom()}
+          isConnecting={connectionState.phase === "connecting"}
+          isOutputPaused={isOutputPaused}
+          isFullscreen={isFullscreen}
+          onFocusTerminal={() => focusTerminalRef.current()}
+          onCopy={copyByButton}
+          onPaste={() => {
+            focusTerminalRef.current();
+            paste();
+          }}
+          onSelectAll={selectAll}
+          onReconnect={reconnect}
+          onTogglePause={toggleOutputPause}
+          onDownload={downloadTranscript}
+          onClear={clearTerminal}
+          onToggleFullscreen={toggleFullscreen}
+        />
+      ) : showToolbar && !showAdaptedMode && view !== null ? (
         <TerminalToolbar
           font={{ size: fontSize, onAdjust: adjustFontSize, onReset: resetFontSize }}
           search={{
@@ -377,18 +456,29 @@ export function WebTerminal({
         <div className="pointer-events-none absolute inset-x-0 top-0">
           <ConnectionBanner state={connectionState} isInputRefused={isInputRefused} onReconnect={reconnect} />
           {overlay}
-          <TerminalNoticeBar
-            notice={notice}
-            isToldElsewhere={isInputRefused}
-            isOutputWaiting={isOutputWaiting}
-            isTouch={touchSelection !== null}
-            onDone={dismissNotice}
-          />
+          {/* The own view's bar tells it, where there is one. */}
+          {isOwn && showToolbar && !showAdaptedMode ? (
+            <NoticeTimer notice={notice} onDone={dismissNotice} />
+          ) : (
+            <TerminalNoticeBar
+              notice={notice}
+              isToldElsewhere={isInputRefused}
+              isOutputWaiting={isOutputWaiting}
+              isTouch={touchSelection !== null}
+              onDone={dismissNotice}
+            />
+          )}
         </div>
       </div>
       {/* FitAddon measures the host's whole box. Keep the spacing outside that box so xterm's last
           row fits above the bottom edge. */}
-      <div className="relative mx-2 my-1 flex min-h-0 flex-1 flex-col">
+      <div
+        className={cn(
+          "relative flex min-h-0 flex-1 flex-col",
+          isOwn ? "terminal-own rounded-[14px] py-1.5 pl-3 pr-1 shadow-[inset_0_0_0_1px_hsl(var(--hairline))]" : "mx-2 my-1",
+          isOwn && showAdaptedMode && "rounded-none pl-2",
+        )}
+      >
         <div ref={terminalRef} className="terminal-shell min-h-0 flex-1 overflow-hidden" />
         {touchSelection && copyPasteRef.current ? (
           <TerminalSelectionOverlay
@@ -414,6 +504,15 @@ export function WebTerminal({
           cursorKeyMode={() => xtermRef.current?.modes?.applicationCursorKeysMode ?? true}
         />
       ) : null}
+      <TerminalMenu
+        at={menu}
+        hasSelection={menu?.hasSelection ?? false}
+        onClose={() => setMenu(null)}
+        onClosed={() => focusTerminalRef.current()}
+        onCopy={() => copyPasteRef.current?.copySelection()}
+        onPaste={paste}
+        onSelectAll={selectAll}
+      />
       <TerminalPasteSheet open={isPasteOpen} onOpenChange={setIsPasteOpen} onPaste={(text) => copyPasteRef.current?.paste(text)} />
       <TerminalTextSheet
         open={isTextOpen}

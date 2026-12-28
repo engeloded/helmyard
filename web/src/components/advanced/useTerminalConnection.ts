@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
@@ -15,6 +16,11 @@ import { activeSearchMatchIndex, collectSearchMatches, type SearchPreferences } 
 import { attachTerminalShortcuts } from "./terminalShortcuts";
 import { terminalLook } from "./terminalTheme";
 import { currentPalette, onPalette } from "@/lib/palette";
+import type { TerminalView } from "./terminalStream";
+import { dropAnswers } from "./own/answers";
+import { AT_END, type Reading } from "./own/newLines";
+import { createOwnConnection, type OwnConnection } from "./own/ownConnection";
+import { onLookChange, ownLook } from "./own/ownTheme";
 
 /** Encode a string-or-bytes payload to the Uint8Array the PTY WS expects. */
 function encodeTerminalBytes(bytes: Uint8Array | string): Uint8Array {
@@ -30,6 +36,14 @@ const FONT_FAMILY = `'JetBrains Mono', ${FALLBACK_FONT_FAMILY}`;
 /** A smaller grid is of no use to an agent. Where less fits, the terminal keeps this size and
  *  shows the part around the cursor. With an older server the rows include tmux's status line. */
 const MIN_GRID = { cols: 20, rows: 5 };
+
+/** The own view's terminal: it keeps the history, and reads widths and erasing as tmux does. */
+const OWN_OPTIONS = {
+  allowProposedApi: true,
+  scrollOnEraseInDisplay: true,
+  overviewRuler: { width: 10 },
+  lineHeight: 1.2,
+};
 
 /** Whether the web font is on its way. WebKit's check() says true of a font that another part of the
  *  page asked for a moment ago, and its cells would then be measured with the fallback. */
@@ -91,6 +105,14 @@ export type SendLine = (line: string, delivery: Delivery) => boolean;
 type TerminalChunk = string | Uint8Array;
 
 interface TerminalConnectionOptions {
+  /** Which view to show, or null while the daemon has not said which it can give. */
+  view: TerminalView | null;
+  /** What came was not the own view: the daemon has only tmux's. */
+  onOldView: () => void;
+  /** A right click in the own view. */
+  onMenu: (at: { x: number; y: number }) => void;
+  /** The own view has drawn all of the terminal anew. */
+  onRedrawn: () => void;
   terminalRef: RefObject<HTMLDivElement | null>;
   connectUrl: string;
   subprotocols?: string[];
@@ -124,6 +146,10 @@ interface TerminalConnectionOptions {
  *  carries bytes and sizes between them, and holds back output while it is paused. The xterm
  *  outlives a lost connection, so the last screen stays readable until the next one draws. */
 export function useTerminalConnection({
+  view,
+  onOldView,
+  onMenu,
+  onRedrawn,
   terminalRef,
   connectUrl,
   subprotocols,
@@ -168,6 +194,11 @@ export function useTerminalConnection({
   const onPhotosRef = useRef(onPhotos);
   const onShowTextRef = useRef(onShowText);
   const onNoticeRef = useRef(onNotice);
+  const ownRef = useRef<OwnConnection | null>(null);
+  const [reading, setReading] = useState<Reading>(AT_END);
+  const onOldViewRef = useRef(onOldView);
+  const onMenuRef = useRef(onMenu);
+  const onRedrawnRef = useRef(onRedrawn);
 
   const dropHeldOutput = () => {
     heldOutputRef.current = { chunks: [], size: 0 };
@@ -202,6 +233,7 @@ export function useTerminalConnection({
   /** Writes the output that was held back, once neither the user's pause nor a selection holds it. */
   const releaseOutput = () => {
     if (isOutputPausedRef.current || isSelectingRef.current) return;
+    if (ownRef.current) return ownRef.current.release();
     const { chunks } = heldOutputRef.current;
     if (chunks.length === 0) return;
     dropHeldOutput();
@@ -215,11 +247,14 @@ export function useTerminalConnection({
   useEffect(() => {
     isDayRef.current = isDay;
     const paint = () => {
-      if (xtermRef.current) Object.assign(xtermRef.current.options, terminalLook(isDay, currentPalette()));
+      if (!xtermRef.current) return;
+      Object.assign(xtermRef.current.options, view === "own" ? ownLook() : terminalLook(isDay, currentPalette()));
     };
     paint();
+    // The own view reads the page's tokens, which are in place when the page's mode and palette are.
+    if (view === "own") return onLookChange(paint);
     return onPalette(paint);
-  }, [isDay]);
+  }, [isDay, view]);
 
   useEffect(() => {
     isOutputPausedRef.current = isOutputPaused;
@@ -233,23 +268,28 @@ export function useTerminalConnection({
     onPhotosRef.current = onPhotos;
     onShowTextRef.current = onShowText;
     onNoticeRef.current = onNotice;
-  }, [checkTerminal, onNoTerminal, takesFocus, onPasteRefused, onPhotos, onShowText, onNotice]);
+    onOldViewRef.current = onOldView;
+    onMenuRef.current = onMenu;
+    onRedrawnRef.current = onRedrawn;
+  }, [checkTerminal, onNoTerminal, takesFocus, onPasteRefused, onPhotos, onShowText, onNotice, onOldView, onMenu, onRedrawn]);
 
   useEffect(() => {
-    if (!terminalRef.current) return;
+    if (!terminalRef.current || view === null) return;
+    const isOwn = view === "own";
+    const host = terminalRef.current;
 
     // The cells take their size from the font, so no grid counts before it has loaded or failed.
     const font = `${fontSize}px ${FONT_FAMILY}`;
     let fontSettled = document.fonts.check(font) && !isFontArriving();
 
     const fitAddon = new FitAddon();
-    const searchAddon = new SearchAddon();
+    const searchAddon = new SearchAddon(isOwn ? { highlightLimit: 5000 } : undefined);
     const webLinksAddon = new WebLinksAddon((event, uri) => {
       event.preventDefault();
       window.open(uri, "_blank", "noopener,noreferrer");
     });
     const term = new Terminal({
-      ...terminalLook(isDayRef.current, currentPalette()),
+      ...(isOwn ? { ...ownLook(), ...OWN_OPTIONS } : terminalLook(isDayRef.current, currentPalette())),
       fontFamily: fontSettled ? FONT_FAMILY : FALLBACK_FONT_FAMILY,
       fontSize,
       cursorBlink: true,
@@ -261,6 +301,12 @@ export function useTerminalConnection({
     term.loadAddon(fitAddon);
     term.loadAddon(searchAddon);
     term.loadAddon(webLinksAddon);
+    if (isOwn) {
+      term.loadAddon(new Unicode11Addon());
+      term.unicode.activeVersion = "11";
+    }
+    const undropAnswers = isOwn ? dropAnswers(term) : undefined;
+    const matches = isOwn ? searchAddon.onDidChangeResults(({ resultIndex, resultCount }) => search.onMatches(resultIndex + 1, resultCount)) : undefined;
     term.open(terminalRef.current);
     if (takesFocusRef.current) term.focus();
     searchAddonRef.current = searchAddon;
@@ -297,6 +343,8 @@ export function useTerminalConnection({
     };
 
     const refreshSearchSummary = () => {
+      // The own view's search counts by itself.
+      if (isOwn) return;
       const query = search.queryRef.current.trim();
       if (!query) {
         search.onMatches(0, 0);
@@ -354,10 +402,19 @@ export function useTerminalConnection({
         releaseOutput();
       },
       onTouchSelection: setTouchSelection,
+      own: isOwn
+        ? {
+            paste: (text) => {
+              if (!ownRef.current?.paste(text)) onNoticeRef.current({ text: "That is too much to paste at once.", failed: true });
+              else term.scrollToBottom();
+            },
+            onMenu: (at) => onMenuRef.current(at),
+          }
+        : undefined,
     });
     copyPasteRef.current = copyPaste;
     // After the selection, which takes a finger that selects away from it.
-    const detachScroll = attachTerminalScroll(terminalRef.current, term);
+    const detachScroll = attachTerminalScroll(terminalRef.current, term, { ownsHistory: isOwn });
 
     const detachShortcuts = attachTerminalShortcuts({
       onFind: () => {
@@ -400,17 +457,26 @@ export function useTerminalConnection({
     // A new grid has its height only once it is drawn, and the cursor need not move after that.
     term.onRender(showCursor);
     /** Fits the terminal to its host and tells tmux. The first grid measured starts the connection. */
+    // What the host has room for. In tmux's view the terminal has that size; in the own view it
+    // has the size of the snapshot, which another viewer may have given the window.
+    let wanted = { cols: term.cols, rows: term.rows };
+    const grid = () => (isOwn ? wanted : { cols: term.cols, rows: term.rows });
+    const gridName = () => `${grid().cols}x${grid().rows}`;
     const sendResize = () => {
-      const grid = document.hidden || !fontSettled ? undefined : fitAddon.proposeDimensions();
+      const room = document.hidden || !fontSettled ? undefined : fitAddon.proposeDimensions();
       // Without a layout the grid is NaN.
-      if (!grid || Number.isNaN(grid.cols) || Number.isNaN(grid.rows)) return;
-      if (grid.cols < MIN_GRID.cols || grid.rows < MIN_GRID.rows) {
-        term.resize(Math.max(grid.cols, MIN_GRID.cols), Math.max(grid.rows, MIN_GRID.rows));
+      if (!room || Number.isNaN(room.cols) || Number.isNaN(room.rows)) return;
+      wanted = { cols: Math.max(room.cols, MIN_GRID.cols), rows: Math.max(room.rows, MIN_GRID.rows) };
+      // Until the first snapshot the own view's terminal has the wanted size too.
+      if (isOwn) {
+        if (!connectStarted) term.resize(wanted.cols, wanted.rows);
+      } else if (room.cols < MIN_GRID.cols || room.rows < MIN_GRID.rows) {
+        term.resize(wanted.cols, wanted.rows);
       } else {
         fitAddon.fit();
       }
       showCursor();
-      const size = `${term.cols}x${term.rows}`;
+      const size = gridName();
       if (!connectStarted) {
         connectStarted = true;
         link.connect();
@@ -419,8 +485,8 @@ export function useTerminalConnection({
       }
     };
     const sendSize = (claim: boolean) => {
-      if (!link.sendControl({ type: "resize", cols: term.cols, rows: term.rows, claim })) return;
-      sentSize = `${term.cols}x${term.rows}`;
+      if (!link.sendControl({ type: "resize", ...grid(), claim })) return;
+      sentSize = gridName();
       isClaimDue = false;
     };
     sendResizeRef.current = sendResize;
@@ -428,20 +494,55 @@ export function useTerminalConnection({
     // Set when a connection opens: the screen of the one before stays until there is a new one.
     let startsAfresh = false;
     let hasShownTerminal = false;
-    const link = createTerminalLink({
+    const onOpen = () => {
+      startsAfresh = hasShownTerminal;
+      // The layout may have changed since the attach, or the user come back.
+      if (isClaimDue || sentSize !== gridName()) sendSize(isClaimDue);
+    };
+    let restoreSelection: (() => void) | undefined;
+    const own = isOwn
+      ? createOwnConnection({
+          term,
+          connectUrl,
+          subprotocols,
+          size: () => {
+            sentSize = gridName();
+            isClaimDue = false;
+            return wanted;
+          },
+          findRefusal: () => findRefusal(checkTerminalRef.current),
+          onState: setConnectionState,
+          onOpen,
+          onRefused: ({ noTerminal }) => {
+            if (noTerminal) onNoTerminalRef.current();
+          },
+          onInputLost: () => onNoticeRef.current(KEYS_MAYBE_LOST),
+          onOldView: () => onOldViewRef.current(),
+          isHeld: () => isOutputPausedRef.current || isSelectingRef.current,
+          isFrozen: () => isOutputPausedRef.current || copyPaste.isPressed(),
+          onHeld: setPausedChunkCount,
+          onReplacing: () => {
+            restoreSelection = copyPaste.keepSelection();
+          },
+          onReplaced: () => {
+            restoreSelection?.();
+            showCursor();
+            onRedrawnRef.current();
+          },
+          onReading: setReading,
+        })
+      : null;
+    ownRef.current = own;
+    const link = own?.link ?? createTerminalLink({
       openSocket: () => {
-        sentSize = `${term.cols}x${term.rows}`;
+        sentSize = gridName();
         isClaimDue = false;
         // The token rides as the second subprotocol: a browser cannot set a header here.
         return new WebSocket(addressFor(connectUrl, term.cols, term.rows), subprotocols);
       },
       findRefusal: () => findRefusal(checkTerminalRef.current),
       onState: setConnectionState,
-      onOpen: () => {
-        startsAfresh = hasShownTerminal;
-        // The layout may have changed since the attach, or the user come back.
-        if (isClaimDue || sentSize !== `${term.cols}x${term.rows}`) sendSize(isClaimDue);
-      },
+      onOpen,
       onOutput: (output) => {
         if (startsAfresh) {
           startsAfresh = false;
@@ -464,6 +565,16 @@ export function useTerminalConnection({
       const typed = !NOT_TYPED.test(data);
       if (!link.sendInput(encodeTerminalBytes(data), typed) && typed) onNoticeRef.current(NOT_SENT);
     });
+    // Mouse reports of the old encoding, which are bytes and no text.
+    if (isOwn) term.onBinary((data) => link.sendInput(Uint8Array.from(data, (char) => char.charCodeAt(0)), false));
+    // Who scrolls or clicks in a terminal that has another viewer's size uses this one now.
+    const claimOnUse = () => {
+      if (term.cols !== wanted.cols || term.rows !== wanted.rows) claimSize();
+    };
+    if (isOwn) {
+      host.addEventListener("wheel", claimOnUse, { passive: true, capture: true });
+      host.addEventListener("pointerdown", claimOnUse, true);
+    }
 
     xtermRef.current = term;
     // For the E2E tests and the browser's console: the terminal, and the sender of its touch keys.
@@ -501,8 +612,15 @@ export function useTerminalConnection({
 
     return () => {
       didUnmount = true;
-      link.dispose();
+      if (own) own.dispose();
+      else link.dispose();
       linkRef.current = null;
+      ownRef.current = null;
+      host.removeEventListener("wheel", claimOnUse, true);
+      host.removeEventListener("pointerdown", claimOnUse, true);
+      undropAnswers?.();
+      matches?.dispose();
+      setReading(AT_END);
       resizeObserver.disconnect();
       if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
       window.removeEventListener("focus", claimSize);
@@ -524,6 +642,7 @@ export function useTerminalConnection({
     connectUrl,
     subprotocols,
     scrollback,
+    view,
   ]);
 
   useEffect(() => {
@@ -548,6 +667,8 @@ export function useTerminalConnection({
   };
 
   return {
+    ownRef,
+    reading,
     xtermRef,
     searchAddonRef,
     sendResizeRef,

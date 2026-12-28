@@ -1,0 +1,232 @@
+// The own view of a terminal: what the stream brings goes to xterm, which then has the history,
+// scrolls, selects and searches by itself. A snapshot replaces all of it, so the reader's place
+// and the selection are found again by line. While output is held, nothing is written and nothing
+// acked, and the daemon waits.
+
+import type { Terminal } from "@xterm/xterm";
+import { msSinceUse, PAGE_ID } from "@/lib/pageUse";
+import { createTerminalStream, terminalStreamUrl, type TerminalSnapshot } from "../terminalStream";
+import type { TerminalLink, TerminalLinkState } from "../terminalLink";
+import type { TerminalRefusal } from "../terminalRefusal";
+import { anchorAt, locate, readLines, type Anchor, type Position } from "./bufferAnchor";
+import { isReading, trackNewLines, type Reading } from "./newLines";
+
+/** More scrollback than a snapshot brings, for what comes after it. */
+const MIN_SCROLLBACK = 100_000;
+
+export interface OwnConnectionOptions {
+  term: Terminal;
+  connectUrl: string;
+  subprotocols?: string[];
+  /** The size this viewer's host has room for, which the terminal need not have: it shows the
+   *  size the snapshot names. */
+  size: () => { cols: number; rows: number };
+  findRefusal: () => Promise<TerminalRefusal | null>;
+  onState: (state: TerminalLinkState) => void;
+  onOpen: () => void;
+  onRefused: (refusal: TerminalRefusal) => void;
+  onInputLost: () => void;
+  onOldView: () => void;
+  /** Whether the terminal is to stay as it is: paused, or the user selects or has selected. */
+  isHeld: () => boolean;
+  /** Whether only the user's pause holds it, or a button is down: then not even more history. */
+  isFrozen: () => boolean;
+  /** How many messages wait because of that. */
+  onHeld: (count: number) => void;
+  /** Around a snapshot, which takes any selection away. */
+  onReplacing: () => void;
+  /** The selection is back, or gone. */
+  onReplaced: () => void;
+  onReading: (reading: Reading) => void;
+}
+
+export interface OwnConnection {
+  link: TerminalLink;
+  /** With claim, the session's window takes this size. */
+  resize: (cols: number, rows: number, claim: boolean) => boolean;
+  paste: (text: string) => boolean;
+  /** Asks for all of the history, once. `then` is called when it is there. */
+  loadHistory: (then?: () => void) => void;
+  /** Writes what was held back, once nothing holds it. */
+  release: () => void;
+  dispose: () => void;
+}
+
+interface Waiting {
+  snapshot?: TerminalSnapshot;
+  output?: Uint8Array;
+  taken: () => void;
+}
+
+/** What is to be where it was after a snapshot. */
+function keepPlace(term: Terminal): () => void {
+  const buffer = term.buffer.active;
+  const reading = isReading(term);
+  const selection = term.getSelectionPosition();
+  if (!reading && !selection) return () => term.scrollToBottom();
+  const lines = readLines(buffer);
+  const top: Anchor | null = reading ? anchorAt(lines, { row: buffer.viewportY, col: 0 }) : null;
+  const ends = selection && {
+    text: term.getSelection(),
+    start: anchorAt(lines, { row: selection.start.y, col: selection.start.x }),
+    end: anchorAt(lines, { row: selection.end.y, col: selection.end.x }),
+  };
+  return () => {
+    const after = readLines(term.buffer.active);
+    const select = (start: Position, end: Position) =>
+      term.select(start.col, start.row, (end.row - start.row) * term.cols + end.col - start.col);
+    if (ends) {
+      const start = locate(after, ends.start);
+      const end = locate(after, ends.end);
+      if (start && end) select(start, end);
+      // Never another text than the one that was marked.
+      if (term.getSelection() !== ends.text) term.clearSelection();
+    }
+    const at = top && locate(after, top);
+    if (at) term.scrollToLine(at.row);
+    else term.scrollToBottom();
+  };
+}
+
+const NEWLINE = 10;
+
+/** As many rows as the snapshot can have, at most. */
+function rowsOf({ data, cols }: TerminalSnapshot): number {
+  let lines = 0;
+  for (const byte of data) if (byte === NEWLINE) lines++;
+  return lines + Math.ceil(data.length / cols);
+}
+
+export function createOwnConnection(options: OwnConnectionOptions): OwnConnection {
+  const { term } = options;
+  let waiting: Waiting[] = [];
+  let isApplying = false;
+  let isDisposed = false;
+  // Whether this connection has brought all of the history, or was asked to.
+  let hasAll = false;
+  let isAsked = false;
+  // A reload of the page starts with the end of the history; a reconnect wants all it had.
+  let wantsAll = false;
+  let afterHistory: (() => void)[] = [];
+  const newLines = trackNewLines(term, options.onReading);
+
+  const apply = (snapshot: TerminalSnapshot, taken: () => void) => {
+    isApplying = true;
+    const restoreLines = newLines.keep();
+    const restorePlace = keepPlace(term);
+    options.onReplacing();
+    term.options.scrollback = Math.max(MIN_SCROLLBACK, rowsOf(snapshot) + MIN_SCROLLBACK / 2);
+    term.resize(snapshot.cols, snapshot.rows);
+    // The data begins with a reset. Synchronized output keeps the half-written state off screen.
+    term.write(snapshot.data.subarray(0, 2));
+    term.write("\x1b[?2026h");
+    term.write(snapshot.data.subarray(2));
+    term.write("\x1b[?2026l", () => {
+      if (isDisposed) return;
+      restorePlace();
+      restoreLines();
+      isApplying = false;
+      options.onReplaced();
+      taken();
+      if (snapshot.allHistory) {
+        const due = afterHistory;
+        afterHistory = [];
+        due.forEach((then) => then());
+      }
+      drain();
+    });
+  };
+
+  const write = ({ snapshot, output, taken }: Waiting) => {
+    if (snapshot) apply(snapshot, taken);
+    else term.write(output!, taken);
+  };
+
+  const drain = () => {
+    while (!isApplying && waiting.length > 0 && !options.isHeld()) write(waiting.shift()!);
+    options.onHeld(waiting.length);
+  };
+
+  const onSnapshot = (snapshot: TerminalSnapshot, taken: () => void) => {
+    hasAll = snapshot.allHistory;
+    // After a reconnect: what is shown has more than this one, and the next one has all.
+    if (wantsAll && !hasAll && isAsked) return taken();
+    // It has all that the ones before it had.
+    for (const old of waiting) old.taken();
+    waiting = [];
+    const isWanted = snapshot.allHistory && isAsked && !options.isFrozen();
+    if (!isApplying && (isWanted || !options.isHeld())) {
+      apply(snapshot, taken);
+    } else {
+      waiting.push({ snapshot, taken });
+    }
+    if (hasAll) isAsked = false;
+    options.onHeld(waiting.length);
+  };
+
+  const onOutput = (output: Uint8Array, taken: () => void) => {
+    if (!isApplying && waiting.length === 0 && !options.isHeld()) return void term.write(output, taken);
+    waiting.push({ output, taken });
+    // The daemon is to go on until the history is there.
+    if (isAsked) taken();
+    options.onHeld(waiting.length);
+  };
+
+  const stream = createTerminalStream({
+    openSocket: () => {
+      hasAll = false;
+      isAsked = false;
+      for (const old of waiting) old.taken = () => {};
+      // The claim on the window is made by the resize after it opens.
+      const address = terminalStreamUrl(options.connectUrl, options.size(), PAGE_ID, msSinceUse());
+      return new WebSocket(address, options.subprotocols);
+    },
+    findRefusal: options.findRefusal,
+    onState: options.onState,
+    onOpen: () => {
+      if (wantsAll) isAsked = stream.loadHistory();
+      options.onOpen();
+    },
+    onRefused: options.onRefused,
+    onInputLost: options.onInputLost,
+    onSnapshot,
+    onOutput,
+    onOldView: () => options.onOldView(),
+  });
+
+  const loadHistory = (then?: () => void) => {
+    wantsAll = true;
+    if (hasAll && !isAsked) {
+      // It may still wait to be written.
+      if (waiting.some((each) => each.snapshot) || isApplying) {
+        if (then) afterHistory.push(then);
+      } else then?.();
+      return;
+    }
+    if (then) afterHistory.push(then);
+    if (isAsked || !stream.loadHistory()) return;
+    isAsked = true;
+    for (const each of waiting) each.taken();
+  };
+
+  // Scrolled to the top of what there is.
+  const scroll = term.onScroll(() => {
+    const buffer = term.buffer.active;
+    if (!isApplying && !hasAll && !wantsAll && buffer.type === "normal" && buffer.viewportY === 0 && buffer.baseY > 0) loadHistory();
+  });
+
+  return {
+    link: stream.link,
+    resize: stream.resize,
+    paste: stream.paste,
+    loadHistory,
+    release: drain,
+    dispose: () => {
+      isDisposed = true;
+      scroll.dispose();
+      newLines.dispose();
+      stream.dispose();
+      waiting = [];
+    },
+  };
+}

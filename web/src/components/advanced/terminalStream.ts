@@ -9,7 +9,7 @@
 // Connection, pings and reconnects are those of terminalLink. After a reconnect the daemon
 // begins with a snapshot again, which has the last lines of the history only.
 
-import { createTerminalLink, type TerminalLinkState } from "./terminalLink";
+import { createTerminalLink, type TerminalLink, type TerminalLinkState } from "./terminalLink";
 import type { TerminalRefusal } from "./terminalRefusal";
 
 export type TerminalView = "own" | "tmux";
@@ -86,6 +86,8 @@ export interface TerminalStream {
   /** Asks for a snapshot with all of the history, as all later ones of the connection have. */
   loadHistory: () => boolean;
   refresh: () => boolean;
+  /** The connection itself, for what both views do alike. */
+  link: TerminalLink;
   dispose: () => void;
 }
 
@@ -184,6 +186,7 @@ export function createTerminalStream(options: TerminalStreamOptions): TerminalSt
     resize: (cols, rows, claim) => send({ type: "resize", cols, rows, claim }),
     loadHistory: () => send({ type: "history" }),
     refresh: () => send({ type: "refresh" }),
+    link,
     dispose: link.dispose,
   };
 }

@@ -67,7 +67,7 @@ interface Drag {
  * daemon scrolls by that many rows: see terminal_input.go. Otherwise xterm's own scrollback
  * moves, or in a full-screen program the arrow keys do.
  */
-export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => void {
+export function attachTerminalScroll(host: HTMLElement, term: Terminal, { ownsHistory = false } = {}): () => void {
   let waitingPx = 0;
   let at: Point = { clientX: 0, clientY: 0 };
   let speed = 0; // px/ms, while a flick goes on
@@ -164,8 +164,10 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => v
       event.stopPropagation(); // the page moves first, and xterm must not keep it from that
       return;
     }
-    // xterm scrolls its own scrollback well itself.
-    if (term.modes.mouseTrackingMode === "none" && term.buffer.active.type === "normal") return;
+    // xterm's own scrollback. tmux's view leaves the wheel to it. The own view, where it is the
+    // history, scrolls it by the distance, at once: no program waits for it.
+    const isLocal = term.modes.mouseTrackingMode === "none" && term.buffer.active.type === "normal";
+    if (isLocal && !ownsHistory) return;
     // Also sideways: xterm would scroll by it, and the browser would go back a page.
     event.preventDefault();
     event.stopPropagation();
@@ -184,6 +186,13 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => v
     const px = event.deltaY * ({ [WheelEvent.DOM_DELTA_LINE]: height, [WheelEvent.DOM_DELTA_PAGE]: height * term.rows }[event.deltaMode] ?? 1);
     speed = 0;
     at = event;
+    if (isLocal) {
+      waitingPx = (px * waitingPx < 0 ? 0 : waitingPx) + px;
+      const rows = Math.trunc(waitingPx / height);
+      waitingPx -= rows * height;
+      if (rows !== 0) term.scrollLines(rows);
+      return;
+    }
     // A turn forgets the rows that still waited, but not the part of a row.
     waitingPx = bounded((px * waitingPx < 0 ? waitingPx % height : waitingPx) + px, height);
     schedule();

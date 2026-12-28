@@ -26,7 +26,7 @@ import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
 import { SessionSide } from '@/components/session/SessionSide'
-import { checkTerminal, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
+import { checkTerminal, getTerminalViews, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
 import { useLayout } from '@/lib/view'
@@ -574,6 +574,7 @@ export function SessionDetailPage() {
                   connectUrl={terminalWire.connectUrl}
                   subprotocols={terminalWire.subprotocols}
                   checkTerminal={() => checkTerminal(sessionId)}
+                  getViews={() => getTerminalViews(sessionId)}
                   onNoTerminal={rereadSession}
                   loadText={() => getTerminalText(sessionId)}
                   sendPhoto={(photo) => sendTerminalPhoto(sessionId, photo)}
