@@ -13,7 +13,7 @@ const LOOKS: Record<Happening['what'], Look & { words: string }> = {
   asked: { icon: MessageCircleQuestion, tone: 'text-foreground', words: 'asked you' },
   turn_ended: { icon: CircleCheck, tone: 'text-success', words: 'finished its turn' },
   undelivered: { icon: MailX, tone: 'text-destructive-text', words: 'did not get a message' },
-  paused: { icon: Pause, tone: 'text-muted-foreground', words: 'was paused by a usage limit' },
+  paused: { icon: Pause, tone: 'text-muted-foreground', words: 'was stopped by a usage or rate limit' },
   finished: { icon: CircleCheck, tone: 'text-success', words: 'ended' },
   crashed: { icon: CircleX, tone: 'text-destructive-text', words: 'crashed' },
   stopped: { icon: CircleStop, tone: 'text-muted-foreground', words: 'was stopped' },
