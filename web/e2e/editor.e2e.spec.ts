@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { authenticate, inTerminal, kill, launch, loadState } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
+import { claudeTalk, codexTalk, PHONE } from './chat-talk'
 
 // VS Code's place in the app against a stand-in for it (fake-editor.mjs): never Microsoft's
 // program. The daemon is one of its own, so that the other specs have none installed.
@@ -194,6 +195,98 @@ test.describe('with VS Code', () => {
     expect(editor.y + editor.height).toBeLessThanOrEqual(dock.y)
     expect(dock.y - editor.y - editor.height).toBeLessThan(24)
     await context.close()
+  })
+
+  test.describe('a session that works in a worktree', () => {
+    let tree: string
+    const git = (...args: string[]) =>
+      cp.execFileSync('git', ['-C', loadState().work, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', '-c', 'commit.gpgsign=false', ...args], { env: { PATH: process.env.PATH, HOME: loadState().home } })
+    const opens = () => `/vscode/?${new URLSearchParams({ folder: tree })}`
+
+    test.beforeAll(() => {
+      const { work } = loadState()
+      tree = path.join(path.dirname(work), 'feat-x')
+      git('init', '-q', '-b', 'main')
+      git('commit', '-qm', 'first', '--allow-empty')
+      git('worktree', 'add', '-q', '-b', 'feat-x', tree)
+    })
+
+    async function claudeInTree() {
+      const talk = await claudeTalk()
+      talk.user('Do it in a worktree')
+      talk.entry('user', { content: [{ type: 'tool_result', tool_use_id: 't', content: '' }] }, {
+        toolUseResult: { filePath: path.join(tree, 'a.txt'), structuredPatch: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 1, lines: ['+a'] }] },
+      })
+      return talk
+    }
+
+    test('the page, the side panel and both new windows open the worktree', async ({ page, context }, info) => {
+      const talk = await claudeInTree()
+      const { baseURL } = loadState()
+      await page.goto(`${baseURL}/sessions/${talk.id}`)
+      const actions = page.getByRole('button', { name: 'Session actions' })
+      const link = page.getByRole('link', { name: 'Open in editor: feat-x' })
+      await actions.click()
+      await expect(link).toBeVisible()
+      const [fromPage] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'Editor in new window', exact: true }).click()])
+      await expect(frame(fromPage).locator('#url')).toHaveText(opens())
+      await fromPage.close()
+      await page.keyboard.press('Escape')
+
+      const side = page.getByRole('button', { name: 'Files and timeline' })
+      if ((await side.getAttribute('aria-expanded')) !== 'true') await side.click()
+      await expect(page.getByText('Editor opens feat-x')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Open feat-x in VS Code' })).toHaveAttribute('href', `/editor?${new URLSearchParams({ folder: tree, session: talk.id })}`)
+      await page.screenshot({ path: info.outputPath('desktop.png') })
+      await actions.click()
+      await link.click()
+      await expect(frame(page).locator('#url')).toHaveText(opens())
+
+      // The menu of the row asks for the folder only once it is chosen.
+      await page.goto(baseURL + '/')
+      await page.getByRole('button', { name: /^Actions for session in work/ }).first().click()
+      const [fromList] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Open editor in new window' }).click()])
+      await expect(frame(fromList).locator('#url')).toHaveText(opens())
+      await expect(fromList).toHaveURL(`${baseURL}/editor?${new URLSearchParams({ folder: tree })}`)
+      await fromList.close()
+      await kill(talk.id)
+    })
+
+    test('on a phone the folder is named, and nothing sticks out', async ({ browser }, info) => {
+      const talk = await claudeInTree()
+      const context = await browser.newContext(PHONE)
+      await context.addCookies(run.cookies)
+      const page = await context.newPage()
+      await page.goto(`${loadState().baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      const named = page.getByRole('link', { name: 'Open in editor: feat-x' })
+      await expect(named).toBeVisible()
+      await page.screenshot({ path: info.outputPath('phone-actions.png'), animations: 'disabled' })
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Changes' }).click()
+      await expect(page.getByText('Editor opens feat-x')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      await page.screenshot({ path: info.outputPath('phone.png'), animations: 'disabled' })
+      await page.getByRole('link', { name: 'Open feat-x in VS Code' }).click()
+      await expect(frame(page).locator('#url')).toHaveText(opens())
+      await context.close()
+      await kill(talk.id)
+    })
+
+    test('Codex does too, and a removed worktree opens the folder of the session', async ({ page }) => {
+      const talk = await codexTalk()
+      const { baseURL, work } = loadState()
+      talk.user('Do it in a worktree')
+      talk.raw(`${JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'item_completed', item: { type: 'CommandExecution', id: 'c', cwd: `file://${tree}`, command: ['bash', '-lc', 'ls'], parsed_cmd: [] } } })}\n`)
+      await page.goto(`${baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await expect(page.getByRole('link', { name: 'Open in editor: feat-x' })).toBeVisible()
+      git('worktree', 'remove', '--force', tree)
+      await page.reload()
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await expect(page.getByRole('link', { name: 'Open in editor', exact: true })).toHaveAttribute('href', `/editor?${new URLSearchParams({ folder: work, session: talk.id })}`)
+      await kill(talk.id)
+    })
   })
 
   // The last one: it ends the login of the run.
