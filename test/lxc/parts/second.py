@@ -96,7 +96,7 @@ def yes(part, world):
     said = main.helmyard("servers").said
     part.check("cannot say" not in said, "helmyard servers misses no hooks any more", said)
     said = other.helmyard("hooks status").said
-    part.check("missing" not in said, "the hooks are there and approved", said)
+    part.check("settings.json: installed" in said and "hooks.json: installed, approved" in said, "the hooks of both agents are there, and Codex's are approved", said)
 
 
 def in_the_browser(part, world, *steps):
@@ -115,6 +115,8 @@ def in_the_browser(part, world, *steps):
 def question(part, world):
     connected(part, world)
     main, other = world.servers
+    if "not installed" in other.helmyard("hooks status").said:  # this case is made alone
+        part.need(other.helmyard("hooks install").ok, "the hooks are there, which tell of a question")
     session = other.launch("asks", "--agent", "claude")
     name = other.box.name
     got = in_the_browser(part, world, ["wait", "asks", 30], ["text"])
@@ -123,8 +125,8 @@ def question(part, world):
     tmux, _, _ = session["attach_command"].partition(" attach")
     done = other.look(f"{tmux} send-keys -t {session['tmux_session']} ask Enter")
     part.need(done.ok, "the agent is asked to need a permission", done.said)
-    got = in_the_browser(part, world, ["wait", "eeds you", 30], ["text"])
-    part.check(not failed(got) and re.search(r"(1|one).{0,40}needs you|Claude needs your permission", got[-1], re.I | re.S), "Home shows its question", failed(got) or got)
+    got = in_the_browser(part, world, ["gone", "Nothing needs you", 30], ["text"])
+    part.check(not failed(got) and "needs your permission" in got[-1], "Home of the main one shows its question", failed(got) or got)
     got = in_the_browser(part, world, ["click-start", "Notifications"], ["wait", "Open session", 10], ["text"])
     listed = "" if failed(got) else got[-1].partition("Clear all")[2] or got[-1][got[-1].index("Open session") - 400:]
     part.check(not failed(got) and "permission" in listed.lower() and name in listed, "the bell of the main one has it, with the server's name", failed(got) or got)

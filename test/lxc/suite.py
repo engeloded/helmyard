@@ -299,6 +299,9 @@ def main():
     except Broken as error:
         suite.report.end()
         print(f"\nThe suite did not run to its end: {error}", file=sys.stderr, flush=True)
+    except SystemExit:
+        suite.report.end()
+        print("\nThe suite was stopped", file=sys.stderr, flush=True)
     finally:
         for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(one, signal.SIG_IGN)

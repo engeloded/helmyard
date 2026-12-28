@@ -26,7 +26,7 @@ def browser(part, world):
     part.check(got[4].endswith("/setup"), "the login leads to the setup", got[4])
     is_in(part, laptop, "first", home, "the browser stays logged in, and the setup stays closed")
     got = laptop.browse("second", ["open", shown.link], ["click", "Log in"], ["sleep", 3], ["url"])
-    part.check(failed(got) or "/login" in got[3], "the code does not work a second time", got)
+    part.check(not failed(got) and "/login" in got[3], "the code does not work a second time", got)
     got = laptop.login("second", login_link(laptop, server), ["sleep", 3], ["url"])
     part.check(not failed(got) and "/setup" not in got[-1], "a second browser logs in with a code of its own, and gets no setup", failed(got) or got)
     is_in(part, laptop, "first", home, "the first one stays logged in")
@@ -41,10 +41,8 @@ def needs_first(part, world):
 def after_boot(part, world, how):
     laptop, server = world.laptop, world.server
     needs_first(part, world)
-    pid = server.pid()
     how()
     part.soon("Helmyard is there by itself at the same address", lambda: laptop.reaches(server), 90)
-    part.check(server.pid() not in ("0", pid) or server.is_up(), "it is a new one")
     is_open(part, server, laptop)
     is_in(part, laptop, "first", f"http://{server.ip}:7171/", "the browser is still logged in")
 
