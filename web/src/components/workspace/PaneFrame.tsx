@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { WorkspaceDesk } from '@/hooks/useWorkspace'
-import { setTitle, takeFrame } from '@/lib/workspace/frames'
+import type { WorkspaceDesk } from '@/lib/workspace/desk'
+import { setEdits } from '@/lib/workspace/edits'
+import { setTitle, setTyping, takeFrame } from '@/lib/workspace/frames'
 import { hear, post, readFromPane, type PanePlace, type ToPane } from '@/lib/workspace/messages'
 import { frameName } from '@/lib/workspace/pane'
 
@@ -42,6 +43,8 @@ export function PaneFrame({ id, href, title, place, desk, onFlash }: Props) {
       hear(() => frame.current?.contentWindow, readFromPane, (message) => {
         if (message.kind === 'title') return setTitle(id, message.title)
         if (message.kind !== 'ready') return desk.hear(id, message)
+        // A page that has just loaded has nothing of the one before.
+        setEdits(id, null)
         const { href: wanted, place: now } = latest.current
         setReady(true)
         isListening.current = true
@@ -54,11 +57,18 @@ export function PaneFrame({ id, href, title, place, desk, onFlash }: Props) {
     [id, desk, send, focus],
   )
 
-  const { many, enlarged, focused } = place
-  const others = place.others.join('\n')
+  const words = JSON.stringify(place)
   useEffect(() => {
-    if (isReady) send({ kind: 'place', many, enlarged, focused, others: others.split('\n').filter(Boolean) })
-  }, [isReady, many, enlarged, focused, others, send])
+    if (isReady) send({ kind: 'place', ...(JSON.parse(words) as PanePlace) })
+  }, [isReady, words, send])
+
+  useEffect(
+    () => () => {
+      setEdits(id, null)
+      setTyping(id, false)
+    },
+    [id],
+  )
 
   useEffect(
     () =>

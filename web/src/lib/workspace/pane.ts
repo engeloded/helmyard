@@ -18,7 +18,7 @@ const readIsPane = () => {
 /** Whether this page is a pane. It never changes while the page is loaded. */
 export const IN_PANE = readIsPane()
 
-let place: PanePlace = { many: false, enlarged: false, focused: false, others: [] }
+let place: PanePlace = { many: false, enlarged: false, focused: false, shown: false, idle: [], others: [] }
 const listeners = new Set<() => void>()
 
 /** What the window last said of this pane. */
@@ -36,6 +36,9 @@ export const tell = (message: FromPane) => {
 
 /** Whether an element may take the focus by itself: in a pane, only while the user works in it. */
 export const mayTakeFocus = () => !IN_PANE || place.focused
+
+/** Whether the page is on the screen. The document of a hidden pane is not hidden. */
+export const isInView = () => !document.hidden && (!IN_PANE || place.shown)
 
 /** Listens to the window, and keeps what it says of the place. */
 export const hearWindow = (heard: (message: Exclude<ToPane, { kind: 'place' }>) => void) =>

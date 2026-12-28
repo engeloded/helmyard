@@ -7,23 +7,27 @@ import { keysOf } from '@/lib/workspace/shortcuts'
 
 interface Props {
   isEnlarged: boolean
+  /** There are others beside it. */
+  canEnlarge?: boolean
   onCommand: (command: Command) => void
   /** What closing says, where it needs saying. */
   closes?: string
 }
 
 /** PaneButtons enlarge and close a pane. */
-export function PaneButtons({ isEnlarged, onCommand, closes = 'Close' }: Props) {
+export function PaneButtons({ isEnlarged, canEnlarge = true, onCommand, closes = 'Close' }: Props) {
   const enlarge = isEnlarged ? 'Back to the split' : 'Enlarge'
   const Icon = isEnlarged ? Minimize2 : Maximize2
   const look = 'h-8 w-8 shrink-0 p-0 text-muted-foreground'
   return (
     <span className="flex shrink-0 items-center">
-      <Tip label={`${enlarge} (${keysOf('Enter')})`}>
-        <Button variant="ghost" size="sm" className={look} aria-label={enlarge} aria-pressed={isEnlarged} onClick={() => onCommand('enlarge')}>
-          <Icon aria-hidden="true" className="h-4 w-4" />
-        </Button>
-      </Tip>
+      {canEnlarge && (
+        <Tip label={`${enlarge} (${keysOf('Enter')})`}>
+          <Button variant="ghost" size="sm" className={look} aria-label={enlarge} aria-pressed={isEnlarged} onClick={() => onCommand('enlarge')}>
+            <Icon aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
+      )}
       <Tip label={`${closes} (${keysOf('W')})`}>
         <Button variant="ghost" size="sm" className={look} aria-label="Close this pane" onClick={() => onCommand('close')}>
           <X aria-hidden="true" className="h-4 w-4" />

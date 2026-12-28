@@ -35,7 +35,7 @@ import { useToast } from '@/hooks/useToast'
 import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
-import { useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
+import { TYPED_INTO, useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
 import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
 import { useInstallPrompt } from '@/lib/useInstallPrompt'
 import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
@@ -126,7 +126,7 @@ function Shell() {
   // While the user types into the terminal with an on-screen keyboard, the shell ends above that
   // keyboard. On a touch screen the header and the tabs give their height to a live terminal or a chat; the page
   // then offers the ways out (SessionDetailPage).
-  const heightAboveKeyboard = useHeightAboveKeyboard('[data-terminal],[data-chat-box]')
+  const heightAboveKeyboard = useHeightAboveKeyboard(TYPED_INTO)
   const typingInTerminal = heightAboveKeyboard !== null
   const isShort = useShortTouchScreen()
   const aroundTerminal = isShort || typingInTerminal ? 'nothing' : showMobileShell ? 'name' : 'page'
@@ -325,6 +325,7 @@ function Shell() {
               </div>
             )}
 
+            {workspace.question}
             {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
             {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <main

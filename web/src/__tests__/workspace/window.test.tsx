@@ -18,6 +18,7 @@ import { TabButtons, TabMenu } from '@/components/workspace/TabButtons'
 import { Workspace } from '@/components/workspace/Workspace'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { AUTH_INVALID_EVENT } from '@/api/client'
+import { PAGE, setEdits } from '@/lib/workspace/edits'
 import { startWith } from '@/lib/workspace/state'
 import { getWorkspace, setWorkspace } from '@/lib/workspace/store'
 
@@ -25,13 +26,14 @@ const calls = { palette: vi.fn(), resume: vi.fn(), onNew: vi.fn() }
 let stop = () => {}
 
 function Shell() {
-  const { isActive, desk } = useWorkspace({ toast: world.toast, openPalette: calls.palette, openResume: calls.resume })
+  const { isActive, desk, question } = useWorkspace({ toast: world.toast, openPalette: calls.palette, openResume: calls.resume })
   return (
     <>
       <nav>
         <Link to="/history">History</Link>
         <Link to="/sessions/$sessionId" params={{ sessionId: 'a' }}>Session a</Link>
       </nav>
+      {question}
       {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><TabButtons canSplitHere /><TabMenu /><Outlet /></main>}
     </>
   )
@@ -42,7 +44,7 @@ async function show(path = '/sessions/a') {
   const root = createRootRoute({ component: Shell })
   const at = (to: string) => createRoute({ getParentRoute: () => root, path: to, component: () => <p>page {to}</p> })
   const history = createBrowserHistory()
-  const router = createRouter({ routeTree: root.addChildren([at('/'), at('/history'), at('/login'), at('/sessions/$sessionId')]), history })
+  const router = createRouter({ routeTree: root.addChildren([at('/'), at('/history'), at('/settings/$section'), at('/login'), at('/sessions/$sessionId')]), history })
   const { unmount } = render(<RouterProvider router={router} />)
   stop = () => {
     unmount()
@@ -173,7 +175,7 @@ describe('a window with tabs and panes', () => {
     const [left, right] = frames()
     const post = vi.spyOn(right.contentWindow!, 'postMessage')
     await say(right, { kind: 'ready', href: '/history' })
-    expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'place', many: true, enlarged: false, focused: true, others: ['/sessions/a'] }, window.location.origin)
+    expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'place', many: true, enlarged: false, focused: true, shown: true, idle: expect.arrayContaining(['right', 'tab 2']), others: ['/sessions/a'] }, window.location.origin)
     expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'go', href: '/sessions/b', replace: true }, window.location.origin)
     await say(left, { kind: 'command', command: 'enlarge' })
     expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'place', focused: false }), window.location.origin)
@@ -193,14 +195,17 @@ describe('a window with tabs and panes', () => {
     await split()
     const [left] = frames()
     key('KeyW')
-    await screen.findByText('page /sessions/$sessionId')
+    // The one that is left goes on as it is: put elsewhere, it would load anew.
+    await waitFor(() => expect(names()).toEqual(['Photo import']))
+    expect(frames()[0]).toBe(left)
+    expect(screen.queryByRole('button', { name: /^Close the tab/ })).toBeNull()
+    expect(sessionStorage.getItem('helmyard-workspace')).toBeNull()
     expect(told()).toContain('Pane closed. The session keeps running.')
     const undo = world.toast.mock.calls.at(-1)![0] as { action: { onClick: () => void } }
     await act(async () => undo.action.onClick())
     await waitFor(() => expect(names()).toEqual(['Photo import', 'Boat house']))
-    key('KeyZ')
-    expect(told()).toContain('Nothing to reopen.')
-    expect(left.isConnected).toBe(false) // that one gave way to the page itself
+    // Nothing is left to reopen, and the key is the page's.
+    expect(key('KeyZ')).toBe(true)
 
     const [again] = frames()
     await say(again, { kind: 'command', command: 'to a new tab' })
@@ -215,8 +220,9 @@ describe('a window with tabs and panes', () => {
     await split()
     await say(frames()[1], { kind: 'command', command: 'to a new window' })
     expect(open).toHaveBeenCalledWith('/sessions/b', '_blank', 'noopener')
-    await screen.findByText('page /sessions/$sessionId')
-    expect(frames()).toHaveLength(0)
+    await waitFor(() => expect(names()).toEqual(['Photo import']))
+    await say(frames()[0], { kind: 'command', command: 'to a new window' })
+    await waitFor(() => expect(names()).toEqual(['Sessions']))
   })
 
   it('has tabs with names, a count and a dot, which close', async () => {
@@ -280,7 +286,7 @@ describe('a window with tabs and panes', () => {
     expect(getWorkspace().panes[getWorkspace().tabs[1].focused].href).toBe('/sessions/a')
     // The browser opens the window, and the pane here gives it up.
     await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'Session a' }), { shiftKey: true }))
-    await screen.findByText('page /')
+    await waitFor(() => expect(names()).toEqual(['Sessions']))
   })
 
   it('goes with a narrow window, and comes back with a wide one', async () => {
@@ -293,5 +299,133 @@ describe('a window with tabs and panes', () => {
     expect(screen.queryByRole('button', { name: 'New tab or split' })).toBeNull()
     key('KeyD')
     expect(Object.keys(getWorkspace().panes)).toHaveLength(2)
+  })
+
+  it('renames a tab by the keys, and from its menu', async () => {
+    await split()
+    key('KeyT')
+    const button = () => within(tabs()[0]).getAllByRole('button')[0]
+    button().focus()
+    fireEvent.keyDown(button(), { key: 'F2' })
+    const box = screen.getByRole('textbox', { name: 'Name of the tab' })
+    fireEvent.change(box, { target: { value: 'Evening' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(tabs()[0]).toHaveTextContent('Evening')
+    expect(button()).toHaveFocus()
+    fireEvent.contextMenu(button())
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Rename/ }))
+    expect(await screen.findByRole('textbox', { name: 'Name of the tab' })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name of the tab' }), { key: 'Escape' })
+    fireEvent.contextMenu(button())
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close' }))
+    await waitFor(() => expect(tabs()).toHaveLength(1))
+    // The last one stays.
+    fireEvent.contextMenu(button())
+    await screen.findByRole('menuitem', { name: /Rename/ })
+    expect(screen.queryByRole('menuitem', { name: 'Close' })).toBeNull()
+  })
+
+  it('goes to Sessions in a new pane, though the address was home while it asked', async () => {
+    const router = await show()
+    key('KeyD')
+    await screen.findByRole('combobox')
+    await waitFor(() => expect(router.state.location.href).toBe('/#new-pane'))
+    await act(async () => void router.navigate({ to: '/' }))
+    await waitFor(() => expect(names()).toEqual(['Photo import', 'Sessions']))
+    expect(router.state.location.href).toBe('/')
+  })
+
+  it('steps back in the pane that got the page of the window', async () => {
+    const router = await show('/')
+    await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'Session a' })))
+    await waitFor(() => expect(router.state.location.href).toBe('/sessions/a'))
+    key('KeyD')
+    await screen.findByRole('combobox')
+    await pick('boat')
+    await waitFor(() => expect(names()).toEqual(['Photo import', 'Boat house']))
+    act(() => window.history.back())
+    await waitFor(() => expect(names()).toEqual(['Sessions', 'Boat house']))
+  })
+})
+
+describe('changes that are not saved', () => {
+  const stay = async () => act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Stay' })))
+  const leave = async () => act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Leave' })))
+  const isAsked = () => screen.queryByText('Leave without saving?') !== null
+  /** Photo import on the left, and the settings with changes on the right. */
+  async function withSettings() {
+    await split()
+    await say(frames()[1], { kind: 'at', href: '/settings/look', stepped: false })
+    await say(frames()[1], { kind: 'edits', within: '/settings' })
+  }
+  afterEach(() => act(() => [0, 2, 3, 4, 5].forEach((id) => setEdits(id, null))))
+
+  it('are asked about before the first split and the second tab', async () => {
+    await show('/history')
+    act(() => setEdits(PAGE, '/settings'))
+    key('KeyD')
+    await stay()
+    expect(frames()).toHaveLength(0)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    key('KeyT')
+    await leave()
+    expect(tabs()).toHaveLength(2)
+    expect(isAsked()).toBe(false)
+  })
+
+  it('are asked about before a link of the window takes their pane, but not within the settings', async () => {
+    await withSettings()
+    const post = vi.spyOn(frames()[1].contentWindow!, 'postMessage')
+    const went = () => post.mock.calls.map(([message]) => message as { kind: string; href?: string }).filter(({ kind }) => kind === 'go').map(({ href }) => href)
+    fireEvent.click(screen.getByRole('link', { name: 'History' }))
+    await stay()
+    expect(went()).toEqual([])
+    expect(names()).toEqual(['Photo import', 'Settings'])
+    await say(frames()[1], { kind: 'open', href: '/settings/agents', place: 'here' })
+    expect(isAsked()).toBe(false)
+    expect(went()).toEqual(['/settings/agents'])
+    fireEvent.click(screen.getByRole('link', { name: 'History' }))
+    await leave()
+    expect(went()).toEqual(['/settings/agents', '/history'])
+  })
+
+  it('are asked about before their pane closes or goes to a window, and not when another does', async () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    await withSettings()
+    const [left, right] = frames()
+    await say(right, { kind: 'command', command: 'close' })
+    await stay()
+    await say(right, { kind: 'command', command: 'to a new window' })
+    await stay()
+    expect(open).not.toHaveBeenCalled()
+    expect(frames()).toEqual([left, right])
+    await say(right, { kind: 'command', command: 'to a new tab' })
+    expect(isAsked()).toBe(false)
+    expect(right.isConnected).toBe(true)
+    // The other pane goes, and with it nothing of this one.
+    await say(left, { kind: 'command', command: 'close' })
+    expect(isAsked()).toBe(false)
+    expect(frames()).toEqual([right])
+    await say(right, { kind: 'command', command: 'to a new window' })
+    await leave()
+    expect(open).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(names()).toEqual(['Sessions']))
+  })
+
+  it('are asked about before their tab closes, and hold the panes in a window that gets narrow', async () => {
+    stop()
+    const wide = stubScreen(1440)
+    await withSettings()
+    const [, right] = frames()
+    await say(right, { kind: 'command', command: 'to a new tab' })
+    fireEvent.click(within(tabs()[1]).getByRole('button', { name: /^Close the tab/ }))
+    await stay()
+    expect(tabs()).toHaveLength(2)
+    wide.resize(600)
+    expect(right.isConnected).toBe(true)
+    await say(right, { kind: 'edits', within: null })
+    await screen.findByText(/^page/)
+    expect(frames()).toHaveLength(0)
   })
 })

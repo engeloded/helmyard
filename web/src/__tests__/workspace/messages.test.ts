@@ -14,13 +14,16 @@ describe('what a window and its panes say to each other', () => {
     expect(readFromPane(from({ kind: 'command', command: 'close' }))).toEqual({ kind: 'command', command: 'close' })
     expect(readFromPane(from({ kind: 'action', action: 'login' }))).toEqual({ kind: 'action', action: 'login' })
     expect(readFromPane(from({ kind: 'focus' }))).toEqual({ kind: 'focus' })
+    expect(readFromPane(from({ kind: 'edits', within: '/settings' }))).toEqual({ kind: 'edits', within: '/settings' })
+    expect(readFromPane(from({ kind: 'edits', within: null }))).toEqual({ kind: 'edits', within: null })
+    expect(readFromPane(from({ kind: 'typing', typing: true }))).toEqual({ kind: 'typing', typing: true })
     expect(readToPane(from({ kind: 'go', href: '/history', replace: true }))).toEqual({ kind: 'go', href: '/history', replace: true })
     expect(readToPane(from({ kind: 'focus' }))).toEqual({ kind: 'focus' })
-    expect(readToPane(from({ kind: 'place', many: true, others: ['/sessions/a', 'https://evil.example'] }))).toEqual({ kind: 'place', many: true, enlarged: false, focused: false, others: ['/sessions/a'] })
+    expect(readToPane(from({ kind: 'place', many: true, shown: true, idle: ['close', 'rm'], others: ['/sessions/a', 'https://evil.example'] }))).toEqual({ kind: 'place', many: true, enlarged: false, focused: false, shown: true, idle: ['close'], others: ['/sessions/a'] })
   })
 
   it('is left alone otherwise', () => {
-    for (const bad of [null, 'open', {}, { kind: 'focus' }, from({}), from({ kind: 'open', href: 'https://evil.example', place: 'here' }), from({ kind: 'open', href: '/', place: 'left of it' }), from({ kind: 'ready', href: '/login' }), from({ kind: 'at' }), from({ kind: 'title' }), from({ kind: 'command', command: 'rm' }), from({ kind: 'action', action: 'x' })]) {
+    for (const bad of [null, 'open', {}, { kind: 'focus' }, from({}), from({ kind: 'open', href: 'https://evil.example', place: 'here' }), from({ kind: 'open', href: '/', place: 'left of it' }), from({ kind: 'ready', href: '/login' }), from({ kind: 'at' }), from({ kind: 'title' }), from({ kind: 'command', command: 'rm' }), from({ kind: 'action', action: 'x' }), from({ kind: 'edits', within: 'settings' })]) {
       expect(readFromPane(bad)).toBeNull()
     }
     for (const bad of [null, from({ kind: 'go', href: '//evil.example' }), from({ kind: 'place' }), from({ kind: 'open' })]) expect(readToPane(bad)).toBeNull()

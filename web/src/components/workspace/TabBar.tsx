@@ -1,9 +1,10 @@
 import { Columns2, Plus, Rows2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
-import type { WorkspaceDesk } from '@/hooks/useWorkspace'
+import type { WorkspaceDesk } from '@/lib/workspace/desk'
 import type { ListedSession } from '@/hooks/useSessionSource'
 import { attendToNone, useTitles } from '@/lib/workspace/frames'
 import { nameOfPane, pageOf, tabWaits } from '@/lib/workspace/names'
@@ -12,14 +13,19 @@ import { renameTab, type Tab, type Workspace } from '@/lib/workspace/state'
 import { getWorkspace, setWorkspace } from '@/lib/workspace/store'
 import { leavesOf } from '@/lib/workspace/tree'
 import { cn } from '@/lib/utils'
+import { usePointMenu } from './OpenIn'
 
 const LONGEST_NAME = 60
 
 /** The box for the name of a tab. An empty one gives back the name that it had by itself. */
-function NameBox({ tab, name, onDone }: { tab: Tab; name: string; onDone: () => void }) {
-  const done = (value: string) => {
+function NameBox({ tab, name, onDone }: { tab: Tab; name: string; onDone: (byKey: boolean) => void }) {
+  // The box loses the focus as it goes, too.
+  const isDone = useRef(false)
+  const done = (value: string, byKey = false) => {
+    if (isDone.current) return
+    isDone.current = true
     if (value !== name) setWorkspace(renameTab(getWorkspace(), tab.id, value))
-    onDone()
+    onDone(byKey)
   }
   return (
     <input
@@ -30,8 +36,10 @@ function NameBox({ tab, name, onDone }: { tab: Tab; name: string; onDone: () => 
       onFocus={(event) => event.target.select()}
       onBlur={(event) => done(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') done(event.currentTarget.value)
-        if (event.key === 'Escape') onDone()
+        if (event.key !== 'Enter' && event.key !== 'Escape') return
+        // The tab gets the focus at once, and the rest of the key would press it.
+        event.preventDefault()
+        done(event.key === 'Enter' ? event.currentTarget.value : name, true)
       }}
       className="mx-1.5 w-full min-w-0 rounded-md border border-ring bg-background px-1.5 py-0.5 text-sm outline-none"
     />
@@ -44,11 +52,47 @@ interface TabItemProps {
   href: string
   waits: boolean
   isCurrent: boolean
+  /** The last tab stays. */
+  canClose: boolean
   desk: WorkspaceDesk
 }
 
-function TabItem({ tab, name, href, waits, isCurrent, desk }: TabItemProps) {
+function TabItem({ tab, name, href, waits, isCurrent, canClose, desk }: TabItemProps) {
   const [isNaming, setNaming] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  /** Whoever named it by the keys is at the tab again. */
+  const isReturning = useRef(false)
+  useEffect(() => {
+    if (!isNaming && isReturning.current) button.current?.focus()
+    isReturning.current = false
+  }, [isNaming])
+  const rename = () => {
+    attendToNone()
+    setNaming(true)
+  }
+  // The box comes once the menu has gone, which would take the focus from it.
+  const isRenaming = useRef(false)
+  const point = usePointMenu(
+    <>
+      <DropdownMenuItem className="min-tap-44" onSelect={() => (isRenaming.current = true)}>
+        Rename
+        <span aria-hidden="true" className="ml-auto pl-4 text-xs text-muted-foreground">
+          F2
+        </span>
+      </DropdownMenuItem>
+      {canClose && (
+        <DropdownMenuItem className="min-tap-44" onSelect={() => desk.closeTab(tab.id)}>
+          Close
+        </DropdownMenuItem>
+      )}
+    </>,
+    (event) => {
+      if (!isRenaming.current) return
+      isRenaming.current = false
+      event.preventDefault()
+      rename()
+    },
+  )
   const count = leavesOf(tab.tree).length
   const { icon: Icon } = pageOf(href)
   return (
@@ -59,19 +103,30 @@ function TabItem({ tab, name, href, waits, isCurrent, desk }: TabItemProps) {
         isCurrent ? 'border-border bg-card text-foreground' : 'border-transparent text-muted-foreground hover:bg-foreground/5',
       )}
       // The middle button closes, as on the tabs of a browser.
+      onContextMenu={point.onContextMenu}
       onAuxClick={(event) => event.button === 1 && desk.closeTab(tab.id)}
     >
       {isNaming ? (
-        <NameBox tab={tab} name={name} onDone={() => setNaming(false)} />
+        <NameBox
+          tab={tab}
+          name={name}
+          onDone={(byKey) => {
+            isReturning.current = byKey
+            setNaming(false)
+          }}
+        />
       ) : (
         <button
           type="button"
           aria-current={isCurrent ? 'true' : undefined}
-          title={`${name}. Double-click to rename.`}
+          title={`${name}. Double-click or F2 to rename.`}
           onClick={() => desk.selectTab(tab.id)}
-          onDoubleClick={() => {
-            attendToNone()
-            setNaming(true)
+          ref={button}
+          onDoubleClick={rename}
+          onKeyDown={(event) => {
+            if (event.key !== 'F2') return
+            event.preventDefault()
+            rename()
           }}
           className="flex h-full min-w-0 flex-1 select-none items-center gap-2 rounded-xl pl-3 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -85,11 +140,14 @@ function TabItem({ tab, name, href, waits, isCurrent, desk }: TabItemProps) {
           )}
         </button>
       )}
-      <Tip label="Close the tab. Its sessions keep running.">
-        <Button variant="ghost" size="sm" aria-label={`Close the tab ${name}`} onClick={() => desk.closeTab(tab.id)} className="mr-1 h-7 w-7 shrink-0 rounded-lg p-0 text-muted-foreground">
-          <X aria-hidden="true" className="h-3.5 w-3.5" />
-        </Button>
-      </Tip>
+      {canClose && (
+        <Tip label="Close the tab. Its sessions keep running.">
+          <Button variant="ghost" size="sm" aria-label={`Close the tab ${name}`} onClick={() => desk.closeTab(tab.id)} className="mr-1 h-7 w-7 shrink-0 rounded-lg p-0 text-muted-foreground">
+            <X aria-hidden="true" className="h-3.5 w-3.5" />
+          </Button>
+        </Tip>
+      )}
+      {point.menu}
     </li>
   )
 }
@@ -108,7 +166,7 @@ export function TabBar({ ws, sessions, desk }: { ws: Workspace; sessions: readon
         {ws.tabs.map((tab) => {
           const { href } = ws.panes[tab.focused]
           const name = tab.name ?? nameOfPane(href, titles[tab.focused], sessions)
-          return <TabItem key={tab.id} tab={tab} name={name} href={href} waits={tabWaits(ws, tab, sessions)} isCurrent={tab.id === ws.current} desk={desk} />
+          return <TabItem key={tab.id} tab={tab} name={name} href={href} waits={tabWaits(ws, tab, sessions)} isCurrent={tab.id === ws.current} canClose={ws.tabs.length > 1} desk={desk} />
         })}
       </ul>
       <Tip label={`New tab (${keysOf('T')})`}>

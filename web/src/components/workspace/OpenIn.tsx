@@ -44,8 +44,8 @@ export function OpenInItems({ href }: { href: string }) {
 }
 
 /** usePointMenu is a menu that a right-click opens at the pointer. Where there are no tabs and panes the
- *  browser's own stays. */
-export function usePointMenu(items: ReactNode) {
+ *  browser's own stays. `onClosed` may keep the focus from going back to where it was. */
+export function usePointMenu(items: ReactNode, onClosed?: (event: Event) => void) {
   const canSplit = useCanSplit()
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   const [isOpen, setOpen] = useState(false)
@@ -65,7 +65,7 @@ export function usePointMenu(items: ReactNode) {
         </DropdownMenuTrigger>,
         document.body,
       )}
-      <DropdownMenuContent align="start" sideOffset={2} className="min-w-52">
+      <DropdownMenuContent align="start" sideOffset={2} className="min-w-52" onCloseAutoFocus={onClosed}>
         {items}
       </DropdownMenuContent>
     </DropdownMenu>

@@ -12,6 +12,11 @@ export interface SessionAddress {
 /** A base for addresses without one. It is never asked. */
 const BASE = 'http://helmyard.invalid'
 
+/** The address of the window while the user chooses for a new pane. It is home, since a pane that shows
+ *  nothing has no address, and yet another one, or a way from there to home would lead nowhere. */
+export const CHOOSING_HASH = '#new-pane'
+export const windowHref = (pane: string) => pane || `/${CHOOSING_HASH}`
+
 /** Whether a pane may show it: a page of this app, and not the login, which is the window's own. */
 export function isPage(href: unknown): href is string {
   if (typeof href !== 'string' || !href.startsWith('/')) return false

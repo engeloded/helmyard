@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { frameName } from './pane'
 import type { ToPane } from './messages'
 
 // What the window does to a pane that is on the screen, apart from the layout itself.
@@ -64,3 +65,21 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener)
 }
 export const useTitles = () => useSyncExternalStore(subscribe, () => titles)
+
+// The panes in which somebody types into a terminal or a chat.
+let typing: ReadonlySet<number> = new Set()
+const typingListeners = new Set<() => void>()
+
+export function setTyping(id: number, isTyping: boolean) {
+  if (typing.has(id) === isTyping) return
+  typing = new Set(isTyping ? [...typing, id] : [...typing].filter((other) => other !== id))
+  typingListeners.forEach((listener) => listener())
+}
+
+export const onTyping = (listener: () => void) => {
+  typingListeners.add(listener)
+  return () => void typingListeners.delete(listener)
+}
+
+/** Whether an element is the frame of such a pane. */
+export const isTypedIn = (element: Element | null) => element instanceof HTMLIFrameElement && [...typing].some((id) => frameName(id) === element.name)

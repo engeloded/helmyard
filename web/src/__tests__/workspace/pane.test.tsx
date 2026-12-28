@@ -12,7 +12,7 @@ let stop = () => {}
 
 const hear = (message: ToPane) =>
   act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { from: 'helmyard', ...message }, origin: window.location.origin, source: parent as unknown as Window })))
-const place = (others: string[], focused = true) => hear({ kind: 'place', many: true, enlarged: false, focused, others })
+const place = (others: string[], focused = true) => hear({ kind: 'place', many: true, enlarged: false, focused, shown: focused, idle: ['tab 7'], others })
 const said = (kind: string) => told.filter((message) => message.kind === kind)
 
 /** The modules as they are in a frame: they look at the window once, as they load. */
@@ -86,6 +86,10 @@ describe('a page in a pane', () => {
     await show()
     fireEvent.keyDown(window, { code: 'KeyD', key: 'D', altKey: true, shiftKey: true })
     expect(said('command')).toEqual([expect.objectContaining({ command: 'split right' })])
+    // One that does nothing is the page's own: fireEvent tells whether nobody took it.
+    await place([])
+    expect(fireEvent.keyDown(window, { code: 'Digit7', key: '7', altKey: true, shiftKey: true })).toBe(true)
+    expect(fireEvent.keyDown(window, { code: 'KeyT', key: 'T', altKey: true, shiftKey: true })).toBe(false)
     fireEvent.pointerDown(document.body)
     expect(said('focus')).toHaveLength(1)
     await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'History' }), { ctrlKey: true }))
@@ -103,6 +107,24 @@ describe('a page in a pane', () => {
     expect(mayTakeFocus()).toBe(false)
     await place([], true)
     expect(mayTakeFocus()).toBe(true)
+  })
+
+  it('says when somebody types into its terminal or its chat, and that it has changes', async () => {
+    await show()
+    const { useUnsaved } = await import('@/lib/workspace/edits')
+    const Page = ({ isDirty }: { isDirty: boolean }) => {
+      useUnsaved(isDirty, '/settings')
+      return <div data-chat-box><textarea aria-label="Message" /></div>
+    }
+    const { rerender } = render(<Page isDirty />)
+    expect(said('edits').at(-1)).toMatchObject({ within: '/settings' })
+    rerender(<Page isDirty={false} />)
+    expect(said('edits').at(-1)).toMatchObject({ within: null })
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    act(() => screen.getByRole('textbox', { name: 'Message' }).focus())
+    await waitFor(() => expect(said('typing').at(-1)).toMatchObject({ typing: true }))
+    act(() => screen.getByRole('link', { name: 'History' }).focus())
+    await waitFor(() => expect(said('typing').at(-1)).toMatchObject({ typing: false }))
   })
 
   it('hears only its own window', async () => {

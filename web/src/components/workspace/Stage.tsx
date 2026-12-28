@@ -1,7 +1,8 @@
 import { Columns2 } from 'lucide-react'
 import { useCallback, useRef, useState, type CSSProperties } from 'react'
-import type { WorkspaceDesk } from '@/hooks/useWorkspace'
-import { currentTab, focusPane, hasMany, setRatio, tabOf, type Workspace } from '@/lib/workspace/state'
+import type { WorkspaceDesk } from '@/lib/workspace/desk'
+import { idleCommands } from '@/lib/workspace/idle'
+import { currentTab, focusPane, hasMany, isSplit, setRatio, tabOf, type Workspace } from '@/lib/workspace/state'
 import { getWorkspace, setWorkspace } from '@/lib/workspace/store'
 import { layOut, withRatio, type Box, type Path } from '@/lib/workspace/tree'
 import { cn } from '@/lib/utils'
@@ -96,7 +97,7 @@ export function Stage({ ws, desk, nameOf, onNew }: StageProps) {
                 <header className="flex h-[2.625rem] shrink-0 items-center gap-2 border-b border-border pl-3 pr-1.5">
                   <Columns2 aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold">New pane</span>
-                  <PaneButtons isEnlarged={own.enlarged} onCommand={(command) => desk.command(command, id)} />
+                  {isSplit(ws) && <PaneButtons canEnlarge={many} isEnlarged={own.enlarged} onCommand={(command) => desk.command(command, id)} />}
                 </header>
                 <div className="min-h-0 flex-1">
                   <Picker id={id} ws={ws} desk={desk} onNew={onNew} onFlash={() => flash(id)} />
@@ -110,7 +111,7 @@ export function Stage({ ws, desk, nameOf, onNew }: StageProps) {
                   title={nameOf(id)}
                   desk={desk}
                   onFlash={() => flash(id)}
-                  place={{ many, enlarged: own.enlarged && own.focused === id, focused: isShown && isFocused, others: othersOf(id) }}
+                  place={{ many, enlarged: own.enlarged && own.focused === id, focused: isShown && isFocused, shown: isShown, idle: idleCommands(ws, id), others: othersOf(id) }}
                 />
               </div>
             )}

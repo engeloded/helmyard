@@ -29,6 +29,10 @@ export type FromPane =
   | { kind: 'at'; href: string; stepped: boolean }
   | { kind: 'title'; title: string }
   | { kind: 'focus' }
+  /** It has changes that nobody saved, on the pages under that path; null when it has none any more. */
+  | { kind: 'edits'; within: string | null }
+  /** Somebody types into its terminal or its chat, which an on-screen keyboard may not cover. */
+  | { kind: 'typing'; typing: boolean }
   | { kind: 'command'; command: Command }
   | { kind: 'action'; action: WindowAction }
   | ({ kind: 'open' } & OpenRequest)
@@ -39,6 +43,10 @@ export interface PanePlace {
   many: boolean
   enlarged: boolean
   focused: boolean
+  /** It is on the screen: in the tab in view, and not behind an enlarged one. */
+  shown: boolean
+  /** What would change nothing here, for its keys to be left to the page. */
+  idle: Command[]
   /** The sessions that the other panes show, as addresses. */
   others: string[]
 }
@@ -63,6 +71,10 @@ export function readFromPane(raw: unknown): FromPane | null {
       return typeof message.title === 'string' ? { kind: 'title', title: message.title.slice(0, LONGEST_TITLE) } : null
     case 'focus':
       return { kind: 'focus' }
+    case 'edits':
+      return message.within === null || isPage(message.within) ? { kind: 'edits', within: message.within } : null
+    case 'typing':
+      return { kind: 'typing', typing: message.typing === true }
     case 'command':
       return isOneOf(COMMANDS, message.command) ? { kind: 'command', command: message.command } : null
     case 'action':
@@ -81,8 +93,11 @@ export function readToPane(raw: unknown): ToPane | null {
   const message = open(raw)
   switch (message?.kind) {
     case 'place':
-      return Array.isArray(message.others)
-        ? { kind: 'place', many: message.many === true, enlarged: message.enlarged === true, focused: message.focused === true, others: message.others.filter(isPage) }
+      return Array.isArray(message.others) && Array.isArray(message.idle)
+        ? {
+            kind: 'place', many: message.many === true, enlarged: message.enlarged === true, focused: message.focused === true, shown: message.shown === true,
+            idle: message.idle.filter((command) => isOneOf(COMMANDS, command)), others: message.others.filter(isPage),
+          }
         : null
     case 'go':
       return isPage(message.href) ? { kind: 'go', href: message.href, replace: message.replace === true } : null

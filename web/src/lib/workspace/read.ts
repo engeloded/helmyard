@@ -50,7 +50,8 @@ export function readWorkspace(text: string | null): Workspace | null {
   })
   if (panes.some((pane) => pane === null)) return null
   const current = known.find(({ id }) => id === raw.current)?.id ?? known[0].id
-  return { next: Math.max(...all) + 1, current, tabs: known, panes: Object.fromEntries(panes as [number, Pane][]), closed: [] }
+  const first = ids.find((id) => id === raw.first)
+  return { ...(first !== undefined && { first }), next: Math.max(...all) + 1, current, tabs: known, panes: Object.fromEntries(panes as [number, Pane][]), closed: [] }
 }
 
 /** What is stored of it, null where there is nothing to bring back. */

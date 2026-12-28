@@ -4,6 +4,7 @@ import { focusSession } from '@/lib/focusSession'
 import { sessionOf } from '@/lib/workspace/address'
 import { askWindow, hearKeys, openPageAt } from '@/lib/workspace/ask'
 import { hearClicks } from '@/lib/workspace/clicks'
+import { TYPED_INTO } from '@/lib/useHeightAboveKeyboard'
 import { hearWindow, onPanePlace, panePlace, tell } from '@/lib/workspace/pane'
 
 /** What the window says of the place of this pane. In the window itself it is that of a page alone. */
@@ -51,9 +52,21 @@ export function usePane() {
     const here = () => tell({ kind: 'focus' })
     window.addEventListener('focus', here)
     window.addEventListener('pointerdown', here, true)
+    // An element keeps its focus while another frame has the keyboard, so that alone says nothing.
+    // Between a focusout and the focusin after it nothing has the focus, so look once both are done.
+    let settled: number | undefined
+    const onFocus = () => {
+      window.clearTimeout(settled)
+      settled = window.setTimeout(() => tell({ kind: 'typing', typing: document.hasFocus() && Boolean(document.activeElement?.closest(TYPED_INTO)) }))
+    }
+    document.addEventListener('focusin', onFocus)
+    document.addEventListener('focusout', onFocus)
     tell({ kind: 'ready', href: history.location.href })
     return () => {
       stops.forEach((stop) => stop())
+      window.clearTimeout(settled)
+      document.removeEventListener('focusin', onFocus)
+      document.removeEventListener('focusout', onFocus)
       window.removeEventListener('focus', here)
       window.removeEventListener('pointerdown', here, true)
     }

@@ -30,6 +30,9 @@ export interface Workspace {
   tabs: Tab[]
   panes: Record<number, Pane>
   closed: Closed[]
+  /** The pane that has the page which the window showed before there were any. What was in the window's
+   *  history then is that page's. */
+  first?: number
 }
 
 /** Where a pane goes. */

@@ -1,6 +1,6 @@
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSessionSource } from '@/hooks/useSessionSource'
-import type { WorkspaceDesk } from '@/hooks/useWorkspace'
+import type { WorkspaceDesk } from '@/lib/workspace/desk'
 import { useTitles } from '@/lib/workspace/frames'
 import { nameOfPane } from '@/lib/workspace/names'
 import { focusedPane } from '@/lib/workspace/state'
@@ -8,7 +8,7 @@ import { useWorkspaceState } from '@/lib/workspace/store'
 import { Stage } from './Stage'
 import { TabBar } from './TabBar'
 
-/** Workspace is the window while it has more than one page: the tabs, and the panes of the tab in view. */
+/** Workspace is the window once it has had more than one page: the tabs, and the panes of the tab in view. */
 export function Workspace({ desk, onNew }: { desk: WorkspaceDesk; onNew: () => void }) {
   const ws = useWorkspaceState()
   const { sessions } = useSessionSource()

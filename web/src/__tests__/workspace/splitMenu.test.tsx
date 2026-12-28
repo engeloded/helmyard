@@ -11,7 +11,7 @@ vi.mock('@/routes/shellContext', async () => {
 import { SplitMenu } from '@/components/workspace/SplitMenu'
 import { takeDesk } from '@/lib/workspace/ask'
 
-const desk = { open: vi.fn(), command: vi.fn(), action: vi.fn() }
+const desk = { open: vi.fn(), command: vi.fn(), action: vi.fn(), isIdle: vi.fn() }
 let leave = () => {}
 
 const items = () => screen.getAllByRole('menuitem').map((item) => item.textContent)
