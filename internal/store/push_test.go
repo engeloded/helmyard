@@ -29,8 +29,8 @@ func TestPushSubscriptions(t *testing.T) {
 			t.Fatalf("%d subscriptions, want %d", len(subs), want)
 		}
 	}
-	check(s.AddLogin("a", "hash-a"))
-	check(s.AddLogin("b", "hash-b"))
+	check(addLogin(s, "a", "hash-a"))
+	check(addLogin(s, "b", "hash-b"))
 	sub := func(i int) PushSubscription {
 		return PushSubscription{Endpoint: fmt.Sprintf("https://push.example/%d", i), P256dh: "p", Auth: "a"}
 	}

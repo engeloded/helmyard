@@ -178,7 +178,7 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	defer s.gate.hold(&onClose{cancel}, false)()
+	defer s.gate.hold(&onClose{cancel}, "")()
 	secret, remove := s.peers.add(name, cancel)
 	defer remove()
 	// Only after it is registered. Who takes the right away removes the line first and then ends what is

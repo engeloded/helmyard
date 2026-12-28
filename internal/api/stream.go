@@ -53,8 +53,7 @@ func (s *Server) bellStream(w http.ResponseWriter, r *http.Request) {
 }
 
 // stream sends everything a subscription gives until either side ends, without what encode makes
-// nothing of. What the reader
-// sends is dropped.
+// nothing of. What the reader sends is dropped.
 func stream[T any](s *Server, w http.ResponseWriter, r *http.Request, subscribe func() (<-chan T, func()), encode func(T) ([]byte, error)) {
 	done, ok := s.gate.begin()
 	if !ok {

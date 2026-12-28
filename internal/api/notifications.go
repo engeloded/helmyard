@@ -26,12 +26,20 @@ func (s *Server) listBells(w http.ResponseWriter, r *http.Request) {
 			items = append(items, bell)
 		}
 	}
+	if login := loginOf(r); login != "" {
+		for i := range items { // a copy of the bell's
+			items[i].Own = items[i].Key == notifier.DeviceKey(login)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// rangFor reports whether a bell is for who asks. Another Helmyard gets those of this one alone, and
-// not what this one heard from a third.
-func rangFor(r *http.Request, bell notifier.Bell) bool { return bell.Server == "" || !isPeer(r) }
+// rangFor reports whether a bell is for who asks. Another Helmyard gets those of this one alone, and not what
+// this one heard from a third. What is about this one's own devices is not for it either: its user has a list of
+// their own, and the link would lead to that one.
+func rangFor(r *http.Request, bell notifier.Bell) bool {
+	return bell.Server == "" && bell.Asks != notifier.NewDevice || !isPeer(r)
+}
 
 func (s *Server) dismissBell(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
