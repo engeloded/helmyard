@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -36,9 +37,10 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	cfg, _, configErr := loadConfig(io.Discard)
+	sessionErr := asSession(stderr) // it judges what the sessions find, not this terminal
 	host, dataDir, err := doctorHost(cfg)
 	cwd, cwdErr := os.Getwd()
-	if err := errors.Join(err, cwdErr); err != nil {
+	if err := errors.Join(sessionErr, err, cwdErr); err != nil {
 		fmt.Fprintln(stderr, "helmyard:", err)
 		return exitFailed
 	}
@@ -98,6 +100,9 @@ func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 		OS: goos, UnitFile: appdir.UnitFileOn(goos, home),
 		ProcDir: "/proc",
 		Program: program, Version: version, Commit: commit, HookFiles: hooks.DefaultFiles(home, os.Getenv),
+	}
+	if who, err := user.Current(); err == nil {
+		h.User = who.Username
 	}
 	if cfg != nil {
 		h.TasksOff = !cfg.Experimental.Tasks

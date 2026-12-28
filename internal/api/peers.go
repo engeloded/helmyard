@@ -216,7 +216,8 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 
 // hello is what this Helmyard says of itself to another.
 func (s *Server) hello() peer.Hello {
-	return peer.Hello{Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version, Alerts: s.cfg.Config.Alerts.Browser}
+	return peer.Hello{Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version,
+		Alerts: s.cfg.Config.Alerts.Browser, MissingHooks: s.missingHooks()}
 }
 
 // onClose makes something that can be closed of what ends a context.

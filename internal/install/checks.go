@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/engeloded/helmyard/internal/config"
 )
 
 // installCommands are how a distribution of this ID or ID_LIKE installs a package.
@@ -60,12 +63,30 @@ func (h *Host) check(ctx context.Context, p paths, withService bool) error {
 			return fmt.Errorf("a daemon that was not started by the service runs (pid %d): stop it first", info.PID)
 		}
 	}
-	for _, agent := range []string{"claude", "codex"} {
-		if !h.hasAgent(ctx, agent, p) {
-			h.say("warning: %s is not in the PATH of the login shell", agent)
+	h.lookForAgents(ctx, p)
+	return portFree(p)
+}
+
+// lookForAgents warns of the agents that sessions would not find. One of the two that nobody
+// configured is enough.
+func (h *Host) lookForAgents(ctx context.Context, p paths) {
+	missing := func(name string) bool { return !h.hasAgent(ctx, name, p) }
+	var configured []string
+	if c, err := config.Load(p.config, h.Home); err == nil { // a file that is refused is the daemon's to complain about
+		for _, a := range c.Agents {
+			if program := append(slices.Clone(a.Command), string(a.Harness))[0]; c.Names(a.Name) && !slices.Contains(configured, program) {
+				configured = append(configured, program)
+			}
 		}
 	}
-	return portFree(p)
+	for _, name := range configured {
+		if missing(name) {
+			h.say("warning: %s is not in the PATH of the login shell", name)
+		}
+	}
+	if len(configured) == 0 && missing("claude") && missing("codex") {
+		h.say("warning: neither claude nor codex is in the PATH of the login shell: install one of them and log in to it")
+	}
 }
 
 // hasAgent looks where the sessions will: in the PATH of the login shell. On a Mac that is the
@@ -74,7 +95,7 @@ func (h *Host) hasAgent(ctx context.Context, name string, p paths) bool {
 	if h.mac() {
 		return h.FindAgent(name, agentEnv(h, p)["PATH"]) == nil
 	}
-	_, err := h.Run(ctx, "bash", "-lc", "command -v "+name)
+	_, err := h.Run(ctx, "bash", "-lc", "command -v '"+strings.ReplaceAll(name, "'", `'\''`)+"'")
 	return err == nil
 }
 

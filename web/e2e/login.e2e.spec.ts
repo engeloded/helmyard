@@ -67,6 +67,7 @@ test('a link pasted into a tab that shows the login page fills in its code', asy
   const { baseURL } = loadState()
   await page.goto(`${baseURL}/login`)
   await expect(field(page)).toHaveValue('')
+  await expect(page.getByRole('note')).toHaveCount(0)
   const { code } = loginCode()
   await page.goto(`${baseURL}/login#code=${code}`)
   await expect(field(page)).toHaveValue(code)
@@ -80,6 +81,7 @@ test('no browser logs in at a name that other programs know', async ({ page }) =
   const { code } = loginCode()
   for (const address of [apiURL, apiURL.replace('127.0.0.1', 'localhost'), apiURL.replace('127.0.0.1', 'helmyard.localhost')]) {
     await page.goto(`${address}/login#code=${code}`)
+    await expect(page.getByRole('note')).toContainText('open the whole link it prints') // before anything is tried
     await button(page).click()
     await expect(page.getByRole('alert')).toContainText('open the link that "helmyard login" prints')
   }
