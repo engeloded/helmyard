@@ -593,17 +593,22 @@ func TestCloudflareWaitsForTheConnection(t *testing.T) {
 		r, fake, _ := cloudRig(t)
 		connectWait = 10 * time.Second
 		fake.Write("unconnected", "")
-		done := make(chan struct{})
+		answered, done := make(chan struct{}), make(chan struct{})
 		go func() {
 			defer close(done)
 			for strings.Count(fake.Read("calls"), " info ") < 2 {
-				time.Sleep(time.Millisecond)
+				select {
+				case <-answered: // without waiting
+					return
+				case <-time.After(time.Millisecond):
+				}
 			}
 			fake.Forget("unconnected")
 		}()
 		if status, raw := r.change("PUT", "/api/remote", with2(putCloud, more)); status != 202 || r.remoteStatus().Unproven {
 			t.Errorf("%s: %d %s", more, status, raw)
 		}
+		close(answered)
 		<-done
 	}
 }
