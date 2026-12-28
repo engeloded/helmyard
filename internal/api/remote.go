@@ -97,7 +97,12 @@ func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	out.OutOfReach = s.underOldName(record)
 	if out.InForce {
-		out.Warning, out.OpenListen = s.remoteWarning(), s.openListen(r)
+		out.Warning = s.remoteWarning()
+		// A restart closes an address of Tailscale until it has answered again, so only one of which nothing
+		// is wrong may be left as the only one.
+		if out.Warning == "" && !s.lastLookFailed() {
+			out.OpenListen = s.openListen(r)
+		}
 	}
 	if problem != nil {
 		out.Problem, out.Newer = problem.Error(), errors.Is(problem, remote.ErrNewer)
