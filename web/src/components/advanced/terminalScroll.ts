@@ -86,7 +86,7 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => v
     if (!rect) return "";
     const cell = (offset: number, size: number, count: number) => Math.min(Math.max(Math.floor((offset / size) * count) + 1, 1), count);
     const col = cell(at.clientX - rect.left, rect.width, term.cols);
-    // The last row is tmux's status line, where the wheel would change the window.
+    // The last row can be tmux's status line (an older server), where the wheel would change the window.
     const row = Math.min(cell(at.clientY - rect.top, rect.height, term.rows), Math.max(term.rows - 1, 1));
     return `\x1b[<${button};${col};${row}M`;
   };

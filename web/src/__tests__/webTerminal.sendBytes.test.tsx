@@ -47,6 +47,7 @@ vi.mock("@xterm/xterm", () => ({
     clear() {}
     scrollToBottom() {}
     onCursorMove() {}
+    onRender() {}
     onData = onDataMock;
     paste = pasteMock;
     attachCustomKeyEventHandler() {}

@@ -3,6 +3,7 @@ import { agentInput, launchFakeAgent, launchMouseShell, openViewer, rigTmux, typ
 
 // Scrolling covers the distance of the gesture, whoever scrolls: an agent that tracks the mouse,
 // or tmux in a shell. And it ends with the gesture, also over a slow connection.
+// The run's HOME has no tmux.conf: that a shell scrolls at all is Helmyard's own `mouse on`.
 
 const DESKTOP = { viewport: { width: 1440, height: 900 } }
 const PHONE = { ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 }

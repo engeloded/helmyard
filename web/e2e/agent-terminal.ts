@@ -18,13 +18,12 @@ export function rigTmux(_session: AgentSession, ...args: string[]): string {
   return tmux(...args).trim()
 }
 
-/** A shell as it runs on a real host: tmux takes the mouse, the usual `mouse on` of a user's
- *  tmux.conf, which the run's clean HOME lacks. */
+/** A shell as it runs on a real host: tmux takes the mouse. Helmyard sets that on its own
+ *  sessions, so the run's clean HOME, without a tmux.conf, has it too. */
 export async function launchMouseShell(): Promise<AgentSession> {
   const row = await launch('shell')
   const log = path.join(loadState().home, `agent-${row.id}.jsonl`)
   const session: AgentSession = { id: row.id, tmuxName: row.tmux_session, log }
-  rigTmux(session, 'set-option', '-g', 'mouse', 'on')
   await expect.poll(() => rigTmux(session, 'capture-pane', '-p', '-t', session.tmuxName)).toContain('$')
   return session
 }
@@ -73,9 +72,8 @@ export interface ViewerScreen {
   grid: string
   rows: number
   firstRow: string
-  /** The row above tmux's status line. */
   lastRow: string
-  /** Whether every terminal row, the status line included, and the keys below are on screen. */
+  /** Whether every terminal row and the keys below are on screen. */
   uncovered: boolean
 }
 
@@ -97,7 +95,7 @@ export function viewerScreen(page: Page): Promise<ViewerScreen> {
       grid: `${term.cols}x${term.rows}`,
       rows: term.rows,
       firstRow: row(0),
-      lastRow: row(term.rows - 2),
+      lastRow: row(term.rows - 1),
       uncovered: inHost && keysUncovered && onScreen(top + 2) && onScreen(top + height - 2),
     }
   })
@@ -131,7 +129,7 @@ export async function expectWholeScreen(page: Page): Promise<ViewerScreen> {
     const cols = seen.grid.split('x')[0]
     expect(seen).toMatchObject({
       firstRow: expect.stringContaining('FIRST-ROW'),
-      lastRow: `LAST-ROW ${cols}x${seen.rows - 1}`,
+      lastRow: `LAST-ROW ${cols}x${seen.rows}`,
       uncovered: true,
     })
   }).toPass({ timeout: 10_000 })

@@ -201,7 +201,8 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 }
 
 func (d *Daemon) assemble(opts Options, token string) error {
-	server, err := tmux.New(tmux.Options{Dir: opts.TmuxDir, NoSystemd: opts.NoSystemd, Without: opts.Config.Withheld()})
+	server, err := tmux.New(tmux.Options{Dir: opts.TmuxDir, NoSystemd: opts.NoSystemd, Without: opts.Config.Withheld(),
+		HistoryLimit: opts.Config.Terminal.HistoryLimit})
 	if err != nil {
 		return err
 	}

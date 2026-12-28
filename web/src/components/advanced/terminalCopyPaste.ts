@@ -151,8 +151,12 @@ export function attachCopyPaste(host: HTMLElement, term: Terminal, options: Copy
   };
 
   // A right click must not reach xterm: the program behind would get it too, and tmux opens a menu.
+  // Nor must a middle click, at which tmux pastes its buffer, one for all its sessions. It is not
+  // prevented, so that a browser still pastes its own selection where it does that.
   const handleRightPress = (event: MouseEvent) => {
-    if (isRightPress(event)) {
+    if (event.button === 1) {
+      event.stopPropagation();
+    } else if (isRightPress(event)) {
       event.preventDefault();
       event.stopPropagation();
     }

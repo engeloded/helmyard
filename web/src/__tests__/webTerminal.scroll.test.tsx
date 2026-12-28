@@ -36,6 +36,7 @@ const { StubTerminal, StubFitAddon, StubSearchAddon, StubWebLinksAddon, writeMoc
     scrollToBottom = scrollToBottomMock
     scrollLines = scrollLinesMock
     onCursorMove() {}
+    onRender() {}
     onData() {}
     hasSelection() {
       return false
