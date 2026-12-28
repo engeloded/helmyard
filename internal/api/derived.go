@@ -11,9 +11,11 @@ import (
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/overview"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 // Live is a session in the snapshot.
@@ -26,6 +28,8 @@ type Live struct {
 	Latest *chat.Glance `json:"latest,omitempty"`
 	// Paused is the usage limit that stopped the agent, nil while it can work.
 	Paused *harness.Limit `json:"paused,omitempty"`
+	// Activity is how the session stands, absent when nobody can tell.
+	Activity watcher.Activity `json:"activity,omitempty"`
 	// Mail is what waits to be delivered to it, in order.
 	Mail []Message `json:"mail,omitempty"`
 }
@@ -153,7 +157,9 @@ func (s *Server) Refresh(unparseable int) error {
 	waits := map[string]int{}
 	for _, w := range s.cfg.Waits() {
 		if w.LedgerID != "" {
-			waits[w.LedgerID]++
+			if w.Asks != marker.Message { // a group counts what needs an answer
+				waits[w.LedgerID]++
+			}
 			w.GroupKey = view.GroupOf(w.LedgerID).Key
 		}
 		out.NeedsYou = append(out.NeedsYou, w)
@@ -161,6 +167,10 @@ func (s *Server) Refresh(unparseable int) error {
 	paused := map[string]harness.Limit{}
 	if s.cfg.Paused != nil {
 		paused = s.cfg.Paused()
+	}
+	var activity map[string]watcher.Activity
+	if s.cfg.Activity != nil {
+		activity = s.cfg.Activity()
 	}
 	mail, err := s.waitingMail()
 	if err != nil {
@@ -180,7 +190,7 @@ func (s *Server) Refresh(unparseable int) error {
 		exited[row.ID] = session.AgentExited
 	}
 	for i, row := range live {
-		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID]}
+		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID]}
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest

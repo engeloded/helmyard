@@ -20,6 +20,7 @@ import (
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 const (
@@ -211,20 +212,21 @@ func (f *fakeRecovery) List(context.Context) ([]recovery.Entry, error) { return 
 const testHost = "0123456789abcdef0123456789abcdef.helmyard.localhost"
 
 type rig struct {
-	t       *testing.T
-	dir     string
-	store   *store.Store
-	sup     *fakeSupervisor
-	rec     *fakeRecovery
-	waits   []notifier.Wait
-	bell    *notifier.InApp
-	mail    *mail.Room
-	server  *Server
-	http    *httptest.Server
-	page    string       // the origin of the app's own page
-	later   atomic.Int64 // how far the clock was moved
-	jira    *tracker
-	service *fakeService
+	t        *testing.T
+	dir      string
+	store    *store.Store
+	sup      *fakeSupervisor
+	rec      *fakeRecovery
+	waits    []notifier.Wait
+	activity map[string]watcher.Activity
+	bell     *notifier.InApp
+	mail     *mail.Room
+	server   *Server
+	http     *httptest.Server
+	page     string       // the origin of the app's own page
+	later    atomic.Int64 // how far the clock was moved
+	jira     *tracker
+	service  *fakeService
 }
 
 // fakeService stands in for systemd.
@@ -297,7 +299,8 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	r.server, err = New(Config{
 		Tickets: tickets,
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
-		Waits: func() []notifier.Wait { return r.waits }, Bell: r.bell, Mail: r.mail, Home: "/home/user",
+		Activity: func() map[string]watcher.Activity { return r.activity },
+		Waits:    func() []notifier.Wait { return r.waits }, Bell: r.bell, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },
 		ConfigPath: path, Service: r.service,
 		Port: testPort, BrowserHost: testHost, DataDir: dir,

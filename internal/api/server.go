@@ -28,6 +28,7 @@ import (
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 const (
@@ -77,7 +78,9 @@ type Config struct {
 	Waits func() []notifier.Wait
 	// Paused are the sessions that a usage limit stopped; nil knows of none.
 	Paused func() map[string]harness.Limit
-	Bell   *notifier.InApp
+	// Activity says how each session stands; nil knows of none.
+	Activity func() map[string]watcher.Activity
+	Bell     *notifier.InApp
 	// Hooks says of each agent whether the app's hooks are installed; nil says nothing.
 	Hooks func() map[string]bool
 	// HookSetup installs them; nil when nothing can.
@@ -225,6 +228,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"PATCH /api/sessions/{id}":                s.patchSession,
 		"DELETE /api/sessions/{id}":               s.deleteSession,
 		"POST /api/sessions/{id}/resume":          s.resume,
+		"POST /api/sessions/{id}/seen":            s.seen,
 		"POST /api/sessions/{id}/kill":            s.kill,
 		"GET /api/sessions/{id}/terminal":         s.terminal,
 		"GET /api/sessions/{id}/terminal/check":   s.terminalCheck,

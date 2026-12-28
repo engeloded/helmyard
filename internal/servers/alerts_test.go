@@ -419,3 +419,18 @@ func TestAlertsWithoutABell(t *testing.T) {
 		h.want("no bell", "boxbox~a", "")
 	})
 }
+
+// The user can look at a finished turn there before this one took its bell: the wait is gone from the
+// live list, so it gives no alert and no bell here.
+func TestAWaitSeenThereGivesNothingHere(t *testing.T) {
+	h := newHere(t)
+	h.far.set(nil, bellOf(1, "gone"))
+	h.connected(func() {
+		h.marked(1)
+		seen := bellOf(2, "seen")
+		seen.Asks = marker.Message
+		h.far.set(nil, bellOf(1, "gone"), seen)
+		h.marked(2)
+		h.want("seen there", "", "")
+	})
+}
