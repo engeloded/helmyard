@@ -28,7 +28,8 @@ func TestMain(m *testing.M) {
 type home struct {
 	t    *testing.T
 	dir  string
-	path string // folders before the usual ones
+	path string   // folders before the usual ones
+	more []string // of its environment
 }
 
 func newHome(t *testing.T) *home {
@@ -57,6 +58,7 @@ func (h *home) program(args ...string) (*exec.Cmd, *lockedBuffer) {
 		"HELMYARD_DATA_DIR=" + filepath.Join(h.dir, "data"), "HELMYARD_TMUX_DIR=" + filepath.Join(h.dir, "run"),
 		"XDG_CONFIG_HOME=" + h.dir, "HELMYARD_ADDR=127.0.0.1:0",
 		"GOCOVERDIR=" + h.dir} // keeps a covered test program quiet
+	cmd.Env = append(cmd.Env, h.more...)
 	out := &lockedBuffer{}
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd, out

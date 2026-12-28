@@ -802,6 +802,15 @@ describe('a dialog on the agent’s screen', () => {
     }
   })
 
+  it.each([['unanswered', /still there after your answer.*Terminal/], ['unseen', /not shown what the last key did.*Terminal/]])('says that an answer is %s', async (reason, words) => {
+    onScreen(CLAUDE)
+    api.pressChatKey.mockResolvedValue({ pressed: false, reason })
+    await show([go], { wait })
+    await settled('1. Yes')
+    await click('1. Yes')
+    expect(await screen.findByText(words)).toBeInTheDocument()
+  })
+
   it('says when another device was first', async () => {
     onScreen(CLAUDE)
     api.pressChatKey.mockResolvedValue({ pressed: false, reason: 'answered' })

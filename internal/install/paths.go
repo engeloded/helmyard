@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/config"
@@ -71,6 +72,12 @@ func resolve(goos, home string, env map[string]string) (paths, error) {
 		p.socket = filepath.Join(at.TmuxDir, "tmux.sock")
 	}
 	return p, err
+}
+
+// namesAddress says that the configuration has an address of its own, or cannot be read.
+func namesAddress(path, home string) bool {
+	c, err := config.Load(path, home)
+	return err != nil || slices.Contains(c.Given, "listen")
 }
 
 // configured is the address that the configuration names. A file that is refused is the daemon's

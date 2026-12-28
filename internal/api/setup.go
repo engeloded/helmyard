@@ -18,6 +18,9 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	if s.cfg.Hooks != nil {
 		body["hooks"] = s.cfg.Hooks()
 	}
+	if missing := s.missingHooks(); missing != nil {
+		body["missing_hooks"] = missing // for "helmyard servers" on another machine
+	}
 	if s.setupPending() {
 		body["setup"] = true
 	}

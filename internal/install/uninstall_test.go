@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/helmyard/internal/hooks"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 func names(tree map[string]string) []string { return slices.Sorted(maps.Keys(tree)) }
@@ -43,6 +46,44 @@ func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
 	}
 	// Twice.
 	r.check(r.uninstall(Removal{}))
+}
+
+// The app puts the hooks where the login shell says, which this terminal need not know.
+func TestUninstallFindsTheHooksOfTheProfilesFolders(t *testing.T) {
+	const others = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"other"}]}]}}`
+	for name, fails := range map[string]error{"asked": nil, "no answer": errors.New("bash gave no answer")} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			no := false
+			r.options.Hooks = &no
+			r.check(r.install())
+			named, usual := filepath.Join(r.home, "named"), filepath.Join(r.home, ".claude", "settings.json")
+			claude, codex := filepath.Join(named, "settings.json"), filepath.Join(named, "hooks.json")
+			for path, harness := range map[string]store.Harness{claude: store.HarnessClaude, codex: store.HarnessCodex, usual: store.HarnessClaude} {
+				r.write(path, others)
+				_, err := hooks.Install(hooks.File{Harness: harness, Path: path}, r.paths().program, false)
+				r.check(err)
+			}
+			r.host.LoginEnv = func() (map[string]string, error) {
+				if fails != nil {
+					return map[string]string{"CLAUDE_CONFIG_DIR": ""}, fails
+				}
+				return map[string]string{"CLAUDE_CONFIG_DIR": named, "CODEX_HOME": named}, nil
+			}
+			r.check(r.uninstall(Removal{}))
+			for path, stays := range map[string]bool{claude: fails != nil, codex: fails != nil, usual: false} {
+				if got := r.read(path); !strings.Contains(got, `"other"`) || hooks.Mentioned(path) != stays {
+					t.Errorf("%s: %s", path, got)
+				}
+			}
+			if _, err := os.Stat(r.paths().program); !os.IsNotExist(err) {
+				t.Errorf("the program stays: %v", err)
+			}
+			if said := r.out.String(); strings.Contains(said, "could not be asked") != (fails != nil) || strings.Contains(said, "CODEX_HOME") != (fails != nil) {
+				t.Error(said)
+			}
+		})
+	}
 }
 
 func TestPurge(t *testing.T) {
