@@ -78,6 +78,31 @@ func TestABrowserOnTheNetwork(t *testing.T) {
 	if got := put("127.0.0.2:7171"); got.Code != 409 || !strings.Contains(got.Body.String(), "listen_not_reached") {
 		t.Error(got.Code, got.Body)
 	}
+	// A proxy that came by 127.0.1.1 would find nothing there with the daemon on 127.0.0.1 only.
+	debian := func(q *http.Request) {
+		local := &net.TCPAddr{IP: net.ParseIP("127.0.1.1"), Port: 7171}
+		*q = *q.WithContext(context.WithValue(q.Context(), http.LocalAddrContextKey, net.Addr(local)))
+		q.Host = testHost + ":7171"
+		q.Header.Set("Origin", "http://"+testHost+":7171")
+	}
+	on127 := r.over("POST", "/api/login", `{"code":"`+r.code()+`"}`, debian)
+	if on127.Code != 204 {
+		t.Fatal(on127.Code, on127.Body)
+	}
+	there := cookied(on127.Result().Cookies()[0])
+	before := r.server.cfg.Config.Listen
+	r.server.cfg.Config.Listen = "0.0.0.0:7171" // as a daemon that was started with it
+	body, _ := json.Marshal(map[string]string{"text": text.Text + "listen: 127.0.0.1:7171\n", "revision": text.Revision})
+	if got := r.over("PUT", "/api/config", string(body), debian, there); got.Code != 409 || !strings.Contains(got.Body.String(), "listen_not_reached") {
+		t.Error("save:", got.Code, got.Body)
+	}
+	// Apply is asked of the file as it is, which can have been written elsewhere.
+	r.check(os.WriteFile(r.configPath(), []byte(text.Text+"listen: 127.0.0.1:7171\n"), 0o600))
+	if got := r.over("POST", "/api/config/apply", "", debian, there); got.Code != 409 || !strings.Contains(got.Body.String(), "listen_not_reached") || r.service.restarted != 0 {
+		t.Error("apply:", got.Code, got.Body)
+	}
+	r.check(os.WriteFile(r.configPath(), []byte(text.Text), 0o600))
+	r.server.cfg.Config.Listen = before
 	r.server.cfg.CanListen = func(addr string) error { return errors.New("taken: " + addr) }
 	if got := put("0.0.0.0:7172"); got.Code != 409 || !strings.Contains(got.Body.String(), "listen_not_free") || !strings.Contains(got.Body.String(), "taken: 0.0.0.0:7172") {
 		t.Error(got.Code, got.Body)
