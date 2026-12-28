@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { applyConfig, getConfig, getRemote, saveConfig } from '@/api/client'
+import { applyConfig, getConfig, getRemote, lookAtRemote, saveConfig } from '@/api/client'
 import { APIError, type ConfigFile } from '@/api/types'
 import { setValue } from '@/lib/config/configText'
 import { errorMessage } from '@/lib/errorMessage'
 import { readListen, THIS_MACHINE } from '@/lib/listen'
 import { awaitRestart } from '@/lib/restart'
+import { sentence } from '@/lib/remote'
 
 /** An answer from here on is one of a proxy: the restart may have cut off the daemon's own. */
 const BAD_GATEWAY = 502
@@ -123,16 +124,40 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     return saved.started_at
   }
 
-  const close = async () => {
+  /** The daemon no longer offers it. What became of it is in the configuration. */
+  const explain = async (listen: string, warning?: string) => {
+    const file = await getConfig()
+    if (gone.current) return
+    if (runsIt(file, listen)) return closed()
+    if (file.settings?.listen === listen) return setStep({ phase: 'saved', error: warning || 'Helmyard cannot check the remote address right now' })
+    setStep({ phase: 'unavailable', warning })
+  }
+
+  /** The status now, or null when the card has said why there is none to go by. */
+  const freshStatus = async () => {
+    // The status that the card shows can be old, and an address that is not well now must not be the only one.
+    const status = await getRemote()
+    if (!status.open_listen || status.way !== 'tailscale') return status
+    // The daemon looks at Tailscale only now and then, so it is asked to look before it is believed.
+    try {
+      await lookAtRemote()
+    } catch (error) {
+      if (!gone.current) setStep({ phase: 'idle', error: `Nothing was written, because Tailscale could not be asked. ${sentence(saidBy(error))}` })
+      return null
+    }
+    return getRemote()
+  }
+
+  /** `open` is the plain address as the card names it, for when the daemon does not name it any more. */
+  const close = async (open: string) => {
     if (running.current) return
     running.current = true
     setStep({ phase: 'working' })
     try {
-      // The status that the card shows can be old, and an address that is not well now must not be the only one.
-      const status = await getRemote()
-      if (gone.current) return
-      if (!status.open_listen) return setStep({ phase: 'unavailable', warning: status.warning })
-      const listen = `${THIS_MACHINE}:${readListen(status.open_listen).port}`
+      const status = await freshStatus()
+      if (!status || gone.current) return
+      const listen = `${THIS_MACHINE}:${readListen(status.open_listen || open).port}`
+      if (!status.open_listen) return await explain(listen, status.warning)
       const before = await write(listen)
       if (before !== null && !gone.current) await restart(before, listen)
     } catch (error) {
@@ -144,5 +169,7 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     }
   }
 
-  return { step, close }
+  const reset = () => setStep({ phase: 'idle' })
+
+  return { step, close, reset }
 }

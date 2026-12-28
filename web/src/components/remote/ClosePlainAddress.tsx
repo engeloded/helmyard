@@ -26,7 +26,7 @@ const eitherOr = (all: string[], last: string) => (all.length > 1 ? `${all.slice
 export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismiss, unsaved }: Props) {
   // Kept from the click: the status stops naming it during the restart, and the card says how it went.
   const [clicked, setClicked] = useState<{ address: string; startedAt: string }>()
-  const { step, close } = useClosePlainAddress({
+  const { step, close, reset } = useClosePlainAddress({
     onChanged,
     onClosed: () => {
       toast({ title: 'The plain address is closed' })
@@ -35,9 +35,15 @@ export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismis
   })
   const address = status.open_listen || clicked?.address
   const busy = step.phase === 'working' || step.phase === 'restarting'
-  // What the card said of the daemon before is old once another one answers without the offer.
-  const isOld = !status.open_listen && !busy && clicked !== undefined && status.started_at !== clicked.startedAt
-  if (step.phase === 'done' || isOld || !address || (!status.open_listen && step.phase === 'idle' && !step.error)) return null
+  // What the card said is old once another daemon answers. While it works or restarts, that is its own doing.
+  const [seen, setSeen] = useState(status.started_at)
+  const isBack = step.phase === 'late' && status.started_at !== clicked?.startedAt
+  if (!busy && (seen !== status.started_at || isBack)) {
+    setSeen(status.started_at)
+    setClicked(undefined)
+    reset()
+  }
+  if (step.phase === 'done' || !address || (!status.open_listen && step.phase === 'idle' && !step.error)) return null
   const offers = step.phase === 'idle' || step.phase === 'working' || step.phase === 'saved' || step.phase === 'unavailable'
   const origins = status.origins.length > 0 ? status.origins : [status.origin]
   const others = origins.filter((origin) => origin !== status.origin.toLowerCase())
@@ -62,7 +68,7 @@ export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismis
             disabled={busy}
             onClick={() => {
               setClicked({ address, startedAt: status.started_at })
-              void close()
+              void close(address)
             }}
           >
             {step.phase === 'saved' ? 'Try the restart again' : 'Close the plain address'}
