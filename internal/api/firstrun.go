@@ -53,11 +53,14 @@ func (s *Server) setupPending() bool {
 	return false
 }
 
-// unconfigured says that the file is not there, or has at most the address to listen at. The installer
-// and "helmyard network" write that one before a browser can get here.
+// unconfigured says that the user has no configuration. The address to listen at is none when a command
+// wrote it in a new install, which left a mark then. Without that mark any file is the user's own.
 func (s *Server) unconfigured() bool {
 	file, err := config.ReadFile(s.cfg.ConfigPath)
-	if err != nil {
+	if err != nil || !file.Exists {
+		return err == nil
+	}
+	if !appdir.SetupOpen(s.cfg.DataDir) {
 		return false
 	}
 	c, err := config.Parse(file.Text, s.cfg.ConfigPath, s.cfg.Home)

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/install"
@@ -55,7 +56,9 @@ type opening struct {
 	restart func(context.Context) error
 	// failed says why the service ended instead of starting, "" while that is not certain.
 	failed func(context.Context) string
-	own    func() ([]ownAddress, error)
+	// setupOpen records that the setup in the browser is still to come.
+	setupOpen func() error
+	own       func() ([]ownAddress, error)
 	// answers is nil when Helmyard is reached at the address.
 	answers              func(ctx context.Context, address string) error
 	comesBack, isReached time.Duration
@@ -92,6 +95,13 @@ func openingOn(ctx context.Context, h *install.Host, stdout io.Writer) *opening 
 			}
 			return client.Open(dataDir)
 		},
+		setupOpen: func() error {
+			dataDir, err := install.DataDir(h.Home, h.Env)
+			if err != nil {
+				return err
+			}
+			return appdir.WriteSetupOpen(dataDir, time.Now())
+		},
 	}
 	if h.Terminal {
 		o.line = func() (string, error) {
@@ -123,6 +133,8 @@ func (o *opening) do(method, path string, in, into any) error {
 type listening struct {
 	Address string `json:"address"`
 	By      string `json:"by"`
+	// isNew says that the user's first setup in the browser is still to come.
+	isNew bool
 }
 
 func (l listening) parts() (netip.Addr, string) {
@@ -133,9 +145,11 @@ func (l listening) parts() (netip.Addr, string) {
 
 func (o *opening) now() (listening, error) {
 	var got struct {
-		Listen listening `json:"listen"`
+		Listen  listening `json:"listen"`
+		Pending bool      `json:"pending"`
 	}
 	err := o.do(http.MethodGet, "/api/setup", nil, &got)
+	got.Listen.isNew = got.Pending
 	return got.Listen, err
 }
 
@@ -572,6 +586,11 @@ func (o *opening) settle(now listening, target string) error {
 	}
 	if o.ctx.Err() != nil {
 		return fmt.Errorf("nothing was changed: %w", errInterrupted)
+	}
+	if now.isNew { // else the file that comes now would keep the setup from opening
+		if err := o.setupOpen(); err != nil {
+			return fmt.Errorf("nothing was changed: %w", err)
+		}
 	}
 	var saved struct {
 		Revision string `json:"revision"`

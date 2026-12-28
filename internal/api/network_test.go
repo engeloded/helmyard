@@ -13,7 +13,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -173,13 +175,26 @@ func TestTheFirstRun(t *testing.T) {
 	if pending() {
 		t.Error("it is remembered")
 	}
-	// The installer and "helmyard network" write the address before anyone was in the browser.
-	for text, want := range map[string]bool{"listen: 10.8.0.20:7171\n": true, "# nothing yet\n": true, "listen: 10.8.0.20:7171\npermissions: ask\n": false, "nope: 1\n": false} {
-		r.check(os.WriteFile(r.configPath(), []byte(text), 0o600))
-		fresh()
-		if pending() != want {
-			t.Errorf("with %q it is pending: %v", text, !want)
+	// "helmyard network" writes the address before anyone was in the browser, and leaves a mark. Without
+	// that a file with only the address is of somebody who is through, perhaps since an older version.
+	for _, isMarked := range []bool{false, true} {
+		if isMarked {
+			r.check(appdir.WriteSetupOpen(r.dir, time.Now()))
 		}
+		for text, isNew := range map[string]bool{"listen: 10.8.0.20:7171\n": true, "listen: 10.8.0.20:7171\npermissions: ask\n": false, "nope: 1\n": false} {
+			r.check(os.WriteFile(r.configPath(), []byte(text), 0o600))
+			fresh()
+			if got := pending(); got != (isMarked && isNew) {
+				t.Errorf("with %q, marked %v, it is pending: %v", text, isMarked, got)
+			}
+		}
+	}
+	r.check(os.WriteFile(r.configPath(), []byte("listen: 10.8.0.20:7171\n"), 0o600))
+	if status, raw := r.call("POST", "/api/setup/done", ""); status != 204 {
+		t.Error(status, raw)
+	}
+	if r.server.settled.Store(false); pending() {
+		t.Error("it is done, whatever the mark says")
 	}
 	r.check(os.Remove(r.configPath()))
 	fresh()

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +32,7 @@ type served struct {
 	address, by   string
 	how, withheld string
 	refuses       string // the path that it refuses
+	pending       bool   // the setup in the browser is to come
 	stuck         bool   // it does not come back at a new address
 	asked         []string
 }
@@ -47,6 +49,7 @@ func (s *served) Do(_ context.Context, method, path string, in any) (json.RawMes
 	answer := map[string]any{}
 	switch method + " " + path {
 	case "GET /api/setup":
+		answer["pending"] = s.pending
 		answer["listen"] = map[string]string{"address": s.address, "by": s.by}
 	case "GET /api/config":
 		answer = map[string]any{"path": s.path, "exists": file.Exists, "revision": file.Revision, "text": string(file.Text),
@@ -117,11 +120,12 @@ func openingFor(t *testing.T, answers string) (*opening, *served, *strings.Build
 			typed = typed[1:]
 			return line, nil
 		},
-		daemon:  func() (install.API, error) { return s, nil },
-		restart: func(context.Context) error { s.start(); return nil },
-		failed:  func(context.Context) string { return "" },
-		own:     func() ([]ownAddress, error) { return ownForTests, nil },
-		answers: func(context.Context, string) error { return nil },
+		daemon:    func() (install.API, error) { return s, nil },
+		restart:   func(context.Context) error { s.start(); return nil },
+		setupOpen: func() error { s.asked = append(s.asked, "the setup stays open"); return nil },
+		failed:    func(context.Context) string { return "" },
+		own:       func() ([]ownAddress, error) { return ownForTests, nil },
+		answers:   func(context.Context, string) error { return nil },
 	}, s, out
 }
 
@@ -568,6 +572,19 @@ func TestACtrlCDuringTheRestart(t *testing.T) {
 	}
 }
 
+// Only a user who was not through the setup yet is still to see it.
+func TestTheSetupOfANewUserStaysOpen(t *testing.T) {
+	for _, isNew := range []bool{true, false} {
+		o, s, _ := openingFor(t, "")
+		s.pending = isNew
+		err := o.at("10.8.0.20", false)
+		mark, saved := slices.Index(s.asked, "the setup stays open"), slices.Index(s.asked, "PUT /api/config")
+		if err != nil || (mark >= 0) != isNew || mark > saved {
+			t.Errorf("%v: %v %q", isNew, err, s.asked)
+		}
+	}
+}
+
 // Settings can save an address that only the next start takes.
 func TestAnAddressThatIsSavedOnly(t *testing.T) {
 	saved := func(answers string) (*opening, *served, *strings.Builder) {
@@ -632,14 +649,9 @@ esac
 		t.Fatal(err)
 	}
 	h.path = bin
-	free, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	loopback := free.Addr().String()
+	// The usual address is free in a network of its own, and a new user has no configuration.
+	loopback := config.DefaultListen
 	_, port, _ := net.SplitHostPort(loopback)
-	_ = free.Close()
-	h.config("listen: " + loopback + "\n")
 	h.more = []string{"HELMYARD_ADDR=", "SSH_CONNECTION=10.0.0.2 5000 10.0.0.1 22"}
 	stop := supervise(h)
 	defer stop()
