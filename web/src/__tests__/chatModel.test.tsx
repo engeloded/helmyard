@@ -27,7 +27,7 @@ describe('what a session runs with', () => {
 
   it('is one short line, without what is not known', () => {
     expect(setupLine({ model: 'Opus 5.6', effort: 'xhigh', mode: 'bypass permissions' }, 'claude')).toBe('Claude · Opus 5.6 · extra high · Bypass permissions')
-    expect(setupLine({ model: 'GLM 5.3' }, 'claude')).toBe('Claude · GLM 5.3')
+    expect(setupLine({ model: 'Glm 5.3' }, 'claude')).toBe('Claude · Glm 5.3')
     expect(setupLine(null, 'codex')).toBe('Codex')
   })
 
@@ -94,9 +94,9 @@ describe('what a session runs with', () => {
   })
 
   it('marks one model of the list', () => {
-    const models = [{ id: 'default', name: 'Default', runs: 'Opus 5.6' }, { id: 'opus', name: 'Opus 5.6', runs: 'Opus 5.6' }, { id: 'a', name: 'glm-5.3', runs: 'GLM 5.3' }, { id: 'b', name: 'glm-5.3', runs: 'GLM 5.3' }]
+    const models = [{ id: 'default', name: 'Default', runs: 'Opus 5.6' }, { id: 'opus', name: 'Opus 5.6', runs: 'Opus 5.6' }, { id: 'a', name: 'glm-5.3', runs: 'Glm 5.3' }, { id: 'b', name: 'glm-5.3', runs: 'Glm 5.3' }]
     expect(currentOf(models, 'Opus 5.6')?.id).toBe('opus')
-    expect(currentOf(models, 'GLM 5.3')?.id).toBe('a')
+    expect(currentOf(models, 'Glm 5.3')?.id).toBe('a')
     expect(currentOf(models, undefined)).toBeUndefined()
   })
 
