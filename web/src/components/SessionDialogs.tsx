@@ -5,6 +5,7 @@ import { KillDialog } from '@/components/KillDialog'
 import { ResumeDialog } from '@/components/ResumeDialog'
 import type { SessionActionHandlers } from '@/components/SessionActions'
 import type { ServerStatus } from '@/api/servers'
+import { useLeaveEnded } from '@/hooks/useToList'
 import type { Session } from '@/api/types'
 import { serverOf } from '@/lib/serverRef'
 import type { ToastFn } from '@/routes/shellContext'
@@ -18,6 +19,7 @@ export type ActionsOf = (session: Session) => SessionActionHandlers
 export function useSessionDialogs(toast: ToastFn, onChanged: () => void, servers: ServerStatus[] = []) {
   const [open, setOpen] = useState<{ kind: Kind; session: Session } | null>(null)
   const close = () => setOpen(null)
+  const leave = useLeaveEnded()
   const actionsOf: ActionsOf = (session) => ({
     onResume: () => setOpen({ kind: 'resume', session }),
     onAttach: () => setOpen({ kind: 'attach', session }),
@@ -29,7 +31,15 @@ export function useSessionDialogs(toast: ToastFn, onChanged: () => void, servers
     <>
       {open.kind === 'resume' && <ResumeDialog {...common} onSuccess={onChanged} />}
       {open.kind === 'attach' && <AttachDialog {...common} serverName={servers.find((s) => s.key === serverOf(open.session.id))?.name} />}
-      {open.kind === 'kill' && <KillDialog {...common} onSuccess={onChanged} />}
+      {open.kind === 'kill' && (
+        <KillDialog
+          {...common}
+          onSuccess={(ended) => {
+            onChanged()
+            if (ended) leave(open.session.id)
+          }}
+        />
+      )}
       {open.kind === 'delete' && <DeleteDialog {...common} onSuccess={onChanged} onConflict={onChanged} />}
     </>
   )
