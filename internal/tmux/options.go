@@ -47,11 +47,37 @@ func (s *Server) keepHistory(ctx context.Context) error {
 		return fmt.Errorf("tmux: unexpected history limit %q: %w", found, err)
 	}
 	limit := strconv.Itoa(max(users, s.historyLimit))
+	if limit != current {
+		if err := s.pinHistory(ctx, current); err != nil {
+			return err
+		}
+	}
 	_, err = s.ask(ctx, "set-option", "-g", foundOption, found,
 		";", "set-option", "-g", setOption, limit,
 		";", "set-option", "-g", "history-limit", limit)
 	if err != nil {
 		return fmt.Errorf("tmux: set the history limit: %w", err)
+	}
+	return nil
+}
+
+// pinHistory gives the sessions that run already a history-limit of their own. From tmux 3.7
+// a changed limit applies to panes that exist, and a lower one throws their oldest lines away.
+func (s *Server) pinHistory(ctx context.Context, limit string) error {
+	out, err := s.ask(ctx, "list-sessions", "-F", "#{session_id}")
+	if err != nil {
+		return fmt.Errorf("tmux: list the sessions: %w", err)
+	}
+	var args []string
+	for _, id := range strings.Fields(out) {
+		// -o keeps the limit a session got before; -q then makes that no error.
+		args = append(args, "set-option", "-oq", "-t", id, "history-limit", limit, ";")
+	}
+	if len(args) == 0 {
+		return nil
+	}
+	if _, err := s.ask(ctx, args[:len(args)-1]...); err != nil {
+		return fmt.Errorf("tmux: keep the history limit of the sessions: %w", err)
 	}
 	return nil
 }

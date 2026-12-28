@@ -49,6 +49,7 @@ func TestAttachSetsUpASessionThatRanAlready(t *testing.T) {
 	r := newRig(t)
 	r.shell("old", "sleep 60")
 	r.shell("other", "sleep 60")
+	r.run("set-option", "-g", "mouse", "off") // on by default from tmux 3.8
 	r.attach("old", 80, 24)
 	r.until("old", "#{mouse} #{status}", "1 off")
 	if got := r.option("other", "mouse"); got != "off" {
