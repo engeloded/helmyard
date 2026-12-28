@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 )
 
 // WorktreeOf is the root of the worktree that place is in, when it belongs to the same repository
@@ -49,7 +51,7 @@ type Worktree struct {
 const maxWorktrees = 200
 
 // Worktrees are those that git lists for the repository of dir and that are there, the main one
-// first. There is none outside a repository.
+// first and then the one that was worked in last. There is none outside a repository.
 func Worktrees(ctx context.Context, dir string) ([]Worktree, error) {
 	if root, _ := WorktreeOf(dir, dir); root == "" {
 		return nil, nil
@@ -71,7 +73,35 @@ func Worktrees(ctx context.Context, dir string) ([]Worktree, error) {
 			out = append(out, Worktree{Folder: root, Branch: Branch(root), Main: listed == 1 && !isLinked})
 		}
 	}
+	at := make(map[string]time.Time, len(out))
+	for _, tree := range out {
+		at[tree.Folder] = workedIn(tree.Folder)
+	}
+	slices.SortStableFunc(out, func(a, b Worktree) int {
+		switch {
+		case a.Main != b.Main && a.Main:
+			return -1
+		case a.Main != b.Main:
+			return 1
+		}
+		return at[b.Folder].Compare(at[a.Folder])
+	})
 	return out, nil
+}
+
+// workedIn is when git last wrote something of the worktree's own: staging, a commit or a change of
+// branch. It only looks at a few times of files, so a change that git was not told of does not count.
+func workedIn(root string) (at time.Time) {
+	gitDir := filepath.Join(root, ".git")
+	if info, err := os.Lstat(gitDir); err == nil && info.Mode().IsRegular() {
+		gitDir = pointedAt(gitDir, "gitdir: ", root)
+	}
+	for _, name := range []string{"index", "HEAD", filepath.Join("logs", "HEAD")} {
+		if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil && info.ModTime().After(at) {
+			at = info.ModTime()
+		}
+	}
+	return at
 }
 
 // commonDir is the folder that all worktrees of the repository of root share, "" when there is

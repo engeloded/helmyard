@@ -37,4 +37,31 @@ describe('EditorFolderMenu', () => {
     rerender(<EditorFolderMenu editor={{ data: { folder: '/w/app', chosen: false, worktrees: worktrees.slice(0, 1) }, choose: vi.fn() }} />)
     expect(container).toBeEmptyDOMElement()
   })
+
+  const many = [
+    { folder: '/w/app', branch: 'develop', main: true },
+    ...Array.from({ length: 12 }, (_, i) => ({ folder: `/w/app-${i}`, branch: `feat/n${i}` })),
+  ]
+  const names = () => screen.getAllByRole('menuitemradio').map((item) => item.textContent)
+
+  it('keeps the current one and the main checkout on top', async () => {
+    render(<EditorFolderMenu editor={{ data: { folder: '/w/app-7', chosen: true, worktrees: many }, choose: vi.fn() }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Choose the folder of the editor' }))
+    expect(names().slice(0, 4)).toEqual(['Automatic', 'feat/n7app-7', 'developapp · main checkout', 'feat/n0app-0'])
+  })
+
+  it('filters many by branch or folder, and has no filter for a few', async () => {
+    const choose = vi.fn()
+    render(<EditorFolderMenu editor={{ data: { folder: '/w/app', chosen: false, worktrees: many }, choose }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Choose the folder of the editor' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter the worktrees' }), 'N11')
+    expect(names()).toEqual(['AutomaticNow app', 'feat/n11app-11'])
+    await userEvent.click(screen.getByRole('menuitemradio', { name: /n11/ }))
+    expect(choose).toHaveBeenCalledExactlyOnceWith('/w/app-11')
+  })
+
+  it('has no filter for a few', async () => {
+    await open('/w/app', false)
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
 })

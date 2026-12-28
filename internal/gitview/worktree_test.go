@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWorktreeOf(t *testing.T) {
@@ -118,6 +119,18 @@ func TestWorktrees(t *testing.T) {
 		{Folder: main, Branch: Branch(main), Main: true},
 		{Folder: filepath.Join(main, ".claude", "worktrees", "two"), Branch: head},
 		{Folder: filepath.Join(around, "one"), Branch: "feat/one"},
+	}
+	// The one that was worked in last comes first, after the main one.
+	at := time.Now()
+	for i, name := range []string{"two", "one"} {
+		index := filepath.Join(main, ".git", "worktrees", name, "index")
+		if err := os.Chtimes(index, at, at.Add(time.Duration(i+1)*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		again, err := Worktrees(t.Context(), main)
+		if err != nil || len(again) != 3 || !again[0].Main || filepath.Base(again[1].Folder) != name {
+			t.Errorf("after work in %s: %+v %v", name, again, err)
+		}
 	}
 	slices.SortFunc(got[1:], func(a, b Worktree) int { return strings.Compare(a.Folder, b.Folder) })
 	slices.SortFunc(want[1:], func(a, b Worktree) int { return strings.Compare(a.Folder, b.Folder) })

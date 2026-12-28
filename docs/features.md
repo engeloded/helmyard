@@ -124,7 +124,7 @@ program under Microsoft's license, and you have to accept that license first. It
 address, and that request seems to include the address of your Helmyard page. Leave it out if that bothers you.
 
 A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
-worktree and name it. The arrow beside them lists the worktrees of the repository, as git does, and what you pick there is
+worktree and name it. The arrow beside them lists the worktrees of the repository, as git does, the one git last wrote in first, and what you pick there is
 kept for the session, until you pick **Automatic** again.
 
 By itself Helmyard takes the worktree that the agent's latest tool ran in, or else the one where it or one of its subagents

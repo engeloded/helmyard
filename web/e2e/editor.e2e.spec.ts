@@ -325,6 +325,28 @@ test.describe('with VS Code', () => {
       await kill(talk.id)
     })
 
+    test('many worktrees are filtered, and fit a phone', async ({ browser }, info) => {
+      const extra = Array.from({ length: 12 }, (_, i) => path.join(path.dirname(loadState().work), `many-${i}`))
+      extra.forEach((folder, i) => git('worktree', 'add', '-q', '-b', `many-${i}`, folder))
+      const talk = await claudeInTree()
+      const context = await browser.newContext(PHONE)
+      await context.addCookies(run.cookies)
+      const page = await context.newPage()
+      await page.goto(`${loadState().baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await page.getByRole('button', { name: 'Choose the folder of the editor' }).click()
+      const menu = page.getByRole('menu')
+      await expect(menu).toBeInViewport({ ratio: 1 })
+      await page.screenshot({ path: info.outputPath('phone-many.png'), animations: 'disabled' })
+      await page.getByRole('textbox', { name: 'Filter the worktrees' }).pressSequentially('many-11')
+      await expect(page.getByRole('menuitemradio')).toHaveCount(2)
+      await page.getByRole('menuitemradio', { name: /many-11/ }).click()
+      await expect(page.getByRole('link', { name: 'Open in editor: many-11' })).toBeVisible()
+      await context.close()
+      await kill(talk.id)
+      extra.forEach((folder) => git('worktree', 'remove', '--force', folder))
+    })
+
     test('on a phone the folder is named, and nothing sticks out', async ({ browser }, info) => {
       const talk = await claudeInTree()
       const context = await browser.newContext(PHONE)
