@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -146,7 +147,26 @@ func TestInstallFromTheWebUpdateAndGoBack(t *testing.T) {
 		check(t, os.Symlink(at, filepath.Join(s.stub, name)))
 	}
 	s.env = append(s.env, "HELMYARD_RELEASES_URL="+address)
-	installUpdateAndGoBack(t, s, web)
+	installUpdateAndGoBack(t, s, web, nil)
+}
+
+const (
+	unitSource  = "internal/service/service.go"
+	oldStatuses = "RestartPreventExitStatus=2 3\n"
+	newStatuses = "RestartPreventExitStatus=78 69\n"
+)
+
+// hasUnit checks which statuses the installed unit does not restart after.
+func (s *sandbox) hasUnit(statuses string) {
+	s.t.Helper()
+	if runtime.GOOS != "linux" {
+		return // the property list has none
+	}
+	unit, err := os.ReadFile(filepath.Join(s.home, ".config", "systemd", "user", "helmyard.service"))
+	check(s.t, err)
+	if !strings.Contains(string(unit), statuses) {
+		s.t.Errorf("no %q in\n%s", statuses, unit)
+	}
 }
 
 // threeReleases serves 1.0.0, which is the newest at first, 1.1.0, which does not work, and 1.2.0.
@@ -158,8 +178,11 @@ func threeReleases(t *testing.T) (web *releases, address string) {
 	main, spare := newKey(t), newKey(t)
 	write(t, filepath.Join(source, keyFile), main.public+spare.public, 0o600)
 	command(t, source, "git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "keys")
+	// The first has the unit of the releases up to 0.5, which did not restart after a panic.
+	commit(t, source, map[string][2]string{unitSource: {newStatuses, oldStatuses}})
 	web.publish(t, source, "1.0.0")
 	main.sign(t, filepath.Join(web.dir, "1.0.0"))
+	commit(t, source, map[string][2]string{unitSource: {oldStatuses, newStatuses}})
 	web.publish(t, source, "1.2.0")
 	spare.sign(t, filepath.Join(web.dir, "1.2.0"))
 	// It upgrades the database, and then it does not start.
@@ -176,8 +199,9 @@ func threeReleases(t *testing.T) (web *releases, address string) {
 	return web, server.URL
 }
 
-// installUpdateAndGoBack takes the newest release from the web to its removal.
-func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases) {
+// installUpdateAndGoBack takes the newest release from the web to its removal. updated, if any, is
+// called with the last release in place.
+func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases, updated func()) {
 	t.Helper()
 	before, err := os.ReadDir(s.home)
 	check(t, err)
@@ -198,6 +222,7 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases) {
 	if !strings.Contains(out, "Helmyard 1.0.0 is installed") || !strings.Contains(out, "/login#code=") || strings.Count(out, "export PATH=") != 1 {
 		t.Fatal(out)
 	}
+	s.hasUnit(oldStatuses)
 	if out := s.run(program, "update", "--yes"); !strings.Contains(out, "up to date") {
 		t.Error(out)
 	}
@@ -224,6 +249,7 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases) {
 	if kept, _ := filepath.Glob(filepath.Join(s.data, "ledger.db.backup-v*")); len(kept) != 2 {
 		t.Errorf("not both databases are kept: %q", kept)
 	}
+	s.hasUnit(oldStatuses)
 	lives()
 
 	// The signature of another release is as good as none.
@@ -244,7 +270,12 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases) {
 	if got := s.update("1.2.0"); got.Version != "1.2.0" || got.Update.Job.Phase != "done" || got.Update.Job.Error != "" {
 		t.Fatalf("%+v %+v", got, got.Update.Job)
 	}
+	s.hasUnit(newStatuses)
 	lives()
+	if updated != nil {
+		updated()
+		lives()
+	}
 	web.latest.Store("1.0.0")
 	cmd := exec.Command("sh")
 	cmd.Stdin, cmd.Env, cmd.Dir = strings.NewReader(string(script)), s.env, s.home

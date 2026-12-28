@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
 )
 
@@ -30,11 +31,11 @@ func TestRefusals(t *testing.T) {
 	want(exitOK, "warning", "config", "check")
 	h.config("nope: 1\n")
 	want(exitUsage, "unknown key", "config", "check")
-	want(exitUsage, "unknown key", "serve")
+	want(service.ExitRefused, "unknown key", "serve")
 	h.config("")
-	want(exitUsage, "IP address", "serve", "--addr", ":7171")
+	want(service.ExitRefused, "IP address", "serve", "--addr", ":7171")
 	h.config("listen: here\n")
-	want(exitUsage, "listen: needs an IP address", "serve")
+	want(service.ExitRefused, "listen: needs an IP address", "serve")
 	h.config("")
 
 	ledger, err := store.Open(filepath.Join(h.dir, "data", "ledger.db"))
@@ -42,7 +43,7 @@ func TestRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ledger.Close()
-	want(exitNoDaemon, "runs already", "serve", "--addr", "127.0.0.1:0")
+	want(service.ExitInUse, "runs already", "serve", "--addr", "127.0.0.1:0")
 	if runtime.GOOS == "darwin" {
 		return // it needs no runtime folder
 	}

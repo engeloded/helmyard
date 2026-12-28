@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/service"
 )
 
 // launchd restarts whatever ends badly, so what a restart cannot mend ends well under it.
@@ -21,7 +22,7 @@ func TestServeUnderLaunchd(t *testing.T) {
 	if code := run([]string{"serve", "--launchd"}, &out, &out); code != exitOK || !strings.Contains(out.String(), "unknown key") {
 		t.Errorf("%d %s", code, out.String())
 	}
-	if code := run([]string{"serve"}, &out, &out); code != exitUsage {
+	if code := run([]string{"serve"}, &out, &out); code != service.ExitRefused {
 		t.Errorf("without the flag: %d", code)
 	}
 }
