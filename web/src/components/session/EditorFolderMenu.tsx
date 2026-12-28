@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -35,8 +35,31 @@ export function EditorFolderMenu({ editor: { data, choose }, className }: { edit
 /** What the open menu holds, so that the filter is empty the next time. */
 function Worktrees({ data, choose }: { data: EditorFolder; choose: (folder: string) => void }) {
   const [filter, setFilter] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const isMany = data.worktrees.length > MANY
+  // After the menu has taken the focus. Not on a touch screen, where the keyboard would cover the list.
+  useEffect(() => {
+    if (window.matchMedia?.('(pointer: coarse)').matches) return
+    const timer = setTimeout(() => input.current?.focus())
+    return () => clearTimeout(timer)
+  }, [])
+  // The menu focuses what the mouse is over, which would take the typing from the filter.
+  const still: Partial<ComponentProps<typeof DropdownMenuItem>> = isMany ? { onPointerMove: (e) => e.preventDefault(), onPointerLeave: (e) => e.preventDefault() } : {}
   const item = (value: string, checked: boolean, name: string, note?: string) => (
-    <DropdownMenuItem key={value} role="menuitemradio" aria-checked={checked} className="min-tap-44 shrink-0 gap-2" onSelect={() => choose(value)}>
+    <DropdownMenuItem
+      key={value}
+      {...still}
+      role="menuitemradio"
+      aria-checked={checked}
+      className="min-tap-44 shrink-0 gap-2 hover:bg-accent"
+      onSelect={() => choose(value)}
+      onKeyDown={(e) => {
+        if (isMany && !value && e.key === 'ArrowUp') {
+          e.preventDefault()
+          input.current?.focus()
+        }
+      }}
+    >
       <Check aria-hidden="true" className={cn('h-4 w-4 shrink-0', !checked && 'invisible')} />
       <span className="min-w-0">
         <span className="block truncate">{name}</span>
@@ -52,14 +75,21 @@ function Worktrees({ data, choose }: { data: EditorFolder; choose: (folder: stri
     .sort((a, b) => rank(a) - rank(b))
   return (
     <>
-      {data.worktrees.length > MANY && (
+      {isMany && (
         <Input
+          ref={input}
           aria-label="Filter the worktrees"
           placeholder="Filter"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           // The menu would take the letters for its own search. Escape still closes it.
-          onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') return
+            e.stopPropagation()
+            if (e.key !== 'ArrowDown') return
+            e.preventDefault()
+            e.currentTarget.parentElement?.querySelector<HTMLElement>('[role="menuitemradio"]')?.focus()
+          }}
           className="mb-1 h-9 shrink-0"
         />
       )}

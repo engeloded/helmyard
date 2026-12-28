@@ -87,6 +87,7 @@ func TestEditorFolder(t *testing.T) {
 			{"only a removed one", root, say.edit(gone), root},
 			{"work in the session's own worktree keeps its subfolder", sub, say.edit(root), sub},
 			{"started in a linked one, an edit in another", one, say.edit(one) + say.edit(two), two},
+			{"the recorded folder is the session's own linked one", one, say.edit(two) + say.run(one), one},
 			{"started outside a repository", home, say.edit(one), home},
 		} {
 			n++

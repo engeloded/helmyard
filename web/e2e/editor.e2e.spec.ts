@@ -325,6 +325,28 @@ test.describe('with VS Code', () => {
       await kill(talk.id)
     })
 
+    test('many worktrees are chosen with the keyboard', async ({ page }, info) => {
+      const extra = Array.from({ length: 12 }, (_, i) => path.join(path.dirname(loadState().work), `keys-${i}`))
+      extra.forEach((folder, i) => git('worktree', 'add', '-q', '-b', `keys-${i}`, folder))
+      const talk = await claudeInTree()
+      await page.goto(`${loadState().baseURL}/sessions/${talk.id}`)
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await page.getByRole('button', { name: 'Choose the folder of the editor' }).first().focus()
+      await page.keyboard.press('Enter')
+      const filter = page.getByRole('textbox', { name: 'Filter the worktrees' })
+      await expect(filter).toBeFocused()
+      await page.getByRole('menuitemradio', { name: /main checkout/ }).hover()
+      await page.keyboard.type('keys-11')
+      await expect(filter).toHaveValue('keys-11')
+      await page.screenshot({ path: info.outputPath('desktop-many.png'), animations: 'disabled' })
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('link', { name: 'Open in editor: keys-11' })).toBeVisible()
+      await kill(talk.id)
+      extra.forEach((folder) => git('worktree', 'remove', '--force', folder))
+    })
+
     test('many worktrees are filtered, and fit a phone', async ({ browser }, info) => {
       const extra = Array.from({ length: 12 }, (_, i) => path.join(path.dirname(loadState().work), `many-${i}`))
       extra.forEach((folder, i) => git('worktree', 'add', '-q', '-b', `many-${i}`, folder))

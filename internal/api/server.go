@@ -155,22 +155,24 @@ type Config struct {
 
 // Server is the API.
 type Server struct {
-	lookAgain   time.Duration // how often the line of an open connection is looked for
-	cfg         Config
-	handler     http.Handler
-	gate        gate
-	feed        feed
-	limits      streamLimits
-	codes       loginCodes
-	chats       chatFiles
-	said        said
-	peers       peers
-	homes       homeCache
-	git         *gitview.Viewer
-	workFolders workFolders
-	results     chatResults
-	drafts      chat.Drafts
-	themeMu     sync.Mutex // one writer of the editor's settings
+	lookAgain time.Duration // how often the line of an open connection is looked for
+	cfg       Config
+	handler   http.Handler
+	gate      gate
+	feed      feed
+	limits    streamLimits
+	codes     loginCodes
+	chats     chatFiles
+	said      said
+	peers     peers
+	homes     homeCache
+	git       *gitview.Viewer
+	// worktreesFailed are the sessions whose failed list of worktrees is in the log already.
+	worktreesFailed sync.Map
+	workFolders     workFolders
+	results         chatResults
+	drafts          chat.Drafts
+	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
 	editorJob editorJob
 	now       func() time.Time

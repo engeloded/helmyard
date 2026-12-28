@@ -2,6 +2,7 @@ package gitview
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -110,7 +111,7 @@ func TestWorktrees(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(around, "removed")); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Worktrees(t.Context(), filepath.Join(around, "one"))
+	got, err := Worktrees(t.Context(), filepath.Join(around, "one"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func TestWorktrees(t *testing.T) {
 		if err := os.Chtimes(index, at, at.Add(time.Duration(i+1)*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
-		again, err := Worktrees(t.Context(), main)
+		again, err := Worktrees(t.Context(), main, "")
 		if err != nil || len(again) != 3 || !again[0].Main || filepath.Base(again[1].Folder) != name {
 			t.Errorf("after work in %s: %+v %v", name, again, err)
 		}
@@ -137,7 +138,7 @@ func TestWorktrees(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
-	if got, err := Worktrees(t.Context(), t.TempDir()); err != nil || len(got) != 0 {
+	if got, err := Worktrees(t.Context(), t.TempDir(), ""); err != nil || len(got) != 0 {
 		t.Errorf("no repository: %+v %v", got, err)
 	}
 }
@@ -191,5 +192,85 @@ func TestWorktreeOfOtherLayouts(t *testing.T) {
 	r.git("init", "-q", "--separate-git-dir", filepath.Join(own, ".git", "modules", "part"), "part")
 	if root, _ := WorktreeOf(r.dir, filepath.Join(r.dir, "part")); root != "" {
 		t.Errorf("a submodule: %q", root)
+	}
+}
+
+// Git before 2.36, such as Ubuntu 22.04's, lists worktrees only line by line.
+func TestWorktreesOfAnOlderGit(t *testing.T) {
+	r := newRepo(t)
+	r.write("a", "x")
+	r.git("add", ".")
+	r.git("commit", "-q", "-m", "x")
+	r.git("worktree", "add", "-q", "--detach", "../one two")
+	r.git("worktree", "add", "-q", "--detach", "../broken\nworktree /etc")
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nif [ \"$1\" = worktree ]; then for a; do [ \"$a\" = -z ] && exit 129; done; fi\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	got, err := Worktrees(t.Context(), r.dir, "")
+	var names []string
+	for _, tree := range got {
+		names = append(names, filepath.Base(tree.Folder))
+	}
+	// A folder with a line break in its name cannot be told apart in that list, and is left out.
+	if err != nil || !slices.Equal(names, []string{"a repo", "one two"}) {
+		t.Errorf("%q %v", names, err)
+	}
+}
+
+// A main checkout whose repository is kept elsewhere is not the one that git names.
+func TestWorktreesWithASeparateGitDir(t *testing.T) {
+	r := newRepo(t)
+	around, err := filepath.EvalSymlinks(filepath.Dir(r.dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := filepath.Join(around, "apart")
+	r.git("init", "-q", "--separate-git-dir", filepath.Join(around, "store"), main)
+	r.git("-C", "../apart", "commit", "-q", "--allow-empty", "-m", "x")
+	r.git("-C", "../apart", "worktree", "add", "-q", "--detach", "../linked")
+	got, err := Worktrees(t.Context(), main, "")
+	if err != nil || len(got) != 2 || got[0].Folder != main || !got[0].Main || got[1].Folder != filepath.Join(around, "linked") {
+		t.Errorf("%+v %v", got, err)
+	}
+}
+
+// Only so many are listed: those that were worked in last, and the one that must stay.
+func TestWorktreesAreCapped(t *testing.T) {
+	r := newRepo(t)
+	r.write("a", "x")
+	r.git("add", ".")
+	r.git("commit", "-q", "-m", "x")
+	main, err := filepath.EvalSymlinks(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now()
+	for i, name := range []string{"a1", "b2", "c3", "d4"} {
+		r.git("worktree", "add", "-q", "--detach", "../"+name)
+		for _, file := range []string{"index", "HEAD", "logs/HEAD"} {
+			when := at.Add(time.Duration(i) * time.Hour)
+			if err := os.Chtimes(filepath.Join(main, ".git", "worktrees", name, file), when, when); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	defer func(were int) { maxWorktrees = were }(maxWorktrees)
+	maxWorktrees = 3
+	for keep, want := range map[string][]string{"": {"a repo", "d4", "c3"}, filepath.Join(filepath.Dir(main), "a1"): {"a repo", "d4", "a1"}} {
+		got, err := Worktrees(t.Context(), main, keep)
+		var names []string
+		for _, tree := range got {
+			names = append(names, filepath.Base(tree.Folder))
+		}
+		if err != nil || !slices.Equal(names, want) {
+			t.Errorf("keeping %q: %q %v", keep, names, err)
+		}
 	}
 }

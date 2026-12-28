@@ -44,9 +44,12 @@ func editorFolder(cwd, chosen string, edited, ran []string) (folder string, isCh
 		}
 		return root
 	}
-	// Running in its own folder, the agent has not moved.
 	if len(ran) > 0 {
-		if root := linked(ran[0]); root != "" && root != own {
+		switch root := linked(ran[0]); root {
+		case "":
+		case own:
+			return cwd, false
+		default:
 			return root, false
 		}
 	}
@@ -77,9 +80,12 @@ func (s *Server) editorFolderAnswer(r *http.Request, row store.Session) (editorF
 	found := s.foldersOf(r.Context(), row)
 	var out editorFolderAnswer
 	out.Folder, out.Chosen = editorFolder(row.Cwd, chosen, found.edited, found.ran)
-	worktrees, err := gitview.Worktrees(r.Context(), row.Cwd)
-	if err != nil {
+	worktrees, err := gitview.Worktrees(r.Context(), row.Cwd, chosen)
+	if _, told := s.worktreesFailed.LoadOrStore(row.ID, true); err != nil && !told {
 		log.Printf("session %s: no worktree can be chosen: %v", row.ID, err)
+	}
+	if err == nil {
+		s.worktreesFailed.Delete(row.ID)
 	}
 	out.Worktrees = append([]gitview.Worktree{}, worktrees...)
 	return out, nil
@@ -111,7 +117,7 @@ func (s *Server) chooseEditorFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Folder != "" {
-		worktrees, err := gitview.Worktrees(r.Context(), row.Cwd)
+		worktrees, err := gitview.Worktrees(r.Context(), row.Cwd, in.Folder)
 		if err != nil {
 			writeError(w, r, err)
 			return

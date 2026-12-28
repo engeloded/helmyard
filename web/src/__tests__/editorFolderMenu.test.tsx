@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { EditorFolderMenu } from '../components/session/EditorFolderMenu'
@@ -63,5 +63,31 @@ describe('EditorFolderMenu', () => {
   it('has no filter for a few', async () => {
     await open('/w/app', false)
     expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('puts the keyboard in the filter, goes down into the list and back', async () => {
+    const choose = vi.fn()
+    render(<EditorFolderMenu editor={{ data: { folder: '/w/app', chosen: false, worktrees: many }, choose }} />)
+    screen.getByRole('button', { name: 'Choose the folder of the editor' }).focus()
+    await userEvent.keyboard('{Enter}')
+    const filter = screen.getByRole('textbox', { name: 'Filter the worktrees' })
+    await waitFor(() => expect(filter).toHaveFocus())
+    await userEvent.keyboard('n3{ArrowDown}')
+    expect(screen.getByRole('menuitemradio', { name: /Automatic/ })).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}')
+    expect(filter).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    expect(choose).toHaveBeenCalledExactlyOnceWith('/w/app-3')
+  })
+
+  it('goes on taking what is typed while the mouse moves over the list', async () => {
+    render(<EditorFolderMenu editor={{ data: { folder: '/w/app', chosen: false, worktrees: many }, choose: vi.fn() }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Choose the folder of the editor' }))
+    const filter = screen.getByRole('textbox', { name: 'Filter the worktrees' })
+    await waitFor(() => expect(filter).toHaveFocus())
+    const item = screen.getByRole('menuitemradio', { name: /n5/ })
+    await userEvent.hover(item)
+    await userEvent.hover(screen.getByRole('menuitemradio', { name: /n6/ }))
+    expect(filter).toHaveFocus()
   })
 })

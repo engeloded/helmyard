@@ -1,6 +1,7 @@
 package gitview
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -48,44 +49,62 @@ type Worktree struct {
 	Main   bool   `json:"main,omitempty"`
 }
 
-const maxWorktrees = 200
+// maxWorktrees bounds the list. A test sets its own.
+var maxWorktrees = 200
 
 // Worktrees are those that git lists for the repository of dir and that are there, the main one
-// first and then the one that was worked in last. There is none outside a repository.
-func Worktrees(ctx context.Context, dir string) ([]Worktree, error) {
-	if root, _ := WorktreeOf(dir, dir); root == "" {
+// first and then the one that was worked in last. keep, if it is one of them, is not lost to the
+// bound of the list. There is none outside a repository.
+func Worktrees(ctx context.Context, dir, keep string) ([]Worktree, error) {
+	own, ownLinked := WorktreeOf(dir, dir)
+	if own == "" {
 		return nil, nil
 	}
-	raw, err := git(ctx, dir, nil, maxOutput, "worktree", "list", "--porcelain", "-z")
+	// Without -z, which git before 2.36 does not know. A folder with a line break in its name then
+	// reads as something else, which is not taken for a worktree unless it is one.
+	raw, err := git(ctx, dir, nil, maxOutput, "worktree", "list", "--porcelain")
 	if err != nil {
 		return nil, err
 	}
 	var out []Worktree
-	listed := 0
-	for line := range strings.SplitSeq(string(raw), "\x00") {
+	listed, hasOwn := 0, false
+	seen := map[string]bool{}
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		folder, ok := strings.CutPrefix(line, "worktree ")
 		if !ok {
 			continue
 		}
 		listed++
 		// Only what belongs to the repository by its own files too.
-		if root, isLinked := WorktreeOf(dir, folder); root != "" && root == resolved(folder) && len(out) < maxWorktrees {
+		if root, isLinked := WorktreeOf(dir, folder); root != "" && root == resolved(folder) && !seen[root] {
+			seen[root], hasOwn = true, hasOwn || root == own
 			out = append(out, Worktree{Folder: root, Branch: Branch(root), Main: listed == 1 && !isLinked})
 		}
+	}
+	// Of a repository that is kept elsewhere git names that place, not the main checkout.
+	if !hasOwn && !ownLinked {
+		out = append(out, Worktree{Folder: own, Branch: Branch(own), Main: true})
 	}
 	at := make(map[string]time.Time, len(out))
 	for _, tree := range out {
 		at[tree.Folder] = workedIn(tree.Folder)
 	}
-	slices.SortStableFunc(out, func(a, b Worktree) int {
-		switch {
-		case a.Main != b.Main && a.Main:
-			return -1
-		case a.Main != b.Main:
-			return 1
+	rank := func(tree Worktree) int {
+		if tree.Main {
+			return 0
 		}
-		return at[b.Folder].Compare(at[a.Folder])
+		return 1
+	}
+	slices.SortStableFunc(out, func(a, b Worktree) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), at[b.Folder].Compare(at[a.Folder]))
 	})
+	if len(out) > maxWorktrees {
+		kept := slices.IndexFunc(out[maxWorktrees:], func(tree Worktree) bool { return tree.Folder == keep })
+		if kept >= 0 {
+			out[maxWorktrees-1] = out[maxWorktrees+kept]
+		}
+		out = out[:maxWorktrees]
+	}
 	return out, nil
 }
 
