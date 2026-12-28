@@ -154,7 +154,15 @@ export async function checkLogin(): Promise<void> {
 
 /** `name` is what the list of devices calls this browser. */
 export async function logIn(code: string, name?: string): Promise<void> {
-  await send('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name }) })
+  const post = (body: object) => send('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  try {
+    await post({ code, name })
+  } catch (error) {
+    // A page that the service worker kept can be newer than a daemon that went back to an older
+    // version, which refuses a field that it does not know. Such a refusal uses up no code.
+    if (!name || !(error instanceof APIError) || error.status !== 400) throw error
+    await post({ code })
+  }
 }
 
 export async function logOut(): Promise<void> {

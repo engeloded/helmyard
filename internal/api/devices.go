@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/engeloded/helmyard/internal/peer"
@@ -26,8 +27,36 @@ type Device struct {
 	Current bool `json:"current"`
 }
 
-// deviceName makes one line of what a browser says of itself. A login does not fail for its name.
-func deviceName(said string) string { return peer.Plain(strings.TrimSpace(said), maxDeviceName) }
+// maxMarks is how many accents one letter can carry. More would run into the lines around it.
+const maxMarks = 2
+
+// blankLetters count as letters and show nothing.
+const blankLetters = "\u115f\u1160\u3164\uffa0"
+
+// deviceName makes one line of what a browser says of itself, "" when nothing of it could be read. The
+// blanks in it are single ones, so that it does not look like the columns of a table. A login does not fail
+// for its name.
+func deviceName(said string) string {
+	marks, readable := 0, false
+	kept := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(blankLetters, r) {
+			return -1
+		}
+		if unicode.Is(unicode.M, r) {
+			if marks++; marks > maxMarks {
+				return -1
+			}
+			return r
+		}
+		marks = 0
+		readable = readable || unicode.IsLetter(r) || unicode.IsNumber(r)
+		return r
+	}, said)
+	if !readable {
+		return ""
+	}
+	return peer.Plain(strings.Join(strings.Fields(kept), " "), maxDeviceName)
+}
 
 func (s *Server) listLogins(w http.ResponseWriter, r *http.Request) {
 	logins, err := s.cfg.Store.Logins()
@@ -54,7 +83,7 @@ func (s *Server) renameLogin(w http.ResponseWriter, r *http.Request) {
 	said := strings.TrimSpace(body.Name)
 	name := deviceName(said)
 	if name == "" || utf8.RuneCountInString(said) > maxDeviceName {
-		writeError(w, r, invalidRequest("a device needs a name of up to 60 characters"))
+		writeError(w, r, invalidRequest("a device needs a name of up to 60 characters, with a letter or a digit"))
 		return
 	}
 	_, done, ok := s.act(w, r)

@@ -174,3 +174,17 @@ func TestShortIDs(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+func TestRemoteDevicesRemoveAsJSON(t *testing.T) {
+	for _, isGone := range []bool{false, true} {
+		d := loginsIn(t, logins)
+		d.gone = isGone
+		want := `{"ended":1}`
+		if isGone {
+			want = `{"ended":0}`
+		}
+		if code, out := command("remote", "devices", "remove", "bb", "--json"); code != exitOK || strings.TrimSpace(out) != want {
+			t.Errorf("gone %v: %d %s", isGone, code, out)
+		}
+	}
+}

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APIError, type Login } from '../api/types'
 import { ActivityFeed } from '../components/ActivityFeed'
+import type { Happening } from '../api/types'
 import { DevicesPanel } from '../components/settings/DevicesPanel'
 import { sortLogins, usedWords } from '../lib/devices'
 import { renderInRouter } from './renderInRouter'
@@ -107,6 +108,52 @@ describe('DevicesPanel', () => {
     expect(api.rename).toHaveBeenCalledWith('phone', 'My phone')
   })
 
+  const pencil = (name: string) => screen.getByRole('button', { name: `Rename ${name}` })
+
+  it('saves when the field is left with another name', async () => {
+    await show()
+    const input = rename('Safari on iPhone')
+    fireEvent.change(input, { target: { value: 'My phone' } })
+    await act(async () => void fireEvent.blur(input))
+    expect(api.rename).toHaveBeenCalledWith('phone', 'My phone')
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('saves nothing when the field is left as it was', async () => {
+    await show()
+    fireEvent.blur(rename('Safari on iPhone'))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(api.rename).not.toHaveBeenCalled()
+  })
+
+  it('saves once when Enter is followed by leaving the field', async () => {
+    await show()
+    const input = rename('Safari on iPhone')
+    fireEvent.change(input, { target: { value: 'My phone' } })
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' })
+      fireEvent.blur(input)
+    })
+    expect(api.rename).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Enter', 'Escape'])('gives the focus back to the Rename button after %s', async (key) => {
+    await show()
+    const input = rename('Safari on iPhone')
+    fireEvent.change(input, { target: { value: 'My phone' } })
+    await act(async () => void fireEvent.keyDown(input, { key }))
+    await waitFor(() => expect(pencil('Safari on iPhone')).toHaveFocus())
+    expect(api.rename).toHaveBeenCalledTimes(key === 'Enter' ? 1 : 0)
+  })
+
+  it('moves the focus to the heading once another login is ended', async () => {
+    await show()
+    const dialog = logOutOf('Safari on iPhone')
+    api.get.mockResolvedValue([HERE, OLD])
+    await confirm(dialog)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Devices' })).toHaveFocus())
+  })
+
   it('leaves the name on Escape, and on an empty one', async () => {
     await show()
     fireEvent.keyDown(rename('Safari on iPhone'), { key: 'Escape' })
@@ -192,11 +239,15 @@ describe('DevicesPanel', () => {
   })
 })
 
-describe('a new device in the activity', () => {
-  it('names it and leads to the list', async () => {
-    renderInRouter(() => <ActivityFeed items={[{ at: ago(1), what: 'new_device', name: 'Safari on iPhone' }]} />)
-    const link = await screen.findByRole('link')
-    expect(link).toHaveTextContent('Safari on iPhone logged in')
-    expect(link).toHaveAttribute('href', '/settings/remote')
+describe('ActivityFeed', () => {
+  it('leaves out what a newer daemon tells that it has no words for', async () => {
+    const items = [
+      { at: ago(1), what: 'from_the_future', name: 'unheard of' },
+      { at: ago(2), what: 'started', name: 'fix the build' },
+    ] as Happening[]
+    renderInRouter(() => <ActivityFeed items={items} />)
+    expect(await screen.findByText('fix the build')).toBeInTheDocument()
+    expect(screen.queryByText('unheard of')).toBeNull()
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
   })
 })

@@ -40,7 +40,7 @@ func TestANewDeviceIsToldOnceAndWaitsForNothing(t *testing.T) {
 	server.refuse = 1
 	r.cfg.Transports = []Transport{r.to, devices, only{server}}
 	r.n = New(r.cfg)
-	r.n.Tell(DeviceEvent("id", "Safari on iPhone"))
+	r.n.Tell(DeviceEvent("id", "Safari on iPhone", false))
 	// The bell has it at once, whoever is slow.
 	got := r.want(1, "the bell")[0]
 	if got.Title != "A new device logged in" || got.Message != "Safari on iPhone" || got.Key != "device|id" {
@@ -63,7 +63,7 @@ func TestANewDeviceIsToldOnceAndWaitsForNothing(t *testing.T) {
 }
 
 func TestWhatAnAlertSaysOfADevice(t *testing.T) {
-	ev := DeviceEvent("id", "Safari on iPhone")
+	ev := DeviceEvent("id", "Safari on iPhone", false)
 	for _, hide := range []bool{false, true} {
 		body, err := NewWebPush(WebPushConfig{HideTitles: hide}).payload(ev)
 		var got map[string]string
@@ -77,7 +77,7 @@ func TestWhatAnAlertSaysOfADevice(t *testing.T) {
 			t.Errorf("hide %v: %s", hide, body)
 		}
 	}
-	if got := DeviceEvent("id", "").Message; got != UnknownDevice {
+	if got := DeviceEvent("id", "", false).Message; got != UnknownDevice {
 		t.Errorf("%q", got)
 	}
 }

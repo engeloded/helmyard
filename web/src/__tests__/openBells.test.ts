@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bell, Wait } from '../api/types'
 import { useNotifications } from '../hooks/useNotifications'
 import { openBells } from '../lib/openBells'
@@ -65,5 +65,73 @@ describe('openBells for a new device', () => {
     const entry = bell(1, { asks: 'new_device', edge: 'new_device', key: 'device|abc', session_id: '', ledger_id: undefined, cwd: '' })
     expect(ids(openBells([entry], []))).toEqual([1])
     expect(ids(openBells([entry], [wait('k9')]))).toEqual([1])
+  })
+})
+
+describe('the badge for a new device', () => {
+  let say: (bell: Bell) => void
+  const device = (id: number, more: Partial<Bell> = {}) => bell(id, { asks: 'new_device', edge: 'new_device', session_id: '', ledger_id: undefined, ...more })
+  const start = async (items: Bell[], open = false) => {
+    api.getNotifications.mockResolvedValue({ items })
+    const hook = renderHook((props) => useNotifications(props.open, []), { initialProps: { open } })
+    await waitFor(() => expect(hook.result.current.loading).toBe(false))
+    return hook
+  }
+  beforeEach(() => {
+    localStorage.clear()
+    api.createNotificationsWebSocket.mockImplementation((onData: (bell: Bell) => void) => {
+      say = onData
+      return { close: () => {} }
+    })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('takes what is there at the first poll as seen where nothing is known', async () => {
+    const { result } = await start([device(5), bell(4, { asks: 'limit' })])
+    expect(result.current.unread).toBe(0)
+    expect(localStorage.getItem('helmyard-bell-seen')).toBe('5')
+  })
+
+  it('counts a device that came while no page was open, and nothing else', async () => {
+    localStorage.setItem('helmyard-bell-seen', '3')
+    const { result } = await start([device(5), bell(4, { asks: 'limit' }), device(2)])
+    expect(result.current.unread).toBe(1)
+  })
+
+  it('counts from the start of a browser that found the bell empty', async () => {
+    await start([])
+    expect(localStorage.getItem('helmyard-bell-seen')).toBe('0')
+  })
+
+  it('counts one that also came live only once', async () => {
+    localStorage.setItem('helmyard-bell-seen', '3')
+    const { result } = await start([])
+    act(() => say(device(5)))
+    expect(result.current.unread).toBe(1)
+  })
+
+  it('is read once the bell was open, also after a reload', async () => {
+    localStorage.setItem('helmyard-bell-seen', '3')
+    const hook = await start([device(5)])
+    hook.rerender({ open: true })
+    await waitFor(() => expect(localStorage.getItem('helmyard-bell-seen')).toBe('5'))
+    hook.rerender({ open: false })
+    expect(hook.result.current.unread).toBe(0)
+    hook.unmount()
+    const again = await start([device(5)])
+    expect(again.result.current.unread).toBe(0)
+  })
+
+  it('does no harm where the storage throws', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    const { result } = await start([device(5)])
+    expect(result.current.unread).toBe(0)
+    act(() => say(device(6)))
+    expect(result.current.unread).toBe(1)
   })
 })

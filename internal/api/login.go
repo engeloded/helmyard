@@ -200,9 +200,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	// A cookie that is worth nothing replaces nothing, so nobody can log in unseen by sending one.
-	if len(replaced) == 0 && s.cfg.Tell != nil {
-		s.cfg.Tell(notifier.DeviceEvent(id, name))
+	// Also of one that replaces its own login: whoever has a stolen cookie could send that, and be unseen.
+	if s.cfg.Tell != nil {
+		s.cfg.Tell(notifier.DeviceEvent(id, name, len(replaced) > 0))
 	}
 	s.setCookie(w, r, secret, int(cookieAge/time.Second))
 	w.WriteHeader(http.StatusNoContent)
@@ -275,12 +275,27 @@ func (s *Server) hold(r *http.Request, c io.Closer) (release func()) {
 	if login == "" {
 		return release
 	}
+	if !s.stillIn(login) {
+		_ = c.Close()
+	}
+	return release
+}
+
+// stillIn says no as well when the ledger cannot tell.
+func (s *Server) stillIn(login string) bool {
 	there, err := s.cfg.Store.HasLogin(login)
 	if err != nil {
 		log.Printf("api: %v", err)
 	}
-	if !there {
-		_ = c.Close()
+	return there
+}
+
+// CloseOldLogins closes what a login still holds open that was over in the meantime. An open connection is
+// no use of a login, and the list of devices does not have one that is over.
+func (s *Server) CloseOldLogins() {
+	for login := range s.gate.active() {
+		if !s.stillIn(login) {
+			s.gate.closeLogins(login)
+		}
 	}
-	return release
 }

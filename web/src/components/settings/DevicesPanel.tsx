@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Pencil } from 'lucide-react'
 import { endLogin, getLogins, renameLogin } from '@/api/client'
 import { APIError, type Login } from '@/api/types'
@@ -21,22 +21,28 @@ const nameOf = (login: Login) => login.name || 'Unknown browser'
 const isGone = (error: unknown) => error instanceof APIError && error.status === 404
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
-function NameEditor({ login, onDone, toast }: { login: Login; onDone: (changed: boolean) => void; toast: ToastFn }) {
+/** `byKey` says that a key ended it, so the focus is still the editor's to give back. */
+function NameEditor({ login, onDone, toast }: { login: Login; onDone: (changed: boolean, byKey: boolean) => void; toast: ToastFn }) {
   const [draft, setDraft] = useState(login.name)
   const [saving, setSaving] = useState(false)
-  const save = async () => {
+  // Enter can be followed by a blur before anything is drawn anew.
+  const settled = useRef(false)
+  const finish = async (keep: boolean, byKey: boolean) => {
+    if (settled.current) return
+    settled.current = true
     const name = draft.trim()
-    if (!name || name === login.name) return onDone(false)
+    if (!keep || !name || name === login.name) return onDone(false, byKey)
     setSaving(true)
     try {
       await renameLogin(login.id, name)
-      onDone(true)
+      onDone(true, byKey)
     } catch (error) {
       if (isGone(error)) {
         toast({ title: 'That login is gone already', variant: 'warning' })
-        return onDone(true)
+        return onDone(true, byKey)
       }
       toast({ title: 'Rename failed', description: errorMessage(error), variant: 'destructive' })
+      settled.current = false
       setSaving(false)
     }
   }
@@ -51,22 +57,31 @@ function NameEditor({ login, onDone, toast }: { login: Login; onDone: (changed: 
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault()
-          void save()
+          void finish(true, true)
         } else if (event.key === 'Escape') {
           event.preventDefault()
-          onDone(false)
+          void finish(false, true)
         }
       }}
-      onBlur={() => {
-        if (!saving) onDone(false)
-      }}
+      // A phone's "Done" only takes the focus away, so leaving the field saves too.
+      onBlur={() => void finish(true, false)}
       aria-label="Name of this login"
       className="min-tap-44 h-9"
     />
   )
 }
 
-function EndDialog({ login, onClose, onEnded, toast }: { login: Login; onClose: () => void; onEnded: () => void; toast: ToastFn }) {
+interface EndProps {
+  login: Login
+  onClose: () => void
+  onEnded: () => void
+  /** Where the focus goes once a login is ended: its row and its button are gone. */
+  after: RefObject<HTMLHeadingElement | null>
+  toast: ToastFn
+}
+
+function EndDialog({ login, onClose, onEnded, after, toast }: EndProps) {
+  const ended = useRef(false)
   const { pending, error, run, onOpenChange } = useDialogAction(onClose)
   const leave = useLogout(toast)
   const end = () =>
@@ -79,13 +94,20 @@ function EndDialog({ login, onClose, onEnded, toast }: { login: Login; onClose: 
         } catch (failure) {
           if (!isGone(failure)) throw failure
         }
+        ended.current = true
         onEnded()
       }
       onClose()
     })
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (!ended.current) return
+          event.preventDefault()
+          after.current?.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">
             Log out <bdi>{nameOf(login)}</bdi>?
@@ -115,9 +137,19 @@ export function DevicesPanel({ toast }: { toast: ToastFn }) {
   const { data, error, reload } = usePolled('devices', '', EVERY_MS, getLogins)
   const [renaming, setRenaming] = useState('')
   const [ending, setEnding] = useState<Login>()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const pencils = useRef(new Map<string, HTMLButtonElement>())
+  const [refocus, setRefocus] = useState('')
+  useEffect(() => {
+    if (!refocus) return
+    pencils.current.get(refocus)?.focus()
+    setRefocus('')
+  }, [refocus])
   return (
     <section aria-label="Devices">
-      <h3 className="mb-2 px-1.5 text-sm font-semibold">Devices</h3>
+      <h3 ref={heading} tabIndex={-1} className="mb-2 px-1.5 text-sm font-semibold outline-none">
+        Devices
+      </h3>
       <div className="glass rounded-[1.375rem] px-4">
         {error && (
           <p role="alert" className="break-words py-3 text-sm text-destructive-text">
@@ -134,8 +166,10 @@ export function DevicesPanel({ toast }: { toast: ToastFn }) {
                     <NameEditor
                       login={login}
                       toast={toast}
-                      onDone={(changed) => {
-                        setRenaming('')
+                      onDone={(changed, byKey) => {
+                        // Another row may be open by now.
+                        setRenaming((now) => (now === login.id ? '' : now))
+                        if (byKey) setRefocus(login.id)
                         if (changed) reload()
                       }}
                     />
@@ -153,7 +187,12 @@ export function DevicesPanel({ toast }: { toast: ToastFn }) {
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-1">
                   <Tip label="Rename">
-                    <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 p-0 text-muted-foreground" aria-label={`Rename ${nameOf(login)}`} onClick={() => setRenaming(login.id)}>
+                    <Button
+                      ref={(button) => {
+                        if (button) pencils.current.set(login.id, button)
+                        else pencils.current.delete(login.id)
+                      }}
+                      variant="ghost" size="sm" className="min-tap-44 h-9 w-9 p-0 text-muted-foreground" aria-label={`Rename ${nameOf(login)}`} onClick={() => setRenaming(login.id)}>
                       <Pencil aria-hidden="true" className="h-4 w-4" />
                     </Button>
                   </Tip>
@@ -169,7 +208,7 @@ export function DevicesPanel({ toast }: { toast: ToastFn }) {
       <p className="mt-2 px-1.5 text-xs text-muted-foreground">
         A login can do everything that you can do on this computer, so end those that you do not know. <code className="font-mono">helmyard logout</code> ends all of them.
       </p>
-      {ending && <EndDialog login={ending} toast={toast} onClose={() => setEnding(undefined)} onEnded={reload} />}
+      {ending && <EndDialog login={ending} after={heading} toast={toast} onClose={() => setEnding(undefined)} onEnded={reload} />}
     </section>
   )
 }

@@ -249,7 +249,7 @@ export interface Project {
 /** One thing that happened to a session: a start, an end, or a wait for the user. */
 export interface Happening {
   at: string
-  what: Outcome | 'started' | 'resumed' | 'asked' | 'turn_ended' | 'undelivered' | 'paused' | 'new_device'
+  what: Outcome | 'started' | 'resumed' | 'asked' | 'turn_ended' | 'undelivered' | 'paused'
   /** Absent for a session that the app did not start. */
   session_id?: string
   name: string

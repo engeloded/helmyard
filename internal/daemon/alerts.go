@@ -72,6 +72,19 @@ func (d *Daemon) undelivered(bell bool) func(mail.Failure) {
 	}
 }
 
+// tell sends an alert that is about no session. The bell keeps each, also when it is not to alert: a
+// device that logged in must leave a trace there.
+func (d *Daemon) tell(bell bool) func(notifier.Event) {
+	return func(ev notifier.Event) {
+		if !bell {
+			if err := d.bell.Send(context.Background(), ev); err != nil {
+				log.Printf("daemon: bell: %v", err)
+			}
+		}
+		d.notifier.Tell(ev)
+	}
+}
+
 func (d *Daemon) photoDir() string { return filepath.Join(d.dataDir, "photos") }
 
 func (d *Daemon) prunePhotos(now time.Time) {

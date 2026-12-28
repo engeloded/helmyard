@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"slices"
 	"strconv"
 
 	"github.com/engeloded/helmyard/internal/notifier"
@@ -27,7 +26,7 @@ func (s *Server) listBells(w http.ResponseWriter, r *http.Request) {
 			items = append(items, bell)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items[:min(len(items), limit)]})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // rangFor reports whether a bell is for who asks. Another Helmyard gets those of this one alone, and not what

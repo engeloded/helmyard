@@ -113,10 +113,10 @@ func (s *Store) UseLogin(hash string) (string, error) {
 	return id, nil
 }
 
-// HasLogin reports that the login has not been ended.
+// HasLogin reports that the login has not been ended and is not over.
 func (s *Store) HasLogin(id string) (bool, error) {
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM logins WHERE id=?`, id).Scan(&n); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM logins WHERE id=? AND last_used_at>?`, id, formatTime(s.now().Add(-LoginLifetime))).Scan(&n); err != nil {
 		return false, fmt.Errorf("store: login: %w", err)
 	}
 	return n > 0, nil

@@ -209,3 +209,31 @@ describe('a session on another server', () => {
     }
   })
 })
+
+describe('logIn with a name', () => {
+  const answers = (...statuses: number[]) => {
+    const fetch = vi.fn()
+    for (const status of statuses) fetch.mockResolvedValueOnce(new Response(status === 204 ? null : '{}', { status }))
+    vi.stubGlobal('fetch', fetch)
+    return () => fetch.mock.calls.map((call) => JSON.parse((call[1] as RequestInit).body as string) as object)
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('tries once more without it where an older daemon refuses the field', async () => {
+    const sent = answers(400, 204)
+    await logIn('ABCD', 'Chrome on Linux')
+    expect(sent()).toEqual([{ code: 'ABCD', name: 'Chrome on Linux' }, { code: 'ABCD' }])
+  })
+
+  it('does not try a third time', async () => {
+    const sent = answers(400, 400)
+    await expect(logIn('ABCD', 'x')).rejects.toMatchObject({ status: 400 })
+    expect(sent()).toHaveLength(2)
+  })
+
+  it.each([401, 429])('does not try again after %i', async (status) => {
+    const sent = answers(status)
+    await expect(logIn('ABCD', 'x')).rejects.toMatchObject({ status })
+    expect(sent()).toHaveLength(1)
+  })
+})

@@ -384,6 +384,12 @@ func (s *Server) act(w http.ResponseWriter, r *http.Request) (ctx context.Contex
 		writeError(w, r, errDaemonStopping)
 		return nil, nil, false
 	}
+	// The guard looked before the body was read, for which the sender can take its time.
+	if login := loginOf(r); login != "" && !s.stillIn(login) {
+		leave()
+		writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
+		return nil, nil, false
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), actTimeout)
 	return ctx, func() { cancel(); leave() }, true
 }

@@ -45,8 +45,9 @@ helmyard remote devices remove ID    # log one out
 helmyard logout                      # log all of them out
 ```
 
-When a new browser logs in, the others get an alert: "A new device logged in". If that was not you, log it out and look at
-what it did, because a login can run programs as you. The alert comes through whichever of the
-[alerts](features.md#alerts) you turned on.
+When a browser logs in, the others get an alert: "A new device logged in", or "A device logged in again" for one that was
+logged in already. The bell in the app always has it. A device whose page is closed hears of it through web push or ntfy;
+[Alerts](features.md#alerts) says how to turn those on. If it was not you, log that device out and look at what it did, because a
+login can run programs as you.
 
 Never put Helmyard on the public internet with only its own login in front.

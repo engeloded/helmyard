@@ -24,6 +24,29 @@ import { openBells } from '../lib/openBells'
 const POLL_INTERVAL_MS = 30000
 const WS_BACKOFF_INITIAL_MS = 1000
 const WS_BACKOFF_MAX_MS = 30000
+/** The highest id that this browser has seen in the open bell. */
+const SEEN_KEY = 'helmyard-bell-seen'
+
+// A browser may refuse its storage: then what was seen is known only while the page is open.
+function storedSeen(): number | null {
+  try {
+    const stored = localStorage.getItem(SEEN_KEY)
+    const id = stored === null ? NaN : Number(stored)
+    return Number.isFinite(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
+function storeSeen(id: number) {
+  try {
+    localStorage.setItem(SEEN_KEY, String(id))
+  } catch {
+    // See storedSeen.
+  }
+}
+
+const highestOf = (bells: Bell[]) => bells.reduce((most, bell) => Math.max(most, bell.id), 0)
 
 export interface NotificationsState {
   items: Bell[]
@@ -47,7 +70,16 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
   const [all, setItems] = useState<Bell[]>([])
   const [unreadIds, setUnreadIds] = useState<number[]>([])
   const items = useMemo(() => openBells(all, waits, servers?.filter((server) => server.listed).map((server) => server.key)), [all, waits, servers])
-  const unread = items.filter((n) => unreadIds.includes(n.id)).length
+  // Null until this browser has a mark to count from.
+  const [seen, setSeen] = useState(storedSeen)
+  const see = useCallback((id: number) => {
+    setSeen((last) => Math.max(last ?? 0, id))
+    storeSeen(Math.max(storedSeen() ?? 0, id))
+  }, [])
+  const isMissed = (n: Bell) => n.asks === 'new_device' && seen !== null && n.id > seen
+  const unread = items.filter((n) => unreadIds.includes(n.id) || isMissed(n)).length
+  const hasMark = useRef(seen !== null)
+  const hasLoaded = useRef(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [usingPoll, setUsingPoll] = useState(false)
@@ -82,11 +114,23 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
   // because a poll refresh is not a live edge (a notification the user has
   // already seen via the WS would otherwise re-increment the badge on every
   // reconnect). Only the live WS feed drives the badge.
+  // The news of a new device is the exception: who was not there to get it live must still
+  // see that it came. It counts while it is newer than what this browser saw in the open
+  // bell. A browser without that mark takes what is there at its first poll as seen, its
+  // own login included.
   const poll = useCallback(async () => {
     try {
       const res = await getNotifications()
       if (!mountedRef.current) return
-      setItems(res.items)
+      // The first answer must not lose what came live while it was on its way.
+      const isFirst = !hasLoaded.current
+      hasLoaded.current = true
+      const newest = highestOf(res.items)
+      setItems((prev) => (isFirst ? [...prev.filter((n) => n.id > newest), ...res.items] : res.items))
+      if (!hasMark.current) {
+        hasMark.current = true
+        see(newest)
+      }
       for (const n of res.items) {
         if (n.id > highestSeenRef.current) {
           highestSeenRef.current = n.id
@@ -99,7 +143,7 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
       setError(e instanceof Error ? e.message : 'Unknown error')
       setLoading(false)
     }
-  }, [])
+  }, [see])
 
   const startPolling = useCallback(() => {
     if (pollTimerRef.current) return
@@ -150,6 +194,8 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
   useEffect(() => {
     mountedRef.current = true
     connectWS()
+    // The live feed brings nothing of what was before it.
+    void poll()
 
     return () => {
       mountedRef.current = false
@@ -160,7 +206,13 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
       if (pollTimerRef.current) clearInterval(pollTimerRef.current)
     }
-  }, [connectWS])
+  }, [connectWS, poll])
+
+  useEffect(() => {
+    if (!open || all.length === 0) return
+    hasMark.current = true
+    see(highestOf(all))
+  }, [open, all, see])
 
   // When the bell opens: mark every currently-held item as read (badge → 0)
   // + reconcile the history with a fresh poll (so a bell opened after the WS

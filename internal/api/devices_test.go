@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -64,7 +65,7 @@ func TestTheListOfDevices(t *testing.T) {
 	}
 	phone := r.loginAs("Safari on iPhone")
 	r.later.Add(int64(time.Second))
-	laptop := r.loginAs(" Firefox\x1b[31m\non \u202eLinux" + strings.Repeat("x", 100))
+	laptop := r.loginAs(" Firefox\x1b[31m\n on   \u202eLinux" + strings.Repeat("x", 100))
 	r.dialBrowser(phone, "/api/ws", feedProtocol)
 	eventually(t, "a connection", func() bool { return r.server.gate.held() == 1 })
 	got := r.devices(browser(phone))
@@ -72,7 +73,7 @@ func TestTheListOfDevices(t *testing.T) {
 		!got[0].CreatedAt.Equal(r.now()) || !got[0].LastUsedAt.Equal(r.now()) {
 		t.Fatalf("%+v", got)
 	}
-	if name := got[0].Name; len(name) != maxDeviceName || !strings.HasPrefix(name, "Firefox[31mon Linuxxx") {
+	if name := got[0].Name; len(name) != maxDeviceName || !strings.HasPrefix(name, "Firefox[31m on Linuxxx") {
 		t.Errorf("%q", name)
 	}
 	if of := r.devices(); of[0].Current || of[1].Current {
@@ -202,13 +203,13 @@ func TestANewDeviceIsTold(t *testing.T) {
 		t.Fatalf("%+v", told)
 	}
 	again := r.loginAs("Safari on iPhone", with("Cookie", cookie.Name+"="+cookie.Value))
-	if len(told) != 1 {
+	if len(told) != 2 || told[1].Title != "A device logged in again" || told[0].Title != "A new device logged in" {
 		t.Errorf("a browser that replaces its own login: %+v", told[1:])
 	}
-	// Anybody can send a cookie. One that is worth nothing keeps nobody quiet.
+	// Anybody can send a cookie. One that is worth nothing makes no known device.
 	for i, value := range []string{strings.Repeat("A", secretLength), cookie.Value} {
 		r.loginAs("", with("Cookie", cookie.Name+"="+value))
-		if len(told) != i+2 || told[i+1].Message != notifier.UnknownDevice {
+		if len(told) != i+3 || told[i+2].Message != notifier.UnknownDevice || told[i+2].Title != "A new device logged in" {
 			t.Errorf("%+v", told)
 		}
 	}
@@ -230,28 +231,89 @@ func TestAnotherHelmyardHearsOfNoDevice(t *testing.T) {
 		}
 	}
 	r.check(r.bell.Send(t.Context(), notifier.Event{Title: "app needs you", Message: "Question", Asks: "question", SessionID: "c"}))
-	r.check(r.bell.Send(t.Context(), notifier.DeviceEvent(id, "Safari on iPhone")))
+	r.check(r.bell.Send(t.Context(), notifier.DeviceEvent(id, "Safari on iPhone", false)))
 	for name, c := range map[string]struct {
 		change func(*http.Request)
 		sees   bool
 	}{"the browser": {browser(cookie), true}, "the command line": {func(*http.Request) {}, true}, "another Helmyard": {asPeer(registration.Secret), false}} {
-		for _, path := range []string{"/api/notifications", "/api/home", "/api/notifications?limit=1"} {
+		for _, path := range []string{"/api/notifications", "/api/notifications?limit=1"} {
 			_, raw := r.call("GET", path, "", c.change)
 			if strings.Contains(raw, "Safari on iPhone") != c.sees || strings.Contains(raw, "new_device") != c.sees {
 				t.Errorf("%s, %s: %s", name, path, raw)
 			}
-			if !c.sees && !strings.Contains(raw, `"question"`) && !strings.Contains(raw, `"asked"`) {
+			if !c.sees && !strings.Contains(raw, `"question"`) {
 				t.Errorf("%s, %s: the question is missing: %s", name, path, raw)
 			}
 		}
+	}
+	// A page of an older version, which the browser kept, knows no other words in the activity.
+	if _, raw := r.call("GET", "/api/home", "", browser(cookie)); strings.Contains(raw, "Safari on iPhone") || strings.Contains(raw, "new_device") {
+		t.Errorf("the home page: %s", raw)
 	}
 
 	conn := r.dialAs(asPeer(registration.Secret), "/api/notifications/ws")
 	eventually(t, "a listener", func() bool { return r.server.gate.held() == 2 }) // the bridge is the other
 	time.Sleep(50 * time.Millisecond)                                             // it subscribes right after
-	r.check(r.bell.Send(t.Context(), notifier.DeviceEvent(id, "Safari on iPhone")))
+	r.check(r.bell.Send(t.Context(), notifier.DeviceEvent(id, "Safari on iPhone", false)))
 	r.check(r.bell.Send(t.Context(), notifier.Event{Title: "app needs you", Message: "Question", Asks: "question"}))
 	if _, first := r.read(conn); strings.Contains(first, "new_device") || !strings.Contains(first, "app needs you") {
 		t.Errorf("%s", first)
 	}
+}
+
+func TestDeviceNames(t *testing.T) {
+	for said, want := range map[string]string{
+		"Oded\u2019s phone":                      "Oded\u2019s phone",
+		"\u05d4\u05d8\u05dc\u05e4\u05d5\u05df 2": "\u05d4\u05d8\u05dc\u05e4\u05d5\u05df 2",
+		"e\u0301te\u0301":                        "e\u0301te\u0301",
+		"a" + strings.Repeat("\u0301", 50) + "b": "a\u0301\u0301b",
+		"Safari   2026-01-02    now":             "Safari 2026-01-02 now",
+		"\u3164\u115f\u2800\u034f":               "",
+		" \u200b\u202e ":                         "",
+		"\xff\xfe":                               "",
+	} {
+		if got := deviceName(said); got != want {
+			t.Errorf("%+q: %+q", said, got)
+		}
+	}
+}
+
+// The guard looks before the body is read, and a sender can wait with it.
+func TestARequestUnderWayEndsWithItsLogin(t *testing.T) {
+	r := newRig(t)
+	r.add("a")
+	cookie := r.loginAs("one")
+	id := r.devices()[0].ID
+	for _, route := range []string{"PATCH /api/sessions/a", "DELETE /api/login"} {
+		method, path, _ := strings.Cut(route, " ")
+		req, err := http.NewRequest(method, path, strings.NewReader(`{"label":"late"}`))
+		r.check(err)
+		browser(cookie)(req)
+		req.SetPathValue("id", "a")
+		answer := httptest.NewRecorder()
+		if err := r.store.DeleteLogin(id); err != nil && route == "PATCH /api/sessions/a" {
+			t.Fatal(err)
+		}
+		r.server.table()[strings.Replace(route, "sessions/a", "sessions/{id}", 1)](answer, withLogin(req, id))
+		if answer.Code != 401 {
+			t.Errorf("%s: %d %s", route, answer.Code, answer.Body)
+		}
+	}
+	if row, err := r.store.GetSession("a"); err != nil || row.Label == "late" {
+		t.Errorf("%q %v", row.Label, err)
+	}
+}
+
+// An open connection is no use of a login, so it can outlast one.
+func TestAConnectionEndsWithALoginThatIsOver(t *testing.T) {
+	r := newRig(t)
+	conn := r.dialBrowser(r.login(), "/api/ws", feedProtocol)
+	script := r.dial("/api/ws", feedProtocol)
+	eventually(t, "two clients", func() bool { return r.server.gate.held() == 2 })
+	r.server.CloseOldLogins()
+	r.read(conn)
+	r.later.Add(int64(store.LoginLifetime))
+	r.server.CloseOldLogins()
+	ended(t, conn)
+	r.read(script)
 }

@@ -22,9 +22,14 @@ const (
 	tellTimeout = 20 * time.Second
 )
 
-// DeviceEvent is the alert of a login. The name is what the browser called itself.
-func DeviceEvent(id, name string) Event {
-	return Event{Key: "device|" + id, Title: "A new device logged in", Message: cmp.Or(name, UnknownDevice), Asks: NewDevice}
+// DeviceEvent is the alert of a login. The name is what the browser called itself. Again says that it sent a
+// login that was still good, which the new one replaces.
+func DeviceEvent(id, name string, again bool) Event {
+	title := "A new device logged in"
+	if again {
+		title = "A device logged in again"
+	}
+	return Event{Key: "device|" + id, Title: title, Message: cmp.Or(name, UnknownDevice), Asks: NewDevice}
 }
 
 // edge is what the page and the service worker tell alerts apart by.

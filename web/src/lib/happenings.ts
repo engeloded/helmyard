@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleStop, CircleX, MailX, MessageCircleQuestion, MonitorSmartphone, Pause, Play, Power, RotateCcw, Unplug, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleStop, CircleX, MailX, MessageCircleQuestion, Pause, Play, Power, RotateCcw, Unplug, type LucideIcon } from 'lucide-react'
 import type { Happening, Outcome, RunEnd } from '@/api/types'
 
 interface Look {
@@ -10,7 +10,6 @@ interface Look {
 const LOOKS: Record<Happening['what'], Look & { words: string }> = {
   started: { icon: Play, tone: 'text-muted-foreground', words: 'started' },
   resumed: { icon: RotateCcw, tone: 'text-muted-foreground', words: 'was resumed' },
-  new_device: { icon: MonitorSmartphone, tone: 'text-foreground', words: 'logged in' },
   asked: { icon: MessageCircleQuestion, tone: 'text-foreground', words: 'asked you' },
   turn_ended: { icon: CircleCheck, tone: 'text-success', words: 'finished its turn' },
   undelivered: { icon: MailX, tone: 'text-destructive-text', words: 'did not get a message' },

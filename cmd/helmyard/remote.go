@@ -123,17 +123,22 @@ func (c *call) removeDevice(begins string) error {
 	case len(found) > 1:
 		return fmt.Errorf("%q fits %d logins, so none was ended: give more of the id", begins, len(found))
 	}
-	raw, err := ask(http.MethodDelete, "/api/logins/"+url.PathEscape(found[0].ID), nil)
+	_, err := ask(http.MethodDelete, "/api/logins/"+url.PathEscape(found[0].ID), nil)
 	var refused *client.Refusal
 	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+		if *c.json {
+			fmt.Fprintln(c.stdout, `{"ended":0}`)
+			return nil
+		}
 		fmt.Fprintf(c.stdout, "%s was logged out already.\n", found[0].shown())
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if err := c.printJSON(raw); err != nil {
-		return err
+	if *c.json {
+		fmt.Fprintln(c.stdout, `{"ended":1}`)
+		return nil
 	}
 	fmt.Fprintf(c.stdout, "%s was logged out. Its alerts ended with it.\n", found[0].shown())
 	return nil

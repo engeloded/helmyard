@@ -137,6 +137,12 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 		held := &heldWriter{ResponseWriter: w, hold: func(c net.Conn) func() { return s.hold(r, c) }}
 		defer held.release()
 		w = held
+	} else if !reads(r) {
+		// Its body can still be on its way when the login ends.
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		defer s.hold(r, &canceler{cancel})()
+		r = r.WithContext(ctx)
 	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(p *httputil.ProxyRequest) {

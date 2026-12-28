@@ -114,6 +114,7 @@ func (d *Daemon) observe(ctx context.Context) error {
 	if now := time.Now(); now.Sub(d.pruned) >= pruneEvery {
 		d.watcher.Prune(sessions)
 		d.prunePhotos(now)
+		d.api.CloseOldLogins()
 		if err := d.store.PruneSignals(now.Add(-keepSignals)); err != nil {
 			return err
 		}
