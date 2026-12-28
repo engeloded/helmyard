@@ -229,6 +229,7 @@ func TestAMissingAddressIsTakenOnceItIsThere(t *testing.T) {
 		}
 		return l, err
 	}
+	r.opts.HasAddress = func(ip net.IP) bool { return ip.String() == "192.0.2.1" && isThere.Load() }
 	d, stop := r.serve()
 	_, port, _ := net.SplitHostPort(d.Addr())
 	answers := func(address string) {
@@ -275,12 +276,29 @@ func TestAMissingAddressIsTakenOnceItIsThere(t *testing.T) {
 		}
 		answers(at)
 		told(false)
+		// It goes away again under the listener, which stays, and comes back.
+		isThere.Store(false)
+		told(true)
+		answers(at)
+		isThere.Store(true)
+		told(false)
 		stop()
 		if _, err := http.Get("http://" + at); !errors.Is(err, syscall.ECONNREFUSED) {
 			t.Errorf("it still listens: %v", err)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("it was not tried again")
+	}
+}
+
+func TestWhetherThisMachineHasAnAddress(t *testing.T) {
+	for ip, want := range map[string]bool{"127.0.0.1": true, "192.0.2.1": false} {
+		if hasAddress(net.ParseIP(ip)) != want {
+			t.Error(ip)
+		}
+	}
+	if !hasAddress(nil) {
+		t.Error("a look that fails says that an address is missing")
 	}
 }
 

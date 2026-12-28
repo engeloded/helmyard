@@ -96,8 +96,8 @@ type Config struct {
 	// "" when nothing did. CanListen says why a restarted daemon could not take another one.
 	Listen, ListenBy string
 	CanListen        func(addr string) error
-	// WaitsFor is Listen while this machine does not have that address, and only the loopbacks are
-	// served, else "". nil waits for nothing.
+	// WaitsFor is Listen while this machine does not have that address, at the start or since, and only
+	// the loopbacks are served, else "". It looks each time. nil waits for nothing.
 	WaitsFor func() string
 	// Home is what the launch dialog starts with.
 	Home string

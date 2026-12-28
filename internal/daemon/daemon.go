@@ -90,6 +90,7 @@ type Options struct {
 	NoSystemd     bool
 	JiraTransport http.RoundTripper
 	Listen        func(network, address string) (net.Listener, error)
+	HasAddress    func(net.IP) bool
 }
 
 // Daemon is a started daemon that does not serve yet.
@@ -113,9 +114,10 @@ type Daemon struct {
 	pauses     pauses
 	signals    signals
 	open       opener
-	missing    string         // the address asked for, when this machine did not have it at the start
-	came       atomic.Bool    // the missing address is served since
-	listeners  []net.Listener // the address asked for, then the other loopback
+	has        func(net.IP) bool // whether this machine has the address now
+	missing    string            // the address asked for, when this machine did not have it at the start
+	came       atomic.Bool       // the missing address is served since
+	listeners  []net.Listener    // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.
@@ -140,12 +142,16 @@ func (d *Daemon) Addr() string {
 }
 
 // WaitsFor is Addr while this machine does not have that address and the daemon answers at the
-// loopbacks alone, else "".
+// loopbacks alone, else "". An address that went away under its listener is served again once it is back.
 func (d *Daemon) WaitsFor() string {
-	if d.came.Load() {
+	if d.missing != "" && !d.came.Load() {
+		return d.missing
+	}
+	host, _, _ := net.SplitHostPort(d.Addr())
+	if ip := net.ParseIP(host); ip == nil || ip.IsLoopback() || ip.IsUnspecified() || d.has(ip) {
 		return ""
 	}
-	return d.missing
+	return d.Addr()
 }
 
 // Start opens the ledger, takes the address and catches up with what happened while no
@@ -182,6 +188,10 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 	d.open = net.Listen
 	if opts.Listen != nil {
 		d.open = opts.Listen
+	}
+	d.has = hasAddress
+	if opts.HasAddress != nil {
+		d.has = opts.HasAddress
 	}
 	if d.listeners, d.missing, err = listenOrWait(opts.Addr, d.open); err != nil {
 		return err

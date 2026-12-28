@@ -684,6 +684,9 @@ func TestAnAddressThatIsSavedOnly(t *testing.T) {
 // networkTests names an address of this machine that TestTheNetworkWithARealDaemon may open.
 const networkTests = "HELMYARD_TEST_NETWORK"
 
+// ownNetwork is its value in a network of the test's own, where addresses can also go away.
+const ownNetwork = "own"
+
 // A real daemon goes to an address of the network and back, under a stand-in for systemd. The page of the
 // setup still opens for a new user. It runs in a network of its own, which nobody outside reaches. CI has
 // none for a user's program, and lets it use the address of its own machine.
@@ -697,7 +700,7 @@ func TestTheNetworkWithARealDaemon(t *testing.T) {
 			t.Skipf("no network of its own here: %v %s", err, out)
 		}
 		cmd := exec.Command("unshare", "-Urn", "sh", "-c", own, os.Args[0], "-test.run=^TestTheNetworkWithARealDaemon$", "-test.v")
-		cmd.Env = append(os.Environ(), networkTests+"=1")
+		cmd.Env = append(os.Environ(), networkTests+"="+ownNetwork)
 		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestTheNetworkWithARealDaemon") {
 			t.Errorf("%v %s", err, out)
 		}
@@ -750,6 +753,9 @@ esac
 	if code, said := h.exit("network"); code != exitOK || !strings.HasPrefix(said, "Helmyard answers at http://"+target) {
 		t.Errorf("%d %s", code, said)
 	}
+	if os.Getenv(networkTests) == ownNetwork {
+		goesAndComes(t, h, all[0].ip.String(), target)
+	}
 	code, said = h.typed([]string{"nothing): ", "2\n", "Close that? [y/N] ", "y\n"}, "network")
 	if code != exitOK || !strings.Contains(said, "network tunnel'\" | sh -s -- ") || at() != loopback {
 		t.Errorf("%d %s", code, said)
@@ -765,6 +771,39 @@ esac
 	}
 	if code, script := h.exit("network", "tunnel"); code != exitOK || !strings.Contains(script, "remote_port='"+port+"'") || strings.Contains(script, "='@") {
 		t.Errorf("%d %s", code, script)
+	}
+}
+
+// goesAndComes takes the address away from under the daemon, as a VPN that ends, and gives it back.
+func goesAndComes(t *testing.T, h *home, ip, target string) {
+	t.Helper()
+	address := func(do string) {
+		t.Helper()
+		if out, err := exec.Command("ip", "address", do, ip+"/32", "dev", "lo").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	pid := func() string {
+		raw, _ := os.ReadFile(filepath.Join(h.dir, "pid"))
+		return string(raw)
+	}
+	before := pid()
+	address("del")
+	if code, said := h.exit("network"); code != exitOK || !strings.HasPrefix(said, waits(target)+"\n") {
+		t.Errorf("%d %s", code, said)
+	}
+	if code, said := h.exit("login"); code != exitOK || !strings.Contains(said, waits(target)+"\n") || strings.Contains(said, target+"/login") {
+		t.Errorf("%d %s", code, said)
+	}
+	address("add")
+	if err := reached(t.Context(), target); err != nil {
+		t.Errorf("it does not serve again by itself: %v", err)
+	}
+	if code, said := h.exit("network"); code != exitOK || !strings.HasPrefix(said, "Helmyard answers at http://"+target) {
+		t.Errorf("%d %s", code, said)
+	}
+	if pid() != before {
+		t.Error("it was started again")
 	}
 }
 

@@ -93,6 +93,17 @@ func listenOrWait(addr string, open opener) (out []net.Listener, missing string,
 	return out, net.JoinHostPort(host, port), nil
 }
 
+// hasAddress looks whether this machine has the address now, by taking a port there for a moment that
+// nobody can connect to. Only a plain no counts: a look that fails for another reason is no news.
+func hasAddress(ip net.IP) bool {
+	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: ip})
+	if err != nil {
+		return !errors.Is(err, syscall.EADDRNOTAVAIL)
+	}
+	_ = conn.Close()
+	return true
+}
+
 // awaitAddress tries the missing address until it is there, and serves it then.
 func (d *Daemon) awaitAddress(ctx context.Context, serve func(net.Listener)) {
 	host, _, _ := net.SplitHostPort(d.missing)
