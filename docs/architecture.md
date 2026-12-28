@@ -152,7 +152,7 @@ In the repository:
 | `internal/authkeys` | Helmyard's own lines in `authorized_keys` |
 | `internal/recovery` | What happens after a reboot |
 | `internal/config`, `internal/agentconf` | Helmyard's configuration, and that of the agents |
-| `internal/gitview` | Branches and diffs, read only |
+| `internal/gitview` | Branches and diffs, read only, and whether a folder is a worktree of a session's repository |
 | `internal/mail` | Messages between sessions |
 | `internal/install`, `internal/service`, `internal/doctor` | Install, service and checks |
 | `tasks` | The experimental ticket board, in Python. Off without `experimental: { tasks: true }` |

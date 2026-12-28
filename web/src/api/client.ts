@@ -300,6 +300,9 @@ export async function getAbout(id: string): Promise<About> {
   return adoptAbout(splitRef(id).server, await get<About>(`${sessionPath(id)}/about`))
 }
 
+/** getEditorFolder is the folder that the editor opens for a session of this machine. */
+export const getEditorFolder = async (id: string) => (await get<{ folder: string }>(`${sessionPath(id)}/editor-folder`)).folder
+
 const gitQuery = (since: Since, folder: string) => ({ ...(since && { since }), ...(folder && { folder }) })
 
 /** getFolderChanges asks git what changed in a folder of the session, for '' the one where the agent
