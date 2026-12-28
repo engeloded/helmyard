@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -68,6 +69,11 @@ func (s *Service) path() string {
 		return filepath.Join(s.Home, "Library", "LaunchAgents", Label+".plist")
 	}
 	return filepath.Join(s.Home, ".config", "systemd", "user", UnitName)
+}
+
+// ServiceFor is the one of this machine and user, for the tunnel whose files are in the folder.
+func ServiceFor(home, folder string) *Service {
+	return &Service{OS: runtime.GOOS, Home: home, Folder: folder, UID: os.Getuid(), Run: service.Run}
 }
 
 // Reachable says why no service can be started, nil when one can.
@@ -147,6 +153,14 @@ func (s *Service) Start(ctx context.Context, program string) error {
 		return err
 	}
 	return systemd.Restart(ctx, UnitName)
+}
+
+// LogCommand is what shows the user what the tunnel's program says.
+func (s *Service) LogCommand() string {
+	if s.mac() {
+		return "tail " + filepath.Join(s.Folder, logName)
+	}
+	return "journalctl --user -u " + UnitName
 }
 
 // Active reports whether the tunnel's program runs. Whether it reaches Cloudflare is not known by that.

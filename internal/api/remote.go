@@ -21,6 +21,8 @@ func (s *Server) remoteTable() map[string]http.HandlerFunc {
 		"DELETE /api/remote": s.removeRemote,
 		// How far this machine is with Tailscale.
 		"GET /api/remote/tailscale": s.tailscaleStatus,
+		// And with cloudflared.
+		"GET /api/remote/cloudflare": s.cloudflareStatus,
 		// What an earlier change could not take away.
 		"DELETE /api/remote/leftovers": s.clearLeftovers,
 		// Whether what leads here is as it should be, now and not at the next look of the daemon.
@@ -106,10 +108,14 @@ func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) ways() []remote.Way {
-	if s.cfg.Tailscale == nil {
-		return []remote.Way{remote.Other}
+	out := []remote.Way{}
+	if s.cfg.Tailscale != nil {
+		out = append(out, remote.Tailscale)
 	}
-	return []remote.Way{remote.Tailscale, remote.Other}
+	if s.cfg.Cloudflared != nil {
+		out = append(out, remote.Cloudflare)
+	}
+	return append(out, remote.Other)
 }
 
 func sameRecord(a, b *remote.Record) bool {
@@ -136,8 +142,12 @@ func (s *Server) setRemote(w http.ResponseWriter, r *http.Request) {
 		Way    remote.Way `json:"way"`
 		Origin string     `json:"origin"`
 		Port   int        `json:"port"` // of the way through Tailscale, which knows the rest
-		Anyway bool       `json:"anyway"`
-		Leave  bool       `json:"leave"`
+		// Team, Audience and Email are the rule of Access, of the way through Cloudflare.
+		Team     string `json:"team"`
+		Audience string `json:"audience"`
+		Email    string `json:"email"`
+		Anyway   bool   `json:"anyway"`
+		Leave    bool   `json:"leave"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -154,6 +164,19 @@ func (s *Server) setRemote(w http.ResponseWriter, r *http.Request) {
 		if s.lockRemote(w) {
 			defer s.unlockRemote()
 			s.setTailscale(w, r, body.Port, body.Anyway, body.Leave)
+		}
+		return
+	}
+	if body.Way == remote.Cloudflare {
+		want, err := parseCloudflare(body.Origin, body.Team, body.Audience, body.Email)
+		if err != nil {
+			writeError(w, r, invalidRequest(err.Error()))
+			return
+		}
+		want.anyway, want.leave = body.Anyway, body.Leave
+		if s.lockRemote(w) {
+			defer s.unlockRemote()
+			s.setCloudflare(w, r, want)
 		}
 		return
 	}

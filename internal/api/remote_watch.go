@@ -81,7 +81,7 @@ func (s *Server) RemoteIsUnknown() bool {
 func (s *Server) WatchRemote(ctx context.Context) error {
 	s.remoteWatch.looking.Lock()
 	defer s.remoteWatch.looking.Unlock()
-	return s.look(ctx)
+	return s.look(ctx, false)
 }
 
 // firstLook waits for the look after the start, so that nobody is told of an address that is still being looked at.
@@ -92,7 +92,7 @@ func (s *Server) firstLook(ctx context.Context) {
 	s.remoteWatch.looking.Lock()
 	defer s.remoteWatch.looking.Unlock()
 	if !s.hasLooked() {
-		_ = s.look(ctx) // the warning says it
+		_ = s.look(ctx, false) // the warning says it
 	}
 }
 
@@ -102,10 +102,11 @@ func (s *Server) hasLooked() bool {
 	return s.remoteWatch.looked
 }
 
-// look needs the lock on looking.
-func (s *Server) look(ctx context.Context) error {
+// look needs the lock on looking. asked says that the user wants to know it now.
+func (s *Server) look(ctx context.Context, asked bool) error {
 	served := s.watched()
 	if served == nil {
+		s.lookAtTunnel(ctx, asked)
 		return nil
 	}
 	s.leaveOldPort(ctx, served)
@@ -231,7 +232,9 @@ func (s *Server) lookAtRemote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	if err := s.WatchRemote(ctx); err != nil {
+	s.remoteWatch.looking.Lock()
+	defer s.remoteWatch.looking.Unlock()
+	if err := s.look(ctx, true); err != nil {
 		refuseTailscale(w, err)
 		return
 	}
@@ -283,7 +286,7 @@ func (s *Server) underOldName(record *remote.Record) *RemoteLeftover {
 // remoteWarning is what is wrong with the entry, "" for nothing that is known.
 func (s *Server) remoteWarning() string {
 	if s.tunnel != nil {
-		return s.tunnelWatch.warning(s.now())
+		return s.tunnelWarning()
 	}
 	served := s.watched()
 	if served == nil {

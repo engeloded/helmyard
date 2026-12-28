@@ -298,6 +298,10 @@ func (s *Server) replaceRemote(w http.ResponseWriter, r *http.Request, next *rem
 		writeJSON(w, http.StatusConflict, apiError{Error: err.Error(), Reason: reasonLeftover})
 		return false
 	}
+	if _, err := remote.MadeTunnel(s.cfg.DataDir); err != nil {
+		writeJSON(w, http.StatusConflict, apiError{Error: err.Error(), Reason: reasonLeftover})
+		return false
+	}
 	for _, record := range []*remote.Record{s.recordNow(), next} {
 		if record != nil && record.Tailscale != nil && record.Tailscale.Made && !slices.Contains(places, record.Tailscale.Place) {
 			places = append(places, record.Tailscale.Place)
@@ -316,15 +320,24 @@ func (s *Server) replaceRemote(w http.ResponseWriter, r *http.Request, next *rem
 	// Also when the login has ended or the caller has left meanwhile.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), undoTimeout)
 	defer cancel()
-	if err := s.takeAway(ctx); err != nil {
-		log.Printf("api: an entry of tailscale is left: %v", err)
+	undo := s.takeAway
+	if !changed && next != nil && next.Way == remote.Cloudflare {
+		undo = s.takeEntriesAway // the next try goes on with the tunnel, whose service has stopped
+	}
+	if err := undo(ctx); err != nil {
+		log.Printf("api: something is left of the remote access: %v", err)
 	}
 	return changed
 }
 
-// takeAway undoes what is on the list and not in the record. What cannot be undone stays on it. The caller
-// holds remoteMu.
+// takeAway undoes everything that Helmyard made and the record does not name. The caller holds remoteMu.
 func (s *Server) takeAway(ctx context.Context) error {
+	return errors.Join(s.takeEntriesAway(ctx), s.takeTunnelAway(ctx))
+}
+
+// takeEntriesAway undoes what is on the list and not in the record. What cannot be undone stays on it. The caller
+// holds remoteMu.
+func (s *Server) takeEntriesAway(ctx context.Context) error {
 	places, err := remote.ToUndo(s.cfg.DataDir)
 	if err != nil || len(places) == 0 {
 		return err
@@ -358,9 +371,10 @@ func (s *Server) takeAway(ctx context.Context) error {
 	return errors.Join(failed, remote.SaveUndo(s.cfg.DataDir, left))
 }
 
-// RemoteLeftover is an entry that Helmyard could not take away.
+// RemoteLeftover is an entry of Tailscale or a tunnel of Cloudflare that Helmyard did not take away.
 type RemoteLeftover struct {
-	Origin string `json:"origin"`
+	Way    remote.Way `json:"way"`
+	Origin string     `json:"origin"`
 	// Command takes it away by hand.
 	Command string `json:"command"`
 }
@@ -377,8 +391,15 @@ func (s *Server) leftovers() []RemoteLeftover {
 	record, out := s.recordNow(), []RemoteLeftover{}
 	for _, at := range places {
 		if record == nil || record.Tailscale == nil || record.Tailscale.Place != at {
-			out = append(out, RemoteLeftover{at.Origin(), at.OffCommand()})
+			out = append(out, RemoteLeftover{remote.Tailscale, at.Origin(), at.OffCommand()})
 		}
+	}
+	tunnel, err := s.spareTunnel()
+	if err != nil {
+		log.Printf("api: %v", err)
+	}
+	if tunnel != nil {
+		out = append(out, RemoteLeftover{remote.Cloudflare, "https://" + tunnel.Host, tunnel.DeleteCommand()})
 	}
 	return out
 }
@@ -396,7 +417,7 @@ func (s *Server) clearLeftovers(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.unlockRemote()
 	if r.URL.Query().Get("forget") == "true" {
-		if err := remote.SaveUndo(s.cfg.DataDir, nil); err != nil {
+		if err := errors.Join(remote.SaveUndo(s.cfg.DataDir, nil), s.forgetTunnel(ctx)); err != nil {
 			writeError(w, r, err)
 			return
 		}
@@ -404,6 +425,10 @@ func (s *Server) clearLeftovers(w http.ResponseWriter, r *http.Request) {
 	} else if err := s.takeAway(ctx); err != nil {
 		if isTailscaleError(err) {
 			refuseTailscale(w, err)
+			return
+		}
+		if tunnel, broken := s.spareTunnel(); broken == nil && tunnel != nil {
+			refuseCloudflare(w, err)
 			return
 		}
 		writeJSON(w, http.StatusConflict, apiError{Error: err.Error(), Reason: reasonLeftover})

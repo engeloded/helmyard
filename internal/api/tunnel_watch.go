@@ -1,0 +1,109 @@
+package api
+
+import (
+	"context"
+	"log"
+	"sync"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/remote"
+)
+
+// Whether Access guards the address of a tunnel is only seen from outside, and the user can change it at any
+// time. The door turns away whoever comes without it. This is so that the user knows.
+
+const (
+	// bareFor is how long the user is warned of a request that came without Access.
+	bareFor = 24 * time.Hour
+	// outsideEvery is how often the public address is asked at.
+	outsideEvery = 15 * time.Minute
+)
+
+type tunnelWatch struct {
+	mu sync.Mutex
+	// bareAt is when a request last came without Access.
+	bareAt time.Time
+	// stopped says that the tunnel's program did not run at the last look.
+	stopped bool
+	// outside is what a stranger found at the address at outsideAt, "" before the first time.
+	outside   remote.Outcome
+	outsideAt time.Time
+}
+
+// bare is told of each request without a token.
+func (t *tunnelWatch) bare(s *Server) func() {
+	return func() {
+		now := s.now()
+		t.mu.Lock()
+		known := t.isRecent(now)
+		t.bareAt = now
+		t.mu.Unlock()
+		if known {
+			return
+		}
+		log.Print("api: a request came through the tunnel without a token of Cloudflare Access and was turned away")
+		if s.cfg.Tell != nil {
+			s.cfg.Tell(notifier.AddressEvent("Cloudflare does not guard your remote address",
+				"A request came through without Cloudflare Access, and Helmyard turned it away. Look at the Access application of this address."))
+		}
+	}
+}
+
+func (t *tunnelWatch) isRecent(now time.Time) bool {
+	return !t.bareAt.IsZero() && now.Sub(t.bareAt) < bareFor
+}
+
+// lookAtTunnel needs the lock on looking. The user who asks has just put something right, so the address is asked
+// at in any case, and what it says now counts for more than what came before.
+func (s *Server) lookAtTunnel(ctx context.Context, asked bool) {
+	record, watch := s.cfg.Remote, &s.tunnelWatch
+	if s.tunnel == nil || s.cfg.Tunnel == nil {
+		return
+	}
+	active := s.cfg.Tunnel.Active(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	now := s.now()
+	watch.mu.Lock()
+	if watch.stopped == active {
+		log.Printf("api: the program of the tunnel runs: %v", active)
+	}
+	watch.stopped = !active
+	due := active && (asked || watch.outsideAt.IsZero() || now.Sub(watch.outsideAt) >= outsideEvery)
+	watch.mu.Unlock()
+	if !due {
+		return
+	}
+	outcome := remote.CheckAccess(ctx, record.Origin, record.Cloudflare.Rule.Host(), refusedTunnel, s.addressVia)
+	if ctx.Err() != nil {
+		return
+	}
+	watch.mu.Lock()
+	watch.outside, watch.outsideAt = outcome, now
+	if asked && outcome == remote.OutcomeHere {
+		watch.bareAt = time.Time{}
+	}
+	watch.mu.Unlock()
+}
+
+// tunnelWarning is what is wrong with the address of the tunnel, "" for nothing that is known.
+func (s *Server) tunnelWarning() string {
+	watch := &s.tunnelWatch
+	watch.mu.Lock()
+	defer watch.mu.Unlock()
+	switch {
+	case watch.stopped:
+		return "the program of the tunnel does not run, so this address does not work. See: " + s.tunnelLog()
+	case watch.outside == remote.OutcomeOpen:
+		return "Cloudflare Access does not guard this address. Helmyard turns away everybody who comes without it, you too: look at the Access application of this address"
+	case watch.isRecent(s.now()):
+		return "in the last 24 hours a request came through the tunnel without Cloudflare Access, and Helmyard turned it away: look at the Access application of this address"
+	case watch.outside == remote.OutcomeOther:
+		return "something else than the sign-in of your team answers at this address: look at the Access application, and at the DNS record of this name"
+	case watch.outside == remote.OutcomeUnreachable, watch.outside == remote.OutcomeUntrusted:
+		return "this address could not be reached from this machine at the last look. Is it online, and does the name still lead to the tunnel?"
+	}
+	return ""
+}

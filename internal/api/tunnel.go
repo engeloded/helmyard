@@ -3,26 +3,20 @@ package api
 import (
 	"bufio"
 	"context"
-	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/remote"
 )
 
 // A tunnel of Cloudflare is open to the whole internet. It leads to a socket of its own, never to the daemon's
 // port, so that what came through it is known for certain. On this socket every request needs a valid
 // token of Cloudflare Access before anything else is looked at, and then a login as everywhere.
-
-// bareFor is how long the user is warned of a request that came without Access.
-const bareFor = 24 * time.Hour
 
 const refusedTunnel = "not allowed here"
 
@@ -130,42 +124,4 @@ func direct(origins []string, record *remote.Record) []string {
 		return origins
 	}
 	return slices.DeleteFunc(slices.Clone(origins), func(one string) bool { return hostOf(one) == hostOf(record.Origin) })
-}
-
-// tunnelWatch remembers when a request last came without Access.
-type tunnelWatch struct {
-	mu   sync.Mutex
-	last time.Time
-}
-
-func (t *tunnelWatch) bare(s *Server) func() {
-	return func() {
-		now := s.now()
-		t.mu.Lock()
-		known := t.isRecent(now)
-		t.last = now
-		t.mu.Unlock()
-		if known {
-			return
-		}
-		log.Print("api: a request came through the tunnel without a token of Cloudflare Access and was turned away")
-		if s.cfg.Tell != nil {
-			s.cfg.Tell(notifier.AddressEvent("Cloudflare does not guard your remote address",
-				"A request came through without Cloudflare Access, and Helmyard turned it away. Look at the Access application of this address."))
-		}
-	}
-}
-
-func (t *tunnelWatch) isRecent(now time.Time) bool {
-	return !t.last.IsZero() && now.Sub(t.last) < bareFor
-}
-
-func (t *tunnelWatch) warning(now time.Time) string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if !t.isRecent(now) {
-		return ""
-	}
-	return "in the last 24 hours a request came through the tunnel without Cloudflare Access, and Helmyard turned it away: " +
-		"look at the Access application of this address"
 }

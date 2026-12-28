@@ -109,6 +109,8 @@ func (f *Fake) run(_ context.Context, name string, args ...string) (string, erro
 	switch {
 	case f.broken:
 		return "", errors.New("exit status 1")
+	case strings.HasSuffix(said, " is-system-running"):
+		return "running\n", nil
 	case strings.Contains(said, " restart "):
 		f.active = true
 	case strings.Contains(said, " disable --now "):

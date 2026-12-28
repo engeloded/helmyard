@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/gitview"
@@ -144,6 +145,10 @@ type Config struct {
 	Updates Updates
 	// JiraTransport is set by tests only.
 	JiraTransport http.RoundTripper
+	// Cloudflared is the program of this machine, nil where the way through Cloudflare is not offered. Tunnel is
+	// the service that runs it, and there with it.
+	Cloudflared *cloudflared.Program
+	Tunnel      *cloudflared.Service
 	// AccessTransport asks for the keys of Cloudflare Access; only tests set it.
 	AccessTransport http.RoundTripper
 }

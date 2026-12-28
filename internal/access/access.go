@@ -70,7 +70,10 @@ func (r Rule) IsValid() bool {
 	return err == nil && again == r
 }
 
-func (r Rule) issuer() string { return "https://" + r.Team + teamDomain }
+// Host is where the team signs in.
+func (r Rule) Host() string { return r.Team + teamDomain }
+
+func (r Rule) issuer() string { return "https://" + r.Host() }
 
 // Checker checks tokens against one rule.
 type Checker struct {
