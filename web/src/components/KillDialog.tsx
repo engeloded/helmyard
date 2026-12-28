@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,7 @@ import { Button } from './ui/button'
 import { useDialogAction } from '../hooks/useDialogAction'
 import { killSession } from '../api/client'
 import { isShell } from '../lib/sessionKind'
+import { sessionLabel } from '../lib/sessionName'
 import type { Session } from '../api/types'
 
 interface Props {
@@ -20,37 +22,54 @@ interface Props {
   open: boolean
   onClose: () => void
   onToast: (msg: { title: string; description?: string; variant?: 'default' | 'destructive' | 'warning' }) => void
-  // onSuccess fires once after a successful kill mutation, BEFORE onClose. The
-  // Session detail page uses it to refetch the metadata row so the state Badge
-  // (dead) and timestamps reflect the kill. (Kill on a live session transitions
-  // to dead, which has no terminal anyway, so this does NOT reset noTerminal —
-  // resume is the meaningful terminal-reset case.)
-  onSuccess?: () => void
+  /** Called once after the daemon took the request, before onClose, also when this is gone by then. `ended` is false while it is
+   *  still ending the session. */
+  onSuccess?: (ended: boolean) => void
+  /** Where the focus goes after it, when what had it before is gone, such as an item of a menu. */
+  returnFocus?: RefObject<HTMLElement | null>
 }
 
-export function KillDialog({ session, serverName, open, onClose, onToast, onSuccess }: Props) {
+export function KillDialog({ session, serverName, open, onClose, onToast, onSuccess, returnFocus }: Props) {
+  // It has no trigger of its own that Radix could give the focus back to.
+  const [opener] = useState(() => document.activeElement)
+  // A kill that is answered after this is gone must not close the question that is open by then.
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => { shown.current = false }
+  }, [])
   const { pending: loading, error, run, onOpenChange } = useDialogAction(onClose)
 
   const handleKill = () =>
     run(async () => {
       const res = await killSession(session.id)
-      if (res.outcome === 'accepted-pending') {
-        onToast({ title: 'Termination pending', description: `${res.session.name} is now ${res.session.state}`, variant: 'warning' })
+      const ended = res.outcome !== 'accepted-pending'
+      if (ended) {
+        onToast({ title: 'Session killed', description: `${sessionLabel(session)} is now ${res.session.state}` })
       } else {
-        onToast({ title: 'Session killed', description: `${res.session.name} is now ${res.session.state}` })
+        const why = res.reason ? `: ${res.reason}` : ''
+        onToast({ title: 'Termination pending', description: `${sessionLabel(session)} is now ${res.session.state}${why}`, variant: 'warning' })
       }
-      onSuccess?.()
-      onClose()
+      onSuccess?.(ended)
+      if (shown.current) onClose()
     })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          const kept = opener !== document.body && opener?.isConnected
+          const to = kept ? opener : returnFocus?.current
+          if (!(to instanceof HTMLElement)) return
+          event.preventDefault()
+          to.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Kill Session</DialogTitle>
           <DialogDescription>
             {isShell(session) ? 'End the shell and all that runs in ' : 'End the agent and the terminal of '}
-            <span className="text-foreground">{session.name}</span>
+            <span className="text-foreground">{sessionLabel(session)}</span>
             {serverName && ` on ${serverName}`} — {session.cwd}.{' '}
             {isShell(session) ? 'Resume then opens a new shell in this folder.' : 'The conversation is kept and can be resumed.'}
           </DialogDescription>

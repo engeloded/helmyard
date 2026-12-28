@@ -3,6 +3,8 @@ import { paintBrowserBars } from "@/lib/palette"
 
 type Theme = "dark" | "light" | "system"
 
+const isTheme = (word: string | null): word is Theme => word === "dark" || word === "light" || word === "system"
+
 type ThemeProviderProps = {
     children: React.ReactNode
     defaultTheme?: Theme
@@ -59,6 +61,15 @@ export function ThemeProvider({
         // Also where there is no toggle, as on the login page.
         paintBrowserBars()
     }, [mode])
+
+    // Chosen in another pane or window of this browser.
+    useEffect(() => {
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === storageKey && isTheme(event.newValue)) setTheme(event.newValue)
+        }
+        window.addEventListener("storage", onStorage)
+        return () => window.removeEventListener("storage", onStorage)
+    }, [storageKey])
 
     const value = {
         theme,

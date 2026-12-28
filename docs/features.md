@@ -28,6 +28,33 @@ side, and you go from one to the next without the home page between them:
 Choose the view in the last step of the setup, in Settings > General, or with the button beside the theme. Each browser keeps
 its own choice, so a phone and a desk can differ.
 
+## Tabs and split panes
+
+One window can hold several sessions, on a computer and in any window at least 768 pixels wide:
+
+- A tab is a fresh view of Helmyard. The + opens one, a double-click or `F2` renames it, and a dot says that a session in it needs you.
+- A tab splits into panes, beside or below each other, as often as there is room. Drag the line between two of them, or use the
+  arrow keys on it. A double-click gives both the same size.
+- Split in the header of a session puts another session next to it, its editor, or its Chat beside its terminal. From there it
+  also moves to a tab or a window of its own.
+- The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
+  with a click a window.
+- A session is in a window once, so opening it again goes to it. Closing a pane or a tab never stops a session.
+- Changes in the settings that you did not save are asked about before their page closes or loads again.
+- A reload brings the tabs and panes back. Each window of the browser has its own.
+
+The shortcuts work in a terminal and in VS Code too. All are with `Alt+Shift`, on a Mac with `Control+Option`. VoiceOver and some
+window managers of a Mac use the same keys, and take them first:
+
+| Key | What |
+|---|---|
+| `D`, `S` | Split right, split down |
+| `T`, `1` to `9` | New tab, go to a tab |
+| `W`, `Z` | Close the pane, bring back what was closed |
+| `Enter` | Enlarge the pane, and back |
+| Arrows | Go to the pane on that side. VS Code keeps these for itself |
+| `[`, `]` | Go to the pane before or after |
+
 ## Chat
 
 Chat is a readable view of a running agent. Messages appear as they are written, tool calls are folded, and edits are shown
@@ -59,13 +86,13 @@ reads git here.
 
 ## Alerts
 
-Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. A
-request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
+Helmyard tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
+new browser logs in. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
 still stands there after five minutes. The alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
 by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
 neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
 and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
+you, or that a new device logged in; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 
@@ -90,7 +117,18 @@ Resume button and is never restarted behind your back.
 ## VS Code in the browser
 
 You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
-can have its own window, next to the chat. This is Microsoft's
+can have its own window, or a [pane](#tabs-and-split-panes) next to the session.
+
+A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
+worktree, and name it: the one of the file that the agent or one of its subagents changed last, or else the one where its
+latest command ran. Only worktrees of the same repository count. Without one, or after it was removed, the session's own
+folder opens. A removed one is recognised when it was within the project, beside it under a name such as `app-fix` for the
+project `app`, or in a folder that holds other worktrees; git keeps no record of it, so another one can open an earlier
+worktree instead. Of subagents, the 20 that wrote last are looked at, up to 64 MB, and of a very long conversation only
+the end. It can take a minute until new work counts, and a session on another server has no such button. The Changes
+panel lists the repositories that subagents changed too.
+
+This is Microsoft's
 program under Microsoft's license, and you have to accept that license first. Its web views load from a Microsoft
 address, and that request seems to include the address of your Helmyard page. Leave it out if that bothers you.
 

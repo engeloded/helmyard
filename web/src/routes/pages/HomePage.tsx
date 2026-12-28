@@ -5,6 +5,7 @@ import type { Snapshot } from '@/api/types'
 import { ActivityFeed } from '@/components/ActivityFeed'
 import { LiveGroups } from '@/components/GroupList'
 import { HomeClock } from '@/components/home/HomeClock'
+import { HomeClosePlain } from '@/components/home/HomeClosePlain'
 import { ServerFilter } from '@/components/home/ServerFilter'
 import { ProjectList } from '@/components/home/ProjectList'
 import { Welcome } from '@/components/home/Welcome'
@@ -91,6 +92,7 @@ export function HomePage() {
   return (
     <div className="space-y-6" data-plain={isList || undefined}>
       <h1 className="sr-only">{title}</h1>
+      <HomeClosePlain />
       {isList && <SessionList isPhone onNew={(server = '') => setLaunchOn(server)} />}
       {/* Not before the daemon says whether it is wanted, so that a hidden one never flashes. */}
       {!isList && healthz && healthz.clock !== false && <HomeClock />}

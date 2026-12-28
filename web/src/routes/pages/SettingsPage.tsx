@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { AgentPlanDialog } from '@/components/agents/AgentPlanDialog'
 import { OwnSettings } from '@/components/agents/OwnSettings'
+import { RemoteSettings } from '@/components/remote/RemoteSettings'
+import { DevicesPanel } from '@/components/settings/DevicesPanel'
 import { SaveBar } from '@/components/settings/SaveBar'
 import { SettingsForm } from '@/components/settings/SettingsForm'
 import { PushPanel } from '@/components/PushPanel'
@@ -30,6 +32,7 @@ import { isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, ty
 import { errorMessage } from '@/lib/errorMessage'
 import { setPalette } from '@/lib/palette'
 import { cn } from '@/lib/utils'
+import { useUnsaved } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
 
 /** These can say what runs on this machine. */
@@ -58,6 +61,14 @@ export function SettingsPage() {
   const router = useRouter()
   const { pathname, hash, state, search } = useLocation()
   const chosen = agentOf(search)
+  // The way that the setup chose. It is taken out of the history at once, so that no reload and no way back asks
+  // Tailscale or Cloudflare again.
+  const [way, setWay] = useState(state.remoteWay)
+  const useUpWay = useCallback(() => setWay(undefined), [])
+  useEffect(() => {
+    const at = router.history.location
+    if (at.state.remoteWay) router.history.replace(at.href, { ...at.state, remoteWay: undefined })
+  }, [router])
   // Without a section, a phone shows the list of them and a wide screen the first one.
   const named = sectionAt(pathname)
   const section = named ?? 'general'
@@ -97,6 +108,8 @@ export function SettingsPage() {
     enableBeforeUnload: () => isDirty,
     withResolver: true,
   })
+
+  useUnsaved(isDirty, '/settings')
 
   // A new section starts at its top. What had the focus on a phone is gone with the list.
   const heading = useRef<HTMLHeadingElement>(null)
@@ -167,7 +180,7 @@ export function SettingsPage() {
     }
     return (
       <fieldset key={discards} disabled={busy} className="min-w-0">
-        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} firsts={{ Look: <div className="py-4"><ViewChoice /></div> }} extras={{ ntfy: <NtfySettings text={text} root={root} edit={edit} /> }} />
+        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} firsts={{ Look: <div className="py-4"><ViewChoice /></div> }} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
       </fieldset>
     )
   }
@@ -236,6 +249,12 @@ export function SettingsPage() {
                 {id === 'hooks' && <HooksPanel hooks={hooks} />}
                 {formOf(id)}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
+                {id === 'remote' && id === section && (
+                  <>
+                    <RemoteSettings way={way} onWayUsed={useUpWay} unsaved={isDirty} startedAt={file?.started_at} allowed={file?.settings?.allowed_origins} toast={toast} onRestarted={settings.refresh} />
+                    <DevicesPanel toast={toast} />
+                  </>
+                )}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
                 {id === 'agents' && (

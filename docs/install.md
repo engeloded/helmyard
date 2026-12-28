@@ -46,7 +46,7 @@ says why.
 
 A new install opens a short setup. It shows the agents it found, and you can add one that runs through a wrapper. Then it asks
 about permissions, your project folders, alerts, what happens to sessions after a reboot, the address to listen on, the shell
-and the colours. You can pass each step by. It offers VS Code in the browser, whose license you accept there. It also offers to
+and the colours, and whether a phone or another computer is to reach it ([Remote access](remote-access.md)). You can pass each step by. It offers VS Code in the browser, whose license you accept there. It also offers to
 install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
 alone.
@@ -145,7 +145,8 @@ setup or the Settings, or set `updates: { codex: true }`.
 helmyard uninstall
 ```
 
-This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`.
+This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
+away what Helmyard had [Tailscale serve](remote-access.md#tailscale), and names what it could not.
 
 ## macOS
 

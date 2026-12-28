@@ -1,6 +1,8 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeKeyboard, useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
+import { setTyping } from '@/lib/workspace/frames'
+import { frameName } from '@/lib/workspace/pane'
 
 class FakeViewport extends EventTarget {
   height = 800
@@ -37,6 +39,22 @@ describe('useHeightAboveKeyboard', () => {
     expect(result.current).toBe(550)
     change({ height: 800, offsetTop: 0 })
     expect(result.current).toBeNull()
+  })
+
+  it('ends above the keyboard that types into a pane', async () => {
+    document.body.innerHTML = `<iframe name="${frameName(7)}"></iframe><iframe name="${frameName(8)}"></iframe>`
+    const [pane, other] = [...document.querySelectorAll('iframe')]
+    const { result } = renderHook(() => useHeightAboveKeyboard('.terminal'))
+    act(() => pane.focus())
+    change({ height: 450 })
+    // The box in it for a search is not covered.
+    expect(result.current).toBeNull()
+    act(() => setTyping(7, true))
+    await waitFor(() => expect(result.current).toBe(450))
+    // The user goes on in another pane, which says nothing of a terminal.
+    other.focus()
+    act(() => setTyping(7, false))
+    await waitFor(() => expect(result.current).toBeNull())
   })
 
   it('takes neither browser bars nor a pinch zoom for a keyboard', () => {
