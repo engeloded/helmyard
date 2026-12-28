@@ -1,14 +1,13 @@
 package notifier
 
 import (
-	"cmp"
 	"maps"
-	"path/filepath"
 	"strconv"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/overview"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/watcher"
 )
@@ -28,7 +27,7 @@ func LimitKey(sessionID string, limit harness.Limit) string {
 
 // paused is the alert of a pause. For a helper it says nothing new when its parent has the same.
 func paused(row store.Session, limit harness.Limit, snap watcher.Snapshot, rows map[string]store.Session) item {
-	name := cmp.Or(row.Label, "session in "+filepath.Base(row.Cwd))
+	name := overview.Name(row)
 	message := what(Limited)
 	switch limit.Window {
 	case harness.LimitFiveHour:

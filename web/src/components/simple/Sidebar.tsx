@@ -23,7 +23,8 @@ import { WaitNews } from './WaitNews'
 interface SidebarProps {
   bell: ReactNode
   install: InstallPromptState
-  onNew: () => void
+  /** Starts a session, on that server when one is named. */
+  onNew: (server?: string) => void
 }
 
 /** Sidebar is the simple view's way around: the sessions, the pages and what the header has otherwise.
@@ -50,7 +51,7 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
       {isOpen ? (
         <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
       ) : (
-        <Rail bell={bell} install={install} onNew={onNew} onExpand={() => (fits ? choose('open') : setOver(true))} />
+        <Rail bell={bell} install={install} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
       )}
       <Sheet open={isOver && !fits} onOpenChange={setOver}>
         <SheetContent
@@ -66,9 +67,9 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
           <SheetDescription className="sr-only">Your sessions and the pages of Helmyard.</SheetDescription>
           <Open
             install={install}
-            onNew={() => {
+            onNew={(server) => {
               setOver(false)
-              onNew()
+              onNew(server)
             }}
           />
         </SheetContent>
@@ -115,7 +116,7 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
         )}
       </div>
       <div className="flex shrink-0 gap-1.5 px-3 pb-2">
-        <Button className="min-w-0 flex-1 gap-2" onClick={onNew}>
+        <Button className="min-w-0 flex-1 gap-2" onClick={() => onNew()}>
           <Play aria-hidden="true" className="h-4 w-4" />
           New session
         </Button>

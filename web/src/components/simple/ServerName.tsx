@@ -1,5 +1,5 @@
 import { Server, ServerOff } from 'lucide-react'
-import { useSessionSource, type ListServer } from '@/hooks/useSessionSource'
+import type { ListServer } from '@/hooks/useSessionSource'
 import { cn } from '@/lib/utils'
 
 /** The name of a server, always in words. */
@@ -12,12 +12,4 @@ export function ServerName({ server, className }: { server: ListServer; classNam
       <span className="truncate">{server.name}</span>
     </span>
   )
-}
-
-/** The server of one session; nothing while there is only one. */
-export function ServerOfSession({ sessionRef }: { sessionRef: string }) {
-  const { servers, sessions } = useSessionSource()
-  const key = sessions.find((item) => item.ref === sessionRef)?.server
-  const server = servers.find((one) => one.key === key)
-  return servers.length > 1 && server ? <ServerName server={server} className="max-w-40" /> : null
 }

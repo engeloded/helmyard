@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { ServerStatus } from '../api/servers'
 import type { Snapshot, Healthz } from '../api/types'
 import type { DaemonStatus } from '../hooks/useDaemonLiveness'
 
@@ -24,8 +25,13 @@ export interface ShellState {
   daemonStatus: DaemonStatus
   healthz: Healthz | null
   lastContactAgo: number | null
-  // The live snapshot: sessions, waits and groups.
+  // The live snapshot: sessions, waits and groups, of this server and of those it is connected to.
   snapshot: Snapshot | null
+  /** The other servers, absent until they are known, and what this one is called beside them. */
+  servers?: ServerStatus[]
+  selfName?: string
+  /** Asks a server again that did not answer. */
+  retryServer?: (server: string) => void
   loading: boolean
   error: string | null
   usingPoll: boolean

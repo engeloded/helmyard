@@ -74,6 +74,7 @@ func parseClaudeLine(raw []byte, isSubagent bool) parsed {
 	if json.Unmarshal(raw, &l) != nil || l.IsSidechain != isSubagent {
 		return parsed{}
 	}
+	noteLineType("Claude Code", l.Type, claudeLineTypes)
 	var out parsed
 	switch l.Type {
 	case "assistant":
@@ -163,6 +164,9 @@ func claudeAnswer(l claudeLine) parsed {
 				continue
 			}
 			out.entries = append(out.entries, Entry{Kind: KindTool, Tool: claudeTool(b, l.Cwd)})
+		case "thinking", "redacted_thinking":
+		default:
+			out.entries = append(out.entries, unknownEntry())
 		}
 	}
 	return out
@@ -235,11 +239,13 @@ func claudeMessage(blocks []claudeBlock) parsed {
 	var texts []string
 	var photos []photo
 	shell := false
+	var unknown []Entry
 	for _, b := range blocks {
 		switch {
 		case b.Type == "image" && b.Source.Type == "base64":
 			photos = append(photos, photo{b.Source.MediaType, b.Source.Data})
 		case b.Type != "text":
+			unknown = []Entry{unknownEntry()}
 		case strings.HasPrefix(b.Text, interruptedMark):
 			return parsed{turn: TurnEnded, entries: []Entry{{Kind: KindInterrupted}}}
 		case transcript.ClaudeCommandOutput(b.Text):
@@ -269,11 +275,11 @@ func claudeMessage(blocks []claudeBlock) parsed {
 		}
 	}
 	if len(texts) == 0 && len(photos) == 0 {
-		return parsed{}
+		return parsed{entries: unknown}
 	}
 	e := input(strings.Join(texts, "\n\n"), photos)
 	e.Shell = shell
-	return parsed{turn: TurnRunning, entries: []Entry{e}}
+	return parsed{turn: TurnRunning, entries: append([]Entry{e}, unknown...)}
 }
 
 // claudeBlocks reads content, which is a plain text or a list of blocks.

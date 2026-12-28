@@ -26,6 +26,7 @@ import { Toaster } from '@/components/Toaster'
 import { usePaletteKey } from '@/hooks/usePaletteKey'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
+import { useFleet } from '@/hooks/useFleet'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
 import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
@@ -48,8 +49,9 @@ import { Tip } from '@/components/ui/tip'
 
 /** The login page stands alone; every other page is inside the shell, and needs the login. */
 export function RootLayout() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
-  return pathname === '/login' ? <Outlet /> : <LoggedIn />
+  // By the page that is drawn: the address changes first, while the page before still needs the shell.
+  const isLogin = useRouterState({ select: (s) => s.matches.at(-1)?.pathname === '/login' })
+  return isLogin ? <Outlet /> : <LoggedIn />
 }
 
 function LoggedIn() {
@@ -68,7 +70,8 @@ const LONGEST_UPDATE_S = 240
 // and the dock around them.
 function Shell() {
   const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
-  const { snapshot, loading, error, usingPoll, reconnects } = useSessionsDerived()
+  const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
+  const { snapshot, servers, selfName, retryServer } = useFleet(own)
   const { toasts, toast, dismiss } = useToast()
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)
@@ -78,7 +81,9 @@ function Shell() {
 
   useEffect(() => setPalette(healthz?.palette), [healthz?.palette])
 
-  const [launchOpen, setLaunchOpen] = useState(false)
+  // The server that the dialog starts with, '' for this one.
+  const [launchOn, setLaunchOn] = useState<string | null>(null)
+  const launch = (server = '') => setLaunchOn(server)
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
   useSystemBack()
@@ -151,6 +156,9 @@ function Shell() {
     healthz,
     lastContactAgo,
     snapshot,
+    servers,
+    selfName,
+    retryServer,
     loading,
     error,
     usingPoll,
@@ -160,7 +168,7 @@ function Shell() {
     openResume: () => setResumeOpen(true),
   }
 
-  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} />
+  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={own?.needs_you} />
 
   // The page keeps its place among these elements in every layout, so that a switch of the view loses
   // neither the open session nor what was typed.
@@ -184,7 +192,7 @@ function Shell() {
           style={shellStyle}
         >
           <Canopy />
-          {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={() => setLaunchOpen(true)} />}
+          {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} />}
           {layout === 'list' && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             {showHeader && (
@@ -197,11 +205,11 @@ function Shell() {
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <BackButton />
-                  <span className={cn(!showMobileShell && fillsPage && 'max-lg:sr-only')}>
+                  <span className={cn(!showMobileShell && fillsPage && 'max-xl:sr-only')}>
                     <Brand />
                   </span>
                 </div>
-                {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => setLaunchOpen(true)} onResume={shell.openResume} /> : <span />}
+                {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />}
                 <div className="flex items-center justify-end gap-1">
                   <Tip label={`Search or start anything (${SHORTCUT})`}>
                     <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
@@ -311,7 +319,7 @@ function Shell() {
                   'relative min-w-0 flex-1 outline-none overflow-y-auto overflow-x-hidden overscroll-none',
                   !editorOpen && (showMobileShell ? 'px-3 pt-2' : hasSidebar ? (fillsPage ? 'px-4 pb-4 pt-3' : 'px-6 pb-8 pt-6') : fillsPage ? 'px-4 pb-4 pt-1' : 'px-6 pb-[var(--dock-space)] pt-4'),
                   // The end of a page clears the dock, and the editor ends above it.
-                  showMobileShell && 'pb-[var(--dock-space)]',
+                  showMobileShell && pathname !== '/setup' && 'pb-[var(--dock-space)]',
                   showMobileShell && editorOpen && 'pt-[env(safe-area-inset-top)]',
                   // A chat goes to the edges.
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
@@ -333,17 +341,18 @@ function Shell() {
         </div>
 
         {/* The floating dock. It is at the root of the shell, so that no transformed ancestor holds it. */}
-        {!hasSidebar && (showMobileShell || !fillsPage) && (
+        {/* The setup of a new install has its own ways on and out, which the dock would cover. */}
+        {!hasSidebar && (showMobileShell || !fillsPage) && pathname !== '/setup' && (
           <Dock
             place={showMobileShell ? 'thumb' : 'page'}
-            onNew={() => setLaunchOpen(true)}
+            onNew={() => launch()}
             onResume={shell.openResume}
             className={compact ? 'peer-has-[[data-terminal],[data-chat]]/shell:hidden' : undefined}
           />
         )}
 
-        {palette.isOpen && <CommandPalette onClose={palette.close} onNew={() => setLaunchOpen(true)} onResume={shell.openResume} />}
-        {launchOpen && <LaunchDialog onClose={() => setLaunchOpen(false)} />}
+        {palette.isOpen && <CommandPalette onClose={palette.close} onNew={() => launch()} onResume={shell.openResume} />}
+        {launchOn !== null && <LaunchDialog server={launchOn} onClose={() => setLaunchOn(null)} />}
         {resumeOpen && <ResumePicker onClose={() => setResumeOpen(false)} />}
 
         {/* Toasts — app-global, owned by the shell */}

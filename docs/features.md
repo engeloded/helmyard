@@ -23,6 +23,7 @@ side, and you go from one to the next without the home page between them:
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
 - On a phone the list is the first page, and the way back from a session says how many others wait.
+- With [connected servers](configuration.md#connected-servers), each row names its server, and a filter shows those of one.
 
 Choose the view in the last step of the setup, in Settings > General, or with the button beside the theme. Each browser keeps
 its own choice, so a phone and a desk can differ.

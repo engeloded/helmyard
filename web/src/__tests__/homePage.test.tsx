@@ -18,14 +18,14 @@ vi.mock('../api/client', async () => {
     resumeSession: (id: string) => calls.resume(id),
     killSession: (id: string) => calls.kill(id),
     deleteSession: (id: string) => calls.remove(id),
-    launchSession: (request: unknown) => calls.launch(request),
+    launchSession: (request: unknown, server?: string) => (server ? calls.launch(request, server) : calls.launch(request)),
     dropProgress: (progress: unknown) => calls.dropProgress(progress),
   }
 })
 vi.mock('../routes/shellContext', async () => {
   const { calls, world } = await import('./homeWorld')
   return {
-    useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null, loading: false, openPalette: calls.palette }),
+    useShell: () => ({ servers: world.servers, selfName: 'laptop', snapshot: world.snapshot, healthz: world.healthz, toast: world.toast, error: null, loading: false, openPalette: calls.palette }),
   }
 })
 
@@ -362,5 +362,74 @@ describe('HomePage: the clock', () => {
     const second = renderHome()
     await screen.findByRole('region', { name: 'Live' })
     expect(second.container.querySelector('time[data-clock]')).not.toBeInTheDocument()
+  })
+})
+
+describe('HomePage with other servers', () => {
+  const there = { key: 'kf3x9a', name: 'my-vm', address: 'my-vm', state: 'online' as const }
+  const both = () =>
+    snapshotOf([make({ id: 'a', label: 'alpha' }), make({ id: 'kf3x9a~b', label: 'beta', cwd: '/srv/b' })], {
+      groups: [groupOf('g', ['a']), groupOf('kf3x9a~g', ['kf3x9a~b'], { title: 'there' })],
+      needs_you: [waitOf({ key: 'kf3x9a~w', ledger_id: 'kf3x9a~b', name: 'beta' })],
+    })
+
+  it('says nothing of servers while there is only this one', async () => {
+    world.snapshot = snapshotOf([make({ id: 'a', label: 'alpha' })], { groups: [groupOf('g', ['a'])] })
+    const { container } = renderHome()
+    await screen.findByRole('region', { name: 'g' })
+    expect(container.querySelector('[data-server]')).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Servers' })).toBeNull()
+  })
+
+  it('names the server of each session, and links to it there', async () => {
+    world.snapshot = both()
+    world.servers = [there]
+    const { container } = renderHome()
+    await screen.findByRole('region', { name: 'there' })
+    const label = (id: string) => container.querySelector(`[data-session="${id}"] [data-server]`)
+    expect(label('a')).toHaveTextContent('on laptop')
+    expect(label('kf3x9a~b')).toHaveTextContent('on my-vm')
+    expect(screen.getByRole('link', { name: 'Open session beta' })).toHaveAttribute('href', '/sessions/kf3x9a~b')
+  })
+
+  it('narrows to one server in the address, and still counts what waits on the others', async () => {
+    world.snapshot = both()
+    world.servers = [there]
+    const { router } = renderHome()
+    const filter = within(await screen.findByRole('group', { name: 'Servers' }))
+    fireEvent.click(filter.getByRole('button', { name: 'laptop' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Open session beta' })).toBeNull())
+    expect(router.state.location.search).toEqual({ server: '' })
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
+    expect(filter.getByRole('button', { name: 'my-vm 1 waiting' })).toBeInTheDocument()
+    fireEvent.click(filter.getByRole('button', { name: /my-vm/ }))
+    expect(await screen.findByRole('link', { name: 'Open session beta' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open session alpha' })).toBeNull()
+    fireEvent.click(filter.getByRole('button', { name: 'All' }))
+    expect(await screen.findByRole('link', { name: 'Open session alpha' })).toBeInTheDocument()
+  })
+
+  it('shows all for a server that is gone', async () => {
+    world.snapshot = both()
+    world.servers = [there]
+    renderHome('/?server=zzzzzz')
+    expect(await screen.findByRole('link', { name: 'Open session alpha' })).toBeInTheDocument()
+  })
+
+  it('keeps the last known sessions of a server that is away, and says why', async () => {
+    world.snapshot = both()
+    world.servers = [{ ...there, state: 'attention', problem: 'The key was refused.' }]
+    renderHome()
+    expect(await screen.findByText('my-vm is not connected and needs you. The key was refused.')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'there' })).getByText('(offline)')).toBeInTheDocument()
+  })
+
+  it('opens a shell on the server of the group', async () => {
+    world.snapshot = both()
+    world.servers = [there]
+    calls.launch.mockResolvedValue({ session: make({ id: 'kf3x9a~n' }) })
+    renderHome()
+    fireEvent.click(within(await screen.findByRole('region', { name: 'there' })).getByRole('button', { name: 'Open a shell in there' }))
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ shell: true, cwd: '/srv/b' }), 'kf3x9a'))
   })
 })

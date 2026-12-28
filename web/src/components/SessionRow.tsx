@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { SessionMenu, type SessionActionHandlers } from '@/components/SessionActions'
+import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
 import type { LatestOutput, LiveSession, Session } from '@/api/types'
@@ -75,6 +76,7 @@ export function SessionRow({ session, needsYou, helperOf, under, ...actions }: S
       {paused && <p data-paused className="mt-1 break-words text-[15px]">{pauseText(paused)}</p>}
       {latest && <Latest latest={latest} />}
       <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        <ServerLabel of={session.id} />
         {helperOf && <span>helper of {helperOf}</span>}
         <span>{kindOf(session)}</span>
         <span className="min-w-0 truncate" title={session.cwd}>

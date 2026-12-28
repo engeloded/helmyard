@@ -8,6 +8,7 @@ import type { ActionsOf } from '@/components/SessionDialogs'
 import type { Group, GroupInfo, LiveSession, Session, Snapshot } from '@/api/types'
 import { plural } from '@/lib/plural'
 import { formatRelative } from '@/lib/relativeTime'
+import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 
 /** The sessions that wait for the user. */
@@ -28,7 +29,7 @@ const GRID = 'grid items-start gap-x-5 gap-y-5 md:grid-cols-2'
 const HELPERS_SHOWN = 3
 
 /** GroupCard has the panes of one group under its name. */
-function GroupCard({ group, note, folders, children }: { group: GroupInfo; note?: ReactNode; folders: string[]; children: ReactNode }) {
+function GroupCard({ group, server = '', note, folders, children }: { group: GroupInfo; server?: string; note?: ReactNode; folders: string[]; children: ReactNode }) {
   const where = { ticket_key: group.ticket_key, group: group.kind === 'name' ? group.title : undefined }
   return (
     <section aria-label={group.title} className="min-w-0">
@@ -50,7 +51,7 @@ function GroupCard({ group, note, folders, children }: { group: GroupInfo; note?
         )}
         <span className="ml-auto flex flex-wrap items-center gap-x-3 text-xs">
           {note}
-          <OpenShell folders={folders} place={group.title} {...where} />
+          <OpenShell folders={folders} place={group.title} server={server} {...where} />
         </span>
       </div>
       <div className="space-y-3">{children}</div>
@@ -131,7 +132,7 @@ export function LiveGroups({ snapshot, ...context }: { snapshot: Snapshot; actio
   return (
     <div className={GRID}>
       {snapshot.groups.map((group) => (
-        <GroupCard key={group.key} group={group} note={head(group)} folders={foldersOf(group.session_ids.flatMap((id) => byId.get(id) ?? []))}>
+        <GroupCard key={group.key} group={group} server={serverOf(group.key)} note={head(group)} folders={foldersOf(group.session_ids.flatMap((id) => byId.get(id) ?? []))}>
           {reports(group.key)}
           {rows(group.session_ids)}
         </GroupCard>

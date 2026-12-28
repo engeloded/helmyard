@@ -30,8 +30,10 @@ const (
 	hooksFile  = "hooks.json"
 	hostFile   = "browser-host"
 	draftFile  = "draft-key"
+	serverFile = "server-id"
 	tokenBytes = 32
 	hostBytes  = 16
+	idBytes    = 16
 	hostSuffix = ".helmyard.localhost"
 )
 
@@ -133,6 +135,28 @@ func DraftKey(dir string) ([]byte, error) {
 		return nil, fmt.Errorf("appdir: key for drafts: %w", err)
 	}
 	return key, write(path, []byte(hex.EncodeToString(key)))
+}
+
+// ServerID returns the name by which other Helmyards know this one for good, and makes it at the first
+// start. It is random and no secret. Only the one daemon may call it.
+func ServerID(dir string) (string, error) {
+	path := filepath.Join(dir, serverFile)
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		if id, err := hex.DecodeString(string(raw)); err != nil || len(id) != idBytes {
+			return "", fmt.Errorf("appdir: %s holds no id: remove it to get a new one. Helmyards that are connected to this one then have to add it again", path)
+		}
+		return string(raw), nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("appdir: %w", err)
+	}
+	random := make([]byte, idBytes)
+	if _, err := rand.Read(random); err != nil {
+		return "", fmt.Errorf("appdir: server id: %w", err)
+	}
+	id := hex.EncodeToString(random)
+	return id, write(path, []byte(id))
 }
 
 // Info says where the running daemon listens, and names its process for good: the start

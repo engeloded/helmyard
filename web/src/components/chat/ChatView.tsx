@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Bot, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { getChatEntry } from '@/api/client'
-import type { AgentScreen, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, SessionState, Wait, WaitingLine } from '@/api/types'
+import type { AgentScreen, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, UsageLimit, SessionState, Wait, WaitingLine } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { StateDot } from '@/components/StateDot'
 import { useBackLayer } from '@/lib/backLayers'
 import { errorMessage } from '@/lib/errorMessage'
+import { pausedText } from '@/lib/pause'
 import { cn } from '@/lib/utils'
 import { isAnswered, formatDuration, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
 import { ChatCalls } from './ChatCalls'
@@ -58,6 +59,8 @@ const SIZED = '[zoom:var(--chat-text-size,1)] [--chat-height:calc(100cqh/var(--c
 interface ChatViewProps {
   sessionId: string
   state: SessionState
+  /** The usage limit that stopped the agent. */
+  paused?: UsageLimit
   /** How the agent ended, when only its terminal is left. */
   ended?: string
   /** What the session waits for. */
@@ -93,7 +96,7 @@ const SHELL_OVER_MS = 5000
 
 /** ChatView is a session's conversation, and where the user goes on with it. It opens no
  *  connection to the terminal. */
-export function ChatView({ sessionId, state: terminalState, ended, wait: waits, canWrite, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
+export function ChatView({ sessionId, state: terminalState, ended, paused, wait: waits, canWrite, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
   // Without its agent a session answers nothing here, though its terminal still runs.
   const state = ended ? 'dead' : terminalState
   const told = ended ? undefined : waits
@@ -544,6 +547,7 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
             {showsBox && (
               <ChatComposer
                 sessionId={sessionId}
+                paused={paused && !ended ? pausedText(paused) : undefined}
                 outbox={outbox}
                 // What went wrong beside the conversation is said here once that is closed.
                 box={(beside && besideOpen) || box.notice || box.besideNotice?.calm ? box : { ...box, notice: box.besideNotice }}

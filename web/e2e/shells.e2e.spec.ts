@@ -50,7 +50,7 @@ test('the parts of the header do not overlap between a phone and a desktop', asy
   await authenticate(page)
   await page.locator(`main [data-session="${session.id}"] a`).click()
   await showTerminal(page)
-  for (const width of [768, 800, 970, 1024, 1280]) {
+  for (const width of [768, 800, 970, 1024, 1279, 1280]) {
     await page.setViewportSize({ width, height: 800 })
     const header = page.locator('header')
     await expect(header.getByRole('link', { name: 'Settings' })).toBeVisible()

@@ -32,6 +32,8 @@ interface ChatComposerProps {
   /** The command that waits until the agent is free. */
   line?: WaitingLine | null
   onTerminal: () => void
+  /** What a usage limit did to the session, said above the box. Sending stays possible. */
+  paused?: string
   placeholder?: string
   /** Beside the button for photos. */
   tools?: ReactNode
@@ -43,7 +45,7 @@ interface ChatComposerProps {
 }
 
 /** ChatComposer is where the user writes to the agent. */
-export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnknown, line, onSend, onTerminal, placeholder, tools, catalogue, menu, meter }: ChatComposerProps) {
+export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnknown, line, onSend, onTerminal, paused, placeholder, tools, catalogue, menu, meter }: ChatComposerProps) {
   const touch = useCoarsePointer()
   const input = useRef<HTMLTextAreaElement>(null)
   const files = useRef<HTMLInputElement>(null)
@@ -169,6 +171,7 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
   return (
     <div data-chat-box className="flex min-h-0 flex-col">
       <div className="min-h-0 space-y-2 [@container_(max-height:320px)]:overflow-y-auto [&>:last-child]:mb-2">
+        {paused && <p className="text-sm text-warning-foreground">{paused}</p>}
         {box.outgoing?.state === 'unsure' && <Unsure outgoing={box.outgoing} outbox={outbox} onTerminal={onTerminal} />}
         {queueUnknown && waiting.length === 0 && (
           <p role="status" className="text-[13px] text-muted-foreground">Queued messages can’t be read now.</p>

@@ -3,8 +3,21 @@ import {
   AUTH_INVALID_EVENT,
   checkLogin,
   createNotificationsWebSocket,
+  createServerWebSocket,
   createWebSocket,
+  findConversations,
+  getAgentModels,
+  getAgentScreen,
+  getAgents,
+  getFolderChoices,
+  getFolders,
+  getHistory,
+  getPlaces,
+  resumeConversation,
   getSession,
+  launchSession,
+  listMessages,
+  terminalUrl,
   listSessions,
   logIn,
   resumeSession,
@@ -12,6 +25,7 @@ import {
   updateSessionLabel,
 } from '../api/client'
 import { APIError } from '../api/types'
+import { make, snapshotOf } from './homeWorld'
 
 const answer = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status })
 
@@ -115,5 +129,83 @@ describe('the API client', () => {
     ])
     sockets[0].onmessage?.({ data: '{"type":"derived","data":{"updated_at":"1"}}' })
     expect(data).toHaveBeenCalledWith({ updated_at: '1' })
+  })
+})
+
+describe('a session on another server', () => {
+  const at = '2026-06-27T12:00:00Z'
+  it('is asked for there, and keeps its id in the answer', async () => {
+    fetchMock.mockResolvedValue(answer(200, { session: make({ group_key: 'g' }) }))
+    await expect(getSession('kf3x9a~s1')).resolves.toMatchObject({ id: 'kf3x9a~s1', group_key: 'kf3x9a~g' })
+    expect(asked().path).toBe('/api/servers/kf3x9a/api/sessions/s1')
+    expect(terminalUrl('kf3x9a~s1')).toMatch(/^ws.*\/api\/servers\/kf3x9a\/api\/sessions\/s1\/terminal$/)
+  })
+
+  it('is started there, and one that a failed start left is found there', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, { session: make({ id: 's2' }) }))
+    expect((await launchSession({ cwd: '/w' }, 'kf3x9a')).session.id).toBe('kf3x9a~s2')
+    expect(asked()).toMatchObject({ path: '/api/servers/kf3x9a/api/sessions', init: { body: '{"cwd":"/w"}' } })
+    fetchMock.mockResolvedValueOnce(answer(500, { error: 'no', session_id: 's3' }))
+    await expect(launchSession({}, 'kf3x9a')).rejects.toMatchObject({ body: { session_id: 'kf3x9a~s3' } })
+  })
+
+  it('has its messages there', async () => {
+    fetchMock.mockResolvedValue(answer(200, { items: [{ id: 'm', kind: 'notice', to: 's1', state: 'waiting', says: 'x', created_at: at, expires_at: at }] }))
+    expect(await listMessages('kf3x9a~s1')).toMatchObject([{ id: 'kf3x9a~m', to: 'kf3x9a~s1' }])
+    expect(asked().path).toBe('/api/servers/kf3x9a/api/messages?session=s1')
+  })
+  it('has its live list dropped when that makes no sense, and the next one taken', () => {
+    let socket: { onmessage?: (e: { data: string }) => void } = {}
+    vi.stubGlobal('WebSocket', class { constructor() { socket = this as never } })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const got = vi.fn()
+    createServerWebSocket('kf3x9a', got)
+    const send = (data: unknown) => socket.onmessage!({ data: JSON.stringify({ type: 'derived', data }) })
+    send({ ...snapshotOf([]), groups: [{ title: {} }] })
+    send(null)
+    send(snapshotOf([make()]))
+    expect(got.mock.calls.map(([snapshot]) => snapshot?.sessions[0].id ?? null)).toEqual([null, null, 'kf3x9a~s1'])
+  })
+
+  it('leads to a sign-in only on the web', async () => {
+    for (const [link, want] of [['javascript:alert(1)', undefined], ['vscode://x', undefined], ['https://x.example/a', 'https://x.example/a']]) {
+      fetchMock.mockResolvedValueOnce(answer(200, { hold: 'menu', text: '', servers: { kind: 'sign-in', link } }))
+      expect((await getAgentScreen('kf3x9a~s1')).servers?.link).toBe(want)
+    }
+  })
+  it('is started from what its server offers, which is looked at first', async () => {
+    const agents = { default: 'x', permission_mode: 'ask', items: [{ name: 'x', harness: 'claude', models: [] }] }
+    const talk = { id: 'c', cwd: '/w', updated_at: at, session: { id: 's1', name: 'x', live: true } }
+    const cases: [() => Promise<unknown>, string, unknown, unknown, unknown][] = [
+      [() => getAgents('kf3x9a'), '/agents', agents, agents, { ...agents, items: [{ name: {} }] }],
+      [() => getAgentModels('x', 'kf3x9a'), '/agents/x/models', { models: [{ id: 'm', name: 'M', runs: '' }] }, [{ id: 'm', name: 'M', runs: '' }], { models: [{ id: 'm', name: {} }] }],
+      [() => getFolderChoices('kf3x9a'), '/folders/choices', { folders: ['/w'] }, ['/w'], { folders: [{}] }],
+      [() => getPlaces('kf3x9a'), '/home', { projects: [{ folder: '/w' }] }, ['/w'], { projects: [{ folder: {} }] }],
+      [() => getFolders('/w', false, 'kf3x9a'), '/folders?path=%2Fw', { path: '/w', folders: [{ name: 'a' }], truncated: false }, { path: '/w', folders: [{ name: 'a' }], truncated: false }, { path: '/w', folders: null }],
+      [() => findConversations('x', 'q', 3, undefined, 'kf3x9a'), '/conversations?agent=x&q=q&limit=3', { agent: 'x', items: [talk], more: false, unread: 0 },
+        { agent: 'x', items: [{ ...talk, session: { ...talk.session, id: 'kf3x9a~s1' } }], more: false, unread: 0 }, { agent: 'x', items: [{ ...talk, title: {} }], more: false, unread: 0 }],
+    ]
+    for (const [ask, path, sent, want, bad] of cases) {
+      fetchMock.mockResolvedValueOnce(answer(200, sent))
+      expect(await ask()).toEqual(want)
+      expect(String(fetchMock.mock.lastCall![0]).replace(window.location.origin, '')).toBe(`/api/servers/kf3x9a/api${path}`)
+      fetchMock.mockResolvedValueOnce(answer(200, bad))
+      await expect(ask()).rejects.toThrow('does not understand')
+    }
+    fetchMock.mockResolvedValueOnce(answer(200, { session: make({ id: 's2' }) }))
+    expect((await resumeConversation('c', { agent: 'x' }, 'kf3x9a')).session.id).toBe('kf3x9a~s2')
+  })
+  it('is in the history of its server, which is looked at first', async () => {
+    const page = { page: 1, limit: 25, total: 1 }
+    const past = { ...make({ parent_id: 'p' }), end: { outcome: 'lost', at }, last_message: 'x' }
+    fetchMock.mockResolvedValueOnce(answer(200, { ...page, items: [past], groups: { g: { title: {} } } }))
+    const got = await getHistory({ q: 'x' }, 'kf3x9a')
+    expect(got).toMatchObject({ ...page, items: [{ id: 'kf3x9a~s1', parent_id: 'kf3x9a~p', end: past.end }] })
+    expect(got.groups).toBeUndefined()
+    expect(asked().path).toBe('/api/servers/kf3x9a/api/sessions?q=x&history=true')
+    for (const bad of [{ end: { outcome: {}, at } }, { last_message: {} }, { id: {} }]) {
+      fetchMock.mockResolvedValueOnce(answer(200, { ...page, items: [{ ...past, ...bad }] }))
+      await expect(getHistory({}, 'kf3x9a')).rejects.toThrow('does not understand')
+    }
   })
 })

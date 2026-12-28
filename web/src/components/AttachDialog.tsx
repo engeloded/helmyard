@@ -13,6 +13,8 @@ import type { Session } from '../api/types'
 
 interface Props {
   session: Session
+  /** The other server that it runs on. */
+  serverName?: string
   open: boolean
   onClose: () => void
   onToast: (msg: { title: string; description?: string; variant?: 'default' | 'destructive' | 'warning' }) => void
@@ -21,7 +23,7 @@ interface Props {
 // AttachDialog gives the command that attaches the user's own terminal to a running session. The
 // command is the daemon's; a session that does not run gets none, since an empty target would
 // attach to whatever tmux picks.
-export function AttachDialog({ session, open, onClose, onToast }: Props) {
+export function AttachDialog({ session, serverName, open, onClose, onToast }: Props) {
   const attachable = session.tmux_session !== '' && session.state === 'running'
   // The API's target-derived command is authoritative. Presentation never
   // reconstructs a tmux command from a name, source, or target.
@@ -40,7 +42,7 @@ export function AttachDialog({ session, open, onClose, onToast }: Props) {
         {attachable ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Run this command to attach to the tmux session:
+              {serverName ? `Run this command on ${serverName} to attach to the tmux session:` : 'Run this command to attach to the tmux session:'}
             </p>
             <CommandBox command={attachCmd} />
             <div className="text-xs text-muted-foreground">

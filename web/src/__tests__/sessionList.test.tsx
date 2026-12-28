@@ -2,19 +2,22 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSource } from '../hooks/useSessionSource'
+import type { ServerStatus } from '../api/servers'
 import type { Snapshot } from '../api/types'
+import { adoptSnapshot, mergeSnapshots } from '../lib/serverRef'
 import { groupOf, make, resetWorld, snapshotOf, waitOf, world } from './homeWorld'
 
 // The list of the simple view: its groups and rows, the keys, the order that holds still, and what
 // more than one server adds.
 
 const more = vi.hoisted(() => ({ source: null as Partial<SessionSource> | null }))
+const retry = vi.hoisted(() => vi.fn())
 vi.mock('../api/client', () => ({}))
 vi.mock('../routes/shellContext', async () => {
   const { useSyncExternalStore } = await import('react')
   const { world } = await import('./homeWorld')
   const { told } = await import('./told')
-  return { useShell: () => ({ snapshot: useSyncExternalStore(told.subscribe, () => world.snapshot), healthz: world.healthz, toast: world.toast, daemonStatus: 'up' }) }
+  return { useShell: () => ({ snapshot: useSyncExternalStore(told.subscribe, () => world.snapshot), healthz: world.healthz, toast: world.toast, daemonStatus: 'up', servers: world.servers, selfName: 'workshop', retryServer: retry }) }
 })
 vi.mock('../hooks/useSessionSource', async (original) => {
   const real = await original<typeof import('../hooks/useSessionSource')>()
@@ -202,7 +205,7 @@ describe('the order while the pointer is in the list', () => {
 
 describe('with several servers', () => {
   const onTwo = (online = true): Partial<SessionSource> => ({
-    servers: [{ key: '', name: 'workshop', online: true }, { key: 'k1', name: 'attic', online, lastSeen: '2026-06-27T12:00:00Z' }],
+    servers: [{ key: '', name: 'workshop', online: true, listed: true }, { key: 'k1', name: 'attic', online, listed: true, lastSeen: '2026-06-27T12:00:00Z' }],
     sessions: listedOf(usual()).sessions.map((item) => (item.ref === 'gamma' || item.ref === 'delta' ? { ...item, ref: `k1~${item.ref}`, server: 'k1', stale: !online } : item)),
     retry: vi.fn(),
   })
@@ -244,13 +247,63 @@ describe('with several servers', () => {
   })
 
   it('four of them are in a menu, and an empty one offers a start', async () => {
-    more.source = { ...onTwo(), servers: ['', 'k1', 'k2', 'k3'].map((key, i) => ({ key, name: ['workshop', 'attic', 'garage', 'boathouse'][i], online: i < 3 })) }
+    more.source = { ...onTwo(), servers: ['', 'k1', 'k2', 'k3'].map((key, i) => ({ key, name: ['workshop', 'attic', 'garage', 'boathouse'][i], online: i < 3, listed: true })) }
     const { list } = await show()
     fireEvent.keyDown(screen.getByRole('button', { name: /All servers/ }), { key: 'Enter' })
     expect(await screen.findByRole('menuitem', { name: /boathouse.*offline/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: /garage/ }))
     await waitFor(() => expect(list).toHaveTextContent('Nothing runs on garage.'))
     fireEvent.click(screen.getByRole('button', { name: 'Start one there' }))
-    expect(onNew).toHaveBeenCalled()
+    expect(onNew).toHaveBeenCalledWith('k2')
+  })
+})
+
+describe('with a connected server, as the shell tells of it', () => {
+  const KEY = 'kf3x9a'
+  const both = () => mergeSnapshots(usual(), [adoptSnapshot(KEY, snapshotOf([session('alpha', 5), session('faraway', 6), session('helper', 7, { helper_of: 'faraway' })], {
+    groups: [groupOf('photos', ['alpha', 'faraway', 'helper'])], needs_you: [waitOf({ key: 'x', ledger_id: 'alpha' }), waitOf({ key: 'y', name: 'by hand', outside: true })],
+  }))])
+  const server = (more: Partial<ServerStatus> = {}): ServerStatus => ({ key: KEY, name: 'attic', address: 'box', state: 'online', listed: true, ...more })
+  const item = (list: HTMLElement, ref: string) => list.querySelector<HTMLElement>(`[data-item="${ref}"]`)!
+  const refs = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>('[data-item]')].map((el) => el.dataset.item)
+  beforeEach(() => {
+    retry.mockReset()
+    world.servers = [server()]
+    world.snapshot = both()
+  })
+
+  it('has the sessions of both, each with its server, also where names and groups are the same', async () => {
+    const { list } = await show(`/sessions/${KEY}~faraway`)
+    expect(refs(list)).toEqual(['gamma', `${KEY}~alpha`, 'alpha', 'beta', `${KEY}~faraway`, `${KEY}~helper`, 'delta'])
+    expect(item(list, 'alpha')).toHaveTextContent(/on workshop/)
+    expect(item(list, `${KEY}~alpha`)).toHaveTextContent(/on attic/)
+    expect(item(list, `${KEY}~alpha`)).toHaveAttribute('href', `/sessions/${KEY}~alpha?view=chat`)
+    expect(item(list, `${KEY}~faraway`)).toHaveAttribute('aria-current', 'page')
+    expect(within(list).getByText('by hand').closest('[title]')).toHaveTextContent(/on attic/)
+  })
+
+  it('is filtered by it', async () => {
+    const { list } = await show()
+    fireEvent.click(screen.getByRole('radio', { name: /attic/ }))
+    expect(refs(list)).toEqual([`${KEY}~alpha`, `${KEY}~faraway`, `${KEY}~helper`])
+    expect(screen.getByText('1 more on workshop')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /workshop/ }))
+    expect(refs(list)).toEqual(['gamma', 'alpha', 'beta', 'delta'])
+  })
+
+  it('says why a server is away and asks it again, and claims nothing of what waits there', async () => {
+    world.servers = [server({ state: 'offline', problem: 'The key was refused.' })]
+    const { list } = await show()
+    expect(screen.getByText(/attic is offline.*The key was refused\./)).toBeInTheDocument()
+    expect(names(list)[0]).toEqual(['Needs you', 'gamma'])
+    fireEvent.click(screen.getByRole('button', { name: 'Try attic again' }))
+    expect(retry).toHaveBeenCalledWith(KEY)
+  })
+
+  it('says how many sessions are of a kind that is not known here', async () => {
+    world.servers = [server({ left_out: 1 })]
+    await show()
+    expect(screen.getByText(/attic has 1 session of a kind that this Helmyard does not know/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Try attic/ })).toBeNull()
   })
 })

@@ -3,6 +3,7 @@ import { RootLayout } from '../routes/RootLayout'
 import { HomePage } from '../routes/pages/HomePage'
 import { LoginPage } from '../routes/pages/LoginPage'
 import { SessionDetailPage } from '../routes/pages/SessionDetailPage'
+import { SessionProblem } from '../routes/pages/SessionProblem'
 import { HistoryPage } from '../routes/pages/HistoryPage'
 import { parseHistorySearch } from '../lib/historySearch'
 import { movedToHistory } from '../lib/sessionsSearch'
@@ -21,6 +22,8 @@ const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: HomePage,
+  // The one server to show. The rest is for the redirect below.
+  validateSearch: (raw: Record<string, unknown>): { server?: string } => (typeof raw.server === 'string' ? raw : { ...raw, server: undefined }),
   // The search and the ended sessions had their place here before.
   beforeLoad: ({ search }) => {
     const moved = movedToHistory(search)
@@ -97,6 +100,7 @@ const sessionDetailRoute = createRoute({
   // An alert about a question opens Chat.
   validateSearch: (raw: Record<string, unknown>): { view?: 'chat' } => (raw.view === 'chat' ? { view: 'chat' } : {}),
   component: SessionDetailPage,
+  errorComponent: SessionProblem,
 })
 
 const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, editorRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])

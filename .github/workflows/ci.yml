@@ -104,10 +104,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Install tmux and lsof
+      - name: Install tmux, lsof and an SSH server for the tests
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends tmux lsof
+          sudo apt-get install -qy --no-install-recommends tmux lsof openssh-server
           tmux -V
       # Those of packaging/ are in the job "install". Those that need a real Claude Code or Codex
       # never run here: see .github/expected-skips.txt.

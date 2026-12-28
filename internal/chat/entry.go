@@ -27,6 +27,7 @@ const (
 	KindInterrupted Kind = "interrupted" // the user stopped the turn
 	KindCompacted   Kind = "compacted"   // the agent summarised everything before
 	KindSkipped     Kind = "skipped"     // a line too long to read
+	KindUnknown     Kind = "unknown"     // something that Chat does not know, so it cannot show it
 )
 
 // Entry is one thing in the conversation. Its ID is its place in the file, so it never changes.

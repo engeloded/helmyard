@@ -10,15 +10,18 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/peer"
 )
 
 const (
 	// timeout outlasts a start of a session.
 	timeout     = 90 * time.Second
 	maxResponse = 16 << 20
+	tokenHeader = "X-Helmyard-Token"
 )
 
 // ErrNoDaemon means there is no daemon to talk to.
@@ -75,6 +78,11 @@ func Open(dataDir string) (*Client, error) {
 	}, nil
 }
 
+// Peer is what a bridge for another Helmyard needs of the daemon.
+func (c *Client) Peer() peer.Daemon {
+	return peer.Daemon{Address: strings.TrimPrefix(c.base, "http://"), Token: c.token, TokenHeader: tokenHeader}
+}
+
 // Do sends in as JSON, unless it is nil, and returns the answer's body.
 func (c *Client) Do(ctx context.Context, method, path string, in any) (json.RawMessage, error) {
 	var body io.Reader
@@ -89,7 +97,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in any) (json.RawM
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("X-Helmyard-Token", c.token)
+	request.Header.Set(tokenHeader, c.token)
 	request.Header.Set("Content-Type", "application/json")
 	response, err := c.http.Do(request)
 	if err != nil {

@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertCircle, Search } from 'lucide-react'
 import type { Snapshot } from '@/api/types'
 import { ActivityFeed } from '@/components/ActivityFeed'
 import { LiveGroups } from '@/components/GroupList'
 import { HomeClock } from '@/components/home/HomeClock'
+import { ServerFilter } from '@/components/home/ServerFilter'
 import { ProjectList } from '@/components/home/ProjectList'
 import { Welcome } from '@/components/home/Welcome'
 import { YardGlance } from '@/components/home/YardGlance'
@@ -24,6 +25,7 @@ import { useHome } from '@/hooks/useHome'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { startersOf, useAgents, useQuickStart } from '@/hooks/useQuickStart'
 import { plural } from '@/lib/plural'
+import { onlyServer } from '@/lib/serverRef'
 import { SHORTCUT } from '@/lib/shortcut'
 import { sessionLabel } from '@/lib/sessionName'
 import { cn } from '@/lib/utils'
@@ -37,19 +39,28 @@ const ACTIVITY_SHOWN = 10
  *  what happened meanwhile. Beside the sidebar of the simple view it goes without what runs, and on a
  *  phone the list of that view takes its place, with the rest only while nothing runs. */
 export function HomePage() {
-  const { snapshot, healthz, toast, error, openPalette } = useShell()
-  const [launchOpen, setLaunchOpen] = useState(false)
+  const { snapshot: all, servers = [], healthz, toast, error, openPalette } = useShell()
+  const navigate = useNavigate()
+  const { server: asked } = useSearch({ strict: false })
+  const layout = useLayout()
+  // A server that is no longer there hides nothing. The list of the simple view has a filter of its own.
+  const only = layout === 'full' && asked !== undefined && servers.length > 0 && (asked === '' || servers.some((s) => s.key === asked)) ? asked : null
+  const snapshot = useMemo(() => (all && only !== null ? onlyServer(all, only) : all), [all, only])
+  // What stands beside the live sessions is only of this server.
+  const ownShown = only === null || only === ''
+  // The server that the dialog starts with, '' for this one.
+  const [launchOn, setLaunchOn] = useState<string | null>(null)
+  const launch = () => setLaunchOn('')
   const [allActivity, setAllActivity] = useState(false)
   // Bumped after an action of this page: a deleted ended session changes no snapshot.
   const [changes, setChanges] = useState(0)
   const changed = () => setChanges((n) => n + 1)
-  const { actionsOf, dialog } = useSessionDialogs(toast, changed)
-  const { data: home, error: homeError } = useHome(snapshot, changes)
+  const { actionsOf, dialog } = useSessionDialogs(toast, changed, servers)
+  const { data: home, error: homeError } = useHome(all, changes)
   const agents = useAgents()
   const starters = startersOf(agents)
   const quick = useQuickStart()
   const waits = snapshot?.needs_you ?? []
-  const layout = useLayout()
   const isList = layout === 'list'
   useListPlace(isList)
   const title = layout === 'sidebar' ? 'Overview' : 'Sessions'
@@ -57,14 +68,14 @@ export function HomePage() {
 
   const live = snapshot?.sessions.length ?? 0
   const ended = snapshot?.sessions.filter((s) => s.agent_exited).length ?? 0
-  const isNew = home?.sessions === 0 && live === 0
+  const isNew = home?.sessions === 0 && all?.sessions.length === 0 && servers.length === 0
   const unreadable = snapshot?.unparseable_count ?? 0
   const activity = home?.activity ?? []
 
   const isBrief = isList && live > 0
   // Without what runs, there may be nothing for the wide column. Then the others share its place.
   const hasWork = layout === 'full' || live === 0 || Boolean(snapshot?.recovery_count || snapshot?.progress.length || home?.recent.length)
-  const recovery = snapshot && snapshot.recovery_count > 0 && (
+  const recovery = ownShown && snapshot && snapshot.recovery_count > 0 && (
     <Section title="To recover" aside={<span className="tabular-nums">{plural(snapshot.recovery_count, 'session')}</span>}>
       <RecoveryList stamp={`${snapshot.recovery_count} ${changes}`} onChanged={changed} />
     </Section>
@@ -73,7 +84,7 @@ export function HomePage() {
   return (
     <div className="space-y-6" data-plain={isList || undefined}>
       <h1 className="sr-only">{title}</h1>
-      {isList && <SessionList isPhone onNew={() => setLaunchOpen(true)} />}
+      {isList && <SessionList isPhone onNew={(server = '') => setLaunchOn(server)} />}
       {/* Not before the daemon says whether it is wanted, so that a hidden one never flashes. */}
       {!isList && healthz && healthz.clock !== false && <HomeClock />}
       {!isList && (
@@ -88,6 +99,7 @@ export function HomePage() {
               </Button>
             )}
           </div>
+          {layout === 'full' && <ServerFilter only={only} onOnly={(server) => void navigate({ to: '.', search: server === null ? {} : { server }, replace: true })} />}
           <NeedsYouZone waits={waits} />
         </>
       )}
@@ -96,7 +108,7 @@ export function HomePage() {
       {homeError && !home && <Problem text={homeError} />}
       {!snapshot && !error && !isList && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Loading…</p>}
 
-      {isNew && <Welcome healthz={healthz} agents={agents} projects={home.projects} starters={starters} quick={quick} onLaunch={() => setLaunchOpen(true)} />}
+      {isNew && <Welcome healthz={healthz} agents={agents} projects={home.projects} starters={starters} quick={quick} onLaunch={launch} />}
 
       {snapshot && isBrief && (
         <>
@@ -113,14 +125,14 @@ export function HomePage() {
           <div className="min-w-0 space-y-7 empty:hidden">
             {(layout === 'full' || live === 0) && (
               <Section title="Live" aside={live > 0 && <span className="tabular-nums">{[live > ended && plural(live - ended, 'session'), ended > 0 && `${ended} ended`].filter(Boolean).join(', ')}</span>}>
-                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={() => setLaunchOpen(true)} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
+                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={launch} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
               </Section>
             )}
             {layout !== 'full' && <Reports snapshot={snapshot} />}
 
             {recovery}
 
-            {home && home.recent.length > 0 && (
+            {ownShown && home && home.recent.length > 0 && (
               <Section title="Recent work" aside={<HistoryLink />}>
                 <ul className="glass divide-y divide-border rounded-[1.375rem]">
                   {home.recent.map((session) => (
@@ -131,7 +143,7 @@ export function HomePage() {
             )}
           </div>
 
-          {home && (
+          {ownShown && home && (
             <div className={cn('grid min-w-0 items-start gap-x-6 gap-y-7 md:grid-cols-2', layout !== 'sidebar' ? 'xl:grid-cols-1' : hasWork && 'min-[87.5rem]:grid-cols-1')}>
               <Section title="At a glance">
                 <YardGlance home={home} />
@@ -166,7 +178,7 @@ export function HomePage() {
       )}
 
       {dialog}
-      {launchOpen && <LaunchDialog onClose={() => setLaunchOpen(false)} />}
+      {launchOn !== null && <LaunchDialog server={launchOn} onClose={() => setLaunchOn(null)} />}
     </div>
   )
 }

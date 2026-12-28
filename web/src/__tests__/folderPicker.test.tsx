@@ -2,13 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowseFolder } from '@/components/FolderPicker'
 
-const calls = vi.hoisted(() => ({ getFolders: vi.fn(), getHome: vi.fn() }))
+const calls = vi.hoisted(() => ({ getFolders: vi.fn(), getPlaces: vi.fn() }))
 vi.mock('@/api/client', () => calls)
 
 const folders: Record<string, { name: string; git?: boolean }[]> = { '/w': [{ name: 'app', git: true }, { name: 'docs' }], '/w/docs': [], '/': [{ name: 'w' }] }
 
 beforeEach(() => {
-  calls.getHome.mockResolvedValue({ projects: [{ folder: '/w/app' }] })
+  calls.getPlaces.mockResolvedValue(['/w/app'])
   calls.getFolders.mockImplementation(async (path: string) => {
     if (!folders[path]) throw new Error('there is no such folder')
     return { path, folders: folders[path], truncated: false }
@@ -55,6 +55,6 @@ describe('the folder picker', () => {
   it('asks for the hidden ones when told to', async () => {
     const { dialog } = open('not a path')
     fireEvent.click(within(dialog).getByLabelText('Show hidden folders'))
-    await waitFor(() => expect(calls.getFolders).toHaveBeenLastCalledWith('', true))
+    await waitFor(() => expect(calls.getFolders).toHaveBeenLastCalledWith('', true, ''))
   })
 })

@@ -121,6 +121,7 @@ func parseCodex(raw []byte) parsed {
 	if json.Unmarshal(raw, &l) != nil {
 		return parsed{}
 	}
+	noteLineType("Codex", l.Type, codexLineTypes)
 	var out parsed
 	switch {
 	// The other lines of this type say again, in the form of Codex's provider, what an event says.
@@ -221,8 +222,12 @@ func codexEntries(item codexItem) []Entry {
 	case "ImageView":
 		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbRead, item.Path), Result: codexOutput(item, "")}}
 	case "Extension":
-		if item.Kind != "web.search" {
+		switch item.Kind {
+		case "web.search":
+		case "clock.sleep":
 			return nil
+		default:
+			return []Entry{unknownEntry()}
 		}
 		tool := newTool(item.ID, VerbSearch, item.Query)
 		if item.Action.URL != "" {
@@ -231,8 +236,11 @@ func codexEntries(item codexItem) []Entry {
 		return []Entry{{Kind: KindTool, Tool: tool, Result: codexOutput(item, "")}}
 	case "CollabAgentToolCall", "SubAgentActivity":
 		return codexAgents(item)
+	// These say nothing to a reader, or what they say is in an item of its own.
+	case "Reasoning", "EnteredReviewMode", "ExitedReviewMode", "FunctionCallOutput", "HookPrompt", "Sleep":
+		return nil
 	}
-	return nil
+	return []Entry{unknownEntry()}
 }
 
 func codexMessage(item codexItem) []Entry {

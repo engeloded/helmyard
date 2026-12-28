@@ -1,18 +1,19 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Bot, RotateCcw, SquareTerminal } from 'lucide-react'
 import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
 import { DialogError } from '@/components/DialogError'
 import { FolderField } from '@/components/FolderPicker'
 import { PromptNotes, RunningNote } from '@/components/TicketStartNotes'
+import { ServerSelect } from '@/components/ServerSelect'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getAgents, launchSession } from '@/api/client'
-import { APIError, type ActionPrompt, type Agents, type PermissionMode } from '@/api/types'
+import { launchSession } from '@/api/client'
+import { APIError, type ActionPrompt, type PermissionMode } from '@/api/types'
 import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
+import { useAgentsOf } from '@/hooks/useAgentsOf'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
-import { errorMessage } from '@/lib/errorMessage'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
@@ -22,6 +23,8 @@ const fieldClass =
 
 /** Where a shell opens, and the ticket or the group it belongs to. */
 export interface ShellStart {
+  /** The server that has the folder, '' or none for this one. */
+  server?: string
   cwd?: string
   ticket_key?: string
   group?: string
@@ -68,13 +71,13 @@ function Field({ label, children }: { label: string; children: (id: string) => R
 
 /** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
  *  it starts an action of a ticket: the daemon fills the fields in and the user may change them. With
- *  `shell` it opens on the shell, in that place. */
-export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; start?: TicketStart; shell?: ShellStart }) {
+ *  `shell` it opens on the shell, in that place, and else on `server`. */
+export function LaunchDialog({ onClose, start, shell, server: first = '' }: { onClose: () => void; start?: TicketStart; shell?: ShellStart; server?: string }) {
   const navigate = useNavigate()
-  const { healthz, openResume } = useShell()
+  const { healthz, openResume, servers = [] } = useShell()
+  const [server, setServer] = useState(shell?.server ?? first)
   const [asShell, setAsShell] = useState(Boolean(shell))
-  const [agents, setAgents] = useState<Agents | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const { agents, error: loadError } = useAgentsOf(server)
   // null until the user chooses, so that these follow the daemon's answers, however late.
   const [ownAgent, setOwnAgent] = useState<string | null>(null)
   const [ownModel, setOwnModel] = useState<(ModelChoice & { agent?: string }) | null>(null)
@@ -85,22 +88,9 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   const [edited, setEdited] = useState<{ text: string; from: ActionPrompt | null } | null>(null)
   /** The session that a failed start left behind: another try would make a second one. */
   const [leftBehind, setLeftBehind] = useState('')
-  const choices = useFolderChoices()
+  const choices = useFolderChoices(server)
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
-
-  useEffect(() => {
-    let left = false
-    getAgents().then(
-      (answer) => {
-        if (!left) setAgents(answer)
-      },
-      (failure: unknown) => !left && setLoadError(errorMessage(failure)),
-    )
-    return () => {
-      left = true
-    }
-  }, [])
 
   const items = agents ? [...agents.items].sort((a, b) => Number(b.name === agents.default) - Number(a.name === agents.default)) : []
   const filled = useActionPrompt(start)
@@ -109,7 +99,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   const { model, effort } = ownModel && ownModel.agent === agent?.name ? ownModel : OWN_CHOICE
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
   // A ticket's session opens in its project's folder, or in one that the user says.
-  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : choices ? (choices[0] ?? healthz?.default_cwd ?? '') : '')
+  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : choices ? (choices[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')
   /** The folder to preselect is still being read. */
   const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd
   const name = ownName ?? filled.answer?.label ?? ''
@@ -130,10 +120,21 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
     // An edited prompt stays; another one is read only for an untouched one.
     if (edited === null) filled.ask(next)
   }
+  // Agents and folders are of one server. What was typed for the agent goes along.
+  const chooseServer = (next: string) => {
+    clearError()
+    setServer(next)
+    setOwnAgent(null)
+    setOwnModel(null)
+    setOwnMode(null)
+    setOwnFolder(null)
+  }
   const useActionText = () => {
     setEdited(null)
     filled.ask(agent?.name)
   }
+
+  const machine = servers.find(({ key }) => key === server)?.name ?? 'this machine'
 
   const launch = () =>
     run(async () => {
@@ -153,6 +154,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
                 prompt: (start ? prompt : prompt.trim()) || undefined,
                 ...(start && { ticket_key: start.ticket.key, action: start.action.name }),
               },
+          server,
         )
         onClose()
         // The user wants to work in that session, so go straight to it. No note: it would cover the
@@ -178,7 +180,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
         <DialogHeader>
           <DialogTitle>{start ? `${start.action.label}: ${start.ticket.key}` : 'New session'}</DialogTitle>
           <DialogDescription>
-            {start ? `Start "${start.action.label}" for ticket ${start.ticket.key}.` : asShell ? 'Open a shell in a folder of this machine, without an agent.' : 'Start an agent in a folder of this machine.'}
+            {start ? `Start "${start.action.label}" for ticket ${start.ticket.key}.` : asShell ? `Open a shell in a folder of ${machine}, without an agent.` : `Start an agent in a folder of ${machine}.`}
           </DialogDescription>
         </DialogHeader>
         {start && <RunningNote ticket={start.ticket} onFollow={onClose} />}
@@ -203,6 +205,10 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
               <RotateCcw aria-hidden="true" className="h-4 w-4" />
               Resume a past conversation instead
             </button>
+          )}
+          {/* A ticket is of this server, and a place of its own one. */}
+          {servers.length > 0 && !start && !shell && (
+            <Field label="Server">{(id) => <ServerSelect id={id} className={fieldClass} value={server} disabled={pending} onChoose={chooseServer} />}</Field>
           )}
           {!asShell && (
             <>
@@ -237,7 +243,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
                 </ul>
               )}
               <Field label="Model">
-                {(id) => <AgentModelSelect id={id} className={fieldClass} agent={agent} value={{ model, effort }} onSet={(next) => setOwnModel({ agent: agent?.name, ...next })} />}
+                {(id) => <AgentModelSelect id={id} className={fieldClass} agent={agent} server={server} value={{ model, effort }} onSet={(next) => setOwnModel({ agent: agent?.name, ...next })} />}
               </Field>
               <Field label="Permission mode">
                 {(id) => (
@@ -256,7 +262,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
             </>
           )}
           <Field label="Folder">
-            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} onPick={pickFolder} />}
+            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} server={server} onPick={pickFolder} />}
           </Field>
           <Field label="Name">
             {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}
@@ -283,7 +289,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
           {!asShell && <DialogError title="The agents could not be loaded" error={loadError} />}
           {!asShell && agents && items.length === 0 && (
             <p role="alert" className="text-sm text-muted-foreground">
-              {agents.unavailable ? 'No configured agent can be used. Fix one in Settings, or open a shell.' : 'No agent is found on this machine. Install Claude Code or Codex, or open a shell.'}
+              {agents.unavailable ? 'No configured agent can be used. Fix one in Settings, or open a shell.' : `No agent is found on ${machine}. Install Claude Code or Codex, or open a shell.`}
             </p>
           )}
           {/* Always in sight, however long the form is. */}

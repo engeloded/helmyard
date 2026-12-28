@@ -53,6 +53,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	work.Go(func() { every(ctx, watchEvery, "watcher", d.observe) })
 	work.Go(func() { d.notifier.Run(ctx) })
 	work.Go(func() { d.mail.Run(ctx) })
+	work.Go(func() { d.servers.Run(ctx) })
 	if d.updates != nil {
 		work.Go(func() { d.updates.Run(ctx) })
 	}

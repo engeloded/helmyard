@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/overview"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/watcher"
 )
@@ -118,7 +119,8 @@ func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 		Name: "session in " + filepath.Base(ask.Cwd),
 	}
 	if known {
-		w.LedgerID, w.Name, w.TicketKey = row.ID, cmp.Or(row.Label, w.Name), row.TicketKey
+		row.Cwd = cmp.Or(row.Cwd, ask.Cwd) // a copy, for the name
+		w.LedgerID, w.Name, w.TicketKey = row.ID, overview.Name(row), row.TicketKey
 	}
 	if ask.Asks == marker.Message {
 		if w.Prompt = ending(ask.Prompt); w.Prompt != "" {

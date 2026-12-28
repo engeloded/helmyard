@@ -4,7 +4,7 @@ import { APIError, type ConfigCheck, type ConfigField, type ConfigFile, type Con
 import { readConfig } from '../lib/config/configText'
 import { renderSettings } from './renderSettings'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn() }))
+const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn(), versions: vi.fn() }))
 const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
 const looks = vi.hoisted(() => [] as unknown[])
 vi.mock('../components/PushPanel', () => ({
@@ -14,7 +14,7 @@ vi.mock('../components/PushPanel', () => ({
   },
 }))
 vi.mock('../api/client', () => ({
-  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getAgentConfig: api.agents, getAgents: api.offered, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
+  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getAgentConfig: api.agents, getAgents: api.offered, getAgentVersions: api.versions, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
 }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast, healthz: shell.healthz }) }))
 
@@ -56,6 +56,7 @@ beforeEach(() => {
   api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '', network: ['192.0.2.7'] } })
   api.agents.mockResolvedValue({ agents: [], fields: [] })
   api.offered.mockResolvedValue({ default: 'work', permission_mode: 'ask', items: [] })
+  api.versions.mockResolvedValue([])
 })
 
 const link = (name: string | RegExp) => within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name })
@@ -104,6 +105,33 @@ describe('SettingsPage', () => {
     expect(area().value).toContain('wrapper')
     expect(area().value).toContain('a b')
     expect(area().value).not.toContain('wrapper --harness claude')
+  })
+
+  it('gives a command with a quote that is not closed to the daemon as typed, which refuses it', async () => {
+    api.get.mockResolvedValue(fileOf({ text: 'agents:\n  work:\n    harness: claude\n    command: [router]\n' }))
+    await open()
+    press(/^work/)
+    type('Command', 'router "a')
+    expect(screen.getByLabelText('Command')).toHaveValue('router "a')
+    await showFile()
+    expect(area().value).toContain('command: "router \\"a"')
+    await go('Agents')
+    if (!screen.queryByLabelText('Command')) press(/^work/)
+    // Opened again, it is still what the file has, and says what is wrong with it.
+    press(/^work/)
+    expect(screen.queryByLabelText('Command')).toBeNull()
+    press(/^work/)
+    expect(screen.getByLabelText('Command')).toHaveValue('router "a')
+    expect(screen.getByText('A quote is not closed.')).toBeInTheDocument()
+    type('Command', 'router "a"')
+    await showFile()
+    expect(area().value).toContain('[router, a]')
+  })
+
+  it('warns on the row of an agent whose program is newer than the tested one', async () => {
+    api.versions.mockResolvedValue([{ harness: 'claude', program: '/bin/claude', version: '9.0.0', tested: '2.1.0', newer: true, agents: ['work'] }])
+    await open()
+    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this Helmyard: Chat may misread it.')).toBeInTheDocument()
   })
 
   it('says on an agent’s row why it cannot be used', async () => {

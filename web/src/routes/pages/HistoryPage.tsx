@@ -3,12 +3,14 @@ import { AlertCircle, ChevronLeft, ChevronRight, Folder, Search, X } from 'lucid
 import { waitingIn } from '@/components/GroupList'
 import { PastRow } from '@/components/PastRow'
 import { Section } from '@/components/Section'
+import { ServerSelect } from '@/components/ServerSelect'
 import { useSessionDialogs } from '@/components/SessionDialogs'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PAGE_SIZE, useHistory, useHistorySearch } from '@/hooks/useHistory'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { useAgents, useQuickStart } from '@/hooks/useQuickStart'
+import { useAgentsOf } from '@/hooks/useAgentsOf'
+import { useQuickStart } from '@/hooks/useQuickStart'
 import { byDay } from '@/lib/days'
 import { folderName } from '@/lib/folderName'
 import { HISTORY_SHOWS, type HistorySearch, type HistoryShow } from '@/lib/historySearch'
@@ -22,13 +24,13 @@ const SHOWS: Record<HistoryShow, string> = { all: 'All', live: 'Live', ended: 'E
 
 /** Every session there has been, by day, with a search over all of them. */
 export function HistoryPage() {
-  const { snapshot, toast } = useShell()
+  const { snapshot, toast, servers = [] } = useShell()
   const { search, searchText, setSearchText, update } = useHistorySearch()
   const [changes, setChanges] = useState(0)
   const { data, error } = useHistory(search, snapshot, changes)
   const { actionsOf, dialog } = useSessionDialogs(toast, () => setChanges((n) => n + 1))
   const quick = useQuickStart()
-  const agents = useAgents()
+  const agents = useAgentsOf(search.server ?? '').agents
   const waiting = waitingIn(snapshot)
   usePageTitle('History')
 
@@ -70,6 +72,13 @@ export function HistoryPage() {
               ))}
             </TabsList>
           </Tabs>
+          {(servers.length > 0 || search.server) && (
+            <ServerSelect
+              className="min-tap-44 h-10 max-w-full rounded-full border border-input bg-card/80 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={search.server ?? ''}
+              onChoose={(server) => update({ server: server || undefined, agent: undefined, folder: undefined })}
+            />
+          )}
           <select
             aria-label="Agent"
             className={cn('min-tap-44 h-10 rounded-full border border-input bg-card/80 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring', !search.agent && 'text-muted-foreground')}

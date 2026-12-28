@@ -72,6 +72,14 @@ const usageText = `usage:
   helmyard message status ID | wait ID [--timeout 10m] | cancel ID | list [--session ID]
                                            "delivered" means that the session started a turn on it, not
                                            that the work is done. After "unclear", look before you resend.
+  helmyard servers [list]                  the other Helmyards that this one reaches
+  helmyard servers add ADDRESS [--name N] [--use-my-ssh]
+                                           reach one over SSH. It shows what it would change there and
+                                           asks first; --use-my-ssh changes nothing there, and needs an
+                                           SSH setup that works without typing
+  helmyard servers remove NAME
+  helmyard peers [list] | remove NAME      the other Helmyards that may use this one
+  helmyard bridge [--peer NAME]            what another Helmyard starts here over SSH; not for typing
   login, logout and the session commands take --json.
 `
 
@@ -98,22 +106,25 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"doctor":    doctorCommand,
 	"version":   versionCommand,
 
-	"serve":  serve,
-	"config": configCommand,
-	"hooks":  hooksCommand,
-	"editor": editorCommand,
-	"tasks":  tasksCommand,
-	"login":  loginCommand(),
-	"logout": logoutCommand(),
-	"notify": notifyCommand(),
-	"list":   listCommand(),
-	"show":   showCommand(),
-	"launch": launchCommand(),
-	"send":   sendCommand(),
-	"stop":   stopCommand(),
-	"resume": resumeCommand(),
-	"group":  groupCommand(),
-	"label":  labelCommand(),
+	"serve":   serve,
+	"bridge":  bridgeCommand,
+	"servers": serversCommand(),
+	"peers":   peersCommand(),
+	"config":  configCommand,
+	"hooks":   hooksCommand,
+	"editor":  editorCommand,
+	"tasks":   tasksCommand,
+	"login":   loginCommand(),
+	"logout":  logoutCommand(),
+	"notify":  notifyCommand(),
+	"list":    listCommand(),
+	"show":    showCommand(),
+	"launch":  launchCommand(),
+	"send":    sendCommand(),
+	"stop":    stopCommand(),
+	"resume":  resumeCommand(),
+	"group":   groupCommand(),
+	"label":   labelCommand(),
 
 	"recovery": recoveryCommand(),
 	"events":   eventsCommand(),

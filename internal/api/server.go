@@ -96,6 +96,10 @@ type Config struct {
 	// Version and Commit are the program's.
 	Version string
 	Commit  string
+	// ServerID is what other Helmyards know this one by, and ServerName what they call it at first.
+	ServerID, ServerName string
+	// Servers are the other Helmyards that this one reaches; nil has none.
+	Servers Servers
 	// Port is the one the daemon listens on.
 	Port string
 	// BrowserHost is the private name of this machine where browsers log in. It is a secret.
@@ -112,6 +116,9 @@ type Config struct {
 	Mail Mail
 	// Programs finds a program as a session would; nil leaves that unchecked.
 	Programs func(name string) (string, error)
+	// AgentVersion is the version of the program at that path, "" when it does not tell; nil
+	// leaves that unasked.
+	AgentVersion func(ctx context.Context, program string) string
 	// ConfigPath is the configuration's file, and ConfigNamed says that a variable names it: then
 	// the daemon does not start without it.
 	ConfigPath  string
@@ -130,6 +137,7 @@ type Config struct {
 
 // Server is the API.
 type Server struct {
+	lookAgain   time.Duration // how often the line of an open connection is looked for
 	cfg         Config
 	handler     http.Handler
 	gate        gate
@@ -138,6 +146,7 @@ type Server struct {
 	codes       loginCodes
 	chats       chatFiles
 	said        said
+	peers       peers
 	homes       homeCache
 	git         *gitview.Viewer
 	workFolders workFolders
@@ -166,7 +175,7 @@ func New(cfg Config) (*Server, error) {
 	if (cfg.Config.Tasks.Mode == config.TasksOff) != (cfg.Tickets == nil) {
 		return nil, errors.New("api: tickets are needed exactly when tasks are on")
 	}
-	s := &Server{cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
+	s := &Server{lookAgain: lookAgainEvery, cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
 	s.feed.snapshot = emptySnapshot()
 	s.codes.now = time.Now
 	if cfg.DataDir != "" {
@@ -179,7 +188,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	cookie := cookieCredential{name: s.cookieName(), use: cfg.Store.UseLogin}
 	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, cfg.Config.AllowedOrigins, s.routes(), s.editorHandler(), pages)
-	guard.drafts = cfg.DraftKey
+	guard.drafts, guard.peers = cfg.DraftKey, &s.peers
 	s.handler = guard
 	return s, nil
 }
@@ -189,8 +198,9 @@ func (s *Server) Handler() http.Handler { return s.handler }
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
+	open := peerRoutes()
 	for pattern, handler := range s.table() {
-		mux.HandleFunc(pattern, handler)
+		mux.HandleFunc(pattern, notForPeers(open[pattern], handler))
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, apiError{Error: "there is no such route"})
@@ -225,6 +235,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/recovery":                       s.recoveryList,
 		"GET /api/agents":                         s.agents,
 		"GET /api/agents/{name}/models":           s.agentModels,
+		"GET /api/agents/versions":                s.versions,
 		"GET /api/notifications":                  s.listBells,
 		"GET /api/notifications/ws":               s.bellStream,
 		"POST /api/notifications/{id}/dismiss":    s.dismissBell,
@@ -250,6 +261,8 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.editorTable())
 	maps.Copy(table, s.agentConfigTable())
 	maps.Copy(table, s.updateTable())
+	maps.Copy(table, s.peerTable())
+	maps.Copy(table, s.serverTable())
 	// For helmyard doctor, and closed to browsers.
 	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
 	if s.cfg.Config.Experimental.Jira {

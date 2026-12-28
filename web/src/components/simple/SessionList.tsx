@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useListKeys } from '@/hooks/useListKeys'
 import { useOpenSession } from '@/hooks/useOpenSession'
 import { useServerFilter } from '@/hooks/useServerFilter'
-import { useSessionSource, type OutsideWait } from '@/hooks/useSessionSource'
+import { useSessionSource, type ListServer, type OutsideWait } from '@/hooks/useSessionSource'
 import { itemsOf, useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { plural } from '@/lib/plural'
@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { AMBER, ListRow, rowLook } from './ListRow'
 import { ServerFilter, ServerNotes } from './ServerFilter'
+import { ServerName } from './ServerName'
 
 /** How many helpers hang under a session before the others are folded, as on the home page. */
 const HELPERS_SHOWN = 3
@@ -24,13 +25,14 @@ const foldOf = ({ item }: Block) => `helpers of ${item.ref}`
 interface SessionListProps {
   /** The rows of a phone are made for a thumb, and the page scrolls and not the list. */
   isPhone?: boolean
-  onNew: () => void
+  /** Starts a session, on that server when one is named. */
+  onNew: (server?: string) => void
 }
 
 /** SessionList is every live session in two lines each: what waits for the user first, and the rest in
  *  an order that holds still. */
 export function SessionList({ isPhone = false, onNew }: SessionListProps) {
-  const { snapshot, daemonStatus, toast } = useShell()
+  const { snapshot, daemonStatus, toast, servers: others } = useShell()
   const source = useSessionSource()
   const { servers } = source
   const { filter, setFilter } = useServerFilter(servers)
@@ -40,7 +42,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
   const groups = useSteadyOrder(listed, isStill, filter)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const open = useOpenSession()
-  const { actionsOf, dialog } = useSessionDialogs(toast, () => {})
+  const { actionsOf, dialog } = useSessionDialogs(toast, () => {}, others)
 
   const shownIn = (block: Block) => (unfolded.has(foldOf(block)) ? block.helpers : block.helpers.slice(0, HELPERS_SHOWN))
   const keysOf = (block: Block) => [block.item.ref, ...shownIn(block).map((helper) => helper.ref), ...(block.helpers.length > HELPERS_SHOWN ? [foldOf(block)] : [])]
@@ -78,7 +80,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
       </h2>
       {group.blocks.flatMap((block) => [rowOf(block.item), ...shownIn(block).map((helper) => rowOf(helper, true)), ...(block.helpers.length > HELPERS_SHOWN ? [foldRow(block)] : [])])}
       {group.outside.map((wait) => (
-        <OutsideRow key={wait.wait.key} {...wait} isPhone={isPhone} isAmber={group.key === 'needs you'} />
+        <OutsideRow key={wait.wait.key} {...wait} from={serverOf(wait.server)} isPhone={isPhone} isAmber={group.key === 'needs you'} />
       ))}
     </section>
   )
@@ -110,7 +112,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
             <p>{chosen ? `Nothing runs on ${chosen.name}.` : 'Nothing is running.'}</p>
             {chosen && (
               <>
-                <Button variant="outline" size="sm" className="gap-2 text-foreground" onClick={onNew}>
+                <Button variant="outline" size="sm" className="gap-2 text-foreground" disabled={!chosen.online} onClick={() => onNew(chosen.key)}>
                   <Play aria-hidden="true" className="h-4 w-4" />
                   Start one there
                 </Button>
@@ -129,7 +131,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
 }
 
 /** A wait of an agent that the app did not start. There is no page to open, so it says where it is. */
-function OutsideRow({ wait, isPhone, isAmber }: OutsideWait & { isPhone: boolean; isAmber: boolean }) {
+function OutsideRow({ wait, from, isPhone, isAmber }: OutsideWait & { from?: ListServer; isPhone: boolean; isAmber: boolean }) {
   return (
     <div className={cn(rowLook(isPhone), 'mb-px', isAmber && AMBER)} title={`${wait.message}\n${wait.cwd}`}>
       <StateDot tone="waiting" label={isAmber ? 'needs you' : 'finished'} className="h-5" />
@@ -139,7 +141,10 @@ function OutsideRow({ wait, isPhone, isAmber }: OutsideWait & { isPhone: boolean
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatElapsed(wait.since)}</span>
         </p>
         <p className="truncate text-[13px] leading-5">{wait.message}</p>
-        <p className="truncate font-mono text-xs text-muted-foreground">{wait.cwd}</p>
+        <p className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{wait.cwd}</span>
+          {from && <ServerName server={from} className="max-w-[5.25rem] shrink-0" />}
+        </p>
       </div>
     </div>
   )
