@@ -403,30 +403,40 @@ func TestABodyIsNotPassedOnWhole(t *testing.T) {
 		got.Store(&text)
 	})
 	f := r.fakeEditor()
-	for path, want := range map[string]int{"/api/servers/abcdef/api/sessions/a/chat/messages": 401, "/vscode/a": 503} {
-		cookie := r.loginAs("one")
-		come, more := io.Pipe()
-		req, err := http.NewRequest("POST", r.http.URL+path, come)
-		r.check(err)
-		req.ContentLength = int64(len(body))
-		browser(cookie, with("Origin", r.page))(req)
-		go func() {
-			_, _ = io.WriteString(more, body[:len(body)-1])
-			_, err := r.store.DeleteLogins() // as one that is over by itself: nothing is closed for it
+	for end, do := range map[string]func(){
+		"logged out": func() { r.call("DELETE", "/api/logins", "") },
+		// Nothing is closed for one that is over by itself.
+		"over": func() {
+			_, err := r.store.DeleteLogins()
 			r.check(err)
-			_, _ = io.WriteString(more, body[len(body)-1:])
-			_ = more.Close()
-		}()
-		res, err := http.DefaultClient.Do(req)
-		r.check(err)
-		_ = res.Body.Close()
-		for _, text := range []*string{got.Load(), f.body.Load()} {
-			if text != nil && *text == body {
-				t.Errorf("%s: the other side has it all", path)
+		},
+	} {
+		for path, want := range map[string]int{"/api/servers/abcdef/api/sessions/a/chat/messages": 401, "/vscode/a": 503} {
+			cookie := r.loginAs("one")
+			come, more := io.Pipe()
+			req, err := http.NewRequest("POST", r.http.URL+path, come)
+			r.check(err)
+			req.ContentLength = int64(len(body))
+			browser(cookie, with("Origin", r.page))(req)
+			go func() {
+				_, _ = io.WriteString(more, body[:len(body)-1])
+				eventually(t, "a request that is passed on", func() bool { return len(r.server.gate.active()) == 1 })
+				do()
+				_, _ = io.WriteString(more, body[len(body)-1:])
+				_ = more.Close()
+			}()
+			res, err := http.DefaultClient.Do(req)
+			r.check(err)
+			_ = res.Body.Close()
+			for _, text := range []*string{got.Load(), f.body.Load()} {
+				if text != nil && *text == body {
+					t.Errorf("%s, %s: the other side has it all", end, path)
+				}
 			}
-		}
-		if res.StatusCode != want {
-			t.Errorf("%s: %d", path, res.StatusCode)
+			if res.StatusCode != want {
+				t.Errorf("%s, %s: %d", end, path, res.StatusCode)
+			}
+			eventually(t, "the end of the request", func() bool { return r.server.gate.held() == 0 })
 		}
 	}
 }

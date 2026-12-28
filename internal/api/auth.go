@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync/atomic"
 
 	"github.com/gorilla/websocket"
 
@@ -118,7 +119,7 @@ var errLoginEnded = errors.New("api: the login ended before the request had come
 func (c cookieCredential) asBrowser(r *http.Request, login string) *http.Request {
 	r = withLogin(r, login)
 	if r.Body != nil && r.Body != http.NoBody {
-		r.Body = &browserBody{r.Body, func() bool { return c.over(login) }}
+		r.Body = &browserBody{ReadCloser: r.Body, isOver: func() bool { return c.over(login) }}
 	}
 	return r
 }
@@ -126,13 +127,18 @@ func (c cookieCredential) asBrowser(r *http.Request, login string) *http.Request
 type browserBody struct {
 	io.ReadCloser
 	isOver func() bool
+	whole  atomic.Bool // it came to its end while the login was good
 }
 
 func (b *browserBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
-	if errors.Is(err, io.EOF) && b.isOver() {
+	if !errors.Is(err, io.EOF) {
+		return n, err
+	}
+	if b.isOver() {
 		return 0, errLoginEnded
 	}
+	b.whole.Store(true)
 	return n, err
 }
 

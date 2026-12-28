@@ -54,8 +54,8 @@ export interface NotificationsState {
   loading: boolean
   error: string | null
   usingPoll: boolean
-  /** Remove one notification from the daemon + the local list. Throws on a
-   *  404 (already evicted) or 401; the caller surfaces the error. */
+  /** Remove one notification from the daemon + the local list. What
+   *  could not be dismissed comes back. */
   dismiss: (id: number) => Promise<void>
   /** Clear all notifications on the daemon + locally. Idempotent. */
   clearAll: () => Promise<void>
@@ -98,7 +98,7 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
     openRef.current = open
   }, [open])
   // What was dismissed here, which an answer that was on its way can still have.
-  const goneRef = useRef({ ids: new Set<number>(), upTo: 0 })
+  const goneRef = useRef({ ids: new Set<number>(), clears: new Set<{ upTo: number }>() })
 
   // addOne is the live WS feed callback: a single new event from the daemon's
   // notifier. It merges into the local list (newest-first) and
@@ -131,7 +131,7 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
       const res = await getNotifications()
       if (!mountedRef.current) return
       const gone = goneRef.current
-      const there = res.items.filter((n) => n.id > gone.upTo && !gone.ids.has(n.id))
+      const there = res.items.filter((n) => !gone.ids.has(n.id) && ![...gone.clears].some((clear) => n.id <= clear.upTo))
       const newest = highestOf(res.items)
       // What came live while the answer was on its way must not get lost.
       setItems((prev) => [...prev.filter((n) => n.id > Math.max(before, newest)), ...there])
@@ -252,12 +252,13 @@ export function useNotifications(open: boolean, waits?: Wait[] | null, servers?:
 
   const clearAll = useCallback(async () => {
     setItems([])
-    const before = goneRef.current.upTo
-    goneRef.current.upTo = highestSeenRef.current
+    // One of its own for each, so that one that fails takes nothing back that another did.
+    const clear = { upTo: highestSeenRef.current }
+    goneRef.current.clears.add(clear)
     try {
       await clearNotifications()
     } catch {
-      goneRef.current.upTo = before
+      goneRef.current.clears.delete(clear)
       void poll()
     }
   }, [poll])

@@ -216,6 +216,19 @@ describe('the badge for a new device', () => {
     await waitFor(() => expect(ids(result.current.items)).toEqual([5]))
   })
 
+  it('brings all back when two clears at once fail', async () => {
+    const { result } = await start([device(5)])
+    const fail: (() => void)[] = []
+    api.clearNotifications.mockImplementation(() => new Promise((_, no) => fail.push(() => no(new Error('offline')))))
+    act(() => void result.current.clearAll())
+    act(() => say(device(6)))
+    act(() => void result.current.clearAll())
+    api.getNotifications.mockResolvedValue({ items: [device(6), device(5)] })
+    await act(async () => fail[0]())
+    await act(async () => fail[1]())
+    await waitFor(() => expect(ids(result.current.items)).toEqual([6, 5]))
+  })
+
   it('leaves away what was dismissed on another device', async () => {
     const { result } = await start([device(5), device(4)])
     api.dismissNotification.mockRejectedValueOnce(new APIError('not found', 404))

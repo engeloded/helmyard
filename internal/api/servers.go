@@ -158,7 +158,8 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 		ErrorLog:       log.New(io.Discard, "", 0), // it would hold addresses of requests
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			switch {
-			case errors.Is(err, errLoginEnded):
+			case errors.Is(err, errLoginEnded), s.wasCutOff(r):
+				// The other side did not get all of it, so nothing was done.
 				writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
 			case errors.Is(err, errNotData):
 				writeJSON(w, http.StatusBadGateway, apiError{Error: "the server gave an answer that is not passed on", Reason: "server_answer"})
@@ -170,6 +171,12 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 	proxy.ServeHTTP(w, r)
+}
+
+// wasCutOff reports that the login ended before the whole body had come.
+func (s *Server) wasCutOff(r *http.Request) bool {
+	body, ok := r.Body.(*browserBody)
+	return ok && !body.whole.Load() && s.hasEnded(r)
 }
 
 // errNotData refuses an answer that a browser could take for more than data.
