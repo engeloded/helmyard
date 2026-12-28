@@ -108,6 +108,9 @@ sends it like its own, and remembers what was sent.
 
 A server whose `peer.APILevel` is another gives only its live list, its bell and its update.
 
+The hub pings each link every 5 seconds and ends one that does not answer for 15. It looks every 5 seconds whether the clock
+jumped or the addresses of the machine changed (`internal/servers/watch.go`), and then checks the links and tries the others at once.
+
 A transport only opens a stream of bytes, or says why it could not and whether to try again. SSH is the first one.
 
 [SECURITY.md](../SECURITY.md) has the limits of all this.

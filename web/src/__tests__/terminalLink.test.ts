@@ -207,7 +207,7 @@ describe('terminal link', () => {
       last().drop()
       await pass(15_000)
     }
-    expect(state()).toEqual({ phase: 'stopped', text: expect.stringContaining('does not answer') })
+    expect(state()).toEqual({ phase: 'stopped', text: expect.stringContaining('nothing answers') })
     expect(onRefused).not.toHaveBeenCalled()
     const attempts = sockets.length
     expect(attempts).toBe(26)

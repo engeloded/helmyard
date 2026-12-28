@@ -21,6 +21,7 @@ import { useSessionDialogs } from '@/components/SessionDialogs'
 import { Button } from '@/components/ui/button'
 import { YardSummary } from '@/components/YardSummary'
 import { useListPlace } from '@/hooks/useListPlace'
+import { knownWaits, useAway } from '@/hooks/useAway'
 import { useHome } from '@/hooks/useHome'
 import { useRecent } from '@/hooks/useRecent'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -49,7 +50,8 @@ export function HomePage() {
   const layout = useLayout()
   // A server that is no longer there hides nothing. The list of the simple view has a filter of its own.
   const only = layout === 'full' && asked !== undefined && servers.length > 0 && (asked === '' || servers.some((s) => s.key === asked)) ? asked : null
-  const snapshot = useMemo(() => (all && only !== null ? onlyServer(all, only) : all), [all, only])
+  const isAway = useAway()
+  const snapshot = useMemo(() => all && knownWaits(only !== null ? onlyServer(all, only) : all, isAway), [all, only, isAway])
   // Projects, activity and what to recover are only of this server.
   const ownShown = only === null || only === ''
   // The server that the dialog starts with, '' for this one.
