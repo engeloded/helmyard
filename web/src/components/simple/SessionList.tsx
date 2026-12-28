@@ -7,7 +7,7 @@ import { useListKeys } from '@/hooks/useListKeys'
 import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
 import { useServerFilter } from '@/hooks/useServerFilter'
-import { isWhole, useSessionSource, type ListServer, type OutsideWait } from '@/hooks/useSessionSource'
+import { useSessionSource, type ListServer, type OutsideWait } from '@/hooks/useSessionSource'
 import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { plural } from '@/lib/plural'
@@ -49,7 +49,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
   const keysOf = (block: Block) => [block.item.ref, ...shownIn(block).map((helper) => helper.ref), ...(block.helpers.length > HELPERS_SHOWN ? [foldOf(block)] : [])]
   const items = groups.flatMap((group) => group.blocks.flatMap(keysOf))
   const { keys, tabIndexOf } = useListKeys(list, items, open)
-  useOpenInView(list, items, open, isWhole(servers))
+  useOpenInView(list, items, open, source.isWhole)
 
   const serverOf = (key: string) => (servers.length > 1 ? servers.find((server) => server.key === key) : undefined)
   const toggle = (fold: string) => setUnfolded((was) => new Set(was.has(fold) ? [...was].filter((one) => one !== fold) : [...was, fold]))

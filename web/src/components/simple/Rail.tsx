@@ -8,7 +8,7 @@ import { useListKeys } from '@/hooks/useListKeys'
 import { useOpens } from '@/hooks/useOpens'
 import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
-import { isWhole, useSessionSource, type ListedSession, type OutsideWait } from '@/hooks/useSessionSource'
+import { useSessionSource, type ListedSession, type OutsideWait } from '@/hooks/useSessionSource'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { useStill } from '@/hooks/useStill'
 import { answerView } from '@/lib/answerView'
@@ -62,7 +62,7 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   const quiet = inOrder(groups.filter((group) => !group.waits))
   const items = [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
   const { keys, tabIndexOf } = useListKeys(list, items, open)
-  useOpenInView(list, items, open, isWhole(source.servers))
+  useOpenInView(list, items, open, source.isWhole)
   const opens = useOpens()
   const button = 'min-tap-44 shrink-0 text-muted-foreground'
 

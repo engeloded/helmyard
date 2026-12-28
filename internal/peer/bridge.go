@@ -72,7 +72,7 @@ func Serve(ctx context.Context, stream Stream, daemon Daemon, peer string) error
 		if errors.Is(err, errLineChanged) {
 			return errors.Join(err, Refuse(shared, LineChanged, "its line in authorized_keys was changed"))
 		}
-		return errors.Join(err, Refuse(shared, Failed, "its daemon did not answer"))
+		return errors.Join(err, Refuse(shared, Failed, "its daemon did not let this connection in. Its log may say why"))
 	}
 	if err := writeHello(shared, registration.Hello); err != nil {
 		return fmt.Errorf("peer: %w", err)

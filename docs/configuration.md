@@ -99,7 +99,7 @@ And about the connection:
   program in the background, which may not reach your SSH agent.
 - A jump host in your SSH configuration is used too, and must also let a program in the background through.
 - After a lost connection Helmyard tries again by itself. After a refused key or another host key it does not, since that could lock
-  your account: `helmyard servers` says what is wrong.
+  your account, nor after a change of its line in `authorized_keys` there: `helmyard servers` says what is wrong.
 - You may narrow the line in `authorized_keys` further, with `from="10.0.0.0/8"`, `expiry-time="20300101"`, `no-pty`,
   `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding` or `no-user-rc`. It must keep `restrict` and its command as they
   are. With any other option or command the bridge is refused, and `helmyard peers` warns of the line until you correct or remove it.

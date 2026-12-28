@@ -125,8 +125,11 @@ describe('the open session', () => {
 
   it('comes into view again when the sessions of a server have come in above it', async () => {
     const server = (listed: boolean): ServerStatus[] => [{ key: 'k1', name: 'attic', address: 'box', state: 'online', listed }]
-    world.servers = server(false)
+    world.servers = undefined
     await show('/sessions/delta')
+    expect(scrolled()).toEqual(['delta'])
+    world.servers = server(false)
+    snapshotNow(usual())
     expect(scrolled()).toEqual(['delta'])
     world.servers = server(true)
     snapshotNow(usual())

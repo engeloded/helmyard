@@ -1,6 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { PanelLeftClose, Play, RotateCcw, Search } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -32,6 +32,7 @@ interface SidebarProps {
 export function Sidebar({ bell, install, onNew }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
   const [isOver, setOver] = useState(false)
+  const hasChosen = useRef(false)
   const href = useRouterState({ select: (s) => s.location.href })
   useSidebarKey()
   const choose = (choice: 'open' | 'collapsed') => {
@@ -65,15 +66,20 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
             event.stopPropagation()
             setOver(false)
           }}
-          // Else the focus is lost, since no SheetTrigger opened it.
+          // Else the focus is lost, since no SheetTrigger opened it. It goes to the page that was chosen,
+          // and not to a message box there: on a tablet that would open the keyboard.
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            passFocus('[data-sidebar-toggle]')
+            passFocus(hasChosen.current ? '#main-content' : '[data-sidebar-toggle]')
+            hasChosen.current = false
           }}
           // The open session has the address of the page below, so that nothing changes there.
           onClick={(event) => {
             const isNewTab = event.ctrlKey || event.metaKey || event.shiftKey
-            if (!isNewTab && event.target instanceof Element && event.target.closest('a')) setOver(false)
+            if (!isNewTab && event.target instanceof Element && event.target.closest('a')) {
+              hasChosen.current = true
+              setOver(false)
+            }
           }}
         >
           <SheetTitle className="sr-only">Sidebar</SheetTitle>

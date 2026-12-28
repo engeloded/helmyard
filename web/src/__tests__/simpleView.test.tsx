@@ -121,6 +121,7 @@ describe('the sidebar', () => {
     fireEvent.click(within(over).getByRole('link', { name: /Photo import/ }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(window.location.pathname).toBe('/sessions/a')
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')))
     expect(localStorage.getItem('helmyard-sidebar')).toBeNull()
   })
 
