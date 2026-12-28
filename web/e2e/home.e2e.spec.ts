@@ -110,9 +110,11 @@ test.describe('logging out', () => {
   })
 })
 
-test('a clock with the date stands at the top', async ({ page }) => {
+test('a clock with the date stands at the top, and the search only in the bar above', async ({ page }) => {
   await authenticate(page)
   const clock = page.locator('time[data-clock]')
   await expect(clock).toHaveText(/\d{1,2}:\d{2}/)
-  expect((await clock.boundingBox())!.y).toBeLessThan((await page.getByRole('main').getByRole('button', { name: 'Search or start anything' }).boundingBox())!.y)
+  expect((await clock.boundingBox())!.y).toBeLessThan((await page.getByRole('region', { name: 'Live', exact: true }).boundingBox())!.y)
+  await expect(page.getByRole('main').getByRole('button', { name: 'Search or start anything' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Search or start anything' })).toBeVisible()
 })
