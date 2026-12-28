@@ -2,7 +2,6 @@ import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { Tip } from '@/components/ui/tip'
-import { cn } from '@/lib/utils'
 
 // Presentation-only PWA install affordance. The install-prompt state (event
 // listener, deferred prompt, dismissal tracking) lives in useInstallPrompt,
@@ -31,7 +30,7 @@ export function InstallAppButton({ available, onInstall, variant = 'button' }: I
         aria-label="Install app"
       >
         <Download className="h-4 w-4" />
-        <span className={cn(variant === 'button' && 'max-lg:sr-only')}>Install</span>
+        <span className={variant === 'button' ? 'max-lg:sr-only' : 'max-sm:sr-only'}>Install</span>
       </Button>
     </Tip>
   )

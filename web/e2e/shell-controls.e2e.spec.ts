@@ -54,13 +54,10 @@ const hasInstall = (mode: DisplayMode) => mode !== 'standalone'
 const isSession = (path: string) => path.startsWith('/sessions/')
 
 /** How a page says that a server is away: over a terminal of another one, only in a word. */
-function awayNotice(path: string, { own, far }: Terminals): Control {
-  if (path === own) return ['button', 'my-vm is away', 'in the page']
-  return path === far ? ['button', 'Try my-vm again', 'in the page'] : ['button', 'Try my-vm again']
-}
+const awayNotice = (path: string, { own }: Terminals): Control => (path === own ? ['button', 'my-vm is away', 'in the page'] : ['button', 'Try my-vm again'])
 
 /** What is on the screen of that layout with nothing opened. */
-function expected({ isRich, mode, isTouch, view }: Setup, width: number, path: string): Control[] {
+function expected({ isRich, isAway, mode, isTouch, view }: Setup, width: number, path: string): Control[] {
   const back = only(path !== '/', BACK)
   const hasSidebar = view === 'simple' && width >= (isTouch ? 1024 : PHONE_BELOW)
   if (hasSidebar && width >= SIDEBAR_OPEN_FROM)
@@ -68,8 +65,8 @@ function expected({ isRich, mode, isTouch, view }: Setup, width: number, path: s
   if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, viewButton('full'), ['button', 'More']]
 
   if (isTouch || width < PHONE_BELOW) {
-    // An open session has the whole screen, but for the way out.
-    if (isSession(path)) return [['button', view === 'simple' ? /^All sessions/ : 'Back', 'in the page']]
+    // An open session has the whole screen, but for the way out. One of a server that is away does not open.
+    if (isSession(path) && !(isAway && path.includes('~'))) return [['button', view === 'simple' ? /^All sessions/ : 'Back', 'in the page']]
     const pages = pagesOf(isRich).filter(([, name]) => name !== 'History')
     return [...back, SEARCH, BELL, ['button', 'More controls'], ...pages, ...only(!isRich, RESUME), NEW]
   }
@@ -184,6 +181,13 @@ async function openShell(browser: Browser, setup: Setup, options: BrowserContext
   return { context, page }
 }
 
+async function visit(page: Page, url: string, { mode }: Setup) {
+  await page.goto(url)
+  await expect(page.locator('#main-content')).toBeVisible()
+  // As Chrome does where the app can be installed.
+  if (hasInstall(mode)) await page.evaluate(() => window.dispatchEvent(new Event('beforeinstallprompt')))
+}
+
 /** Looks at every page at every width, and tells what is wrong. */
 async function look(browser: Browser, options: BrowserContextOptions, baseURL: string, setup: Setup, chat: string, terminals: Terminals) {
   const { context, page } = await openShell(browser, setup, options)
@@ -192,14 +196,12 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
   const wrong: string[] = []
   const paths = ['/', chat, ...shown, '/history', '/settings', ...(setup.isRich ? ['/tasks', '/editor'] : [])]
   for (const path of paths) {
-    await page.goto(baseURL + path)
-    await expect(page.locator('#main-content')).toBeVisible()
-    // As Chrome does where the app can be installed.
-    if (hasInstall(setup.mode)) await page.evaluate(() => window.dispatchEvent(new Event('beforeinstallprompt')))
+    await visit(page, baseURL + path, setup)
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       const where = `${setup.view} view, ${setup.mode}, ${setup.isTouch ? 'touch' : 'mouse'}, ${path}, ${width}:`
       wrong.push(...(await troubles(page, [...expected(setup, width, path), ...only(setup.isAway === true, awayNotice(path, terminals))])).map((why) => `${where} ${why}`))
+      if (setup.isTouch && (await page.getByRole('banner').getByRole('button', { name: 'New window' }).count()) > 0) wrong.push(`${where} New window is in the header`)
       for (const { opener, inside } of path === '/' ? openings(setup, width) : []) {
         const button = page.getByRole(opener[0], { name: opener[1], exact: true })
         if (!(await button.isVisible())) continue // told above
@@ -217,16 +219,46 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
   return wrong
 }
 
+/** A terminal that was open when its server went away stays, with the notice over it, which covers none
+ *  of the controls. The function that it returns looks. */
+async function openBefore(browser: Browser, options: BrowserContextOptions, baseURL: string, setup: Setup, path: string) {
+  const { context, page } = await openShell(browser, setup, options)
+  await inTerminal(page, { id: path.replace('/sessions/', '') })
+  await visit(page, baseURL + path, setup)
+  await expect(page.locator('.xterm')).toBeVisible()
+  return async () => {
+    const wrong: string[] = []
+    const notice: Control = ['button', 'Try my-vm again', 'in the page']
+    await expect(page.getByRole('button', { name: 'Try my-vm again' })).toBeVisible({ timeout: 45_000 })
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 })
+      wrong.push(...(await troubles(page, [...expected({ ...setup, isAway: false }, width, path), notice])).map((why) => `open before, ${width}: ${why}`))
+      if (wrong.length >= MOST_PROBLEMS) break
+    }
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await context.close()
+    return wrong
+  }
+}
+
 const SITUATIONS = [
   ['on a server alone', { isRich: false }],
   ['with a connected server and every page', { isRich: true }],
   ['while the connected server is away', { isRich: true, isAway: true }],
 ] as const
 
+// A tab has Install app besides, and nothing else differs in the app's own window.
+const WINDOWS = [
+  ['full', 'a tab', 'browser', false],
+  ['full', 'the app on a touch screen', 'standalone', true],
+  ['simple', 'a tab', 'browser', false],
+  ['simple', 'the app on a touch screen', 'standalone', true],
+] as const
+
 for (const [situation, { isRich, ...rest }] of SITUATIONS) {
   const isAway = 'isAway' in rest
-  for (const view of ['full', 'simple'] as const) {
-    test(`every control of the ${view} view can be used at every width, ${situation}`, async ({ browser }) => {
+  for (const [view, kind, mode, isTouch] of WINDOWS) {
+    test(`every control of the ${view} view can be used at every width in ${kind}, ${situation}`, async ({ browser }) => {
       test.setTimeout(300_000)
       let chat = ''
       const terminals: Terminals = { own: '' }
@@ -248,6 +280,9 @@ for (const [situation, { isRich, ...rest }] of SITUATIONS) {
       }
       const { hub, teardown, vpn } = isRich ? await twoServers(start) : await alone()
       try {
+        const setup: Setup = { isRich, isAway, mode, isTouch, view }
+        const options = { storageState: hub.storage }
+        const wrong: string[] = []
         if (isRich) {
           const far = await launch('shell', 'far away')
           const context = await browser.newContext({ storageState: hub.storage })
@@ -255,15 +290,14 @@ for (const [situation, { isRich, ...rest }] of SITUATIONS) {
           await expect.poll(async () => (await states())[0].state, { timeout: 30_000 }).toBe('online')
           terminals.far = `/sessions/${(await states())[0].key}~${far.id}`
           if (isAway) {
+            const lookAtOpen = await openBefore(browser, options, hub.state.baseURL, setup, terminals.far)
             vpn?.off()
             await expect.poll(async () => (await states())[0].state, { timeout: 45_000 }).toBe('offline')
+            wrong.push(...(await lookAtOpen()))
           }
           await context.close()
         }
-        const wrong: string[] = []
-        const windows = [['browser', false], ...(isAway ? [] : [['standalone', false] as const]), ['standalone', true]] as const
-        for (const [mode, isTouch] of windows)
-          wrong.push(...(await look(browser, { storageState: hub.storage }, hub.state.baseURL, { isRich, isAway, mode, isTouch, view }, chat, terminals)))
+        wrong.push(...(await look(browser, options, hub.state.baseURL, setup, chat, terminals)))
         expect(wrong).toEqual([])
       } finally {
         await teardown()
