@@ -61,6 +61,9 @@ type claudeBlock struct {
 		MediaType string `json:"media_type"`
 		Data      string `json:"data"`
 	} `json:"source"`
+
+	// isLost says that a block of text has none, or something else in its place.
+	isLost bool
 }
 
 func parseClaude(raw []byte) parsed { return parseClaudeLine(raw, false) }
@@ -71,10 +74,26 @@ func parseClaudeSubagent(raw []byte) parsed { return parseClaudeLine(raw, true) 
 
 func parseClaudeLine(raw []byte, isSubagent bool) parsed {
 	var l claudeLine
-	if json.Unmarshal(raw, &l) != nil || l.IsSidechain != isSubagent {
-		return parsed{}
+	ok, odd := decode(raw, &l)
+	switch {
+	case !ok:
+		return parsed{entries: []Entry{unknownEntry(UnknownNotJSON)}}
+	case !isObject(raw):
+		return parsed{entries: []Entry{unknownEntry(UnknownShape)}}
 	}
-	noteLineType("Claude Code", l.Type, claudeLineTypes)
+	isHidden := l.IsMeta || l.IsCompactSummary
+	if odd || l.IsSidechain != isSubagent {
+		marks := claudeMarksOf(raw)
+		if marks.isOfOther(isSubagent) {
+			return parsed{}
+		}
+		if !isHidden && marks.isHiddenUnclear() {
+			return parsed{entries: []Entry{unknownEntry(UnknownShape)}}
+		}
+	}
+	noteLineType(claudeName, l.Type, claudeLineTypes)
+	a := l.Attachment
+	isQueuedByUser := a.HumanTurn || a.Origin.Kind == "human"
 	var out parsed
 	switch l.Type {
 	case "assistant":
@@ -86,18 +105,33 @@ func parseClaudeLine(raw []byte, isSubagent bool) parsed {
 		case "turn_duration":
 			out = parsed{turn: TurnEnded, entries: []Entry{{Kind: KindFinished, Millis: l.DurationMs}}}
 		case "local_command":
-			out = claudeMessage([]claudeBlock{{Type: "text", Text: l.Content}})
+			out = claudeMessage([]claudeBlock{{Type: "text", Text: l.Content, isLost: l.Content == ""}})
 		case "compact_boundary":
 			out.entries = []Entry{{Kind: KindCompacted}}
+		default: // Many are for Claude itself. Not one that has a command or what it printed.
+			if transcript.ClaudeCommand(l.Content) || transcript.ClaudeCommandOutput(l.Content) {
+				out.entries = []Entry{unknownEntry(UnknownType)}
+			}
 		}
 	case "attachment":
 		// What was typed while the agent worked is written only here once it has read it.
-		if a := l.Attachment; a.Type == "queued_command" {
-			if a.HumanTurn || a.Origin.Kind == "human" {
-				out = claudeMessage(claudeBlocks(a.Prompt))
-			} else {
-				out.entries = claudeTaskNews(a.Prompt)
+		switch {
+		case a.Type != "queued_command" && isQueuedByUser:
+			out.entries = []Entry{unknownEntry(UnknownType)}
+		case a.Type == "": // each says which it is
+			out.entries = []Entry{unknownEntry(UnknownShape)}
+		case a.Type != "queued_command": // these are for Claude itself
+		case isQueuedByUser:
+			out = claudeMessage(claudeBlocks(a.Prompt))
+		default:
+			// With a mark of another type it can be the user's.
+			if out.entries = claudeTaskNews(a.Prompt); len(out.entries) == 0 && odd {
+				out.entries = []Entry{unknownEntry(UnknownShape)}
 			}
+		}
+	default:
+		if !isHidden && !slices.Contains(claudeLineTypes, l.Type) && (isQueuedByUser || seemsSaid(raw)) {
+			out.entries = []Entry{unknownEntry(UnknownType)}
 		}
 	}
 	out.setup = claudeSetup(l)
@@ -107,6 +141,35 @@ func parseClaudeLine(raw []byte, isSubagent bool) parsed {
 	}
 	out.cwd = l.Cwd
 	return out
+}
+
+const claudeName = "Claude Code"
+
+// claudeMarks are the marks that say whose a line is and whether it shows, as they are written.
+type claudeMarks struct {
+	IsSidechain      json.RawMessage `json:"isSidechain"`
+	IsMeta           json.RawMessage `json:"isMeta"`
+	IsCompactSummary json.RawMessage `json:"isCompactSummary"`
+}
+
+func claudeMarksOf(raw []byte) claudeMarks {
+	var m claudeMarks
+	decode(raw, &m)
+	return m
+}
+
+// isOfOther says that a line belongs to another agent than the one whose file it is read for. One
+// that does not say belongs to the file.
+func (m claudeMarks) isOfOther(isSubagent bool) bool {
+	return string(m.IsSidechain) == "true" && !isSubagent || string(m.IsSidechain) == "false" && isSubagent
+}
+
+// isHiddenUnclear says that a mark is there with which the line may not be for the reader, but not
+// as a yes or no.
+func (m claudeMarks) isHiddenUnclear() bool {
+	return slices.ContainsFunc([]json.RawMessage{m.IsMeta, m.IsCompactSummary}, func(mark json.RawMessage) bool {
+		return !slices.Contains([]string{"", "null", "true", "false"}, string(mark))
+	})
 }
 
 // claudeSynthetic stands for the model where Claude itself wrote the answer, such as an error.
@@ -152,10 +215,16 @@ func claudeAnswer(l claudeLine) parsed {
 	if l.Message.StopReason == "end_turn" || l.Message.StopReason == "stop_sequence" {
 		out.turn = TurnEnded
 	}
-	for _, b := range claudeBlocks(l.Message.Content) {
+	blocks := claudeBlocks(l.Message.Content)
+	if blocks == nil {
+		out.entries = []Entry{unknownEntry(UnknownShape)}
+	}
+	for _, b := range blocks {
 		switch b.Type {
 		case "text":
-			if text := strings.TrimSpace(b.Text); text != "" {
+			if b.isLost {
+				out.entries = append(out.entries, unknownEntry(UnknownShape))
+			} else if text := strings.TrimSpace(b.Text); text != "" {
 				out.entries = append(out.entries, Entry{Kind: KindText, Text: text})
 			}
 		case "tool_use":
@@ -163,10 +232,14 @@ func claudeAnswer(l claudeLine) parsed {
 				out.entries = append(out.entries, plan...)
 				continue
 			}
+			if b.Name == "" {
+				out.entries = append(out.entries, unknownEntry(UnknownShape))
+				continue
+			}
 			out.entries = append(out.entries, Entry{Kind: KindTool, Tool: claudeTool(b, l.Cwd)})
 		case "thinking", "redacted_thinking":
 		default:
-			out.entries = append(out.entries, unknownEntry())
+			out.entries = append(out.entries, unknownBlock(claudeName, b.Type))
 		}
 	}
 	return out
@@ -184,7 +257,7 @@ func claudeInput(l claudeLine) parsed {
 	for _, b := range blocks {
 		if b.Type == "tool_result" {
 			out.turn = TurnRunning
-			out.entries = append(out.entries, claudeResult(b, l))
+			out.entries = append(out.entries, claudeResult(b, l)...)
 			if said := claudeInstead(b); said != "" {
 				out.entries = append(out.entries, Entry{Kind: KindUser, Text: said})
 			}
@@ -236,6 +309,9 @@ const interruptedMark = "[Request interrupted by user"
 
 // claudeMessage is what the user wrote, without what Claude wrapped it in.
 func claudeMessage(blocks []claudeBlock) parsed {
+	if blocks == nil {
+		return parsed{entries: []Entry{unknownEntry(UnknownShape)}}
+	}
 	var texts []string
 	var photos []photo
 	shell := false
@@ -245,7 +321,9 @@ func claudeMessage(blocks []claudeBlock) parsed {
 		case b.Type == "image" && b.Source.Type == "base64":
 			photos = append(photos, photo{b.Source.MediaType, b.Source.Data})
 		case b.Type != "text":
-			unknown = []Entry{unknownEntry()}
+			unknown = []Entry{unknownBlock(claudeName, b.Type)}
+		case b.isLost:
+			unknown = []Entry{unknownEntry(UnknownShape)}
 		case strings.HasPrefix(b.Text, interruptedMark):
 			return parsed{turn: TurnEnded, entries: []Entry{{Kind: KindInterrupted}}}
 		case transcript.ClaudeCommandOutput(b.Text):
@@ -282,15 +360,25 @@ func claudeMessage(blocks []claudeBlock) parsed {
 	return parsed{turn: TurnRunning, entries: append([]Entry{e}, unknown...)}
 }
 
-// claudeBlocks reads content, which is a plain text or a list of blocks.
+// claudeBlocks reads content, which is a plain text or a list of blocks. It is nil for anything else.
 func claudeBlocks(raw json.RawMessage) []claudeBlock {
+	if string(raw) == "null" {
+		return nil
+	}
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
 		return []claudeBlock{{Type: "text", Text: text}}
 	}
 	var blocks []claudeBlock
-	if json.Unmarshal(raw, &blocks) != nil {
-		return nil
+	decode(raw, &blocks)
+	if slices.ContainsFunc(blocks, func(b claudeBlock) bool { return b.Type == "text" && b.Text == "" }) {
+		var texts []struct {
+			Text words `json:"text"`
+		}
+		decode(raw, &texts)
+		for i := range blocks {
+			blocks[i].isLost = blocks[i].Type == "text" && !texts[i].Text.found
+		}
 	}
 	return blocks
 }
@@ -458,14 +546,22 @@ type claudeOutcome struct {
 	} `json:"bashEditDiff"`
 }
 
-func claudeResult(b claudeBlock, l claudeLine) Entry {
+// claudeResult is what came of a call, with a KindUnknown after it when its output cannot be read.
+func claudeResult(b claudeBlock, l claudeLine) []Entry {
 	r := Result{For: b.ToolUseID, Status: StatusDone}
 	if b.IsError {
 		r.Status = StatusFailed
 	}
 	var out claudeOutcome
-	structured := len(l.ToolUseResult) > 0 && l.ToolUseResult[0] == '{' && json.Unmarshal(l.ToolUseResult, &out) == nil
+	structured, odd := isObject(l.ToolUseResult), false
+	if structured {
+		if _, odd = decode(l.ToolUseResult, &out); odd {
+			// Half a diff misleads. What Claude was told, below, has the outcome in words.
+			out.StructuredPatch, out.BashEditDiff.Files = nil, nil
+		}
+	}
 	entry := Entry{Kind: KindTool, Result: &r}
+	told := true // toolUseResult has the outcome
 	switch {
 	case structured && out.Stdout != nil:
 		r.Output = strings.TrimRight(joinOutput(*out.Stdout, out.Stderr), "\n")
@@ -492,9 +588,18 @@ func claudeResult(b claudeBlock, l claudeLine) Entry {
 			r.Status = StatusRunning
 		}
 	default:
+		told = false
+	}
+	saysNothing := r.Output == "" && r.Lines == 0 && r.Changes == nil && r.Answers == nil && r.Task == ""
+	isLost := false
+	if !told || odd && saysNothing {
+		blocks := claudeBlocks(b.Content)
+		isLost = blocks == nil && len(b.Content) > 0 && string(b.Content) != "null"
 		var texts []string
-		for _, c := range claudeBlocks(b.Content) {
+		for _, c := range blocks {
 			switch {
+			case c.isLost:
+				isLost = true
 			case c.Type == "text":
 				texts = append(texts, c.Text)
 			case c.Type == "image" && c.Source.Type == "base64":
@@ -504,7 +609,13 @@ func claudeResult(b claudeBlock, l claudeLine) Entry {
 		r.Output = strings.TrimSpace(reminder.ReplaceAllString(strings.Join(texts, "\n"), ""))
 		r.Lines = countLines(r.Output)
 	}
-	return entry
+	if r.For == "" && r.Task == "" { // nothing tells which call it is of
+		return []Entry{unknownEntry(UnknownShape)}
+	}
+	if isLost {
+		return []Entry{entry, unknownEntry(UnknownShape)}
+	}
+	return []Entry{entry}
 }
 
 // claudeChanges is what a command did to files, and how many more it changed than are named.

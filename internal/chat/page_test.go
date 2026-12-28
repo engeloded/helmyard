@@ -235,7 +235,8 @@ func TestBrokenAndUnknownLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(textsOf(p.Entries), []string{"one", "two"}) {
+	// Each of the two that are no JSON has a notice in its place, and the new type has no words.
+	if !slices.Equal(textsOf(p.Entries), []string{"one", "", "", "two"}) || p.Entries[1].Why != UnknownNotJSON || p.Entries[2].Why != UnknownNotJSON {
 		t.Fatalf("got %q", textsOf(p.Entries))
 	}
 }
