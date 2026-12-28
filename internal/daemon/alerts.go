@@ -29,9 +29,18 @@ func (d *Daemon) alerts(c *config.Config, record *remote.Record) (out []notifier
 			if record != nil {
 				address = record.Origin
 			}
-			base, from := config.LinkBase(c.PublicURL, c.AllowedOrigins, address, d.Addr())
+			base := func() (string, string) {
+				return config.LinkBase(c.PublicURL, c.AllowedOrigins, address, d.Addr(), d.WaitsFor())
+			}
+			link, from := base()
 			log.Printf("daemon: ntfy is on, its links take their address from %s", from)
-			out = append(out, notifier.NewNtfy(c.Alerts.Ntfy, base))
+			if config.LeadsTo(link, d.WaitsFor()) {
+				log.Printf("daemon: warning: this machine does not have that address now, and there is no other for the links of ntfy: they do not open until it is there")
+			}
+			out = append(out, notifier.NewNtfyAt(c.Alerts.Ntfy, func() string {
+				link, _ := base()
+				return link
+			}))
 		}
 	}()
 	if !c.Alerts.Phone {

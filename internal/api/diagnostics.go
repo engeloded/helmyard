@@ -36,7 +36,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), diagnoseTimeout)
 	defer cancel()
 	c := s.cfg.Config
-	out := doctor.Diagnostics{Env: doctor.Names(os.Environ(), c), Agents: []doctor.AgentState{}}
+	out := doctor.Diagnostics{Env: doctor.Names(os.Environ(), c), Agents: []doctor.AgentState{}, WaitsFor: s.waitsFor()}
 	for _, agent := range c.Agents {
 		state := doctor.AgentState{Name: agent.Name, Harness: agent.Harness}
 		if !s.onMachine(agent) {
