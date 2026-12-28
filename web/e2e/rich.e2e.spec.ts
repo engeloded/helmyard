@@ -72,10 +72,9 @@ test('the panel of a session shows what changed in its folder, and how', async (
   await page.goto(`${baseURL}/sessions/${session.id}`)
   await expect(page.locator('.xterm')).toBeVisible({ timeout: 15_000 })
   const panel = isMobile ? page.getByRole('dialog', { name: 'Files and timeline' }) : page.getByRole('complementary', { name: 'Files and timeline' })
-  if (isMobile) {
-    await page.getByRole('button', { name: 'Session actions' }).click()
-    await page.getByRole('button', { name: 'Files and timeline' }).click()
-  }
+  await expect(panel).toHaveCount(0) // it opens only when asked for
+  if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
+  await page.getByRole('button', { name: 'Files and timeline' }).click()
   await expect(panel).toContainText('trunk')
   await expect(panel).toContainText('1 changed file')
   await expect(panel.getByRole('region', { name: 'Timeline' })).toContainText('Started')
@@ -87,7 +86,7 @@ test('the panel of a session shows what changed in its folder, and how', async (
   await expect(diff).toHaveCount(0)
 
   if (!isMobile) {
-    // It stays closed where the user closed it.
+    // Closed, it stays closed over a reload.
     await page.getByRole('button', { name: 'Files and timeline' }).click()
     await expect(panel).toHaveCount(0)
     await page.reload()
