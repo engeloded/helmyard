@@ -80,7 +80,7 @@ func (c *call) choosePort(ask *asker, current string) (at api.TailscalePort, ok 
 		return at, false, err
 	}
 	if got.State != tailscale.Ready {
-		c.printStep(got)
+		c.printStep(got.Do, got.Command, got.Link)
 		return at, false, nil
 	}
 	var free []api.TailscalePort
@@ -120,13 +120,13 @@ func (c *call) choosePort(ask *asker, current string) (at api.TailscalePort, ok 
 }
 
 // printStep says what the user does before there can be an address.
-func (c *call) printStep(got api.TailscaleStatus) {
-	fmt.Fprintf(c.stdout, "%s.\n", plain(got.Do))
-	if got.Command != "" {
-		fmt.Fprintf(c.stdout, "Run this in another terminal:\n  %s\n", plain(got.Command))
+func (c *call) printStep(do, command, link string) {
+	fmt.Fprintf(c.stdout, "%s.\n", plain(do))
+	if command != "" {
+		fmt.Fprintf(c.stdout, "Run this in another terminal:\n  %s\n", plain(command))
 	}
-	if got.Link != "" {
-		fmt.Fprintf(c.stdout, "  %s\n", plain(got.Link))
+	if link != "" {
+		fmt.Fprintf(c.stdout, "  %s\n", plain(link))
 	}
 }
 

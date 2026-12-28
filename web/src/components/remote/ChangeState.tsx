@@ -2,6 +2,7 @@ import { LoaderCircle } from 'lucide-react'
 import type { RemoteStatus } from '@/api/remote'
 import { Button } from '@/components/ui/button'
 import type { ToastFn } from '@/routes/shellContext'
+import { Cleanup } from './Cleanup'
 import { Refusal } from './Refusal'
 import type { Change, Step } from './useRemoteChange'
 
@@ -17,6 +18,7 @@ function Reload() {
 
 /** Where to go on when the address of this page is gone, or may be. */
 function Moved({ status, change, saved }: { status: RemoteStatus; change: Change; saved: boolean }) {
+  if (saved && change?.way === 'cloudflare' && isHere(change.origin)) return <NewRule />
   const next = change?.origin.replace(/\/+$/, '')
   const others = next ? [next] : status.origins.filter((origin) => origin !== window.location.origin)
   return (
@@ -46,7 +48,23 @@ function Moved({ status, change, saved }: { status: RemoteStatus; change: Change
           {saved ? 'Go on' : 'If it was, go on'} on the machine that runs Helmyard: run <code className="font-mono">helmyard login</code> there and open the link it prints.
         </p>
       )}
+      {!change && status.way === 'cloudflare' && <Cleanup origin={status.origin} />}
       {!saved && <Reload />}
+    </div>
+  )
+}
+
+const isHere = (origin: string) => origin.replace(/\/+$/, '').toLowerCase() === `https://${window.location.host}`
+
+/** The address stays, and only who comes through changes. */
+function NewRule() {
+  return (
+    <div role="status" data-restarting className="space-y-2">
+      <p className="font-semibold">Saved. Helmyard restarts, and this page then has to pass the new rule.</p>
+      <p>
+        Load it again in a moment. If the new rule does not let you in, run <code className="font-mono">helmyard login</code> on the machine that runs Helmyard and open the link it prints.
+      </p>
+      <Reload />
     </div>
   )
 }
@@ -54,6 +72,7 @@ function Moved({ status, change, saved }: { status: RemoteStatus; change: Change
 function sending(change: Change) {
   if (!change) return 'Removing the address…'
   if (change.way === 'tailscale') return 'Setting up Tailscale. It makes a certificate for the address, so this can take about a minute.'
+  if (change.way === 'cloudflare') return 'Asking Cloudflare and setting it up, so this can take about a minute.'
   return 'Checking that the address leads here. This takes up to 10 seconds.'
 }
 

@@ -10,10 +10,17 @@ const WORDS = {
 /** There the address is Helmyard's own work, and most often only the certificate is late. */
 const TAILSCALE_UNPROVEN = 'A new certificate can take a minute: cancel and set up again, or save the address all the same.'
 
+const CLOUDFLARE = {
+  unproven: { ...WORDS.unproven, more: 'A new name can take some minutes: cancel and set up again later, or save the address all the same.' },
+  // The address may stay, and only its rule change.
+  leave: { ...WORDS.leave, title: 'This page may be cut off', more: 'If it is, go on at another address, or on the machine that runs Helmyard.' },
+}
+
 /** What the daemon refused until the user says yes. */
 export function ChangeQuestion({ reason, way, says, onYes, onNo }: { reason: keyof typeof WORDS; way?: RemoteWay; says: string; onYes: () => void; onNo: () => void }) {
-  const { title, yes } = WORDS[reason]
-  const more = reason === 'unproven' && way === 'tailscale' ? TAILSCALE_UNPROVEN : WORDS[reason].more
+  const words = (way === 'cloudflare' ? CLOUDFLARE : WORDS)[reason]
+  const { title, yes } = words
+  const more = reason === 'unproven' && way === 'tailscale' ? TAILSCALE_UNPROVEN : words.more
   return (
     <Dialog open onOpenChange={(open) => !open && onNo()}>
       <DialogContent>

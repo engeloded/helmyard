@@ -302,7 +302,7 @@ describe('set up through Tailscale', () => {
 })
 
 describe('leftovers', () => {
-  const left = { origin: TAILNET, command: 'tailscale serve --https=7443 off' }
+  const left = { way: 'tailscale' as const, origin: TAILNET, command: 'tailscale serve --https=7443 off' }
   beforeEach(() => api.get.mockResolvedValue(statusOf({ ways: ['tailscale', 'other'], leftovers: [left] })))
   const region = () => screen.getByRole('group', { name: 'Left behind' })
 

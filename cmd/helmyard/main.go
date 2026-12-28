@@ -23,7 +23,7 @@ const (
 
 // remoteUsage is also the help of "helmyard remote".
 const remoteUsage = `  helmyard remote                          set up an https address for your other devices, through
-                                           Tailscale or your own proxy; asks, so it needs a terminal
+                                           Tailscale, Cloudflare or your own proxy; asks, in a terminal
   helmyard remote status                   what is set up, and whether it is in force
   helmyard remote qr [ADDRESS]             a QR code and a code that log one more device in
   helmyard remote off [--yes]              remove the address that was set up, after asking

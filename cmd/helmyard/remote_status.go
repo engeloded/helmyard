@@ -12,8 +12,9 @@ import (
 
 // wayNames are the ways that this program can set up, as the user reads them.
 var wayNames = map[string]string{
-	"tailscale": "Tailscale    Private. Needs the Tailscale app on your phone too",
-	"other":     "Other        An https address of my own, from a proxy or a tunnel that I run",
+	"tailscale":  "Tailscale    Private. Needs the Tailscale app on your phone too",
+	"cloudflare": "Cloudflare   No app on the phone. Needs a domain at Cloudflare, which can read the traffic",
+	"other":      "Other        An https address of my own, from a proxy or a tunnel that I run",
 }
 
 func remoteStatus(c *call, args []string) error {
@@ -41,6 +42,8 @@ func (c *call) printSetUp(got api.RemoteStatus) {
 			way = "an address of your own"
 		case remote.Tailscale:
 			way = "Tailscale"
+		case remote.Cloudflare:
+			way = "Cloudflare"
 		}
 		state := "in force"
 		if !got.InForce {
@@ -68,9 +71,13 @@ func (c *call) printSetUp(got api.RemoteStatus) {
 	c.printLeftovers(got.Leftovers)
 }
 
-// printLeftovers names what is still served for an address that is gone, with the command that ends it.
+// printLeftovers names what is still there for an address that is gone, with the command that ends it.
 func (c *call) printLeftovers(left []api.RemoteLeftover) {
 	for _, one := range left {
+		if one.Way == remote.Cloudflare {
+			fmt.Fprintf(c.stdout, "Left:     the tunnel for %s is still at Cloudflare. To delete it yourself: %s\n", plain(one.Origin), plain(one.Command))
+			continue
+		}
 		fmt.Fprintf(c.stdout, "Left:     Helmyard could not take away %s. To do it yourself: %s\n", plain(one.Origin), plain(one.Command))
 	}
 }
@@ -90,6 +97,8 @@ func (c *call) printNext(got api.RemoteStatus) {
 		next = "to restart, run helmyard remote off"
 	case got.Warning != "":
 		next = "do what the warning says; helmyard remote sets the address up again"
+	case got.Way == "" && hasTunnel(got.Leftovers):
+		next = "helmyard remote goes on with the tunnel that is left; helmyard remote off takes it away"
 	case got.Way == "" && len(got.Leftovers) > 0:
 		next = "helmyard remote off tries again to take away what is left"
 	case len(got.Origins) > 0:

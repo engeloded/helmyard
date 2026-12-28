@@ -27,6 +27,7 @@ import {
   setRemote,
   updateSessionLabel,
 } from '../api/client'
+import { getCloudflare } from '../api/remote'
 import { APIError } from '../api/types'
 import { make, snapshotOf } from './homeWorld'
 
@@ -259,5 +260,31 @@ describe('what a change of the remote access left', () => {
     fetchMock.mockResolvedValue(answer(204))
     await expect(clearLeftovers(forget)).resolves.toBeUndefined()
     expect(String(fetchMock.mock.calls[0][0]).endsWith(path)).toBe(true)
+  })
+})
+
+describe('how far this machine is with cloudflared', () => {
+  it('is asked for with a GET', async () => {
+    fetchMock.mockResolvedValue(answer(200, { state: 'ready' }))
+    await expect(getCloudflare()).resolves.toEqual({ state: 'ready' })
+    expect(asked().path).toBe('/api/remote/cloudflare')
+    expect(asked().init?.method).toBeUndefined()
+  })
+
+  it('fails with what the daemon says', async () => {
+    fetchMock.mockResolvedValue(answer(400, { error: 'this version has no such way', reason: 'x' }))
+    await expect(getCloudflare()).rejects.toMatchObject({ status: 400, message: 'this version has no such way', body: { reason: 'x' } })
+    expect(invalid).not.toHaveBeenCalled()
+  })
+
+  it('fails with the status where the answer is no JSON', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>', { status: 502 }))
+    await expect(getCloudflare()).rejects.toBeInstanceOf(APIError)
+  })
+
+  it('says that the login is over on a 401', async () => {
+    fetchMock.mockResolvedValue(answer(401, { error: 'not logged in' }))
+    await expect(getCloudflare()).rejects.toMatchObject({ status: 401 })
+    expect(invalid).toHaveBeenCalled()
   })
 })

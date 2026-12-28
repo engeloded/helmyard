@@ -5,6 +5,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
+import { withFakeCloudflared } from './fake-cloudflared'
 import { withFakeTailscale } from './fake-tailscale'
 import { STATE_ENV, STORAGE_ENV, saveState, type E2EState } from './state'
 
@@ -112,7 +113,8 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
     ...extraEnv,
   }
   // Also in front of a PATH that a spec gives itself.
-  const env = withFakeTailscale(root, wanted, ['PATH', 'HELMYARD_SESSION_PATH'])
+  const paths: ('PATH' | 'HELMYARD_SESSION_PATH')[] = ['PATH', 'HELMYARD_SESSION_PATH']
+  const env = withFakeCloudflared(root, withFakeTailscale(root, wanted, paths), paths)
   const state: E2EState = { root, bin, env, home, work: dir('work'), baseURL: '', apiURL: '', socket: path.join(env.HELMYARD_TMUX_DIR, 'tmux.sock') }
   const stateFile = path.join(root, 'state.json')
   const before = process.env[STATE_ENV]

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/tailscale"
 )
@@ -23,6 +24,12 @@ type remoteSetup struct {
 	proxy bool
 	// left are the entries that could not be taken away.
 	left []tailscale.Place
+	// tunnels are those of Cloudflare that Helmyard made, or was about to make, and tunnelsLeft those that
+	// could not be deleted.
+	tunnels, tunnelsLeft []cloudflared.Tunnel
+	// tunnelSigns says that there was a tunnel, and stuck how to stop its service when that may still run.
+	tunnelSigns bool
+	stuck       string
 }
 
 // readRemote looks before the data goes, since --purge deletes these files.
@@ -43,6 +50,7 @@ func readRemote(data string) remoteSetup {
 	if at := out.madeEntry(); at != nil && !slices.Contains(out.places, *at) {
 		out.places = append(out.places, *at)
 	}
+	out.readTunnel(data)
 	return out
 }
 
@@ -62,15 +70,38 @@ func (u *removal) sayUnread(purge bool) {
 		goes = ", and --purge deletes it"
 	}
 	for _, file := range u.remote.unread {
-		u.h.say("warning: %s cannot be read, so what it names is not undone%s. Look at\n"+
-			"what Tailscale serves with: tailscale serve status", filepath.Join(u.p.data, file), goes)
+		u.h.say("warning: %s cannot be read, so what it names is not undone%s. %s", filepath.Join(u.p.data, file), goes,
+			u.lookAt(file))
 	}
 }
 
-// undoRemote takes away the entries that Helmyard made. The daemon has stopped, so it asks Tailscale itself.
-// What it cannot do never ends the uninstall: the command for it is named.
+// lookAt is how the user finds what a file named. The record can have named either.
+func (u *removal) lookAt(file string) string {
+	const (
+		served  = "Look at\nwhat Tailscale serves with: tailscale serve status"
+		tunnels = "Look at\nthe tunnels at Cloudflare with: cloudflared tunnel list"
+	)
+	switch {
+	case file == tunnelFile:
+		return tunnels
+	case file == remote.RecordFile && u.remote.tunnelSigns:
+		return served + "\nLook at the tunnels at Cloudflare with: cloudflared tunnel list"
+	}
+	return served
+}
+
+// undoRemote takes away what Helmyard made for an address. The daemon has stopped, so it asks Tailscale and
+// Cloudflare itself. What it cannot do never ends the uninstall here: the command for it is named.
 func (u *removal) undoRemote(ctx context.Context) error {
 	u.remote = readRemote(u.p.data) // an address can have been set up while the user was asked
+	if err := u.undoEntries(ctx); err != nil {
+		return err
+	}
+	return u.undoTunnel(ctx)
+}
+
+// undoEntries takes away the entries of Tailscale.
+func (u *removal) undoEntries(ctx context.Context) error {
 	if len(u.remote.places) == 0 {
 		return nil
 	}
@@ -125,6 +156,7 @@ func (u *removal) sayRemote() {
 		u.h.say("Tailscale served %s before Helmyard used it, so that stays. To take it away: %s",
 			r.Origin, r.Tailscale.OffCommand())
 	}
+	u.sayTunnel()
 	if u.purge == nil || len(u.remote.left) == 0 {
 		return
 	}

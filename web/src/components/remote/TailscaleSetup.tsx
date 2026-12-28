@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { LoaderCircle } from 'lucide-react'
-import type { RemoteStatus, TailscaleStatus } from '@/api/remote'
+import { getTailscale } from '@/api/client'
+import type { RemoteStatus } from '@/api/remote'
 import { Button } from '@/components/ui/button'
 import type { ToastFn } from '@/routes/shellContext'
-import { CopyCommand } from './CopyCommand'
+import { NextStep } from './NextStep'
 import { Notices, Replaces } from './Notices'
 import { isFree, PortChoice } from './PortChoice'
 import { Refusal } from './Refusal'
-import { useTailscale } from './useTailscale'
+import { useAsked } from './useAsked'
 
 interface Props {
   status: RemoteStatus
@@ -19,24 +20,9 @@ interface Props {
   onCancel?: () => void
 }
 
-/** The one thing that only the user can do next. */
-function Missing({ data, toast }: { data: TailscaleStatus; toast: ToastFn }) {
-  return (
-    <div role="status" className="space-y-2">
-      <p>{data.do}.</p>
-      {data.command && <CopyCommand command={data.command} toast={toast} />}
-      {data.link && (
-        <a href={data.link} target="_blank" rel="noreferrer" className="min-tap-44 inline-flex items-center break-all underline underline-offset-2">
-          {data.link}
-        </a>
-      )}
-    </div>
-  )
-}
-
 /** The steps of the way through Tailscale: what is missing, or the port and the setup. */
 export function TailscaleSetup({ status, alsoAllowed, busy, toast, onSetUp, onCancel }: Props) {
-  const { data, failure, asking, look } = useTailscale(busy)
+  const { data, failure, asking, look } = useAsked(getTailscale, busy)
   const [picked, setPicked] = useState(0)
   const ready = data?.state === 'ready' ? data : undefined
   const free = ready?.ports.filter(isFree) ?? []
@@ -51,7 +37,7 @@ export function TailscaleSetup({ status, alsoAllowed, busy, toast, onSetUp, onCa
       <p>Tailscale makes a private network of your own devices. Helmyard gets an https address that only they can open.</p>
       {!data && !failure && <p className="animate-pulse text-muted-foreground">Asking Tailscale…</p>}
       {failure && <Refusal says={failure.says} reason={failure.reason} command={failure.command} way="tailscale" toast={toast} />}
-      {data && !ready && <Missing data={data} toast={toast} />}
+      {data && !ready && <NextStep step={data} toast={toast} />}
       {ready && (
         <>
           <PortChoice ports={ready.ports} chosen={port?.port} busy={busy} onChange={setPicked} />

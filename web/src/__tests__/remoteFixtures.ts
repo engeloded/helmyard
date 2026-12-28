@@ -1,4 +1,4 @@
-import type { LoginCode, RemoteStatus, TailscaleStatus } from '../api/remote'
+import type { CloudflareStatus, LoginCode, RemoteStatus, TailscaleStatus } from '../api/remote'
 
 export const ORIGIN = 'https://helmyard.example.com'
 
@@ -21,3 +21,10 @@ export const tailscaleOf = (more: Partial<TailscaleStatus> = {}): TailscaleStatu
 
 export const tailnetSetUp = (more: Partial<RemoteStatus> = {}) =>
   statusOf({ way: 'tailscale', origin: TAILNET, origins: [TAILNET], ways: ['tailscale', 'other'], ...more })
+
+export const RULE = { team: 'my-team', audience: 'a1'.repeat(32), email: 'me@example.com' }
+
+export const cloudflareOf = (more: Partial<CloudflareStatus> = {}): CloudflareStatus => ({ state: 'ready', ...more })
+
+export const tunnelSetUp = (more: Partial<RemoteStatus> = {}) =>
+  statusOf({ way: 'cloudflare', origin: ORIGIN, origins: [ORIGIN], ways: ['tailscale', 'cloudflare', 'other'], ...more })

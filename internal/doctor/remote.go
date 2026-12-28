@@ -49,7 +49,7 @@ func (r *run) remote(ctx context.Context) {
 	case !got.InForce:
 		r.add(Check{remoteArea, Warn, origin + " is set up, but not in force until a restart",
 			cmp.Or(peer.Plain(got.Restart.How, maxTold), r.o.Host.restart())})
-	// The look at Tailscale on this machine has said what is wrong already.
+	// The look at this machine has said what is wrong already.
 	case slices.ContainsFunc(r.checks, func(c Check) bool { return c.Area == remoteArea && strings.Contains(c.Message+" ", got.Origin+" ") }):
 	case got.Warning != "":
 		r.add(Check{Area: remoteArea, Level: Warn, Message: peer.Plain(got.Warning, maxTold), Fix: "helmyard remote"})

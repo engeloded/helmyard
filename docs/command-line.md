@@ -25,18 +25,39 @@ Session commands take `--json` for scripts. `helmyard wait` exits with 4 when th
 ## From your other devices
 
 You can give Helmyard an https address at which your phone or another computer reaches it, through
-[Tailscale](remote-access.md#tailscale) or from a proxy or a tunnel that you run. Whoever logs in there can
+[Tailscale](remote-access.md#tailscale), through Cloudflare or from a proxy or a tunnel that you run. Whoever logs in there can
 run programs on this computer as you, and on the servers that you connected. On a computer of an employer, you need its
 permission first.
 
 | Command | What it does |
 |---|---|
-| `helmyard remote` | Asks for the way and the address or port, checks that the address leads to this Helmyard, saves it and restarts Helmyard. Needs a terminal |
+| `helmyard remote` | Asks for the way and what it needs, checks the address, saves it and restarts Helmyard. Needs a terminal |
 | `helmyard remote status` | What is set up, whether it is in force and what to do next. `--json` for scripts |
 | `helmyard remote qr [ADDRESS]` | A QR code, a code in letters and a link that log one more device in. The picture is drawn only in a terminal that is wide enough |
-| `helmyard remote off` | Removes the address after asking; `--yes` does not ask. It takes away what Helmyard had Tailscale serve, or tries again when that was left. Your proxy or tunnel stays as it is |
+| `helmyard remote off` | Removes the address after asking; `--yes` does not ask. It takes away what Helmyard had Tailscale serve, or the tunnel that it made at Cloudflare, or tries again when that was left. Your own proxy or tunnel stays as it is |
 
 Addresses in [`allowed_origins`](configuration.md) stay as they are, and `remote qr` works for those with `https://` too.
+
+### Through Cloudflare
+
+Your phone needs no app. You need a domain at Cloudflare and a Zero Trust team. Cloudflare ends the encryption, so it can read
+what passes.
+
+1. Install `cloudflared` and sign it in with `cloudflared tunnel login`, where you pick the domain.
+2. Run `helmyard remote` and choose Cloudflare. It asks for the address, such as `https://helmyard.example.com`, and then shows
+   the Access application to make for it: who may come in is your own e-mail address only.
+3. Give it the team name, the Application Audience (AUD) Tag and that e-mail address. Helmyard makes the tunnel, runs it as a
+   service of your user, has the name lead there and checks that Cloudflare's sign-in stands before it.
+
+On the phone you meet Cloudflare's sign-in first. If the link of `remote qr` loses what stands behind its `#`, type the code in
+letters. To change who may come in, run `helmyard remote` again with the same address.
+
+`remote off` and `helmyard uninstall` delete the tunnel. Delete the DNS record of the name and the Access application yourself
+on Cloudflare's dashboard. `~/.cloudflared/cert.pem` stays: whoever has it can change tunnels and DNS names of your domain, so
+delete it if nothing else uses it.
+
+A `cloudflared` that you set up yourself to lead to Helmyard's port is your own: Helmyard does not check who comes through it,
+and `helmyard doctor` does not look for it.
 
 ## Sessions that work together
 

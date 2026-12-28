@@ -19,7 +19,7 @@ type remoteFake struct {
 	code      string   // of POST /api/login/code
 	asked     []string // every request but GET /api/remote
 	restarted bool
-	tail      []string // of GET /api/remote/tailscale, in turn: a body or "STATUS body"; the last stays
+	tail      []string // of GET /api/remote/tailscale or cloudflare, in turn: a body or "STATUS body"; the last stays
 	then      string   // the status once the address was removed
 	deletions []string // refusals of DELETE, in turn
 	clears    int      // so many answers after a removal say that it still takes things away
@@ -39,7 +39,7 @@ func (d *remoteFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method + " " + r.URL.Path {
 	case "POST /api/remote/look":
 		w.WriteHeader(http.StatusNoContent)
-	case "GET /api/remote/tailscale":
+	case "GET /api/remote/tailscale", "GET /api/remote/cloudflare":
 		answer := d.tail[0]
 		if len(d.tail) > 1 {
 			d.tail = d.tail[1:]

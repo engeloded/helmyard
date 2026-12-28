@@ -2,6 +2,7 @@ import type { RefObject } from 'react'
 import type { RemoteLeftover, RemoteWay } from '@/api/remote'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Cleanup } from './Cleanup'
 
 interface Props {
   /** "" for a record that cannot be read. */
@@ -29,10 +30,11 @@ export function RemoveDialog({ origin, way, alsoAllowed, after, outOfReach, onRe
         <DialogHeader>
           <DialogTitle>Remove the address?</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
-            {alsoAllowed
+            {alsoAllowed && way !== 'cloudflare'
               ? `${origin} also stands under Network, so devices keep reaching Helmyard there.`
-              : `Devices that use ${origin || 'that address'} lose their connection. ${way === 'tailscale' ? '' : 'Your proxy or tunnel is not changed.'}`}
+              : `Devices that use ${origin || 'that address'} lose their connection. ${way === 'other' || way === '' ? 'Your proxy or tunnel is not changed.' : ''}`}
             {way === 'tailscale' && !outOfReach && ' Helmyard takes away the Tailscale entry that it made. The rest of Tailscale stays as it is.'}
+            {way === 'cloudflare' && ' Helmyard takes away the tunnel that it made.'}
           </DialogDescription>
           {outOfReach && (
             <p className="text-sm [overflow-wrap:anywhere]">
@@ -40,6 +42,7 @@ export function RemoveDialog({ origin, way, alsoAllowed, after, outOfReach, onRe
               <code className="font-mono text-[13px]">{outOfReach.command}</code>.
             </p>
           )}
+          {way === 'cloudflare' && <Cleanup origin={origin} />}
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" className="min-tap-44" onClick={onClose}>

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/api"
@@ -76,7 +77,7 @@ func remoteOff(c *call, args []string) error {
 	return c.sayWhatWasUndone(got)
 }
 
-// sayWhatWasUndone looks whether what was served for the address is gone. was is the state before the removal.
+// sayWhatWasUndone looks whether what was made for the address is gone. was is the state before the removal.
 func (c *call) sayWhatWasUndone(was api.RemoteStatus) error {
 	if *c.json {
 		return nil
@@ -91,15 +92,26 @@ func (c *call) sayWhatWasUndone(was api.RemoteStatus) error {
 			break
 		}
 	}
+	tunnels := was.Leftovers
+	if was.Way == remote.Cloudflare {
+		tunnels = append(tunnels, api.RemoteLeftover{Way: was.Way, Origin: was.Origin})
+	}
 	switch {
 	case now.Changing:
-		fmt.Fprintln(c.stdout, "Helmyard is still taking away what it had Tailscale serve for it. helmyard remote says later whether anything is left.")
+		what := "what it had Tailscale serve for it"
+		if was.Way == remote.Cloudflare {
+			what = "its tunnel"
+		}
+		fmt.Fprintf(c.stdout, "Helmyard is still taking away %s. helmyard remote says later whether anything is left.\n", what)
+		c.sayStaysOf(tunnels)
+		return nil
 	case len(now.Leftovers) > 0:
 		c.printLeftovers(now.Leftovers)
 	case was.OutOfReach != nil: // said before the question
 	case was.Way == remote.Tailscale:
 		fmt.Fprintln(c.stdout, "What Helmyard had Tailscale serve for it was taken away. tailscale serve status shows what is left there.")
 	}
+	c.sayTunnelsGone(tunnels, now.Leftovers)
 	return nil
 }
 
@@ -120,13 +132,14 @@ func (c *call) clearLeftovers(left []api.RemoteLeftover, yes bool) error {
 	err := dropLeftovers("")
 	var refused *client.Refusal
 	if errors.As(err, &refused) && ask != nil {
-		// Without Tailscale the daemon can never do it, so the user may have it forgotten.
+		// Without the program of that way the daemon can never do it, so the user may have it forgotten.
 		fmt.Fprintln(c.stdout, plain(refused.Message))
 		if !ask.yes("Have you taken it away yourself, so that Helmyard can forget it?") {
 			return errNothingSaved
 		}
 		if err = dropLeftovers("?forget=true"); err == nil {
 			fmt.Fprintln(c.stdout, "Forgotten.")
+			c.sayStaysOf(left)
 			return nil
 		}
 	}
@@ -136,6 +149,7 @@ func (c *call) clearLeftovers(left []api.RemoteLeftover, yes bool) error {
 		fmt.Fprintln(c.stdout, `{"cleared":true}`)
 	default:
 		fmt.Fprintln(c.stdout, "Taken away.")
+		c.sayStaysOf(left)
 	}
 	return err
 }
@@ -153,13 +167,23 @@ func (c *call) forgetList(ask *asker, err error) (forgot bool, failed error) {
 		}
 		return false, nil
 	}
-	fmt.Fprintf(c.stdout, "%s\nIt is the list of what Tailscale may still serve for Helmyard. Look first: tailscale serve status\n"+
-		"and take away what was for Helmyard with: tailscale serve --https=PORT off (with sudo on Linux)\n", plain(refused.Message))
-	if !ask.yes("Forget the list?") {
+	about, question := unreadList(refused.Message)
+	fmt.Fprintf(c.stdout, "%s\n%s\n", plain(refused.Message), about)
+	if !ask.yes(question) {
 		return false, nil
 	}
 	failed = dropLeftovers("?forget=true")
 	return failed == nil, failed
+}
+
+// unreadList says what the file that the daemon cannot read is for, and how the user looks for what it named.
+func unreadList(message string) (about, question string) {
+	if strings.Contains(message, remote.TunnelFolder+"/tunnel.json") {
+		return "It names the tunnel that Helmyard made at Cloudflare. Look first: cloudflared tunnel list\n" +
+			"and delete the one whose name begins with helmyard- with: cloudflared tunnel delete -f ID", "Forget the file?"
+	}
+	return "It is the list of what Tailscale may still serve for Helmyard. Look first: tailscale serve status\n" +
+		"and take away what was for Helmyard with: tailscale serve --https=PORT off (with sudo on Linux)", "Forget the list?"
 }
 
 // dropLeftovers asks the daemon to take away what is left, or to forget it. It answers with nothing.
@@ -181,7 +205,11 @@ func (c *call) sayWhatGoes(got api.RemoteStatus) {
 		what = "the address that was removed before"
 	}
 	after := "Your proxy or tunnel stays as it is."
-	if got.Way == remote.Tailscale {
+	switch got.Way {
+	case remote.Cloudflare:
+		after = "Helmyard also ends its tunnel and deletes it at Cloudflare. The DNS record of the name and\n" +
+			"the Access application stay, for you to delete."
+	case remote.Tailscale:
 		after = "Helmyard also takes away what it had Tailscale serve for it. An entry that you made\n" +
 			"or changed yourself stays."
 		if old := got.OutOfReach; old != nil {

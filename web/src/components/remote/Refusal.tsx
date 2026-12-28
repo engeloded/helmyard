@@ -1,6 +1,7 @@
 import type { RemoteWay } from '@/api/remote'
 import { refusalNext } from '@/lib/remoteRefusal'
 import type { ToastFn } from '@/routes/shellContext'
+import { cloudflareNext } from './cloudflareNext'
 import { CopyCommand } from './CopyCommand'
 
 interface Props {
@@ -14,7 +15,7 @@ interface Props {
 
 /** Why something was not done, and what the user does next. */
 export function Refusal({ says, reason, command, way, toast }: Props) {
-  const next = refusalNext(reason, way)
+  const next = way === 'cloudflare' ? cloudflareNext(reason) : refusalNext(reason, way)
   return (
     <div
       role="alert"

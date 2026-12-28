@@ -117,6 +117,10 @@ func (u *removal) deleteData(context.Context) error {
 	if info, alive := daemon(u.p); alive {
 		return stillRuns(info.PID)
 	}
+	if u.remote.stuck != "" {
+		return fmt.Errorf("the service of the tunnel may still run, so --purge keeps the data: stop it with %q and run this again",
+			u.remote.stuck)
+	}
 	return u.purge.delete()
 }
 

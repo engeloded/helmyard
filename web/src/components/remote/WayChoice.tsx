@@ -3,6 +3,7 @@ import type { RemoteWay } from '@/api/remote'
 
 const WAYS: Record<RemoteWay, { name: string; about: string; suggested?: boolean }> = {
   tailscale: { name: 'Tailscale', about: 'Private. Needs the Tailscale app on your phone too.', suggested: true },
+  cloudflare: { name: 'Cloudflare', about: 'No app on the phone. Needs a domain at Cloudflare, which can read the traffic.' },
   other: { name: 'Other', about: 'I have my own https address.' },
 }
 
@@ -20,7 +21,7 @@ export function WayChoice({ ways, way, busy, focus, onChange }: Props) {
   return (
     <fieldset disabled={busy} className="min-w-0">
       <legend className="mb-2 font-medium">How should your devices connect?</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className={`grid gap-2 ${ways.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         {ways.map((one) => (
           <label
             key={one}

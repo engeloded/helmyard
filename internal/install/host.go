@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/tailscale"
 )
@@ -65,6 +66,10 @@ type Host struct {
 	Tasks  Tasks
 	// Tailscale takes away what it serves for Helmyard. With nil the user is told the command.
 	Tailscale *tailscale.Program
+	// Cloudflared deletes a tunnel that Helmyard made, and Tunnel is the service that runs the one whose
+	// files are in a folder. With nil the user is told what to do.
+	Cloudflared *cloudflared.Program
+	Tunnel      func(folder string) *cloudflared.Service
 
 	lines *bufio.Reader
 }

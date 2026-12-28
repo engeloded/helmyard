@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/service"
@@ -44,6 +45,9 @@ type Host struct {
 	// TailscaleWait bounds what is asked of it; 0 is the usual time.
 	Tailscale     *tailscale.Program
 	TailscaleWait time.Duration
+	// Cloudflared and Tunnel are the program and the service of a tunnel, nil to leave it alone.
+	Cloudflared *cloudflared.Program
+	Tunnel      *cloudflared.Service
 }
 
 // Checks looks at the host. running is nil without a daemon.
@@ -58,6 +62,7 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 		out = append(out, h.hooks(ctx)...)
 		out = append(out, h.vsCode(ctx)...)
 		out = append(out, h.tailscaleEntry(ctx)...)
+		out = append(out, h.tunnel(ctx, running)...)
 		return append(out, h.tasks()...)
 	}
 	out = append(out, h.systemd(ctx)...)
@@ -67,6 +72,7 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 	out = append(out, h.hooks(ctx)...)
 	out = append(out, h.vsCode(ctx)...)
 	out = append(out, h.tailscaleEntry(ctx)...)
+	out = append(out, h.tunnel(ctx, running)...)
 	return append(out, h.tasks()...)
 }
 

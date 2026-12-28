@@ -43,8 +43,11 @@ func (c *call) setUpRemote() error {
 	if err != nil || !ok {
 		return err
 	}
-	if way == remote.Tailscale {
+	switch way {
+	case remote.Tailscale:
 		return c.setUpTailscale(ask, got.Origin)
+	case remote.Cloudflare:
+		return c.setUpCloudflare(ask, got.Origin)
 	}
 	return c.saveAddress(ask, way, got.Origin)
 }
