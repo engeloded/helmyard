@@ -33,9 +33,6 @@ type Limit struct {
 // anything more, so what stopped it stands there.
 const limitTail = 256 << 10
 
-// furthestReset is how far ahead a reset is believed. A time beyond it is in another unit, or none.
-const furthestReset = 35 * 24 * time.Hour
-
 // ReadLimit returns the limit that an agent's transcript ends with, nil when there is none or
 // when the agent has worked since.
 func ReadLimit(path string, format TranscriptFormat) (*Limit, error) {
@@ -155,7 +152,7 @@ type limitReading struct {
 // hit notes a limit. One that is hit again, by a try before the reset, is still the same stop.
 func (r *limitReading) hit(at time.Time, window LimitWindow, resetsAt int64) {
 	next := &Limit{Window: window, Since: at}
-	if resetsAt > at.Unix() && resetsAt <= at.Add(furthestReset).Unix() {
+	if resetsAt > at.Unix() && resetsAt < latestReset {
 		reset := time.Unix(resetsAt, 0).UTC()
 		next.Until = &reset
 	}
