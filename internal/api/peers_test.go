@@ -9,7 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
+	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 // connectPeer registers a bridge and returns its secret and what ends it.
@@ -58,6 +62,51 @@ func TestWhatIsOpenToAnotherHelmyard(t *testing.T) {
 	}
 	if len(open) != 62 {
 		t.Errorf("%d routes are open to other Helmyards: is each meant to be, and does peer.APILevel have to go up?", len(open))
+	}
+}
+
+// What this one heard from a third Helmyard is for its own pages. Else two that are connected to each
+// other would tell each other their own alerts.
+func TestAPeerHearsOnlyOfThisHelmyard(t *testing.T) {
+	r := newRig(t)
+	r.check(r.store.AddServer(store.Server{Key: "abcdef", ServerID: otherID, Name: "Box", Transport: store.TransportSSH, Credential: store.CredentialOwnKey}))
+	r.check(r.bell.Send(t.Context(), notifier.Event{Key: "own", Title: "own", LedgerID: "a"}))
+	r.check(r.bell.Import("abcdef", 1, notifier.Bell{Key: "abcdef~third", Title: "third"}))
+	registration, _ := r.connectPeer()
+	if _, body := r.call("GET", "/api/notifications?limit=1", "", asPeer(registration.Secret)); strings.Contains(body, "third") || !strings.Contains(body, "own") {
+		t.Errorf("a peer: %s", body)
+	}
+	if _, body := r.call("GET", "/api/notifications", ""); !strings.Contains(body, `"server":"abcdef"`) {
+		t.Errorf("the user: %s", body)
+	}
+	if _, body := r.call("GET", "/api/home", ""); strings.Contains(body, "third") {
+		t.Errorf("home: %s", body)
+	}
+
+	conn, _, err := websocket.DefaultDialer.Dial(strings.Replace(r.http.URL, "http", "ws", 1)+"/api/notifications/ws", http.Header{peer.SecretHeader: {registration.Secret}})
+	r.check(err)
+	defer conn.Close()
+	// The handler listens a moment after the handshake, so it is told until it hears.
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for i := uint64(2); ; i++ {
+			_ = r.bell.Import("abcdef", i, notifier.Bell{Key: "abcdef~third", Title: "third"})
+			_ = r.bell.Send(t.Context(), notifier.Event{Key: "own", Title: "own"})
+			select {
+			case <-stop:
+				return
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}()
+	r.check(conn.SetReadDeadline(time.Now().Add(10 * time.Second)))
+	for range 3 {
+		_, message, err := conn.ReadMessage()
+		r.check(err)
+		if strings.Contains(string(message), "third") {
+			t.Fatalf("%s", message)
+		}
 	}
 }
 

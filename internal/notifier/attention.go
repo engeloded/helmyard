@@ -35,6 +35,7 @@ type record struct {
 	// Delivered lists the destinations that accepted it, so a retry repeats none.
 	Delivered map[string]bool `json:"delivered,omitempty"`
 
+	server    string // where it waits, "" for this machine
 	open      bool
 	sending   map[string]bool // background destinations that have not answered
 	item      item
@@ -79,10 +80,17 @@ func New(cfg Config) *Notifier {
 func (n *Notifier) observe(open []item, waits []Wait, paused map[string]harness.Limit) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	now := n.cfg.Now()
 	n.waits, n.paused = waits, maps.Clone(paused)
+	n.see("", open)
+}
+
+// see takes open as all that waits at one server, "" for this machine. It needs the lock.
+func (n *Notifier) see(server string, open []item) {
+	now := n.cfg.Now()
 	for _, r := range n.records {
-		r.open = false
+		if r.server == server {
+			r.open = false
+		}
 	}
 	for _, one := range open {
 		r := n.records[one.event.Key]
@@ -96,7 +104,7 @@ func (n *Notifier) observe(open []item, waits []Wait, paused map[string]harness.
 		if now.Sub(r.LastSeen) >= saveSeen {
 			r.LastSeen, n.dirty = now, true
 		}
-		r.open, r.item = true, one
+		r.server, r.open, r.item = server, true, one
 	}
 	for key, r := range n.records {
 		if !r.open && now.Sub(r.LastSeen) >= keep {
@@ -159,6 +167,9 @@ func (n *Notifier) send(ctx context.Context, r *record) (all bool) {
 		n.save()
 	}
 	for i, t := range n.cfg.Transports {
+		if _, ok := t.(*InApp); ok && ev.Server != "" {
+			continue // Import has put it there
+		}
 		name := fmt.Sprintf("%T#%d", t, i)
 		if _, ok := t.(background); ok {
 			if !r.Delivered[name] {

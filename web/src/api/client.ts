@@ -3,7 +3,7 @@
 
 import { PAGE_ID } from '@/lib/pageUse'
 import { isAgents, isFolders, isModels, isPlaces, isTexts } from '@/lib/remoteShape'
-import { adoptAbout, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
+import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
@@ -669,7 +669,7 @@ export function createServerWebSocket(server: string, onData: (snapshot: Snapsho
 }
 
 export function createNotificationsWebSocket(onData: (bell: Bell) => void, onError?: () => void): WebSocket {
-  return feed('/notifications/ws', 'notification', onData, onError)
+  return feed<Bell>('/notifications/ws', 'notification', (bell) => onData(adoptBell(bell)), onError)
 }
 
 /** Takes a report away until its session or tool reports again. */
@@ -679,8 +679,9 @@ export async function dropProgress({ session, group_key }: Pick<Progress, 'sessi
 
 // --- The bell and web push ---
 
-export function getNotifications(limit?: number): Promise<{ items: Bell[] }> {
-  return get(limit && limit > 0 ? `/notifications?limit=${limit}` : '/notifications')
+export async function getNotifications(limit?: number): Promise<{ items: Bell[] }> {
+  const { items } = await get<{ items: Bell[] }>(limit && limit > 0 ? `/notifications?limit=${limit}` : '/notifications')
+  return { items: items.map(adoptBell) }
 }
 
 export async function dismissNotification(id: number): Promise<void> {

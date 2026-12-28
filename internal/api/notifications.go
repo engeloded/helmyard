@@ -20,12 +20,18 @@ func (s *Server) listBells(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = min(n, maxBells)
 	}
-	items := s.cfg.Bell.Recent(limit)
-	if items == nil {
-		items = []notifier.Bell{}
+	items := []notifier.Bell{}
+	for _, bell := range s.cfg.Bell.Recent(0) {
+		if len(items) < limit && rangFor(r, bell) {
+			items = append(items, bell)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
+
+// rangFor reports whether a bell is for who asks. Another Helmyard gets those of this one alone, and
+// not what this one heard from a third.
+func rangFor(r *http.Request, bell notifier.Bell) bool { return bell.Server == "" || !isPeer(r) }
 
 func (s *Server) dismissBell(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)

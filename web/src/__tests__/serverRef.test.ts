@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { About, LiveSession, SessionMessage } from '../api/types'
-import { adoptAbout, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, mergeSnapshots, onlyServer, serverOf, serverPath, splitRef } from '../lib/serverRef'
+import { adoptAbout, adoptBell, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, mergeSnapshots, onlyServer, serverOf, serverPath, splitRef } from '../lib/serverRef'
 import { groupOf, make, snapshotOf, waitOf } from './homeWorld'
 
 const at = '2026-06-27T12:00:00Z'
@@ -131,4 +131,11 @@ describe('a newer server with a word that is not known here', () => {
     expect(adoptSession('kf3x9a', make({ permission_mode: 'dream' as never })).permission_mode).toBe('')
     expect(() => adoptSession('kf3x9a', make({ harness: 'gemini' as never }))).toThrow('does not understand')
   })
+})
+
+it('leads from a bell to the session on its server', () => {
+  const bell = { id: 1, key: 'k', timestamp: '', edge: '', title: '', session_id: 'c', ledger_id: 'a', cwd: '', asks: 'question' as const, message: '' }
+  expect(adoptBell(bell)).toBe(bell)
+  expect(adoptBell({ ...bell, server: 'kf3x9a' }).ledger_id).toBe('kf3x9a~a')
+  expect(adoptBell({ ...bell, server: 'kf3x9a', ledger_id: undefined }).ledger_id).toBeUndefined()
 })

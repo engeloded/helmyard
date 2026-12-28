@@ -5,6 +5,7 @@ import {
   clearNotifications,
   createNotificationsWebSocket,
 } from '../api/client'
+import type { ServerStatus } from '../api/servers'
 import type { Bell, Wait } from '../api/types'
 import { openBells } from '../lib/openBells'
 
@@ -41,11 +42,11 @@ export interface NotificationsState {
 }
 
 /** `waits` is what waits for the user now, null while that is not known. A question that was
- *  answered, wherever that was, is neither listed nor counted. */
-export function useNotifications(open: boolean, waits?: Wait[] | null): NotificationsState {
+ *  answered, wherever that was, is neither listed nor counted. `servers` say whose waits are among them. */
+export function useNotifications(open: boolean, waits?: Wait[] | null, servers?: ServerStatus[]): NotificationsState {
   const [all, setItems] = useState<Bell[]>([])
   const [unreadIds, setUnreadIds] = useState<number[]>([])
-  const items = useMemo(() => openBells(all, waits), [all, waits])
+  const items = useMemo(() => openBells(all, waits, servers?.filter((server) => server.listed).map((server) => server.key)), [all, waits, servers])
   const unread = items.filter((n) => unreadIds.includes(n.id)).length
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

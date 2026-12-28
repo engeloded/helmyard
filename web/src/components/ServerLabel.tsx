@@ -18,9 +18,21 @@ export function serverTrouble({ name, state, problem, seen_at: seen, update, gar
 
 /** ServerLabel names the server of a session or group. Without other servers it is nothing. */
 export function ServerLabel({ of, className }: { of: string; className?: string }) {
-  const { servers = [], selfName } = useShell()
+  const { servers, selfName } = useShell()
+  return <ServerTag server={serverOf(of)} servers={servers} selfName={selfName} className={className} />
+}
+
+interface ServerTagProps {
+  /** The key of the server, '' for this one. */
+  server: string
+  servers?: ServerStatus[]
+  selfName?: string
+  className?: string
+}
+
+/** The same outside of the pages. */
+export function ServerTag({ server: key, servers = [], selfName, className }: ServerTagProps) {
   if (servers.length === 0) return null
-  const key = serverOf(of)
   const server = servers.find((s) => s.key === key)
   const name = key ? (server?.name ?? key) : (selfName || 'this server')
   const isAway = key !== '' && server?.state !== 'online'

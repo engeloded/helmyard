@@ -1,6 +1,6 @@
 import { isAbout, isConversations, isHistory, isMessage, isSession, isSnapshot } from './remoteShape'
 import { aboutWords, historyWords, sessionWords, snapshotWords } from './newWords'
-import type { About, ConversationList, Group, History, LiveSession, Progress, RelatedSession, Session, SessionMessage, Snapshot, Wait } from '@/api/types'
+import type { About, Bell, ConversationList, Group, History, LiveSession, Progress, RelatedSession, Session, SessionMessage, Snapshot, Wait } from '@/api/types'
 
 // A session on another server is called KEY~ID everywhere in the app: in addresses, in the storage
 // of the browser and in lists. One of this server keeps its plain id. Only the API client takes the
@@ -56,6 +56,9 @@ const adoptLive = (server: string, session: LiveSession): LiveSession => ({
 const adoptWait = (server: string, wait: Wait): Wait => ({
   ...wait, key: refOf(server, wait.key), ledger_id: optional(server, wait.ledger_id), group_key: optional(server, wait.group_key),
 })
+
+/** A bell that the main server took over. Its key names the server already, its session does not. */
+export const adoptBell = (bell: Bell): Bell => (bell.server ? { ...bell, ledger_id: optional(bell.server, bell.ledger_id) } : bell)
 
 const adoptGroup = (server: string, group: Group): Group => ({
   ...group, key: refOf(server, group.key), url: webUrl(group.url), session_ids: group.session_ids.map((id) => refOf(server, id)),

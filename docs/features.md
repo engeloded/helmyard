@@ -66,6 +66,8 @@ neither, so it is the quickest way to reach a phone. The Settings and the setup 
 and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
 you; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
 
+With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
+
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.
 

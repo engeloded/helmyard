@@ -45,11 +45,15 @@ func (s *Server) derivedStream(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) bellStream(w http.ResponseWriter, r *http.Request) {
 	stream(s, w, r, s.cfg.Bell.Subscribe, func(bell notifier.Bell) ([]byte, error) {
+		if !rangFor(r, bell) {
+			return nil, nil
+		}
 		return json.Marshal(map[string]any{"type": "notification", "data": bell})
 	})
 }
 
-// stream sends everything a subscription gives until either side ends. What the reader
+// stream sends everything a subscription gives until either side ends, without what encode makes
+// nothing of. What the reader
 // sends is dropped.
 func stream[T any](s *Server, w http.ResponseWriter, r *http.Request, subscribe func() (<-chan T, func()), encode func(T) ([]byte, error)) {
 	done, ok := s.gate.begin()
@@ -96,6 +100,9 @@ func stream[T any](s *Server, w http.ResponseWriter, r *http.Request, subscribe 
 			message, err := encode(one)
 			if err != nil {
 				log.Printf("api: %s: %v", r.Pattern, err)
+				continue
+			}
+			if message == nil {
 				continue
 			}
 			_ = conn.SetWriteDeadline(time.Now().Add(s.limits.stall))

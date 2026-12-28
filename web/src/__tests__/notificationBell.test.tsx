@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
 import {
   RouterProvider,
   Outlet,
@@ -167,6 +167,20 @@ describe('NotificationBell', () => {
     await renderBellOpen()
     expect(await screen.findByText('fix the bell needs you')).toBeInTheDocument()
     expect(screen.queryByText('Needs you')).not.toBeInTheDocument()
+  })
+
+  it('names the server of each, but only where there are others', async () => {
+    mockState.items = [makeItem({ id: 1, ledger_id: 'kf3x9a~row', server: 'kf3x9a' }), makeItem({ id: 2, ledger_id: 'row' })]
+    const servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'offline' as const }]
+    const { unmount } = renderInRouter(() => <NotificationBell servers={servers} selfName="laptop" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
+    const [far, own] = await screen.findAllByRole('listitem')
+    expect(far).toHaveTextContent('my-vm(offline)')
+    expect(within(far).getByRole('link')).toHaveAttribute('href', '/sessions/kf3x9a~row?view=chat')
+    expect(own).toHaveTextContent('laptop')
+    unmount()
+    await renderBellOpen()
+    expect(document.querySelector('[data-server]')).toBeNull()
   })
 
   it('prefers the message when no prompt is set (a state that waits)', async () => {

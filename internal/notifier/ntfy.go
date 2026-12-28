@@ -22,8 +22,7 @@ const (
 	// ntfyAtOnce bounds the sends that wait for a slow server; further ones are tried later.
 	ntfyAtOnce = 8
 	// Bounds in runes of what an alert says, the link not counted.
-	ntfyMaxTitle = 100
-	ntfyMaxText  = 400
+	ntfyMaxText = 400
 )
 
 // Ntfy is the Transport to an ntfy topic. It publishes the alert's title and, as the user
@@ -54,8 +53,8 @@ type ntfyMessage struct {
 	Click    string `json:"click,omitempty"`
 }
 
-// plain is text as one line without control characters, of at most limit runes.
-func plain(text string, limit int) string {
+// Plain is text as one line without control characters, of at most limit runes.
+func Plain(text string, limit int) string {
 	text = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return ' '
@@ -100,7 +99,7 @@ func (n *Ntfy) Send(ctx context.Context, ev Event) error {
 	if n.cfg.IncludeText || ev.Asks == Limited {
 		text = ev.Message
 	}
-	message := ntfyMessage{Topic: n.cfg.Topic, Title: plain(ev.Title, ntfyMaxTitle), Message: plain(text, ntfyMaxText), Priority: n.priority(ev.Asks)}
+	message := ntfyMessage{Topic: n.cfg.Topic, Title: titleOf(ev), Message: Plain(text, ntfyMaxText), Priority: n.priority(ev.Asks)}
 	if path := deepLink(ev); path != "" && n.base != "" {
 		message = linked(message, n.base+path)
 	}
