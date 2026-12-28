@@ -87,7 +87,7 @@ func TestLoginOnAMacTellsOfSafari(t *testing.T) {
 	t.Setenv("SSH_CONNECTION", "10.0.0.2 5000 10.0.0.1 22") // then the browser is on another computer
 	var out strings.Builder
 	c.print(&out)
-	if strings.Contains(out.String(), "/etc/hosts") || !strings.Contains(out.String(), "through an SSH tunnel") {
+	if strings.Contains(out.String(), "/etc/hosts") || !strings.Contains(out.String(), "Other ways") {
 		t.Errorf("%s", out.String())
 	}
 }

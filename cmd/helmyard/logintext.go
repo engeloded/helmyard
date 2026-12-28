@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/user"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,9 +18,6 @@ import (
 const (
 	remoteDocs = "https://github.com/engeloded/helmyard/blob/develop/docs/remote-access.md"
 	usualSSH   = 22
-	// otherPort is offered when the port of the tunnel is taken on the user's computer, and
-	// thirdPort when that is Helmyard's own.
-	otherPort, thirdPort = "7272", "7373"
 
 	// noUser stands where the user's name cannot be shown.
 	noUser = "USER"
@@ -188,72 +186,49 @@ func (c loginCode) textHere(s seat) string {
 	return w.String()
 }
 
-// textAway is for a user whose browser is on another computer.
+// textAway is for a user whose browser is on another computer: the way that is open now, and where the
+// others are.
 func (c loginCode) textAway(s seat) string {
 	var w strings.Builder
 	all := sorted(c.Links)
-	list := func(links []string) {
-		for _, link := range links {
+	open := append(slices.Clone(all.secure), all.plain...)
+	switch {
+	case len(open) > 0:
+		fmt.Fprintln(&w, "Open this and press \"Log in\":")
+		for _, link := range open {
 			fmt.Fprintln(&w, " ", link)
 		}
-		fmt.Fprintln(&w)
-	}
-	if len(all.secure) > 0 {
-		fmt.Fprintln(&w, "Open this on any device that reaches the address, and press \"Log in\":")
-		list(all.secure)
-	}
-	if all.private != nil {
-		switch {
-		case len(all.secure) > 0:
-			fmt.Fprint(&w, "Or, on your own computer, run ONE of these there, not here:\n\n")
-		case len(all.plain) > 0:
-			fmt.Fprint(&w, "To use Helmyard from your own computer, run ONE of these there, not here:\n\n")
-		default:
-			fmt.Fprint(&w, "Helmyard answers only on this machine. To use it from your own computer, run ONE of these there, not here:\n\n")
+		if len(all.plain) > 0 {
+			fmt.Fprintln(&w, "With http:// it is not encrypted: whoever can read the traffic can run programs as you. Use it only\n"+
+				"on a network that you trust.")
 		}
-		w.WriteString(s.tunnel(all.private))
-		fmt.Fprintf(&w, "%s\n%s\n", s.adding(), s.about())
+	case all.private != nil:
+		address, needs := s.target()
+		fmt.Fprint(&w, "Helmyard answers only on this machine. ", needs, "On your own computer, run this and leave it running:\n  ",
+			tunnelLine(address, all.private), "\n", openThere, "\n  ", all.private, "\n", s.about())
 	}
-	if len(all.here) > 0 {
-		fmt.Fprintln(&w, "Your configuration also has these, which open only on this machine or through a tunnel to it:")
-		list(all.here)
-	}
-	if len(all.plain) > 0 {
-		fmt.Fprintf(&w, "This opens without a tunnel, but %s", plainRisk)
-		list(all.plain)
-	}
-	fmt.Fprintf(&w, "The code %s works for one browser, once, until %s. For a new one, run here: %s login\n", c.Code, c.until(), s.program)
-	if len(all.secure) == 0 {
-		fmt.Fprintf(&w, "For a phone, or an address with HTTPS: %s\n", remoteDocs)
-	}
+	fmt.Fprintf(&w, "\n%s\nOther ways, such as your network, a VPN or a tunnel that stays: %s %s\n", c.validity(s), s.program, networkCommandName)
 	return w.String()
 }
 
-// tunnel is the first way: a port of the user's computer that leads here.
-func (s seat) tunnel(link *url.URL) string {
-	port, other, option := cmp.Or(link.Port(), "80"), otherPort, ""
-	if port == other {
-		other = thirdPort
-	}
-	if s.port != usualSSH {
-		option = "-p " + strconv.Itoa(s.port) + " "
-	}
-	return fmt.Sprintf("1. In a browser, through an SSH tunnel:\n"+
-		"     ssh %[1]s-o ExitOnForwardFailure=yes -L %[2]s:127.0.0.1:%[2]s %[3]s\n"+
-		"   Leave it running, open this link in Chrome or Firefox on that computer and press \"Log in\":\n"+
-		"     %[4]s\n"+
-		"   If ssh says that the address is in use, write %[5]s:127.0.0.1:%[2]s there and %[5]s for %[2]s in the link.\n\n",
-		option, port, s.login(), link, other)
+func (c loginCode) validity(s seat) string {
+	return fmt.Sprintf("The code %s works for one browser, once, until %s. For a new one, run here: %s login", c.Code, c.until(), s.program)
 }
 
-// adding is the second way: the Helmyard of the user's computer.
-func (s seat) adding() string {
-	const ask = "2. You already use Helmyard on that computer? Add this machine to it. No login is needed here"
+const openThere = "Then open this there in Chrome or Firefox and press \"Log in\":"
+
+// target is what ssh is given for this machine, and what has to be done before, if anything.
+func (s seat) target() (address, needs string) {
 	if address := s.address(); address != "" {
-		return ask + ":\n     helmyard servers add " + address + "\n"
+		return address, ""
 	}
-	return ask + ".\n   " + needsName + "on that computer:\n" + hostEntry("     ", s.user, s.host, strconv.Itoa(s.port)) +
-		"   Then run there:\n     helmyard servers add " + entryName + "\n"
+	return entryName, needsName + "on your own computer:\n" + hostEntry("  ", s.user, s.host, strconv.Itoa(s.port))
+}
+
+// tunnelLine leads a port of the user's computer here, while it runs.
+func tunnelLine(address string, link *url.URL) string {
+	port := cmp.Or(link.Port(), "80")
+	return "ssh -N -o ExitOnForwardFailure=yes -L " + port + ":127.0.0.1:" + port + " " + address
 }
 
 // about says where the address in the commands comes from.
@@ -265,5 +240,5 @@ func (s seat) about() string {
 	if s.guessed {
 		return replace + "Instead of " + s.login() + ", use the name or address that you give to ssh.\n"
 	}
-	return replace + s.login() + " is where your SSH connection came in. If you connect in another way, such as by a name or\nthrough a jump host, use that.\n"
+	return replace + "If you connect in another way than to " + s.login() + ", such as by a name, use that.\n"
 }

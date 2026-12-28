@@ -18,6 +18,7 @@ macos    packaging TestReleaseInstallUpgradeAndUninstall
 # Its SSH server does not run as a user's program. The tests with a stand-in for ssh do run there.
 macos    internal/servers TestWithARealSSHServer
 macos    packaging TestInstallFromTheWebUpdateAndGoBack
+macos    cmd/helmyard TestTheNetworkWithARealDaemon
 
 pytest   no ticket has a file in a database
 

@@ -178,7 +178,11 @@ func missingNow(all []servers.Status) [][]string {
 // the connection does: where an install puts it, or else in the PATH. "helmyard hooks" itself asks for
 // what a profile sets.
 func onServer(address, what string) string {
-	return "  ssh -t " + address + ` "sh -c 'PATH=~/.local/bin:\$PATH helmyard ` + what + `'"` + "\n"
+	return "  ssh -t " + address + " " + onServerLine(what) + "\n"
+}
+
+func onServerLine(what string) string {
+	return `"sh -c 'PATH=~/.local/bin:\$PATH helmyard ` + what + `'"`
 }
 
 // hookAdvice says what a server without hooks cannot do and how to install them, "" when none lacks.

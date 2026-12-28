@@ -124,11 +124,24 @@ func installCommand(args []string, stdout, stderr io.Writer) int {
 	service := pair(flags, "service", "no-service")
 	license := flags.Bool("accept-vscode-license", false, "")
 	dryRun := flags.Bool("dry-run", false, "")
+	listen := flags.String("listen", "", "")
 	noLogin := flags.Bool("no-login", false, "") // an update has an older program give this and --no-vscode
 	return installer(flags, args, stdout, stderr, func(ctx context.Context, h *install.Host) error {
 		o := install.Options{
 			Version: version, Commit: commit, AcceptLicense: *license, DryRun: *dryRun,
-			Login: func(dataDir string) error { return printLogin(ctx, dataDir, stdout) },
+			Login:  func(dataDir string) error { return printLogin(ctx, dataDir, stdout) },
+			Listen: *listen, Headless: seatHere().away,
+			Network: func(ctx context.Context, address string) error {
+				if address != "" {
+					return openingOn(ctx, h, stdout).at(address)
+				}
+				return openingOn(ctx, h, stdout).ask()
+			},
+		}
+		if *listen != "" {
+			if _, err := listenAddress(*listen); err != nil {
+				return err
+			}
 		}
 		if *noLogin {
 			o.Login = nil

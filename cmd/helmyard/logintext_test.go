@@ -69,59 +69,32 @@ func codeWith(links ...string) loginCode {
 	return loginCode{Code: "ABCD", ExpiresAt: time.Date(2030, 1, 2, 9, 14, 0, 0, time.Local), Links: links}
 }
 
-const twoWays = `1. In a browser, through an SSH tunnel:
-     ssh -o ExitOnForwardFailure=yes -L 7171:127.0.0.1:7171 me@10.8.0.20
-   Leave it running, open this link in Chrome or Firefox on that computer and press "Log in":
-     http://ab12.helmyard.localhost:7171/login#code=ABCD
-   If ssh says that the address is in use, write 7272:127.0.0.1:7171 there and 7272 for 7171 in the link.
-
-2. You already use Helmyard on that computer? Add this machine to it. No login is needed here:
-     helmyard servers add me@10.8.0.20
-
-me@10.8.0.20 is where your SSH connection came in. If you connect in another way, such as by a name or
-through a jump host, use that.
-
-`
-
 func TestTheWholeTextOfALogin(t *testing.T) {
 	away := seat{away: true, reach: reachOf("10.8.0.9 5000 10.8.0.20 22", "me", "box"), program: "helmyard"}
 	unknown := away
 	unknown.reach, unknown.program = reachOf("::1 1 ::1 2222", "me", "box"), "~/.local/bin/helmyard"
-	const phone = "For a phone, or an address with HTTPS: https://github.com/engeloded/helmyard/blob/develop/docs/remote-access.md\n"
-	const once = "The code ABCD works for one browser, once, until 09:14. For a new one, run here: "
+	const end = `
+The code ABCD works for one browser, once, until 09:14. For a new one, run here: helmyard login
+Other ways, such as your network, a VPN or a tunnel that stays: helmyard network
+`
+	const risk = `With http:// it is not encrypted: whoever can read the traffic can run programs as you. Use it only
+on a network that you trust.
+`
 	for name, c := range map[string]struct {
 		seat  seat
 		links []string
 		want  string
 	}{
-		"over SSH": {away, []string{privateLink}, "Helmyard answers only on this machine. To use it from your own computer, run ONE of these there, not here:\n\n" +
-			twoWays + once + "helmyard login\n" + phone},
-		"a guessed address and another port": {unknown, []string{"http://ab12.helmyard.localhost:7272/login#code=ABCD"}, `Helmyard answers only on this machine. To use it from your own computer, run ONE of these there, not here:
-
-1. In a browser, through an SSH tunnel:
-     ssh -p 2222 -o ExitOnForwardFailure=yes -L 7272:127.0.0.1:7272 me@box
-   Leave it running, open this link in Chrome or Firefox on that computer and press "Log in":
-     http://ab12.helmyard.localhost:7272/login#code=ABCD
-   If ssh says that the address is in use, write 7373:127.0.0.1:7272 there and 7373 for 7272 in the link.
-
-2. You already use Helmyard on that computer? Add this machine to it. No login is needed here:
-     helmyard servers add ssh://me@box:2222
-
+		"over SSH": {away, []string{privateLink, "http://localhost:9000/login#code=ABCD"}, onLoopback},
+		"a guessed address and another port": {unknown, []string{"http://ab12.helmyard.localhost:7272/login#code=ABCD"}, `Helmyard answers only on this machine. On your own computer, run this and leave it running:
+  ssh -N -o ExitOnForwardFailure=yes -L 7272:127.0.0.1:7272 ssh://me@box:2222
+Then open this there in Chrome or Firefox and press "Log in":
+  http://ab12.helmyard.localhost:7272/login#code=ABCD
 Instead of me@box, use the name or address that you give to ssh.
-
-` + once + "~/.local/bin/helmyard login\n" + phone},
-		"with HTTPS": {away, []string{privateLink, secureLink}, `Open this on any device that reaches the address, and press "Log in":
-  https://helmyard.example.com/login#code=ABCD
-
-Or, on your own computer, run ONE of these there, not here:
-
-` + twoWays + once + "helmyard login\n"},
-		"on the network": {away, []string{privateLink, plainLink}, "To use Helmyard from your own computer, run ONE of these there, not here:\n\n" + twoWays +
-			`This opens without a tunnel, but the traffic is not encrypted. Whoever can read it can take over the login,
-and with it run programs as you. Use it only inside a VPN or a network you trust.
-  http://10.8.0.20:7171/login#code=ABCD
-
-` + once + "helmyard login\n" + phone},
+` + strings.ReplaceAll(end, "helmyard ", "~/.local/bin/helmyard ")},
+		"with HTTPS":     {away, []string{privateLink, secureLink}, "Open this and press \"Log in\":\n  " + secureLink + "\n" + end},
+		"on the network": {away, []string{privateLink, plainLink}, "Open this and press \"Log in\":\n  " + plainLink + "\n" + risk + end},
+		"with both":      {away, []string{privateLink, plainLink, secureLink}, "Open this and press \"Log in\":\n  " + secureLink + "\n  " + plainLink + "\n" + risk + end},
 		"at a desk": {seat{program: "helmyard"}, []string{privateLink, secureLink}, `Code: ABCD
 It logs in one browser, once, until 09:14. Open one of these and press "Log in":
   http://ab12.helmyard.localhost:7171/login#code=ABCD
@@ -139,30 +112,27 @@ and with it run programs as you. Use it only inside a VPN or a network you trust
 			t.Errorf("%s:\n%s\nwant\n%s", name, got, c.want)
 		}
 	}
-	if got := codeWith(privateLink, "http://localhost:9000/login#code=ABCD").text(away); strings.Contains(got, "encrypted") || !strings.Contains(got, "\n  http://localhost:9000/login") {
-		t.Errorf("%s", got)
-	}
 	v6 := away
 	v6.reach = reachOf("fd00::2 1 fd00::1 2222", "me", "box")
-	const second = `
-2. You already use Helmyard on that computer? Add this machine to it. No login is needed here.
-   An IPv6 address with a port needs a name of its own. Add this to ~/.ssh/config on that computer:
-     Host my-server
-       HostName fd00::1
-       Port 2222
-       User me
-   Then run there:
-     helmyard servers add my-server
-
-me@fd00::1 is where`
-	if got := codeWith(privateLink).text(v6); !strings.Contains(got, second) || !strings.Contains(got, "ssh -p 2222 ") || !strings.Contains(got, " me@fd00::1\n") {
+	const entry = `An IPv6 address with a port needs a name of its own. Add this to ~/.ssh/config on your own computer:
+  Host my-server
+    HostName fd00::1
+    Port 2222
+    User me
+On your own computer, run this and leave it running:
+  ssh -N -o ExitOnForwardFailure=yes -L 7171:127.0.0.1:7171 my-server
+`
+	if got := codeWith(privateLink).text(v6); !strings.Contains(got, entry) {
+		t.Errorf("%s", got)
+	}
+	if got := v6.fromAnother(); !strings.Contains(got, "    Port 2222\n") || !strings.Contains(got, "\n  helmyard servers add my-server\n") {
 		t.Errorf("%s", got)
 	}
 	const replace = "Write your user name on this machine in place of USER.\n"
 	for _, connection := range []string{"10.8.0.9 1 10.8.0.20 22", "fd00::2 1 fd00::1 2222", ""} {
 		nameless := away
 		nameless.reach = reachOf(connection, "a b", "box")
-		if got := codeWith(privateLink).text(nameless); !strings.Contains(got, replace) {
+		if got := codeWith(privateLink).text(nameless); !strings.Contains(got, replace) || !strings.Contains(nameless.fromAnother(), replace) {
 			t.Errorf("%s: %s", connection, got)
 		}
 	}

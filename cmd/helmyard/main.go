@@ -25,6 +25,8 @@ const usageText = `usage:
   helmyard install                         install for this user, or upgrade
       [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license]
       [--no-service|--service] [--no-login] [--dry-run]
+      [--listen ADDRESS]                   open it to the network at once, over plain HTTP: whoever can read
+                                           the traffic can run programs as you
   helmyard update [--check] [--yes]        to the newest release, after asking; --check only looks
   helmyard uninstall [--stop-sessions] [--purge]
   helmyard version
@@ -36,6 +38,11 @@ const usageText = `usage:
       [--claude-settings FILE] [--codex-hooks FILE]
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   helmyard login                           a code and links that log a browser in
+  helmyard network [--listen ADDRESS]      how to open Helmyard from another computer: directly at one address
+                                           of this machine, over plain HTTP, or through SSH. It asks; with
+                                           --listen it does not, and 127.0.0.1 closes the network again
+  helmyard network tunnel                  a script for your own computer that keeps an SSH tunnel open;
+                                           helmyard network shows how to run it
   helmyard logout                          log every browser out
   helmyard notify test                     send a test message through ntfy
   helmyard list [--all]                    the sessions
@@ -107,25 +114,26 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"doctor":    doctorCommand,
 	"version":   versionCommand,
 
-	"serve":   serve,
-	"bridge":  bridgeCommand,
-	"servers": serversCommand(),
-	"peers":   peersCommand(),
-	"config":  configCommand,
-	"hooks":   hooksCommand,
-	"editor":  editorCommand,
-	"tasks":   tasksCommand,
-	"login":   loginCommand(),
-	"logout":  logoutCommand(),
-	"notify":  notifyCommand(),
-	"list":    listCommand(),
-	"show":    showCommand(),
-	"launch":  launchCommand(),
-	"send":    sendCommand(),
-	"stop":    stopCommand(),
-	"resume":  resumeCommand(),
-	"group":   groupCommand(),
-	"label":   labelCommand(),
+	"serve":            serve,
+	"bridge":           bridgeCommand,
+	"servers":          serversCommand(),
+	"peers":            peersCommand(),
+	"config":           configCommand,
+	"hooks":            hooksCommand,
+	"editor":           editorCommand,
+	"tasks":            tasksCommand,
+	"login":            loginCommand(),
+	networkCommandName: networkCommand,
+	"logout":           logoutCommand(),
+	"notify":           notifyCommand(),
+	"list":             listCommand(),
+	"show":             showCommand(),
+	"launch":           launchCommand(),
+	"send":             sendCommand(),
+	"stop":             stopCommand(),
+	"resume":           resumeCommand(),
+	"group":            groupCommand(),
+	"label":            labelCommand(),
 
 	"recovery": recoveryCommand(),
 	"events":   eventsCommand(),
