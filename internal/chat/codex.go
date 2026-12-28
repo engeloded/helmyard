@@ -14,6 +14,8 @@ import (
 	runtime "github.com/engeloded/helmyard/internal/harness"
 )
 
+const codexName = "Codex"
+
 type codexLine struct {
 	Timestamp string `json:"timestamp"`
 	Type      string `json:"type"`
@@ -66,7 +68,7 @@ type codexItem struct {
 	Text    string `json:"text"` // of a plan
 	Content []struct {
 		Type     string `json:"type"`
-		Text     string `json:"text"`
+		Text     words  `json:"text"`
 		Path     string `json:"path"`
 		ImageURL string `json:"image_url"`
 	} `json:"content"`
@@ -75,7 +77,7 @@ type codexItem struct {
 	Command          []string       `json:"command"`
 	Cwd              string         `json:"cwd"`
 	ParsedCmd        []codexCommand `json:"parsed_cmd"`
-	AggregatedOutput string         `json:"aggregated_output"`
+	AggregatedOutput words          `json:"aggregated_output"`
 	ExitCode         int            `json:"exit_code"`
 	Duration         struct {
 		Secs  int64 `json:"secs"`
@@ -119,10 +121,13 @@ type codexCommand struct {
 
 func parseCodex(raw []byte) parsed {
 	var l codexLine
-	if json.Unmarshal(raw, &l) != nil {
-		return parsed{}
+	switch ok, _ := decode(raw, &l); {
+	case !ok:
+		return parsed{entries: []Entry{unknownEntry(UnknownNotJSON)}}
+	case !isObject(raw):
+		return parsed{entries: []Entry{unknownEntry(UnknownShape)}}
 	}
-	noteLineType("Codex", l.Type, codexLineTypes)
+	noteLineType(codexName, l.Type, codexLineTypes)
 	l.Payload.Cwd, l.Payload.Item.Cwd = plainFolder(l.Payload.Cwd), plainFolder(l.Payload.Item.Cwd)
 	var out parsed
 	switch {
@@ -146,7 +151,19 @@ func parseCodex(raw []byte) parsed {
 			if !slices.Contains([]string{"CommandExecution", "SubAgentActivity", "CollabAgentToolCall"}, l.Payload.Item.Type) {
 				out.turn = TurnRunning
 			}
+		case "": // each event says which it is
+			out.entries = []Entry{unknownEntry(UnknownShape)}
+		// These come before an item is complete, or say it in the form of Codex's provider.
+		case "item_started", "item_updated", "raw_response_item":
+		default:
+			// Many events are for Codex itself. What is said and done comes as an item.
+			if l.Payload.Item.Type != "" {
+				noteType(codexName, "events", l.Payload.Type)
+				out.entries = []Entry{unknownEntry(UnknownType)}
+			}
 		}
+	case !slices.Contains(codexLineTypes, l.Type) && seemsSaid(raw):
+		out.entries = []Entry{unknownEntry(UnknownType)}
 	}
 	out.setup = codexSetup(l)
 	out.at = parseTime(l.Timestamp)
@@ -224,14 +241,17 @@ func codexEntries(item codexItem) []Entry {
 	case "UserMessage", "AgentMessage":
 		return codexMessage(item)
 	case "Plan":
-		return planEntries(item.Text)
+		if plan := planEntries(item.Text); plan != nil {
+			return plan
+		}
+		return []Entry{unknownEntry(UnknownShape)}
 	case "ContextCompaction":
 		return []Entry{{Kind: KindCompacted}}
 	case "CommandExecution":
 		if item.Source == "user_shell" {
 			return codexShellLine(item)
 		}
-		return []Entry{{Kind: KindTool, Tool: codexRun(item), Result: codexOutput(item, item.AggregatedOutput)}}
+		return item.withLostOutput(Entry{Kind: KindTool, Tool: codexRun(item), Result: codexOutput(item, item.AggregatedOutput.text)})
 	case "FileChange":
 		return codexEdits(item)
 	case "McpToolCall":
@@ -244,7 +264,7 @@ func codexEntries(item codexItem) []Entry {
 		case "clock.sleep":
 			return nil
 		default:
-			return []Entry{unknownEntry()}
+			return []Entry{unknownBlock(codexName, item.Kind)}
 		}
 		tool := newTool(item.ID, VerbSearch, item.Query)
 		if item.Action.URL != "" {
@@ -257,7 +277,15 @@ func codexEntries(item codexItem) []Entry {
 	case "Reasoning", "EnteredReviewMode", "ExitedReviewMode", "FunctionCallOutput", "HookPrompt", "Sleep":
 		return nil
 	}
-	return []Entry{unknownEntry()}
+	return []Entry{unknownBlock(codexName, item.Type)}
+}
+
+// withLostOutput adds to a command that its output is there but cannot be read.
+func (item codexItem) withLostOutput(entries ...Entry) []Entry {
+	if item.AggregatedOutput.odd {
+		return append(entries, unknownEntry(UnknownShape))
+	}
+	return entries
 }
 
 func codexMessage(item codexItem) []Entry {
@@ -266,6 +294,10 @@ func codexMessage(item codexItem) []Entry {
 		e.Kind = KindUser
 	}
 	var texts []string
+	var unknown []Entry
+	if item.Content == nil {
+		unknown = []Entry{unknownEntry(UnknownShape)}
+	}
 	files := 0
 	for _, c := range item.Content {
 		if mediaType, data, ok := strings.Cut(strings.TrimPrefix(c.ImageURL, "data:"), ";base64,"); ok {
@@ -273,12 +305,16 @@ func codexMessage(item codexItem) []Entry {
 		} else if c.Type == "local_image" {
 			files++
 			name := filepath.Base(c.Path)
-			if strings.HasPrefix(name, "codex-clipboard-") { // it was pasted, and has no name of its own
+			if c.Path == "" || strings.HasPrefix(name, "codex-clipboard-") { // it was pasted, and has no name of its own
 				name = strconv.Itoa(files)
 			}
 			texts = append(texts, "[Photo "+name+"]")
-		} else if text := strings.TrimSpace(c.Text); text != "" {
+		} else if text := strings.TrimSpace(c.Text.text); text != "" {
 			texts = append(texts, text)
+		} else if !c.Text.found && c.Type != "skill" && c.Type != "mention" { // the text names those
+			if unknown = []Entry{unknownEntry(UnknownShape)}; !strings.HasSuffix(strings.ToLower(c.Type), "text") {
+				unknown = []Entry{unknownBlock(codexName, c.Type)}
+			}
 		}
 	}
 	for i := range texts {
@@ -289,12 +325,12 @@ func codexMessage(item codexItem) []Entry {
 		return answers
 	}
 	if e.Text = strings.Join(texts, "\n\n"); e.Text == "" && len(e.photos) == 0 {
-		return nil
+		return unknown
 	}
 	if e.Kind == KindUser {
 		e = input(e.Text, e.photos)
 	}
-	return []Entry{e}
+	return append([]Entry{e}, unknown...)
 }
 
 func codexRun(item codexItem) *Tool {
@@ -331,9 +367,9 @@ func (item codexItem) script() string {
 
 // codexShellLine is a shell line of the user with what came of it, which Codex writes down as one.
 func codexShellLine(item codexItem) []Entry {
-	r := codexOutput(item, item.AggregatedOutput)
+	r := codexOutput(item, item.AggregatedOutput.text)
 	r.For, r.Exit = "", max(0, item.ExitCode) // a line that was stopped has -1
-	return []Entry{{Kind: KindUser, Text: "! " + strings.TrimSpace(item.script()), Shell: true}, {Kind: KindShell, Result: r}}
+	return item.withLostOutput(Entry{Kind: KindUser, Text: "! " + strings.TrimSpace(item.script()), Shell: true}, Entry{Kind: KindShell, Result: r})
 }
 
 func codexOutput(item codexItem, output string) *Result {
@@ -379,9 +415,7 @@ func mcpText(raw json.RawMessage) string {
 			Text string `json:"text"`
 		} `json:"content"`
 	}
-	if json.Unmarshal(raw, &result) != nil {
-		return ""
-	}
+	decode(raw, &result)
 	var texts []string
 	for _, c := range result.Content {
 		if c.Text != "" {
@@ -460,9 +494,7 @@ func codexQuestions(l codexLine) *Tool {
 		} `json:"questions"`
 	}
 	text, _ := l.Payload.Arguments.(string)
-	if json.Unmarshal([]byte(text), &in) != nil {
-		return t
-	}
+	decode([]byte(text), &in)
 	for _, q := range in.Questions {
 		question := Question{Text: q.Title}
 		for _, o := range q.Options[:min(len(q.Options), maxOptions)] {
