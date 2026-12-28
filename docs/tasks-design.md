@@ -367,14 +367,15 @@ tickets, on a busy computer with 32 threads, the median of 20 rounds:
 
 | Command | Engine before, files | This one, files | This one, database |
 |---|---|---|---|
-| `read` | 94 ms | 196 ms | 186 ms |
-| `list` | 232 ms | 332 ms | 228 ms |
-| `board-snapshot` | 490 ms | 624 ms | 291 ms |
-| `search` | 466 ms | 531 ms | 291 ms |
-| `create` | 542 ms | 319 ms | 173 ms |
-| `update` | 757 ms | 878 ms | 309 ms |
+| `read` | 65 ms | 125 ms | 121 ms |
+| `list` | 150 ms | 211 ms | 150 ms |
+| `board-snapshot` | 367 ms | 448 ms | 218 ms |
+| `search` | 386 ms | 454 ms | 228 ms |
+| `create` | 435 ms | 260 ms | 132 ms |
+| `update` | 476 ms | 555 ms | 202 ms |
 
-- `read` is slower than before: nearly all of it is the start of the program and of Python. An open MCP server answers it in 22 ms.
+- `read` is slower than before: nearly all of it is the start of the program and of Python. An open MCP server answers it in 21 ms.
+  `list` takes as long as before.
 - The daemon starts no engine while nothing waits, and needs 0.01 CPU seconds a minute more than without the ticket board.
 - With publishing on, a new ticket needs 0.5 CPU seconds more, those of the process that sends it included.
 - The first write of a day makes the backup, 0.1 s more.

@@ -46,6 +46,11 @@ finish() {
     if [ -n "$made" ] && [ -z "${KEEP:-}" ] && [ "$(pct config "$id" | sed -n 's/^hostname: //p')" = "$name" ]; then
         pct stop "$id" >/dev/null 2>&1 || true
         pct destroy "$id" >/dev/null
+        # A busy disk outlives its container with no more than a warning.
+        for disk in $(sudo -n pvesm list "$storage" --vmid "$id" | awk 'NR > 1 { print $1 }'); do
+            sleep 5
+            sudo -n pvesm free "$disk" >/dev/null || echo "its disk $disk is left: pvesm free $disk" >&2
+        done
         echo "container $id is destroyed"
     fi
     exit "$status"
