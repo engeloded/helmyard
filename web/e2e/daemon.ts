@@ -8,13 +8,27 @@ import { saveState, type E2EState } from './state'
 
 const infoFile = (state: E2EState) => path.join(state.env.HELMYARD_DATA_DIR, 'daemon.json')
 
-/** The process that the daemon's record names, unless another one has its number by now. */
-function daemonPid(state: E2EState): number | undefined {
+interface Running {
+  pid: number
+  start: number
+}
+
+/** Whether that process still runs, and not another one that has its number by now. */
+function runs({ pid, start }: Running): boolean {
   try {
-    const { pid, start } = JSON.parse(fs.readFileSync(infoFile(state), 'utf8')) as { pid: number; start: number }
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
     const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
-    return fields[0] !== 'Z' && Number(fields[19]) === start ? pid : undefined
+    return fields[0] !== 'Z' && Number(fields[19]) === start
+  } catch {
+    return false
+  }
+}
+
+/** The process that the daemon's record names, while it runs. */
+function daemonProcess(state: E2EState): Running | undefined {
+  try {
+    const record = JSON.parse(fs.readFileSync(infoFile(state), 'utf8')) as Running
+    return runs(record) ? record : undefined
   } catch {
     return undefined
   }
@@ -51,13 +65,15 @@ export async function startDaemon(state: E2EState, address: string): Promise<voi
   throw new Error(`the daemon did not start:\n${fs.readFileSync(log, 'utf8')}`)
 }
 
+/** Stops the daemon and waits for its process to end. It takes its record away before it gives back
+ *  the ledger, and until then another one cannot start. */
 export async function stopDaemon(state: E2EState): Promise<void> {
-  const pid = daemonPid(state)
-  if (pid === undefined) return
-  process.kill(pid, 'SIGTERM')
+  const daemon = daemonProcess(state)
+  if (!daemon) return
+  process.kill(daemon.pid, 'SIGTERM')
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (daemonPid(state) === undefined) return
+    if (!runs(daemon)) return
     await sleep(100)
   }
-  process.kill(pid, 'SIGKILL')
+  process.kill(daemon.pid, 'SIGKILL')
 }
