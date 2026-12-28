@@ -30,6 +30,7 @@ export function sessionLine(item: ListedSession, server?: ListServer): SessionLi
   if (stale) return line('away', 'not known', '', server?.lastSeen ? `Last seen ${clockOrDate(server.lastSeen)}` : 'Not reachable')
   if (wait && isWaiting(item)) return line('waiting', isBlocked(item) ? 'needs you' : 'finished', formatElapsed(wait.since), asked(wait))
   if (state === 'dead' || session.agent_exited) return line('ended', 'ended', 'ended')
+  if (paused?.rate) return line('quiet', 'stopped', 'stopped', pauseLabel(paused))
   if (paused) return line('quiet', 'paused', 'paused', pauseLabel(paused))
   if (state !== 'running') return line('quiet', state, state === 'pending' ? 'starting' : state)
   return line('live', 'running', active ? formatElapsed(active) : '')
