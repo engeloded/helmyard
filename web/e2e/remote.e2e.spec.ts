@@ -10,6 +10,9 @@ const devices = (page: Page) => page.getByRole('region', { name: 'Log in a devic
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 const open = (page: Page) => page.goto(`${loadState().baseURL}/settings/remote`)
 
+// The page asks for the status now and then, also while a test ends.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
 /** The daemon's own status, as it would be with this address set up. */
 const withAddress = async (route: Route) => {
   const status = (await (await route.fetch()).json()) as object
