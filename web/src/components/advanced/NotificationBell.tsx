@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { Bell, X, CheckCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -12,9 +12,11 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useNotifications } from '@/hooks/useNotifications'
+import { ServerTag } from '@/components/ServerLabel'
 import { PushNotice } from '@/components/advanced/PushNotice'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
 import { answerView } from '@/lib/answerView'
+import type { ServerStatus } from '@/api/servers'
 import type { Bell as BellItem, Wait } from '@/api/types'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
@@ -30,11 +32,14 @@ interface Props {
   daemon?: string
   /** What waits for the user now, null while that is not known. */
   waits?: Wait[] | null
+  /** The other servers, absent until they are known, and what this one is called beside them. */
+  servers?: ServerStatus[]
+  selfName?: string
 }
 
-export function NotificationBell({ className, daemon, waits }: Props) {
+export function NotificationBell({ className, daemon, waits, servers, selfName }: Props) {
   const [open, setOpen] = useState(false)
-  const { items, unread, dismiss, clearAll } = useNotifications(open, waits)
+  const { items, unread, dismiss, clearAll } = useNotifications(open, waits, servers)
   // Close the sheet on any navigation — mirrors the same pathname effect
   // RootLayout uses for its own overlays. Without this, following a deep-link
   // out of the bell (e.g. "Open session") leaves the sheet open floating over
@@ -122,7 +127,7 @@ export function NotificationBell({ className, daemon, waits }: Props) {
             ) : (
               <ul className="space-y-2" aria-label="Notification history">
                 {items.map((n) => (
-                  <NotificationItem key={n.id} item={n} onDismiss={() => void dismiss(n.id)} />
+                  <NotificationItem key={n.id} item={n} label={<ServerTag server={n.server ?? ''} servers={servers} selfName={selfName} className="text-[11px]" />} onDismiss={() => void dismiss(n.id)} />
                 ))}
               </ul>
             )}
@@ -146,7 +151,7 @@ function EmptyState() {
 }
 
 // NotificationItem is one question, with a link to its session and a button that dismisses it.
-function NotificationItem({ item, onDismiss }: { item: BellItem; onDismiss: () => void }) {
+function NotificationItem({ item, label, onDismiss }: { item: BellItem; label: ReactNode; onDismiss: () => void }) {
   const hasSession = !!item.ledger_id
 
   const body = (
@@ -184,9 +189,12 @@ function NotificationItem({ item, onDismiss }: { item: BellItem; onDismiss: () =
           <p className="text-[11px] font-mono text-muted-foreground truncate">{item.cwd}</p>
         )}
         <div className="flex items-center justify-between gap-2 pt-0.5">
-          <span className="text-[10px] text-muted-foreground">{formatRelative(item.timestamp)}</span>
+          <span className="flex min-w-0 items-center gap-2 text-[10px] text-muted-foreground">
+            <span className="shrink-0">{formatRelative(item.timestamp)}</span>
+            {label}
+          </span>
           {hasSession && (
-            <span className="text-[10px] text-warning-foreground underline-offset-2 hover:underline">
+            <span className="shrink-0 text-[10px] text-warning-foreground underline-offset-2 hover:underline">
               Open session
             </span>
           )}

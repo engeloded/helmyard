@@ -486,6 +486,8 @@ export interface Bell {
   prompt?: string
   message: string
   in_terminal?: boolean
+  /** The key of the server where it rang, absent for this one. */
+  server?: string
 }
 
 export interface PushSubscribeRequest {

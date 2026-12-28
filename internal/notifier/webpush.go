@@ -206,12 +206,29 @@ func refusal(answer *http.Response) string {
 	return said
 }
 
+// sessionRef is what the pages call the event's session.
+func sessionRef(ev Event) string {
+	if ev.LedgerID == "" || ev.Server == "" {
+		return ev.LedgerID
+	}
+	return ev.Server + "~" + ev.LedgerID
+}
+
+// titleOf is the title in one line, with the name of another server at its end, which is not cut off.
+func titleOf(ev Event) string {
+	end := ""
+	if ev.ServerName != "" {
+		end = " · " + Plain(ev.ServerName, maxTitle/2)
+	}
+	return Plain(ev.Title, maxTitle-len([]rune(end))) + end
+}
+
 // deepLink is the path of the alert's session, "" for one the app has no page of.
 func deepLink(ev Event) string {
 	if ev.LedgerID == "" {
 		return ""
 	}
-	link := "/sessions/" + url.PathEscape(ev.LedgerID)
+	link := "/sessions/" + url.PathEscape(sessionRef(ev))
 	if ev.Asks != marker.Message && ev.Asks != Limited && !ev.InTerminal {
 		link += "?view=chat"
 	}
@@ -240,7 +257,7 @@ func (w *WebPush) payload(ev Event) ([]byte, error) {
 		body += "\n" + ev.Cwd
 	}
 	return json.Marshal(map[string]string{
-		"title": oneLine(ev.Title, maxTitle), "body": body, "edge": "needs_human", "ledger_id": ev.LedgerID,
+		"title": titleOf(ev), "body": body, "edge": edge, "ledger_id": sessionRef(ev),
 		"session_id": ev.SessionID, "deep_link": link,
 	})
 }

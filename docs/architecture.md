@@ -98,6 +98,11 @@ In the pages a session on another server is `KEY~ID`, also in addresses and in t
 apart, and puts the key before each id in what it reads (`web/src/lib/serverRef.ts`). The page follows the live list of each connected
 server through the hub and makes one list of them.
 
+The hub follows the bell of each server too, whether or not a page is open (`internal/servers/alerts.go`). The other server decides
+what is worth an alert and when. The ledger keeps the id of the last bell that was taken over, written together with it, so none
+comes twice or is lost. Before anything is sent, the hub looks in the server's live list whether it still waits. The notifier then
+sends it like its own, and remembers what was sent.
+
 A transport only opens a stream of bytes, or says why it could not and whether to try again. SSH is the first one.
 
 [SECURITY.md](../SECURITY.md) has the limits of all this.

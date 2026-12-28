@@ -77,6 +77,8 @@ type Config struct {
 	Transport func(store.Server) (Transport, error)
 	// DataDir holds the private keys.
 	DataDir string
+	// Alerts takes over what the servers announce. Nil leaves it there.
+	Alerts *Alerts
 
 	// FirstPause is set by tests only.
 	FirstPause time.Duration
@@ -110,6 +112,9 @@ func New(cfg Config) (*Hub, error) {
 	}
 	if cfg.FirstPause == 0 {
 		cfg.FirstPause = firstPause
+	}
+	if cfg.Alerts != nil { // a stop can have come in the middle of a Remove
+		cfg.Alerts.Only(rows)
 	}
 	h := &Hub{cfg: cfg}
 	for _, row := range rows {
@@ -228,13 +233,26 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	})
 	h.saw(m)
 	log.Printf("servers: %s: connected", m.Key)
+	h.follow(ctx, m, link)
+	now := h.saw(m)
+	h.change(m, func(s *Status) { m.link, s.SeenAt = nil, &now })
+	return &Problem{Reason: ReasonLost, Text: "the connection was lost"}
+}
+
+// follow waits until the link has ended, and takes over the server's alerts meanwhile.
+func (h *Hub) follow(ctx context.Context, m *member, link *peer.Link) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var work sync.WaitGroup
+	if h.cfg.Alerts != nil {
+		work.Go(func() { m.BellMark = h.cfg.Alerts.Follow(ctx, m.Server, link) })
+	}
 	select {
 	case <-ctx.Done():
 	case <-link.Done():
 	}
-	now := h.saw(m)
-	h.change(m, func(s *Status) { m.link, s.SeenAt = nil, &now })
-	return &Problem{Reason: ReasonLost, Text: "the connection was lost"}
+	cancel()
+	work.Wait()
 }
 
 func whoUpdates(level int) string {
@@ -286,6 +304,7 @@ func (h *Hub) Add(row store.Server) error {
 	if row.ServerID == h.cfg.SelfID {
 		return ErrSelf
 	}
+	row.BellMark = store.NoBellMark
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err := h.cfg.Ledger.AddServer(row); err != nil {
@@ -346,6 +365,9 @@ func (h *Hub) Remove(ctx context.Context, key string) (left bool, err error) {
 	m.stop()
 	h.mu.Unlock()
 	<-m.done
+	if h.cfg.Alerts != nil {
+		h.cfg.Alerts.Forget(key)
+	}
 	return left, Forget(h.cfg.DataDir, key)
 }
 
