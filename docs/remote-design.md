@@ -292,5 +292,6 @@ By hand, on a real iPhone and a real Android phone, before calling it supported 
 3. **Cloudflare**, the listener and the token check first, the guided setup after them. Run a security review before the merge.
 
 Each is a pull request against `develop`, with its tests, `doctor` checks and changes to `remote-access.md`, `SECURITY.md`,
-`command-line.md` and the website's phone guide. Before 2 and 3, compare the commands and page names here with the current documentation of
+`command-line.md`. The website's phone guide waits for the release that has the part, since a merge publishes the website
+([releasing.md](releasing.md)). Before 2 and 3, compare the commands and page names here with the current documentation of
 Tailscale and Cloudflare: they were taken from the help texts of `tailscale` 1.106.6 and `cloudflared` 2026.12.0.
