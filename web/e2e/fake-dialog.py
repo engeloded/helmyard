@@ -20,6 +20,7 @@ KEYS = re.compile(r"\x1b\[200~(.*?)\x1b\[201~|\x1b[\[O]([ABCD])|(\x1b|.)", re.S)
 
 page, cursor, writing = 0, 1, False
 own_words = ""  # about a plan, or a message
+rule = "make *"  # that a permission counts for: the second line is a field for it
 chosen = [set() for _ in questions]
 own = ["" for _ in questions]
 
@@ -77,7 +78,9 @@ def draw():
     if "plan" in asked:
         lines = plan_lines()
     elif not questions:
-        lines += [" Bash command", "╌" * 80, *(f" {row}" for row in asked["permission"].split("\n")), "╌" * 80, " Do you want to proceed?", " ❯ 1. Yes", "   2. Yes, and don't ask again", "   3. No", "", " esc to cancel"]
+        lines += [" Bash command", "╌" * 80, *(f" {row}" for row in asked["permission"].split("\n")), "╌" * 80, " Do you want to proceed?"]
+        lines += [f" {'❯' if n == cursor else ' '} {n}. {text}" for n, text in enumerate(("Yes", f"Yes, and don't ask again for: {rule}", "No"), 1)]
+        lines += ["", " tab to amend · esc to cancel" if cursor == 1 else " esc to cancel"]
         rows = os.get_terminal_size(1).lines
         if len(lines) > rows:  # the end of it, with a note
             lines = [*lines[-rows:-2], f" ↑ {len(lines) - rows + 1} more lines", lines[-1]]
@@ -150,6 +153,19 @@ def press_for_plan(key):
         finish(int(key))
 
 
+def press_for_permission(key):
+    """A number is text while the cursor is in the rule."""
+    global cursor, rule
+    if key in ("A", "B"):
+        cursor = min(3, max(1, cursor + (1 if key == "B" else -1)))
+    elif key == "\r":
+        finish(cursor)
+    elif cursor == 2:
+        rule += key
+    elif key in "123":
+        finish(int(key))
+
+
 def press(key):
     global cursor, writing
     if "pane" in asked:
@@ -161,9 +177,7 @@ def press(key):
     if "plan" in asked:
         return press_for_plan(key)
     if not questions:
-        if key in "123":
-            finish(int(key))
-        return
+        return press_for_permission(key)
     if page == len(questions):
         if key == "1":
             finish([answers(*each) for each in zip(questions, chosen, own)])

@@ -36,7 +36,8 @@ func (s Self) Supervised(ctx context.Context) error {
 }
 
 // Restart has systemd restart the unit. It only queues that, since systemd ends this process for
-// it. The unit's KillMode=process spares all else, and the sessions are in a tmux server of their own.
+// it. The unit's KillMode=process spares all else, and the sessions are in a tmux server of their own. A stop
+// that somebody asked for meanwhile is not replaced by it: then it fails.
 func (s Self) Restart(ctx context.Context) error {
 	if err := s.Supervised(ctx); err != nil {
 		return fmt.Errorf("service: %w", err)
@@ -44,5 +45,5 @@ func (s Self) Restart(ctx context.Context) error {
 	if s.Launchd != nil {
 		return s.Launchd.restartSelf(ctx)
 	}
-	return s.Manager.systemctl(ctx, "restart", "--no-block", DaemonName)
+	return s.Manager.systemctl(ctx, "restart", "--no-block", "--job-mode=fail", DaemonName)
 }

@@ -120,6 +120,7 @@ func Run(ctx context.Context, o Options) []Check {
 	}
 	r.add(Check{Area: "daemon", Level: OK, Message: "runs, version " + running.Version})
 	r.environment(told.Env)
+	r.remote(ctx)
 	if r.jiraOn() {
 		r.jira(ctx)
 	}
