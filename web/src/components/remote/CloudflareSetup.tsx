@@ -46,7 +46,7 @@ export function CloudflareSetup({ status, alsoAllowed, busy, toast, onSetUp, onC
     // The daemon says what is wrong with a value, in better words than the browser.
     <form noValidate onSubmit={submit} className="space-y-3" aria-busy={asking}>
       {onCancel && (named ? <p>The address stays. Only who comes through changes, once Helmyard has restarted.</p> : <Replaces status={status} alsoAllowed={alsoAllowed} />)}
-      <p>A tunnel leads a name of your domain to this computer, and Cloudflare Access lets only you through.</p>
+      <p>A tunnel leads a name of your domain to this computer, and Cloudflare Access lets only you through. Cloudflare can read and change everything that passes.</p>
       {!data && !failure && <p className="animate-pulse text-muted-foreground">Asking this computer…</p>}
       {failure && <Refusal says={failure.says} reason={failure.reason} command={failure.command} way="cloudflare" toast={toast} />}
       {data && !ready && <NextStep step={data} toast={toast} />}
