@@ -159,13 +159,8 @@ func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error
 	return s.endAll(ctx, runID, all, 0)
 }
 
-// withBelow adds to the processes all that is below them, but not this daemon with what it runs:
-// started from a session, it still is no part of that.
+// withBelow adds to the processes all that is below them.
 func withBelow(processes []procfs.Process) ([]procfs.Process, error) {
-	spared, err := procfs.Tree(os.Getpid())
-	if err != nil {
-		return nil, err
-	}
 	var all []procfs.Process
 	for _, p := range processes {
 		tree, err := procfs.Tree(p.PID)
@@ -176,12 +171,23 @@ func withBelow(processes []procfs.Process) ([]procfs.Process, error) {
 			continue // it ended meanwhile
 		}
 		for _, below := range tree {
-			if !slices.Contains(all, below) && !slices.Contains(spared, below) {
+			if !slices.Contains(all, below) {
 				all = append(all, below)
 			}
 		}
 	}
-	return all, nil
+	return notOfDaemon(all)
+}
+
+// notOfDaemon leaves out this daemon with what it runs: started from a session, it still is no
+// part of that.
+func notOfDaemon(all []procfs.Process) ([]procfs.Process, error) {
+	// Read after them, so that it has whatever the daemon started before they were listed.
+	own, err := procfs.Tree(os.Getpid())
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(p procfs.Process) bool { return slices.Contains(own, p) }), nil
 }
 
 // clearName ends the tmux session that has the row's name, whichever run of the row it is.
@@ -303,7 +309,7 @@ func (s *Supervisor) processesOf(runID string, pane int) ([]procfs.Process, erro
 			marked = append(marked, p)
 		}
 	}
-	return marked, nil
+	return notOfDaemon(marked)
 }
 
 // notOfScript leaves out the direct children of the pane's script, such as the mv that puts the

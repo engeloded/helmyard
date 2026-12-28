@@ -203,7 +203,9 @@ func TestAKillWithoutTimeToForceItSignalsNothing(t *testing.T) {
 
 // A daemon that was started from a session is below it.
 func TestAKillWithoutATerminalSparesTheDaemon(t *testing.T) {
+	r := newRig(t)
 	child := exec.Command("sleep", "3008")
+	child.Env = []string{tmux.RunEnv + "=marked"} // as a scan could take it for one of the run
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -220,6 +222,9 @@ func TestAKillWithoutATerminalSparesTheDaemon(t *testing.T) {
 		if p.PID == os.Getpid() || p.PID == child.Process.Pid {
 			t.Fatalf("%d would be ended", p.PID)
 		}
+	}
+	if marked, err := r.processesOf("marked", 0); err != nil || len(marked) != 0 {
+		t.Fatalf("%v would be ended, %v", marked, err)
 	}
 }
 
