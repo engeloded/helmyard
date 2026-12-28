@@ -472,6 +472,17 @@ describe('NotificationBell', () => {
     expect(screen.queryByRole('link', { name: 'turn GitHub on in Settings' })).toBeNull()
   })
 
+  it.each([
+    ['pr_failed', 'lucide-circle-x'],
+    ['pr_ready', 'lucide-circle-check'],
+    ['pr_review', 'lucide-eye'],
+  ] as const)('gives %s an icon of its own', async (asks, icon) => {
+    mockState.items = [makeItem({ asks, title: 'About a pull request', page: '/pulls?pr=PR_abc', edge: 'pull' })]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /About a pull request/ })
+    expect(link.querySelector(`.${icon}`)).not.toBeNull()
+  })
+
   it('leads from a pull request to its row, without the look of a wait', async () => {
     mockState.items = [makeItem({ asks: 'pr_failed', title: 'Checks failed: acme/shop #12', message: 'Add a cart: test', page: '/pulls?pr=PR_abc', edge: 'pull' })]
     await renderBellOpen()

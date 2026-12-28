@@ -23,7 +23,7 @@ describe('how a pull request stands', () => {
     [{ reason: 'draft' }, 'Draft'],
     [{ reason: 'conflict' }, 'Conflicts with main'],
     [{ reason: 'changes' }, 'Changes are requested'],
-    [{ reason: 'maintainer' }, 'Checks passed. Somebody with write access has to merge it'],
+    [{ reason: 'maintainer' }, 'Passed, waits for a maintainer'],
     [{ reason: 'behind' }, 'Checks passed, but it is behind main'],
     [{ reason: 'review' }, 'Needs a review'],
     [{ reason: 'unstable' }, 'Can be merged, but GitHub counts a check as not passed'],

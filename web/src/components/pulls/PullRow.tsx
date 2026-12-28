@@ -40,7 +40,9 @@ export function PullRow({ pull, chosen }: { pull: Pull; chosen?: boolean }) {
       tabIndex={chosen ? -1 : undefined}
       className={cn(
         'group relative flex gap-3 px-4 py-3.5 outline-none first:rounded-t-[1.375rem] last:rounded-b-[1.375rem] md:gap-4',
-        chosen && 'bg-primary/10 ring-2 ring-inset ring-ring',
+        // In light a row lifts toward white: a darker tint over the red of a failed one looks muddy.
+        url && 'hover:bg-card/70 dark:hover:bg-foreground/[0.04]',
+        chosen && 'bg-card/80 ring-2 ring-inset ring-ring dark:bg-primary/10',
       )}
     >
       <span aria-hidden="true" className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full', tile)}>
@@ -54,7 +56,7 @@ export function PullRow({ pull, chosen }: { pull: Pull; chosen?: boolean }) {
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="outline-none after:absolute after:inset-0 after:rounded-[1.25rem] hover:after:bg-foreground/[0.03] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+                className="outline-none after:absolute after:inset-0 after:rounded-[1.25rem] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
               >
                 {pull.title}
               </a>

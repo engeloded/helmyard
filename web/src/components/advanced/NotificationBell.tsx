@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bell, ChevronRight, X, CheckCheck, GitPullRequest, MonitorSmartphone } from 'lucide-react'
+import { Bell, ChevronRight, X, CheckCheck, CircleCheck, CircleX, Eye, GitPullRequest, MonitorSmartphone } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -197,6 +197,13 @@ function EmptyState({ questionsOff }: { questionsOff: boolean }) {
   )
 }
 
+// The bells of pull requests look as their rows on the page do.
+const PULL_ICONS: Partial<Record<BellItem['asks'], [typeof Bell, string]>> = {
+  pr_failed: [CircleX, 'text-destructive-text'],
+  pr_ready: [CircleCheck, 'text-success'],
+  pr_review: [Eye, 'text-primary'],
+}
+
 // NotificationItem is one question, with a link to its session and a button that dismisses it.
 // The news of a new device leads to the list of devices instead.
 function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem; label: ReactNode; onDismiss: () => void; onFollow: () => void }) {
@@ -206,7 +213,8 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
   const isPull = item.asks.startsWith('pr_')
   const pull = isPull ? pullPage(item.page) : undefined
   const tone = isPull ? 'text-foreground' : 'text-warning-foreground'
-  const Icon = isDevice ? MonitorSmartphone : isPull ? GitPullRequest : Bell
+  const [PullIcon, pullTone] = PULL_ICONS[item.asks] ?? [GitPullRequest, tone]
+  const Icon = isDevice ? MonitorSmartphone : isPull ? PullIcon : Bell
   const text = item.prompt || item.message
 
   const body = (
@@ -216,7 +224,7 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
       <CardContent className="px-3 py-2.5 space-y-1">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', tone, !isPull && 'animate-pulse')} />
+            <Icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', isPull ? pullTone : tone, !isPull && 'animate-pulse')} />
             <span className={cn('truncate text-xs font-semibold', tone)}>{item.title || 'Needs you'}</span>
           </div>
           <Tip label="Dismiss notification">

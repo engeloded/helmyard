@@ -62,7 +62,7 @@ function waitingWords({ reason, base }: Pull): string {
     case 'changes':
       return 'Changes are requested'
     case 'maintainer':
-      return 'Checks passed. Somebody with write access has to merge it'
+      return 'Passed, waits for a maintainer'
     case 'behind':
       return `Checks passed, but it is behind ${base}`
     case 'review':

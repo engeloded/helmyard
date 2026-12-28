@@ -121,7 +121,7 @@ test('the pull requests show by their state, a failure rings once and leads to i
   await shot(page, 'off')
 
   await page.goto(run.state.baseURL + '/settings/general')
-  const card = page.getByRole('region', { name: 'Pull requests of GitHub' })
+  const card = page.getByRole('region', { name: 'GitHub pull requests' })
   await card.scrollIntoViewIfNeeded()
   await shot(page, 'settings')
   await card.getByRole('button', { name: 'Turn on' }).click()
@@ -145,6 +145,11 @@ test('the pull requests show by their state, a failure rings once and leads to i
   expect(await sideways(page, 'main')).toBeLessThanOrEqual(0)
   expect(await pullBells()).toEqual([])
   await shot(page, 'pulls')
+  if (shots && !isMobile) {
+    await page.getByRole('region', { name: 'Failed' }).getByRole('listitem').first().hover({ position: { x: 600, y: 20 } })
+    await shot(page, 'pulls-hover')
+    await page.mouse.move(0, 0)
+  }
   if (shots) {
     // The page scrolls inside itself, so all of it shows only in a taller window.
     const size = page.viewportSize()!

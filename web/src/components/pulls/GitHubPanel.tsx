@@ -15,8 +15,8 @@ function Panel({ stamp }: { stamp: string }) {
   const { list, take } = usePulls(stamp)
   const on = (list?.status ?? healthz?.github) === 'on'
   return (
-    <section id="github" aria-label="Pull requests of GitHub">
-      <h3 className="mb-1.5 px-1.5 text-sm font-medium text-muted-foreground">Pull requests of GitHub</h3>
+    <section id="github" aria-label="GitHub pull requests">
+      <h3 className="mb-1.5 px-1.5 text-sm font-medium text-muted-foreground">GitHub pull requests</h3>
       <div className="glass space-y-3 rounded-[1.375rem] p-4 text-sm">
         {on ? (
           <>

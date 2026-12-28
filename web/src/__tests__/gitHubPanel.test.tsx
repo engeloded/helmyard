@@ -31,6 +31,7 @@ describe('GitHubPanel', () => {
     api.connect.mockResolvedValueOnce(list('off'))
     renderInRouter(GitHubPanel)
     expect(await screen.findByText(/stores no token/)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'GitHub pull requests' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
     expect(await screen.findByText('someone')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('gh is not logged in.')
