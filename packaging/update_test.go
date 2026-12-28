@@ -195,7 +195,7 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases) {
 		}
 	}
 	out := s.answer(string(script), "sh")
-	if !strings.Contains(out, "Helmyard 1.0.0 is installed") || !strings.Contains(out, "Code: ") || !strings.Contains(out, "export PATH=") {
+	if !strings.Contains(out, "Helmyard 1.0.0 is installed") || !strings.Contains(out, "/login#code=") || strings.Count(out, "export PATH=") != 1 {
 		t.Fatal(out)
 	}
 	if out := s.run(program, "update", "--yes"); !strings.Contains(out, "up to date") {
@@ -253,7 +253,7 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases) {
 	}
 	log, err := os.ReadFile(filepath.Join(s.data, "update", "log"))
 	check(t, err)
-	if strings.Contains(string(log), "Code: ") {
+	if strings.Contains(string(log), "#code=") || strings.Contains(string(log), "export PATH=") {
 		t.Error("the log has a login")
 	}
 	if left, _ := filepath.Glob(filepath.Join(s.data, "update", "stage-*")); len(left) != 0 {

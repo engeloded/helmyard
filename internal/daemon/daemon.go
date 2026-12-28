@@ -288,7 +288,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, AlertSwitches: d.switches, Home: home, Hooks: hookStatus(hooks.DefaultFiles(home, os.Getenv)),
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, AlertSwitches: d.switches, Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
@@ -374,7 +374,7 @@ func (d *Daemon) hookSetup(home string, c *config.Config, without []string) (*ho
 	}
 	env := environWithout(without)
 	return &hooks.Setup{
-		Files: hooks.DefaultFiles(home, os.Getenv), Program: program,
+		Files: hooks.DefaultFiles(home, d.supervisor.Getenv), Program: program,
 		Found: func(h store.Harness) bool {
 			return slices.ContainsFunc(c.Programs(h), func(name string) bool { _, err := d.supervisor.Program(name); return err == nil })
 		},
@@ -394,7 +394,7 @@ func environWithout(names []string) []string {
 // agentConfig looks after the agents' own configuration, of the agents that the hooks are for.
 func (d *Daemon) agentConfig(home string, c *config.Config, setup *hooks.Setup, without []string) *agentconf.Service {
 	return &agentconf.Service{
-		Files: setup.Files, ClaudeState: agentconf.ClaudeStatePath(home, os.Getenv), Found: setup.Found, Codex: setup.Codex,
+		Files: setup.Files, ClaudeState: agentconf.ClaudeStatePath(home, d.supervisor.Getenv), Found: setup.Found, Codex: setup.Codex,
 		Claude: func() (agentconf.Claude, error) {
 			program, err := hooks.ProgramAmong("claude", c.Programs(store.HarnessClaude), d.supervisor.Program)
 			return agentconf.Claude{Program: program, Env: environWithout(without)}, err
