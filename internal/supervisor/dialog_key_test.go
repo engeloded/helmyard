@@ -158,6 +158,7 @@ func TestPressDialogKey(t *testing.T) {
 			k := newTalk(t)
 			sup, tap, row := k.Supervisor, k.tap, k.row
 			tap.view = tc.view
+			tap.closesOnEnter()
 			got, err := sup.PressDialogKey(ctx, row.ID, tc.key, seenNow(sup, tc.seen))
 			if err != nil || got != tc.want || (len(tap.keys) == 1) != (tc.want == "") {
 				t.Fatalf("refused %q, want %q, %v; pressed %q", got, tc.want, err, tap.keys)
@@ -444,10 +445,11 @@ func TestDialogTakesOneAnswer(t *testing.T) {
 		name, status, waitingFor string
 		view                     harness.Screen
 		seen, key                string
+		stays                    store.MessageRefusal // what is said of an answer after which it is still there
 	}{
-		{"a request", "waiting", "permission prompt", permissionShown, permissionRows, "1"},
-		{"a menu of Claude", "waiting", "dialog open", permissionShown, permissionRows, "s"},
-		{"a menu of Codex", "busy", "", menu, strings.Join(dialogPart(menuRows), "\n"), "Escape"},
+		{"a request", "waiting", "permission prompt", permissionShown, permissionRows, "1", store.RefusedUnanswered},
+		{"a menu of Claude", "waiting", "dialog open", permissionShown, permissionRows, "s", ""},
+		{"a menu of Codex", "busy", "", menu, strings.Join(dialogPart(menuRows), "\n"), "Escape", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			shorten(t, map[*time.Duration]time.Duration{&redrawWait: time.Second}) // a busy host has to be faster
@@ -467,22 +469,22 @@ func TestDialogTakesOneAnswer(t *testing.T) {
 				t.Helper()
 				before := len(tap.keys)
 				got, err := sup.PressDialogKey(ctx, row.ID, key, seen)
-				if err != nil || got != want || (len(tap.keys) > before) != (want == "") {
+				if err != nil || got != want || (len(tap.keys) > before) != (want == "" || want == store.RefusedUnanswered) {
 					t.Fatalf("%s: %q, want %q, %v; pressed %q", what, got, want, err, tap.keys)
 				}
 			}
 			one, other := read(false), read(false)
-			press("a step", "Down", one, "")
-			press("the answer", tc.key, one, "")
+			press("a step", "Left", one, "")
+			press("the answer", tc.key, one, tc.stays)
 			press("the other device", "Escape", other, store.RefusedAnswered)
-			press("a step there", "Down", other, store.RefusedAnswered)
+			press("a step there", "Left", other, store.RefusedAnswered)
 			press("a reading before it is drawn", tc.key, read(true), store.RefusedAnswered)
 
 			// Nobody saw it go. It is there again, or the key changed nothing.
 			time.Sleep(redrawWait)
 			press("the old tap, now that the time is up", tc.key, other, store.RefusedAnswered)
 			one, other = read(false), read(false)
-			press("the second request", tc.key, one, "")
+			press("the second request", tc.key, one, tc.stays)
 			press("the other device again", tc.key, other, store.RefusedAnswered)
 
 			// Somebody saw it go, so nobody has to wait.
@@ -493,14 +495,14 @@ func TestDialogTakesOneAnswer(t *testing.T) {
 			}
 			tap.view = tc.view
 			press("a tap from between", tc.key, between, store.RefusedAnswered)
-			press("the third request", tc.key, read(false), "")
+			press("the third request", tc.key, read(false), tc.stays)
 
 			// Another run of the daemon knows neither the key nor the old readings.
 			old := read(true)
 			sup.answered = answeredDialogs{}
 			press("a reading of the daemon before", tc.key, old, store.RefusedQuestion)
 			press("no reading", tc.key, Seen{Text: tc.seen}, store.RefusedQuestion)
-			press("after a restart", tc.key, read(false), "")
+			press("after a restart", tc.key, read(false), tc.stays)
 		})
 	}
 }
@@ -510,7 +512,7 @@ func TestAnsweredDialogThatMoves(t *testing.T) {
 	k := newTalk(t)
 	sup, tap, row := k.Supervisor, k.tap, k.row
 	tap.view = permissionShown
-	if refused, err := sup.PressDialogKey(ctx, row.ID, "1", seenNow(sup, permissionRows)); err != nil || refused != "" {
+	if refused, err := sup.PressDialogKey(ctx, row.ID, "1", seenNow(sup, permissionRows)); err != nil || refused != store.RefusedUnanswered {
 		t.Fatalf("%q, %v", refused, err)
 	}
 	tap.view.Styled = strings.NewReplacer("snow", "rain", "❯ 1.", "  1.", "  2.", "❯ 2.").Replace(tap.view.Styled)
@@ -873,6 +875,7 @@ func TestShortenedRequestNeedsRoom(t *testing.T) {
 	short.Styled = strings.Replace(short.Styled, "touch a", "touch a\n   … +12 lines", 1)
 	for _, roomy := range []bool{false, true} {
 		k.view, k.keys = short, nil
+		k.closesOnEnter()
 		k.view.Roomy = roomy
 		got, err := k.AgentScreen(ctx, k.row.ID)
 		if err != nil || got.Hold != HoldRequest || got.Cut == roomy {
@@ -909,8 +912,8 @@ func TestKeyWhileTheAgentDraws(t *testing.T) {
 		looked <- err
 	}()
 	began := <-given
-	time.Sleep(50 * time.Millisecond) // the lock is only for the change itself
-	if why, err := k.PressDialogKey(ctx, k.row.ID, "1", Seen{Text: got.Text, Reading: got.Reading}); why != "" || err != nil {
+	time.Sleep(50 * time.Millisecond)                                                                                                               // the lock is only for the change itself
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "1", Seen{Text: got.Text, Reading: got.Reading}); why != store.RefusedUnanswered || err != nil { // it stays there
 		t.Errorf("%q, %v", why, err)
 	}
 	if waited := time.Since(began); waited < roomDrawn {
@@ -930,6 +933,7 @@ func TestKeyWhileTheSessionIsLookedAt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	k.closesOnEnter()
 	release, ok := k.runs.tryAcquire(k.row.ID)
 	if !ok {
 		t.Fatal("the session is held")

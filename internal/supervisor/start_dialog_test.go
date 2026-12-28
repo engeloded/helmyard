@@ -60,6 +60,7 @@ func TestStartQuestionIsAnsweredInChat(t *testing.T) {
 	k.fresh(t)
 	k.in(t, "", "", time.Time{})
 	k.view = harness.Screen{Styled: codexTrust, CursorX: 1, CursorY: 5}
+	k.closesOnEnter()
 	got = read(t)
 	changed := Seen{Text: strings.Replace(seen(k.view), "Back", "Quit", 1), Reading: got.Reading}
 	if refusal, err := k.PressDialogKey(ctx, k.row.ID, "1", changed); err != nil || refusal != store.RefusedQuestion || len(k.keys) > 0 {
@@ -235,6 +236,7 @@ func TestNumberInHooksReview(t *testing.T) {
 		}
 		return nil
 	}
+	k.closesOnEnter()
 	got, err := k.AgentScreen(ctx, k.row.ID)
 	if err != nil || !got.Start {
 		t.Fatalf("%+v, %v", got, err)
@@ -333,6 +335,7 @@ func TestHooksReviewWithAConversation(t *testing.T) {
 		}
 		return nil
 	}
+	k.closesOnEnter()
 	got, err := k.AgentScreen(ctx, k.row.ID)
 	if err != nil || !got.Start || got.Cut {
 		t.Fatalf("%+v, %v", got, err)
@@ -369,6 +372,7 @@ func TestTrustOfCodex(t *testing.T) {
 			}
 			return nil
 		}
+		k.closesOnEnter()
 		got, err := k.AgentScreen(ctx, k.row.ID)
 		if err != nil || !got.Start || got.Cut {
 			t.Fatalf("%s: %+v, %v", name, got, err)
