@@ -275,6 +275,20 @@ func ReadHookFolders(dir string) ([]string, error) {
 // setupFile is there once the user was through the first-run page, or left it.
 const setupFile = "setup.json"
 
+// setupOpenFile is there when a command wrote the first configuration, before the user was in the browser.
+const setupOpenFile = "setup-open.json"
+
+// SetupOpen reports whether WriteSetupOpen was called for this folder.
+func SetupOpen(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, setupOpenFile))
+	return err == nil
+}
+
+// WriteSetupOpen records that the first-run page is still to come, although there is a configuration.
+func WriteSetupOpen(dir string, at time.Time) error {
+	return writeJSON(filepath.Join(dir, setupOpenFile), map[string]time.Time{"since": at.UTC()})
+}
+
 // SetupDone reports whether WriteSetupDone was called for this folder.
 func SetupDone(dir string) bool {
 	_, err := os.Stat(filepath.Join(dir, setupFile))

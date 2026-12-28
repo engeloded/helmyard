@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
@@ -22,6 +23,8 @@ type Host struct {
 	OS  string
 	Run service.Runner
 	UID int
+	// User is the name for the commands that are shown.
+	User string
 	// DataDir, ConfigFile, Socket (tmux's) and UnitFile are where the app keeps these.
 	DataDir, ConfigFile, Socket, UnitFile string
 	// Lookup resolves a name as the system does; nil is the system's own.
@@ -93,7 +96,8 @@ func (h *Host) systemd(ctx context.Context) []Check {
 	}
 	linger := Check{Area: "linger", Level: OK, Message: "on: the daemon starts at boot"}
 	if !(service.Manager{Run: h.Run}).Linger(ctx, h.UID) {
-		linger = Check{"linger", Warn, "off: nothing starts at boot, and a logout ends the sessions", "loginctl enable-linger"}
+		linger = Check{"linger", Warn, "off: Helmyard and its sessions stop when you log out of this machine, and nothing starts at boot",
+			"sudo loginctl enable-linger " + cmp.Or(h.User, `"$USER"`)}
 	}
 	return []Check{check, linger}
 }

@@ -1,6 +1,6 @@
-import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Outlet, useRouterState } from '@tanstack/react-router'
 import { MoreHorizontal, Search } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Canopy } from '@/components/Canopy'
@@ -35,6 +35,7 @@ import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
 import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
 import { useInstallPrompt } from '@/lib/useInstallPrompt'
+import { useSetupOffer } from '@/hooks/useSetupOffer'
 import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
 import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
 import { useLayout } from '@/lib/view'
@@ -91,14 +92,7 @@ function Shell() {
   useSystemBack()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
-  // A new install opens its setup, once for each load of the page: whoever leaves it is let go.
-  const navigate = useNavigate()
-  const offered = useRef(false)
-  useEffect(() => {
-    if (!healthz?.setup || offered.current || pathname !== '/') return
-    offered.current = true
-    void navigate({ to: '/setup', replace: true })
-  }, [healthz?.setup, pathname, navigate])
+  useSetupOffer(healthz?.setup === true)
 
   // Canonical touch-shell predicate: mobile-width viewport OR a coarse primary
   // pointer (useCoarsePointer = isMobile || pointer-coarse — see

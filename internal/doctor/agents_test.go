@@ -312,3 +312,34 @@ func TestWithoutADaemonItSaysWhatItLeftOut(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+func TestOneOfTheBuiltInAgentsIsEnough(t *testing.T) {
+	for name, c := range map[string]struct {
+		config string
+		gone   []string
+		ask    string
+		want   doctor.Level
+	}{
+		"the other one is there":    {"", []string{"codex"}, "", doctor.OK},
+		"another setting":           {"theme: {clock: false}\n", []string{"codex"}, "", doctor.OK},
+		"none is there":             {"", []string{"codex", "claude"}, "", doctor.Fail},
+		"it was asked for":          {"", []string{"codex"}, "codex", doctor.Fail},
+		"it is configured":          {"agents: {claude: {harness: claude}, codex: {harness: codex}}\n", []string{"codex"}, "", doctor.Fail},
+		"it is the default by name": {"default_agent: codex\n", []string{"codex"}, "", doctor.Fail},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, c.config)
+			for _, program := range c.gone {
+				r.check(os.Remove(filepath.Join(r.dir, "bin", program)))
+			}
+			checks, said := r.run(context.Background(), func(o *doctor.Options) { o.NoAgents, o.Agent = c.ask == "", c.ask })
+			if got := find(t, checks, "agent codex"); got.Level != c.want {
+				t.Errorf("%+v\n%s", got, said)
+			}
+			fails := slices.ContainsFunc(checks, func(one doctor.Check) bool { return one.Level == doctor.Fail })
+			if fails != (c.want == doctor.Fail) {
+				t.Errorf("%s", said)
+			}
+		})
+	}
+}

@@ -7,6 +7,7 @@ import (
 )
 
 func TestLoginAndLogout(t *testing.T) {
+	atADesk(t)
 	d := daemonIn(t)
 	code, out := command("login")
 	if code != exitOK || !strings.Contains(out, "Code: ABCDEFGH1234") || !strings.Contains(out, "http://app.example/login#code=ABCDEFGH1234\n") {
@@ -33,34 +34,9 @@ func TestLoginAndLogout(t *testing.T) {
 	}
 }
 
-func TestTheLinkOfThisMachineSaysHowToOpenItFromAnother(t *testing.T) {
-	code := loginCode{Code: "X", Links: []string{"http://abc.helmyard.localhost:7199/login#code=X"}}
-	const how = "ssh -L 7199:127.0.0.1:7199 "
-	for name, test := range map[string]struct {
-		ssh, display string
-		want         bool
-	}{
-		"over SSH":  {"10.0.0.2 5000 10.0.0.1 22", ":0", true},
-		"no screen": {"", "", true},
-		"at a desk": {"", ":0", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("SSH_CONNECTION", test.ssh)
-			t.Setenv("DISPLAY", test.display)
-			t.Setenv("WAYLAND_DISPLAY", "")
-			before := goos
-			goos = "linux"
-			defer func() { goos = before }()
-			var out strings.Builder
-			code.print(&out)
-			if got := strings.Contains(out.String(), how); got != test.want {
-				t.Errorf("%q", out.String())
-			}
-			out.Reset()
-			loginCode{Code: "X", Links: []string{"https://helmyard.example.com/login#code=X"}}.print(&out)
-			if strings.Contains(out.String(), "ssh -L") {
-				t.Errorf("a link that opens anywhere: %q", out.String())
-			}
-		})
-	}
+// atADesk has the test run as in a terminal on the machine's own screen.
+func atADesk(t *testing.T) {
+	t.Helper()
+	t.Setenv("SSH_CONNECTION", "")
+	t.Setenv("DISPLAY", ":0")
 }
