@@ -71,6 +71,14 @@ func loginEnv() map[string]string {
 	return found
 }
 
+// LoginEnv is what sessions get for these variables, for a program that has to find the same agents
+// and the same folders. The PATH can be pinned.
+func LoginEnv() map[string]string {
+	found := loginEnv()
+	found[pathName] = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), found[pathName])
+	return found
+}
+
 // LoginPath is the PATH that sessions get from a daemon with this one, for the installer.
 func LoginPath(goos, shell, path string) (string, error) {
 	found, err := askLogin(goos, shell, []string{pathName + "=" + path}, loginNames)

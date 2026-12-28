@@ -136,6 +136,10 @@ func TestLoginEnv(t *testing.T) {
 	if got := loginEnv(); got["CODEX_HOME"] != "/of/the/daemon" || got["PATH"] == "" {
 		t.Fatalf("without an answer: %q", got)
 	}
+	t.Setenv("HELMYARD_SESSION_PATH", "/pinned")
+	if got := LoginEnv(); got["PATH"] != "/pinned" || got["CODEX_HOME"] != "/of/the/daemon" {
+		t.Fatalf("with a pinned PATH: %q", got)
+	}
 }
 
 func TestADamagedExitRecordIsNoEnd(t *testing.T) {

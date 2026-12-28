@@ -8,11 +8,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/supervisor"
 )
 
 // agentsHere looks for the agents in this terminal's PATH. Without a configuration it knows their
@@ -28,6 +30,20 @@ func agentsHere(c *config.Config) (found func(store.Harness) bool, codex func() 
 		}
 }
 
+// asSession gives this process the folders of the agents and the PATH that sessions get, which a command
+// over SSH does not have by itself. What else is in the PATH of this terminal is looked at after that.
+func asSession() error {
+	for name, value := range supervisor.LoginEnv() {
+		if name == "PATH" {
+			value += string(filepath.ListSeparator) + os.Getenv(name)
+		}
+		if err := os.Setenv(name, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // hooksCommand installs the agents' hooks, has Codex approve them, removes them or says how they are.
 func hooksCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || !slices.Contains([]string{"install", "approve", "uninstall", "status"}, args[0]) {
@@ -37,6 +53,10 @@ func hooksCommand(args []string, stdout, stderr io.Writer) int {
 	action := args[0]
 	home, err := os.UserHomeDir()
 	if err != nil {
+		fmt.Fprintln(stderr, "helmyard:", err)
+		return exitFailed
+	}
+	if err := asSession(); err != nil {
 		fmt.Fprintln(stderr, "helmyard:", err)
 		return exitFailed
 	}

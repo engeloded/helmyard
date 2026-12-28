@@ -11,6 +11,7 @@ import (
 // test's environment.
 func TestHooksInstallStatusAndUninstall(t *testing.T) {
 	h := newHome(t)
+	h.more = []string{"HELMYARD_SESSION_PATH=/usr/bin:/bin"} // and no agents of this machine
 	claude := filepath.Join(h.dir, ".claude", "settings.json")
 	codex := filepath.Join(h.dir, ".codex", "hooks.json")
 

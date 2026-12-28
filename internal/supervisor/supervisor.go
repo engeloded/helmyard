@@ -196,10 +196,8 @@ func New(cfg Config) (*Supervisor, error) {
 			return AgentSpec{Name: string(store.HarnessShell), Harness: store.HarnessShell, Command: []string{"bash"}}
 		}
 	}
-	login := loginEnv()
-	if cfg.SessionPath == "" {
-		cfg.SessionPath = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), login[pathName])
-	}
+	login := LoginEnv()
+	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
 	s := &Supervisor{liveLog: findLiveLog, markKey: []byte(rand.Text()),
 		cfg:     cfg,
 		login:   login,
