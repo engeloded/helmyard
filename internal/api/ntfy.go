@@ -17,7 +17,7 @@ func (s *Server) ntfyTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.cfg.Config
-	to, public, origins, listen := c.Alerts.Ntfy, c.PublicURL, c.AllowedOrigins, s.cfg.Listen
+	to, public, allowed, listen := c.Alerts.Ntfy, c.PublicURL, c.AllowedOrigins, s.cfg.Listen
 	if body.Text == nil {
 		if !to.Enabled {
 			writeJSON(w, http.StatusConflict, apiError{Error: "ntfy is off: turn it on in the settings and apply them", Reason: "ntfy_off"})
@@ -33,7 +33,7 @@ func (s *Server) ntfyTest(w http.ResponseWriter, r *http.Request) {
 			refuseConfig(w, http.StatusUnprocessableEntity, check)
 			return
 		}
-		to, public, origins = check.Settings.Alerts.Ntfy, check.Settings.PublicURL, check.Settings.AllowedOrigins
+		to, public, allowed = check.Settings.Alerts.Ntfy, check.Settings.PublicURL, check.Settings.AllowedOrigins
 		if s.cfg.ListenBy == "" {
 			listen = check.Settings.Listen
 		}
@@ -42,7 +42,11 @@ func (s *Server) ntfyTest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{Error: "ntfy has no topic yet", Reason: "ntfy_off"})
 		return
 	}
-	base, _ := config.LinkBase(public, origins, listen)
+	record := ""
+	if s.cfg.Remote != nil {
+		record = s.cfg.Remote.Origin
+	}
+	base, _ := config.LinkBase(public, allowed, record, listen)
 	if err := notifier.NewNtfy(to, base).Test(r.Context()); err != nil {
 		writeJSON(w, http.StatusConflict, apiError{Error: err.Error(), Reason: "ntfy_failed"})
 		return
