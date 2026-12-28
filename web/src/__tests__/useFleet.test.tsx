@@ -32,6 +32,19 @@ it('opens nothing without other servers, and passes the list on as it is', async
   expect(createServerWebSocket).not.toHaveBeenCalled()
 })
 
+it('looks more often while one is away', async () => {
+  vi.useFakeTimers()
+  getServers.mockResolvedValue(list('offline'))
+  const { result } = renderHook(() => useFleet(own))
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  getServers.mockResolvedValue(list('online'))
+  await act(() => vi.advanceTimersByTimeAsync(3_000))
+  expect(result.current.servers?.[0].state).toBe('online')
+  const before = getServers.mock.calls.length
+  await act(() => vi.advanceTimersByTimeAsync(9_000))
+  expect(getServers.mock.calls.length).toBe(before)
+})
+
 it('adds what runs there, and keeps it while the server is away', async () => {
   getServers.mockResolvedValue(list('online'))
   const { result, unmount } = renderHook(() => useFleet(own))

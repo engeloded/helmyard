@@ -52,6 +52,8 @@ export interface WebTerminalProps {
   onMaximizeToggle?: () => void;
   /** The page's own controls among the keys of a touch screen. */
   touchControl?: ReactNode;
+  /** What the page says over the terminal, without a change of its size. */
+  overlay?: ReactNode;
 }
 
 export function WebTerminal({
@@ -68,6 +70,7 @@ export function WebTerminal({
   onLateNotice,
   onMaximizeToggle,
   touchControl,
+  overlay,
 }: WebTerminalProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResultIndex, setSearchResultIndex] = useState(0);
@@ -373,6 +376,7 @@ export function WebTerminal({
       <div className="relative z-10">
         <div className="pointer-events-none absolute inset-x-0 top-0">
           <ConnectionBanner state={connectionState} isInputRefused={isInputRefused} onReconnect={reconnect} />
+          {overlay}
           <TerminalNoticeBar
             notice={notice}
             isToldElsewhere={isInputRefused}

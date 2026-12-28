@@ -1,3 +1,4 @@
+import { useAway } from '@/hooks/useAway'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
 import { Link } from '@tanstack/react-router'
@@ -134,6 +135,7 @@ const TicketName = ({ ticket: { key, title } }: { ticket: NonNullable<About['tic
 )
 
 function Related({ title, sessions, onLeave }: { title: string; sessions: RelatedSession[]; onLeave?: () => void }) {
+  const isAway = useAway()
   return (
     <Part title={title}>
       <ul>
@@ -147,7 +149,7 @@ function Related({ title, sessions, onLeave }: { title: string; sessions: Relate
                 onClick={onLeave}
                 className="flex min-h-8 min-tap-44 items-center gap-2.5 rounded-lg px-2 text-[13px] hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <StateDot tone={over ? 'ended' : 'live'} label={s.state} />
+                <StateDot tone={over ? 'ended' : isAway(s.id) ? 'away' : 'live'} label={isAway(s.id) && !over ? 'not known' : s.state} />
                 <span className="min-w-0 flex-1 truncate">{s.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {over && s.end ? `${endWords(s.end).toLowerCase()} ${formatRelative(s.end.at)}` : s.harness === 'shell' ? 'shell' : s.agent}
