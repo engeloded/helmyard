@@ -55,10 +55,9 @@ nothing.
 
 ### Connected servers
 
-**This is being built** ([#35](https://github.com/engeloded/helmyard/issues/35)). You add a server from the command line. The home
-page then shows its live sessions with the server's name, and you can open them and type into them. "New", "Resume" and the
-history ask for which server. Recent work on the home page still knows only the main server. Servers are connected over SSH; HTTPS
-between them will come later, with the remote access from a browser.
+You add a server from the command line. The home page then shows its live sessions and recent work with the server's name, and you
+can open them and type into them. "New", "Resume" and the history ask for which server. Projects and activity on the home page are
+those of the main server. Servers are connected over SSH; HTTPS between them will come later, with the remote access from a browser.
 
 One Helmyard can reach another over SSH, so that only the first has to be reachable from your phone. Helmyard must be installed and
 running on both, and `ssh my-vm` must work in a terminal on the first one, where you run:
@@ -73,8 +72,8 @@ again.
 
 | To | Run |
 |---|---|
-| See the connections | `helmyard servers` |
-| End one, here | `helmyard servers remove my-vm` |
+| See the connections | `helmyard servers`, or Settings, Servers |
+| End one, here | `helmyard servers remove my-vm`, or Remove there |
 | See who may use this machine's Helmyard | `helmyard peers` |
 | End that, on the machine itself | `helmyard peers remove NAME` |
 
@@ -89,6 +88,10 @@ with the server's name:
 - The bell must be on at the connected server (`alerts.browser`), which it is by default. It keeps its last 50 alerts, and
   the main one the last 25 of each server.
 - Dismissing an alert on the main server does not dismiss it on the other one.
+
+When one of the two Helmyards is too old for the other, the page says which one. Until you update it, you see what runs on that
+server and get its alerts, but cannot open or start sessions there. If the connected one is older, Settings, Servers can update it.
+Two different releases that still fit each other work as usual.
 
 And about the connection:
 

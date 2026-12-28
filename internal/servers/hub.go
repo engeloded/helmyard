@@ -386,9 +386,8 @@ func leave(ctx context.Context, link *peer.Link) bool {
 	return response.Body.Close() == nil && response.StatusCode == http.StatusNoContent
 }
 
-// Open is the way to a server that is connected and fits this one. Its live list is there also when
-// it does not fit.
-func (h *Hub) Open(key string, live bool) (http.RoundTripper, error) {
+// Open is the way to a server that is connected and fits this one, or to what is there at any level.
+func (h *Hub) Open(key string, anyLevel bool) (http.RoundTripper, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	m, err := h.find(key)
@@ -397,7 +396,7 @@ func (h *Hub) Open(key string, live bool) (http.RoundTripper, error) {
 		return nil, err
 	case m.link == nil:
 		return nil, ErrOffline
-	case m.status.Update != "" && !live:
+	case m.status.Update != "" && !anyLevel:
 		return nil, ErrVersion
 	}
 	return m.link.Transport(), nil

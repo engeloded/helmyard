@@ -98,6 +98,12 @@ func Routes() []string { return slices.Concat(forwarded, live) }
 // any level can read it.
 func IsLiveList(path string) bool { return path == "/api/ws" || path == "/api/sessions/derived" }
 
+// ForAnyLevel reports whether a Helmyard of any level can be asked for path: the live list, and the
+// update that ends the difference. Those only ever gain fields.
+func ForAnyLevel(path string) bool {
+	return IsLiveList(path) || path == "/api/update" || path == "/api/update/check"
+}
+
 // Only serves these routes with next, and refuses every other.
 func Only(routes []string, next http.Handler) http.Handler {
 	mux := http.NewServeMux()

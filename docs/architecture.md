@@ -103,6 +103,8 @@ what is worth an alert and when. The ledger keeps the id of the last bell that w
 comes twice or is lost. Before anything is sent, the hub looks in the server's live list whether it still waits. The notifier then
 sends it like its own, and remembers what was sent.
 
+A server whose `peer.APILevel` is another gives only its live list, its bell and its update.
+
 A transport only opens a stream of bytes, or says why it could not and whether to try again. SSH is the first one.
 
 [SECURITY.md](../SECURITY.md) has the limits of all this.

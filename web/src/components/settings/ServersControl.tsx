@@ -58,7 +58,7 @@ export function ServersControl({ id, describedBy, value, onSet }: ServersControl
       ))}
       <Button variant="outline" size="sm" className="min-tap-44 gap-1.5" onClick={() => set([...servers, { name: '', url: '' }])}>
         <Plus aria-hidden="true" className="h-4 w-4" />
-        Add server
+        Add link
       </Button>
     </div>
   )

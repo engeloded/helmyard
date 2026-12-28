@@ -21,7 +21,7 @@ import { useSessionDialogs } from '@/components/SessionDialogs'
 import { Button } from '@/components/ui/button'
 import { YardSummary } from '@/components/YardSummary'
 import { useListPlace } from '@/hooks/useListPlace'
-import { useHome } from '@/hooks/useHome'
+import { useHome, useRecent } from '@/hooks/useHome'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { startersOf, useAgents, useQuickStart } from '@/hooks/useQuickStart'
 import { plural } from '@/lib/plural'
@@ -46,7 +46,7 @@ export function HomePage() {
   // A server that is no longer there hides nothing. The list of the simple view has a filter of its own.
   const only = layout === 'full' && asked !== undefined && servers.length > 0 && (asked === '' || servers.some((s) => s.key === asked)) ? asked : null
   const snapshot = useMemo(() => (all && only !== null ? onlyServer(all, only) : all), [all, only])
-  // What stands beside the live sessions is only of this server.
+  // Projects, activity and what to recover are only of this server.
   const ownShown = only === null || only === ''
   // The server that the dialog starts with, '' for this one.
   const [launchOn, setLaunchOn] = useState<string | null>(null)
@@ -57,6 +57,7 @@ export function HomePage() {
   const changed = () => setChanges((n) => n + 1)
   const { actionsOf, dialog } = useSessionDialogs(toast, changed, servers)
   const { data: home, error: homeError } = useHome(all, changes)
+  const recent = useRecent(home?.recent, servers, only, all, changes)
   const agents = useAgents()
   const starters = startersOf(agents)
   const quick = useQuickStart()
@@ -74,7 +75,7 @@ export function HomePage() {
 
   const isBrief = isList && live > 0
   // Without what runs, there may be nothing for the wide column. Then the others share its place.
-  const hasWork = layout === 'full' || live === 0 || Boolean(snapshot?.recovery_count || snapshot?.progress.length || home?.recent.length)
+  const hasWork = layout === 'full' || live === 0 || Boolean(snapshot?.recovery_count || snapshot?.progress.length || recent.length)
   const recovery = ownShown && snapshot && snapshot.recovery_count > 0 && (
     <Section title="To recover" aside={<span className="tabular-nums">{plural(snapshot.recovery_count, 'session')}</span>}>
       <RecoveryList stamp={`${snapshot.recovery_count} ${changes}`} onChanged={changed} />
@@ -132,10 +133,10 @@ export function HomePage() {
 
             {recovery}
 
-            {ownShown && home && home.recent.length > 0 && (
+            {recent.length > 0 && (
               <Section title="Recent work" aside={<HistoryLink />}>
                 <ul className="glass divide-y divide-border rounded-[1.375rem]">
-                  {home.recent.map((session) => (
+                  {recent.map((session) => (
                     <PastRow key={session.id} session={session} {...actionsOf(session)} onResume={() => void quick.resume(session)} />
                   ))}
                 </ul>
