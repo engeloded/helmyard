@@ -178,7 +178,11 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt strin
 	if err != nil {
 		return row, "", err
 	}
-	argv, err := s.argv(build, spec, told, prompt)
+	name, err := s.startName(row)
+	if err != nil {
+		return row, "", err
+	}
+	argv, err := s.argv(build, spec, told, prompt, name)
 	if err != nil {
 		return row, "", err
 	}

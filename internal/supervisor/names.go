@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/agentname"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -260,10 +261,12 @@ func (s *Supervisor) look(ctx context.Context, rows []store.Session) error {
 	read, err := s.readNames(ctx, rows)
 	errs := []error{err}
 	for _, row := range rows {
+		var err error
 		if found, ok := read[row.ID]; ok {
-			if err := s.noteName(ctx, row, found); err != nil {
-				errs = append(errs, fmt.Errorf("session %s: its name: %w", row.ID, err))
-			}
+			err = s.noteName(ctx, row, found)
+		}
+		if err = errors.Join(err, s.handOver(row)); err != nil {
+			errs = append(errs, fmt.Errorf("session %s: its name: %w", row.ID, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -298,6 +301,41 @@ func (s *Supervisor) noteName(ctx context.Context, row store.Session, found agen
 		s.showLabel(ctx, row)
 	}
 	return nil
+}
+
+// handOver leaves for the hook of the agent what that is still to get, or nothing. The caller holds
+// names.mu.
+func (s *Supervisor) handOver(row store.Session) error {
+	if !harness.NamingOf(row.Harness).WithMessage {
+		return nil
+	}
+	known, _, err := s.cfg.Store.AgentName(row.ID)
+	if err != nil {
+		return err
+	}
+	if known.Wanted == "" || known.Conversation == "" {
+		return agentname.Remove(s.cfg.DataDir, row.ID)
+	}
+	return agentname.Write(s.cfg.DataDir, row.ID, agentname.Handover{Conversation: known.Conversation, Over: known.Seen, Name: known.Wanted})
+}
+
+// startName is the name that a start gives the conversation, "" to leave it: the label, when the
+// agent is still to get it or had it. The second repairs one that another program renamed, of which
+// Claude itself keeps the old name. A label that differs on purpose is not forced on it.
+func (s *Supervisor) startName(row store.Session) (string, error) {
+	known, _, err := s.cfg.Store.AgentName(row.ID)
+	if err != nil || row.Label == "" || known.Wanted == "" && !harness.SameName(known.Seen, row.Label) {
+		return "", err
+	}
+	return row.Label, nil
+}
+
+// forgetName drops what is kept of a session's name outside of the ledger.
+func (s *Supervisor) forgetName(sessionID string) error {
+	s.names.mu.Lock()
+	defer s.names.mu.Unlock()
+	delete(s.names.retries, sessionID)
+	return agentname.Remove(s.cfg.DataDir, sessionID)
 }
 
 // readNames reads the name that each session's agent has now. A session that is absent has none that
@@ -429,5 +467,12 @@ func (s *Supervisor) rename(ctx context.Context, id, label string) (store.Sessio
 	}
 	found := read[id] // zero when it could not be read
 	next := renamed(label, was, found.conversation, found.name, s.names.sent[id])
-	return s.cfg.Store.Rename(id, label, &next)
+	row, err = s.cfg.Store.Rename(id, label, &next)
+	if err != nil {
+		return store.Session{}, err
+	}
+	if err := s.handOver(row); err != nil { // the next look tries again
+		log.Printf("session %s: its agent does not get the new name yet: %v", id, err)
+	}
+	return row, nil
 }

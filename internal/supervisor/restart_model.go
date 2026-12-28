@@ -144,11 +144,15 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	}
 	next := row
 	next.Model, next.PermissionMode = with.model, with.mode
+	name, err := s.startName(row)
+	if err != nil {
+		return err
+	}
 	argv, err := s.argv(func(h store.Harness, o harness.Options) ([]string, error) {
 		o.Effort = with.effort
 		o.MayBypass = slices.Contains(harness.ModesOf(h, old.Argv).Offered, store.PermissionYolo)
 		return build(h, o)
-	}, spec, next, "")
+	}, spec, next, "", name)
 	if err != nil {
 		return err
 	}

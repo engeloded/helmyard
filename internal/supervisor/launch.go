@@ -111,7 +111,11 @@ func (s *Supervisor) prepare(req LaunchRequest) (row store.Session, argv []strin
 			return store.Session{}, nil, err
 		}
 	}
-	argv, err = s.argv(build, req.Agent, row, req.Prompt)
+	name := ""
+	if nameToGet(req, row) != nil {
+		name = row.Label
+	}
+	argv, err = s.argv(build, req.Agent, row, req.Prompt, name)
 	if err != nil && row.Harness.IsShell() {
 		return store.Session{}, nil, invalid{err} // it names the configured command, which is no secret
 	}
@@ -223,10 +227,10 @@ func ownSubagents(req LaunchRequest) bool {
 }
 
 // argv builds the full command line, with the program's absolute path.
-func (s *Supervisor) argv(build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt string) ([]string, error) {
+func (s *Supervisor) argv(build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt, name string) ([]string, error) {
 	argv, err := build(row.Harness, harness.Options{
 		Command: spec.Command, Model: row.Model, Effort: row.Effort, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID,
-		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck,
+		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck, Name: name, NameHook: s.cfg.Executable,
 		DraftURL: s.draftURL(row.ID), DraftHeaders: map[string]string{chat.DraftHeader: s.cfg.DraftKey.Secret(row.ID)},
 	})
 	if err != nil {

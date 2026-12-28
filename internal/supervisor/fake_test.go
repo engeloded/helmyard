@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/engeloded/helmyard/internal/agentname"
 	"github.com/engeloded/helmyard/internal/envelope"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/procfs"
@@ -30,6 +31,11 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
 		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
 		os.Exit(75)
+	}
+	// A real Claude of a test calls the test program as its hook for names.
+	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {
+		agentname.Hook(os.Stdin, os.Stdout)
+		os.Exit(0)
 	}
 	switch filepath.Base(os.Args[0]) {
 	case "claude":
@@ -164,7 +170,8 @@ func fakeClaude(args []string) string {
 
 var fakeTitle = regexp.MustCompile(`"customTitle":"([^"]*)"`)
 
-// sayTitle writes a title as Claude does, with a message of the folder, which every real transcript has.
+// sayTitle writes a title as Claude does. It is no message. The folder, which every real transcript
+// has in its messages, stands in it here.
 func sayTitle(path, name string) {
 	cwd, err := os.Getwd()
 	must(err)
@@ -173,11 +180,8 @@ func sayTitle(path, name string) {
 
 func titleIn(path, cwd, name string) {
 	must(os.MkdirAll(filepath.Dir(path), 0o700))
-	message, err := json.Marshal(map[string]any{"type": "user", "cwd": cwd, "message": map[string]string{"role": "user", "content": "hello"}})
+	title, err := json.Marshal(map[string]string{"type": "custom-title", "customTitle": name, "cwd": cwd})
 	must(err)
-	title, err := json.Marshal(map[string]string{"type": "custom-title", "customTitle": name})
-	must(err)
-	sayTo(path, string(message))
 	sayTo(path, string(title))
 }
 

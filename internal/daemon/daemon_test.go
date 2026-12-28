@@ -16,10 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/agentname"
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/envelope"
+	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/procfs"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
@@ -36,6 +38,11 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
 		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
 		os.Exit(75)
+	}
+	// A real Claude of a test calls the test program as its hook for names.
+	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {
+		agentname.Hook(os.Stdin, os.Stdout)
+		os.Exit(0)
 	}
 	switch filepath.Base(os.Args[0]) {
 	case "claude", "codex":

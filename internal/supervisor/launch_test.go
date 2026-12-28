@@ -59,6 +59,7 @@ func TestEveryAgentIsLaunchedStoppedAndResumed(t *testing.T) {
 			}
 			want, err := harness.ResumeArgv(row.Harness, harness.Options{
 				Command: r.agents[name].Command, Model: "big", PermissionMode: store.PermissionAsk, ConversationID: first.Conversation,
+				NameHook: r.cfg.Executable, Name: "My session",
 			})
 			if err != nil {
 				t.Fatal(err)
