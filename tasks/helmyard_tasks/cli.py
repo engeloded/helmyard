@@ -13,9 +13,10 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
-from helmyard_tasks import backups, importing, projects, publication_status, publish_commands, restoring, returning
+from helmyard_tasks import backups, projects
 from helmyard_tasks.backend import TaskBackend
 from helmyard_tasks.branch import check_branch
 from helmyard_tasks.cli_parser import axis_dest, build_parser
@@ -353,9 +354,9 @@ COMMANDS: dict[str, Callable[[TaskBackend, argparse.Namespace], Answer]] = {
     "board": _board,
     "status": _board,
     "release-rollup": _release_rollup,
-    "publication": lambda backend, _args: publish_commands.publication(backend),
+    "publication": lambda backend, _args: _publish_commands().publication(backend),
     "backup": _backup,
-    "export": lambda backend, args: publish_commands.write_export(backend, args.folder),
+    "export": lambda backend, args: _publish_commands().write_export(backend, args.folder),
     "validate": _validate,
     "migrate": _migrate,
     "reconcile-index": _reconcile_index,
@@ -423,7 +424,16 @@ def _add_project(args: argparse.Namespace, places: Places) -> int:
     )
 
 
+def _publish_commands() -> ModuleType:
+    """Not loaded for the commands that agents give all day. A test names all such modules."""
+    from helmyard_tasks import publish_commands
+
+    return publish_commands
+
+
 def _import(args: argparse.Namespace, places: Places) -> int:
+    from helmyard_tasks import importing, returning
+
     if args.undo and args.database is not None:
         raise ProjectChoiceError("--database is for the way into a database, not for --undo")
     if args.write and not args.undo:
@@ -440,6 +450,8 @@ def _import(args: argparse.Namespace, places: Places) -> int:
 
 
 def _restore(args: argparse.Namespace, places: Places) -> int:
+    from helmyard_tasks import restoring
+
     wish = restoring.Wish(args.backup, args.published, args.root, args.remote, args.branch, args.leave_waiting)
     if wish == restoring.Wish() and not args.apply:
         found = restoring.backups_of(places, args.name)
@@ -450,13 +462,13 @@ def _restore(args: argparse.Namespace, places: Places) -> int:
 
 
 def _project_publish(args: argparse.Namespace, places: Places) -> int:
-    code, answer = publish_commands.project_publish(places, args)
+    code, answer = _publish_commands().project_publish(places, args)
     _done(args, answer, publish_text(answer))
     return code
 
 
 def _publish(project: Project, args: argparse.Namespace, places: Places) -> int:
-    code, answer = publish_commands.publish(places, project.name, args)
+    code, answer = _publish_commands().publish(places, project.name, args)
     if args.background:
         return code
     if args.use_json:
@@ -583,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
             return _main(name, words, argv)
         except TooSlow:
             if name is not None and _makes_a_pass(argv):
-                publish_commands.note_slow(Places.from_environment(), name)
+                _publish_commands().note_slow(Places.from_environment(), name)
             raise
 
     def work() -> int:
@@ -592,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
     publishes = words[:1] == ["publish"] or words[:2] == ["project", "publish"] or (
         words[:2] == ["project", "restore"] and "--published" in words
     )
-    return publish_commands.alone(work) if publishes else work()
+    return _publish_commands().alone(work) if publishes else work()
 
 
 def _main(name: str | None, rest: list[str], argv: list[str]) -> int:
@@ -657,7 +669,11 @@ def _run(project: Project, args: argparse.Namespace) -> int:
 
 def _warn_of_publication(project: Project, backend: TaskBackend) -> None:
     """After a write, beside its answer: that what is sent does not arrive."""
-    found = publication_status.short(project, backend.publication) if isinstance(backend, SqliteBackend) else None
+    if not isinstance(backend, SqliteBackend) or backend.publication is None:
+        return
+    from helmyard_tasks import publication_status
+
+    found = publication_status.short(project, backend.publication)
     if found is not None and found["reason"] is not None:
         print(f"note: publishing is {found['state']}. {found['reason']}", file=sys.stderr)
 
