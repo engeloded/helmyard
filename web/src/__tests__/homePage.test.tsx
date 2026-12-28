@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, within, waitFor } from '@testing-library/react'
+import type { SessionListQuery } from '../api/types'
 import { summarize } from '../components/YardSummary'
-import { calls, groupOf, homeOf, make, renderHome, resetWorld, snapshotOf, waitOf, world } from './homeHarness'
+import { calls, groupOf, historyOf, homeOf, make, renderHome, resetWorld, snapshotOf, waitOf, world } from './homeHarness'
 
 vi.mock('../api/client', async () => {
   const { world } = await import('./homeWorld')
@@ -10,7 +11,7 @@ vi.mock('../api/client', async () => {
     listSessions: () => Promise.resolve(world.history({})),
     getHome: () => Promise.resolve(world.home),
     getFolderChoices: () => world.choices(),
-    getHistory: () => Promise.resolve(world.history({})),
+    getHistory: (query: SessionListQuery, server?: string) => { calls.history(query, server); return Promise.resolve(world.history(query)) },
     listRecovery: () => Promise.resolve(world.recovery),
     getAgents: () => Promise.resolve(world.agents),
     getAgentConfig: () => Promise.resolve(world.agentConfig),
@@ -418,10 +419,25 @@ describe('HomePage with other servers', () => {
 
   it('keeps the last known sessions of a server that is away, and says why', async () => {
     world.snapshot = both()
-    world.servers = [{ ...there, state: 'attention', problem: 'The key was refused.' }]
+    world.servers = [{ ...there, state: 'attention', problem: 'the key was refused' }]
     renderHome()
-    expect(await screen.findByText('my-vm is not connected and needs you. The key was refused.')).toBeInTheDocument()
+    expect(await screen.findByText('my-vm is not connected and needs you: the key was refused.')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'there' })).getByText('(offline)')).toBeInTheDocument()
+  })
+
+  it('has the recent work of all servers that can be asked, the latest first', async () => {
+    const ended = (id: string, label: string, at: string) => ({ ...make({ id, label, state: 'dead' }), end: { outcome: 'finished' as const, at } })
+    world.snapshot = both()
+    world.servers = [there, { ...there, key: 'zzzzz1', name: 'old', update: 'there' }, { ...there, key: 'zzzzz2', name: 'away', state: 'offline' }]
+    world.home = homeOf({ recent: [ended('r1', 'here first', '2026-06-27T10:00:00Z'), ended('r2', 'here last', '2026-06-27T08:00:00Z')] })
+    world.history = () => historyOf([ended('kf3x9a~r', 'far', '2026-06-27T09:00:00Z')])
+    renderHome()
+    const recent = await screen.findByRole('region', { name: 'Recent work' })
+    await waitFor(() => expect(rows(recent)).toEqual(['here first', 'far', 'here last']))
+    expect(within(recent).getByText('my-vm')).toBeInTheDocument()
+    expect(new Set(calls.history.mock.calls.map(([, server]) => server))).toEqual(new Set(['kf3x9a']))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Servers' })).getByRole('button', { name: /my-vm/ }))
+    await waitFor(() => expect(rows(screen.getByRole('region', { name: 'Recent work' }))).toEqual(['far']))
   })
 
   it('opens a shell on the server of the group', async () => {

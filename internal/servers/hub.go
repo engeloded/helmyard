@@ -58,6 +58,8 @@ type Status struct {
 	// only a look at what runs.
 	Update string `json:"update,omitempty"`
 	Alerts bool   `json:"alerts"`
+	// OwnSSH says that the user's own SSH setup is used: no key was made, and nothing written there.
+	OwnSSH bool `json:"own_ssh,omitempty"`
 }
 
 // Ledger is what a Hub needs of store.Store.
@@ -125,7 +127,7 @@ func New(cfg Config) (*Hub, error) {
 
 func newMember(row store.Server) *member {
 	m := &member{Server: row, wake: make(chan struct{}, 1), done: make(chan struct{})}
-	m.status = Status{Key: row.Key, Name: row.Name, Address: row.Address, State: Connecting}
+	m.status = Status{Key: row.Key, Name: row.Name, Address: row.Address, State: Connecting, OwnSSH: row.Credential == store.CredentialUserSSH}
 	if !row.SeenAt.IsZero() {
 		m.status.SeenAt = &row.SeenAt
 	}
@@ -386,9 +388,8 @@ func leave(ctx context.Context, link *peer.Link) bool {
 	return response.Body.Close() == nil && response.StatusCode == http.StatusNoContent
 }
 
-// Open is the way to a server that is connected and fits this one. Its live list is there also when
-// it does not fit.
-func (h *Hub) Open(key string, live bool) (http.RoundTripper, error) {
+// Open is the way to a server that is connected and fits this one, or to what is there at any level.
+func (h *Hub) Open(key string, anyLevel bool) (http.RoundTripper, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	m, err := h.find(key)
@@ -397,7 +398,7 @@ func (h *Hub) Open(key string, live bool) (http.RoundTripper, error) {
 		return nil, err
 	case m.link == nil:
 		return nil, ErrOffline
-	case m.status.Update != "" && !live:
+	case m.status.Update != "" && !anyLevel:
 		return nil, ErrVersion
 	}
 	return m.link.Transport(), nil

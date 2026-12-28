@@ -4,7 +4,7 @@ import * as path from 'node:path'
 import { test, expect } from '@playwright/test'
 import { claudeTalk, needsPermission } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
-import { launch, showTerminal } from './helpers'
+import { daemonApi, launch, showTerminal } from './helpers'
 import { config, makeRun } from './setup'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
@@ -188,6 +188,57 @@ test('the bell has the questions of a connected server, also those from while th
       await expect(view).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${second.id}`))
       await again.close()
     }
+    await context.close()
+  } finally {
+    await teardown()
+  }
+})
+
+test('the Settings list the server with its state, say how to add one, and remove it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { hub, there, teardown } = await twoServers()
+  try {
+    const session = await launch('shell', 'ended there')
+    await daemonApi().post(`/sessions/${session.id}/kill`)
+    for (const phone of [false, true]) {
+      const context = await browser.newContext(phone ? { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage } : { storageState: hub.storage })
+      const page = await context.newPage()
+      const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`${name}-${phone ? 'phone' : 'desktop'}.png`), fullPage: true })
+      await page.goto(hub.state.baseURL)
+      const recent = page.getByRole('region', { name: 'Recent work' })
+      await expect(recent.getByRole('link', { name: 'Open session ended there' })).toBeVisible()
+      await expect(recent).toContainText('my-vm')
+      await picture('recent')
+
+      await page.goto(`${hub.state.baseURL}/settings/servers`)
+      const list = page.getByRole('region', { name: 'Connected servers' })
+      await expect(list.getByRole('listitem')).toContainText('Connected')
+      await expect(page.getByText('helmyard servers add my-vm')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+      await picture('settings')
+
+      // One of another version is only looked at. The daemons here are the same program, so the answer is made up.
+      await page.route('**/api/servers', async (route) => {
+        const answer = await route.fetch()
+        const said = await answer.json()
+        await route.fulfill({ response: answer, json: { ...said, items: said.items.map((one: object) => ({ ...one, version: '0.1.0', update: 'there' })) } })
+      })
+      await page.reload()
+      await expect(list.getByRole('button', { name: 'Look for an update of my-vm…' })).toBeVisible()
+      await picture('settings-old')
+      await page.unroute('**/api/servers')
+      await context.close()
+    }
+
+    const context = await browser.newContext({ storageState: hub.storage })
+    const page = await context.newPage()
+    await stopDaemon(there.state)
+    await page.goto(`${hub.state.baseURL}/settings/servers`)
+    await expect(page.getByRole('region', { name: 'Connected servers' })).toContainText('Offline', { timeout: 40_000 })
+    await page.screenshot({ path: test.info().outputPath('settings-away.png') })
+    await page.getByRole('button', { name: 'Remove my-vm' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+    await expect(page.getByText(/^None yet/)).toBeVisible()
     await context.close()
   } finally {
     await teardown()
