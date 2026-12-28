@@ -16,6 +16,7 @@ import (
 // HookSetup installs the agents' hooks. Nothing does that but the user's own click or command.
 type HookSetup interface {
 	Status(ctx context.Context) []hooks.Status
+	Missing() []store.Harness
 	Install(ctx context.Context, plan []string) error
 	Approve(ctx context.Context, plan []string) error
 }
@@ -91,6 +92,19 @@ func (s *Server) setupDone(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settled.Store(true)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// missingHooks are the agents here without the app's hooks, as another Helmyard is told. nil is
+// that nobody knows.
+func (s *Server) missingHooks() []string {
+	if s.cfg.HookSetup == nil {
+		return nil
+	}
+	out := []string{}
+	for _, h := range s.cfg.HookSetup.Missing() {
+		out = append(out, string(h))
+	}
+	return out
 }
 
 func (s *Server) answerHooks(ctx context.Context, w http.ResponseWriter) {

@@ -15,8 +15,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"text/tabwriter"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/authkeys"
@@ -25,6 +27,16 @@ import (
 	"github.com/engeloded/helmyard/internal/servers"
 	"github.com/engeloded/helmyard/internal/store"
 )
+
+const (
+	addressForms = "ADDRESS is what you would give to ssh: my-server, me@my-server, or ssh://me@my-server:2222 for another port."
+	installLine  = "curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh"
+	// askHooksWithin bounds what the list of servers waits for them.
+	askHooksWithin = 5 * time.Second
+)
+
+// withPort is a host with a port, as ssh does not take it. An IPv6 address alone has more colons.
+var withPort = regexp.MustCompile(`^([^:\[\]]+|(?:[^:\[\]]+@)?\[[^\[\]]+\]):([0-9]{1,5})$`)
 
 // errUnchanged ends an add to which the user did not agree.
 var errUnchanged = errors.New("nothing was changed")
@@ -73,7 +85,7 @@ func (c *call) listServers() error {
 		return err
 	}
 	if len(got.Items) == 0 {
-		fmt.Fprintln(c.stdout, "No servers. Add one with: helmyard servers add ADDRESS")
+		fmt.Fprintln(c.stdout, "No servers. Add one with: helmyard servers add ADDRESS\n"+addressForms)
 		return nil
 	}
 	table := tabwriter.NewWriter(c.stdout, 0, 8, 2, ' ', 0)
@@ -94,7 +106,66 @@ func (c *call) listServers() error {
 		}
 		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", one.Name, one.Address, one.State, seen, problem)
 	}
-	return table.Flush()
+	if err := table.Flush(); err != nil {
+		return err
+	}
+	for i, missing := range missingNow(got.Items) {
+		if text := hookAdvice(got.Items[i].Name, got.Items[i].Address, missing); text != "" {
+			fmt.Fprint(c.stdout, "\n", text)
+		}
+	}
+	return nil
+}
+
+// missingNow asks the servers that are online which hooks they lack: they may have been installed since
+// the connection was made. One that does not answer soon keeps what it said then.
+func missingNow(all []servers.Status) [][]string {
+	ctx, cancel := context.WithTimeout(context.Background(), askHooksWithin)
+	defer cancel()
+	out := make([][]string, len(all))
+	daemon, err := toDaemon()
+	var asking sync.WaitGroup
+	for i, one := range all {
+		if one.State != servers.Online || one.MissingHooks == nil {
+			continue
+		}
+		out[i] = one.MissingHooks
+		if err != nil {
+			continue
+		}
+		asking.Go(func() {
+			var now struct {
+				MissingHooks []string `json:"missing_hooks"`
+			}
+			if get(ctx, daemon, "/api/servers/"+url.PathEscape(one.Key)+"/api/healthz", &now) == nil && now.MissingHooks != nil {
+				out[i] = peer.AgentNames(now.MissingHooks)
+			}
+		})
+	}
+	asking.Wait()
+	return out
+}
+
+// onServer has the shell of another machine run Helmyard. It finds the program as the connection does:
+// where an install puts it, or else in the PATH.
+const onServer = `PATH="$HOME/.local/bin:$PATH" helmyard `
+
+// hookAdvice says what a server without hooks cannot do and how to install them, "" when none lacks.
+func hookAdvice(name, address string, missing []string) string {
+	if len(missing) == 0 {
+		return ""
+	}
+	var agents []string
+	for _, one := range missing {
+		agents = append(agents, map[string]string{"claude": "Claude Code", "codex": "Codex"}[one])
+	}
+	run := func(what string) string { return "  ssh -t " + typed(address) + " '" + onServer + what + "'\n" }
+	text := fmt.Sprintf("Sessions of %[1]s on %[2]s cannot say \"needs you\" yet: Helmyard's hooks are not installed there.\n"+
+		"To install them, run this here, on this computer:\n", strings.Join(agents, " and "), name) + run("hooks install")
+	if slices.Contains(missing, "codex") {
+		text += "Codex also has to approve them:\n" + run("hooks approve")
+	}
+	return text
 }
 
 func (c *call) removeServer(name string) error {
@@ -138,6 +209,9 @@ func (a *adding) run() error {
 	if !servers.ValidAddress(a.address) {
 		return fmt.Errorf("%q is no address for SSH: give what you would give to ssh, such as my-server or me@my-server", a.address)
 	}
+	if parts := withPort.FindStringSubmatch(a.address); parts != nil {
+		return fmt.Errorf("ssh does not take a port that way. Write: helmyard servers add %s", typed(sshURL(parts[1], parts[2])))
+	}
 	if !a.useMine && !isTerminal(os.Stdin.Fd()) {
 		return errors.New("this asks before it changes anything on the other machine, so run it in a terminal")
 	}
@@ -161,6 +235,10 @@ func (a *adding) run() error {
 	fmt.Fprintf(a.out, "Asking %s over SSH. Nothing is changed yet.\n", a.address)
 	offer, err := servers.Ask(a.program, a.address, a.out, a.id, peerName(a.self.Name), a.pair.Public)
 	if err != nil {
+		var problem *servers.Problem
+		if errors.As(err, &problem) && problem.Reason == servers.ReasonNotInstalled {
+			return fmt.Errorf("%w. To install it, run this on %s, then try again here:\n  %s", err, a.address, installLine)
+		}
 		return err
 	}
 	defer offer.Close()
@@ -288,6 +366,9 @@ func (a *adding) connect(offer *servers.Offer) (err error) {
 	fmt.Fprintf(a.out, "%s is connected.\n", a.name)
 	if !offer.Hello.Alerts {
 		fmt.Fprintln(a.out, "Its alerts are off, so you will not hear of its questions here. Turn on alerts.browser in its configuration.")
+	}
+	if text := hookAdvice(a.name, a.address, offer.Hello.MissingHooks); text != "" {
+		fmt.Fprint(a.out, "\n", text)
 	}
 	return nil
 }

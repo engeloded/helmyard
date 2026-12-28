@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/hooks"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 // over is a request as it comes in over the network, at 192.0.2.7:7171.
@@ -180,13 +181,15 @@ func TestTheFirstRun(t *testing.T) {
 }
 
 type fakeHooks struct {
-	asked []string
-	err   error
+	asked   []string
+	missing []store.Harness
+	err     error
 }
 
 func (f *fakeHooks) Status(context.Context) []hooks.Status {
 	return []hooks.Status{{Harness: "codex", Path: "/h", State: hooks.StateUnapproved, Plan: []string{"approve x"}}}
 }
+func (f *fakeHooks) Missing() []store.Harness { return f.missing }
 func (f *fakeHooks) Install(_ context.Context, plan []string) error {
 	f.asked = append(f.asked, "install "+strings.Join(plan, "+"))
 	return f.err

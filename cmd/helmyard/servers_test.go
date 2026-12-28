@@ -27,6 +27,9 @@ import (
 // Everything else is real: both programs, both daemons and the file.
 func fakeSSH(args []string) int {
 	fail := func(why string) int { fmt.Fprintln(os.Stderr, why); return 255 }
+	if len(args) == 3 && args[0] == "-t" { // as the user is told to type
+		args = []string{"-t", "--", args[1], args[2]}
+	}
 	i := slices.Index(args, "--")
 	if i < 0 || len(args) != i+3 {
 		return fail("Bad arguments")
@@ -274,6 +277,67 @@ func TestAddUseAndRemoveAServer(t *testing.T) {
 	}
 }
 
+// Nobody did the setup there. The user is told so with a command, which is run here as it was printed.
+func TestAServerWithoutHooks(t *testing.T) {
+	hub, box := twoMachines(t)
+	agents := filepath.Join(box.dir, "agents") // and no others of this machine
+	if err := errors.Join(os.Mkdir(agents, 0o700), os.WriteFile(filepath.Join(agents, "claude"), []byte("#!/bin/sh\nexit 1\n"), 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	box.more = []string{"HELMYARD_SESSION_PATH=" + agents}
+	hub.serve()
+	box.serve()
+	if code, said := hub.exit("servers"); code != 0 || !strings.Contains(said, "ssh://me@my-server:2222") {
+		t.Errorf("%d %s", code, said)
+	}
+	code, said := hub.inTerminal("y\n", "servers", "add", "--name", "box", "box")
+	const command = `ssh -t box 'PATH="$HOME/.local/bin:$PATH" helmyard hooks install'`
+	_, end, _ := strings.Cut(said, "Trying the connection.\n")
+	if want := `box is connected.
+
+Sessions of Claude Code on box cannot say "needs you" yet: Helmyard's hooks are not installed there.
+To install them, run this here, on this computer:
+  ` + command + "\n"; code != 0 || end != want {
+		t.Fatalf("%d %s\nwant\n%s", code, end, want)
+	}
+	hub.state(servers.Online)
+	if code, said := hub.exit("servers"); code != 0 || !strings.Contains(said, command) {
+		t.Errorf("%d %s", code, said)
+	}
+	shell, out := hub.program()
+	shell.Path, shell.Args = "/bin/sh", []string{"sh", "-c", command}
+	if err := shell.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if code := wait(t, shell); code != 0 || !strings.Contains(out.String(), filepath.Join(box.dir, ".claude", "settings.json")+": installed") && !strings.Contains(out.String(), "PreToolUse") {
+		t.Errorf("%d %s", code, out.String())
+	}
+	if _, err := os.Stat(filepath.Join(box.dir, ".claude", "settings.json")); err != nil {
+		t.Error(err)
+	}
+	// At once, though the connection is from before.
+	if code, said := hub.exit("servers"); code != 0 || strings.Contains(said, "hooks") {
+		t.Errorf("%d %s", code, said)
+	}
+}
+
+func TestHookAdvice(t *testing.T) {
+	want := `Sessions of Claude Code and Codex on The Box cannot say "needs you" yet: Helmyard's hooks are not installed there.
+To install them, run this here, on this computer:
+  ssh -t 'ssh://me@[fd00::1]:2222' 'PATH="$HOME/.local/bin:$PATH" helmyard hooks install'
+Codex also has to approve them:
+  ssh -t 'ssh://me@[fd00::1]:2222' 'PATH="$HOME/.local/bin:$PATH" helmyard hooks approve'
+`
+	if got := hookAdvice("The Box", "ssh://me@[fd00::1]:2222", []string{"claude", "codex"}); got != want {
+		t.Errorf("%s", got)
+	}
+	for _, none := range [][]string{nil, {}} {
+		if got := hookAdvice("box", "box", none); got != "" {
+			t.Errorf("%#v: %s", none, got)
+		}
+	}
+}
+
 // Whoever takes the key away on the other machine ends the connection, and no other key of the user
 // opens it again.
 func TestARevokedServer(t *testing.T) {
@@ -378,8 +442,21 @@ func TestServersThatCannotBeAdded(t *testing.T) {
 		}
 	}
 	add("nowhere", "Could not resolve")
+	add("me@box:2222", "helmyard servers add ssh://me@box:2222\n")
+	add("box:22", "helmyard servers add ssh://box:22\n")
+	add("me@[fd00::1]:2222", "helmyard servers add 'ssh://me@[fd00::1]:2222'\n")
+	for _, address := range []string{"fd00::1", "me@fd00::1:22", "::1", "me@[fd00::1]"} {
+		if withPort.MatchString(address) {
+			t.Errorf("%s has no port", address)
+		}
+	}
 	add("box;id", "no address for SSH")
 	add("box", "not running")
+	start := "systemctl --user start helmyard"
+	if hostOS == "darwin" {
+		start = "launchctl kickstart"
+	}
+	add("box", "try again:\n  "+start)
 	hosts := filepath.Join(hub.dir, "hosts")
 	empty := newHome(t)
 	if err := errors.Join(os.WriteFile(filepath.Join(hosts, "me"), []byte(hub.dir), 0o600), os.WriteFile(filepath.Join(hosts, "empty"), []byte(empty.dir), 0o600),
@@ -387,7 +464,7 @@ func TestServersThatCannotBeAdded(t *testing.T) {
 		t.Fatal(err)
 	}
 	add("me", "this Helmyard itself")
-	add("empty", "not installed")
+	add("empty", "not installed there. To install it, run this on empty, then try again here:\n  curl -fsSL https://")
 	box.serve()
 	if err := os.Symlink(hub.dir, filepath.Join(box.dir, ".ssh")); err != nil {
 		t.Fatal(err)
