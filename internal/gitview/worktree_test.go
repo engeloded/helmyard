@@ -233,6 +233,8 @@ func TestWorktreesWithASeparateGitDir(t *testing.T) {
 	}
 	main := filepath.Join(around, "apart")
 	r.git("init", "-q", "--separate-git-dir", filepath.Join(around, "store"), main)
+	r.git("-C", main, "config", "user.name", "Test")
+	r.git("-C", main, "config", "user.email", "test@example.com")
 	r.git("-C", "../apart", "commit", "-q", "--allow-empty", "-m", "x")
 	r.git("-C", "../apart", "worktree", "add", "-q", "--detach", "../linked")
 	got, err := Worktrees(t.Context(), main, "")

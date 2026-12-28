@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { EditorFolderMenu } from '../components/session/EditorFolderMenu'
@@ -76,7 +76,11 @@ describe('EditorFolderMenu', () => {
     expect(screen.getByRole('menuitemradio', { name: /Automatic/ })).toHaveFocus()
     await userEvent.keyboard('{ArrowUp}')
     expect(filter).toHaveFocus()
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    fireEvent.keyDown(filter, { key: 'ArrowDown' })
+    fireEvent.keyDown(screen.getByRole('menuitemradio', { name: /Automatic/ }), { key: 'ArrowDown' })
+    const match = screen.getByRole('menuitemradio', { name: /n3/ })
+    expect(match).toHaveFocus()
+    fireEvent.keyDown(match, { key: 'Enter' })
     expect(choose).toHaveBeenCalledExactlyOnceWith('/w/app-3')
   })
 

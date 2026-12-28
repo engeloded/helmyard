@@ -54,10 +54,14 @@ function Worktrees({ data, choose }: { data: EditorFolder; choose: (folder: stri
       className="min-tap-44 shrink-0 gap-2 hover:bg-accent"
       onSelect={() => choose(value)}
       onKeyDown={(e) => {
-        if (isMany && !value && e.key === 'ArrowUp') {
-          e.preventDefault()
-          input.current?.focus()
-        }
+        if (!isMany || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        // Focus moves before a following Enter can select the previous worktree.
+        e.preventDefault()
+        const items = Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])
+        const current = items.indexOf(e.currentTarget)
+        if (e.key === 'ArrowUp' && current === 0) input.current?.focus()
+        else items[current + (e.key === 'ArrowUp' ? -1 : 1)]?.focus()
       }}
     >
       <Check aria-hidden="true" className={cn('h-4 w-4 shrink-0', !checked && 'invisible')} />
