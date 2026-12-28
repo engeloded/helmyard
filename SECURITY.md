@@ -103,6 +103,10 @@ What this does not cover:
 - The ticket board is experimental and off by default. `helmyard tasks install --mcp` downloads the packages of its MCP
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
   [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
+- Pull requests are off until you turn them on. Helmyard then asks GitHub, through `gh` and with the login it has, for your
+  open pull requests, those that ask for your review and their checks: every five minutes, every minute while checks run, and
+  when you ask. It holds no token and only reads. The list is kept in `pulls-cache.json` in the data folder, readable by your
+  user alone. Their alerts go the ways below. Without `include_text`, ntfy gets what happened and not which repository or title.
 - Phone alerts, if turned on, go through your browser vendor's push service. Titles are hidden by default.
 - ntfy alerts, if turned on, go to the ntfy server you set, `ntfy.sh` by default. They include what the agent asked or said
   unless `include_text` is off, and on a public server anyone who knows the topic can read them.

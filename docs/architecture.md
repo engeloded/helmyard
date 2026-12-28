@@ -115,6 +115,13 @@ A transport only opens a stream of bytes, or says why it could not and whether t
 
 [SECURITY.md](../SECURITY.md) has the limits of all this.
 
+## Pull requests
+
+Off until the user turns them on. A loop of the daemon then asks GitHub's GraphQL API through `gh`, so Helmyard holds no token
+of its own. One query lists the pull requests, and others read their checks ten at a time. The answer is kept in
+`pulls-cache.json` in the data folder, with what was already told, so that a restart tells nothing twice. A change rings
+through the notifier like any other alert. No agent is involved, so it costs no tokens.
+
 ## Where things are
 
 On the machine:
@@ -139,6 +146,7 @@ In the repository:
 | `internal/chat`, `internal/conversations` | Reading conversations, and finding past ones |
 | `internal/watcher`, `internal/marker`, `internal/hooks` | Who waits for the user |
 | `internal/notifier` | The bell, web push and ntfy |
+| `internal/github` | The user's pull requests, read with gh |
 | `internal/store` | The ledger and its migrations |
 | `internal/servers` | The connections to other Helmyards, how SSH opens one, and how one is added |
 | `internal/authkeys` | Helmyard's own lines in `authorized_keys` |

@@ -40,6 +40,11 @@ count after a restart of Helmyard, which the Settings page offers. Your sessions
 
 The Settings page describes every key. Data is in `~/.local/share/helmyard`.
 
+## Pull requests
+
+There is nothing about them in the configuration file. Turning them on or off is a button in Settings, General, kept with
+Helmyard's data. gh is found like the other programs of a session, and `GH_HOST` picks another host than github.com.
+
 ## The address
 
 `listen` is the IP address and port that Helmyard answers at, `127.0.0.1:7171` by default, so on this machine only. With one address

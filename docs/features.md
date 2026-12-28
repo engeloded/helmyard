@@ -57,6 +57,21 @@ The side panel of a session opens when you ask for it. It shows the branch, the 
 repository where the agent last edited. It can also compare with the point where the branch left the main one. Helmyard only
 reads git here.
 
+## Pull requests
+
+Helmyard can show your open pull requests on GitHub and those that wait for your review: which failed, which can be merged,
+which still run their checks and which wait for something else, with the names of the failed checks. It is off until you turn
+it on in Settings, General, or on its page. It reads them with [gh](https://cli.github.com), so gh has to be installed and
+logged in on the machine that runs Helmyard. Without gh there is nothing of it to see. It only reads: it merges, approves and
+re-runs nothing.
+
+It tells you when checks fail, when a pull request can be merged and when somebody asks for your review. Each of these is a
+kind of its own under "Notify me about". The first read is silent, and one that is ready has to stay so for a moment before it
+rings. The bell and the pop-up lead to the row, and the row leads to GitHub.
+
+GitHub is asked every five minutes, every minute while checks run, and when you press the button on the page, which counts
+once in ten seconds. The list has the 50 pull requests that changed last. Connected servers do not pass their pull requests on.
+
 ## Alerts
 
 Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. A
@@ -65,12 +80,13 @@ still stands there after five minutes. The alert can come as a browser notificat
 by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
 neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
 and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
+you, or what happened to a pull request; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 
 You choose what you hear about, in the bell under "Notify me about" or in Settings, Notifications: questions, permission
-requests, plans, finished turns, usage and rate limits and messages between sessions that did not arrive. All are on at first. A switch
+requests, plans, finished turns, usage and rate limits and messages between sessions that did not arrive, and with [pull requests](#pull-requests) on, their three kinds. All
+are on at first. A switch
 counts at once and on every channel, for who uses this Helmyard on any device. It is read when an alert is due, so a finished
 turn that you turn off within its two minutes does not ring. Turning a kind on again rings for nothing old, and bells that rang
 before stay until they are answered or dismissed. The home page still shows what waits. Its recent activity is made from the
