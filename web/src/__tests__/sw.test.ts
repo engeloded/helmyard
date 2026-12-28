@@ -181,6 +181,17 @@ describe('service worker push + notificationclick handlers', () => {
     expect(options.requireInteraction).toBe(true)
   })
 
+  it('keeps the pop-ups of pull requests apart, and lets them go by themselves', async () => {
+    const fakeSelf = createFakeSelf()
+    await importSwWithFakeGlobal(fakeSelf)
+    const payload = { title: 'Checks failed', body: 'x', edge: 'pull', tag: 'PR_abc', ledger_id: '', deep_link: '/pulls?pr=PR_abc' }
+    fakeSelf.__dispatch('push', { data: { json: () => payload, text: () => '' }, waitUntil: () => {} })
+    const [, options] = fakeSelf.registration.showNotification.mock.calls[0] as [string, FakeNotificationOptions]
+    expect(options.tag).toBe('PR_abc')
+    expect(options.requireInteraction).toBe(false)
+    expect(options.data?.url).toBe('/pulls?pr=PR_abc')
+  })
+
   it('falls back to the root url when the payload carries no deep_link', async () => {
     const fakeSelf = createFakeSelf()
     await importSwWithFakeGlobal(fakeSelf)

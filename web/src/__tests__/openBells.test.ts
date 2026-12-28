@@ -41,6 +41,24 @@ describe('openBells', () => {
   })
 })
 
+describe('a bell of a pull request', () => {
+  it('stays whatever waits, since the daemon takes it down itself', () => {
+    const pull = { ...bell(2), asks: 'pr_failed' as const, session_id: '' }
+    expect(openBells([pull], [])).toEqual([pull])
+  })
+
+  it('leaves the list when the pull requests change', async () => {
+    api.createNotificationsWebSocket.mockImplementation(() => ({ close: () => {} }))
+    api.getNotifications.mockResolvedValue({ items: [] })
+    const { rerender } = renderHook(({ stamp }) => useNotifications(false, null, undefined, stamp), { initialProps: { stamp: 'a' } })
+    api.getNotifications.mockClear()
+    rerender({ stamp: 'a' })
+    expect(api.getNotifications).not.toHaveBeenCalled()
+    rerender({ stamp: 'b' })
+    await waitFor(() => expect(api.getNotifications).toHaveBeenCalledTimes(1))
+  })
+})
+
 describe('useNotifications', () => {
   let say: (bell: Bell) => void
   beforeEach(() => {
