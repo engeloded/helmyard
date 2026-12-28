@@ -174,3 +174,14 @@ func TestRemoteOffOfTailscale(t *testing.T) {
 		}
 	}
 }
+
+func TestWhileAChangeIsUnderWay(t *testing.T) {
+	busy := strings.Replace(nothingSet, `"in_force":true`, `"in_force":true,"changing":true`, 1)
+	d := remoteIn(t, &remoteFake{status: busy}, nil, 80)
+	if code, out := command("remote", "off", "--yes"); code != exitFailed || !strings.Contains(out, "under way") || len(d.asked) != 0 {
+		t.Errorf("%d %s", code, out)
+	}
+	if code, out := command("remote", "status"); code != 0 || !strings.Contains(out, "under way") {
+		t.Errorf("%d %s", code, out)
+	}
+}

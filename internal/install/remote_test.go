@@ -81,7 +81,7 @@ func TestUninstallLeavesWhatIsNotOurs(t *testing.T) {
 		"made public by user":                    {true, func(f *tailscaletest.Fake) { f.Write("serve", `{"AllowFunnel":{"`+tailscaletest.Name+`:7443":true}}`) }, "something else"},
 		"changed, and leads here": {true, func(f *tailscaletest.Fake) {
 			f.Write("serve", `{"TCP":{"7443":{"TCPForward":"127.0.0.1:7171"}}}`)
-		}, "sudo tailscale serve --https=7443 off"},
+		}, place(7443).OffCommand()},
 	} {
 		r, fake := withTailscale(t, c.made)
 		if c.before != nil {

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -160,15 +161,18 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 		return
 	}
 	at := s.placeAt(machine, port)
-	s.noFunnel.Store(true)
 	if err := s.takeOldPortAway(ctx, at); err != nil {
 		refuseTailscale(w, err)
 		return
 	}
-	entry, err := s.cfg.Tailscale.Look(ctx, at)
+	view, err := s.cfg.Tailscale.View(ctx, at)
+	entry := view.Entry
 	switch {
 	case err != nil:
 		refuseTailscale(w, err)
+		return
+	case view.OpenAt != 0 && !slices.ContainsFunc(s.made(), func(ours tailscale.Place) bool { return ours.Port == view.OpenAt }): // ours goes with this change
+		writeJSON(w, http.StatusConflict, apiError{Reason: reasonFunnel, Error: fmt.Sprintf("Tailscale Funnel opens Helmyard to the whole internet at port %d: turn it off there first", view.OpenAt)})
 		return
 	case entry == tailscale.Public:
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonFunnel, Error: "Tailscale Funnel opens this port to the whole internet: turn it off there, or take another port"})
@@ -186,6 +190,7 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 		if s.refuseEnded(w, r) {
 			return false
 		}
+		s.noFunnel.Store(true) // before anything leads here
 		made, err := s.cfg.Tailscale.Serve(ctx, at)
 		if err != nil {
 			refuseTailscale(w, err)
@@ -203,6 +208,9 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 			return false
 		}
 		next.Unproven = outcome != remote.OutcomeHere
+		if sameRecord(next, s.cfg.Remote) {
+			_ = s.WatchRemote(ctx) // the daemon goes on, with an address that it may have closed
+		}
 		return s.changeRemote(ctx, w, r, next, leave)
 	})
 }

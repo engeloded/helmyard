@@ -221,3 +221,32 @@ func TestHowTheProgramIsRun(t *testing.T) {
 		t.Error("what it started goes on")
 	}
 }
+
+// Whether an address leads to this Helmyard decides whether it is open, so another machine's port does not count.
+func TestWhatLeadsHere(t *testing.T) {
+	web := func(port, to string) string {
+		return `"Web":{"` + tailscaletest.Name + `:` + port + `":{"Handlers":{"/":{"Proxy":"` + to + `"}}}}`
+	}
+	for name, c := range map[string]struct {
+		config string
+		here   bool
+		openAt int
+	}{
+		"nothing":              {`{}`, false, 0},
+		"ours":                 {`{"TCP":{"7443":{"HTTPS":true}},` + web("7443", "http://127.0.0.1:7171") + `}`, true, 0},
+		"another machine":      {`{"TCP":{"7443":{"HTTPS":true}},` + web("7443", "http://192.0.2.7:7171") + `}`, false, 0},
+		"another machine, TCP": {`{"TCP":{"7443":{"TCPForward":"192.0.2.7:7171"}}}`, false, 0},
+		"another program":      {`{"TCP":{"7443":{"HTTPS":true}},` + web("7443", "http://127.0.0.1:7172") + `}`, false, 0},
+		"at another port":      {`{"TCP":{"443":{"HTTPS":true}},` + web("443", "http://localhost:7171") + `}`, false, 0},
+		"open at another port": {`{"TCP":{"443":{"HTTPS":true}},` + web("443", "http://localhost:7171") + `,"AllowFunnel":{"` + tailscaletest.Name + `:443":true}}`, false, 443},
+		"another program open": {`{"TCP":{"443":{"HTTPS":true}},` + web("443", "http://localhost:3000") + `,"AllowFunnel":{"` + tailscaletest.Name + `:443":true}}`, false, 0},
+		"in a terminal":        {`{"Foreground":{"x":{"TCP":{"8443":{"TCPForward":"127.0.0.1:7171"}},"AllowFunnel":{"` + tailscaletest.Name + `:8443":true}}}}`, false, 8443},
+	} {
+		fake := tailscaletest.New(t)
+		fake.Write("serve", c.config)
+		got, err := fake.Program().View(t.Context(), place)
+		if err != nil || got.LeadsHere != c.here || got.OpenAt != c.openAt {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
+}

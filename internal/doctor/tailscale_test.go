@@ -57,6 +57,9 @@ func TestTheEntryOfTailscale(t *testing.T) {
 		{name: "slow", record: record, before: func(f *tailscaletest.Fake) { f.Write("hang", "") }, level: doctor.Warn, said: "did not answer", fix: "tailscale status"},
 		{name: "unclear", record: record, before: func(f *tailscaletest.Fake) { f.Write("status", "{") }, level: doctor.Warn, said: "did not answer"},
 		{name: "left over", left: []tailscale.Place{place}, before: served, level: doctor.Warn, said: "still served", fix: place.OffCommand()},
+		{name: "left and changed", left: []tailscale.Place{place}, before: func(f *tailscaletest.Fake) {
+			f.Write("serve", `{"TCP":{"7443":{"TCPForward":"127.0.0.1:7171"}}}`)
+		}, level: doctor.Warn, said: "still leads to Helmyard", fix: place.OffCommand()},
 		{name: "left, but gone", left: []tailscale.Place{place}},
 		{name: "left and not to be seen", left: []tailscale.Place{place}, missing: true, level: doctor.Warn, said: "may still", fix: place.OffCommand()},
 		{name: "on the list and in the record", record: record, left: []tailscale.Place{place}, before: served},
@@ -133,7 +136,13 @@ func TestOneLineForEachAddress(t *testing.T) {
 		"turned off": {`{"BackendState":"Stopped"}`, `{"way":"tailscale","origin":"` + tailAt + `","in_force":true}`, nil, []string{"turned off"}},
 		"a leftover beside a warning": {tailscaletest.Up, `{"way":"tailscale","origin":"` + tailAt + `","in_force":true,"warning":"it is closed"}`,
 			[]tailscale.Place{other}, []string{other.Origin() + " is still served", "it is closed"}},
+		"the ports the other way round": {tailscaletest.Up, `{"way":"tailscale","origin":"` + other.Origin() + `","in_force":true,"warning":"it is closed"}`,
+			[]tailscale.Place{place}, []string{place.Origin() + " is still served", "it is closed"}},
 	} {
+		place := place
+		if strings.HasPrefix(name, "the ports") {
+			place = other
+		}
 		fake := tailscaletest.New(t)
 		fake.Write("status", c.status)
 		fake.Write("at-7443", tailTarget)
@@ -143,7 +152,7 @@ func TestOneLineForEachAddress(t *testing.T) {
 		if err := os.MkdirAll(m.DataDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		record := remote.Record{Way: remote.Tailscale, Origin: tailAt, Tailscale: &remote.Served{Place: place, Made: true}}
+		record := remote.Record{Way: remote.Tailscale, Origin: place.Origin(), Tailscale: &remote.Served{Place: place, Made: true}}
 		if err := errors.Join(remote.Save(m.DataDir, record), remote.SaveUndo(m.DataDir, c.left)); err != nil {
 			t.Fatal(err)
 		}

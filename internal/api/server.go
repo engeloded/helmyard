@@ -172,7 +172,7 @@ type Server struct {
 	started  time.Time
 	// addressCheck is the check of an address that runs now.
 	addressCheck atomic.Pointer[remote.Check]
-	// remoteMu is held for the whole of a change of the remote access. Nobody waits for it.
+	// remoteMu is held for the whole of a change of the remote access. Only one that has its answer is waited for.
 	remoteMu sync.Mutex
 	// remoteBusy says that it is held, and remoteClearing that the change has its answer already. noFunnel refuses what comes by Tailscale Funnel.
 	remoteBusy, remoteClearing, noFunnel atomic.Bool

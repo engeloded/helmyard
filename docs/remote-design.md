@@ -181,6 +181,8 @@ Built. What users need is in [remote-access.md](remote-access.md#tailscale).
 - **Funnel on our port is refused.** It is checked again while the daemon runs and in `doctor`; when it was turned on later, the
   address is closed and an alert raised, until it is off again. After a start the address is closed until there was an answer. A
   request with the header `Tailscale-Funnel-Request`, which Tailscale sets itself, is refused whatever host it names.
+- **The address is closed whenever it does not lead here**: after a change of the port, with something else served there, or
+  under a name that the machine no longer has. Whoever is at the other end gets the login cookie of each device.
 - Undo with `tailscale serve --https=PORT off`, only if the entry is still what we wrote, with Funnel on or off. One that was
   changed and still leads here stays on the list. Never `serve reset`, `down` or `logout`.
 - **What is to be undone has a list of its own,** `remote-undo.json` in the data folder. A change writes to it what it made or

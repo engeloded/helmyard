@@ -62,6 +62,9 @@ func (c *call) printSetUp(got api.RemoteStatus) {
 	if got.Warning != "" {
 		fmt.Fprintf(c.stdout, "Warning:  %s\n", plain(got.Warning))
 	}
+	if got.Changing {
+		fmt.Fprintln(c.stdout, "A change is still under way. What it leaves is known in a minute.")
+	}
 	c.printLeftovers(got.Leftovers)
 }
 

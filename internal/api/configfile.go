@@ -350,7 +350,9 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("api: restarting to apply the configuration, changed: %v", check.Changed)
+	putBack := s.leavePort(ctx, check.Settings.Listen)
 	if err := s.cfg.Service.Restart(ctx); err != nil {
+		putBack()
 		writeError(w, r, err)
 		return
 	}

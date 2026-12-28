@@ -97,12 +97,14 @@ func (h *Host) notReady(state tailscale.State) (why, fix string) {
 
 // leftover is an entry on the list of what is to be taken away. One that is gone meanwhile is not named.
 func (h *Host) leftover(ctx context.Context, at tailscale.Place) []Check {
-	entry, err := h.Tailscale.Look(ctx, at)
+	view, err := h.Tailscale.View(ctx, at)
 	switch {
 	case err != nil:
 		return []Check{{remoteArea, Warn, at.Origin() + " may still be served for an address that is gone", at.OffCommand()}}
-	case entry == tailscale.Ours || entry == tailscale.Public:
+	case view.Entry == tailscale.Ours || view.Entry == tailscale.Public:
 		return []Check{{remoteArea, Warn, at.Origin() + " is still served for an address that is gone", at.OffCommand()}}
+	case view.LeadsHere:
+		return []Check{{remoteArea, Warn, at.Origin() + " is of an address that is gone. You changed what Tailscale serves there, and it still leads to Helmyard", at.OffCommand()}}
 	}
 	return nil
 }

@@ -96,7 +96,7 @@ func TestTheAlertsOpenTheRecordedAddress(t *testing.T) {
 // The daemon looks at the entry by itself: often until Tailscale answers, and then again and again.
 func TestTheDaemonLooksAtTheEntry(t *testing.T) {
 	every, soon := remoteEvery, remoteSoon
-	remoteEvery, remoteSoon = 50*time.Millisecond, 50*time.Millisecond
+	remoteEvery, remoteSoon = 400*time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { remoteEvery, remoteSoon = every, soon })
 	r := newRig(t)
 	fake := tailscaletest.New(t)
@@ -107,10 +107,11 @@ func TestTheDaemonLooksAtTheEntry(t *testing.T) {
 	r.check(remote.Save(r.opts.DataDir, remote.Record{Way: remote.Tailscale, Origin: place.Origin(), Tailscale: &remote.Served{Place: place}}))
 	d, stop := r.serve()
 	defer stop()
-	becomes := func(when string, want int) {
+	// Without the pages in this build an open address gives another answer than with them, but never 403.
+	becomes := func(when string, open bool) {
 		t.Helper()
 		got := 0
-		for deadline := time.Now().Add(10 * time.Second); got != want; time.Sleep(20 * time.Millisecond) {
+		for deadline := time.Now().Add(10 * time.Second); got == 0 || open == (got == http.StatusForbidden); time.Sleep(20 * time.Millisecond) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s: %d", when, got)
 			}
@@ -123,12 +124,12 @@ func TestTheDaemonLooksAtTheEntry(t *testing.T) {
 			got = res.StatusCode
 		}
 	}
-	becomes("no answer yet", 403)
-	fake.Write("at-7443", "http://127.0.0.1:7171")
+	becomes("no answer yet", false)
+	fake.Write("at-7443", "http://"+d.Addr())
 	fake.Forget("serve")
-	becomes("private", 200)
+	becomes("private", true)
 	fake.Write("public-7443", "")
-	becomes("public", 403)
+	becomes("public", false)
 	fake.Forget("public-7443")
-	becomes("private again", 200)
+	becomes("private again", true)
 }

@@ -75,6 +75,37 @@ func (p *Program) Look(ctx context.Context, at Place) (Entry, error) {
 	return config.at(at), nil
 }
 
+// View is an entry and whatever else decides whether its address is safe to use.
+type View struct {
+	Entry Entry
+	// LeadsHere says that something at the port hands requests to Helmyard, be it what Serve made or not.
+	LeadsHere bool
+	// OpenAt is another port at which Funnel opens Helmyard to the internet, 0 for none.
+	OpenAt int
+}
+
+// View looks at the place, and at whatever else leads to the same port of this machine.
+func (p *Program) View(ctx context.Context, at Place) (View, error) {
+	config, err := p.served(ctx)
+	if err != nil {
+		return View{}, err
+	}
+	out := View{Entry: config.at(at)}
+	if config == nil {
+		return out, nil
+	}
+	out.LeadsHere = config.leadsHere(at)
+	for _, one := range config.all() {
+		for key, on := range one.AllowFunnel {
+			port, err := strconv.Atoi(portOf(key))
+			if on && err == nil && port != at.Port && config.leadsHere(Place{Name: at.Name, Port: port, To: at.To}) {
+				out.OpenAt = port
+			}
+		}
+	}
+	return out, nil
+}
+
 func (p *Program) served(ctx context.Context) (*serveConfig, error) {
 	raw, err := p.run(ctx, readTimeout, "serve", "status", "--json")
 	if err != nil {

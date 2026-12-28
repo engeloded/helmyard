@@ -40,6 +40,8 @@ func tailscaleRig(t *testing.T) (*rig, *tailscaletest.Fake) {
 	return r, fake
 }
 
+var place7443 = tailscale.Place{Name: "example.com", Port: 7443, To: testPort}
+
 // change is a call that waits until what the change takes away is gone. The answer comes before.
 func (r *rig) change(method, path, body string, change ...func(*http.Request)) (int, string) {
 	r.t.Helper()
@@ -424,7 +426,27 @@ func TestAnotherPortOfTheDaemon(t *testing.T) {
 	if got := r.remoteStatus(); fake.At("7443") != "" || !strings.Contains(got.Warning, "another port now") {
 		t.Errorf("%q, %+v", fake.At("7443"), got)
 	}
-	fake.Write("at-7443", target) // the look could not do it
+	// It was taken away once. What is there from then on is the user's, also after a restart.
+	fake.Write("at-7443", target)
+	r.check(r.server.WatchRemote(t.Context()))
+	r.restarted()
+	r.check(r.server.WatchRemote(t.Context()))
+	if fake.At("7443") != target {
+		t.Error("an entry that the user made later was taken away")
+	}
+
+	// Where the look could not do it, the setup does.
+	r, fake = tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.server.cfg.Port = "7999"
+	r.restarted()
+	r.proxied(nil)
+	fake.Write("deny", "")
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus().Warning; !strings.Contains(got, place7443.OffCommand()) || !strings.Contains(got, "port 7171") {
+		t.Errorf("%q", got)
+	}
+	fake.Forget("deny")
 	if status, raw := r.change("PUT", "/api/remote", putTail); status != 202 || fake.At("7443") != "http://127.0.0.1:7999" {
 		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
 	}
@@ -544,3 +566,248 @@ func TestTheStepsOfTheUser(t *testing.T) {
 }
 
 func refuseDial(context.Context, string, string) (net.Conn, error) { return nil, errors.New("refused") }
+
+func atTail(q *http.Request) { q.Host = "example.com:7443" }
+
+// isClosed says whether the address gets nobody in: no page, no login of before and no new code.
+func (r *rig) isClosed(cookie *http.Cookie) bool {
+	r.t.Helper()
+	// Whoever got the cookie knows its value, and can send it under any name.
+	stolen := with("Cookie", r.server.cookieName()+"="+cookie.Value)
+	page, _ := r.call("GET", "/", "", noToken, atTail)
+	list, _ := r.call("GET", "/api/sessions", "", noToken, atTail, stolen)
+	code, _ := r.call("POST", "/api/login/code", `{"origin":"`+tailOrigin+`"}`)
+	if (page == 403) != (list == 403) || (page == 403) != (code != 200) {
+		r.t.Errorf("half closed: %d %d %d", page, list, code)
+	}
+	return page == 403
+}
+
+// Whoever is at the other end of an address that no longer leads here gets the login cookie of each device.
+func TestAnAddressThatLeadsElsewhereIsClosed(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*rig, *tailscaletest.Fake)
+		own    bool
+		says   string
+	}{
+		"the user's own entry leads to the old port": {func(r *rig, _ *tailscaletest.Fake) { r.server.cfg.Port = "7999" }, true, "your own entry"},
+		"ours could not be taken away":               {func(r *rig, f *tailscaletest.Fake) { r.server.cfg.Port = "7999"; f.Write("deny", "") }, false, "could not take away"},
+		"something else is served":                   {func(_ *rig, f *tailscaletest.Fake) { f.Write("at-7443", "http://127.0.0.1:9") }, false, "something else"},
+		"the machine has another name": {func(_ *rig, f *tailscaletest.Fake) {
+			f.Write("status", `{"BackendState":"Running","Self":{"DNSName":"new.example.com."},"CertDomains":["new.example.com"]}`)
+		}, false, "new.example.com"},
+	} {
+		r, fake := tailscaleRig(t)
+		if c.own {
+			fake.Write("at-7443", target)
+		}
+		r.change("PUT", "/api/remote", putTail)
+		r.restarted()
+		r.check(r.server.WatchRemote(t.Context()))
+		cookie := r.login()
+		if r.isClosed(cookie) {
+			t.Fatalf("%s: closed before", name)
+		}
+		c.change(r, fake)
+		r.restarted()
+		r.check(r.server.WatchRemote(t.Context()))
+		got := r.remoteStatus()
+		if !r.isClosed(cookie) || !strings.Contains(got.Warning, c.says) || slices.Contains(got.Origins, tailOrigin) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// One that the user extended by hand still leads here.
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	fake.Write("serve", `{"TCP":{"7443":{"HTTPS":true}},"Web":{"example.com:7443":{"Handlers":{"/":{"Proxy":"`+target+`"},"/x":{"Path":"/srv"}}}}}`)
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus(); r.isClosed(r.login()) || got.Warning != "" {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Funnel can forward plain TCP, and older versions do not mark what comes by it.
+func TestFunnelAtAnotherPortClosesTheAddress(t *testing.T) {
+	const open = `{"TCP":{"7443":{"HTTPS":true},"8443":{"TCPForward":"127.0.0.1:7171","TerminateTLS":"example.com"}},` +
+		`"Web":{"example.com:7443":{"Handlers":{"/":{"Proxy":"` + target + `"}}}},"AllowFunnel":{"example.com:8443":true}}`
+	r, fake := tailscaleRig(t)
+	fake.Write("serve", open)
+	r.refuses("PUT", "/api/remote", putTail, "funnel")
+	fake.Forget("serve")
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	cookie := r.login()
+	var told []string
+	r.server.cfg.Tell = func(e notifier.Event) { told = append(told, e.Message) }
+	fake.Write("serve", open)
+	r.check(r.server.WatchRemote(t.Context()))
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus(); !r.isClosed(cookie) || !strings.Contains(got.Warning, "8443") || len(told) != 1 || !strings.Contains(told[0], "8443") {
+		t.Errorf("%+v %q", got, told)
+	}
+	fake.Write("serve", strings.Replace(open, "127.0.0.1:7171", "127.0.0.1:9", 1)) // of another program
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus(); r.isClosed(cookie) || got.Warning != "" {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Tailscale that stops answering does not close the address, and the user is told.
+func TestLooksThatFailAreSaid(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	r.check(r.server.WatchRemote(t.Context()))
+	fake.Write("serve", "{")
+	for i := range failedLooks {
+		if got := r.remoteStatus().Warning; got != "" {
+			t.Errorf("after %d: %q", i, got)
+		}
+		if err := r.server.WatchRemote(t.Context()); err == nil {
+			t.Error("no error")
+		}
+	}
+	if got := r.remoteStatus().Warning; !strings.Contains(got, "has not said") {
+		t.Errorf("%q", got)
+	}
+	fake.Forget("serve")
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus().Warning; got != "" {
+		t.Errorf("%q", got)
+	}
+}
+
+// The same address again, when only what tailscale serves was gone: the daemon goes on, and opens it.
+func TestTheSameAddressAgain(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	r.proxied(nil)
+	fake.Forget("at-7443")
+	r.check(r.server.WatchRemote(t.Context()))
+	cookie := r.login()
+	if !r.isClosed(cookie) {
+		t.Error("open, and nothing is served")
+	}
+	if status, raw := r.change("PUT", "/api/remote", putTail); status != 200 || r.isClosed(cookie) {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
+// Our entry goes before the daemon leaves its port, and comes back when the restart fails.
+func TestTheEntryGoesBeforeThePort(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	text, err := os.ReadFile(r.configPath())
+	r.check(err)
+	r.check(os.WriteFile(r.configPath(), append(text, "listen: 127.0.0.1:7999\n"...), 0o600))
+	at := "?"
+	r.service.during = func(context.Context) error { at = fake.At("7443"); return errors.New("no restart") }
+	if status, raw := r.call("POST", "/api/config/apply", ""); status < 500 || at != "" || fake.At("7443") != target {
+		t.Errorf("%d %s, %q, %q", status, raw, at, fake.At("7443"))
+	}
+	r.service.during = nil
+	if status, raw := r.call("POST", "/api/config/apply", ""); status != 202 || fake.At("7443") != "" {
+		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
+	}
+}
+
+// A Funnel that the user made for another address is theirs, unless something of Helmyard's is in Tailscale.
+func TestFunnelIsTheUsersOwnBusinessWithoutUs(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.server.cfg.Config.AllowedOrigins = []string{yard}
+	r.restarted()
+	works := func(when string) {
+		t.Helper()
+		status, _ := r.call("GET", "/", "", noToken, func(q *http.Request) {
+			q.Header.Set(funnelHeader, "?1")
+			q.Host = strings.TrimPrefix(yard, "https://")
+		})
+		if status != 200 {
+			t.Errorf("%s: %d", when, status)
+		}
+	}
+	works("before")
+	fake.Write("at-7443", "http://127.0.0.1:3000")
+	r.refuses("PUT", "/api/remote", putTail, "port_taken")
+	works("after a setup that was refused")
+	r.check(remote.SaveUndo(r.dir, []tailscale.Place{{Name: "example.com", Port: 443, To: testPort}}))
+	r.restarted()
+	r.change("DELETE", "/api/remote/leftovers", "")
+	works("after nothing is left")
+}
+
+// Only the first look is waited for: tailscale can hang later.
+func TestTheStatusDoesNotWaitForEachLook(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.restarted()
+	if got := r.remoteStatus(); got.Warning != "" || !slices.Contains(got.Origins, tailOrigin) {
+		t.Errorf("the status did not wait for the first look: %+v", got)
+	}
+	r.restarted()
+	if status, raw := r.call("POST", "/api/login/code", `{"origin":"`+tailOrigin+`"}`); status != 200 {
+		t.Errorf("the code did not wait for the first look: %d %s", status, raw)
+	}
+	fake.Write("hang", "")
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() { _ = r.server.WatchRemote(ctx); close(ended) }()
+	eventually(t, "the look", func() bool {
+		if r.server.remoteWatch.looking.TryLock() {
+			r.server.remoteWatch.looking.Unlock()
+			return false
+		}
+		return true
+	})
+	began := time.Now()
+	r.remoteStatus()
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("it took %s", took)
+	}
+	cancel()
+	<-ended
+}
+
+// A look that finds an entry of the former port leaves it alone while a change runs, which may be making a new one.
+func TestTheLookGivesWayToAChange(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.server.cfg.Port = "7999"
+	r.restarted()
+	r.server.remoteMu.Lock()
+	r.check(r.server.WatchRemote(t.Context()))
+	r.server.remoteMu.Unlock()
+	if fake.At("7443") == "" {
+		t.Error("it was taken away")
+	}
+	r.check(r.server.WatchRemote(t.Context()))
+	if fake.At("7443") != "" {
+		t.Error("it is still there")
+	}
+}
+
+// The user serves the port in the moment before Helmyard does. Then the entry is theirs and stays.
+func TestTheUserWasFaster(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.service.asked = func() { fake.Write("at-7443", target) } // after the look at the port
+	if status, raw := r.change("PUT", "/api/remote", putTail); status != 202 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	r.service.asked = nil
+	r.restarted()
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 || fake.At("7443") != target {
+		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
+	}
+}
+
+// Every change can be made again at once, also after one that failed.
+func TestAChangeLeavesNothingLocked(t *testing.T) {
+	r, _ := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	if r.server.remoteClearing.Load() || r.server.remoteBusy.Load() {
+		t.Error("it still looks like a change")
+	}
+}

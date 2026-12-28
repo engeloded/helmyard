@@ -51,9 +51,22 @@ describe('waiting for a restart', () => {
     expect(out).toHaveBeenCalledWith(null)
   })
 
-  it('gives the answer of a daemon that stayed only after that many good ones in a row', async () => {
+  it('knows that the daemon stayed when each answer takes a while', async () => {
+    const out = await answer(() => new Promise((done) => setTimeout(() => done({ started_at: 't1' }), 400)), 85_000)
+    await pass(89_000)
+    expect(out).toHaveBeenCalledWith({ started_at: 't1' })
+  })
+
+  it('says so at the end as well, when an answer failed on the way', async () => {
     let asked = 0
-    const out = await answer(() => (++asked === 3 ? Promise.reject(lost()) : same()), 4)
+    const out = await answer(() => (++asked === 20 ? Promise.reject(lost()) : same()), 85_000)
+    await pass(91_000)
+    expect(out).toHaveBeenCalledWith({ started_at: 't1' })
+  })
+
+  it('gives the answer of a daemon that stayed only after good ones for that long without a break', async () => {
+    let asked = 0
+    const out = await answer(() => (++asked === 3 ? Promise.reject(lost()) : same()), 4000)
     await pass(6000)
     expect(out).not.toHaveBeenCalled()
     await pass(1000)

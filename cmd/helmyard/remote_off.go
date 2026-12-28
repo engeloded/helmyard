@@ -21,6 +21,9 @@ func remoteOff(c *call, args []string) error {
 	if _, err := c.ask(http.MethodGet, "/api/remote", nil, &got); err != nil {
 		return err
 	}
+	if got.Changing && got.Way == "" {
+		return errors.New("a change of the remote access is still under way: try again in a minute")
+	}
 	// Without a record that is not in force yet, a removal still waits for its restart.
 	nothing := got.Way == "" && got.Problem == "" && got.InForce
 	if nothing && len(got.Leftovers) > 0 {

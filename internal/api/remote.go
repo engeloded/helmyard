@@ -184,13 +184,15 @@ const clearingWait = 5 * time.Second
 // lockRemote lets one change of the remote access run at a time, or answers that one does.
 func (s *Server) lockRemote(w http.ResponseWriter) bool {
 	for until := time.Now().Add(clearingWait); ; time.Sleep(50 * time.Millisecond) {
+		// Asked before the lock: a change that ends between the two would look like one that goes on.
+		clearing := s.remoteClearing.Load()
 		if s.remoteMu.TryLock() {
 			s.remoteBusy.Store(true)
 			return true
 		}
 		// The change before has its answer already and only takes away what is not needed: the user, who has
 		// answered a question to it, is not to be told to come again.
-		if !s.remoteClearing.Load() || time.Now().After(until) {
+		if !clearing || time.Now().After(until) {
 			break
 		}
 	}
@@ -199,6 +201,7 @@ func (s *Server) lockRemote(w http.ResponseWriter) bool {
 }
 
 func (s *Server) unlockRemote() {
+	s.weighFunnel()
 	s.remoteBusy.Store(false)
 	s.remoteClearing.Store(false)
 	s.remoteMu.Unlock()

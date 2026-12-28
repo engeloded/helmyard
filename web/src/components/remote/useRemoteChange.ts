@@ -9,15 +9,15 @@ import { awaitRestart } from '@/lib/restart'
 const BAD_GATEWAY = 502
 /** The check could not prove the address, which may be right all the same. */
 const UNPROVEN = ['sign_in', 'unreachable', 'untrusted_certificate']
-/** With no answer to the change, this many good ones of the same daemon say that it did not restart. */
-const STAYS = 10
+/** With no answer to the change, good ones of the same daemon for so long say that it did not restart. */
+const STAYS_MS = 10_000
 /** The daemon has answered by then: 10 s for the check, twice as much for the service, and some to spare. With
  *  Tailscale the first certificate comes on top. */
 const answerMs = (change: Change) => (change?.way === 'tailscale' ? 110_000 : 40_000)
 
 /** Setting up Tailscale can go on for 80 s after its answer was lost, so it takes longer to tell that the
  *  daemon stays. Below the 90 s after which the wait gives up. */
-const STAYS_TAILSCALE = 85
+const STAYS_TAILSCALE_MS = 85_000
 
 /** An address to set, or null to remove the one there is. With Tailscale the origin is the one that the
  *  daemon named for the port. */
@@ -56,7 +56,7 @@ export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }
 
   const waitFor = async (before: string, change: Change, saved: boolean) => {
     setStep({ phase: 'restarting', saved })
-    const now = await awaitRestart(before, getRemote, () => gone.current, saved ? undefined : change?.way === 'tailscale' ? STAYS_TAILSCALE : STAYS)
+    const now = await awaitRestart(before, getRemote, () => gone.current, saved ? undefined : change?.way === 'tailscale' ? STAYS_TAILSCALE_MS : STAYS_MS)
     if (gone.current) return
     if (!now) return setStep({ phase: 'late', saved })
     if (now.started_at === before) {
