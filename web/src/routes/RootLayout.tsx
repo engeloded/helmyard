@@ -77,7 +77,7 @@ function Shell() {
   const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
   const { snapshot: fleet, servers, selfName, retryServer } = useFleet(own)
   // Above every page, so that all of them agree on what has been seen.
-  const snapshot = useSeen(fleet, servers)
+  const snapshot = useSeen(fleet, servers, healthz?.alerts?.seen_within_minutes)
   const { toasts, toast, dismiss } = useToast()
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)

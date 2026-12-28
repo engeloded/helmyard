@@ -8,7 +8,7 @@ import { scalarText, valueText } from './yamlWords'
 // asked, or lost a comment, is not made.
 
 /** A group is a Map, since an object would not keep the order of names such as "1". */
-export type Value = string | boolean | null | Value[] | Group
+export type Value = string | number | boolean | null | Value[] | Group
 export type Group = Map<string, Value>
 export type Path = readonly string[]
 
@@ -78,6 +78,8 @@ export function commentsOf(text: string): string[] {
 export function same(a: Value | undefined, b: Value | undefined): boolean {
   if (a instanceof Map) return b instanceof Map && a.size === b.size && same([...a.keys()], [...b.keys()]) && [...a].every(([key, value]) => same(value, b.get(key)))
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((item, i) => same(item, b[i]))
+  // A number that was written is read back as its word.
+  if (typeof a === 'number' || typeof b === 'number') return String(a) === String(b)
   return a === b
 }
 

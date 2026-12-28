@@ -200,7 +200,7 @@ export interface Healthz {
   version?: string
   /** Newer releases; absent for a build from the source. */
   update?: UpdateStatus
-  alerts?: { browser: boolean; push: boolean; ntfy?: boolean }
+  alerts?: { browser: boolean; push: boolean; ntfy?: boolean; seen_within_minutes?: number }
 }
 
 export interface SessionList {
@@ -587,10 +587,10 @@ export interface ConfigProblem {
 /** One key of the file. A * in the path stands for a name that the user chooses. */
 export interface ConfigField {
   path: string
-  type: 'text' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
+  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
   choices?: string[]
   /** What holds without the key; absent where that depends on others. */
-  default?: string | boolean | string[]
+  default?: string | number | boolean | string[]
   description: string
 }
 

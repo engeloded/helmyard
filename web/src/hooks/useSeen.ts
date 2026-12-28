@@ -5,6 +5,7 @@ import { APIError, type Snapshot } from '@/api/types'
 import { serverOf, splitRef } from '@/lib/serverRef'
 import { isQuestion, waitFor } from '@/lib/sessionState'
 import { useOpenSession } from './useOpenSession'
+import { usePresent } from './usePresent'
 
 /** How long before a key goes again: after the network lost it, or while its wait is still listed. */
 const RETRY_MS = 5_000
@@ -41,14 +42,17 @@ function without(snapshot: Snapshot, seen: ReadonlySet<string>): Snapshot {
 /**
  * useSeen takes a finished turn out of the list once the user looks at the page of its session, and
  * tells the session's server, so that other devices agree. It gives the list that all pages get.
+ * A visible page is looked at where it had input within the last `minutes`, or always with 0.
  */
-export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[]): Snapshot | null {
+export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[], minutes = 5): Snapshot | null {
   const open = useOpenSession()
   const visible = useVisible()
+  const present = usePresent(minutes, open)
+  const looking = visible && present
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set())
   const openWait = open ? waitFor(snapshot, open) : undefined
   // In the same render, so that a turn that ends while the page is open never shows as finished.
-  if (visible && openWait?.asks === 'message' && !seen.has(openWait.key)) setSeen(new Set([...seen, openWait.key]))
+  if (looking && openWait?.asks === 'message' && !seen.has(openWait.key)) setSeen(new Set([...seen, openWait.key]))
   // A key that the server no longer lists is of no more use.
   if (snapshot && seen.size > 0) {
     const listed = new Set(snapshot.needs_you.map((wait) => wait.key))
@@ -89,8 +93,8 @@ export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[]): Sn
   const asking = isQuestion(openWait)
   const waitKey = openWait?.key
   useEffect(() => {
-    if (open && visible && !asking) void closePopUps(open)
-  }, [open, visible, asking, waitKey])
+    if (open && looking && !asking) void closePopUps(open)
+  }, [open, looking, asking, waitKey])
 
   return useMemo(() => snapshot && without(snapshot, seen), [snapshot, seen])
 }
