@@ -78,7 +78,7 @@ func (s *Supervisor) killLocked(ctx context.Context, id string, o KillOptions) (
 		if err != nil {
 			// The terminal can be out of reach, or its name taken. The agent must not work on
 			// meanwhile: the kill stays on record until the rest is proved.
-			err = errors.Join(err, s.endProcesses(ctx, kill.RunID))
+			err = errors.Join(err, s.endWithoutTerminal(ctx, kill.RunID))
 		}
 		return err
 	})
@@ -120,7 +120,7 @@ func (s *Supervisor) endRun(ctx context.Context, row store.Session, runID string
 		return err
 	}
 	// The terminal can be gone and an agent still run, if tmux was killed.
-	if err := s.endProcesses(ctx, runID); err != nil {
+	if err := procfs.End(ctx, stopGrace, func() ([]procfs.Process, error) { return s.processesOf(runID, 0) }); err != nil {
 		return fmt.Errorf("supervisor: end session %s: %w", row.ID, err)
 	}
 	s.kin.Forget(runID)
@@ -130,9 +130,29 @@ func (s *Supervisor) endRun(ctx context.Context, row store.Session, runID string
 	return s.dropExit(runID)
 }
 
-// endProcesses ends all that carry the run's id, whatever became of its terminal.
-func (s *Supervisor) endProcesses(ctx context.Context, runID string) error {
-	return procfs.End(ctx, stopGrace, func() ([]procfs.Process, error) { return s.processesOf(runID, 0) })
+// endWithoutTerminal ends all that carry the run's id and all below them, without asking tmux.
+// What was started without the environment is only found while its parent lives, so it is listed first.
+func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error {
+	marked, err := s.processesOf(runID, 0)
+	if err != nil {
+		return err
+	}
+	var all []procfs.Process
+	for _, p := range marked {
+		tree, err := procfs.Tree(p.PID)
+		if err != nil {
+			return err
+		}
+		if len(tree) == 0 || tree[0] != p {
+			continue // it ended meanwhile
+		}
+		for _, below := range tree {
+			if !slices.Contains(all, below) {
+				all = append(all, below)
+			}
+		}
+	}
+	return s.endAll(ctx, runID, all, 0)
 }
 
 // clearName ends the tmux session that has the row's name, whichever run of the row it is.

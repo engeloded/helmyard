@@ -88,10 +88,24 @@ func TestARepeatedKillSparesALaterRun(t *testing.T) {
 	}
 }
 
+// launchedWithChildren starts an agent with two children that left its terminal, one of them
+// without any mark, and returns the processes of all three.
+func (r *rig) launchedWithChildren() (store.Session, agentStart, []procfs.Process) {
+	r.t.Helper()
+	req := r.request("plain-claude")
+	req.Agent.Env = map[string]string{childEnv: "1"}
+	row := r.launched(req)
+	agent := r.started(1)
+	tree, err := procfs.Tree(agent.PID)
+	if err != nil || len(tree) < 3 {
+		r.t.Fatalf("%v %v", tree, err)
+	}
+	return row, agent, tree
+}
+
 func TestAKillThatCannotBeProvedIsFinishedLater(t *testing.T) {
 	r := newRig(t)
-	row := r.launched(r.request("plain-claude"))
-	agent := r.started(1)
+	row, agent, tree := r.launchedWithChildren()
 	socket := r.cfg.Tmux.Socket()
 	if err := os.Rename(socket, socket+".hidden"); err != nil {
 		t.Fatal(err)
@@ -101,8 +115,8 @@ func TestAKillThatCannotBeProvedIsFinishedLater(t *testing.T) {
 		t.Fatalf("%+v %v", result, err)
 	}
 	// Its terminal cannot be asked for, which must not leave the agent at work.
-	if alive(agent.PID) {
-		t.Fatal("the agent still runs")
+	if left, err := procfs.StillAlive(tree); err != nil || len(left) != 0 {
+		t.Fatalf("left behind %v, %v", left, err)
 	}
 	if _, err := r.Resume(ctx, row.ID, ""); !errors.Is(err, ErrStopping) {
 		t.Fatalf("got %v", err)
@@ -137,15 +151,18 @@ func TestAKillSurvivesTheDaemon(t *testing.T) {
 
 func TestAKillEndsTheAgentThoughItsNameIsTaken(t *testing.T) {
 	r := newRig(t)
-	row := r.launched(r.request("plain-claude"))
-	agent := r.started(1)
-	r.tmux("set-option", "-t", "="+row.TmuxSession+":", "@helmyard_run_id", "another")
+	row, _, tree := r.launchedWithChildren()
+	r.tmux("rename-session", "-t", "="+row.TmuxSession, "moved")
+	r.tmux("new-session", "-d", "-s", row.TmuxSession, "sleep 3006")
 	result, err := r.Kill(ctx, row.ID, KillOptions{})
 	if err != nil || result.Done || result.Reason == "" {
 		t.Fatalf("%+v %v", result, err)
 	}
-	if alive(agent.PID) {
-		t.Fatal("the agent still runs")
+	if left, err := procfs.StillAlive(tree); err != nil || len(left) != 0 {
+		t.Fatalf("left behind %v, %v", left, err)
+	}
+	if !r.hasTerminal(row) {
+		t.Fatal("the terminal of another was ended")
 	}
 }
 
