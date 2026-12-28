@@ -82,5 +82,7 @@ again.
 - A jump host in your SSH configuration is used too, and must also let a program in the background through.
 - After a lost connection Helmyard tries again by itself. After a refused key or another host key it does not, since that could lock
   your account: `helmyard servers` says what is wrong.
-- You may narrow the line in `authorized_keys` further, such as with `from="10.0.0.0/8",` in front of it. It must keep `restrict` and
-  its command.
+- You may narrow the line in `authorized_keys` further, with `from="10.0.0.0/8"`, `expiry-time="20300101"`, `no-pty`,
+  `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding` or `no-user-rc`. It must keep `restrict` and its command as they
+  are. With any other option or command the bridge is refused, and `helmyard peers` warns of the line until you correct or remove it.
+- `expiry-time` only stops new logins: SSH does not end one that is open when the time comes. `helmyard peers remove` ends it at once.

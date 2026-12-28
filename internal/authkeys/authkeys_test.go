@@ -17,7 +17,7 @@ const (
 
 func line(t *testing.T, id, name string) string {
 	t.Helper()
-	got, err := Line("/home/me/.local/bin/helmyard", Entry{id, name}, key+" some comment")
+	got, err := Line("/home/me/.local/bin/helmyard", Entry{ID: id, Name: name}, key+" some comment")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,23 +43,23 @@ func TestLine(t *testing.T) {
 		"/home/a'b/helmyard":  `command="'/home/a'\"'\"'b/helmyard' bridge`,
 		"/home/$(id)/helmyar": `command="'/home/$(id)/helmyar' bridge`,
 	} {
-		got, err := Line(program, Entry{id, "x"}, key)
+		got, err := Line(program, Entry{ID: id, Name: "x"}, key)
 		if err != nil || !strings.Contains(got, want) {
 			t.Errorf("%s: %s %v", program, got, err)
 		}
-		if e, ours := parse(got); !ours || e.ID != id {
+		if e, ours := parse(got); !ours || e.ID != id || e.Problem != "" {
 			t.Errorf("%s: not read back", program)
 		}
 	}
 	for name, bad := range map[string]func() (string, error){
-		"two lines":          func() (string, error) { return Line("/x", Entry{id, "a\nb"}, key) },
-		"a name with spaces": func() (string, error) { return Line("/x", Entry{id, "a b"}, key) },
-		"an id":              func() (string, error) { return Line("/x", Entry{"x", "a"}, key) },
-		"no key":             func() (string, error) { return Line("/x", Entry{id, "a"}, "nonsense") },
-		"a key with options": func() (string, error) { return Line("/x", Entry{id, "a"}, "no-pty "+key) },
-		"two keys":           func() (string, error) { return Line("/x", Entry{id, "a"}, key+"\n"+key) },
-		"a relative program": func() (string, error) { return Line("helmyard", Entry{id, "a"}, key) },
-		"a quote":            func() (string, error) { return Line(`/a"b`, Entry{id, "a"}, key) },
+		"two lines":          func() (string, error) { return Line("/x", Entry{ID: id, Name: "a\nb"}, key) },
+		"a name with spaces": func() (string, error) { return Line("/x", Entry{ID: id, Name: "a b"}, key) },
+		"an id":              func() (string, error) { return Line("/x", Entry{ID: "x", Name: "a"}, key) },
+		"no key":             func() (string, error) { return Line("/x", Entry{ID: id, Name: "a"}, "nonsense") },
+		"a key with options": func() (string, error) { return Line("/x", Entry{ID: id, Name: "a"}, "no-pty "+key) },
+		"two keys":           func() (string, error) { return Line("/x", Entry{ID: id, Name: "a"}, key+"\n"+key) },
+		"a relative program": func() (string, error) { return Line("helmyard", Entry{ID: id, Name: "a"}, key) },
+		"a quote":            func() (string, error) { return Line(`/a"b`, Entry{ID: id, Name: "a"}, key) },
 	} {
 		if got, err := bad(); err == nil {
 			t.Errorf("%s: %s", name, got)
@@ -68,7 +68,7 @@ func TestLine(t *testing.T) {
 }
 
 func TestAddAndRemoveTouchNothingElse(t *testing.T) {
-	before := "# mine\n\nssh-rsa AAAA not really a key\r\n" + key + " helmyard-peer " + id + " not-ours-since-not-restricted"
+	before := "# mine\n\nssh-rsa AAAA not really a key\r\n" + key + " not-helmyard-peer " + id + " laptop"
 	path := Path(t.TempDir())
 	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestAddAndRemoveTouchNothingElse(t *testing.T) {
 	if got := read(t, path); got != before+"\n"+line(t, id, "laptop")+"\n"+line(t, other, "desk")+"\n" {
 		t.Errorf("%s", got)
 	}
-	if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{id, "laptop"}, {other, "desk"}}) {
+	if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{ID: id, Name: "laptop"}, {ID: other, Name: "desk"}}) {
 		t.Errorf("%v %v", got, err)
 	}
 	if err := errors.Join(Remove(path, id), Remove(path, other)); err != nil {
@@ -157,13 +157,14 @@ func TestALineWithOptionsOfTheUserIsStillOurs(t *testing.T) {
 		"two in front":        `from="10.0.0.0/8",expiry-time="20300101",` + ours,
 		"one between":         strings.Replace(ours, "restrict,", `restrict,from="10.0.0.1",`, 1),
 		"one behind":          strings.Replace(ours, `" ssh-`, `",from="10.0.0.1" ssh-`, 1),
+		"what is off anyway":  "no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-user-rc," + ours,
 		"in capitals":         strings.Replace(ours, "restrict,command", "Restrict,Command", 1),
 	} {
 		path := Path(t.TempDir())
 		if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(key+" mine\n"+changed+"\n"), 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{id, "laptop"}}) {
+		if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{ID: id, Name: "laptop"}}) || !Allows(path, id) {
 			t.Errorf("%s: %v %v", name, got, err)
 		}
 		if err := Remove(path, id); err != nil {
@@ -173,17 +174,86 @@ func TestALineWithOptionsOfTheUserIsStillOurs(t *testing.T) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	for name, other := range map[string]string{
-		"not restricted":        strings.Replace(ours, "restrict,", "", 1),
-		"only in a value":       strings.Replace(ours, "restrict,", `environment="A=restrict",`, 1),
-		"no command":            "restrict " + key + " helmyard-peer " + id + " laptop",
-		"another command":       `restrict,command="/bin/sh" ` + key + " helmyard-peer " + id + " laptop",
-		"the bridge of another": strings.Replace(ours, "--peer "+id, "--peer fedcba9876543210", 1),
-		"two commands":          `command="/bin/sh",` + ours,
-		"turned off":            "# " + ours,
+}
+
+// A line with our mark that allows more than the bridge, or something else, is shown with what is
+// wrong and can be removed, but it lets no bridge in.
+func TestALineThatAllowsMore(t *testing.T) {
+	ours := line(t, id, "laptop")
+	command := func(value string) string {
+		return `restrict,command="` + value + `" ` + key + " helmyard-peer " + id + " laptop"
+	}
+	bridge := " bridge --peer " + id
+	for name, changed := range map[string]string{
+		"no options":                   key + " helmyard-peer " + id + " laptop",
+		"not restricted":               strings.Replace(ours, "restrict,", "", 1),
+		"only in a value":              strings.Replace(ours, "restrict,", `environment="A=restrict",`, 1),
+		"restrict with a value":        strings.Replace(ours, "restrict,", `restrict="no",`, 1),
+		"no command":                   "restrict " + key + " helmyard-peer " + id + " laptop",
+		"another command":              command("/bin/sh"),
+		"the bridge of another":        strings.Replace(ours, "--peer "+id, "--peer "+other, 1),
+		"two commands":                 `command="/bin/sh",` + ours,
+		"a command before":             command("id; /bin/helmyard" + bridge),
+		"one without a space":          command("/bin/id;/bin/helmyard" + bridge),
+		"a command behind":             command("/bin/helmyard" + bridge + "; id"),
+		"an argument before":           command("/bin/sh /bin/helmyard" + bridge),
+		"a variable before":            command("A=b /bin/helmyard" + bridge),
+		"a program run for the path":   command("/bin/$(id)/helmyard" + bridge),
+		"one in double quotes":         command(`\"/bin/$(id)/helmyard\"` + bridge),
+		"two words in quotes":          command("'/bin/sh' '/bin/helmyard'" + bridge),
+		"a command between the quotes": command("'/a';id;'/b'" + bridge),
+		"a quote that stays open":      command("'/a" + bridge),
+		"a program from the PATH":      command("helmyard" + bridge),
+		"no program":                   command("bridge --peer " + id),
+		"a terminal":                   strings.Replace(ours, "restrict,", "restrict,pty,", 1),
+		"forwarding":                   strings.Replace(ours, "restrict,", "restrict,Port-Forwarding,", 1),
+		"a terminal behind":            strings.Replace(ours, `" ssh-`, `",pty ssh-`, 1),
+		"an authority":                 "cert-authority," + ours,
+		"a variable":                   `environment="LD_PRELOAD=/x",` + ours,
+		"no touch of the key":          "no-touch-required," + ours, // the one no- that opens more
+		"an unknown option":            "new-thing," + ours,
 	} {
-		if e, is := parse(other); is {
-			t.Errorf("%s: taken as %v", name, e)
+		path := Path(t.TempDir())
+		if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(key+" mine\n"+changed+"\n"), 0o600)); err != nil {
+			t.Fatal(err)
 		}
+		if got, err := List(path); err != nil || len(got) != 1 || got[0].ID != id || got[0].Name != "laptop" || got[0].Problem == "" {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+		if Allows(path, id) {
+			t.Errorf("%s: let in", name)
+		}
+		if err := Add(path, changed); err == nil {
+			t.Errorf("%s: added", name)
+		}
+		if err := Remove(path, id); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := read(t, path); got != key+" mine\n" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if e, is := parse("# " + ours); is {
+		t.Errorf("turned off: taken as %v", e)
+	}
+}
+
+func TestAllows(t *testing.T) {
+	path := Path(t.TempDir())
+	if Allows(path, id) {
+		t.Error("without a file")
+	}
+	if err := Add(path, line(t, id, "laptop")); err != nil {
+		t.Fatal(err)
+	}
+	if !Allows(path, id) || Allows(path, other) {
+		t.Error("not the one that has a line")
+	}
+	// Nobody can tell through which of two lines with one id a bridge was started.
+	if err := os.WriteFile(path, []byte(read(t, path)+"pty,"+line(t, id, "laptop")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Allows(path, id) {
+		t.Error("let in with a second line that allows more")
 	}
 }
