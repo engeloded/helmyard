@@ -100,6 +100,10 @@ func TestAKillThatCannotBeProvedIsFinishedLater(t *testing.T) {
 	if err != nil || result.Done || result.Reason == "" || result.Session.State != store.StateStopping {
 		t.Fatalf("%+v %v", result, err)
 	}
+	// Its terminal cannot be asked for, which must not leave the agent at work.
+	if alive(agent.PID) {
+		t.Fatal("the agent still runs")
+	}
 	if _, err := r.Resume(ctx, row.ID, ""); !errors.Is(err, ErrStopping) {
 		t.Fatalf("got %v", err)
 	}
@@ -128,6 +132,20 @@ func TestAKillSurvivesTheDaemon(t *testing.T) {
 	r.reconcile()
 	if r.row(row.ID).State != store.StateDead || alive(agent.PID) {
 		t.Fatal("the kill was not finished")
+	}
+}
+
+func TestAKillEndsTheAgentThoughItsNameIsTaken(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	agent := r.started(1)
+	r.tmux("set-option", "-t", "="+row.TmuxSession+":", "@helmyard_run_id", "another")
+	result, err := r.Kill(ctx, row.ID, KillOptions{})
+	if err != nil || result.Done || result.Reason == "" {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if alive(agent.PID) {
+		t.Fatal("the agent still runs")
 	}
 }
 

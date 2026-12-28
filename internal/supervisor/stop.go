@@ -74,7 +74,13 @@ func (s *Supervisor) killLocked(ctx context.Context, id string, o KillOptions) (
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
 	defer cancel()
 	err = s.withLease(ctx, func() error { return s.cfg.Store.RenewKill(id, owner) }, func(ctx context.Context) error {
-		return s.endRun(ctx, kill.Session, kill.RunID)
+		err := s.endRun(ctx, kill.Session, kill.RunID)
+		if err != nil {
+			// The terminal can be out of reach, or its name taken. The agent must not work on
+			// meanwhile: the kill stays on record until the rest is proved.
+			err = errors.Join(err, s.endProcesses(ctx, kill.RunID))
+		}
+		return err
 	})
 	if err != nil {
 		if postponeErr := s.cfg.Store.PostponeKill(id, owner, err.Error()); postponeErr != nil {
@@ -114,7 +120,7 @@ func (s *Supervisor) endRun(ctx context.Context, row store.Session, runID string
 		return err
 	}
 	// The terminal can be gone and an agent still run, if tmux was killed.
-	if err := procfs.End(ctx, stopGrace, func() ([]procfs.Process, error) { return s.processesOf(runID, 0) }); err != nil {
+	if err := s.endProcesses(ctx, runID); err != nil {
 		return fmt.Errorf("supervisor: end session %s: %w", row.ID, err)
 	}
 	s.kin.Forget(runID)
@@ -122,6 +128,11 @@ func (s *Supervisor) endRun(ctx context.Context, row store.Session, runID string
 		return err
 	}
 	return s.dropExit(runID)
+}
+
+// endProcesses ends all that carry the run's id, whatever became of its terminal.
+func (s *Supervisor) endProcesses(ctx context.Context, runID string) error {
+	return procfs.End(ctx, stopGrace, func() ([]procfs.Process, error) { return s.processesOf(runID, 0) })
 }
 
 // clearName ends the tmux session that has the row's name, whichever run of the row it is.
