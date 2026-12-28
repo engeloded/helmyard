@@ -100,8 +100,7 @@ export function SessionDetailPage() {
   const [resumeOpen, setResumeOpen] = useState(false)
   const [killForId, setKillForId] = useState<string | null>(null)
   const killOpen = killForId === sessionId
-  // A kill that is answered late closes its own question, not that of the session in view by then.
-  const setKillOpen = (open: boolean) => setKillForId((current) => (open ? sessionId : current === sessionId ? null : current))
+  const setKillOpen = (open: boolean) => setKillForId(open ? sessionId : null)
   // Back over several pages can leave a question open, which must not wait for a return.
   useEffect(() => setKillForId(null), [sessionId])
   const [deleteOpen, setDeleteOpen] = useState(false)

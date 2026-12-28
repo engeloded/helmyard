@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -20,7 +20,7 @@ interface Props {
   open: boolean
   onClose: () => void
   onToast: (msg: { title: string; description?: string; variant?: 'default' | 'destructive' | 'warning' }) => void
-  /** Called once after the daemon took the request, before onClose. `ended` is false while it is
+  /** Called once after the daemon took the request, before onClose, also when this is gone by then. `ended` is false while it is
    *  still ending the session. */
   onSuccess?: (ended: boolean) => void
   /** Where the focus goes after it, when what had it before is gone, such as an item of a menu. */
@@ -30,6 +30,12 @@ interface Props {
 export function KillDialog({ session, open, onClose, onToast, onSuccess, returnFocus }: Props) {
   // It has no trigger of its own that Radix could give the focus back to.
   const [opener] = useState(() => document.activeElement)
+  // A kill that is answered after this is gone must not close the question that is open by then.
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => { shown.current = false }
+  }, [])
   const { pending: loading, error, run, onOpenChange } = useDialogAction(onClose)
 
   const handleKill = () =>
@@ -43,7 +49,7 @@ export function KillDialog({ session, open, onClose, onToast, onSuccess, returnF
         onToast({ title: 'Termination pending', description: `${sessionLabel(session)} is now ${res.session.state}${why}`, variant: 'warning' })
       }
       onSuccess?.(ended)
-      onClose()
+      if (shown.current) onClose()
     })
 
   return (
