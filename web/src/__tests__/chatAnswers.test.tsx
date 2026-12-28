@@ -107,6 +107,7 @@ describe('answering a question', () => {
 
   it.each([
     ['refused', async () => ({ id: 'm', outcome: 'refused', reason: 'question' }), /not on the agent’s screen now/],
+    ['refused while somebody types', async () => ({ id: 'm', outcome: 'refused', reason: 'busy' }), /Somebody types in Terminal.*nothing was sent/],
     ['off', async () => { throw new APIError('The answers do not fit the question.', 400, { error: '' }) }, /do not fit/],
   ])('keeps the choices when it was %s', async (_, answer, says) => {
     api.answerChatQuestion.mockImplementation(answer)
@@ -127,6 +128,7 @@ describe('answering a question', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Square' }))
     await click('Send answer')
     expect(within(card('Your answer may not have arrived')).queryByRole('radio')).toBeNull()
+    expect(card('Your answer may not have arrived')).toHaveTextContent('finish it there')
     await click('Open Terminal')
     expect(onTerminal).toHaveBeenCalledOnce()
     await click('Back to the question')
