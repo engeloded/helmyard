@@ -8,6 +8,7 @@ import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { ResumePicker } from '@/components/ResumePicker'
+import { awayServers, ServersAway } from '@/components/ServersAway'
 import { ServerRows, ServersMenu } from '@/components/ServersMenu'
 import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
@@ -37,6 +38,7 @@ import { useInstallPrompt } from '@/lib/useInstallPrompt'
 import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
 import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
 import { useLayout } from '@/lib/view'
+import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
 import { SHORTCUT } from '@/lib/shortcut'
 import { followHashLink } from '@/lib/hashLink'
@@ -151,6 +153,7 @@ function Shell() {
     if (!showMobileShell) setOverflowOpen(false)
   }, [showMobileShell])
 
+  const isAnyAway = awayServers(servers).length > 0
   const shell: ShellState = {
     daemonStatus,
     healthz,
@@ -188,7 +191,7 @@ function Shell() {
         </a>
         <div
           className="group/shell peer/shell flex h-[var(--visible-height,100%)] w-full max-w-[100vw] atmosphere overflow-hidden text-foreground"
-          data-needs-you={(snapshot?.needs_you?.length ?? 0) > 0 || undefined}
+          data-needs-you={snapshot?.needs_you?.some((wait) => (servers?.find(({ key }) => key === serverOf(wait.key))?.state ?? 'online') === 'online') || undefined}
           style={shellStyle}
         >
           <Canopy />
@@ -301,6 +304,8 @@ function Shell() {
             )}
 
             <InstallNudge {...installPrompt} />
+            {/* Over a terminal it lies in there instead: here it would resize the agent. */}
+            <ServersAway className={cn('group-has-[[data-terminal]]/shell:hidden', !showHeader && 'pt-[env(safe-area-inset-top)]', compact && 'group-has-[[data-chat]]/shell:pt-[env(safe-area-inset-top)]')} />
 
             {/* A terminal and a chat say themselves that they are not connected, and stay readable.
                 The settings page waits for a restart that it asked for. */}
@@ -325,6 +330,7 @@ function Shell() {
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
                   !showMobileShell && 'group-has-[[data-chat]]/shell:pb-0',
                   hasSidebar && !compact && 'group-has-[[data-chat]]/shell:pt-0',
+                  compact && isAnyAway && 'group-has-[[data-chat]]/shell:!pt-0',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:p-[env(safe-area-inset-top)_env(safe-area-inset-right)_0px_env(safe-area-inset-left)]',
                 )}
                 style={{ WebkitOverflowScrolling: 'touch' }}
