@@ -115,7 +115,7 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
               )}
             </div>
             <SheetDescription className="sr-only">
-              What waits for you, what a usage limit paused and new devices, newest first.
+              What waits for you, what a usage or rate limit stopped and new devices, newest first.
             </SheetDescription>
           </SheetHeader>
 
