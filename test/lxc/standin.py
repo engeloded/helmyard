@@ -29,6 +29,7 @@ def empty(**more):
         "after": {},  # the start of a command: what somebody else does right after it, [what, number]
         "type": "zfspool",
         "slow": 0,  # seconds for a create
+        "slow_at": "",  # the start of a command that takes a second, and makes the file STANDIN.slow when it begins
         "calls": [], **more}
 
 
@@ -156,6 +157,9 @@ def main():
     path = os.environ["STANDIN"]
     with open(path, encoding="utf-8") as file:
         state = json.load(file)
+    if state["slow_at"] and " ".join(sys.argv[2:]).startswith(state["slow_at"]):
+        with open(f"{path}.slow", "w", encoding="utf-8"):
+            time.sleep(1)
     status, out, err = run(state, [one for one in sys.argv[1:] if one != "-n"])
     with open(path, "w", encoding="utf-8") as file:
         json.dump(state, file)

@@ -461,6 +461,17 @@ class RunSh(unittest.TestCase):
         status, out, state = self.ends(child)
         self.assertEqual((status, state["lxc"], state["zfs"]), (130, {}, {}), out)
 
+    def test_a_signal_while_the_output_goes_elsewhere_still_says_what_is_left(self):
+        child = self.start(slow_at="pct exec 500 -- sh -c", says={"pct destroy": [1, "", "protected"]})
+        end = time.monotonic() + 30
+        while not os.path.exists(f"{self.folder}/state.slow"):
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.05)
+        child.send_signal(signal.SIGTERM)
+        status, out, state = self.ends(child)
+        self.assertEqual((status, state["lxc"]), (4, {"500": "e2e-of-the-test"}), out)
+        self.assertIn("container 500 or its disk is left", out)
+
 
 if __name__ == "__main__":
     unittest.main()

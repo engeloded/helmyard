@@ -38,8 +38,11 @@ step() { echo "== $*"; in_ct python3 /opt/test/guest.py "$@"; }
 # at the same moment, and removes a disk only when it is sure that it is this one. Its notes say what is left after a crash.
 notes=${NOTES:-$(mktemp "/var/tmp/helmyard-lxc-run.XXXXXX")}
 made=
+# A signal can end a command whose output goes elsewhere: what finish says still has to be seen.
+exec 3>&1 4>&2
 finish() {
     status=$?
+    exec >&3 2>&4
     trap - EXIT
     trap '' INT TERM HUP
     if [ -z "$made" ]; then
