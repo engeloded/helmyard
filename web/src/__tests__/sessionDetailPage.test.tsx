@@ -14,6 +14,7 @@ vi.mock('../components/advanced/WebTerminal', () => ({
 }))
 vi.mock('../api/client', () => ({
   listMessages: async () => [],
+  getEditorFolder: () => (world.editorFolder ? Promise.resolve(world.editorFolder) : Promise.reject(new APIError('not asked', 404))),
   getChat: () => Promise.reject(new APIError('Not started yet.', 409, { reason: 'no_conversation' })),
   getSession: (id: string) => {
     world.reads += 1
@@ -55,7 +56,17 @@ describe('SessionDetailPage', () => {
     first.unmount()
     world.healthz = { status: 'ok', editor: { installed: true, running: true } }
     renderDetail()
-    expect(await screen.findByRole('link', { name: 'Open in editor' })).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Fa+b')
+    expect(await screen.findByRole('link', { name: 'Open in editor' })).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Fa+b&session=s1')
+  })
+
+  it('names the folder that the editor opens where that is another one', async () => {
+    world.session = make({ cwd: '/home/u/app' })
+    world.healthz = { status: 'ok', editor: { installed: true, running: true } }
+    world.editorFolder = '/home/u/feat-x'
+    renderDetail()
+    const link = await screen.findByRole('link', { name: 'Open in editor: feat-x' })
+    expect(link).toHaveAttribute('href', '/editor?folder=%2Fhome%2Fu%2Ffeat-x&session=s1')
+    expect(link).toHaveAttribute('title', 'Open /home/u/feat-x in VS Code')
   })
 
   it('names no id while it reads the session', async () => {

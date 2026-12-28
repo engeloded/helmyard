@@ -37,7 +37,7 @@ describe('the Split menu', () => {
     // One page alone has no tab to leave.
     expect(items()).toEqual(['Editor in this folder', 'Chat of this session', 'Something else…', 'To a new window'])
     choose('Editor in this folder')
-    expect(desk.open).toHaveBeenCalledWith({ href: `/editor?folder=${encodeURIComponent('/home/u/w')}`, place: 'right' })
+    expect(desk.open).toHaveBeenCalledWith({ href: `/editor?folder=${encodeURIComponent('/home/u/w')}&session=a`, place: 'right' })
     openMenu()
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Below/ }))
     choose('Chat of this session')
@@ -48,6 +48,13 @@ describe('the Split menu', () => {
     openMenu()
     choose('To a new window')
     expect(desk.command).toHaveBeenLastCalledWith('to a new window')
+  })
+
+  it('names the worktree that the session works in, and opens it', () => {
+    render(<SplitMenu session={make({ id: 'a', cwd: '/home/u/app' })} editorFolder="/home/u/app-fix" view="chat" />)
+    openMenu()
+    choose('Editor in app-fix')
+    expect(desk.open).toHaveBeenCalledWith({ href: `/editor?folder=${encodeURIComponent('/home/u/app-fix')}&session=a`, place: 'right' })
   })
 
   it('has no editor without VS Code, nor for a session on another machine', () => {

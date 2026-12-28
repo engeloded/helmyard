@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import { usePanePlace } from '@/hooks/usePane'
-import { editorPagePath } from '@/lib/editor'
+import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
 import { serverOf } from '@/lib/serverRef'
 import { sessionHref } from '@/lib/workspace/address'
 import { askCommand, openPageAt } from '@/lib/workspace/ask'
@@ -48,17 +48,21 @@ interface SplitMenuProps {
   /** The session of the page, and how it is shown. */
   session?: Session
   view?: SessionView | null
+  /** The folder that the editor opens for it, once it is known. */
+  editorFolder?: string
   /** Its words are left out where the line has no room. */
   className?: string
 }
 
 /** SplitMenu puts something beside the page, or takes the page elsewhere. */
-export function SplitMenu({ session, view, className }: SplitMenuProps) {
+export function SplitMenu({ session, view, editorFolder, className }: SplitMenuProps) {
   const { healthz } = useShell()
   const { many } = usePanePlace()
   const [side, setSide] = useState<Where>('right')
   if (!useCanSplit()) return null
   const hasEditor = session && healthz?.editor?.installed && !serverOf(session.id)
+  const target = session && editorTarget(session, editorFolder)
+  const elsewhere = session && editorElsewhere(session.cwd, editorFolder)
   const other = view === 'chat' ? 'terminal' : 'chat'
   const OtherIcon = other === 'chat' ? MessageSquare : SquareTerminal
   return (
@@ -74,10 +78,10 @@ export function SplitMenu({ session, view, className }: SplitMenuProps) {
       <DropdownMenuContent align="end" className="w-60">
         <MenuHeading>Put next to this</MenuHeading>
         <SideChoice side={side} onSide={setSide} />
-        {hasEditor && (
-          <DropdownMenuItem className={ITEM} onSelect={() => openPageAt({ href: editorPagePath(session.cwd), place: side })}>
+        {hasEditor && target && (
+          <DropdownMenuItem className={ITEM} onSelect={() => openPageAt({ href: editorPagePath(target.folder, target.session), place: side })}>
             <Code aria-hidden="true" className={ICON} />
-            Editor in this folder
+            <span className="truncate">Editor in {elsewhere ?? 'this folder'}</span>
           </DropdownMenuItem>
         )}
         {session && view && (

@@ -56,7 +56,7 @@ function useSessionItems(session: Session, { onAttach, onKill, onDelete }: Omit<
   const editor = useShell().healthz?.editor?.installed && !serverOf(session.id)
   const isDead = session.state === 'dead'
   return [
-    { label: 'Open editor in new window', act: () => openInNewWindow(editorPagePath(session.cwd)), shown: windows && editor },
+    { label: 'Open editor in new window', act: () => openInNewWindow(editorPagePath(session.cwd, session.id)), shown: windows && editor },
     { label: 'Attach', act: onAttach, shown: hasLiveTerminal(session) },
     { label: 'Kill', act: onKill, shown: !isDead },
     { label: 'Delete', act: onDelete, shown: isDead },
