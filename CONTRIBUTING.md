@@ -27,6 +27,18 @@ make lint         # golangci-lint, ESLint, types and shellcheck
 
 `make e2e` uses Playwright. Install its browsers once with `cd web && npx playwright install chromium firefox webkit`.
 
+`make e2e-lxc` installs Helmyard as a user does, in throwaway LXC containers with a real systemd, sshd, logouts and reboots,
+and tries every way to connect. CI cannot run it, since it needs a Proxmox host, so run it by hand after a change to the
+installer, `helmyard network`, the tunnel, the servers or the update:
+
+```sh
+make e2e-lxc STORAGE=local-zfs TEMPLATES="local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst local:vztmpl/ubuntu-24.04-standard_24.04-2_amd64.tar.zst"
+make e2e-lxc ARGS="--only A,B/reboot" STORAGE=... TEMPLATES=...
+```
+
+It touches only containers that it made, builds what is committed, says ok or FAIL for each check and ends with a list of them. The head of
+[test/lxc/suite.py](test/lxc/suite.py) says what it needs, which parts it has and what it does not cover.
+
 The tests use their own folders, their own tmux server and fake agents. They do not touch an installed Helmyard and do not
 call a model. If you run your own build beside an installed one, give it other folders and another port through
 `HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.

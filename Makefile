@@ -3,7 +3,7 @@
 
 DIST := internal/webui/dist
 
-.PHONY: build web release lint test test-web test-tasks e2e e2e-small
+.PHONY: build web release lint test test-web test-tasks e2e e2e-small e2e-lxc
 
 build: web
 	go build -trimpath -o bin/helmyard ./cmd/helmyard
@@ -28,12 +28,13 @@ lint: web/node_modules/.package-lock.json
 	golangci-lint run
 	GOOS=darwin golangci-lint run
 	cd web && npm run lint && npm run typecheck
-	shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh .github/scripts/*.sh .github/rulesets/*.sh
+	shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh test/lxc/guest/as test/lxc/guest/prepare.sh .github/scripts/*.sh .github/rulesets/*.sh
 
 # Few packages at a time: they start tmux servers and the host can be shared.
 test: test-web test-tasks
 	go vet ./...
 	go test -race -p 4 -timeout 30m ./...
+	python3 -B test/lxc/proxmox_test.py
 
 test-web: web/node_modules/.package-lock.json
 	cd web && npm run typecheck && npm run test:run
@@ -54,3 +55,8 @@ e2e: build
 
 e2e-small: build
 	cd web && npm run test:e2e:small
+
+# The first install and the ways to connect, in throwaway containers of a Proxmox host. By hand only: see the
+# head of test/lxc/suite.py. It needs STORAGE and TEMPLATES; ARGS are its options, such as "--only A,B".
+e2e-lxc:
+	test/lxc/suite.py $(ARGS) $(STORAGE) $(TEMPLATES)
