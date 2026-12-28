@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -176,6 +177,25 @@ func TestAKillEndsTheAgentThoughItsNameIsTaken(t *testing.T) {
 	r.reconcile()
 	if r.row(row.ID).State != store.StateDead {
 		t.Fatal("the kill was not finished")
+	}
+}
+
+func TestAKillWithoutTimeToForceItSignalsNothing(t *testing.T) {
+	r := newRig(t)
+	row, _, tree := r.launchedWithChildren()
+	r.tmux("rename-session", "-t", "="+row.TmuxSession, "moved")
+	r.tmux("new-session", "-d", "-s", row.TmuxSession, "sleep 3007")
+	short, cancel := context.WithTimeout(ctx, forceTime/2)
+	defer cancel()
+	ended, stop := context.WithCancel(ctx)
+	stop()
+	for _, c := range []context.Context{short, ended} {
+		if err := r.endRunOrAgent(c, row, r.run(row.ID).ID); err == nil {
+			t.Fatal("no error")
+		}
+		if left, err := procfs.StillAlive(tree); err != nil || len(left) != len(tree) {
+			t.Fatalf("only %v of %v are left, %v", left, tree, err)
+		}
 	}
 }
 

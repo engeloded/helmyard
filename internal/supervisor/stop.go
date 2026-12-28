@@ -21,6 +21,8 @@ const (
 	stopTimeout = 30 * time.Second
 	// stopGrace is how long processes get to end by themselves.
 	stopGrace = 3 * time.Second
+	// forceTime is enough to end processes that do not end by themselves.
+	forceTime = 3 * stopGrace
 	// recordWait is how long the pane's script gets to record the end of its agent.
 	recordWait = time.Second
 )
@@ -74,13 +76,7 @@ func (s *Supervisor) killLocked(ctx context.Context, id string, o KillOptions) (
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
 	defer cancel()
 	err = s.withLease(ctx, func() error { return s.cfg.Store.RenewKill(id, owner) }, func(ctx context.Context) error {
-		err := s.endRun(ctx, kill.Session, kill.RunID)
-		if err != nil {
-			// The terminal can be out of reach, or its name taken. The agent must not work on
-			// meanwhile: the kill stays on record until the rest is proved.
-			err = errors.Join(err, s.endWithoutTerminal(ctx, kill.RunID))
-		}
-		return err
+		return s.endRunOrAgent(ctx, kill.Session, kill.RunID)
 	})
 	if err != nil {
 		if postponeErr := s.cfg.Store.PostponeKill(id, owner, err.Error()); postponeErr != nil {
@@ -93,6 +89,20 @@ func (s *Supervisor) killLocked(ctx context.Context, id string, o KillOptions) (
 		return KillResult{}, err
 	}
 	return KillResult{Session: done, Done: true}, nil
+}
+
+// endRunOrAgent ends a run, or at least its processes where the terminal is out of reach or its
+// name taken: the agent must not work on until the rest is proved.
+func (s *Supervisor) endRunOrAgent(ctx context.Context, row store.Session, runID string) error {
+	err := s.endRun(ctx, row, runID)
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	// A parent that ends while there is no time left to force its children would hide them from the retry.
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < forceTime {
+		return err
+	}
+	return errors.Join(err, s.endWithoutTerminal(ctx, runID))
 }
 
 // learnBeforeKill looks for the conversation one last time: without its id the session
