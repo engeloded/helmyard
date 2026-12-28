@@ -1,0 +1,172 @@
+import { test, expect, type Page } from '@playwright/test'
+import { hasTmux, inTerminal, kill, launch, loadState, loginCode, type SessionRow } from './helpers'
+import { claudeTalk, needsPermission, viewers } from './chat-talk'
+import { expectFocused, inPane, inTerminalOf, paneOf, panes, pick, sidebar, tabs } from './tabs'
+
+// Tabs, and the ways in which a session goes to a tab, a pane or a window.
+
+// Another worker takes over after a failure, and the sessions of the one before are still in the lists.
+const LANTERN = `Lantern room ${process.env.TEST_WORKER_INDEX}`
+const ORCHARD = `Orchard walk ${process.env.TEST_WORKER_INDEX}`
+
+let lantern: SessionRow
+let orchard: SessionRow
+
+test.beforeAll(async () => {
+  lantern = await launch('shell', LANTERN)
+  orchard = await launch('shell', ORCHARD)
+})
+test.afterAll(async () => {
+  for (const session of [lantern, orchard]) await kill(session.id)
+})
+
+const home = async (page: Page) => {
+  await inTerminal(page, lantern, orchard)
+  await page.goto(loadState().baseURL + '/')
+  await expect(page.getByRole('link', { name: `Open session ${LANTERN}` })).toBeVisible()
+}
+
+test('a tab is a fresh view of the app, with a name of its own', async ({ page }) => {
+  await home(page)
+  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await expect(tabs(page)).toHaveCount(2)
+  await expect(page.getByRole('banner')).toHaveCount(0)
+  await inPane(page, 'Sessions').getByRole('link', { name: `Open session ${ORCHARD}` }).click()
+  await inTerminalOf(page, ORCHARD)
+  await expect(tabs(page).nth(1)).toContainText(ORCHARD)
+  await expect(tabs(page).nth(0)).toContainText('Sessions')
+
+  await tabs(page).nth(1).getByRole('button', { name: ORCHARD, exact: true }).dblclick()
+  const name = page.getByRole('textbox', { name: 'Name of the tab' })
+  await name.fill('Morning round')
+  await name.press('Enter')
+  await expect(tabs(page).nth(1)).toContainText('Morning round')
+  // The first tab was not touched by any of it.
+  await tabs(page).nth(0).getByRole('button', { name: 'Sessions', exact: true }).click()
+  await expect(page).toHaveURL(loadState().baseURL + '/')
+  await expect(page.locator('iframe')).toHaveCount(2)
+
+  await tabs(page).nth(1).getByRole('button', { name: 'Close the tab Morning round' }).click()
+  // One page is left, so the window is as it was before.
+  await expect(page.getByRole('banner')).toBeVisible()
+  await expect(page.locator('iframe')).toHaveCount(0)
+  expect(hasTmux(orchard.tmux_session)).toBe(true)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(tabs(page)).toHaveCount(2)
+  await expect(tabs(page).nth(1)).toContainText('Morning round')
+  await inTerminalOf(page, ORCHARD)
+})
+
+test('the menu of a session opens it here, in a split, a tab or a window', async ({ page, context }) => {
+  await home(page)
+  const actions = page.getByRole('button', { name: `Actions for ${LANTERN}` })
+  await actions.click()
+  await expect(page.getByRole('menuitem')).toContainText(['Open here', 'Split right', 'Split down', 'New tab', 'New window', 'Attach', 'Kill'])
+  await page.getByRole('menuitem', { name: 'Split right' }).click()
+  await expect(panes(page)).toHaveCount(2)
+  await inTerminalOf(page, LANTERN)
+
+  // By the right button on the page of sessions, inside its pane.
+  await inPane(page, 'Sessions').getByRole('link', { name: `Open session ${ORCHARD}` }).click({ button: 'right' })
+  await inPane(page, 'Sessions').getByRole('menuitem', { name: 'Open in new tab' }).click()
+  await expect(tabs(page)).toHaveCount(2)
+  await inTerminalOf(page, ORCHARD)
+
+  // A window of its own takes it out of this one.
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click({ button: 'right' })
+  const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Open in new window' }).click()])
+  await expect(other.getByRole('heading', { name: new RegExp(LANTERN) })).toBeVisible()
+  await expect(other.locator('iframe')).toHaveCount(0)
+  await tabs(page).nth(0).getByRole('button', { name: 'Sessions', exact: true }).click()
+  await expect(panes(page)).toHaveCount(1)
+  await expect.poll(() => viewers(lantern.tmux_session).split('\n').filter(Boolean).length).toBe(1)
+  await other.close()
+})
+
+test('a click with Ctrl opens a tab, and one with Shift a window', async ({ page, context }) => {
+  await home(page)
+  await page.getByRole('link', { name: `Open session ${LANTERN}` }).click({ modifiers: ['ControlOrMeta'] })
+  await expect(tabs(page)).toHaveCount(2)
+  await inTerminalOf(page, LANTERN)
+  await sidebar(page).getByRole('link', { name: new RegExp(ORCHARD) }).click({ modifiers: ['ControlOrMeta'] })
+  await expect(tabs(page)).toHaveCount(3)
+  const [other] = await Promise.all([context.waitForEvent('page'), sidebar(page).getByRole('link', { name: new RegExp(ORCHARD) }).click({ modifiers: ['Shift'] })])
+  await expect(other).toHaveURL(new RegExp(orchard.id))
+  await expect(tabs(page)).toHaveCount(2)
+  await other.close()
+})
+
+test('a pane moves to a tab, and to a window', async ({ page, context }) => {
+  await home(page)
+  await page.getByRole('link', { name: `Open session ${LANTERN}` }).click()
+  await expect(page.locator('.xterm')).toBeVisible()
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await pick(page, 'orchard')
+  await inTerminalOf(page, ORCHARD)
+  const split = async (name: string) => inPane(page, name).getByRole('button', { name: 'Split', exact: true }).click()
+  await split(ORCHARD)
+  await inPane(page, ORCHARD).getByRole('menuitem', { name: 'To a new tab' }).click()
+  await expect(tabs(page)).toHaveCount(2)
+  await expect(panes(page)).toHaveCount(1)
+  await inTerminalOf(page, ORCHARD)
+  // It did not load again on the way: the terminal has the same connection.
+  await split(ORCHARD)
+  await expect(inPane(page, ORCHARD).getByRole('menuitem', { name: 'To a new tab' })).toHaveCount(0)
+  const [other] = await Promise.all([context.waitForEvent('page'), inPane(page, ORCHARD).getByRole('menuitem', { name: 'To a new window' }).click()])
+  await expect(other).toHaveURL(new RegExp(orchard.id))
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(lantern.id))
+  await other.close()
+})
+
+test('a tab says that a session in it needs the user', async ({ page }) => {
+  const talk = await claudeTalk()
+  await home(page)
+  await page.goto(`${loadState().baseURL}/sessions/${talk.id}`)
+  await expect(page.locator('[data-chat]')).toBeAttached()
+  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await expect(tabs(page)).toHaveCount(2)
+  await expect(tabs(page).nth(0).getByText('needs you')).toHaveCount(0)
+  needsPermission(talk)
+  await expect(tabs(page).nth(0).getByText('needs you')).toBeAttached()
+  await expect(tabs(page).nth(1).getByText('needs you')).toHaveCount(0)
+  await kill(talk.id)
+})
+
+test('the palette, a new session and the login are the window\'s', async ({ page }) => {
+  await home(page)
+  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await expect(tabs(page)).toHaveCount(2)
+  await inPane(page, 'Sessions').getByRole('main').focus()
+  await page.keyboard.press('Control+k')
+  const palette = page.getByRole('dialog')
+  await expect(palette).toBeVisible()
+  await page.keyboard.type(LANTERN)
+  await page.keyboard.press('Enter')
+  await expect(palette).toHaveCount(0)
+  await inTerminalOf(page, LANTERN)
+
+  // Logged out, the whole window goes to the login, and has its tabs again afterwards.
+  await page.context().clearCookies()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: /log in/i })).toBeVisible()
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await page.goto(loginCode().links[0])
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await expect(tabs(page)).toHaveCount(2)
+  await expectFocused(page, LANTERN)
+  await expect(paneOf(page, LANTERN)).toBeVisible()
+})
+
+test('the tabs start from the sidebar of the simple view too', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+  await inTerminal(page, lantern, orchard)
+  await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
+  await expect(page.locator('.xterm')).toBeVisible()
+  await sidebar(page).getByRole('button', { name: 'New tab or split' }).click()
+  await page.getByRole('menuitem', { name: 'Split down' }).click()
+  await pick(page, 'orchard')
+  await inTerminalOf(page, ORCHARD)
+  await expect(panes(page)).toHaveCount(2)
+  await expect(sidebar(page).getByRole('button', { name: 'New tab or split' })).toHaveCount(0)
+})
