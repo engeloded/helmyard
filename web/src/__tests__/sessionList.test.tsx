@@ -303,3 +303,15 @@ describe('with a connected server, as the shell tells of it', () => {
     expect(screen.queryByRole('button', { name: /Try attic/ })).toBeNull()
   })
 })
+
+describe("Codex's quota in a row", () => {
+  it('says how full its fullest window is', async () => {
+    world.snapshot = snapshotOf([session('alpha', 1, { harness: 'codex', quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 61 }] }), session('beta', 2)], {
+      groups: [groupOf('photos', ['alpha', 'beta'])],
+    })
+    const { list } = await show()
+    expect(row(list, 'alpha').textContent).toContain('week 61%')
+    expect(row(list, 'alpha').textContent).not.toContain('12%')
+    expect(row(list, 'beta').textContent).not.toContain('%')
+  })
+})

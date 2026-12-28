@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { SessionMenu, type SessionActionHandlers } from '@/components/SessionActions'
+import { QuotaUsed } from '@/components/QuotaUsed'
 import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
@@ -43,8 +44,8 @@ export function SessionRow({ session, needsYou: waits, helperOf, under, ...actio
   const name = sessionLabel(session)
   const isAway = useAway()(session.id)
   const needsYou = waits && !isAway
-  const { last_activity: active, latest, paused: limit, mail } = session as Partial<LiveSession>
-  const paused = isAway ? undefined : limit
+  const { last_activity: active, latest, paused: limit, quota: used, mail } = session as Partial<LiveSession>
+  const [paused, quota] = isAway ? [] : [limit, used]
   return (
     <div
       data-session={session.id}
@@ -86,6 +87,7 @@ export function SessionRow({ session, needsYou: waits, helperOf, under, ...actio
         <span className="min-w-0 truncate" title={session.cwd}>
           {folderName(session.cwd)}
         </span>
+        <QuotaUsed quota={quota} />
         {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
         {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
       </div>

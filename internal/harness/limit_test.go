@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,43 @@ func TestReadLimit(t *testing.T) {
 		})
 	}
 	if _, err := ReadLimit(filepath.Join(t.TempDir(), "none"), claude); err == nil {
+		t.Error("no file")
+	}
+}
+
+func TestReadQuota(t *testing.T) {
+	both := `{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":42.4,"window_minutes":300,"resets_at":1793700000},"secondary":{"used_percent":17,"window_minutes":10080,"resets_at":1793774124}}}}`
+	other := strings.Replace(codexWindows, `"limit_id":"codex"`, `"limit_id":"codex_other"`, 1)
+	for name, c := range map[string]struct {
+		lines []string
+		want  string
+	}{
+		"both windows":        {[]string{codexWindows, both}, `[{"window":"five_hour","used_percent":42.4,"until":"2026-11-03T10:00:00Z"},{"window":"weekly","used_percent":17,"until":"2026-11-04T06:35:24Z"}]`},
+		"another limit's":     {[]string{codexWindows, other}, `[{"window":"weekly","used_percent":100,"until":"2026-11-04T06:35:24Z"}]`},
+		"no reset, no length": {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":3}}}}`}, `[{"used_percent":3}]`},
+		"a reset in ms":       {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":3,"resets_at":1793774124000}}}}`}, `[{"used_percent":3}]`},
+		"no percentage":       {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":300}}}}`}, `null`},
+		"a null percentage":   {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":null}}}}`}, `null`},
+		"a text percentage":   {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":"42"}}}}`}, `null`},
+		"a negative one":      {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":-1}}}}`}, `null`},
+		"none used":           {[]string{`{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":0}}}}`}, `[{"used_percent":0}]`},
+		"nothing said":        {[]string{codexHit, `{"type":"event_msg","timestamp":"2026-10-31T08:00:00Z","payload":{"type":"token_count","rate_limits":null}}`}, `null`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "t.jsonl")
+			if err := os.WriteFile(path, []byte(strings.Join(c.lines, "\n")), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := ReadQuota(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if raw, _ := json.Marshal(got); string(raw) != c.want {
+				t.Errorf("%s", raw)
+			}
+		})
+	}
+	if _, err := ReadQuota(filepath.Join(t.TempDir(), "none")); err == nil {
 		t.Error("no file")
 	}
 }
