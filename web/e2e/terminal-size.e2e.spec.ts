@@ -226,7 +226,7 @@ test.describe('terminal size', () => {
       await input.press('Enter')
       await expect(page.getByRole('button', { name: 'Rename session renamed on a phone' })).toBeVisible()
       await setKeyboard(page, 0)
-      await page.getByRole('button', { name: 'Close' }).tap()
+      await page.getByRole('button', { name: 'Close', exact: true }).tap()
       await expect(page.getByRole('heading', { level: 1, name: 'renamed on a phone' })).toBeVisible()
       await expectWholeScreen(page)
       expect(agentSizes(session)).toEqual(before)

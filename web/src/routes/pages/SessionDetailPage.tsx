@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { AlertCircle, Ellipsis, FileDiff, PanelRight } from 'lucide-react'
+import { AlertCircle, Ellipsis, FileDiff, PanelRight, X } from 'lucide-react'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -37,6 +37,7 @@ import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/ses
 import { useShell } from '../shellContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSidePanel } from '@/hooks/useSidePanel'
+import { useLeaveEnded } from '@/hooks/useToList'
 import { useTerminalReturn } from '@/hooks/useTerminalReturn'
 import { cn } from '@/lib/utils'
 import { liveRowOf } from '@/lib/derivedRows'
@@ -106,7 +107,11 @@ export function SessionDetailPage() {
   const [sessionLandedGeneration, setSessionLandedGeneration] = useState(0)
 
   const [resumeOpen, setResumeOpen] = useState(false)
-  const [killOpen, setKillOpen] = useState(false)
+  const [killForId, setKillForId] = useState<string | null>(null)
+  const killOpen = killForId === sessionId
+  const setKillOpen = (open: boolean) => setKillForId(open ? sessionId : null)
+  // Back over several pages can leave a question open, which must not wait for a return.
+  useEffect(() => setKillForId(null), [sessionId])
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
 
@@ -203,6 +208,8 @@ export function SessionDetailPage() {
   const handleDeleteSuccess = () => {
     void navigate({ to: '/', replace: true })
   }
+
+  const leaveEnded = useLeaveEnded()
 
   const liveRow = liveRowOf(snapshot, sessionId)
   const wait = waitFor(snapshot, sessionId)
@@ -351,6 +358,16 @@ export function SessionDetailPage() {
     setSheetForId(null)
     setOpen(true)
   }
+  const closable = currentSession && currentSession.state !== 'dead' && currentSession.state !== 'stopping'
+  // A phone has no room for it beside the name and what the agent runs with: there the sheet has it.
+  const headerHasClose = !titleHidden || inChat
+  const closeButton = closable && (
+    <Tip label="Close session">
+      <Button size="sm" variant="ghost" className="min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground max-[429px]:hidden" aria-label="Close session" onClick={() => openDialog(setKillOpen)}>
+        <X aria-hidden="true" className="h-4 w-4" />
+      </Button>
+    </Tip>
+  )
   const heading = (
     <h1 className="text-xl font-semibold flex flex-wrap md:text-2xl items-center gap-2 md:gap-3">
       {currentSession ? (
@@ -444,6 +461,7 @@ export function SessionDetailPage() {
           {viewSwitch}
           {changesButton}
           {sheetButton('icon')}
+          {closeButton}
         </div>
       )}
       {titleHidden && !inChat && (
@@ -475,6 +493,7 @@ export function SessionDetailPage() {
             <span className="flex items-center">
               {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
               {sideButton}
+              {closeButton}
             </span>
           </div>
           {!inChat && details}
@@ -507,6 +526,12 @@ export function SessionDetailPage() {
             </Button>
           )}
           <nav aria-label="Leave this session" className="flex flex-wrap items-center gap-1 border-t border-border pt-2">
+            {closable && (
+              <Button variant="ghost" size="sm" className={cn('min-tap-44 gap-2 text-destructive-text', headerHasClose && 'min-[430px]:hidden')} onClick={() => openDialog(setKillOpen)}>
+                <X aria-hidden="true" className="h-4 w-4" />
+                Close session
+              </Button>
+            )}
             <BackButton />
             {navItems(healthz).map(({ to, label, icon: Icon }) => (
               <Link key={to} to={to} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 gap-2')}>
@@ -627,8 +652,9 @@ export function SessionDetailPage() {
           session={currentSession}
           open={true}
           onClose={() => setKillOpen(false)}
+          returnFocus={sheetButtonRef}
           onToast={toast}
-          onSuccess={rereadSession}
+          onSuccess={(ended) => (ended ? leaveEnded(currentSession.id) : rereadSession())}
         />
       )}
       {currentSession && deleteOpen && (
