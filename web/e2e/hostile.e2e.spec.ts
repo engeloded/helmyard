@@ -44,5 +44,18 @@ for (const [device, options] of DEVICES) {
         await expect.poll(() => capturePane(talk.tmux)).toContain('still here')
       })
     }
+
+    test('a file beside the conversation that cannot be drawn can be closed', async ({ page }, info) => {
+      const talk = await claudeTalk()
+      talk.user('Please fix the bikes')
+      await page.route(/\/beside\?/, (route) => route.fulfill({ json: { version: 'v1', name: 'notes.txt', title: 'Notes', text: { from: 'elsewhere' } } }))
+      await open(page, talk)
+      await page.getByRole('button', { name: 'Notes' }).click()
+      await expect(page.getByRole('alert')).toContainText('This file cannot be shown')
+      await page.screenshot({ path: info.outputPath(`bad-file-${device}.png`) })
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect(log(page).getByText('Please fix the bikes')).toBeVisible()
+      await expect(page.getByRole('alert')).toHaveCount(0)
+    })
   })
 }
