@@ -22,7 +22,7 @@ const (
 	// stopGrace is how long processes get to end by themselves.
 	stopGrace = 3 * time.Second
 	// forceTime is enough to end processes that do not end by themselves.
-	forceTime = 3 * stopGrace
+	forceTime = 4 * stopGrace
 	// recordWait is how long the pane's script gets to record the end of its agent.
 	recordWait = time.Second
 )
@@ -95,12 +95,8 @@ func (s *Supervisor) killLocked(ctx context.Context, id string, o KillOptions) (
 // name taken: the agent must not work on until the rest is proved.
 func (s *Supervisor) endRunOrAgent(ctx context.Context, row store.Session, runID string) error {
 	err := s.endRun(ctx, row, runID)
-	if err == nil || ctx.Err() != nil {
-		return err
-	}
-	// A parent that ends while there is no time left to force its children would hide them from the retry.
-	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < forceTime {
-		return err
+	if err == nil {
+		return nil
 	}
 	return errors.Join(err, s.endWithoutTerminal(ctx, runID))
 }
@@ -161,6 +157,14 @@ func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error
 				all = append(all, below)
 			}
 		}
+	}
+	// Asked only now, for to list them takes time. A parent that ends when none is left to force
+	// its children would hide them from the retry.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < forceTime {
+		return errors.New("supervisor: no time is left to end its processes")
 	}
 	return s.endAll(ctx, runID, all, 0)
 }
