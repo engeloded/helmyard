@@ -34,6 +34,7 @@ import { isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, ty
 import { errorMessage } from '@/lib/errorMessage'
 import { setPalette } from '@/lib/palette'
 import { cn } from '@/lib/utils'
+import { useUnsaved } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
 
 /** These can say what runs on this machine. */
@@ -109,6 +110,8 @@ export function SettingsPage() {
     enableBeforeUnload: () => isDirty,
     withResolver: true,
   })
+
+  useUnsaved(isDirty, '/settings')
 
   // A new section starts at its top. What had the focus on a phone is gone with the list.
   const heading = useRef<HTMLHeadingElement>(null)
