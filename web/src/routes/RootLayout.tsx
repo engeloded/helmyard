@@ -174,7 +174,7 @@ function Shell() {
     openResume: () => setResumeOpen(true),
   }
 
-  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} servers={servers} selfName={selfName} />
+  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} github={healthz?.github} pulls={snapshot?.pulls?.updated_at} waits={snapshot?.needs_you} servers={servers} selfName={selfName} />
 
   // The page keeps its place among these elements in every layout, so that a switch of the view loses
   // neither the open session nor what was typed.

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const allKindsOn = `{"items":[{"kind":"question","on":true},{"kind":"dialog","on":true},{"kind":"plan","on":true},{"kind":"message","on":true},{"kind":"limit","on":true},{"kind":"undelivered","on":true}]}`
+const allKindsOn = `{"items":[{"kind":"question","on":true},{"kind":"dialog","on":true},{"kind":"plan","on":true},{"kind":"message","on":true},{"kind":"limit","on":true},{"kind":"pr_failed","on":true},{"kind":"pr_ready","on":true},{"kind":"pr_review","on":true},{"kind":"undelivered","on":true}]}`
 
 func TestTheKindsOfAlert(t *testing.T) {
 	r := newRig(t)

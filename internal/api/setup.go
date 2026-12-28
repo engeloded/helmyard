@@ -29,6 +29,9 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 		alerts["ntfy"] = true
 	}
 	body["alerts"] = alerts
+	if status := s.pullStatus(); status != pullsMissing {
+		body["github"] = status
+	}
 	body["tasks"] = s.cfg.Config.Tasks.Mode
 	if s.cfg.Config.Experimental.Jira {
 		body["jira"] = true

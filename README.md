@@ -46,6 +46,7 @@ they finished or need an answer.
   messages, send photos, and change its model, effort or permission mode.
 - **Terminal** is the agent's own screen, always there underneath.
 - **Changes** shows the branch, the diffs and the last commits.
+- **Pull requests** of yours on GitHub, with what failed and what can be merged, if you turn that on.
 - **Alerts** tell you that an agent needs you: in the browser, as web push or through [ntfy](https://ntfy.sh).
 - **Recovery** opens your sessions again after a reboot, each in the same conversation.
 - **Resume** continues any past conversation on the machine, also one you started in a terminal.
