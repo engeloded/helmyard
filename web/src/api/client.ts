@@ -22,7 +22,10 @@ import type {
   AgentSetup,
   Agents,
   APIErrorBody,
+  AlertKind,
+  AlertSwitch,
   Bell,
+  PullList,
   ChatAnswer,
   ChatBeside,
   ChatEntry,
@@ -352,6 +355,11 @@ export function resumeSession(id: string, prompt?: string): Promise<ResumeRespon
   return ofServer(id, change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined))
 }
 
+/** Says that the user has seen the finished turn of which the page showed this wait. */
+export async function markSeen(ref: string, key: string): Promise<void> {
+  await call(`${sessionPath(ref)}/seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) })
+}
+
 export function killSession(id: string): Promise<KillResponse> {
   return ofServer(id, change<KillResponse>('POST', `${sessionPath(id)}/kill`))
 }
@@ -541,6 +549,21 @@ export function getTickets(): Promise<TicketList> {
 /** Asks the daemon to read Jira again. The answer is what is known now. */
 export function refreshTickets(): Promise<TicketList> {
   return change<TicketList>('POST', '/tickets/refresh')
+}
+
+// --- Pull requests of GitHub ---
+
+export function getPulls(): Promise<PullList> {
+  return get<PullList>('/pulls')
+}
+
+/** Asks the daemon to read GitHub again. The answer is what is known now. */
+export function refreshPulls(): Promise<PullList> {
+  return change<PullList>('POST', '/pulls/refresh')
+}
+
+export function connectGitHub(on: boolean): Promise<PullList> {
+  return change<PullList>('PUT', '/pulls/connection', { on })
 }
 
 export function getActionPrompt(action: string, ticketKey: string, agent?: string): Promise<ActionPrompt> {
@@ -794,6 +817,15 @@ export async function dismissNotification(id: number): Promise<void> {
 
 export async function clearNotifications(): Promise<void> {
   await change('POST', '/notifications/clear')
+}
+
+export async function getAlertSwitches(): Promise<AlertSwitch[]> {
+  return (await get<{ items: AlertSwitch[] }>('/notifications/kinds')).items
+}
+
+/** Turns one kind of alert on or off, and returns all of them. */
+export async function setAlertSwitch(kind: AlertKind, on: boolean): Promise<AlertSwitch[]> {
+  return (await change<{ items: AlertSwitch[] }>('PATCH', '/notifications/kinds', { kind, on })).items
 }
 
 export function getPushKey(): Promise<{ public_key: string }> {

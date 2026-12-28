@@ -8,11 +8,13 @@ import { DevicesPanel } from '@/components/settings/DevicesPanel'
 import { SaveBar } from '@/components/settings/SaveBar'
 import { SettingsForm } from '@/components/settings/SettingsForm'
 import { PushPanel } from '@/components/PushPanel'
+import { AlertKindsCard } from '@/components/settings/AlertKindsCard'
 import { CommandWarning, ConflictNote, LeaveDialog, PowerDialog, ProblemList, RestartNote, WithheldNote } from '@/components/settings/SettingsNotes'
 import { SettingsNav, type Mark } from '@/components/settings/SettingsNav'
 import { YamlEditor } from '@/components/settings/YamlEditor'
 import { ViewChoice } from '@/components/simple/ViewChoice'
 import { EditorPanel } from '@/components/editor/EditorPanel'
+import { GitHubPanel } from '@/components/pulls/GitHubPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
 import { HooksPanel } from '@/components/setup/HooksPanel'
 import { ServersPanel } from '@/components/servers/ServersPanel'
@@ -247,6 +249,7 @@ export function SettingsPage() {
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
                 {id === 'servers' && <ServersPanel />}
                 {id === 'hooks' && <HooksPanel hooks={hooks} />}
+                {id === 'notifications' && <AlertKindsCard active={id === section} channels={healthz?.alerts} github={healthz?.github} />}
                 {formOf(id)}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'remote' && id === section && (
@@ -257,6 +260,7 @@ export function SettingsPage() {
                 )}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
+                {id === 'general' && id === section && <GitHubPanel />}
                 {id === 'agents' && (
                   <OwnSettings
                     key={`own ${discards}`}

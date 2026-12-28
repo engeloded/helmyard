@@ -14,12 +14,17 @@ export type DockPlace = 'page' | 'header' | 'thumb'
 /** With more pages than this a phone's dock has no room for Resume. */
 const THUMB_ROOM = 3
 
+/** And with more than this not for every page: the pull requests are then reached from Home, the
+ *  search and More. */
+const THUMB_PAGES = 4
+
 /** The dock is the app's navigation, with the start of a new session and the way back into a past conversation. */
 export function Dock({ place, onNew, onResume, className }: { place: DockPlace; onNew: () => void; onResume: () => void; className?: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { healthz } = useShell()
   const thumb = place === 'thumb'
-  const items = navItems(healthz).filter((nav: NavItem) => !thumb || !nav.notInReach)
+  const reach = navItems(healthz).filter((nav: NavItem) => !thumb || !nav.notInReach)
+  const items = thumb && reach.length > THUMB_PAGES ? reach.filter((nav: NavItem) => !nav.needsGithub) : reach
   const item = thumb
     ? 'h-[3.25rem] min-w-14 flex-col gap-0.5 rounded-[1.375rem] px-1.5 py-1 text-xs'
     : cn('gap-2', place === 'page' ? 'h-11 px-4' : 'px-3 lg:px-4')
@@ -47,7 +52,7 @@ export function Dock({ place, onNew, onResume, className }: { place: DockPlace; 
                 className={cn(buttonVariants({ variant: 'ghost' }), item, active && 'bg-accent')}
               >
                 <Icon aria-hidden="true" className={thumb ? 'h-5 w-5' : 'h-4 w-4'} />
-                <span className={word}>{nav.label}</span>
+                <span className={word}>{(thumb || place === 'header') && nav.short ? nav.short : nav.label}</span>
               </Link>
             </Tip>
           )

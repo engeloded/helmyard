@@ -27,7 +27,7 @@ export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme'> 
   permissions: PermissionMode
   listen: string
   public_url: string
-  alerts: { browser: boolean; phone: boolean; hide_titles: boolean; ntfy: NtfySettings }
+  alerts: { browser: boolean; phone: boolean; hide_titles: boolean; seen_within_minutes: number; ntfy: NtfySettings }
   theme: { palette: string }
   updates: { check: boolean; codex: boolean }
   recovery: { default: Recovery; prompt: string }

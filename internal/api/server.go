@@ -34,6 +34,7 @@ import (
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
 	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 const (
@@ -83,7 +84,11 @@ type Config struct {
 	Waits func() []notifier.Wait
 	// Paused are the sessions that a usage limit stopped; nil knows of none.
 	Paused func() map[string]harness.Limit
-	Bell   *notifier.InApp
+	// Activity says how each session stands; nil knows of none.
+	Activity func() map[string]watcher.Activity
+	Bell     *notifier.InApp
+	// AlertSwitches are the kinds of alert that the user wants; nil has none to choose.
+	AlertSwitches *notifier.Switches
 	// Tell sends an alert that is about no session, once; nil tells nobody.
 	Tell func(notifier.Event)
 	// Hooks says of each agent whether the app's hooks are installed; nil says nothing.
@@ -124,6 +129,8 @@ type Config struct {
 	Photos PhotoStore
 	// Tickets is nil when tasks are off.
 	Tickets Tickets
+	// Pulls reads the user's pull requests; nil reads none.
+	Pulls Pulls
 	// Mail holds the messages between sessions.
 	Mail Mail
 	// Programs finds a program as a session would; nil leaves that unchecked.
@@ -264,6 +271,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"PATCH /api/sessions/{id}":                s.patchSession,
 		"DELETE /api/sessions/{id}":               s.deleteSession,
 		"POST /api/sessions/{id}/resume":          s.resume,
+		"POST /api/sessions/{id}/seen":            s.seen,
 		"POST /api/sessions/{id}/kill":            s.kill,
 		"GET /api/sessions/{id}/terminal":         s.terminal,
 		"GET /api/sessions/{id}/terminal/check":   s.terminalCheck,
@@ -279,6 +287,11 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/notifications/ws":               s.bellStream,
 		"POST /api/notifications/{id}/dismiss":    s.dismissBell,
 		"POST /api/notifications/clear":           s.clearBells,
+		"GET /api/notifications/kinds":            s.listAlertKinds,
+		"PATCH /api/notifications/kinds":          s.setAlertKind,
+		"GET /api/pulls":                          s.listPulls,
+		"POST /api/pulls/refresh":                 s.refreshPulls,
+		"PUT /api/pulls/connection":               s.connectPulls,
 		"GET /api/login":                          s.checkLogin,
 		"POST /api/login":                         s.login,
 		"DELETE /api/login":                       s.logout,

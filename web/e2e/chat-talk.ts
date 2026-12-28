@@ -54,15 +54,22 @@ export async function claudeTalk() {
   const held = path.join(loadState().home, '.claude', 'sessions')
   const pid = tmux('display-message', '-p', '-t', `=${session.tmux_session}:`, '#{pane_pid}').trim()
   let conversation = ''
+  let described = ''
   // The agent is the pane's process or a child of it.
   await expect.poll(() => {
     const children = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(' ')
     const file = [pid, ...children].map((p) => path.join(held, `${p}.json`)).find((f) => fs.existsSync(f))
+    described = file ?? ''
     conversation = file ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { sessionId: string }).sessionId : ''
     return conversation
   }).not.toBe('')
   const file = claudeFile(conversation)
-  return { id: session.id, tmux: session.tmux_session, file, ...claudeWriter(file) }
+  /** Says what Claude says it does, in the file of its process. */
+  const status = (status: 'busy' | 'idle' | 'shell') => {
+    const known = JSON.parse(fs.readFileSync(described, 'utf8')) as object
+    fs.writeFileSync(described, JSON.stringify({ ...known, status, statusUpdatedAt: Date.now() }))
+  }
+  return { id: session.id, tmux: session.tmux_session, file, status, ...claudeWriter(file) }
 }
 
 export async function codexTalk(): Promise<Talk> {

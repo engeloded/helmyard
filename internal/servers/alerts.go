@@ -66,6 +66,8 @@ type Alerts struct {
 	// Notify is told all that waits at a server, and says of which it had not known.
 	Notify func(server string, waits []notifier.RemoteWait) (news []string)
 	Mark   func(server string, mark uint64) error
+	// Wants says which kinds of alert the user wants here; nil wants all.
+	Wants func(asks marker.Kind, sessionID string) bool
 
 	// Soon, Gap and Settled are set by tests only.
 	Soon, Gap, Settled time.Duration
@@ -269,10 +271,14 @@ func (f *follower) take(bells []notifier.Bell, open map[string]bool) error {
 		key, id := f.key(b), int64(b.ID) //nolint:gosec // up to maxID
 		isNew := id > f.mark
 		if f.Bell != nil && !there[key] && (open[b.Key] && (isNew || f.owed[key]) || isNew && stands(b) && !isFirst) {
-			if err := f.Bell.Import(f.row.Key, b.ID, f.clean(b)); err != nil {
-				return err
+			// The kind as it is here, where an unknown one is a dialog. One that is off is passed
+			// over, and the mark moves on, so that it does not appear later.
+			if shown := f.clean(b); f.Wants == nil || f.Wants(shown.Asks, shown.SessionID) {
+				if err := f.Bell.Import(f.row.Key, b.ID, shown); err != nil {
+					return err
+				}
+				f.mark, there[key] = max(f.mark, id), true // Import has stored the mark
 			}
-			f.mark, there[key] = max(f.mark, id), true // Import has stored the mark
 		}
 		delete(f.owed, key)
 	}
