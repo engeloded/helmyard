@@ -44,7 +44,10 @@ export function useListKeys(list: RefObject<HTMLElement | null>, keys: string[],
       ArrowDown: items[from + 1], ArrowUp: items[from - 1], Home: items[0], End: items.at(-1), ArrowRight: menu, ArrowLeft: items[from],
     }
     const isKey = Object.hasOwn(next, event.key)
-    const isLetter = event.key.length === 1 && event.key !== ' '
+    // A space belongs to the word that is being typed. Without one it is the key of the page or the button.
+    const isTyping = typed.current.word !== '' && Date.now() - typed.current.when < WORD_MS
+    const isLetter = event.key.length === 1 && (event.key !== ' ' || isTyping)
+    if (isKey) typed.current = { word: '', when: 0 }
     if (!isKey && !isLetter) return
     event.preventDefault()
     const to = isKey ? next[event.key] : toName(event.key, items, from)

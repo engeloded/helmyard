@@ -1,13 +1,14 @@
 import { ChevronDown, ChevronRight, Play } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useSessionDialogs } from '@/components/SessionDialogs'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { useListKeys } from '@/hooks/useListKeys'
+import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
 import { useServerFilter } from '@/hooks/useServerFilter'
 import { useSessionSource, type ListServer, type OutsideWait } from '@/hooks/useSessionSource'
-import { itemsOf, useStill } from '@/hooks/useStill'
+import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { plural } from '@/lib/plural'
 import { formatElapsed } from '@/lib/relativeTime'
@@ -46,12 +47,9 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
 
   const shownIn = (block: Block) => (unfolded.has(foldOf(block)) ? block.helpers : block.helpers.slice(0, HELPERS_SHOWN))
   const keysOf = (block: Block) => [block.item.ref, ...shownIn(block).map((helper) => helper.ref), ...(block.helpers.length > HELPERS_SHOWN ? [foldOf(block)] : [])]
-  const { keys, tabIndexOf } = useListKeys(list, groups.flatMap((group) => group.blocks.flatMap(keysOf)), open)
-
-  // The palette and an alert open a session whose row can be out of sight.
-  useEffect(() => {
-    if (open) itemsOf(list.current).find((item) => item.dataset.item === open)?.scrollIntoView?.({ block: 'nearest' })
-  }, [open])
+  const items = groups.flatMap((group) => group.blocks.flatMap(keysOf))
+  const { keys, tabIndexOf } = useListKeys(list, items, open)
+  useOpenInView(list, items, open, source.isWhole)
 
   const serverOf = (key: string) => (servers.length > 1 ? servers.find((server) => server.key === key) : undefined)
   const toggle = (fold: string) => setUnfolded((was) => new Set(was.has(fold) ? [...was].filter((one) => one !== fold) : [...was, fold]))

@@ -217,6 +217,10 @@ func (c *call) removeServer(name string) error {
 	if err := c.do("DELETE", "/api/servers/"+url.PathEscape(one.Key), nil, &got); err != nil {
 		return err
 	}
+	if one.OwnSSH {
+		fmt.Fprintf(c.stdout, "%s was removed. It used your own SSH setup, which stays as it is. Its sessions keep running.\n", one.Name)
+		return nil
+	}
 	fmt.Fprintf(c.stdout, "%s was removed, and its key here deleted. Its sessions keep running.\n", one.Name)
 	if !got.Left {
 		fmt.Fprintf(c.stdout, "It could not be told. The line in ~/.ssh/authorized_keys there is of no use without the key, and this removes it, run there:\n  helmyard peers remove %s\n",

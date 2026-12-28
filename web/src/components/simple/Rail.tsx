@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import { useListKeys } from '@/hooks/useListKeys'
 import { useOpens } from '@/hooks/useOpens'
+import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
 import { useSessionSource, type ListedSession, type OutsideWait } from '@/hooks/useSessionSource'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
@@ -62,7 +63,9 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   const groups = useSteadyOrder(shown, isStill, null, source.sessions)
   const waiting = groups.filter((group) => group.waits)
   const quiet = inOrder(groups.filter((group) => !group.waits))
-  const { keys, tabIndexOf } = useListKeys(list, [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)], open)
+  const items = [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
+  const { keys, tabIndexOf } = useListKeys(list, items, open)
+  useOpenInView(list, items, open, source.isWhole)
   const opens = useOpens()
   const [pointed, setPointed] = useState('')
   const point = usePointMenu(<OpenInItems href={pointed} />)
