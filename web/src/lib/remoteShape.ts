@@ -132,3 +132,8 @@ export const isSnapshot = (value: unknown): value is Snapshot => snapshot(value)
 export const isSession = (value: unknown): value is Session => shape(SESSION)(value)
 export const isMessage = (value: unknown): value is SessionMessage => message(value)
 export const isAbout = (value: unknown): value is About => about(value)
+
+export const isUpdate = shape({
+  current: text, by_hand: maybe(text), error: maybe(text), offer: maybe(shape({ version: text, notes: text })),
+  job: maybe(shape({ from: text, to: text, phase: oneOf('downloading', 'installing', 'going_back', 'done', 'went_back', 'failed'), error: maybe(text), running: flag })),
+})

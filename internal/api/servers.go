@@ -27,7 +27,7 @@ type Servers interface {
 	Add(store.Server) error
 	Remove(ctx context.Context, key string) (left bool, err error)
 	Reconnect(key string) error
-	Open(key string, live bool) (http.RoundTripper, error)
+	Open(key string, anyLevel bool) (http.RoundTripper, error)
 }
 
 const (
@@ -121,7 +121,7 @@ func (s *Server) reconnectServer(w http.ResponseWriter, r *http.Request) {
 // else: it can set no cookie, lead nowhere, and be no page.
 func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 	prefix := serversPath + "/" + r.PathValue("server")
-	through, err := s.cfg.Servers.Open(r.PathValue("server"), peer.IsLiveList(strings.TrimPrefix(r.URL.Path, prefix)))
+	through, err := s.cfg.Servers.Open(r.PathValue("server"), peer.ForAnyLevel(strings.TrimPrefix(r.URL.Path, prefix)))
 	if err != nil {
 		writeError(w, r, err)
 		return

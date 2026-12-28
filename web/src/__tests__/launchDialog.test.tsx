@@ -12,6 +12,7 @@ vi.mock('../api/client', async () => {
     listSessions: () => Promise.resolve({ items: [make({ cwd: '/past/work' })], page: 1, limit: 100, total: 1 }),
     listRecovery: () => Promise.resolve([]),
     getHome: () => Promise.resolve(world.home),
+    getHistory: () => Promise.resolve({ items: [], page: 1, limit: 6, total: 0 }),
     getFolderChoices: (server = '') => (server ? Promise.resolve(['/there/code']) : world.choices()),
     getAgents: (server = '') => (server ? there.agents(server) : Promise.resolve(world.agents)),
     getAgentConfig: () => Promise.resolve(world.agentConfig),

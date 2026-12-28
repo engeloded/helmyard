@@ -57,7 +57,7 @@ test('the menu, the sheet of a phone and the palette open the other server', asy
       await page.getByRole('button', { name: 'Search or start anything' }).first().click()
       await page.getByRole('combobox').fill('desk')
       await opens(() => page.keyboard.press('Enter'))
-      await page.goto(`${run.state.baseURL}/settings/network#servers`)
+      await page.goto(`${run.state.baseURL}/settings/network#servers`) // the old address
       await expect(page.getByLabel('Name of server 1')).toHaveValue('Desk')
       await page.screenshot({ path: test.info().outputPath(phone ? 'settings-phone.png' : 'settings.png') })
       await context.close()
