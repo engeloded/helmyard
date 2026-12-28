@@ -824,7 +824,7 @@ export interface ChatMessage {
   photos: string[]
 }
 
-export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
+export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'unanswered' | 'unseen' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
 
 /** Something that a message can call by its name, such as "/compact". */
 export interface ChatCommand {
