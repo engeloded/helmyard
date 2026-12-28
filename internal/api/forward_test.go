@@ -27,6 +27,8 @@ type fakeServers struct {
 	there *httptest.Server
 	err   error
 	added []store.Server
+	// opened is called when a request is about to be passed on.
+	opened func()
 }
 
 func (f *fakeServers) Status() []servers.Status {
@@ -40,6 +42,9 @@ func (f *fakeServers) Reconnect(string) error { return f.err }
 func (f *fakeServers) Open(key string, live bool) (http.RoundTripper, error) {
 	if key != "abcdef" {
 		return nil, servers.ErrUnknown
+	}
+	if f.opened != nil {
+		f.opened()
 	}
 	if live && errors.Is(f.err, servers.ErrVersion) {
 		return f, nil
@@ -111,6 +116,22 @@ func TestARequestIsPassedOn(t *testing.T) {
 	}
 	if status, body := r.call("POST", "/api/servers/abcdef/api/sessions", "{}"); status != 502 || !strings.Contains(body, "server_unclear") {
 		t.Errorf("%d %s", status, body)
+	}
+}
+
+// Such a change was not sent, so nobody is told that it may have been done.
+func TestAForwardedChangeWhoseLoginEndsIsNotSent(t *testing.T) {
+	asked := 0
+	r, f := newHubRig(t, func(http.ResponseWriter, *http.Request) { asked++ })
+	for _, body := range []string{"", "{}"} {
+		cookie := r.login()
+		f.opened = func() {
+			f.opened = nil
+			r.call("DELETE", "/api/logins", "")
+		}
+		if status, raw := r.call("POST", "/api/servers/abcdef/api/sessions/a/kill", body, browser(cookie, with("Origin", r.page))); status != 401 || asked != 0 {
+			t.Errorf("body %q: %d %s, asked %d times", body, status, raw, asked)
+		}
 	}
 }
 

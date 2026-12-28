@@ -361,9 +361,8 @@ func TestLogoutClosesWebSockets(t *testing.T) {
 	if got := r.try(code, r.page).StatusCode; got != 401 {
 		t.Errorf("a code from before: %d", got)
 	}
-	if r.server.gate.held() != 1 {
-		t.Error("the token's WebSocket was closed")
-	}
+	// The browser sees the end before the daemon has let go of its side.
+	eventually(t, "the token's alone", func() bool { return r.server.gate.held() == 1 })
 	r.read(script)
 }
 

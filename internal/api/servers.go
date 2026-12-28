@@ -142,6 +142,10 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		defer s.hold(r, &canceler{cancel})()
+		if s.hasEnded(r) { // before anything was sent
+			writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
+			return
+		}
 		r = r.WithContext(ctx)
 	}
 	proxy := &httputil.ReverseProxy{
