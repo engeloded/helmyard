@@ -82,3 +82,5 @@ again.
 - A jump host in your SSH configuration is used too, and must also let a program in the background through.
 - After a lost connection Helmyard tries again by itself. After a refused key or another host key it does not, since that could lock
   your account: `helmyard servers` says what is wrong.
+- You may narrow the line in `authorized_keys` further, such as with `from="10.0.0.0/8",` in front of it. It must keep `restrict` and
+  its command.

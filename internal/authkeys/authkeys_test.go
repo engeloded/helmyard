@@ -148,3 +148,42 @@ func TestWhatIsNotPlainlyOurs(t *testing.T) {
 		}
 	}
 }
+
+// The user may narrow a line further, such as to an address, and it is still ours.
+func TestALineWithOptionsOfTheUserIsStillOurs(t *testing.T) {
+	ours := line(t, id, "laptop")
+	for name, changed := range map[string]string{
+		"an address in front": `from="10.0.0.0/8,!10.0.0.9",` + ours,
+		"two in front":        `from="10.0.0.0/8",expiry-time="20300101",` + ours,
+		"one between":         strings.Replace(ours, "restrict,", `restrict,from="10.0.0.1",`, 1),
+		"one behind":          strings.Replace(ours, `" ssh-`, `",from="10.0.0.1" ssh-`, 1),
+		"in capitals":         strings.Replace(ours, "restrict,command", "Restrict,Command", 1),
+	} {
+		path := Path(t.TempDir())
+		if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(key+" mine\n"+changed+"\n"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := List(path); err != nil || !slices.Equal(got, []Entry{{id, "laptop"}}) {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+		if err := Remove(path, id); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := read(t, path); got != key+" mine\n" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for name, other := range map[string]string{
+		"not restricted":        strings.Replace(ours, "restrict,", "", 1),
+		"only in a value":       strings.Replace(ours, "restrict,", `environment="A=restrict",`, 1),
+		"no command":            "restrict " + key + " helmyard-peer " + id + " laptop",
+		"another command":       `restrict,command="/bin/sh" ` + key + " helmyard-peer " + id + " laptop",
+		"the bridge of another": strings.Replace(ours, "--peer "+id, "--peer fedcba9876543210", 1),
+		"two commands":          `command="/bin/sh",` + ours,
+		"turned off":            "# " + ours,
+	} {
+		if e, is := parse(other); is {
+			t.Errorf("%s: taken as %v", name, e)
+		}
+	}
+}

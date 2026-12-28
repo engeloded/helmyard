@@ -92,7 +92,7 @@ func Check(path string) (exists bool, err error) {
 
 // Add puts the line at the end of the file, which it makes when there is none.
 func Add(path, line string) (err error) {
-	if _, ours := parse(line); !ours || strings.ContainsAny(line, "\n\r") {
+	if _, ours := parse(line); !ours || !strings.HasPrefix(line, `restrict,command="`) || strings.ContainsAny(line, "\n\r") {
 		return errors.New("authkeys: not one of our lines")
 	}
 	if _, err := Check(path); err != nil {
@@ -174,18 +174,30 @@ func Remove(path, id string) error {
 	return replace(path, kept, info.Mode().Perm())
 }
 
-// parse tells one of our lines by its shape: the restriction in front and the mark in the comment.
+// parse tells one of our lines by the mark in its comment, and by the restriction to the bridge of
+// the same id. The user may have added options of their own, such as from="...", in any place.
 func parse(line string) (Entry, bool) {
-	line = strings.TrimSpace(line)
-	if !strings.HasPrefix(line, `restrict,command="`) {
-		return Entry{}, false
-	}
-	_, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
+	_, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(line))
 	words := strings.Fields(comment)
-	if err != nil || len(words) != 3 || words[0] != mark || !ValidID(words[1]) || !ValidName(words[2]) {
+	if err != nil || len(words) != 3 || words[0] != mark || !ValidID(words[1]) || !ValidName(words[2]) || !onlyBridge(options, words[1]) {
 		return Entry{}, false
 	}
 	return Entry{ID: words[1], Name: words[2]}, true
+}
+
+// onlyBridge reports whether the options let in for the bridge of this id and for nothing else.
+func onlyBridge(options []string, id string) bool {
+	restricted, commands := false, []string{}
+	for _, option := range options {
+		name, value, _ := strings.Cut(option, "=")
+		switch strings.ToLower(name) {
+		case "restrict":
+			restricted = true
+		case "command":
+			commands = append(commands, value)
+		}
+	}
+	return restricted && len(commands) == 1 && strings.HasSuffix(commands[0], " bridge --peer "+id+`"`)
 }
 
 // replace puts the content in the place of the file in one step.
