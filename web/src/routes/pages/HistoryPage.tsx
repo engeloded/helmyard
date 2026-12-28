@@ -16,7 +16,7 @@ import { HISTORY_SHOWS, type HistorySearch, type HistoryShow } from '@/lib/histo
 import { plural } from '@/lib/plural'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { cn } from '@/lib/utils'
-import { viewOf, waitFor } from '@/lib/sessionState'
+import { isAway, viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '../shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -129,7 +129,7 @@ export function HistoryPage() {
                 <PastRow
                   key={session.id}
                   session={session}
-                  view={viewOf(live.get(session.id) ?? session, waitFor(snapshot, session.id))}
+                  view={viewOf(live.get(session.id) ?? session, waitFor(snapshot, session.id), isAway(session.id, servers))}
                   query={search.q}
                   {...actionsOf(session)}
                   onResume={() => void quick.resume(session)}

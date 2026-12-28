@@ -6,7 +6,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { StateDot } from '@/components/StateDot'
 import type { LiveSession, Ticket, TicketAction, Snapshot } from '@/api/types'
 import { sessionLabel } from '@/lib/sessionName'
-import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
+import { isAway, LOOKS, viewOf, waitFor } from '@/lib/sessionState'
+import { useShell } from '@/routes/shellContext'
 import { Tip } from '@/components/ui/tip'
 
 export interface TicketContext {
@@ -60,10 +61,11 @@ export function TicketActions({ ticket, onStart }: { ticket: Ticket } & Pick<Tic
 
 /** The ticket's sessions, each a link with its state. */
 export function TicketSessions({ ticket, sessions, snapshot }: { ticket: Ticket } & Pick<TicketContext, 'sessions' | 'snapshot'>) {
+  const { servers } = useShell()
   return ticket.session_ids.map((id) => {
     const session = sessions.get(id)
-    // One that is not in the live list has ended.
-    const view = session ? viewOf(session, waitFor(snapshot, id)) : 'ended'
+    // The tickets name no session that has ended: one that the live list lacks is not known yet.
+    const view = session ? viewOf(session, waitFor(snapshot, id), isAway(id, servers)) : 'away'
     const { tone, label } = LOOKS[view]
     const state = session?.agent_exited && view === 'ended' ? 'agent ended' : label
     return (

@@ -21,6 +21,7 @@ import { SessionActions, hasLiveTerminal } from '@/components/SessionActions'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorPagePath } from '@/lib/editor'
 import { QuotaUsed } from '@/components/QuotaUsed'
+import { StateDot } from '@/components/StateDot'
 import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
@@ -31,7 +32,7 @@ import { ToList } from '@/components/simple/ToList'
 import { useLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
-import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
+import { LOOKS, isAway, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
 import { useShell } from '../shellContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSidePanel } from '@/hooks/useSidePanel'
@@ -200,7 +201,7 @@ export function SessionDetailPage() {
 
   const liveRow = liveRowOf(snapshot, sessionId)
   const wait = waitFor(snapshot, sessionId)
-  const stands = currentSession ? viewOf({ ...currentSession, activity: liveRow?.activity, paused: liveRow?.paused }, wait) : undefined
+  const stands = currentSession ? viewOf({ ...currentSession, activity: liveRow?.activity, paused: liveRow?.paused }, wait, isAway(sessionId, servers)) : undefined
   const mail = useWaitingMail(sessionId, liveRow?.mail, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at)
 
   // The live view is ahead of the row read above. Read it again when the session comes up or
@@ -409,7 +410,10 @@ export function SessionDetailPage() {
         <div data-chat-header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0">
           {backButton}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
+            <div className="flex min-w-0 items-center gap-1.5">
+              {stands && <StateDot tone={LOOKS[stands].tone} label={currentSession?.agent_exited && stands === 'ended' ? 'agent ended' : LOOKS[stands].label} />}
+              <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
+            </div>
             {/* A part that does not fit goes to a second line, which is out of sight. The quota
                 stands beside them, so that a long model name does not push it there. */}
             {currentSession && (

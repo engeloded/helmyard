@@ -147,6 +147,16 @@ describe('HomePage: live', () => {
     expect(summarize({ sessions: [], needs_you: [waitOf({ key: 'far', asks: 'message', outside: true })] })).toEqual(['Nothing needs you.', 'One has finished.'])
   })
 
+  it('calls nothing running on a server that is away', async () => {
+    world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'offline' }]
+    world.snapshot = snapshotOf([{ ...make({ id: 'kf3x9a~s1', label: 'far' }), activity: 'working' }], { groups: [groupOf('g', ['kf3x9a~s1'])] })
+    renderHome()
+    const group = await screen.findByRole('region', { name: 'g' })
+    expect(within(group).getByTitle('not known')).toBeInTheDocument()
+    expect(within(group).queryByTitle('running')).toBeNull()
+    expect(screen.getByText('One is out of reach.')).toBeInTheDocument()
+  })
+
   it('counts questions alone as waiting, and keeps what finished apart', async () => {
     const sessions = [make({ id: 'ask', label: 'asker' }), make({ id: 'd1', label: 'one' }), make({ id: 'd2', label: 'two' })]
     world.snapshot = snapshotOf(sessions, {

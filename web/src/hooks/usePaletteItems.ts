@@ -17,7 +17,7 @@ import { inOrder, arrange } from '@/lib/sessionOrder'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
 import { useLayout, viewChoice } from '@/lib/view'
 import { navItems } from '@/routes/Nav'
-import { isQuestion, LOOKS, questionsOf, viewOf } from '@/lib/sessionState'
+import { isAway, isQuestion, LOOKS, questionsOf, viewOf } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { useOpenSession } from './useOpenSession'
 import { useSessionSource } from './useSessionSource'
@@ -112,7 +112,7 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
     ...waits.filter((wait) => wait.ledger_id !== here && !isQuestion(wait) && !asking.has(wait.ledger_id!)).map((wait) => waitItem(wait, false)),
     ...(snapshot?.sessions ?? [])
       .filter((s) => !waiting.has(s.id) && s.id !== here)
-      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: [LOOKS[viewOf(s)].label, kindOf(s), folderName(s.cwd), serverName(s.id)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(s.id)}`, icon: iconOf(s), run: () => open(s.id) })),
+      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: [LOOKS[viewOf(s, undefined, isAway(s.id, servers))].label, kindOf(s), folderName(s.cwd), serverName(s.id)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(s.id)}`, icon: iconOf(s), run: () => open(s.id) })),
     { id: 'new', section: 'Actions', label: 'New session…', hint: 'Choose the agent, the folder and the first message', words: 'start launch', icon: Play, run: onNew },
     { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
     ...(windows ? appWindows(healthz) : []).map(({ name, path }): PaletteItem => ({

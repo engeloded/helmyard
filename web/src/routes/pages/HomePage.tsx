@@ -97,7 +97,7 @@ export function HomePage() {
       {!isList && (
         <>
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <YardSummary snapshot={snapshot} />
+            <YardSummary snapshot={snapshot} servers={servers} />
             {layout === 'full' && (
               <Button variant="outline" className="h-11 w-full justify-start gap-2.5 px-4 text-muted-foreground md:mt-2 md:w-72" onClick={openPalette}>
                 <Search aria-hidden="true" className="h-4 w-4" />
@@ -133,7 +133,7 @@ export function HomePage() {
           <div className="min-w-0 space-y-7 empty:hidden">
             {(layout === 'full' || live === 0) && (
               <Section title="Live" aside={live > 0 && <span className="tabular-nums">{[live > ended && plural(live - ended, 'session'), ended > 0 && `${ended} ended`].filter(Boolean).join(', ')}</span>}>
-                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={launch} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
+                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={launch} /> : <LiveGroups snapshot={snapshot} servers={servers} actionsOf={actionsOf} />}
               </Section>
             )}
             {layout !== 'full' && <Reports snapshot={snapshot} />}
