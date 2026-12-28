@@ -38,6 +38,12 @@ beforeEach(() => {
 })
 
 describe('SessionSide', () => {
+  it('says which folder the editor opens where that is another one', async () => {
+    renderInRouter(() => <SessionSide session={make({ id: 's', cwd: '/w/app' })} stamp="1" editorFolder="/w/feat-x" />)
+    expect(await screen.findByText('Editor opens feat-x')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open feat-x in VS Code' })).toHaveAttribute('href', '/editor?folder=%2Fw%2Ffeat-x')
+  })
+
   it('tells the branch, what changed, what happened and who belongs with it', async () => {
     show()
     expect(await screen.findByText('fix-it')).toBeInTheDocument()
