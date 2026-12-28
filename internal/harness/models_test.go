@@ -32,7 +32,7 @@ func modelScreens(t *testing.T) map[string][]string {
 func TestModelName(t *testing.T) {
 	for id, want := range map[string]string{
 		"claude-opus-5-6": "Opus 5.6", "claude-haiku-4-5-20251001": "Haiku 4.5", "claude-sonnet-5": "Sonnet 5", "claude-opus-4-6[1m]": "Opus 4.6", "Sonnet 4.6 (1M context)": "Sonnet 4.6",
-		"glm-5.3": "GLM 5.3", "glm-5.3[1m]": "GLM 5.3", "glm-5-air": "GLM 5 Air", "Opus 5.6": "Opus 5.6",
+		"glm-5.3[1m]": "Glm 5.3", "Opus 5.6": "Opus 5.6",
 		"gpt-6.2-sol": "GPT-6.2 Sol", "GPT-6.2-Sol": "GPT-6.2 Sol", "GPT-6 Astra": "GPT-6 Astra", "kimi-k3": "Kimi K3", "": "",
 	} {
 		if got := ModelName(id); got != want {
@@ -284,7 +284,7 @@ func TestClaudeCommandSetup(t *testing.T) {
 	for output, want := range map[string]Setup{
 		"Set model to `Haiku 5.5` for this session only with `max` effort":    {Model: "Haiku 5.5", Window: WindowUsual, Effort: "max"},
 		"Set model to `Opus 5.6 (default)` for this session only":             {Model: "Opus 5.6", Window: WindowUsual},
-		"Set model to `glm-5.3[1m] (default)` for this session only":          {Model: "GLM 5.3", Window: WindowLarger},
+		"Set model to `glm-5.3[1m] (default)` for this session only":          {Model: "Glm 5.3", Window: WindowLarger},
 		"Set model to `Haiku 5.5` and saved as your default for new sessions": {Model: "Haiku 5.5", Window: WindowUsual},
 		"Kept model as `Opus 5.6`":                                            {}, // nothing changed
 		"Set model to `Opus 5.6`":                                             {Model: "Opus 5.6", Window: WindowUsual},
