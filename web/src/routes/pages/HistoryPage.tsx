@@ -29,7 +29,7 @@ export function HistoryPage() {
   const { search, searchText, setSearchText, update } = useHistorySearch()
   const [changes, setChanges] = useState(0)
   const { data, error } = useHistory(search, snapshot, changes)
-  const { actionsOf, dialog } = useSessionDialogs(toast, () => setChanges((n) => n + 1))
+  const { actionsOf, dialog } = useSessionDialogs(toast, () => setChanges((n) => n + 1), servers)
   const quick = useQuickStart()
   const agents = useAgentsOf(search.server ?? '').agents
   const isAway = useAway()

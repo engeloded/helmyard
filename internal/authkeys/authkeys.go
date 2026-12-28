@@ -31,6 +31,8 @@ var (
 	ErrUnsafe = errors.New("authkeys")
 	// ErrNone means that no line has this id.
 	ErrNone = errors.New("authkeys: there is no such line")
+	// ErrChanged means that a line with this id is not as Line makes it.
+	ErrChanged = errors.New("authkeys: the line was changed")
 
 	idPattern   = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	namePattern = regexp.MustCompile(`^[0-9A-Za-z._-]{1,60}$`)
@@ -142,20 +144,23 @@ func Add(path, line string) (err error) {
 	return f.Sync()
 }
 
-// Allows reports whether the file lets this id use the bridge. Each line with the id has to be as it
-// should be, since nobody can tell which of them started a bridge.
-func Allows(path, id string) bool {
+// Allows says why the file does not let this id use the bridge, nil when it does. Each line with the id
+// has to be as it should be, since nobody can tell which of them started a bridge.
+func Allows(path, id string) error {
 	all, err := List(path)
-	found := false
+	if err != nil {
+		return err
+	}
+	err = ErrNone
 	for _, e := range all {
 		if e.ID == id {
 			if e.Problem != "" {
-				return false
+				return ErrChanged
 			}
-			found = true
+			err = nil
 		}
 	}
-	return err == nil && found
+	return err
 }
 
 // List are our lines, in the file's order, also those with a problem. Without a file there are none.
