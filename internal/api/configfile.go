@@ -236,7 +236,7 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, invalidRequest("text and revision are required"))
 		return
 	}
-	_, done, ok := s.act(w, r)
+	ctx, done, ok := s.act(w, r)
 	if !ok {
 		return
 	}
@@ -252,7 +252,7 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
-	if s.refuseShutOut(w, r, check) || s.refuseListen(w, r, check) {
+	if s.refuseShutOut(w, r, check) || s.refuseOtherPort(ctx, w, check, nil) || s.refuseListen(w, r, check) {
 		return
 	}
 	why, err := s.withheld(r.Context())
@@ -337,7 +337,7 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"restarting": false, "started_at": s.started})
 		return
 	}
-	if s.refuseShutOut(w, r, check) || s.refuseOtherPort(w, check, s.recordNow()) || s.refuseListen(w, r, check) {
+	if s.refuseShutOut(w, r, check) || s.refuseOtherPort(ctx, w, check, nil) || s.refuseListen(w, r, check) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)

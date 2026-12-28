@@ -176,7 +176,7 @@ type Server struct {
 	remoteMu sync.Mutex
 	// remoteBusy says that it is held, and remoteClearing that the change has its answer already. noFunnel refuses what comes by Tailscale Funnel.
 	remoteBusy, remoteClearing, noFunnel atomic.Bool
-	// remoteLooks says that a look holds remoteMu, which takes some seconds at most.
+	// remoteLooks says that a look holds remoteMu, for as long as tailscale takes to answer.
 	remoteLooks atomic.Bool
 	// remoteWatch is what is known of the entry that leads here.
 	remoteWatch remoteWatch

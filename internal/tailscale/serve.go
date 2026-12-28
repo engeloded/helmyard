@@ -113,6 +113,42 @@ func (p *Program) View(ctx context.Context, at Place) (View, error) {
 	return out, nil
 }
 
+// LeadingTo are the ports of this machine in the network at which anything hands requests to a local port.
+func (p *Program) LeadingTo(ctx context.Context, port string) ([]int, error) {
+	config, err := p.served(ctx)
+	if err != nil || config == nil {
+		return nil, err
+	}
+	machine, err := p.Machine(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var found []string
+	for _, one := range config.all() {
+		for at, raw := range one.TCP {
+			if forwardsTo(raw, port) {
+				found = append(found, at)
+			}
+		}
+		for key, raw := range one.Web {
+			at := portOf(key)
+			// Nobody gets to an entry of a name that the machine had before.
+			mine := machine.Name == "" || strings.EqualFold(key, net.JoinHostPort(machine.Name, at))
+			if _, anything := handsTo(raw, port); anything && mine {
+				found = append(found, at)
+			}
+		}
+	}
+	var out []int
+	for _, one := range found {
+		if at, err := strconv.Atoi(one); err == nil {
+			out = append(out, at)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 func (p *Program) served(ctx context.Context) (*serveConfig, error) {
 	raw, err := p.run(ctx, readTimeout, "serve", "status", "--json")
 	if err != nil {
@@ -157,26 +193,40 @@ func (c *serveConfig) at(at Place) Entry {
 func (c *serveConfig) leadsHere(at Place) (address, anything bool) {
 	port := strconv.Itoa(at.Port)
 	for _, one := range c.all() {
-		var tcp struct{ TCPForward string }
-		if json.Unmarshal(one.TCP[port], &tcp) == nil && isLocal(tcp.TCPForward, at.To) {
+		if forwardsTo(one.TCP[port], at.To) {
 			return true, true
 		}
 		for key, raw := range one.Web {
-			var web struct {
-				Handlers map[string]struct{ Proxy string }
-			}
-			if portOf(key) != port || json.Unmarshal(raw, &web) != nil {
+			if portOf(key) != port {
 				continue
 			}
-			for path, handler := range web.Handlers {
-				if to, err := url.Parse(handler.Proxy); err == nil && isLocal(to.Host, at.To) {
-					anything = true
-					address = address || path == "/" && strings.EqualFold(key, at.key())
-				}
-			}
+			root, any := handsTo(raw, at.To)
+			anything = anything || any
+			address = address || root && strings.EqualFold(key, at.key())
 		}
 	}
 	return address, anything
+}
+
+func forwardsTo(raw json.RawMessage, port string) bool {
+	var tcp struct{ TCPForward string }
+	return json.Unmarshal(raw, &tcp) == nil && isLocal(tcp.TCPForward, port)
+}
+
+// handsTo reports whether the first page of a web entry comes from the port, and whether anything there does.
+func handsTo(raw json.RawMessage, port string) (root, anything bool) {
+	var web struct {
+		Handlers map[string]struct{ Proxy string }
+	}
+	if json.Unmarshal(raw, &web) != nil {
+		return false, false
+	}
+	for path, handler := range web.Handlers {
+		if to, err := url.Parse(handler.Proxy); err == nil && isLocal(to.Host, port) {
+			root, anything = root || path == "/", true
+		}
+	}
+	return root, anything
 }
 
 func (c *serveConfig) anyLeadsHere(at Place) bool {
@@ -287,6 +337,11 @@ func (p *Program) Unserve(ctx context.Context, at Place) (left bool, err error) 
 	config, err := p.served(ctx)
 	if err != nil || config == nil {
 		return false, err
+	}
+	// The program takes entries away under the name that the machine has now. One of a former name cannot be
+	// taken away alone, and nobody gets to it.
+	if machine, err := p.Machine(ctx); err == nil && machine.Name != "" && !strings.EqualFold(machine.Name, at.Name) {
+		return config.at(at) != None, nil
 	}
 	switch {
 	case config.isOurs(at, strconv.Itoa(at.Port)):

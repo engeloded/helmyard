@@ -275,7 +275,7 @@ func (s *Server) remoteWarning() string {
 	case isPublic(view):
 		return fmt.Sprintf("Tailscale Funnel opens port %d to the whole internet, so Helmyard has closed this address: turn Funnel off for it", publicPort(view, served.Port))
 	case name != "" && !strings.EqualFold(name, served.Name):
-		return "this machine is " + name + " in Tailscale now, so Helmyard has closed the address with the old name: set it up again. If another machine can have taken the old name, log your devices out"
+		return "this machine is " + name + " in Tailscale now, so Helmyard has closed the address with the old name: set it up again, at another port. If another machine can have taken the old name, log your devices out"
 	case !view.Reaches && left:
 		return fmt.Sprintf("Helmyard has port %s now, and could not take away its entry of Tailscale that leads to port %s. Take it away with: %s. Then set the address up again. ",
 			s.cfg.Port, served.To, served.OffCommand()) + oldPort
@@ -293,15 +293,32 @@ func (s *Server) remoteWarning() string {
 	return ""
 }
 
-// refuseOtherPort refuses to restart at another port while Tailscale leads the devices to this one: whoever took
-// it next would get what they send.
-func (s *Server) refuseOtherPort(w http.ResponseWriter, check configCheck, record *remote.Record) bool {
+// refuseOtherPort refuses a configuration with another port while Tailscale leads devices to this one: whoever took
+// it next would get what they send. What counts is what Tailscale serves, whoever made it. next is the record that
+// is to come, nil when that is not what changes.
+func (s *Server) refuseOtherPort(ctx context.Context, w http.ResponseWriter, check configCheck, next *remote.Record) bool {
 	_, port, err := net.SplitHostPort(check.Settings.Listen)
-	if record == nil || record.Tailscale == nil || s.cfg.ListenBy != "" || err != nil || port == s.cfg.Port {
+	if s.cfg.Tailscale == nil || s.cfg.ListenBy != "" || err != nil || port == s.cfg.Port {
 		return false
 	}
-	writeJSON(w, http.StatusConflict, apiError{Reason: reasonOtherPort, Error: fmt.Sprintf(
-		"the configuration changes the port of Helmyard from %s to %s, and Tailscale leads your devices to %s: remove the address of the remote access, apply the configuration, and set the address up again",
-		s.cfg.Port, port, s.cfg.Port)})
-	return true
+	refuse := func(format string, args ...any) bool {
+		writeJSON(w, http.StatusConflict, apiError{Reason: reasonOtherPort, Error: fmt.Sprintf(format, args...)})
+		return true
+	}
+	if next != nil && next.Tailscale != nil {
+		return refuse("the configuration has another port than Helmyard runs at, %s instead of %s: apply it first, or put listen back", port, s.cfg.Port)
+	}
+	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
+	defer cancel()
+	at, err := s.cfg.Tailscale.LeadingTo(ctx, s.cfg.Port)
+	switch {
+	case errors.Is(err, tailscale.ErrMissing) || err != nil && !s.noFunnel.Load():
+		return false // nothing of Helmyard's is there
+	case err != nil:
+		return refuse("Tailscale does not say whether it still leads your devices to port %s, so Helmyard stays there: look at tailscale status, or leave the port in listen as it is", s.cfg.Port)
+	case len(at) == 0:
+		return false
+	}
+	return refuse("Tailscale leads your devices to port %s of this computer, by its port %d. Leave the port in listen as it is, remove the address of the remote access, and then change the port. An entry that you made yourself you take away with tailscale serve",
+		s.cfg.Port, at[0])
 }

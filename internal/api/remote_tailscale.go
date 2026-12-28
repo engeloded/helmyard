@@ -231,11 +231,10 @@ func (s *Server) made() []tailscale.Place {
 	return places
 }
 
-// takeOldPortAway makes room where an entry of ours leads to a port that Helmyard had before, or has a name that
-// this machine had before.
+// takeOldPortAway makes room where an entry of ours leads to a port that Helmyard had before.
 func (s *Server) takeOldPortAway(ctx context.Context, at tailscale.Place) error {
 	for _, old := range s.made() {
-		if old.Port != at.Port || old == at {
+		if old.Name != at.Name || old.Port != at.Port || old.To == at.To {
 			continue
 		}
 		if _, err := s.cfg.Tailscale.Unserve(ctx, old); err != nil && !errors.Is(err, tailscale.ErrChanged) {

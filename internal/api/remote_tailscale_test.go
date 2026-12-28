@@ -42,6 +42,16 @@ func tailscaleRig(t *testing.T) (*rig, *tailscaletest.Fake) {
 
 var place7443 = tailscale.Place{Name: "example.com", Port: 7443, To: testPort}
 
+// saving is the body that saves a configuration over the one there is.
+func (r *rig) saving(text string) string {
+	r.t.Helper()
+	var file struct{ Revision string }
+	r.readInto("/api/config", &file)
+	out, err := json.Marshal(map[string]string{"text": text, "revision": file.Revision})
+	r.check(err)
+	return string(out)
+}
+
 // movedTo has the daemon at another port, as after a restart by hand with a changed configuration.
 func (r *rig) movedTo(port string) {
 	r.t.Helper()
@@ -707,9 +717,55 @@ func TestTheSameAddressAgain(t *testing.T) {
 	}
 }
 
-// While Tailscale leads the devices to this port the daemon does not leave it, and nothing is set up at a port that
-// the next start leaves.
+// While Tailscale leads devices to this port the daemon does not leave it, whoever made the entry and whatever the
+// record says, and nothing is set up at a port that the next start leaves.
 func TestThePortStaysWhileTailscaleLeadsToIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		before func(*rig, *tailscaletest.Fake)
+		stays  bool
+	}{
+		"nothing":                {func(*rig, *tailscaletest.Fake) {}, false},
+		"set up":                 {func(r *rig, _ *tailscaletest.Fake) { r.change("PUT", "/api/remote", putTail) }, true},
+		"an entry of the user's": {func(_ *rig, f *tailscaletest.Fake) { f.Write("at-8443", target) }, true},
+		"another program's":      {func(_ *rig, f *tailscaletest.Fake) { f.Write("at-8443", "http://127.0.0.1:3000") }, false},
+		"left over": {func(r *rig, f *tailscaletest.Fake) {
+			r.change("PUT", "/api/remote", putTail)
+			r.restarted()
+			f.Write("deny", "")
+			r.change("DELETE", "/api/remote", "")
+		}, true},
+		"a record that cannot be read": {func(r *rig, _ *tailscaletest.Fake) {
+			r.change("PUT", "/api/remote", putTail)
+			r.check(os.WriteFile(filepath.Join(r.dir, remote.RecordFile), []byte("{"), 0o600))
+		}, true},
+		"ours, and no answer": {func(r *rig, f *tailscaletest.Fake) {
+			r.change("PUT", "/api/remote", putTail)
+			f.Write("serve", "{")
+		}, true},
+		"nothing of ours, and no answer": {func(_ *rig, f *tailscaletest.Fake) { f.Write("serve", "{") }, false},
+	} {
+		r, fake := tailscaleRig(t)
+		c.before(r, fake)
+		r.restarted()
+		text, err := os.ReadFile(r.configPath())
+		r.check(err)
+		moved := string(text) + "listen: 127.0.0.1:7999\n"
+		kept := func(step, method, path, body string) {
+			status, raw := r.call(method, path, body)
+			if refused := status == 409 && (strings.Contains(raw, "other_port") || strings.Contains(raw, "broken_record")); refused != c.stays {
+				t.Errorf("%s, %s: %d %s", name, step, status, raw)
+			}
+		}
+		if c.stays {
+			kept("save", "PUT", "/api/config", r.saving(moved))
+			r.check(os.WriteFile(r.configPath(), []byte(moved), 0o600))
+			kept("remove", "DELETE", "/api/remote?leave=true", "")
+			kept("other", "PUT", "/api/remote", `{"way":"other","origin":"`+yard+`","anyway":true,"leave":true}`)
+		}
+		r.check(os.WriteFile(r.configPath(), []byte(moved), 0o600))
+		kept("apply", "POST", "/api/config/apply", "")
+	}
+	// With the port as it was, the address goes, and then the port can change.
 	r, fake := tailscaleRig(t)
 	text, err := os.ReadFile(r.configPath())
 	r.check(err)
@@ -722,17 +778,12 @@ func TestThePortStaysWhileTailscaleLeadsToIt(t *testing.T) {
 	r.check(os.WriteFile(r.configPath(), text, 0o600))
 	r.change("PUT", "/api/remote", putTail)
 	r.restarted()
-	r.check(os.WriteFile(r.configPath(), moved, 0o600))
-	restarts := r.service.restarted
-	if status, raw := r.call("POST", "/api/config/apply", ""); status != 409 || !strings.Contains(raw, "other_port") {
-		t.Errorf("%d %s", status, raw)
-	}
-	if fake.At("7443") != target || r.service.restarted != restarts {
-		t.Errorf("%q, %d restarts", fake.At("7443"), r.service.restarted-restarts)
-	}
-	// Without the address it does, and the entry is gone.
 	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 || fake.At("7443") != "" {
-		t.Errorf("%d %s, %q", status, raw, fake.At("7443"))
+		t.Fatalf("%d %s, %q", status, raw, fake.At("7443"))
+	}
+	r.check(os.WriteFile(r.configPath(), moved, 0o600))
+	if status, raw := r.call("POST", "/api/config/apply", ""); status != 202 {
+		t.Errorf("%d %s", status, raw)
 	}
 }
 
@@ -764,16 +815,44 @@ func TestTheNameThatTailscaleDoesNotSay(t *testing.T) {
 	}
 }
 
-// With a new name the machine takes the same port again, where our entry of the old name still is.
-func TestANewNameAtTheSamePort(t *testing.T) {
+// An entry of a former name cannot be taken away, so another port is needed, and it is no leftover to care for.
+func TestAfterANewName(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.change("PUT", "/api/remote", putTail)
 	r.restarted()
-	fake.Write("status", `{"BackendState":"Running","Self":{"DNSName":"new.example.com.","TailscaleIPs":["127.0.0.1"]},"CertDomains":["new.example.com"]}`)
-	r.proxied(nil)
-	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":7443,"anyway":true}`); strings.Contains(raw, "port_taken") {
+	fake.Rename("new.example.com")
+	r.check(r.server.WatchRemote(t.Context()))
+	if got := r.remoteStatus().Warning; !strings.Contains(got, "at another port") {
+		t.Errorf("%q", got)
+	}
+	if status, raw := r.change("PUT", "/api/remote", putTail); status != 409 || !strings.Contains(raw, "port_taken") {
 		t.Errorf("%d %s", status, raw)
 	}
+	r.proxied(nil)
+	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":443,"anyway":true}`); status != 202 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	r.restarted()
+	if got := r.remoteStatus(); len(got.Leftovers) != 0 || got.Origin != "https://new.example.com" || got.Warning != "" {
+		t.Errorf("%+v", got)
+	}
+}
+
+// A change waits for a look that takes an old entry away.
+func TestAChangeWaitsForALook(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	r.movedTo("7999")
+	r.restarted()
+	fake.Write("slow", "1")
+	before := len(fake.Changes())
+	ended := make(chan struct{})
+	go func() { _ = r.server.WatchRemote(t.Context()); close(ended) }()
+	eventually(t, "the look", func() bool { return len(fake.Changes()) > before })
+	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 {
+		t.Errorf("%d %s", status, raw)
+	}
+	<-ended
 }
 
 // A Funnel that the user made for another address is theirs, unless something of Helmyard's is in Tailscale.

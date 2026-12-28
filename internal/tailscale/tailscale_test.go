@@ -253,3 +253,20 @@ func TestWhatLeadsHere(t *testing.T) {
 		}
 	}
 }
+
+// The daemon does not leave its port while anything leads to it.
+func TestLeadingTo(t *testing.T) {
+	const web = `"Web":{"` + tailscaletest.Name + `:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"},"/x":{"Proxy":"http://localhost:7171"}}},"old.example.com:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:7171"}}}}`
+	for config, want := range map[string][]int{
+		`null`: nil,
+		`{"TCP":{"8443":{"HTTPS":true},"443":{"HTTPS":true}},` + web + `}`:                        {8443},
+		`{"TCP":{"9000":{"TCPForward":"127.0.0.1:7171"},"9001":{"TCPForward":"127.0.0.1:7172"}}}`: {9000},
+		`{"Foreground":{"x":{"TCP":{"8443":{"HTTPS":true}},` + web + `}}}`:                        {8443},
+	} {
+		fake := tailscaletest.New(t)
+		fake.Write("serve", config)
+		if got, err := fake.Program().LeadingTo(t.Context(), "7171"); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v %v", config, got, err)
+		}
+	}
+}

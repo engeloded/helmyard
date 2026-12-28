@@ -278,7 +278,7 @@ func (s *Server) readyToChange(ctx context.Context, w http.ResponseWriter, r *ht
 		writeJSON(w, http.StatusConflict, apiError{Error: "this page is open at the address that goes away, and would lose its connection", Reason: reasonOwnAddress})
 		return nil, nil, false
 	}
-	if s.refuseListen(w, r, check) || s.refuseOtherPort(w, check, next) {
+	if s.refuseListen(w, r, check) || s.refuseOtherPort(ctx, w, check, next) {
 		return nil, nil, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)

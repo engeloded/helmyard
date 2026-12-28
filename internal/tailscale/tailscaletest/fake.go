@@ -23,7 +23,8 @@ type Fake struct {
 	dir string
 }
 
-// Rename gives the machine another name.
+// Rename gives the machine another name. As with the real program, what is served keeps the old one, under which
+// it cannot be taken away any more.
 func (f *Fake) Rename(name string) {
 	f.t.Helper()
 	f.Write("status", strings.ReplaceAll(Up, Name, name))
@@ -43,21 +44,25 @@ case "$*" in
 	for one in at-*; do
 		[ -e "$one" ] || continue
 		port=${one#at-}
+		name=$(cat "name-$port" 2>/dev/null || echo "` + Name + `")
 		tcp="$tcp${tcp:+,}\"$port\":{\"HTTPS\":true}"
-		web="$web${web:+,}\"` + Name + `:$port\":{\"Handlers\":{\"/\":{\"Proxy\":\"$(cat "$one")\"}}}"
-		[ -e "public-$port" ] && public="$public${public:+,}\"` + Name + `:$port\":true"
+		web="$web${web:+,}\"$name:$port\":{\"Handlers\":{\"/\":{\"Proxy\":\"$(cat "$one")\"}}}"
+		[ -e "public-$port" ] && public="$public${public:+,}\"$name:$port\":true"
 	done
 	echo "{\"TCP\":{$tcp},\"Web\":{$web},\"AllowFunnel\":{$public}}" ;;
 "serve --bg --yes --https="*" http://127.0.0.1:"*)
 	[ -e deny ] && { echo "error: Access denied: serve config denied" >&2; exit 1; }
 	[ -e idle ] && { echo "To use it, visit: https://login.example/secret"; exit; }
 	port=${4#--https=}
+	echo "` + Name + `" >"name-$port"
 	printf %s "$5" >"at-$port" ;;
 "serve --yes --https="*" off")
 	[ -e deny ] && { echo "error: Access denied: serve config denied" >&2; exit 1; }
 	port=${3#--https=}
+	[ -e "at-$port" ] && [ "$(cat "name-$port" 2>/dev/null || echo "` + Name + `")" != "` + Name + `" ] &&
+		{ echo "error: handler does not exist" >&2; exit 1; }
 	[ -e slow ] && sleep "$(cat slow)"
-	rm -f "at-$port" "public-$port" ;;
+	rm -f "at-$port" "public-$port" "name-$port" ;;
 *) echo "the fake does not know: $*" >&2; exit 8 ;;
 esac
 `
