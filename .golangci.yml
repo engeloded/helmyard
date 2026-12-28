@@ -4,12 +4,72 @@ run:
   build-tags: [hostinstall, realagents]
 linters:
   default: standard
+  # Limits of size and complexity, so that the code does not grow into one large knot. See CONTRIBUTING.md.
+  enable: [funlen, gocognit, gocyclo, revive]
   settings:
+    funlen: {lines: 80, statements: 60}
+    gocognit: {min-complexity: 30}
+    gocyclo: {min-complexity: 25}
+    # Only this rule of revive. Tests may have 1000 lines, which review checks.
+    revive:
+      rules:
+        - name: file-length-limit
+          arguments: [{max: 500}]
     staticcheck:
       # Without what is a matter of style: QF are only offers to write it otherwise, and errors may
       # start with a name such as Helmyard (ST1005).
       checks: [all, -ST1000, -ST1003, -ST1005, -ST1016, -ST1020, -ST1021, -ST1022, -QF*]
   exclusions:
     presets: [std-error-handling]
+    # An entry that no longer matches anything is named, so that it gets removed.
+    warn-unused: true
+    rules:
+      - {path: '_test\.go$', linters: [funlen, gocognit, gocyclo, revive]}
+      # What was over a limit when the limits came, under the phase of the refactor that removes it.
+      # THIS LIST MAY ONLY SHRINK: never add to it, make the new code smaller instead. A listed file
+      # or function could still grow, so do not let it.
+      # A3: simplify typing in place.
+      - {path: '^internal/supervisor/queue\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^internal/supervisor/queue\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*Supervisor\)\.sendQueued` '}
+      - {path: '^internal/supervisor/queue\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*Supervisor\)\.emptyQueue` '}
+      - {path: '^internal/supervisor/stop_turn\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*Supervisor\)\.stopTurn` '}
+      # A4: the guard in steps.
+      - {path: '^internal/api/auth\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*guard\)\.ServeHTTP` '}
+      # A6: the service steps of install.go to a file of their own.
+      - {path: '^internal/install/install\.go$', linters: [revive], text: 'file-length-limit'}
+      # B3: wiring.
+      - {path: '^internal/api/server\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^internal/daemon/daemon\.go$', linters: [funlen], text: 'Function ''assemble'' '}
+      # B5: typing and dialogs as types.
+      - {path: '^internal/supervisor/dialog_key\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^internal/supervisor/dialog_key\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*Supervisor\)\.agentScreen` '}
+      - {path: '^internal/supervisor/dialog_key\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*Supervisor\)\.inShownDialog` '}
+      - {path: '^internal/supervisor/choose_mode\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*modeChange\)\.byKey` '}
+      - {path: '^internal/supervisor/plan_room\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*Supervisor\)\.choicesWithRoom` '}
+      - {path: '^internal/supervisor/server_dialog\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*Supervisor\)\.moveInServers` '}
+      # B8: cmd/helmyard.
+      - {path: '^cmd/helmyard/network\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^cmd/helmyard/servers\.go$', linters: [revive], text: 'file-length-limit'}
+      # B12: the terminal connection.
+      - {path: '^internal/api/terminal\.go$', linters: [funlen], text: 'Function ''streamTerminal'' '}
+      - {path: '^internal/api/terminal\.go$', linters: [gocognit], text: 'complexity \d+ of func `streamTerminal` '}
+      # Room for the branch feat/helmyard-terminal, which takes this file over 500 lines.
+      - {path: '^internal/supervisor/viewers\.go$', linters: [revive], text: 'file-length-limit'}
+      # The parsing plan.
+      - {path: '^internal/chat/claude\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^internal/chat/page\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^internal/chat/live_log\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(followed\)\.next` '}
+      - {path: '^internal/chat/page\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*reading\)\.back` '}
+      - {path: '^internal/chat/page\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*reading\)\.after` '}
+      - {path: '^internal/chat/places\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*placesFound\)\.read` '}
+      - {path: '^internal/harness/claude_servers\.go$', linters: [gocyclo], text: 'complexity \d+ of func `claudeServersPage` '}
+      - {path: '^internal/supervisor/question_page\.go$', linters: [gocognit], text: 'complexity \d+ of func `readQuestionPage` '}
+      # No phase yet: split when the function is next changed.
+      - {path: '^cmd/helmyard/remote_off\.go$', linters: [gocyclo], text: 'complexity \d+ of func `remoteOff` '}
+      - {path: '^internal/agentconf/claude\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(claudeFiles\)\.set` '}
+      - {path: '^internal/gitview/count\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*Repository\)\.count` '}
+      - {path: '^internal/overview/overview\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*View\)\.GroupOf` '}
+      - {path: '^internal/jira/jiratest/jiratest\.go$', linters: [gocyclo], text: 'complexity \d+ of func `\(\*Fake\)\.ServeHTTP` '}
+      - {path: '^internal/remote/record\.go$', linters: [gocyclo], text: 'complexity \d+ of func `ParseOrigin` '}
 formatters:
   enable: [gofmt]

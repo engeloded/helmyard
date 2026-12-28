@@ -58,6 +58,22 @@ them after testing with newer ones: `helmyard doctor` and the app warn of a newe
 - Database migrations are numbered and only go forward. Do not edit one that was released.
 - Add tests for what you change, and check pages at desktop and phone size.
 
+## Limits
+
+`make lint` and CI refuse code that is over these:
+
+| What | Limit |
+|---|---|
+| A file of code | 500 lines. A test file 1,000, which for Go and Python is checked in review |
+| A Go function | 80 lines, 60 statements, cognitive complexity 30, cyclomatic complexity 25. Tests are free of these |
+| Imports of the web app | `lib/` and `api/` import nothing of `hooks/`, `components/` or `routes/`; `hooks/` nothing of `components/` or `routes/`; `components/` nothing of `routes/`. `routes/shellContext` is let through for now |
+
+Aim for 200 to 400 lines a file with one reason to change, and put new calls of the API in a file of their area rather than in
+`client.ts`.
+
+What was over a limit already is listed in `.golangci.yml` and `web/eslint.config.js`. These lists may only shrink: do not add
+a file or function to them and do not raise a number. CI does not compare them with `develop`, so a reviewer checks that.
+
 ## Pull requests
 
 Branch off `develop`, the default branch, and open the pull request against it. Keep each one to a single topic. Say what
