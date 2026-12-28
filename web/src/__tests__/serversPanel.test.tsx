@@ -18,13 +18,45 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 
 beforeEach(() => [...Object.values(api), shell.retryServer, shell.toast].forEach((mock) => mock.mockReset()))
 
-it('says how to add one, and what that writes on the other server', () => {
+const howTo = () => screen.getByRole('button', { name: 'How to add a server' })
+
+it.each([['without a server', []], ['with one', [vm]]] as const)('%s, keeps closed how to add one, until a click opens it and the next closes it', (_, servers) => {
+  show(...servers)
+  expect(howTo()).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText(/helmyard servers add/)).toBeNull()
+  expect(screen.queryByText(/authorized_keys/)).toBeNull()
+  fireEvent.click(howTo())
+  expect(howTo()).toHaveAttribute('aria-expanded', 'true')
+  expect(document.getElementById(howTo().getAttribute('aria-controls')!)).toHaveTextContent('helmyard servers add user@host')
+  fireEvent.click(howTo())
+  expect(howTo()).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText(/helmyard servers add/)).toBeNull()
+})
+
+it('says what adding one writes there and allows, and names no machine', () => {
+  shell.servers = []
+  const { container } = render(<ServersPanel />)
+  expect(container).toHaveTextContent('No servers yet.')
+  fireEvent.click(howTo())
+  expect(screen.getByText('restrict,command="…/helmyard bridge --peer ID" ssh-ed25519 KEY helmyard-peer ID NAME')).toBeInTheDocument()
+  expect(screen.getByText('so they can run programs there as you')).toBeInTheDocument()
+  expect(container).toHaveTextContent('no shell, no terminal and no port forwarding')
+  expect(container).toHaveTextContent('The text of those sessions passes through this computer.')
+  expect(container).toHaveTextContent('The private key is made for this connection only and stays on this computer.')
+  expect(container).toHaveTextContent('helmyard peers remove NAME')
+  expect(container).toHaveTextContent('With --use-my-ssh nothing is written there')
+  expect(container).not.toHaveTextContent(/laptop|my-vm/)
+})
+
+it('copies the command', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
   show()
-  expect(screen.getByText(/^None yet/)).toBeInTheDocument()
-  expect(screen.getByText('helmyard servers add my-vm')).toBeInTheDocument()
-  expect(screen.getByText(/^restrict,command="…\/helmyard bridge --peer ID" .* laptop$/)).toBeInTheDocument()
-  expect(screen.getByText('so they can run programs as you there')).toBeInTheDocument()
-  expect(screen.getByText('helmyard peers remove laptop')).toBeInTheDocument()
+  fireEvent.click(howTo())
+  press('Copy the command')
+  await waitFor(() => expect(shell.toast).toHaveBeenCalled())
+  expect(writeText).toHaveBeenCalledWith('helmyard servers add user@host')
+  vi.unstubAllGlobals()
 })
 
 it('lists each server with its state, and why one is away', () => {
