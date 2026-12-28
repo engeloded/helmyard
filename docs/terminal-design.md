@@ -62,12 +62,17 @@ A viewer is a tmux control client (`tmux -C attach`). The daemon sends the brows
 
 1. One command line asks for the modes, the history, the screen, the saved normal screen and the half-received escape
    sequence (`capture-pane -P -C`). tmux puts output and answers into one queue: output before the first answer is in the
-   snapshot, output after the last one is not. A test holds this under constant output.
+   snapshot, output after the last one is not. A test holds this under constant output. The rows are taken as
+   they stand, and a second capture with `-J` only says which of them wrapped, as `-J` drops blank cells with a background
+   from tmux 3.4 on.
 2. The snapshot sets the screen: a reset, history, screen, then the alternate screen if it is on, the scroll region, the
    cursor and the modes that tmux tells: cursor keys, keypad, mouse, wrap, insert, origin, cursor shown.
 3. `%output` is unescaped as bytes. It need not be valid UTF-8, and a character can be split between two lines.
-4. **Flow control.** `pause-after` is set. After `%pause` the viewer is continued and gets a new snapshot. A slow viewer never
-   holds up the agent, the daemon's memory or another viewer.
+4. **Flow control.** The daemon always reads what tmux says, keeps at most 1 MiB of output for a viewer, and beyond that
+   drops it and sends a new snapshot when the viewer takes again. tmux alone cannot do this: it stops reading a pane whose
+   only clients are control clients that cannot take more. `pause-after` is set too, for a daemon that is itself held up;
+   after `%pause` the pane is continued with a new snapshot. A slow viewer never holds up the agent, the daemon's memory or
+   another viewer.
 5. **Answers.** tmux answers a program's questions (DA, DSR, colours). The browser's answers are dropped, in the page and in
    the daemon. Focus reports and mouse reports still go to a program that asked.
 6. **Input** goes through `send-keys -H` in batches, in order. A paste goes through a tmux buffer with `paste-buffer -p`, as
@@ -100,6 +105,17 @@ queue, side pane, models) must be proven in both modes. A full-screen agent stil
 way back. It gets the small fix too: Helmyard sets `mouse on` and `status off` on its own sessions, so that it scrolls
 without a tmux.conf. The daemon tells the page which views it can give. A page can show a session of a connected server that is
 older: it then uses the old view. No page of one version may break with a server of the other.
+
+### Where the two terminals differ
+
+The stream passes a program's output on unchanged, so what xterm.js and tmux read differently stays different until the next
+snapshot: scrolling a region that does not start at the top (only tmux keeps those lines in history), editing or stepping
+back right after the last column, the cursor's column after inserting or deleting a line, writing over half of a wide
+character, and the colour of a row that a wrap scrolls in. The page needs `scrollOnEraseInDisplay` and the Unicode 11 widths
+to agree on the rest. With `TERM=screen`, tmux 3.2's choice, `clear` only erases down, which xterm.js does not keep in history.
+
+A snapshot cannot tell what tmux does not: the current colour and attributes of a program in the middle of drawing, its saved
+cursor, tab stops, the focus-report mode, and the first bytes of a character that a viewer joined in the middle of.
 
 ## Order of the work
 

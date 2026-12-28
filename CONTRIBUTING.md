@@ -27,6 +27,10 @@ make lint         # golangci-lint, ESLint, types and shellcheck
 
 `make e2e` uses Playwright. Install its browsers once with `cd web && npx playwright install chromium firefox webkit`.
 
+The Go tests of the terminal's stream need the web app's packages too (`npm ci` in `web`): they run xterm.js under Node
+and compare it with tmux, with `less` and `vim` among the programs. To run them with another tmux, such as 3.2, the oldest
+that can stream, put its folder first on the `PATH`.
+
 The tests use their own folders, their own tmux server and fake agents. They do not touch an installed Helmyard and do not
 call a model. If you run your own build beside an installed one, give it other folders and another port through
 `HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.
