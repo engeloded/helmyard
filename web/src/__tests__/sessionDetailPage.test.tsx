@@ -71,6 +71,13 @@ describe('SessionDetailPage', () => {
     expect(title.querySelector('[data-session-setup]')).not.toBeNull()
   })
 
+  it("says how much of Codex's quota is used beside what its agent runs with", async () => {
+    world.session = make({ harness: 'codex', agent: 'codex' })
+    world.snapshot = { sessions: [{ ...world.session, quota: [{ window: 'weekly', used_percent: 61 }] }], needs_you: [], groups: [], progress: [], recovery_count: 0, unparseable_count: 0, updated_at: '' }
+    renderDetail()
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Codex used: week 61%')
+  })
+
   it('says that there is no such session', async () => {
     renderDetail()
     expect(await screen.findByText('Session not found. It may have been removed.')).toBeInTheDocument()
