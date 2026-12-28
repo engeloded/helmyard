@@ -90,7 +90,15 @@ Resume button and is never restarted behind your back.
 ## VS Code in the browser
 
 You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
-can have its own window, next to the chat. This is Microsoft's
+can have its own window, next to the chat.
+
+A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
+worktree, and name it: the one of the file that the agent or one of its subagents changed last, or else the one where its
+latest command ran. Only worktrees of the same repository count. Without one, or after it was removed, the session's own
+folder opens. It can take a minute until new work counts, and a session on another server has no such button. The Changes
+panel lists the repositories that subagents changed too.
+
+This is Microsoft's
 program under Microsoft's license, and you have to accept that license first. Its web views load from a Microsoft
 address, and that request seems to include the address of your Helmyard page. Leave it out if that bothers you.
 
