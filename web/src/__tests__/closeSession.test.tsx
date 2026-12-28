@@ -65,6 +65,22 @@ describe('closing the session from its page', () => {
     await waitFor(() => expect(button).toHaveFocus())
   })
 
+  it('keeps the question about another session when a kill is answered late', async () => {
+    world.read = (id) => Promise.resolve(make({ id }))
+    window.localStorage.setItem('helmyard-session-views', '[["s1","terminal"],["s2","terminal"]]')
+    let answer: (value: unknown) => void = () => {}
+    kill.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    const { router } = renderDetail()
+    await close()
+    await act(() => router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 's2' } }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Close session' }))
+    await screen.findByRole('dialog')
+    await act(async () => answer({ session: { name: 's1', state: 'dead' }, outcome: 'completed' }))
+    expect(world.toast).toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/sessions/s2')
+  })
+
   it('does not ask again when the page comes back to the session', async () => {
     world.read = (id) => Promise.resolve(make({ id }))
     window.localStorage.setItem('helmyard-session-views', '[["s1","terminal"],["s2","terminal"]]')
