@@ -1,11 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import { MoreHorizontal, SquareTerminal } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { QuotaUsed } from '@/components/QuotaUsed'
-import { useSessionItems, type SessionActionHandlers } from '@/components/SessionActions'
+import { SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
+import { usePointMenu } from '@/components/workspace/OpenIn'
 import { useOpens } from '@/hooks/useOpens'
 import type { ListedSession, ListServer } from '@/hooks/useSessionSource'
 import { answerView } from '@/lib/answerView'
@@ -13,6 +15,7 @@ import { sessionLine } from '@/lib/sessionLine'
 import { sessionLabel } from '@/lib/sessionName'
 import { isShell } from '@/lib/sessionKind'
 import { isBlocked } from '@/lib/sessionOrder'
+import { sessionHref } from '@/lib/workspace/address'
 import { cn } from '@/lib/utils'
 import { ServerName } from './ServerName'
 
@@ -40,8 +43,11 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
   const { tone, state, when, what } = sessionLine(item, server)
   const blocked = isBlocked(item)
   const opens = useOpens()
+  const items = <SessionMenuItems session={session} href={sessionHref(ref, wait && answerView(wait).view)} {...actions} />
+  const hasMenu = !isPhone && !stale && session.state !== 'stopping'
+  const point = usePointMenu(items)
   return (
-    <div data-row data-session={ref} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
+    <div data-row data-session={ref} onContextMenu={hasMenu ? point.onContextMenu : undefined} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
       <Link
         to="/sessions/$sessionId"
         params={{ sessionId: ref }}
@@ -84,15 +90,14 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           </span>
         </span>
       </Link>
-      {!isPhone && !stale && <RowMenu item={item} name={name} actions={actions} />}
+      {hasMenu && <RowMenu name={name}>{items}</RowMenu>}
+      {point.menu}
     </div>
   )
 }
 
 /** What can be done with the session. A finger finds the same on the page of the session. */
-function RowMenu({ item: { session }, name, actions }: { item: ListedSession; name: string; actions: SessionActionHandlers }) {
-  const items = [...(session.resumable ? [{ label: 'Resume', act: actions.onResume }] : []), ...useSessionItems(session, actions)]
-  if (session.state === 'stopping') return null
+function RowMenu({ name, children }: { name: string; children: ReactNode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -111,11 +116,7 @@ function RowMenu({ item: { session }, name, actions }: { item: ListedSession; na
         </Tip>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {items.map(({ label, act }) => (
-          <DropdownMenuItem key={label} className={label === 'Delete' ? 'min-tap-44 text-destructive-text' : 'min-tap-44'} onSelect={act}>
-            {label}
-          </DropdownMenuItem>
-        ))}
+        {children}
       </DropdownMenuContent>
     </DropdownMenu>
   )
