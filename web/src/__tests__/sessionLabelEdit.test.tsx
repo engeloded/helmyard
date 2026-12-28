@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError, type Session } from '../api/types'
+import { killSession } from '../api/client'
 import { make, renderDetail, resetWorld, world } from './detailHarness'
 
 const renameMock = vi.fn()
@@ -179,6 +180,8 @@ describe('renaming a session', () => {
     // shadowing session.label (the bug), this would stay stuck on 'new
     // label' forever; with reconciliation, it must show the fresh value.
     world.session = { ...world.session, label: 'externally changed label' }
+    // Still pending, so that the page stays and reads the session again.
+    vi.mocked(killSession).mockResolvedValueOnce({ session: make({ state: 'stopping' }), outcome: 'accepted-pending', attach_command: '' })
     fireEvent.click(screen.getByTitle('Kill session'))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Kill' })).toBeInTheDocument()

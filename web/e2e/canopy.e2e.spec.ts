@@ -50,7 +50,7 @@ test('the dock is on every page, inside the screen, and never over the end of th
     const inHeader = (await dock(page, false).boundingBox())!
     expect(inHeader.y + inHeader.height).toBeLessThanOrEqual((await page.locator('main').boundingBox())!.y)
     await page.getByRole('button', { name: /^Live now/ }).click()
-    await page.getByRole('menuitem', { name: 'dock 3' }).click()
+    await page.getByRole('menuitem', { name: /^(?!Close ).*dock 3/ }).click()
     await expect(page).toHaveURL(new RegExp(sessions[3].id))
   }
   for (const { id } of sessions) await kill(id)
