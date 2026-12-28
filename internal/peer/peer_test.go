@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -50,7 +51,7 @@ func (d *fakeDaemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			d.t.Errorf("registered as %q", r.URL.RawQuery)
 		}
 		w.WriteHeader(d.status)
-		_ = json.NewEncoder(w).Encode(Registration{Secret: testSecret, Hello: Hello{Level: APILevel, ServerID: testID, Name: "box", Version: "1.2.3", Alerts: true}})
+		_ = json.NewEncoder(w).Encode(Registration{Secret: testSecret, Hello: Hello{Level: APILevel, ServerID: testID, Name: "box", Version: "1.2.3", Alerts: true, MissingHooks: []string{"codex"}}})
 		_ = http.NewResponseController(w).Flush()
 		select {
 		case <-r.Context().Done():
@@ -120,7 +121,7 @@ func within[T any](t *testing.T, what string, c <-chan T) T {
 func TestABridgeCarriesRequests(t *testing.T) {
 	d := newDaemon(t)
 	link, _ := connect(t, d, "Welcome to box\nlast login: today")
-	if link.Hello != (Hello{Level: APILevel, ServerID: testID, Name: "box", Version: "1.2.3", Alerts: true}) {
+	if want := (Hello{Level: APILevel, ServerID: testID, Name: "box", Version: "1.2.3", Alerts: true, MissingHooks: []string{"codex"}}); !reflect.DeepEqual(link.Hello, want) {
 		t.Errorf("%+v", link.Hello)
 	}
 	client := &http.Client{Transport: link.Transport()}
@@ -255,6 +256,28 @@ func TestWhatIsNoBridge(t *testing.T) {
 	got, err := readHello(bufio.NewReader(strings.NewReader(hello(`{"level":7,"server_id":"` + testID + `","name":"a\u001b[31m\u202eb","later":{}}`))))
 	if err != nil || got.Level != 7 || got.Name != "a[31mb" {
 		t.Errorf("of another version: %+v %v", got, err)
+	}
+}
+
+// The field came after the first release. Without it nothing is known, which is not that nothing is
+// missing, and one of before it takes no notice.
+func TestTheHooksInAHello(t *testing.T) {
+	for said, want := range map[string][]string{
+		``: nil, `,"missing_hooks":null`: nil, `,"missing_hooks":[]`: {}, `,"missing_hooks":["codex","claude","codex"]`: {"claude", "codex"},
+		`,"missing_hooks":["a'b","$(x)","\u001b[31mclaude","claude\n","","CODEX","later","` + strings.Repeat("x", 5000) + `"]`: {},
+		`,"missing_hooks":["codex"` + strings.Repeat(`,"codex","'; id"`, 900) + `]`:                                            {"codex"},
+	} {
+		got, err := parseHello(`{"level":1,"server_id":"` + testID + `"` + said + `}`)
+		if err != nil || !reflect.DeepEqual(got.MissingHooks, want) {
+			t.Errorf("%s: %#v %v", said, got.MissingHooks, err)
+		}
+		raw, err := json.Marshal(got)
+		if err != nil || strings.Contains(string(raw), "missing_hooks") != (want != nil) {
+			t.Errorf("%s: %s %v", said, raw, err)
+		}
+	}
+	if APILevel != 1 {
+		t.Error("a field more is no reason for another level")
 	}
 }
 

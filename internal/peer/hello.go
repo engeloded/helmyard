@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 const (
@@ -43,6 +46,10 @@ type Hello struct {
 	Version  string `json:"version"`
 	// Alerts says that the bell is on there. Without it the hub hears of no question.
 	Alerts bool `json:"alerts"`
+	// MissingHooks are the agents there that are installed and lack the app's hooks, so that their
+	// sessions cannot say that they need the user. It is absent, and nil here, when that is not known,
+	// as from a Helmyard of before this field.
+	MissingHooks []string `json:"missing_hooks,omitzero"`
 	// Refused is one of the reasons above, and then the bridge ends.
 	Refused string `json:"refused,omitempty"`
 	Problem string `json:"problem,omitempty"`
@@ -109,8 +116,28 @@ func parseHello(said string) (Hello, error) {
 	if hello.Level < 1 || !ServerIDPattern.MatchString(hello.ServerID) {
 		return Hello{}, ErrNoBridge
 	}
-	hello.Name, hello.Version = Plain(hello.Name, maxName), Plain(hello.Version, maxName)
-	return hello, nil
+	return hello.Shown(), nil
+}
+
+// Shown is the hello with texts that can be shown in a terminal, and the names of agents alone.
+func (h Hello) Shown() Hello {
+	h.Name, h.Version, h.MissingHooks = Plain(h.Name, maxName), Plain(h.Version, maxName), AgentNames(h.MissingHooks)
+	return h
+}
+
+// AgentNames are those of the names, which another machine gave, that this program knows, each once. So
+// nothing else is kept, shown or put in a command. nil stays nil.
+func AgentNames(all []string) []string {
+	if all == nil {
+		return nil
+	}
+	out := []string{}
+	for _, known := range []store.Harness{store.HarnessClaude, store.HarnessCodex} {
+		if slices.Contains(all, string(known)) {
+			out = append(out, string(known))
+		}
+	}
+	return out
 }
 
 // Plain is a text of another machine as it may be shown in a terminal: on one line, without control

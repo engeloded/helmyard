@@ -3,6 +3,7 @@ package servers
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -235,8 +236,8 @@ func newHub(t *testing.T, hello peer.Hello) (*Hub, *pipeTransport, func()) {
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case peer.ConnectPath:
-			raw := `{"secret":"s","hello":{"level":` + string(rune('0'+hello.Level)) + `,"server_id":"` + hello.ServerID + `","version":"1.0.0"}}`
-			_, _ = io.WriteString(w, raw+"\n")
+			hello.Version = "1.0.0"
+			_ = json.NewEncoder(w).Encode(peer.Registration{Secret: "s", Hello: hello})
 			_ = http.NewResponseController(w).Flush()
 			<-r.Context().Done()
 		case peer.LeavePath:
@@ -340,6 +341,29 @@ func TestAnotherServerThere(t *testing.T) {
 	h, _, _ := newHub(t, peer.Hello{Level: 1, ServerID: selfID})
 	if got := h.wait(t, Attention); got.Reason != ReasonOther {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestTheHubTellsWhichHooksAreMissing(t *testing.T) {
+	hostile := []string{"claude", "'; id #", "\x1b[2J"}
+	if got := (&Offer{Hello: peer.Hello{MissingHooks: hostile}.Shown()}).Hello.MissingHooks; !slices.Equal(got, []string{"claude"}) {
+		t.Errorf("%q", got)
+	}
+	for _, missing := range [][]string{nil, {}, {"claude"}} {
+		h, _, stop := newHub(t, peer.Hello{Level: 1, ServerID: thereID, MissingHooks: missing})
+		if got := h.wait(t, Online); !slices.Equal(got.MissingHooks, missing) || (got.MissingHooks == nil) != (missing == nil) {
+			t.Errorf("%#v: %+v", missing, got)
+		}
+		stop()
+	}
+}
+
+func TestHowToStartHelmyardThere(t *testing.T) {
+	const linux, mac = "systemctl --user start helmyard", "launchctl kickstart -k gui/$(id -u)/local.helmyard"
+	for system, want := range map[string][2]bool{"linux": {true, false}, "darwin": {false, true}, "": {true, true}, "x\x1b": {true, true}} {
+		if got := startCommand(system); strings.Contains(got, linux) != want[0] || strings.Contains(got, mac) != want[1] || strings.Contains(got, "\x1b") {
+			t.Errorf("%q: %s", system, got)
+		}
 	}
 }
 
