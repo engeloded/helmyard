@@ -5,7 +5,6 @@ import { setValue } from '@/lib/config/configText'
 import { errorMessage } from '@/lib/errorMessage'
 import { readListen, THIS_MACHINE } from '@/lib/listen'
 import { awaitRestart } from '@/lib/restart'
-import { sentence } from '@/lib/remote'
 
 /** An answer from here on is one of a proxy: the restart may have cut off the daemon's own. */
 const BAD_GATEWAY = 502
@@ -142,7 +141,8 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     try {
       await lookAtRemote()
     } catch (error) {
-      if (!gone.current) setStep({ phase: 'idle', error: `Nothing was written, because Tailscale could not be asked. ${sentence(saidBy(error))}` })
+      // The file can have our change from an earlier click.
+      if (!gone.current) await explain(`${THIS_MACHINE}:${readListen(status.open_listen).port}`, `Tailscale could not be asked: ${saidBy(error)}`)
       return null
     }
     return getRemote()

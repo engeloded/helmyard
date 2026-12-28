@@ -349,7 +349,20 @@ describe('Close the plain address: with Tailscale', () => {
     await show(tailscale)
     await press()
     expect(api.saveConfig).not.toHaveBeenCalled()
-    expect(card()).toHaveTextContent('Nothing was written, because Tailscale could not be asked. Tailscale is not running.')
+    expect(card()).toHaveTextContent('nothing was changed. Tailscale could not be asked: tailscale is not running.')
+  })
+
+  it('does not say that nothing was changed when the look fails after an earlier save', async () => {
+    api.getRemote.mockResolvedValue(tailscale)
+    api.applyConfig.mockRejectedValueOnce(refused('VS Code is being installed or removed', 'editor_busy'))
+    await show(tailscale)
+    await press()
+    api.getConfig.mockResolvedValue(saved())
+    api.lookAtRemote.mockRejectedValue(refused('tailscale is not running', 'tailscale_unavailable'))
+    await press('Try the restart again')
+    expect(card()).toHaveTextContent('Saved, but not in force yet. Tailscale could not be asked: tailscale is not running.')
+    expect(card()).not.toHaveTextContent('nothing was changed')
+    expect(api.applyConfig).toHaveBeenCalledOnce()
   })
 
   it('writes when the look went well', async () => {
