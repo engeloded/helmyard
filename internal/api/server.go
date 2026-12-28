@@ -144,6 +144,8 @@ type Config struct {
 	Updates Updates
 	// JiraTransport is set by tests only.
 	JiraTransport http.RoundTripper
+	// AccessTransport asks for the keys of Cloudflare Access; only tests set it.
+	AccessTransport http.RoundTripper
 }
 
 // Server is the API.
@@ -181,6 +183,9 @@ type Server struct {
 	// remoteWatch is what is known of the entry that leads here.
 	remoteWatch remoteWatch
 	addressVia  func(*http.Transport) // set by tests only
+	// tunnel serves what comes through the tunnel of the record, nil without one.
+	tunnel      http.Handler
+	tunnelWatch tunnelWatch
 	// settled is set once this is known to be no new install.
 	settled atomic.Bool
 }
@@ -210,9 +215,11 @@ func New(cfg Config) (*Server, error) {
 		pages = http.NotFoundHandler()
 	}
 	cookie := cookieCredential{name: s.cookieName(), use: cfg.Store.UseLogin, over: func(login string) bool { return !s.stillIn(login) }}
-	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, remote.Origins(cfg.Config.AllowedOrigins, cfg.Remote), s.routes(), s.editorHandler(), pages)
+	routes, editor := s.routes(), s.editorHandler()
+	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, direct(remote.Origins(cfg.Config.AllowedOrigins, cfg.Remote), cfg.Remote), routes, editor, pages)
 	guard.drafts, guard.peers, guard.check, guard.shut = cfg.DraftKey, &s.peers, &s.addressCheck, s.isShut
 	s.handler = guard
+	s.tunnel = s.newTunnel(cfg.Remote, cookie, routes, editor, pages)
 	return s, nil
 }
 

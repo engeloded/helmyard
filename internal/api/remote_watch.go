@@ -282,6 +282,9 @@ func (s *Server) underOldName(record *remote.Record) *RemoteLeftover {
 
 // remoteWarning is what is wrong with the entry, "" for nothing that is known.
 func (s *Server) remoteWarning() string {
+	if s.tunnel != nil {
+		return s.tunnelWatch.warning(s.now())
+	}
 	served := s.watched()
 	if served == nil {
 		return ""

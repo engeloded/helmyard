@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/access"
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/remote"
@@ -132,4 +136,48 @@ func TestTheDaemonLooksAtTheEntry(t *testing.T) {
 	becomes("public", false)
 	fake.Forget("public-7443")
 	becomes("private again", true)
+}
+
+// The tunnel leads to a socket where Access is asked for first. The daemon's port does not know its address.
+func TestTheTunnelHasASocketOfItsOwn(t *testing.T) {
+	r := newRig(t)
+	r.check(appdir.Prepare(r.opts.DataDir))
+	r.check(remote.Save(r.opts.DataDir, remote.Record{Way: remote.Cloudflare, Origin: "https://yard.example.com", Cloudflare: &remote.Tunnelled{
+		Rule: access.Rule{Team: "my-team", Audience: strings.Repeat("ab12", 16), Email: "me@example.com"}}}))
+	path, err := remote.TunnelSocket(r.opts.DataDir)
+	r.check(err)
+	d, stop := r.serve()
+	ask := func(address string, client *http.Client) (int, string) {
+		req, err := http.NewRequest("GET", "http://"+address+"/api/healthz", nil)
+		r.check(err)
+		req.Host = "yard.example.com"
+		res, err := client.Do(req)
+		r.check(err)
+		defer res.Body.Close()
+		raw, err := io.ReadAll(res.Body)
+		r.check(err)
+		return res.StatusCode, string(raw)
+	}
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}}
+	defer transport.CloseIdleConnections()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Lstat(path); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("there is no socket")
+		}
+	}
+	if status, body := ask("tunnel", &http.Client{Transport: transport}); status != 403 || !strings.Contains(body, "not allowed here") {
+		t.Errorf("the socket: %d %s", status, body)
+	}
+	if status, _ := ask(d.Addr(), http.DefaultClient); status != 403 {
+		t.Errorf("the port: %d", status)
+	}
+	stop()
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Errorf("the socket is still there: %v", err)
+	}
 }

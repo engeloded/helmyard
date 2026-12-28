@@ -109,11 +109,12 @@ func (s *Server) ways() []remote.Way {
 	if s.cfg.Tailscale == nil {
 		return []remote.Way{remote.Other}
 	}
-	return remote.Ways
+	return []remote.Way{remote.Tailscale, remote.Other}
 }
 
 func sameRecord(a, b *remote.Record) bool {
-	return a == nil && b == nil || a != nil && b != nil && a.Way == b.Way && a.Origin == b.Origin && (a.Tailscale == nil || a.Tailscale.Place == b.Tailscale.Place)
+	return a == nil && b == nil || a != nil && b != nil && a.Way == b.Way && a.Origin == b.Origin && (a.Tailscale == nil || a.Tailscale.Place == b.Tailscale.Place) &&
+		(a.Cloudflare == nil || *a.Cloudflare == *b.Cloudflare)
 }
 
 // The reasons with which a change of the remote access is refused. The outcomes of a check are such

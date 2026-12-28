@@ -38,10 +38,12 @@ const (
 	Other Way = "other"
 	// Tailscale is an address in the user's own network, which the installed tailscale leads here.
 	Tailscale Way = "tailscale"
+	// Cloudflare is an address on the internet, for which Cloudflare Access asks who comes.
+	Cloudflare Way = "cloudflare"
 )
 
-// Ways are those that this program can set up.
-var Ways = []Way{Tailscale, Other}
+// Ways are those that a record can have.
+var Ways = []Way{Tailscale, Cloudflare, Other}
 
 // ErrNewer is a record of a later version of this program, which alone knows what is to be undone.
 var ErrNewer = errors.New("the record of the remote access was made by a newer version of Helmyard")
@@ -56,6 +58,8 @@ type Record struct {
 	Unproven bool `json:"unproven,omitempty"`
 	// Tailscale is what is served for that way, nil for every other one.
 	Tailscale *Served `json:"tailscale,omitempty"`
+	// Cloudflare is the tunnel for that way, nil for every other one.
+	Cloudflare *Tunnelled `json:"cloudflare,omitempty"`
 }
 
 // Served is an entry of tailscale.
@@ -66,10 +70,11 @@ type Served struct {
 }
 
 func (r *Record) isWhole() bool {
-	if r.Way != Tailscale {
-		return r.Tailscale == nil
+	if (r.Way == Tailscale) != (r.Tailscale != nil) || (r.Way == Cloudflare) != (r.Cloudflare != nil) {
+		return false
 	}
-	return r.Tailscale != nil && r.Tailscale.IsValid() && r.Tailscale.Origin() == r.Origin
+	return (r.Tailscale == nil || r.Tailscale.IsValid() && r.Tailscale.Origin() == r.Origin) &&
+		(r.Cloudflare == nil || r.Cloudflare.IsValid())
 }
 
 // Load reads the record, nil when there is none. One that this program does not understand is an error, and

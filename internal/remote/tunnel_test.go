@@ -1,0 +1,107 @@
+package remote
+
+import (
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/engeloded/helmyard/internal/access"
+)
+
+// short is a folder whose path leaves room for a socket.
+func short(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "hy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func TestTheSocketOfTheTunnelIsPrivate(t *testing.T) {
+	dir := short(t)
+	folder := filepath.Join(dir, TunnelFolder)
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path, err := TunnelSocket(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One that a daemon left which was killed.
+	old, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.SetUnlinkOnClose(false)
+	_ = old.Close()
+	listener, err := ListenTunnel(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	for name, want := range map[string]os.FileMode{folder: 0o700, path: 0o600} {
+		if at, err := os.Lstat(name); err != nil || at.Mode().Perm() != want {
+			t.Errorf("%s: %v %v", name, at.Mode(), err)
+		}
+	}
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+}
+
+func TestTheSocketTakesNobodysPlace(t *testing.T) {
+	dir := short(t)
+	path, _ := TunnelSocket(dir)
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := ListenTunnel(dir); err == nil {
+		_ = l.Close()
+		t.Error("it took the place of a folder")
+	}
+	other := short(t)
+	if err := os.Symlink(short(t), filepath.Join(other, TunnelFolder)); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := ListenTunnel(other); err == nil {
+		_ = l.Close()
+		t.Error("it followed a link")
+	}
+	deep := filepath.Join(short(t), strings.Repeat("x", 100))
+	if _, err := ListenTunnel(deep); err == nil || !strings.Contains(err.Error(), "bytes too long") {
+		t.Errorf("a path that is too long: %v", err)
+	}
+}
+
+func TestARecordOfATunnel(t *testing.T) {
+	dir := t.TempDir()
+	rule := access.Rule{Team: "my-team", Audience: strings.Repeat("ab12", 16), Email: "me@example.com"}
+	want := Record{Way: Cloudflare, Origin: "https://yard.example.com", Cloudflare: &Tunnelled{rule}}
+	if err := Save(dir, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load(dir); err != nil || got == nil || *got.Cloudflare != *want.Cloudflare {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// Without a whole rule there is no door, so there may be no record either.
+	other := rule
+	other.Email = ""
+	for name, record := range map[string]Record{
+		"no rule":               {Way: Cloudflare, Origin: want.Origin},
+		"nobody":                {Way: Cloudflare, Origin: want.Origin, Cloudflare: &Tunnelled{other}},
+		"a rule of another way": {Way: Other, Origin: want.Origin, Cloudflare: want.Cloudflare},
+	} {
+		if err := Save(dir, record); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Load(dir); err == nil {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,8 +18,8 @@ import (
 const (
 	// Header carries the token to who is behind the tunnel.
 	Header = "Cf-Access-Jwt-Assertion"
-	// Cookie is the same token as the browser holds it. It is not looked at: only the header is said to come always.
-	Cookie = "CF_Authorization"
+	// cookie is the same token as the browser holds it. It is not looked at: only the header is said to come always.
+	cookie = "CF_Authorization"
 
 	maxToken = 16 << 10
 	// leeway is for clocks that are not quite the same.
@@ -94,7 +95,7 @@ type claims struct {
 	Email string `json:"email"`
 }
 
-// Check says until when the request may go on, or refuses it with ErrRefused. The keys come from the team's
+// Check says until when the request may go on, its leeway included, or refuses it with ErrRefused. The keys come from the team's
 // own address and never from what a token says.
 func (c *Checker) Check(r *http.Request) (until time.Time, err error) {
 	sent := r.Header.Values(Header)
@@ -106,7 +107,7 @@ func (c *Checker) Check(r *http.Request) (until time.Time, err error) {
 	if err != nil || !token.Valid || said.Type != "app" || !strings.EqualFold(said.Email, c.rule.Email) {
 		return time.Time{}, ErrRefused
 	}
-	return said.ExpiresAt.Time, nil
+	return said.ExpiresAt.Add(leeway), nil
 }
 
 func (c *Checker) key(ctx context.Context, t *jwt.Token) (any, error) {
@@ -123,5 +124,21 @@ func (c *Checker) key(ctx context.Context, t *jwt.Token) (any, error) {
 // Ready fetches the keys, so that a wrong team is found before anything leads here.
 func (c *Checker) Ready(ctx context.Context) error { return c.keys.fetch(ctx) }
 
-// Strip takes the token out of a request that goes on to another program. It would let that one in as the user.
-func Strip(header http.Header) { header.Del(Header) }
+// Strip takes the token out of a request once it was checked, so that no program to which the request goes on,
+// such as the editor, can come in with it as the user.
+func Strip(header http.Header) {
+	header.Del(Header)
+	var kept []string
+	for _, line := range header["Cookie"] {
+		parts := slices.DeleteFunc(strings.Split(line, ";"), func(part string) bool {
+			name, _, _ := strings.Cut(part, "=")
+			return strings.EqualFold(strings.TrimSpace(name), cookie)
+		})
+		if line = strings.TrimSpace(strings.Join(parts, ";")); line != "" {
+			kept = append(kept, line)
+		}
+	}
+	if header.Del("Cookie"); len(kept) > 0 {
+		header["Cookie"] = kept
+	}
+}

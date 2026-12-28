@@ -14,6 +14,7 @@ import (
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/overview"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/watcher"
 )
@@ -40,9 +41,21 @@ func (d *Daemon) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	server := &http.Server{Handler: d.api.Handler(), ReadHeaderTimeout: headerTimeout}
-	served := make(chan error, len(d.listeners)+1)
+	servers := []*http.Server{server}
+	served := make(chan error, len(d.listeners)+2)
 	for _, listener := range d.listeners {
 		go func() { served <- server.Serve(listener) }()
+	}
+
+	if tunnel := d.api.TunnelHandler(); tunnel != nil {
+		// Without it the address does not lead here, and everything else goes on.
+		if listener, err := remote.ListenTunnel(d.dataDir); err != nil {
+			log.Printf("daemon: warning: the tunnel of the remote access cannot reach Helmyard: %v", err)
+		} else {
+			through := &http.Server{Handler: tunnel, ReadHeaderTimeout: headerTimeout}
+			servers = append(servers, through)
+			go func() { served <- through.Serve(listener) }()
+		}
 	}
 
 	var work sync.WaitGroup
@@ -77,7 +90,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		failed = fmt.Errorf("daemon: serve: %w", err)
 		cancel()
 	}
-	return errors.Join(failed, d.shutdown(server, &work))
+	return errors.Join(failed, d.shutdown(servers, &work))
 }
 
 // watchRemote looks at once, and often until there is an answer: at a start of the machine tailscale can come later.
@@ -157,12 +170,14 @@ func withoutEnds(asks, inTerminal []watcher.Ask) []watcher.Ask {
 
 // shutdown expects the loops' context to have ended. From here nothing new is started, and
 // what was is waited for.
-func (d *Daemon) shutdown(server *http.Server, work *sync.WaitGroup) error {
+func (d *Daemon) shutdown(servers []*http.Server, work *sync.WaitGroup) error {
 	d.api.Stop()
 	ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
 	defer cancel()
-	if err := server.Shutdown(ctx); err != nil {
-		log.Printf("daemon: requests were cut off: %v", err)
+	for _, server := range servers {
+		if err := server.Shutdown(ctx); err != nil {
+			log.Printf("daemon: requests were cut off: %v", err)
+		}
 	}
 	done := make(chan struct{})
 	go func() { work.Wait(); d.api.Wait(); d.notifier.Wait(); close(done) }()

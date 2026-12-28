@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -50,6 +51,17 @@ func sign(key *rsa.PrivateKey, header, claims map[string]any) string {
 	text := part(header) + "." + part(claims)
 	sum := sha256.Sum256([]byte(text))
 	raw, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
+	if err != nil {
+		panic(err)
+	}
+	return text + "." + base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// rs512 is signed as it says, only not with the one algorithm that counts.
+func rs512(key *rsa.PrivateKey) string {
+	text := part(map[string]any{"alg": "RS512", "kid": "one", "typ": "JWT"}) + "." + part(body())
+	sum := sha512.Sum512([]byte(text))
+	raw, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA512, sum[:])
 	if err != nil {
 		panic(err)
 	}
@@ -138,7 +150,7 @@ func TestAGoodToken(t *testing.T) {
 		"no start":          with(body(), "nbf", nil),
 		"a clock behind us": with(body(), "nbf", start.Add(20*time.Second).Unix()),
 	} {
-		if until, err := ask(c, sign(mine, head(), claims)); err != nil || !until.Equal(start.Add(time.Hour)) {
+		if until, err := ask(c, sign(mine, head(), claims)); err != nil || !until.Equal(start.Add(time.Hour+leeway)) {
 			t.Errorf("%s: %v %v", name, until, err)
 		}
 	}
@@ -190,7 +202,7 @@ func TestEveryOtherTokenIsRefused(t *testing.T) {
 		"alg none, signed":      {part(with(head(), "alg", "none")) + "." + parts[1] + "." + parts[2]},
 		"no signature":          {parts[0] + "." + parts[1] + "."},
 		"other claims":          {parts[0] + "." + part(with(body(), "sub", "y")) + "." + parts[2]},
-		"RS512":                 {sign(mine, with(head(), "alg", "RS512"), body())},
+		"RS512":                 {rs512(mine)},
 		"HMAC, public key PEM":  {hs(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: public}))},
 		"HMAC, public key DER":  {hs(public)},
 		"HMAC, modulus":         {hs(mine.N.Bytes())},
@@ -203,7 +215,7 @@ func TestEveryOtherTokenIsRefused(t *testing.T) {
 	// Only the header counts.
 	c, _, _ := newChecker(t)
 	r, _ := http.NewRequest(http.MethodGet, "http://x/?"+Header+"="+good, nil)
-	r.AddCookie(&http.Cookie{Name: Cookie, Value: good})
+	r.AddCookie(&http.Cookie{Name: cookie, Value: good})
 	r.Header.Set("Authorization", "Bearer "+good)
 	if _, err := c.Check(r); !errors.Is(err, ErrRefused) {
 		t.Error(err)
