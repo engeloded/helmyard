@@ -43,7 +43,7 @@ import { followHashLink } from '@/lib/hashLink'
 import { setPalette } from '@/lib/palette'
 import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
-import { Brand } from './Nav'
+import { Brand, FEW_PAGES, navItems } from './Nav'
 import { ShellContext, type ShellState } from './shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -199,18 +199,18 @@ function Shell() {
               <header
                 className={cn(
                   'relative z-10 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3',
-                  showMobileShell ? 'px-3' : 'px-6',
+                  showMobileShell ? 'px-3' : 'px-3 lg:px-6',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:hidden',
                 )}
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <BackButton />
-                  <span className={cn(!showMobileShell && fillsPage && 'max-xl:sr-only')}>
+                  <span className={cn(!showMobileShell && fillsPage && (navItems(healthz).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
                     <Brand />
                   </span>
                 </div>
                 {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />}
-                <div className="flex items-center justify-end gap-1">
+                <div className={cn('flex items-center justify-end', showMobileShell ? 'gap-1' : 'lg:gap-1')}>
                   <Tip label={`Search or start anything (${SHORTCUT})`}>
                     <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
                       <Search aria-hidden="true" className="h-5 w-5" />

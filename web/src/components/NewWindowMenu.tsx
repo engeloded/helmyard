@@ -6,13 +6,16 @@ import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useShell } from '@/routes/shellContext'
 
-/** NewWindowMenu opens another window of the whole app or of the editor. It is in the header of the
- *  installed app only, which has no tabs and no address bar to do this with. */
+/** A window with no tabs and no address bar. In full screen the installed app is no longer "standalone". */
+const NO_TABS = '(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)'
+
+/** NewWindowMenu opens another window of the whole app or of the editor. It is in the header only where
+ *  the browser shows no tabs to do this with, which is mostly the installed app. */
 export function NewWindowMenu() {
   const { healthz } = useShell()
   const can = useNewWindows()
-  const installed = useMediaQuery('(display-mode: standalone)')
-  if (!can || !installed) return null
+  const hasNoTabs = useMediaQuery(NO_TABS)
+  if (!can || !hasNoTabs) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

@@ -32,6 +32,10 @@ export const NAV_ITEMS = [
 export const navItems = (healthz: Healthz | null) =>
   NAV_ITEMS.filter((item: NavItem) => (!item.needsTasks || healthz?.tasks === 'jira') && (!item.needsEditor || !!healthz?.editor?.installed))
 
+/** With more pages than this a dock needs more room: a phone's has none for Resume, and beside the
+ *  controls of a header its words need a wider window. */
+export const FEW_PAGES = 3
+
 // Exact for '/', a prefix that ends with a segment otherwise.
 export function isActive(pathname: string, item: NavItem): boolean {
   if (item.owns && pathname.startsWith(item.owns)) return true

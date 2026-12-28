@@ -89,7 +89,7 @@ export function BackButton() {
     <Tip label="Back">
       <Button variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 gap-1 px-2" aria-label="Back" onClick={back}>
         <ArrowLeft className="h-4 w-4" />
-        <span className="hidden md:inline">Back</span>
+        <span className="hidden lg:inline">Back</span>
       </Button>
     </Tip>
   )
