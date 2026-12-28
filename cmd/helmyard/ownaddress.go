@@ -24,11 +24,14 @@ var virtual = regexp.MustCompile(`^(docker|br-|virbr|veth|vnet|cni|flannel|cali|
 // interfaces is where Linux describes them. Another system has no such folder.
 const interfaces = "/sys/class/net"
 
-// isInnerBridge says that a bridge leads to no network card, so only to containers or machines in this
-// one. A host of virtual machines often has its own address on a bridge that does lead to a card.
-func isInnerBridge(dir, name string) bool {
-	_, err := os.Stat(filepath.Join(dir, name, "bridge"))
-	return err == nil && !hasCard(dir, name, 0)
+// isInner says that an interface leads only to containers or machines in this one. For a bridge that is
+// whether it leads to a network card, whatever its name: a host of virtual machines and a router often have
+// their own address on one that does.
+func isInner(dir, name string) bool {
+	if _, err := os.Stat(filepath.Join(dir, name, "bridge")); err == nil {
+		return !hasCard(dir, name, 0)
+	}
+	return virtual.MatchString(name)
 }
 
 // hasCard follows what an interface is made of, such as the ports of a bridge or the cards of a bond.
@@ -62,7 +65,7 @@ func ownAddresses() ([]ownAddress, error) {
 				continue
 			}
 			if ip := prefix.Addr().Unmap(); ip.IsGlobalUnicast() {
-				out = append(out, ownAddress{ip, one.Name, virtual.MatchString(one.Name) || isInnerBridge(interfaces, one.Name)})
+				out = append(out, ownAddress{ip, one.Name, isInner(interfaces, one.Name)})
 			}
 		}
 	}

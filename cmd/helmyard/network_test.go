@@ -474,13 +474,13 @@ func TestAServiceThatFails(t *testing.T) {
 func TestABridgeOfVirtualMachines(t *testing.T) {
 	dir := t.TempDir()
 	for _, one := range []string{"eno1/device", "eth9/device", "bond0/lower_eno1", "vlan5/lower_bond0", "tap1", "office/bridge", "office/lower_vlan5", "office/lower_tap1",
-		"inner/bridge", "inner/lower_tap1", "empty/bridge", "wg0"} {
+		"inner/bridge", "inner/lower_tap1", "empty/bridge", "wg0", "br-lan/bridge", "br-lan/lower_eno1", "bridge0/bridge", "bridge0/lower_eno1", "br-1f2e/bridge", "docker0"} {
 		if err := os.MkdirAll(filepath.Join(dir, one), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for name, want := range map[string]bool{"inner": true, "empty": true, "office": false, "eno1": false, "wg0": false, "bond0": false} {
-		if isInnerBridge(dir, name) != want {
+	for name, want := range map[string]bool{"inner": true, "empty": true, "office": false, "eno1": false, "wg0": false, "bond0": false, "br-lan": false, "bridge0": false, "br-1f2e": true, "docker0": true} {
+		if isInner(dir, name) != want {
 			t.Errorf("%s", name)
 		}
 	}
@@ -508,6 +508,23 @@ func TestADaemonThatIsDownNamesItsService(t *testing.T) {
 	for _, command := range []string{"login", "network", "list"} {
 		if _, said := h.exit(command); !strings.HasSuffix(said, "no daemon is running. To start it:\n  "+install.StartCommand(goos, h.dir)+"\n") {
 			t.Errorf("%s: %s", command, said)
+		}
+	}
+}
+
+// With sudo or at a provider's console it is not known where the user comes from.
+func TestAnUnknownClient(t *testing.T) {
+	const more = "if its firewall lets it.\n"
+	for connection, isSaid := range map[string]bool{"": true, "10.8.0.9 5000 10.8.0.20 22": false} {
+		o, s, out := openingFor(t, "1\n1\ny\n")
+		o.seat.reach = reachOf(connection, "me", "box")
+		if err := o.ask(); err != nil || s.file() == "" || strings.Contains(out.String(), more+"Open it? [y/N] y") != isSaid {
+			t.Errorf("%q: %v\n%s", connection, err, out)
+		}
+		o, _, out = openingFor(t, "")
+		o.seat.reach = reachOf(connection, "me", "box")
+		if err := o.at("10.8.0.20", false); err != nil || strings.Contains(out.String(), more) != isSaid {
+			t.Errorf("%q: %v\n%s", connection, err, out)
 		}
 	}
 }

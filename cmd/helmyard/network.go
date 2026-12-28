@@ -285,7 +285,7 @@ func (o *opening) directly(now listening) error {
 	_, port := now.parts()
 	target := net.JoinHostPort(at.ip.String(), port)
 	if target != now.Address {
-		o.say("\nHelmyard will answer at %s, besides this machine itself.\n%s", webAddress(target), plainHTTP)
+		o.say("\nHelmyard will answer at %s, besides this machine itself.\n%s", webAddress(target), o.said(at.ip))
 		warning := o.warning(at.ip)
 		if warning != "" {
 			o.say("\nWARNING: %s", warning)
@@ -323,6 +323,15 @@ func (o *opening) warning(ip netip.Addr) string {
 			"And a link with " + ip.String() + " may not open from your computer. Then use way 2, through SSH only."
 	}
 	return ""
+}
+
+// said is what comes before an address is opened: the risk of plain HTTP, and more where the user's own
+// address, which shows whether the internet leads here, is not known.
+func (o *opening) said(ip netip.Addr) string {
+	if o.seat.client.IsValid() || !isPrivate(ip) {
+		return plainHTTP
+	}
+	return plainHTTP + "\nOn a rented or cloud machine this port may be reachable from the internet, if its firewall lets it."
 }
 
 // agrees wants a whole word for an address that may be on the internet.
@@ -374,7 +383,7 @@ func (o *opening) at(given string, public bool) error {
 	_, port := now.parts()
 	target := net.JoinHostPort(ip.String(), port)
 	if !ip.IsLoopback() {
-		o.say("Opening Helmyard at %s, besides this machine itself.\n%s", webAddress(target), plainHTTP)
+		o.say("Opening Helmyard at %s, besides this machine itself.\n%s", webAddress(target), o.said(ip))
 		if warning := o.warning(ip); warning != "" {
 			o.say("\nWARNING: %s", warning)
 		}

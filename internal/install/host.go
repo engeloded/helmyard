@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -102,6 +103,10 @@ func (h *Host) RestartDaemon(ctx context.Context) error {
 	return h.manager().Restart(ctx, unitName(p))
 }
 
+// ownLine is one of the daemon in the journal, after the time and the machine. The unit starts it through
+// bash, whose name it keeps there. The lines of systemd itself say less.
+var ownLine = regexp.MustCompile(`^\S+ \S+ \S+ \S+ (?:bash|` + appName + `)\[[0-9]+\]: (.*\S)`)
+
 // DaemonFailed is why the service ended instead of starting, "" while that is not certain. launchd does not
 // tell an earlier failure from one of now, so on a Mac it never is.
 func (h *Host) DaemonFailed(ctx context.Context) string {
@@ -111,10 +116,8 @@ func (h *Host) DaemonFailed(ctx context.Context) string {
 	}
 	why := "it ended right after its start"
 	for line := range strings.Lines(h.manager().Journal(ctx, unitName(p), journalLines)) {
-		if _, said, ok := strings.Cut(line, " "+appName+"["); ok { // systemd's own lines say less
-			if _, said, ok = strings.Cut(said, "]: "); ok {
-				why = strings.TrimSpace(said)
-			}
+		if found := ownLine.FindStringSubmatch(line); found != nil {
+			why = found[1]
 		}
 	}
 	return why

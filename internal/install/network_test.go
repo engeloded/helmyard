@@ -96,13 +96,21 @@ func TestAnAddressThatCannotBeOpened(t *testing.T) {
 }
 
 func TestWhyTheDaemonFailed(t *testing.T) {
+	for _, name := range []string{"bash", "helmyard"} {
+		whyTheDaemonFailed(t, name)
+	}
+}
+
+func whyTheDaemonFailed(t *testing.T, program string) {
+	t.Helper()
 	for state, want := range map[string]string{
 		"ActiveState=active\nSubState=running\n": "", "ActiveState=activating\nSubState=start\n": "",
 		"ActiveState=failed\nSubState=failed\n": "address already in use", "ActiveState=activating\nSubState=auto-restart\n": "address already in use",
 	} {
 		h := &Host{OS: "linux", Home: t.TempDir(), Env: map[string]string{}, Run: func(_ context.Context, name string, _ ...string) (string, error) {
 			if name == "journalctl" {
-				return "Jan 02 box helmyard[7]: starting\nJan 02 box helmyard[7]: address already in use\nJan 02 box systemd[1]: helmyard.service: Failed.\n", nil
+				return strings.ReplaceAll("Jan 02 09:14:00 box NAME[7]: starting\nJan 02 09:14:01 box NAME[7]: address already in use\n"+
+					"Jan 02 09:14:01 box systemd[1]: helmyard.service: Failed, see bash[7]: it.\n", "NAME", program), nil
 			}
 			return state, nil
 		}}
