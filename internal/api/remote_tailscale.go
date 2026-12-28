@@ -346,6 +346,10 @@ func (s *Server) takeAway(ctx context.Context) error {
 			if other, err = s.cfg.Tailscale.Unserve(ctx, at); other && err == nil {
 				log.Printf("api: tailscale serves something else at port %d now, which stays", at.Port)
 			}
+			if errors.Is(err, tailscale.ErrOtherName) {
+				log.Printf("api: the entry of tailscale at port %d is of another name of this machine, and stays", at.Port)
+				err = nil
+			}
 		}
 		if err != nil {
 			left, failed = append(left, at), errors.Join(failed, err)

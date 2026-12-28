@@ -16,6 +16,7 @@ const NEXT: Record<string, string> = {
   invalid_config: 'Correct the configuration file in Settings, under File.',
   editor_busy: 'Try again when that is done.',
   listen_not_reached: 'Correct the address that Helmyard listens at, under Network.',
+  other_port: 'The port that Helmyard listens at is in Settings, under Network.',
   listen_not_free: 'Correct the address that Helmyard listens at, under Network.',
 }
 

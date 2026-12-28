@@ -31,6 +31,9 @@ var (
 	ErrTaken = errors.New("tailscale serves something else at this port")
 	// ErrChanged is an entry that is no longer what Serve made, and still leads to this Helmyard.
 	ErrChanged = errors.New("the entry of tailscale was changed by hand and still leads to Helmyard, so it stays")
+	// ErrOtherName says that the entry is of a name that this machine had before, or has in another account. It
+	// cannot be taken away then, and nobody gets to it.
+	ErrOtherName = errors.New("the entry of tailscale is of another name of this machine")
 )
 
 // Place is an address of this machine and what it is to lead to.
@@ -65,6 +68,10 @@ type serveConfig struct {
 	Web         map[string]json.RawMessage
 	AllowFunnel map[string]bool
 	Foreground  map[string]*serveConfig
+	// Services have names and addresses of their own in the network.
+	Services map[string]*serveConfig
+
+	isService bool
 }
 
 // Look says what is at the place now.
@@ -101,7 +108,8 @@ func (p *Program) View(ctx context.Context, at Place) (View, error) {
 	for _, one := range config.all() {
 		for key, on := range one.AllowFunnel {
 			port, err := strconv.Atoi(portOf(key))
-			if !on || err != nil || port == at.Port || slices.Contains(out.OpenAt, port) {
+			// Nobody gets to an entry of a former name, and Funnel cannot be turned off for one.
+			if !on || err != nil || !strings.EqualFold(key, net.JoinHostPort(at.Name, portOf(key))) || port == at.Port || slices.Contains(out.OpenAt, port) {
 				continue
 			}
 			if _, here := config.leadsHere(Place{Name: at.Name, Port: port, To: at.To}); here {
@@ -121,10 +129,10 @@ func (p *Program) LeadingTo(ctx context.Context, port string) ([]int, error) {
 	}
 	machine, err := p.Machine(ctx)
 	if err != nil {
-		return nil, err
+		machine.Name = "" // then every name counts
 	}
 	var found []string
-	for _, one := range config.all() {
+	for _, one := range append(config.all(), config.services()...) {
 		for at, raw := range one.TCP {
 			if forwardsTo(raw, port) {
 				found = append(found, at)
@@ -133,7 +141,7 @@ func (p *Program) LeadingTo(ctx context.Context, port string) ([]int, error) {
 		for key, raw := range one.Web {
 			at := portOf(key)
 			// Nobody gets to an entry of a name that the machine had before.
-			mine := machine.Name == "" || strings.EqualFold(key, net.JoinHostPort(machine.Name, at))
+			mine := machine.Name == "" || one.isService || strings.EqualFold(key, net.JoinHostPort(machine.Name, at))
 			if _, anything := handsTo(raw, port); anything && mine {
 				found = append(found, at)
 			}
@@ -222,7 +230,7 @@ func handsTo(raw json.RawMessage, port string) (root, anything bool) {
 		return false, false
 	}
 	for path, handler := range web.Handlers {
-		if to, err := url.Parse(handler.Proxy); err == nil && isLocal(to.Host, port) {
+		if isLocal(localTarget(handler.Proxy), port) {
 			root, anything = root || path == "/", true
 		}
 	}
@@ -232,6 +240,33 @@ func handsTo(raw json.RawMessage, port string) (root, anything bool) {
 func (c *serveConfig) anyLeadsHere(at Place) bool {
 	_, anything := c.leadsHere(at)
 	return anything
+}
+
+func (c *serveConfig) services() (out []*serveConfig) {
+	for _, one := range c.all() {
+		for _, service := range one.Services {
+			if service != nil {
+				service.isService = true
+				out = append(out, service)
+			}
+		}
+	}
+	return out
+}
+
+// localTarget is the address in a proxy target, which Tailscale also takes as a port or without a scheme.
+func localTarget(proxy string) string {
+	if _, err := strconv.Atoi(proxy); err == nil {
+		return "127.0.0.1:" + proxy
+	}
+	if !strings.Contains(proxy, "://") {
+		proxy = "http://" + proxy
+	}
+	to, err := url.Parse(proxy)
+	if err != nil {
+		return ""
+	}
+	return to.Host
 }
 
 func isLocal(address, port string) bool {
@@ -334,14 +369,14 @@ func (p *Program) Unserve(ctx context.Context, at Place) (left bool, err error) 
 	if !at.IsValid() {
 		return false, ErrUnclear
 	}
+	// The program takes entries away under the name that the machine has now, and says nothing of those of another
+	// account, whose name is another one as well.
+	if machine, err := p.Machine(ctx); err == nil && machine.Name != "" && !strings.EqualFold(machine.Name, at.Name) {
+		return false, ErrOtherName
+	}
 	config, err := p.served(ctx)
 	if err != nil || config == nil {
 		return false, err
-	}
-	// The program takes entries away under the name that the machine has now. One of a former name cannot be
-	// taken away alone, and nobody gets to it.
-	if machine, err := p.Machine(ctx); err == nil && machine.Name != "" && !strings.EqualFold(machine.Name, at.Name) {
-		return config.at(at) != None, nil
 	}
 	switch {
 	case config.isOurs(at, strconv.Itoa(at.Port)):

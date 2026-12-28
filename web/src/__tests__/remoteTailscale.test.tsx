@@ -170,6 +170,7 @@ describe('setting up', () => {
     ['editor_busy', 'VS Code is being installed', 'when that is done'],
     ['listen_not_reached', 'would not be reached', 'under Network'],
     ['listen_not_free', 'could not start at', 'under Network'],
+    ['other_port', 'another port than', 'under Network'],
   ])('says for %s what happened and what next', async (reason, says, next) => {
     api.set.mockRejectedValue(refused(reason, says))
     await ready()

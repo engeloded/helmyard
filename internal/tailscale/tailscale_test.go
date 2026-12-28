@@ -259,14 +259,40 @@ func TestLeadingTo(t *testing.T) {
 	const web = `"Web":{"` + tailscaletest.Name + `:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"},"/x":{"Proxy":"http://localhost:7171"}}},"old.example.com:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:7171"}}}}`
 	for config, want := range map[string][]int{
 		`null`: nil,
-		`{"TCP":{"8443":{"HTTPS":true},"443":{"HTTPS":true}},` + web + `}`:                        {8443},
-		`{"TCP":{"9000":{"TCPForward":"127.0.0.1:7171"},"9001":{"TCPForward":"127.0.0.1:7172"}}}`: {9000},
-		`{"Foreground":{"x":{"TCP":{"8443":{"HTTPS":true}},` + web + `}}}`:                        {8443},
+		`{"TCP":{"8443":{"HTTPS":true},"443":{"HTTPS":true}},` + web + `}`:                                                                       {8443},
+		`{"TCP":{"9000":{"TCPForward":"127.0.0.1:7171"},"9001":{"TCPForward":"127.0.0.1:7172"}}}`:                                                {9000},
+		`{"Foreground":{"x":{"TCP":{"8443":{"HTTPS":true}},` + web + `}}}`:                                                                       {8443},
+		`{"Services":{"svc:x":{"TCP":{"443":{"HTTPS":true}},"Web":{"x.example.com:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:7171"}}}}}}}`: {443},
+		`{"Web":{"` + tailscaletest.Name + `:1":{"Handlers":{"/":{"Proxy":"7171"}}},"` + tailscaletest.Name + `:2":{"Handlers":{"/":{"Proxy":"localhost:7171"}}},"` + tailscaletest.Name + `:3":{"Handlers":{"/":{"Text":"7171"}}}}}`: {1, 2},
 	} {
 		fake := tailscaletest.New(t)
 		fake.Write("serve", config)
 		if got, err := fake.Program().LeadingTo(t.Context(), "7171"); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: %v %v", config, got, err)
 		}
+	}
+	// Without the name of the machine every entry counts.
+	fake := tailscaletest.New(t)
+	fake.Write("serve", `{`+web+`}`)
+	fake.Write("status", "{")
+	if got, err := fake.Program().LeadingTo(t.Context(), "7171"); err != nil || !slices.Equal(got, []int{443, 8443}) {
+		t.Errorf("%v %v", got, err)
+	}
+}
+
+// What is of a former name is neither ours to take away nor open to anybody.
+func TestAnEntryOfAFormerName(t *testing.T) {
+	fake := tailscaletest.New(t)
+	if _, err := fake.Program().Serve(t.Context(), place); err != nil {
+		t.Fatal(err)
+	}
+	fake.Write("public-7443", "")
+	fake.Rename("new.example.com")
+	before := len(fake.Changes())
+	if _, err := fake.Program().Unserve(t.Context(), place); !errors.Is(err, tailscale.ErrOtherName) || len(fake.Changes()) != before {
+		t.Errorf("%v %q", err, fake.Changes())
+	}
+	if got, err := fake.Program().View(t.Context(), tailscale.Place{Name: "new.example.com", Port: 443, To: place.To}); err != nil || len(got.OpenAt) != 0 {
+		t.Errorf("%+v %v", got, err)
 	}
 }

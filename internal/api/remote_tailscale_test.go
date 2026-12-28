@@ -738,6 +738,19 @@ func TestThePortStaysWhileTailscaleLeadsToIt(t *testing.T) {
 			r.change("PUT", "/api/remote", putTail)
 			r.check(os.WriteFile(filepath.Join(r.dir, remote.RecordFile), []byte("{"), 0o600))
 		}, true},
+		"set up, and another name now": {func(r *rig, f *tailscaletest.Fake) {
+			r.change("PUT", "/api/remote", putTail)
+			f.Rename("new.example.com")
+		}, true},
+		"set up, and another account now": {func(r *rig, f *tailscaletest.Fake) {
+			r.change("PUT", "/api/remote", putTail)
+			f.Rename("new.example.com")
+			f.Write("serve", "null")
+		}, true},
+		"an entry of the user's, and no status": {func(_ *rig, f *tailscaletest.Fake) {
+			f.Write("at-8443", target)
+			f.Write("status", "{")
+		}, true},
 		"ours, and no answer": {func(r *rig, f *tailscaletest.Fake) {
 			r.change("PUT", "/api/remote", putTail)
 			f.Write("serve", "{")
@@ -752,12 +765,15 @@ func TestThePortStaysWhileTailscaleLeadsToIt(t *testing.T) {
 		moved := string(text) + "listen: 127.0.0.1:7999\n"
 		kept := func(step, method, path, body string) {
 			status, raw := r.call(method, path, body)
+			if !c.stays && status != 200 && status != 202 {
+				t.Errorf("%s, %s: %d %s", name, step, status, raw)
+			}
 			if refused := status == 409 && (strings.Contains(raw, "other_port") || strings.Contains(raw, "broken_record")); refused != c.stays {
 				t.Errorf("%s, %s: %d %s", name, step, status, raw)
 			}
 		}
+		kept("save", "PUT", "/api/config", r.saving(moved))
 		if c.stays {
-			kept("save", "PUT", "/api/config", r.saving(moved))
 			r.check(os.WriteFile(r.configPath(), []byte(moved), 0o600))
 			kept("remove", "DELETE", "/api/remote?leave=true", "")
 			kept("other", "PUT", "/api/remote", `{"way":"other","origin":"`+yard+`","anyway":true,"leave":true}`)
@@ -981,5 +997,21 @@ func TestNothingComesByFunnelWithABrokenRecord(t *testing.T) {
 	})
 	if status != 403 {
 		t.Errorf("%d", status)
+	}
+}
+
+// After a move by hand an entry that is only out of sight is still ours.
+func TestAnEntryOutOfSightIsStillOurs(t *testing.T) {
+	r, fake := tailscaleRig(t)
+	r.change("PUT", "/api/remote", putTail)
+	fake.Rename("new.example.com")
+	r.movedTo("7999")
+	r.restarted()
+	r.check(r.server.WatchRemote(t.Context()))
+	fake.Rename("example.com")
+	r.restarted()
+	r.check(r.server.WatchRemote(t.Context()))
+	if fake.At("7443") != "" {
+		t.Errorf("it leads to %s", fake.At("7443"))
 	}
 }

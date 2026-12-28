@@ -181,8 +181,8 @@ func (s *Server) leaveOldPort(ctx context.Context, served *remote.Served) {
 		s.remoteLooks.Store(false)
 		s.remoteMu.Unlock()
 	}()
-	_, err := s.cfg.Tailscale.Unserve(ctx, served.Place)
-	if ctx.Err() != nil {
+	changed, err := s.cfg.Tailscale.Unserve(ctx, served.Place)
+	if ctx.Err() != nil || changed {
 		return
 	}
 	if err == nil {
@@ -294,8 +294,9 @@ func (s *Server) remoteWarning() string {
 }
 
 // refuseOtherPort refuses a configuration with another port while Tailscale leads devices to this one: whoever took
-// it next would get what they send. What counts is what Tailscale serves, whoever made it. next is the record that
-// is to come, nil when that is not what changes.
+// it next would get what they send. With an address on record it does, also when nothing can be seen now, as with
+// another account. Without one, what Tailscale serves counts, whoever made it. next is the record that is to come,
+// nil when that is not what changes.
 func (s *Server) refuseOtherPort(ctx context.Context, w http.ResponseWriter, check configCheck, next *remote.Record) bool {
 	_, port, err := net.SplitHostPort(check.Settings.Listen)
 	if s.cfg.Tailscale == nil || s.cfg.ListenBy != "" || err != nil || port == s.cfg.Port {
@@ -308,6 +309,10 @@ func (s *Server) refuseOtherPort(ctx context.Context, w http.ResponseWriter, che
 	if next != nil && next.Tailscale != nil {
 		return refuse("the configuration has another port than Helmyard runs at, %s instead of %s: apply it first, or put listen back", port, s.cfg.Port)
 	}
+	first := fmt.Sprintf("give listen the port %s and remove the address of the remote access. Then change the port", s.cfg.Port)
+	if record, err := remote.Load(s.cfg.DataDir); err != nil || record != nil && record.Tailscale != nil {
+		return refuse("Tailscale leads your devices to port %s of this computer. First %s, and set the address up again", s.cfg.Port, first)
+	}
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
 	defer cancel()
 	at, err := s.cfg.Tailscale.LeadingTo(ctx, s.cfg.Port)
@@ -315,10 +320,9 @@ func (s *Server) refuseOtherPort(ctx context.Context, w http.ResponseWriter, che
 	case errors.Is(err, tailscale.ErrMissing) || err != nil && !s.noFunnel.Load():
 		return false // nothing of Helmyard's is there
 	case err != nil:
-		return refuse("Tailscale does not say whether it still leads your devices to port %s, so Helmyard stays there: look at tailscale status, or leave the port in listen as it is", s.cfg.Port)
+		return refuse("something that Helmyard made in Tailscale may still lead your devices to port %s, and Tailscale does not answer. See helmyard remote status, and take it away or have Helmyard forget it", s.cfg.Port)
 	case len(at) == 0:
 		return false
 	}
-	return refuse("Tailscale leads your devices to port %s of this computer, by its port %d. Leave the port in listen as it is, remove the address of the remote access, and then change the port. An entry that you made yourself you take away with tailscale serve",
-		s.cfg.Port, at[0])
+	return refuse("Tailscale still leads your devices to port %s of this computer, by its port %d. First take that away: see tailscale serve status", s.cfg.Port, at[0])
 }
