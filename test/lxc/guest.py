@@ -116,7 +116,8 @@ def healthy():
     if not info:
         return False
     try:
-        with socket.create_connection(tuple(info["address"].rsplit(":", 1)), 2):
+        host, port = info["address"].rsplit(":", 1)
+        with socket.create_connection((host.strip("[]"), port), 2):  # an address of IPv6 stands in brackets
             return bool(sessions()) or as_user(f"{PROGRAM} list", ok=None).returncode == 0
     except OSError:
         return False
