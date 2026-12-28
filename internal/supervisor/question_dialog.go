@@ -286,12 +286,15 @@ func (d *questionDialog) check(name string, where pageCheck) error {
 
 // look is the page on the screen, an empty one when it is not known.
 func (d *questionDialog) look() (questionPage, error) {
+	if !d.room.tend() {
+		return questionPage{}, nil
+	}
 	v, err := d.input.View(d.ctx, d.to.pane)
 	if err != nil {
 		return questionPage{}, err
 	}
 	p, ok := readQuestionPage(v)
-	d.room.see(ok || boxShown(v)) // the message box needs no room
+	d.room.note(ok || boxShown(v)) // the message box needs no room
 	if !ok {
 		return questionPage{}, nil
 	}

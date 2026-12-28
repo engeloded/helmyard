@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -96,6 +97,68 @@ func TestAnswerQuestionInALowTerminal(t *testing.T) {
 	}
 }
 
+// The look at the screen comes last before each key. What changes there while the loan is renewed is seen,
+// whenever that is, and no key follows on it.
+func TestAnswerQuestionWhileTheLoanIsRenewed(t *testing.T) {
+	k := newTalk(t)
+	shorten(t, map[*time.Duration]time.Duration{&keepEvery: 0, &dialogWait: 15 * time.Millisecond, &answerWait: 15 * time.Millisecond})
+	broken := errors.New("tmux does not answer")
+	for _, tc := range []struct {
+		name string
+		at   func(renewed int) error // what comes of it from the change on
+		want store.MessageOutcome    // once a key was pressed
+	}{
+		{"another dialog is there", func(int) error {
+			k.view = openDialog(chat.Question{Text: "Delete it all?", Options: colour.Options}).view()
+			return nil
+		}, store.MessageUnconfirmed},
+		{"tmux fails from then on", func(int) error { return broken }, store.MessageUnconfirmed},
+		{"tmux fails once", func(since int) error {
+			if since == 0 {
+				return broken
+			}
+			return nil
+		}, store.MessageDelivered},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changes := 0
+			for from := 1; ; from++ {
+				d := openDialog(colour, sizes)
+				ref := k.asking(t, d)
+				k.terminalRows, k.terminalCols = 10, 80
+				renewed, typed := 0, -1
+				k.onKeep = func() error {
+					if renewed++; renewed < from {
+						return nil
+					}
+					if typed < 0 {
+						typed = len(k.keys) + len(k.pastes)
+					}
+					return tc.at(renewed - from)
+				}
+				m, err := k.AnswerFromChat(ctx, k.row.ID, uuid.NewString(), ref, []QuestionAnswer{{Own: words(150)}, {Choices: []int{1}}})
+				if err != nil || k.lentRows != 0 {
+					t.Fatalf("change %d: %v, still has %d rows", from, err, k.lentRows)
+				}
+				if typed < 0 {
+					break // it was done before
+				}
+				changes++
+				want := tc.want
+				if want == store.MessageUnconfirmed && typed == 0 {
+					want = store.MessageRefused
+				}
+				if now := len(k.keys) + len(k.pastes); m.Outcome != want || want != store.MessageDelivered && now != typed {
+					t.Fatalf("change %d: outcome %q, want %q; %d keys and pastes, %d after it: %q", from, m.Outcome, want, typed, now-typed, k.keys)
+				}
+			}
+			if changes < 10 {
+				t.Errorf("only %d changes", changes)
+			}
+		})
+	}
+}
+
 func TestDeclineQuestionInALowTerminal(t *testing.T) {
 	k := newTalk(t)
 	tall := sizes
@@ -152,7 +215,16 @@ func (f *tap) LendRows(_ context.Context, _ tmux.Pane, needed, high func(cols in
 	f.lent++
 	f.lentRows = rows
 	return &tmux.RowLoan{
-		Keep:     func() error { f.lentRows = rows; return nil },
+		Keep: func() error {
+			if f.onKeep != nil {
+				if err := f.onKeep(); err != nil {
+					f.lentRows = 0 // as tmux.LendRows does then
+					return err
+				}
+			}
+			f.lentRows = rows
+			return nil
+		},
 		GiveBack: func() error { f.lentRows = 0; return nil },
 	}, nil
 }

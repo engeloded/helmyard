@@ -21,8 +21,9 @@ type RowLoan struct {
 const KeepRows = 2 * time.Second
 
 // canLend is what is asked of a pane before a loan. A pane above or below another one gets only a part of
-// what its window grows by, and the panes would not be as before after it.
-const canLend = "#{&&:#{&&:#{session_attached},#{==:#{pane_in_mode},0}},#{==:#{window_height},#{pane_height}}} #{window_height} #{pane_width}"
+// what its window grows by, and the panes would not be as before after it. A border with the name of the
+// pane makes it lower than its window, by the last number.
+const canLend = "#{&&:#{&&:#{session_attached},#{==:#{pane_in_mode},0}},#{&&:#{pane_at_top},#{pane_at_bottom}}} #{pane_height} #{pane_width} #{e|-:#{window_height},#{pane_height}}"
 
 // LendRows is BorrowRows for longer, and at the width of the pane: a window with fewer rows than needed gets
 // as many as high says. The loan lasts until GiveBack, or borrowedFor after the last Keep. It is nil when
@@ -33,18 +34,18 @@ func (s *Server) LendRows(ctx context.Context, pane Pane, needed, high func(cols
 		return nil, fmt.Errorf("tmux: %q is not an exact pane", pane.ID)
 	}
 	ctx = context.WithoutCancel(ctx)
-	size := func() (can bool, rows, cols int, err error) {
+	size := func() (can bool, rows, cols, border int, err error) {
 		out, err := s.ask(ctx, "display-message", "-p", "-t", pane.ID, canLend)
 		if err != nil {
-			return false, 0, 0, fmt.Errorf("tmux: lend rows: %w", err)
+			return false, 0, 0, 0, fmt.Errorf("tmux: lend rows: %w", err)
 		}
 		var free int
-		if _, err := fmt.Sscan(out, &free, &rows, &cols); err != nil {
-			return false, 0, 0, fmt.Errorf("tmux: lend rows: unexpected %q: %w", out, err)
+		if _, err := fmt.Sscan(out, &free, &rows, &cols, &border); err != nil {
+			return false, 0, 0, 0, fmt.Errorf("tmux: lend rows: unexpected %q: %w", out, err)
 		}
-		return free == 1, rows, cols, nil
+		return free == 1, rows, cols, border, nil
 	}
-	can, rows, cols, err := size()
+	can, rows, cols, border, err := size()
 	if err != nil || !can || rows >= needed(cols) {
 		return nil, err
 	}
@@ -53,8 +54,8 @@ func (s *Server) LendRows(ctx context.Context, pane Pane, needed, high func(cols
 	}
 	giveBack := func() error { return s.giveBack(ctx, pane) }
 	// The look and the loan are one step in tmux.
-	free := fmt.Sprintf("#{&&:#{&&:#{session_attached},#{==:#{pane_in_mode},0}},#{e|<:#{window_height},%d}}", needed(cols))
-	out, err := s.borrow(ctx, pane, free, high(cols))
+	free := fmt.Sprintf("#{&&:#{&&:#{session_attached},#{==:#{pane_in_mode},0}},#{e|<:#{window_height},%d}}", needed(cols)+border)
+	out, err := s.borrow(ctx, pane, free, high(cols)+border)
 	if err != nil {
 		return nil, err
 	}
@@ -62,9 +63,9 @@ func (s *Server) LendRows(ctx context.Context, pane Pane, needed, high func(cols
 		return nil, nil
 	}
 	return &RowLoan{GiveBack: giveBack, Keep: func() error {
-		_, rows, cols, err := size()
+		_, rows, cols, border, err := size()
 		if err == nil {
-			_, err = s.borrow(ctx, pane, "1", max(rows, high(cols)))
+			_, err = s.borrow(ctx, pane, "1", max(rows, high(cols))+border)
 		}
 		return err
 	}}, nil

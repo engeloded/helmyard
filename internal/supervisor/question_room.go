@@ -32,6 +32,8 @@ var (
 	// unreadableWait is how long a page may be no whole one before rows are looked for. A page that is
 	// only being drawn is there sooner.
 	unreadableWait = 500 * time.Millisecond
+	// keepEvery is how often a loan is renewed.
+	keepEvery = tmux.KeepRows
 	// keepPoll is how often a loan is looked after while the page is no whole one.
 	keepPoll = 250 * time.Millisecond
 )
@@ -80,34 +82,53 @@ func (r *questionRoom) borrow(needed func(cols int) int) error {
 	return err
 }
 
-// see is told of each look at the dialog, whole or not. It keeps the loan. A page that stays cut off has
-// got lower: somebody opened a terminal meanwhile, or wrote more there than is known here.
-func (r *questionRoom) see(whole bool) {
-	now := time.Now()
+// renewTries is how often a loan is renewed in a row before the page counts as unknown.
+const renewTries = 3
+
+// tend does what is due for the room. It comes before each look at the screen and never after one, since the
+// screen can change with it. When a loan cannot be renewed it is false: nobody knows then how much of
+// the page there will be. A page that stays cut off has got lower: somebody opened a terminal meanwhile,
+// or wrote more there than is known here.
+func (r *questionRoom) tend() bool {
+	cut := !r.cutSince.IsZero()
+	every := keepEvery
+	if cut {
+		every = keepPoll
+	}
+	if r.over || time.Since(r.keptAt) < every {
+		return true
+	}
+	if r.loan == nil {
+		if cut && time.Since(r.cutSince) >= unreadableWait {
+			r.keptAt = time.Now()
+			err := r.borrow(func(int) int { return lentRows })
+			if err != nil && !errors.Is(err, tmux.ErrInUse) { // that one is looked for again
+				log.Printf("a question of session %s gets no room: %v", r.id, err)
+			}
+		}
+		return true
+	}
+	var err error
+	for try := range renewTries {
+		if try > 0 {
+			time.Sleep(keepPoll)
+		}
+		if err = r.loan.Keep(); err == nil {
+			r.keptAt = time.Now()
+			return true
+		}
+	}
+	log.Printf("the room for a question of session %s cannot be kept: %v", r.id, err)
+	return false
+}
+
+// note takes down whether the page was a whole one, for the next tend.
+func (r *questionRoom) note(whole bool) {
 	switch {
 	case whole:
 		r.cutSince = time.Time{}
 	case r.cutSince.IsZero():
-		r.cutSince = now
-	}
-	every := tmux.KeepRows
-	if !whole {
-		every = keepPoll
-	}
-	if r.over || now.Sub(r.keptAt) < every {
-		return
-	}
-	var err error
-	switch {
-	case r.loan != nil:
-		r.keptAt = now
-		err = r.loan.Keep()
-	case !whole && now.Sub(r.cutSince) >= unreadableWait:
-		r.keptAt = now
-		err = r.borrow(func(int) int { return lentRows })
-	}
-	if err != nil && !errors.Is(err, tmux.ErrInUse) { // that one is looked for again
-		log.Printf("the room for a question of session %s: %v", r.id, err)
+		r.cutSince = time.Now()
 	}
 }
 

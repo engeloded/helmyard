@@ -130,3 +130,56 @@ func TestLendRowsLeavesTheHistory(t *testing.T) {
 		t.Errorf("before:\n%s\nafter:\n%s", before, after)
 	}
 }
+
+// A line with the name of the pane, above or below it, makes the pane lower than its window. Panes beside
+// each other keep their places too.
+func TestLendRowsBesideAPaneBorder(t *testing.T) {
+	quiet := terminalQuiet
+	t.Cleanup(func() { terminalQuiet = quiet })
+	terminalQuiet = 0
+	for _, border := range []string{"top", "bottom"} {
+		t.Run(border, func(t *testing.T) {
+			r := newRig(t)
+			r.shell("a", "exec cat")
+			r.run("set-option", "-g", "pane-border-status", border)
+			pane := Pane{ID: r.run("display-message", "-p", "-t", exactPane("a"), "#{pane_id}")}
+			r.attach("a", 45, 21)
+			const sizes = "#{window_height} #{pane_height}"
+			r.until("a", sizes, "20 19")
+			lend := func(needed int) *RowLoan {
+				t.Helper()
+				loan, err := r.LendRows(ctx, pane, func(int) int { return needed }, func(int) int { return 100 })
+				if err != nil {
+					t.Fatal(err)
+				}
+				return loan
+			}
+			if lend(19) != nil {
+				t.Fatal("the pane is high enough")
+			}
+			lentAndBack := func(needed int) {
+				t.Helper()
+				loan := lend(needed)
+				if loan == nil {
+					t.Fatal("no loan")
+				}
+				r.until("a", sizes, "101 100")
+				if err := loan.Keep(); err != nil {
+					t.Fatal(err)
+				}
+				r.until("a", sizes, "101 100")
+				if err := loan.GiveBack(); err != nil {
+					t.Fatal(err)
+				}
+				r.until("a", sizes, "20 19")
+			}
+			lentAndBack(20) // one row is missing
+			r.run("split-window", "-h", "-t", pane.ID, "exec cat")
+			lentAndBack(50)
+			r.run("split-window", "-v", "-t", pane.ID, "exec cat")
+			if lend(50) != nil {
+				t.Fatal("another pane is below it")
+			}
+		})
+	}
+}
