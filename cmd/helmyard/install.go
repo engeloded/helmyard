@@ -35,7 +35,7 @@ func host(stdout io.Writer) (*install.Host, error) {
 		}
 	}
 	h := &install.Host{
-		OS: goos, Home: home, UID: os.Getuid(), Env: env, Run: service.Run, LookPath: exec.LookPath,
+		OS: goos, Home: home, UID: os.Getuid(), Env: env, LoginEnv: supervisor.LoginEnv, Run: service.Run, LookPath: exec.LookPath,
 		In: os.Stdin, Out: stdout,
 		Open: func(dataDir string) (install.API, error) { return client.Open(dataDir) },
 	}

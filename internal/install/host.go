@@ -42,7 +42,10 @@ type Host struct {
 	Home, User string
 	UID        int
 	// Env holds those of Variables that are set.
-	Env      map[string]string
+	Env map[string]string
+	// LoginEnv is what the user's login shell says of the agents' folders, as the sessions get it. A nil
+	// one is not asked.
+	LoginEnv func() (map[string]string, error)
 	Run      service.Runner
 	LookPath func(string) (string, error)
 	// FindAgent looks for a program as the sessions of a daemon with this PATH would. Only
