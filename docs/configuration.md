@@ -93,6 +93,18 @@ When one of the two Helmyards is too old for the other, the page says which one.
 server and get its alerts, but cannot open or start sessions there. If the connected one is older, Settings, Servers can update it.
 Two different releases that still fit each other work as usual.
 
+When a server cannot be reached, such as while your VPN is off, a line at the top of every page says which one and why, with "Try
+again":
+
+- A connection that dies without a word is noticed within about 20 seconds. Until then, what you do there waits. After that it is
+  refused at once.
+- Helmyard tries again by itself, after 1 second, then 2, 4 and so on up to once a minute, for as long as it takes. It tries
+  within 5 seconds when the main server wakes up or gets another network address, as when a VPN goes on. If a click or such a change
+  comes while an attempt hangs, a new one begins.
+- A refused key is not tried again by itself, because that can lock an account. SSH never asks for a password here.
+- Its sessions stay in the lists, marked as out of reach. An open terminal or chat goes on when the server is back, and what you
+  typed into the message box stays. Keys typed into a terminal are not kept: the page says when some were lost.
+
 And about the connection:
 
 - `--use-my-ssh` makes no key and changes nothing on the other machine. Your own SSH setup must then work without typing, also for a

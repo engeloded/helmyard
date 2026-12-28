@@ -1,3 +1,4 @@
+import { onBack } from "@/lib/networkBack";
 import { createReconnectBackoff } from "./reconnectBackoff";
 import { TERMINAL_ENDED, type TerminalRefusal } from "./terminalRefusal";
 
@@ -224,7 +225,7 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     phase = "waiting";
   };
   document.addEventListener("visibilitychange", onVisibilityChange);
-  window.addEventListener("online", wake);
+  const stopHearing = onBack(wake);
 
   const isOpen = () => socket?.readyState === WebSocket.OPEN;
 
@@ -263,7 +264,7 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
       question = null;
       phase = "stopped";
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("online", wake);
+      stopHearing();
       window.clearTimeout(timer);
       if (unanswered.some(Boolean)) wait(REPLY_TIMEOUT_MS, release);
       endOnceDelivered();

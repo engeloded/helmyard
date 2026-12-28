@@ -6,6 +6,7 @@ import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
 import type { LatestOutput, LiveSession, Session } from '@/api/types'
+import { useAway } from '@/hooks/useAway'
 import { folderName } from '@/lib/folderName'
 import { pauseText } from '@/lib/pause'
 import { formatElapsed, formatRelative } from '@/lib/relativeTime'
@@ -38,8 +39,10 @@ function Latest({ latest }: { latest: LatestOutput }) {
 
 /** SessionRow is the pane of one session in a list: its name and state, its latest output, what tells
  *  it apart, and what can be done with it. All of the pane opens the session. */
-export function SessionRow({ session, needsYou, helperOf, under, ...actions }: SessionRowProps) {
+export function SessionRow({ session, needsYou: waits, helperOf, under, ...actions }: SessionRowProps) {
   const name = sessionLabel(session)
+  const isAway = useAway()(session.id)
+  const needsYou = waits && !isAway
   const { last_activity: active, latest, paused, mail } = session as Partial<LiveSession>
   return (
     <div
@@ -47,7 +50,7 @@ export function SessionRow({ session, needsYou, helperOf, under, ...actions }: S
       className={cn('relative px-4 pb-3.5 pt-2', needsYou ? 'glass-amber' : 'glass', under ? 'ml-8 mr-3 rounded-b-[1.25rem]' : 'rounded-[1.375rem]')}
     >
       <div className="flex min-h-9 items-center gap-2.5">
-        <StateDot tone={needsYou ? 'waiting' : session.agent_exited ? 'ended' : paused ? 'quiet' : DOTS[session.state]} label={session.agent_exited ? 'agent ended' : session.state} />
+        <StateDot tone={isAway ? 'away' : needsYou ? 'waiting' : session.agent_exited ? 'ended' : paused ? 'quiet' : DOTS[session.state]} label={isAway ? 'not known' : session.agent_exited ? 'agent ended' : session.state} />
         {isShell(session) && <SquareTerminal aria-hidden="true" data-shell className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />}
         <Link
           to="/sessions/$sessionId"
@@ -61,8 +64,8 @@ export function SessionRow({ session, needsYou, helperOf, under, ...actions }: S
           {name}
         </Link>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {(session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
-          <SessionBadge needsYou={needsYou} agentExited={session.agent_exited} exitCode={session.exit_code} />
+          {!isAway && (session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
+          {!isAway && <SessionBadge needsYou={needsYou} agentExited={session.agent_exited} exitCode={session.exit_code} />}
           {active && (
             <span className="text-[13px] tabular-nums text-muted-foreground" title={`active ${formatRelative(active)}`}>
               <span className="sr-only">active </span>

@@ -8,6 +8,7 @@ import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { ResumePicker } from '@/components/ResumePicker'
+import { ServersAway } from '@/components/ServersAway'
 import { ServerRows, ServersMenu } from '@/components/ServersMenu'
 import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
@@ -37,6 +38,7 @@ import { useInstallPrompt } from '@/lib/useInstallPrompt'
 import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
 import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
 import { useLayout } from '@/lib/view'
+import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
 import { SHORTCUT } from '@/lib/shortcut'
 import { followHashLink } from '@/lib/hashLink'
@@ -188,7 +190,7 @@ function Shell() {
         </a>
         <div
           className="group/shell peer/shell flex h-[var(--visible-height,100%)] w-full max-w-[100vw] atmosphere overflow-hidden text-foreground"
-          data-needs-you={(snapshot?.needs_you?.length ?? 0) > 0 || undefined}
+          data-needs-you={snapshot?.needs_you?.some((wait) => (servers?.find(({ key }) => key === serverOf(wait.key))?.state ?? 'online') === 'online') || undefined}
           style={shellStyle}
         >
           <Canopy />
@@ -301,6 +303,7 @@ function Shell() {
             )}
 
             <InstallNudge {...installPrompt} />
+            <ServersAway className={!showHeader || compact ? 'pt-[env(safe-area-inset-top)]' : undefined} />
 
             {/* A terminal and a chat say themselves that they are not connected, and stay readable.
                 The settings page waits for a restart that it asked for. */}

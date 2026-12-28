@@ -1,3 +1,4 @@
+import { onBack } from '../lib/networkBack'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError } from '../api/types'
@@ -233,17 +234,19 @@ describe('SessionDetailPage of a session on another server', () => {
     expect(screen.queryByText('Open in editor')).toBeNull()
   })
 
-  it('says that the server is away, and reads the session when it is back', async () => {
+  it('reads the session when its server is back, and wakes what had given up', async () => {
+    const woken = vi.fn()
+    const stop = onBack(woken)
     window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
     world.servers = [{ ...there, state: 'offline' }]
     world.read = () => Promise.reject(new Error('this server is not connected'))
     const { router } = renderDetail(id)
-    expect(await screen.findByText('my-vm is offline.')).toBeInTheDocument()
     expect(await screen.findByText('this server is not connected')).toBeInTheDocument()
     world.servers = [there]
     world.read = () => Promise.resolve(make({ id, label: 'back again' }))
     await act(() => router.navigate({ to: '.', search: { again: 1 } as never }))
     expect(await screen.findByText('back again')).toBeInTheDocument()
-    expect(screen.queryByText('my-vm is offline.')).toBeNull()
+    expect(woken).toHaveBeenCalledTimes(1)
+    stop()
   })
 })

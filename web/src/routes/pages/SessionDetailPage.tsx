@@ -41,6 +41,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
 import { ServerLabel, serverTrouble } from '@/components/ServerLabel'
+import { tellBack } from '@/lib/networkBack'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { shownAs } from '@/lib/permissionModes'
@@ -61,6 +62,8 @@ export function SessionDetailPage() {
   const { snapshot, toast, aroundTerminal, healthz, servers } = useShell()
   const serverKey = serverOf(sessionId)
   const server = servers?.find((s) => s.key === serverKey)
+  // How the session stands is not known then.
+  const isAway = server !== undefined && server.state !== 'online'
   // The editor here has only the folders of this machine.
   const hasEditor = healthz?.editor?.installed && !serverKey
 
@@ -219,7 +222,10 @@ export function SessionDetailPage() {
   const serverState = server?.state
   const lastServerState = useRef(serverState)
   useEffect(() => {
-    if (serverState === 'online' && lastServerState.current && lastServerState.current !== 'online') setRefreshKey((k) => k + 1)
+    if (serverState === 'online' && lastServerState.current && lastServerState.current !== 'online') {
+      setRefreshKey((k) => k + 1)
+      tellBack() // the terminal and the chat can have given up
+    }
     lastServerState.current = serverState
   }, [serverState])
 
@@ -356,7 +362,7 @@ export function SessionDetailPage() {
       )}
       <ServerLabel of={sessionId} />
       {/* The terminal of an agent that ended still runs, which is not what the user asks. */}
-      {currentSession && !currentSession.agent_exited && (
+      {currentSession && !isAway && !currentSession.agent_exited && (
         <Badge
           variant={currentSession.state === 'running' ? 'success' : currentSession.state === 'dead' ? 'muted' : 'secondary'}
           className="text-xs"
@@ -365,7 +371,7 @@ export function SessionDetailPage() {
         </Badge>
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
-      {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+      {currentSession && !isAway && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
       {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
@@ -428,7 +434,7 @@ export function SessionDetailPage() {
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
           <ServerLabel of={sessionId} className="max-w-28" />
-          {currentSession && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+          {currentSession && !isAway && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
           {aroundTerminal === 'name' && viewSwitch && (
             // The area to tap goes over the corner of the terminal.
             <button
@@ -501,7 +507,7 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
-      {server && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-border px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
+      {server?.state === 'online' && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-border px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
       {(loading || navigating) && !currentSession && (
         <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
       )}

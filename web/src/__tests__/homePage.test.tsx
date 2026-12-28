@@ -417,12 +417,24 @@ describe('HomePage with other servers', () => {
     expect(await screen.findByRole('link', { name: 'Open session alpha' })).toBeInTheDocument()
   })
 
-  it('keeps the last known sessions of a server that is away, and says why', async () => {
+  it('claims nothing of how those of a server that is away stand', async () => {
+    world.snapshot = both()
+    world.servers = [{ ...there, state: 'offline' }]
+    const { container } = renderHome()
+    await screen.findByRole('region', { name: 'there' })
+    expect(screen.getByText('One is live. One is out of reach.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
+    expect(screen.queryByText(/waiting/)).toBeNull()
+    const far = container.querySelector<HTMLElement>('[data-session="kf3x9a~b"]')!
+    expect(within(far).getByText('not known')).toBeInTheDocument()
+    expect(within(far).queryByText('needs you')).toBeNull()
+  })
+
+  it('keeps the last known sessions of a server that is away', async () => {
     world.snapshot = both()
     world.servers = [{ ...there, state: 'attention', problem: 'the key was refused' }]
     renderHome()
-    expect(await screen.findByText('my-vm is not connected and needs you: the key was refused.')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'there' })).getByText('(offline)')).toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: 'there' })).getByText('(offline)')).toBeInTheDocument()
   })
 
   it('has the recent work of all servers that can be asked, the latest first', async () => {
