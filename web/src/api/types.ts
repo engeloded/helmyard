@@ -50,7 +50,7 @@ export interface LiveSession extends Session {
   helper_of?: string
   last_activity?: string
   latest?: LatestOutput
-  /** The usage limit that stopped its agent, absent while it can work. */
+  /** The usage or rate limit that stopped its agent, absent while it can work. */
   paused?: UsageLimit
   /** How much of its usage limits a running Codex last wrote is used. */
   quota?: QuotaWindow[]
@@ -66,6 +66,8 @@ export interface QuotaWindow {
 }
 
 export interface UsageLimit {
+  /** It is a rate limit: requests were refused, and nothing tells when that ends. */
+  rate?: boolean
   window?: 'five_hour' | 'weekly'
   /** When it resets, absent when the agent did not say. */
   until?: string
