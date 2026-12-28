@@ -9,6 +9,11 @@
 # they have the build tag "realagents": see the head of the two realagents_test.go.
 any      internal/hooks TestApproveOnlyOursWithTheRealCodex
 any      internal/chat TestInstalledCodexStillLogsItsText
+# These two need neither a login nor a model: they answer the agents themselves.
+#   HELMYARD_REAL_CLAUDE=$(command -v claude) HELMYARD_REAL_CODEX=$(command -v codex) \
+#     go test ./internal/supervisor -run 'TestReal.*Names'
+any      internal/supervisor TestRealClaudeNames
+any      internal/supervisor TestRealCodexNames
 
 # macOS has no systemd and no score for the memory killer.
 macos    internal/service TestSystemdReadsTheUnit
