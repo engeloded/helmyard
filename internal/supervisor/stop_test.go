@@ -182,22 +182,26 @@ func TestAKillEndsTheAgentThoughItsNameIsTaken(t *testing.T) {
 	}
 }
 
-func TestAKillWithoutTimeToForceItSignalsNothing(t *testing.T) {
+// The child without a mark can only be found below its parent, which must not end before it.
+func TestAKillThatIsCutShortKeepsWhatLeadsToTheRest(t *testing.T) {
 	r := newRig(t)
-	row, _, tree := r.launchedWithChildren()
+	row, agent, tree := r.launchedWithChildren()
 	r.tmux("rename-session", "-t", "="+row.TmuxSession, "moved")
 	r.tmux("new-session", "-d", "-s", row.TmuxSession, "sleep 3007")
-	short, cancel := context.WithTimeout(ctx, forceTime/2)
-	defer cancel()
-	ended, stop := context.WithCancel(ctx)
-	stop()
-	for _, c := range []context.Context{short, ended} {
-		if err := r.endRunOrAgent(c, row, r.run(row.ID).ID); err == nil {
-			t.Fatal("no error")
-		}
-		if left, err := procfs.StillAlive(tree); err != nil || len(left) != len(tree) {
-			t.Fatalf("only %v of %v are left, %v", left, tree, err)
-		}
+	short, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := r.endWithoutTerminal(short, r.run(row.ID).ID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	time.Sleep(200 * time.Millisecond) // for a signal to do its work
+	if !alive(agent.PID) {
+		t.Fatal("the agent ended first")
+	}
+	if result, err := r.Kill(ctx, row.ID, KillOptions{}); err != nil || result.Done {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if left, err := procfs.StillAlive(tree); err != nil || len(left) != 0 {
+		t.Fatalf("left behind %v, %v", left, err)
 	}
 }
 

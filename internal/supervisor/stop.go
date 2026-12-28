@@ -22,8 +22,6 @@ const (
 	stopTimeout = 30 * time.Second
 	// stopGrace is how long processes get to end by themselves.
 	stopGrace = 3 * time.Second
-	// forceTime is enough to end processes that do not end by themselves.
-	forceTime = 4 * stopGrace
 	// recordWait is how long the pane's script gets to record the end of its agent.
 	recordWait = time.Second
 )
@@ -138,7 +136,8 @@ func (s *Supervisor) endRun(ctx context.Context, row store.Session, runID string
 }
 
 // endWithoutTerminal ends all that carry the run's id and all below them, without asking tmux.
-// What was started without the environment is only found while its parent lives, so it is listed first.
+// What was started without the environment is only found while its parent lives, so it goes first:
+// wherever this is cut short, a retry finds the rest.
 func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error {
 	marked, err := s.processesOf(runID, 0)
 	if err != nil {
@@ -146,17 +145,13 @@ func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error
 	}
 	all, err := withBelow(marked)
 	if err != nil {
-		return err // the retry can still find what is below a parent that lives
-	}
-	// Asked only now, for to list them takes time. A parent that ends when none is left to force
-	// its children would hide them from the retry.
-	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < forceTime {
-		return errors.New("supervisor: no time is left to end its processes")
+	unmarked := slices.DeleteFunc(all, func(p procfs.Process) bool { return slices.Contains(marked, p) })
+	if err := procfs.End(ctx, stopGrace, func() ([]procfs.Process, error) { return procfs.StillAlive(unmarked) }); err != nil {
+		return err
 	}
-	return s.endAll(ctx, runID, all, 0)
+	return s.endAll(ctx, runID, marked, 0)
 }
 
 // withBelow adds to the processes all that is below them.
