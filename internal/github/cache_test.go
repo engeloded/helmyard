@@ -119,6 +119,12 @@ func TestScheduleAndFile(t *testing.T) {
 	r.serve(t, "someone", lowQuota-1, running)
 	r.after(refreshEvery)
 	r.asksAfter(t, lowEvery)
+	// Looking at the page does not hurry it then.
+	r.at = r.at.Add(staleOnOpen)
+	r.Open()
+	if r.State().Refreshing || r.after(0) {
+		t.Error("an open page asked although little is left")
+	}
 }
 
 func TestOpenAndButton(t *testing.T) {
@@ -285,4 +291,29 @@ func TestRunEnds(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// What a first read did not hold is not news when it shows up, unless it was opened since.
+func TestAfterAnIncompleteFirstRead(t *testing.T) {
+	old := named(pullJSON(opts{}, bad("a")), 1)
+	old.CreatedAt = now.Add(-time.Hour)
+	young := named(pullJSON(opts{}, bad("a")), 2)
+	young.CreatedAt = now.Add(time.Minute)
+	for name, first := range map[string]func(r *rig){
+		"truncated": func(r *rig) { r.gh.write(t, "answer", list("someone", wanted+1, nil)) },
+		"partial": func(r *rig) {
+			r.gh.write(t, "answer", strings.Replace(list("someone", 0, nil), `{"data"`, `{"errors":[{"type":"FORBIDDEN"}],"data"`, 1))
+		},
+	} {
+		r := newRig(t, true)
+		first(r)
+		r.after(0)
+		r.start(true) // it is remembered over a restart
+		r.alerts = nil
+		r.serve(t, "someone", 4000, old, young)
+		r.after(refreshEvery)
+		if len(r.alerts) == 0 || said(r.alerts[len(r.alerts)-1]) != "failed(old) failed" {
+			t.Errorf("%s: %+v", name, r.alerts)
+		}
+	}
 }

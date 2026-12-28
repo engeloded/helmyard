@@ -20,7 +20,7 @@ const listQuery = `query($asked:String!,$n:Int!){
 // detailQuery reads the user's own, a batch at a time.
 const detailQuery = `query($ids:[ID!]!){rateLimit{remaining resetAt} nodes(ids:$ids){...pr}}
 fragment pr on PullRequest{
-  id number title url state isDraft updatedAt headRefName headRefOid baseRefName
+  id number title url state isDraft createdAt updatedAt headRefName headRefOid baseRefName
   repository{nameWithOwner viewerPermission} author{login}
   mergeable mergeStateStatus reviewDecision isInMergeQueue autoMergeRequest{enabledAt}
   latestOpinionatedReviews(first:20,writersOnly:true){nodes{state}}

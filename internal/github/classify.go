@@ -2,6 +2,7 @@ package github
 
 import (
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -90,7 +91,8 @@ func classify(n node, before *Pull, sameHead bool, headSince, now time.Time) (cl
 	case n.State == "UNSTABLE":
 		wait(Unstable)
 	case n.State == "UNKNOWN" || n.State == "":
-		if before != nil && sameHead && before.Group != "" {
+		// What was said before holds only while the checks are those it was said of.
+		if before != nil && sameHead && before.Group != "" && before.Checks != nil && reflect.DeepEqual(*before.Checks, t.Checks) {
 			out.Group, out.Reason = before.Group, before.Reason
 		} else {
 			wait(Checking)

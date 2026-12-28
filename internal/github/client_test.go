@@ -98,6 +98,7 @@ func TestReasons(t *testing.T) {
 		{"403 secondary", "HTTP/2.0 403 Forbidden\r\n\r\nYou have exceeded a secondary rate limit", "1", ReasonRateLimited, time.Minute},
 		{"403", "HTTP/2.0 403 Forbidden\r\n\r\nno", "1", ReasonForbidden, 0},
 		{"graphql limit", http200(`{"errors":[{"type":"RATE_LIMITED"}]}`), "1", ReasonRateLimited, time.Minute},
+		{"graphql limit with a reset", "HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: " + reset + "\r\n\r\n" + `{"errors":[{"type":"RATE_LIMITED"}]}`, "1", ReasonRateLimited, 10 * time.Minute},
 		{"500", "HTTP/2.0 503 Unavailable\r\n\r\n", "1", ReasonServerError, 0},
 		{"404", "HTTP/2.0 404 Not Found\r\n\r\n", "1", ReasonBadAnswer, 0},
 		{"no network", "", "1", ReasonUnreachable, 0},

@@ -139,10 +139,17 @@ func TestClassifyWatched(t *testing.T) {
 	if got.Group != GroupReady {
 		t.Errorf("an old head without checks: %q", got.Group)
 	}
-	before := &Pull{Group: GroupReady}
+	before := &Pull{Group: GroupReady, Checks: &Checks{Total: 1, Passed: 1}}
 	unknown := pullJSON(opts{state: "UNKNOWN", mergeable: "UNKNOWN"}, ok("a"))
 	if got, _ = classify(unknown, before, true, time.Time{}, now); got.Group != GroupReady || !got.unknown {
 		t.Errorf("unknown with the same head: %q %q", got.Group, got.Reason)
+	}
+	// Checks that changed since are not those the group was said of.
+	for _, group := range []Group{GroupRunning, GroupFailed} {
+		old := &Pull{Group: group, Checks: &Checks{Total: 1, Running: 1}}
+		if got, _ = classify(unknown, old, true, time.Time{}, now); got.Group != GroupWaiting || got.Reason != Checking {
+			t.Errorf("unknown after %s, checks changed: %q %q", group, got.Group, got.Reason)
+		}
 	}
 	if got, _ = classify(unknown, before, false, time.Time{}, now); got.Reason != Checking {
 		t.Errorf("unknown with a new head: %q %q", got.Group, got.Reason)

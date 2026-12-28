@@ -182,3 +182,45 @@ func TestAbsence(t *testing.T) {
 		t.Errorf("kept: %+v", w.memory)
 	}
 }
+
+// While GitHub works out whether it can be merged, what the checks say still counts.
+func TestUnknownMergeabilityDoesNotHideTheChecks(t *testing.T) {
+	unknown := opts{state: "UNKNOWN", mergeable: "UNKNOWN"}
+	w := started()
+	green := pullJSON(opts{}, ok("test"))
+	w.read(t, 0, true, green)
+	if got := said(w.read(t, settleReady, true, pullJSON(unknown, ok("test"), busy("late")))); got != "" {
+		t.Errorf("ready while a check runs: %q", got)
+	}
+
+	w = started()
+	failed := pullJSON(opts{}, bad("test"))
+	first := w.read(t, 0, true, failed)
+	if got := said(w.read(t, time.Minute, true, pullJSON(unknown, busy("test")))); got != "" {
+		t.Errorf("still failed while it runs again: %q", got)
+	}
+	again := w.read(t, time.Minute, true, pullJSON(unknown, bad("test")))
+	if said(again) != "failed" || again[0].Key == first[0].Key {
+		t.Errorf("the second failure: %+v", again)
+	}
+}
+
+func TestGreenNotYetWorkedOutAtTheSilentReadStaysQuiet(t *testing.T) {
+	unknown := pullJSON(opts{state: "UNKNOWN", mergeable: "UNKNOWN"}, ok("test"))
+	green := pullJSON(opts{}, ok("test"))
+	w := &watch{at: now}
+	w.read(t, 0, true, unknown)
+	w.read(t, time.Minute, true, unknown)
+	w.read(t, time.Minute, true, green)
+	if got := said(w.read(t, settleReady, true, green)); got != "ready(old)" {
+		t.Errorf("%q", got)
+	}
+	// One that turns out to be held rings when it gets free.
+	w = &watch{at: now}
+	w.read(t, 0, true, unknown)
+	w.read(t, time.Minute, true, pullJSON(opts{state: "BLOCKED"}, ok("test")))
+	w.read(t, time.Minute, true, green)
+	if got := said(w.read(t, settleReady, true, green)); got != "ready" {
+		t.Errorf("after it was held: %q", got)
+	}
+}

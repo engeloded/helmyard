@@ -61,6 +61,9 @@ type data struct {
 type cacheFile struct {
 	data
 	Memory memory `json:"memory"`
+	// GapsSince is when the first read was, if it did not hold all: what it left out is not news when
+	// it shows up later, unless it was opened after that.
+	GapsSince time.Time `json:"gaps_since,omitzero"`
 }
 
 // State is what is known, how old it is and what is being done about it.
@@ -111,6 +114,7 @@ type Cache struct {
 	cancel  context.CancelFunc
 	data    data
 	memory  memory // nil before the first read, which then is silent
+	gaps    time.Time
 	problem *Problem
 	changed time.Time
 
@@ -142,7 +146,7 @@ func NewCache(o Options) *Cache {
 		return c
 	}
 	if kept, ok := load(o.File); ok && kept.Host == o.Host {
-		c.data, c.memory = kept.data, kept.Memory
+		c.data, c.memory, c.gaps = kept.data, kept.Memory, kept.GapsSince
 	}
 	c.changed = o.Now().UTC()
 	return c
@@ -201,7 +205,7 @@ func (c *Cache) Turn(on bool) {
 	if c.cancel != nil {
 		c.cancel()
 	}
-	c.data, c.memory, c.problem, c.changed = data{}, nil, nil, c.now().UTC()
+	c.data, c.memory, c.gaps, c.problem, c.changed = data{}, nil, time.Time{}, nil, c.now().UTC()
 	c.forced, c.opened, c.waits, c.failures, c.unknowns, c.logged = false, false, false, 0, 0, ""
 	c.last, c.next, c.button, c.every = time.Time{}, time.Time{}, time.Time{}, refreshEvery
 	c.mu.Unlock()
@@ -252,7 +256,8 @@ func (c *Cache) due(now time.Time) bool {
 	case c.last.IsZero() || now.Sub(c.last) >= c.every:
 		return true
 	}
-	return c.opened && now.Sub(c.last) >= staleOnOpen
+	// With little of the quota left, looking at the page hurries nothing; the button still does.
+	return c.opened && c.every != lowEvery && now.Sub(c.last) >= staleOnOpen
 }
 
 // Step reads when it is time. One goroutine calls it at a time.
@@ -335,8 +340,8 @@ func (c *Cache) take(found answer) {
 	seen, items, unknown := memory{}, []Pull{}, false
 	var alerts []Alert
 	every := refreshEvery
-	add := func(one classified, headSince time.Time) {
-		e := before.note(one, headSince, silent, now)
+	add := func(one classified, headSince time.Time, quiet bool) {
+		e := before.note(one, headSince, quiet, now)
 		seen[one.ID] = e
 		if e.Outcome != "" && !e.Old {
 			at := e.Since.UTC()
@@ -353,18 +358,27 @@ func (c *Cache) take(found answer) {
 			alerts = append(alerts, a)
 		}
 	}
+	gaps := c.gaps
+	if silent {
+		gaps = time.Time{}
+		if found.partial || found.mineTotal > wanted {
+			gaps = now.UTC()
+		}
+	}
 	for _, n := range found.mine {
-		headSince := before.headSince(n, silent, now)
+		_, known := before[n.ID]
+		quiet := silent || !known && !gaps.IsZero() && !n.CreatedAt.After(gaps)
+		headSince := before.headSince(n, quiet, now)
 		old := previous[n.ID]
 		one, ok := classify(n, old, old != nil && before[n.ID].Head == n.HeadOid, headSince, now)
 		if ok {
 			unknown = unknown || one.unknown
-			add(one, headSince)
+			add(one, headSince, quiet)
 		}
 	}
 	for _, n := range found.review {
 		if one, ok := basic(n, RoleReview); ok {
-			add(one, time.Time{})
+			add(one, time.Time{}, silent)
 		}
 	}
 	if unknown {
@@ -388,13 +402,13 @@ func (c *Cache) take(found answer) {
 		next.Partial != c.data.Partial || !reflect.DeepEqual(next.Items, c.data.Items)
 
 	c.mu.Unlock()
-	if err := save(c.file, cacheFile{next, kept}); err != nil {
+	if err := save(c.file, cacheFile{next, kept, gaps}); err != nil {
 		log.Printf("github: the list of pull requests is not saved: %v", err)
 	}
 	c.alerts(alerts)
 	c.mu.Lock()
 
-	c.data, c.memory, c.every = next, kept, every
+	c.data, c.memory, c.gaps, c.every = next, kept, gaps, every
 	c.problem, c.waits, c.failures, c.logged = nil, false, 0, ""
 	if moved {
 		c.changed = now.UTC()

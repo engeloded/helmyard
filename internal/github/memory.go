@@ -34,6 +34,9 @@ type entry struct {
 	SeenAt time.Time `json:"seen_at"`
 	// Old marks an outcome that was there at a silent read.
 	Old bool `json:"old,omitempty"`
+	// Pending says that the silent read could not tell yet whether this one is ready, so that it is
+	// quiet if the next that can tell says so.
+	Pending bool `json:"pending,omitempty"`
 	// Signature and Changed tell how lately its checks or its head moved.
 	Signature string    `json:"signature,omitempty"`
 	Changed   time.Time `json:"changed,omitzero"`
@@ -88,9 +91,16 @@ func (m memory) note(c classified, headSince time.Time, silent bool, now time.Ti
 		outcome = outcomeGreen
 	}
 	sameHead := known && before.Head == c.head
-	if outcome == "" && c.unknown && sameHead {
-		outcome = before.Outcome
+	// Whether all that the checks say lets it be ready, whatever GitHub still works out.
+	mayBeGreen := c.Role == RoleMine && c.unknown && !c.Draft && !c.AutoMerge && c.Checks.Passed > 0 && c.Checks.Passed == c.Checks.Total &&
+		(c.Group == GroupReady || c.Reason == Checking || c.Reason == Behind)
+	if outcome == "" && mayBeGreen && sameHead && before.Outcome == outcomeGreen {
+		outcome = outcomeGreen
 	}
+	if before.Pending && sameHead {
+		silent = true
+	}
+	e.Pending = outcome == "" && mayBeGreen && silent
 	if c.Role == RoleMine {
 		if !sameHead || before.Signature != c.signature {
 			e.Changed = now

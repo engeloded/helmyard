@@ -15,6 +15,7 @@ type node struct {
 	OpenState  string    `json:"state"`
 	IsDraft    bool      `json:"isDraft"`
 	UpdatedAt  time.Time `json:"updatedAt"`
+	CreatedAt  time.Time `json:"createdAt"`
 	HeadRef    string    `json:"headRefName"`
 	HeadOid    string    `json:"headRefOid"`
 	BaseRef    string    `json:"baseRefName"`

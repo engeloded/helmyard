@@ -129,7 +129,7 @@ func (c *Client) query(ctx context.Context, query string, variables map[string]a
 	if err != nil {
 		return parsed, failure(ReasonBadAnswer)
 	}
-	body, failed := c.run(ctx, input)
+	body, header, failed := c.run(ctx, input)
 	if failed != nil {
 		return parsed, failed
 	}
@@ -139,7 +139,7 @@ func (c *Client) query(ctx context.Context, query string, variables map[string]a
 	for _, e := range parsed.Errors {
 		switch {
 		case e.Type == "RATE_LIMITED":
-			return parsed, &Error{Reason: ReasonRateLimited, Wait: minWait}
+			return parsed, limited(header, c.clock())
 		// A node that is not found was closed or removed meanwhile, which leaves nothing out.
 		case e.Type != "NOT_FOUND" || len(e.Path) == 0 || string(e.Path[0]) != `"nodes"`:
 			out.partial = true
@@ -178,17 +178,14 @@ func (c *Client) environment() []string {
 }
 
 // run runs gh once and returns the body of a successful answer. What it prints is never logged.
-func (c *Client) run(ctx context.Context, input []byte) ([]byte, *Error) {
+func (c *Client) run(ctx context.Context, input []byte) ([]byte, http.Header, *Error) {
 	program, err := c.Program()
 	if err != nil {
-		return nil, failure(ReasonNoProgram)
+		return nil, nil, failure(ReasonNoProgram)
 	}
-	timeout, now := c.timeout, c.now
+	timeout := c.timeout
 	if timeout == 0 {
 		timeout = requestTimeout
-	}
-	if now == nil {
-		now = time.Now
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -201,24 +198,31 @@ func (c *Client) run(ctx context.Context, input []byte) ([]byte, *Error) {
 	cmd.Stdout = out
 	ran := cmd.Run()
 	if out.over {
-		return nil, failure(ReasonBadAnswer)
+		return nil, nil, failure(ReasonBadAnswer)
 	}
 	// The answer is read first: with errors of GraphQL gh ends with 1 and still prints all of it.
 	code, header, body, ok := splitAnswer(out.Bytes())
 	switch {
 	case ok:
-		return body, statusError(code, header, body, now())
+		return body, header, statusError(code, header, body, c.clock())
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return nil, failure(ReasonTimeout)
+		return nil, nil, failure(ReasonTimeout)
 	}
 	var exit *exec.ExitError
 	switch {
 	case errors.As(ran, &exit) && exit.ExitCode() == 4:
-		return nil, failure(ReasonAuth)
+		return nil, nil, failure(ReasonAuth)
 	case ran == nil:
-		return nil, failure(ReasonBadAnswer)
+		return nil, nil, failure(ReasonBadAnswer)
 	}
-	return nil, failure(ReasonUnreachable)
+	return nil, nil, failure(ReasonUnreachable)
+}
+
+func (c *Client) clock() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
 }
 
 // splitAnswer reads what "gh api -i" prints: the status line, the headers, an empty line, the body.
