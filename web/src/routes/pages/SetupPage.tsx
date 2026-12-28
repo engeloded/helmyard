@@ -144,7 +144,6 @@ export function SetupPage() {
         <div className="space-y-3">
           <ViewChoice className="pb-2" />
           {changes.length === 0 && !wrong && <p>Nothing changes in the configuration.</p>}
-          {way && <p className="font-medium">Then: set up {WAY_NAMES[way]}</p>}
           {changes.length > 0 && (
             <>
               <p className="break-words">
@@ -161,6 +160,7 @@ export function SetupPage() {
               {info.listen.by === '' && !isLoopback(draft.listen.host) && <NetworkWarning />}
             </>
           )}
+          {way && <p className="font-medium">Then: set up {WAY_NAMES[way]}</p>}
         </div>
       )
     }
