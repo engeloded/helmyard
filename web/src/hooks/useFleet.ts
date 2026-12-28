@@ -6,6 +6,8 @@ import { mergeSnapshots } from '@/lib/serverRef'
 import { usePolled } from './usePolled'
 
 const SERVERS_EVERY_MS = 10_000
+/** While one is away, so that the page soon knows that it is back. */
+const AWAY_EVERY_MS = 3_000
 const FIRST_PAUSE_MS = 1_000
 const LAST_PAUSE_MS = 30_000
 
@@ -48,10 +50,12 @@ const NONE: ServerList = { self: { name: '' }, items: [] }
 
 /** useFleet adds the live lists of the connected servers to that of this one. */
 export function useFleet(own: Snapshot | null): Fleet {
-  const { data, reload } = usePolled('servers', '', SERVERS_EVERY_MS, getServers)
+  const [isAnyAway, setIsAnyAway] = useState(false)
+  const { data, reload } = usePolled('servers', '', isAnyAway ? AWAY_EVERY_MS : SERVERS_EVERY_MS, getServers)
   const { self, items } = data ?? NONE
   const [lists, setLists] = useState<Record<string, Snapshot>>({})
   const [garbled, setGarbled] = useState<Record<string, boolean>>({})
+  useEffect(() => setIsAnyAway(items.some(({ state }) => state !== 'online' && state !== 'attention')), [items])
   const online = items.filter((server) => server.state === 'online').map((server) => server.key).join(' ')
   useEffect(() => {
     const stops = online.split(' ').filter(Boolean).map((key) => follow(key, (snapshot) => {

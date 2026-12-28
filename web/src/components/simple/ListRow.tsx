@@ -79,7 +79,7 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           </span>
           <span className={cn('flex min-w-0 items-center gap-2', isPhone ? 'text-sm' : 'text-[13px] leading-5')}>
             <span className={cn('min-w-0 flex-1 truncate', blocked ? 'text-foreground' : 'text-muted-foreground')}>{what}</span>
-            <QuotaUsed quota={'quota' in session ? session.quota : undefined} short className="shrink-0 text-xs tabular-nums text-muted-foreground" />
+            <QuotaUsed quota={!stale && 'quota' in session ? session.quota : undefined} short className="shrink-0 text-xs tabular-nums text-muted-foreground" />
             {server && <ServerName server={server} className="max-w-[5.25rem] shrink-0" />}
           </span>
         </span>

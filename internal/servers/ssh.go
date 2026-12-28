@@ -177,7 +177,20 @@ func explain(status int, said string, own bool) *Problem {
 	case has("Bad owner or permissions", "Bad configuration option", "bad permissions"):
 		return &Problem{Reason: ReasonFailed, NeedsUser: true, Text: "ssh refuses its own files here: " + lastLine(said)}
 	}
-	return &Problem{Reason: ReasonUnreachable, Text: "it cannot be reached: " + lastLine(said)}
+	return &Problem{Reason: ReasonUnreachable, Text: unreachable(has) + lastLine(said)}
+}
+
+// unreachable says in plain words what ssh said of the network. Its own words come after it.
+func unreachable(has func(...string) bool) string {
+	switch {
+	case has("Could not resolve hostname"):
+		return "its name is not known in this network. If it needs a VPN, is that on? SSH said: "
+	case has("Connection refused"):
+		return "the machine is on, but takes no SSH connection. SSH said: "
+	case has("timed out", "No route to host", "etwork is unreachable", "Host is down", "not responding"):
+		return "it does not answer. Is it on, and if it needs a VPN, is that on? SSH said: "
+	}
+	return "it cannot be reached: "
 }
 
 func keyRefused() *Problem {

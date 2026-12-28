@@ -16,7 +16,7 @@ import (
 
 const (
 	// aliveEvery and stallAfter find a link that is dead although nothing says so.
-	aliveEvery = 10 * time.Second
+	aliveEvery = 5 * time.Second
 	stallAfter = 15 * time.Second
 	// answerWithin is longer than a page waits for anything: going back in a conversation has 2 minutes.
 	answerWithin = 150 * time.Second
@@ -83,6 +83,22 @@ func (l *Link) Dial(context.Context) (net.Conn, error) { return l.mux.Open() }
 
 // Done is closed when the link has ended.
 func (l *Link) Done() <-chan struct{} { return l.mux.CloseChan() }
+
+// Check ends the link unless the other side answers within that time.
+func (l *Link) Check(within time.Duration) {
+	alive := make(chan struct{})
+	go func() {
+		if _, err := l.mux.Ping(); err == nil {
+			close(alive)
+		}
+	}()
+	select {
+	case <-alive:
+	case <-l.Done():
+	case <-time.After(within):
+		_ = l.Close()
+	}
+}
 
 // Close ends the link and with it the bridge.
 func (l *Link) Close() error {
