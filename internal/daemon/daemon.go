@@ -28,6 +28,7 @@ import (
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/github"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/jira"
@@ -104,6 +105,7 @@ type Daemon struct {
 	mail       *mail.Room
 	rules      overview.Rules
 	jira       *jira.Cache // nil when tasks are off
+	pulls      *github.Cache
 	api        *api.Server
 	servers    *servers.Hub
 	updates    *update.Watcher // nil for a build from the source
@@ -264,6 +266,9 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	d.notifier = notifier.New(notifier.Config{
 		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"), Switches: d.switches,
 	})
+	if d.pulls, err = d.pullRequests(); err != nil {
+		return err
+	}
 	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
 	tickets, err := d.tasks(opts)
 	if err != nil {
@@ -312,7 +317,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
-		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
+		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,

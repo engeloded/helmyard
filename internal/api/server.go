@@ -129,6 +129,8 @@ type Config struct {
 	Photos PhotoStore
 	// Tickets is nil when tasks are off.
 	Tickets Tickets
+	// Pulls reads the user's pull requests; nil reads none.
+	Pulls Pulls
 	// Mail holds the messages between sessions.
 	Mail Mail
 	// Programs finds a program as a session would; nil leaves that unchecked.
@@ -284,6 +286,9 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"POST /api/notifications/clear":           s.clearBells,
 		"GET /api/notifications/kinds":            s.listAlertKinds,
 		"PATCH /api/notifications/kinds":          s.setAlertKind,
+		"GET /api/pulls":                          s.listPulls,
+		"POST /api/pulls/refresh":                 s.refreshPulls,
+		"PUT /api/pulls/connection":               s.connectPulls,
 		"GET /api/login":                          s.checkLogin,
 		"POST /api/login":                         s.login,
 		"DELETE /api/login":                       s.logout,

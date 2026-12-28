@@ -45,8 +45,11 @@ func AddressEvent(title, message string) Event {
 
 // edge is what the page and the service worker tell alerts apart by.
 func (e Event) edge() string {
-	if e.Asks == NewDevice {
+	switch {
+	case e.Asks == NewDevice:
 		return string(NewDevice)
+	case IsPull(e.Asks):
+		return pullEdge
 	}
 	return edgeOf(e.Asks)
 }

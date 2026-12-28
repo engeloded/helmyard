@@ -80,7 +80,7 @@ func linked(m ntfyMessage, link string) ntfyMessage {
 func (n *Ntfy) priority(asks marker.Kind) int {
 	name := n.cfg.Priority.NeedsYou
 	switch asks {
-	case marker.Message:
+	case marker.Message, PullFailed, PullReady, PullReview:
 		name = n.cfg.Priority.Finished
 	case Limited:
 		name = n.cfg.Priority.Limit
@@ -94,6 +94,10 @@ func (n *Ntfy) priority(asks marker.Kind) int {
 // Send publishes ev and reports whether the server took it. It takes up to the timeout, so the
 // Notifier calls it on the side.
 func (n *Ntfy) Send(ctx context.Context, ev Event) error {
+	// The title of a pull request's alert names it, which is text of others too.
+	if IsPull(ev.Asks) && !n.cfg.IncludeText {
+		ev = ev.Public()
+	}
 	// What the daemon itself says of a limit is no text of the agent.
 	text := what(ev.Asks)
 	if n.cfg.IncludeText || ev.Asks == Limited {

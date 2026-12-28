@@ -468,6 +468,44 @@ describe('NotificationBell', () => {
     expect(screen.queryByText('A question shows here until it is answered.')).toBeNull()
   })
 
+  it('has the pull request kinds only with GitHub on, else a way to turn it on', async () => {
+    switches.get.mockResolvedValue([...listOf(), ...['pr_failed', 'pr_ready', 'pr_review'].map((kind) => ({ kind, on: true }))])
+    renderInRouter(() => <NotificationBell github="off" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Notify me about: everything' }))
+    expect(screen.getAllByRole('switch')).toHaveLength(6)
+    expect(screen.getByRole('link', { name: 'turn GitHub on in Settings' })).toHaveAttribute('href', '/settings/general#github')
+  })
+
+  it('shows the three kinds with GitHub on', async () => {
+    switches.get.mockResolvedValue([...listOf(), ...['pr_failed', 'pr_ready', 'pr_review'].map((kind) => ({ kind, on: kind !== 'pr_ready' }))])
+    renderInRouter(() => <NotificationBell github="on" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Notify me about: 8 of 9 kinds' }))
+    expect(screen.getByRole('switch', { name: 'Failed checks' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'turn GitHub on in Settings' })).toBeNull()
+  })
+
+  it.each([
+    ['pr_failed', 'lucide-circle-x'],
+    ['pr_ready', 'lucide-circle-check'],
+    ['pr_review', 'lucide-eye'],
+  ] as const)('gives %s an icon of its own', async (asks, icon) => {
+    mockState.items = [makeItem({ asks, title: 'About a pull request', page: '/pulls?pr=PR_abc', edge: 'pull' })]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /About a pull request/ })
+    expect(link.querySelector(`.${icon}`)).not.toBeNull()
+  })
+
+  it('leads from a pull request to its row, without the look of a wait', async () => {
+    mockState.items = [makeItem({ asks: 'pr_failed', title: 'Checks failed: acme/shop #12', message: 'Add a cart: test', page: '/pulls?pr=PR_abc', edge: 'pull' })]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /Checks failed: acme\/shop #12/ })
+    expect(link).toHaveAttribute('href', '/pulls?pr=PR_abc')
+    expect(link).toHaveTextContent('Open pull request')
+    expect(link.innerHTML).not.toContain('animate-pulse')
+  })
+
   it('tells of a new device and leads to the list of them', async () => {
     mockState.items = [makeItem({ asks: 'new_device', edge: 'new_device', title: 'A new device logged in', message: 'Safari on iPhone' })]
     await renderBellOpen()

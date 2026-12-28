@@ -8,6 +8,7 @@ import { HomeClock } from '@/components/home/HomeClock'
 import { HomeClosePlain } from '@/components/home/HomeClosePlain'
 import { ServerFilter } from '@/components/home/ServerFilter'
 import { ProjectList } from '@/components/home/ProjectList'
+import { PullsLine } from '@/components/home/PullsLine'
 import { Welcome } from '@/components/home/Welcome'
 import { YardGlance } from '@/components/home/YardGlance'
 import { LaunchDialog } from '@/components/LaunchDialog'
@@ -113,8 +114,10 @@ export function HomePage() {
           {layout === 'full' && <ServerFilter only={only} onOnly={(server) => void navigate({ to: '.', search: server === null ? {} : { server }, replace: true })} />}
           <NeedsYouZone waits={questions} />
           <NeedsYouZone kind="finished" waits={waits.filter((wait) => !isQuestion(wait))} />
+          {ownShown && <PullsLine counts={snapshot?.pulls} />}
         </>
       )}
+      {isList && <PullsLine counts={snapshot?.pulls} />}
 
       {error && !snapshot && <Problem text={error} />}
       {homeError && !home && <Problem text={homeError} />}

@@ -19,7 +19,7 @@ var ErrNoSwitch = errors.New("notifier: there is no switch of that kind")
 const preference = "alert."
 
 // kinds are those with a switch, in the order in which they are listed.
-var kinds = []marker.Kind{marker.Question, marker.Dialog, marker.Plan, marker.Message, Limited, Undelivered}
+var kinds = []marker.Kind{marker.Question, marker.Dialog, marker.Plan, marker.Message, Limited, PullFailed, PullReady, PullReview, Undelivered}
 
 // Preferences keeps what the user chose; the ledger does.
 type Preferences interface {

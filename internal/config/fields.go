@@ -61,7 +61,7 @@ var fields = []Field{
 	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you, has finished or is paused."},
 	{Path: "alerts.browser", Type: "flag", Description: "While Helmyard is open in a tab."},
 	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address: one among the other addresses of Network, or that of Settings > Remote access."},
-	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, has finished or has stopped, or that a device logged in, without its name, question or folder."},
+	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, has finished or has stopped, what happened to a pull request, or that a device logged in, without names, questions, titles or folders."},
 	{Path: "alerts.seen_within_minutes", Type: "number", Description: "A finished turn counts as seen when its page is visible and you have typed, clicked, touched or scrolled there within this many minutes. With 0, a visible page is enough."},
 	{Path: "alerts.ntfy", Type: "group", Description: "Alerts through ntfy, to the ntfy app on your phone. Off unless you turn it on."},
 	{Path: "alerts.ntfy.enabled", Type: "flag", Description: "Sends each alert to the ntfy app on your phone, with the session's name and a link."},
