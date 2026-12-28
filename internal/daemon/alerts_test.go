@@ -42,7 +42,15 @@ func TestAlertChannels(t *testing.T) {
 		}
 	}
 	record := &remote.Record{Way: remote.Other, Origin: "https://yard.example"}
-	if got := (&Daemon{}).webPush(&config.Config{}, record, notifier.PushKeys{}).Contact; got != record.Origin {
-		t.Errorf("with a remote access: contact %q", got)
+	d := &Daemon{dataDir: t.TempDir()}
+	out, _, err := d.alerts(&config.Config{Alerts: config.Alerts{Phone: true}}, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if push := out[0].(*notifier.WebPush); push.Contact() != record.Origin || push.PublicKey() == "" {
+		t.Errorf("with a remote access: contact %q", push.Contact())
+	}
+	if !d.webPush(&config.Config{Alerts: config.Alerts{HideTitles: true}}, record, notifier.PushKeys{}).HideTitles {
+		t.Error("titles that are to be hidden are sent")
 	}
 }

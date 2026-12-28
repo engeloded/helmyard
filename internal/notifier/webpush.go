@@ -114,6 +114,9 @@ func NewWebPush(cfg WebPushConfig) *WebPush {
 // PublicKey is what a browser subscribes with.
 func (w *WebPush) PublicKey() string { return w.cfg.Keys.Public }
 
+// Contact is whom the push services are told to ask.
+func (w *WebPush) Contact() string { return w.cfg.Contact }
+
 // destination names a device without telling its endpoint, which is a secret.
 func destination(endpoint string) string {
 	sum := sha256.Sum256([]byte(endpoint))

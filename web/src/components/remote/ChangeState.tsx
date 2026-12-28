@@ -83,7 +83,7 @@ export function ChangeState({ status, step }: { status: RemoteStatus; step: Step
   if (step.error || step.unanswered) {
     return (
       <p role="alert" className="break-words rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-destructive-text">
-        {step.unanswered ? 'No answer came, so look whether the address below is the one you want.' : `Not changed: ${step.error}`}
+        {step.unanswered ? 'No answer came, so look whether the address below is the one you want.' : step.error}
       </p>
     )
   }

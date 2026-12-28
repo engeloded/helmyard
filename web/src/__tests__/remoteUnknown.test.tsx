@@ -82,6 +82,16 @@ describe('a change with no answer', () => {
     expect(document.body).not.toHaveTextContent('Helmyard restarts')
   })
 
+  it('does not say that nothing changed when the old address could not be put back', async () => {
+    const says = 'Helmyard could not restart, and could not put back what was set up before'
+    api.set.mockRejectedValue(new APIError(says, 500, { reason: 'half_done', error: says }))
+    const reads = api.get.mock.calls.length
+    await send()
+    expect(screen.getByRole('alert')).toHaveTextContent(says)
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Not changed')
+    expect(api.get.mock.calls.length).toBeGreaterThan(reads)
+  })
+
   it('reads the status again when the daemon did not restart, and says to look', async () => {
     api.set.mockRejectedValue(lost())
     await send()

@@ -294,6 +294,36 @@ func TestTheRestartIsNotCutOffByItself(t *testing.T) {
 	}
 }
 
+// systemctl can hang, and logins and the configuration wait for the change.
+func TestTheRestartHasALimit(t *testing.T) {
+	r := newRig(t)
+	r.proxied(nil)
+	r.service.during = func(ctx context.Context) error {
+		until, limited := ctx.Deadline()
+		if left := time.Until(until); !limited || left > serviceTimeout {
+			t.Errorf("limited: %v, %s", limited, left)
+		}
+		return nil
+	}
+	if status, raw := r.call("PUT", "/api/remote", `{"way":"other","origin":"`+yard+`"}`); status != 202 {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
+// Without a restart the old record comes back. When that fails too, nobody is told that nothing changed.
+func TestAChangeThatCannotBePutBackIsSaid(t *testing.T) {
+	r := newRig(t)
+	r.check(remote.Save(r.dir, remote.Record{Way: remote.Other, Origin: yard}))
+	r.server.cfg.Remote = r.server.recordNow()
+	r.service.during = func(context.Context) error {
+		r.check(os.Mkdir(filepath.Join(r.dir, remote.RecordFile), 0o700)) // in the way of the old one
+		return errors.New("no restart")
+	}
+	if status, raw := r.call("DELETE", "/api/remote", ""); status != 500 || !strings.Contains(raw, `"half_done"`) || !strings.Contains(raw, "after the next start") {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
 // Whoever logs a browser out knows after it what that browser had changed, and that no more will come.
 func TestALogoutWaitsForAChangeThatIsBeingWritten(t *testing.T) {
 	r := newRig(t)

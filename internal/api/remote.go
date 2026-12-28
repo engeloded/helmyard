@@ -97,6 +97,7 @@ const (
 	reasonBrokenRecord = "broken_record"
 	reasonOwnAddress   = "own_address"
 	reasonCheckRuns    = "check_runs"
+	reasonHalfDone     = "half_done"
 )
 
 // setRemote checks an address, records it and restarts the daemon. Anyway saves one that the check could
@@ -232,7 +233,13 @@ func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *htt
 	restarting, stop := context.WithTimeout(context.WithoutCancel(ctx), serviceTimeout)
 	defer stop()
 	if err := s.cfg.Service.Restart(restarting); err != nil {
-		writeError(w, r, errors.Join(err, s.writeRecord(before)))
+		if undo := s.writeRecord(before); undo != nil {
+			log.Printf("api: %v", errors.Join(err, undo))
+			writeJSON(w, http.StatusInternalServerError, apiError{Reason: reasonHalfDone,
+				Error: "Helmyard could not restart, and could not put back what was set up before. The change is in force after the next start"})
+			return
+		}
+		writeError(w, r, err)
 		return
 	}
 	answer["restarting"] = true

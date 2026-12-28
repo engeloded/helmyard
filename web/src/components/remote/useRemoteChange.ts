@@ -11,7 +11,7 @@ const BAD_GATEWAY = 502
 const UNPROVEN = ['sign_in', 'unreachable', 'untrusted_certificate']
 /** With no answer to the change, this many good ones of the same daemon say that it did not restart. */
 const STAYS = 10
-/** The daemon has answered by then: 10 s for the check, as much for the service, and some to spare. */
+/** The daemon has answered by then: 10 s for the check, twice as much for the service, and some to spare. */
 const ANSWER_MS = 40_000
 
 /** An address to set, or null to remove the one there is. */
@@ -81,7 +81,10 @@ export function useRemoteChange(status: RemoteStatus, { onChanged, onRestarted }
         const reason = error.body.reason ?? ''
         if (!anyway && UNPROVEN.includes(reason)) return setStep({ phase: 'asking', reason: 'unproven', says: error.message, next: { ...ask, anyway: true } })
         if (!leave && reason === 'own_address') return setStep({ phase: 'asking', reason: 'leave', says: error.message, next: { ...ask, leave: true } })
-        return setStep({ phase: 'idle', error: errorMessage(error) })
+        const isHalfDone = reason === 'half_done'
+        setStep({ phase: 'idle', error: isHalfDone ? errorMessage(error) : `Not changed: ${errorMessage(error)}` })
+        if (isHalfDone) onChanged()
+        return
       }
     } finally {
       window.clearTimeout(timer)

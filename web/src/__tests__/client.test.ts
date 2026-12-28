@@ -20,8 +20,10 @@ import {
   terminalUrl,
   listSessions,
   logIn,
+  removeRemote,
   resumeSession,
   setEditorTheme,
+  setRemote,
   updateSessionLabel,
 } from '../api/client'
 import { APIError } from '../api/types'
@@ -235,5 +237,18 @@ describe('logIn with a name', () => {
     const sent = answers(status)
     await expect(logIn('ABCD', 'x')).rejects.toMatchObject({ status })
     expect(sent()).toHaveLength(1)
+  })
+})
+
+describe('a change of the remote access', () => {
+  it.each([
+    ['setting', (signal: AbortSignal) => setRemote({ way: 'other', origin: 'https://a.example', anyway: false, leave: false }, signal)],
+    ['removing', (signal: AbortSignal) => removeRemote(false, signal)],
+  ])('can be given up while %s', async (_, change) => {
+    fetchMock.mockImplementation((_url, init) => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('given up')))))
+    const limit = new AbortController()
+    const asked = change(limit.signal)
+    limit.abort()
+    await expect(asked).rejects.toThrow('given up')
   })
 })
