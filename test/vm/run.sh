@@ -26,10 +26,10 @@ run=$(mktemp -d)
 finish() {
     status=$?
     trap - EXIT
-    trap '' INT TERM HUP # a second Ctrl-C must not stop the removal half way
-    exec >&2 # an interrupt can come inside a command whose output is thrown away
+    trap '' INT TERM HUP # a second Ctrl-C must not end this before it has said what is left
+    exec >&3 2>&3        # an interrupt can come inside a command whose output goes elsewhere
     [ -z "$part" ] || rm -f "$part"
-    if [ -n "${KEEP:-}" ] && [ -n "$made" ]; then
+    if [ -n "${KEEP:-}" ] && [ -n "$made" ] && is_ours; then
         echo "machine $id stays, and what leads there: ssh -F $run/ssh_config vm"
         echo "remove it with: sudo qm stop $id && sudo qm destroy $id"
     else
@@ -38,6 +38,7 @@ finish() {
     fi
     exit "$status"
 }
+exec 3>&2
 trap finish EXIT
 trap 'exit 130' INT TERM HUP
 
