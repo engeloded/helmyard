@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -44,7 +46,10 @@ type Host struct {
 	Home, User string
 	UID        int
 	// Env holds those of Variables that are set.
-	Env      map[string]string
+	Env map[string]string
+	// LoginEnv is what the user's login shell says of the agents' folders, as the sessions get it. A nil
+	// one is not asked.
+	LoginEnv func() (map[string]string, error)
 	Run      service.Runner
 	LookPath func(string) (string, error)
 	// FindAgent looks for a program as the sessions of a daemon with this PATH would. Only
@@ -93,6 +98,49 @@ func (h *Host) serviceRuns(ctx context.Context, p paths) bool {
 }
 
 func (h *Host) manager() service.Manager { return service.Manager{Run: h.Run} }
+
+// RestartDaemon has the service manager start the daemon anew, also one that is down.
+func (h *Host) RestartDaemon(ctx context.Context) error {
+	p, err := h.resolve(h.Env)
+	if err != nil {
+		return err
+	}
+	if h.mac() {
+		return h.launchd().Load(ctx, p.unit)
+	}
+	return h.manager().Restart(ctx, unitName(p))
+}
+
+// ownLine is one of the daemon in the journal, after the time and the machine. The unit starts it through
+// bash, whose name it keeps there. The lines of systemd itself say less.
+var ownLine = regexp.MustCompile(`^\S+ \S+ \S+ \S+ (?:bash|` + appName + `)\[[0-9]+\]: (.*\S)`)
+
+// DaemonFailed is why the service ended instead of starting, "" while that is not certain. launchd does not
+// tell an earlier failure from one of now, so on a Mac it never is.
+func (h *Host) DaemonFailed(ctx context.Context) string {
+	p, err := h.resolve(h.Env)
+	if err != nil || h.mac() || !h.manager().Failed(ctx, unitName(p)) {
+		return ""
+	}
+	why := "it ended right after its start"
+	for line := range strings.Lines(h.manager().Journal(ctx, unitName(p), journalLines)) {
+		if found := ownLine.FindStringSubmatch(line); found != nil {
+			why = found[1]
+		}
+	}
+	return why
+}
+
+// StartCommand is what starts the service of this user, "" when there is none.
+func StartCommand(goos, home string) string {
+	if _, err := os.Stat(appdir.UnitFileOn(goos, home)); err != nil {
+		return ""
+	}
+	if goos == "darwin" {
+		return service.LaunchdRestart
+	}
+	return service.SystemdStart
+}
 
 // Line reads one answer, in lower case. The editor asks through it too, since both read the
 // same input.

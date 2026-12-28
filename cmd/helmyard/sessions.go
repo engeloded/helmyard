@@ -16,6 +16,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/api"
 	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/helmyard/internal/install"
 	"github.com/engeloded/helmyard/internal/tmux"
 )
 
@@ -79,7 +80,7 @@ func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) err
 			fmt.Fprintln(stderr, "helmyard:", err)
 			return exitUsage
 		case errors.Is(err, client.ErrNoDaemon):
-			fmt.Fprintln(stderr, "helmyard:", err)
+			fmt.Fprintln(stderr, "helmyard:", withStart(err))
 			return exitNoDaemon
 		case errors.Is(err, errTimeout):
 			fmt.Fprintln(stderr, "helmyard:", err)
@@ -88,6 +89,16 @@ func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) err
 		fmt.Fprintln(stderr, "helmyard:", err)
 		return exitFailed
 	}
+}
+
+// withStart names the service's own command in an error of a daemon that does not run, where there is a
+// service.
+func withStart(err error) string {
+	home, _ := os.UserHomeDir() // without one there is no service
+	if start := install.StartCommand(goos, home); start != "" && errors.Is(err, client.ErrNoDaemon) {
+		return strings.ReplaceAll(err.Error(), client.ErrNoDaemon.Error(), "no daemon is running. To start it:\n  "+start)
+	}
+	return err.Error()
 }
 
 // ask calls the daemon and returns its answer.

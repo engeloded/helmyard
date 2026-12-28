@@ -1,8 +1,21 @@
 package supervisor
 
+import (
+	"os"
+)
+
 // Program is the path of a program as a session would find it.
 func (s *Supervisor) Program(name string) (string, error) {
 	return FindProgram(name, s.pathOf(AgentSpec{}))
+}
+
+// Getenv is os.Getenv, but as a session has it: what the user's login shell says goes first, also
+// that a variable is not set.
+func (s *Supervisor) Getenv(name string) string {
+	if value, asked := s.login[name]; asked {
+		return value
+	}
+	return os.Getenv(name)
 }
 
 // ProgramEnv is the environment in which a program that belongs to no session is asked something:

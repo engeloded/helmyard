@@ -330,13 +330,13 @@ func TestReleaseInstallUpgradeAndUninstall(t *testing.T) {
 		t.Fatalf("the dry run wrote %v:\n%s", entries, dry)
 	}
 	out := s.run(filepath.Join(unpack(t, first), "install.sh"), "--hooks", "--no-vscode")
-	if !strings.Contains(out, "Code: ") || !strings.Contains(s.run(program, "version"), "helmyard 1.0.0 (commit ") {
+	if !strings.Contains(out, "/login#code=") || !strings.Contains(s.run(program, "version"), "helmyard 1.0.0 (commit ") {
 		t.Fatal(out)
 	}
 
 	// From here on a shell that lacks the variable of the install.
 	s.env = slices.DeleteFunc(s.env, func(kv string) bool { return strings.HasPrefix(kv, "HELMYARD_DATA_DIR=") })
-	if out := s.run(program, "login"); !strings.Contains(out, "Code: ") {
+	if out := s.run(program, "login"); !strings.Contains(out, "/login#code=") {
 		t.Error(out)
 	}
 	id, _, _ := strings.Cut(s.run(program, "launch", "--cwd", s.home), "\n")
