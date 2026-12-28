@@ -54,6 +54,7 @@ on the second too.** So the first one deserves the care that all of them togethe
 - What a connected server answers is passed on as data only, so that one that was taken over cannot run a script in the first one's
   pages. It can still show you wrong text.
 - A new or changed host key is never accepted by itself.
+- Its alerts are kept in the first one's bell, and go to the push and ntfy services that the first one uses.
 - The text of the other machine's sessions passes through the first one. Check that this is allowed where you work.
 
 ## What it does not protect against

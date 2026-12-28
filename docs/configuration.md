@@ -57,7 +57,8 @@ nothing.
 
 **This is being built** ([#35](https://github.com/engeloded/helmyard/issues/35)). You add a server from the command line. The home
 page then shows its live sessions with the server's name, and you can open them and type into them. "New", "Resume" and the
-history ask for which server. Recent work on the home page, the bell and push alerts still know only the main server.
+history ask for which server. Recent work on the home page still knows only the main server. Servers are connected over SSH; HTTPS
+between them will come later, with the remote access from a browser.
 
 One Helmyard can reach another over SSH, so that only the first has to be reachable from your phone. Helmyard must be installed and
 running on both, and `ssh my-vm` must work in a terminal on the first one, where you run:
@@ -76,6 +77,20 @@ again.
 | End one, here | `helmyard servers remove my-vm` |
 | See who may use this machine's Helmyard | `helmyard peers` |
 | End that, on the machine itself | `helmyard peers remove NAME` |
+
+Questions, finished turns and usage limits of a connected server come to the bell of the main one and, as set there, to your phone,
+with the server's name:
+
+- After a lost connection, or when the main server was off or asleep, the bell gets what it missed. Push goes out only for what
+  still waits, and once. What already waited when you added the server is in the bell and does not ring.
+- **While the main server sleeps or is off, it sends nothing.** If it is a laptop, alerts come after you open the lid. Keep it
+  awake, or keep push or ntfy of the other server on too.
+- If both servers send alerts to the same device, you get two.
+- The bell must be on at the connected server (`alerts.browser`), which it is by default. It keeps its last 50 alerts, and
+  the main one the last 25 of each server.
+- Dismissing an alert on the main server does not dismiss it on the other one.
+
+And about the connection:
 
 - `--use-my-ssh` makes no key and changes nothing on the other machine. Your own SSH setup must then work without typing, also for a
   program in the background, which may not reach your SSH agent.
