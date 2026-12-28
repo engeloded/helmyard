@@ -60,11 +60,18 @@ func Connect(ctx context.Context, through Transport) (*peer.Link, error) {
 			return link, nil
 		}
 	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
 	var refusal *peer.Refusal
 	var problem *Problem
+	if ctx.Err() != nil {
+		// A refusal that came at the same moment counts: the next attempt could lock an account.
+		if stream != nil && errors.As(stream.Why(), &problem) && problem.NeedsUser {
+			return nil, problem
+		}
+		if errors.As(err, &refusal) && refusal.Reason == peer.Revoked {
+			return nil, keyRefused()
+		}
+		return nil, ctx.Err()
+	}
 	switch {
 	case errors.As(err, &problem):
 		return nil, problem
