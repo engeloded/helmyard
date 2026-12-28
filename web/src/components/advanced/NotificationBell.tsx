@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bell, X, CheckCheck } from 'lucide-react'
+import { Bell, ChevronRight, X, CheckCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -12,12 +12,14 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useNotifications } from '@/hooks/useNotifications'
+import { AlertSwitches } from '@/components/advanced/AlertSwitches'
+import { useAlertSwitches } from '@/hooks/useAlertSwitches'
 import { ServerTag } from '@/components/ServerLabel'
 import { PushNotice } from '@/components/advanced/PushNotice'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
 import { answerView } from '@/lib/answerView'
 import type { ServerStatus } from '@/api/servers'
-import type { Bell as BellItem, Wait } from '@/api/types'
+import type { AlertSwitch, Bell as BellItem, Wait } from '@/api/types'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 import { Tip } from '@/components/ui/tip'
@@ -51,6 +53,9 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
 
   // Held here, not by the line in the sheet: the daemon learns again of this device at each look.
   const push = usePushSubscription({ look: `${open}|${daemon}` })
+  const alerts = useAlertSwitches(open)
+  const [choosing, setChoosing] = useState(false)
+  const questionsOff = alerts.switches?.some((one) => one.kind === 'question' && !one.on) ?? false
 
   return (
     <>
@@ -61,7 +66,10 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
           className={cn('relative h-8 w-8 shrink-0 p-0 min-tap-44', className)}
           aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
           aria-pressed={open}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setChoosing(false)
+            setOpen(true)
+          }}
         >
           <Bell className={cn('h-4 w-4', unread > 0 && 'text-warning-foreground animate-pulse')} />
           {unread > 0 && (
@@ -121,9 +129,30 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
 
           <PushNotice push={push} onLeave={() => setOpen(false)} />
 
-          <div className="flex-1 overflow-y-auto px-3 py-3">
+          {alerts.switches ? (
+            <button
+              type="button"
+              aria-expanded={choosing}
+              onClick={() => setChoosing(!choosing)}
+              className="min-tap-44 flex w-full items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-left text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <span>
+                Notify me about: <strong className="font-semibold text-foreground">{summaryOf(alerts.switches)}</strong>
+              </span>
+              <ChevronRight aria-hidden="true" className={cn('h-4 w-4 shrink-0 transition-transform', choosing && 'rotate-90')} />
+            </button>
+          ) : (
+            alerts.error && <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">{alerts.error}</p>
+          )}
+
+          <div className="flex flex-1 flex-col overflow-y-auto px-3 py-3">
+            {choosing && alerts.switches && (
+              <div className="mb-3 border-b border-border pb-3">
+                <AlertSwitches {...alerts} />
+              </div>
+            )}
             {items.length === 0 ? (
-              <EmptyState />
+              <EmptyState questionsOff={questionsOff} />
             ) : (
               <ul className="space-y-2" aria-label="Notification history">
                 {items.map((n) => (
@@ -138,13 +167,20 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
   )
 }
 
-function EmptyState() {
+/** How much of what can be told the user wants to hear. */
+function summaryOf(switches: AlertSwitch[]): string {
+  const on = switches.filter((one) => one.on).length
+  if (on === switches.length) return 'everything'
+  return on === 0 ? 'nothing' : `${on} of ${switches.length} kinds`
+}
+
+function EmptyState({ questionsOff }: { questionsOff: boolean }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
       <Bell className="h-8 w-8 opacity-30" />
       <p className="text-sm">No notifications</p>
       <p className="text-xs opacity-70">
-        A question shows here until it is answered.
+        {questionsOff ? 'Questions are turned off above.' : 'A question shows here until it is answered.'}
       </p>
     </div>
   )

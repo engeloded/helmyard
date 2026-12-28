@@ -488,6 +488,14 @@ export interface Bell {
   server?: string
 }
 
+/** A kind of alert that has a switch. */
+export type AlertKind = 'question' | 'dialog' | 'plan' | 'message' | 'limit' | 'undelivered'
+
+export interface AlertSwitch {
+  kind: AlertKind
+  on: boolean
+}
+
 export interface PushSubscribeRequest {
   endpoint: string
   keys: { p256dh: string; auth: string }

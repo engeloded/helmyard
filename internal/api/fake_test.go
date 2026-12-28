@@ -287,6 +287,8 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	t.Cleanup(func() { r.check(r.store.Close()) })
 	r.bell, err = notifier.NewInApp(0, r.store)
 	r.check(err)
+	switches, err := notifier.NewSwitches(r.store)
+	r.check(err)
 	r.sup = &fakeSupervisor{store: r.store, exited: map[string]bool{}}
 	r.mail = mail.New(mail.Config{Store: r.store, Ended: r.sup.AgentEnded, Alert: func(mail.Failure) {}, Now: r.now})
 	r.jira = newTracker(t, r)
@@ -297,7 +299,7 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	r.server, err = New(Config{
 		Tickets: tickets,
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
-		Waits: func() []notifier.Wait { return r.waits }, Bell: r.bell, Mail: r.mail, Home: "/home/user",
+		Waits: func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },
 		ConfigPath: path, Service: r.service,
 		Port: testPort, BrowserHost: testHost, DataDir: dir,

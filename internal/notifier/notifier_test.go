@@ -271,3 +271,55 @@ func TestAHelperOfAnEndedParentAlerts(t *testing.T) {
 	}
 	r.want(1, "the parent's agent has ended")
 }
+
+func TestAKindThatIsOffDoesNotAlert(t *testing.T) {
+	r := newRig(t)
+	switches := switchesOf(t, &keptPreferences{})
+	r.cfg.Switches = switches
+	r.n = New(r.cfg)
+	set := func(kind marker.Kind, on bool) {
+		t.Helper()
+		if err := switches.Set(kind, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(marker.Question, false)
+	old := ask(marker.Question, "q1", "Merge?")
+	if waits := r.see(0, old); len(waits) != 1 || len(r.n.Waits()) != 1 {
+		t.Fatal("it waits all the same", waits)
+	}
+	r.want(0, "off")
+	set(marker.Question, true)
+	r.see(time.Hour, old)
+	r.want(0, "on again, and the old one stays quiet")
+	r.n = New(r.cfg)
+	r.see(time.Hour, old)
+	r.want(0, "after a restart")
+	r.see(0, old, ask(marker.Question, "q2", "Again?"))
+	r.want(1, "the next one")
+}
+
+func TestASwitchIsAskedWhenTheAlertIsDue(t *testing.T) {
+	r := newRig(t)
+	switches := switchesOf(t, &keptPreferences{})
+	r.cfg.Switches = switches
+	r.n = New(r.cfg)
+	end := ask(marker.Message, "w1", "Done.")
+	r.see(time.Minute, end)
+	if err := switches.Set(marker.Message, false); err != nil {
+		t.Fatal(err)
+	}
+	r.see(time.Minute, end)
+	r.want(0, "turned off within the two minutes")
+
+	// An alert that is being retried stops.
+	r.to.refuse = 1
+	q := ask(marker.Question, "q", "?")
+	r.see(0, end, q)
+	if err := switches.Set(marker.Question, false); err != nil {
+		t.Fatal(err)
+	}
+	r.see(time.Hour, end, q)
+	r.see(0, end, q)
+	r.want(0, "turned off before the retry")
+}

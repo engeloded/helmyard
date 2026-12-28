@@ -132,6 +132,12 @@ func (n *Notifier) deliver(ctx context.Context) bool {
 		if !r.open || !r.item.alerts || r.Announced || now.Sub(r.firstSeen) < r.item.settle || now.Before(r.nextTry) {
 			continue
 		}
+		if !n.cfg.Switches.Wants(r.item.event.Asks, r.item.event.SessionID) {
+			// Dealt with, so that turning the kind on again does not ring for what is old.
+			r.Announced, r.Delivered, n.dirty = true, nil, true
+			n.save()
+			return true
+		}
 		if n.send(ctx, r) {
 			r.Announced, r.Delivered = true, nil
 		} else {
