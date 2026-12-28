@@ -9,13 +9,14 @@
 # It makes one container and destroys only that one; KEEP=1 leaves it. WITHOUT_VSCODE=1 skips
 # VS Code. Otherwise you accept its license for that container:
 # https://aka.ms/vscode-server-license
+# NAME names the container otherwise than helmyard-test; suite.py, which runs this too, does that.
 # shellcheck disable=SC2032,SC2033 # "sudo pct" means the program
 set -euo pipefail
 
-[ $# = 4 ] || { sed -n '2,13s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# = 4 ] || { sed -n '2,14s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 storage=$1 template=$2 old=$3 new=$4
 here=$(dirname -- "$(readlink -f -- "$0")")
-name=helmyard-test
+name=${NAME:-helmyard-test}
 for file in "$old" "$new"; do [ -f "$file" ] || { echo "no archive $file" >&2; exit 2; }; done
 
 pct() { sudo -n pct "$@"; }
@@ -27,12 +28,15 @@ if sudo -n pct list | awk '{print $NF}' | grep -qx "$name"; then
     echo "a container named $name exists already: remove it first" >&2
     exit 1
 fi
-id=$(sudo -n pvesh get /cluster/nextid | tr -dc 0-9)
-# A number that some disk still has would mix that disk up with ours.
-if sudo -n pvesm list "$storage" --vmid "$id" | tail -n +2 | grep -q .; then
-    echo "the storage has a disk of number $id already" >&2
-    exit 1
-fi
+# Two that ask at the same moment get the same number, and only one of them can have it.
+free_number() {
+    id=$(sudo -n pvesh get /cluster/nextid | tr -dc 0-9)
+    # A number that some disk still has would mix that disk up with ours.
+    if sudo -n pvesm list "$storage" --vmid "$id" | tail -n +2 | grep -q .; then
+        echo "the storage has a disk of number $id already" >&2
+        return 1
+    fi
+}
 
 made=
 finish() {
@@ -47,13 +51,26 @@ finish() {
     exit "$status"
 }
 trap finish EXIT
-trap 'exit 130' INT TERM
+# A signal while it is being made counts afterwards, when it is known whether there is one to destroy.
+stopped=
+trap 'stopped=1' INT TERM
 
-echo "== container $id from $template"
-pct create "$id" "$template" --hostname "$name" --unprivileged 1 --features nesting=1 \
-    --cores 2 --memory 2048 --swap 0 --rootfs "$storage:8" --onboot 0 \
-    --net0 "name=eth0,bridge=${BRIDGE:-vmbr0},ip=dhcp" >/dev/null
+for try in 1 2 3 4 5; do
+    if free_number; then
+        echo "== container $id from $template"
+        if said=$(pct create "$id" "$template" --hostname "$name" --unprivileged 1 --features nesting=1 \
+            --cores 2 --memory 2048 --swap 0 --rootfs "$storage:8" --onboot 0 \
+            --net0 "name=eth0,bridge=${BRIDGE:-vmbr0},ip=dhcp" 2>&1); then break; fi
+        echo "$said" >&2
+        # What a failed one left can be somebody else's by its number, so nothing is removed.
+        case $said in *"already exists"* | *"already used"* | *lock*) ;; *) echo "look whether container or disk $id is left" >&2; exit 1 ;; esac
+    fi
+    [ "$try" != 5 ] && [ -z "$stopped" ] || exit 1
+    sleep 3
+done
 made=1
+trap 'exit 130' INT TERM
+[ -z "$stopped" ] || exit 130
 
 wait_up() {
     for _ in $(seq 60); do
