@@ -307,6 +307,8 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/pulls":                          s.listPulls,
 		"POST /api/pulls/refresh":                 s.refreshPulls,
 		"PUT /api/pulls/connection":               s.connectPulls,
+		"GET /api/shortcuts":                      s.listShortcuts,
+		"PATCH /api/shortcuts":                    s.changeShortcuts,
 		"GET /api/login":                          s.checkLogin,
 		"POST /api/login":                         s.login,
 		"DELETE /api/login":                       s.logout,
