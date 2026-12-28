@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AlertCircle, ChevronLeft, ChevronRight, Folder, Search, X } from 'lucide-react'
-import { waitingIn } from '@/components/GroupList'
 import { PastRow } from '@/components/PastRow'
 import { Section } from '@/components/Section'
 import { ServerSelect } from '@/components/ServerSelect'
@@ -10,7 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PAGE_SIZE, useHistory, useHistorySearch } from '@/hooks/useHistory'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
-import { knownWaits, useAway } from '@/hooks/useAway'
+import { useAway } from '@/hooks/useAway'
 import { useQuickStart } from '@/hooks/useQuickStart'
 import { byDay } from '@/lib/days'
 import { folderName } from '@/lib/folderName'
@@ -18,6 +17,7 @@ import { HISTORY_SHOWS, type HistorySearch, type HistoryShow } from '@/lib/histo
 import { plural } from '@/lib/plural'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { cn } from '@/lib/utils'
+import { viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '../shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -32,8 +32,8 @@ export function HistoryPage() {
   const { actionsOf, dialog } = useSessionDialogs(toast, () => setChanges((n) => n + 1), servers)
   const quick = useQuickStart()
   const agents = useAgentsOf(search.server ?? '').agents
+  const live = new Map(snapshot?.sessions.map((s) => [s.id, s]))
   const isAway = useAway()
-  const waiting = waitingIn(snapshot && knownWaits(snapshot, isAway))
   usePageTitle('History')
 
   const page = search.page ?? 1
@@ -131,7 +131,7 @@ export function HistoryPage() {
                 <PastRow
                   key={session.id}
                   session={session}
-                  needsYou={waiting.has(session.id)}
+                  view={viewOf(live.get(session.id) ?? session, waitFor(snapshot, session.id), isAway(session.id) && session.state !== 'dead')}
                   query={search.q}
                   {...actionsOf(session)}
                   onResume={() => void quick.resume(session)}

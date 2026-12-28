@@ -32,6 +32,7 @@ export const SECTIONS: Section[] = [
     id: 'notifications', title: 'Notifications', about: 'How you hear that an agent needs you', words: 'alerts push phone public url kinds questions finished mute pull requests review checks',
     groups: [
       { title: 'In the browser', keys: ['alerts.browser', 'alerts.phone', 'alerts.hide_titles'] },
+      { title: 'Finished turns', keys: ['alerts.seen_within_minutes'] },
       { title: 'ntfy', keys: ['alerts.ntfy.enabled', 'alerts.ntfy.server', 'alerts.ntfy.topic', 'alerts.ntfy.include_text', 'public_url', 'alerts.ntfy.token_env', 'alerts.ntfy.priority'] },
     ],
   },

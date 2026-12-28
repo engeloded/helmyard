@@ -17,7 +17,7 @@ export interface Draft {
   permissions: string
   browser: boolean
   phone: boolean
-  /** Whether a pop-up of web push says only that a session needs you. */
+  /** Whether a pop-up of web push says only that a session needs you, has finished or has stopped. */
   hideDetails: boolean
   updateCheck: boolean
   palette: string

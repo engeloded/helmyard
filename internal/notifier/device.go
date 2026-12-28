@@ -51,7 +51,7 @@ func (e Event) edge() string {
 	case IsPull(e.Asks):
 		return pullEdge
 	}
-	return edge
+	return edgeOf(e.Asks)
 }
 
 // Tell sends an alert that is about no session. It is not among what waits, and goes out once: what a

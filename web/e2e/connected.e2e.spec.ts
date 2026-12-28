@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
-import { claudeTalk, needsPermission } from './chat-talk'
+import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
 import { daemonApi, launch, showTerminal, tmux } from './helpers'
 import { twoServers } from './two-servers'
@@ -220,6 +220,36 @@ test('the Settings list the server with its state, say how to add one, and remov
   }
 })
 
+test('a finished turn of a connected server is seen there once its page is looked at here', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { hub, there, teardown } = await twoServers()
+  try {
+    const talk = await claudeTalk()
+    endsTurn(talk, 'All done')
+    talk.status('idle')
+    waits(talk, 'message', 'All done')
+    const stands = async () => {
+      const list = await daemonApi().get<{ sessions: { id: string; activity?: string }[]; needs_you: unknown[] }>('/sessions/derived')
+      return `${list.sessions.find((s) => s.id === talk.id)?.activity} ${list.needs_you.length}`
+    }
+    await expect.poll(stands).toBe('finished 1')
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: hub.storage })
+    const page = await context.newPage()
+    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+    await page.goto(hub.state.baseURL)
+    const far = page.locator('[data-session-list]').getByRole('region', { name: 'Finished' }).locator('a[data-item]')
+    await expect(far).toHaveCount(1)
+    await far.click()
+    await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${talk.id}`))
+    await expect.poll(stands).toBe('idle 0')
+    await context.close()
+    expect(there.state.work).not.toBe(hub.state.work)
+  } finally {
+    await teardown()
+  }
+})
+
 test('a server behind a VPN that goes off is said to be away on every page, and comes back by itself with all that happened', async ({ browser }) => {
   test.setTimeout(240_000)
   let atHome = ''
@@ -274,7 +304,7 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     await expect(home.getByRole('link', { name: 'Open session far away' })).toBeVisible()
     await expect(home.getByText('(offline)').first()).toBeVisible()
     // Nothing claims to know how they stand.
-    await expect(home.getByText('One is live. Two are out of reach.')).toBeVisible()
+    await expect(home.getByText('One is open. Two are out of reach.')).toBeVisible()
     await expect(home.locator('[data-session]').getByText('not known')).toHaveCount(2)
     await expect(terminal.getByText('running', { exact: true })).toHaveCount(0)
     const refused = await home.evaluate(async (key) => {

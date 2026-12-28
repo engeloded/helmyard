@@ -54,6 +54,7 @@ alerts:
   browser: true
   phone: false                       # web push
   hide_titles: true                  # web push only
+  seen_within_minutes: 5             # a finished turn is seen only where you gave input lately; 0: a visible page is enough
   ntfy:                              # off unless turned on
     enabled: false
     server: https://ntfy.sh

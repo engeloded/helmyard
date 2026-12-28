@@ -80,6 +80,20 @@ async function renderBellOpen() {
 }
 
 describe('NotificationBell', () => {
+  const amber = () => document.querySelector('button[aria-label^="Notifications"] svg')!.getAttribute('class')!.includes('text-warning')
+
+  it.each([
+    ['two that finished', ['message', 'message'], false],
+    ['a question beside two that finished', ['message', 'question', 'message'], true],
+    ['a usage limit', ['limit'], true],
+  ] as const)('is amber only for what needs the user: %s', async (_name, asks, is) => {
+    mockState.items = asks.map((one, i) => makeItem({ id: i + 1, asks: one }))
+    mockState.unread = asks.length
+    renderInRouter(() => <NotificationBell />)
+    await screen.findByRole('button', { name: /^Notifications \(/ })
+    expect(amber()).toBe(is)
+  })
+
   beforeEach(() => {
     defaultDismiss.mockClear()
     defaultClearAll.mockClear()

@@ -17,8 +17,10 @@ import { useAlertSwitches } from '@/hooks/useAlertSwitches'
 import { ServerTag } from '@/components/ServerLabel'
 import { PushNotice } from '@/components/advanced/PushNotice'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
-import { shownSwitches } from '@/lib/alertKinds'
+import { StateDot } from '@/components/StateDot'
 import { answerView } from '@/lib/answerView'
+import { LOOKS } from '@/lib/sessionState'
+import { shownSwitches } from '@/lib/alertKinds'
 import { pullPage } from '@/lib/pulls'
 import type { ServerStatus } from '@/api/servers'
 import type { AlertSwitch, Bell as BellItem, Wait } from '@/api/types'
@@ -62,6 +64,9 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
   const [choosing, setChoosing] = useState(false)
   const questionsOff = alerts.switches?.some((one) => one.kind === 'question' && !one.on) ?? false
 
+  // Amber only for what the user has to act on.
+  const urgent = items.some((item) => item.asks !== 'message')
+
   return (
     <>
       <Tip label={unread > 0 ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'Notifications'}>
@@ -76,7 +81,7 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
             setOpen(true)
           }}
         >
-          <Bell className={cn('h-4 w-4', unread > 0 && 'text-warning-foreground animate-pulse')} />
+          <Bell className={cn('h-4 w-4', unread > 0 && (urgent ? 'text-warning-foreground animate-pulse' : 'text-news-text'))} />
           {unread > 0 && (
             <span
               aria-hidden="true"
@@ -105,10 +110,10 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
           <SheetHeader className="px-4 py-3 pr-16 border-b border-border">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Bell className="h-4 w-4 shrink-0 text-warning-foreground" />
+                <Bell className={cn('h-4 w-4 shrink-0', urgent ? 'text-warning-foreground' : 'text-muted-foreground')} />
                 <SheetTitle className="text-base">Notifications</SheetTitle>
                 {unread > 0 && (
-                  <Badge variant="warning" className="text-[10px]">
+                  <Badge variant={urgent ? 'warning' : 'news'} className="text-[10px]">
                     {unread} unread
                   </Badge>
                 )}
@@ -128,7 +133,7 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
               )}
             </div>
             <SheetDescription className="sr-only">
-              What waits for you, what a usage or rate limit stopped and new devices, newest first.
+              What needs you, what has finished, what a usage or rate limit stopped and new devices, newest first.
             </SheetDescription>
           </SheetHeader>
 
@@ -217,15 +222,18 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
   const Icon = isDevice ? MonitorSmartphone : isPull ? PullIcon : Bell
   const text = item.prompt || item.message
 
+  const finished = item.asks === 'message'
+  const loud = finished ? 'text-foreground' : tone
+
   const body = (
     <Card
-      className={cn('transition-all', isPull ? '' : 'border-warning bg-warning-soft')}
+      className={cn('transition-all', !finished && !isPull && 'border-warning bg-warning-soft')}
     >
       <CardContent className="px-3 py-2.5 space-y-1">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', isPull ? pullTone : tone, !isPull && 'animate-pulse')} />
-            <span className={cn('truncate text-xs font-semibold', tone)}>{item.title || 'Needs you'}</span>
+            {finished ? <StateDot {...LOOKS.finished} /> : <Icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', isPull ? pullTone : tone, !isPull && 'animate-pulse')} />}
+            <span className={cn('truncate text-xs font-semibold', loud)}>{item.title || (finished ? 'Finished' : 'Needs you')}</span>
           </div>
           <Tip label="Dismiss notification">
             <button
@@ -245,7 +253,7 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
 
         {/* The actual prompt / message — the user-visible reason for the ping. */}
         {text && (
-          <p dir="auto" className={cn('text-sm [overflow-wrap:anywhere]', tone)}>
+          <p dir="auto" className={cn('text-sm [overflow-wrap:anywhere]', loud)}>
             {text}
           </p>
         )}
@@ -259,7 +267,7 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
             {label}
           </span>
           {(hasSession || isDevice || pull) && (
-            <span className={cn('shrink-0 text-[10px] underline-offset-2 hover:underline', tone)}>
+            <span className={cn('shrink-0 text-[10px] underline-offset-2 hover:underline', loud)}>
               {pull ? 'Open pull request' : isDevice ? 'Show devices' : 'Open session'}
             </span>
           )}

@@ -46,6 +46,7 @@ export interface Session {
 
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
+  activity?: Activity
   /** The live session that looks after this one. */
   helper_of?: string
   last_activity?: string
@@ -116,6 +117,9 @@ export interface LatestOutput {
 export type Asks = 'question' | 'dialog' | 'plan' | 'message'
 /** An alert can also be about a usage limit, which waits for nobody. */
 export type BellAsks = Asks | 'limit' | 'new_device' | 'pr_failed' | 'pr_ready' | 'pr_review'
+
+/** How the server says a session stands; absent when nobody can tell. */
+export type Activity = 'needs_you' | 'finished' | 'working' | 'idle'
 
 /** One thing that waits for the user. */
 export interface Wait {
@@ -255,7 +259,7 @@ export interface Healthz {
   version?: string
   /** Newer releases; absent for a build from the source. */
   update?: UpdateStatus
-  alerts?: { browser: boolean; push: boolean; ntfy?: boolean }
+  alerts?: { browser: boolean; push: boolean; ntfy?: boolean; seen_within_minutes?: number }
   /** The pull requests of GitHub; absent without the program gh. */
   github?: 'off' | 'on'
 }
@@ -672,10 +676,10 @@ export interface ConfigProblem {
 /** One key of the file. A * in the path stands for a name that the user chooses. */
 export interface ConfigField {
   path: string
-  type: 'text' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
+  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
   choices?: string[]
   /** What holds without the key; absent where that depends on others. */
-  default?: string | boolean | string[]
+  default?: string | number | boolean | string[]
   description: string
 }
 

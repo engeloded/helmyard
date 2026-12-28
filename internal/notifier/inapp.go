@@ -15,7 +15,6 @@ const (
 	bellSize = 50
 	// listenerRoom is how many bells a listener can be behind before it is dropped.
 	listenerRoom = 16
-	edge         = "needs_human"
 )
 
 // Bell is one entry of the history in the app.
@@ -52,6 +51,15 @@ type History interface {
 	AddBellFrom(server string, mark, id uint64, body []byte, keep int) error
 	DeleteBell(id uint64) error
 	ClearBell() error
+}
+
+// edgeOf is how urgent a page takes an alert of this kind: a finished turn does not stay on the screen
+// until it is dealt with.
+func edgeOf(asks marker.Kind) string {
+	if asks == marker.Message {
+		return "finished"
+	}
+	return "needs_human"
 }
 
 // InApp is the Transport of the bell. A write of the history that fails is logged: the bell
