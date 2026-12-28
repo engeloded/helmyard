@@ -105,16 +105,23 @@ func (r *questionRoom) tend() bool {
 			if err != nil && !errors.Is(err, tmux.ErrInUse) { // that one is looked for again
 				log.Printf("a question of session %s gets no room: %v", r.id, err)
 			}
+			if r.loan != nil {
+				time.Sleep(roomDrawn)
+			}
 		}
 		return true
 	}
 	var err error
+	var resized bool
 	for try := range renewTries {
 		if try > 0 {
 			time.Sleep(keepPoll)
 		}
-		if err = r.loan.Keep(); err == nil {
+		if resized, err = r.loan.Keep(); err == nil {
 			r.keptAt = time.Now()
+			if resized {
+				time.Sleep(roomDrawn) // the agent draws its screen again
+			}
 			return true
 		}
 	}

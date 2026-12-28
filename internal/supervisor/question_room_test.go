@@ -103,21 +103,36 @@ func TestAnswerQuestionWhileTheLoanIsRenewed(t *testing.T) {
 	k := newTalk(t)
 	shorten(t, map[*time.Duration]time.Duration{&keepEvery: 0, &dialogWait: 15 * time.Millisecond, &answerWait: 15 * time.Millisecond})
 	broken := errors.New("tmux does not answer")
+	const drawing = 4 * time.Millisecond
+	shorten(t, map[*time.Duration]time.Duration{&roomDrawn: 3 * drawing})
 	for _, tc := range []struct {
 		name string
-		at   func(renewed int) error // what comes of it from the change on
-		want store.MessageOutcome    // once a key was pressed
+		at   func(renewed int) (resized bool, err error) // what comes of it from the change on
+		want store.MessageOutcome                        // once a key was pressed
 	}{
-		{"another dialog is there", func(int) error {
+		{"another dialog is there", func(int) (bool, error) {
 			k.view = openDialog(chat.Question{Text: "Delete it all?", Options: colour.Options}).view()
-			return nil
+			return false, nil
 		}, store.MessageUnconfirmed},
-		{"tmux fails from then on", func(int) error { return broken }, store.MessageUnconfirmed},
-		{"tmux fails once", func(since int) error {
+		{"tmux fails from then on", func(int) (bool, error) { return false, broken }, store.MessageUnconfirmed},
+		{"tmux fails once", func(since int) (bool, error) {
 			if since == 0 {
-				return broken
+				return false, broken
 			}
-			return nil
+			return false, nil
+		}, store.MessageDelivered},
+		{"the agent draws it all anew once", func(since int) (bool, error) {
+			if since > 0 {
+				return false, nil
+			}
+			drawn := time.Now().Add(drawing)
+			k.onView = func(v harness.Screen) harness.Screen {
+				if time.Now().Before(drawn) {
+					return clipped(v, 6)
+				}
+				return v
+			}
+			return true, nil
 		}, store.MessageDelivered},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,9 +142,9 @@ func TestAnswerQuestionWhileTheLoanIsRenewed(t *testing.T) {
 				ref := k.asking(t, d)
 				k.terminalRows, k.terminalCols = 10, 80
 				renewed, typed := 0, -1
-				k.onKeep = func() error {
+				k.onKeep = func() (bool, error) {
 					if renewed++; renewed < from {
-						return nil
+						return false, nil
 					}
 					if typed < 0 {
 						typed = len(k.keys) + len(k.pastes)
@@ -215,15 +230,16 @@ func (f *tap) LendRows(_ context.Context, _ tmux.Pane, needed, high func(cols in
 	f.lent++
 	f.lentRows = rows
 	return &tmux.RowLoan{
-		Keep: func() error {
+		Keep: func() (resized bool, err error) {
 			if f.onKeep != nil {
-				if err := f.onKeep(); err != nil {
+				if resized, err = f.onKeep(); err != nil {
 					f.lentRows = 0 // as tmux.LendRows does then
-					return err
+					return false, err
 				}
 			}
+			resized = resized || f.lentRows != rows
 			f.lentRows = rows
-			return nil
+			return resized, nil
 		},
 		GiveBack: func() error { f.lentRows = 0; return nil },
 	}, nil

@@ -18,6 +18,12 @@ func TestLendRows(t *testing.T) {
 	t.Cleanup(func() { terminalQuiet, borrowedFor = quiet, long })
 	needed := func(cols int) int { return 100 - cols } // a narrow window needs more
 	high := func(cols int) int { return 300 - cols }
+	keep := func(loan *RowLoan, want bool) {
+		t.Helper()
+		if resized, err := loan.Keep(); err != nil || resized != want {
+			t.Fatalf("resized %t, %v; want %t", resized, err, want)
+		}
+	}
 	lend := func(when string, want error, wantLoan bool, wantSize string) *RowLoan {
 		t.Helper()
 		loan, err := r.LendRows(ctx, pane, needed, high)
@@ -54,7 +60,7 @@ func TestLendRows(t *testing.T) {
 	loan = lend("kept", nil, true, "50x250")
 	for range 6 {
 		time.Sleep(400 * time.Millisecond)
-		ok(loan.Keep())
+		keep(loan, false)
 		if got := r.run("display-message", "-p", "-t", pane.ID, size); got != "50x250" {
 			t.Fatalf("a loan that is kept: %s", got)
 		}
@@ -66,11 +72,11 @@ func TestLendRows(t *testing.T) {
 	ok(r.FollowLatestClient(ctx, "a")) // as Supervisor.Attach does
 	second := r.attach("a", 40, 13)
 	r.until("a", size, "40x12")
-	ok(loan.Keep())
+	keep(loan, true)
 	r.until("a", size, "40x260")
 	_, _ = first.Close(), second.Close()
 	r.until("a", "#{session_attached}", "0")
-	ok(loan.Keep())
+	keep(loan, false)
 	r.until("a", size, "40x260")
 	ok(loan.GiveBack())
 	if got := r.run("show-options", "-w", "-t", pane.ID); got != "" {
@@ -164,7 +170,7 @@ func TestLendRowsBesideAPaneBorder(t *testing.T) {
 					t.Fatal("no loan")
 				}
 				r.until("a", sizes, "101 100")
-				if err := loan.Keep(); err != nil {
+				if _, err := loan.Keep(); err != nil {
 					t.Fatal(err)
 				}
 				r.until("a", sizes, "101 100")
@@ -182,4 +188,72 @@ func TestLendRowsBesideAPaneBorder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Somebody splits the window while it is lent. A renewal makes it no higher for that.
+func TestLendRowsToAWindowThatIsSplitMeanwhile(t *testing.T) {
+	quiet := terminalQuiet
+	t.Cleanup(func() { terminalQuiet = quiet })
+	terminalQuiet = 0
+	r := newRig(t)
+	r.shell("a", "exec cat")
+	pane := Pane{ID: r.run("display-message", "-p", "-t", exactPane("a"), "#{pane_id}")}
+	r.attach("a", 45, 21)
+	r.until("a", "#{window_height}", "20")
+	high := func(int) int { return 400 }
+	loan, err := r.LendRows(ctx, pane, high, high)
+	if err != nil || loan == nil {
+		t.Fatalf("no loan: %v", err)
+	}
+	r.run("split-window", "-v", "-t", pane.ID, "exec cat")
+	for range 3 {
+		if resized, err := loan.Keep(); err != nil || resized {
+			t.Fatalf("resized %t, %v", resized, err)
+		}
+		if got := r.run("display-message", "-p", "-t", pane.ID, "#{window_height}"); got != "400" {
+			t.Fatalf("the window is %s high", got)
+		}
+	}
+	if err := loan.GiveBack(); err != nil {
+		t.Fatal(err)
+	}
+	r.until("a", "#{window_height}", "20")
+}
+
+// tmux shows a zoomed pane small for a moment whenever its window is resized, even to the size it has. A
+// renewal does not do that, so what runs there has nothing to draw anew.
+func TestKeepLeavesAZoomedPaneAlone(t *testing.T) {
+	quiet := terminalQuiet
+	t.Cleanup(func() { terminalQuiet = quiet })
+	terminalQuiet = 0
+	r := newRig(t)
+	r.shell("a", `exec bash -c 'n=0; trap "n=\$((n+1)); echo drawn \$n" WINCH; echo ready; while :; do read -t 0.05 _; done'`)
+	r.shows("a", "ready")
+	pane := Pane{ID: r.run("display-message", "-p", "-t", exactPane("a"), "#{pane_id}")}
+	r.attach("a", 45, 21)
+	r.until("a", "#{window_height}", "20")
+	r.run("split-window", "-v", "-t", pane.ID, "exec cat")
+	r.run("resize-pane", "-Z", "-t", pane.ID)
+	high := func(int) int { return 400 }
+	loan, err := r.LendRows(ctx, pane, high, high)
+	if err != nil || loan == nil {
+		t.Fatalf("no loan: %v", err)
+	}
+	r.until("a", "#{pane_height}", "400")
+	shown := func() string { return r.run("capture-pane", "-p", "-t", pane.ID) }
+	time.Sleep(500 * time.Millisecond)
+	before := shown()
+	for range 3 {
+		if resized, err := loan.Keep(); err != nil || resized {
+			t.Fatalf("resized %t, %v", resized, err)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if after := shown(); after != before {
+		t.Errorf("it was drawn anew: %q, before %q", after, before)
+	}
+	if err := loan.GiveBack(); err != nil {
+		t.Fatal(err)
+	}
+	r.until("a", "#{window_height} #{window_zoomed_flag}", "20 1")
 }

@@ -63,7 +63,7 @@ type tap struct {
 	lent, lendAsked                      int
 	lendErr                              error
 	onLend                               func()
-	onKeep                               func() error // each time that a loan is renewed
+	onKeep                               func() (resized bool, err error) // each time that a loan is renewed
 	onPastes                             func(n int)
 }
 
