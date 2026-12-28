@@ -27,6 +27,11 @@ make lint         # golangci-lint, ESLint, types and shellcheck
 
 `make e2e` uses Playwright. Install its browsers once with `cd web && npx playwright install chromium firefox webkit`.
 
+**On a Proxmox host**, `make e2e-vm STORAGE=local-zfs RELEASE=dist/helmyard-1.2.3-linux-amd64.tar.gz` tries a release for real in about
+three minutes: it makes a virtual machine with 1 core and 512 MB, installs Helmyard there, opens it over https through a proxy to a
+browser of the size of a phone, restarts, reboots and cuts the power, and uninstalls it. It needs `sudo`. The machine is in none of your networks, and
+is deleted afterwards. It is no part of CI, since GitHub has no such host. Tailscale, Cloudflare and real phones are not tried there.
+
 The tests use their own folders, their own tmux server and fake agents. They do not touch an installed Helmyard and do not
 call a model. If you run your own build beside an installed one, give it other folders and another port through
 `HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.

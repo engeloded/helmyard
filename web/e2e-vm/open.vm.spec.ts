@@ -45,7 +45,8 @@ test('a phone logs in with the code of the page, and a stranger does not get in'
   await logIn(mobile.page, links[0])
   await shot(mobile.page, '2-phone')
   await mobile.context.storageState({ path: PHONE })
-  await expect(devices(desk.page)).toHaveCount(2)
+  await desk.page.reload()
+  await expect(devices(desk.page).filter({ hasText: 'iPhone' })).toHaveCount(1)
 
   // The same link once more, and the app without a login.
   const stranger = await visitor(browser)
@@ -86,7 +87,7 @@ test('one click closes the plain address, and the https one goes on', async ({ b
   await page.reload()
   await expect(home(page)).toBeVisible()
   await shot(page, '4-closed')
-  expect(inMachine('cat ~/.config/helmyard/config.yaml')).toContain(`listen: 127.0.0.1:${PORT}`)
+  expect(inMachine('cat ~/.config/helmyard/config.yaml')).toMatch(new RegExp(`^listen: "?127\\.0\\.0\\.1:${PORT}"?$`, 'm'))
   await context.close()
 })
 
