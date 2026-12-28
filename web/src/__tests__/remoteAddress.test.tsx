@@ -264,3 +264,22 @@ describe('Address: set up', () => {
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith(false, expect.any(AbortSignal)))
   })
 })
+
+describe('Address: a way that the page was opened with', () => {
+  const open = async (way: 'tailscale' | 'other', more: Parameters<typeof statusOf>[0]) => {
+    api.get.mockResolvedValue(statusOf(more))
+    renderInRouter(() => <RemoteSettings way={way} toast={api.toast} onRestarted={api.restarted} />)
+    await screen.findByRole('region', { name: 'Log in a device' })
+  }
+
+  it('is chosen already, with its steps', async () => {
+    await open('other', { ways: ['tailscale', 'other'] })
+    expect(screen.getByRole('radio', { name: /^Other/ })).toBeChecked()
+    expect(field()).toBeInTheDocument()
+  })
+
+  it('is ignored where it cannot be set up here', async () => {
+    await open('tailscale', { ways: ['cloudflare', 'other'] })
+    for (const radio of screen.getAllByRole('radio')) expect(radio).not.toBeChecked()
+  })
+})

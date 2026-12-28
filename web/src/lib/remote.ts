@@ -26,4 +26,4 @@ export const isClosed = (status: { warning?: string; origin: string; origins: st
   Boolean(status.warning) && !status.origins.some((one) => one.toLowerCase() === status.origin.toLowerCase())
 
 /** What the daemon says after a colon, on its own. */
-export const sentence = (says: string) => `${says.charAt(0).toUpperCase()}${says.slice(1)}.`
+export const sentence = (says: string) => `${says.charAt(0).toUpperCase()}${says.slice(1).replace(/\.+$/, '')}.`

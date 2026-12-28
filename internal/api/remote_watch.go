@@ -36,6 +36,9 @@ type remoteWatch struct {
 	shut bool
 	// looked says that one look has ended, with an answer or without.
 	looked bool
+	// sure says that Tailscale itself said both the entry and the machine's name at the last look, and that they
+	// fit the record. After a restart nothing is remembered, and only such an answer opens the address again.
+	sure bool
 }
 
 // failedLooks are so many without an answer that the user is told. Each is two minutes after the one before.
@@ -114,9 +117,9 @@ func (s *Server) look(ctx context.Context, asked bool) error {
 	at := served.Place
 	at.To = s.cfg.Port
 	view, err := s.cfg.Tailscale.View(ctx, at)
-	name := ""
+	name, said := "", false
 	if err == nil {
-		name, err = s.nameNow(ctx)
+		name, said, err = s.nameNow(ctx)
 	}
 	if ctx.Err() != nil {
 		return nil // the daemon stops, or nobody waits any more
@@ -126,6 +129,7 @@ func (s *Server) look(ctx context.Context, asked bool) error {
 	watch.looked = true
 	if err != nil {
 		watch.failed++
+		watch.sure = false
 		watch.mu.Unlock()
 		return err // what was known last still counts
 	}
@@ -135,6 +139,7 @@ func (s *Server) look(ctx context.Context, asked bool) error {
 	watch.view, watch.name, watch.failed = view, name, 0
 	watch.shut = isPublic(view) || !view.Reaches || !strings.EqualFold(name, served.Name)
 	shut := watch.shut
+	watch.sure = said && !shut
 	watch.mu.Unlock()
 	if shut && !wasShut {
 		s.gate.closeBrowsers() // each connects again, and by this address none can
@@ -152,18 +157,19 @@ func (s *Server) look(ctx context.Context, asked bool) error {
 	return nil
 }
 
-// nameNow is the name of this machine in Tailscale. One that signed out or gives no answer still has the last one.
-func (s *Server) nameNow(ctx context.Context) (string, error) {
+// nameNow is the name of this machine in Tailscale. One that signed out or gives no answer still has the last one,
+// and said is then false.
+func (s *Server) nameNow(ctx context.Context) (name string, said bool, err error) {
 	machine, err := s.cfg.Tailscale.Machine(ctx)
 	if err == nil && machine.Name != "" {
-		return machine.Name, nil
+		return machine.Name, true, nil
 	}
 	s.remoteWatch.mu.Lock()
 	defer s.remoteWatch.mu.Unlock()
 	if s.remoteWatch.name == "" {
-		return "", errors.Join(errNoName, err)
+		return "", false, errors.Join(errNoName, err)
 	}
-	return s.remoteWatch.name, nil
+	return s.remoteWatch.name, false, nil
 }
 
 // leaveOldPort takes our entry away when it leads to a port that Helmyard had before. Whoever has that port now
@@ -245,6 +251,17 @@ func (s *Server) isShutNow() bool {
 	s.remoteWatch.mu.Lock()
 	defer s.remoteWatch.mu.Unlock()
 	return s.remoteWatch.shut
+}
+
+// opensAgain says that the address in force would be open after a restart, as far as can be told. Only that of
+// Tailscale is closed until a look has gone well.
+func (s *Server) opensAgain() bool {
+	if s.cfg.Remote == nil || s.cfg.Remote.Way != remote.Tailscale {
+		return true
+	}
+	s.remoteWatch.mu.Lock()
+	defer s.remoteWatch.mu.Unlock()
+	return s.remoteWatch.sure
 }
 
 // isShut reports that a request comes by the closed address, or from a page of it. Whether allowed_origins has
