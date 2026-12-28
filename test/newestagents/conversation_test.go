@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/harness"
@@ -209,14 +210,15 @@ func TestAConversationThatChatCannotReadIsNoticed(t *testing.T) {
 
 func TestANewTypeOfLineIsNoticed(t *testing.T) {
 	n := collectNotes(t)
+	kind := fmt.Sprintf("newest-%d", time.Now().UnixNano()) // Chat names each once for a process, and this can run again in it
 	path := filepath.Join(t.TempDir(), "c.jsonl")
-	if err := os.WriteFile(path, []byte(`{"type":"newest-kind"}`+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"type":"`+kind+`"}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := problemsOf(path, harness.TranscriptFormatClaude, expected{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := n.problems(); len(got) != 1 || !strings.Contains(got[0], "newest-kind") {
+	if got := n.problems(); len(got) != 1 || !strings.Contains(got[0], kind) {
 		t.Error(got)
 	}
 }
