@@ -205,6 +205,40 @@ func TestARefusedLingerIsAWarning(t *testing.T) {
 	}
 }
 
+func TestAgentsThatTheInstallerWarnsOf(t *testing.T) {
+	const none = "warning: neither claude nor codex is in the PATH"
+	for name, c := range map[string]struct {
+		config  string
+		missing []string
+		want    []string
+	}{
+		"both there": {"", nil, nil}, "only claude": {"", []string{"codex"}, nil}, "only codex": {"", []string{"claude"}, nil},
+		"none":             {"", []string{"claude", "codex"}, []string{none}},
+		"a refused file":   {"nope: 1\n", []string{"claude", "codex"}, []string{none}},
+		"a chosen default": {"default_agent: codex\n", []string{"codex"}, []string{"warning: codex is not"}},
+		"a wrapper": {"agents: {work: {harness: claude, command: [my-wrapper]}, codex: {harness: codex}}\n", []string{"my-wrapper", "claude"},
+			[]string{"warning: my-wrapper is not"}},
+	} {
+		r := newRig(t)
+		if c.config != "" {
+			r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), c.config)
+		}
+		for _, program := range c.missing {
+			r.fails["bash -lc command -v '"+program+"'"] = true
+		}
+		r.check(r.install())
+		out := r.out.String()
+		if strings.Count(out, "PATH of the login shell") != len(c.want) {
+			t.Errorf("%s: %s", name, out)
+		}
+		for _, text := range c.want {
+			if !strings.Contains(out, text) {
+				t.Errorf("%s: no %q in %s", name, text, out)
+			}
+		}
+	}
+}
+
 func TestAServiceThatDoesNotStartShowsItsJournal(t *testing.T) {
 	r := newRig(t)
 	r.health = "0.9"

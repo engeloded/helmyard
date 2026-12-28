@@ -247,3 +247,15 @@ func TestTheNameOfAVariableIsNotLogged(t *testing.T) {
 		t.Fatal(shown)
 	}
 }
+
+func TestNamesTellsAConfiguredAgentFromABuiltInOne(t *testing.T) {
+	for content, want := range map[string][2]bool{
+		"": {false, false}, "listen: 127.0.0.1:7272\n": {false, false}, "default_agent: codex\n": {false, true},
+		"agents:\n  claude: {harness: claude}\n": {true, false},
+	} {
+		c := loaded(t, content)
+		if got := [2]bool{c.Names("claude"), c.Names("codex")}; got != want {
+			t.Errorf("%q: %v", content, got)
+		}
+	}
+}

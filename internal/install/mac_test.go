@@ -119,6 +119,11 @@ func TestMacLooksForAgentsWhereSessionsDo(t *testing.T) {
 		return nil
 	}
 	r.check(r.install())
+	if out := r.out.String(); strings.Contains(out, "PATH of the login shell") {
+		t.Errorf("one of the two is enough: %s", out)
+	}
+	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "agents: {claude: {harness: claude}, codex: {harness: codex}}\n")
+	r.check(r.install())
 	if out := r.out.String(); !strings.Contains(out, "warning: codex is not in the PATH of the login shell") || strings.Contains(out, "warning: claude") {
 		t.Error(out)
 	}
