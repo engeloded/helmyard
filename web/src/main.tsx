@@ -5,12 +5,15 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import { ThemeProvider } from '@/components/ui/theme-provider'
 import { onAlertOpened, registerServiceWorker } from '@/pwa/registerSW'
+import { clearFrontSignIn } from '@/lib/frontSignIn'
 import { recallPalette } from '@/lib/palette'
 import { panWhenZoomed } from '@/lib/zoomPan'
 import { recallChatTextSize } from '@/components/chat/textSizeChoice'
+import { IN_PANE } from '@/lib/workspace/pane'
 import { router } from './router'
 import './index.css'
 
+clearFrontSignIn()
 recallPalette()
 recallChatTextSize()
 panWhenZoomed()
@@ -26,5 +29,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 
 // The service worker makes the app installable, keeps its files for offline use and shows push
 // messages. It never keeps an answer of the API.
-registerServiceWorker()
-onAlertOpened((url) => router.history.push(url))
+// A pane leaves all of that to its window.
+if (IN_PANE) document.documentElement.dataset.pane = ''
+else {
+  registerServiceWorker()
+  onAlertOpened((url) => router.history.push(url))
+}

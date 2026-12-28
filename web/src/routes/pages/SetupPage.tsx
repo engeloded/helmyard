@@ -5,6 +5,7 @@ import { EditorSetup } from '@/components/editor/EditorSetup'
 import { AgentHooks } from '@/components/setup/AgentHooks'
 import { AgentsStep } from '@/components/setup/AgentsStep'
 import { AlertsStep } from '@/components/setup/AlertsStep'
+import { DevicesStep } from '@/components/setup/DevicesStep'
 import { MachineStep } from '@/components/setup/MachineStep'
 import { SetupField } from '@/components/setup/SetupField'
 import { FolderStep, type WrongFolders } from '@/components/setup/FolderStep'
@@ -12,7 +13,9 @@ import { NetworkWarning } from '@/components/settings/NetworkWarning'
 import { RecoveryStep } from '@/components/setup/RecoveryStep'
 import { ViewChoice } from '@/components/simple/ViewChoice'
 import { Button } from '@/components/ui/button'
-import { getFolders } from '@/api/client'
+import type { RemoteWay } from '@/api/remote'
+import { getFolders, getRemote } from '@/api/client'
+import { useAsked } from '@/components/remote/useAsked'
 import { APIError } from '@/api/types'
 import { useAgentHooks } from '@/hooks/useAgentHooks'
 import { useEditorSetup } from '@/hooks/useEditorSetup'
@@ -22,8 +25,12 @@ import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
 import { applyDraft, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
 
-function Result({ outcome, look }: { outcome: Outcome; look: string }) {
+const WAY_NAMES: Record<RemoteWay, string> = { tailscale: 'Tailscale', cloudflare: 'Cloudflare', other: 'your own https address' }
+
+function Result({ outcome, look, way }: { outcome: Outcome; look: string; way: RemoteWay | '' }) {
   const command = (text: string) => <code className="break-all font-mono text-foreground">{text}</code>
+  // Said where this page does not go on by itself.
+  const then = way && ` Then set up ${WAY_NAMES[way]} under Settings > Remote access.`
   switch (outcome.kind) {
     case 'restarting':
       return (
@@ -35,13 +42,13 @@ function Result({ outcome, look }: { outcome: Outcome; look: string }) {
     case 'moved':
       return (
         <p role="status" data-restarting>
-          <strong className="font-semibold">Saved. Helmyard moves to port {outcome.port}, so this page ends here.</strong> Run {command('helmyard login')} on the machine and open the link it prints.
+          <strong className="font-semibold">Saved. Helmyard moves to port {outcome.port}, so this page ends here.</strong> Run {command('helmyard login')} on the machine and open the link it prints.{then}
         </p>
       )
     case 'by-hand':
       return (
         <p role="status" className="break-words">
-          <strong className="font-semibold">Saved, but not in force yet.</strong> Restart it yourself: {outcome.how}.
+          <strong className="font-semibold">Saved, but not in force yet.</strong> Restart it yourself: {outcome.how}.{then}
         </p>
       )
     case 'late':
@@ -69,11 +76,14 @@ async function wrongFolders(folders: string[]): Promise<WrongFolders> {
 /** The setup of a new install. Each step can be passed over, and the Settings lead back here. */
 export function SetupPage() {
   const navigate = useNavigate()
-  const setup = useSetup(() => void navigate({ to: '/' }))
+  const [way, setWay] = useState<RemoteWay | ''>('')
+  const remote = useAsked(getRemote, false)
+  const goHome = () => void navigate({ to: '/' })
+  const setup = useSetup(() => (way ? void navigate({ to: '/settings/$section', params: { section: 'remote' }, state: { remoteWay: way } }) : goHome()), goHome)
   const hooks = useAgentHooks()
   const editor = useEditorSetup()
   const hasEditor = editor.setup?.supported ?? false
-  const steps = ['Agents', 'Permissions', 'Projects', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Finish']
+  const steps = ['Agents', 'Permissions', 'Projects', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Other devices', 'Finish']
   const [step, setStep] = useState(0)
   const [badFolders, setBadFolders] = useState<WrongFolders>({})
   const [looking, setLooking] = useState(false)
@@ -103,6 +113,7 @@ export function SetupPage() {
           draft={draft}
           onChange={setDraft}
           origins={settings.allowed_origins}
+          remote={file.remote_origin}
           listen={info.listen.by === '' ? writeListen(draft.listen) : info.listen.address}
           text={() => applyDraft(file.text, settings, draft, info).text}
         />
@@ -120,6 +131,8 @@ export function SetupPage() {
       )
     } else if (name === 'This machine') {
       body = <MachineStep info={info} fields={fields} draft={draft} onChange={setDraft} />
+    } else if (name === 'Other devices') {
+      body = <DevicesStep status={remote.data} failure={remote.failure?.says} way={way} onChange={setWay} />
     } else {
       let changes: { what: string; is: string }[] = []
       try {
@@ -147,6 +160,7 @@ export function SetupPage() {
               {info.listen.by === '' && !isLoopback(draft.listen.host) && <NetworkWarning />}
             </>
           )}
+          {way && <p className="font-medium">Then: set up {WAY_NAMES[way]}</p>}
         </div>
       )
     }
@@ -181,7 +195,7 @@ export function SetupPage() {
         ))}
       </ol>
       <section aria-label={name} className="glass rounded-[1.375rem] p-4 text-sm md:p-6">
-        {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'helmyard doctor'} /> : body}
+        {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'helmyard doctor'} way={way} /> : body}
       </section>
       {(failure || (wrong && wrong !== 'unusable' && !isUntouched)) && !outcome && (
         <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">

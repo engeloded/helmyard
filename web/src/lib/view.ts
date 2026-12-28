@@ -1,5 +1,6 @@
 import { browserChoice } from './browserChoice'
 import { useMediaQuery } from './useMediaQuery'
+import { IN_PANE } from './workspace/pane'
 
 /** The two ways to see the app. Both have the same pages and addresses. */
 export type View = 'full' | 'simple'
@@ -16,6 +17,7 @@ export function useLayout(): Layout {
   const view = viewChoice.use()
   const isTouch = useMediaQuery('(pointer: coarse)')
   const hasRoom = useMediaQuery(isTouch ? '(min-width: 1024px)' : '(min-width: 768px)')
-  if (view === 'full') return 'full'
+  // A pane has no sidebar, so its page of sessions has them all.
+  if (IN_PANE || view === 'full') return 'full'
   return hasRoom ? 'sidebar' : 'list'
 }

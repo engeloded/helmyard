@@ -9,7 +9,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { takeRememberedPage } from '@/lib/afterLogin'
+import { deviceName } from '@/lib/deviceName'
 import { errorMessage } from '@/lib/errorMessage'
+import { runsInstalled } from '@/lib/installHelp'
 import { isCommonName } from '@/lib/loginAddress'
 
 /** The code of a login link. It is in the fragment, which reaches no server and no log. */
@@ -50,7 +52,7 @@ export function LoginPage() {
     setBusy(true)
     setError('')
     try {
-      await logIn(code.trim())
+      await logIn(code.trim(), deviceName(navigator.userAgent, navigator.maxTouchPoints, runsInstalled()))
       await router.navigate({ to: takeRememberedPage(), replace: true })
     } catch (failure) {
       setError(refusal(failure))
@@ -72,7 +74,8 @@ export function LoginPage() {
           ) : (
             <p className="text-sm text-muted-foreground">
               Run <code className="font-mono text-foreground">helmyard login</code> on the machine that runs Helmyard. Open the
-              link it prints, or type the code here.
+              link it prints, or type the code here. On a device that is logged in, a code can also be made in Settings, under
+              Remote access.
             </p>
           )}
           <form onSubmit={(event) => void submit(event)} className="space-y-3">

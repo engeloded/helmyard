@@ -58,6 +58,13 @@ type tap struct {
 	submitKey    string
 	onKey        func(key string) error
 	onPasteText  func(text string)
+	// A terminal of that size is open, unless terminalRows is 0. lentRows is what its window has more.
+	terminalRows, terminalCols, lentRows int
+	lent, lendAsked                      int
+	lendErr                              error
+	onLend                               func()
+	onKeep                               func() (resized bool, err error) // each time that a loan is renewed
+	onPastes                             func(n int)
 }
 
 func (f *tap) View(context.Context, tmux.Pane) (harness.Screen, error) {
@@ -66,6 +73,9 @@ func (f *tap) View(context.Context, tmux.Pane) (harness.Screen, error) {
 		view = f.onView(view)
 	}
 	view.Cramped = f.roomy.Styled != ""
+	if f.terminalRows > 0 && view.Styled != claudeEmpty.Styled {
+		view = clipped(view, max(f.terminalRows, f.lentRows))
+	}
 	return view, f.viewErr
 }
 
@@ -113,6 +123,20 @@ func (f *tap) Press(_ context.Context, _ tmux.Pane, key string) error {
 	return nil
 }
 
+// closesOnEnter has Enter answer the dialog, as an agent does, after what the key does otherwise.
+func (f *tap) closesOnEnter() {
+	press := f.onKey
+	f.onKey = func(key string) error {
+		if key == "Enter" {
+			f.view = claudeEmpty
+		}
+		if press == nil {
+			return nil
+		}
+		return press(key)
+	}
+}
+
 func (f *tap) LeaveCopyMode(context.Context, tmux.Pane) error {
 	f.view.Scrolled = false
 	return nil
@@ -125,6 +149,9 @@ func (f *tap) Paste(_ context.Context, pane tmux.Pane, text string) error {
 	f.pastes = append(f.pastes, text)
 	if f.onPasteText != nil {
 		f.onPasteText(text)
+	}
+	if f.onPastes != nil {
+		f.onPastes(len(f.pastes))
 	}
 	return nil
 }
@@ -158,7 +185,8 @@ func newTalk(t *testing.T) *talk {
 	t.Helper()
 	shorten(t, map[*time.Duration]time.Duration{&turnStartWait: 50 * time.Millisecond, &turnStartPoll: time.Millisecond, &busyWait: 20 * time.Millisecond,
 		&busyPoll: time.Millisecond, &menuSettle: 5 * time.Millisecond, &unknownSettle: 5 * time.Millisecond, &stopWait: 50 * time.Millisecond, &stopPoll: time.Millisecond, &lineBack: 20 * time.Millisecond, &deliveryWait: 20 * time.Millisecond,
-		&dialogWait: 40 * time.Millisecond, &borrowWait: 40 * time.Millisecond, &borrowPoll: time.Millisecond, &answerWait: 60 * time.Millisecond, &dialogPoll: time.Millisecond, &roomDrawn: time.Millisecond})
+		&dialogWait: 40 * time.Millisecond, &answerDrawn: 40 * time.Millisecond, &borrowWait: 40 * time.Millisecond, &borrowPoll: time.Millisecond, &answerWait: 60 * time.Millisecond, &dialogPoll: time.Millisecond, &roomDrawn: time.Millisecond,
+		&quietWait: 20 * time.Millisecond, &quietPoll: time.Millisecond, &unreadableWait: 10 * time.Millisecond, &keepPoll: time.Millisecond})
 	r := newRig(t)
 	k := &talk{rig: r}
 	k.row, k.path = r.idleClaude("plain-claude")

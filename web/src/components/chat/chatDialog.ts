@@ -313,6 +313,8 @@ const REFUSALS: Partial<Record<ChatRefusal, string>> = {
   subagent: 'Terminal shows a subagent, so nothing was sent. Go back to the main agent there.',
   'side-pane': 'Terminal is in the pane beside the conversation, so nothing was sent. Leave it there.',
   address: 'This is not where this sign-in ends, so nothing was entered. Copy the whole address of the last page.',
+  unanswered: 'The question is still there after your answer. The agent may only be slow, so look in Terminal before you answer again.',
+  unseen: 'The agent has not shown what the last key did, so nothing was chosen. Wait a moment, or answer in Terminal.',
   stays: 'Esc does not close this, as in an editor. Close it in Terminal.',
 }
 /** So many readings in a row have to agree: a question of the conversation is on the screen a

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { AlertCircle, Ellipsis, FileDiff, PanelRight } from 'lucide-react'
+import { AlertCircle, Ellipsis, FileDiff, PanelRight, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -19,7 +19,8 @@ import { NoTerminalState, noTerminalReason } from '@/components/NoTerminalState'
 import { OpenShell } from '@/components/OpenShell'
 import { SessionActions, hasLiveTerminal } from '@/components/SessionActions'
 import { NewWindowButton } from '@/components/NewWindowButton'
-import { editorPagePath } from '@/lib/editor'
+import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
+import { useEditorFolder } from '@/hooks/useEditorFolder'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
@@ -31,9 +32,14 @@ import { ToList } from '@/components/simple/ToList'
 import { useLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
+import { PaneControls } from '@/components/workspace/PaneControls'
+import { SplitMenu } from '@/components/workspace/SplitMenu'
+import { askCommand, showsView } from '@/lib/workspace/ask'
+import { IN_PANE } from '@/lib/workspace/pane'
 import { useShell } from '../shellContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSidePanel } from '@/hooks/useSidePanel'
+import { useLeaveEnded } from '@/hooks/useToList'
 import { useTerminalReturn } from '@/hooks/useTerminalReturn'
 import { cn } from '@/lib/utils'
 import { liveRowOf } from '@/lib/derivedRows'
@@ -101,7 +107,11 @@ export function SessionDetailPage() {
   const [sessionLandedGeneration, setSessionLandedGeneration] = useState(0)
 
   const [resumeOpen, setResumeOpen] = useState(false)
-  const [killOpen, setKillOpen] = useState(false)
+  const [killForId, setKillForId] = useState<string | null>(null)
+  const killOpen = killForId === sessionId
+  const setKillOpen = (open: boolean) => setKillForId(open ? sessionId : null)
+  // Back over several pages can leave a question open, which must not wait for a return.
+  useEffect(() => setKillForId(null), [sessionId])
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
 
@@ -199,6 +209,8 @@ export function SessionDetailPage() {
     void navigate({ to: '/', replace: true })
   }
 
+  const leaveEnded = useLeaveEnded()
+
   const liveRow = liveRowOf(snapshot, sessionId)
   const wait = snapshot?.needs_you.find((w) => w.ledger_id === sessionId)
   const needsYou = wait !== undefined
@@ -244,11 +256,14 @@ export function SessionDetailPage() {
   const [sheetForId, setSheetForId] = useState<string | null>(null)
   const sheetButtonRef = useRef<HTMLButtonElement>(null)
   const hasChat = currentSession !== null && !isShell(currentSession)
-  const linked = useSearch({ strict: false }).view === 'chat'
-  const followed = useCallback(() => void navigate({ to: '.', search: {}, state: true, replace: true }), [navigate])
-  const { view, choose, openTerminal } = useSessionView(sessionId, hasChat, linked, followed)
+  const asked = useSearch({ strict: false }).view
+  const setAsked = useCallback((to?: SessionView) => void navigate({ to: '.', search: to ? { view: to } : {}, state: true, replace: true }), [navigate])
+  const { view, choose, openTerminal } = useSessionView({ sessionId, isKnown: currentSession !== null, canChat: hasChat, asked, setAsked })
+  useEffect(() => showsView(sessionId, view), [sessionId, view])
   const inChat = view === 'chat'
-  const titleHidden = aroundTerminal !== 'page' && (terminalWire !== null || inChat)
+  // A pane has one line for all of it, whatever it shows.
+  const titleHidden = IN_PANE || (aroundTerminal !== 'page' && (terminalWire !== null || inChat))
+  const oneLine = titleHidden && (IN_PANE || inChat)
   // Beside the session it is one more column; elsewhere it covers the session.
   const side = useSidePanel(sessionId, aroundTerminal !== 'page')
   /** What Chat last saw the agent run with, which the terminal's title keeps. */
@@ -270,11 +285,16 @@ export function SessionDetailPage() {
   const backButton = layout === 'list' ? <ToList from={sessionId} /> : <BackButton />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
+  const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''
+  const found = useEditorFolder(sessionId, stamp, !!(hasEditor && currentSession))
+  const editorFolder = currentSession && editorTarget(currentSession, found)
+  const elsewhere = currentSession && editorElsewhere(currentSession.cwd, found)
   const sidePanel = currentSession && (
     <SessionSide
       key={sessionId}
       session={currentSession}
-      stamp={`${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}`}
+      stamp={stamp}
+      editorFolder={found}
       onCount={onCount}
       // Beside a terminal it stays narrow: another width would change the size of the terminal.
       unfolds={inChat && side.beside && isWide}
@@ -317,6 +337,7 @@ export function SessionDetailPage() {
     setSheetForId(null)
     choose(to)
   }
+  const splitMenu = currentSession && <SplitMenu session={currentSession} view={hasChat ? view : null} editorFolder={found} />
   const viewSwitch = hasChat && <SessionViewSwitch view={view} onView={chooseView} />
   // Not the id, which tells the user nothing while the session is read.
   const title = currentSession ? sessionLabel(currentSession) : 'Session'
@@ -341,6 +362,17 @@ export function SessionDetailPage() {
     setSheetForId(null)
     setOpen(true)
   }
+  const closable = currentSession && currentSession.state !== 'dead' && currentSession.state !== 'stopping'
+  // A phone has no room for it beside the name and what the agent runs with: there the sheet has it. So it does in a
+  // pane, whose header has a cross that closes only the pane.
+  const headerHasClose = !IN_PANE && (!titleHidden || inChat)
+  const closeButton = closable && headerHasClose && (
+    <Tip label="Close session">
+      <Button size="sm" variant="ghost" className="min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground max-[429px]:hidden" aria-label="Close session" onClick={() => openDialog(setKillOpen)}>
+        <X aria-hidden="true" className="h-4 w-4" />
+      </Button>
+    </Tip>
+  )
   const heading = (
     <h1 className="text-xl font-semibold flex flex-wrap md:text-2xl items-center gap-2 md:gap-3">
       {currentSession ? (
@@ -391,17 +423,17 @@ export function SessionDetailPage() {
         onKill={() => openDialog(setKillOpen)}
         onDelete={() => openDialog(setDeleteOpen)}
       />
-      {hasEditor && (
+      {hasEditor && editorFolder && (
         <Link
           to="/editor"
-          search={{ folder: currentSession.cwd }}
-          className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 h-7 px-2 text-xs')}
-          title="Open this session's folder in VS Code"
+          search={editorFolder}
+          className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 h-7 max-w-full px-2 text-xs')}
+          title={elsewhere ? `Open ${editorFolder.folder} in VS Code` : "Open this session's folder in VS Code"}
         >
-          Open in editor
+          <span className="truncate">{elsewhere ? `Open in editor: ${elsewhere}` : 'Open in editor'}</span>
         </Link>
       )}
-      {hasEditor && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(currentSession.cwd)} />}
+      {hasEditor && editorFolder && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(editorFolder.folder, editorFolder.session)} />}
       <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
       <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
       {!inChat && <WaitingMail key={`mail ${currentSession.id}`} messages={mail} />}
@@ -412,8 +444,8 @@ export function SessionDetailPage() {
   // The view is what counts: it takes the height that the rows above it leave.
   return (
     <div data-fill-page className={cn('flex h-full flex-col', !titleHidden && !inChat && 'gap-1 md:gap-3')}>
-      {titleHidden && inChat && (
-        <div data-chat-header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0">
+      {oneLine && (
+        <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0', IN_PANE && 'h-[2.625rem] pl-3 pr-1.5')}>
           {backButton}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
@@ -434,9 +466,12 @@ export function SessionDetailPage() {
           {viewSwitch}
           {changesButton}
           {sheetButton('icon')}
+          {IN_PANE && splitMenu}
+          {IN_PANE && <PaneControls onCommand={askCommand} closes="Close, the session keeps running" />}
+          {closeButton}
         </div>
       )}
-      {titleHidden && !inChat && (
+      {titleHidden && !oneLine && (
         // The line is lower than a finger needs, for the terminal's sake.
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
@@ -461,10 +496,12 @@ export function SessionDetailPage() {
             {changesButton}
             {inChat && currentSession && <ChatTextSize />}
             {viewSwitch}
+            {splitMenu}
             {/* Beside the terminal the actions are in view. The switch stays in its place. */}
             <span className="flex items-center">
               {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
               {sideButton}
+              {closeButton}
             </span>
           </div>
           {!inChat && details}
@@ -497,6 +534,12 @@ export function SessionDetailPage() {
             </Button>
           )}
           <nav aria-label="Leave this session" className="flex flex-wrap items-center gap-1 border-t border-border pt-2">
+            {closable && (
+              <Button variant="ghost" size="sm" className={cn('min-tap-44 gap-2 text-destructive-text', headerHasClose && 'min-[430px]:hidden')} onClick={() => openDialog(setKillOpen)}>
+                <X aria-hidden="true" className="h-4 w-4" />
+                Close session
+              </Button>
+            )}
             <BackButton />
             {navItems(healthz).map(({ to, label, icon: Icon }) => (
               <Link key={to} to={to} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 gap-2')}>
@@ -581,7 +624,7 @@ export function SessionDetailPage() {
                   className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
                   overlay={<ServersAwayOver of={serverKey} />}
                   touchControl={
-                    titleHidden && (
+                    titleHidden && !IN_PANE && (
                       <>
                         {sheetButton('word')}
                         {backButton}
@@ -618,8 +661,9 @@ export function SessionDetailPage() {
           session={currentSession}
           open={true}
           onClose={() => setKillOpen(false)}
+          returnFocus={sheetButtonRef}
           onToast={toast}
-          onSuccess={rereadSession}
+          onSuccess={(ended) => (ended ? leaveEnded(currentSession.id) : rereadSession())}
         />
       )}
       {currentSession && deleteOpen && (
