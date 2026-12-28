@@ -75,7 +75,7 @@ func contact(origins []string) string {
 // undelivered puts a message that did not arrive on the bell, when its sender cannot be told.
 func (d *Daemon) undelivered(bell bool) func(mail.Failure) {
 	return func(f mail.Failure) {
-		if !bell {
+		if !bell || !d.switches.Wants(marker.Message, "") {
 			return
 		}
 		from := f.Mail.SenderName

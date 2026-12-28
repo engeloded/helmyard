@@ -96,6 +96,14 @@ you, or that a new device logged in; turn off "Hide details in pop-ups" to read 
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 
+You choose what you hear about, in the bell under "Notify me about" or in Settings, Notifications: questions, permission
+requests, plans, finished turns, usage and rate limits and messages between sessions that did not arrive. All are on at first. A switch
+counts at once and on every channel, for who uses this Helmyard on any device. It is read when an alert is due, so a finished
+turn that you turn off within its two minutes does not ring. Turning a kind on again rings for nothing old, and bells that rang
+before stay until they are answered or dismissed. A new device that logged in, and a change of the
+address for your devices, are always told: no switch silences them. The home page still shows what waits. Its recent activity is made from the
+bell, so questions and finished turns of a kind that is off are missing there.
+
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.
 

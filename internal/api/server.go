@@ -84,6 +84,8 @@ type Config struct {
 	// Paused are the sessions that a usage limit stopped; nil knows of none.
 	Paused func() map[string]harness.Limit
 	Bell   *notifier.InApp
+	// AlertSwitches are the kinds of alert that the user wants; nil has none to choose.
+	AlertSwitches *notifier.Switches
 	// Tell sends an alert that is about no session, once; nil tells nobody.
 	Tell func(notifier.Event)
 	// Hooks says of each agent whether the app's hooks are installed; nil says nothing.
@@ -279,6 +281,8 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/notifications/ws":               s.bellStream,
 		"POST /api/notifications/{id}/dismiss":    s.dismissBell,
 		"POST /api/notifications/clear":           s.clearBells,
+		"GET /api/notifications/kinds":            s.listAlertKinds,
+		"PATCH /api/notifications/kinds":          s.setAlertKind,
 		"GET /api/login":                          s.checkLogin,
 		"POST /api/login":                         s.login,
 		"DELETE /api/login":                       s.logout,
