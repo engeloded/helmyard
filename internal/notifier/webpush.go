@@ -257,7 +257,7 @@ func (w *WebPush) payload(ev Event) ([]byte, error) {
 		body += "\n" + ev.Cwd
 	}
 	return json.Marshal(map[string]string{
-		"title": titleOf(ev), "body": body, "edge": edge, "ledger_id": sessionRef(ev),
+		"title": titleOf(ev), "body": body, "edge": edgeOf(ev.Asks), "ledger_id": sessionRef(ev),
 		"session_id": ev.SessionID, "deep_link": link,
 	})
 }

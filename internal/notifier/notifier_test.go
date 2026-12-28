@@ -112,7 +112,7 @@ func TestATurnEndGetsTwoMinutes(t *testing.T) {
 	r2 := newRig(t)
 	r2.see(3*time.Minute, ask(marker.Message, "w1", ""))
 	r2.see(0, ask(marker.Message, "w1", ""))
-	if got := r2.want(1, "without words")[0]; got.Message != "Finished its turn and waits for you" {
+	if got := r2.want(1, "without words")[0]; got.Message != "Finished its turn" {
 		t.Fatal(got.Message)
 	}
 }
