@@ -71,7 +71,7 @@ var fields = []Field{
 	{Path: "alerts.ntfy.priority", Type: "group", Description: "ntfy's priority of each kind of alert."},
 	{Path: "alerts.ntfy.priority.needs_you", Type: "choice", Choices: NtfyPriorities, Description: "When an agent asks you something."},
 	{Path: "alerts.ntfy.priority.finished", Type: "choice", Choices: NtfyPriorities, Description: "When an agent has finished its turn."},
-	{Path: "alerts.ntfy.priority.limit", Type: "choice", Choices: NtfyPriorities, Description: "When a usage limit pauses a session."},
+	{Path: "alerts.ntfy.priority.limit", Type: "choice", Choices: NtfyPriorities, Description: "When a usage or rate limit stops a session."},
 	{Path: "theme", Type: "group", Description: "How the pages look."},
 	{Path: "theme.palette", Type: "choice", Choices: Palettes, Description: "The colours, by day and by night."},
 	{Path: "theme.clock", Type: "flag", Description: "Shows the time and the date at the top of the home page."},

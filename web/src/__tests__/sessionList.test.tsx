@@ -72,6 +72,13 @@ describe('the list of sessions', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 
+  it('says that a rate limit stopped a session', async () => {
+    world.snapshot = snapshotOf([session('alpha', 1, { paused: { rate: true, since: '' } })])
+    const { list } = await show('/sessions/alpha')
+    expect(row(list, 'alpha')).toHaveTextContent('stopped by a rate limit')
+    expect(row(list, 'alpha')).not.toHaveTextContent('paused')
+  })
+
   it('calls a finished turn finished', async () => {
     world.snapshot = snapshotOf([session('alpha', 1)], { needs_you: [waitOf({ ledger_id: 'alpha', asks: 'message', message: 'All done.' })] })
     const { list } = await show()
