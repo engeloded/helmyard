@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { WebTerminal } from '@/components/advanced/WebTerminal'
+import { ChatBoundary } from '@/components/chat/ChatBoundary'
 import { ChatView } from '@/components/chat/ChatView'
 import { ChatTextSize } from '@/components/chat/ChatTextSize'
 import { SessionViewSwitch } from '@/components/chat/SessionViewSwitch'
@@ -571,6 +572,7 @@ export function SessionDetailPage() {
             </div>
           )}
           {inChat && currentSession && (
+            <ChatBoundary key={sessionId} onTerminal={openTerminal}>
             <ChatView
               key={sessionId}
               paused={isAway ? undefined : liveRow?.paused}
@@ -586,6 +588,7 @@ export function SessionDetailPage() {
               onBeside={setBesideOpen}
               onSetup={setSetup}
             />
+            </ChatBoundary>
           )}
           {/* No Card, and nothing with a filter or a transform: those would keep the full-screen
               terminal inside this panel. */}

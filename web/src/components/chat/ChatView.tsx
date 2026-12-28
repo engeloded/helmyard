@@ -24,6 +24,7 @@ import { ChatAnswers, ChatEdit, ChatRow, Clock } from './ChatRow'
 import { useAgentDialog } from './chatDialog'
 import { useAgentPlan } from './planForm'
 import { ChatBesidePanel } from './ChatBeside'
+import { ChatRowBoundary } from './ChatBoundary'
 import { useBeside } from './besideFile'
 import { SubagentBar, SubagentList, SubagentState } from './ChatSubagents'
 import { ChatAgent, countRunning, openedNow, OpenSubagent, subagentOf, useSubagents, type Subagent } from './subagentList'
@@ -456,7 +457,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                 const id = held?.drafted.get(block.id) ?? block.id
                 return (
                   <div key={id} data-row={id} data-entry={block.id} className={cn('group/row', startsPart(block) && 'pt-[22px] first:pt-0')}>
-                    {row(block)}
+                    <ChatRowBoundary of={block} draw={() => row(block)} />
                   </div>
                 )
               })}
