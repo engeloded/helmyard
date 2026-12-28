@@ -417,6 +417,12 @@
     }
 }
 
+/* A camera reads a QR code as dark squares on a light ground, so it keeps these in every theme. */
+.qr-code {
+    background: #fff;
+    color: #000;
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
     width: 6px;

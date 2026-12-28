@@ -13,10 +13,12 @@ import (
 	"syscall"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/daemon"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tailscale"
 	"github.com/engeloded/helmyard/internal/tmux"
 )
 
@@ -93,12 +95,17 @@ func runDaemon(cfg *config.Config, configPath, addr string) error {
 	default:
 		addr = cfg.Listen
 	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
 	updates, err := releases(cfg, dataDir)
 	if err != nil {
 		log.Printf("no updates of Helmyard are looked for: %v", err)
 	}
 	d, err := daemon.Start(ctx, daemon.Options{Config: cfg, DataDir: dataDir, Addr: addr, AddrBy: by, TmuxDir: tmuxDir,
-		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Updates: updates})
+		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Tailscale: tailscale.Installed(),
+		Cloudflared: cloudflared.Installed(home), Tunnel: func(folder string) *cloudflared.Service { return cloudflared.ServiceFor(home, folder) }, Updates: updates})
 	if err != nil {
 		return err
 	}

@@ -192,7 +192,8 @@ test('the bell has the questions of a connected server, also those from while th
       await view.goto(hub.state.baseURL)
       await expect(view.locator('[data-session] [data-server]').first()).toContainText('my-vm', { timeout: 20_000 })
       await view.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
-      const items = view.getByRole('list', { name: 'Notification history' }).getByRole('listitem')
+      // The test logs in anew after the restart, which the bell has as well.
+      const items = view.getByRole('list', { name: 'Notification history' }).getByRole('listitem').filter({ hasText: 'May I delete' })
       await expect(items).toHaveCount(2)
       await expect(items.first()).toContainText('the second build')
       await expect(items.first()).toContainText('my-vm')
@@ -373,7 +374,8 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     await expect(home.getByRole('button', { name: 'Notifications (1 unread)' }).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 })
     await home.waitForTimeout(3_000)
     await home.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
-    await expect(home.getByRole('list', { name: 'Notification history' }).getByRole('listitem')).toHaveCount(1)
+    // The login of the test is there as well.
+    await expect(home.getByRole('list', { name: 'Notification history' }).getByRole('listitem').filter({ hasText: 'May I delete' })).toHaveCount(1)
     await Promise.all(contexts.map((context) => context.close()))
   } finally {
     await teardown()

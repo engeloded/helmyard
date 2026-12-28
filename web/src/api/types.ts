@@ -116,7 +116,7 @@ export interface LatestOutput {
 
 export type Asks = 'question' | 'dialog' | 'plan' | 'message'
 /** An alert can also be about a usage limit, which waits for nobody. */
-export type BellAsks = Asks | 'limit'
+export type BellAsks = Asks | 'limit' | 'new_device'
 
 /** How the server says a session stands; absent when nobody can tell. */
 export type Activity = 'needs_you' | 'finished' | 'working' | 'idle'
@@ -492,6 +492,22 @@ export interface Bell {
   in_terminal?: boolean
   /** The key of the server where it rang, absent for this one. */
   server?: string
+  /** It tells of this browser's own login. */
+  own?: boolean
+}
+
+/** A browser that is logged in. */
+export interface Login {
+  id: string
+  /** Empty for a login from before there were names. */
+  name: string
+  created_at: string
+  /** Written down once an hour at most. */
+  last_used_at: string
+  /** It holds a connection open now. */
+  active: boolean
+  /** It is the browser that asks. */
+  current: boolean
 }
 
 export interface PushSubscribeRequest {
@@ -564,6 +580,8 @@ export interface ActionPrompt {
 export interface APIErrorBody {
   error?: string
   reason?: string
+  /** What the user runs so that it works the next time. */
+  command?: string
   /** The photo of a message that is no longer stored. */
   photo?: string
   /** A start that failed left this session: look at it rather than start another. */
@@ -644,6 +662,8 @@ export interface ConfigFile extends ConfigCheck {
   fields: ConfigField[]
   restart: { needed: boolean; available: boolean; how?: string; look?: string }
   started_at: string
+  /** An address that the remote access adds behind allowed_origins. */
+  remote_origin?: string
   backup?: string
 }
 

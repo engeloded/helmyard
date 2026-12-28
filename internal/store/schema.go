@@ -9,7 +9,7 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12}
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -188,6 +188,10 @@ const schemaV6 = `ALTER TABLE sessions ADD COLUMN own_subagents INTEGER NOT NULL
 // schemaV8 keeps the reasoning effort that a session was given, "" for the agent's own.
 const schemaV8 = `ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '';`
 
+// schemaV11 keeps what a logged-in browser is called, "" for those from before. The browser proposes
+// it, so it is anybody's text.
+const schemaV11 = `ALTER TABLE logins ADD COLUMN name TEXT NOT NULL DEFAULT '';`
+
 // schemaV9 are the other Helmyards that this one reaches. The key is what the pages call one, and never
 // changes; server_id is what it calls itself. No secret is here: a private key is a file.
 const schemaV9 = `
@@ -206,8 +210,8 @@ CREATE TABLE servers (
 // schemaV10 keeps how far the bell of a server was taken over, -1 before it was first read.
 const schemaV10 = `ALTER TABLE servers ADD COLUMN bell_mark INTEGER NOT NULL DEFAULT -1;`
 
-// schemaV11 keeps the last turn of a session whose end the user has seen.
-const schemaV11 = `
+// schemaV12 keeps the last turn of a session whose end the user has seen.
+const schemaV12 = `
 CREATE TABLE seen_turns (
 	session_id      TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
 	conversation_id TEXT NOT NULL,

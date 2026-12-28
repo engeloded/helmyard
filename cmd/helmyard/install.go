@@ -17,10 +17,12 @@ import (
 	"syscall"
 
 	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/install"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tailscale"
 )
 
 // host is what the installer is told of this user and machine.
@@ -38,7 +40,9 @@ func host(stdout io.Writer) (*install.Host, error) {
 	h := &install.Host{
 		OS: goos, Home: home, UID: os.Getuid(), Env: env, LoginEnv: supervisor.LoginEnv, Run: service.Run, LookPath: exec.LookPath,
 		In: os.Stdin, Out: stdout,
-		Open: func(dataDir string) (install.API, error) { return client.Open(dataDir) },
+		Open:      func(dataDir string) (install.API, error) { return client.Open(dataDir) },
+		Tailscale: tailscale.Installed(), Cloudflared: cloudflared.Installed(home),
+		Tunnel: func(folder string) *cloudflared.Service { return cloudflared.ServiceFor(home, folder) },
 	}
 	if u, err := user.Current(); err == nil {
 		h.User = u.Username
