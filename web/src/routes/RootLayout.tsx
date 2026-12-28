@@ -18,6 +18,9 @@ import { CommandPalette } from '@/components/palette/CommandPalette'
 import { NotificationBell } from '@/components/advanced/NotificationBell'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sidebar } from '@/components/simple/Sidebar'
+import { WaitNews } from '@/components/simple/WaitNews'
+import { ViewButton } from '@/components/simple/ViewButton'
 import { ToastProvider } from '@/components/ui/toast'
 import { Toaster } from '@/components/Toaster'
 import { usePaletteKey } from '@/hooks/usePaletteKey'
@@ -31,6 +34,8 @@ import { useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
 import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
 import { useInstallPrompt } from '@/lib/useInstallPrompt'
 import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
+import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
+import { useLayout } from '@/lib/view'
 import { cn } from '@/lib/utils'
 import { SHORTCUT } from '@/lib/shortcut'
 import { followHashLink } from '@/lib/hashLink'
@@ -97,7 +102,11 @@ function Shell() {
   // that case). Do NOT also check useIsMobile directly here — useCoarsePointer
   // already composes it, so `useCoarsePointer() || useIsMobile()` would be
   // redundant.
-  const showMobileShell = useCoarsePointer()
+  // Where the simple view has its sidebar, that takes the place of both shells' header and dock.
+  const layout = useLayout()
+  const hasSidebar = layout === 'sidebar'
+  const sidebar = useSidebar()
+  const showMobileShell = useCoarsePointer() && !hasSidebar
 
   // While the user types into the terminal with an on-screen keyboard, the shell ends above that
   // keyboard. On a touch screen the header and the tabs give their height to a live terminal or a chat; the page
@@ -115,7 +124,7 @@ function Shell() {
   // a phone the editor takes the place of the header too.
   const fillsPage = pathname.startsWith('/sessions/') || pathname === '/editor'
   const editorOpen = pathname === '/editor' && !!healthz?.editor?.running
-  const showHeader = !(showMobileShell && editorOpen)
+  const showHeader = !hasSidebar && !(showMobileShell && editorOpen)
 
   // Shared PWA install-prompt state. Called ONCE here so the desktop inline
   // button and the mobile overflow Sheet row read the same deferred prompt —
@@ -151,6 +160,10 @@ function Shell() {
     openResume: () => setResumeOpen(true),
   }
 
+  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} />
+
+  // The page keeps its place among these elements in every layout, so that a switch of the view loses
+  // neither the open session nor what was typed.
   return (
     <ShellContext.Provider value={shell}>
       <ToastProvider>
@@ -171,6 +184,8 @@ function Shell() {
           style={shellStyle}
         >
           <Canopy />
+          {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={() => setLaunchOpen(true)} />}
+          {layout === 'list' && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             {showHeader && (
               <header
@@ -193,9 +208,10 @@ function Shell() {
                       <Search aria-hidden="true" className="h-5 w-5" />
                     </Button>
                   </Tip>
-                  <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} />
+                  {bell}
                   {!showMobileShell && (
                     <>
+                      <ViewButton />
                       <NewWindowMenu />
                       <ModeToggle />
                       <ServersMenu />
@@ -232,6 +248,10 @@ function Shell() {
                             Secondary controls: theme, daemon status, install.
                           </SheetDescription>
                           <div className="flex flex-col divide-y divide-border">
+                            <div className="flex items-center justify-between gap-3 px-4 py-3">
+                              <span className="text-sm text-muted-foreground">{layout === 'full' ? 'Full view' : 'Simple view'}</span>
+                              <ViewButton />
+                            </div>
                             <div className="flex items-center justify-between gap-3 px-4 py-3">
                               <span className="text-sm text-muted-foreground">Theme</span>
                               <ModeToggle />
@@ -289,20 +309,23 @@ function Shell() {
                 className={cn(
                   // Positioned, so that the hidden labels inside scroll along and do not lengthen the page.
                   'relative min-w-0 flex-1 outline-none overflow-y-auto overflow-x-hidden overscroll-none',
-                  !editorOpen && (showMobileShell ? 'px-3 pt-2' : fillsPage ? 'px-4 pb-4 pt-1' : 'px-6 pb-[var(--dock-space)] pt-4'),
+                  !editorOpen && (showMobileShell ? 'px-3 pt-2' : hasSidebar ? (fillsPage ? 'px-4 pb-4 pt-3' : 'px-6 pb-8 pt-6') : fillsPage ? 'px-4 pb-4 pt-1' : 'px-6 pb-[var(--dock-space)] pt-4'),
                   // The end of a page clears the dock, and the editor ends above it.
                   showMobileShell && 'pb-[var(--dock-space)]',
                   showMobileShell && editorOpen && 'pt-[env(safe-area-inset-top)]',
                   // A chat goes to the edges.
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
                   !showMobileShell && 'group-has-[[data-chat]]/shell:pb-0',
+                  hasSidebar && !compact && 'group-has-[[data-chat]]/shell:pt-0',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:p-[env(safe-area-inset-top)_env(safe-area-inset-right)_0px_env(safe-area-inset-left)]',
                 )}
                 style={{ WebkitOverflowScrolling: 'touch' }}
               >
                 {/* A page marked data-fill-page gets the whole area and lays out its own height. */}
                 <div className="mx-auto w-full max-w-7xl has-[>[data-fill-page]]:h-full has-[>[data-fill-page]]:max-w-none">
-                  <Outlet />
+                  <SidebarWidth.Provider value={hasSidebar ? SIDEBAR_PX[sidebar.isOpen ? 'open' : 'collapsed'] : null}>
+                    <Outlet />
+                  </SidebarWidth.Provider>
                 </div>
               </main>
             </div>
@@ -310,7 +333,7 @@ function Shell() {
         </div>
 
         {/* The floating dock. It is at the root of the shell, so that no transformed ancestor holds it. */}
-        {(showMobileShell || !fillsPage) && (
+        {!hasSidebar && (showMobileShell || !fillsPage) && (
           <Dock
             place={showMobileShell ? 'thumb' : 'page'}
             onNew={() => setLaunchOpen(true)}

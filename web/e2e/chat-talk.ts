@@ -136,13 +136,16 @@ python -m pytest refunds/tests --maxfail=1
 Refunds that were already paid twice. They will be listed for you.`
 
 /** Writes what Claude's hook writes when it asks for permission. */
-export function needsPermission(talk: { id: string; file: string }, prompt = 'Claude needs your permission to use Bash') {
+export const needsPermission = (talk: { id: string; file: string }, prompt = 'Claude needs your permission to use Bash') => waits(talk, 'dialog', prompt)
+
+/** Writes what Claude's hook writes when it waits: for an answer, or with "message" after its turn. */
+export function waits(talk: { id: string; file: string }, asks: 'dialog' | 'message', prompt?: string) {
   const { env, home, work } = loadState()
   const conversation = path.basename(talk.file, '.jsonl')
   const marker = path.join(env.HELMYARD_DATA_DIR, 'markers', `${conversation}.json`)
   fs.mkdirSync(path.dirname(marker), { recursive: true })
   fs.writeFileSync(marker, JSON.stringify({
-    conversation, harness: 'claude', cwd: work, config_dir: path.join(home, '.claude'), session_id: talk.id, transcript: talk.file, asks: 'dialog',
+    conversation, harness: 'claude', cwd: work, config_dir: path.join(home, '.claude'), session_id: talk.id, transcript: talk.file, asks,
     prompt, written_at: new Date(Date.now() + 1000).toISOString(),
   }), { mode: 0o600 })
 }

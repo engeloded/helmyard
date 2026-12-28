@@ -47,20 +47,25 @@ export function SessionActions({ session, onResume, onAttach, onKill, onDelete }
   )
 }
 
-/** SessionMenu is the same on a pane of a list. What an ended session is there for stays in view, and
- *  the rest is in a menu. It lies above the link that covers the pane. */
-export function SessionMenu({ session, name, onResume, onAttach, onKill, onDelete }: SessionActionHandlers & { session: Session; name: string }) {
+/** What the menu of a session has. */
+export function useSessionItems(session: Session, { onAttach, onKill, onDelete }: Omit<SessionActionHandlers, 'onResume'>) {
   const windows = useNewWindows()
   const editor = useShell().healthz?.editor?.installed
-  if (session.state === 'stopping') return null
   const isDead = session.state === 'dead'
-  const others = [
+  return [
     { label: 'Open in new window', act: () => openInNewWindow(`/sessions/${encodeURIComponent(session.id)}`), shown: windows },
     { label: 'Open editor in new window', act: () => openInNewWindow(editorPagePath(session.cwd)), shown: windows && editor },
     { label: 'Attach', act: onAttach, shown: hasLiveTerminal(session) },
     { label: 'Kill', act: onKill, shown: !isDead },
     { label: 'Delete', act: onDelete, shown: isDead },
   ].filter((item) => item.shown)
+}
+
+/** SessionMenu is the same on a pane of a list. What an ended session is there for stays in view, and
+ *  the rest is in a menu. It lies above the link that covers the pane. */
+export function SessionMenu({ session, name, onResume, onAttach, onKill, onDelete }: SessionActionHandlers & { session: Session; name: string }) {
+  const others = useSessionItems(session, { onAttach, onKill, onDelete })
+  if (session.state === 'stopping') return null
   return (
     <span className="relative z-[1] -mr-2 flex items-center">
       {session.resumable && (

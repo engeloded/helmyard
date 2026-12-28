@@ -17,7 +17,7 @@ interface Section {
 
 export const SECTIONS: Section[] = [
   {
-    id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette editor vs code vscode update version release',
+    id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette simple full view sidebar editor vs code vscode update version release',
     groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
   },
   {

@@ -1,12 +1,13 @@
 import { cn } from '@/lib/utils'
 
-export type DotTone = 'live' | 'waiting' | 'quiet' | 'ended'
+export type DotTone = 'live' | 'waiting' | 'quiet' | 'ended' | 'away'
 
 const TONES: Record<DotTone, string> = {
   live: 'bg-glow glow-live',
   waiting: 'bg-signal glow-waiting',
   quiet: 'border-2 border-glow',
   ended: 'border border-muted-foreground',
+  away: 'border border-dashed border-muted-foreground',
 }
 
 /** StateDot is the state of a session at a glance. `label` says it in words. */

@@ -458,9 +458,10 @@
         radial-gradient(55rem 32rem at 82% 108%, hsl(var(--leaf-1) / var(--shaft)), transparent 70%);
 }
 
-/* Nothing moves or shines behind words that are read: a chat lies on the plain background. */
-.atmosphere:has([data-chat])::before,
-.atmosphere:has([data-chat]) .canopy-leaves {
+/* Nothing moves or shines behind words that are read: a chat and a phone's list of sessions lie on the
+   plain background. */
+.atmosphere:has([data-chat], [data-plain])::before,
+.atmosphere:has([data-chat], [data-plain]) .canopy-leaves {
     display: none;
 }
 

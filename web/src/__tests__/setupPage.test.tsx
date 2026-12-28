@@ -5,6 +5,7 @@ import { APIError, type ConfigField, type ConfigFile } from '../api/types'
 import { HooksPanel } from '../components/setup/HooksPanel'
 import { useAgentHooks } from '../hooks/useAgentHooks'
 import { SetupPage } from '../routes/pages/SetupPage'
+import { viewChoice } from '../lib/view'
 import { renderInRouter } from './renderInRouter'
 
 const api = vi.hoisted(() => ({
@@ -421,5 +422,17 @@ describe('VS Code in the setup', () => {
   it('is not named elsewhere', async () => {
     await openAt(5)
     expect(screen.getByRole('region', { name: 'Hooks' })).toBeInTheDocument()
+  })
+})
+
+describe('the last step', () => {
+  it('shows the two views with the full one chosen, and takes a choice at once', async () => {
+    localStorage.clear()
+    viewChoice.recall()
+    await openAt(7)
+    expect(await screen.findByRole('radio', { name: /^Full/ })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: /^Simple/ }))
+    expect(localStorage.getItem('helmyard-view')).toBe('simple')
+    viewChoice.set('full')
   })
 })

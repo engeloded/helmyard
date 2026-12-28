@@ -1,0 +1,142 @@
+import { Link, useRouterState } from '@tanstack/react-router'
+import { PanelLeftClose, Play, RotateCcw, Search } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { ModeToggle } from '@/components/ui/mode-toggle'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Tip } from '@/components/ui/tip'
+import { useSidebarKey } from '@/hooks/useSidebarKey'
+import { SHORTCUT } from '@/lib/shortcut'
+import { passFocus } from '@/lib/passFocus'
+import { sidebarChoice, useSidebar } from '@/lib/sidebar'
+import type { InstallPromptState } from '@/lib/useInstallPrompt'
+import { cn } from '@/lib/utils'
+import { Brand, isActive, navItems, type NavItem } from '@/routes/Nav'
+import { useShell } from '@/routes/shellContext'
+import { MoreMenu } from './MoreMenu'
+import { asOverview } from './pages'
+import { Rail } from './Rail'
+import { SessionList } from './SessionList'
+import { ViewButton } from './ViewButton'
+import { WaitNews } from './WaitNews'
+
+interface SidebarProps {
+  bell: ReactNode
+  install: InstallPromptState
+  onNew: () => void
+}
+
+/** Sidebar is the simple view's way around: the sessions, the pages and what the header has otherwise.
+ *  It collapses to a column of tiles, and in a narrow window it opens over the page. */
+export function Sidebar({ bell, install, onNew }: SidebarProps) {
+  const { fits, isOpen } = useSidebar()
+  const [isOver, setOver] = useState(false)
+  const href = useRouterState({ select: (s) => s.location.href })
+  useSidebarKey()
+  const choose = (choice: 'open' | 'collapsed') => {
+    sidebarChoice.set(choice)
+    passFocus('[data-sidebar-toggle]')
+  }
+  // Whatever was chosen in it is on the page below.
+  useEffect(() => setOver(false), [href, fits])
+  return (
+    <aside
+      data-sidebar
+      aria-label="Sidebar"
+      // Nothing moves on the way: a terminal beside it gets its new size once.
+      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? 'w-[16.5rem] xl:w-72' : 'w-16 py-2')}
+    >
+      <WaitNews />
+      {isOpen ? (
+        <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
+      ) : (
+        <Rail bell={bell} install={install} onNew={onNew} onExpand={() => (fits ? choose('open') : setOver(true))} />
+      )}
+      <Sheet open={isOver && !fits} onOpenChange={setOver}>
+        <SheetContent
+          side="left"
+          className="flex w-72 max-w-none flex-col p-0"
+          // The open session has the address of the page below, so that nothing changes there.
+          onClick={(event) => {
+            const isNewTab = event.ctrlKey || event.metaKey || event.shiftKey
+            if (!isNewTab && event.target instanceof Element && event.target.closest('a')) setOver(false)
+          }}
+        >
+          <SheetTitle className="sr-only">Sidebar</SheetTitle>
+          <SheetDescription className="sr-only">Your sessions and the pages of Helmyard.</SheetDescription>
+          <Open
+            install={install}
+            onNew={() => {
+              setOver(false)
+              onNew()
+            }}
+          />
+        </SheetContent>
+      </Sheet>
+    </aside>
+  )
+}
+
+const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm font-medium outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring'
+
+/** The whole sidebar. Over the page it has the Close button of a sheet in place of Collapse, and the bell
+ *  stays where it was. */
+function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
+  const { healthz, openPalette, openResume } = useShell()
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const pages = navItems(healthz).map(asOverview)
+  const link = (item: NavItem, className?: string) => {
+    const active = isActive(pathname, item)
+    return (
+      <Link key={item.to} to={item.to} aria-current={active ? 'page' : undefined} className={cn(ROW, active ? 'bg-accent text-foreground' : 'text-muted-foreground', className)}>
+        <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+        <span className="truncate">{item.label}</span>
+      </Link>
+    )
+  }
+  return (
+    <>
+      <div className={cn('flex h-14 shrink-0 items-center gap-0.5 pl-5', onCollapse ? 'pr-2' : 'pr-14')}>
+        <span className="min-w-0 flex-1">
+          <Brand />
+        </span>
+        <Tip label={`Search or start anything (${SHORTCUT})`}>
+          <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Search or start anything" onClick={openPalette}>
+            <Search aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
+        {bell}
+        {onCollapse && (
+          <Tip label="Collapse the sidebar">
+            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Collapse the sidebar" data-sidebar-toggle onClick={onCollapse}>
+              <PanelLeftClose aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          </Tip>
+        )}
+      </div>
+      <div className="flex shrink-0 gap-1.5 px-3 pb-2">
+        <Button className="min-w-0 flex-1 gap-2" onClick={onNew}>
+          <Play aria-hidden="true" className="h-4 w-4" />
+          New session
+        </Button>
+        <Tip label="Resume a past conversation">
+          <Button variant="outline" size="icon" className="shrink-0" aria-label="Resume a conversation" onClick={openResume}>
+            <RotateCcw aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
+      </div>
+      <nav aria-label="Primary" className="shrink-0 px-3 pb-2">
+        {pages.filter((item) => item.to !== '/settings').map((item) => link(item))}
+      </nav>
+      <div className="flex min-h-0 flex-1 flex-col border-t border-border">
+        <SessionList onNew={onNew} />
+      </div>
+      <div className="flex shrink-0 items-center border-t border-border py-1.5 pl-3 pr-1.5">
+        {pages.filter((item) => item.to === '/settings').map((item) => link(item, 'min-w-0 flex-1'))}
+        <ViewButton side="top" />
+        <ModeToggle />
+        <MoreMenu install={install} side="top" />
+      </div>
+    </>
+  )
+}

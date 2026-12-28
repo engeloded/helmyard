@@ -232,11 +232,17 @@ function Kept({ paths }: { paths: string[] }) {
   return <p className="py-3 text-xs text-muted-foreground">Not in use now, but kept in the config file: {paths.map(labelOf).join(', ')}.</p>
 }
 
-type Given = Omit<FormContext, 'installed'> & { fields: ConfigField[]; cards: Card[]; extras?: Record<string, ReactNode> }
+type Given = Omit<FormContext, 'installed'> & {
+  fields: ConfigField[]
+  cards: Card[]
+  extras?: Record<string, ReactNode>
+  /** What stands above the keys of a card, by its title. */
+  firsts?: Record<string, ReactNode>
+}
 
 /** SettingsForm shows the keys of one section that count as things are chosen, and changes the text
  *  of the file. One that does not count is shown all the same while it is wrong. */
-export function SettingsForm({ fields, cards, extras, ...given }: Given) {
+export function SettingsForm({ fields, cards, extras, firsts, ...given }: Given) {
   const context = { ...given, installed: fields.find((field) => field.path === 'agents.*.harness')?.choices ?? ['claude', 'codex'] }
   const { root, problems, hasHooks } = given
   const where: Where = { root, fields, hasHooks }
@@ -255,6 +261,7 @@ export function SettingsForm({ fields, cards, extras, ...given }: Given) {
           <section key={title} aria-label={title}>
             <h3 className="mb-2 px-1.5 text-sm font-semibold">{title}</h3>
             <div className="glass divide-y divide-border rounded-[1.375rem] px-4">
+              {firsts?.[title]}
               {shown.map((part) => {
                 const isIdle = !counts(pathOf(part), where)
                 return part.kind === 'entries' ? (

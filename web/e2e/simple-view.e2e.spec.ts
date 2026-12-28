@@ -1,0 +1,161 @@
+import { expect, test, type Page } from '@playwright/test'
+import { agentSizes, expectWholeScreen, launchFakeAgent } from './agent-terminal'
+import { claudeTalk, log, needsPermission, PHONE, sessionURL, waits } from './chat-talk'
+import { authenticate, daemonApi, inTerminal, kill, launch, loadState } from './helpers'
+
+// The simple view against the real daemon: the sessions beside the page, and as the first page of a
+// phone. The full view is what every other spec sees.
+
+const inSimpleView = (page: Page) => page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+const list = (page: Page) => page.getByRole('navigation', { name: 'Sessions' })
+const row = (page: Page, id: string) => list(page).locator(`a[data-item="${id}"]`)
+const group = (page: Page, name: string) => list(page).getByRole('region', { name, exact: true })
+const named = (id: string, label: string) => daemonApi().patch(`/sessions/${id}`, { label })
+
+const started: string[] = []
+const keep = <T extends { id: string }>(session: T) => {
+  started.push(session.id)
+  return session
+}
+test.afterEach(async () => {
+  for (const id of started.splice(0)) await kill(id)
+})
+
+test.describe('on a desktop', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('@small a switch of the view keeps the session and what was typed, and is remembered', async ({ page }) => {
+    const talk = keep(await claudeTalk())
+    await named(talk.id, 'the open one')
+    talk.user('hello')
+    talk.agent('hello to you')
+    await page.goto(sessionURL(talk.id))
+    await page.getByRole('button', { name: 'Chat', exact: true }).click()
+    await expect(log(page).getByText('hello to you')).toBeVisible()
+    const box = page.locator('[data-chat-box] textarea')
+    await box.fill('not sent yet')
+    await box.evaluate((el) => el.setAttribute('data-same', ''))
+
+    await page.getByRole('button', { name: 'Switch to the simple view' }).click()
+    await expect(row(page, talk.id)).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('banner')).toHaveCount(0)
+    await expect(page.locator('[data-same]')).toHaveValue('not sent yet')
+    await page.reload()
+    await expect(row(page, talk.id)).toBeVisible()
+    await page.getByRole('button', { name: 'Switch to the full view' }).click()
+    await expect(list(page)).toHaveCount(0)
+    await expect(box).toHaveValue('not sent yet')
+  })
+
+  test('what waits moves to the top, and back when it is answered', async ({ page }) => {
+    const [talk, done] = [keep(await claudeTalk()), keep(await claudeTalk())]
+    await inSimpleView(page)
+    await page.goto(loadState().baseURL + '/history')
+    await expect(row(page, talk.id)).toBeVisible()
+    needsPermission(talk, 'May it run make?')
+    waits(done, 'message', 'All done')
+    await expect(group(page, 'Needs you').locator(`[data-item="${talk.id}"]`)).toContainText('May it run make?')
+    await expect(group(page, 'Finished').locator(`[data-item="${done.id}"]`)).toBeVisible()
+    await expect(page.locator('[data-wait-news]')).toHaveText(/needs you|has finished/)
+    await row(page, talk.id).click()
+    await expect(page).toHaveURL(new RegExp(`/sessions/${talk.id}\\?view=chat|/sessions/${talk.id}$`))
+    await expect(row(page, talk.id)).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('the keys go from the session to the list and back', async ({ page }) => {
+    const [first, second] = [keep(await claudeTalk()), keep(await claudeTalk())]
+    await inSimpleView(page)
+    await page.goto(sessionURL(first.id))
+    await expect(row(page, second.id)).toBeVisible()
+    await page.locator('body').press('F6')
+    await expect(row(page, first.id)).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowUp')
+    await expect(row(page, first.id)).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem', { name: 'Kill' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await row(page, first.id).focus()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('main')))).toBe(true)
+  })
+
+  test('collapsing gives a terminal its new size once', async ({ page }) => {
+    const agent = keep(await launchFakeAgent())
+    await inTerminal(page, agent)
+    await inSimpleView(page)
+    await page.goto(sessionURL(agent.id))
+    const before = await expectWholeScreen(page)
+    const sizes = agentSizes(agent).length
+    await page.getByRole('button', { name: 'Collapse the sidebar' }).click()
+    await expect.poll(() => agentSizes(agent).length).toBeGreaterThan(sizes)
+    const after = await expectWholeScreen(page)
+    expect(Number(after.grid.split('x')[0])).toBeGreaterThan(Number(before.grid.split('x')[0]))
+    expect(agentSizes(agent)).toHaveLength(sizes + 1)
+  })
+
+  test('the panels go by the room beside the sidebar', async ({ page }) => {
+    const talk = keep(await claudeTalk())
+    await inSimpleView(page)
+    await page.goto(sessionURL(talk.id))
+    const aside = page.getByRole('complementary', { name: 'Files and timeline' })
+    await expect(aside).toBeVisible()
+    await page.setViewportSize({ width: 1100, height: 800 })
+    await expect(aside).toHaveCount(0)
+    await expect(list(page)).toBeVisible()
+    await page.setViewportSize({ width: 900, height: 800 })
+    await page.getByRole('button', { name: 'Open the sidebar' }).click()
+    const over = page.getByRole('dialog', { name: 'Sidebar' })
+    await over.getByRole('link', { name: 'History' }).click()
+    await expect(over).toHaveCount(0)
+    await expect(page).toHaveURL(/\/history$/)
+  })
+
+  test('the Settings show both views', async ({ page }) => {
+    const { baseURL } = await authenticate(page)
+    await page.goto(baseURL + '/settings/general')
+    await expect(page.getByRole('radio', { name: /^Full/ })).toBeChecked()
+    await page.getByRole('radio', { name: /^Simple/ }).check()
+    await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
+    await expect(page.getByRole('radio', { name: /^Simple/ })).toBeChecked()
+  })
+})
+
+test.describe('on a phone', () => {
+  test.use(PHONE)
+
+  test('@small the list is the first page, and a session leads back to its place there', async ({ page }) => {
+    const sessions = []
+    for (let i = 0; i < 12; i++) sessions.push(keep(await launch('claude', `phone ${i}`)))
+    const talk = keep(await claudeTalk())
+    needsPermission(talk)
+    await inSimpleView(page)
+    await authenticate(page)
+    await expect(group(page, 'Needs you').locator(`[data-item="${talk.id}"]`)).toBeVisible()
+    const last = row(page, sessions[11].id)
+    await last.scrollIntoViewIfNeeded()
+    const place = await page.locator('#main-content').evaluate((el) => el.scrollTop)
+    expect(place).toBeGreaterThan(0)
+    await last.tap()
+    await expect(page).toHaveURL(new RegExp(sessions[11].id))
+    await page.getByRole('button', { name: /^All sessions, \d+ waiting$/ }).tap()
+    await expect(last).toBeInViewport()
+    expect(await page.locator('#main-content').evaluate((el) => el.scrollTop)).toBe(place)
+
+    // One that waits opens in Chat, which its address asks for only at first.
+    const entries = () => page.evaluate(() => (window as unknown as { navigation: { currentEntry: { index: number } } }).navigation.currentEntry.index)
+    const home = await entries()
+    await row(page, talk.id).tap()
+    await expect(page.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page).toHaveURL(new RegExp(`/sessions/${talk.id}$`))
+    await page.getByRole('button', { name: /^All sessions/ }).tap()
+    await expect(row(page, talk.id)).toBeVisible()
+    expect(await entries()).toBe(home)
+
+    // An alert opens a session with nothing before it.
+    await page.goto(sessionURL(talk.id))
+    await page.getByRole('button', { name: /^All sessions/ }).tap()
+    await expect(row(page, talk.id)).toBeVisible()
+  })
+})
