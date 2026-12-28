@@ -49,6 +49,10 @@ const (
 	RefusedModel   MessageRefusal = "model"
 	// RefusedStays means that the page on the screen did not close.
 	RefusedStays MessageRefusal = "stays"
+	// RefusedUnanswered means that the question was still on the screen after its answer.
+	RefusedUnanswered MessageRefusal = "unanswered"
+	// RefusedUnseen means that the agent has not shown what the last key did.
+	RefusedUnseen MessageRefusal = "unseen"
 	// RefusedChanged means that the plan is not the one the user read, or that the agent has begun
 	// with it.
 	RefusedChanged MessageRefusal = "changed"

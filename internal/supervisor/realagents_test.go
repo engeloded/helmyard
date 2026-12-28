@@ -1,7 +1,8 @@
 //go:build realagents && linux
 
 // These tests run the real claude and codex programs and so cost model turns: two for each
-// of the four cases of TestRealAgents, and one for each agent in TestRealAgentsFolders. They never run by default. Run them with a clean environment, so that no
+// of the four cases of TestRealAgents, one for each agent in TestRealAgentsFolders, and one in
+// TestRealAgentsNumberedChoice. They never run by default. Run them with a clean environment, so that no
 // agent reports to anything that variables of the calling shell point at:
 //
 //	go test -c -tags realagents -o /tmp/hy-real.test ./internal/supervisor
@@ -461,4 +462,45 @@ func TestRealAgentsFolders(t *testing.T) {
 			return err == nil && pid == 0
 		})
 	})
+}
+
+// One turn: a permission request of Claude has a line that takes text, where a digit is text too. A
+// tap on another line is still an answer.
+func TestRealAgentsNumberedChoice(t *testing.T) {
+	cleanEnvironment(t)
+	r, model := newRealRig(t, store.HarnessClaude, false)
+	r.spec.Command = append(slices.Clone(r.spec.Command), "--permission-mode", "default")
+	r.agents["real"] = r.spec
+	req := r.request("real")
+	req.Model, req.Prompt = model, "Run exactly this one Bash command and nothing else: gh pr view 1 --json state"
+	row := r.launched(req)
+	var got AgentScreen
+	asks := func(line string) {
+		t.Helper()
+		r.await(row, line, func() bool {
+			r.reconcile()
+			var err error
+			if got, err = r.AgentScreen(ctx, row.ID); err != nil {
+				t.Fatal(err)
+			}
+			return strings.Contains(got.Text, line)
+		})
+	}
+	press := func(key string) {
+		t.Helper()
+		if why, err := r.PressDialogKey(ctx, row.ID, key, Seen{Text: got.Text, Reading: got.Reading}); why != "" || err != nil {
+			t.Fatalf("%s: %q, %v\n%s", key, why, err, r.screen(row))
+		}
+	}
+	asks("❯ 1. Yes")
+	press("Down")
+	asks("❯ 2. Yes, and don’t ask again for: gh pr")
+	press("1")
+	if shown := r.screen(row); strings.Contains(shown, "Do you want to proceed?") {
+		t.Fatalf("it still asks:\n%s", shown)
+	}
+	raw, err := os.ReadFile(r.transcript(r.row(row.ID)))
+	if err != nil || strings.Contains(string(raw), "doesn't want to proceed") {
+		t.Fatalf("it was not approved: %v", err)
+	}
 }
