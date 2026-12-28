@@ -19,12 +19,17 @@ interface Props {
   onRestarted: () => void
   /** The way whose steps are open while no address is set up. */
   way?: RemoteWay
+  onWayUsed?: () => void
+  /** The Settings have changes that are not saved. */
+  unsaved?: boolean
+  /** Of the daemon that the page last heard of: another one is asked for the address at once. */
+  startedAt?: string
 }
 
 /** The address of this Helmyard for other devices, and the login of one more of them. */
-export function RemoteSettings({ allowed = [], toast, onRestarted, way }: Props) {
+export function RemoteSettings({ allowed = [], toast, onRestarted, way, onWayUsed, unsaved, startedAt = '' }: Props) {
   const [changing, setChanging] = useState(false)
-  const { data, error, reload } = usePolled('remote', '', changing ? CHANGING_MS : EVERY_MS, getRemote)
+  const { data, error, reload } = usePolled('remote', startedAt, changing ? CHANGING_MS : EVERY_MS, getRemote)
   useEffect(() => setChanging(data?.changing === true), [data])
   if (!data) {
     return (
@@ -47,9 +52,10 @@ export function RemoteSettings({ allowed = [], toast, onRestarted, way }: Props)
   }
   return (
     <>
-      <ClosePlainAddress status={data} toast={toast} onClosed={restarted} onChanged={onRestarted} />
+      <ClosePlainAddress status={data} toast={toast} onClosed={restarted} onChanged={onRestarted} unsaved={unsaved} />
       <AddressPanel
         way={way}
+        onWayUsed={onWayUsed}
         status={data}
         allowed={allowed}
         toast={toast}

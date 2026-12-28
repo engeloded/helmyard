@@ -23,6 +23,7 @@ interface Props {
   reload: () => void
   onRestarted: () => void
   way?: RemoteWay
+  onWayUsed?: () => void
 }
 
 /** The other https addresses of the configuration, which need nothing from here. */
@@ -41,7 +42,7 @@ function UnderNetwork({ origins }: { origins: string[] }) {
 }
 
 /** The one address that is set up from here: none yet, or what it is and how to change or remove it. */
-export function AddressPanel({ status, allowed, toast, reload, onRestarted, way }: Props) {
+export function AddressPanel({ status, allowed, toast, reload, onRestarted, way, onWayUsed }: Props) {
   const [wantsEdit, setEditing] = useState(false)
   // The address can be removed elsewhere while its form is open.
   const editing = wantsEdit && status.way !== ''
@@ -108,7 +109,8 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted, way 
               />}
             {!status.problem && status.ways.length > 0 && (status.way === '' || editing) && (
               <SetAddress
-                way={editing ? undefined : way}
+                way={way}
+                onWayUsed={onWayUsed}
                 status={status}
                 alsoAllowed={alsoAllowed}
                 busy={busy}

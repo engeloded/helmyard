@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { applyConfig, getConfig, saveConfig } from '@/api/client'
+import { applyConfig, getConfig, getRemote, saveConfig } from '@/api/client'
 import { APIError, type ConfigFile } from '@/api/types'
 import { setValue } from '@/lib/config/configText'
 import { errorMessage } from '@/lib/errorMessage'
@@ -14,6 +14,8 @@ const STAYS_MS = 10_000
 export type CloseStep =
   | { phase: 'idle'; error?: string }
   | { phase: 'working' }
+  /** The daemon does not offer it any more. Nothing was written. */
+  | { phase: 'unavailable'; warning?: string }
   /** The file cannot be changed from here. Nothing was. */
   | { phase: 'by-hand'; path: string; why: string }
   | { phase: 'other-changes' }
@@ -34,12 +36,13 @@ const saidBy = (error: unknown) =>
 /** The file is ahead of the daemon only by the change that this makes, so a restart is all that is left. */
 const isOnlyOurs = (file: ConfigFile, listen: string) => file.changed.length === 1 && file.changed[0] === 'listen' && file.settings?.listen === listen
 
-/** Sets listen to this computer only and restarts the daemon. `address` is where it listens now. */
+/** The only proof that it is closed: the file says so, and the daemon runs with the file. */
+const runsIt = (file: ConfigFile, listen: string) => file.settings?.listen === listen && !file.restart.needed
+
+/** Sets listen to this computer only and restarts the daemon. */
 export function useClosePlainAddress({ onChanged, onClosed }: Done) {
   const [step, setStep] = useState<CloseStep>({ phase: 'idle' })
   const running = useRef(false)
-  /** The start of the daemon when the file was written, from when on only the restart is asked for. */
-  const written = useRef<string | null>(null)
   const gone = useRef(false)
   useEffect(() => {
     gone.current = false
@@ -53,12 +56,22 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     onClosed()
   }
 
-  const restart = async (before: string) => {
+  /** Says how it went, by the configuration as it was read last. */
+  const judge = (now: ConfigFile, listen: string) => {
+    if (runsIt(now, listen)) return closed()
+    setStep({ phase: 'idle', error: `Helmyard does not run with listen: ${listen}. Look at the Settings.` })
+  }
+
+  const restart = async (before: string, listen: string) => {
     let answered = false
     try {
       const answer = await applyConfig()
       if (gone.current) return
-      if (!answer.restarting) return closed()
+      if (!answer.restarting) {
+        const now = await getConfig()
+        if (!gone.current) judge(now, listen)
+        return
+      }
       before = answer.started_at
       answered = true
     } catch (error) {
@@ -71,10 +84,10 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     if (gone.current) return
     if (!now) return setStep({ phase: 'late' })
     if (now.started_at === before) return setStep({ phase: 'saved', error: 'No answer came, and Helmyard did not restart.' })
-    closed()
+    judge(now, listen)
   }
 
-  /** Writes the change. Gives the start time of the daemon when only its restart is left, else null. */
+  /** Reads the file and writes the change. Gives the start time of the daemon when a restart is left, else null. */
   const write = async (listen: string): Promise<string | null> => {
     const file = await getConfig()
     if (gone.current) return null
@@ -85,6 +98,10 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     if (file.withheld || !file.valid || !file.settings) return byHand(file.withheld ?? 'it is not valid')
     if (file.restart.needed && !isOnlyOurs(file, listen)) {
       setStep({ phase: 'other-changes' })
+      return null
+    }
+    if (runsIt(file, listen)) {
+      closed()
       return null
     }
     let saved = file
@@ -99,7 +116,6 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
       if (gone.current) return null
       onChanged?.()
     }
-    written.current = saved.started_at
     if (saved.restart.needed && !saved.restart.available) {
       setStep({ phase: 'restart-by-hand', how: saved.restart.how ?? '' })
       return null
@@ -107,14 +123,18 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     return saved.started_at
   }
 
-  const close = async (address: string) => {
+  const close = async () => {
     if (running.current) return
     running.current = true
-    const retry = step.phase === 'saved' ? written.current : null
     setStep({ phase: 'working' })
     try {
-      const before = retry ?? (await write(`${THIS_MACHINE}:${readListen(address).port}`))
-      if (before !== null && !gone.current) await restart(before)
+      // The status that the card shows can be old, and an address that is not well now must not be the only one.
+      const status = await getRemote()
+      if (gone.current) return
+      if (!status.open_listen) return setStep({ phase: 'unavailable', warning: status.warning })
+      const listen = `${THIS_MACHINE}:${readListen(status.open_listen).port}`
+      const before = await write(listen)
+      if (before !== null && !gone.current) await restart(before, listen)
     } catch (error) {
       if (gone.current) return
       const changed = error instanceof APIError && error.body.reason === 'config_changed'

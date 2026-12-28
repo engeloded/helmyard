@@ -506,7 +506,8 @@ describe('Other devices in the setup', () => {
     press('Next')
     expect(screen.getByText(then)).toBeInTheDocument()
     press('Finish')
-    await waitFor(() => expect(router.state.location.href).toBe(`/settings/remote?way=${word}`))
+    await waitFor(() => expect(router.state.location.href).toBe('/settings/remote'))
+    expect(router.state.location.state.remoteWay).toBe(word)
     expect(api.saveConfig).not.toHaveBeenCalled()
   })
 
@@ -522,7 +523,8 @@ describe('Other devices in the setup', () => {
     press('Finish')
     expect(await screen.findByText(/This page goes on by itself/)).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/setup')
-    await waitFor(() => expect(router.state.location.href).toBe('/settings/remote?way=tailscale'), { timeout: 3000 })
+    await waitFor(() => expect(router.state.location.href).toBe('/settings/remote'), { timeout: 3000 })
+    expect(router.state.location.state.remoteWay).toBe('tailscale')
   })
 
   it('says where to go on when the page cannot do it itself', async () => {
