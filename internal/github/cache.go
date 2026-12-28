@@ -61,9 +61,21 @@ type data struct {
 type cacheFile struct {
 	data
 	Memory memory `json:"memory"`
-	// GapsSince is when the first read was, if it did not hold all: what it left out is not news when
-	// it shows up later, unless it was opened after that.
-	GapsSince time.Time `json:"gaps_since,omitzero"`
+	Gaps   gaps   `json:"gaps,omitzero"`
+}
+
+// gaps says of each list since when a part of it was never seen: the time of a first read that did not
+// hold all of it, zero once a read did. What shows up then is not news, unless it was opened after
+// that time.
+type gaps struct {
+	Mine   time.Time `json:"mine,omitzero"`
+	Review time.Time `json:"review,omitzero"`
+}
+
+// unseen says that one of which nothing is known can be one that was left out.
+func unseen(since time.Time, n node, known memory) bool {
+	_, there := known[n.ID]
+	return !there && !since.IsZero() && !n.CreatedAt.After(since)
 }
 
 // State is what is known, how old it is and what is being done about it.
@@ -114,7 +126,7 @@ type Cache struct {
 	cancel  context.CancelFunc
 	data    data
 	memory  memory // nil before the first read, which then is silent
-	gaps    time.Time
+	gaps    gaps
 	problem *Problem
 	changed time.Time
 
@@ -146,7 +158,7 @@ func NewCache(o Options) *Cache {
 		return c
 	}
 	if kept, ok := load(o.File); ok && kept.Host == o.Host {
-		c.data, c.memory, c.gaps = kept.data, kept.Memory, kept.GapsSince
+		c.data, c.memory, c.gaps = kept.data, kept.Memory, kept.Gaps
 	}
 	c.changed = o.Now().UTC()
 	return c
@@ -205,7 +217,7 @@ func (c *Cache) Turn(on bool) {
 	if c.cancel != nil {
 		c.cancel()
 	}
-	c.data, c.memory, c.gaps, c.problem, c.changed = data{}, nil, time.Time{}, nil, c.now().UTC()
+	c.data, c.memory, c.gaps, c.problem, c.changed = data{}, nil, gaps{}, nil, c.now().UTC()
 	c.forced, c.opened, c.waits, c.failures, c.unknowns, c.logged = false, false, false, 0, 0, ""
 	c.last, c.next, c.button, c.every = time.Time{}, time.Time{}, time.Time{}, refreshEvery
 	c.mu.Unlock()
@@ -358,16 +370,13 @@ func (c *Cache) take(found answer) {
 			alerts = append(alerts, a)
 		}
 	}
-	gaps := c.gaps
+	wholeMine, wholeReview := !found.partial && found.mineTotal <= wanted, !found.partial && found.reviewTotal <= wanted
+	left := c.gaps
 	if silent {
-		gaps = time.Time{}
-		if found.partial || found.mineTotal > wanted {
-			gaps = now.UTC()
-		}
+		left = gaps{Mine: now.UTC(), Review: now.UTC()}
 	}
 	for _, n := range found.mine {
-		_, known := before[n.ID]
-		quiet := silent || !known && !gaps.IsZero() && !n.CreatedAt.After(gaps)
+		quiet := silent || unseen(left.Mine, n, before)
 		headSince := before.headSince(n, quiet, now)
 		old := previous[n.ID]
 		one, ok := classify(n, old, old != nil && before[n.ID].Head == n.HeadOid, headSince, now)
@@ -378,7 +387,7 @@ func (c *Cache) take(found answer) {
 	}
 	for _, n := range found.review {
 		if one, ok := basic(n, RoleReview); ok {
-			add(one, time.Time{}, silent)
+			add(one, time.Time{}, silent || unseen(left.Review, n, before))
 		}
 	}
 	if unknown {
@@ -392,7 +401,13 @@ func (c *Cache) take(found answer) {
 	if found.remaining >= 0 && found.remaining < lowQuota {
 		every = lowEvery
 	}
-	complete := !found.partial && found.mineTotal <= wanted && found.reviewTotal <= wanted
+	if wholeMine {
+		left.Mine = time.Time{}
+	}
+	if wholeReview {
+		left.Review = time.Time{}
+	}
+	complete := wholeMine && wholeReview
 	next := data{
 		Login: found.login, Host: c.host, FetchedAt: now.UTC(), Items: items,
 		Truncated: found.mineTotal > wanted || found.reviewTotal > wanted, Partial: found.partial,
@@ -402,13 +417,13 @@ func (c *Cache) take(found answer) {
 		next.Partial != c.data.Partial || !reflect.DeepEqual(next.Items, c.data.Items)
 
 	c.mu.Unlock()
-	if err := save(c.file, cacheFile{next, kept, gaps}); err != nil {
+	if err := save(c.file, cacheFile{next, kept, left}); err != nil {
 		log.Printf("github: the list of pull requests is not saved: %v", err)
 	}
 	c.alerts(alerts)
 	c.mu.Lock()
 
-	c.data, c.memory, c.gaps, c.every = next, kept, gaps, every
+	c.data, c.memory, c.gaps, c.every = next, kept, left, every
 	c.problem, c.waits, c.failures, c.logged = nil, false, 0, ""
 	if moved {
 		c.changed = now.UTC()

@@ -14,7 +14,7 @@ const listQuery = `query($asked:String!,$n:Int!){
   rateLimit{remaining resetAt}
   viewer{login pullRequests(first:$n,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{id repository{isArchived}}}}
   asked: search(type:ISSUE,query:$asked,first:$n){issueCount nodes{... on PullRequest{
-    id number title url isDraft updatedAt headRefName baseRefName repository{nameWithOwner} author{login}}}}
+    id number title url isDraft createdAt updatedAt headRefName baseRefName repository{nameWithOwner} author{login}}}}
 }`
 
 // detailQuery reads the user's own, a batch at a time.

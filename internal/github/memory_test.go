@@ -224,3 +224,12 @@ func TestGreenNotYetWorkedOutAtTheSilentReadStaysQuiet(t *testing.T) {
 		t.Errorf("after it was held: %q", got)
 	}
 }
+
+// Not knowing at the silent read whether it is ready hides no failure that comes after.
+func TestFailureAfterAnUnsettledSilentReadRings(t *testing.T) {
+	w := &watch{at: now}
+	w.read(t, 0, true, pullJSON(opts{state: "UNKNOWN", mergeable: "UNKNOWN"}, ok("test")))
+	if got := said(w.read(t, time.Minute, true, pullJSON(opts{}, ok("test"), bad("late")))); got != "failed" {
+		t.Errorf("%q", got)
+	}
+}

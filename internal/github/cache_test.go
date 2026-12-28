@@ -317,3 +317,35 @@ func TestAfterAnIncompleteFirstRead(t *testing.T) {
 		}
 	}
 }
+
+// An older request for a review that a partial first read did not hold is not news. Once a read held
+// all of them, one that shows up is.
+func TestReviewsAfterAPartialFirstRead(t *testing.T) {
+	asked := func(i int) node {
+		n := named(pullJSON(opts{}), i)
+		n.CreatedAt = now.Add(-time.Hour)
+		return n
+	}
+	r := newRig(t, true)
+	answer := func(partial bool, reviews ...node) {
+		r.gh.reset()
+		text := list("someone", 0, nil, reviews...)
+		if partial {
+			text = strings.Replace(text, `{"data"`, `{"errors":[{"type":"FORBIDDEN"}],"data"`, 1)
+		}
+		r.gh.write(t, "answer", text)
+	}
+	answer(true)
+	r.after(0)
+	r.start(true) // it is remembered over a restart
+	answer(false, asked(1))
+	r.after(refreshEvery)
+	if got := said(r.alerts[len(r.alerts)-1]); got != "review(old)" {
+		t.Errorf("an older one: %q", got)
+	}
+	answer(false, asked(1), asked(2))
+	r.after(refreshEvery)
+	if got := said(r.alerts[len(r.alerts)-1]); got != "review(old) review" {
+		t.Errorf("after a whole read: %q", got)
+	}
+}

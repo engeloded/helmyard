@@ -97,10 +97,12 @@ func (m memory) note(c classified, headSince time.Time, silent bool, now time.Ti
 	if outcome == "" && mayBeGreen && sameHead && before.Outcome == outcomeGreen {
 		outcome = outcomeGreen
 	}
-	if before.Pending && sameHead {
+	// What the silent read could not tell silences a green one alone, never a failure that came after.
+	pending := before.Pending && sameHead
+	if pending && outcome == outcomeGreen {
 		silent = true
 	}
-	e.Pending = outcome == "" && mayBeGreen && silent
+	e.Pending = outcome == "" && mayBeGreen && (silent || pending)
 	if c.Role == RoleMine {
 		if !sameHead || before.Signature != c.signature {
 			e.Changed = now
