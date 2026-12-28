@@ -103,7 +103,7 @@ class Suite:
         """The test's own files, those of now also in a container that is used again."""
         files = subprocess.run(["tar", "cf", "-", "-C", HERE, "agent.py", "-C", f"{HERE}/guest", ".", "-C", f"{self.source}/internal/hooks/testdata", "fake-codex.py"],
                                stdout=subprocess.PIPE, check=True).stdout
-        box.must("mkdir -p /opt/test && tar xf - -C /opt/test --no-same-owner", stdin=files)
+        box.must("mkdir -p /opt/test && tar xf - -C /opt/test --no-same-owner && chmod -R a+rX /opt/test && chmod 755 /opt/test/as", stdin=files)
 
     def furnish(self, box, role):
         """Puts files, releases and programs into a new container."""

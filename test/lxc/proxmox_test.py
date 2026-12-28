@@ -22,16 +22,22 @@ class Stand(Host):
         super().__init__("abc123", "store", "vmbr0", notes)
         self.others, self.disks, self.failure, self.half = set(others), set(disks), failure, half
         self.names, self.calls = {}, []
+        self.busy, self.pause = 0, 0  # how often a disk cannot be removed
 
     def command(self, *words, **_):
         self.calls.append(" ".join(words))
         if words[:2] == ("pvesh", "get"):
             return Done(0, "500\n")
         if words[:2] == ("pvesm", "list"):
-            return Done(0, "Volid\n" + ("store:disk\n" if int(words[-1]) in self.disks else ""))
+            return Done(0, "Volid\n" + (f"store:disk-{words[-1]}  subvol\n" if int(words[-1]) in self.disks else ""))
+        if words[:2] == ("pvesm", "free"):
+            self.busy -= 1
+            if self.busy >= 0:
+                return Done(1, "", "dataset is busy")
+            self.disks.discard(int(words[2].rpartition("-")[2]))
         if words[:2] == ("pct", "config"):
             name = self.names.get(int(words[2]))
-            return Done(0, f"arch: amd64\nhostname: {name}\n") if name else Done(2, "", "does not exist")
+            return Done(0, f"arch: amd64\nhostname: {name}\nrootfs: store:disk-{words[2]},size=8G\n") if name else Done(2, "", "does not exist")
         if words[:2] in (("pct", "create"), ("pct", "clone")):
             number = int(words[2] if words[1] == "create" else words[3])
             if number in self.others:
@@ -40,9 +46,13 @@ class Stand(Host):
                     self.names[number] = words[words.index("--hostname") + 1]
                 return Done(255, "", self.failure.format(number))
             self.names[number] = words[words.index("--hostname") + 1]
+            self.disks.add(number)
             return Done(0, "")
         if words[:2] == ("pct", "destroy"):
             self.names.pop(int(words[2]))
+            if self.busy:
+                return Done(0, "", "WARN: failed to delete mountpoint volume: dataset is busy")
+            self.disks.discard(int(words[2]))
         return Done(0, "")
 
     def changes(self):
@@ -83,6 +93,31 @@ class Numbers(unittest.TestCase):
 
     def test_a_number_with_a_disk_is_passed(self):
         self.assertEqual(Stand(self.notes, disks={500}).create("one", "a-template").number, 501)
+
+    def test_a_disk_that_the_host_is_busy_with_is_removed_later(self):
+        host = Stand(self.notes)
+        host.create("one", "a-template")
+        host.busy = 3
+        self.assertEqual((host.end(), host.disks), ([], set()))
+
+    def test_a_disk_that_stays_is_told_and_one_of_somebody_else_is_left(self):
+        host = Stand(self.notes)
+        host.create("one", "a-template")
+        host.busy = 1000
+        self.assertEqual((host.end(), host.disks), (["store:disk-500 of helmyard-lxc-abc123-one"], {500}))
+        host = Stand(self.notes)
+        box = host.create("one", "a-template")
+        host.busy, real = 1000, host.command
+
+        def command(*words, **more):
+            done = real(*words, **more)
+            if words[:2] == ("pct", "destroy"):
+                host.names[500] = "somebody-elses"
+            return done
+
+        host.command = command
+        self.assertFalse(box.destroy())
+        self.assertFalse([call for call in host.calls if call.startswith("pvesm free")])
 
     def test_it_gives_up_after_some_numbers(self):
         host = Stand(self.notes, others=range(500, 600))

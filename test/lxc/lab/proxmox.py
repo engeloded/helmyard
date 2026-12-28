@@ -13,6 +13,7 @@ import time
 PREFIX = "helmyard-lxc"
 TRIES = 8  # numbers, for one container
 TAKEN = re.compile(r"already (exists|used|in use)|exists already|config file already|can't lock file|got lock timeout|is locked", re.I)
+FREE_TRIES = 30  # to remove a disk that the host is busy with, a few seconds apart
 MOST = 4  # containers at once, the stopped one that the others are cloned from included
 GUEST_ENV = ["env", "-i", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LANG=C.UTF-8"]
 
@@ -40,7 +41,9 @@ class Host:
     def __init__(self, run_id, storage, bridge, notes):
         self.run_id, self.storage, self.bridge, self.notes = run_id, storage, bridge, notes
         self.made = {}  # number: name
+        self.left = []  # (box, disk): removed as a container, but its disk stayed
         self.is_ending = False
+        self.pause = 3  # seconds between two tries
         self.is_making = False  # a signal waits meanwhile: a container that is half made has no owner yet
         self.lock = threading.RLock()
 
@@ -147,8 +150,9 @@ class Host:
                 name = self.made[number]
                 if keep:
                     print(f"kept: container {number}, {name}", flush=True)
-                elif not Box(self, number, name).destroy(ending=True):
+                elif not Box(self, number, name).destroy(ending=True) and number in self.made:
                     left.append(f"{number} {name}")
+            left += [f"{disk} of {box.name}" for box, disk in self.left if not box.free(disk, ending=True)]
         return left
 
 
@@ -224,10 +228,27 @@ class Box:
             # Never made, gone, or somebody else's by now.
             self.host.made.pop(self.number, None)
             return True
+        disk = re.search(r"^rootfs: ([^,\s]+)", self._pct("config", ending=ending).out, re.M)
         self._pct("stop", ending=ending)
         done = self._pct("destroy", ending=ending)
-        if done.ok:
-            self.host.made.pop(self.number, None)
-        else:
+        if not done.ok:
             print(f"container {self.number} could not be destroyed: {done.said.strip()}", flush=True)
-        return done.ok
+            return False
+        self.host.made.pop(self.number, None)
+        if disk and not self.free(disk.group(1), ending):
+            self.host.left.append((self, disk.group(1)))
+            return False
+        return True
+
+    def free(self, disk, ending):
+        """The host can be busy with a disk for a moment. Then pct destroys the container, only warns and leaves the disk."""
+        for _ in range(FREE_TRIES):
+            rows = self.host.command("pvesm", "list", self.host.storage, "--vmid", str(self.number), ending=ending)
+            if rows.ok and disk not in rows.out.split():
+                return True
+            if self.host.name_of(self.number, ending):
+                break  # somebody has the number by now, and the disk's name can be theirs
+            if not self.host.command("pvesm", "free", disk, ending=ending).ok:
+                time.sleep(self.host.pause)
+        print(f"the disk {disk} of {self.name} is left: look at it", flush=True)
+        return False
