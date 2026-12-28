@@ -23,6 +23,8 @@ func (s *Server) remoteTable() map[string]http.HandlerFunc {
 		"GET /api/remote/tailscale": s.tailscaleStatus,
 		// What an earlier change could not take away.
 		"DELETE /api/remote/leftovers": s.clearLeftovers,
+		// Whether what leads here is as it should be, now and not at the next look of the daemon.
+		"POST /api/remote/look": s.lookAtRemote,
 	}
 }
 

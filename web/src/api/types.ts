@@ -576,6 +576,8 @@ export interface ActionPrompt {
 export interface APIErrorBody {
   error?: string
   reason?: string
+  /** What the user runs so that it works the next time. */
+  command?: string
   /** The photo of a message that is no longer stored. */
   photo?: string
   /** A start that failed left this session: look at it rather than start another. */

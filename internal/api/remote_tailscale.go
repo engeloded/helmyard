@@ -115,7 +115,7 @@ func nextStep(state tailscale.State, goos string) TailscaleStatus {
 func refuseTailscale(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, tailscale.ErrDenied):
-		writeJSON(w, http.StatusConflict, apiError{Reason: reasonDenied, Error: "Tailscale does not let your user change what it serves. Allow it once, and try again: " + operatorCommand()})
+		writeJSON(w, http.StatusConflict, apiError{Reason: reasonDenied, Command: operatorCommand(), Error: "Tailscale does not let your user change what it serves. Allow it once, and try again: " + operatorCommand()})
 	case errors.Is(err, tailscale.ErrTaken):
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonPortTaken, Error: "Tailscale serves something else at this port already, which stays as it is: take another port"})
 	case errors.Is(err, tailscale.ErrMissing):

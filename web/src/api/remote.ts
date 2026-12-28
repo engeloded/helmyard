@@ -1,7 +1,7 @@
 // What GET, PUT and DELETE /api/remote and the login code for a device say.
 
 /** How an address leads here. The daemon lists those that can be set up. */
-export type RemoteWay = 'other'
+export type RemoteWay = 'tailscale' | 'other'
 
 export interface RemoteStatus {
   /** "" without a record of an address. */
@@ -15,6 +15,10 @@ export interface RemoteStatus {
   problem?: string
   /** A newer version made the record, and only that one removes it. */
   newer?: boolean
+  /** What is wrong with an address that is in force. */
+  warning?: string
+  /** What Helmyard made for an earlier address and could not take away. */
+  leftovers: RemoteLeftover[]
   ways: RemoteWay[]
   /** The https addresses in force, for each of which there can be a QR code. */
   origins: string[]
@@ -24,13 +28,42 @@ export interface RemoteStatus {
   started_at: string
 }
 
-export interface RemoteRequest {
-  way: RemoteWay
-  origin: string
+export type RemoteRequest = (
+  | { way: 'other'; origin: string }
+  /** The daemon knows the address by itself. */
+  | { way: 'tailscale'; port: number }
+) & {
   /** Save an address that the check could not prove. */
   anyway?: boolean
   /** Save although the page that asks loses its own address. */
   leave?: boolean
+}
+
+export interface RemoteLeftover {
+  origin: string
+  /** Takes it away by hand. */
+  command: string
+}
+
+export type TailscaleState = 'missing' | 'signed_out' | 'stopped' | 'no_https' | 'ready'
+
+/** What is at a port now: nothing, what leads here, the user's own, or anything that Funnel opens to all. */
+export type TailscaleEntry = 'none' | 'ours' | 'foreign' | 'public'
+
+export interface TailscalePort {
+  port: number
+  origin: string
+  entry: TailscaleEntry
+}
+
+export interface TailscaleStatus {
+  state: TailscaleState
+  /** The user's next step, with a command or a page for it. */
+  do?: string
+  command?: string
+  link?: string
+  /** Empty unless the state is ready. */
+  ports: TailscalePort[]
 }
 
 export interface RemoteAnswer {

@@ -1,5 +1,13 @@
 import type { RemoteStatus } from '@/api/remote'
 import { Button } from '@/components/ui/button'
+import { isClosed, sentence } from '@/lib/remote'
+
+function says(status: RemoteStatus) {
+  if (!status.in_force) return `Saved, not in force yet: Helmyard has to restart.${status.restart.how ? ` ${sentence(status.restart.how)}` : ''}`
+  if (isClosed(status)) return 'Closed: no device gets in by it.'
+  if (status.warning) return 'Set up, but see above.'
+  return `In force. ${status.way === 'tailscale' ? 'Tailscale' : 'Your own proxy or tunnel'} leads it to this Helmyard.`
+}
 
 /** The address that is set up, and whether the daemon runs with it. */
 export function AddressNow({ status, busy, focusChange, onChange, onRemove }: { status: RemoteStatus; busy: boolean; focusChange: boolean; onChange: () => void; onRemove: () => void }) {
@@ -8,7 +16,7 @@ export function AddressNow({ status, busy, focusChange, onChange, onRemove }: { 
       <div>
         <p className="break-all font-mono text-[13px]">{status.origin}</p>
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          {status.in_force ? 'In force. Your own proxy or tunnel leads it to this Helmyard.' : `Saved, not in force yet: Helmyard has to restart.${status.restart.how ? ` ${status.restart.how}.` : ''}`}
+          {says(status)}
         </p>
         {status.unproven && <p className="mt-1 text-xs">No check has found this Helmyard there. Open the address yourself before you scan a code for it.</p>}
       </div>

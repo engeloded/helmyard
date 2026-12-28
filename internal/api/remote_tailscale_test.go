@@ -315,8 +315,13 @@ func TestAPublicAddressIsClosed(t *testing.T) {
 	look(false, false) // told once
 	fake.Write("serve", "{")
 	look(false, true) // not known to be private
+	if status, raw := r.call("POST", "/api/remote/look", ""); status != 409 || open() {
+		t.Errorf("a look without an answer: %d %s", status, raw)
+	}
 	fake.Forget("serve")
-	look(true, false)
+	if status, raw := r.call("POST", "/api/remote/look", ""); status != 204 || !open() { // the user has put it right
+		t.Errorf("a look that is asked for: %d %s", status, raw)
+	}
 	if len(told) != 1 {
 		t.Errorf("%+v", told)
 	}

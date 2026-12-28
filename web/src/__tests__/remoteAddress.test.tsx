@@ -143,7 +143,7 @@ describe('Address: saving', () => {
     api.get.mockResolvedValue(setUp({ in_force: false, origins: [], restart: { available: false, how: 'start it again' } }))
     enter(ORIGIN)
     expect(await screen.findByText(/To put it in force: end helmyard serve/)).toBeInTheDocument()
-    expect(await screen.findByText(/not in force yet: Helmyard has to restart. start it again/)).toBeInTheDocument()
+    expect(await screen.findByText(/not in force yet: Helmyard has to restart. Start it again/)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Log in a device' })).toHaveTextContent('once Helmyard has restarted')
   })
 

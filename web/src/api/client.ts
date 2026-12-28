@@ -6,7 +6,7 @@ import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/li
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
-import type { LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus } from './remote'
+import type { LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
 import type { HookStatus, SetupInfo } from './setup'
 import type { ServerList } from './servers'
 import type { UpdateStatus } from './update'
@@ -198,6 +198,21 @@ export function setRemote(request: RemoteRequest, signal?: AbortSignal): Promise
 
 export function removeRemote(leave: boolean, signal?: AbortSignal): Promise<RemoteAnswer> {
   return change('DELETE', leave ? '/remote?leave=true' : '/remote', undefined, signal)
+}
+
+/** How far this machine is with Tailscale. The daemon asks the program, so only on the user's wish. */
+export function getTailscale(): Promise<TailscaleStatus> {
+  return get('/remote/tailscale')
+}
+
+/** Tries again to take away what an earlier change left, or with `forget` only drops the list. */
+/** Has the daemon look now whether the address is as it should be. The status says what it found. */
+export async function lookAtRemote(): Promise<void> {
+  await call('/remote/look', { method: 'POST' })
+}
+
+export function clearLeftovers(forget: boolean): Promise<void> {
+  return change('DELETE', forget ? '/remote/leftovers?forget=true' : '/remote/leftovers')
 }
 
 /** A code for one more device, with the link and the QR code for `origin`. */

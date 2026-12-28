@@ -18,6 +18,9 @@ import (
 // at any time. So the entry is looked at again and again, and a public address is closed.
 
 type remoteWatch struct {
+	// looking is held for a whole look, so that an older answer never comes after a newer one.
+	looking sync.Mutex
+
 	mu    sync.Mutex
 	entry tailscale.Entry // "" while it is not known
 	// shut is so from the start until the first look, so that a public address is not open for a moment.
@@ -35,12 +38,14 @@ func (s *Server) watched() *remote.Served {
 	return s.cfg.Remote.Tailscale
 }
 
-// WatchRemote looks at the entry once. Only one goroutine calls it at a time.
+// WatchRemote looks at the entry once.
 func (s *Server) WatchRemote(ctx context.Context) error {
 	served := s.watched()
 	if served == nil {
 		return nil
 	}
+	s.remoteWatch.looking.Lock()
+	defer s.remoteWatch.looking.Unlock()
 	entry, err := s.cfg.Tailscale.Look(ctx, served.Place)
 	if ctx.Err() != nil {
 		return nil // the daemon stops
@@ -65,6 +70,20 @@ func (s *Server) WatchRemote(ctx context.Context) error {
 		log.Printf("api: the address of the remote access is private again, so it is open")
 	}
 	return err
+}
+
+// lookAtRemote is for the user who has just put something right. What was found is in the status.
+func (s *Server) lookAtRemote(w http.ResponseWriter, r *http.Request) {
+	ctx, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	if err := s.WatchRemote(ctx); err != nil {
+		refuseTailscale(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) isShutNow() bool {

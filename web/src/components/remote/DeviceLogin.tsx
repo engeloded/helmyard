@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { RemoteStatus } from '@/api/remote'
+import { isClosed } from '@/lib/remote'
 import type { ToastFn } from '@/routes/shellContext'
 import { LoginCodeMaker } from './LoginCodeMaker'
 import { Pane, Panel } from './Panel'
@@ -17,6 +18,8 @@ export function DeviceLogin({ status, toast }: { status: RemoteStatus; toast: To
           <p className="text-muted-foreground">
             {status.way !== '' && !status.in_force ? (
               'A QR code is there once Helmyard has restarted with the address.'
+            ) : isClosed(status) ? (
+              'There is no QR code while the address is closed.'
             ) : (
               <>
                 A QR code needs an https address. Set one up above, or add one under{' '}

@@ -9,6 +9,7 @@ const panel = (page: Page) => page.getByRole('region', { name: 'Address' })
 const devices = (page: Page) => page.getByRole('region', { name: 'Log in a device' })
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 const open = (page: Page) => page.goto(`${loadState().baseURL}/settings/remote`)
+const ownAddress = (page: Page) => panel(page).getByRole('radio', { name: /^Other/ }).check()
 
 // The page asks for the status now and then, also while a test ends.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
@@ -21,6 +22,7 @@ const withAddress = async (route: Route) => {
 
 test('@small with nothing set up, the daemon refuses what is no https address', async ({ page }) => {
   await open(page)
+  await ownAddress(page)
   await expect(panel(page)).toContainText('can run programs on this computer as you')
   await expect(devices(page)).toContainText('A QR code needs an https address')
   await panel(page).getByRole('textbox', { name: 'Your https address' }).fill('http://helmyard.example.com')
@@ -40,6 +42,7 @@ test('an address that could not be checked is saved only after a yes', async ({ 
     await route.fulfill({ json: { restarting: false, started_at: 't', how: 'end helmyard serve and start it again' } })
   })
   await open(page)
+  await ownAddress(page)
   await panel(page).getByRole('textbox', { name: 'Your https address' }).fill(ORIGIN)
   await page.keyboard.press('Enter')
   const question = page.getByRole('dialog')

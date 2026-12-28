@@ -2,14 +2,16 @@ import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { RemoteStatus } from '@/api/remote'
 import { Button } from '@/components/ui/button'
-import { isHttps } from '@/lib/remote'
+import { isHttps, sentence } from '@/lib/remote'
 import type { ToastFn } from '@/routes/shellContext'
-import { AddressForm } from './AddressForm'
 import { AddressNow } from './AddressNow'
+import { AddressWarning } from './AddressWarning'
 import { ChangeQuestion } from './ChangeQuestion'
 import { ChangeState } from './ChangeState'
+import { Leftovers } from './Leftovers'
 import { Pane, Panel } from './Panel'
 import { RemoveDialog } from './RemoveDialog'
+import { SetAddress } from './SetAddress'
 import { useRemoteChange } from './useRemoteChange'
 
 interface Props {
@@ -61,11 +63,10 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
   const waits = step.phase === 'restarting' || step.phase === 'late' || step.phase === 'moved'
   const own = allowed.filter(isHttps)
   const alsoAllowed = own.some((origin) => origin.toLowerCase() === status.origin)
-  const canSet = status.ways.includes('other')
   return (
     <Panel title="Address" headingRef={heading}>
       <Pane>
-        <ChangeState status={status} step={step} />
+        <ChangeState status={status} step={step} toast={toast} />
         {!waits && (
           <>
             {status.problem && (
@@ -83,8 +84,9 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
               </div>
             )}
             {status.way === '' && !status.in_force && !status.problem && (
-              <p className="[overflow-wrap:anywhere]">The former address stays in force until Helmyard restarts.{status.restart.how ? ` ${status.restart.how}.` : ''}</p>
+              <p className="[overflow-wrap:anywhere]">The former address stays in force until Helmyard restarts.{status.restart.how ? ` ${sentence(status.restart.how)}` : ''}</p>
             )}
+            <AddressWarning status={status} toast={toast} reload={reload} />
             {status.way !== '' && !editing && <AddressNow
                 status={status}
                 busy={busy}
@@ -95,12 +97,13 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
                 }}
                 onRemove={() => setRemoving(true)}
               />}
-            {!status.problem && canSet && (status.way === '' || editing) && (
-              <AddressForm
+            {!status.problem && status.ways.length > 0 && (status.way === '' || editing) && (
+              <SetAddress
                 status={status}
                 alsoAllowed={alsoAllowed}
                 busy={busy}
-                onSave={(origin) => change.start({ origin })}
+                toast={toast}
+                onChange={change.start}
                 onCancel={
                   editing
                     ? () => {
@@ -111,14 +114,16 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted }: Pr
                 }
               />
             )}
+            <Leftovers leftovers={status.leftovers} toast={toast} reload={reload} after={heading} />
           </>
         )}
       </Pane>
       <UnderNetwork origins={own.map((origin) => origin.toLowerCase())} />
-      {step.phase === 'asking' && <ChangeQuestion reason={step.reason} says={step.says} onYes={change.yes} onNo={change.no} />}
+      {step.phase === 'asking' && <ChangeQuestion reason={step.reason} way={step.next.change?.way} says={step.says} onYes={change.yes} onNo={change.no} />}
       {removing && (
         <RemoveDialog
           origin={status.origin}
+          way={status.way}
           alsoAllowed={alsoAllowed}
           after={heading}
           onRemove={() => {

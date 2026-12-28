@@ -1,3 +1,4 @@
+import type { RemoteWay } from '@/api/remote'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
@@ -6,9 +7,13 @@ const WORDS = {
   leave: { title: 'Lose this page’s address?', more: 'You would go on at another address, or on the machine that runs Helmyard.', yes: 'Go ahead' },
 }
 
+/** There the address is Helmyard's own work, and most often only the certificate is late. */
+const TAILSCALE_UNPROVEN = 'A new certificate can take a minute: cancel and set up again, or save the address all the same.'
+
 /** What the daemon refused until the user says yes. */
-export function ChangeQuestion({ reason, says, onYes, onNo }: { reason: keyof typeof WORDS; says: string; onYes: () => void; onNo: () => void }) {
-  const { title, more, yes } = WORDS[reason]
+export function ChangeQuestion({ reason, way, says, onYes, onNo }: { reason: keyof typeof WORDS; way?: RemoteWay; says: string; onYes: () => void; onNo: () => void }) {
+  const { title, yes } = WORDS[reason]
+  const more = reason === 'unproven' && way === 'tailscale' ? TAILSCALE_UNPROVEN : WORDS[reason].more
   return (
     <Dialog open onOpenChange={(open) => !open && onNo()}>
       <DialogContent>

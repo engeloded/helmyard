@@ -1,6 +1,8 @@
 import { LoaderCircle } from 'lucide-react'
 import type { RemoteStatus } from '@/api/remote'
 import { Button } from '@/components/ui/button'
+import type { ToastFn } from '@/routes/shellContext'
+import { Refusal } from './Refusal'
 import type { Change, Step } from './useRemoteChange'
 
 const link = 'break-all text-foreground underline underline-offset-2'
@@ -49,13 +51,19 @@ function Moved({ status, change, saved }: { status: RemoteStatus; change: Change
   )
 }
 
+function sending(change: Change) {
+  if (!change) return 'Removing the address…'
+  if (change.way === 'tailscale') return 'Setting up Tailscale. It makes a certificate for the address, so this can take about a minute.'
+  return 'Checking that the address leads here. This takes up to 10 seconds.'
+}
+
 /** What a change is doing, or why it did not happen. */
-export function ChangeState({ status, step }: { status: RemoteStatus; step: Step }) {
+export function ChangeState({ status, step, toast }: { status: RemoteStatus; step: Step; toast: ToastFn }) {
   if (step.phase === 'sending') {
     return (
-      <p role="status" className="flex items-center gap-2 text-muted-foreground">
+      <p role="status" ref={(shown) => shown?.scrollIntoView?.({ block: 'nearest' })} className="flex items-center gap-2 text-muted-foreground">
         <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-        {step.change ? 'Checking that the address leads here. This takes up to 10 seconds.' : 'Removing the address…'}
+        {sending(step.change)}
       </p>
     )
   }
@@ -80,13 +88,8 @@ export function ChangeState({ status, step }: { status: RemoteStatus; step: Step
   }
   if (step.phase === 'moved') return <Moved status={status} change={step.change} saved={step.saved} />
   if (step.phase !== 'idle') return null
-  if (step.error || step.unanswered) {
-    return (
-      <p role="alert" className="break-words rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-destructive-text">
-        {step.unanswered ? 'No answer came, so look whether the address below is the one you want.' : step.error}
-      </p>
-    )
-  }
+  if (step.error) return <Refusal says={step.error} reason={step.reason} command={step.command} way={step.way} toast={toast} />
+  if (step.unanswered) return <Refusal says="No answer came, so look whether the address below is the one you want." toast={toast} />
   if (step.how) {
     return (
       <p role="status" className="rounded-md border border-primary/50 px-3 py-2 [overflow-wrap:anywhere]">

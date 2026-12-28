@@ -5,6 +5,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
+import { withFakeTailscale } from './fake-tailscale'
 import { STATE_ENV, STORAGE_ENV, saveState, type E2EState } from './state'
 
 // One daemon for the whole run, in a folder of its own: its own HOME, data, configuration and tmux
@@ -97,7 +98,7 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
   const configFile = path.join(root, 'config.yaml')
   fs.writeFileSync(configFile, configure(root))
   const data = dir('data')
-  const env = {
+  const wanted = {
     PATH: PATH_OF_RUN,
     HOME: home,
     SHELL: '/bin/bash',
@@ -110,6 +111,8 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
     HELMYARD_SESSION_PATH: `${fakePrograms(root, data)}:${PATH_OF_RUN}`,
     ...extraEnv,
   }
+  // Also in front of a PATH that a spec gives itself.
+  const env = withFakeTailscale(root, wanted, ['PATH', 'HELMYARD_SESSION_PATH'])
   const state: E2EState = { root, bin, env, home, work: dir('work'), baseURL: '', apiURL: '', socket: path.join(env.HELMYARD_TMUX_DIR, 'tmux.sock') }
   const stateFile = path.join(root, 'state.json')
   const before = process.env[STATE_ENV]
