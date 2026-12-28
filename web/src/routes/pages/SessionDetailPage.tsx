@@ -32,6 +32,10 @@ import { ToList } from '@/components/simple/ToList'
 import { useLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
+import { PaneControls } from '@/components/workspace/PaneControls'
+import { SplitMenu } from '@/components/workspace/SplitMenu'
+import { askCommand, showsView } from '@/lib/workspace/ask'
+import { IN_PANE } from '@/lib/workspace/pane'
 import { useShell } from '../shellContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSidePanel } from '@/hooks/useSidePanel'
@@ -252,11 +256,14 @@ export function SessionDetailPage() {
   const [sheetForId, setSheetForId] = useState<string | null>(null)
   const sheetButtonRef = useRef<HTMLButtonElement>(null)
   const hasChat = currentSession !== null && !isShell(currentSession)
-  const linked = useSearch({ strict: false }).view === 'chat'
-  const followed = useCallback(() => void navigate({ to: '.', search: {}, state: true, replace: true }), [navigate])
-  const { view, choose, openTerminal } = useSessionView(sessionId, hasChat, linked, followed)
+  const asked = useSearch({ strict: false }).view
+  const setAsked = useCallback((to?: SessionView) => void navigate({ to: '.', search: to ? { view: to } : {}, state: true, replace: true }), [navigate])
+  const { view, choose, openTerminal } = useSessionView({ sessionId, isKnown: currentSession !== null, canChat: hasChat, asked, setAsked })
+  useEffect(() => showsView(sessionId, view), [sessionId, view])
   const inChat = view === 'chat'
-  const titleHidden = aroundTerminal !== 'page' && (terminalWire !== null || inChat)
+  // A pane has one line for all of it, whatever it shows.
+  const titleHidden = IN_PANE || (aroundTerminal !== 'page' && (terminalWire !== null || inChat))
+  const oneLine = titleHidden && (IN_PANE || inChat)
   // Beside the session it is one more column; elsewhere it covers the session.
   const side = useSidePanel(sessionId, aroundTerminal !== 'page')
   /** What Chat last saw the agent run with, which the terminal's title keeps. */
@@ -330,6 +337,7 @@ export function SessionDetailPage() {
     setSheetForId(null)
     choose(to)
   }
+  const splitMenu = currentSession && <SplitMenu session={currentSession} view={hasChat ? view : null} editorFolder={found} />
   const viewSwitch = hasChat && <SessionViewSwitch view={view} onView={chooseView} />
   // Not the id, which tells the user nothing while the session is read.
   const title = currentSession ? sessionLabel(currentSession) : 'Session'
@@ -355,9 +363,10 @@ export function SessionDetailPage() {
     setOpen(true)
   }
   const closable = currentSession && currentSession.state !== 'dead' && currentSession.state !== 'stopping'
-  // A phone has no room for it beside the name and what the agent runs with: there the sheet has it.
-  const headerHasClose = !titleHidden || inChat
-  const closeButton = closable && (
+  // A phone has no room for it beside the name and what the agent runs with: there the sheet has it. So it does in a
+  // pane, whose header has a cross that closes only the pane.
+  const headerHasClose = !IN_PANE && (!titleHidden || inChat)
+  const closeButton = closable && headerHasClose && (
     <Tip label="Close session">
       <Button size="sm" variant="ghost" className="min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground max-[429px]:hidden" aria-label="Close session" onClick={() => openDialog(setKillOpen)}>
         <X aria-hidden="true" className="h-4 w-4" />
@@ -435,8 +444,8 @@ export function SessionDetailPage() {
   // The view is what counts: it takes the height that the rows above it leave.
   return (
     <div data-fill-page className={cn('flex h-full flex-col', !titleHidden && !inChat && 'gap-1 md:gap-3')}>
-      {titleHidden && inChat && (
-        <div data-chat-header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0">
+      {oneLine && (
+        <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0', IN_PANE && 'h-[2.625rem] pl-3 pr-1.5')}>
           {backButton}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
@@ -457,10 +466,12 @@ export function SessionDetailPage() {
           {viewSwitch}
           {changesButton}
           {sheetButton('icon')}
+          {IN_PANE && splitMenu}
+          {IN_PANE && <PaneControls onCommand={askCommand} closes="Close, the session keeps running" />}
           {closeButton}
         </div>
       )}
-      {titleHidden && !inChat && (
+      {titleHidden && !oneLine && (
         // The line is lower than a finger needs, for the terminal's sake.
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
@@ -485,6 +496,7 @@ export function SessionDetailPage() {
             {changesButton}
             {inChat && currentSession && <ChatTextSize />}
             {viewSwitch}
+            {splitMenu}
             {/* Beside the terminal the actions are in view. The switch stays in its place. */}
             <span className="flex items-center">
               {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
@@ -612,7 +624,7 @@ export function SessionDetailPage() {
                   className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
                   overlay={<ServersAwayOver of={serverKey} />}
                   touchControl={
-                    titleHidden && (
+                    titleHidden && !IN_PANE && (
                       <>
                         {sheetButton('word')}
                         {backButton}

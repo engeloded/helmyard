@@ -60,6 +60,7 @@ type input interface {
 	GiveRoom(ctx context.Context, pane tmux.Pane) (bool, error)
 	CanBorrowRows(ctx context.Context, pane tmux.Pane) (bool, error)
 	BorrowRows(ctx context.Context, pane tmux.Pane) (giveBack func() error, err error)
+	LendRows(ctx context.Context, pane tmux.Pane, needed, high func(cols int) int) (*tmux.RowLoan, error)
 }
 
 // errand is what to type into a session, and what has to hold for that.

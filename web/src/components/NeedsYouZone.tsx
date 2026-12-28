@@ -1,15 +1,17 @@
 import { useId } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ServerLabel } from '@/components/ServerLabel'
-import { SessionMenu } from '@/components/SessionActions'
+import { SessionMenu, SessionMenuItems } from '@/components/SessionActions'
 import type { ActionsOf } from '@/components/SessionDialogs'
 import { SessionFacts } from '@/components/SessionRow'
 import { StateDot } from '@/components/StateDot'
+import { usePointMenu } from '@/components/workspace/OpenIn'
 import type { Snapshot, Wait } from '@/api/types'
 import { answerView } from '@/lib/answerView'
 import { formatElapsed } from '@/lib/relativeTime'
 import { sessionLabel } from '@/lib/sessionName'
 import { cn } from '@/lib/utils'
+import { sessionHref } from '@/lib/workspace/address'
 
 interface NeedsYouZoneProps {
   waits: Wait[]
@@ -41,8 +43,10 @@ function WaitCard({ wait, instead }: { wait: Wait; instead: NeedsYouZoneProps['i
   const session = id ? instead?.snapshot.sessions.find((s) => s.id === id) : undefined
   const lead = session?.helper_of ? instead?.snapshot.sessions.find((s) => s.id === session.helper_of) : undefined
   const group = session && instead?.snapshot.groups.find((g) => g.session_ids.includes(session.id))
+  const actions = session && instead?.actionsOf(session)
+  const point = usePointMenu(session && actions && <SessionMenuItems session={session} href={sessionHref(session.id, answerView(wait).view)} {...actions} />)
   return (
-    <div data-session={id} className={cn('glass-amber relative min-w-0 space-y-1 rounded-[1.375rem] px-4 py-3.5', id && 'hover:brightness-[1.03]')}>
+    <div data-session={id} onContextMenu={session && session.state !== 'stopping' ? point.onContextMenu : undefined} className={cn('glass-amber relative min-w-0 space-y-1 rounded-[1.375rem] px-4 py-3.5', id && 'hover:brightness-[1.03]')}>
       <div className="flex items-center gap-2.5" title={wait.name}>
         <StateDot tone="waiting" label="needs you" />
         {id ? (
@@ -63,9 +67,9 @@ function WaitCard({ wait, instead }: { wait: Wait; instead: NeedsYouZoneProps['i
           <span className="sr-only">waiting for </span>
           {formatElapsed(wait.since)}
         </span>
-        {session && instead && (
+        {session && actions && (
           <span className="-my-1 shrink-0">
-            <SessionMenu session={session} name={wait.name} {...instead.actionsOf(session)} />
+            <SessionMenu session={session} name={wait.name} {...actions} />
           </span>
         )}
       </div>
@@ -84,6 +88,7 @@ function WaitCard({ wait, instead }: { wait: Wait; instead: NeedsYouZoneProps['i
         <ServerLabel of={wait.key} />
       )}
       {wait.outside && <div className="break-all font-mono text-xs text-foreground">{wait.cwd}</div>}
+      {point.menu}
     </div>
   )
 }
