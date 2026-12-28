@@ -38,7 +38,7 @@ func newRig(t *testing.T, sessions ...string) *rig {
 	t.Cleanup(func() { r.check(r.store.Close()) })
 	for _, id := range sessions {
 		in := store.Session{ID: id, Agent: "a", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk, Cwd: "/w", TmuxSession: id, ConversationID: "c-" + id, Label: "name of " + id}
-		_, err := r.store.CreateLaunch(in, store.Run{ID: "run-" + id, SessionID: id, Kind: store.RunLaunch})
+		_, err := r.store.CreateLaunch(in, store.Run{ID: "run-" + id, SessionID: id, Kind: store.RunLaunch}, "")
 		r.check(err)
 		_, err = r.store.FinishStart(id, "run-"+id)
 		r.check(err)
@@ -293,7 +293,7 @@ func TestASessionThatJustStarted(t *testing.T) {
 
 func TestSendRefuses(t *testing.T) {
 	r := newRig(t, "a", "b")
-	_, err := r.store.CreateLaunch(store.Session{ID: "sh", Agent: "shell", Harness: store.HarnessShell, Cwd: "/w", TmuxSession: "sh"}, store.Run{ID: "run-sh", SessionID: "sh", Kind: store.RunLaunch})
+	_, err := r.store.CreateLaunch(store.Session{ID: "sh", Agent: "shell", Harness: store.HarnessShell, Cwd: "/w", TmuxSession: "sh"}, store.Run{ID: "run-sh", SessionID: "sh", Kind: store.RunLaunch}, "")
 	r.check(err)
 	for name, tc := range map[string]struct {
 		q    Request

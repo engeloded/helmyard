@@ -347,7 +347,7 @@ func (r *rig) add(id string, change ...func(*store.Session)) store.Session {
 		c(&in)
 	}
 	run := store.Run{ID: "run-" + id, SessionID: id, Kind: store.RunLaunch, Argv: []string{"claude", "the prompt"}, ConversationID: in.ConversationID}
-	_, err := r.store.CreateLaunch(in, run)
+	_, err := r.store.CreateLaunch(in, run, "")
 	r.check(err)
 	row, err := r.store.FinishStart(id, run.ID)
 	r.check(err)

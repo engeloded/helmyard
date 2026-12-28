@@ -78,7 +78,7 @@ func (s *Supervisor) Launch(ctx context.Context, req LaunchRequest) (store.Sessi
 		return store.Session{}, err
 	}
 	defer release()
-	if row, err = s.cfg.Store.CreateLaunch(row, run); err != nil {
+	if row, err = s.cfg.Store.CreateLaunch(row, run, ""); err != nil {
 		return store.Session{}, err
 	}
 	if row, err = s.start(ctx, row, run, req.Agent); err != nil {

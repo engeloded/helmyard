@@ -34,7 +34,7 @@ func session(id string) Session {
 func launch(t *testing.T, s *Store, in Session) (Session, Run) {
 	t.Helper()
 	run := Run{ID: in.ID + "-run1", SessionID: in.ID, Kind: RunLaunch, Argv: []string{"claude"}, ConversationID: in.ConversationID}
-	row, err := s.CreateLaunch(in, run)
+	row, err := s.CreateLaunch(in, run, "")
 	if err != nil {
 		t.Fatal(err)
 	}

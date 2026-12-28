@@ -57,6 +57,7 @@ var oldRows = [][]string{
 	{`UPDATE logins SET name='a browser' WHERE id='l'`},
 	{`INSERT INTO preferences VALUES('test-choice','on','` + oldTime + `')`},
 	{`INSERT INTO seen_turns VALUES('z','c-z','` + oldTime + `')`},
+	{`INSERT INTO agent_names VALUES('z','c-z','before','after')`},
 }
 
 // oldDatabase makes the database as a program of that version left it.
