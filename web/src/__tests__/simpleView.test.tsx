@@ -193,7 +193,7 @@ describe('the sidebar', () => {
       world.snapshot = { ...now, needs_you: [] }
       told.tell()
     })
-    expect(within(tiles).getByRole('link', { name: /^helper/ })).toHaveAccessibleName(/running/)
+    expect(within(tiles).getByRole('link', { name: /^helper/ })).toHaveAccessibleName(/open/)
   })
 
   it('leaves the focus on the button that does the opposite', async () => {

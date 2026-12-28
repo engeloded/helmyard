@@ -30,6 +30,7 @@ import { usePaletteKey } from '@/hooks/usePaletteKey'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
 import { useFleet } from '@/hooks/useFleet'
+import { useSeen } from '@/hooks/useSeen'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
 import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
@@ -51,6 +52,7 @@ import { IN_PANE } from '@/lib/workspace/pane'
 import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
 import { Brand, FEW_PAGES, navItems } from './Nav'
+import { isQuestion } from '@/lib/sessionState'
 import { PaneShell } from './PaneShell'
 import { ShellContext, type ShellState } from './shellContext'
 import { Tip } from '@/components/ui/tip'
@@ -79,7 +81,9 @@ const LONGEST_UPDATE_S = 240
 function Shell() {
   const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
   const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
-  const { snapshot, servers, selfName, retryServer } = useFleet(own)
+  const { snapshot: fleet, servers, selfName, retryServer } = useFleet(own)
+  // Above every page, so that all of them agree on what has been seen.
+  const snapshot = useSeen(fleet, servers, healthz?.alerts?.seen_within_minutes)
   const { toasts, toast, dismiss } = useToast()
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)
@@ -174,7 +178,7 @@ function Shell() {
     openResume: () => setResumeOpen(true),
   }
 
-  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} servers={servers} selfName={selfName} />
+  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} github={healthz?.github} pulls={snapshot?.pulls?.updated_at} waits={snapshot?.needs_you} servers={servers} selfName={selfName} />
 
   // The page keeps its place among these elements in every layout, so that a switch of the view loses
   // neither the open session nor what was typed.
@@ -194,7 +198,7 @@ function Shell() {
         </a>
         <div
           className="group/shell peer/shell flex h-[var(--visible-height,100%)] w-full max-w-[100vw] atmosphere overflow-hidden text-foreground"
-          data-needs-you={snapshot?.needs_you?.some((wait) => (servers?.find(({ key }) => key === serverOf(wait.key))?.state ?? 'online') === 'online') || undefined}
+          data-needs-you={snapshot?.needs_you?.some((wait) => isQuestion(wait) && (servers?.find(({ key }) => key === serverOf(wait.key))?.state ?? 'online') === 'online') || undefined}
           style={shellStyle}
         >
           <Canopy />

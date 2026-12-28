@@ -95,10 +95,11 @@ type RecoverySettings struct {
 
 // AlertSettings is how the user is told.
 type AlertSettings struct {
-	Browser    bool `json:"browser"`
-	Phone      bool `json:"phone"`
-	HideTitles bool `json:"hide_titles"`
-	Ntfy       Ntfy `json:"ntfy"`
+	Browser           bool `json:"browser"`
+	Phone             bool `json:"phone"`
+	HideTitles        bool `json:"hide_titles"`
+	SeenWithinMinutes int  `json:"seen_within_minutes"`
+	Ntfy              Ntfy `json:"ntfy"`
 }
 
 // ThemeSettings is how the pages look.

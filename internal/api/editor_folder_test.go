@@ -76,13 +76,18 @@ func TestEditorFolder(t *testing.T) {
 			{"nothing said", sub, "", sub},
 			{"an edit in a worktree", root, say.edit(one), one},
 			{"the latest edit", root, say.edit(one) + say.edit(two), two},
-			{"an edit before any command", root, say.edit(one) + say.run(two), one},
+			{"a later edit in the main checkout does not take it back", root, say.edit(one) + say.edit(root), one},
+			{"the folder that the latest tool ran in comes first", root, say.edit(one) + say.run(two), two},
 			{"only a command", root, say.run(one), one},
+			{"back in the main checkout, the edit counts", root, say.edit(one) + say.run(root), one},
+			{"what a command's text names does not count", root, say.run(root), root},
 			{"an edit of another repository is passed over", root, say.edit(one) + say.edit(other), one},
-			{"a command elsewhere is passed over", root, say.run(one) + say.run(other), one},
-			{"edits only elsewhere", root, say.edit(other) + say.run(two), two},
-			{"the worktree is gone, an older one is not", root, say.edit(one) + say.edit(gone), root},
+			{"a command elsewhere is passed over", root, say.edit(one) + say.run(other), one},
+			{"a removed worktree is passed over", root, say.edit(one) + say.edit(gone), one},
+			{"only a removed one", root, say.edit(gone), root},
 			{"work in the session's own worktree keeps its subfolder", sub, say.edit(root), sub},
+			{"started in a linked one, an edit in another", one, say.edit(one) + say.edit(two), two},
+			{"the recorded folder is the session's own linked one", one, say.edit(two) + say.run(one), one},
 			{"started outside a repository", home, say.edit(one), home},
 		} {
 			n++
@@ -121,18 +126,66 @@ func TestEditorFolder(t *testing.T) {
 		t.Errorf("after a subagent: %q, want %q", got.Folder, one)
 	}
 
-	// A subagent's latest work in a removed worktree counts like the agent's own.
-	r.add("removed", func(s *store.Session) { s.Cwd = root })
-	path = filepath.Join(home, "removed.jsonl")
-	writeFile(t, path, agents[harness.TranscriptFormatClaude].edit(one))
-	r.sup.files["removed"] = chat.File{ID: "removed", Path: path, Format: harness.TranscriptFormatClaude}
-	r.check(os.MkdirAll(filepath.Join(home, "removed", "subagents"), 0o700))
-	writeFile(t, filepath.Join(home, "removed", "subagents", "agent-a1.jsonl"),
-		line(map[string]any{"type": "user", "isSidechain": true, "cwd": root, "message": map[string]any{"content": []any{map[string]any{"type": "tool_result", "tool_use_id": "t", "content": ""}}},
-			"toolUseResult": map[string]any{"filePath": filepath.Join(root, ".claude", "worktrees", "removed", "f"), "structuredPatch": []any{map[string]any{"oldStart": 1, "oldLines": 0, "newStart": 1, "newLines": 1, "lines": []string{"+a"}}}}}))
-	r.readInto("/api/sessions/removed/editor-folder", &got)
-	if got.Folder != root {
-		t.Errorf("a subagent's removed worktree: %q, want %q", got.Folder, root)
+	// The user's choice wins, until it is taken back or the worktree is gone.
+	ask := func(method, body string) (out editorFolderAnswer, status int) {
+		t.Helper()
+		status, raw := r.call(method, "/api/sessions/late/editor-folder", body)
+		if status == 200 {
+			r.check(json.Unmarshal([]byte(raw), &out))
+		}
+		return out, status
+	}
+	choose := func(folder string) editorFolderAnswer {
+		t.Helper()
+		out, status := ask("PUT", line(map[string]any{"folder": folder}))
+		if status != 200 {
+			t.Fatalf("choosing %q: %d", folder, status)
+		}
+		return out
+	}
+	for _, folder := range []string{root, two} {
+		if out := choose(folder); out.Folder != folder || !out.Chosen {
+			t.Errorf("chosen %q: %+v", folder, out)
+		}
+	}
+	out, _ := ask("GET", "")
+	var listed []string
+	for _, tree := range out.Worktrees {
+		listed = append(listed, tree.Folder)
+	}
+	slices.Sort(listed)
+	want := []string{root, two, one}
+	slices.Sort(want)
+	if out.Folder != two || !out.Chosen || !slices.Equal(listed, want) {
+		t.Errorf("after choosing: %+v", out)
+	}
+	for _, folder := range []string{other, filepath.Join(root, "sub"), gone, "one"} {
+		if _, status := ask("PUT", line(map[string]any{"folder": folder})); status != 400 {
+			t.Errorf("%q is taken: %d", folder, status)
+		}
+	}
+	git("-C", root, "worktree", "remove", "--force", two)
+	if out, _ := ask("GET", ""); out.Folder != one || out.Chosen {
+		t.Errorf("the chosen one is gone: %+v", out)
+	}
+	git("-C", root, "worktree", "add", "-q", "--detach", two)
+	if out := choose(""); out.Folder != one || out.Chosen {
+		t.Errorf("taken back: %+v", out)
+	}
+	if status, _ := r.call("PUT", "/api/sessions/nothing/editor-folder", `{"folder":""}`); status != 404 {
+		t.Errorf("choosing for an unknown session: %d", status)
+	}
+
+	// A worktree in a temporary folder is not taken by itself from a session outside one.
+	defer func(were []string) { temporaryFolders = were }(temporaryFolders)
+	temporaryFolders = []string{one}
+	scratch := filepath.Join(one, "scratch")
+	git("-C", root, "worktree", "add", "-q", "--detach", scratch)
+	if got, _ := editorFolder(root, "", []string{scratch}, nil); got != root {
+		t.Errorf("a temporary one: %q", got)
+	}
+	if got, chosen := editorFolder(root, scratch, nil, nil); got != scratch || !chosen {
+		t.Errorf("a chosen temporary one: %q", got)
 	}
 }
 

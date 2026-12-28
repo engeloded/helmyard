@@ -40,11 +40,11 @@ interface PushPayload {
   edge?: string
   ledger_id?: string
   session_id?: string
+  /** What it tells of where that is no session, so that one does not replace another. */
+  tag?: string
   deep_link?: string
   urgency?: string
   timestamp?: string
-  /** Set where the daemon knows better what may replace what. */
-  tag?: string
 }
 
 self.addEventListener('push', (event: PushEvent) => {

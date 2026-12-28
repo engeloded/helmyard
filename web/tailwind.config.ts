@@ -61,6 +61,13 @@ const config: Config = {
                     soft: 'hsl(var(--warning-soft))',
                     border: 'hsl(var(--warning-border))'
                 },
+                // A finished turn that the user has not seen.
+                news: {
+                    DEFAULT: 'hsl(var(--news))',
+                    text: 'hsl(var(--news-text))',
+                    soft: 'hsl(var(--news-soft))',
+                    border: 'hsl(var(--news-border))'
+                },
                 // The amber light on what needs the user, and the light of a live session. Never text.
                 signal: 'hsl(var(--signal))',
                 glow: 'hsl(var(--glow))',

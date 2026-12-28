@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { AlertCircle, Ellipsis, FileDiff, PanelRight, X } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { WebTerminal } from '@/components/advanced/WebTerminal'
@@ -21,7 +21,9 @@ import { SessionActions, hasLiveTerminal } from '@/components/SessionActions'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
 import { useEditorFolder } from '@/hooks/useEditorFolder'
+import { EditorFolderMenu } from '@/components/session/EditorFolderMenu'
 import { QuotaUsed } from '@/components/QuotaUsed'
+import { StateDot } from '@/components/StateDot'
 import { SessionBadge } from '@/components/SessionBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
@@ -33,6 +35,7 @@ import { ToList } from '@/components/simple/ToList'
 import { useLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
+import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
 import { PaneControls } from '@/components/workspace/PaneControls'
 import { SplitMenu } from '@/components/workspace/SplitMenu'
 import { askCommand, showsView } from '@/lib/workspace/ask'
@@ -63,6 +66,8 @@ const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
 
 /** What of a session makes its page read the row again when it changes. */
 const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code'>) => `${row.state} ${row.agent_exited} ${row.exit_code}`
+
+const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'success', idle: 'muted', open: 'muted', ended: 'muted' }
 
 export function SessionDetailPage() {
   // Typed by the router registration's params.parse: { sessionId: string }.
@@ -213,8 +218,8 @@ export function SessionDetailPage() {
   const leaveEnded = useLeaveEnded()
 
   const liveRow = liveRowOf(snapshot, sessionId)
-  const wait = snapshot?.needs_you.find((w) => w.ledger_id === sessionId)
-  const needsYou = wait !== undefined
+  const wait = waitFor(snapshot, sessionId)
+  const stands = currentSession ? viewOf({ ...currentSession, activity: liveRow?.activity, paused: liveRow?.paused }, wait, isAway) : undefined
   const mail = useWaitingMail(sessionId, liveRow?.mail, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at)
 
   // The live view is ahead of the row read above. Read it again when the session comes up or
@@ -287,15 +292,16 @@ export function SessionDetailPage() {
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
   const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''
-  const found = useEditorFolder(sessionId, stamp, !!(hasEditor && currentSession))
+  const editor = useEditorFolder(sessionId, stamp, !!(hasEditor && currentSession))
+  const found = editor.data?.folder
   const editorFolder = currentSession && editorTarget(currentSession, found)
   const elsewhere = currentSession && editorElsewhere(currentSession.cwd, found)
   const sidePanel = currentSession && (
     <SessionSide
       key={sessionId}
       session={currentSession}
-      stamp={stamp}
-      editorFolder={found}
+      stamp={`${stamp} ${liveRow?.activity ?? ''}`}
+      editor={editor}
       onCount={onCount}
       // Beside a terminal it stays narrow: another width would change the size of the terminal.
       unfolds={inChat && side.beside && isWide}
@@ -397,16 +403,13 @@ export function SessionDetailPage() {
       )}
       <ServerLabel of={sessionId} />
       {/* The terminal of an agent that ended still runs, which is not what the user asks. */}
-      {currentSession && !isAway && !currentSession.agent_exited && (
-        <Badge
-          variant={currentSession.state === 'running' ? 'success' : currentSession.state === 'dead' ? 'muted' : 'secondary'}
-          className="text-xs"
-        >
-          {currentSession.state}
+      {stands && !isAway && !currentSession?.agent_exited && stands !== 'paused' && (
+        <Badge variant={STATE_BADGES[stands] ?? 'secondary'} className="text-xs">
+          {LOOKS[stands].label}
         </Badge>
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
-      {currentSession && !isAway && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+      {currentSession && !isAway && <SessionBadge view={currentSession.agent_exited ? stands : undefined} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
       {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
@@ -434,6 +437,7 @@ export function SessionDetailPage() {
           <span className="truncate">{elsewhere ? `Open in editor: ${elsewhere}` : 'Open in editor'}</span>
         </Link>
       )}
+      {hasEditor && <EditorFolderMenu editor={editor} />}
       {hasEditor && editorFolder && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(editorFolder.folder, editorFolder.session)} />}
       <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
       <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
@@ -449,7 +453,10 @@ export function SessionDetailPage() {
         <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0', IN_PANE && 'h-[2.625rem] pl-3 pr-1.5')}>
           {backButton}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
+            <div className="flex min-w-0 items-center gap-1.5">
+              {stands && <StateDot tone={LOOKS[stands].tone} label={currentSession?.agent_exited && stands === 'ended' ? 'agent ended' : LOOKS[stands].label} />}
+              <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
+            </div>
             {/* A part that does not fit goes to a second line, which is out of sight. The quota
                 stands beside them, so that a long model name does not push it there. */}
             {currentSession && (
@@ -477,7 +484,7 @@ export function SessionDetailPage() {
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
           <ServerLabel of={sessionId} className="max-w-28" />
-          {currentSession && !isAway && <SessionBadge needsYou={needsYou} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+          {currentSession && !isAway && <SessionBadge view={stands} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
           {aroundTerminal === 'name' && viewSwitch && (
             // The area to tap goes over the corner of the terminal.
             <button

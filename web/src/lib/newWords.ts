@@ -32,7 +32,8 @@ const withEnd = (thing: Thing): Thing => (isThing(thing.end) && isNew(thing.end.
 const sessionInOldWords = (session: Thing): Thing | null => {
   if (isNew(session.harness, WORDS.harness) || isNew(session.state, WORDS.state)) return null
   const known = within(inOldWords(session, 'permission_mode', WORDS.mode, ''), 'latest', (latest) => inOldWords(latest, 'verb', WORDS.verb, 'other'))
-  const paused = within(known, 'paused', (paused) => inOldWords(paused, 'window', WORDS.window))
+  const told = inOldWords(known, 'activity', WORDS.activity)
+  const paused = within(told, 'paused', (paused) => inOldWords(paused, 'window', WORDS.window))
   return withEnd(each(each(paused, 'quota', (one) => inOldWords(one, 'window', WORDS.window)), 'mail', knownMessage))
 }
 
@@ -62,7 +63,7 @@ export function snapshotWords<T>(snapshot: T): { snapshot: T; leftOut: number } 
       const left = Array.isArray(ids) ? ids.filter((id) => !gone.has(id)) : ids
       if (Array.isArray(ids) && ids.length > 0 && Array.isArray(left) && left.length === 0) return null
       const waits = one.needs_you
-      const needsYou = typeof waits === 'number' ? Math.max(0, waits - goneWaits.filter((wait) => wait.group_key === one.key).length) : waits
+      const needsYou = typeof waits === 'number' ? Math.max(0, waits - goneWaits.filter((wait) => wait.group_key === one.key && wait.asks !== 'message').length) : waits
       return { ...inOldWords(one, 'kind', WORDS.group, 'folder'), session_ids: left, needs_you: needsYou }
     }
     // What a session that is left out waits for has no page to answer it on. Of what waits in a new way

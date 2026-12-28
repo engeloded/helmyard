@@ -13,7 +13,7 @@ const cli = (...args: string[]) => {
   return { code: done.status, out: done.stdout + done.stderr }
 }
 
-test('@small a report is shown on its group, a pause on its session, and both can be waited for', async ({ page }, info) => {
+test('@small a report is shown above the sessions, a pause on its session, and both can be waited for', async ({ page }, info) => {
   const session = await launch('claude', 'work with a report')
   cli('group', 'reported work', '--session', session.id)
   const report = (...args: string[]) => cli('progress', '--session', session.id, ...args)
@@ -23,7 +23,7 @@ test('@small a report is shown on its group, a pause on its session, and both ca
   })
   await authenticate(page)
   const group = page.getByRole('main').getByRole('region', { name: 'reported work' })
-  const panel = group.getByRole('group', { name: 'Progress: Build the shed' })
+  const panel = page.getByRole('main').getByRole('region', { name: 'Progress', exact: true }).getByRole('group', { name: 'Progress: Build the shed' })
   await expect(panel.getByText('2 of 3')).toBeVisible()
   report('--current', '3', '--blocker', 'no paint left')
   await expect(panel.getByText('3 of 3')).toBeVisible()
