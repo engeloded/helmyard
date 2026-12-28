@@ -35,7 +35,8 @@ export interface ListedSession {
   stale?: boolean
 }
 
-/** A wait of an agent that the app did not start, which has no page. */
+/** A wait of an agent that the app did not start, which has no page. None of a server that is away: nobody
+ *  knows whether it still waits. */
 export interface OutsideWait {
   server: string
   wait: Wait
@@ -73,7 +74,7 @@ export function listedOf(snapshot: Snapshot | null, away: ReadonlySet<string> = 
       const server = serverOf(session.id)
       return { ref: session.id, server, session, wait: waits.get(session.id), group: groups.get(session.id), helperOf: session.helper_of, ...(away.has(server) && { stale: true }) }
     }),
-    outside: snapshot.needs_you.filter((wait) => !wait.ledger_id || !live.has(wait.ledger_id)).map((wait) => ({ server: serverOf(wait.key), wait })),
+    outside: snapshot.needs_you.filter((wait) => !away.has(serverOf(wait.key))).filter((wait) => !wait.ledger_id || !live.has(wait.ledger_id)).map((wait) => ({ server: serverOf(wait.key), wait })),
   }
 }
 

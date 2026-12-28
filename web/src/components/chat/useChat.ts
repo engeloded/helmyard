@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, type RefObject } from 'react'
 import { getChat } from '@/api/client'
 import { APIError, type ChatPage } from '@/api/types'
+import { onBack } from '@/lib/networkBack'
 import { errorMessage } from '@/lib/errorMessage'
 import { addNewer, addOlder, openWindow, turnRuns, type ChatWindow, type Reader } from './chatWindow'
 import { withDraft } from './chatDraft'
@@ -147,13 +148,13 @@ export function useChat(sessionId: string, reader: RefObject<Reader | null>, liv
     }
     const onOnline = () => void step()
     document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('online', onOnline)
+    const stopHearing = onBack(onOnline)
     void step()
     return () => {
       closed = true
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', onOnline)
+      stopHearing()
     }
   }, [sessionId, reader, agent])
 

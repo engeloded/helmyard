@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PAGE_SIZE, useHistory, useHistorySearch } from '@/hooks/useHistory'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
+import { knownWaits, useAway } from '@/hooks/useAway'
 import { useQuickStart } from '@/hooks/useQuickStart'
 import { byDay } from '@/lib/days'
 import { folderName } from '@/lib/folderName'
@@ -31,7 +32,8 @@ export function HistoryPage() {
   const { actionsOf, dialog } = useSessionDialogs(toast, () => setChanges((n) => n + 1), servers)
   const quick = useQuickStart()
   const agents = useAgentsOf(search.server ?? '').agents
-  const waiting = waitingIn(snapshot)
+  const isAway = useAway()
+  const waiting = waitingIn(snapshot && knownWaits(snapshot, isAway))
   usePageTitle('History')
 
   const page = search.page ?? 1

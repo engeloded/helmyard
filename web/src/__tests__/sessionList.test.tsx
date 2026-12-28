@@ -306,8 +306,6 @@ describe('with several servers', () => {
     const { list } = await show()
     expect(names(list)).toEqual([['photos', 'alpha', 'beta'], ['Other sessions', 'gamma', 'delta']])
     expect(row(list, 'gamma')).toHaveTextContent(/Last seen/)
-    fireEvent.click(screen.getByRole('button', { name: 'Try attic again' }))
-    expect(more.source.retry).toHaveBeenCalledWith('k1')
   })
 
   it('four of them are in a menu, and an empty one offers a start', async () => {
@@ -355,13 +353,19 @@ describe('with a connected server, as the shell tells of it', () => {
     expect(refs(list)).toEqual(['gamma', 'alpha', 'beta', 'delta'])
   })
 
-  it('says why a server is away and asks it again, and claims nothing of what waits there', async () => {
+  it.each(['online', 'offline'] as const)('shows the quota only while its server is there: %s', async (state) => {
+    world.servers = [server({ state })]
+    const snap = both()
+    world.snapshot = { ...snap, sessions: snap.sessions.map((s) => (s.id === `${KEY}~faraway` ? { ...s, quota: [{ window: 'weekly' as const, used_percent: 61 }] } : s)) }
+    const { list } = await show()
+    expect(item(list, `${KEY}~faraway`).textContent!.includes('week 61%')).toBe(state === 'online')
+  })
+
+  it('claims nothing of what waits on a server that is away', async () => {
     world.servers = [server({ state: 'offline', problem: 'the key was refused' })]
     const { list } = await show()
-    expect(screen.getByText(/attic is offline.*the key was refused\./)).toBeInTheDocument()
     expect(names(list)[0]).toEqual(['Needs you', 'gamma'])
-    fireEvent.click(screen.getByRole('button', { name: 'Try attic again' }))
-    expect(retry).toHaveBeenCalledWith(KEY)
+    expect(screen.queryByText(/refused/)).toBeNull() // the shell says it, on every page
   })
 
   it('says how many sessions are of a kind that is not known here', async () => {
