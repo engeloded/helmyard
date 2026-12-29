@@ -207,11 +207,12 @@ const (
 
 // parsed is what one line of a transcript holds.
 type parsed struct {
-	entries []Entry
-	turn    Turn   // "" when the line says nothing about it
-	cwd     string // where the agent was, "" when the line does not say
-	at      *time.Time
-	setup   Setup // what it says about how the agent runs
+	entries     []Entry
+	turn        Turn   // "" when the line says nothing about it
+	cwd         string // where the agent was, "" when the line does not say
+	at          *time.Time
+	setup       Setup // what it says about how the agent runs
+	codexPhotos *codexPhotoEntry
 }
 
 // isBefore says that the line is from before the agent was started. One without a time can be.

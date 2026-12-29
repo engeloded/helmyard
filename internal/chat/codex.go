@@ -21,6 +21,7 @@ type codexLine struct {
 	Type      string `json:"type"`
 	Payload   struct {
 		Type       string    `json:"type"`
+		TurnID     string    `json:"turn_id"`
 		Item       codexItem `json:"item"`
 		DurationMs int64     `json:"duration_ms"`
 		Name       string    `json:"name"`
@@ -61,17 +62,19 @@ type codexSetting struct {
 	} `json:"collaboration_mode"`
 }
 
+type codexContent struct {
+	Type     string `json:"type"`
+	Text     words  `json:"text"`
+	Path     string `json:"path"`
+	ImageURL string `json:"image_url"`
+}
+
 type codexItem struct {
-	Type    string `json:"type"`
-	ID      string `json:"id"`
-	Status  string `json:"status"`
-	Text    string `json:"text"` // of a plan
-	Content []struct {
-		Type     string `json:"type"`
-		Text     words  `json:"text"`
-		Path     string `json:"path"`
-		ImageURL string `json:"image_url"`
-	} `json:"content"`
+	Type    string         `json:"type"`
+	ID      string         `json:"id"`
+	Status  string         `json:"status"`
+	Text    string         `json:"text"` // of a plan
+	Content []codexContent `json:"content"`
 
 	Source           string         `json:"source"`
 	Command          []string       `json:"command"`
@@ -147,6 +150,10 @@ func parseCodex(raw []byte) parsed {
 			out = parsed{turn: TurnEnded, entries: []Entry{{Kind: KindInterrupted}}}
 		case "item_completed":
 			out.entries = codexEntries(l.Payload.Item)
+			if l.Payload.Item.Type == "UserMessage" && l.Payload.TurnID != "" &&
+				slices.ContainsFunc(l.Payload.Item.Content, func(c codexContent) bool { return c.Type == "local_image" }) {
+				out.codexPhotos = &codexPhotoEntry{turn: l.Payload.TurnID, item: l.Payload.Item}
+			}
 			// A command goes on when the user stops the agent, and other agents do too.
 			if !slices.Contains([]string{"CommandExecution", "SubAgentActivity", "CollabAgentToolCall"}, l.Payload.Item.Type) {
 				out.turn = TurnRunning
@@ -239,7 +246,7 @@ func (c codexSetting) sandbox() string {
 func codexEntries(item codexItem) []Entry {
 	switch item.Type {
 	case "UserMessage", "AgentMessage":
-		return codexMessage(item)
+		return codexMessage(item, nil)
 	case "Plan":
 		if plan := planEntries(item.Text); plan != nil {
 			return plan
@@ -288,7 +295,7 @@ func (item codexItem) withLostOutput(entries ...Entry) []Entry {
 	return entries
 }
 
-func codexMessage(item codexItem) []Entry {
+func codexMessage(item codexItem, local []photo) []Entry {
 	e := Entry{Kind: KindText}
 	if item.Type == "UserMessage" {
 		e.Kind = KindUser
@@ -304,6 +311,10 @@ func codexMessage(item codexItem) []Entry {
 			e.photos = append(e.photos, photo{mediaType, data})
 		} else if c.Type == "local_image" {
 			files++
+			if files <= len(local) && local[files-1].mediaType != "" {
+				e.photos = append(e.photos, local[files-1])
+				continue
+			}
 			name := filepath.Base(c.Path)
 			if c.Path == "" || strings.HasPrefix(name, "codex-clipboard-") { // it was pasted, and has no name of its own
 				name = strconv.Itoa(files)
