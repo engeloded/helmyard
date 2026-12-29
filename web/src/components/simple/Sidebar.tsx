@@ -1,6 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { PanelLeftClose, Play, RotateCcw, Search } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -33,6 +33,7 @@ interface SidebarProps {
 export function Sidebar({ bell, install, onNew }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
   const [isOver, setOver] = useState(false)
+  const hasChosen = useRef(false)
   const href = useRouterState({ select: (s) => s.location.href })
   useSidebarKey()
   const choose = (choice: 'open' | 'collapsed') => {
@@ -58,10 +59,28 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
         <SheetContent
           side="left"
           className="flex w-72 max-w-none flex-col p-0"
+          // One Escape closes it from anywhere in it: a tip that shows would take the first one, and the
+          // list sends the focus to the page, which it cannot reach from here. A menu in it is drawn
+          // elsewhere and has its own.
+          onKeyDownCapture={(event) => {
+            if (event.key !== 'Escape' || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
+            event.stopPropagation()
+            setOver(false)
+          }}
+          // Else the focus is lost, since no SheetTrigger opened it. It goes to the page that was chosen,
+          // and not to a message box there: on a tablet that would open the keyboard.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            passFocus(hasChosen.current ? '#main-content' : '[data-sidebar-toggle]')
+            hasChosen.current = false
+          }}
           // The open session has the address of the page below, so that nothing changes there.
           onClick={(event) => {
             const isNewTab = event.ctrlKey || event.metaKey || event.shiftKey
-            if (!isNewTab && event.target instanceof Element && event.target.closest('a')) setOver(false)
+            if (!isNewTab && event.target instanceof Element && event.target.closest('a')) {
+              hasChosen.current = true
+              setOver(false)
+            }
           }}
         >
           <SheetTitle className="sr-only">Sidebar</SheetTitle>

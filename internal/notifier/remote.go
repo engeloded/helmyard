@@ -60,7 +60,7 @@ func (a *InApp) Import(server string, mark uint64, b Bell) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now().UTC()
-	b.ID, b.Server, b.Edge = max(a.last+1, uint64(now.UnixMicro())), server, edge
+	b.ID, b.Server, b.Edge = max(a.last+1, uint64(now.UnixMicro())), server, edgeOf(b.Asks)
 	if b.Timestamp.After(now) { // the clocks differ
 		b.Timestamp = now
 	}

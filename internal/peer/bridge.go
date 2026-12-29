@@ -30,7 +30,10 @@ const (
 	headerTimeout   = 10 * time.Second
 )
 
-var errRevoked = errors.New("the right to connect was taken away")
+var (
+	errRevoked     = errors.New("the right to connect was taken away")
+	errLineChanged = errors.New("the line in authorized_keys was changed")
+)
 
 // Registration is the first line of the daemon's answer.
 type Registration struct {
@@ -66,7 +69,10 @@ func Serve(ctx context.Context, stream Stream, daemon Daemon, peer string) error
 		if errors.Is(err, errRevoked) {
 			return errors.Join(err, Refuse(shared, Revoked, "this Helmyard may no longer connect"))
 		}
-		return errors.Join(err, Refuse(shared, Failed, "its daemon did not answer"))
+		if errors.Is(err, errLineChanged) {
+			return errors.Join(err, Refuse(shared, LineChanged, "its line in authorized_keys was changed"))
+		}
+		return errors.Join(err, Refuse(shared, Failed, "its daemon did not let this connection in. Its log may say why"))
 	}
 	if err := writeHello(shared, registration.Hello); err != nil {
 		return fmt.Errorf("peer: %w", err)
@@ -109,10 +115,16 @@ func register(ctx context.Context, transport http.RoundTripper, daemon Daemon, p
 	}
 	if response.StatusCode != http.StatusOK {
 		var said struct{ Reason string }
-		if json.NewDecoder(io.LimitReader(response.Body, maxHello)).Decode(&said) == nil && said.Reason == Revoked {
-			return fail(errors.Join(errRevoked, response.Body.Close()))
+		why := errors.New(response.Status)
+		if json.NewDecoder(io.LimitReader(response.Body, maxHello)).Decode(&said) == nil {
+			switch said.Reason {
+			case Revoked:
+				why = errRevoked
+			case LineChanged:
+				why = errLineChanged
+			}
 		}
-		return fail(errors.Join(errors.New(response.Status), response.Body.Close()))
+		return fail(errors.Join(why, response.Body.Close()))
 	}
 	decoder := json.NewDecoder(response.Body)
 	if err := decoder.Decode(&out); err != nil || out.Secret == "" {

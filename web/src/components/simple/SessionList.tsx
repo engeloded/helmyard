@@ -1,17 +1,19 @@
 import { ChevronDown, ChevronRight, Play } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useSessionDialogs } from '@/components/SessionDialogs'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { useListKeys } from '@/hooks/useListKeys'
+import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
 import { useServerFilter } from '@/hooks/useServerFilter'
 import { useSessionSource, type ListServer, type OutsideWait } from '@/hooks/useSessionSource'
-import { itemsOf, useStill } from '@/hooks/useStill'
+import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { plural } from '@/lib/plural'
 import { formatElapsed } from '@/lib/relativeTime'
 import { onServer, type Block, type ListGroup } from '@/lib/sessionOrder'
+import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { AMBER, ListRow, rowLook } from './ListRow'
@@ -46,12 +48,9 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
 
   const shownIn = (block: Block) => (unfolded.has(foldOf(block)) ? block.helpers : block.helpers.slice(0, HELPERS_SHOWN))
   const keysOf = (block: Block) => [block.item.ref, ...shownIn(block).map((helper) => helper.ref), ...(block.helpers.length > HELPERS_SHOWN ? [foldOf(block)] : [])]
-  const { keys, tabIndexOf } = useListKeys(list, groups.flatMap((group) => group.blocks.flatMap(keysOf)), open)
-
-  // The palette and an alert open a session whose row can be out of sight.
-  useEffect(() => {
-    if (open) itemsOf(list.current).find((item) => item.dataset.item === open)?.scrollIntoView?.({ block: 'nearest' })
-  }, [open])
+  const items = groups.flatMap((group) => group.blocks.flatMap(keysOf))
+  const { keys, tabIndexOf } = useListKeys(list, items, open)
+  useOpenInView(list, items, open, source.isWhole)
 
   const serverOf = (key: string) => (servers.length > 1 ? servers.find((server) => server.key === key) : undefined)
   const toggle = (fold: string) => setUnfolded((was) => new Set(was.has(fold) ? [...was].filter((one) => one !== fold) : [...was, fold]))
@@ -72,7 +71,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
   }
   const groupOf = (group: ListGroup) => (
     <section key={group.key} aria-label={group.title}>
-      <h2 className={cn('flex items-center gap-2 px-2.5 pb-1 pt-3 font-medium', isPhone ? 'text-[13px]' : 'text-xs', group.waits ? 'text-warning-foreground' : 'text-muted-foreground')}>
+      <h2 className={cn('flex items-center gap-2 px-2.5 pb-1 pt-3 font-medium', isPhone ? 'text-[13px]' : 'text-xs', group.key === 'needs you' ? 'text-warning-foreground' : group.key === 'finished' ? 'text-news-text' : 'text-muted-foreground')}>
         <span className="min-w-0 truncate" title={group.title}>
           {group.title}
         </span>
@@ -134,7 +133,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
 function OutsideRow({ wait, from, isPhone, isAmber }: OutsideWait & { from?: ListServer; isPhone: boolean; isAmber: boolean }) {
   return (
     <div className={cn(rowLook(isPhone), 'mb-px', isAmber && AMBER)} title={`${wait.message}\n${wait.cwd}`}>
-      <StateDot tone="waiting" label={isAmber ? 'needs you' : 'finished'} className="h-5" />
+      <StateDot {...LOOKS[isAmber ? 'needs_you' : 'finished']} className="h-5" />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-sm font-medium leading-5">{wait.name}</span>

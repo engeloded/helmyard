@@ -30,7 +30,7 @@ export function InstallAppButton({ available, onInstall, variant = 'button' }: I
         aria-label="Install app"
       >
         <Download className="h-4 w-4" />
-        <span className="hidden sm:inline">Install</span>
+        <span className={variant === 'button' ? 'max-lg:sr-only' : 'max-sm:sr-only'}>Install</span>
       </Button>
     </Tip>
   )

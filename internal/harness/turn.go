@@ -176,6 +176,13 @@ const (
 // claudeInterrupted starts what Claude writes in the user's name when they stop it.
 const claudeInterrupted = "[Request interrupted by user"
 
+// ClaudeStopped says that the line is what Claude writes when the user stops it. The line is one of
+// the user's, which the caller knows.
+func ClaudeStopped(line []byte) bool {
+	return bytes.Contains(line, []byte(claudeInterrupted)) &&
+		slices.ContainsFunc(lineInput(line), func(text string) bool { return strings.HasPrefix(text, claudeInterrupted) })
+}
+
 // lineTurn reads what one line says about the turn. Claude marks the end in its own last
 // message; Codex writes a start and a completion event.
 func lineTurn(line []byte) (state turnState, relevant bool, at time.Time) {
@@ -205,9 +212,7 @@ func lineTurn(line []byte) (state turnState, relevant bool, at time.Time) {
 	case l.Type == "assistant":
 		return endedIf(l.Message.StopReason == "end_turn", turnRuns), true, at
 	case l.Type == "user":
-		stopped := bytes.Contains(line, []byte(claudeInterrupted)) &&
-			slices.ContainsFunc(lineInput(line), func(text string) bool { return strings.HasPrefix(text, claudeInterrupted) })
-		if stopped {
+		if ClaudeStopped(line) {
 			return turnStopped, true, at
 		}
 		return turnRuns, true, at

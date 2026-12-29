@@ -39,6 +39,7 @@ const (
 	ReasonUnreachable  = "unreachable"
 	ReasonLost         = "lost"
 	ReasonKeyRefused   = "key_refused"
+	ReasonLineChanged  = "line_changed"
 	ReasonHostKey      = "host_key"
 	ReasonNotRunning   = "not_running"
 	ReasonNotInstalled = "not_installed"
@@ -79,6 +80,11 @@ func Connect(ctx context.Context, through Transport) (*peer.Link, error) {
 		return nil, &Problem{Reason: ReasonNotRunning, Text: "Helmyard is not running there. Start it with: helmyard serve, or its service"}
 	case errors.As(err, &refusal) && refusal.Reason == peer.Revoked:
 		return nil, keyRefused()
+	case errors.As(err, &refusal) && refusal.Reason == peer.LineChanged:
+		return nil, &Problem{Reason: ReasonLineChanged, NeedsUser: true,
+			Text: "the line of this connection in ~/.ssh/authorized_keys there is not as Helmyard made it, so it is refused. " +
+				"On that machine, helmyard peers says what is wrong with it. Undo the change there, then try again. " +
+				"Or remove the line there with helmyard peers remove, remove the server here, and add it again"}
 	case errors.As(err, &refusal):
 		return nil, &Problem{Reason: ReasonFailed, Text: refusal.Error()}
 	case limited.Err() != nil:

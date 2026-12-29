@@ -4,13 +4,29 @@ What Helmyard does, part by part. The [guide](https://engeloded.github.io/helmya
 
 ## Home
 
-The home page starts with what's waiting for you. Below that are the live sessions, each with the latest line its agent wrote,
-grouped by parent session or folder. A session that an agent started stands under the one that started it.
+The home page starts with what's waiting for you, then what has finished. Below that is the progress that sessions report, if any,
+and then the other live sessions, each with the latest line its agent wrote, grouped by parent session or folder. A session that an agent started stands under the one that started it.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be
 searched. Resume lists the past conversations that Claude Code and Codex have on this machine, including ones you never
 started from Helmyard, and continues the one you pick.
+
+## The states of a session
+
+| State | When | Its mark |
+|---|---|---|
+| needs you | The agent asks a question, a permission or for a plan to be approved | amber diamond |
+| finished | Its turn ended and you have not looked since | orchid square |
+| running | It works, or will be called again by its own work in the background | lit disc |
+| idle | None of these | empty ring |
+
+A plain shell, or an agent of which nobody can tell, is shown as open. A question stays "needs you" until it is answered, also
+after you looked at it. A finished turn is seen once the page of its session is open, visible and
+recently used (you typed, clicked, touched or scrolled there within
+[`alerts.seen_within_minutes`](configuration.md), 5 by default; 0 asks for a visible page only): it then counts as idle on every
+device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
+stays. A background command that goes on after a turn counts as running for up to an hour.
 
 ## The simple view
 
@@ -18,7 +34,7 @@ There are two views of the same pages. The full view is the one you start with. 
 side, and you go from one to the next without the home page between them:
 
 - What needs you is on top: first the agents that ask something, then those that finished their turn. A session that waits
-  moves up, and returns to its place once you answered. The others keep their order.
+  moves up, and returns to its place once you answered or, after a finished turn, looked. The others keep their order.
 - `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
@@ -84,6 +100,21 @@ The side panel of a session opens when you ask for it. It shows the branch, the 
 repository where the agent last edited. It can also compare with the point where the branch left the main one. Helmyard only
 reads git here.
 
+## Pull requests
+
+Helmyard can show your open pull requests on GitHub and those that wait for your review: which failed, which can be merged,
+which still run their checks and which wait for something else, with the names of the failed checks. It is off until you turn
+it on in Settings, General, or on its page. It reads them with [gh](https://cli.github.com), so gh has to be installed and
+logged in on the machine that runs Helmyard. Without gh there is nothing of it to see. It only reads: it merges, approves and
+re-runs nothing.
+
+It tells you when checks fail, when a pull request can be merged and when somebody asks for your review. Each of these is a
+kind of its own under "Notify me about". The first read is silent, and one that is ready has to stay so for a moment before it
+rings. The bell and the pop-up lead to the row, and the row leads to GitHub.
+
+GitHub is asked every five minutes, every minute while checks run, and when you press the button on the page, which counts
+once in ten seconds. The list has the 50 pull requests that changed last. Connected servers do not pass their pull requests on.
+
 ## Alerts
 
 Helmyard tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
@@ -92,9 +123,19 @@ still stands there after five minutes. The alert can come as a browser notificat
 by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
 neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
 and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you, or that a new device logged in; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
+you, has finished or is paused, what happened to a pull request, or that a new device logged in. Turn off
+"Hide details in pop-ups" to read the names, titles, questions and folders there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
+
+You choose what you hear about, in the bell under "Notify me about" or in Settings, Notifications: questions, permission
+requests, plans, finished turns, usage and rate limits and messages between sessions that did not arrive, and with [pull requests](#pull-requests) on, their three kinds. All
+are on at first. A switch
+counts at once and on every channel, for who uses this Helmyard on any device. It is read when an alert is due, so a finished
+turn that you turn off within its two minutes does not ring. Turning a kind on again rings for nothing old, and bells that rang
+before stay until they are answered or dismissed. A new device that logged in, and a change of the
+address for your devices, are always told: no switch silences them. The home page still shows what waits. Its recent activity is made from the
+bell, so questions and finished turns of a kind that is off are missing there.
 
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.

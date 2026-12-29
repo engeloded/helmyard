@@ -4,6 +4,7 @@ import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError } from '../api/types'
 import { killSession } from '../api/client'
 import { make, openDetails, renderDetail, resetWorld, world } from './detailHarness'
+import { snapshotOf } from './homeWorld'
 
 const renameMock = vi.fn()
 
@@ -242,6 +243,16 @@ describe('SessionDetailPage of a shell', () => {
 describe('SessionDetailPage of a session on another server', () => {
   const there = { key: 'kf3x9a', name: 'my-vm', address: 'my-vm', state: 'online' as const }
   const id = 'kf3x9a~s1'
+
+  it('does not call it running while its server is away', async () => {
+    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    world.servers = [{ ...there, state: 'offline' }]
+    world.session = make({ id })
+    world.snapshot = snapshotOf([{ ...make({ id }), activity: 'working' }])
+    renderDetail(id)
+    const title = await screen.findByRole('heading', { level: 1, name: /my-vm/ })
+    expect(title).not.toHaveTextContent('running')
+  })
 
   it('names the server, connects the terminal through it, and offers no editor of this machine', async () => {
     window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
