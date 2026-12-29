@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/engeloded/helmyard/internal/envelope"
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/tmux"
 )
@@ -38,7 +39,7 @@ func (s *Supervisor) tryLocked(id string, do func() error) error {
 		return nil
 	}
 	defer release()
-	return do()
+	return guard.Do("looking after a session", do) // one that breaks it does not keep it from the others
 }
 
 // settle returns the session after making its state true: it runs, or it does not. The

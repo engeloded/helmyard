@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"unicode"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	runtime "github.com/engeloded/helmyard/internal/harness"
 )
 
@@ -168,7 +169,8 @@ func (o *outliner) part(from, length int64) ([]byte, error) {
 
 func (o *outliner) lines(part []byte) {
 	for raw := range bytes.Lines(part) {
-		o.read(raw) // one that is cut off is no JSON, and says nothing
+		// One that is cut off is no JSON, and says nothing. Neither does one that breaks the reader.
+		_ = guard.Do("reading a line for an outline", func() error { o.read(raw); return nil })
 	}
 }
 

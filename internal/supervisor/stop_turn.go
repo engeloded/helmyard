@@ -211,15 +211,21 @@ func (s *Supervisor) awaitDelivery(ctx context.Context, id string) (sent func(),
 // takeKeysAfter is takeKeys for whoever has the session's place among the senders, which release
 // gives back.
 func (s *Supervisor) takeKeysAfter(ctx context.Context, id string, sent func()) (to recipient, release func(), refusal store.MessageRefusal, err error) {
-	release, ok := s.holdRunAfter(id, sent)
+	free, ok := s.holdRunAfter(id, sent)
 	if !ok {
 		return recipient{}, nil, store.RefusedBusy, nil
 	}
+	taken := false
+	defer func() { // also after a panic
+		if !taken {
+			free()
+		}
+	}()
 	if to, refusal, err = s.recipientOf(ctx, id); err != nil || refusal != "" {
-		release()
 		return recipient{}, nil, refusal, err
 	}
-	return to, release, "", nil
+	taken = true
+	return to, free, "", nil
 }
 
 // holdKeys keeps everybody else from typing into the session, and from ending it, until release.
