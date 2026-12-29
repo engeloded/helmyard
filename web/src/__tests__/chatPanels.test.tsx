@@ -41,6 +41,8 @@ it('has room for one panel beside Chat: what the agent shows covers the other, a
   // The first draw of the whole page takes its time on a busy host.
   fireEvent.click(await screen.findByRole('button', { name: 'Plan' }, { timeout: 4000 }))
   expect(side()).toBeNull()
+  // The number is on the button before the panel was ever opened.
+  await screen.findByRole('button', { name: 'Changes, 1 not committed' })
   fireEvent.change(within(plan()!).getByRole('textbox', { name: 'Comment' }), { target: { value: 'which key?' } })
   fireEvent.click(screen.getByRole('button', { name: /^Changes/ }))
   await waitFor(() => expect(side()).toHaveTextContent('a.go'))
