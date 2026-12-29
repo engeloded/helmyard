@@ -21,7 +21,12 @@ export function SidebarSheet({ children, open, onOpenChange, trigger, phone = fa
       <SheetContent
         ref={content}
         side="left"
-        className={cn('flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-0 p-0', SHORT_SCROLL, phone && 'h-dvh pb-safe')}
+        className={cn(
+          'flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-0 p-0',
+          SHORT_SCROLL,
+          // Keep the whole sheet and its absolute Close button inside the visible area.
+          phone && 'top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] h-[calc(100dvh-env(safe-area-inset-top))] max-w-[calc(100vw-env(safe-area-inset-left)-env(safe-area-inset-right)-2rem)] pb-safe',
+        )}
         onOpenAutoFocus={(event) => {
           const row = trigger && content.current?.querySelector<HTMLElement>('[data-session-list] [data-item][tabindex="0"]')
           if (!row) return
