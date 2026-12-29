@@ -23,9 +23,10 @@ test('the sessions of a connected server are in the list, and one of them works 
       await page.goto(hub.state.baseURL)
       await openSessionList(page)
       const main = page.getByRole('main')
-      const row = main.getByRole('link', { name: /far away/ })
-      await expect(row).toBeVisible()
-      await expect(main.locator('[data-session] [data-server]').first()).toContainText('my-vm')
+      const row = main.locator(`[data-session$="~${session.id}"]`)
+      const sessionLink = row.getByRole('link', { name: /far away/ })
+      await expect(sessionLink).toBeVisible()
+      await expect(row.getByText('my-vm', { exact: true })).toBeVisible()
       await page.screenshot({ path: test.info().outputPath(`home-${phone ? 'phone' : 'desktop'}.png`), fullPage: true })
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 
@@ -36,7 +37,7 @@ test('the sessions of a connected server are in the list, and one of them works 
       await filter.getByRole(role, { name: 'my-vm' }).click()
       if (!phone) await expect(page).toHaveURL(/\?server=[a-z0-9]{6}$/)
       await page.reload()
-      await row.click()
+      await sessionLink.click()
 
       await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${session.id}`))
       await showTerminal(page)
@@ -136,7 +137,8 @@ test('the bell has the questions of a connected server, also those from while th
     const context = await browser.newContext({ storageState: hub.storage })
     const page = await context.newPage()
     await page.goto(hub.state.baseURL + '/sessions')
-    await expect(page.locator('[data-session] [data-server]').first()).toContainText('my-vm')
+    const firstRow = page.getByRole('main').locator(`[data-session$="~${first.id}"]`)
+    await expect(firstRow.getByText('my-vm', { exact: true })).toBeVisible()
     // The link is new, and what waited before it would not count as unread.
     await page.waitForTimeout(4_000)
     needsPermission(first, 'May I delete the first build?')
@@ -151,7 +153,8 @@ test('the bell has the questions of a connected server, also those from while th
       const again = await browser.newContext(phone ? { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage } : { storageState: hub.storage })
       const view = await again.newPage()
       await view.goto(hub.state.baseURL + '/sessions')
-      await expect(view.locator('[data-session] [data-server]').first()).toContainText('my-vm', { timeout: 20_000 })
+      const secondRow = view.getByRole('main').locator(`[data-session$="~${second.id}"]`)
+      await expect(secondRow.getByText('my-vm', { exact: true })).toBeVisible({ timeout: 20_000 })
       await view.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
       // The test logs in anew after the restart, which the bell has as well.
       const items = view.getByRole('list', { name: 'Notification history' }).getByRole('listitem').filter({ hasText: 'May I delete' })
