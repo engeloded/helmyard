@@ -159,6 +159,7 @@ test.describe('on a desktop', () => {
     await page.keyboard.type('row number d')
     await expect(row(page, sessions[3].id)).toBeFocused()
     await page.getByRole('button', { name: 'Collapse the sidebar' }).click()
+    await expect(page.getByRole('button', { name: 'Open the sidebar' })).toBeVisible()
     await expect(row(page, last)).toBeInViewport({ ratio: 1 })
     await page.reload()
     await expect(row(page, last)).toBeInViewport({ ratio: 1 })

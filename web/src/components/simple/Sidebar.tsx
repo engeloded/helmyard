@@ -102,7 +102,19 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
         {bell}
         {onCollapse && (
           <Tip label="Collapse the sidebar">
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Collapse the sidebar" data-sidebar-toggle onClick={onCollapse}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-muted-foreground"
+              aria-label="Collapse the sidebar"
+              data-sidebar-toggle
+              // Blurring the roster can scroll this button away before the click lands.
+              onMouseDown={(event) => {
+                const roster = event.currentTarget.closest('[data-sidebar]')?.querySelector('[data-session-list]')
+                if (event.button === 0 && roster?.contains(document.activeElement)) event.preventDefault()
+              }}
+              onClick={onCollapse}
+            >
               <PanelLeftClose aria-hidden="true" className="h-4 w-4" />
             </Button>
           </Tip>
