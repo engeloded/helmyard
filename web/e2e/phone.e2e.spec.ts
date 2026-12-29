@@ -36,6 +36,7 @@ test.describe('on a phone', () => {
       await page.goto(baseURL + path)
       await page.waitForLoadState('networkidle')
       await expect(page.getByRole('heading').first()).toBeVisible()
+      await expect(page.getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
       expect(await misfits(page), path).toEqual([])
     }
     expect(errors).toEqual([])

@@ -40,6 +40,8 @@ const SEARCH: Control = ['button', 'Search or start anything']
 const BELL: Control = ['button', /^Notifications/]
 const THEME: Control = ['button', /^Switch to (light|dark) mode$/]
 const NEW: Control = ['button', 'New session']
+const NEW_TAB: Control = ['button', 'New tab']
+const SPLIT: Control = ['button', 'Split this view']
 const RESUME: Control = ['button', 'Resume a conversation']
 const BACK: Control = ['button', 'Back']
 const viewButton = (other: 'full' | 'simple'): Control => ['button', `Switch to the ${other} view`]
@@ -64,8 +66,8 @@ function expected({ isRich, isAway, mode, isTouch, view }: Setup, width: number,
   const back = only(path !== '/', BACK)
   const hasSidebar = view === 'simple' && width >= (isTouch ? 1024 : PHONE_BELOW)
   if (hasSidebar && width >= SIDEBAR_OPEN_FROM)
-    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More']]
-  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, viewButton('full'), ['button', 'More']]
+    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_TAB, SPLIT, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More']]
+  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, viewButton('full'), ['button', 'More']]
 
   if (isTouch || width < PHONE_BELOW) {
     // An open session has the whole screen, but for the way out. One of a server that is away does not open.
@@ -81,8 +83,8 @@ function expected({ isRich, isAway, mode, isTouch, view }: Setup, width: number,
     NEW,
     SEARCH,
     BELL,
-    ['button', 'New tab'],
-    ...only(!isSession(path), ['button', 'Split this view']),
+    NEW_TAB,
+    ...only(!isSession(path), SPLIT),
     viewButton('simple'),
     ['button', 'New window'],
     THEME,
@@ -109,7 +111,7 @@ function openings({ isRich, mode, isTouch, view }: Setup, width: number): Openin
       'Log out',
     ]
     const menu: Opening = { opener: ['button', 'More'], inside: items.map((name) => ['menuitem', name]) }
-    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More'], ['button', 'Close']] }
+    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, NEW_TAB, SPLIT, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More'], ['button', 'Close']] }
     return width < SIDEBAR_OPEN_FROM ? [menu, over] : [menu]
   }
   if (!isPhone) return []

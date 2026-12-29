@@ -14,7 +14,7 @@ vi.mock('@/routes/shellContext', async () => {
 vi.mock('@/pwa/registerSW', () => ({ onAlertAsked: (ask: (url: string) => boolean) => ((alerts.ask = ask), () => {}) }))
 const alerts = vi.hoisted(() => ({ ask: (_: string): boolean => false }))
 
-import { TabButtons, TabMenu } from '@/components/workspace/TabButtons'
+import { TabButtons } from '@/components/workspace/TabButtons'
 import { Workspace } from '@/components/workspace/Workspace'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { AUTH_INVALID_EVENT } from '@/api/client'
@@ -34,7 +34,7 @@ function Shell() {
         <Link to="/sessions/$sessionId" params={{ sessionId: 'a' }}>Session a</Link>
       </nav>
       {question}
-      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><TabButtons canSplitHere /><TabMenu /><Outlet /></main>}
+      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><TabButtons canSplitHere /><Outlet /></main>}
     </>
   )
 }
@@ -296,7 +296,7 @@ describe('a window with tabs and panes', () => {
     wide.resize(600)
     await screen.findByText(/^page/)
     expect(frames()).toHaveLength(0)
-    expect(screen.queryByRole('button', { name: 'New tab or split' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^New tab$/ })).toBeNull()
     key('KeyD')
     expect(Object.keys(getWorkspace().panes)).toHaveLength(2)
   })

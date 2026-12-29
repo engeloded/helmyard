@@ -123,6 +123,7 @@ test.describe('on a desktop', () => {
     await button.focus()
     await page.keyboard.press('Enter')
     await expect(over).toBeVisible()
+    await over.getByRole('button', { name: 'Search or start anything' }).focus()
     await expect(page.getByRole('tooltip', { name: /^Search or start anything/ })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(over).toHaveCount(0)
