@@ -19,6 +19,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/envelope"
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/tmux"
@@ -401,7 +402,9 @@ func (s *Supervisor) learnConversation(ctx context.Context, row store.Session, r
 	if err != nil || !there {
 		return row, err
 	}
-	id, err := s.conversationBelow(row, pane.PID)
+	var id string
+	// Whether the session runs, and can be stopped, does not depend on what the agent writes.
+	err = guard.Do("finding a session's conversation", func() (err error) { id, err = s.conversationBelow(row, pane.PID); return err })
 	if err != nil || id == "" || id == row.ConversationID {
 		return row, err
 	}

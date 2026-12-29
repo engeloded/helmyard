@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/marker"
 )
@@ -188,7 +189,7 @@ func (n *Notifier) send(ctx context.Context, r *record) (all bool) {
 			return
 		}
 		n.mu.Unlock()
-		err := send()
+		err := guard.Do("sending an alert", send) // a panic would find the lock released
 		n.mu.Lock()
 		if err != nil {
 			log.Printf("notifier: %s: %v", destination, err)
@@ -238,7 +239,7 @@ func (n *Notifier) sendAside(ctx context.Context, r *record, destination string,
 	ev := r.item.event
 	ctx = context.WithoutCancel(ctx)
 	n.sending.Go(func() {
-		err := t.Send(ctx, ev)
+		err := guard.Do("sending an alert", func() error { return t.Send(ctx, ev) })
 		n.mu.Lock()
 		defer n.mu.Unlock()
 		delete(r.sending, destination)

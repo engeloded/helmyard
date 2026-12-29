@@ -22,6 +22,7 @@ import { SessionActions, hasLiveTerminal } from '@/components/SessionActions'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
 import { useEditorFolder } from '@/hooks/useEditorFolder'
+import { EditorFolderMenu } from '@/components/session/EditorFolderMenu'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { StateDot } from '@/components/StateDot'
 import { SessionBadge } from '@/components/SessionBadge'
@@ -292,7 +293,8 @@ export function SessionDetailPage() {
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
   const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''
-  const found = useEditorFolder(sessionId, stamp, !!(hasEditor && currentSession))
+  const editor = useEditorFolder(sessionId, stamp, !!(hasEditor && currentSession))
+  const found = editor.data?.folder
   const editorFolder = currentSession && editorTarget(currentSession, found)
   const elsewhere = currentSession && editorElsewhere(currentSession.cwd, found)
   const sidePanel = currentSession && (
@@ -300,7 +302,7 @@ export function SessionDetailPage() {
       key={sessionId}
       session={currentSession}
       stamp={`${stamp} ${liveRow?.activity ?? ''}`}
-      editorFolder={found}
+      editor={editor}
       onCount={onCount}
       // Beside a terminal it stays narrow: another width would change the size of the terminal.
       unfolds={inChat && side.beside && isWide}
@@ -436,6 +438,7 @@ export function SessionDetailPage() {
           <span className="truncate">{elsewhere ? `Open in editor: ${elsewhere}` : 'Open in editor'}</span>
         </Link>
       )}
+      {hasEditor && <EditorFolderMenu editor={editor} />}
       {hasEditor && editorFolder && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(editorFolder.folder, editorFolder.session)} />}
       <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
       <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />

@@ -303,8 +303,19 @@ export async function getAbout(id: string): Promise<About> {
   return adoptAbout(splitRef(id).server, await get<About>(`${sessionPath(id)}/about`))
 }
 
+/** What the editor opens for a session, and the worktrees of its repository that it can open. */
+export interface EditorFolder {
+  folder: string
+  /** The user chose it. */
+  chosen: boolean
+  worktrees: { folder: string; branch: string; main?: boolean }[]
+}
+
 /** getEditorFolder is the folder that the editor opens for a session of this machine. */
-export const getEditorFolder = async (id: string) => (await get<{ folder: string }>(`${sessionPath(id)}/editor-folder`)).folder
+export const getEditorFolder = (id: string): Promise<EditorFolder> => get(`${sessionPath(id)}/editor-folder`)
+
+/** chooseEditorFolder keeps the worktree that the editor opens for a session; "" leaves it to the daemon. */
+export const chooseEditorFolder = (id: string, folder: string): Promise<EditorFolder> => change('PUT', `${sessionPath(id)}/editor-folder`, { folder })
 
 const gitQuery = (since: Since, folder: string) => ({ ...(since && { since }), ...(folder && { folder }) })
 

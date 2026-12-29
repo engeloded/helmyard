@@ -160,18 +160,19 @@ Resume button and is never restarted behind your back.
 You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
 can have its own window, or a [pane](#tabs-and-split-panes) next to the session.
 
-A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
-worktree, and name it: the one of the file that the agent or one of its subagents changed last, or else the one where its
-latest command ran. Only worktrees of the same repository count. Without one, or after it was removed, the session's own
-folder opens. A removed one is recognised when it was within the project, beside it under a name such as `app-fix` for the
-project `app`, or in a folder that holds other worktrees; git keeps no record of it, so another one can open an earlier
-worktree instead. Of subagents, the 20 that wrote last are looked at, up to 64 MB, and of a very long conversation only
-the end. It can take a minute until new work counts, and a session on another server has no such button. The Changes
-panel lists the repositories that subagents changed too.
-
 This is Microsoft's
 program under Microsoft's license, and you have to accept that license first. Its web views load from a Microsoft
 address, and that request seems to include the address of your Helmyard page. Leave it out if that bothers you.
+
+A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
+worktree and name it. The arrow beside them lists the worktrees of the repository, as git does, the one git last wrote in first, and what you pick there is
+kept for the session, until you pick **Automatic** again.
+
+By itself Helmyard takes the worktree that the agent's latest tool ran in, or else the one where it or one of its subagents
+last changed a file with its editing tools, or else the session's own folder. It reads no text of a command, so an agent
+that stays in one folder and works in another only through the shell is not seen: pick that worktree from the list. A
+worktree in a temporary folder is taken only when you pick it. Of subagents, the 20 that wrote last are looked at, up to
+64 MB, and of a very long conversation only the end.
 
 ## Settings and looks
 
