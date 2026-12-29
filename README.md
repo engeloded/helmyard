@@ -49,6 +49,8 @@ they finished or need an answer.
 - **Pull requests** of yours on GitHub, with what failed and what can be merged, if you turn that on.
 - **Alerts** tell you that an agent needs you: in the browser, as web push or through [ntfy](https://ntfy.sh).
 - **Recovery** opens your sessions again after a reboot, each in the same conversation.
+- **The simple view** keeps your sessions at the side, with those that need you on top. On a phone the list is the first page.
+- **Connected servers** show the sessions of your other machines on the same page, over SSH.
 - **Resume** continues any past conversation on the machine, also one you started in a terminal.
 - **Scripts and agents** can start sessions, wait for them and send them messages.
 

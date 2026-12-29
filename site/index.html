@@ -36,7 +36,7 @@
    "image": "https://engeloded.github.io/helmyard/img/share.png",
    "applicationCategory": "DeveloperApplication",
    "operatingSystem": "Linux, macOS",
-   "softwareVersion": "0.5.0",
+   "softwareVersion": "0.5.2",
    "license": "https://www.gnu.org/licenses/agpl-3.0.html",
    "downloadUrl": "https://github.com/engeloded/helmyard/releases",
    "sameAs": "https://github.com/engeloded/helmyard",
@@ -63,6 +63,14 @@
      "acceptedAnswer": {
       "@type": "Answer",
       "text": "Yes. Claude Code and Codex are both supported, and you can run them side by side. An agent that runs through a wrapper of your own can be added as well."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can it show the agents of more than one machine?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. Install Helmyard on each, and connect them over SSH with one command. The sessions of all of them are then on one page, and only the first machine has to be reachable from your phone. Whoever is logged in to the first can run programs on the others too."
      }
     },
     {
@@ -132,11 +140,11 @@
 <p class="lead">Helmyard runs your coding agents on your own machine and puts them all on one web page. See who needs you, answer with a tap, and find every session again after a reboot.</p>
 <div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>helmyard/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
 <p class="links"><a class="button" href="guide.html">Read the guide</a><a href="https://github.com/engeloded/helmyard">Source on GitHub</a></p>
-<p class="small">Version 0.5.0 for Linux and macOS. Free and open source.</p>
+<p class="small">Version 0.5.2 for Linux and macOS. Free and open source.</p>
 </div>
 <div class="steer"><svg class="helm" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="d" r="37"/><g class="h"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g class="r" stroke-width="1.3"><path d="M0-6V-37" transform="rotate(0)"/><path d="M0-6V-37" transform="rotate(30)"/><path d="M0-6V-37" transform="rotate(60)"/><path d="M0-6V-37" transform="rotate(90)"/><path d="M0-6V-37" transform="rotate(120)"/><path d="M0-6V-37" transform="rotate(150)"/><path d="M0-6V-37" transform="rotate(180)"/><path d="M0-6V-37" transform="rotate(210)"/><path d="M0-6V-37" transform="rotate(240)"/><path d="M0-6V-37" transform="rotate(270)"/><path d="M0-6V-37" transform="rotate(300)"/><path d="M0-6V-37" transform="rotate(330)"/></g><circle class="r" r="37" stroke-width="1.8"/><circle class="r" r="30" stroke-width="1.2"/><circle class="h" r="6"/></svg>
 <div class="phone"><video src="video/phone.mp4" poster="img/phone-poster.webp" width="780" height="1520" muted loop playsinline preload="metadata" aria-label="A clip of Helmyard on a phone: the home page, a plan to approve, a new session, its question and its result"></video></div>
-<div class="steps" role="group" aria-label="Parts of the clip"><button type="button" data-at="0" aria-pressed="true">Home</button><button type="button" data-at="3.667" aria-pressed="false">Plan</button><button type="button" data-at="8.533" aria-pressed="false">Start</button><button type="button" data-at="11.933" aria-pressed="false">Question</button><button type="button" data-at="17.067" aria-pressed="false">Done</button><button type="button" class="play">Play</button></div>
+<div class="steps" role="group" aria-label="Parts of the clip"><button type="button" data-at="0" aria-pressed="true">Home</button><button type="button" data-at="3.533" aria-pressed="false">Plan</button><button type="button" data-at="8.4" aria-pressed="false">Start</button><button type="button" data-at="11.467" aria-pressed="false">Question</button><button type="button" data-at="16.667" aria-pressed="false">Done</button><button type="button" class="play">Play</button></div>
 </div>
 </div></section>
 
@@ -167,6 +175,20 @@
 <p>Chat is the readable one. Messages appear as they are written, tool calls are folded and edits are shown as diffs. You can queue messages, attach photos, stop the agent, change its model or edit an earlier message and go on from there.</p>
 <p>Underneath is still the real Claude Code or Codex in a terminal. Switch over at any moment, or attach from a terminal of your own.</p>
 <p>The panel beside both shows the branch, each changed file and the last commits.</p></div>
+</div></section>
+
+<section><div class="wrap split wide-right">
+<div><h2>Go from one session to the next</h2>
+<p>In the simple view your sessions stay at the side, and what needs you moves to the top. Open one, answer it and take the next, without the home page between them.</p>
+<p>On a phone the list is the first page. Each browser keeps its own choice of view, so your desk and your phone can differ.</p></div>
+<picture><source media="(max-width:560px)" srcset="img/phone-simple.webp" width="780" height="1520"><img class="shot" src="img/desk-simple.webp" width="1600" height="1000" alt="The simple view: the sessions at the side, those that need an answer on top, and an open conversation" loading="lazy"></picture>
+</div></section>
+
+<section class="pale"><div class="wrap split wide-right">
+<div><h2>Several machines on one page</h2>
+<p>Connect the Helmyard of another machine over SSH, with one command. Its sessions stand beside your own, each with the name of its server, and its questions come to the same bell.</p>
+<p>Only the first machine has to be reachable from your phone. The other one gets a key that opens nothing but this connection, and you see the line before it is added. Whoever is logged in to the first can run programs on the other too.</p></div>
+<picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="The home page with the sessions of two servers, a filter above them, and the server’s name on each" loading="lazy"></picture>
 </div></section>
 
 <section><div class="wrap split wide-right">
@@ -225,7 +247,7 @@
 
 <section id="questions" class="pale"><div class="wrap split wide-right" style="align-items:start">
 <h2>Questions</h2>
-<div class="faq"><details><summary>Can I use Claude Code from my phone?</summary><div class="answer"><p>Yes. Helmyard runs Claude Code on your own computer or server and gives you a page to use it from. On a phone you can read the conversation, answer questions and permission requests, approve plans, send photos and start new sessions. You need a private way to reach your machine first, and <a href="phone.html">the phone guide</a> shows how.</p></div></details><details><summary>Does it work with Codex too?</summary><div class="answer"><p>Yes. Claude Code and Codex are both supported, and you can run them side by side. An agent that runs through a wrapper of your own can be added as well.</p></div></details><details><summary>Do sessions keep running when I close the browser?</summary><div class="answer"><p>Yes. Each agent runs in tmux on your machine. Closing the browser, restarting Helmyard or updating it does not stop them. After a reboot, Helmyard opens the sessions again in the same conversations.</p></div></details><details><summary>Can I continue a conversation I started in the terminal?</summary><div class="answer"><p>Yes. Resume lists the past Claude Code and Codex conversations on the machine, including the ones Helmyard never started, and continues the one you pick.</p></div></details><details><summary>Does Helmyard cost anything or use more tokens?</summary><div class="answer"><p>Helmyard is free. The agents use your own Claude or Codex login, and their work counts there as it always does. A few things you can choose cost a model turn, such as telling sessions to go on after a reboot, or running a shell command with <code>!</code> in a Claude chat.</p></div></details><details><summary>Does my code go through a Helmyard server?</summary><div class="answer"><p>No. There is no Helmyard server, no account and no telemetry. Claude Code and Codex talk to their providers as they always do. Helmyard asks GitHub for new releases, which you can turn off, and uses other services, such as those for alerts, only if you turn them on.</p></div></details><details><summary>Can I put it on the public internet?</summary><div class="answer"><p>No. Whoever is logged in can run programs as you. Keep it behind something that shuts others out, such as Tailscale, a client certificate or Cloudflare Access.</p></div></details><details><summary>Does it run on Windows?</summary><div class="answer"><p>Helmyard runs on Linux and macOS. You can use it from any device with a browser, a Windows computer included.</p></div></details></div>
+<div class="faq"><details><summary>Can I use Claude Code from my phone?</summary><div class="answer"><p>Yes. Helmyard runs Claude Code on your own computer or server and gives you a page to use it from. On a phone you can read the conversation, answer questions and permission requests, approve plans, send photos and start new sessions. You need a private way to reach your machine first, and <a href="phone.html">the phone guide</a> shows how.</p></div></details><details><summary>Does it work with Codex too?</summary><div class="answer"><p>Yes. Claude Code and Codex are both supported, and you can run them side by side. An agent that runs through a wrapper of your own can be added as well.</p></div></details><details><summary>Can it show the agents of more than one machine?</summary><div class="answer"><p>Yes. Install Helmyard on each, and connect them over SSH with one command. The sessions of all of them are then on one page, and only the first machine has to be reachable from your phone. Whoever is logged in to the first can run programs on the others too.</p></div></details><details><summary>Do sessions keep running when I close the browser?</summary><div class="answer"><p>Yes. Each agent runs in tmux on your machine. Closing the browser, restarting Helmyard or updating it does not stop them. After a reboot, Helmyard opens the sessions again in the same conversations.</p></div></details><details><summary>Can I continue a conversation I started in the terminal?</summary><div class="answer"><p>Yes. Resume lists the past Claude Code and Codex conversations on the machine, including the ones Helmyard never started, and continues the one you pick.</p></div></details><details><summary>Does Helmyard cost anything or use more tokens?</summary><div class="answer"><p>Helmyard is free. The agents use your own Claude or Codex login, and their work counts there as it always does. A few things you can choose cost a model turn, such as telling sessions to go on after a reboot, or running a shell command with <code>!</code> in a Claude chat.</p></div></details><details><summary>Does my code go through a Helmyard server?</summary><div class="answer"><p>No. There is no Helmyard server, no account and no telemetry. Claude Code and Codex talk to their providers as they always do. Helmyard asks GitHub for new releases, which you can turn off, and uses other services, such as those for alerts, only if you turn them on.</p></div></details><details><summary>Can I put it on the public internet?</summary><div class="answer"><p>No. Whoever is logged in can run programs as you. Keep it behind something that shuts others out, such as Tailscale, a client certificate or Cloudflare Access.</p></div></details><details><summary>Does it run on Windows?</summary><div class="answer"><p>Helmyard runs on Linux and macOS. You can use it from any device with a browser, a Windows computer included.</p></div></details></div>
 </div></section>
 </main>
 <footer class="night"><div class="wrap">

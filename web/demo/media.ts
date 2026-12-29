@@ -3,7 +3,7 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import { startDaemon, stopDaemon } from '../e2e/daemon'
 import { showTerminal } from '../e2e/helpers'
-import { code, makeWorld } from './world'
+import { code, makeFarWorld, makeWorld } from './world'
 
 const OUT = '/out'
 // The clip is 390 by 760 points; the start page shows it in the frame of a phone.
@@ -137,15 +137,15 @@ async function still(page: Page, name: string) {
 /** A computer's whole window, for the stills, and a smaller one for the clip, so that its text can be read. */
 const SCREEN = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 }
 const FILMED = { viewport: { width: 1120, height: 700 }, deviceScaleFactor: 1.25 }
-const PANEL = { 'helmyard-side-panel': 'open' }
 
 /** The terminal of a session, sharp: Chromium imitates more pixels a point for a page without telling
  *  the terminal's canvas, so this browser has them from its start. */
 async function terminalStill(world: World, id: string, name: string, window: string, scale: number, touch: boolean) {
   const sharp = await chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${window}`] })
-  const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, touch ? { 'helmyard-terminal-font-size': '12' } : PANEL)
+  const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, touch ? { 'helmyard-terminal-font-size': '12' } : {})
   await page.goto(`${world.state.baseURL}/sessions/${id}`)
   await showTerminal(page)
+  if (!touch) await page.getByRole('button', { name: 'Files and timeline' }).click()
   await pause(2500)
   await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled' })
   await sharp.close()
@@ -181,7 +181,7 @@ test('stills', async () => {
         await still(page, `${kind}-login`)
       })
       await fresh.close()
-      const { page } = await visitor(browser, world, options, kind === 'desk' ? PANEL : {})
+      const { page } = await visitor(browser, world, options)
       page.setDefaultTimeout(8000)
       const chat = (id: string) => page.goto(`${url}/sessions/${id}?view=chat`)
       await attempt(`${kind}-home`, async () => { await page.goto(url + '/'); await pause(1500); await still(page, `${kind}-home`) })
@@ -191,7 +191,7 @@ test('stills', async () => {
       await attempt(`${kind}-chat`, async () => { await chat(bakery.id); await expect(page.getByText('The page now says').first()).toBeVisible(); await still(page, `${kind}-chat`) })
       await attempt(`${kind}-diff`, async () => {
         // Beside the chat on a computer, in a sheet above it on a phone. The chat names the file too.
-        if (kind === 'phone') await page.getByRole('button', { name: /Changes/ }).first().click()
+        await page.getByRole('button', { name: /^Changes(?:,|$)/ }).click()
         const side = kind === 'phone' ? page.getByRole('dialog') : page.getByRole('complementary')
         await side.getByRole('button', { name: /hours\.py/ }).first().click()
         await pause(1000)
@@ -212,6 +212,49 @@ test('stills', async () => {
         })
     await terminalStill(world, bakery.id, 'desk-terminal', '1280,800', 1.5, false)
     await terminalStill(world, bakery.id, 'phone-terminal', '390,760', 2, true)
+  })
+})
+
+test('simple view and servers', async () => {
+  test.setTimeout(600_000)
+  await inWorld(async (world, browser, { bakery }) => {
+    const url = world.state.baseURL
+    const recipe = await world.launch('claude', 'recipe-box', 'Scale recipes')
+    await world.shows(recipe, 'enter to select')
+    const kinds = [['desk', SCREEN], ['phone', PHONE]] as const
+    const simple = { 'helmyard-view': 'simple' }
+    for (const [kind, options] of kinds) {
+      const { context, page } = await visitor(browser, world, options)
+      await attempt(`${kind}-simple`, async () => {
+        await page.evaluate((kept) => Object.entries(kept).forEach(([key, value]) => localStorage.setItem(key, value)), simple)
+        // On a phone the list is a page of its own.
+        await page.goto(kind === 'phone' ? `${url}/` : `${url}/sessions/${bakery.id}?view=chat`)
+        const list = page.getByRole('navigation', { name: 'Sessions' })
+        await expect(list.getByText('Stop double refunds')).toBeVisible()
+        if (kind === 'desk') await expect(page.getByText('The page now says').first()).toBeVisible()
+        await still(page, `${kind}-simple`)
+      })
+      await context.close()
+    }
+
+    const there = await makeFarWorld()
+    try {
+      const photos = await there.launch('claude', 'photo-sorter', 'Remove double photos')
+      await there.shows(photos, 'Do you want to proceed?')
+      const notes = await there.launch('claude', 'notes', 'Tidy up the README')
+      await there.shows(notes, 'broken links')
+      world.connect(there.state, 'studio')
+      for (const [kind, options] of kinds) {
+        const { context, page } = await visitor(browser, world, options)
+        await attempt(`${kind}-servers`, async () => {
+          await expect(page.locator('[data-session] [data-server]', { hasText: 'studio' }).first()).toBeVisible()
+          await still(page, `${kind}-servers`)
+        })
+        await context.close()
+      }
+    } finally {
+      await there.end()
+    }
   })
 })
 
@@ -303,7 +346,7 @@ test('phone clip', async () => {
 test('desktop clip', async () => {
   await inWorld(async (world, browser, { bakery }) => {
     const url = world.state.baseURL
-    const desk = await visitor(browser, world, FILMED, PANEL)
+    const desk = await visitor(browser, world, FILMED)
     await showPointer(desk.context, false)
     const page = desk.page
     await page.goto(url + '/')
@@ -323,6 +366,7 @@ test('desktop clip', async () => {
 
     await page.goto(`${url}/sessions/${bakery.id}`)
     await showTerminal(page)
+    await page.getByRole('button', { name: 'Files and timeline' }).click()
     await pause(2000)
     stop = await record(browser, 'desk', page, 'The agent\u2019s own terminal, beside the files it changed')
     await pause(5500)
