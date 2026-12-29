@@ -1,4 +1,4 @@
-import { AppWindow, Code, Columns2, History, ListChecks, MonitorDot, SlidersHorizontal, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { AppWindow, Code, Columns2, GitPullRequest, History, ListChecks, MonitorDot, SlidersHorizontal, SquareTerminal, type LucideIcon } from 'lucide-react'
 import type { ListedSession } from '@/hooks/useSessionSource'
 import { folderName } from '@/lib/folderName'
 import { isBlocked } from '@/lib/sessionOrder'
@@ -17,6 +17,7 @@ const PAGES: [RegExp, PageName][] = [
   [/^\/sessions\//, { name: 'Session', icon: SquareTerminal }],
   [/^\/history/, { name: 'History', icon: History }],
   [/^\/tasks/, { name: 'Tasks', icon: ListChecks }],
+  [/^\/pulls/, { name: 'Pull requests', icon: GitPullRequest }],
   [/^\/editor/, { name: 'Editor', icon: Code }],
   [/^\/settings/, { name: 'Settings', icon: SlidersHorizontal }],
   [/^\/setup/, { name: 'Setup', icon: SlidersHorizontal }],

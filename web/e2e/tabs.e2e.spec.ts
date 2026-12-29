@@ -106,10 +106,20 @@ test('a pane moves to a tab, and to a window', async ({ page, context }) => {
   await pick(page, 'orchard')
   await inTerminalOf(page, ORCHARD)
   const split = async (name: string) => inPane(page, name).getByRole('button', { name: 'Split', exact: true }).click()
+  // Let the menu's exit animation finish after the workspace has time to move the pane.
+  await inPane(page, ORCHARD).locator('head').evaluate((head) => {
+    const style = document.createElement('style')
+    style.textContent = `
+      [role="menu"][data-state="closed"] { animation: tab-move-menu-close 400ms; }
+      @keyframes tab-move-menu-close { from { opacity: 1; } to { opacity: 0; } }
+    `
+    head.append(style)
+  })
   await split(ORCHARD)
   await inPane(page, ORCHARD).getByRole('menuitem', { name: 'To a new tab' }).click()
   await expect(tabs(page)).toHaveCount(2)
   await expect(panes(page)).toHaveCount(1)
+  await expect(inPane(page, ORCHARD).getByRole('menu', { includeHidden: true })).toHaveCount(0)
   await inTerminalOf(page, ORCHARD)
   // It did not load again on the way: the terminal has the same connection.
   await split(ORCHARD)
@@ -187,6 +197,8 @@ test('a login that ends while panes are open takes the whole window to the login
 test('a tab is renamed by the keys and from its menu', async ({ page }) => {
   await home(page)
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  // Opening the tab gives the new pane the keyboard once its page is ready.
+  await expect(inPane(page, 'Sessions').locator('#main-content')).toBeFocused()
   const button = tabs(page).nth(1).getByRole('button').first()
   await button.focus()
   await page.keyboard.press('F2')

@@ -47,6 +47,9 @@ function fakePrograms(root: string, data: string): string {
     const { size, mtimeNs } = fs.statSync(file, { bigint: true })
     return [name, { program: `${file} ${size} ${mtimeNs}`, commands: Object.entries(commands).map(([command, description]) => ({ name: command, description })) }]
   })
+  // It answers from a file in the run's folder, which a spec writes. Nothing is asked unless one turns GitHub on.
+  const gh = `#!/bin/sh\nexec python3 ${JSON.stringify(path.join(E2E_DIR, 'fake-gh.py'))} ${JSON.stringify(path.join(root, 'github.json'))}\n`
+  fs.writeFileSync(path.join(bin, 'gh'), gh, { mode: 0o755 })
   fs.writeFileSync(path.join(data, 'builtin-commands.json'), JSON.stringify(Object.fromEntries(remembered)), { mode: 0o600 })
   return bin
 }

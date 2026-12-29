@@ -3,11 +3,15 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/mail"
+	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 func TestAlertChannels(t *testing.T) {
@@ -52,5 +56,42 @@ func TestAlertChannels(t *testing.T) {
 	}
 	if !d.webPush(&config.Config{Alerts: config.Alerts{HideTitles: true}}, record, notifier.PushKeys{}).HideTitles {
 		t.Error("titles that are to be hidden are sent")
+	}
+}
+
+func TestALostMessageObeysItsSwitch(t *testing.T) {
+	ledger, err := store.Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ledger.Close()
+	d := &Daemon{}
+	if d.bell, err = notifier.NewInApp(0, ledger); err != nil {
+		t.Fatal(err)
+	}
+	if d.switches, err = notifier.NewSwitches(ledger); err != nil {
+		t.Fatal(err)
+	}
+	lost := func(id string) {
+		d.undelivered(true)(mail.Failure{Mail: store.Mail{ID: id}, To: "b", Says: "it is gone"})
+	}
+	set := func(kind marker.Kind, on bool) {
+		t.Helper()
+		if err := d.switches.Set(kind, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(marker.Message, false) // finished turns, which this is not
+	lost("1")
+	set(notifier.Undelivered, false)
+	lost("2")
+	set(notifier.Undelivered, true)
+	lost("3")
+	var got []string
+	for _, bell := range d.bell.Recent(0) {
+		got = append(got, bell.Key)
+	}
+	if strings.Join(got, " ") != "mail|3 mail|1" {
+		t.Errorf("%q", got)
 	}
 }

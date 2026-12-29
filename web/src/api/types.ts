@@ -46,6 +46,7 @@ export interface Session {
 
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
+  activity?: Activity
   /** The live session that looks after this one. */
   helper_of?: string
   last_activity?: string
@@ -115,7 +116,10 @@ export interface LatestOutput {
 
 export type Asks = 'question' | 'dialog' | 'plan' | 'message'
 /** An alert can also be about a usage limit, which waits for nobody. */
-export type BellAsks = Asks | 'limit' | 'new_device'
+export type BellAsks = Asks | 'limit' | 'new_device' | 'pr_failed' | 'pr_ready' | 'pr_review'
+
+/** How the server says a session stands; absent when nobody can tell. */
+export type Activity = 'needs_you' | 'finished' | 'working' | 'idle'
 
 /** One thing that waits for the user. */
 export interface Wait {
@@ -167,6 +171,65 @@ export interface Snapshot {
   updated_at: string
   /** When the tickets last changed: read them again. Absent with tasks off. */
   tickets_updated_at?: string
+  /** The user's pull requests in numbers, only while they are read. */
+  pulls?: PullCounts
+}
+
+/** `updated_at` moves when the list or a problem did: read them again. */
+export interface PullCounts {
+  failed: number
+  ready: number
+  running: number
+  waiting: number
+  review: number
+  updated_at: string
+}
+
+export type PullGroup = 'failed' | 'ready' | 'running' | 'waiting'
+
+export interface PullChecks {
+  total: number
+  passed: number
+  failed: number
+  running: number
+  /** Never finished: cancelled or stale. */
+  stopped?: number
+  /** There are more than were read: the numbers are "at least". */
+  more?: boolean
+  failures?: { name: string; url?: string }[]
+}
+
+/** One open pull request. A review request has no group, reason, notes or checks. */
+export interface Pull {
+  id: string
+  role: 'mine' | 'review'
+  repo: string
+  number: number
+  title: string
+  url?: string
+  author?: string
+  branch: string
+  base: string
+  draft: boolean
+  auto_merge: boolean
+  group?: PullGroup
+  reason?: string
+  notes?: string[]
+  checks?: PullChecks
+  since?: string
+  updated_at: string
+}
+
+export interface PullList {
+  status: 'missing' | 'off' | 'on'
+  login?: string
+  fetched_at?: string
+  stale: boolean
+  refreshing: boolean
+  truncated: boolean
+  partial: boolean
+  error?: { reason: string; message: string; since: string; retry_at?: string; must_wait?: boolean }
+  items: Pull[]
 }
 
 export interface Healthz {
@@ -196,7 +259,9 @@ export interface Healthz {
   version?: string
   /** Newer releases; absent for a build from the source. */
   update?: UpdateStatus
-  alerts?: { browser: boolean; push: boolean; ntfy?: boolean }
+  alerts?: { browser: boolean; push: boolean; ntfy?: boolean; seen_within_minutes?: number }
+  /** The pull requests of GitHub; absent without the program gh. */
+  github?: 'off' | 'on'
 }
 
 export interface SessionList {
@@ -488,8 +553,18 @@ export interface Bell {
   in_terminal?: boolean
   /** The key of the server where it rang, absent for this one. */
   server?: string
+  /** The page that it leads to, absent for one of a session. */
+  page?: string
   /** It tells of this browser's own login. */
   own?: boolean
+}
+
+/** A kind of alert that has a switch. */
+export type AlertKind = 'question' | 'dialog' | 'plan' | 'message' | 'limit' | 'pr_failed' | 'pr_ready' | 'pr_review' | 'undelivered'
+
+export interface AlertSwitch {
+  kind: AlertKind
+  on: boolean
 }
 
 /** A browser that is logged in. */
@@ -601,10 +676,10 @@ export interface ConfigProblem {
 /** One key of the file. A * in the path stands for a name that the user chooses. */
 export interface ConfigField {
   path: string
-  type: 'text' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
+  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
   choices?: string[]
   /** What holds without the key; absent where that depends on others. */
-  default?: string | boolean | string[]
+  default?: string | number | boolean | string[]
   description: string
 }
 

@@ -103,6 +103,26 @@ it('says how many it left out', async () => {
   expect(await screen.findByText(/2 sessions on this page are of a kind that this Helmyard does not know/)).toBeInTheDocument()
 })
 
+it('names the server of a live row where its command is given, and before it is ended', async () => {
+  there.push({ key: 'kf3x9a', name: 'the box', address: 'box', state: 'online' })
+  world.history = () => historyOf([past('kf3x9a~far', { state: 'running', tmux_session: 'far', attach_command: 'tmux attach -t far' }), past('near', { state: 'running' })])
+  renderHome('/history')
+  const choose = async (name: string, action: string) => {
+    fireEvent.keyDown(await screen.findByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: action }))
+    return screen.findByRole('dialog')
+  }
+  const close = async () => {
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+  expect(await choose('kf3x9a~far', 'Attach')).toHaveTextContent('Run this command on the box')
+  await close()
+  expect(await choose('kf3x9a~far', 'Kill')).toHaveTextContent(/ on the box —/)
+  await close()
+  expect(await choose('near', 'Kill')).not.toHaveTextContent('the box')
+})
+
 it('has no choice of a server without others', async () => {
   renderHome('/history')
   await screen.findByRole('searchbox', { name: 'Search sessions' })

@@ -211,7 +211,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 	for _, origin := range s.loginOrigins() {
 		links = append(links, loginLink(origin, code))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": links})
+	writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": links, "waits_for": s.waitsFor()})
 }
 
 func loginLink(origin string, code loginCode) string {

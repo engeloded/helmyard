@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/authkeys"
 	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/helmyard/internal/servers"
 )
 
 // pipes is a program's input and output as one stream.
@@ -127,9 +129,25 @@ func TestBridge(t *testing.T) {
 func TestARevokedBridge(t *testing.T) {
 	h := newHome(t)
 	h.serve()
-	_, stream := h.piped("bridge", "--peer", "0123456789abcdef")
-	var refusal *peer.Refusal
-	if _, err := peer.Open(t.Context(), stream); !errors.As(err, &refusal) || refusal.Reason != peer.Revoked {
-		t.Errorf("%v", err)
+	refused := func(reason string) {
+		t.Helper()
+		_, stream := h.piped("bridge", "--peer", "0123456789abcdef")
+		var refusal *peer.Refusal
+		if _, err := peer.Open(t.Context(), stream); !errors.As(err, &refusal) || refusal.Reason != reason {
+			t.Errorf("%v, not %s", err, reason)
+		}
 	}
+	refused(peer.Revoked)
+	pair, err := servers.NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: "0123456789abcdef", Name: "laptop"}, pair.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.MkdirAll(filepath.Dir(h.keysFile()), 0o700), os.WriteFile(h.keysFile(), []byte("pty,"+line+"\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	refused(peer.LineChanged)
 }

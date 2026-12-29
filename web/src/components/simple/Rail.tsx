@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import { useListKeys } from '@/hooks/useListKeys'
 import { useOpens } from '@/hooks/useOpens'
+import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
 import { useSessionSource, type ListedSession, type OutsideWait } from '@/hooks/useSessionSource'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
@@ -17,6 +18,7 @@ import { sessionLine } from '@/lib/sessionLine'
 import { sessionLabel } from '@/lib/sessionName'
 import { isShell } from '@/lib/sessionKind'
 import { inOrder, isBlocked, isWaiting } from '@/lib/sessionOrder'
+import { isQuestion, LOOKS } from '@/lib/sessionState'
 import { SHORTCUT } from '@/lib/shortcut'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
@@ -62,7 +64,9 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   const groups = useSteadyOrder(shown, isStill, null, source.sessions)
   const waiting = groups.filter((group) => group.waits)
   const quiet = inOrder(groups.filter((group) => !group.waits))
-  const { keys, tabIndexOf } = useListKeys(list, [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)], open)
+  const items = [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
+  const { keys, tabIndexOf } = useListKeys(list, items, open)
+  useOpenInView(list, items, open, source.isWhole)
   const opens = useOpens()
   const [pointed, setPointed] = useState('')
   const point = usePointMenu(<OpenInItems href={pointed} />)
@@ -114,15 +118,15 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   // It has no page. The open sidebar says where it is.
   const outsideTile = (waits: OutsideWait) => {
     const { wait } = waits
-    const blocked = wait.asks !== 'message'
+    const blocked = isQuestion(wait)
     const server = source.servers.length > 1 ? source.servers.find(({ key }) => key === waits.server) : undefined
-    const state = blocked ? 'needs you' : 'finished'
+    const { tone, label: state } = LOOKS[blocked ? 'needs_you' : 'finished']
     const told = [`${state}, ${formatElapsed(wait.since)}`, server?.name].filter(Boolean).join(' · ')
     return (
       <Tip key={keyOf(waits)} side="right" label={<TileTip name={wait.name} told={told} blocked={blocked} />}>
         <button type="button" data-item={keyOf(waits)} data-name={wait.name} tabIndex={tabIndexOf(keyOf(waits))} aria-label={`${wait.name}, ${told}`} onClick={onExpand} className={cn(TILE, blocked && AMBER_TILE)}>
           <span aria-hidden="true">{initials(wait.name)}</span>
-          <StateDot tone="waiting" label={state} className="absolute -right-0.5 -top-0.5 rounded-full bg-card p-0.5" />
+          <StateDot tone={tone} label={state} className="absolute -right-0.5 -top-0.5 rounded-full bg-card p-0.5" />
         </button>
       </Tip>
     )

@@ -121,6 +121,7 @@ describe('the sidebar', () => {
     fireEvent.click(within(over).getByRole('link', { name: /Photo import/ }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(window.location.pathname).toBe('/sessions/a')
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')))
     expect(localStorage.getItem('helmyard-sidebar')).toBeNull()
   })
 
@@ -130,6 +131,47 @@ describe('the sidebar', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open the sidebar' }))
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Sidebar' })).getByRole('link', { name: /Photo import/ }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('collapsed, has the open session in view once the sessions are there', async () => {
+    stubScreen(900)
+    const now = world.snapshot
+    world.snapshot = null
+    await show('/sessions/a')
+    await screen.findByRole('navigation', { name: 'Sessions' })
+    const scroll = vi.mocked(Element.prototype.scrollIntoView)
+    expect(scroll).not.toHaveBeenCalled()
+    act(() => {
+      world.snapshot = now
+      told.tell()
+    })
+    expect(scroll.mock.contexts.map((tile) => (tile as HTMLElement).dataset.item)).toEqual(['a'])
+  })
+
+  it('over the page, closes with one Escape from anywhere in it, and gives the focus back', async () => {
+    stubScreen(900)
+    await show('/sessions/a')
+    const open = async () => {
+      const button = await screen.findByRole('button', { name: 'Open the sidebar' })
+      act(() => button.focus())
+      fireEvent.click(button)
+      return screen.findByRole('dialog', { name: 'Sidebar' })
+    }
+    const escape = async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await waitFor(() => expect(document.activeElement).toHaveAccessibleName('Open the sidebar'))
+    }
+    await open()
+    await escape()
+    const over = await open()
+    act(() => within(over).getByRole('link', { name: /Photo import/ }).focus())
+    await escape()
+    // A menu that is open in it takes the first one.
+    fireEvent.keyDown(within(await open()).getByRole('button', { name: 'More' }), { key: 'Enter' })
+    fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(screen.getByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument()
   })
 
   it('collapsed, shows a wait of an agent from outside', async () => {
@@ -151,7 +193,7 @@ describe('the sidebar', () => {
       world.snapshot = { ...now, needs_you: [] }
       told.tell()
     })
-    expect(within(tiles).getByRole('link', { name: /^helper/ })).toHaveAccessibleName(/running/)
+    expect(within(tiles).getByRole('link', { name: /^helper/ })).toHaveAccessibleName(/open/)
   })
 
   it('leaves the focus on the button that does the opposite', async () => {

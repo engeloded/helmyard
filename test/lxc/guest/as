@@ -1,0 +1,6 @@
+#!/bin/bash
+# as USER COMMAND: runs it as the user, without a login session.
+number=$(id -u "$1") || exit 125
+cd / || exit 125
+exec setpriv --reuid "$number" --regid "$number" --init-groups env -i "HOME=/home/$1" "USER=$1" "LOGNAME=$1" SHELL=/bin/bash \
+    LANG=C.UTF-8 "XDG_RUNTIME_DIR=/run/user/$number" "PATH=/home/$1/.local/bin:/usr/local/bin:/usr/bin:/bin" bash -c "$2"
