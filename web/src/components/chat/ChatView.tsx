@@ -241,6 +241,9 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
 
   // A plan, or another file that the agent shows the user.
   const beside = useBeside(sessionId, held !== null && !reading, state === 'running')
+  // What went wrong beside the conversation is said here once that is closed.
+  const besideNotice = (beside && besideOpen) || box.besideNotice?.calm ? null : box.besideNotice
+  const composerNotice = box.notice ?? besideNotice ?? box.commandConfirmation ?? null
   // A panel that is open for nothing would keep the other one of the page closed.
   const hadBeside = useRef(false)
   const hasBeside = beside !== null
@@ -556,8 +559,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                 sessionId={sessionId}
                 paused={paused && !ended ? pausedText(paused) : undefined}
                 outbox={outbox}
-                // What went wrong beside the conversation is said here once that is closed.
-                box={(beside && besideOpen) || box.notice || box.besideNotice?.calm ? box : { ...box, notice: box.besideNotice }}
+                box={{ ...box, notice: composerNotice }}
                 blocked={blocked}
                 line={line}
                 onSend={(now) => {

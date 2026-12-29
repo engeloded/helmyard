@@ -5,7 +5,7 @@ import { MAX_NEAR } from '@/components/chat/chatWindow'
 import { ChatView } from '@/components/chat/ChatView'
 
 const api = vi.hoisted(() => ({ getChat: vi.fn(), getChatEntry: vi.fn(), getChatPhoto: vi.fn(), getTerminalScreen: vi.fn(),
-  askChatAgent: vi.fn(), getChatResult: vi.fn(), forgetChatResult: vi.fn(async () => {}), sendChatMessage: vi.fn(), getChatMessage: vi.fn(), uploadChatPhoto: vi.fn(), getUploadedChatPhoto: vi.fn() }))
+  askChatAgent: vi.fn(), getChatResult: vi.fn(), forgetChatResult: vi.fn(async () => {}), sendChatMessage: vi.fn(), getChatMessage: vi.fn(), uploadChatPhoto: vi.fn(), getUploadedChatPhoto: vi.fn(), getChatCommands: vi.fn() }))
 vi.mock('@/api/client', () => api)
 
 const AT = '2026-01-01T12:00:00Z'
@@ -280,6 +280,21 @@ describe('what Chat cannot show', () => {
 
 describe('a usage limit', () => {
   const later = () => new Date(Date.now() + 3_600_000).toISOString()
+
+  it('clears a sent skill confirmation while the weekly limit remains visible', async () => {
+    api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' })], { turn: 'ended' })).mockImplementation(async () => nothing())
+    api.getChatCommands.mockResolvedValue({ commands: [] })
+    api.sendChatMessage.mockResolvedValue({ id: 'sent', outcome: 'delivered' })
+    await show({ sessionId: 'skill-pause', canWrite: true, paused: { since: AT, window: 'weekly', until: later() } })
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: '/office-hours' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await pass(0)
+    expect(screen.getByText('/office-hours was sent.')).toBeInTheDocument()
+    await pass(3000)
+    expect(screen.queryByText('/office-hours was sent.')).toBeNull()
+    expect(screen.getByText(/^Paused by its weekly usage limit until /)).toBeInTheDocument()
+  })
 
   it('is said at the message box before anything is written, and sending stays possible', async () => {
     api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' })], { turn: 'ended' })).mockImplementation(async () => nothing())

@@ -13,6 +13,22 @@ for (const [device, options] of DEVICES) {
     test.use({ ...options, serviceWorkers: 'block' })
     const { open } = chatOfEachTest()
 
+    test('a sent skill confirmation disappears on its own', async ({ page }) => {
+      const session = await launch('claude')
+      typeIn(session.tmux_session, 'box')
+      await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
+      await page.route(`**/api/sessions/${session.id}/chat/messages`, (route) => {
+        const { id } = route.request().postDataJSON() as { id: string }
+        return route.fulfill({ json: { id, outcome: 'delivered' } })
+      })
+      await open(page, session)
+      await page.getByRole('textbox', { name: 'Message' }).fill('/office-hours')
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      const confirmation = page.getByText('/office-hours was sent.', { exact: true })
+      await expect(confirmation).toBeVisible()
+      await expect(confirmation).toHaveCount(0)
+    })
+
     for (const agent of ['claude', 'codex'] as const) {
       test(`${agent} gets what is written in Chat, also after /clear`, async ({ page }) => {
         const session = await launch(agent)

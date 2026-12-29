@@ -4,6 +4,7 @@ import { readablePhoto } from '@/components/advanced/terminalPhotos'
 import { plainText, textToSend } from '@/lib/cleanText'
 import { errorMessage } from '@/lib/errorMessage'
 import { randomId } from '@/lib/pageUse'
+import { refusalOf } from './chatRefusal'
 import { bare } from './chatWindow'
 import { asMessage, isShellLine } from './shellLine'
 
@@ -21,6 +22,7 @@ const MAX_DRAFTS = 50
 const MAX_QUEUED = 20
 /** The conversation is read once a second, so by then it shows a message that was queued. */
 const QUEUE_SHOWN_MS = 2500
+const COMMAND_CONFIRMATION_MS = 3000
 
 /** What the user has written about the file beside the conversation. */
 export interface BesideDraft {
@@ -124,49 +126,15 @@ export interface OutboxState extends Kept {
   gone: { id: string; notice: string } | null
   uploading: number
   notice: Notice | null
+  commandConfirmation?: Notice
   /** What came of the last thing that went out from beside the conversation. */
   besideNotice: Notice | null
   /** A command that waits in the terminal for a choice. */
   menu: string | null
 }
 
-const REFUSALS: Record<ChatRefusal, string> = {
-  'not-found': 'Helmyard cannot type into this session. Write in Terminal.',
-  dead: 'The session has ended.',
-  busy: 'The message box of the agent is not on its screen, or another message is on its way. Your message is still here.',
-  question: 'The agent asks you something. Answer that first. Your message is still here.',
-  draft: 'The message box in Terminal holds text that was not sent. Send or delete it there first. Your message is still here.',
-  subagent: 'Terminal shows a subagent. Go back to the main agent there, then send.',
-  'side-pane': 'Terminal is in the pane beside the conversation. Leave it there, then send.',
-  command: 'The agent does not know this command. To send it as a message, begin with something other than "/".',
-  terminal: 'This command ends the session or is about the terminal itself, so Chat does not send it. Use it in Terminal.',
-  unsure: 'This leaves the conversation, or starts something beside it.',
-  default: 'This also counts for new sessions, not only for this one.',
-  model: 'Typed as a command, this would count for new sessions too. Use the model button beside the message box.',
-  address: 'This is not where the sign-in ends.',
-  stays: 'The page in Terminal did not close.',
-  unanswered: 'The agent’s question is still there after its answer.',
-  unseen: 'The agent has not shown what the last key did.',
-  queue: 'Helmyard cannot read the queued messages in full. Change them in Terminal.',
-  answered: 'The agent’s dialog has its answer already.',
-  changed: 'This is not the plan that waits now: it was changed, or the agent has begun with it. Read it again.',
-  unkept: 'Helmyard cannot store what the agent would give back, so nothing was done. Take the queued messages back in Terminal.',
-  unchecked: 'Helmyard could not check whether the agent is ready. Your message is still here.',
-  'shell-busy': 'The agent works, or another command runs. Nothing ran. Your text is still here, and you can run it when that is done.',
-  'shell-waiting': 'Another command waits already. Your text is still here, and you can run it when that is done.',
-  'shell-menu': 'The message box is not on the agent’s screen. Close the menu that is open there, or make a very low terminal larger. Your text is still here.',
-  'shell-dropped': 'Your command did not run: the session or Helmyard ended before its turn came. Your text is still here.',
-  'shell-cancelled': 'Your command did not run. Your text is still here.',
-  'shell-unread': 'Nothing ran: Helmyard could not read the whole line back from the agent’s message box. Make it shorter, or run it in Terminal. Your text is still here.',
-  'shell-left': 'Nothing ran, but the message box in Terminal may still hold the line. Delete it there before you go on. Your text is still here.',
-  'shell-mode': 'The message box in Terminal is in shell mode, where a message would run as a command. Leave that there with Backspace, then send. Your message is still here.',
-  unfound: 'Helmyard did not find this message on the agent’s screen, or could not tell it from another one there. Nothing was changed, and your text is still here. You can go back in Terminal.',
-}
-
 /** The user can still send these, but not in the place of an earlier message. */
 const TO_CONFIRM: (ChatRefusal | undefined)[] = ['unsure', 'default']
-
-const refusalOf = (reason: ChatRefusal | undefined): Notice => ({ text: REFUSALS[reason ?? 'unchecked'], inTerminal: reason === 'subagent' || reason === 'side-pane' || reason === 'terminal' || reason?.startsWith('shell-') && reason !== 'shell-busy' })
 
 function refusalOfEdit(reason: ChatRefusal | undefined): Notice {
   const refusal = refusalOf(reason)
@@ -277,6 +245,7 @@ export class Outbox {
   /** What this tab asked of the agent, or fetches the result of. Another tab knows the rest. */
   private asked: string | null = null
   private closed = false
+  private confirmationTimer?: ReturnType<typeof setTimeout>
   /** The command that waits and that another page has sent. */
   private elsewhere: WaitingLine | null = null
   /** The commands whose end this page has dealt with. The answer to Run, the one to Stop or Cancel,
@@ -337,6 +306,7 @@ export class Outbox {
   /** Empties it for good: an answer that comes later is not kept. */
   readonly close = () => {
     this.closed = true
+    clearTimeout(this.confirmationTimer)
     this.asked = null
     this.state = { text: '', photos: [], uploading: 0, notice: null, besideNotice: null, menu: null, shell: null, lineOver: null, gone: null }
     this.listeners.forEach((listener) => listener())
@@ -344,9 +314,10 @@ export class Outbox {
 
   private set(change: Partial<OutboxState>) {
     if (this.closed) return
+    if ('notice' in change) clearTimeout(this.confirmationTimer)
     // What another tab asked for stays with that tab, also when its news is not here yet.
     const pending = this.ownPending() ?? readKept(this.sessionId).pending
-    this.state = { ...this.state, pending, ...change }
+    this.state = { ...this.state, pending, ...('notice' in change && { commandConfirmation: undefined }), ...change }
     writeKept(this.sessionId, this.state)
     this.listeners.forEach((listener) => listener())
   }
@@ -728,12 +699,22 @@ export class Outbox {
           return true
         }
         const command = /^\/\S+/.exec(outgoing.text)?.[0]
+        // A notice that arrived during delivery takes precedence over the confirmation.
+        const notice = this.state.notice
+        const confirmation = command && !sent.opened_menu && !notice ? { text: `${command} was sent.`, calm: true } : undefined
         this.set({
           outgoing: undefined,
           menu: sent.opened_menu ? (command ?? outgoing.text) : null,
-          // What is there came since it was sent, such as that Stop did not work.
-          notice: this.state.notice ?? (command && !sent.opened_menu ? { text: `${command} was sent.`, calm: true } : null),
+          notice,
+          commandConfirmation: confirmation,
         })
+        if (confirmation && this.state.commandConfirmation === confirmation) {
+          this.confirmationTimer = setTimeout(() => {
+            if (this.state.commandConfirmation !== confirmation) return
+            this.state = { ...this.state, commandConfirmation: undefined }
+            this.listeners.forEach((listener) => listener())
+          }, COMMAND_CONFIRMATION_MS)
+        }
         return true
       }
       case 'refused':
