@@ -103,6 +103,8 @@ test('Back goes to where the user came from, also after a page that no tap opene
   await page.reload()
   await ready(page)
   await systemBack(page)
+  await expect.poll(() => path(page)).toBe('/sessions')
+  await systemBack(page)
   await expect.poll(() => path(page)).toBe(HOME)
   await kill(session.id)
 })

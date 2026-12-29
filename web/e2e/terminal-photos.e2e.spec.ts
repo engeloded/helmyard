@@ -97,7 +97,7 @@ test.describe('on a computer', () => {
     const session = await launchFakeAgent()
     const page = await open(browser, session)
     const files = [{ name: 'a.png', mimeType: 'image/png' }]
-    for (const target of ['header', 'body', 'main']) expect(await give(page, 'drop', files, '', target)).toBe(true)
+    for (const target of ['[data-sidebar]', 'body', 'main']) expect(await give(page, 'drop', files, '', target)).toBe(true)
     expect(await give(page, 'drop', files, '', '[data-terminal] button')).toBe(true)
     await expect(status(page)).toContainText('Photo added')
     await pastedPhotos(session, 1)
