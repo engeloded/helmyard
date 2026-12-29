@@ -105,9 +105,8 @@ test.describe('with VS Code', () => {
     await expect(frame(page).locator('#socket')).toHaveText('open')
     expect(settings()).toBe('Dark 2026')
     const box = (await page.locator('iframe[title="VS Code"]').boundingBox())!
-    const header = (await page.getByRole('banner').boundingBox())!
     const tabs = (await tabBar(page).boundingBox())!
-    expect(tabs.y).toBe(header.y + header.height)
+    expect(tabs.y).toBe(0)
     expect(box.y).toBe(tabs.y + tabs.height)
     expect(box.y + box.height).toBe(page.viewportSize()!.height)
 
@@ -150,12 +149,13 @@ test.describe('with VS Code', () => {
 
     // From the list: the menu of the row, and a click with the key for another window on the row itself.
     await page.goto(baseURL + '/sessions')
-    await page.getByRole('button', { name: 'Actions for two windows' }).click()
+    const roster = page.getByRole('main')
+    await roster.getByRole('button', { name: 'Actions for two windows' }).click()
     const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Open in new window' }).click()])
     await expect(other).toHaveURL(`${baseURL}/sessions/${session.id}`)
     await expect(other.getByRole('heading', { name: /two windows/ })).toBeVisible()
     await other.close()
-    const [clicked] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Open session two windows' }).click({ modifiers: ['Shift'] })])
+    const [clicked] = await Promise.all([context.waitForEvent('page'), roster.getByRole('link', { name: 'Open session two windows' }).click({ modifiers: ['Shift'] })])
     await expect(clicked).toHaveURL(`${baseURL}/sessions/${session.id}`)
     await expect(page).toHaveURL(baseURL + '/sessions')
     await clicked.close()
