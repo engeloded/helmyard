@@ -66,11 +66,7 @@ test.describe('on a phone', () => {
     await expect(trigger).toBeFocused()
 
     await trigger.tap()
-    await drawer.getByRole('link', { name: 'Terminated', exact: true }).tap()
-    await expect(page.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
-    await expect(drawer).toHaveCount(0)
-    await expect(page.getByRole('main')).toBeFocused()
-    await trigger.tap()
+    await expect(drawer.getByRole('link', { name: 'Terminated', exact: true })).toHaveCount(0)
     await expect(drawer.getByRole('link', { name: /drawer session/ })).toBeVisible()
     await drawer.getByRole('link', { name: /drawer session/ }).tap()
     await expect(page).toHaveURL(new RegExp(`/sessions/${session.id}$`))

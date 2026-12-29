@@ -19,7 +19,6 @@ import { useShell } from '@/routes/shellContext'
 import { AMBER, ListRow, rowLook } from './ListRow'
 import { ServerFilter, ServerNotes } from './ServerFilter'
 import { ServerName } from './ServerName'
-import { TerminatedLink } from './TerminatedLink'
 
 /** How many helpers hang under a session before the others are folded, as on the home page. */
 const HELPERS_SHOWN = 3
@@ -123,9 +122,8 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
   const scrolls = !isPhone || inDrawer
   return (
     <div className={cn('flex min-h-0 flex-col', scrolls && 'flex-1')}>
-      <div className={cn('flex shrink-0 flex-wrap items-center gap-1', scrolls && 'px-3')}>
-        <div className="mr-auto">{heading ?? <span className="text-xs font-medium text-muted-foreground">Active sessions</span>}</div>
-        <TerminatedLink server={filter} />
+      <div className={cn('shrink-0', scrolls && 'px-3 py-2')}>
+        {heading ?? <p className="text-xs font-medium text-muted-foreground">Active sessions</p>}
       </div>
       {servers.length > 1 && (
         <div className={cn('shrink-0 space-y-1.5 pb-1', scrolls && 'px-3')}>

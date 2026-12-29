@@ -203,7 +203,7 @@ test('first use keeps welcome first with the clock off and opens the launch dial
   }
 })
 
-test('Terminated opens the server-backed history pages separately from active sessions', async ({ page, isMobile }) => {
+test('the Ended history tab paginates separately from active sessions', async ({ page, isMobile }) => {
   test.setTimeout(90_000)
   const run = await makeRun(() => config())
   try {
@@ -223,13 +223,15 @@ test('Terminated opens the server-backed history pages separately from active se
     const roster = isMobile ? page.getByRole('dialog', { name: 'Sessions' }) : page.getByRole('complementary', { name: 'Sidebar' })
     await expect(activeRow(roster)).toBeVisible()
     await expect(roster.getByText('pagination terminated', { exact: false })).toHaveCount(0)
-    const ends = roster.getByRole('link', { name: 'Terminated', exact: true })
-    await expect(ends).toBeInViewport()
+    await expect(roster.getByRole('link', { name: 'Terminated', exact: true })).toHaveCount(0)
+    if (isMobile) await roster.getByRole('button', { name: 'Close' }).tap()
+    await openSessionList(page)
+    await main.getByRole('link', { name: 'Session history' }).click()
     const served = page.waitForResponse((res) => {
       const url = new URL(res.url())
       return url.pathname === '/api/sessions' && url.searchParams.get('state') === 'dead' && url.searchParams.get('limit') === '25'
     })
-    await ends.click()
+    await main.getByRole('tab', { name: 'Ended', exact: true }).click()
     expect((await served).ok()).toBe(true)
     await expect(main.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
     await expect(activeRow(main)).toHaveCount(0)

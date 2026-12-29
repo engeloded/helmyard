@@ -29,7 +29,7 @@ const home = async (page: Page) => {
 test.describe('a short touch workspace', () => {
   test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: true })
 
-  test('Sessions opens the drawer and Terminated routes into the active pane', async ({ page }) => {
+  test('Sessions opens the drawer and a session routes into the active pane', async ({ page }) => {
     await home(page)
     await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
     await expect(tabs(page)).toHaveCount(2)
@@ -43,13 +43,11 @@ test.describe('a short touch workspace', () => {
     await expect(drawer).toHaveCount(0)
     await expect(trigger).toBeFocused()
     await trigger.tap()
-    await drawer.getByRole('link', { name: 'Terminated', exact: true }).tap()
+    await drawer.getByRole('link', { name: new RegExp(LANTERN) }).tap()
     await expect(drawer).toHaveCount(0)
-    await expect(page).toHaveURL(/\/history\?show=ended$/)
-    const pane = page.frameLocator('[data-pane][data-focused] iframe')
-    await expect(pane.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
-    await pane.getByRole('link', { name: 'Active sessions' }).tap()
-    await expect(pane.getByRole('link', { name: `Open session ${LANTERN}` })).toBeVisible()
+    await expect(page).toHaveURL((url) => url.pathname === `/sessions/${lantern.id}`)
+    await expectFocused(page, LANTERN)
+    await expect(inPane(page, LANTERN).locator('.xterm')).toBeVisible()
   })
 })
 
@@ -62,6 +60,7 @@ for (const view of ['full', 'simple']) {
 
     const strip = tabBar(page)
     await expect(strip).toBeVisible()
+    await expect(strip.getByRole('button', { name: /^(Split right|Split down)$/ })).toHaveCount(0)
     await expect(tabs(page)).toHaveCount(1)
     await expect(tabs(page).first().getByRole('button', { name: LANTERN, exact: true })).toHaveAttribute('aria-current', 'true')
     await expect(page.locator('iframe')).toHaveCount(0)

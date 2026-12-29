@@ -1,4 +1,4 @@
-import { Columns2, Plus, Rows2, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
@@ -157,11 +157,6 @@ export function TabBar({ desk }: { desk: WorkspaceDesk }) {
   const ws = useWorkspaceState()
   const { sessions } = useSessionSource()
   const titles = useTitles()
-  const buttons = [
-    { command: 'split right', label: 'Split right', keys: 'D', Icon: Columns2 },
-    { command: 'split down', label: 'Split down', keys: 'S', Icon: Rows2 },
-  ] as const
-  const look = 'min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground'
   return (
     <div data-tab-bar className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2 md:[@media(max-height:360px)_and_(pointer:fine)]:h-9">
       <ul aria-label="Tabs" className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
@@ -172,18 +167,10 @@ export function TabBar({ desk }: { desk: WorkspaceDesk }) {
         })}
       </ul>
       <Tip label={`New tab (${keysOf('T')})`}>
-        <Button variant="ghost" size="sm" className={look} aria-label="New tab" onClick={() => desk.command('new tab')}>
+        <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground" aria-label="New tab" onClick={() => desk.command('new tab')}>
           <Plus aria-hidden="true" className="h-4 w-4" />
         </Button>
       </Tip>
-      <span className="flex-1" />
-      {buttons.map(({ command, label, keys, Icon }) => (
-        <Tip key={command} label={`${label} (${keysOf(keys)})`}>
-          <Button variant="ghost" size="sm" className={look} aria-label={label} onClick={() => desk.command(command)}>
-            <Icon aria-hidden="true" className="h-4 w-4" />
-          </Button>
-        </Tip>
-      ))}
     </div>
   )
 }

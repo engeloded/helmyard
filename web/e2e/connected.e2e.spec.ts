@@ -8,7 +8,7 @@ import { fixtureSSHFingerprint, fixtureSSHPassword, twoServers } from './two-ser
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
 
-test('Terminated follows the roster server filter from desktop and phone', async ({ browser }) => {
+test('the Ended history tab retains the Sessions server filter', async ({ browser }) => {
   const { hub, teardown } = await twoServers(() => launch('shell', 'local live'))
   try {
     const remote = await launch('shell', 'remote live')
@@ -24,49 +24,18 @@ test('Terminated follows the roster server filter from desktop and phone', async
         const page = await context.newPage()
         await page.goto(hub.state.baseURL)
         const main = page.getByRole('main')
-        await expect(main.getByRole('group', { name: 'Servers' })).toBeVisible()
-        await main.getByRole('group', { name: 'Servers' }).getByRole('button', { name: 'my-vm' }).click()
+        const servers = main.getByRole('group', { name: 'Servers' })
+        await servers.getByRole('button', { name: 'my-vm' }).click()
         await expect(main.getByRole('link', { name: 'Session list' })).toHaveAttribute('href', /\/sessions\?server=[a-z0-9]{6}$/)
-        if (!isPhone) {
-          await openSessionList(page)
-          await main.getByRole('link', { name: 'Terminated', exact: true }).click()
-          await expect(page).toHaveURL(/\/history\?show=ended&server=[a-z0-9]{6}$/)
-          await expect(main.locator(`[data-session$="~${ended.id}"]`)).toBeVisible()
-          await page.goto(hub.state.baseURL)
-        }
-        const reveal = async () => {
-          if (isPhone) await page.locator('header').getByRole('button', { name: 'Sessions', exact: true }).tap()
-        }
-        const roster = isPhone ? page.getByRole('dialog', { name: 'Sessions' }) : page.getByRole('complementary', { name: 'Sidebar' })
-        const terminated = roster.getByRole('link', { name: 'Terminated', exact: true })
-        const backToActive = main.getByRole('link', { name: 'Active sessions' })
-        await reveal()
-        if (isPhone) {
-          await roster.getByRole('radio', { name: 'my-vm' }).tap()
-          await roster.getByRole('button', { name: 'Close' }).tap()
-          await main.getByRole('group', { name: 'Servers' }).getByRole('button', { name: 'All', exact: true }).tap()
-          await openSessionList(page)
-          await expect(main.locator(`[data-session$="~${remote.id}"]`)).toBeVisible()
-          await expect(main.getByText('local live', { exact: true })).toBeVisible()
-          await main.getByRole('link', { name: 'Terminated', exact: true }).tap()
-        } else {
-          await terminated.click()
-        }
-        await expect(page).toHaveURL(/\/history\?show=ended$/)
-        await backToActive.click()
+        await openSessionList(page)
         await expect(main.locator(`[data-session$="~${remote.id}"]`)).toBeVisible()
-        await expect(main.getByText('local live', { exact: true })).toBeVisible()
-
-        await reveal()
-        await roster.getByRole('radio', { name: 'my-vm' }).click()
-        await expect(roster.locator(`[data-item$="~${remote.id}"]`)).toBeVisible()
-        await expect(roster.getByText('local live', { exact: true })).toHaveCount(0)
-        await terminated.click()
+        await main.getByRole('link', { name: 'Session history' }).click()
+        await main.getByRole('tab', { name: 'Ended', exact: true }).click()
         await expect(page).toHaveURL(/\/history\?show=ended&server=[a-z0-9]{6}$/)
         await expect(main.getByRole('combobox', { name: 'Server' }).locator('option:checked')).toHaveText('my-vm')
         await expect(main.locator(`[data-session$="~${ended.id}"]`)).toBeVisible()
         await expect(main.locator(`[data-session$="~${remote.id}"]`)).toHaveCount(0)
-        await backToActive.click()
+        await main.getByRole('link', { name: 'Active sessions' }).click()
         await expect(main.locator(`[data-session$="~${remote.id}"]`)).toBeVisible()
         await expect(main.getByText('local live', { exact: true })).toHaveCount(0)
       } finally {

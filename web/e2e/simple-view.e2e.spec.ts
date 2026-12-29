@@ -107,19 +107,22 @@ test.describe('on a desktop', () => {
     await expect(page).toHaveURL(/\/history$/)
   })
 
-  test('Terminated stays reachable in the short desktop sidebar and overlay', async ({ page }) => {
+  test('History stays reachable in the short desktop sidebar and overlay', async ({ page }) => {
     const { baseURL } = await authenticate(page)
     await page.setViewportSize({ width: 1024, height: 320 })
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' })
-    await sidebar.getByRole('link', { name: 'Terminated', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
+    await expect(sidebar.getByRole('link', { name: 'Terminated', exact: true })).toHaveCount(0)
+    await sidebar.getByRole('link', { name: 'History', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible()
     await page.goto(baseURL + '/')
     await page.setViewportSize({ width: 900, height: 240 })
     await sidebar.getByRole('button', { name: 'Open the sidebar' }).click()
     const sheet = page.getByRole('dialog', { name: 'Sidebar' })
-    await sheet.getByRole('link', { name: 'Terminated', exact: true }).click()
+    await expect(sheet.getByRole('link', { name: 'Terminated', exact: true })).toHaveCount(0)
+    await sheet.getByRole('link', { name: 'History', exact: true }).click()
     await expect(sheet).toHaveCount(0)
-    await expect(page).toHaveURL(/\/history\?show=ended$/)
+    await expect(page).toHaveURL(/\/history$/)
+    await page.getByRole('tab', { name: 'Ended', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
   })
 

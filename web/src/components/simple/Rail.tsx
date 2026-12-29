@@ -28,7 +28,6 @@ import { useShell } from '@/routes/shellContext'
 import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
 import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
-import { TerminatedLink } from './TerminatedLink'
 
 interface RailProps {
   bell: ReactNode
@@ -175,7 +174,6 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
       <div className="no-scrollbar grid min-h-14 auto-rows-max justify-items-center gap-1 overflow-y-auto border-t border-border pt-1.5">
         {!hasTabs && <NewTabButton sidebar side="right" />}
         {!hasTabs && <SidebarSplitMenu side="right" />}
-        <TerminatedLink iconOnly />
         <MoreMenu install={install} side="right" pages={navItems(healthz)} />
       </div>
     </>
