@@ -141,8 +141,8 @@ func TestCodexAgentPhotoSources(t *testing.T) {
 		output := strings.Replace(output, `"output":[`, `"output":[`+strings.Repeat(part+",", 10), 1)
 		file := transcriptOf(t, runtime.TranscriptFormatCodex, output+"\n")
 		page, err := Latest(file)
-		if err != nil || len(page.Entries) != 1 || page.Entries[0].Photos != 8 {
-			t.Fatal("a single tool output should expose at most eight photos")
+		if err != nil || len(page.Entries) != 1 || page.Entries[0].Photos != 4 {
+			t.Fatal("a single tool output should expose at most four photos")
 		}
 	})
 }
@@ -151,9 +151,10 @@ func TestCodexAgentPhotosFromLargeBatch(t *testing.T) {
 	fixture := codexAgentPhotoFixture(t)
 	firstURL, pixel := codexAgentPhotoURL(t, fixture)
 	secondURL, _ := codexAgentPhotoURL(t, strings.SplitN(fixture, firstURL, 2)[1])
-	// An ancillary PNG chunk makes the recorded bytes larger while preserving a small raster.
-	chunk := make([]byte, (4<<20)+12)
-	binary.BigEndian.PutUint32(chunk, 4<<20)
+	// An ancillary PNG chunk gets each valid image close to the 5 MiB limit.
+	chunkSize := (5 << 20) - 128
+	chunk := make([]byte, chunkSize+12)
+	binary.BigEndian.PutUint32(chunk, uint32(chunkSize))
 	copy(chunk[4:8], "heLm")
 	binary.BigEndian.PutUint32(chunk[len(chunk)-4:], crc32.ChecksumIEEE(chunk[4:len(chunk)-4]))
 	image := bytes.Join([][]byte{pixel[:len(pixel)-12], chunk, pixel[len(pixel)-12:]}, nil)
@@ -163,29 +164,35 @@ func TestCodexAgentPhotosFromLargeBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	add(t, file, strings.NewReplacer(firstURL, url, secondURL, url).Replace(fixture))
+	batch := strings.NewReplacer(firstURL, url, secondURL, url).Replace(fixture)
+	part := `{"type":"input_image","image_url":"` + url + `","detail":"original"},`
+	batch = strings.Replace(batch, `"output":[`, `"output":[`+part+part, 1)
+	add(t, file, batch)
 	latest, err := Latest(file)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(latest.Entries) != 3 || latest.Entries[2].Photos != 4 {
+		t.Fatalf("all four images should appear after reload (error: %v)", err)
 	}
+	attachment := latest.Entries[2]
 	for _, read := range []struct {
 		name string
 		page func() (Page, error)
 	}{
-		{"reload", func() (Page, error) { return Latest(file) }},
 		{"following", func() (Page, error) { return After(file, start.Newer) }},
 		{"older page", func() (Page, error) { return Before(file, latest.Newer) }},
 	} {
 		t.Run(read.name, func(t *testing.T) {
 			page, err := read.page()
-			if err != nil || len(page.Entries) != 3 || page.Entries[2].Photos != 2 {
-				t.Fatalf("both images should appear in the large batch (error: %v)", err)
+			if err != nil || len(page.Entries) != 3 || page.Entries[2].Photos != 4 {
+				t.Fatalf("all four images should appear in the large batch (error: %v)", err)
 			}
-			_, got, err := ReadPhoto(file, page.Conversation, page.Entries[2].ID, 1)
-			if err != nil || !bytes.Equal(got, image) {
-				t.Fatalf("a photo lookup should read the same large record (error: %v)", err)
+			if page.Entries[2].ID != attachment.ID {
+				t.Fatal("the attachment entry should keep its ID across reads")
 			}
 		})
+	}
+	_, got, err := ReadPhoto(file, latest.Conversation, attachment.ID, 3)
+	if err != nil || !bytes.Equal(got, image) {
+		t.Fatalf("a photo lookup should read the same large record (error: %v)", err)
 	}
 }
 

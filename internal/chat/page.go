@@ -31,9 +31,9 @@ var pageLimits = limits{entries: 60, read: 8 << 20, send: 256 << 10, chunk: 256 
 func chatPageLimits(file File) limits {
 	lim := pageLimits
 	if file.Format == runtime.TranscriptFormatCodex {
-		// Multiple photos can share a tool output line. Allow room for two
-		// maximum-size photos, their base64 encoding and the record envelope.
-		lim.read = 16 << 20
+		// Room for all four maximum-size photos in a tool output line,
+		// their base64 encoding and the record envelope.
+		lim.read = 32 << 20
 	}
 	return lim
 }

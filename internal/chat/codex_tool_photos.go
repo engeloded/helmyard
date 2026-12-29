@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	maxCodexToolPhotos         = 8
+	maxCodexToolPhotos         = 4
 	maxCodexToolPhotoBytes     = 5 << 20
 	maxCodexToolPhotoPixels    = 16 << 20
 	maxCodexToolPhotoDimension = 16 << 10
