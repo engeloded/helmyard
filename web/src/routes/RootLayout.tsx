@@ -23,7 +23,8 @@ import { Sidebar } from '@/components/simple/Sidebar'
 import { WaitNews } from '@/components/simple/WaitNews'
 import { ViewButton } from '@/components/simple/ViewButton'
 import { ToastProvider } from '@/components/ui/toast'
-import { TabButtons } from '@/components/workspace/TabButtons'
+import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
+import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { Toaster } from '@/components/Toaster'
 import { usePaletteKey } from '@/hooks/usePaletteKey'
@@ -232,7 +233,7 @@ function Shell() {
                   {bell}
                   {!showMobileShell && (
                     <>
-                      <TabButtons canSplitHere={!pathname.startsWith('/sessions/')} />
+                      {!pathname.startsWith('/sessions/') && <HeaderSplitMenu />}
                       <ViewButton />
                       <NewWindowMenu />
                       <ModeToggle />
@@ -327,6 +328,7 @@ function Shell() {
             )}
 
             {workspace.question}
+            {(workspace.isActive || (workspace.canSplit && !showMobileShell)) && <TabBar desk={workspace.desk} />}
             {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
             {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <main

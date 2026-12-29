@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { hasTmux, inTerminal, kill, launch, loadState, tmux, type SessionRow } from './helpers'
 import { viewers, windowSize } from './chat-talk'
-import { box, expectFocused, inPane, inTerminalOf, paneOf, panes, pick, picker, sidebar, tabs } from './tabs'
+import { box, expectFocused, inPane, inTerminalOf, paneOf, panes, pick, picker, sidebar, tabBar, tabs } from './tabs'
 
 // Split panes, each a page of the app in a frame, against real terminals.
 
@@ -412,7 +412,7 @@ test('changes of the settings are asked about before their page goes', async ({ 
   await dialog.getByRole('button', { name: 'Stay' }).click()
   await expect(text(page)).toHaveValue(/# mine/)
   await expect(page.locator('iframe')).toHaveCount(0)
-  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
   await dialog.getByRole('button', { name: 'Leave' }).click()
   await expect(tabs(page)).toHaveCount(2)
 
