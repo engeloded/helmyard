@@ -5,12 +5,12 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import type { WorkspaceDesk } from '@/lib/workspace/desk'
-import type { ListedSession } from '@/hooks/useSessionSource'
+import { useSessionSource } from '@/hooks/useSessionSource'
 import { attendToNone, useTitles } from '@/lib/workspace/frames'
 import { nameOfPane, pageOf, tabWaits } from '@/lib/workspace/names'
 import { keysOf } from '@/lib/workspace/shortcuts'
-import { renameTab, type Tab, type Workspace } from '@/lib/workspace/state'
-import { getWorkspace, setWorkspace } from '@/lib/workspace/store'
+import { renameTab, type Tab } from '@/lib/workspace/state'
+import { getWorkspace, setWorkspace, useWorkspaceState } from '@/lib/workspace/store'
 import { leavesOf } from '@/lib/workspace/tree'
 import { cn } from '@/lib/utils'
 import { usePointMenu } from './OpenIn'
@@ -153,7 +153,9 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk }: TabItemP
 }
 
 /** TabBar has the tabs of the window, and what makes more of them. */
-export function TabBar({ ws, sessions, desk }: { ws: Workspace; sessions: readonly ListedSession[]; desk: WorkspaceDesk }) {
+export function TabBar({ desk }: { desk: WorkspaceDesk }) {
+  const ws = useWorkspaceState()
+  const { sessions } = useSessionSource()
   const titles = useTitles()
   const buttons = [
     { command: 'split right', label: 'Split right', keys: 'D', Icon: Columns2 },
@@ -161,7 +163,7 @@ export function TabBar({ ws, sessions, desk }: { ws: Workspace; sessions: readon
   ] as const
   const look = 'min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground'
   return (
-    <div data-tab-bar className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2">
+    <div data-tab-bar className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2 md:[@media(max-height:360px)_and_(pointer:fine)]:h-9">
       <ul aria-label="Tabs" className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
         {ws.tabs.map((tab) => {
           const { href } = ws.panes[tab.focused]

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { authenticate, inTerminal, kill, launch, loadState } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
-import { expectFocused, inPane, inTerminalOf, picker } from './tabs'
+import { expectFocused, inPane, inTerminalOf, picker, tabBar } from './tabs'
 import { claudeTalk, codexTalk, PHONE } from './chat-talk'
 
 // VS Code's place in the app against a stand-in for it (fake-editor.mjs): never Microsoft's
@@ -106,7 +106,9 @@ test.describe('with VS Code', () => {
     expect(settings()).toBe('Dark 2026')
     const box = (await page.locator('iframe[title="VS Code"]').boundingBox())!
     const header = (await page.getByRole('banner').boundingBox())!
-    expect(box.y).toBe(header.y + header.height)
+    const tabs = (await tabBar(page).boundingBox())!
+    expect(tabs.y).toBe(header.y + header.height)
+    expect(box.y).toBe(tabs.y + tabs.height)
     expect(box.y + box.height).toBe(page.viewportSize()!.height)
 
     await page.getByRole('button', { name: 'Switch to light mode' }).click()

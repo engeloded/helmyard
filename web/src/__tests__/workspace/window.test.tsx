@@ -14,7 +14,8 @@ vi.mock('@/routes/shellContext', async () => {
 vi.mock('@/pwa/registerSW', () => ({ onAlertAsked: (ask: (url: string) => boolean) => ((alerts.ask = ask), () => {}) }))
 const alerts = vi.hoisted(() => ({ ask: (_: string): boolean => false }))
 
-import { TabButtons } from '@/components/workspace/TabButtons'
+import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
+import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { AUTH_INVALID_EVENT } from '@/api/client'
@@ -26,7 +27,7 @@ const calls = { palette: vi.fn(), resume: vi.fn(), onNew: vi.fn() }
 let stop = () => {}
 
 function Shell() {
-  const { isActive, desk, question } = useWorkspace({ toast: world.toast, openPalette: calls.palette, openResume: calls.resume })
+  const { canSplit, isActive, desk, question } = useWorkspace({ toast: world.toast, openPalette: calls.palette, openResume: calls.resume })
   return (
     <>
       <nav>
@@ -34,7 +35,8 @@ function Shell() {
         <Link to="/sessions/$sessionId" params={{ sessionId: 'a' }}>Session a</Link>
       </nav>
       {question}
-      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><TabButtons canSplitHere /><Outlet /></main>}
+      {(isActive || canSplit) && <TabBar desk={desk} />}
+      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><HeaderSplitMenu /><Outlet /></main>}
     </>
   )
 }
@@ -100,6 +102,7 @@ describe('a window with tabs and panes', () => {
   it('is the page by itself until the first split', async () => {
     await show()
     expect(frames()).toHaveLength(0)
+    expect(within(tabs()[0]).getByRole('button', { name: 'Photo import' })).toHaveAttribute('aria-current', 'true')
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Split this view' }), { button: 0 })
     fireEvent.click(await screen.findByRole('menuitem', { name: /Split down/ }))
     expect(await screen.findByRole('combobox')).toBeInTheDocument()
@@ -424,6 +427,7 @@ describe('changes that are not saved', () => {
     expect(tabs()).toHaveLength(2)
     wide.resize(600)
     expect(right.isConnected).toBe(true)
+    expect(tabs()).toHaveLength(2)
     await say(right, { kind: 'edits', within: null })
     await screen.findByText(/^page/)
     expect(frames()).toHaveLength(0)

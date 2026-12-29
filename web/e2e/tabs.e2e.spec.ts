@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { hasTmux, inTerminal, kill, launch, loadState, loginCode, type SessionRow } from './helpers'
 import { claudeTalk, needsPermission, viewers } from './chat-talk'
-import { expectFocused, inPane, inTerminalOf, paneOf, panes, pick, sidebar, tabs } from './tabs'
+import { expectFocused, inPane, inTerminalOf, paneOf, panes, pick, sidebar, tabBar, tabs } from './tabs'
 
 // Tabs, and the ways in which a session goes to a tab, a pane or a window.
 
@@ -26,9 +26,29 @@ const home = async (page: Page) => {
   await expect(page.getByRole('link', { name: `Open session ${LANTERN}` })).toBeVisible()
 }
 
+for (const view of ['full', 'simple']) {
+  test(`the current session is already a tab in the desktop ${view} view`, async ({ page }) => {
+    await page.addInitScript((saved) => localStorage.setItem('helmyard-view', saved), view)
+    await inTerminal(page, lantern, orchard)
+    await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
+    await expect(page.locator('.xterm')).toBeVisible()
+
+    const strip = tabBar(page)
+    await expect(strip).toBeVisible()
+    await expect(tabs(page)).toHaveCount(1)
+    await expect(tabs(page).first().getByRole('button', { name: LANTERN, exact: true })).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator('iframe')).toHaveCount(0)
+
+    await strip.getByRole('button', { name: 'New tab', exact: true }).click()
+    await expect(tabs(page)).toHaveCount(2)
+    await expect(tabs(page).first()).toContainText(LANTERN)
+    await expect(tabs(page).last().getByRole('button', { name: 'Sessions', exact: true })).toHaveAttribute('aria-current', 'true')
+  })
+}
+
 test('a tab is a fresh view of the app, with a name of its own', async ({ page }) => {
   await home(page)
-  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
   await expect(tabs(page)).toHaveCount(2)
   await expect(page.getByRole('banner')).toHaveCount(0)
   await inPane(page, 'Sessions').getByRole('link', { name: `Open session ${ORCHARD}` }).click()
@@ -139,7 +159,7 @@ test('a tab says that a session in it needs the user', async ({ page }) => {
   await home(page)
   await page.goto(`${loadState().baseURL}/sessions/${talk.id}`)
   await expect(page.locator('[data-chat]')).toBeAttached()
-  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
   await expect(tabs(page)).toHaveCount(2)
   await expect(tabs(page).nth(0).getByText('needs you')).toHaveCount(0)
   needsPermission(talk)
@@ -150,7 +170,7 @@ test('a tab says that a session in it needs the user', async ({ page }) => {
 
 test('the palette, a new session and the login are the window\'s', async ({ page }) => {
   await home(page)
-  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
   await expect(tabs(page)).toHaveCount(2)
   await inPane(page, 'Sessions').getByRole('main').focus()
   await page.keyboard.press('Control+k')
@@ -196,7 +216,7 @@ test('a login that ends while panes are open takes the whole window to the login
 
 test('a tab is renamed by the keys and from its menu', async ({ page }) => {
   await home(page)
-  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
   // Opening the tab gives the new pane the keyboard once its page is ready.
   await expect(inPane(page, 'Sessions').locator('#main-content')).toBeFocused()
   const button = tabs(page).nth(1).getByRole('button').first()
@@ -241,7 +261,7 @@ for (const sidebarState of ['open', 'collapsed']) {
     await inTerminal(page, lantern, orchard)
     await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
     await expect(page.locator('.xterm')).toBeVisible()
-    await expect(tabs(page)).toHaveCount(0)
+    await expect(tabs(page)).toHaveCount(1)
     await sidebar(page).getByRole('button', { name: 'New tab', exact: true }).click()
     await expect(tabs(page)).toHaveCount(2)
     await expect(tabs(page).first()).toContainText(LANTERN)
