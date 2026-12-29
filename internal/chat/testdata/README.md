@@ -8,3 +8,6 @@ Each `ImageView` carries a path. The corresponding `response_item` of type `cust
 base64 data URLs in ordered `input_image` parts. Chat serves those bytes through the photo endpoint for that session,
 conversation, entry and index. A reference by itself stays a label. The probe establishes this output form for
 forwarded images. It includes two images of different dimensions so the regression can check their order after reload.
+
+Agent tool photos accept PNG, JPEG and GIF with bounded encoded bytes and raster dimensions. Pagination and photo lookup
+use the same 16 MiB Codex read limit, so a single record can hold two photos of up to 5 MiB each, plus base64 overhead.

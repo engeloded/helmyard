@@ -28,6 +28,16 @@ type limits struct {
 
 var pageLimits = limits{entries: 60, read: 8 << 20, send: 256 << 10, chunk: 256 << 10, localPhotos: true}
 
+func chatPageLimits(file File) limits {
+	lim := pageLimits
+	if file.Format == runtime.TranscriptFormatCodex {
+		// Multiple photos can share a tool output line. Allow room for two
+		// maximum-size photos, their base64 encoding and the record envelope.
+		lim.read = 16 << 20
+	}
+	return lim
+}
+
 // maxEntryText is the most of one text that ReadEntry gives.
 const maxEntryText = 1 << 20
 
@@ -217,16 +227,16 @@ func (r *reading) readAt(offset, length int64) ([]byte, error) {
 }
 
 // Latest is the end of the conversation.
-func Latest(file File) (Page, error) { return read(file, pageLimits, (*reading).latest) }
+func Latest(file File) (Page, error) { return read(file, chatPageLimits(file), (*reading).latest) }
 
 // Before is the page that ends at the cursor, the Older one of a page.
 func Before(file File, older string) (Page, error) {
-	return read(file, pageLimits, func(r *reading) (Page, error) { return r.before(older) })
+	return read(file, chatPageLimits(file), func(r *reading) (Page, error) { return r.before(older) })
 }
 
 // After is what was added since the cursor, the Newer one of a page.
 func After(file File, newer string) (Page, error) {
-	return read(file, pageLimits, func(r *reading) (Page, error) { return r.after(newer) })
+	return read(file, chatPageLimits(file), func(r *reading) (Page, error) { return r.after(newer) })
 }
 
 func read(file File, lim limits, page func(*reading) (Page, error)) (Page, error) {
@@ -336,7 +346,9 @@ func (r *reading) back(end int64, cut bool) (Page, error) {
 			}
 			break
 		}
-		size := min(r.lim.chunk, start, r.left)
+		// Grow reads while assembling a long line so that prepending chunks
+		// copies a bounded multiple of the line's length.
+		size := min(max(r.lim.chunk, int64(len(buf))), start, r.left)
 		chunk, err := r.readAt(start-size, size)
 		if err != nil {
 			return Page{}, err
@@ -451,7 +463,7 @@ var entryPattern = regexp.MustCompile(`^([0-9]{1,18})\.([0-9]{1,4})$`)
 
 // whole reads one entry again, with all of its texts.
 func whole(file File, conversation, id string) (Entry, error) {
-	r, err := open(file, pageLimits)
+	r, err := open(file, chatPageLimits(file))
 	if err != nil {
 		return Entry{}, err
 	}

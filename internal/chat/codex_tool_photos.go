@@ -3,14 +3,18 @@ package chat
 import (
 	"encoding/base64"
 	"encoding/json"
-	"io"
-	"net/http"
+	"image"
+	_ "image/gif"  // register raster headers for image.DecodeConfig
+	_ "image/jpeg" // register raster headers for image.DecodeConfig
+	_ "image/png"  // register raster headers for image.DecodeConfig
 	"strings"
 )
 
 const (
-	maxCodexToolPhotos     = 8
-	maxCodexToolPhotoBytes = 5 << 20
+	maxCodexToolPhotos         = 8
+	maxCodexToolPhotoBytes     = 5 << 20
+	maxCodexToolPhotoPixels    = 16 << 20
+	maxCodexToolPhotoDimension = 16 << 10
 )
 
 // Codex records forwarded tool images in the response item's output array. The bytes of that
@@ -47,9 +51,13 @@ func codexToolPhoto(url string) photo {
 	if p.mediaType == "" || base64.StdEncoding.DecodedLen(len(p.base64)) > maxCodexToolPhotoBytes {
 		return photo{}
 	}
-	var header [512]byte // http.DetectContentType inspects at most 512 bytes.
-	n, _ := io.ReadFull(base64.NewDecoder(base64.StdEncoding, strings.NewReader(p.base64)), header[:])
-	if http.DetectContentType(header[:n]) != p.mediaType {
+	reader := base64.NewDecoder(base64.StdEncoding, strings.NewReader(p.base64))
+	size, format, err := image.DecodeConfig(reader)
+	if err != nil || p.mediaType != "image/"+format {
+		return photo{}
+	}
+	if size.Width <= 0 || size.Height <= 0 || size.Width > maxCodexToolPhotoDimension ||
+		size.Height > maxCodexToolPhotoDimension || size.Width > maxCodexToolPhotoPixels/size.Height {
 		return photo{}
 	}
 	return p

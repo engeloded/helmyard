@@ -3,7 +3,12 @@ package chat
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
+	"image"
+	"image/gif"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -20,6 +25,16 @@ func codexAgentPhotoFixture(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func codexAgentPhotoURL(t *testing.T, fixture string) (string, []byte) {
+	t.Helper()
+	url := strings.Split(strings.SplitN(fixture, `"image_url":"`, 2)[1], `"`)[0]
+	data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(url, "data:image/png;base64,"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return url, data
 }
 
 func TestCodexAgentPhotosFromForwardedToolOutput(t *testing.T) {
@@ -67,7 +82,7 @@ func TestCodexAgentPhotoSources(t *testing.T) {
 	fixture := codexAgentPhotoFixture(t)
 	lines := strings.Split(strings.TrimSpace(fixture), "\n")
 	output := lines[len(lines)-1]
-	firstURL := strings.Split(strings.SplitN(output, `"image_url":"`, 2)[1], `"`)[0]
+	firstURL, png := codexAgentPhotoURL(t, output)
 	for label, url := range map[string]string{
 		"remote":       "https://example.test/photo.png",
 		"file URL":     "file:///example/artifacts/desktop.png",
@@ -94,11 +109,7 @@ func TestCodexAgentPhotoSources(t *testing.T) {
 	}
 	t.Run("local references never open a file", func(t *testing.T) {
 		filePath := filepath.Join(t.TempDir(), "actual.png")
-		data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(firstURL, "data:image/png;base64,"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filePath, data, 0o600); err != nil {
+		if err := os.WriteFile(filePath, png, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		view := strings.Replace(lines[1], "/example/artifacts/desktop.png", filePath, 1)
@@ -134,4 +145,85 @@ func TestCodexAgentPhotoSources(t *testing.T) {
 			t.Fatal("a single tool output should expose at most eight photos")
 		}
 	})
+}
+
+func TestCodexAgentPhotosFromLargeBatch(t *testing.T) {
+	fixture := codexAgentPhotoFixture(t)
+	firstURL, pixel := codexAgentPhotoURL(t, fixture)
+	secondURL, _ := codexAgentPhotoURL(t, strings.SplitN(fixture, firstURL, 2)[1])
+	// An ancillary PNG chunk makes the recorded bytes larger while preserving a small raster.
+	chunk := make([]byte, (4<<20)+12)
+	binary.BigEndian.PutUint32(chunk, 4<<20)
+	copy(chunk[4:8], "heLm")
+	binary.BigEndian.PutUint32(chunk[len(chunk)-4:], crc32.ChecksumIEEE(chunk[4:len(chunk)-4]))
+	image := bytes.Join([][]byte{pixel[:len(pixel)-12], chunk, pixel[len(pixel)-12:]}, nil)
+	url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
+	file := transcriptOf(t, runtime.TranscriptFormatCodex, "")
+	start, err := Latest(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(t, file, strings.NewReplacer(firstURL, url, secondURL, url).Replace(fixture))
+	latest, err := Latest(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, read := range []struct {
+		name string
+		page func() (Page, error)
+	}{
+		{"reload", func() (Page, error) { return Latest(file) }},
+		{"following", func() (Page, error) { return After(file, start.Newer) }},
+		{"older page", func() (Page, error) { return Before(file, latest.Newer) }},
+	} {
+		t.Run(read.name, func(t *testing.T) {
+			page, err := read.page()
+			if err != nil || len(page.Entries) != 3 || page.Entries[2].Photos != 2 {
+				t.Fatalf("both images should appear in the large batch (error: %v)", err)
+			}
+			_, got, err := ReadPhoto(file, page.Conversation, page.Entries[2].ID, 1)
+			if err != nil || !bytes.Equal(got, image) {
+				t.Fatalf("a photo lookup should read the same large record (error: %v)", err)
+			}
+		})
+	}
+}
+
+func TestCodexAgentPhotoLimitsDimensions(t *testing.T) {
+	fixture := codexAgentPhotoFixture(t)
+	url, data := codexAgentPhotoURL(t, fixture)
+	// Resize the declared PNG canvas without allocating its pixels.
+	binary.BigEndian.PutUint32(data[16:20], 12000)
+	binary.BigEndian.PutUint32(data[20:24], 12000)
+	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
+	config, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width != 12000 || config.Height != 12000 {
+		t.Fatal("test image needs a valid large canvas declaration")
+	}
+	file := transcriptOf(t, runtime.TranscriptFormatCodex,
+		strings.Replace(fixture, url, "data:image/png;base64,"+base64.StdEncoding.EncodeToString(data), 1))
+	page, err := Latest(file)
+	if err != nil || len(page.Entries) != 3 || page.Entries[2].Photos != 2 {
+		t.Fatalf("a refused raster should preserve the other attachment (error: %v)", err)
+	}
+	if _, _, err := ReadPhoto(file, page.Conversation, page.Entries[2].ID, 0); !errors.Is(err, ErrNoEntry) {
+		t.Fatalf("the oversized raster should be refused: %v", err)
+	}
+}
+
+func TestCodexAgentPhotoRasterFormats(t *testing.T) {
+	source := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	var jpg, animation bytes.Buffer
+	if err := jpeg.Encode(&jpg, source, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := gif.Encode(&animation, source, nil); err != nil {
+		t.Fatal(err)
+	}
+	for format, data := range map[string][]byte{"image/jpeg": jpg.Bytes(), "image/gif": animation.Bytes()} {
+		url := "data:" + format + ";base64," + base64.StdEncoding.EncodeToString(data)
+		if photo := codexToolPhoto(url); photo.mediaType != format {
+			t.Errorf("expected accepted raster format %s", format)
+		}
+	}
 }
