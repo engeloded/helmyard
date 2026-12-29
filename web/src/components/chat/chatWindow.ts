@@ -1,7 +1,7 @@
 import type { ChatDraft, ChatEntry, ChatPage, ChatSetup } from '@/api/types'
 import { addSetup } from './chatSetup'
 
-/** The most entries the page holds. Of a longer conversation the far end is let go, and read
+/** The ordinary limit of the entries the page holds. Of a longer conversation the far end is let go, and read
  *  again when the user comes back to it. */
 export const MAX_ENTRIES = 600
 /** Calls in one closed group take a single line, so more than that can be near at once. */
@@ -111,7 +111,10 @@ export function addOlder(window: ChatWindow, page: ChatPage, reader?: Reader | n
     end = MAX_NEAR
   }
   while (end > 0 && lineOf(entries[end]) === lineOf(entries[end - 1])) end--
-  return { ...next, entries: entries.slice(0, end), newer: cursorAt(window.conversation, entries[end]), atEnd: false }
+  const resume = entries[end]
+  // Resuming inside an oversized record skips its remaining bytes without issuing another notice.
+  const keep = resume.kind === 'skipped' && resume.cursor ? end + 1 : end
+  return { ...next, entries: entries.slice(0, keep), newer: cursorAt(window.conversation, resume), atEnd: false }
 }
 
 /** addNewer puts a page after the last entry. It lets the start go, unless the user is near
