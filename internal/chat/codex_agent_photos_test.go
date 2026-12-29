@@ -252,3 +252,28 @@ func TestCodexAgentPhotoRasterFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexAgentPhotoRecordAtPageReadLimit(t *testing.T) {
+	fixture := codexAgentPhotoFixture(t)
+	start := strings.LastIndexByte(strings.TrimSuffix(fixture, "\n"), '\n') + 1
+	file := transcriptOf(t, runtime.TranscriptFormatCodex, fixture[:start])
+	before, err := Latest(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := fixture[start:]
+	add(t, file, record)
+	// The record fills the whole page budget. Its preceding newline takes one
+	// extra byte to recognise when reading from the end.
+	lim := chatPageLimits(file)
+	lim.read = int64(len(record))
+	live, err := read(file, lim, func(r *reading) (Page, error) { return r.after(before.Newer) })
+	if err != nil || len(live.Entries) != 1 || live.Entries[0].Photos != 2 {
+		t.Fatalf("both photos should appear live at the exact record limit (error: %v)", err)
+	}
+	reloaded, err := read(file, lim, (*reading).latest)
+	if err != nil || len(reloaded.Entries) != 1 || reloaded.Entries[0].ID != live.Entries[0].ID ||
+		reloaded.Entries[0].Photos != 2 {
+		t.Fatalf("both photos should persist at the exact record limit (error: %v)", err)
+	}
+}

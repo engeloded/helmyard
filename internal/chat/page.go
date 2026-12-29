@@ -283,13 +283,12 @@ func (r *reading) before(older string) (Page, error) {
 // whole line: the last one of a file can be half written.
 func (r *reading) back(end int64, cut bool) (Page, error) {
 	var (
-		p       = Page{Setup: &Setup{}}
-		buf     []byte // the bytes from start on that no line was made of yet
-		start   = end
-		newest  = int64(-1) // where the lines of the page end
-		fromEnd []Entry     // the last entry first
-		sent    int
-		shown   int
+		p           = Page{Setup: &Setup{}}
+		buf         []byte // the bytes from start on that no line was made of yet
+		start       = end
+		newest      = int64(-1) // where the lines of the page end
+		fromEnd     []Entry     // the last entry first
+		sent, shown int
 	)
 	for {
 		nl := bytes.LastIndexByte(buf, '\n')
@@ -310,9 +309,11 @@ func (r *reading) back(end int64, cut bool) (Page, error) {
 			newest = end
 		}
 		if !cut && len(buf) > 0 {
-			// A line is whole once the end of the one before it is seen.
-			from := bytes.LastIndexByte(buf[:len(buf)-1], '\n') + 1
-			if from > 0 || start == 0 {
+			from, err := r.backLineStart(start, buf)
+			if err != nil {
+				return Page{}, err
+			}
+			if from >= 0 {
 				offset := start + int64(from)
 				line := r.line(offset, buf[from:])
 				if p.Turn == "" {
@@ -355,11 +356,9 @@ func (r *reading) back(end int64, cut bool) (Page, error) {
 		}
 		start -= size
 		if cut {
-			// Of a line that is not whole, nothing is needed.
-			buf = chunk
-		} else {
-			buf = append(chunk, buf...)
+			buf = nil // Discard the incomplete line.
 		}
+		buf = append(chunk, buf...)
 	}
 	slices.Reverse(fromEnd)
 	p.Entries = fromEnd
@@ -372,6 +371,23 @@ func (r *reading) back(end int64, cut bool) (Page, error) {
 		p.Newer = r.at(r.size, true)
 	}
 	return p, nil
+}
+
+// backLineStart locates the last whole line of buf, or returns -1 while its start is missing.
+func (r *reading) backLineStart(start int64, buf []byte) (int, error) {
+	from := bytes.LastIndexByte(buf[:len(buf)-1], '\n') + 1
+	if from > 0 || start == 0 {
+		return from, nil
+	}
+	if int64(len(buf)) < r.lim.read {
+		return -1, nil
+	}
+	// A record at the limit fits if the preceding byte is its delimiter.
+	delimiter, err := r.readAt(start-1, 1)
+	if err != nil || delimiter[0] != '\n' {
+		return -1, err
+	}
+	return 0, nil
 }
 
 func (r *reading) after(newer string) (Page, error) {
