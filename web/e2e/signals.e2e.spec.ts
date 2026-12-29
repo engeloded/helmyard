@@ -13,7 +13,7 @@ const cli = (...args: string[]) => {
   return { code: done.status, out: done.stdout + done.stderr }
 }
 
-test('@small a report is shown above the sessions, a pause on its session, and both can be waited for', async ({ page }, info) => {
+test('@small a report is shown above the sessions, a pause on its session, and both can be waited for', async ({ page, isMobile }, info) => {
   const session = await launch('claude', 'work with a report')
   cli('group', 'reported work', '--session', session.id)
   const report = (...args: string[]) => cli('progress', '--session', session.id, ...args)
@@ -37,20 +37,22 @@ test('@small a report is shown above the sessions, a pause on its session, and b
   line({ isApiErrorMessage: true, error: 'rate_limit', apiError: 'usage_limit_reached', quotaLimits: { resetsAt, rateLimitType: 'five_hour' }, message: { model: '<synthetic>', content: [] } })
   await openSessionList(page)
   const row = page.getByRole('main').locator(`[data-session="${session.id}"]`)
-  await expect(row.getByText(/^Paused by its 5-hour usage limit until /)).toBeVisible()
+  const pause = row.getByText(isMobile ? /^paused until / : /^Paused by its 5-hour usage limit until /)
+  await expect(pause).toBeVisible()
   const waited = cli('wait', session.id, '--timeout', '20s')
   expect(waited.code).toBe(0)
   expect(waited.out).toContain('needs_you (usage_limit)')
   await page.screenshot({ path: info.outputPath('signals.png'), fullPage: true })
 
   line({ message: { model: 'a-model', content: [{ type: 'text', text: 'on it' }] } })
-  await expect(row.getByText(/^Paused by/)).toHaveCount(0)
+  await expect(pause).toHaveCount(0)
   // A refused request names no time, and whoever waits is not told of it at once.
   line({ isApiErrorMessage: true, error: 'rate_limit', message: { model: '<synthetic>', content: [] } })
-  await expect(row.getByText('Stopped by a rate limit.')).toBeVisible()
+  const rateLimit = row.getByText(isMobile ? 'stopped by a rate limit' : 'Stopped by a rate limit.', { exact: true })
+  await expect(rateLimit).toBeVisible()
   expect(cli('events', '--session', session.id).out).not.toContain('rate_limit')
   line({ message: { model: 'a-model', content: [{ type: 'text', text: 'on it' }] } })
-  await expect(row.getByText(/^Stopped by/)).toHaveCount(0)
+  await expect(rateLimit).toHaveCount(0)
   expect(cli('wait', session.id, '--for', 'crashed', '--timeout', '1s').code).toBe(4)
 
   await page.getByRole('link', { name: 'Overview', exact: true }).click()

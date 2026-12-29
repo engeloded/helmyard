@@ -179,8 +179,9 @@ test('an address leads to a section, a former one too, and a problem to its fiel
   await expect(page.getByLabel('Other addresses')).toBeInViewport()
   await shot(page, 'network')
   await page.getByRole('button', { name: 'Discard' }).click()
-  for (const name of ['General', 'Projects', 'Notifications', 'Hooks', 'Config file']) {
+  for (const name of ['General', 'Projects', 'Notifications', 'Agents', 'Config file']) {
     await go(page, name)
+    if (name === 'Agents') await expect(page.getByRole('region', { name: 'Agent hooks' })).toBeVisible()
     expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     await shot(page, name.split(' ')[0].toLowerCase())
   }
