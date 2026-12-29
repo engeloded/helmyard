@@ -66,7 +66,8 @@ import { Tip } from '@/components/ui/tip'
 const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
 
 /** What of a session makes its page read the row again when it changes. */
-const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code'>) => `${row.state} ${row.agent_exited} ${row.exit_code}`
+const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label'>) =>
+  `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''}`
 
 const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'success', idle: 'muted', open: 'muted', ended: 'muted' }
 
@@ -223,8 +224,8 @@ export function SessionDetailPage() {
   const stands = currentSession ? viewOf({ ...currentSession, activity: liveRow?.activity, paused: liveRow?.paused }, wait, isAway) : undefined
   const mail = useWaitingMail(sessionId, liveRow?.mail, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at)
 
-  // The live view is ahead of the row read above. Read it again when the session comes up or
-  // ends, and with every snapshot while it is starting or stopping.
+  // The live view is ahead of the row read above. Read it again when the session comes up, ends
+  // or is renamed, and with every snapshot while it is starting or stopping.
   const settling = currentSession?.state === 'pending' || currentSession?.state === 'stopping'
   const liveView = settling ? snapshot?.updated_at : liveRow && lifeOf(liveRow)
   const readForRef = useRef({ id: '', liveView: '' })

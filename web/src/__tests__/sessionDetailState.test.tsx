@@ -267,6 +267,30 @@ describe('SessionDetailPage — state and actions', () => {
     expect(mockWires.size).toBe(1)
   })
 
+  // The agent can be renamed, which renames the session.
+  it('follows a new name in the live view, and leaves an open editor as the user has it', async () => {
+    const view = (label: string) => snapshot(label, { sessions: [makeSession({ label })] })
+    let label = 'old label'
+    mockRead = async () => makeSession({ label })
+    mockSnapshot = view(label)
+    renderDetail()
+    const header = () => screen.getByTitle(/^Click to edit label/)
+    await waitFor(() => expect(header()).toHaveTextContent('old label'))
+    const renamed = async (to: string) => {
+      label = to
+      mockSnapshot = view(to)
+      await act(async () => mockShellChanged())
+    }
+    await renamed('renamed in the agent')
+    await waitFor(() => expect(header()).toHaveTextContent('renamed in the agent'))
+
+    fireEvent.click(header())
+    fireEvent.change(screen.getByLabelText('Edit session label'), { target: { value: 'half typ' } })
+    await renamed('renamed again')
+    await act(async () => {})
+    expect(screen.getByLabelText('Edit session label')).toHaveValue('half typ')
+  })
+
   it('re-reads its row when the first live view is ahead of it already', async () => {
     let reads = 0
     mockRead = async () => makeSession({ agent_exited: ++reads > 1 })

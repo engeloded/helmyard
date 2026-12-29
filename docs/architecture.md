@@ -70,6 +70,18 @@ The session files and the screen can change with any release of an agent. What k
 `internal/chat` and `internal/watcher`, and the dialogs are handled in `internal/supervisor`. Look there first when an agent
 update breaks something.
 
+## Names
+
+A session's label and the name of its agent's conversation are kept the same, and the newer one wins. The ledger notes what
+the agent was last known to call the conversation. A name that differs from that note was given in the agent, and becomes the
+label. A label given in Helmyard is still to reach the agent. One rule, `internal/supervisor/names_rule.go`, decides this.
+
+- Claude Code gets `--name` when it starts. While it runs, its `UserPromptSubmit` hook answers the next message with the
+  title (`internal/agentname`). Helmyard reads the name from the file of the process, and from the transcript once it has ended.
+- Codex takes a new name at once through `codex app-server`. Its names are in `session_index.jsonl`.
+
+Nothing is typed, and no name is put into the conversation or sent to the model.
+
 ## Typing into an agent
 
 One piece of code types messages, for Chat and for messages between sessions. It checks that the input box is there and
@@ -169,6 +181,7 @@ In the repository:
 | `internal/peer` | The link between two Helmyards: the bridge, and what it may carry |
 | `internal/supervisor` | Starts, resumes, stops and types into sessions |
 | `internal/harness` | What is particular to Claude Code and to Codex |
+| `internal/agentname` | The name that waits for Claude's hook, and the hook |
 | `internal/tmux`, `internal/envelope` | The tmux server, and the private file of a start |
 | `internal/chat`, `internal/conversations` | Reading conversations, and finding past ones |
 | `internal/watcher`, `internal/marker`, `internal/hooks` | Who waits for the user |

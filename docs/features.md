@@ -94,6 +94,20 @@ A full terminal in the browser with search, copy and paste, photo upload and ful
 and a row of the keys that phones lack, such as Esc, Tab, Ctrl and the arrows. You can also attach from your own terminal:
 the session's menu gives you the tmux command. A session can be a plain shell, without an agent.
 
+## Names
+
+A session and its agent's conversation have one name. Rename either, in Helmyard or with `/rename` in the agent, and the other
+follows, also when the conversation was renamed while the session was closed. Shell sessions have only the label. Some limits:
+
+- A running Claude Code shows a name given in Helmyard from your next message on. That way it costs no tokens. One that was
+  already running when you updated Helmyard gets it at its next start.
+- An unlabeled session can take the title Codex generates. A name given in Helmyard takes precedence while the rename is
+  pending. An open Codex keeps the old name at the bottom of its screen until it is resumed.
+- A closed Claude conversation renamed in Helmyard gets the name when you resume it here. A rename made outside Helmyard that
+  is buried deep in a long transcript can take until the conversation runs again to show in Helmyard.
+- Neither agent can remove a name, so an empty label stays in Helmyard only.
+- With Claude Code, this needs version 2.1.94 or later.
+
 ## Changes
 
 The side panel of a session opens when you ask for it. It shows the branch, the changed files with their diffs and the last commits. It opens at the
