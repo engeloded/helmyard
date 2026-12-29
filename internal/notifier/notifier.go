@@ -47,6 +47,8 @@ type Wait struct {
 	Outside bool `json:"outside"`
 	// InTerminal marks a question that only the session's terminal can answer.
 	InTerminal bool `json:"in_terminal,omitempty"`
+	// TurnEnd is when the turn ended that a Message tells of.
+	TurnEnd time.Time `json:"-"`
 }
 
 // Event is one alert.
@@ -58,11 +60,17 @@ type Event struct {
 	// Server is the key of the Helmyard where it waits, "" for this one, and ServerName what the user
 	// calls it.
 	Server, ServerName string
+	// Page is the path that the alert leads to, "" for its session's. About names what it tells of,
+	// where that is no session. Neither says anything that was written.
+	Page, About string
 }
 
 // Public is the event without anything the session or the user wrote, for channels that
 // pass through others' servers.
 func (e Event) Public() Event {
+	if IsPull(e.Asks) {
+		return Event{Key: e.Key, Title: publicPull(e.Asks), Message: what(e.Asks), Asks: e.Asks, Page: e.Page, About: e.About}
+	}
 	if e.Asks == NewDevice {
 		message := what(e.Asks)
 		if e.Key == addressKey {
@@ -70,7 +78,14 @@ func (e Event) Public() Event {
 		}
 		return Event{Key: e.Key, Title: e.Title, Message: message, Asks: e.Asks}
 	}
-	return Event{Key: e.Key, Title: "A session needs you", Message: what(e.Asks), Asks: e.Asks,
+	title := "A session needs you"
+	switch e.Asks {
+	case marker.Message:
+		title = "A session has finished"
+	case Limited:
+		title = "A session is paused"
+	}
+	return Event{Key: e.Key, Title: title, Message: what(e.Asks), Asks: e.Asks,
 		LedgerID: e.LedgerID, SessionID: e.SessionID, InTerminal: e.InTerminal, Server: e.Server}
 }
 
@@ -99,6 +114,8 @@ type Config struct {
 	// memory only.
 	StatePath string
 	Now       func() time.Time
+	// Switches are the kinds of alert that the user wants; nil wants all.
+	Switches *Switches
 }
 
 func what(kind marker.Kind) string {
@@ -111,10 +128,16 @@ func what(kind marker.Kind) string {
 		return "Plan to approve"
 	case Limited:
 		return "Stopped by a usage or rate limit"
+	case PullFailed:
+		return "Checks failed"
+	case PullReady:
+		return "Ready to merge"
+	case PullReview:
+		return "Review asked"
 	case NewDevice:
 		return "See which devices are logged in"
 	}
-	return "Finished its turn and waits for you"
+	return "Finished its turn"
 }
 
 // Key tells one wait from every other.
@@ -127,7 +150,7 @@ func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 	row, known := rows[ask.SessionID]
 	w := Wait{
 		Key: Key(ask), SessionID: ask.Conversation, Cwd: ask.Cwd,
-		Asks: ask.Asks, Prompt: ask.Prompt, Message: what(ask.Asks), Since: ask.Since, Outside: ask.SessionID == "", InTerminal: ask.InTerminal,
+		Asks: ask.Asks, Prompt: ask.Prompt, Message: what(ask.Asks), Since: ask.Since, Outside: ask.SessionID == "", InTerminal: ask.InTerminal, TurnEnd: ask.TurnEnd,
 		Name: "session in " + filepath.Base(ask.Cwd),
 	}
 	if known {
@@ -144,8 +167,12 @@ func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 	} else if len(text) > 0 {
 		w.Message += ": " + string(text)
 	}
+	title := w.Name + " needs you"
+	if ask.Asks == marker.Message {
+		title = w.Name + " has finished"
+	}
 	return w, Event{
-		Key: w.Key, Title: w.Name + " needs you", Name: w.Name, Message: w.Message, Prompt: w.Prompt, Cwd: w.Cwd,
+		Key: w.Key, Title: title, Name: w.Name, Message: w.Message, Prompt: w.Prompt, Cwd: w.Cwd,
 		LedgerID: w.LedgerID, SessionID: w.SessionID, TicketKey: w.TicketKey, Asks: w.Asks, InTerminal: w.InTerminal,
 	}
 }

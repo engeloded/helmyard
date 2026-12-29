@@ -1,0 +1,45 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import { pathOf } from './address'
+import { IN_PANE, tell } from './pane'
+import type { Workspace } from './state'
+
+// Pages with changes that nobody saved. A page asks by itself before a link in it leads away; before it
+// is closed or loaded anew by what the user does with tabs and panes, the window has to ask.
+
+/** The page that the window shows by itself, beside the panes by their ids. */
+export const PAGE = 0
+
+/** Whose changes there are, and the path under which they are kept: the settings are one page with an
+ *  address for each section. */
+let edits: ReadonlyMap<number, string> = new Map()
+const listeners = new Set<() => void>()
+
+export function setEdits(id: number, within: string | null) {
+  if ((edits.get(id) ?? null) === within) return
+  const others = [...edits].filter(([other]) => other !== id)
+  edits = new Map(within === null ? others : [...others, [id, within]])
+  listeners.forEach((listener) => listener())
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+export const useHasEdits = () => useSyncExternalStore(subscribe, () => edits.size > 0)
+
+const isWithin = (href: string, path: string) => pathOf(href || '/') === path || pathOf(href || '/').startsWith(`${path}/`)
+
+/** The panes whose changes would be lost in another layout. */
+export const lostIn = (next: Workspace): number[] =>
+  [...edits].flatMap(([id, within]) => (id !== PAGE && !(next.panes[id] && isWithin(next.panes[id].href, within)) ? [id] : []))
+export const hasEdits = (id: number) => edits.has(id)
+
+/** Has the window know that this page has changes, for as long as it has them. */
+export function useUnsaved(isDirty: boolean, within: string) {
+  useEffect(() => {
+    if (!isDirty) return
+    const say = (path: string | null) => (IN_PANE ? tell({ kind: 'edits', within: path }) : setEdits(PAGE, path))
+    say(within)
+    return () => say(null)
+  }, [isDirty, within])
+}

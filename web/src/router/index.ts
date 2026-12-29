@@ -10,7 +10,9 @@ import { movedToHistory } from '../lib/sessionsSearch'
 import { NotFound } from '../routes/pages/NotFound'
 import { TasksRoute } from '../routes/pages/TasksRoute'
 import { EditorPage } from '../routes/pages/EditorPage'
+import { PullsRoute } from '../routes/pages/PullsRoute'
 import type { Harness } from '../api/types'
+import type { SessionView } from '../components/chat/sessionView'
 import { agentOf, isSectionId, MOVED } from '../lib/config/sections'
 import { parseEditorSearch } from '../lib/editor'
 
@@ -36,6 +38,14 @@ const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/hist
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: LoginPage })
 
 const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksRoute })
+
+// An alert names the one it is about.
+const pullsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pulls',
+  component: PullsRoute,
+  validateSearch: (raw: Record<string, unknown>): { pr?: string } => (typeof raw.pr === 'string' ? { pr: raw.pr } : {}),
+})
 
 const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/editor', component: EditorPage, validateSearch: parseEditorSearch })
 
@@ -99,13 +109,13 @@ const sessionDetailRoute = createRoute({
       return { sessionId }
     },
   },
-  // An alert about a question opens Chat.
-  validateSearch: (raw: Record<string, unknown>): { view?: 'chat' } => (raw.view === 'chat' ? { view: 'chat' } : {}),
+  // An alert about a question opens Chat. A pane always has its view here.
+  validateSearch: (raw: Record<string, unknown>): { view?: SessionView } => (raw.view === 'chat' || raw.view === 'terminal' ? { view: raw.view } : {}),
   component: SessionDetailPage,
   errorComponent: SessionProblem,
 })
 
-const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, editorRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
+const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, pullsRoute, editorRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent', defaultNotFoundComponent: NotFound, defaultErrorComponent: PageProblem })
 

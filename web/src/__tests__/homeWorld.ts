@@ -34,7 +34,7 @@ export const settingsOf = (harness: 'claude' | 'codex', model?: string): AgentSe
 export const world = {
   snapshot: null as Snapshot | null,
   healthz: null as Healthz | null,
-  servers: [] as ServerStatus[],
+  servers: [] as ServerStatus[] | undefined,
   agents: { default: 'claude', permission_mode: 'ask', items: [{ name: 'claude', harness: 'claude', models: [] }] } as Agents,
   agentConfig: { agents: [], fields: [] } as AgentConfig,
   modelsOf: (_agent: string): Promise<AgentModel[]> => Promise.resolve([]),

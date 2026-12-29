@@ -321,7 +321,12 @@ for (const [device, options] of DEVICES) {
       const read = await claudeAsksForPlan(talk, planText('Pay once'), { box: true })
       const choice = card.getByRole('button', { name: 'Yes, manually approve edits' })
       await expect(choice).toHaveAttribute('aria-disabled', 'false', { timeout: 15_000 })
-      // The page does not hear of the plan that takes its place.
+      // The page keeps what it read while the agent replaces its plan. Both reads can redraw the card.
+      const screen = await page.waitForResponse(async (response) =>
+        response.url().endsWith('/chat/screen') && response.ok() && (await response.json()).hold === 'plan',
+      )
+      const oldScreen = await screen.json()
+      await page.route('**/chat/screen', (route) => route.fulfill({ json: oldScreen }))
       await page.route('**/chat/plan', (route) => (route.request().method() === 'GET' ? route.abort() : route.continue()))
       typeIn(talk.tmux, '1')
       await expect.poll(read).toBe(1)
@@ -329,6 +334,7 @@ for (const [device, options] of DEVICES) {
       await choice.click()
       await expect(card.getByRole('alert')).toHaveText('This plan is not on the agent’s screen now, so nothing was sent.')
       await page.unroute('**/chat/plan')
+      await page.unroute('**/chat/screen')
       await expect(card.getByRole('heading', { name: 'Pay twice' })).toBeAttached({ timeout: 15_000 })
       expect(replaced()).toBeUndefined()
     })

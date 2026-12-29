@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -417,5 +418,42 @@ func TestAlertsWithoutABell(t *testing.T) {
 		h.marked(0)
 		h.far.set([]string{"a"}, bellOf(1, "a"))
 		h.want("no bell", "boxbox~a", "")
+	})
+}
+
+// The user can look at a finished turn there before this one took its bell: the wait is gone from the
+// live list, so it gives no alert and no bell here.
+func TestAWaitSeenThereGivesNothingHere(t *testing.T) {
+	h := newHere(t)
+	h.far.set(nil, bellOf(1, "gone"))
+	h.connected(func() {
+		h.marked(1)
+		seen := bellOf(2, "seen")
+		seen.Asks = marker.Message
+		h.far.set(nil, bellOf(1, "gone"), seen)
+		h.marked(2)
+		h.want("seen there", "", "")
+	})
+}
+
+// A kind that is off here gets no bell. The mark moves all the same, so none appears later.
+func TestAKindThatIsOffHere(t *testing.T) {
+	h := newHere(t)
+	var off atomic.Value
+	off.Store(marker.Question)
+	h.alerts.Wants = func(asks marker.Kind, _ string) bool { return asks != off.Load() }
+	h.connected(func() {
+		h.marked(0)
+		h.far.set([]string{"a"}, bellOf(1, "a"))
+		h.marked(1)
+		h.want("off", "boxbox~a", "") // the device of this test is not the notifier's to gate
+		off.Store(marker.Dialog)
+		newer := bellOf(2, "b")
+		newer.Asks = "newer"
+		h.far.set([]string{"a", "b"}, bellOf(1, "a"), newer)
+		h.marked(2)
+		h.want("on again: no old bell, and an unknown kind is a dialog", "boxbox~a boxbox~b", "")
+		h.far.set([]string{"a", "b", "c"}, bellOf(1, "a"), newer, bellOf(3, "c"))
+		h.want("the next one", "boxbox~a boxbox~b boxbox~c", "boxbox~c")
 	})
 }

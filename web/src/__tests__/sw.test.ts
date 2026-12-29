@@ -181,6 +181,17 @@ describe('service worker push + notificationclick handlers', () => {
     expect(options.requireInteraction).toBe(true)
   })
 
+  it('keeps the pop-ups of pull requests apart, and lets them go by themselves', async () => {
+    const fakeSelf = createFakeSelf()
+    await importSwWithFakeGlobal(fakeSelf)
+    const payload = { title: 'Checks failed', body: 'x', edge: 'pull', tag: 'PR_abc', ledger_id: '', deep_link: '/pulls?pr=PR_abc' }
+    fakeSelf.__dispatch('push', { data: { json: () => payload, text: () => '' }, waitUntil: () => {} })
+    const [, options] = fakeSelf.registration.showNotification.mock.calls[0] as [string, FakeNotificationOptions]
+    expect(options.tag).toBe('PR_abc')
+    expect(options.requireInteraction).toBe(false)
+    expect(options.data?.url).toBe('/pulls?pr=PR_abc')
+  })
+
   it('falls back to the root url when the payload carries no deep_link', async () => {
     const fakeSelf = createFakeSelf()
     await importSwWithFakeGlobal(fakeSelf)
@@ -323,6 +334,46 @@ describe('service worker push + notificationclick handlers', () => {
     await waitPromise
     // No existing window matched → openWindow was called with the deep_link.
     expect(fakeSelf.__opened).toContain('/sessions/row-77')
+  })
+
+  describe('with panes, which are clients of their own', () => {
+    const click = async (clients: object[], url: string) => {
+      const fakeSelf = createFakeSelf()
+      fakeSelf.clients.matchAll = vi.fn(async () => clients as WindowClient[])
+      await importSwWithFakeGlobal(fakeSelf)
+      let done: Promise<unknown> = Promise.resolve()
+      fakeSelf.__dispatch('notificationclick', {
+        notification: fakeSelf.__buildNotification('Helmyard', { data: { url } }),
+        waitUntil: (p: Promise<unknown>) => {
+          done = p
+        },
+      })
+      await done
+      return fakeSelf.__opened
+    }
+    /** A window that says whether it has the page in a pane. */
+    const windowWith = (shows: boolean | null) => ({
+      url: 'http://localhost/', frameType: 'top-level', focus: vi.fn(async () => ({})),
+      postMessage: vi.fn((_message: object, ports?: MessagePort[]) => {
+        if (shows !== null) ports?.[0]?.postMessage(shows)
+      }),
+    })
+    const pane = () => ({ url: 'http://localhost/sessions/row-9', frameType: 'nested', focus: vi.fn(), postMessage: vi.fn() })
+
+    it('has the window that shows the page go to its pane', async () => {
+      const [other, mine, nested] = [windowWith(false), windowWith(true), pane()]
+      expect(await click([nested, other, mine], '/sessions/row-9')).toEqual([])
+      expect(nested.focus).not.toHaveBeenCalled()
+      expect(other.focus).not.toHaveBeenCalled()
+      expect(mine.focus).toHaveBeenCalledTimes(1)
+      expect(mine.postMessage).toHaveBeenLastCalledWith({ type: 'OPEN', url: '/sessions/row-9' })
+    })
+
+    it('opens a window when none has it, or none answers', async () => {
+      expect(await click([pane(), windowWith(false)], '/sessions/row-9')).toContain('/sessions/row-9')
+      vi.resetModules()
+      expect(await click([pane(), windowWith(null)], '/sessions/row-9')).toContain('/sessions/row-9')
+    })
   })
 
   it('gives each new device its own notification, by the tag that the daemon names', async () => {

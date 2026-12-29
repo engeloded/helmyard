@@ -45,6 +45,15 @@ export function onAlertOpened(open: (url: string) => void): void {
   })
 }
 
+/** Answers the service worker, which asks its windows whether one shows a page in a pane. */
+export function onAlertAsked(isShown: (url: string) => boolean): () => void {
+  const onMessage = (event: MessageEvent<{ type?: string; url?: string } | null>) => {
+    if (event.data?.type === 'SHOWS' && event.data.url) event.ports[0]?.postMessage(isShown(event.data.url))
+  }
+  navigator.serviceWorker?.addEventListener('message', onMessage)
+  return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+}
+
 // Wrap the SW registration in a named, testable function rather than calling
 // it inline in main.tsx. `immediate: true` registers on import (the
 // vite-plugin-pwa contract). `onNeedRefresh` fires once a new worker has

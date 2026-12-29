@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/agentconf"
@@ -28,6 +29,7 @@ import (
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/github"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/jira"
@@ -89,6 +91,7 @@ type Options struct {
 	NoSystemd     bool
 	JiraTransport http.RoundTripper
 	Listen        func(network, address string) (net.Listener, error)
+	HasAddress    func(net.IP) bool
 }
 
 // Daemon is a started daemon that does not serve yet.
@@ -100,20 +103,27 @@ type Daemon struct {
 	watcher    *watcher.Watcher
 	notifier   *notifier.Notifier
 	bell       *notifier.InApp
+	switches   *notifier.Switches
 	mail       *mail.Room
 	rules      overview.Rules
 	jira       *jira.Cache // nil when tasks are off
+	pulls      *github.Cache
 	api        *api.Server
 	servers    *servers.Hub
 	updates    *update.Watcher // nil for a build from the source
 	pruned     time.Time
-	asked      asked
-	startups   startups
-	pauses     pauses
-	signals    signals
-	open       opener
-	missing    string         // the address asked for, when this machine did not have it at the start
-	listeners  []net.Listener // the address asked for, then the other loopback
+	// seen is what was last read of the turns that the user has seen.
+	seen      map[string]store.SeenTurn
+	asked     asked
+	startups  startups
+	pauses    pauses
+	signals   signals
+	activity  *activities
+	open      opener
+	has       func(net.IP) bool // whether this machine has the address now
+	missing   string            // the address asked for, when this machine did not have it at the start
+	came      atomic.Bool       // the missing address is served since
+	listeners []net.Listener    // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.
@@ -128,12 +138,26 @@ func (d *Daemon) Store() *store.Store { return d.store }
 // Supervisor acts on the daemon's sessions.
 func (d *Daemon) Supervisor() *supervisor.Supervisor { return d.supervisor }
 
-// Addr is the address the daemon was asked to listen on, with its real port.
+// Addr is the address the daemon was asked to listen on, with its real port. WaitsFor says whether it
+// is served.
 func (d *Daemon) Addr() string {
 	if d.missing != "" {
 		return d.missing
 	}
 	return d.listeners[0].Addr().String()
+}
+
+// WaitsFor is Addr while this machine does not have that address and the daemon answers at the
+// loopbacks alone, else "". An address that went away under its listener is served again once it is back.
+func (d *Daemon) WaitsFor() string {
+	if d.missing != "" && !d.came.Load() {
+		return d.missing
+	}
+	host, _, _ := net.SplitHostPort(d.Addr())
+	if ip := net.ParseIP(host); ip == nil || ip.IsLoopback() || ip.IsUnspecified() || d.has(ip) {
+		return ""
+	}
+	return d.Addr()
 }
 
 // Start opens the ledger, takes the address and catches up with what happened while no
@@ -170,6 +194,10 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 	d.open = net.Listen
 	if opts.Listen != nil {
 		d.open = opts.Listen
+	}
+	d.has = hasAddress
+	if opts.HasAddress != nil {
+		d.has = opts.HasAddress
 	}
 	if d.listeners, d.missing, err = listenOrWait(opts.Addr, d.open); err != nil {
 		return err
@@ -241,10 +269,14 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.bell, err = notifier.NewInApp(0, d.store); err != nil {
 		return err
 	}
+	if d.switches, err = notifier.NewSwitches(d.store); err != nil {
+		return err
+	}
 	d.mail = mail.New(mail.Config{
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
+	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
 	record, err := remote.Load(d.dataDir)
 	if err != nil {
 		log.Printf("daemon: %v: its address is not used", err)
@@ -254,8 +286,11 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		return err
 	}
 	d.notifier = notifier.New(notifier.Config{
-		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"),
+		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"), Switches: d.switches,
 	})
+	if d.pulls, err = d.pullRequests(); err != nil {
+		return err
+	}
 	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
 	tickets, err := d.tasks(opts)
 	if err != nil {
@@ -277,7 +312,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
-	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell}
+	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell, Wants: d.switches.Wants}
 	if opts.Config.Alerts.Browser {
 		alerts.Bell = d.bell
 	}
@@ -301,10 +336,10 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
-		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
+		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), WaitsFor: d.WaitsFor, ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
-		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
+		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,

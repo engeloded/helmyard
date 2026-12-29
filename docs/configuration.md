@@ -27,6 +27,7 @@ recovery:
   default: resume                 # resume | continue | ask | off
 
 alerts:
+  seen_within_minutes: 5          # see below; 0: a visible page is enough
   ntfy: { enabled: true, topic: a-long-random-name }
 
 theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on Home
@@ -38,7 +39,16 @@ file. You name a variable, a file or a command that has them, and a file must be
 A mistake in the file is refused with its line and the reason. `helmyard config check` checks it without a restart. Changes
 count after a restart of Helmyard, which the Settings page offers. Your sessions keep running.
 
+A finished turn counts as seen when the page of its session is visible and you have typed, clicked, touched or scrolled
+there within `alerts.seen_within_minutes` minutes. So a page that stays open on your desk while you are away takes no alert
+from your phone. Returning to the page, or any input on it, marks it at once.
+
 The Settings page describes every key. Data is in `~/.local/share/helmyard`.
+
+## Pull requests
+
+There is nothing about them in the configuration file. Turning them on or off is a button in Settings, General, kept with
+Helmyard's data. gh is found like the other programs of a session, and `GH_HOST` picks another host than github.com.
 
 ## The address
 
@@ -99,6 +109,8 @@ with the server's name:
 - **While the main server sleeps or is off, it sends nothing.** If it is a laptop, alerts come after you open the lid. Keep it
   awake, or keep push or ntfy of the other server on too.
 - If both servers send alerts to the same device, you get two.
+- The switches of the kinds of alert (in the bell) of both count. The other server decides what rings there, so a kind that is
+  off there never reaches the main one. Of what does, the main one shows and sends only the kinds that are on there.
 - The bell must be on at the connected server (`alerts.browser`), which it is by default. It keeps its last 50 alerts, and
   the main one the last 25 of each server.
 - Dismissing an alert on the main server does not dismiss it on the other one.
@@ -126,8 +138,9 @@ And about the connection:
   program in the background, which may not reach your SSH agent.
 - A jump host in your SSH configuration is used too, and must also let a program in the background through.
 - After a lost connection Helmyard tries again by itself. After a refused key it does not, since that could lock your
-  account. A machine that shows another host key gets no key at all, so that is tried again once a minute: another machine can have
-  that address while your VPN is off. `helmyard servers` says what is wrong.
+  account, nor after a change of its line in `authorized_keys` there. A machine that shows another host key gets no key at all, so
+  that is tried again once a minute: another machine can have that address while your VPN is off. `helmyard servers` says what is
+  wrong.
 - You may narrow the line in `authorized_keys` further, with `from="10.0.0.0/8"`, `expiry-time="20300101"`, `no-pty`,
   `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding` or `no-user-rc`. It must keep `restrict` and its command as they
   are. With any other option or command the bridge is refused, and `helmyard peers` warns of the line until you correct or remove it.
