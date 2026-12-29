@@ -129,6 +129,12 @@ def screen(log_path, repaint):
 
 def main():
     mode, args = sys.argv[1], sys.argv[2:]
+    if args == ["--version"]:
+        if mode == "claude":
+            print("2.1.358 (Claude Code)")
+        elif mode == "codex":
+            print("codex-cli 0.180.0")
+        return
     if mode in ("claude", "codex") and ("-p" in args or args[-1:] == ["app-server"]):
         # The daemon asks for models and commands. That is no session.
         os.execv(sys.executable, [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-model.py"), "ask", mode])

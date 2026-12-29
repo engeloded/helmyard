@@ -61,6 +61,10 @@ type agentStart struct {
 
 // fakeAgent claims its conversation the way the real program does, logs its start and stays.
 func fakeAgent(name string, args []string) error {
+	if name == "claude" && slices.Equal(args, []string{"--version"}) {
+		fmt.Println(harness.Tested(store.HarnessClaude) + " (Claude Code)")
+		return nil
+	}
 	if _, err := os.Stat(os.Getenv(failEnv)); err == nil {
 		return errors.New("no network")
 	}
