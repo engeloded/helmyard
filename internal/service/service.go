@@ -18,6 +18,15 @@ import (
 // DaemonName is the daemon's unit.
 const DaemonName = "helmyard.service"
 
+// With these statuses "helmyard serve" says that starting it again does not help, and the unit names
+// them for that. Neither may be 2, with which Go ends a program that panics.
+const (
+	// ExitRefused is for a configuration or an address that is refused.
+	ExitRefused = 78
+	// ExitInUse is for a data folder that another daemon has.
+	ExitInUse = 69
+)
+
 // Runner runs a command and returns all that it printed.
 type Runner func(ctx context.Context, name string, args ...string) (string, error)
 
@@ -38,7 +47,7 @@ Type=exec
 ExecStart=/bin/bash -lc 'exec "$$0" serve' "%%h/.local/bin/helmyard"
 Restart=on-failure
 RestartSec=5
-RestartPreventExitStatus=2 3
+RestartPreventExitStatus=78 69
 KillMode=process
 TimeoutStopSec=90
 OOMPolicy=continue
