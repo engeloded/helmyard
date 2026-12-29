@@ -231,15 +231,45 @@ test('Sessions from the palette opens in a new pane that still asks', async ({ p
   await expect(paneOf(page, 'Sessions')).toBeVisible()
 })
 
-test('the tabs start from the sidebar of the simple view too', async ({ page }) => {
+for (const sidebarState of ['open', 'collapsed']) {
+  test(`a new tab can be opened directly from the ${sidebarState} sidebar`, async ({ page }) => {
+    await page.setViewportSize({ width: sidebarState === 'open' ? 1024 : 900, height: 900 })
+    await page.addInitScript((state) => {
+      localStorage.setItem('helmyard-view', 'simple')
+      localStorage.setItem('helmyard-sidebar', state)
+    }, sidebarState)
+    await inTerminal(page, lantern, orchard)
+    await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
+    await expect(page.locator('.xterm')).toBeVisible()
+    await expect(tabs(page)).toHaveCount(0)
+    await sidebar(page).getByRole('button', { name: 'New tab', exact: true }).click()
+    await expect(tabs(page)).toHaveCount(2)
+    await expect(tabs(page).first()).toContainText(LANTERN)
+    await expect(tabs(page).last()).toContainText('Sessions')
+    await expect(sidebar(page).getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
+  })
+}
+
+test('opening a tab from the sidebar sheet closes it even when the page stays the same', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+  await page.goto(loadState().baseURL + '/')
+  await sidebar(page).getByRole('button', { name: 'Open the sidebar' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Sidebar' })
+  await sheet.getByRole('button', { name: 'New tab', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  await expect(tabs(page)).toHaveCount(2)
+})
+
+test('a split can be started from the sidebar of the simple view', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
   await inTerminal(page, lantern, orchard)
   await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
   await expect(page.locator('.xterm')).toBeVisible()
-  await sidebar(page).getByRole('button', { name: 'New tab or split' }).click()
+  await sidebar(page).getByRole('button', { name: 'Split this view' }).click()
   await page.getByRole('menuitem', { name: 'Split down' }).click()
   await pick(page, 'orchard')
   await inTerminalOf(page, ORCHARD)
   await expect(panes(page)).toHaveCount(2)
-  await expect(sidebar(page).getByRole('button', { name: 'New tab or split' })).toHaveCount(0)
+  await expect(sidebar(page).getByRole('button', { name: 'Split this view' })).toHaveCount(0)
 })

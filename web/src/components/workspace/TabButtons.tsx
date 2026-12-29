@@ -1,4 +1,4 @@
-import { Columns2, PanelTop, Plus, Rows2 } from 'lucide-react'
+import { Columns2, Plus, Rows2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
@@ -7,13 +7,12 @@ import { keysOf, type Command } from '@/lib/workspace/shortcuts'
 import { useCanSplit } from '@/lib/workspace/useCanSplit'
 
 const ITEMS = [
-  { command: 'new tab', words: 'New tab', key: 'T', icon: PanelTop },
   { command: 'split right', words: 'Split right', key: 'D', icon: Columns2 },
   { command: 'split down', words: 'Split down', key: 'S', icon: Rows2 },
 ] as const satisfies { command: Command; words: string; key: string; icon: typeof Plus }[]
 
-const Items = ({ from = 0 }: { from?: number }) =>
-  ITEMS.slice(from).map(({ command, words, key, icon: Icon }) => (
+const SplitItems = () =>
+  ITEMS.map(({ command, words, key, icon: Icon }) => (
     <DropdownMenuItem key={command} className="min-tap-44 gap-2.5" onSelect={() => askCommand(command)}>
       <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
       {words}
@@ -23,22 +22,34 @@ const Items = ({ from = 0 }: { from?: number }) =>
     </DropdownMenuItem>
   ))
 
-/** TabMenu starts the first split or the second tab from the sidebar, where there is room for one button. */
-export function TabMenu({ side }: { side?: 'right' | 'bottom' }) {
+/** SidebarSplitMenu starts the first split from the sidebar. */
+export function SidebarSplitMenu({ side }: { side?: 'right' | 'bottom' }) {
   if (!useCanSplit()) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Tip label="New tab or split" side={side}>
-          <Button variant="outline" size="icon" className="min-tap-44 shrink-0" aria-label="New tab or split">
+        <Tip label="Split this view" side={side}>
+          <Button variant="outline" size="icon" className="min-tap-44 shrink-0" aria-label="Split this view">
             <Columns2 aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
       </DropdownMenuTrigger>
       <DropdownMenuContent side={side} align="start" className="min-w-52">
-        <Items />
+        <SplitItems />
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** NewTabButton opens another tab, including when the workspace has yet to open. */
+export function NewTabButton({ sidebar = false, side }: { sidebar?: boolean; side?: 'right' }) {
+  if (!useCanSplit()) return null
+  return (
+    <Tip label={`New tab (${keysOf('T')})`} side={side}>
+      <Button variant={sidebar ? 'outline' : 'ghost'} size="icon" className="min-tap-44 shrink-0 text-muted-foreground" aria-label="New tab" onClick={() => askCommand('new tab')}>
+        <Plus aria-hidden="true" className="h-5 w-5" />
+      </Button>
+    </Tip>
   )
 }
 
@@ -48,11 +59,7 @@ export function TabButtons({ canSplitHere }: { canSplitHere: boolean }) {
   const look = 'min-tap-44 text-muted-foreground'
   return (
     <>
-      <Tip label={`New tab (${keysOf('T')})`}>
-        <Button variant="ghost" size="icon" className={look} aria-label="New tab" onClick={() => askCommand('new tab')}>
-          <Plus aria-hidden="true" className="h-5 w-5" />
-        </Button>
-      </Tip>
+      <NewTabButton />
       {canSplitHere && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -63,7 +70,7 @@ export function TabButtons({ canSplitHere }: { canSplitHere: boolean }) {
             </Tip>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-52">
-            <Items from={1} />
+            <SplitItems />
           </DropdownMenuContent>
         </DropdownMenu>
       )}

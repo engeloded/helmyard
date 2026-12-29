@@ -26,7 +26,7 @@ import { sessionHref } from '@/lib/workspace/address'
 import { navItems } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
-import { TabMenu } from '@/components/workspace/TabButtons'
+import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 import { asOverview } from './pages'
 import { ViewButton } from './ViewButton'
@@ -167,7 +167,8 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
       </div>
       {point.menu}
       <div className="flex shrink-0 flex-col items-center gap-1 border-t border-border pt-1.5">
-        {!hasTabs && <TabMenu side="right" />}
+        {!hasTabs && <NewTabButton sidebar side="right" />}
+        {!hasTabs && <SidebarSplitMenu side="right" />}
         {!hasTabs && <ViewButton side="right" />}
         <MoreMenu install={install} side="right" pages={hasTabs ? navItems(healthz) : navItems(healthz).map(asOverview)} />
       </div>
