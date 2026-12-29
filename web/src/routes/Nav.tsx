@@ -1,10 +1,12 @@
 import type { LinkProps } from '@tanstack/react-router'
-import { Code, History, ListChecks, MonitorDot, SlidersHorizontal } from 'lucide-react'
+import { Code, GitPullRequest, History, ListChecks, MonitorDot, SlidersHorizontal } from 'lucide-react'
 import type { Healthz } from '@/api/types'
 
 // The app's destinations, which the dock shows. `satisfies` keeps the literal types, so that a wrong path does not compile.
 export interface NavItem {
   label: string
+  /** For where there is room for little. */
+  short?: string
   to: LinkProps['to']
   // Match prefix so a nested route (e.g. /sessions/:id) still highlights its
   // parent. The Dashboard uses exact match (it is the root).
@@ -14,6 +16,8 @@ export interface NavItem {
   icon: typeof MonitorDot
   /** There only when the daemon has tasks. */
   needsTasks?: true
+  /** There only while the pull requests of GitHub are read. */
+  needsGithub?: true
   /** There only when VS Code is installed. */
   needsEditor?: true
   /** Not in the dock of a touch screen, where there is room for a few only. */
@@ -23,6 +27,7 @@ export interface NavItem {
 export const NAV_ITEMS = [
   { label: 'Sessions', to: '/', match: 'exact', owns: '/sessions/', icon: MonitorDot },
   { label: 'History', to: '/history', match: 'exact', icon: History, notInReach: true },
+  { label: 'Pull requests', short: 'PRs', to: '/pulls', match: 'exact', icon: GitPullRequest, needsGithub: true },
   { label: 'Tasks', to: '/tasks', match: 'prefix', icon: ListChecks, needsTasks: true },
   { label: 'Editor', to: '/editor', match: 'exact', icon: Code, needsEditor: true },
   { label: 'Settings', to: '/settings', match: 'prefix', icon: SlidersHorizontal },
@@ -30,7 +35,14 @@ export const NAV_ITEMS = [
 
 /** The destinations to show, which the daemon's configuration and what is installed decide. */
 export const navItems = (healthz: Healthz | null) =>
-  NAV_ITEMS.filter((item: NavItem) => (!item.needsTasks || healthz?.tasks === 'jira') && (!item.needsEditor || !!healthz?.editor?.installed))
+  NAV_ITEMS.filter(
+    (item: NavItem) =>
+      (!item.needsTasks || healthz?.tasks === 'jira') && (!item.needsGithub || healthz?.github === 'on') && (!item.needsEditor || !!healthz?.editor?.installed),
+  )
+
+/** With more pages than this a dock needs more room: a phone's has none for Resume, and beside the
+ *  controls of a header its words need a wider window. */
+export const FEW_PAGES = 3
 
 // Exact for '/', a prefix that ends with a segment otherwise.
 export function isActive(pathname: string, item: NavItem): boolean {

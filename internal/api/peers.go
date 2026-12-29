@@ -20,7 +20,7 @@ import (
 // peerPattern is what a bridge says of who may use it.
 var peerPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{0,64}$`)
 
-// lookAgainEvery is how long a connection can outlive a line that was deleted by hand.
+// lookAgainEvery is how long a connection can outlive a line that was deleted or changed by hand.
 const lookAgainEvery = 10 * time.Second
 
 // peers are the Helmyards that are connected to this one now. Each has a secret for as long as its
@@ -144,20 +144,32 @@ func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name != "" {
-		if err := authkeys.Remove(authkeys.Path(s.cfg.Home), name); err != nil && !errors.Is(err, authkeys.ErrNone) {
+		// It let itself in with a line that is as it should be. Another one with its id may be a login key.
+		file := authkeys.Path(s.cfg.Home)
+		_, err := authkeys.RemoveWhere(file, func(e authkeys.Entry) bool { return e.ID == name && e.Problem == "" })
+		if err != nil {
 			writeError(w, r, err)
+			return
+		}
+		left, err := authkeys.List(file)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if slices.ContainsFunc(left, func(e authkeys.Entry) bool { return e.ID == name }) {
+			writeJSON(w, http.StatusConflict, apiError{Error: "a line with this id was changed by hand and stays: helmyard peers there says how to remove it"})
 			return
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// allowed reports whether this peer still has its line in authorized_keys, and the line allows nothing
-// but the bridge. That SSH started the
-// bridge does not say so: a login that was let in before can go on to start more.
-func (s *Server) allowed(name string) bool {
+// allowed says why this peer may not connect, nil when it may: it needs its line in authorized_keys,
+// and the line must allow nothing but the bridge. That SSH started the bridge proves neither, since a
+// login that was let in before can go on to start more.
+func (s *Server) allowed(name string) error {
 	if name == "" { // the user's own SSH setup, which opens a shell anyway
-		return true
+		return nil
 	}
 	return authkeys.Allows(authkeys.Path(s.cfg.Home), name)
 }
@@ -183,8 +195,15 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	defer remove()
 	// Only after it is registered. Who takes the right away removes the line first and then ends what is
 	// registered, so one of the two always sees the other.
-	if !s.allowed(name) {
+	switch err := s.allowed(name); {
+	case errors.Is(err, authkeys.ErrNone):
 		writeJSON(w, http.StatusForbidden, apiError{Error: "this Helmyard may no longer connect", Reason: peer.Revoked})
+		return
+	case errors.Is(err, authkeys.ErrChanged):
+		writeJSON(w, http.StatusForbidden, apiError{Error: "the line of this Helmyard in authorized_keys was changed", Reason: peer.LineChanged})
+		return
+	case err != nil:
+		writeError(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -192,7 +211,7 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	if json.NewEncoder(w).Encode(registration) != nil || http.NewResponseController(w).Flush() != nil {
 		return // the bridge has left
 	}
-	// The line can also be deleted by hand.
+	// The line can also be deleted or changed by hand.
 	look := time.NewTicker(s.lookAgain)
 	defer look.Stop()
 	for {
@@ -200,7 +219,7 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case <-look.C:
-			if !s.allowed(name) {
+			if s.allowed(name) != nil {
 				return
 			}
 		}

@@ -255,7 +255,7 @@ class Browser:
         self.jar = f"{HOME}/tmp/{jar}"
         links = json.loads(as_user(f"{PROGRAM} login --json").stdout)
         self.code = links["code"]
-        self.origin = next(l for l in links["links"] if ".helmyard.localhost" in l).split("/login")[0]
+        self.origin = next(link for link in links["links"] if ".helmyard.localhost" in link).split("/login")[0]
         self.host = self.origin.split("//")[1]
 
     def curl(self, path, *more):

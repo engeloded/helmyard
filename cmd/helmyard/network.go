@@ -133,6 +133,8 @@ func (o *opening) do(method, path string, in, into any) error {
 type listening struct {
 	Address string `json:"address"`
 	By      string `json:"by"`
+	// WaitsFor is Address while this machine does not have it, else "".
+	WaitsFor string `json:"waits_for"`
 	// isNew says that the user's first setup in the browser is still to come.
 	isNew bool
 }
@@ -161,12 +163,22 @@ func (l listening) isOpen() bool {
 func (l listening) text() string {
 	ip, port := l.parts()
 	switch {
+	case l.WaitsFor != "":
+		return waits(l.WaitsFor)
 	case !l.isOpen():
-		return "Helmyard answers only on this machine."
+		return onlyHere
 	case ip.IsUnspecified():
 		return "Helmyard answers at every address of this machine, port " + port + ", over plain HTTP."
 	}
 	return "Helmyard answers at " + webAddress(l.Address) + ", over plain HTTP, and on this machine."
+}
+
+const onlyHere = "Helmyard answers only on this machine."
+
+// waits is for an address that is to be served and that this machine does not have.
+func waits(address string) string {
+	return "Helmyard waits for " + webAddress(address) + ", an address that this machine does not have now\n" +
+		"(a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly\nonly from this machine."
 }
 
 func webAddress(address string) string { return "http://" + address }
@@ -465,9 +477,15 @@ func (c loginCode) linkAt(address string) string {
 
 // throughSSH leaves the network closed, or closes it, and says how to make a tunnel.
 func (o *opening) throughSSH(now listening, later string) error {
-	open := cmp.Or(later, now.Address)
 	if (now.isOpen() || later != "") && now.By == "" {
-		fmt.Fprintf(o.out, "\nHelmyard is open to the network at %s%s. Close that? [y/N] ", webAddress(open), map[bool]string{true: " after its next start"}[!now.isOpen()])
+		is, when := "is", ""
+		switch {
+		case later == "" && now.WaitsFor != "":
+			is, when = "will be", " once this machine has that address"
+		case !now.isOpen() || now.WaitsFor != "":
+			when = " after its next start"
+		}
+		fmt.Fprintf(o.out, "\nHelmyard %s open to the network at %s%s. Close that? [y/N] ", is, webAddress(cmp.Or(later, now.Address)), when)
 		line, err := o.answer()
 		if err != nil {
 			return err
@@ -568,8 +586,15 @@ func (o *opening) settle(now listening, target string) error {
 		return err
 	}
 	isNow := isAt(now.Address, target)
+	arrive := func() error {
+		if now.WaitsFor == "" {
+			return nil
+		}
+		o.say("\nWaiting for Helmyard to answer at %s.", webAddress(target))
+		return o.await(target, false)
+	}
 	if isNow && isAt(file.listen, target) {
-		return nil
+		return arrive()
 	}
 	byHand := func(why string) error {
 		return fmt.Errorf("nothing was changed: %s\nTo do it by hand, write this in %s and start Helmyard again:\n  listen: %q", why, file.Path, target)
@@ -605,9 +630,9 @@ func (o *opening) settle(now listening, target string) error {
 		return fmt.Errorf("the configuration may not be saved: %w. Look at %s", err, file.Path)
 	}
 	if isNow {
-		return nil
+		return arrive()
 	}
-	return o.move(file, saved.Revision, now.Address, target)
+	return o.move(file, saved.Revision, now, target)
 }
 
 // despite is the same without the user's Ctrl-C, for a limited time.
@@ -620,7 +645,7 @@ func (o *opening) despite(limit time.Duration) (*opening, context.CancelFunc) {
 
 // move restarts the daemon with the configuration that was saved, and goes back when it is not reached at
 // the new address, or the user does not wait for that.
-func (o *opening) move(old configured, revision, from, to string) error {
+func (o *opening) move(old configured, revision string, from listening, to string) error {
 	o.say("\nRestarting Helmyard. Your sessions keep running.")
 	surely, done := o.despite(isSaved)
 	defer done()
@@ -628,14 +653,14 @@ func (o *opening) move(old configured, revision, from, to string) error {
 	isRestarted := err == nil || !isRefused(err)
 	if isRestarted {
 		o.say("Waiting for it at %s, for about a minute at most.", webAddress(to))
-		if err = o.await(to); err == nil {
+		if err = o.await(to, false); err == nil {
 			return nil
 		}
 	}
 	if o.ctx.Err() != nil {
 		err = errInterrupted
 	}
-	o.say("Going back to %s, which can take a minute too.", webAddress(from))
+	o.say("Going back to %s%s, which can take a minute too.", map[bool]string{true: "waiting for "}[from.WaitsFor != ""], webAddress(from.Address))
 	back, done := o.despite(isBack)
 	defer done()
 	if undo := putBack(old.Path, old.Exists, []byte(old.Text), revision); undo != nil {
@@ -645,7 +670,7 @@ func (o *opening) move(old configured, revision, from, to string) error {
 		if undo := back.restart(back.ctx); undo != nil {
 			return fmt.Errorf("%w\nThe configuration is as before, but Helmyard could not be started again: %w\n%s", err, undo, back.truth())
 		}
-		if undo := back.await(from); undo != nil {
+		if undo := back.await(from.Address, from.WaitsFor != ""); undo != nil {
 			return fmt.Errorf("%w\nThe configuration is as before, but %w\n%s", err, undo, back.truth())
 		}
 	}
@@ -685,8 +710,11 @@ func putBack(path string, existed bool, text []byte, revision string) error {
 // errServiceFailed ends the wait at once.
 var errServiceFailed = errors.New("the service failed")
 
-// await waits until the daemon has the address and is reached there from this machine.
-func (o *opening) await(address string) error {
+var errStillWaits = errors.New("it still waits for that address")
+
+// await waits until the daemon has the address and is reached there from this machine. With mayWait it is
+// enough that the daemon waits for the address, as it did before.
+func (o *opening) await(address string, mayWait bool) error {
 	try := func(limit time.Duration, look func() error) error {
 		ctx, cancel := context.WithTimeout(o.ctx, limit)
 		defer cancel()
@@ -705,18 +733,27 @@ func (o *opening) await(address string) error {
 			}
 		}
 	}
+	isWaiting := false
 	if err := try(o.comesBack, func() error {
 		now, err := o.now()
+		isWaiting = now.WaitsFor != ""
 		if err == nil && now.Address != address {
 			err = errors.New("it still has " + now.Address)
+		} else if err == nil && isWaiting && !mayWait {
+			err = errStillWaits
 		} else if err != nil {
 			if why := o.failed(o.ctx); why != "" {
 				err = fmt.Errorf("%w: %s", errServiceFailed, why)
 			}
 		}
 		return err
-	}); err != nil {
+	}); errors.Is(err, errStillWaits) {
+		return fmt.Errorf("Helmyard does not answer at %s: %w", address, err)
+	} else if err != nil {
 		return fmt.Errorf("Helmyard did not start at %s: %w", address, err)
+	}
+	if isWaiting {
+		return nil
 	}
 	if err := try(o.isReached, func() error { return o.answers(o.ctx, address) }); err != nil {
 		return fmt.Errorf("Helmyard does not answer at %s: %w", address, err)

@@ -27,6 +27,8 @@ type loginCode struct {
 	Code      string    `json:"code"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Links     []string  `json:"links"`
+	// WaitsFor is the address that has no link because this machine does not have it now.
+	WaitsFor string `json:"waits_for"`
 }
 
 // print says how to log in from where the user is.

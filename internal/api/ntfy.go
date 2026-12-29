@@ -46,7 +46,7 @@ func (s *Server) ntfyTest(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Remote != nil {
 		record = s.cfg.Remote.Origin
 	}
-	base, _ := config.LinkBase(public, allowed, record, listen)
+	base, _ := config.LinkBase(public, allowed, record, listen, s.waitsFor())
 	if err := notifier.NewNtfy(to, base).Test(r.Context()); err != nil {
 		writeJSON(w, http.StatusConflict, apiError{Error: err.Error(), Reason: "ntfy_failed"})
 		return

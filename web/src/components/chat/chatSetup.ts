@@ -62,6 +62,18 @@ export function currentSetup(told: AgentSetup | undefined, { now, began }: OnScr
   return { model: last.model, model_id: last.model_id, window, effort, mode }
 }
 
+const words = (value: unknown) => (typeof value === 'string' ? value : undefined)
+
+/** wordsOnly drops what is not text. The page draws the setup outside what guards Chat, and an
+ *  answer of a newer server can have anything in it. */
+const wordsOnly = ({ model, model_id, window, effort, mode }: AgentSetup): AgentSetup => ({
+  model: words(model),
+  model_id: words(model_id),
+  window: words(window) as AgentSetup['window'],
+  effort: words(effort),
+  mode: words(mode),
+})
+
 const limits = new Map<string, Promise<ContextLimit>>()
 
 /** Each model is asked for only once, unless its limit is not known: the daemon can know it later. */
@@ -99,7 +111,7 @@ export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }
     setScreen(NOTHING)
     setChosen(null)
   }, [state])
-  const setup = useMemo(() => currentSetup(told, screen, chosen, turn), [told, screen, chosen, turn])
+  const setup = useMemo(() => wordsOnly(currentSetup(told, screen, chosen, turn)), [told, screen, chosen, turn])
   const latest = useRef({ told: told?.mode, turn })
   latest.current = { told: told?.mode, turn }
   const onMode = useCallback((mode: string) => setChosen({ mode, ...latest.current }), [])

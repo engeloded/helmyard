@@ -217,6 +217,10 @@ func (c *call) removeServer(name string) error {
 	if err := c.do("DELETE", "/api/servers/"+url.PathEscape(one.Key), nil, &got); err != nil {
 		return err
 	}
+	if one.OwnSSH {
+		fmt.Fprintf(c.stdout, "%s was removed. It used your own SSH setup, which stays as it is. Its sessions keep running.\n", one.Name)
+		return nil
+	}
 	fmt.Fprintf(c.stdout, "%s was removed, and its key here deleted. Its sessions keep running.\n", one.Name)
 	if !got.Left {
 		fmt.Fprintf(c.stdout, "It could not be told. The line in ~/.ssh/authorized_keys there is of no use without the key, and this removes it, run there:\n  helmyard peers remove %s\n",
@@ -496,7 +500,10 @@ func (c *call) listPeers(file string) error {
 		return err
 	}
 	for _, one := range all {
-		if one.Problem != "" {
+		if one.Login {
+			fmt.Fprintf(c.stdout, "\nWarning: the line of %s in %s forces no command of Helmyard: %s.\n"+
+				"Its key can log in here, and it may be your own login. Look at the line first. To remove it all the same:\n  helmyard peers remove %s\n", one.Name, file, one.Problem, one.ID)
+		} else if one.Problem != "" {
 			fmt.Fprintf(c.stdout, "\nWarning: the line of %s in %s is not as Helmyard made it: %s.\n"+
 				"Its bridge is refused, but SSH may still let its key in for something else. To remove it:\n  helmyard peers remove %s\n", one.Name, file, one.Problem, one.ID)
 		}
@@ -522,11 +529,20 @@ func (c *call) removePeer(file, name string) error {
 	case len(found) > 1:
 		return fmt.Errorf("more than one is called %q: give the id that helmyard peers shows", name)
 	}
-	if err := authkeys.Remove(file, found[0].ID); err != nil {
+	id := found[0].ID
+	isLogin := slices.ContainsFunc(all, func(e authkeys.Entry) bool { return e.ID == id && e.Login })
+	if isLogin && name != id {
+		return fmt.Errorf("nothing was removed: a line of %s in %s forces no command of Helmyard, so its key can log in here, and it may be your own login. "+
+			"Look at the line first. To remove it all the same: helmyard peers remove %s", name, file, id)
+	}
+	if err := authkeys.Remove(file, id); err != nil {
 		return err
 	}
 	if _, err := ask("DELETE", "/api/peers/"+found[0].ID, nil); err != nil && !errors.Is(err, client.ErrNoDaemon) {
 		return fmt.Errorf("its key is removed, but a connection that is open could not be ended: %w", err)
+	}
+	if isLogin {
+		fmt.Fprintf(c.stdout, "A login key was removed from %s: that of %s (%s). Whoever logged in here with it needs another one now.\n", file, found[0].Name, id)
 	}
 	fmt.Fprintf(c.stdout, "%s can no longer use this Helmyard. Your sessions keep running.\n", found[0].Name)
 	return nil

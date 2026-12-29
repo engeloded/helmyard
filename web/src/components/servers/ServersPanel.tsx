@@ -18,10 +18,10 @@ export function ServersPanel() {
   return (
     <>
       <section aria-label="Connected servers">
-        <h3 className="mb-1.5 px-1.5 text-sm font-medium text-muted-foreground">Connected servers</h3>
+        <h3 className="mb-1.5 px-1.5 text-sm font-semibold">Connected servers</h3>
         {servers === undefined && <p className="animate-pulse px-1.5 py-4 text-sm text-muted-foreground">Loading…</p>}
         {servers?.length === 0 && (
-          <p className="glass rounded-[1.375rem] p-4 text-sm text-muted-foreground">None yet. The sessions of a connected server show in this app beside those of {selfName || 'this server'}.</p>
+          <p className="glass rounded-[1.375rem] p-4 text-sm text-muted-foreground">No servers yet. Add one to see its sessions here.</p>
         )}
         {servers && servers.length > 0 && (
           <ul className="glass divide-y divide-border rounded-[1.375rem]">
@@ -31,7 +31,7 @@ export function ServersPanel() {
           </ul>
         )}
       </section>
-      <AddServer selfName={selfName} />
+      <AddServer />
       {removing && <RemoveServerDialog server={removing} selfName={selfName} onToast={toast} onRemoved={() => retryServer?.(removing.key) /* which reads the list again */} onClose={() => setRemoving(undefined)} />}
     </>
   )
