@@ -329,10 +329,10 @@ func TestOversizedCodexAgentPhotoRecordHasItsOwnNoticeID(t *testing.T) {
 		t.Fatal("the skipped record and the following message need distinct row IDs")
 	}
 	notice := older.Entries[0]
-	if _, err := Before(file, notice.Cursor); err != nil {
+	if _, err := Before(file, notice.Older); err != nil {
 		t.Fatalf("paging before the notice should work: %v", err)
 	}
-	newer, err := After(file, notice.Cursor)
+	newer, err := read(file, lim, func(r *reading) (Page, error) { return r.after(notice.Newer) })
 	if err != nil || len(newer.Entries) != 1 || newer.Entries[0].ID != latest.Entries[0].ID {
 		t.Fatalf("following the notice cursor should load the next message (error: %v)", err)
 	}

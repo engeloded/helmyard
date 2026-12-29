@@ -37,8 +37,9 @@ type Entry struct {
 	Kind Kind       `json:"kind"`
 	At   *time.Time `json:"at,omitempty"`
 	Text string     `json:"text,omitempty"`
-	// Cursor is where paging can resume when a skipped notice sits inside a record.
-	Cursor string `json:"cursor,omitempty"`
+	// Older and Newer are where paging can resume around a skipped record.
+	Older string `json:"older,omitempty"`
+	Newer string `json:"newer,omitempty"`
 	// Why is set for a KindUnknown only.
 	Why UnknownWhy `json:"why,omitempty"`
 	// From is who wrote a KindUser that is not the user's: another session, or Helmyard.

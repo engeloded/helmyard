@@ -47,8 +47,8 @@ export interface Reader {
   following: boolean
 }
 
-/** The cursor for paging at an entry. A skipped record can resume from within its line. */
-const cursorAt = (conversation: string, entry: ChatEntry) => entry.cursor ?? `${conversation}~${lineOf(entry)}`
+/** The cursor of the place where an entry's line starts. */
+const cursorAt = (conversation: string, entry: ChatEntry) => `${conversation}~${lineOf(entry)}`
 
 const lineOf = (entry: ChatEntry) => entry.id.split('.')[0]
 
@@ -104,7 +104,7 @@ export function addOlder(window: ChatWindow, page: ChatPage, reader?: Reader | n
   const entries = [...page.entries, ...window.entries]
   const next = { ...window, entries, older: page.older }
   if (entries.length <= MAX_ENTRIES) return next
-  // A line can hold several entries, and a cursor is always at the start of one.
+  // A line can hold several entries, so cut before its first entry.
   let end = MAX_ENTRIES
   if (nearUpTo(entries, reader) + MARGIN > end) {
     if (entries.length <= MAX_NEAR) return next
@@ -112,15 +112,15 @@ export function addOlder(window: ChatWindow, page: ChatPage, reader?: Reader | n
   }
   while (end > 0 && lineOf(entries[end]) === lineOf(entries[end - 1])) end--
   const resume = entries[end]
-  // Resuming inside an oversized record skips its remaining bytes without issuing another notice.
-  const keep = resume.kind === 'skipped' && resume.cursor ? end + 1 : end
-  return { ...next, entries: entries.slice(0, keep), newer: cursorAt(window.conversation, resume), atEnd: false }
+  // Resuming after an oversized record keeps its notice on this page.
+  const keep = resume.kind === 'skipped' && resume.newer ? end + 1 : end
+  return { ...next, entries: entries.slice(0, keep), newer: resume.newer ?? cursorAt(window.conversation, resume), atEnd: false }
 }
 
 /** addNewer puts a page after the last entry. It lets the start go, unless the user is near
  *  it: then it no longer follows an end that is far away. */
-export function addNewer(window: ChatWindow, page: ChatPage, reader?: Reader | null): ChatWindow {
-  const next = { ...window, newer: page.newer ?? window.newer, atEnd: !page.more, turn: page.turn ?? window.turn, idleSince: page.idle_since, queued: queuedOf(page, window.queued), setup: addSetup(window, page), started: page.started }
+export function addNewer(window: ChatWindow, page: ChatPage, reader?: Reader | null, keepFollowing = false): ChatWindow {
+  const next = { ...window, newer: page.newer ?? window.newer, atEnd: keepFollowing || !page.more, turn: page.turn ?? window.turn, idleSince: page.idle_since, queued: queuedOf(page, window.queued), setup: addSetup(window, page), started: page.started }
   if (page.entries.length === 0) return next
   const entries = [...window.entries, ...page.entries]
   if (entries.length <= MAX_ENTRIES) return { ...next, entries }
@@ -132,5 +132,6 @@ export function addNewer(window: ChatWindow, page: ChatPage, reader?: Reader | n
     start = entries.length - MAX_NEAR
   }
   while (start < entries.length && lineOf(entries[start]) === lineOf(entries[start - 1])) start++
-  return { ...next, entries: entries.slice(start), older: cursorAt(window.conversation, entries[start]) }
+  const first = entries[start]
+  return { ...next, entries: entries.slice(start), older: first.older ?? cursorAt(window.conversation, first) }
 }

@@ -159,10 +159,10 @@ describe('the window', () => {
   })
 
   it('keeps a skipped record’s paging cursor when either end of the window is trimmed', () => {
-    const skipped = { id: '600.0', kind: 'skipped' as const, cursor: 'c~1~600w' }
+    const skipped = { id: '600.0', kind: 'skipped' as const, older: 'c~1~600w', newer: 'c~1~601' }
     const newer = openWindow(page(600, 602, { entries: [skipped, text(601)] }))
     const back = addOlder(newer, page(0, MAX_ENTRIES))
-    expect(back.newer).toBe(skipped.cursor)
+    expect(back.newer).toBe(skipped.newer)
     expect(back.entries.at(-1)).toEqual(skipped)
     const forward = addNewer(back, page(601, 602))
     expect(forward.entries.slice(-2)).toEqual([skipped, text(601)])
@@ -170,6 +170,6 @@ describe('the window', () => {
     const older = openWindow(page(601, 1199, { entries: [text(599), skipped, ...page(601, 1199).entries] }))
     const trimmed = addNewer(older, page(1199, 1200))
     expect(trimmed.entries[0].id).toBe(skipped.id)
-    expect(trimmed.older).toBe(skipped.cursor)
+    expect(trimmed.older).toBe(skipped.older)
   })
 })
