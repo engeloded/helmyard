@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"slices"
 	"sync"
 	"time"
 
@@ -110,8 +109,7 @@ func (s *Supervisor) lookAtNames(ctx context.Context) ([]naming, error) {
 	return due, errors.Join(err, dueErr)
 }
 
-// namesToSet are the names that a program is to be asked for now. They are on their way from here
-// on. The caller holds names.mu.
+// namesToSet collects candidates for dispatch. The caller holds names.mu.
 func (s *Supervisor) namesToSet(rows []store.Session) ([]naming, error) {
 	var out []naming
 	for _, row := range rows {
@@ -126,15 +124,42 @@ func (s *Supervisor) namesToSet(rows []store.Session) ([]naming, error) {
 		if known.Wanted == "" || known.Conversation == "" || retry.name == known.Wanted && time.Now().Before(retry.at) {
 			continue
 		}
-		s.names.sent[row.ID] = known.Wanted
 		out = append(out, naming{row, known.Conversation, known.Wanted})
 	}
 	return out, nil
 }
 
+// beginName checks the queued intent against the current ledger just before the external call.
+func (s *Supervisor) beginName(one naming) (store.Session, error) {
+	s.names.mu.Lock()
+	defer s.names.mu.Unlock()
+	id := one.session.ID
+	if s.names.sent[id] != "" {
+		return store.Session{}, nil
+	}
+	row, err := s.cfg.Store.GetSession(id)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Session{}, nil
+	}
+	if err != nil {
+		return store.Session{}, err
+	}
+	known, _, err := s.cfg.Store.AgentName(id)
+	if err != nil || row.ConversationID != one.conversation || known.Conversation != one.conversation || known.Wanted != one.name {
+		return store.Session{}, err
+	}
+	s.names.sent[id] = one.name
+	return row, nil
+}
+
 // setName asks the agent's program and looks at what it then says.
 func (s *Supervisor) setName(ctx context.Context, one naming) error {
-	err := s.askToName(ctx, one)
+	row, err := s.beginName(one)
+	if err != nil || row.ID == "" {
+		return err
+	}
+	one.session = row
+	err = s.askToName(ctx, one)
 
 	s.names.mu.Lock()
 	defer s.names.mu.Unlock()
@@ -317,37 +342,6 @@ func (s *Supervisor) handOver(row store.Session) error {
 		return agentname.Remove(s.cfg.DataDir, row.ID)
 	}
 	return agentname.Write(s.cfg.DataDir, row.ID, agentname.Handover{Conversation: known.Conversation, Over: known.Seen, Name: known.Wanted})
-}
-
-// claudeCanName leaves launch and prompt submission alone when the program does not support
-// naming. In particular, older Claude versions exit if started with an unknown option.
-func (s *Supervisor) claudeCanName(ctx context.Context, spec AgentSpec) bool {
-	command := slices.Clone(spec.Command)
-	if len(command) == 0 {
-		command = []string{"claude"}
-	}
-	program, err := FindProgram(command[0], s.pathOf(spec))
-	if err != nil {
-		return false
-	}
-	command[0] = program
-	return harness.ClaudeNaming(s.versions.ClaudeOf(ctx, command))
-}
-
-// startName sends a pending label or repeats a current title that Claude can forget on resume.
-// A title of unknown age never replaces what the agent has.
-func (s *Supervisor) startName(row store.Session, found agentReading) (string, error) {
-	if row.Harness != store.HarnessClaude || row.Label == "" {
-		return "", nil
-	}
-	known, _, err := s.cfg.Store.AgentName(row.ID)
-	if err != nil {
-		return "", err
-	}
-	if known.Wanted != "" || found.conversation == row.ConversationID && harness.SameName(found.name.Text, row.Label) {
-		return row.Label, nil
-	}
-	return "", nil
 }
 
 // forgetName drops what is kept of a session's name outside of the ledger.

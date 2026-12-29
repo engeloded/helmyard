@@ -97,6 +97,53 @@ exec claude "$@"
 	}
 }
 
+func TestClaudeWrapperVersionFollowsTheLaunch(t *testing.T) {
+	r := newRig(t)
+	wrapper := filepath.Join(r.dir, "bin", "provider-wrapper")
+	script := `#!/bin/sh
+version=2.1.358
+if [ "$ANTHROPIC_BASE_URL" = 'http://127.0.0.1:1' ] || [ -f .old-claude ]; then
+    version=2.1.70
+fi
+if [ "$#" = 1 ] && [ "$1" = --version ]; then
+    echo "$version (Claude Code)"
+    exit
+fi
+if [ "$version" = 2.1.70 ]; then
+    for arg do
+        case "$arg" in --name=*|*name-hook*) exit 2 ;; esac
+    done
+fi
+exec claude "$@"
+`
+	if err := os.WriteFile(wrapper, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.agents["new"] = AgentSpec{Name: "new", Harness: store.HarnessClaude, Command: []string{wrapper}}
+	r.agents["old"] = AgentSpec{Name: "old", Harness: store.HarnessClaude, Command: []string{wrapper},
+		Env: map[string]string{"ANTHROPIC_BASE_URL": "http://127.0.0.1:1"}}
+
+	row := r.talking("new", "modern")
+	if got := r.startedAs(row); got != "modern" {
+		t.Fatalf("the modern wrapper got %q", got)
+	}
+	row = r.talking("old", "older provider")
+	r.wantLabel(row, "older provider")
+	if got := r.startedAs(row); got != "" {
+		t.Fatalf("the older provider got %q", got)
+	}
+
+	// The wrapper itself has not changed. Its target in the project has.
+	if err := os.WriteFile(filepath.Join(r.request("new").Cwd, ".old-claude"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	row = r.talking("new", "changed target")
+	r.wantLabel(row, "changed target")
+	if got := r.startedAs(row); got != "" {
+		t.Fatalf("the downgraded target got %q", got)
+	}
+}
+
 func TestARenameHereReachesClaudeWithTheNextMessage(t *testing.T) {
 	r := newRig(t)
 	row := r.talking("plain-claude", "first")

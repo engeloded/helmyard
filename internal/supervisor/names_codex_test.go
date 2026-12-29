@@ -73,6 +73,30 @@ func TestARenameHereRenamesTheCodexConversation(t *testing.T) {
 	}
 }
 
+func TestQueuedCodexRenameRechecksTheLabelBeforeSending(t *testing.T) {
+	r := newRig(t)
+	row := r.talking("plain-codex", "")
+	r.renameThere(row, "original")
+	r.look()
+	if _, err := r.SetLabel(ctx, row.ID, "a name that is no longer wanted"); err != nil {
+		t.Fatal(err)
+	}
+	due, err := r.lookAtNames(ctx)
+	if err != nil || len(due) != 1 {
+		t.Fatalf("expected one pending rename: %d, %v", len(due), err)
+	}
+	if _, err := r.SetLabel(ctx, row.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.setName(ctx, due[0]); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.asked()) != 0 || r.agentCalls(row) != "original" {
+		t.Fatal("Codex received a rename that was cleared before dispatch")
+	}
+	r.wantLabel(row, "")
+}
+
 func TestACodexSessionStartsWithItsName(t *testing.T) {
 	r := newRig(t)
 	row := r.talking("plain-codex", "from the start")

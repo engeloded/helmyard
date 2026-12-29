@@ -236,7 +236,7 @@ func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness
 	if err := argvSecrets(spec.Command, spec.Secrets); err != nil {
 		return nil, err
 	}
-	if row.Harness == store.HarnessClaude && s.claudeCanName(ctx, spec) {
+	if row.Harness == store.HarnessClaude && s.claudeCanName(ctx, spec, row) {
 		options.Name, options.NameHook = name, s.cfg.Executable
 	}
 	argv, err := build(row.Harness, options)
@@ -250,6 +250,37 @@ func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness
 		return nil, err
 	}
 	return argv, nil
+}
+
+// claudeCanName leaves launch and prompt submission alone when the program does not support
+// naming. In particular, older Claude versions exit if started with an unknown option.
+func (s *Supervisor) claudeCanName(ctx context.Context, spec AgentSpec, row store.Session) bool {
+	command := slices.Clone(spec.Command)
+	if len(command) == 0 {
+		command = []string{"claude"}
+	}
+	program, err := FindProgram(command[0], s.pathOf(spec))
+	if err != nil {
+		return false
+	}
+	command[0] = program
+	return harness.ClaudeNaming(harness.ClaudeVersion(ctx, command, row.Cwd, s.askingEnv(spec, row)))
+}
+
+// startName sends a pending label or repeats a current title that Claude can forget on resume.
+// A title of unknown age never replaces what the agent has.
+func (s *Supervisor) startName(row store.Session, found agentReading) (string, error) {
+	if row.Harness != store.HarnessClaude || row.Label == "" {
+		return "", nil
+	}
+	known, _, err := s.cfg.Store.AgentName(row.ID)
+	if err != nil {
+		return "", err
+	}
+	if known.Wanted != "" || found.conversation == row.ConversationID && harness.SameName(found.name.Text, row.Label) {
+		return row.Label, nil
+	}
+	return "", nil
 }
 
 func argvSecrets(argv []string, secrets map[string]string) error {
