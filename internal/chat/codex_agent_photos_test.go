@@ -308,3 +308,24 @@ func TestCodexAgentPhotoRecordAtPageReadLimit(t *testing.T) {
 		t.Fatalf("both photos should persist at the exact record limit (error: %v)", err)
 	}
 }
+
+func TestOversizedCodexAgentPhotoRecordHasItsOwnNoticeID(t *testing.T) {
+	fixture := strings.TrimSpace(codexAgentPhotoFixture(t))
+	start := strings.LastIndexByte(fixture, '\n') + 1
+	record := fixture[start:] + "\n"
+	following := `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Next message"}]}}}` + "\n"
+	file := transcriptOf(t, runtime.TranscriptFormatCodex, record+following)
+	lim := chatPageLimits(file)
+	lim.read = int64(len(record) - 1)
+	latest, err := read(file, lim, (*reading).latest)
+	if err != nil || len(latest.Entries) != 1 || latest.Entries[0].Text != "Next message" {
+		t.Fatalf("the newer page should show the message (error: %v)", err)
+	}
+	older, err := read(file, lim, func(r *reading) (Page, error) { return r.before(latest.Older) })
+	if err != nil || len(older.Entries) != 1 || older.Entries[0].Kind != KindSkipped {
+		t.Fatalf("the older page should show a skipped-record notice (error: %v)", err)
+	}
+	if older.Entries[0].ID == latest.Entries[0].ID {
+		t.Fatal("the skipped record and the following message need distinct row IDs")
+	}
+}
