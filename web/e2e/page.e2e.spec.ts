@@ -54,7 +54,7 @@ test('nor does it in WebKit, on a phone', async ({ isMobile }) => {
   await browser.close()
 })
 
-test('the command to attach is all in sight, and Copy gives it as one line', async ({ page, context }) => {
+test('the Attach dialog survives resizing, fits at 320 px, and copies the command as one line', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const session = await launch('shell', 'attach me')
   await authenticate(page)
@@ -64,8 +64,12 @@ test('the command to attach is all in sight, and Copy gives it as one line', asy
   const dialog = page.getByRole('dialog')
   const command = (await dialog.locator('pre').textContent())!
   expect(command).toContain(session.tmux_session)
-  for (const width of [page.viewportSize()!.width, 320]) {
-    await page.setViewportSize({ width, height: page.viewportSize()!.height })
+  const viewport = page.viewportSize()!
+  for (const width of [viewport.width, 320, viewport.width]) {
+    await page.setViewportSize({ ...viewport, width })
+    await expect(page.locator('main [data-plain]')).toHaveCount(width < 768 ? 1 : 0)
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('pre')).toHaveText(command)
     for (const box of [dialog, dialog.locator('pre')]) {
       expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     }

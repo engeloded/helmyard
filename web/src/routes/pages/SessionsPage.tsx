@@ -6,8 +6,8 @@ import { LaunchDialog } from '@/components/LaunchDialog'
 import { LiveEmpty } from '@/components/LiveEmpty'
 import { NeedsYouZone } from '@/components/NeedsYouZone'
 import { Section } from '@/components/Section'
-import { useSessionDialogs } from '@/components/SessionDialogs'
-import { SessionList } from '@/components/simple/SessionList'
+import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
+import { SessionListContent } from '@/components/simple/SessionList'
 import { buttonVariants } from '@/components/ui/button'
 import { YardSummary } from '@/components/YardSummary'
 import { useListPlace } from '@/hooks/useListPlace'
@@ -20,7 +20,9 @@ import { useShell } from '../shellContext'
 
 /** The complete roster, with the compact list on narrow screens and group details where they fit. */
 export function SessionsPage() {
-  const { snapshot, healthz } = useShell()
+  const { snapshot, healthz, toast, servers } = useShell()
+  // The compact and detailed lists remount on resize, but their dialogs stay with the page.
+  const { actionsOf, dialog } = useSessionDialogs(toast, () => {}, servers)
   const [launchOn, setLaunchOn] = useState<string | null>(null)
   const hasSidebar = useSidebarLayout()
   const compact = !hasSidebar && !IN_PANE
@@ -32,19 +34,21 @@ export function SessionsPage() {
         <h1 className="text-lg font-semibold">Sessions</h1>
         <Link to="/history" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Session history</Link>
       </div>
-      {compact ? <SessionList isPhone onNew={(server = '') => setLaunchOn(server)} /> : <DetailedSessions onNew={() => setLaunchOn('')} />}
+      {compact
+        ? <SessionListContent isPhone actionsOf={actionsOf} onNew={(server = '') => setLaunchOn(server)} />
+        : <DetailedSessions actionsOf={actionsOf} onNew={() => setLaunchOn('')} />}
       {compact && snapshot?.sessions.length === 0 && snapshot.needs_you.length === 0 && (
         <LiveEmpty healthz={healthz} onLaunch={() => setLaunchOn('')} />
       )}
+      {dialog}
       {launchOn !== null && <LaunchDialog server={launchOn} onClose={() => setLaunchOn(null)} />}
     </div>
   )
 }
 
-function DetailedSessions({ onNew }: { onNew: () => void }) {
-  const { healthz, servers = [], toast } = useShell()
+function DetailedSessions({ actionsOf, onNew }: { actionsOf: ActionsOf; onNew: () => void }) {
+  const { healthz } = useShell()
   const { snapshot, only, onOnly, questions, finished } = useRosterSnapshot()
-  const { actionsOf, dialog } = useSessionDialogs(toast, () => {}, servers)
   const waitActions = snapshot ? { snapshot, actionsOf } : undefined
   const live = snapshot?.sessions.length ?? 0
   const waiting = waitingIn(snapshot)
@@ -63,7 +67,6 @@ function DetailedSessions({ onNew }: { onNew: () => void }) {
           {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={onNew} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
         </Section>
       )}
-      {dialog}
     </div>
   )
 }

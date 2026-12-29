@@ -48,7 +48,7 @@ test('the menu, the sheet of a phone and the palette open the other server', asy
         await opens(() => link.click())
         await page.keyboard.press('Escape')
       } else {
-        await page.getByRole('button', { name: 'Other servers' }).click()
+        await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'More', exact: true }).click()
         const link = page.getByRole('menuitem', { name: /Desk/ })
         await expect(link).toBeVisible()
         await page.screenshot({ path: test.info().outputPath('menu.png') })
