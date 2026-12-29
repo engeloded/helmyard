@@ -1,12 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ServerStatus } from '../api/servers'
-import { peerName } from '../components/servers/AddServer'
 import { ServersPanel } from '../components/servers/ServersPanel'
 
-const api = vi.hoisted(() => ({ removeServer: vi.fn(), lookForUpdate: vi.fn(), startUpdate: vi.fn() }))
+const api = vi.hoisted(() => ({ enrollServer: vi.fn(), removeServer: vi.fn(), lookForUpdate: vi.fn(), startUpdate: vi.fn() }))
 vi.mock('../api/client', () => api)
-const shell = vi.hoisted(() => ({ servers: undefined as unknown, selfName: 'laptop', retryServer: vi.fn(), toast: vi.fn() }))
+const shell = vi.hoisted(() => ({ servers: undefined as unknown, refreshServers: vi.fn(), retryServer: vi.fn(), toast: vi.fn() }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => shell }))
 
 const vm: ServerStatus = { key: 'kf3x9a', name: 'my-vm', address: 'me@box', state: 'online', version: '1.2.0', alerts: true }
@@ -16,48 +15,42 @@ const show = (...servers: ServerStatus[]) => {
 }
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
-beforeEach(() => [...Object.values(api), shell.retryServer, shell.toast].forEach((mock) => mock.mockReset()))
+beforeEach(() => [...Object.values(api), shell.refreshServers, shell.retryServer, shell.toast].forEach((mock) => mock.mockReset()))
 
-const howTo = () => screen.getByRole('button', { name: 'How to add a server' })
+const addForm = () => {
+  press('Add server')
+  return within(screen.getByRole('dialog', { name: 'Add server' }))
+}
 
-it.each([['without a server', []], ['with one', [vm]]] as const)('%s, keeps closed how to add one, until a click opens it and the next closes it', (_, servers) => {
-  show(...servers)
-  expect(howTo()).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByText(/helmyard servers add/)).toBeNull()
-  expect(screen.queryByText(/authorized_keys/)).toBeNull()
-  fireEvent.click(howTo())
-  expect(howTo()).toHaveAttribute('aria-expanded', 'true')
-  expect(document.getElementById(howTo().getAttribute('aria-controls')!)).toHaveTextContent('helmyard servers add user@host')
-  fireEvent.click(howTo())
-  expect(howTo()).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByText(/helmyard servers add/)).toBeNull()
-})
-
-it('says what adding one writes there and allows, and names no machine', () => {
-  shell.servers = []
-  const { container } = render(<ServersPanel />)
-  expect(container).toHaveTextContent('No servers yet.')
-  fireEvent.click(howTo())
-  expect(screen.getByText('restrict,command="…/helmyard bridge --peer ID" ssh-ed25519 KEY helmyard-peer ID NAME')).toBeInTheDocument()
-  expect(screen.getByText('so they can run programs there as you')).toBeInTheDocument()
-  expect(container).toHaveTextContent('By itself it opens no shell, no terminal and no port forwarding.')
-  expect(container).toHaveTextContent('Nothing changes there before you answer “y”.')
-  expect(container).toHaveTextContent('The text of those sessions passes through this computer.')
-  expect(container).toHaveTextContent('The private key is made for this connection only and stays on this computer.')
-  expect(container).toHaveTextContent('helmyard peers remove NAME')
-  expect(container).toHaveTextContent('With --use-my-ssh nothing is written there')
-  expect(container).not.toHaveTextContent(/laptop|my-vm/)
-})
-
-it('copies the command', async () => {
-  const writeText = vi.fn().mockResolvedValue(undefined)
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+it('enrolls a server only after approval and refreshes the list', async () => {
+  api.enrollServer.mockResolvedValue({ key: 'kf3x9a', name: 'my-vm', address: 'ssh://me@box:2222' })
   show()
-  fireEvent.click(howTo())
-  press('Copy the command')
-  await waitFor(() => expect(shell.toast).toHaveBeenCalled())
-  expect(writeText).toHaveBeenCalledWith('helmyard servers add user@host')
-  vi.unstubAllGlobals()
+  const form = addForm()
+  expect(form.getByText(/authorized_keys/)).toBeInTheDocument()
+  expect(form.queryByLabelText(/password/i)).toBeNull()
+  fireEvent.change(form.getByLabelText('Host'), { target: { value: 'box' } })
+  fireEvent.change(form.getByLabelText('SSH user'), { target: { value: 'me' } })
+  fireEvent.change(form.getByLabelText(/port/i), { target: { value: '2222' } })
+  fireEvent.change(form.getByLabelText(/display name/i), { target: { value: 'my-vm' } })
+  expect(api.enrollServer).not.toHaveBeenCalled()
+  press('Connect over SSH')
+  await waitFor(() => expect(shell.refreshServers).toHaveBeenCalledOnce())
+  expect(api.enrollServer).toHaveBeenCalledWith({ host: 'box', user: 'me', port: 2222, name: 'my-vm' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps the address and shows the error when SSH is refused', async () => {
+  api.enrollServer.mockRejectedValue(new Error('SSH authentication was refused'))
+  show()
+  const form = addForm()
+  fireEvent.change(form.getByLabelText('Host'), { target: { value: 'box' } })
+  fireEvent.change(form.getByLabelText('SSH user'), { target: { value: 'me' } })
+  press('Connect over SSH')
+  expect(await form.findByRole('alert')).toHaveTextContent('SSH authentication was refused')
+  expect(form.getByLabelText('Host')).toHaveValue('box')
+  expect(shell.refreshServers).not.toHaveBeenCalled()
+  press('Cancel')
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 it('lists each server with its state, and why one is away', () => {
@@ -71,9 +64,20 @@ it('lists each server with its state, and why one is away', () => {
   expect(shell.retryServer).toHaveBeenCalledWith('k2k2k2')
 })
 
+it('explains changed SSH authorization without a CLI command', () => {
+  show({ ...vm, state: 'attention', reason: 'line_changed', problem: 'Use helmyard peers remove.' })
+  expect(screen.getByText(/Restore its restricted entry/)).toBeInTheDocument()
+  expect(screen.queryByText(/helmyard peers remove/)).toBeNull()
+})
+
 it('says when the bell of a server is off', () => {
   show({ ...vm, alerts: false })
   expect(screen.getByText(/^Its bell is off/)).toBeInTheDocument()
+})
+
+it('shows which remote agent hooks are missing on a connected server', () => {
+  show({ ...vm, missing_hooks: ['claude', 'codex'] })
+  expect(screen.getByText(/Claude Code and Codex/)).toHaveTextContent('Settings → Hooks')
 })
 
 it('removes one only after a question, and says that it is done', async () => {
@@ -84,7 +88,7 @@ it('removes one only after a question, and says that it is done', async () => {
   press('Remove')
   await waitFor(() => expect(shell.toast).toHaveBeenCalledWith({ title: 'my-vm was removed' }))
   expect(api.removeServer).toHaveBeenCalledWith('kf3x9a')
-  expect(shell.retryServer).toHaveBeenCalled()
+  expect(shell.refreshServers).toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
@@ -96,7 +100,7 @@ it('says what is left to do when the other server could not be told', async () =
   expect(await screen.findByText(/no daemon/)).toBeInTheDocument()
   press('Remove')
   const dialog = await screen.findByRole('dialog', { name: 'my-vm was removed here' })
-  expect(dialog).toHaveTextContent('run on my-vm: helmyard peers remove laptop')
+  expect(dialog).toHaveTextContent('authorized_keys')
   expect(within(dialog).queryByRole('button', { name: 'Remove' })).toBeNull()
 })
 
@@ -149,8 +153,4 @@ it('offers no update there when this Helmyard is the older one', () => {
   show({ ...vm, update: 'here' })
   expect(screen.getByText(/^This Helmyard is too old for the one on my-vm/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /update/i })).toBeNull()
-})
-
-it('calls this server what the command line calls it', () => {
-  expect([peerName('My Laptop!'), peerName('é'), peerName('')]).toEqual(['My-Laptop', 'helmyard', 'helmyard'])
 })

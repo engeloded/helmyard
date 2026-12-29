@@ -5,7 +5,7 @@ import { config, makeRun } from './setup'
 
 /** Two daemons, of which the first is connected to the second under the name my-vm. The helpers ask
  *  the one that was made last, so what the first needs of them is done in between. */
-export async function twoServers(onFirst?: () => Promise<unknown>) {
+export async function twoServers(onFirst?: () => Promise<unknown>, connect = true) {
   const bin = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'helmyard-ssh-'))
   const hub = await makeRun(() => config(), { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` })
   // The VPN: when it goes off, nothing ends the connection, and nothing comes through it any more.
@@ -35,8 +35,31 @@ export async function twoServers(onFirst?: () => Promise<unknown>) {
     fs.mkdirSync(path.join(there.state.home, '.local/bin'), { recursive: true })
     fs.symlinkSync(there.state.bin, path.join(there.state.home, '.local/bin/helmyard'))
     const env = Object.entries(there.state.env).map(([name, value]) => `'${name}=${value}'`).join(' ')
-    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nif [ -e '${bin}/off' ]; then sleep 2; echo 'ssh: connect to host box port 22: Operation timed out' >&2; exit 255; fi\necho $$ >> '${bin}/pids'\nexec env -i ${env} /bin/sh -c "$3"\n`, { mode: 0o755 })
-    cp.execFileSync(hub.state.bin, ['servers', 'add', '--use-my-ssh', '--name', 'my-vm', 'box'], { env: hub.state.env, stdio: 'pipe' })
+    const keys = path.join(there.state.home, '.ssh/authorized_keys')
+    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh
+identity=
+while [ "$1" != -- ]; do
+  if [ "$1" = -i ]; then identity=$2; shift; fi
+  shift
+done
+if [ -e '${bin}/off' ]; then
+  sleep 2
+  echo 'ssh: connect to host box port 22: Operation timed out' >&2
+  exit 255
+fi
+echo $$ >> '${bin}/pids'
+command=$3
+if [ "$command" = helmyard-connection-was-revoked ]; then
+  public=$(ssh-keygen -y -f "$identity") || exit 255
+  id=$(awk -v key="$public" 'BEGIN { split(key, fields, " "); key = fields[1] " " fields[2] } index($0, key " helmyard-peer ") { print $(NF-1); exit }' '${keys}')
+  if [ -z "$id" ]; then echo 'Permission denied (publickey).' >&2; exit 255; fi
+  exec env -i ${env} '${there.state.bin}' bridge --peer "$id"
+fi
+exec env -i ${env} /bin/sh -c "$command"
+`, { mode: 0o755 })
+    if (connect) {
+      cp.execFileSync(hub.state.bin, ['servers', 'add', '--use-my-ssh', '--name', 'my-vm', 'box'], { env: hub.state.env, stdio: 'pipe' })
+    }
     return { hub, there, teardown, vpn }
   } catch (error) {
     await teardown()

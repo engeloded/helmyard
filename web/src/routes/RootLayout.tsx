@@ -9,7 +9,6 @@ import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { ResumePicker } from '@/components/ResumePicker'
 import { awayServers, ServersAway } from '@/components/ServersAway'
-import { ServerRows, ServersMenu } from '@/components/ServersMenu'
 import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import { InstallNudge } from '@/components/InstallNudge'
@@ -82,7 +81,7 @@ const LONGEST_UPDATE_S = 240
 function Shell() {
   const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
   const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
-  const { snapshot: fleet, servers, selfName, retryServer } = useFleet(own)
+  const { snapshot: fleet, servers, selfName, refreshServers, retryServer } = useFleet(own)
   // Above every page, so that all of them agree on what has been seen.
   const snapshot = useSeen(fleet, servers, healthz?.alerts?.seen_within_minutes)
   const { toasts, toast, dismiss } = useToast()
@@ -168,6 +167,7 @@ function Shell() {
     snapshot,
     servers,
     selfName,
+    refreshServers,
     retryServer,
     loading,
     error,
@@ -237,7 +237,6 @@ function Shell() {
                       <ViewButton />
                       <NewWindowMenu />
                       <ModeToggle />
-                      <ServersMenu />
                       <LogoutButton toast={toast} />
                       <InstallAppButton {...installPrompt} />
                       <span className="px-2">
@@ -300,7 +299,6 @@ function Shell() {
                                 the desktop button so the Sheet shows install exactly
                                 when the desktop would. */}
                             <InstallAppButton variant="row" {...installPrompt} />
-                            <ServerRows />
                             <NewWindowButton look="row" label="Open in new window" />
                             <div className="flex items-center justify-between gap-3 px-4 py-3">
                               <span className="text-sm text-muted-foreground">This browser</span>

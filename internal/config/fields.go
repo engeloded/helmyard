@@ -9,8 +9,8 @@ import (
 // user chooses.
 type Field struct {
 	Path string `json:"path"`
-	// Type is text, number, choice, flag, list, folder, folders, command, pattern, secret, prompt,
-	// servers, or group, which only holds others.
+	// Type is text, number, choice, flag, list, folder, folders, command, pattern, secret or prompt.
+	// A group holds other fields.
 	Type    string   `json:"type"`
 	Choices []string `json:"choices,omitempty"`
 	// Default is what holds without the key; it is left out where that depends on others, and
@@ -83,7 +83,6 @@ var fields = []Field{
 	{Path: "listen", Type: "text", Description: "The IP address and port that the app is served at."},
 	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses of Network, else the address of Settings > Remote access, else the one Helmyard is served at."},
 	{Path: "allowed_origins", Type: "list", Description: "Other web addresses that you open this app at, besides the one it is served at, such as https://helmyard.example.com from a tunnel or a proxy. Whoever logs in there can start programs as you."},
-	{Path: "servers", Type: "servers", Description: "Other Helmyards that you use. The top bar and the command palette then link to them. Each keeps its own login, and nothing is sent to them from here."},
 }
 
 // Fields describes every key of the file, in the order a page shows them.

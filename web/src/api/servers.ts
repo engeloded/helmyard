@@ -7,6 +7,7 @@ export interface ServerStatus {
   state: 'online' | 'connecting' | 'offline' | 'attention'
   /** Why it is not online, in words. */
   problem?: string
+  reason?: string
   /** When it was last connected, absent while it is. */
   seen_at?: string
   version?: string
@@ -14,6 +15,8 @@ export interface ServerStatus {
   update?: 'there' | 'here'
   /** Whether its bell is on. Without it nothing of it comes to the bell here. */
   alerts?: boolean
+  /** Agent hooks missing when the server connected. */
+  missing_hooks?: string[]
   /** The user's own SSH setup is used: no key was made, and nothing written there. */
   own_ssh?: boolean
   /** Its last live list made no sense and was dropped. This page finds that out, not the daemon. */
@@ -28,3 +31,12 @@ export interface ServerList {
   self: { name: string }
   items: ServerStatus[]
 }
+
+export interface ServerEnrollment {
+  host: string
+  user: string
+  port?: number
+  name?: string
+}
+
+export type EnrolledServer = Pick<ServerStatus, 'key' | 'name' | 'address'>

@@ -23,7 +23,6 @@ const LABELS: Record<string, string> = {
   'actions.*.for.status': 'For statuses',
   listen: 'Who can open Helmyard',
   allowed_origins: 'Other addresses',
-  servers: 'Servers to link to',
   hook_folders: 'Folders outside the app',
   group_by: 'Group sessions by',
   'recovery.default': 'After a reboot',

@@ -25,6 +25,7 @@ import (
 type Servers interface {
 	Status() []servers.Status
 	Add(store.Server) error
+	Enroll(ctx context.Context, address, name, hubName string) (servers.Status, error)
 	Remove(ctx context.Context, key string) (left bool, err error)
 	Reconnect(key string) error
 	Open(key string, anyLevel bool) (http.RoundTripper, error)
@@ -44,6 +45,7 @@ func (s *Server) serverTable() map[string]http.HandlerFunc {
 	table := map[string]http.HandlerFunc{
 		"GET " + serversPath:                          s.listServers,
 		"POST " + serversPath:                         tokenOnly(s.addServer),
+		"POST " + serversPath + "/enroll":             s.enrollServer,
 		"DELETE " + serversPath + "/{server}":         s.removeServer,
 		"POST " + serversPath + "/{server}/reconnect": s.reconnectServer,
 	}

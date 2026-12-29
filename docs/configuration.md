@@ -57,38 +57,18 @@ of your network, such as `10.8.0.20:7171`, it answers there and on this machine.
 that it works, and else goes back. The traffic there is plain HTTP: [SECURITY.md](../SECURITY.md#do-not-expose-it-to-the-internet)
 says what that means. HTTPS is described in [Remote access](remote-access.md).
 
-## Several servers
+## Connected servers
 
-If you run Helmyard on more than one machine, list the others and the top bar gets a button that opens them (on a phone it
-is under More). The command palette finds them too.
+Open **Settings → Servers → Add server** on the hub. Enter the SSH host and user, and set a port or display name if needed.
+Helmyard must be running on both machines. The hub service must already trust the host key and have SSH credentials that work
+without prompts. **Connect over SSH** authorizes Helmyard to install a restricted key in that account’s `~/.ssh/authorized_keys`.
+The private key stays on the hub.
 
-```yaml
-servers:
-  - { name: Desk, url: https://desk.example.com }
-```
+Sessions shows live sessions and recent work from the connected server, with its name. You can open sessions and type into them
+from the hub. New, Resume and History have a server selector. Projects and activity on the home page belong to the hub.
 
-They are links and nothing more. Each server keeps its own login, and this one stores no token for them and asks them
-nothing.
-
-### Connected servers
-
-You add a server from the command line. The home page then shows its live sessions and recent work with the server's name, and you
-can open them and type into them. "New", "Resume" and the history ask for which server. Projects and activity on the home page are
-those of the main server. Servers are connected over SSH; HTTPS between them will come later, with the remote access from a browser.
-
-One Helmyard can reach another over SSH, so that only the first has to be reachable from your phone. Helmyard must be installed and
-running on both, and `ssh my-vm` must work in a terminal on the first one, where you run:
-
-```sh
-helmyard servers add my-vm
-```
-
-Give the address that you give to ssh: a name of your SSH setup, `me@my-vm`, or `ssh://me@my-vm:2222` for another port.
-An IPv6 address with another port needs a `Host` entry in `~/.ssh/config`, whose name you then give.
-
-It makes a key for this connection only. Then it shows you which line it would add to `~/.ssh/authorized_keys` on the other machine,
-and how to take it back, and asks. Before you say yes nothing is changed there. If the new key does not work, the line is taken out
-again.
+For terminal use, run `helmyard servers add my-vm` on the hub. The CLI accepts an SSH config alias, `me@my-vm`, or
+`ssh://me@my-vm:2222` for a custom port, and asks before adding the restricted key.
 
 A session says that it needs you through the hooks of Claude Code and Codex. If they are not installed on the other machine,
 `helmyard servers add` and `helmyard servers` say so and print the command for it, which you run on the first machine. Nothing installs

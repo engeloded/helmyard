@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
@@ -72,7 +73,15 @@ func (s SSH) arguments() []string {
 		// A % would begin one of ssh's own marks.
 		args = append(args, "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-i", strings.ReplaceAll(s.KeyFile, "%", "%%"))
 	}
-	return append(args, "--", s.Address, command)
+	address := s.Address
+	// OpenSSH's URI syntax cannot carry a bracketed IPv6 host and a port. Store the
+	// unambiguous URI and give OpenSSH those two parts separately.
+	if parsed, err := url.Parse(address); err == nil && parsed.Scheme == "ssh" && parsed.User != nil &&
+		strings.Contains(parsed.Hostname(), ":") && parsed.Port() != "" {
+		args = append(args, "-p", parsed.Port())
+		address = parsed.User.Username() + "@" + parsed.Hostname()
+	}
+	return append(args, "--", address, command)
 }
 
 // Open implements Transport.
@@ -80,15 +89,29 @@ func (s SSH) Open(context.Context) (Stream, error) {
 	if !ValidAddress(s.Address) {
 		return nil, &Problem{Reason: ReasonFailed, Text: "this is no address for SSH", NeedsUser: true}
 	}
-	cmd := exec.Command(s.Program, s.arguments()...)
+	return s.openBackground(s.arguments(), endWithin)
+}
+
+func (s SSH) openBackground(args []string, grace time.Duration) (*process, error) {
+	cmd := exec.Command(s.Program, args...)
 	// A group of its own, so that its end is also that of the jump hosts' ssh.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	p := &process{cmd: cmd, own: s.KeyFile != "", group: true, grace: endWithin}
+	p := &process{cmd: cmd, own: s.KeyFile != "", group: true, grace: grace}
 	cmd.Stderr = &p.errors
 	if err := p.start(); err != nil {
 		return nil, &Problem{Reason: ReasonFailed, Text: "ssh could not be started: " + err.Error(), NeedsUser: true}
 	}
 	return p, nil
+}
+
+func openBackgroundAccept(program, address string) (*process, error) {
+	if !ValidAddress(address) {
+		return nil, errors.New("this is no address for SSH")
+	}
+	ssh := SSH{Program: program, Address: address}
+	args := ssh.arguments()
+	args[len(args)-1] = find("peers accept 2>/dev/null")
+	return ssh.openBackground(args, undoWithin)
 }
 
 // process is a running ssh as a stream.

@@ -9,7 +9,7 @@ import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
 import type { HookStatus, SetupInfo } from './setup'
-import type { ServerList } from './servers'
+import type { EnrolledServer, ServerEnrollment, ServerList } from './servers'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -150,6 +150,10 @@ async function ofServer<T extends { session: Session }>(ref: string, answer: Pro
 
 export function getServers(): Promise<ServerList> {
   return get('/servers')
+}
+
+export function enrollServer(server: ServerEnrollment): Promise<EnrolledServer> {
+  return change('POST', '/servers/enroll', server)
 }
 
 /** reconnectServer tries now to reach a server that is away. */

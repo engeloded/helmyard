@@ -6,8 +6,15 @@ import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 
+const browserProblems = new Map([
+  ['host_key', 'the hub could not verify its SSH host key. Verify the key on the hub before trying again'],
+  ['line_changed', 'its SSH authorization changed. Restore its restricted entry in ~/.ssh/authorized_keys, then try again'],
+  ['not_running', 'Helmyard is not running on this server. Start its service and try again'],
+])
+
 /** Why a server cannot be used now, '' when it can. */
-export function serverTrouble({ name, state, problem, version, seen_at: seen, update, garbled, left_out: leftOut }: ServerStatus): string {
+export function serverTrouble({ name, state, reason, problem: detail, version, seen_at: seen, update, garbled, left_out: leftOut }: ServerStatus): string {
+  const problem = browserProblems.get(reason ?? '') ?? detail
   if (state === 'connecting') return `Connecting to ${name}…${problem ? ` Before: ${problem}${problem.endsWith('.') ? '' : '.'}` : ''}`
   if (state !== 'online') return `${name} is ${state === 'attention' ? 'not connected and needs you' : 'offline'}${problem ? `: ${problem}` : ''}${problem?.endsWith('.') ? '' : '.'}${seen ? ` Last seen ${formatRelative(seen)}.` : ''}`
   if (garbled) return `${name} sent a list of sessions that makes no sense. What you see of it is from before.`

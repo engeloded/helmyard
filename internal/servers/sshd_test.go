@@ -26,6 +26,9 @@ import (
 const bridgeEnv = "HELMYARD_TEST_BRIDGE"
 
 func TestMain(m *testing.M) {
+	if file := os.Getenv(enrollmentKeysEnv); file != "" {
+		os.Exit(testAcceptOverSSH(file))
+	}
 	if to := os.Getenv(bridgeEnv); to != "" {
 		stream := struct {
 			io.ReadCloser
@@ -131,6 +134,7 @@ func (r *realSSH) reason(through SSH) string {
 
 func TestWithARealSSHServer(t *testing.T) {
 	r := newRealSSH(t)
+	t.Run("browser enrollment", testBrowserEnrollmentOverSSH)
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		if q.URL.Path == peer.ConnectPath {
 			_, _ = io.WriteString(w, `{"secret":"s","hello":{"level":1,"server_id":"`+thereID+`"}}`+"\n")

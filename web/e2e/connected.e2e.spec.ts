@@ -169,7 +169,7 @@ test('the bell has the questions of a connected server, also those from while th
   }
 })
 
-test('the Settings list the server with its state, say how to add one, and remove it', async ({ browser }) => {
+test('the Settings list the server with its state and can remove it', async ({ browser }) => {
   test.setTimeout(120_000)
   const { hub, there, teardown } = await twoServers()
   try {
@@ -188,20 +188,17 @@ test('the Settings list the server with its state, say how to add one, and remov
       await page.goto(`${hub.state.baseURL}/settings/servers`)
       const list = page.getByRole('region', { name: 'Connected servers' })
       await expect(list.getByRole('listitem')).toContainText('Connected')
-      const howTo = page.getByRole('button', { name: 'How to add a server' })
-      const command = page.getByText('helmyard servers add user@host')
-      await expect(command).toHaveCount(0)
-      await picture('settings-closed')
-      await howTo.focus()
-      await page.keyboard.press('Enter')
-      await expect(command).toBeVisible()
+      const add = page.getByRole('button', { name: 'Add server' })
+      await expect(add).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Add link' })).toHaveCount(0)
+      await picture('settings')
+      await add.click()
+      const form = page.getByRole('dialog', { name: 'Add server' })
+      await expect(form.getByLabel('Host')).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
-      await picture('settings-open')
-      await page.getByText('--use-my-ssh').scrollIntoViewIfNeeded()
-      await page.getByRole('button', { name: 'Add link' }).scrollIntoViewIfNeeded()
-      await picture('settings-open-end')
-      await page.keyboard.press('Enter')
-      await expect(command).toHaveCount(0)
+      await picture('settings-add')
+      await form.getByRole('button', { name: 'Cancel' }).click()
+      await expect(form).toHaveCount(0)
 
       // One of another version is only looked at. The daemons here are the same program, so the answer is made up.
       await page.route('**/api/servers', async (route) => {
@@ -229,6 +226,38 @@ test('the Settings list the server with its state, say how to add one, and remov
       await page.setViewportSize({ width, height })
       await page.screenshot({ path: test.info().outputPath(`settings-none-${name}.png`), fullPage: true })
     }
+    await context.close()
+  } finally {
+    await teardown()
+  }
+})
+
+test('Settings enrolls an SSH server and makes its sessions available', async ({ browser }) => {
+  const { hub, there, teardown } = await twoServers(undefined, false)
+  try {
+    const far = await launch('shell', 'browser-enrolled shell')
+    const context = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage })
+    const page = await context.newPage()
+    const keys = path.join(there.state.home, '.ssh/authorized_keys')
+    await page.goto(`${hub.state.baseURL}/settings/servers`)
+    const list = page.getByRole('region', { name: 'Connected servers' })
+    await expect(list).toContainText('No servers yet')
+    await list.getByRole('button', { name: 'Add server' }).click()
+    const form = page.getByRole('dialog', { name: 'Add server' })
+    await form.getByLabel('Host').fill('box')
+    await form.getByLabel('SSH user').fill('me')
+    await form.getByLabel('Display name').fill('my-vm')
+    expect(fs.existsSync(keys)).toBe(false)
+    await form.getByRole('button', { name: 'Connect over SSH' }).click()
+    await expect(form).toBeHidden()
+    await expect(list.getByRole('listitem')).toContainText('Connected')
+    expect(fs.readFileSync(keys, 'utf8')).toContain('helmyard-peer ')
+    await page.goto(hub.state.baseURL)
+    const row = page.getByRole('link', { name: 'Open session browser-enrolled shell' })
+    await expect(row).toBeVisible()
+    await expect(page.locator('[data-session] [data-server]').first()).toContainText('my-vm')
+    await row.click()
+    await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${far.id}`))
     await context.close()
   } finally {
     await teardown()

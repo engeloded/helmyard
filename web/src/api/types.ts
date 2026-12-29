@@ -1,6 +1,5 @@
 // The shapes of the daemon's API (internal/api), field by field.
 
-import type { OtherServer } from '@/lib/servers'
 import type { UpdateStatus } from './update'
 
 export type SessionState = 'pending' | 'running' | 'stopping' | 'dead'
@@ -251,8 +250,6 @@ export interface Healthz {
   palette?: string
   /** theme.clock of the configuration: the clock on the home page. */
   clock?: boolean
-  /** Other Helmyards to link to; absent without any. */
-  servers?: OtherServer[]
   /** VS Code, which the daemon serves at /vscode/ to a browser that is logged in. */
   editor?: { installed: boolean; running: boolean }
   /** The version of Helmyard itself. */
@@ -676,7 +673,7 @@ export interface ConfigProblem {
 /** One key of the file. A * in the path stands for a name that the user chooses. */
 export interface ConfigField {
   path: string
-  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
+  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'group'
   choices?: string[]
   /** What holds without the key; absent where that depends on others. */
   default?: string | number | boolean | string[]

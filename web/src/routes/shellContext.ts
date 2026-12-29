@@ -30,6 +30,7 @@ export interface ShellState {
   /** The other servers, absent until they are known, and what this one is called beside them. */
   servers?: ServerStatus[]
   selfName?: string
+  refreshServers?: () => void
   /** Asks a server again that did not answer. */
   retryServer?: (server: string) => void
   loading: boolean

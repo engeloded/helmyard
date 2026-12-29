@@ -26,7 +26,7 @@ interface Terminals {
 }
 
 interface Setup {
-  /** Tasks, the editor and another server: all that the shell can hold. */
+  /** Tasks and the editor are available. */
   isRich: boolean
   /** The connected server cannot be reached, which every page says. */
   isAway?: boolean
@@ -89,7 +89,6 @@ function expected({ isRich, isAway, mode, isTouch, view }: Setup, width: number,
     viewButton('simple'),
     ['button', 'New window'],
     THEME,
-    ...only(isRich, ['button', 'Other servers']),
     ['button', 'Log out'],
     ...only(hasInstall(mode), ['button', 'Install app']),
   ]
@@ -107,7 +106,7 @@ function openings({ isRich, mode, isTouch, view }: Setup, width: number): Openin
     const items = [
       ...(width < SIDEBAR_OPEN_FROM ? ['Overview', 'History', ...(isRich ? ['Tasks', 'Editor'] : []), 'Settings', /^Switch to (light|dark) mode$/] : []),
       'New Helmyard window',
-      ...(isRich ? ['New editor window', /^Desk/] : []),
+      ...(isRich ? ['New editor window'] : []),
       ...(hasInstall(mode) ? ['Install app'] : []),
       'Log out',
     ]
@@ -122,7 +121,6 @@ function openings({ isRich, mode, isTouch, view }: Setup, width: number): Openin
       viewButton(view === 'full' ? 'simple' : 'full'),
       THEME,
       ...only(hasInstall(mode), ['button', 'Install app']),
-      ...only(isRich, ['link', 'Desk']),
       ...only(width >= PHONE_BELOW, ['button', 'Open in new window']),
       ['button', 'Log out'],
     ],
@@ -187,7 +185,7 @@ async function openShell(browser: Browser, setup: Setup, options: BrowserContext
   if (setup.isRich)
     await page.route('**/api/healthz', async (route) => {
       const answer = await route.fetch()
-      const more = { tasks: 'jira', editor: { installed: true, running: false }, servers: [{ name: 'Desk', url: 'https://desk.example' }] }
+      const more = { tasks: 'jira', editor: { installed: true, running: false } }
       await route.fulfill({ json: { ...((await answer.json()) as object), ...more } })
     })
   return { context, page }
