@@ -26,7 +26,7 @@ import { sessionHref } from '@/lib/workspace/address'
 import { navItems } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
-import { TabMenu } from '@/components/workspace/TabButtons'
+import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 import { asOverview } from './pages'
 import { ViewButton } from './ViewButton'
@@ -157,7 +157,12 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
         role="navigation"
         aria-label="Sessions"
         data-session-list
-        className={cn('no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-t border-border py-2.5', daemonStatus === 'down' && 'opacity-60')}
+        className={cn(
+          'no-scrollbar flex w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-t border-border py-2.5',
+          // Keep room for one whole tile and its padding when the footer has to scroll.
+          items.length > 0 ? 'min-h-16' : 'min-h-0',
+          daemonStatus === 'down' && 'opacity-60',
+        )}
         {...keys}
         {...holds}
       >
@@ -166,8 +171,9 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
         {quiet.map(tile)}
       </div>
       {point.menu}
-      <div className="flex shrink-0 flex-col items-center gap-1 border-t border-border pt-1.5">
-        {!hasTabs && <TabMenu side="right" />}
+      <div className="no-scrollbar grid min-h-14 auto-rows-max justify-items-center gap-1 overflow-y-auto border-t border-border pt-1.5">
+        {!hasTabs && <NewTabButton sidebar side="right" />}
+        {!hasTabs && <SidebarSplitMenu side="right" />}
         {!hasTabs && <ViewButton side="right" />}
         <MoreMenu install={install} side="right" pages={hasTabs ? navItems(healthz) : navItems(healthz).map(asOverview)} />
       </div>

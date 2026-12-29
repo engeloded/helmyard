@@ -13,7 +13,7 @@ import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
 import { Brand, isActive, navItems, type NavItem } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
-import { TabMenu } from '@/components/workspace/TabButtons'
+import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 import { asOverview } from './pages'
 import { Rail } from './Rail'
@@ -32,6 +32,7 @@ interface SidebarProps {
  *  It collapses to a column of tiles, and in a narrow window it opens over the page. */
 export function Sidebar({ bell, install, onNew }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
+  const { hasTabs } = useShell()
   const [isOver, setOver] = useState(false)
   const hasChosen = useRef(false)
   const href = useRouterState({ select: (s) => s.location.href })
@@ -40,14 +41,14 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
     sidebarChoice.set(choice)
     passFocus('[data-sidebar-toggle]')
   }
-  // Whatever was chosen in it is on the page below.
-  useEffect(() => setOver(false), [href, fits])
+  // Opening the first tab can keep the same address, but still replaces the page below.
+  useEffect(() => setOver(false), [href, fits, hasTabs])
   return (
     <aside
       data-sidebar
       aria-label="Sidebar"
       // Nothing moves on the way: a terminal beside it gets its new size once.
-      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? 'w-[16.5rem] xl:w-72' : 'w-16 py-2')}
+      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? 'w-[16.5rem] xl:w-72' : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
     >
       <WaitNews />
       {isOpen ? (
@@ -118,10 +119,11 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
   }
   return (
     <>
-      <div className={cn('flex h-14 shrink-0 items-center gap-0.5 pl-5', onCollapse ? 'pr-2' : 'pr-14')}>
-        <span className="min-w-0 flex-1">
+      <div className={cn('flex h-14 shrink-0 items-center gap-0.5', onCollapse ? 'pl-3 pr-2' : 'pl-5 pr-14')}>
+        <span className="min-w-0 flex-1 truncate">
           <Brand />
         </span>
+        {!hasTabs && <NewTabButton />}
         <Tip label={`Search or start anything (${SHORTCUT})`}>
           <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Search or start anything" onClick={openPalette}>
             <Search aria-hidden="true" className="h-4 w-4" />
@@ -146,7 +148,7 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
             <RotateCcw aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
-        {!hasTabs && <TabMenu />}
+        {!hasTabs && <SidebarSplitMenu />}
       </div>
       <nav aria-label="Primary" className="shrink-0 px-3 pb-2">
         {pages.filter((item) => item.to !== '/settings').map((item) => link(item))}
