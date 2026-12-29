@@ -40,8 +40,8 @@ func TestMain(m *testing.M) {
 	switch filepath.Base(os.Args[0]) {
 	case "claude":
 		if slices.Equal(os.Args[1:], []string{"--version"}) {
-			fmt.Println("2.1.358 (Claude Code)")
-			os.Exit(0)
+			// A version probe has no agent work to finish during the race runtime's exit delay.
+			must(syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", "2.1.358 (Claude Code)"}, os.Environ()))
 		}
 		fakeAgent(fakeClaude)
 	case "codex":
@@ -268,6 +268,9 @@ func fakeCodex(args []string) string {
 // fakeRouter runs the rest of its command line as a child, as a wrapper does that stays.
 func fakeRouter() {
 	cmd := exec.Command(os.Args[2], os.Args[3:]...)
+	if cmd.Err == nil && slices.Equal(cmd.Args[1:], []string{"--version"}) {
+		must(syscall.Exec(cmd.Path, cmd.Args, os.Environ()))
+	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		os.Exit(1)

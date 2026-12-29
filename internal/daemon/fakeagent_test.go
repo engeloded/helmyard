@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,8 +43,8 @@ type agent struct {
 // does what is typed into its terminal.
 func fakeAgent(harness string, args []string) error {
 	if harness == "claude" && slices.Equal(args, []string{"--version"}) {
-		fmt.Println("2.1.358 (Claude Code)")
-		return nil
+		// A version response need not wait for the racing fixture's exit delay.
+		return syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", "2.1.358 (Claude Code)"}, os.Environ())
 	}
 	if harness == "codex" && slices.Equal(args, []string{"app-server"}) {
 		return fakeAppServer()

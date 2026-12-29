@@ -44,6 +44,10 @@ func TestMain(m *testing.M) {
 		}
 	case "router":
 		cmd := exec.Command(os.Args[1], os.Args[2:]...)
+		if cmd.Err == nil && slices.Equal(cmd.Args[1:], []string{"--version"}) {
+			fmt.Fprintln(os.Stderr, syscall.Exec(cmd.Path, cmd.Args, os.Environ()))
+			os.Exit(1)
+		}
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if cmd.Run() != nil {
 			os.Exit(1)
@@ -62,8 +66,8 @@ type agentStart struct {
 // fakeAgent claims its conversation the way the real program does, logs its start and stays.
 func fakeAgent(name string, args []string) error {
 	if name == "claude" && slices.Equal(args, []string{"--version"}) {
-		fmt.Println(harness.Tested(store.HarnessClaude) + " (Claude Code)")
-		return nil
+		version := harness.Tested(store.HarnessClaude) + " (Claude Code)"
+		return syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", version}, os.Environ())
 	}
 	if _, err := os.Stat(os.Getenv(failEnv)); err == nil {
 		return errors.New("no network")

@@ -53,6 +53,10 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	case "router":
 		cmd := exec.Command(os.Args[1], os.Args[2:]...)
+		if cmd.Err == nil && slices.Equal(cmd.Args[1:], []string{"--version"}) {
+			fmt.Fprintln(os.Stderr, syscall.Exec(cmd.Path, cmd.Args, os.Environ()))
+			os.Exit(1)
+		}
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if cmd.Run() != nil {
 			os.Exit(1)
