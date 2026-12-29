@@ -48,7 +48,7 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
       data-sidebar
       aria-label="Sidebar"
       // Nothing moves on the way: a terminal beside it gets its new size once.
-      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? 'w-[16.5rem] xl:w-72' : 'w-16 py-2')}
+      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? 'w-[16.5rem] xl:w-72' : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
     >
       <WaitNews />
       {isOpen ? (

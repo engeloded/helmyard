@@ -266,6 +266,20 @@ test('the collapsed sidebar keeps sessions and More reachable in a short window'
   await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
 })
 
+test('the collapsed sidebar can reach New tab in a very short window', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 240 })
+  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+  await page.goto(loadState().baseURL + '/')
+  const rail = sidebar(page)
+  await expect(rail.getByRole('navigation', { name: 'Sessions' }).getByRole('link').first()).toBeAttached()
+  await rail.getByRole('button', { name: 'Open the sidebar' }).hover()
+  await page.mouse.wheel(0, 240)
+  const newTab = rail.getByRole('button', { name: 'New tab', exact: true })
+  await expect(newTab).toBeInViewport({ ratio: 1, timeout: 3_000 })
+  await newTab.click()
+  await expect(tabs(page)).toHaveCount(2)
+})
+
 test('opening a tab from the sidebar sheet closes it even when the page stays the same', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 })
   await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))

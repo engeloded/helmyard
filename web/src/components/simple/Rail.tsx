@@ -171,7 +171,7 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
         {quiet.map(tile)}
       </div>
       {point.menu}
-      <div className="no-scrollbar grid min-h-0 auto-rows-max justify-items-center gap-1 overflow-y-auto overscroll-contain border-t border-border pt-1.5">
+      <div className="no-scrollbar grid min-h-14 auto-rows-max justify-items-center gap-1 overflow-y-auto border-t border-border pt-1.5">
         {!hasTabs && <NewTabButton sidebar side="right" />}
         {!hasTabs && <SidebarSplitMenu side="right" />}
         {!hasTabs && <ViewButton side="right" />}
