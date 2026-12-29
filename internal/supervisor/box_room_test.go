@@ -89,6 +89,11 @@ func TestSendALongMessageInALowWindow(t *testing.T) {
 		{name: "there is room for all", cols: 80, rows: 60},
 		{name: "a short message", text: "hello", cols: 45, rows: 20},
 		{name: "no terminal is open", cols: 45, roomGiven: true},
+		{name: "the label changes while the box grows", cols: 45, roomGiven: true, unsent: true, prepare: func() {
+			k.view = wrappedBox("❯", "", 45)
+			k.view.Styled = strings.Replace(k.view.Styled, strings.Repeat(harness.Rule, 45), "─── Example name… ───", 1)
+			k.roomy.Styled = strings.Replace(k.roomy.Styled, strings.Repeat(harness.Rule, 80), "─── Example name of a different box ───", 1)
+		}},
 		{name: "somebody has just typed there", cols: 45, rows: 20, lent: 1, asked: 3, prepare: func() {
 			k.inUse, k.looks = true, 5
 			k.onLend = func() { k.inUse = k.lendAsked < 3 }
@@ -238,6 +243,52 @@ func TestEditALongMessageInALowWindow(t *testing.T) {
 			}
 			if !got.WentBack || !slices.Equal(agent.turns, []string{"B"}) || !slices.Equal(agent.messages, []string{"a"}) || (tap.lent == 1) != tc.terminal {
 				t.Errorf("%+v: sent %q, kept %q, borrowed %d", got, agent.turns, agent.messages, tap.lent)
+			}
+		})
+	}
+}
+
+func TestLongInputThatStaysInALowWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		mark    string
+		text    string
+		shell   bool
+		outcome store.MessageOutcome
+		reason  store.MessageRefusal
+	}{
+		{"command", "❯", "/unknown " + words(700), false, store.MessageRefused, store.RefusedCommand},
+		{"shell line", "!", "echo " + words(500), true, store.MessageUnconfirmed, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := newTalk(t)
+			k.terminalCols, k.terminalRows = 45, 20
+			k.pasted = wrappedBox(tc.mark, tc.text, 45)
+			k.onSubmit = func() error { return nil } // Enter leaves the text in the box.
+			k.onKey = func(key string) error {
+				if key == "C-u" {
+					shown := mustView(t, k)
+					whole := harness.ComposerHolds(shown, tc.text, 0)
+					if tc.shell {
+						whole = harness.ShellHolds(shown, "!"+tc.text)
+					}
+					if !whole {
+						t.Error("the box was cleared before reading the whole input")
+					}
+					k.view = claudeEmpty
+				}
+				return nil
+			}
+			text := tc.text
+			if tc.shell {
+				text = "!" + text
+			}
+			sent := k.send(t, UserMessage{Text: text, Shell: tc.shell})
+			if sent.Outcome != tc.outcome || sent.Reason != tc.reason || sent.OpenedMenu {
+				t.Errorf("outcome %q %q, menu %v, want %q %q without a menu", sent.Outcome, sent.Reason, sent.OpenedMenu, tc.outcome, tc.reason)
+			}
+			if len(k.submitted) != 1 || !slices.Contains(k.keys, "C-u") || k.lentRows != 0 {
+				t.Errorf("entered %d times, pressed %v, still holds %d rows", len(k.submitted), k.keys, k.lentRows)
 			}
 		})
 	}

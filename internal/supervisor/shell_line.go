@@ -150,10 +150,8 @@ func (s *Supervisor) untold(ctx context.Context, to recipient) (works, idle bool
 // box right before the Enter. Otherwise nothing runs, and what was typed is taken out again, with
 // the shell mode, so that nothing that follows can run by mistake. typing bounds the first part
 // alone. An error without a refusal means that nobody knows whether the line ran.
-func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, e errand) (store.MessageRefusal, error) {
+func (s *Supervisor) submitShellLine(ctx, typing context.Context, room *boxRoom, to recipient, e errand) (store.MessageRefusal, error) {
 	entered, why, began := false, store.RefusedShellUnread, time.Now()
-	room := s.roomForBox(to)
-	defer room.close()
 	mayEnter := room.whole(typing, func() string {
 		why = store.RefusedShellBusy
 		if !s.unchanged(to, e) || e.wanted != nil && !e.wanted() {
@@ -217,7 +215,7 @@ func (s *Supervisor) awaitShellLine(ctx context.Context, to recipient, e errand)
 		switch {
 		case isEmpty && taken: // seen twice, since the agent can be drawing
 			return delivery{outcome: store.MessageDelivered}
-		case err == nil && harness.ShellHolds(shown, e.text) && time.Since(sent) >= unknownSettle:
+		case err == nil && harness.BoxLabel(shown) == to.boxLabel && harness.ShellHolds(shown, e.text) && time.Since(sent) >= unknownSettle:
 			if !s.clearBox(ctx, to) {
 				log.Printf("shell line: session=%s: still in the input box", to.row.ID)
 			}
