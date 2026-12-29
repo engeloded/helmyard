@@ -54,7 +54,8 @@ test.beforeEach(async ({ context }) => {
 
 async function open(page: Page, isMobile: boolean) {
   await page.goto(loadState().baseURL + '/')
-  await page.getByRole('navigation', { name: isMobile ? 'Mobile primary' : 'Primary', exact: true }).getByRole('link', { name: 'Settings' }).click()
+  const controls = isMobile ? page.getByRole('navigation', { name: 'Mobile primary' }) : page.getByRole('complementary', { name: 'Sidebar' })
+  await controls.getByRole('link', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
 }
 /** Goes to a section: from the panel at the left, on a phone through the list of them. */

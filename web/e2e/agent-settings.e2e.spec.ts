@@ -51,7 +51,7 @@ const fits = (page: Page) => page.locator('main').evaluate((el) => el.scrollWidt
 
 test('the settings of both agents are changed in their own files, after a look at what changes', async ({ page }) => {
   await page.goto(run.state.baseURL + '/settings')
-  await page.getByRole('link', { name: 'Agents', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: /^Agents(,|$)/ }).click()
   // None is chosen at first. Each has its own settings, and nothing of the other's.
   await expect(page.getByText('Choose an agent to see its settings.')).toBeVisible()
   await shot(page, 'own-none')

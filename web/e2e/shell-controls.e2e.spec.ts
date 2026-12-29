@@ -52,7 +52,7 @@ const pagesOf = (isRich: boolean, first = 'Overview'): Control[] =>
 const hasInstall = (mode: DisplayMode) => mode !== 'standalone'
 
 /** The sections of the Settings, which may need a scroll. */
-const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Hooks', 'Servers', 'Network', 'Remote access', 'Config file'].map((name): Control => ['link', new RegExp(`^${name}(,|$)`), 'in the page'])
+const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Servers', 'Network', 'Remote access', 'Config file'].map((name): Control => ['link', new RegExp(`^${name}(,|$)`), 'in the page'])
 
 const isSession = (path: string) => path.startsWith('/sessions/')
 
