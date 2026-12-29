@@ -8,7 +8,6 @@ import { NeedsYouZone } from '@/components/NeedsYouZone'
 import { Section } from '@/components/Section'
 import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
 import { SessionListContent } from '@/components/simple/SessionList'
-import { TerminatedLink } from '@/components/simple/TerminatedLink'
 import { buttonVariants } from '@/components/ui/button'
 import { YardSummary } from '@/components/YardSummary'
 import { useListPlace } from '@/hooks/useListPlace'
@@ -43,7 +42,7 @@ export function SessionsPage() {
             onNew={(server = '') => setLaunchOn(server)}
           />
         : <>
-            <div className="flex flex-wrap items-center gap-x-2">{title}{history}<TerminatedLink server={roster.only} /></div>
+            <div className="flex flex-wrap items-center gap-x-2">{title}{history}</div>
             <DetailedSessions roster={roster} actionsOf={actionsOf} onNew={() => setLaunchOn('')} />
           </>}
       {compact && snapshot?.sessions.length === 0 && snapshot.needs_you.length === 0 && (

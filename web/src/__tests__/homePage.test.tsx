@@ -160,11 +160,12 @@ describe('Overview hierarchy', () => {
     expect(screen.queryByText('Nothing needs your attention.')).toBeNull()
   })
 
-  it('offers Terminated in the detailed roster with the server in its address', async () => {
+  it('links to History with the selected server from the detailed roster', async () => {
     stubScreen(1440)
     world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' }]
     renderHome('/sessions?server=kf3x9a')
-    expect(await screen.findByRole('link', { name: 'Terminated' })).toHaveAttribute('href', '/history?show=ended&server=kf3x9a')
+    expect(await screen.findByRole('link', { name: 'Session history' })).toHaveAttribute('href', '/history?server=kf3x9a')
+    expect(screen.queryByRole('link', { name: /^Terminated$/ })).not.toBeInTheDocument()
   })
 })
 
