@@ -129,7 +129,7 @@ test('the last pane goes on as it is, and has the window for itself after a relo
   await page.reload()
   await expect(page.locator('.xterm')).toBeVisible()
   await expect(page.locator('iframe')).toHaveCount(0)
-  await expect(page.getByRole('banner')).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(harbour.id))
 })
 
@@ -241,7 +241,7 @@ test('a reload brings the panes back, and a page of its own address opens in one
   // Another window has its own.
   const other = await page.context().newPage()
   await other.goto(loadState().baseURL + '/')
-  await expect(other.getByRole('banner')).toBeVisible()
+  await expect(other.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
   await expect(other.locator('iframe')).toHaveCount(0)
   await other.close()
 })
