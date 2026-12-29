@@ -79,7 +79,9 @@ for (const [device, use] of [
         await back(page).click()
         await expect.poll(() => path(page)).toBe('/')
       }
-      await expect(back(page)).toHaveCount(0)
+      // On a phone, Overview now has a separate Sessions destination in its history.
+      if (device === 'phone') await expect(back(page)).toBeVisible()
+      else await expect(back(page)).toHaveCount(0)
       expect(page.url().startsWith(loadState().baseURL)).toBe(true)
       await kill(first.id)
       await kill(second.id)

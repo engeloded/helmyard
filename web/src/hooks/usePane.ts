@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { focusSession } from '@/lib/focusSession'
-import { sessionOf } from '@/lib/workspace/address'
+import { sessionIsTaken, sessionOf } from '@/lib/workspace/address'
 import { askWindow, hearKeys, openPageAt } from '@/lib/workspace/ask'
 import { hearClicks } from '@/lib/workspace/clicks'
 import { TYPED_INTO } from '@/lib/useHeightAboveKeyboard'
@@ -41,6 +41,7 @@ export function usePane() {
             return true
           }
           const next = sessionOf(nextLocation.href)
+          if (next && nextLocation.state.paneBack === nextLocation.href) return sessionIsTaken(next, panePlace().others)
           if (!next || next.ref === sessionOf(currentLocation.href)?.ref || !isElsewhere(next.ref)) return false
           openPageAt({ href: nextLocation.href, place: 'here' })
           return true

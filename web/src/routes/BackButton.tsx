@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { closeTopLayer, leaveLayers, onLayerEntry, useHasLayers } from '@/lib/backLayers'
 import { useCloseRequest } from '@/lib/closeRequest'
 import { usePanePlace } from '@/hooks/usePane'
-import { sessionOf } from '@/lib/workspace/address'
+import { sessionIsTaken, sessionOf } from '@/lib/workspace/address'
 import { IN_PANE } from '@/lib/workspace/pane'
 import { usePaneHistory } from '@/lib/workspace/paneHistory'
 import { NAV_ITEMS, isActive } from './Nav'
@@ -84,10 +84,9 @@ function useBackInPane(parent: string | undefined) {
   const { others } = usePanePlace()
   const pages = usePaneHistory()
   if (!IN_PANE) return undefined
-  const open = sessionOf(history.location.href)?.ref
   const previous = pages.slice(0, -1).findLast((href) => {
-    const ref = sessionOf(href)?.ref
-    return !ref || ref === open || !others.some((other) => sessionOf(other)?.ref === ref)
+    const target = sessionOf(href)
+    return !target || !sessionIsTaken(target, others)
   })
   const to = previous ?? parent
   return to ? () => history.replace(to, { paneBack: to }) : undefined
@@ -104,14 +103,14 @@ export function useSystemBack() {
 }
 
 /** The one Back button of the app, in the header of every page. */
-export function BackButton() {
+export function BackButton({ iconOnly = false }: { iconOnly?: boolean } = {}) {
   const back = useBack()
   if (!back) return null
   return (
     <Tip label="Back">
       <Button variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 gap-1 px-2" aria-label="Back" onClick={back}>
         <ArrowLeft className="h-4 w-4" />
-        {!IN_PANE && <span className="hidden lg:inline">Back</span>}
+        {!IN_PANE && !iconOnly && <span className="hidden lg:inline">Back</span>}
       </Button>
     </Tip>
   )

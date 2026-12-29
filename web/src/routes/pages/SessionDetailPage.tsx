@@ -290,7 +290,7 @@ export function SessionDetailPage() {
   }
   const isWide = useWideScreen()
   const hasSidebar = useSidebarLayout()
-  const backButton = IN_PANE || hasSidebar ? <BackButton /> : <ToList from={sessionId} />
+  const backButton = IN_PANE ? <BackButton /> : hasSidebar ? null : <ToList from={sessionId} />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
   const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''

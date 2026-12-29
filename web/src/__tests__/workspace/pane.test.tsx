@@ -122,6 +122,20 @@ describe('a page in a pane', () => {
     expect(said('open')).toEqual([])
   })
 
+  it.each([
+    ['chat', 'terminal'],
+    ['terminal', 'chat'],
+  ])('returns to the %s view when another pane shows the %s view', async (view, other) => {
+    const session = `/sessions/a?view=${view}`
+    const router = await show(session)
+    await hear({ kind: 'go', href: '/history', replace: false })
+    await place([`/sessions/a?view=${other}`])
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back' })))
+    await waitFor(() => expect(router.state.location.href).toBe(session))
+    expect(said('open')).toEqual([])
+  })
+
   it('hands over the shortcuts, and says that the user is in it', async () => {
     await show()
     fireEvent.keyDown(window, { code: 'KeyD', key: 'D', altKey: true, shiftKey: true })

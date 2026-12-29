@@ -201,7 +201,7 @@ function Shell() {
           style={shellStyle}
         >
           <Canopy />
-          {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} />}
+          {hasSidebar && <Sidebar back={workspace.isActive ? undefined : <BackButton iconOnly />} bell={bell} install={installPrompt} onNew={launch} />}
           {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             {showHeader && (

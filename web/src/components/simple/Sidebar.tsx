@@ -20,6 +20,7 @@ import { SessionList } from './SessionList'
 import { WaitNews } from './WaitNews'
 
 interface SidebarProps {
+  back?: ReactNode
   bell: ReactNode
   install: InstallPromptState
   /** Starts a session, on that server when one is named. */
@@ -28,7 +29,7 @@ interface SidebarProps {
 
 /** Sidebar keeps the sessions, navigation and app controls beside the page.
  *  It collapses to a column of tiles, and in a narrow window it opens over the page. */
-export function Sidebar({ bell, install, onNew }: SidebarProps) {
+export function Sidebar({ back, bell, install, onNew }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
   const { hasTabs } = useShell()
   const [isOver, setOver] = useState(false)
@@ -49,6 +50,7 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
       className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? 'w-[16.5rem] xl:w-72' : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
     >
       <WaitNews />
+      {back && <div className="flex shrink-0 px-2 empty:hidden">{back}</div>}
       {isOpen ? (
         <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
       ) : (

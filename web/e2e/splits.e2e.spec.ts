@@ -214,6 +214,19 @@ test('Chat and the terminal of one session stand side by side', async ({ page })
   await page.reload()
   await expect(upper.locator('.xterm')).toBeVisible()
   await expect(lower.locator('[data-chat]')).toBeAttached()
+
+  // Back in either pane can restore its own view while the other still shows this session.
+  for (const [pane, content, sibling] of [
+    [lower, '[data-chat]', upper.locator('.xterm')],
+    [upper, '.xterm', lower.locator('[data-chat]')],
+  ] as const) {
+    await pane.locator(content).click()
+    await sidebar(page).getByRole('link', { name: 'History' }).click()
+    await expect(pane.getByRole('searchbox', { name: 'Search sessions' })).toBeVisible()
+    await pane.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(pane.locator(content)).toBeVisible()
+    await expect(sibling).toBeVisible()
+  }
 })
 
 test('a reload brings the panes back, and a page of its own address opens in one', async ({ page }) => {
