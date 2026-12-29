@@ -34,6 +34,7 @@ import (
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
 	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 const (
@@ -83,7 +84,9 @@ type Config struct {
 	Waits func() []notifier.Wait
 	// Paused are the sessions that a usage limit stopped; nil knows of none.
 	Paused func() map[string]harness.Limit
-	Bell   *notifier.InApp
+	// Activity says how each session stands; nil knows of none.
+	Activity func() map[string]watcher.Activity
+	Bell     *notifier.InApp
 	// AlertSwitches are the kinds of alert that the user wants; nil has none to choose.
 	AlertSwitches *notifier.Switches
 	// Tell sends an alert that is about no session, once; nil tells nobody.
@@ -268,6 +271,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"PATCH /api/sessions/{id}":                s.patchSession,
 		"DELETE /api/sessions/{id}":               s.deleteSession,
 		"POST /api/sessions/{id}/resume":          s.resume,
+		"POST /api/sessions/{id}/seen":            s.seen,
 		"POST /api/sessions/{id}/kill":            s.kill,
 		"GET /api/sessions/{id}/terminal":         s.terminal,
 		"GET /api/sessions/{id}/terminal/check":   s.terminalCheck,

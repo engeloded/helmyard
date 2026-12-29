@@ -56,6 +56,15 @@ Neither agent offers one interface for all that Helmyard shows, so it combines t
 - **The screen.** Some things appear only in the terminal, such as a permission dialog, the folder trust question or the
   current mode. The daemon reads the pane through tmux.
 
+From these the daemon also says how each session stands (`internal/daemon/activity.go`). An open question comes first, then an
+unseen finished turn. Else Claude Code's own file of its process tells whether it works, and Codex's rollout whether its last turn
+ended. What Codex cannot tell: a background terminal that outlives a turn (the session shows as finished or idle, and Codex is not
+called again for it), and a permission request while its hook is not installed or not approved (it shows as running). Without
+hooks neither agent ever shows needs you or finished.
+
+The ledger keeps, for each session, the last turn whose end you have seen. It is named by when the turn ended, not by the wait,
+since Claude's later notice writes the marker again. Signals for scripts say `finished` until the session goes on, whoever looked.
+
 The session files and the screen can change with any release of an agent. What knows their formats is in `internal/harness`,
 `internal/chat` and `internal/watcher`, and the dialogs are handled in `internal/supervisor`. Look there first when an agent
 update breaks something.

@@ -125,6 +125,17 @@ async function openStart() {
   return { dialog, field }
 }
 
+describe('the sessions of a ticket', () => {
+  it('does not call one ended that the live list does not have yet', async () => {
+    world.snapshot = snapshotOf([])
+    page()
+    const link = await screen.findByRole('link', { name: /session/ })
+    expect(link).toHaveAttribute('data-session', 's1')
+    expect(link).toHaveTextContent('not known')
+    expect(link).not.toHaveTextContent('ended')
+  })
+})
+
 describe('starting a ticket action', () => {
   it('fills the dialog from the action and sends the edited text as it is', async () => {
     api.prompt.mockResolvedValue(answer())

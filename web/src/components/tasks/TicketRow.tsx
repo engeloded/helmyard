@@ -4,13 +4,16 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { StateDot } from '@/components/StateDot'
-import type { LiveSession, Ticket, TicketAction } from '@/api/types'
+import type { LiveSession, Ticket, TicketAction, Snapshot } from '@/api/types'
 import { sessionLabel } from '@/lib/sessionName'
+import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
+import { useAway } from '@/hooks/useAway'
 import { Tip } from '@/components/ui/tip'
 
 export interface TicketContext {
   sessions: ReadonlyMap<string, LiveSession>
-  waiting: ReadonlySet<string>
+  /** What the sessions wait for. */
+  snapshot: Snapshot | null
   onStart: (ticket: Ticket, action: TicketAction) => void
 }
 
@@ -57,10 +60,14 @@ export function TicketActions({ ticket, onStart }: { ticket: Ticket } & Pick<Tic
 }
 
 /** The ticket's sessions, each a link with its state. */
-export function TicketSessions({ ticket, sessions, waiting }: { ticket: Ticket } & Pick<TicketContext, 'sessions' | 'waiting'>) {
+export function TicketSessions({ ticket, sessions, snapshot }: { ticket: Ticket } & Pick<TicketContext, 'sessions' | 'snapshot'>) {
+  const isAway = useAway()
   return ticket.session_ids.map((id) => {
     const session = sessions.get(id)
-    const state = waiting.has(id) ? 'needs you' : session?.agent_exited ? 'agent ended' : (session?.state ?? 'running')
+    // The tickets name no session that has ended: one that the live list lacks is not known yet.
+    const view = session ? viewOf(session, waitFor(snapshot, id), isAway(id)) : 'away'
+    const { tone, label } = LOOKS[view]
+    const state = session?.agent_exited && view === 'ended' ? 'agent ended' : label
     return (
       <Link
         key={id}
@@ -69,7 +76,7 @@ export function TicketSessions({ ticket, sessions, waiting }: { ticket: Ticket }
         data-session={id}
         className="inline-flex min-w-0 max-w-full min-tap-44 items-center gap-1.5 text-xs underline-offset-2 hover:underline"
       >
-        <StateDot tone={waiting.has(id) ? 'waiting' : state === 'running' ? 'live' : 'quiet'} label={state} />
+        <StateDot tone={tone} label={state} />
         <span className="min-w-0 truncate">{session ? sessionLabel(session) : 'session'}</span>
         <span className="text-muted-foreground" aria-hidden="true">
           {state}
@@ -103,7 +110,7 @@ export function TicketRow({ ticket, ...context }: { ticket: Ticket } & TicketCon
       </div>
       {ticket.session_ids.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-          <TicketSessions ticket={ticket} sessions={context.sessions} waiting={context.waiting} />
+          <TicketSessions ticket={ticket} sessions={context.sessions} snapshot={context.snapshot} />
         </div>
       )}
     </li>

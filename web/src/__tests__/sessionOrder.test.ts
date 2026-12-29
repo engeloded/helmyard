@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Asks } from '../api/types'
 import type { ListedSession } from '../hooks/useSessionSource'
-import { arrange, hiddenWaits, inOrder, keepOrder } from '../lib/sessionOrder'
+import { arrange, hiddenWaits, inOrder, keepOrder, waitCount, waitsOn } from '../lib/sessionOrder'
 import { make, waitOf } from './homeWorld'
 
 // The order of the list beside a session: what blocks an agent, what is finished, then the groups by age.
@@ -77,9 +77,23 @@ describe('keepOrder', () => {
   })
 })
 
+describe('what counts as waiting', () => {
+  // The tiles, the way back to the list and both server filters count with these.
+  it('is a question alone, and never a finished turn', () => {
+    const source = {
+      sessions: [listed('a', 1, { asks: 'question' }), listed('b', 2, { asks: 'message' }), listed('c', 3, { asks: 'message' })],
+      outside: [{ server: 'x', wait: waitOf({ key: 'o', asks: 'message' }) }],
+    }
+    expect(waitCount(source)).toBe(1)
+    expect(waitCount(source, 'a')).toBe(0)
+    expect(waitsOn(source, 'x')).toBe(false)
+    expect(waitsOn(source, '')).toBe(true)
+  })
+})
+
 describe('hiddenWaits', () => {
   it('counts what waits on the servers that the filter hides', () => {
-    const sessions = [listed('a', 1, { server: 'x', asks: 'question' }), listed('b', 2, { server: 'y', asks: 'message' }), listed('c', 3, { server: 'y', asks: 'question', stale: true }), listed('d', 4, { server: 'y' })]
+    const sessions = [listed('a', 1, { server: 'x', asks: 'question' }), listed('b', 2, { server: 'y', asks: 'dialog' }), listed('b2', 2, { server: 'y', asks: 'message' }), listed('b3', 2, { server: 'y', asks: 'message' }), listed('c', 3, { server: 'y', asks: 'question', stale: true }), listed('d', 4, { server: 'y' })]
     expect(hiddenWaits({ sessions, outside: [] }, 'x')).toEqual({ count: 1, servers: ['y'] })
     expect(hiddenWaits({ sessions, outside: [] }, null)).toEqual({ count: 0, servers: [] })
   })

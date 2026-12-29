@@ -182,6 +182,18 @@ func (r *reader) flag(to *bool) func(*yaml.Node, field) {
 	}
 }
 
+// minutes reads a whole number of minutes, up to a day.
+func (r *reader) minutes(to *int) func(*yaml.Node, field) {
+	return func(n *yaml.Node, f field) {
+		value, err := strconv.Atoi(n.Value)
+		if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!int" || err != nil || value < 0 || value > 24*60 {
+			r.fail(n, f, "needs a whole number of minutes from 0 to 1440")
+			return
+		}
+		*to = value
+	}
+}
+
 // oneOf reads a word of a fixed set.
 func oneOf[T ~string](r *reader, to *T, allowed ...T) func(*yaml.Node, field) {
 	return func(n *yaml.Node, f field) {

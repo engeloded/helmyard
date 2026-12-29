@@ -680,6 +680,17 @@ describe('SettingsPage: what a choice decides', () => {
     expect(screen.getByLabelText('Hide details in pop-ups')).toBeInTheDocument()
   })
 
+  it('takes a number of minutes, and writes it as a number', async () => {
+    const seen: ConfigField[] = [{ path: 'alerts.seen_within_minutes', type: 'number', default: 5, description: 'Minutes without input.' }]
+    await start('alerts:\n  seen_within_minutes: 3\n', 'notifications', { fields: [...fields, ...seen] })
+    const box = screen.getByLabelText('Seen needs input within (minutes)')
+    expect(box).toHaveValue(3)
+    expect(box).toHaveAttribute('inputmode', 'numeric')
+    type('Seen needs input within (minutes)', '0')
+    await showFile()
+    expect(area().value).toBe('alerts:\n  seen_within_minutes: 0\n')
+  })
+
   it('has a switch for the update check of Codex, off unless the file turns it on', async () => {
     const updates: ConfigField[] = [
       { path: 'updates', type: 'group', description: 'New releases.' },
