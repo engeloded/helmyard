@@ -2,87 +2,158 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/gorilla/websocket"
 
 	"github.com/engeloded/helmyard/internal/peer"
 	"github.com/engeloded/helmyard/internal/servers"
 )
 
 const (
-	enrollWithin   = 45 * time.Second
-	maxSSHPassword = 1024 // bytes supplied to the one-shot SSH password prompt
+	enrollWithin     = 3 * time.Minute
+	maxEnrollMessage = 8 << 10 // JSON escaping can grow an answer sixfold.
+	maxEnrollAnswer  = 1022    // OpenSSH reserves a byte for the answer’s final newline.
 )
 
-var (
-	sshUser = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.+-]{0,63}$`)
-	sshHost = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,252}$`)
-)
+var errEnrollmentDeclined = errors.New("nothing was changed")
 
-func (s *Server) enrollServer(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Host     string `json:"host"`
-		User     string `json:"user"`
-		Port     *int   `json:"port"`
-		Name     string `json:"name"`
-		Password string `json:"password"`
-	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	decoder.DisallowUnknownFields()
-	if !readJSON(w, decoder, &in, true) {
+type enrollmentStart struct {
+	Type      string `json:"type"`
+	Address   string `json:"address"`
+	Name      string `json:"name,omitempty"`
+	UseOwnSSH bool   `json:"use_own_ssh,omitempty"`
+}
+
+type enrollmentMessage struct {
+	Type   string `json:"type"`
+	ID     string `json:"id,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+	Text   string `json:"text,omitempty"`
+	Key    string `json:"key,omitempty"`
+	Error  string `json:"error,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	servers.EnrollmentReview
+}
+
+type enrollmentReply struct {
+	Type    string  `json:"type"`
+	ID      string  `json:"id"`
+	Value   *string `json:"value,omitempty"`
+	Approve *bool   `json:"approve,omitempty"`
+}
+
+func (s *Server) enrollServerWS(w http.ResponseWriter, r *http.Request) {
+	if loginOf(r) == "" {
+		writeJSON(w, http.StatusUnauthorized, apiError{Error: "log in from the app first"})
 		return
 	}
-	address, err := enrollmentAddress(in.Host, in.User, in.Port)
-	if err != nil {
-		writeError(w, r, err)
+	if !enrollmentOrigin(r) {
+		writeJSON(w, http.StatusForbidden, apiError{Error: "add the server from the app's own page"})
 		return
-	}
-	name := strings.TrimSpace(in.Name)
-	if name != peer.Plain(name, maxLabel) {
-		writeError(w, r, invalidRequest("the name has to be one line of up to 60 characters"))
-		return
-	}
-	if in.Password != "" {
-		if !s.permitsSSHPassword(r) {
-			writeJSON(w, http.StatusForbidden, apiError{Error: "SSH passwords can only be entered in the app over HTTPS or on this machine", Reason: "ssh_password_needs_secure_origin"})
-			return
-		}
-		if len(in.Password) > maxSSHPassword || strings.ContainsAny(in.Password, "\x00\r\n") {
-			writeError(w, r, invalidRequest("the SSH password must be one line of at most 1024 bytes"))
-			return
-		}
 	}
 	done, ok := s.begin(w, r)
 	if !ok {
 		return
 	}
 	defer done()
-	ctx, cancel := context.WithTimeout(r.Context(), enrollWithin)
-	defer cancel()
-	defer s.hold(r, &canceler{cancel})()
-	password := []byte(in.Password)
-	in.Password = ""
-	defer clear(password)
-	added, err := s.cfg.Servers.Enroll(ctx, address, name, s.cfg.ServerName, password)
+	conn, err := upgrade(w, r, feedProtocol)
 	if err != nil {
-		s.writeEnrollmentError(w, r, ctx, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"key": added.Key, "name": added.Name, "address": added.Address})
+	defer conn.Close()
+	defer s.hold(r, conn)()
+	conn.SetReadLimit(maxEnrollMessage)
+	_ = conn.SetReadDeadline(time.Now().Add(s.limits.peerTimeout))
+	ctx, cancel := context.WithTimeout(r.Context(), enrollWithin)
+	defer cancel()
+	socket := enrollmentSocket{conn: conn, stall: s.limits.stall, replies: make(chan enrollmentReply, 1)}
+	start, err := readEnrollmentJSON[enrollmentStart](conn)
+	if err != nil {
+		var bad invalidRequest
+		if errors.As(err, &bad) {
+			socket.fail(ctx, bad)
+		}
+		return
+	}
+	opts, err := enrollmentOptions(start, s.cfg.ServerName)
+	if err != nil {
+		socket.fail(ctx, err)
+		return
+	}
+	if s.permitsSSHPrompts(r) {
+		opts.Prompt = socket.prompt
+	}
+	opts.Review = socket.review
+	socket.serve(ctx, cancel, s.limits, func() {
+		added, err := s.cfg.Servers.EnrollInteractive(ctx, opts)
+		if err != nil {
+			socket.fail(ctx, err)
+			return
+		}
+		_ = socket.send(enrollmentMessage{
+			Type: "added", Key: added.Key,
+			EnrollmentReview: servers.EnrollmentReview{Name: added.Name, Address: added.Address},
+		})
+	})
 }
 
-// permitsSSHPassword relies on the guard's cookie authentication and allowed-origin checks.
-// The browser's Origin describes its connection even when a trusted proxy terminates TLS.
-func (s *Server) permitsSSHPassword(r *http.Request) bool {
-	if loginOf(r) == "" {
+func enrollmentOptions(start enrollmentStart, hubName string) (servers.EnrollmentOptions, error) {
+	if start.Type != "start" {
+		return servers.EnrollmentOptions{}, invalidRequest("start the SSH setup first")
+	}
+	address := strings.TrimSpace(start.Address)
+	if !validEnrollmentAddress(address) {
+		return servers.EnrollmentOptions{}, invalidRequest("enter an SSH address or SSH configuration name")
+	}
+	name := strings.TrimSpace(start.Name)
+	if name != peer.Plain(name, maxLabel) {
+		return servers.EnrollmentOptions{}, invalidRequest("the name has to be one line of up to 60 characters")
+	}
+	return servers.EnrollmentOptions{Address: address, Name: name, HubName: hubName, UseOwnSSH: start.UseOwnSSH}, nil
+}
+
+func validEnrollmentAddress(address string) bool {
+	if !servers.ValidAddress(address) {
 		return false
 	}
+	if !strings.HasPrefix(address, "ssh://") {
+		return true
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	if u.User != nil {
+		if _, supplied := u.User.Password(); supplied || !servers.ValidAddress(u.User.Username()+"@"+u.Hostname()) {
+			return false
+		}
+	}
+	if u.Port() == "" {
+		return true
+	}
+	port, err := strconv.Atoi(u.Port())
+	return err == nil && port >= 1 && port <= 65535
+}
+
+// The authenticated browser's Origin describes its connection even when a
+// trusted proxy terminates TLS. Forwarded headers never enable prompts.
+func enrollmentOrigin(r *http.Request) bool {
+	host := strings.ToLower(r.Host)
+	origin := strings.ToLower(r.Header.Get("Origin"))
+	return origin == "https://"+host || origin == "http://"+host
+}
+
+func (s *Server) permitsSSHPrompts(r *http.Request) bool {
 	host := strings.ToLower(r.Host)
 	switch strings.ToLower(r.Header.Get("Origin")) {
 	case "https://" + host:
@@ -96,34 +167,140 @@ func (s *Server) permitsSSHPassword(r *http.Request) bool {
 	}
 }
 
-func enrollmentAddress(host, user string, port *int) (string, error) {
-	host, user = strings.TrimSpace(host), strings.TrimSpace(user)
-	if !sshUser.MatchString(user) {
-		return "", invalidRequest("enter the SSH user name")
-	}
-	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
-		host = host[1 : len(host)-1]
-	}
-	if !sshHost.MatchString(host) && net.ParseIP(host) == nil {
-		return "", invalidRequest("enter a host name or IP address")
-	}
-	address := user + "@" + host
-	if port != nil {
-		if *port < 1 || *port > 65535 {
-			return "", invalidRequest("the SSH port must be between 1 and 65535")
+type enrollmentSocket struct {
+	conn    *websocket.Conn
+	stall   time.Duration
+	replies chan enrollmentReply
+	asking  sync.Mutex
+	writing sync.Mutex
+}
+
+func (s *enrollmentSocket) serve(ctx context.Context, cancel context.CancelFunc, limits streamLimits, run func()) {
+	heard := func() { _ = s.conn.SetReadDeadline(time.Now().Add(limits.peerTimeout)) }
+	s.conn.SetPongHandler(func(string) error { heard(); return nil })
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		defer cancel()
+		for {
+			heard()
+			reply, err := readEnrollmentJSON[enrollmentReply](s.conn)
+			if err != nil {
+				return
+			}
+			select {
+			case s.replies <- reply:
+			default:
+				return // unsolicited extra frames must not block disconnect detection
+			}
 		}
-		address = "ssh://" + user + "@" + net.JoinHostPort(host, strconv.Itoa(*port))
+	}()
+	go s.ping(ctx, cancel, limits.ping)
+	defer func() {
+		cancel()
+		_ = s.conn.Close()
+		<-readerDone
+	}()
+	run()
+}
+
+func (s *enrollmentSocket) ping(ctx context.Context, cancel context.CancelFunc, interval time.Duration) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(s.stall)) != nil {
+				cancel()
+				return
+			}
+		}
 	}
-	if !servers.ValidAddress(address) {
-		return "", invalidRequest("the SSH address is too long")
+}
+
+func readEnrollmentJSON[T any](conn *websocket.Conn) (T, error) {
+	var frame T
+	kind, raw, err := conn.ReadMessage()
+	defer clear(raw)
+	if err != nil {
+		return frame, err
 	}
-	return address, nil
+	if kind != websocket.TextMessage {
+		return frame, invalidRequest("the SSH setup expects a text message")
+	}
+	if err := json.Unmarshal(raw, &frame); err != nil {
+		return frame, invalidRequest("invalid SSH setup message")
+	}
+	return frame, nil
+}
+
+func (s *enrollmentSocket) send(message enrollmentMessage) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	_ = s.conn.SetWriteDeadline(time.Now().Add(s.stall))
+	return s.conn.WriteJSON(message)
+}
+
+func (s *enrollmentSocket) exchange(ctx context.Context, message enrollmentMessage, want string) (enrollmentReply, error) {
+	s.asking.Lock()
+	defer s.asking.Unlock()
+	if err := ctx.Err(); err != nil {
+		return enrollmentReply{}, err
+	}
+	message.ID = rand.Text()
+	if err := s.send(message); err != nil {
+		return enrollmentReply{}, err
+	}
+	select {
+	case <-ctx.Done():
+		return enrollmentReply{}, ctx.Err()
+	case reply := <-s.replies:
+		if reply.Type != want || reply.ID != message.ID {
+			return enrollmentReply{}, invalidRequest("answer the current SSH setup question first")
+		}
+		return reply, ctx.Err()
+	}
+}
+
+func (s *enrollmentSocket) prompt(ctx context.Context, prompt servers.EnrollmentPrompt) ([]byte, error) {
+	if prompt.Kind == "notice" {
+		return nil, s.send(enrollmentMessage{Type: "notice", Text: prompt.Text})
+	}
+	message := enrollmentMessage{Type: "prompt", Kind: prompt.Kind, Text: prompt.Text}
+	reply, err := s.exchange(ctx, message, "answer")
+	if err != nil {
+		return nil, err
+	}
+	if reply.Value == nil || reply.Approve != nil || len(*reply.Value) > maxEnrollAnswer || strings.ContainsAny(*reply.Value, "\x00\r\n") {
+		return nil, invalidRequest("the SSH answer must be one line of at most 1022 bytes")
+	}
+	return []byte(*reply.Value), nil
+}
+
+func (s *enrollmentSocket) review(ctx context.Context, review servers.EnrollmentReview) error {
+	reply, err := s.exchange(ctx, enrollmentMessage{Type: "review", EnrollmentReview: review}, "approve")
+	if err != nil {
+		return err
+	}
+	if reply.Approve == nil || reply.Value != nil {
+		return invalidRequest("confirm or decline the SSH setup")
+	}
+	if !*reply.Approve {
+		return errEnrollmentDeclined
+	}
+	return nil
+}
+
+func (s *enrollmentSocket) fail(ctx context.Context, err error) {
+	failure := enrollmentError(ctx, err)
+	_ = s.send(enrollmentMessage{Type: "error", Error: failure.Error, Reason: failure.Reason})
 }
 
 var enrollmentProblems = map[string]string{
 	servers.ReasonHostKey:           "the hub could not verify this machine's SSH host key. Check the host key in the hub's SSH configuration and try again",
-	servers.ReasonPasswordRefused:   "SSH did not accept the password. Check the user and password and try again",
-	servers.ReasonKeyRefused:        "SSH did not accept a key. Check that the hub can sign in to this account without a prompt and that this account accepts new keys",
+	servers.ReasonKeyRefused:        "SSH did not accept a key. Check the hub’s SSH credentials and whether the remote account accepts the enrollment key",
 	servers.ReasonNotRunning:        "Helmyard is installed there but is not running. Start its service and try again",
 	servers.ReasonNotInstalled:      "check that SSH is installed on the hub and Helmyard is installed on the remote machine",
 	servers.ReasonUnreachable:       "the hub could not reach this machine over SSH. Check the host, port, and network",
@@ -131,35 +308,27 @@ var enrollmentProblems = map[string]string{
 	servers.ReasonEnrollmentCleanup: "the connection failed and the hub could not confirm cleanup. Check Connected servers and the remote account's authorized_keys file",
 }
 
-func (s *Server) writeEnrollmentError(w http.ResponseWriter, r *http.Request, ctx context.Context, err error) {
+func enrollmentError(ctx context.Context, err error) apiError {
 	var failure *servers.Problem
 	errors.As(err, &failure)
 	switch {
 	case failure != nil && failure.Reason == servers.ReasonEnrollmentCleanup:
-		writeJSON(w, http.StatusBadGateway, apiError{Error: enrollmentProblems[failure.Reason], Reason: failure.Reason})
+		return apiError{Error: enrollmentProblems[failure.Reason], Reason: failure.Reason}
+	case errors.Is(err, errEnrollmentDeclined):
+		return apiError{Error: errEnrollmentDeclined.Error(), Reason: "ssh_enrollment_declined"}
 	case errors.Is(err, servers.ErrEnrollmentBusy):
-		writeJSON(w, http.StatusConflict, apiError{Error: err.Error(), Reason: "ssh_enrollment_busy"})
+		return apiError{Error: servers.ErrEnrollmentBusy.Error(), Reason: "ssh_enrollment_busy"}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		writeJSON(w, http.StatusGatewayTimeout, apiError{Error: "the SSH setup timed out", Reason: "ssh_enrollment_timeout"})
-	case errors.Is(ctx.Err(), context.Canceled) && s.hasEnded(r):
-		writeJSON(w, http.StatusUnauthorized, apiError{Error: "not logged in"})
+		return apiError{Error: "the SSH setup timed out", Reason: "ssh_enrollment_timeout"}
 	case errors.Is(ctx.Err(), context.Canceled):
-		writeJSON(w, http.StatusServiceUnavailable, apiError{Error: "the SSH setup was canceled", Reason: "ssh_enrollment_canceled"})
-	default:
-		writeEnrollmentFailure(w, r, err, failure)
+		return apiError{Error: "the SSH setup was canceled", Reason: "ssh_enrollment_canceled"}
 	}
-}
-
-func writeEnrollmentFailure(w http.ResponseWriter, r *http.Request, err error, failure *servers.Problem) {
-	if code, _ := classify(err); code != http.StatusInternalServerError {
-		writeError(w, r, err)
-		return
+	if code, body := classify(err); code != http.StatusInternalServerError {
+		return body
 	}
-	// SSH diagnostics and the enrollment peer's answers can contain arbitrary text.
-	// Return fixed, actionable messages without sending raw diagnostics to the browser or log.
+	// SSH diagnostics and peer answers can contain arbitrary text.
 	if failure != nil && enrollmentProblems[failure.Reason] != "" {
-		writeJSON(w, http.StatusBadGateway, apiError{Error: enrollmentProblems[failure.Reason], Reason: failure.Reason})
-		return
+		return apiError{Error: enrollmentProblems[failure.Reason], Reason: failure.Reason}
 	}
-	writeJSON(w, http.StatusBadGateway, apiError{Error: "could not add this server. Check that Helmyard is running there and can install a restricted SSH key", Reason: "ssh_enrollment_failed"})
+	return apiError{Error: "could not add this server. Check that Helmyard is running there and review the hub's SSH configuration", Reason: "ssh_enrollment_failed"}
 }

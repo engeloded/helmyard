@@ -153,27 +153,31 @@ func Ask(program, address string, terminal io.Writer, id, name, publicKey string
 	return (&Offer{stream: stream, shown: shown}).begin(id, name, publicKey)
 }
 
-// askInBackground uses the daemon's SSH setup and closes the conversation on cancellation.
-func askInBackground(ctx context.Context, program, address, id, name, publicKey string, password []byte) (*Offer, error) {
+// askWithPrompts runs the initial SSH login and closes it on cancellation. Without a prompt
+// callback it uses the daemon's noninteractive SSH setup.
+func askWithPrompts(ctx context.Context, program, address, id, name, publicKey string, ask PromptFunc) (*Offer, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	var prompt *sshPassword
-	if len(password) > 0 {
+	var prompts *enrollmentPrompts
+	if ask != nil {
 		var err error
-		prompt, err = newSSHPassword(password)
+		prompts, err = newEnrollmentPrompts(ctx, ask)
 		if err != nil {
 			return nil, err
 		}
-		defer prompt.close()
+		defer prompts.close()
 	}
-	stream, err := openBackgroundAccept(program, address, prompt)
+	stream, err := openEnrollmentAccept(program, address, prompts)
 	if err != nil {
 		return nil, err
 	}
+	if prompts != nil {
+		go prompts.serve(stream.cmd.Process.Pid)
+	}
 	stop := context.AfterFunc(ctx, func() {
-		if prompt != nil {
-			prompt.close()
+		if prompts != nil {
+			prompts.close()
 		}
 		_ = stream.Close()
 	})

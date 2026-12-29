@@ -17,9 +17,26 @@ var ErrEnrollmentBusy = errors.New("another server is being added. Try again onc
 
 var notPeerName = regexp.MustCompile(`[^0-9A-Za-z._-]+`)
 
-// Enroll adds a server after the browser has approved installing a restricted key there.
-// An optional password is used for the first login only. The ongoing link uses its own key.
-func (h *Hub) Enroll(ctx context.Context, address, name, hubName string, password []byte) (Status, error) {
+// EnrollmentOptions carries a browser's choices and conversations through one SSH enrollment.
+type EnrollmentOptions struct {
+	Address, Name, HubName string
+	UseOwnSSH              bool
+	Prompt                 PromptFunc
+	Review                 func(context.Context, EnrollmentReview) error
+}
+
+// EnrollmentReview is the exact change offered by the authenticated remote Helmyard.
+type EnrollmentReview struct {
+	Name      string `json:"name"`
+	Address   string `json:"address"`
+	File      string `json:"file,omitempty"`
+	Line      string `json:"line,omitempty"`
+	NewFile   bool   `json:"new_file,omitempty"`
+	UseOwnSSH bool   `json:"use_own_ssh,omitempty"`
+}
+
+// EnrollInteractive asks for authentication as needed, then seeks approval before applying the offer.
+func (h *Hub) EnrollInteractive(ctx context.Context, options EnrollmentOptions) (Status, error) {
 	if !h.enrolling.TryLock() {
 		return Status{}, ErrEnrollmentBusy
 	}
@@ -28,38 +45,94 @@ func (h *Hub) Enroll(ctx context.Context, address, name, hubName string, passwor
 	if err != nil {
 		return Status{}, &Problem{Reason: ReasonNotInstalled, Text: "SSH is not installed on this Helmyard's machine"}
 	}
-	return h.enroll(ctx, program, address, name, hubName, password)
+	return h.enrollWithOptions(ctx, program, options)
 }
 
-func (h *Hub) enroll(ctx context.Context, program, address, name, hubName string, password []byte) (Status, error) {
-	pair, err := NewPair()
-	if err != nil {
-		return Status{}, err
+func (h *Hub) enrollWithOptions(ctx context.Context, program string, options EnrollmentOptions) (Status, error) {
+	if options.Review == nil {
+		return Status{}, errors.New("SSH enrollment requires approval")
 	}
-	caller := strings.Trim(notPeerName.ReplaceAllString(hubName, "-"), "-")
-	offer, err := askInBackground(ctx, program, address, NewPeerID(), cmp.Or(caller[:min(len(caller), 60)], "helmyard"), pair.Public, password)
+	var pair Pair
+	credential := store.CredentialUserSSH
+	if !options.UseOwnSSH {
+		var err error
+		if pair, err = NewPair(); err != nil {
+			return Status{}, err
+		}
+		credential = store.CredentialOwnKey
+	}
+	caller := strings.Trim(notPeerName.ReplaceAllString(options.HubName, "-"), "-")
+	offer, err := askWithPrompts(ctx, program, options.Address, NewPeerID(), cmp.Or(caller[:min(len(caller), 60)], "helmyard"), pair.Public, options.Prompt)
 	if err != nil {
 		return Status{}, err
 	}
 	defer func() { _ = offer.Close() }()
 	row := store.Server{
-		Key: NewKey(), ServerID: offer.Hello.ServerID, Name: cmp.Or(name, offer.Hello.Name, peer.Plain(address, 60)),
-		Transport: store.TransportSSH, Address: address, Credential: store.CredentialOwnKey, BellMark: store.NoBellMark,
+		Key: NewKey(), ServerID: offer.Hello.ServerID, Name: cmp.Or(options.Name, offer.Hello.Name, peer.Plain(options.Address, 60)),
+		Transport: store.TransportSSH, Address: options.Address, Credential: credential, BellMark: store.NoBellMark,
 	}
 	if err := h.checkEnrollment(offer.Hello, row); err != nil {
 		return Status{}, err
 	}
-	if err := pair.Save(h.cfg.DataDir, row.Key); err != nil {
+	review := EnrollmentReview{Name: row.Name, Address: row.Address, UseOwnSSH: options.UseOwnSSH}
+	if !options.UseOwnSSH {
+		review.File, review.Line, review.NewFile = offer.File, offer.Line, offer.NewFile
+	}
+	if err := options.Review(ctx, review); err != nil {
 		return Status{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Status{}, err
+	}
+	if options.UseOwnSSH {
+		err = h.connectWithOwnSSH(ctx, row)
+	} else {
+		err = h.installEnrollmentKey(ctx, offer, row, pair)
+	}
+	if err != nil {
+		return Status{}, err
+	}
+	return Status{Key: row.Key, Name: row.Name, Address: row.Address, State: Connecting, OwnSSH: options.UseOwnSSH,
+		Alerts: offer.Hello.Alerts, MissingHooks: offer.Hello.MissingHooks}, nil
+}
+
+func (h *Hub) connectWithOwnSSH(ctx context.Context, row store.Server) error {
+	through, err := h.cfg.Transport(row)
+	if err != nil {
+		return err
+	}
+	link, err := verifyEnrollment(ctx, through, row.ServerID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = link.Close() }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return h.Add(row)
+}
+
+func (h *Hub) installEnrollmentKey(ctx context.Context, offer *Offer, row store.Server, pair Pair) error {
+	if err := pair.Save(h.cfg.DataDir, row.Key); err != nil {
+		return err
 	}
 	recorded, err := h.activateEnrollment(ctx, offer, row)
-	if err != nil {
-		if !recorded {
-			err = errors.Join(err, Forget(h.cfg.DataDir, row.Key))
-		}
-		return Status{}, err
+	if err != nil && !recorded {
+		return errors.Join(err, Forget(h.cfg.DataDir, row.Key))
 	}
-	return Status{Key: row.Key, Name: row.Name, Address: row.Address, State: Connecting}, nil
+	return err
+}
+
+func verifyEnrollment(ctx context.Context, through Transport, serverID string) (*peer.Link, error) {
+	link, err := Connect(ctx, through)
+	if err != nil {
+		return nil, err
+	}
+	if link.Hello.ServerID != serverID {
+		_ = link.Close()
+		return nil, &Problem{Reason: ReasonOther, Text: "another Helmyard answered the test connection"}
+	}
+	return link, nil
 }
 
 // checkEnrollment rejects a known conflict before the remote account is changed.
@@ -100,14 +173,11 @@ func (h *Hub) activateEnrollment(ctx context.Context, offer *Offer, row store.Se
 	if err := offer.Write(); err != nil {
 		return false, err
 	}
-	link, err := Connect(ctx, through)
+	link, err := verifyEnrollment(ctx, through, row.ServerID)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = link.Close() }()
-	if link.Hello.ServerID != row.ServerID {
-		return false, &Problem{Reason: ReasonOther, Text: "another Helmyard answered the test connection"}
-	}
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}

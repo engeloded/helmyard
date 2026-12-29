@@ -89,55 +89,64 @@ func (s SSH) Open(context.Context) (Stream, error) {
 	if !ValidAddress(s.Address) {
 		return nil, &Problem{Reason: ReasonFailed, Text: "this is no address for SSH", NeedsUser: true}
 	}
-	return s.openBackground(s.arguments(), nil, endWithin)
+	return s.openBackground(s.arguments(), nil, nil, endWithin)
 }
 
-func (s SSH) openBackground(args, env []string, grace time.Duration) (*process, error) {
+func (s SSH) openBackground(args, env []string, diagnostic io.Writer, grace time.Duration) (*process, error) {
 	cmd := exec.Command(s.Program, args...)
 	if len(env) > 0 {
 		cmd.Env = append(cmd.Environ(), env...)
 	}
 	// A group of its own, so that its end is also that of the jump hosts' ssh.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	p := &process{cmd: cmd, own: s.KeyFile != "", password: len(env) > 0, group: true, grace: grace}
+	p := &process{cmd: cmd, own: s.KeyFile != "", group: true, grace: grace}
 	cmd.Stderr = &p.errors
+	if diagnostic != nil {
+		cmd.Stderr = io.MultiWriter(cmd.Stderr, diagnostic)
+	}
 	if err := p.start(); err != nil {
 		return nil, &Problem{Reason: ReasonFailed, Text: "ssh could not be started: " + err.Error(), NeedsUser: true}
 	}
 	return p, nil
 }
 
-func openBackgroundAccept(program, address string, prompt *sshPassword) (*process, error) {
+func openEnrollmentAccept(program, address string, prompts *enrollmentPrompts) (*process, error) {
 	if !ValidAddress(address) {
 		return nil, errors.New("this is no address for SSH")
 	}
 	ssh := SSH{Program: program, Address: address}
 	args := ssh.arguments()
 	args[len(args)-1] = find("peers accept 2>/dev/null")
-	if prompt == nil {
-		return ssh.openBackground(args, nil, undoWithin)
+	if prompts == nil {
+		return ssh.openBackground(args, nil, nil, undoWithin)
 	}
+	args = append([]string{
+		"-o", "BatchMode=no",
+		"-o", "StrictHostKeyChecking=ask",
+		"-o", "VerifyHostKeyDNS=no",
+		"-o", "NoHostAuthenticationForLocalhost=no",
+		"-o", "LogLevel=INFO",
+	}, args...)
 	executable, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	env := []string{"SSH_ASKPASS=" + executable, "SSH_ASKPASS_REQUIRE=force", sshPasswordSocket + "=" + prompt.listener.Addr().String()}
-	return ssh.openBackground(passwordArguments(args), env, undoWithin)
+	env := []string{"SSH_ASKPASS=" + executable, "SSH_ASKPASS_REQUIRE=force", "SSH_ASKPASS_PROMPT=", enrollmentPromptSocket + "=" + prompts.listener.Addr().String()}
+	return ssh.openBackground(args, env, prompts, undoWithin)
 }
 
 // process is a running ssh as a stream.
 type process struct {
 	io.Writer
 	io.Reader
-	in, out  io.Closer
-	cmd      *exec.Cmd
-	own      bool // with a key of this connection
-	password bool // with a supplied enrollment password
-	group    bool
-	grace    time.Duration
-	errors   tail
-	ended    sync.Once
-	status   int
+	in, out io.Closer
+	cmd     *exec.Cmd
+	own     bool // with a key of this connection
+	group   bool
+	grace   time.Duration
+	errors  tail
+	ended   sync.Once
+	status  int
 }
 
 func (p *process) start() error {
@@ -177,9 +186,6 @@ func (p *process) Close() error { p.end(); return nil }
 func (p *process) Why() error {
 	p.end()
 	if problem := explain(p.status, p.errors.String(), p.own); problem != nil {
-		if p.password && problem.Reason == ReasonKeyRefused {
-			return &Problem{Reason: ReasonPasswordRefused, Text: "SSH did not accept the password", NeedsUser: true}
-		}
 		return problem
 	}
 	return nil

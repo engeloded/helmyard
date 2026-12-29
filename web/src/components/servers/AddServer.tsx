@@ -1,111 +1,208 @@
 import { Plus } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
-import { enrollServer } from '@/api/client'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { openServerEnrollment } from '@/api/serverEnrollment'
+import type { EnrollmentConnection, EnrollmentEvent, EnrollmentPrompt, EnrollmentReply, EnrollmentReview, ServerEnrollment } from '@/api/servers'
 import { DialogError } from '@/components/DialogError'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { useDialogAction } from '@/hooks/useDialogAction'
 import { isCommonName } from '@/lib/loginAddress'
 import { useShell } from '@/routes/shellContext'
 
 export function AddServer() {
   const [open, setOpen] = useState(false)
-  const { pending, error, run, onOpenChange, clearError } = useDialogAction(() => setOpen(false))
   return (
-    <Dialog open={open} onOpenChange={(next) => {
-      if (next) {
-        clearError()
-        setOpen(true)
-      } else onOpenChange(false)
-    }}>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="min-tap-44 gap-1.5">
           <Plus aria-hidden="true" className="h-4 w-4" />
           Add server
         </Button>
       </DialogTrigger>
-      {open && <AddServerForm pending={pending} error={error} run={run} onClose={() => setOpen(false)} />}
+      {open && <AddServerForm onClose={() => setOpen(false)} />}
     </Dialog>
   )
 }
 
-interface AddServerFormProps {
-  pending: boolean
-  error: string | null
-  run: (action: () => Promise<void>) => Promise<void>
-  onClose: () => void
-}
+type Step = 'address' | 'waiting' | EnrollmentPrompt | EnrollmentReview
 
-function AddServerForm({ pending, error, run, onClose }: AddServerFormProps) {
+function AddServerForm({ onClose }: { onClose: () => void }) {
   const { refreshServers, toast } = useShell()
-  const passwordField = useRef<HTMLInputElement>(null)
-  const { protocol, hostname } = window.location
-  const canSendPassword = window.isSecureContext && (protocol === 'https:' || protocol === 'http:' &&
-    (isCommonName(hostname) || hostname.endsWith('.helmyard.localhost')))
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (pending) return
-    const data = new FormData(event.currentTarget)
-    const host = String(data.get('host')).trim()
-    const user = String(data.get('user')).trim()
-    const port = String(data.get('port')).trim()
-    const name = String(data.get('name')).trim()
-    const password = passwordField.current?.value ?? ''
-    if (passwordField.current) passwordField.current.value = ''
-    void run(async () => {
-      const added = await enrollServer({ host, user, ...(port && { port: Number(port) }), ...(name && { name }), ...(password && { password }) })
-      refreshServers?.()
-      toast({ title: `${added.name} was added` })
-      onClose()
-    })
+  const connection = useRef<EnrollmentConnection>(undefined)
+  const [server, setServer] = useState<ServerEnrollment>({ address: '' })
+  const [step, setStep] = useState<Step>('address')
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const close = useCallback(() => {
+    connection.current?.close()
+    connection.current = undefined
+  }, [])
+  useEffect(() => close, [close])
+
+  const fail = (message: string) => {
+    close()
+    setError(message)
+    setStep('address')
   }
-  const plain = { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off' } as const
+  const onEvent = (event: EnrollmentEvent) => {
+    switch (event.type) {
+      case 'error':
+        fail(event.error)
+        break
+      case 'added':
+        refreshServers?.()
+        toast({ title: `${event.name} was added` })
+        onClose()
+        break
+      case 'prompt':
+        if (!canAnswerPrompt()) {
+          fail('Open Helmyard over HTTPS or on this machine to answer SSH prompts')
+          break
+        }
+        setStep(event)
+        break
+      case 'review':
+        setNotice('')
+        setStep(event)
+        break
+      case 'notice':
+        setNotice((last) => (last ? `${last}\n${event.text}` : event.text).slice(-4096))
+        break
+    }
+  }
+  const start = (draft: ServerEnrollment) => {
+    setServer(draft)
+    setError(null)
+    setNotice('')
+    setStep('waiting')
+    try {
+      connection.current = openServerEnrollment(draft, onEvent)
+    } catch {
+      fail('Helmyard could not open the SSH setup connection')
+    }
+  }
+  const reply = (answer: EnrollmentReply) => {
+    setStep('waiting')
+    connection.current?.send(answer)
+  }
   return (
     <DialogContent>
       <DialogHeader>
         <DialogTitle>Add server</DialogTitle>
-        <DialogDescription>
-          Helmyard must be running on the other server, and this hub must already trust its SSH host key.
-        </DialogDescription>
+        <DialogDescription>Connect another Helmyard over SSH.</DialogDescription>
       </DialogHeader>
-      <form className="space-y-4" onSubmit={submit} aria-busy={pending}>
-        <fieldset disabled={pending} className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
-          <label className="space-y-1 text-sm">
-            <span className="block font-medium">Host</span>
-            <input name="host" className={inputClass} placeholder="server.example.com" required maxLength={253} {...plain} />
-          </label>
-          <label className="space-y-1 text-sm">
-            <span className="block font-medium">SSH port</span>
-            <input name="port" className={inputClass} type="number" placeholder="22" min={1} max={65535} {...plain} />
-          </label>
-          <label className="col-span-2 space-y-1 text-sm">
-            <span className="block font-medium">SSH user</span>
-            <input name="user" className={inputClass} required maxLength={64} {...plain} />
-          </label>
-          <label className="col-span-2 space-y-1 text-sm">
-            <span className="block font-medium">Display name <span className="font-normal text-muted-foreground">(optional)</span></span>
-            <input name="name" className={inputClass} maxLength={60} />
-          </label>
-          {canSendPassword && (
-            <label className="col-span-2 space-y-1 text-sm">
-              <span className="block font-medium">SSH password <span className="font-normal text-muted-foreground">(optional)</span></span>
-              <input ref={passwordField} type="password" className={inputClass} autoComplete="off" maxLength={1024} />
-              <span className="block text-muted-foreground">Used once for a direct SSH login. Leave it blank to use the hub’s SSH credentials.</span>
-            </label>
-          )}
-        </fieldset>
-        {!canSendPassword && <p className="text-sm text-muted-foreground">Open Helmyard over HTTPS or on this machine to use an SSH password.</p>}
-        <p className="text-sm text-muted-foreground">
-          Connecting adds a restricted key to <code className="break-words">~/.ssh/authorized_keys</code> for the SSH user on the other server.
-          Anyone signed in to this hub can use sessions on that server and run programs as that user. Remove the server in Settings to revoke the key.
-        </p>
-        <DialogError title="Server could not be added" error={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={pending}>{pending ? 'Connecting…' : 'Connect over SSH'}</Button>
-        </DialogFooter>
-      </form>
+      <DialogError title="Server could not be added" error={error} />
+      {step === 'address' && <AddressForm server={server} onStart={start} onClose={onClose} />}
+      {notice && step !== 'address' && <p role="status" className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">{notice}</p>}
+      {step === 'waiting' && (
+        <>
+          {!notice && <p role="status" className="text-sm text-muted-foreground">Waiting for SSH…</p>}
+          <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button></DialogFooter>
+        </>
+      )}
+      {typeof step !== 'string' && step.type === 'prompt' && <PromptForm key={step.id} step={step} onReply={reply} onClose={onClose} />}
+      {typeof step !== 'string' && step.type === 'review' && <Review step={step} onReply={reply} onClose={onClose} />}
     </DialogContent>
+  )
+}
+
+function canAnswerPrompt(): boolean {
+  const { protocol, hostname } = window.location
+  return window.isSecureContext && (protocol === 'https:' || protocol === 'http:' &&
+    (isCommonName(hostname) || hostname.endsWith('.helmyard.localhost')))
+}
+
+function AddressForm({ server, onStart, onClose }: { server: ServerEnrollment; onStart: (server: ServerEnrollment) => void; onClose: () => void }) {
+  const addressHint = useId()
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const address = String(data.get('address')).trim()
+    const name = String(data.get('name')).trim()
+    const ownSSH = data.has('use_own_ssh')
+    onStart({ address, ...(name && { name }), ...(ownSSH && { use_own_ssh: true }) })
+  }
+  return (
+    <form className="space-y-4" onSubmit={submit}>
+      <div className="space-y-1 text-sm">
+        <label className="block space-y-1">
+          <span className="block font-medium">SSH address</span>
+          <input name="address" className={inputClass} placeholder="user@server" defaultValue={server.address} required maxLength={257}
+            autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={addressHint} />
+        </label>
+        <p id={addressHint} className="text-muted-foreground">Use an SSH config alias, user@host, or ssh://user@host:2222 for a custom port.</p>
+      </div>
+      <label className="block space-y-1 text-sm">
+        <span className="block font-medium">Display name <span className="font-normal text-muted-foreground">(optional)</span></span>
+        <input name="name" className={inputClass} defaultValue={server.name} maxLength={60} />
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input name="use_own_ssh" type="checkbox" defaultChecked={server.use_own_ssh} className="mt-1 accent-primary" />
+        <span>
+          <span className="block font-medium">Use existing SSH setup</span>
+          <span className="block text-muted-foreground">Reuse the hub’s SSH credentials for reconnects instead of creating a restricted key. Reconnects must work without prompts.</span>
+        </span>
+      </label>
+      {!canAnswerPrompt() && <p className="text-sm text-muted-foreground">Open Helmyard over HTTPS or on this machine to answer SSH prompts.</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button type="submit">Connect over SSH</Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+interface EnrollmentStepProps {
+  onReply: (reply: EnrollmentReply) => void
+  onClose: () => void
+}
+
+function PromptForm({ step, onReply, onClose }: EnrollmentStepProps & { step: EnrollmentPrompt }) {
+  const confirm = step.kind === 'confirm'
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const value = String(data.get('response') ?? '')
+    event.currentTarget.reset()
+    onReply({ type: 'answer', id: step.id, value: confirm && !value ? 'yes' : value })
+  }
+  return (
+    <form className="space-y-4" onSubmit={submit}>
+      <p className="whitespace-pre-wrap break-words text-sm">{step.text}</p>
+      {confirm && <p className="text-sm text-muted-foreground">Verify the fingerprint before trusting this host.</p>}
+      <label className="block space-y-1 text-sm">
+        <span className="block font-medium">{confirm ? 'Verified fingerprint (optional)' : 'SSH response'}</span>
+        <input name="response" type={step.kind === 'secret' ? 'password' : 'text'} className={inputClass} maxLength={1022}
+          autoComplete="off" autoCapitalize="none" spellCheck={false} />
+      </label>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button type="submit">{confirm ? 'Trust host key' : 'Continue'}</Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+function Review({ step, onReply, onClose }: EnrollmentStepProps & { step: EnrollmentReview }) {
+  return (
+    <>
+      <p className="break-words text-sm">Connect to <strong>{step.name}</strong> at <code>{step.address}</code>.</p>
+      {step.use_own_ssh ? (
+        <p className="text-sm text-muted-foreground">This connection will use the hub’s existing SSH setup.</p>
+      ) : (
+        <>
+          <p className="break-words text-sm text-muted-foreground">
+            Helmyard will {step.new_file ? 'create' : 'add one restricted key to'} <code>{step.file}</code>{step.new_file ? ' and add this restricted key' : ''}.
+            Remove this server in Settings to revoke the key.
+          </p>
+          <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-all rounded-md border p-3 text-xs">{step.line}</pre>
+        </>
+      )}
+      <p className="text-sm text-muted-foreground">Anyone signed in here can use sessions on that server and run programs as the remote SSH user.</p>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => onReply({ type: 'approve', id: step.id, approve: true })}>{step.use_own_ssh ? 'Add connection' : 'Install key and add server'}</Button>
+      </DialogFooter>
+    </>
   )
 }

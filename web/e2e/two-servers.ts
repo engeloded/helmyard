@@ -4,6 +4,7 @@ import * as path from 'node:path'
 import { config, makeRun } from './setup'
 
 export const fixtureSSHPassword = 'made-up SSH password'
+export const fixtureSSHFingerprint = 'SHA256:mock-server-key'
 
 /** Two daemons, of which the first is connected to the second under the name my-vm. The helpers ask
  *  the one that was made last, so what the first needs of them is done in between. */
@@ -58,7 +59,11 @@ if [ "$command" = helmyard-connection-was-revoked ]; then
   exec env -i ${env} '${there.state.bin}' bridge --peer "$id"
 fi
 if [ '${needsPassword}' = true ]; then
-  if [ -z "$SSH_ASKPASS" ] || [ "$("$SSH_ASKPASS" "me@box's password: ")" != '${fixtureSSHPassword}' ]; then
+  if [ -z "$SSH_ASKPASS" ]; then echo 'Permission denied (password).' >&2; exit 255; fi
+  trusted=$(export SSH_ASKPASS_PROMPT=confirm; exec "$SSH_ASKPASS" 'The server fingerprint is ${fixtureSSHFingerprint}. Continue connecting (yes/no/[fingerprint])? ')
+  if [ "$trusted" != yes ]; then echo 'Host key verification failed.' >&2; exit 255; fi
+  echo 'Use the test account password.' >&2
+  if [ "$(exec "$SSH_ASKPASS" "me@box's password: ")" != '${fixtureSSHPassword}' ]; then
     echo 'Permission denied (password).' >&2
     exit 255
   fi

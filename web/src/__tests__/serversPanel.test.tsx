@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { ServerStatus } from '../api/servers'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { EnrollmentEvent, ServerStatus } from '../api/servers'
 import { ServersPanel } from '../components/servers/ServersPanel'
 
-const api = vi.hoisted(() => ({ enrollServer: vi.fn(), removeServer: vi.fn(), lookForUpdate: vi.fn(), startUpdate: vi.fn() }))
+const api = vi.hoisted(() => ({ openServerEnrollment: vi.fn(), removeServer: vi.fn(), lookForUpdate: vi.fn(), startUpdate: vi.fn() }))
 vi.mock('../api/client', () => api)
+vi.mock('../api/serverEnrollment', () => ({ openServerEnrollment: api.openServerEnrollment }))
 const shell = vi.hoisted(() => ({ servers: undefined as unknown, refreshServers: vi.fn(), retryServer: vi.fn(), toast: vi.fn() }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => shell }))
 
@@ -15,70 +16,88 @@ const show = (...servers: ServerStatus[]) => {
 }
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
+const connection = { send: vi.fn(), close: vi.fn() }
+
 beforeEach(() => {
   vi.stubGlobal('isSecureContext', true)
-  for (const mock of [...Object.values(api), shell.refreshServers, shell.retryServer, shell.toast]) mock.mockReset()
+  for (const mock of [...Object.values(api), shell.refreshServers, shell.retryServer, shell.toast, ...Object.values(connection)]) mock.mockReset()
+  api.openServerEnrollment.mockReturnValue(connection)
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const addForm = () => {
+const begin = (address: string, ownSSH = false) => {
   press('Add server')
-  return within(screen.getByRole('dialog', { name: 'Add server' }))
+  const form = within(screen.getByRole('dialog', { name: 'Add server' }))
+  fireEvent.change(form.getByLabelText('SSH address'), { target: { value: address } })
+  if (ownSSH) fireEvent.click(form.getByLabelText(/Use existing SSH setup/))
+  press('Connect over SSH')
+  return form
 }
 
-it('enrolls a server only after approval and refreshes the list', async () => {
-  api.enrollServer.mockResolvedValue({ key: 'kf3x9a', name: 'my-vm', address: 'ssh://me@box:2222' })
+const receive = (event: EnrollmentEvent) => act(() => {
+  const onEvent = api.openServerEnrollment.mock.lastCall?.[1]
+  onEvent(event)
+})
+
+it('forwards SSH prompts, then enrolls only after approval of the exact key', () => {
   show()
-  const form = addForm()
-  expect(form.getByText(/authorized_keys/)).toBeInTheDocument()
-  expect(form.getByLabelText(/SSH password/i)).toHaveValue('')
-  fireEvent.change(form.getByLabelText('Host'), { target: { value: 'box' } })
-  fireEvent.change(form.getByLabelText('SSH user'), { target: { value: 'me' } })
-  fireEvent.change(form.getByLabelText(/port/i), { target: { value: '2222' } })
-  fireEvent.change(form.getByLabelText(/display name/i), { target: { value: 'my-vm' } })
-  expect(api.enrollServer).not.toHaveBeenCalled()
-  press('Connect over SSH')
-  await waitFor(() => expect(shell.refreshServers).toHaveBeenCalledOnce())
-  expect(api.enrollServer).toHaveBeenCalledWith({ host: 'box', user: 'me', port: 2222, name: 'my-vm' })
+  const form = begin('ssh://me@box:2222')
+  expect(api.openServerEnrollment).toHaveBeenCalledWith({ address: 'ssh://me@box:2222' }, expect.any(Function))
+  receive({ type: 'notice', text: 'Touch the security key.' })
+  expect(form.getByRole('status')).toHaveTextContent('Touch the security key.')
+  expect(connection.send).not.toHaveBeenCalled()
+  receive({ type: 'prompt', id: 'host', kind: 'confirm', text: 'Host fingerprint SHA256:fixture' })
+  expect(form.getByText(/SHA256:fixture/)).toBeInTheDocument()
+  expect(form.getByRole('status')).toHaveTextContent('Touch the security key.')
+  press('Trust host key')
+  expect(connection.send).toHaveBeenLastCalledWith({ type: 'answer', id: 'host', value: 'yes' })
+
+  const fixtureInput = ' fixture passphrase '
+  receive({ type: 'prompt', id: 'ask', kind: 'secret', text: 'Enter the passphrase for your SSH key' })
+  const input = form.getByLabelText('SSH response')
+  expect(input).toHaveAttribute('type', 'password')
+  fireEvent.change(input, { target: { value: fixtureInput } })
+  press('Continue')
+  expect(connection.send).toHaveBeenLastCalledWith({ type: 'answer', id: 'ask', value: fixtureInput })
+
+  receive({ type: 'review', id: 'review', name: 'my-vm', address: 'ssh://me@box:2222', file: '/test/.ssh/authorized_keys', line: 'restricted test key' })
+  expect(form.getByText('restricted test key')).toBeInTheDocument()
+  expect(connection.send).toHaveBeenCalledTimes(2)
+  press('Install key and add server')
+  expect(connection.send).toHaveBeenLastCalledWith({ type: 'approve', id: 'review', approve: true })
+  receive({ type: 'added', key: 'kf3x9a', name: 'my-vm', address: 'ssh://me@box:2222' })
+  expect(shell.refreshServers).toHaveBeenCalledOnce()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-it('submits the one-time password as entered and clears it even on error', async () => {
-  const fixtureInput = ' fixture password '
-  api.enrollServer.mockRejectedValue(new Error('SSH authentication was refused'))
+it('uses an SSH config alias and can cancel an enrollment using the hub’s own SSH setup', () => {
   show()
-  const form = addForm()
-  const input = form.getByLabelText(/SSH password/i)
-  expect(input).toHaveAttribute('type', 'password')
-  fireEvent.change(form.getByLabelText('Host'), { target: { value: 'box' } })
-  fireEvent.change(form.getByLabelText('SSH user'), { target: { value: 'me' } })
-  fireEvent.change(input, { target: { value: fixtureInput } })
-  press('Connect over SSH')
-  expect(api.enrollServer).toHaveBeenCalledWith({ host: 'box', user: 'me', password: fixtureInput })
-  expect(input).toHaveValue('')
-  expect(await form.findByRole('alert')).toHaveTextContent('SSH authentication was refused')
+  const form = begin('box-alias', true)
+  expect(api.openServerEnrollment).toHaveBeenCalledWith({ address: 'box-alias', use_own_ssh: true }, expect.any(Function))
+  receive({ type: 'review', id: 'review', name: 'my-vm', address: 'box-alias', use_own_ssh: true })
+  expect(form.queryByText(/authorized_keys/)).toBeNull()
+  press('Cancel')
+  expect(connection.close).toHaveBeenCalledOnce()
+  expect(connection.send).not.toHaveBeenCalled()
 })
 
-it('offers keys only on an insecure page', () => {
+it('keeps the address and shows an enrollment failure', () => {
+  show()
+  const form = begin('me@box')
+  receive({ type: 'error', error: 'SSH authentication was refused' })
+  expect(form.getByRole('alert')).toHaveTextContent('SSH authentication was refused')
+  expect(form.getByLabelText('SSH address')).toHaveValue('me@box')
+  expect(shell.refreshServers).not.toHaveBeenCalled()
+})
+
+it('does not expose prompt fields on an insecure page', () => {
   vi.stubGlobal('isSecureContext', false)
   show()
-  const form = addForm()
-  expect(form.queryByLabelText(/SSH password/i)).toBeNull()
-  expect(form.getByText(/Open Helmyard over HTTPS/)).toBeInTheDocument()
-})
-
-it('keeps the address and shows the error when SSH is refused', async () => {
-  api.enrollServer.mockRejectedValue(new Error('SSH authentication was refused'))
-  show()
-  const form = addForm()
-  fireEvent.change(form.getByLabelText('Host'), { target: { value: 'box' } })
-  fireEvent.change(form.getByLabelText('SSH user'), { target: { value: 'me' } })
-  press('Connect over SSH')
-  expect(await form.findByRole('alert')).toHaveTextContent('SSH authentication was refused')
-  expect(form.getByLabelText('Host')).toHaveValue('box')
-  expect(shell.refreshServers).not.toHaveBeenCalled()
-  press('Cancel')
-  expect(screen.queryByRole('dialog')).toBeNull()
+  const form = begin('me@box')
+  receive({ type: 'prompt', id: 'ask', kind: 'secret', text: 'Password:' })
+  expect(form.queryByLabelText('SSH response')).toBeNull()
+  expect(form.getByRole('alert')).toHaveTextContent(/HTTPS/)
+  expect(connection.close).toHaveBeenCalledOnce()
 })
 
 it('lists each server with its state, and why one is away', () => {

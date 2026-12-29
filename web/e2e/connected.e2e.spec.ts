@@ -4,7 +4,7 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
 import { daemonApi, launch, showTerminal, tmux } from './helpers'
-import { fixtureSSHPassword, twoServers } from './two-servers'
+import { fixtureSSHFingerprint, fixtureSSHPassword, twoServers } from './two-servers'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
 
@@ -194,7 +194,7 @@ test('the Settings list the server with its state and can remove it', async ({ b
       await picture('settings')
       await add.click()
       const form = page.getByRole('dialog', { name: 'Add server' })
-      await expect(form.getByLabel('Host')).toBeVisible()
+      await expect(form.getByLabel('SSH address')).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
       await picture('settings-add')
       await form.getByRole('button', { name: 'Cancel' }).click()
@@ -244,12 +244,18 @@ test('Settings enrolls an SSH server with a one-time password and opens its sess
     await expect(list).toContainText('No servers yet')
     await list.getByRole('button', { name: 'Add server' }).click()
     const form = page.getByRole('dialog', { name: 'Add server' })
-    await form.getByLabel('Host').fill('box')
-    await form.getByLabel('SSH user').fill('me')
-    await form.getByLabel('SSH password').fill(fixtureSSHPassword)
+    await form.getByLabel('SSH address').fill('me@box')
     await form.getByLabel('Display name').fill('my-vm')
-    expect(fs.existsSync(keys)).toBe(false)
     await form.getByRole('button', { name: 'Connect over SSH' }).click()
+    await expect(form.getByText(fixtureSSHFingerprint, { exact: false })).toBeVisible()
+    await form.getByRole('button', { name: 'Trust host key' }).click()
+    await expect(form.getByText('Use the test account password.', { exact: false })).toBeVisible()
+    await form.getByLabel('SSH response').fill(fixtureSSHPassword)
+    await form.getByRole('button', { name: 'Continue' }).click()
+    await expect(form.getByText(keys)).toBeVisible()
+    await expect(form.getByText(/helmyard-peer/)).toBeVisible()
+    expect(fs.existsSync(keys)).toBe(false)
+    await form.getByRole('button', { name: 'Install key and add server' }).click()
     await expect(form).toBeHidden()
     await expect(list.getByRole('listitem')).toContainText('Connected')
     expect(fs.readFileSync(keys, 'utf8')).toContain('helmyard-peer ')
@@ -259,6 +265,30 @@ test('Settings enrolls an SSH server with a one-time password and opens its sess
     await expect(page.locator('[data-session] [data-server]').first()).toContainText('my-vm')
     await row.click()
     await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${far.id}`))
+    await context.close()
+  } finally {
+    await teardown()
+  }
+})
+
+test('Settings can use an SSH alias and existing credentials without installing a key', async ({ browser }) => {
+  const { hub, there, teardown } = await twoServers(undefined, false)
+  try {
+    const context = await browser.newContext({ storageState: hub.storage })
+    const page = await context.newPage()
+    const keys = path.join(there.state.home, '.ssh/authorized_keys')
+    await page.goto(`${hub.state.baseURL}/settings/servers`)
+    const list = page.getByRole('region', { name: 'Connected servers' })
+    await list.getByRole('button', { name: 'Add server' }).click()
+    const form = page.getByRole('dialog', { name: 'Add server' })
+    await form.getByLabel('SSH address').fill('box')
+    await form.getByLabel('Display name').fill('my-vm')
+    await form.getByLabel('Use existing SSH setup').check()
+    await form.getByRole('button', { name: 'Connect over SSH' }).click()
+    await expect(form.getByText(/use the hub’s existing SSH setup/)).toBeVisible()
+    await form.getByRole('button', { name: 'Add connection' }).click()
+    await expect(list.getByRole('listitem')).toContainText('Connected')
+    expect(fs.existsSync(keys)).toBe(false)
     await context.close()
   } finally {
     await teardown()

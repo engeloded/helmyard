@@ -33,11 +33,35 @@ export interface ServerList {
 }
 
 export interface ServerEnrollment {
-  host: string
-  user: string
-  port?: number
+  address: string
   name?: string
-  password?: string
+  use_own_ssh?: boolean
 }
 
-export type EnrolledServer = Pick<ServerStatus, 'key' | 'name' | 'address'>
+export type EnrollmentPrompt = { type: 'prompt'; id: string; kind: 'confirm' | 'secret' | 'text'; text: string }
+export type EnrollmentReview = {
+  type: 'review'
+  id: string
+  name: string
+  address: string
+  file?: string
+  line?: string
+  new_file?: boolean
+  use_own_ssh?: boolean
+}
+
+export type EnrollmentEvent =
+  | EnrollmentPrompt
+  | { type: 'notice'; text: string }
+  | EnrollmentReview
+  | ({ type: 'added' } & Pick<ServerStatus, 'key' | 'name' | 'address'>)
+  | { type: 'error'; error: string; reason?: string }
+
+export type EnrollmentReply =
+  | { type: 'answer'; id: string; value: string }
+  | { type: 'approve'; id: string; approve: boolean }
+
+export interface EnrollmentConnection {
+  send(reply: EnrollmentReply): void
+  close(): void
+}
