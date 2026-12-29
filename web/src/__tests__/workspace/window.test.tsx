@@ -117,7 +117,7 @@ describe('a window with tabs and panes', () => {
     key('KeyD')
     await screen.findByRole('combobox')
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      expect.stringContaining('Third'), expect.stringMatching(/Photo import.*Open, moves here/), expect.stringContaining('Boat house'), expect.stringContaining('Editor'), expect.stringContaining('Sessions'), 'New session',
+      expect.stringContaining('Third'), expect.stringMatching(/Photo import.*Open, moves here/), expect.stringContaining('Boat house'), expect.stringContaining('Editor'), expect.stringContaining('Overview'), 'New session',
     ])
     expect(screen.getAllByRole('option')[0]).toHaveTextContent('Needs you')
     fireEvent.keyDown(picker(), { key: 'ArrowUp' })
@@ -225,7 +225,7 @@ describe('a window with tabs and panes', () => {
     expect(open).toHaveBeenCalledWith('/sessions/b', '_blank', 'noopener')
     await waitFor(() => expect(names()).toEqual(['Photo import']))
     await say(frames()[0], { kind: 'command', command: 'to a new window' })
-    await waitFor(() => expect(names()).toEqual(['Sessions']))
+    await waitFor(() => expect(names()).toEqual(['Overview']))
   })
 
   it('has tabs with names, a count and a dot, which close', async () => {
@@ -233,7 +233,7 @@ describe('a window with tabs and panes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
     await waitFor(() => expect(tabs()).toHaveLength(2))
     expect(tabs()[0]).toHaveTextContent('Boat house2 panes')
-    expect(tabs()[1]).toHaveTextContent('Sessions')
+    expect(tabs()[1]).toHaveTextContent('Overview')
     fireEvent.doubleClick(within(tabs()[0]).getByRole('button', { name: /^Boat house/ }))
     const box = screen.getByRole('textbox', { name: 'Name of the tab' })
     fireEvent.change(box, { target: { value: 'Evening' } })
@@ -246,7 +246,7 @@ describe('a window with tabs and panes', () => {
     key('Digit1')
     await waitFor(() => expect(router.state.location.href).toBe('/sessions/b'))
     key('Digit9')
-    fireEvent.click(within(tabs()[1]).getByRole('button', { name: 'Close the tab Sessions' }))
+    fireEvent.click(within(tabs()[1]).getByRole('button', { name: 'Close the tab Overview' }))
     await waitFor(() => expect(tabs()).toHaveLength(1))
     expect(told()).toContain('Tab closed. Its sessions keep running.')
     fireEvent(tabs()[0], new MouseEvent('auxclick', { button: 1, bubbles: true }))
@@ -289,7 +289,7 @@ describe('a window with tabs and panes', () => {
     expect(getWorkspace().panes[getWorkspace().tabs[1].focused].href).toBe('/sessions/a')
     // The browser opens the window, and the pane here gives it up.
     await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'Session a' }), { shiftKey: true }))
-    await waitFor(() => expect(names()).toEqual(['Sessions']))
+    await waitFor(() => expect(names()).toEqual(['Overview']))
   })
 
   it('goes with a narrow window, and comes back with a wide one', async () => {
@@ -328,13 +328,13 @@ describe('a window with tabs and panes', () => {
     expect(screen.queryByRole('menuitem', { name: 'Close' })).toBeNull()
   })
 
-  it('goes to Sessions in a new pane, though the address was home while it asked', async () => {
+  it('goes to Overview in a new pane, though the address was home while it asked', async () => {
     const router = await show()
     key('KeyD')
     await screen.findByRole('combobox')
     await waitFor(() => expect(router.state.location.href).toBe('/#new-pane'))
     await act(async () => void router.navigate({ to: '/' }))
-    await waitFor(() => expect(names()).toEqual(['Photo import', 'Sessions']))
+    await waitFor(() => expect(names()).toEqual(['Photo import', 'Overview']))
     expect(router.state.location.href).toBe('/')
   })
 
@@ -347,7 +347,7 @@ describe('a window with tabs and panes', () => {
     await pick('boat')
     await waitFor(() => expect(names()).toEqual(['Photo import', 'Boat house']))
     act(() => window.history.back())
-    await waitFor(() => expect(names()).toEqual(['Sessions', 'Boat house']))
+    await waitFor(() => expect(names()).toEqual(['Overview', 'Boat house']))
   })
 })
 
@@ -413,7 +413,7 @@ describe('changes that are not saved', () => {
     await say(right, { kind: 'command', command: 'to a new window' })
     await leave()
     expect(open).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(names()).toEqual(['Sessions']))
+    await waitFor(() => expect(names()).toEqual(['Overview']))
   })
 
   it('are asked about before their tab closes, and hold the panes in a window that gets narrow', async () => {

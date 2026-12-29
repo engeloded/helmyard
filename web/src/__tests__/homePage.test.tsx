@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { screen, fireEvent, within, waitFor } from '@testing-library/react'
 import type { SessionListQuery } from '../api/types'
+import { stubScreen } from './screen'
 import { summarize } from '../components/YardSummary'
 import { calls, groupOf, historyOf, homeOf, make, renderHome, resetWorld, snapshotOf, waitOf, world } from './homeHarness'
 
@@ -35,12 +36,19 @@ beforeEach(() => {
   Object.values(calls).forEach((call) => call.mockReset())
 })
 
+afterEach(() => vi.unstubAllGlobals())
+
+function renderSessions() {
+  stubScreen(1440)
+  return renderHome('/sessions')
+}
+
 const rows = (region: HTMLElement) => within(region).getAllByRole('link', { name: /^Open session / }).map((link) => link.textContent)
 
 describe('HomePage: progress and pauses', () => {
   const at = '2026-06-27T12:00:00Z'
 
-  it('shows the reports in a section above the sessions, as text, and removes one', async () => {
+  it('shows the reports in a section, as text, and removes one', async () => {
     world.snapshot = snapshotOf([make({ id: 'a', label: 'alpha' }), make({ id: 'b', label: 'beta' })], {
       groups: [groupOf('g', ['a']), groupOf('h', ['b'])],
       progress: [
@@ -54,9 +62,7 @@ describe('HomePage: progress and pauses', () => {
     calls.dropProgress.mockRejectedValue(new Error('no daemon'))
     renderHome()
     const section = await screen.findByRole('region', { name: 'Progress' })
-    const live = screen.getByRole('region', { name: 'Live' })
-    expect(section.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(live).queryByRole('group')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open session beta' })).toBeNull()
     const panel = within(section).getByRole('group', { name: 'Progress: Build <b>it</b>' })
     for (const text of ['2 of 3', 'code', 'half way', 'CI is red', /, reported/]) expect(within(panel).getByText(text)).toBeInTheDocument()
     expect(within(panel).getByRole('link', { name: 'alpha' })).toHaveAttribute('href', '/sessions/a')
@@ -74,7 +80,7 @@ describe('HomePage: progress and pauses', () => {
   it('says that a usage limit paused a session, and counts it apart', async () => {
     const paused = { window: 'weekly' as const, until: '2999-01-01T00:00:00Z', since: at }
     world.snapshot = snapshotOf([{ ...make({ id: 'a', label: 'alpha' }), paused }, make({ id: 'b' })], { groups: [groupOf('g', ['a', 'b'])] })
-    renderHome()
+    renderSessions()
     expect(await screen.findByText(/^Paused by its weekly usage limit until /)).toBeInTheDocument()
     expect(screen.getByText('One is paused. One is open.')).toBeInTheDocument()
   })
@@ -91,7 +97,7 @@ describe('HomePage: live', () => {
         groupOf('folder:/w', ['a'], { title: '/w' }),
       ],
     })
-    renderHome()
+    renderSessions()
     const first = await screen.findByRole('region', { name: 'PROJ-2' })
     expect(rows(first)).toEqual(['gamma', 'beta'])
     expect(within(first).getByRole('link', { name: 'Open ticket PROJ-2' })).toHaveAttribute('href', 'https://x.example/PROJ-2')
@@ -107,7 +113,7 @@ describe('HomePage: live', () => {
       groups: [groupOf('g', ['b', 'a', 'c', 'd', 'e', 'f'])],
       needs_you: [waitOf({ ledger_id: 'f', name: 'helper f' })],
     })
-    renderHome()
+    renderSessions()
     const group = await screen.findByRole('region', { name: 'g' })
     expect(rows(group)).toEqual(['lead', 'helper b', 'helper c', 'helper d'])
     fireEvent.click(within(group).getByRole('button', { name: '1 more helper' }))
@@ -115,19 +121,22 @@ describe('HomePage: live', () => {
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('helper of lead')).toBeInTheDocument()
   })
 
-  it('shows a session that waits only at the top, and counts the others', async () => {
-    world.snapshot = snapshotOf([make({ id: 'a', label: 'asks' }), make({ id: 'b', label: 'works' }), make({ id: 'c', label: 'asks too' })], {
-      groups: [groupOf('g', ['a', 'b']), groupOf('h', ['c'])],
-      needs_you: [waitOf({ key: 'w1', ledger_id: 'a', name: 'asks' }), waitOf({ key: 'w2', ledger_id: 'c', name: 'asks too' })],
+  it('shows only the sessions that need attention or finished', async () => {
+    world.snapshot = snapshotOf([
+      make({ id: 'a', label: 'asks' }), { ...make({ id: 'b', label: 'works' }), activity: 'working' },
+      { ...make({ id: 'c', label: 'rests' }), activity: 'idle' }, make({ id: 'd', label: 'finished' }),
+    ], {
+      groups: [groupOf('g', ['a', 'b', 'c', 'd'])],
+      needs_you: [waitOf({ key: 'w1', ledger_id: 'a', name: 'asks' }), waitOf({ key: 'w2', ledger_id: 'd', name: 'finished', asks: 'message' })],
     })
     renderHome()
-    const live = await screen.findByRole('region', { name: 'Live' })
-    expect(rows(live)).toEqual(['works'])
-    expect(within(live).getByText('1 other session')).toBeInTheDocument()
-    expect(within(live).getByText('1 waiting above')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'h' })).toBeNull()
+    const needs = await screen.findByRole('region', { name: 'Needs you' })
+    const finished = screen.getByRole('region', { name: 'Finished' })
+    expect(needs.compareDocumentPosition(finished) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(rows(needs)).toEqual(['asks'])
+    expect(rows(finished)).toEqual(['finished'])
+    expect(screen.queryByRole('link', { name: /Open session (works|rests)/ })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Progress' })).toBeNull()
-    expect(rows(screen.getByRole('region', { name: 'Needs you' }))).toEqual(['asks', 'asks too'])
   })
 
   it('does not claim that nothing runs while every session waits', async () => {
@@ -143,7 +152,7 @@ describe('HomePage: live', () => {
     world.snapshot = snapshotOf([make({ id: 'a', label: 'lead' }), ...['b', 'c', 'd', 'e'].map(helper)], {
       groups: [groupOf('g', ['a', 'b', 'c', 'd', 'e'])], needs_you: [waitOf({ ledger_id: 'a', name: 'lead' })],
     })
-    renderHome()
+    renderSessions()
     const group = await screen.findByRole('region', { name: 'g' })
     expect(rows(group)).toEqual(['helper b', 'helper c', 'helper d'])
     expect(within(group).getAllByText('helper of lead')).toHaveLength(3)
@@ -170,7 +179,7 @@ describe('HomePage: live', () => {
       ],
       { groups: [groupOf('g', ['a', 'b', 'c'])] },
     )
-    const { container } = renderHome()
+    const { container } = renderSessions()
     await screen.findByRole('region', { name: 'g' })
     expect([...container.querySelectorAll('[data-latest]')].map((p) => p.textContent)).toEqual(['Run npm test', '<img src=x> done'])
     expect(container.querySelector('img')).toBeNull()
@@ -200,7 +209,7 @@ describe('HomePage: live', () => {
   it('calls nothing running on a server that is away', async () => {
     world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'offline' }]
     world.snapshot = snapshotOf([{ ...make({ id: 'kf3x9a~s1', label: 'far' }), activity: 'working' }], { groups: [groupOf('g', ['kf3x9a~s1'])] })
-    renderHome()
+    renderSessions()
     const group = await screen.findByRole('region', { name: 'g' })
     expect(within(group).getByTitle('not known')).toBeInTheDocument()
     expect(within(group).queryByTitle('running')).toBeNull()
@@ -220,12 +229,8 @@ describe('HomePage: live', () => {
       ],
     })
     renderHome()
-    const group = await screen.findByRole('region', { name: 'g' })
-    expect(within(group).getByText('1 waiting above')).toBeInTheDocument()
-    expect(within(group).getByText('2 finished above')).toBeInTheDocument()
-    expect(rows(group)).toEqual(['idle'])
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Needs you (1)')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Finished' })).getByText('Finished (2)')).toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: 'Needs you' })).getByText('1')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Finished' })).getByText('2')).toBeInTheDocument()
     expect(document.title).toMatch(/^\(1\) /)
   })
 
@@ -240,7 +245,7 @@ describe('HomePage: live', () => {
 
   it('shows in its list that an agent ended, and with what', async () => {
     world.snapshot = snapshotOf([make({ id: 'a', label: 'broken', agent_exited: true, exit_code: 3 })], { groups: [groupOf('g', ['a'])] })
-    renderHome()
+    renderSessions()
     const region = await screen.findByRole('region', { name: 'g' })
     expect(within(region).getByText('agent ended, status 3')).toBeInTheDocument()
     expect(within(region).queryByTitle('running')).toBeNull()
@@ -251,7 +256,7 @@ describe('HomePage: live', () => {
     const lead = make({ id: 'a', label: 'lead' })
     const help = make({ id: 'b', label: 'helping', helper_of: 'a' } as never)
     world.snapshot = snapshotOf([lead, help], { groups: [groupOf('one', ['a']), groupOf('two', ['b'])] })
-    renderHome()
+    renderSessions()
     const two = await screen.findByRole('region', { name: 'two' })
     expect(rows(two)).toEqual(['helping'])
     expect(within(two).getByText('helper of lead')).toBeInTheDocument()
@@ -337,7 +342,7 @@ describe('HomePage: shells', () => {
 
   it('shows a shell as one, and an agent that is only named so as an agent', async () => {
     world.snapshot = snapshotOf([shell(), make({ id: 'a', label: 'named so', agent: 'shell', cwd: '/w' })], { groups: [groupOf('folder:/w', ['sh', 'a'], { title: 'w' })] })
-    renderHome()
+    renderSessions()
     const region = await screen.findByRole('region', { name: 'w' })
     const [first, second] = [...region.querySelectorAll('[data-session]')]
     expect(first.querySelector('[data-shell]')).not.toBeNull()
@@ -349,7 +354,7 @@ describe('HomePage: shells', () => {
   it('opens one with a click where a group has one folder, with its ticket', async () => {
     calls.launch.mockResolvedValue({ session: shell({ id: 'new' }), attach_command: '' })
     world.snapshot = snapshotOf([make({ id: 'a', cwd: '/w' })], { groups: [groupOf('ticket:P-1', ['a'], { kind: 'ticket', title: 'P-1', ticket_key: 'P-1' })] })
-    const { router } = renderHome()
+    const { router } = renderSessions()
     fireEvent.click(await screen.findByRole('button', { name: 'Open a shell in P-1' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/new'))
     expect(calls.launch).toHaveBeenCalledWith({ shell: true, cwd: '/w', ticket_key: 'P-1', group: undefined })
@@ -360,7 +365,7 @@ describe('HomePage: shells', () => {
     world.snapshot = snapshotOf([make({ id: 'a', cwd: '/x' }), make({ id: 'b', cwd: '/y' }), make({ id: 'c', cwd: '/y' })], {
       groups: [groupOf('name:night', ['a', 'b', 'c'], { kind: 'name', title: 'night' })],
     })
-    renderHome()
+    renderSessions()
     fireEvent.click(await screen.findByRole('button', { name: 'Open a shell in night' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('Folder')).toHaveValue('/y')
@@ -445,15 +450,15 @@ describe('HomePage: what happened', () => {
 })
 
 describe('HomePage: the clock', () => {
-  it('stands at the top, unless theme.clock turns it off', async () => {
+  it('is offered, unless theme.clock turns it off', async () => {
     const first = renderHome()
-    await screen.findByRole('region', { name: 'Live' })
+    await screen.findByRole('region', { name: 'Live sessions' })
     expect(first.container.querySelector('time[data-clock]')).toBeInTheDocument()
     first.unmount()
 
     world.healthz = { ...world.healthz!, clock: false }
     const second = renderHome()
-    await screen.findByRole('region', { name: 'Live' })
+    await screen.findByRole('region', { name: 'Live sessions' })
     expect(second.container.querySelector('time[data-clock]')).not.toBeInTheDocument()
   })
 })
@@ -469,7 +474,7 @@ describe('HomePage with other servers', () => {
   it('says nothing of servers while there is only this one', async () => {
     world.snapshot = snapshotOf([make({ id: 'a', label: 'alpha' })], { groups: [groupOf('g', ['a'])] })
     const { container } = renderHome()
-    await screen.findByRole('region', { name: 'g' })
+    await screen.findByRole('heading', { name: 'Overview' })
     expect(container.querySelector('[data-server]')).toBeNull()
     expect(screen.queryByRole('group', { name: 'Servers' })).toBeNull()
   })
@@ -477,7 +482,7 @@ describe('HomePage with other servers', () => {
   it('names the server of each session, and links to it there', async () => {
     world.snapshot = both()
     world.servers = [there]
-    const { container } = renderHome()
+    const { container } = renderSessions()
     await screen.findByRole('region', { name: 'g' })
     const label = (id: string) => container.querySelector(`[data-session="${id}"] [data-server]`)
     expect(label('a')).toHaveTextContent('on laptop')
@@ -499,21 +504,22 @@ describe('HomePage with other servers', () => {
     expect(await screen.findByRole('link', { name: 'Open session beta' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open session alpha' })).toBeNull()
     fireEvent.click(filter.getByRole('button', { name: 'All' }))
-    expect(await screen.findByRole('link', { name: 'Open session alpha' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Open session beta' })).toBeInTheDocument()
+    expect(filter.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows all for a server that is gone', async () => {
     world.snapshot = both()
     world.servers = [there]
     renderHome('/?server=zzzzzz')
-    expect(await screen.findByRole('link', { name: 'Open session alpha' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Open session beta' })).toBeInTheDocument()
   })
 
   it('claims nothing of how those of a server that is away stand', async () => {
     world.snapshot = both()
     world.snapshot = { ...world.snapshot, groups: world.snapshot.groups.map((group) => ({ ...group, needs_you: 1 })), sessions: world.snapshot.sessions.map((s) => (s.id === 'a' ? s : { ...s, paused: { since: '2026-06-27T10:00:00Z' }, quota: [{ window: 'weekly' as const, used_percent: 61 }] })) }
     world.servers = [{ ...there, state: 'offline' }]
-    const { container } = renderHome()
+    const { container } = renderSessions()
     await screen.findByRole('region', { name: 'there' })
     expect(screen.getByText('One is open. One is out of reach.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
@@ -528,7 +534,7 @@ describe('HomePage with other servers', () => {
   it('keeps the last known sessions of a server that is away', async () => {
     world.snapshot = both()
     world.servers = [{ ...there, state: 'attention', problem: 'the key was refused' }]
-    renderHome()
+    renderSessions()
     expect(within(await screen.findByRole('region', { name: 'there' })).getByText('(offline)')).toBeInTheDocument()
   })
 
@@ -551,7 +557,7 @@ describe('HomePage with other servers', () => {
     world.snapshot = { ...both(), needs_you: [] }
     world.servers = [there]
     calls.launch.mockResolvedValue({ session: make({ id: 'kf3x9a~n' }) })
-    renderHome()
+    renderSessions()
     fireEvent.click(await screen.findByRole('button', { name: 'Open a shell in there' }))
     await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ shell: true, cwd: '/srv/b' }), 'kf3x9a'))
   })

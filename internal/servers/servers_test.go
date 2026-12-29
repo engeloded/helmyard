@@ -292,10 +292,10 @@ func (l *ledger) RemoveServer(string) error {
 // newHub has one server, box01, that says hello.
 func newHub(t *testing.T, hello peer.Hello) (*Hub, *pipeTransport, func()) {
 	t.Helper()
+	hello.Version = "1.0.0"
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case peer.ConnectPath:
-			hello.Version = "1.0.0"
 			_ = json.NewEncoder(w).Encode(peer.Registration{Secret: "s", Hello: hello})
 			_ = http.NewResponseController(w).Flush()
 			<-r.Context().Done()

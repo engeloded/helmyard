@@ -3,16 +3,18 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { asksOnScreen, claudeTalk, needsPermission, now, planText, sessionURL } from './chat-talk'
 import { start } from './model-talk'
-import { authenticate, inTerminal, kill, launch, loadState } from './helpers'
+import { openSessionList, authenticate, inTerminal, kill, launch, loadState } from './helpers'
 
 // The Back button of the phone, or of the browser, closes what lies on top, one layer at a time.
 
+const SESSIONS = '/sessions'
 const pathOf = (page: Page) => new URL(page.url()).pathname
 const sheet = (page: Page, name?: string) => page.getByRole('dialog', { name })
 
 /** Into a session from the home page, as the user gets there. */
 async function enter(page: Page, id: string) {
   await authenticate(page)
+  await openSessionList(page)
   await page.locator(`main [data-session="${id}"] a`).first().click()
   await expect.poll(() => pathOf(page)).toBe(`/sessions/${id}`)
 }
@@ -25,7 +27,7 @@ async function back(page: Page) {
 
 async function goesHome(page: Page) {
   await back(page)
-  await expect.poll(() => pathOf(page)).toBe('/')
+  await expect.poll(() => pathOf(page)).toBe(SESSIONS)
 }
 
 test('Back closes the sheets of Chat, one layer at a time, and leaves nothing behind', async ({ page }) => {
@@ -91,7 +93,7 @@ test('Back closes the sheets of Chat, one layer at a time, and leaves nothing be
   await page.locator(`main [data-session="${talk.id}"] a`).click()
   await page.getByRole('button', { name: 'Session actions' }).tap()
   await sheet(page).getByRole('button', { name: 'Back', exact: true }).tap()
-  await expect.poll(() => pathOf(page)).toBe('/')
+  await expect.poll(() => pathOf(page)).toBe(SESSIONS)
 
   // Into the chat by a link: the first Back closes the sheet, not the app.
   await page.goto(sessionURL(talk.id))
@@ -223,7 +225,7 @@ test('a page that another replaces from inside a layer is gone from the way back
 
   // By deleting the session.
   await kill(session.id)
-  await enter(page, session.id)
+  await page.goto(`${loadState().baseURL}/sessions/${session.id}`)
   await page.getByRole('button', { name: 'Delete', exact: true }).first().tap()
   await sheet(page).getByRole('button', { name: /^Delete/ }).tap()
   await expect.poll(() => pathOf(page)).toBe('/')

@@ -105,9 +105,8 @@ test.describe('with VS Code', () => {
     await expect(frame(page).locator('#socket')).toHaveText('open')
     expect(settings()).toBe('Dark 2026')
     const box = (await page.locator('iframe[title="VS Code"]').boundingBox())!
-    const header = (await page.getByRole('banner').boundingBox())!
     const tabs = (await tabBar(page).boundingBox())!
-    expect(tabs.y).toBe(header.y + header.height)
+    expect(tabs.y).toBe(0)
     expect(box.y).toBe(tabs.y + tabs.height)
     expect(box.y + box.height).toBe(page.viewportSize()!.height)
 
@@ -149,15 +148,16 @@ test.describe('with VS Code', () => {
     await editor.close()
 
     // From the list: the menu of the row, and a click with the key for another window on the row itself.
-    await page.goto(baseURL + '/')
-    await page.getByRole('button', { name: 'Actions for two windows' }).click()
+    await page.goto(baseURL + '/sessions')
+    const roster = page.getByRole('main')
+    await roster.getByRole('button', { name: 'Actions for two windows' }).click()
     const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Open in new window' }).click()])
     await expect(other).toHaveURL(`${baseURL}/sessions/${session.id}`)
     await expect(other.getByRole('heading', { name: /two windows/ })).toBeVisible()
     await other.close()
-    const [clicked] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Open session two windows' }).click({ modifiers: ['Shift'] })])
+    const [clicked] = await Promise.all([context.waitForEvent('page'), roster.getByRole('link', { name: 'Open session two windows' }).click({ modifiers: ['Shift'] })])
     await expect(clicked).toHaveURL(`${baseURL}/sessions/${session.id}`)
-    await expect(page).toHaveURL(baseURL + '/')
+    await expect(page).toHaveURL(baseURL + '/sessions')
     await clicked.close()
     await kill(session.id)
   })
@@ -421,7 +421,8 @@ test.describe('with VS Code', () => {
     const editor = await context.newPage()
     await editor.goto(baseURL + '/vscode/')
     await expect(editor.locator('#socket')).toHaveText('open')
-    await page.getByRole('button', { name: 'Log out' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Log out' }).click()
     await expect(page).toHaveURL(baseURL + '/login')
     await expect(editor.locator('#socket')).toHaveText('closed')
     expect((await editor.goto(baseURL + '/vscode/'))?.status()).toBe(401)

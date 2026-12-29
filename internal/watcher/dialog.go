@@ -4,7 +4,12 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/marker"
 )
+
+// permissionSettle gives Codex a moment to resolve a PermissionRequest. Its hook runs
+// before Codex chooses whether to show a prompt or review the request automatically.
+const permissionSettle = 3 * time.Second
 
 var (
 	// dialogRecheck is how long a message box must stay in sight: between two dialogs it can
@@ -18,6 +23,7 @@ var (
 type dialogSight struct {
 	marked time.Time
 	seen   bool
+	shown  harness.Held
 	// gone stays: what takes the screen later is something else.
 	gone bool
 }
@@ -33,7 +39,8 @@ func (w *Watcher) dialogGone(ask Ask, marked, now time.Time) bool {
 		sight = dialogSight{marked: marked}
 	}
 	if !sight.gone {
-		switch w.cfg.Screen(ask.SessionID, ask.Conversation) {
+		sight.shown = w.cfg.Screen(ask.SessionID, ask.Conversation)
+		switch sight.shown {
 		case harness.HeldTaken:
 			sight.seen = true
 		case harness.HeldMessageBox:
@@ -45,4 +52,13 @@ func (w *Watcher) dialogGone(ask Ask, marked, now time.Time) bool {
 	}
 	w.seen[ask.Conversation] = sight
 	return sight.gone
+}
+
+// permissionPending holds an unconfirmed Codex request while its hook settles. A readable
+// message box without a previously seen dialog means there is still nothing to answer,
+// even if the command has yet to finish. An unreadable screen falls back to the marker
+// after the grace period so a real prompt out of sight can still reach the user.
+func (w *Watcher) permissionPending(m marker.Marker, now time.Time) bool {
+	sight := w.seen[m.Conversation]
+	return !sight.seen && (now.Before(m.WrittenAt.Add(permissionSettle)) || sight.shown == harness.HeldMessageBox)
 }

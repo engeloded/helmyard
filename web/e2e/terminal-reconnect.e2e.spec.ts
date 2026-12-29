@@ -331,7 +331,7 @@ test.describe('terminal connection', () => {
 
     test('a command is back in its box if the user leaves the terminal before the answer', async ({ browser }) => {
       const page = await lostOnTheWay(browser, async (page) => {
-        await page.getByRole('button', { name: 'Back', exact: true }).tap()
+        await page.getByRole('button', { name: /^All sessions/ }).tap()
         await page.locator(`a[href="/sessions/${session.id}"]`).first().tap()
       })
       await expectWholeScreen(page)
@@ -345,7 +345,7 @@ test.describe('terminal connection', () => {
       hop.freeze()
       await commandBox(page).fill('FIRST')
       await send(page)
-      await page.getByRole('button', { name: 'Back', exact: true }).tap()
+      await page.getByRole('button', { name: /^All sessions/ }).tap()
       await page.locator(`a[href="/sessions/${session.id}"]`).first().tap()
       await expectWholeScreen(page)
       await commandBox(page).fill('SECOND')
@@ -367,7 +367,7 @@ test.describe('terminal connection', () => {
       await commandBox(page).fill('ship it')
       hop.freeze()
       await send(page)
-      await page.getByRole('button', { name: 'Back', exact: true }).tap()
+      await page.getByRole('button', { name: /^All sessions/ }).tap()
       await expect(page.locator('.xterm-screen')).toBeHidden()
       hop.thaw()
       await expect.poll(() => timesArrived('ship it')).toBe(1)

@@ -43,7 +43,7 @@ test('a session is split from its header, and the new pane asks what goes there'
   await page.getByRole('button', { name: 'Split', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Something else…' }).click()
   await expect(picker(page)).toBeFocused()
-  await expect(page.getByRole('option')).toContainText([/Harbour lights.*Open, moves here/, 'Bakery orders', 'Recipe box', 'Sessions', 'New session'])
+  await expect(page.getByRole('option')).toContainText([/Harbour lights.*Open, moves here/, 'Bakery orders', 'Recipe box', 'Overview', 'New session'])
   await picker(page).fill('nothing like this')
   await expect(page.getByText('Nothing has that name.')).toBeVisible()
   await pick(page, 'bakery')
@@ -129,7 +129,7 @@ test('the last pane goes on as it is, and has the window for itself after a relo
   await page.reload()
   await expect(page.locator('.xterm')).toBeVisible()
   await expect(page.locator('iframe')).toHaveCount(0)
-  await expect(page.getByRole('banner')).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(harbour.id))
 })
 
@@ -163,7 +163,7 @@ test('the shortcuts work from inside a terminal, which does not get them', async
   await page.keyboard.press('Alt+Shift+KeyT')
   await expect(tabs(page)).toHaveCount(2)
   await expect(page).toHaveURL(loadState().baseURL + '/')
-  await expect(inPane(page, 'Sessions').getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(inPane(page, 'Overview').getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await page.keyboard.press('Alt+Shift+Digit1')
   await inTerminalOf(page, 'Bakery orders')
   // Alt alone is the shell's: Alt+D takes the next word away there.
@@ -214,6 +214,19 @@ test('Chat and the terminal of one session stand side by side', async ({ page })
   await page.reload()
   await expect(upper.locator('.xterm')).toBeVisible()
   await expect(lower.locator('[data-chat]')).toBeAttached()
+
+  // Back in either pane can restore its own view while the other still shows this session.
+  for (const [pane, content, sibling] of [
+    [lower, '[data-chat]', upper.locator('.xterm')],
+    [upper, '.xterm', lower.locator('[data-chat]')],
+  ] as const) {
+    await pane.locator(content).click()
+    await sidebar(page).getByRole('link', { name: 'History' }).click()
+    await expect(pane.getByRole('searchbox', { name: 'Search sessions' })).toBeVisible()
+    await pane.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(pane.locator(content)).toBeVisible()
+    await expect(sibling).toBeVisible()
+  }
 })
 
 test('a reload brings the panes back, and a page of its own address opens in one', async ({ page }) => {
@@ -241,9 +254,24 @@ test('a reload brings the panes back, and a page of its own address opens in one
   // Another window has its own.
   const other = await page.context().newPage()
   await other.goto(loadState().baseURL + '/')
-  await expect(other.getByRole('banner')).toBeVisible()
+  await expect(other.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
   await expect(other.locator('iframe')).toHaveCount(0)
   await other.close()
+})
+
+test('the Back button returns only its own pane to the previous page', async ({ page }) => {
+  await openTwo(page)
+  await sidebar(page).getByRole('link', { name: 'History' }).click()
+  await expect(inPane(page, 'History').getByRole('searchbox', { name: 'Search sessions' })).toBeVisible()
+
+  await inPane(page, 'Harbour lights').locator('.xterm-screen').click()
+  await sidebar(page).getByRole('link', { name: 'Settings' }).click()
+  await expect(paneOf(page, 'Settings')).toBeVisible()
+
+  await inPane(page, 'History').getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(inPane(page, 'Bakery orders').locator('.xterm')).toBeVisible()
+  await expect(paneOf(page, 'Settings')).toBeVisible()
+  await expect(panes(page)).toHaveCount(2)
 })
 
 test('Back goes to the page before, in the pane that had it', async ({ page }) => {
@@ -273,8 +301,8 @@ test('a session that is closed in its pane leads that pane to the list, and no o
   const kiosk = await launch('shell', 'Ferry kiosk')
   await openTwo(page)
   // The last step in the history that the panes share is one of the other pane.
-  await sidebar(page).getByRole('link', { name: 'Sessions', exact: true }).click()
-  await inPane(page, 'Sessions').getByRole('link', { name: /Ferry kiosk/ }).first().click()
+  await sidebar(page).getByRole('link', { name: 'Overview', exact: true }).click()
+  await inPane(page, 'Overview').getByRole('link', { name: /Ferry kiosk/ }).first().click()
   await expect(inPane(page, 'Ferry kiosk').getByRole('button', { name: 'Session actions' })).toBeVisible()
   await inPane(page, 'Harbour lights').locator('.xterm-screen').click()
   await expectFocused(page, 'Harbour lights')
@@ -286,7 +314,7 @@ test('a session that is closed in its pane leads that pane to the list, and no o
   await pane.getByRole('button', { name: 'Session actions' }).click()
   await pane.getByRole('button', { name: 'Close session' }).click()
   await pane.getByRole('dialog').getByRole('button', { name: 'Kill', exact: true }).click()
-  await expect(paneOf(page, 'Sessions')).toBeVisible()
+  await expect(paneOf(page, 'Overview')).toBeVisible()
   await expect(paneOf(page, 'History')).toBeVisible()
   await expect(panes(page)).toHaveCount(2)
   await expect.poll(() => hasTmux(kiosk.tmux_session)).toBe(false)
@@ -321,13 +349,13 @@ test('a narrow window has no tabs and no panes, and keeps them for later', async
 test('Back from the first page goes on in the pane that had it', async ({ page }) => {
   await inTerminal(page, harbour, bakery, recipes)
   await page.goto(loadState().baseURL + '/')
-  await page.getByRole('link', { name: 'Open session Harbour lights' }).click()
+  await sidebar(page).getByRole('link', { name: /Harbour lights/ }).click()
   await expect(page.locator('.xterm')).toBeVisible()
   await page.keyboard.press('Alt+Shift+KeyD')
   await pick(page, 'bakery')
   await inTerminalOf(page, 'Bakery orders')
   await page.goBack()
-  await expect(paneOf(page, 'Sessions')).toBeVisible()
+  await expect(paneOf(page, 'Overview')).toBeVisible()
   await expect(paneOf(page, 'Bakery orders')).toBeVisible()
   await expect(paneOf(page, 'Harbour lights')).toHaveCount(0)
 })

@@ -4,7 +4,7 @@ import { inTerminal, kill, launch, loadState } from './helpers'
 import { config, makeRun } from './setup'
 import { twoServers } from './two-servers'
 
-// Every control of the shell is on the screen and can be hit, on each page, in both views and at each
+// Every control of the shell is on the screen and can be hit, on each page, at each
 // width. What must be there is written out for each layout, so that one that gets lost fails here.
 // A control that is new in the shell belongs in these lists.
 
@@ -32,7 +32,6 @@ interface Setup {
   isAway?: boolean
   mode: DisplayMode
   isTouch: boolean
-  view: 'full' | 'simple'
 }
 
 const SEARCH: Control = ['button', 'Search or start anything']
@@ -44,17 +43,16 @@ const TAB_BAR: Control[] = ['New tab', 'Split right', 'Split down'].map((name) =
 const SPLIT: Control = ['button', 'Split this view']
 const RESUME: Control = ['button', 'Resume a conversation']
 const BACK: Control = ['button', 'Back']
-const viewButton = (other: 'full' | 'simple'): Control => ['button', `Switch to the ${other} view`]
 const only = (isThere: boolean, ...controls: Control[]) => (isThere ? controls : [])
 
-const pagesOf = (isRich: boolean, first = 'Sessions'): Control[] =>
+const pagesOf = (isRich: boolean, first = 'Overview'): Control[] =>
   [first, 'History', ...(isRich ? ['Tasks', 'Editor'] : []), 'Settings'].map((name) => ['link', name])
 
 /** Chrome offers it in a tab, also in full screen, but not in the app's own window. */
 const hasInstall = (mode: DisplayMode) => mode !== 'standalone'
 
 /** The sections of the Settings, which may need a scroll. */
-const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Hooks', 'Servers', 'Network', 'Remote access', 'Config file'].map((name): Control => ['link', new RegExp(`^${name}(,|$)`), 'in the page'])
+const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Servers', 'Network', 'Remote access', 'Config file'].map((name): Control => ['link', new RegExp(`^${name}(,|$)`), 'in the page'])
 
 const isSession = (path: string) => path.startsWith('/sessions/')
 
@@ -62,37 +60,18 @@ const isSession = (path: string) => path.startsWith('/sessions/')
 const awayNotice = (path: string, { own }: Terminals): Control => (path === own ? ['button', 'my-vm is away', 'in the page'] : ['button', 'Try my-vm again'])
 
 /** What is on the screen of that layout with nothing opened. */
-function expected({ isRich, isAway, mode, isTouch, view }: Setup, width: number, path: string): Control[] {
+function expected({ isRich, isAway, isTouch }: Setup, width: number, path: string): Control[] {
   const back = only(path !== '/', BACK)
-  const hasSidebar = view === 'simple' && width >= (isTouch ? 1024 : PHONE_BELOW)
+  const hasSidebar = width >= (isTouch ? 1024 : PHONE_BELOW)
   const tabBar = only((hasSidebar || !isTouch) && width >= PHONE_BELOW, ...TAB_BAR)
   if (hasSidebar && width >= SIDEBAR_OPEN_FROM)
-    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_TAB, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More']]
-  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, ...tabBar, viewButton('full'), ['button', 'More']]
+    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_TAB, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More']]
+  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, ...tabBar, ['button', 'More']]
 
-  if (isTouch || width < PHONE_BELOW) {
-    // An open session has the whole screen, but for the way out. One of a server that is away does not open.
-    if (isSession(path) && !(isAway && path.includes('~'))) return [['button', view === 'simple' ? /^All sessions/ : 'Back', 'in the page']]
-    const pages = pagesOf(isRich).filter(([, name]) => name !== 'History')
-    return [...back, SEARCH, BELL, ['button', 'More controls'], ...pages, ...only(!isRich, RESUME), NEW]
-  }
-  return [
-    ...back,
-    ...pagesOf(isRich),
-    ['button', /^Live now, \d+ waiting$/],
-    RESUME,
-    NEW,
-    SEARCH,
-    BELL,
-    ...tabBar,
-    ...only(!isSession(path), SPLIT),
-    viewButton('simple'),
-    ['button', 'New window'],
-    THEME,
-    ...only(isRich, ['button', 'Other servers']),
-    ['button', 'Log out'],
-    ...only(hasInstall(mode), ['button', 'Install app']),
-  ]
+  // An open session has the whole screen, but for the way out. One of a server that is away does not open.
+  if (isSession(path) && !(isAway && path.includes('~'))) return [['button', /^All sessions/, 'in the page']]
+  const pages = pagesOf(isRich).filter(([, name]) => name !== 'History')
+  return [...back, SEARCH, BELL, ['button', 'More controls'], ...pages, ...only(!isRich, RESUME), NEW]
 }
 
 interface Opening {
@@ -101,9 +80,9 @@ interface Opening {
 }
 
 /** The controls that open the rest, and what is in each. */
-function openings({ isRich, mode, isTouch, view }: Setup, width: number): Opening[] {
+function openings({ isRich, mode, isTouch }: Setup, width: number): Opening[] {
   const isPhone = isTouch || width < PHONE_BELOW
-  if (view === 'simple' && width >= (isTouch ? 1024 : PHONE_BELOW)) {
+  if (width >= (isTouch ? 1024 : PHONE_BELOW)) {
     const items = [
       ...(width < SIDEBAR_OPEN_FROM ? ['Overview', 'History', ...(isRich ? ['Tasks', 'Editor'] : []), 'Settings', /^Switch to (light|dark) mode$/] : []),
       'New Helmyard window',
@@ -112,14 +91,13 @@ function openings({ isRich, mode, isTouch, view }: Setup, width: number): Openin
       'Log out',
     ]
     const menu: Opening = { opener: ['button', 'More'], inside: items.map((name) => ['menuitem', name]) }
-    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, NEW_TAB, SPLIT, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More'], ['button', 'Close']] }
+    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, NEW_TAB, SPLIT, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ['button', 'Close']] }
     return width < SIDEBAR_OPEN_FROM ? [menu, over] : [menu]
   }
   if (!isPhone) return []
   const sheet: Opening = {
     opener: ['button', 'More controls'],
     inside: [
-      viewButton(view === 'full' ? 'simple' : 'full'),
       THEME,
       ...only(hasInstall(mode), ['button', 'Install app']),
       ...only(isRich, ['link', 'Desk']),
@@ -183,7 +161,6 @@ async function openShell(browser: Browser, setup: Setup, options: BrowserContext
   const context = await browser.newContext({ serviceWorkers: 'block', hasTouch: setup.isTouch, isMobile: setup.isTouch, ...options })
   const page = await context.newPage()
   await inDisplayMode(page, setup.mode)
-  await page.addInitScript((view) => localStorage.setItem('helmyard-view', view), setup.view)
   if (setup.isRich)
     await page.route('**/api/healthz', async (route) => {
       const answer = await route.fetch()
@@ -211,7 +188,7 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
     await visit(page, baseURL + path, setup)
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
-      const where = `${setup.view} view, ${setup.mode}, ${setup.isTouch ? 'touch' : 'mouse'}, ${path}, ${width}:`
+      const where = `${setup.mode}, ${setup.isTouch ? 'touch' : 'mouse'}, ${path}, ${width}:`
       wrong.push(...(await troubles(page, [...expected(setup, width, path), ...only(setup.isAway === true, awayNotice(path, terminals))])).map((why) => `${where} ${why}`))
       if (path === '/settings') wrong.push(...(await troubles(page, SECTIONS, true)).map((why) => `${where} ${why}`))
       if (setup.isTouch && (await page.getByRole('banner').getByRole('button', { name: 'New window' }).count()) > 0) wrong.push(`${where} New window is in the header`)
@@ -262,16 +239,14 @@ const SITUATIONS = [
 
 // A tab has Install app besides, and nothing else differs in the app's own window.
 const WINDOWS = [
-  ['full', 'a tab', 'browser', false],
-  ['full', 'the app on a touch screen', 'standalone', true],
-  ['simple', 'a tab', 'browser', false],
-  ['simple', 'the app on a touch screen', 'standalone', true],
+  ['a tab', 'browser', false],
+  ['the app on a touch screen', 'standalone', true],
 ] as const
 
 for (const [situation, { isRich, ...rest }] of SITUATIONS) {
   const isAway = 'isAway' in rest
-  for (const [view, kind, mode, isTouch] of WINDOWS) {
-    test(`every control of the ${view} view can be used at every width in ${kind}, ${situation}`, async ({ browser }) => {
+  for (const [kind, mode, isTouch] of WINDOWS) {
+    test(`every workspace control can be used at every width in ${kind}, ${situation}`, async ({ browser }) => {
       test.setTimeout(300_000)
       let chat = ''
       const terminals: Terminals = { own: '' }
@@ -293,7 +268,7 @@ for (const [situation, { isRich, ...rest }] of SITUATIONS) {
       }
       const { hub, teardown, vpn } = isRich ? await twoServers(start) : await alone()
       try {
-        const setup: Setup = { isRich, isAway, mode, isTouch, view }
+        const setup: Setup = { isRich, isAway, mode, isTouch }
         const options = { storageState: hub.storage }
         const wrong: string[] = []
         if (isRich) {
@@ -319,18 +294,16 @@ for (const [situation, { isRich, ...rest }] of SITUATIONS) {
   }
 }
 
-test('the full view has New window in a tab, in the app and in full screen, also after a change of the view', async ({ browser }) => {
+test('the sidebar can open another window in a tab, the app and full screen', async ({ browser }) => {
   const { baseURL } = loadState()
   const session = await launch('shell', 'one')
   try {
     for (const mode of ['standalone', 'fullscreen', 'browser'] as const) {
-      const { context, page } = await openShell(browser, { isRich: true, mode, isTouch: false, view: 'simple' }, {})
+      const { context, page } = await openShell(browser, { isRich: true, mode, isTouch: false }, {})
       await page.goto(baseURL)
-      await page.getByRole('button', { name: 'Switch to the full view' }).click()
-      const button = page.getByRole('banner').getByRole('button', { name: 'New window' })
-      await button.click()
-      await expect(page.getByRole('menuitem')).toHaveText(['Helmyard', 'Editor'])
-      const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Helmyard' }).click()])
+      await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'More', exact: true }).click()
+      await expect(page.getByRole('menuitem', { name: 'New editor window' })).toBeVisible()
+      const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'New Helmyard window' }).click()])
       await expect(other).toHaveURL(baseURL + '/')
       await page.unrouteAll({ behavior: 'ignoreErrors' })
       await context.close()

@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router'
 import { RootLayout } from '../routes/RootLayout'
 import { HomePage } from '../routes/pages/HomePage'
+import { SessionsPage } from '../routes/pages/SessionsPage'
 import { LoginPage } from '../routes/pages/LoginPage'
 import { SessionDetailPage } from '../routes/pages/SessionDetailPage'
 import { PageProblem, SessionProblem } from '../routes/pages/SessionProblem'
@@ -13,19 +14,23 @@ import { EditorPage } from '../routes/pages/EditorPage'
 import { PullsRoute } from '../routes/pages/PullsRoute'
 import type { Harness } from '../api/types'
 import type { SessionView } from '../components/chat/sessionView'
-import { agentOf, isSectionId, MOVED } from '../lib/config/sections'
+import { AGENT_HOOKS, agentOf, isSectionId, MOVED } from '../lib/config/sections'
 import { parseEditorSearch } from '../lib/editor'
 
 // The route tree, written by hand: no generation step.
 
 const rootRoute = createRootRoute({ component: RootLayout })
 
+function overviewSearch(raw: Record<string, unknown>): { server?: string } {
+  return typeof raw.server === 'string' ? raw : { ...raw, server: undefined }
+}
+
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: HomePage,
   // The one server to show. The rest is for the redirect below.
-  validateSearch: (raw: Record<string, unknown>): { server?: string } => (typeof raw.server === 'string' ? raw : { ...raw, server: undefined }),
+  validateSearch: overviewSearch,
   // The search and the ended sessions had their place here before.
   beforeLoad: ({ search }) => {
     const moved = movedToHistory(search)
@@ -75,6 +80,7 @@ const settingsSectionRoute = createRoute({
     return agent ? { agent } : {}
   },
   beforeLoad: ({ params, location }) => {
+    if (params.section === 'hooks') throw redirect({ to: '/settings/$section', params: { section: 'agents' }, hash: location.hash || AGENT_HOOKS, replace: true })
     // The links to other servers were there before.
     if (params.section === 'network' && location.hash === 'servers') throw redirect({ to: '/settings/$section', params: { section: 'servers' }, hash: 'servers', replace: true })
     if (!isSectionId(params.section)) throw redirect({ to: '/settings', replace: true })
@@ -92,9 +98,8 @@ const sessionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/ses
 const sessionsIndexRoute = createRoute({
   getParentRoute: () => sessionsRoute,
   path: '/',
-  beforeLoad: () => {
-    throw redirect({ to: '/', replace: true })
-  },
+  component: SessionsPage,
+  validateSearch: overviewSearch,
 })
 
 const sessionDetailRoute = createRoute({

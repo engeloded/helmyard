@@ -81,8 +81,9 @@ func (s *Store) takeStartLeaseTx(tx *sql.Tx, run Run, now string) error {
 }
 
 // CreateLaunch records a new session, its first run and the lease to start it, before
-// anything is started. The session is pending until FinishStart.
-func (s *Store) CreateLaunch(in Session, run Run) (Session, error) {
+// anything is started. The session is pending until FinishStart. name is what is to be kept of its
+// agent's name from the start, nil for nothing.
+func (s *Store) CreateLaunch(in Session, run Run, name *AgentName) (Session, error) {
 	if in.ID == "" || run.ID == "" || run.SessionID != in.ID || run.Kind != RunLaunch {
 		return Session{}, errors.New("store: invalid launch")
 	}
@@ -96,6 +97,11 @@ func (s *Store) CreateLaunch(in Session, run Run) (Session, error) {
 		}
 		if err := insertSession(tx, in, now); err != nil {
 			return err
+		}
+		if name != nil {
+			if err := putAgentNameTx(tx, in.ID, *name); err != nil {
+				return err
+			}
 		}
 		if parent != "" {
 			if err := setOwnerTx(tx, in.ID, parent, now); err != nil {

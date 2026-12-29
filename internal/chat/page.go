@@ -19,13 +19,14 @@ import (
 
 // limits bound one page. Tests shorten them.
 type limits struct {
-	entries int   // how many entries a page has, about
-	read    int64 // how much of the file it reads
-	send    int   // how many bytes of text it has, about
-	chunk   int64 // how much is read at a time
+	entries     int   // how many entries a page has, about
+	read        int64 // how much of the file it reads
+	send        int   // how many bytes of text it has, about
+	chunk       int64 // how much is read at a time
+	localPhotos bool  // whether to read the companion record for Codex photos
 }
 
-var pageLimits = limits{entries: 60, read: 8 << 20, send: 256 << 10, chunk: 256 << 10}
+var pageLimits = limits{entries: 60, read: 8 << 20, send: 256 << 10, chunk: 256 << 10, localPhotos: true}
 
 // maxEntryText is the most of one text that ReadEntry gives.
 const maxEntryText = 1 << 20
@@ -436,7 +437,7 @@ func (r *reading) line(offset int64, raw []byte) parsed {
 	if len(raw) == 0 {
 		return parsed{}
 	}
-	out := r.parse(raw)
+	out := r.parseAt(offset, raw)
 	entries := make([]Entry, len(out.entries))
 	for i, e := range out.entries {
 		e.ID, e.Photos, e.photos = entryID(offset, i), len(e.photos), nil
@@ -480,7 +481,7 @@ func whole(file File, conversation, id string) (Entry, error) {
 		}
 		buf = append(buf, chunk...)
 	}
-	entries := r.parse(buf[:bytes.IndexByte(buf, '\n')]).entries
+	entries := r.parseAt(c.offset, buf[:bytes.IndexByte(buf, '\n')]).entries
 	if n >= len(entries) {
 		return Entry{}, ErrNoEntry
 	}
@@ -600,6 +601,11 @@ func MessagesFrom(file File, conversation, id string) ([]Entry, error) {
 		if entries := r.parse(bytes.TrimSpace(line)).entries; len(entries) > 0 && entries[0].Kind == KindUser {
 			e := entries[0]
 			e.Photos, e.photos = len(e.photos), nil
+			if len(messages) == 0 {
+				// Editing checks whether the target has photos. The entry lookup
+				// already checked its companion record, so keep that count.
+				e.Photos = max(e.Photos, first.Photos)
+			}
 			if e.raw != "" { // the agent shows it as it got it
 				e.Text = e.raw
 			}

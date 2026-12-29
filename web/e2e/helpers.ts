@@ -21,7 +21,7 @@ export function hasTmux(name: string): boolean {
 export async function authenticate(page: Page) {
   const state = loadState()
   await page.goto(state.baseURL + '/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
   return state
 }
 
@@ -79,3 +79,9 @@ export const inTerminal = (page: Pick<Page, 'addInitScript'>, ...sessions: { id:
   page.addInitScript((ids) => localStorage.setItem('helmyard-session-views', JSON.stringify(ids.map((id) => [id, 'terminal']))), sessions.map((s) => s.id))
 
 export const kill = (id: string) => daemonApi().post(`/sessions/${id}/kill`)
+
+/** Leaves the Overview for the complete live-session list. */
+export async function openSessionList(page: Page): Promise<void> {
+  await page.getByRole('link', { name: /^(Live sessions|Session list)$/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+}

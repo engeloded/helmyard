@@ -28,6 +28,6 @@ describe('leaving a session that ended', () => {
     giveLayersEntries(false)
     renderHook(() => useLeaveEnded()).result.current('a')
     expect(router.history.back).not.toHaveBeenCalled()
-    expect(router.navigate).toHaveBeenCalledWith({ to: '/', replace: true })
+    expect(router.navigate).toHaveBeenCalledWith({ to: '/sessions', replace: true })
   })
 })

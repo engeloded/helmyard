@@ -16,7 +16,7 @@ for (const loggedIn of [true, false]) {
     const opened = context.waitForEvent('page')
     await page.getByRole('link', { name: 'Desk' }).click()
     const app = await opened
-    if (loggedIn) await expect(app.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    if (loggedIn) await expect(app.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     else await expect(app).toHaveURL(`${baseURL}/login`)
     await context.close()
   })
@@ -34,7 +34,7 @@ test('the menu, the sheet of a phone and the palette open the other server', asy
         const opened = context.waitForEvent('page')
         await act()
         const app = await opened
-        await expect(app.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+        await expect(app.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
         expect(new URL(app.url()).origin).toBe(baseURL)
         expect(await app.evaluate(() => [window.opener, document.referrer])).toEqual([null, ''])
         await app.close()
@@ -48,7 +48,7 @@ test('the menu, the sheet of a phone and the palette open the other server', asy
         await opens(() => link.click())
         await page.keyboard.press('Escape')
       } else {
-        await page.getByRole('button', { name: 'Other servers' }).click()
+        await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'More', exact: true }).click()
         const link = page.getByRole('menuitem', { name: /Desk/ })
         await expect(link).toBeVisible()
         await page.screenshot({ path: test.info().outputPath('menu.png') })

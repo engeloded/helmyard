@@ -78,7 +78,7 @@ export function listedOf(snapshot: Snapshot | null, away: ReadonlySet<string> = 
   }
 }
 
-/** useSessionSource is where the simple view gets its sessions, and the one place that knows from which
+/** useSessionSource is where the session lists get their sessions, and the one place that knows from which
  *  server they come. */
 export function useSessionSource(): SessionSource {
   const { snapshot, servers, selfName, retryServer } = useShell()

@@ -33,7 +33,7 @@ import { SessionSide } from '@/components/session/SessionSide'
 import { checkTerminal, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
-import { useLayout } from '@/lib/view'
+import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
 import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
@@ -66,7 +66,8 @@ import { Tip } from '@/components/ui/tip'
 const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
 
 /** What of a session makes its page read the row again when it changes. */
-const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code'>) => `${row.state} ${row.agent_exited} ${row.exit_code}`
+const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label'>) =>
+  `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''}`
 
 const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'success', idle: 'muted', open: 'muted', ended: 'muted' }
 
@@ -223,8 +224,8 @@ export function SessionDetailPage() {
   const stands = currentSession ? viewOf({ ...currentSession, activity: liveRow?.activity, paused: liveRow?.paused }, wait, isAway) : undefined
   const mail = useWaitingMail(sessionId, liveRow?.mail, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at)
 
-  // The live view is ahead of the row read above. Read it again when the session comes up or
-  // ends, and with every snapshot while it is starting or stopping.
+  // The live view is ahead of the row read above. Read it again when the session comes up, ends
+  // or is renamed, and with every snapshot while it is starting or stopping.
   const settling = currentSession?.state === 'pending' || currentSession?.state === 'stopping'
   const liveView = settling ? snapshot?.updated_at : liveRow && lifeOf(liveRow)
   const readForRef = useRef({ id: '', liveView: '' })
@@ -288,8 +289,8 @@ export function SessionDetailPage() {
     side.setOpen(open)
   }
   const isWide = useWideScreen()
-  const layout = useLayout()
-  const backButton = layout === 'list' ? <ToList from={sessionId} /> : <BackButton />
+  const hasSidebar = useSidebarLayout()
+  const backButton = IN_PANE ? <BackButton /> : hasSidebar ? null : <ToList from={sessionId} />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
   const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''
@@ -499,7 +500,7 @@ export function SessionDetailPage() {
         </div>
       )}
       {!titleHidden && (
-        <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && layout === 'sidebar' && 'pt-3')}>
+        <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && hasSidebar && 'pt-3')}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <div className="min-w-0 flex-1 basis-60">{heading}</div>
             {changesButton}

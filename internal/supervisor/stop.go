@@ -395,6 +395,9 @@ func (s *Supervisor) removeTraces(ctx context.Context, row store.Session) error 
 	if err := s.clearName(ctx, row); err != nil {
 		return err
 	}
+	if err := s.forgetName(row.ID); err != nil {
+		return err
+	}
 	runs, err := s.cfg.Store.ListRuns(row.ID)
 	if err != nil {
 		return err

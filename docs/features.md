@@ -28,21 +28,18 @@ recently used (you typed, clicked, touched or scrolled there within
 device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
 stays. A background command that goes on after a turn counts as running for up to an hour.
 
-## The simple view
+## Overview and Sessions
 
-There are two views of the same pages. The full view is the one you start with. In the simple view your sessions stay on the
-side, and you go from one to the next without the home page between them:
+Overview puts sessions that need you first, then finished turns and any reported progress. Each section can be folded.
+A wide window keeps the full session list in the sidebar beside the page:
 
 - What needs you is on top: first the agents that ask something, then those that finished their turn. A session that waits
   moves up, and returns to its place once you answered or, after a finished turn, looked. The others keep their order.
 - `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
-- On a phone the list is the first page, and the way back from a session says how many others wait.
+- On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
 - With [connected servers](configuration.md#connected-servers), each row names its server, and a filter shows those of one.
-
-Choose the view in the last step of the setup, in Settings > General, or with the button beside the theme. Each browser keeps
-its own choice, so a phone and a desk can differ.
 
 ## Tabs and split panes
 
@@ -93,6 +90,20 @@ Underneath it is still the real Claude Code or Codex in a terminal. You can swit
 A full terminal in the browser with search, copy and paste, photo upload and full screen. On a phone it gets a command line
 and a row of the keys that phones lack, such as Esc, Tab, Ctrl and the arrows. You can also attach from your own terminal:
 the session's menu gives you the tmux command. A session can be a plain shell, without an agent.
+
+## Names
+
+A session and its agent's conversation have one name. Rename either, in Helmyard or with `/rename` in the agent, and the other
+follows, also when the conversation was renamed while the session was closed. Shell sessions have only the label. Some limits:
+
+- A running Claude Code shows a name given in Helmyard from your next message on. That way it costs no tokens. One that was
+  already running when you updated Helmyard gets it at its next start.
+- An unlabeled session can take the title Codex generates. A name given in Helmyard takes precedence while the rename is
+  pending. An open Codex keeps the old name at the bottom of its screen until it is resumed.
+- A closed Claude conversation renamed in Helmyard gets the name when you resume it here. A rename made outside Helmyard that
+  is buried deep in a long transcript can take until the conversation runs again to show in Helmyard.
+- Neither agent can remove a name, so an empty label stays in Helmyard only.
+- With Claude Code, this needs version 2.1.94 or later.
 
 ## Changes
 

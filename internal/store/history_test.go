@@ -131,7 +131,7 @@ func TestSearchAndOrder(t *testing.T) {
 		}
 	}
 	clock.advance(time.Minute)
-	if _, err := s.SetLabel(one.ID, "touched"); err != nil {
+	if _, err := s.Rename(one.ID, "touched", nil); err != nil {
 		t.Fatal(err)
 	}
 	for changed, first := range map[bool]string{false: two.ID, true: one.ID} {

@@ -12,7 +12,6 @@ import { AlertKindsCard } from '@/components/settings/AlertKindsCard'
 import { CommandWarning, ConflictNote, LeaveDialog, PowerDialog, ProblemList, RestartNote, WithheldNote } from '@/components/settings/SettingsNotes'
 import { SettingsNav, type Mark } from '@/components/settings/SettingsNav'
 import { YamlEditor } from '@/components/settings/YamlEditor'
-import { ViewChoice } from '@/components/simple/ViewChoice'
 import { EditorPanel } from '@/components/editor/EditorPanel'
 import { GitHubPanel } from '@/components/pulls/GitHubPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
@@ -30,7 +29,7 @@ import { readConfig, setValue, valueAt } from '@/lib/config/configText'
 import { planOf } from '@/lib/config/formPlan'
 import { changedSections, placeOf } from '@/lib/config/places'
 import { rootOf } from '@/lib/config/roots'
-import { isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, type SectionId } from '@/lib/config/sections'
+import { HOOK_FOLDERS_CARD, isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, type SectionId } from '@/lib/config/sections'
 import { errorMessage } from '@/lib/errorMessage'
 import { setPalette } from '@/lib/palette'
 import { cn } from '@/lib/utils'
@@ -164,11 +163,11 @@ export function SettingsPage() {
   if (agents.failure) wrong.add('agents')
   const hasHooks = hooks.items?.some((item) => item.state !== 'missing' && item.state !== 'broken') ?? false
   const hasHooksToDo = hooks.items?.some((item) => item.state !== 'ok') ?? false
-  const markOf = (id: SectionId): Mark | undefined => (wrong.has(id) ? 'error' : changed.includes(id) ? 'edited' : id === 'hooks' && hasHooksToDo ? 'todo' : undefined)
+  const markOf = (id: SectionId): Mark | undefined => (wrong.has(id) ? 'error' : changed.includes(id) ? 'edited' : id === 'agents' && hasHooksToDo ? 'todo' : undefined)
   const marks = Object.fromEntries(SECTIONS.map(({ id }) => [id, markOf(id)])) as Partial<Record<SectionId, Mark>>
 
-  const formOf = (id: SectionId) => {
-    if (!file || file.withheld || cards[id].length === 0) return null
+  const formOf = (sectionCards: (typeof cards)[SectionId]) => {
+    if (!file || file.withheld || sectionCards.length === 0) return null
     if (!root) {
       return (
         <p className="py-10 text-center text-sm text-muted-foreground">
@@ -182,7 +181,7 @@ export function SettingsPage() {
     }
     return (
       <fieldset key={discards} disabled={busy} className="min-w-0">
-        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} firsts={{ Look: <div className="py-4"><ViewChoice /></div> }} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
+        <SettingsForm fields={file.fields} cards={sectionCards} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
       </fieldset>
     )
   }
@@ -248,9 +247,8 @@ export function SettingsPage() {
                 </div>
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
                 {id === 'servers' && <ServersPanel />}
-                {id === 'hooks' && <HooksPanel hooks={hooks} />}
                 {id === 'notifications' && <AlertKindsCard active={id === section} channels={healthz?.alerts} github={healthz?.github} />}
-                {formOf(id)}
+                {formOf(id === 'agents' ? cards.agents.filter(({ title }) => title !== HOOK_FOLDERS_CARD) : cards[id])}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'remote' && id === section && (
                   <>
@@ -269,6 +267,12 @@ export function SettingsPage() {
                     chosen={chosen}
                     onChoose={(agent) => void navigate({ to: '/settings/$section', params: { section: 'agents' }, search: agent ? { agent } : {}, replace: true })}
                   />
+                )}
+                {id === 'agents' && (
+                  <>
+                    <HooksPanel hooks={hooks} />
+                    {root && formOf(cards.agents.filter(({ title }) => title === HOOK_FOLDERS_CARD))}
+                  </>
                 )}
                 {id === 'file' && id === section && file && !file.withheld && (
                   <fieldset disabled={busy} className="min-w-0 space-y-2">

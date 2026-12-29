@@ -70,7 +70,7 @@ func registrations(h store.Harness) []registration {
 // command is what the agent runs. Codex takes exit code 2 of a Stop hook as "go on
 // working", so its command never fails and never prints, also when the program is gone.
 func command(h store.Harness, program string) string {
-	quoted := "'" + strings.ReplaceAll(program, "'", `'\''`) + "'"
+	quoted := harness.QuoteProgram(program)
 	if h == store.HarnessCodex {
 		return quoted + " hook codex >/dev/null 2>&1 || true " + tag
 	}

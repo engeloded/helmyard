@@ -33,7 +33,7 @@ test.describe('on an iPhone in a tab', () => {
     await nudge.getByRole('button', { name: 'Not now' }).tap()
     await expect(nudge).toHaveCount(0)
     await page.reload()
-    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     await expect(nudge).toHaveCount(0)
   })
 })

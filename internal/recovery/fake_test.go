@@ -95,7 +95,7 @@ func (h *host) add(id string, change func(*store.Session)) {
 	if change != nil {
 		change(&row)
 	}
-	_, err := h.store.CreateLaunch(row, store.Run{ID: id + "-0", SessionID: id, Kind: store.RunLaunch, ConversationID: row.ConversationID})
+	_, err := h.store.CreateLaunch(row, store.Run{ID: id + "-0", SessionID: id, Kind: store.RunLaunch, ConversationID: row.ConversationID}, nil)
 	h.check(err)
 	_, err = h.store.FinishStart(id, id+"-0")
 	h.check(err)
