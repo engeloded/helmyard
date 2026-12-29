@@ -45,7 +45,7 @@ test.describe('a short touch workspace', () => {
     await trigger.tap()
     await drawer.getByRole('link', { name: new RegExp(LANTERN) }).tap()
     await expect(drawer).toHaveCount(0)
-    await expect(page).toHaveURL(new RegExp(`/sessions/${lantern.id}$`))
+    await expect(page).toHaveURL((url) => url.pathname === `/sessions/${lantern.id}`)
     await expectFocused(page, LANTERN)
     await expect(inPane(page, LANTERN).locator('.xterm')).toBeVisible()
   })
