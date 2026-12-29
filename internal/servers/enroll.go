@@ -18,8 +18,8 @@ var ErrEnrollmentBusy = errors.New("another server is being added. Try again onc
 var notPeerName = regexp.MustCompile(`[^0-9A-Za-z._-]+`)
 
 // Enroll adds a server after the browser has approved installing a restricted key there.
-// The first login uses the daemon's SSH setup. The ongoing link uses its own key.
-func (h *Hub) Enroll(ctx context.Context, address, name, hubName string) (Status, error) {
+// An optional password is used for the first login only. The ongoing link uses its own key.
+func (h *Hub) Enroll(ctx context.Context, address, name, hubName string, password []byte) (Status, error) {
 	if !h.enrolling.TryLock() {
 		return Status{}, ErrEnrollmentBusy
 	}
@@ -28,16 +28,16 @@ func (h *Hub) Enroll(ctx context.Context, address, name, hubName string) (Status
 	if err != nil {
 		return Status{}, &Problem{Reason: ReasonNotInstalled, Text: "SSH is not installed on this Helmyard's machine"}
 	}
-	return h.enroll(ctx, program, address, name, hubName)
+	return h.enroll(ctx, program, address, name, hubName, password)
 }
 
-func (h *Hub) enroll(ctx context.Context, program, address, name, hubName string) (Status, error) {
+func (h *Hub) enroll(ctx context.Context, program, address, name, hubName string, password []byte) (Status, error) {
 	pair, err := NewPair()
 	if err != nil {
 		return Status{}, err
 	}
 	caller := strings.Trim(notPeerName.ReplaceAllString(hubName, "-"), "-")
-	offer, err := askInBackground(ctx, program, address, NewPeerID(), cmp.Or(caller[:min(len(caller), 60)], "helmyard"), pair.Public)
+	offer, err := askInBackground(ctx, program, address, NewPeerID(), cmp.Or(caller[:min(len(caller), 60)], "helmyard"), pair.Public, password)
 	if err != nil {
 		return Status{}, err
 	}

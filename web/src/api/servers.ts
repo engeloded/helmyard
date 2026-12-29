@@ -37,6 +37,7 @@ export interface ServerEnrollment {
   user: string
   port?: number
   name?: string
+  password?: string
 }
 
 export type EnrolledServer = Pick<ServerStatus, 'key' | 'name' | 'address'>

@@ -93,7 +93,9 @@ to the hub can then run programs as you on the other server too.**
 - Another Helmyard reaches a fixed list of routes. It cannot log a browser in, or read or change the configuration.
 - What a connected server answers is passed on as data only, so that one that was taken over cannot run a script in the first one's
   pages. It can still show you wrong text.
-- Settings uses the hub service’s existing SSH credentials and requires a trusted host key. It does not accept or save SSH passwords.
+- Settings requires a trusted SSH host key. It uses the hub’s existing SSH credentials or a one-time password sent over HTTPS or
+  loopback. The password is used for the initial direct SSH connection with a host trusted in the standard known-hosts files. Helmyard
+  never saves it.
 - Its alerts are kept in the first one's bell, and go to the push and ntfy services that the first one uses.
 - The text of the other machine's sessions passes through the first one. Check that this is allowed where you work.
 

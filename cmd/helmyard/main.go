@@ -9,6 +9,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/envelope"
 	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/servers"
 )
 
 // Exit codes. Scripts tell them apart. "serve" has its own for what a restart does not mend: see
@@ -160,6 +161,9 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 const hookCommand = "hook"
 
 func main() {
+	if code, handled := servers.SSHAskpass(os.Args[1:], os.Stdout); handled {
+		os.Exit(code)
+	}
 	// Before all else: this is the start of an agent in its pane, which must not depend on
 	// flags, the configuration or the ledger.
 	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {

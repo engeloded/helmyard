@@ -106,7 +106,7 @@ func testBrowserEnrollmentOverSSH(t *testing.T) {
 		}
 	}
 	probeFails = true
-	if _, err := h.enroll(t.Context(), r.client, "box", "", "test hub"); err == nil {
+	if _, err := h.enroll(t.Context(), r.client, "box", "", "test hub", nil); err == nil {
 		t.Fatal("enrollment succeeded with a rejected key")
 	}
 	checkRemoved()
@@ -115,7 +115,7 @@ func testBrowserEnrollmentOverSSH(t *testing.T) {
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.enroll(t.Context(), r.client, "box", "", "test hub"); err == nil {
+	if _, err := h.enroll(t.Context(), r.client, "box", "", "test hub", nil); err == nil {
 		t.Fatal("enrollment succeeded without a Keep acknowledgement")
 	}
 	checkRemoved()
@@ -123,7 +123,7 @@ func testBrowserEnrollmentOverSSH(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	added, err := h.enroll(t.Context(), r.client, "box", "", "test hub")
+	added, err := h.enroll(t.Context(), r.client, "box", "", "test hub", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func testBrowserEnrollmentOverSSH(t *testing.T) {
 	if len(entry) != 1 || entry[0].Name != "test-hub" || entry[0].Problem != "" {
 		t.Error("the peer did not retain the installed restricted key")
 	}
-	if _, err := h.enroll(t.Context(), r.client, "box", "Another name", "test hub"); !errors.Is(err, store.ErrServerKnown) {
+	if _, err := h.enroll(t.Context(), r.client, "box", "Another name", "test hub", nil); !errors.Is(err, store.ErrServerKnown) {
 		t.Errorf("adding the same server: %v", err)
 	}
 }

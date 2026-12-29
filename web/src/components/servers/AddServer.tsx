@@ -1,11 +1,12 @@
 import { Plus } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { enrollServer } from '@/api/client'
 import { DialogError } from '@/components/DialogError'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useDialogAction } from '@/hooks/useDialogAction'
+import { isCommonName } from '@/lib/loginAddress'
 import { useShell } from '@/routes/shellContext'
 
 export function AddServer() {
@@ -38,6 +39,10 @@ interface AddServerFormProps {
 
 function AddServerForm({ pending, error, run, onClose }: AddServerFormProps) {
   const { refreshServers, toast } = useShell()
+  const passwordField = useRef<HTMLInputElement>(null)
+  const { protocol, hostname } = window.location
+  const canSendPassword = window.isSecureContext && (protocol === 'https:' || protocol === 'http:' &&
+    (isCommonName(hostname) || hostname.endsWith('.helmyard.localhost')))
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (pending) return
@@ -46,8 +51,10 @@ function AddServerForm({ pending, error, run, onClose }: AddServerFormProps) {
     const user = String(data.get('user')).trim()
     const port = String(data.get('port')).trim()
     const name = String(data.get('name')).trim()
+    const password = passwordField.current?.value ?? ''
+    if (passwordField.current) passwordField.current.value = ''
     void run(async () => {
-      const added = await enrollServer({ host, user, ...(port && { port: Number(port) }), ...(name && { name }) })
+      const added = await enrollServer({ host, user, ...(port && { port: Number(port) }), ...(name && { name }), ...(password && { password }) })
       refreshServers?.()
       toast({ title: `${added.name} was added` })
       onClose()
@@ -59,7 +66,7 @@ function AddServerForm({ pending, error, run, onClose }: AddServerFormProps) {
       <DialogHeader>
         <DialogTitle>Add server</DialogTitle>
         <DialogDescription>
-          Helmyard must be running on the other server. This hub needs the server’s verified SSH host key and an SSH credential that works without a prompt.
+          Helmyard must be running on the other server, and this hub must already trust its SSH host key.
         </DialogDescription>
       </DialogHeader>
       <form className="space-y-4" onSubmit={submit} aria-busy={pending}>
@@ -80,7 +87,15 @@ function AddServerForm({ pending, error, run, onClose }: AddServerFormProps) {
             <span className="block font-medium">Display name <span className="font-normal text-muted-foreground">(optional)</span></span>
             <input name="name" className={inputClass} maxLength={60} />
           </label>
+          {canSendPassword && (
+            <label className="col-span-2 space-y-1 text-sm">
+              <span className="block font-medium">SSH password <span className="font-normal text-muted-foreground">(optional)</span></span>
+              <input ref={passwordField} type="password" className={inputClass} autoComplete="off" maxLength={1024} />
+              <span className="block text-muted-foreground">Used once for a direct SSH login. Leave it blank to use the hub’s SSH credentials.</span>
+            </label>
+          )}
         </fieldset>
+        {!canSendPassword && <p className="text-sm text-muted-foreground">Open Helmyard over HTTPS or on this machine to use an SSH password.</p>}
         <p className="text-sm text-muted-foreground">
           Connecting adds a restricted key to <code className="break-words">~/.ssh/authorized_keys</code> for the SSH user on the other server.
           Anyone signed in to this hub can use sessions on that server and run programs as that user. Remove the server in Settings to revoke the key.

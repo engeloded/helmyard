@@ -3,9 +3,11 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { config, makeRun } from './setup'
 
+export const fixtureSSHPassword = 'made-up SSH password'
+
 /** Two daemons, of which the first is connected to the second under the name my-vm. The helpers ask
  *  the one that was made last, so what the first needs of them is done in between. */
-export async function twoServers(onFirst?: () => Promise<unknown>, connect = true) {
+export async function twoServers(onFirst?: () => Promise<unknown>, connect = true, needsPassword = false) {
   const bin = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'helmyard-ssh-'))
   const hub = await makeRun(() => config(), { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` })
   // The VPN: when it goes off, nothing ends the connection, and nothing comes through it any more.
@@ -54,6 +56,12 @@ if [ "$command" = helmyard-connection-was-revoked ]; then
   id=$(awk -v key="$public" 'BEGIN { split(key, fields, " "); key = fields[1] " " fields[2] } index($0, key " helmyard-peer ") { print $(NF-1); exit }' '${keys}')
   if [ -z "$id" ]; then echo 'Permission denied (publickey).' >&2; exit 255; fi
   exec env -i ${env} '${there.state.bin}' bridge --peer "$id"
+fi
+if [ '${needsPassword}' = true ]; then
+  if [ -z "$SSH_ASKPASS" ] || [ "$("$SSH_ASKPASS" "me@box's password: ")" != '${fixtureSSHPassword}' ]; then
+    echo 'Permission denied (password).' >&2
+    exit 255
+  fi
 fi
 exec env -i ${env} /bin/sh -c "$command"
 `, { mode: 0o755 })

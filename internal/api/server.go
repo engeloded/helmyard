@@ -484,10 +484,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 func readBody(w http.ResponseWriter, r *http.Request, into any) bool {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	decoder.DisallowUnknownFields()
-	return readJSON(w, decoder, into)
+	return readJSON(w, decoder, into, false)
 }
 
-func readJSON(w http.ResponseWriter, decoder *json.Decoder, into any) bool {
+func readJSON(w http.ResponseWriter, decoder *json.Decoder, into any, private bool) bool {
 	err := decoder.Decode(into)
 	if errors.Is(err, io.EOF) {
 		return true
@@ -513,7 +513,11 @@ func readJSON(w http.ResponseWriter, decoder *json.Decoder, into any) bool {
 	if errors.As(err, &large) {
 		status = http.StatusRequestEntityTooLarge
 	}
-	writeJSON(w, status, apiError{Error: "invalid request body: " + err.Error()})
+	message := "invalid request body"
+	if !private {
+		message += ": " + err.Error()
+	}
+	writeJSON(w, status, apiError{Error: message})
 	return false
 }
 

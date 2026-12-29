@@ -4,7 +4,7 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
 import { daemonApi, launch, showTerminal, tmux } from './helpers'
-import { twoServers } from './two-servers'
+import { fixtureSSHPassword, twoServers } from './two-servers'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
 
@@ -232,8 +232,8 @@ test('the Settings list the server with its state and can remove it', async ({ b
   }
 })
 
-test('Settings enrolls an SSH server and makes its sessions available', async ({ browser }) => {
-  const { hub, there, teardown } = await twoServers(undefined, false)
+test('Settings enrolls an SSH server with a one-time password and opens its session', async ({ browser }) => {
+  const { hub, there, teardown } = await twoServers(undefined, false, true)
   try {
     const far = await launch('shell', 'browser-enrolled shell')
     const context = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage })
@@ -246,6 +246,7 @@ test('Settings enrolls an SSH server and makes its sessions available', async ({
     const form = page.getByRole('dialog', { name: 'Add server' })
     await form.getByLabel('Host').fill('box')
     await form.getByLabel('SSH user').fill('me')
+    await form.getByLabel('SSH password').fill(fixtureSSHPassword)
     await form.getByLabel('Display name').fill('my-vm')
     expect(fs.existsSync(keys)).toBe(false)
     await form.getByRole('button', { name: 'Connect over SSH' }).click()

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -14,7 +15,10 @@ import (
 	"github.com/engeloded/helmyard/internal/servers"
 )
 
-const enrollWithin = 45 * time.Second
+const (
+	enrollWithin   = 45 * time.Second
+	maxSSHPassword = 1024 // bytes supplied to the one-shot SSH password prompt
+)
 
 var (
 	sshUser = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.+-]{0,63}$`)
@@ -23,12 +27,15 @@ var (
 
 func (s *Server) enrollServer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Host string `json:"host"`
-		User string `json:"user"`
-		Port *int   `json:"port"`
-		Name string `json:"name"`
+		Host     string `json:"host"`
+		User     string `json:"user"`
+		Port     *int   `json:"port"`
+		Name     string `json:"name"`
+		Password string `json:"password"`
 	}
-	if !readBody(w, r, &in) {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	decoder.DisallowUnknownFields()
+	if !readJSON(w, decoder, &in, true) {
 		return
 	}
 	address, err := enrollmentAddress(in.Host, in.User, in.Port)
@@ -41,6 +48,16 @@ func (s *Server) enrollServer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, invalidRequest("the name has to be one line of up to 60 characters"))
 		return
 	}
+	if in.Password != "" {
+		if !s.permitsSSHPassword(r) {
+			writeJSON(w, http.StatusForbidden, apiError{Error: "SSH passwords can only be entered in the app over HTTPS or on this machine", Reason: "ssh_password_needs_secure_origin"})
+			return
+		}
+		if len(in.Password) > maxSSHPassword || strings.ContainsAny(in.Password, "\x00\r\n") {
+			writeError(w, r, invalidRequest("the SSH password must be one line of at most 1024 bytes"))
+			return
+		}
+	}
 	done, ok := s.begin(w, r)
 	if !ok {
 		return
@@ -49,12 +66,34 @@ func (s *Server) enrollServer(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), enrollWithin)
 	defer cancel()
 	defer s.hold(r, &canceler{cancel})()
-	added, err := s.cfg.Servers.Enroll(ctx, address, name, s.cfg.ServerName)
+	password := []byte(in.Password)
+	in.Password = ""
+	defer clear(password)
+	added, err := s.cfg.Servers.Enroll(ctx, address, name, s.cfg.ServerName, password)
 	if err != nil {
 		s.writeEnrollmentError(w, r, ctx, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"key": added.Key, "name": added.Name, "address": added.Address})
+}
+
+// permitsSSHPassword relies on the guard's cookie authentication and allowed-origin checks.
+// The browser's Origin describes its connection even when a trusted proxy terminates TLS.
+func (s *Server) permitsSSHPassword(r *http.Request) bool {
+	if loginOf(r) == "" {
+		return false
+	}
+	host := strings.ToLower(r.Host)
+	switch strings.ToLower(r.Header.Get("Origin")) {
+	case "https://" + host:
+		return true
+	case "http://" + host:
+		name := hostname(host)
+		remote, _, err := net.SplitHostPort(r.RemoteAddr)
+		return err == nil && net.ParseIP(remote).IsLoopback() && (loopback(name) || name == s.cfg.BrowserHost)
+	default:
+		return false
+	}
 }
 
 func enrollmentAddress(host, user string, port *int) (string, error) {
@@ -83,6 +122,7 @@ func enrollmentAddress(host, user string, port *int) (string, error) {
 
 var enrollmentProblems = map[string]string{
 	servers.ReasonHostKey:           "the hub could not verify this machine's SSH host key. Check the host key in the hub's SSH configuration and try again",
+	servers.ReasonPasswordRefused:   "SSH did not accept the password. Check the user and password and try again",
 	servers.ReasonKeyRefused:        "SSH did not accept a key. Check that the hub can sign in to this account without a prompt and that this account accepts new keys",
 	servers.ReasonNotRunning:        "Helmyard is installed there but is not running. Start its service and try again",
 	servers.ReasonNotInstalled:      "check that SSH is installed on the hub and Helmyard is installed on the remote machine",

@@ -25,7 +25,7 @@ import (
 type Servers interface {
 	Status() []servers.Status
 	Add(store.Server) error
-	Enroll(ctx context.Context, address, name, hubName string) (servers.Status, error)
+	Enroll(ctx context.Context, address, name, hubName string, password []byte) (servers.Status, error)
 	Remove(ctx context.Context, key string) (left bool, err error)
 	Reconnect(key string) error
 	Open(key string, anyLevel bool) (http.RoundTripper, error)

@@ -60,9 +60,10 @@ says what that means. HTTPS is described in [Remote access](remote-access.md).
 ## Connected servers
 
 Open **Settings → Servers → Add server** on the hub. Enter the SSH host and user, and set a port or display name if needed.
-Helmyard must be running on both machines. The hub service must already trust the host key and have SSH credentials that work
-without prompts. **Connect over SSH** authorizes Helmyard to install a restricted key in that account’s `~/.ssh/authorized_keys`.
-The private key stays on the hub.
+Helmyard must be running on both machines, and the hub must already trust the remote SSH host key. Use the hub’s configured SSH
+credentials or enter a one-time SSH password. Password setup uses a direct host and port with the standard SSH known-hosts files.
+Open the Helmyard page over HTTPS or loopback to enter a password. **Connect over SSH** authorizes Helmyard to install a restricted key in that account’s `~/.ssh/authorized_keys`.
+Helmyard does not save the password. Reconnects use the restricted key, whose private half stays on the hub.
 
 Sessions shows live sessions and recent work from the connected server, with its name. You can open sessions and type into them
 from the hub. New, Resume and History have a server selector. Projects and activity on the home page belong to the hub.

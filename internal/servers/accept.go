@@ -154,15 +154,29 @@ func Ask(program, address string, terminal io.Writer, id, name, publicKey string
 }
 
 // askInBackground uses the daemon's SSH setup and closes the conversation on cancellation.
-func askInBackground(ctx context.Context, program, address, id, name, publicKey string) (*Offer, error) {
+func askInBackground(ctx context.Context, program, address, id, name, publicKey string, password []byte) (*Offer, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream, err := openBackgroundAccept(program, address)
+	var prompt *sshPassword
+	if len(password) > 0 {
+		var err error
+		prompt, err = newSSHPassword(password)
+		if err != nil {
+			return nil, err
+		}
+		defer prompt.close()
+	}
+	stream, err := openBackgroundAccept(program, address, prompt)
 	if err != nil {
 		return nil, err
 	}
-	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
+	stop := context.AfterFunc(ctx, func() {
+		if prompt != nil {
+			prompt.close()
+		}
+		_ = stream.Close()
+	})
 	return (&Offer{stream: stream, stop: stop}).begin(id, name, publicKey)
 }
 

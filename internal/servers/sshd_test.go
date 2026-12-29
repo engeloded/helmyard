@@ -26,6 +26,9 @@ import (
 const bridgeEnv = "HELMYARD_TEST_BRIDGE"
 
 func TestMain(m *testing.M) {
+	if code, handled := SSHAskpass(os.Args[1:], os.Stdout); handled {
+		os.Exit(code)
+	}
 	if file := os.Getenv(enrollmentKeysEnv); file != "" {
 		os.Exit(testAcceptOverSSH(file))
 	}

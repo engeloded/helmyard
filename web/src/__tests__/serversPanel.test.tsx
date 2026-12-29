@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ServerStatus } from '../api/servers'
 import { ServersPanel } from '../components/servers/ServersPanel'
@@ -15,7 +15,11 @@ const show = (...servers: ServerStatus[]) => {
 }
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
-beforeEach(() => [...Object.values(api), shell.refreshServers, shell.retryServer, shell.toast].forEach((mock) => mock.mockReset()))
+beforeEach(() => {
+  vi.stubGlobal('isSecureContext', true)
+  for (const mock of [...Object.values(api), shell.refreshServers, shell.retryServer, shell.toast]) mock.mockReset()
+})
+afterEach(() => vi.unstubAllGlobals())
 
 const addForm = () => {
   press('Add server')
@@ -27,7 +31,7 @@ it('enrolls a server only after approval and refreshes the list', async () => {
   show()
   const form = addForm()
   expect(form.getByText(/authorized_keys/)).toBeInTheDocument()
-  expect(form.queryByLabelText(/password/i)).toBeNull()
+  expect(form.getByLabelText(/SSH password/i)).toHaveValue('')
   fireEvent.change(form.getByLabelText('Host'), { target: { value: 'box' } })
   fireEvent.change(form.getByLabelText('SSH user'), { target: { value: 'me' } })
   fireEvent.change(form.getByLabelText(/port/i), { target: { value: '2222' } })
@@ -37,6 +41,30 @@ it('enrolls a server only after approval and refreshes the list', async () => {
   await waitFor(() => expect(shell.refreshServers).toHaveBeenCalledOnce())
   expect(api.enrollServer).toHaveBeenCalledWith({ host: 'box', user: 'me', port: 2222, name: 'my-vm' })
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('submits the one-time password as entered and clears it even on error', async () => {
+  const fixtureInput = ' fixture password '
+  api.enrollServer.mockRejectedValue(new Error('SSH authentication was refused'))
+  show()
+  const form = addForm()
+  const input = form.getByLabelText(/SSH password/i)
+  expect(input).toHaveAttribute('type', 'password')
+  fireEvent.change(form.getByLabelText('Host'), { target: { value: 'box' } })
+  fireEvent.change(form.getByLabelText('SSH user'), { target: { value: 'me' } })
+  fireEvent.change(input, { target: { value: fixtureInput } })
+  press('Connect over SSH')
+  expect(api.enrollServer).toHaveBeenCalledWith({ host: 'box', user: 'me', password: fixtureInput })
+  expect(input).toHaveValue('')
+  expect(await form.findByRole('alert')).toHaveTextContent('SSH authentication was refused')
+})
+
+it('offers keys only on an insecure page', () => {
+  vi.stubGlobal('isSecureContext', false)
+  show()
+  const form = addForm()
+  expect(form.queryByLabelText(/SSH password/i)).toBeNull()
+  expect(form.getByText(/Open Helmyard over HTTPS/)).toBeInTheDocument()
 })
 
 it('keeps the address and shows the error when SSH is refused', async () => {

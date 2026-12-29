@@ -147,8 +147,8 @@
 </section>
 
 <section id="servers"><h2>Connect another server</h2>
-<p>One Helmyard can show the sessions of others, so that only the first has to be reachable from your phone. Run Helmyard on both. The first one needs a verified SSH host key and credentials that work without a prompt.</p>
-<p>Open Settings, Servers, and choose Add server. Enter the SSH host and user, and choose Connect over SSH to authorize a restricted key in <code>~/.ssh/authorized_keys</code> on the other machine.</p>
+<p>One Helmyard can show the sessions of others, so that only the first has to be reachable from your phone. Run Helmyard on both. The first one needs a verified SSH host key and credentials that work without a prompt, or a one-time password for a direct SSH connection.</p>
+<p>Open Settings, Servers, and choose Add server. Enter the SSH host and user, plus a one-time password if needed, and choose Connect over SSH to authorize a restricted key in <code>~/.ssh/authorized_keys</code> on the other machine.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="The home page with the sessions of two servers, a filter above them, and the server’s name on each" loading="lazy"></picture><figcaption>Each session names its server, and the filter shows those of one. You can also start new ones there.</figcaption></figure>
 <div class="note"><p><strong>Whoever is logged in to the first Helmyard can run programs on the connected machines too.</strong></p></div>
 <p>Questions of a connected server come to the same bell. While the first machine sleeps or is off, it sends nothing.</p>

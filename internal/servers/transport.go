@@ -38,6 +38,7 @@ func (p *Problem) Error() string { return p.Text }
 const (
 	ReasonUnreachable       = "unreachable"
 	ReasonLost              = "lost"
+	ReasonPasswordRefused   = "ssh_password_refused"
 	ReasonKeyRefused        = "key_refused"
 	ReasonLineChanged       = "line_changed"
 	ReasonHostKey           = "host_key"
