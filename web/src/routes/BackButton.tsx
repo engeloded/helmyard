@@ -4,7 +4,10 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { closeTopLayer, leaveLayers, onLayerEntry, useHasLayers } from '@/lib/backLayers'
 import { useCloseRequest } from '@/lib/closeRequest'
+import { usePanePlace } from '@/hooks/usePane'
+import { sessionOf } from '@/lib/workspace/address'
 import { IN_PANE } from '@/lib/workspace/pane'
+import { usePaneHistory } from '@/lib/workspace/paneHistory'
 import { NAV_ITEMS, isActive } from './Nav'
 import { Tip } from '@/components/ui/tip'
 
@@ -28,10 +31,11 @@ function useBack(): (() => void) | undefined {
   const parent = useRouterState({ select: (s) => parentOf(s.location.pathname) })
   // The first entry that can still be reached: browsers drop the oldest ones of a long visit.
   const [oldest, setOldest] = useState(0)
+  const paneBack = useBackInPane(parent)
   const pending = useRef(false)
 
   // The frames of a window share one history, whose last step may be that of another pane.
-  if (IN_PANE) return undefined
+  if (IN_PANE) return paneBack
   const canGoBack = index > oldest
   if (!canGoBack && !parent) return undefined
 
@@ -74,6 +78,21 @@ function useBack(): (() => void) | undefined {
   }
 }
 
+/** Local navigation keeps the normal route blockers and leaves the other frames where they are. */
+function useBackInPane(parent: string | undefined) {
+  const { history } = useRouter()
+  const { others } = usePanePlace()
+  const pages = usePaneHistory()
+  if (!IN_PANE) return undefined
+  const open = sessionOf(history.location.href)?.ref
+  const previous = pages.slice(0, -1).findLast((href) => {
+    const ref = sessionOf(href)?.ref
+    return !ref || ref === open || !others.some((other) => sessionOf(other)?.ref === ref)
+  })
+  const to = previous ?? parent
+  return to ? () => history.replace(to, { paneBack: to }) : undefined
+}
+
 /** useSystemBack makes the Back of an Android phone go where the app's own goes. Its history alone
  *  cannot: a page that a link or an alert opened has nothing behind it, and Chrome passes over
  *  entries that were added without a tap. On the first page, with nothing open, Back leaves. */
@@ -81,7 +100,7 @@ export function useSystemBack() {
   const back = useBack()
   const hasLayers = useHasLayers()
   // An entry of a layer is in the way: the step back closes the top one.
-  useCloseRequest(Boolean(back) || hasLayers, () => closeTopLayer() || (onLayerEntry() ? window.history.back() : back?.()))
+  useCloseRequest((!IN_PANE && Boolean(back)) || hasLayers, () => closeTopLayer() || (onLayerEntry() ? window.history.back() : back?.()))
 }
 
 /** The one Back button of the app, in the header of every page. */
@@ -92,7 +111,7 @@ export function BackButton() {
     <Tip label="Back">
       <Button variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 gap-1 px-2" aria-label="Back" onClick={back}>
         <ArrowLeft className="h-4 w-4" />
-        <span className="hidden lg:inline">Back</span>
+        {!IN_PANE && <span className="hidden lg:inline">Back</span>}
       </Button>
     </Tip>
   )

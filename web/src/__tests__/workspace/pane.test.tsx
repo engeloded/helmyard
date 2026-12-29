@@ -18,12 +18,13 @@ const said = (kind: string) => told.filter((message) => message.kind === kind)
 /** The modules as they are in a frame: they look at the window once, as they load. */
 async function show(path = '/sessions/a') {
   const { usePane } = await import('@/hooks/usePane')
-  const { useSystemBack } = await import('@/routes/BackButton')
+  const { BackButton, useSystemBack } = await import('@/routes/BackButton')
   function Shell() {
     usePane()
     useSystemBack()
     return (
       <>
+        <BackButton />
         <Link to="/history">History</Link>
         <Link to="/sessions/$sessionId" params={{ sessionId: 'b' }}>Session b</Link>
         <Link to="/login">Login</Link>
@@ -80,6 +81,45 @@ describe('a page in a pane', () => {
     await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'Login' })))
     expect(said('action')).toEqual([expect.objectContaining({ action: 'login' })])
     expect(router.state.location.href).toBe('/sessions/a')
+  })
+
+  it('steps back through the pane without going back in browser history', async () => {
+    const router = await show()
+    await hear({ kind: 'go', href: '/history', replace: false })
+    await hear({ kind: 'go', href: '/sessions/b', replace: false })
+    const browserBack = vi.spyOn(window.history, 'back')
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back' })))
+    await waitFor(() => expect(router.state.location.href).toBe('/history'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back' })))
+    await waitFor(() => expect(router.state.location.href).toBe('/sessions/a'))
+    expect(browserBack).not.toHaveBeenCalled()
+  })
+
+  it('keeps the previous pane page when leaving is blocked', async () => {
+    const router = await show()
+    await hear({ kind: 'go', href: '/history', replace: false })
+    const blocker = router.history.block({ blockerFn: () => true })
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back' })))
+    expect(router.state.location.href).toBe('/history')
+    blocker()
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back' })))
+    await waitFor(() => expect(router.state.location.href).toBe('/sessions/a'))
+  })
+
+  it('skips a previous session that another pane now shows', async () => {
+    const router = await show()
+    await hear({ kind: 'go', href: '/history', replace: false })
+    await hear({ kind: 'go', href: '/sessions/b', replace: false })
+    await place(['/history', '/sessions/a'])
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back' })))
+    await waitFor(() => expect(router.state.location.href).toBe('/history'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back' })))
+    await waitFor(() => expect(router.state.location.href).toBe('/'))
+    expect(said('open')).toEqual([])
   })
 
   it('hands over the shortcuts, and says that the user is in it', async () => {
