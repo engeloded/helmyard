@@ -140,7 +140,7 @@ func TestCodexPhotosStayWithinTheirPhysicalTranscriptPart(t *testing.T) {
 	t.Cleanup(func() { _ = j.Close() })
 	j.size = offset
 	r := &reading{f: j, parse: parseCodex, lim: pageLimits}
-	e := r.parseAt(int64(len(response)), []byte(display)).entries[0]
+	e := r.parseAt(int64(len(response)), []byte(display), nil).entries[0]
 	if len(e.photos) != 0 || e.Text != "[Photo 1]" {
 		t.Fatalf("a photo was recovered from another part: %+v", e)
 	}
