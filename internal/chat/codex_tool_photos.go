@@ -44,11 +44,8 @@ func codexToolPhotos(raw []byte) []photo {
 }
 
 func codexToolPhoto(url string) photo {
-	if len(url) > len("data:image/jpeg;base64,")+base64.StdEncoding.EncodedLen(maxCodexToolPhotoBytes) {
-		return photo{}
-	}
-	p := decodePhotoURL(url)
-	if p.mediaType == "" || base64.StdEncoding.DecodedLen(len(p.base64)) > maxCodexToolPhotoBytes {
+	p := decodePhotoURL(url, maxCodexToolPhotoBytes)
+	if p.mediaType == "" {
 		return photo{}
 	}
 	reader := base64.NewDecoder(base64.StdEncoding, strings.NewReader(p.base64))

@@ -114,7 +114,7 @@ func (e codexPhotoEntry) photos(raw []byte) []photo {
 		if len(out) == len(paths) || !record.wrapsLocalPhoto(i, paths[len(out)]) {
 			return nil
 		}
-		out = append(out, decodePhotoURL(content.ImageURL))
+		out = append(out, decodePhotoURL(content.ImageURL, pageLimits.read))
 	}
 	if len(out) != len(paths) {
 		return nil
@@ -146,13 +146,14 @@ func (r *codexPhotoRecord) wrapsLocalPhoto(i int, path string) bool {
 	return ok && err == nil && n > 0
 }
 
-func decodePhotoURL(url string) photo {
+func decodePhotoURL(url string, maxBytes int64) photo {
 	dataURL, ok := strings.CutPrefix(url, "data:")
 	mediaType, data, separated := strings.Cut(dataURL, ";base64,")
 	if !ok || !separated || !slices.Contains(photoTypes, mediaType) || data == "" {
 		return photo{}
 	}
-	if n, err := io.Copy(io.Discard, base64.NewDecoder(base64.StdEncoding, strings.NewReader(data))); err != nil || n == 0 {
+	reader := base64.NewDecoder(base64.StdEncoding, strings.NewReader(data))
+	if n, err := io.Copy(io.Discard, io.LimitReader(reader, maxBytes+1)); err != nil || n == 0 || n > maxBytes {
 		return photo{}
 	}
 	return photo{mediaType, data}

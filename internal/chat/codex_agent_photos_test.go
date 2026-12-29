@@ -151,8 +151,8 @@ func TestCodexAgentPhotosFromLargeBatch(t *testing.T) {
 	fixture := codexAgentPhotoFixture(t)
 	firstURL, pixel := codexAgentPhotoURL(t, fixture)
 	secondURL, _ := codexAgentPhotoURL(t, strings.SplitN(fixture, firstURL, 2)[1])
-	// An ancillary PNG chunk gets each valid image close to the 5 MiB limit.
-	chunkSize := (5 << 20) - 128
+	// An ancillary PNG chunk brings each valid image to exactly the 5 MiB limit.
+	chunkSize := (5 << 20) - len(pixel) - 12
 	chunk := make([]byte, chunkSize+12)
 	binary.BigEndian.PutUint32(chunk, uint32(chunkSize))
 	copy(chunk[4:8], "heLm")
@@ -194,6 +194,24 @@ func TestCodexAgentPhotosFromLargeBatch(t *testing.T) {
 	if err != nil || !bytes.Equal(got, image) {
 		t.Fatalf("a photo lookup should read the same large record (error: %v)", err)
 	}
+	t.Run("record over the read budget", func(t *testing.T) {
+		oversized := transcriptOf(t, runtime.TranscriptFormatCodex, "")
+		start, err := Latest(oversized)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Put this record first so both read directions reach the budget in one page.
+		_, output, _ := strings.Cut(batch, `"output":[`)
+		tooMany := `{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"too-many","output":[` + part + output
+		add(t, oversized, tooMany)
+		latest, reloadErr := Latest(oversized)
+		following, followErr := After(oversized, start.Newer)
+		for _, page := range []Page{latest, following} {
+			if len(page.Entries) != 1 || page.Entries[0].Kind != KindSkipped {
+				t.Fatalf("an oversized record should show the skipped-entry notice (%v, %v)", reloadErr, followErr)
+			}
+		}
+	})
 }
 
 func TestCodexAgentPhotoLimitsDimensions(t *testing.T) {
