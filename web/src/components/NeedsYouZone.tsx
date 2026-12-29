@@ -55,7 +55,7 @@ function WaitCard({ wait, instead, kind }: { wait: Wait; instead: NeedsYouZonePr
   const group = session && instead?.snapshot.groups.find((g) => g.session_ids.includes(session.id))
   const actions = session && instead?.actionsOf(session)
   const opens = useOpens()
-  const point = usePointMenu(session && actions && <SessionMenuItems session={session} href={sessionHref(session.id, answerView(wait).view)} {...actions} />)
+  const point = usePointMenu((returnFocus) => session && actions && <SessionMenuItems session={session} href={sessionHref(session.id, answerView(wait).view)} returnFocus={returnFocus} {...actions} />)
   return (
     <div data-session={id} onContextMenu={session && session.state !== 'stopping' ? point.onContextMenu : undefined} className={cn(pane, 'relative min-w-0 rounded-[1.375rem] px-4', kind === 'finished' ? 'space-y-0.5 py-2' : 'space-y-1 py-3.5', id && 'hover:brightness-[1.03]')}>
       <div className="flex items-center gap-2.5" title={wait.name}>

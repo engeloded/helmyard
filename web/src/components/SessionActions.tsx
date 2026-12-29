@@ -13,14 +13,16 @@ import { Tip } from '@/components/ui/tip'
 export interface SessionActionHandlers {
   onResume: () => void
   onAttach: () => void
-  onKill: () => void
+  onEnd: () => void
   onDelete: () => void
+  onRename: (returnFocus?: HTMLElement | null) => void
+  onRestart: (returnFocus?: HTMLElement | null) => void
 }
 
 export const hasLiveTerminal = (s: Pick<Session, 'tmux_session' | 'state'>) => Boolean(s.tmux_session) && s.state === 'running'
 
 /** SessionActions is the row of buttons of one session. */
-export function SessionActions({ session, onResume, onAttach, onKill, onDelete }: SessionActionHandlers & { session: Session }) {
+export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, onRestart }: Omit<SessionActionHandlers, 'onRename'> & { session: Session }) {
   if (session.state === 'stopping') return null
   const isDead = session.state === 'dead'
   return (
@@ -40,10 +42,15 @@ export function SessionActions({ session, onResume, onAttach, onKill, onDelete }
           Delete
         </Button>
       )}
-      {/* Also for a pending session: killing it is the only way out for a start that got stuck. */}
+      {session.restart_run_id && (
+        <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs" onClick={() => onRestart()}>
+          Restart
+        </Button>
+      )}
+      {/* Also for a pending session: ending it is the only way out for a start that got stuck. */}
       {!isDead && (
-        <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs text-muted-foreground" onClick={onKill} title="Kill session">
-          Kill
+        <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs text-muted-foreground" onClick={onEnd} title="End session">
+          End session
         </Button>
       )}
     </div>
@@ -51,20 +58,23 @@ export function SessionActions({ session, onResume, onAttach, onKill, onDelete }
 }
 
 /** What the menu of a session has, but for the places where it can open. */
-function useSessionItems(session: Session, { onAttach, onKill, onDelete }: Omit<SessionActionHandlers, 'onResume'>) {
+function useSessionItems(session: Session, { onAttach, onEnd, onDelete, onRename, onRestart }: Omit<SessionActionHandlers, 'onResume'>) {
   const windows = useNewWindows()
   const editor = useShell().healthz?.editor?.installed && !serverOf(session.id)
   const isDead = session.state === 'dead'
   return [
     { label: 'Open editor in new window', act: () => openInNewWindow(editorPagePath(session.cwd, session.id)), shown: windows && editor },
     { label: 'Attach', act: onAttach, shown: hasLiveTerminal(session) },
-    { label: 'Kill', act: onKill, shown: !isDead },
+    { label: 'Rename', act: onRename, shown: true },
+    { label: 'Restart', act: onRestart, shown: Boolean(session.restart_run_id) },
+    { label: 'End session', act: onEnd, shown: !isDead },
     { label: 'Delete', act: onDelete, shown: isDead },
   ].filter((item) => item.shown)
 }
 
 interface SessionMenuItemsProps extends Omit<SessionActionHandlers, 'onResume'> {
   session: Session
+  returnFocus?: HTMLElement | null
   /** Only where no button says it. */
   onResume?: () => void
   /** Where the row leads, when that is more than the session. */
@@ -72,15 +82,15 @@ interface SessionMenuItemsProps extends Omit<SessionActionHandlers, 'onResume'> 
 }
 
 /** SessionMenuItems is the menu of a session: where to open it, and what can be done with it. */
-export function SessionMenuItems({ session, href = sessionHref(session.id), onResume, ...actions }: SessionMenuItemsProps) {
-  const items = [...(session.resumable && onResume ? [{ label: 'Resume', act: onResume }] : []), ...useSessionItems(session, actions)]
+export function SessionMenuItems({ session, href = sessionHref(session.id), onResume, onRename, onRestart, returnFocus, ...actions }: SessionMenuItemsProps) {
+  const items = [...(session.resumable && onResume ? [{ label: 'Resume', act: onResume }] : []), ...useSessionItems(session, { ...actions, onRename: () => onRename(returnFocus), onRestart: () => onRestart(returnFocus) })]
   const windows = useNewWindows()
   return (
     <>
       <OpenInItems href={href} />
       {windows && <DropdownMenuSeparator />}
       {items.map(({ label, act }) => (
-        <DropdownMenuItem key={label} className={label === 'Delete' ? 'min-tap-44 text-destructive-text' : 'min-tap-44'} onSelect={act}>
+        <DropdownMenuItem key={label} className={label === 'Delete' ? 'min-tap-44 text-destructive-text' : 'min-tap-44'} onSelect={() => act()}>
           {label}
         </DropdownMenuItem>
       ))}
@@ -90,7 +100,7 @@ export function SessionMenuItems({ session, href = sessionHref(session.id), onRe
 
 /** SessionMenu is the same on a pane of a list. What an ended session is there for stays in view, and
  *  the rest is in a menu. It lies above the link that covers the pane. */
-export function SessionMenu({ session, name, onResume, onAttach, onKill, onDelete }: SessionActionHandlers & { session: Session; name: string }) {
+export function SessionMenu({ session, name, onResume, ...actions }: SessionActionHandlers & { session: Session; name: string }) {
   if (session.state === 'stopping') return null
   return (
     <span className="relative z-[1] -mr-2 flex items-center">
@@ -108,7 +118,7 @@ export function SessionMenu({ session, name, onResume, onAttach, onKill, onDelet
           </Tip>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <SessionMenuItems session={session} onAttach={onAttach} onKill={onKill} onDelete={onDelete} />
+          <SessionMenuItems session={session} {...actions} />
         </DropdownMenuContent>
       </DropdownMenu>
     </span>

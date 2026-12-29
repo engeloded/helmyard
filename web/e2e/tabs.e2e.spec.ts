@@ -80,7 +80,7 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
   await home(page)
   const actions = page.getByRole('button', { name: `Actions for ${LANTERN}` })
   await actions.click()
-  await expect(page.getByRole('menuitem')).toContainText(['Open here', 'Split right', 'Split down', 'New tab', 'New window', 'Attach', 'Kill'])
+  await expect(page.getByRole('menuitem')).toContainText(['Open here', 'Split right', 'Split down', 'New tab', 'New window', 'Attach', 'End session'])
   await page.getByRole('menuitem', { name: 'Split right' }).click()
   await expect(panes(page)).toHaveCount(2)
   await inTerminalOf(page, LANTERN)

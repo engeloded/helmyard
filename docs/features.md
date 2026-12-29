@@ -41,6 +41,10 @@ A wide window keeps the full session list in the sidebar beside the page:
 - On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
 - With [connected servers](configuration.md#connected-servers), each row names its server, and a filter shows those of one.
 
+Use **Rename** in a session's menu to change its name. **Restart** is available from the menu and from **Session actions**
+once an agent has a conversation. It starts the idle agent again in the same conversation without sending a message.
+**End session** stops the agent and closes its terminal. A conversation that has started can be resumed later.
+
 ## Tabs and split panes
 
 One window can hold several sessions, on a computer and in any window at least 768 pixels wide:

@@ -44,7 +44,7 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
   const { tone, state, when, what } = sessionLine(item, server)
   const blocked = isBlocked(item)
   const opens = useOpens(!isPhone)
-  const items = <SessionMenuItems session={session} href={sessionHref(ref, wait && answerView(wait).view)} {...actions} />
+  const items = (returnFocus?: HTMLElement | null) => <SessionMenuItems session={session} href={sessionHref(ref, wait && answerView(wait).view)} returnFocus={returnFocus} {...actions} />
   const mailCount = !stale && 'mail' in session ? session.mail?.length ?? 0 : 0
   const hasMenu = !stale && session.state !== 'stopping'
   const point = usePointMenu(items)
@@ -96,7 +96,7 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           )}
         </span>
       </Link>
-      {hasMenu && <RowMenu name={name} isPhone={isPhone}>{items}</RowMenu>}
+      {hasMenu && <RowMenu name={name} isPhone={isPhone}>{items()}</RowMenu>}
       {point.menu}
     </div>
   )

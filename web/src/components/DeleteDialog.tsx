@@ -23,7 +23,7 @@ interface Props {
   onClose: () => void
   onToast: (msg: { title: string; description?: string; variant?: 'default' | 'destructive' | 'warning' }) => void
   // onSuccess fires once after a successful delete mutation, BEFORE onClose —
-  // mirrors KillDialog's onSuccess so callers can drop/refetch the now-gone row.
+  // mirrors EndSessionDialog's onSuccess so callers can drop/refetch the now-gone row.
   onSuccess?: () => void
   // onConflict refreshes stale lifecycle state without claiming that the row
   // was deleted. It is intentionally separate from the success callback.
@@ -40,7 +40,7 @@ export function DeleteDialog({ session, serverName, open, onClose, onToast, onSu
       } catch (e) {
         if (!(e instanceof APIError) || !CHANGED.includes(e.body.reason ?? '')) throw e
         onToast({
-          title: e.body.state === 'stopping' ? 'Termination pending' : 'Session changed',
+          title: e.body.state === 'stopping' ? 'Session is stopping' : 'Session changed',
           description: e.body.error ?? 'Refresh the session before deleting it.',
           variant: 'warning',
         })

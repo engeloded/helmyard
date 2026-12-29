@@ -295,7 +295,7 @@ test.describe('terminal size', () => {
 
     await page.keyboard.press('Enter')
     await expect(sheet.getByRole('link', { name: 'Overview' })).toBeInViewport({ ratio: 1 })
-    await sheet.getByRole('button', { name: 'Kill' }).focus()
+    await sheet.getByRole('button', { name: 'End session' }).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('alertdialog').or(page.getByRole('dialog')).getByText(/kill/i).first()).toBeVisible()
     await expect(sheet).toBeHidden()

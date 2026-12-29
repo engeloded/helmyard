@@ -114,6 +114,17 @@ func (f *fakeSupervisor) Kill(_ context.Context, id string, _ supervisor.KillOpt
 	return supervisor.KillResult{Session: f.row(id), Reason: "busy elsewhere"}, f.fail()
 }
 
+func (f *fakeSupervisor) Restart(_ context.Context, id, runID string) (store.Session, error) {
+	run, err := f.store.LatestRun(id)
+	if err != nil {
+		return store.Session{}, err
+	}
+	if runID != run.ID {
+		return store.Session{}, store.ErrRunChanged
+	}
+	return f.row(id), f.fail()
+}
+
 func (f *fakeSupervisor) Delete(context.Context, string) error { return f.fail() }
 
 func (f *fakeSupervisor) SetLabel(_ context.Context, id, label string) (store.Session, error) {
@@ -123,7 +134,14 @@ func (f *fakeSupervisor) SetLabel(_ context.Context, id, label string) (store.Se
 	return f.store.Rename(id, label, nil)
 }
 
-func (f *fakeSupervisor) AgentEnded(id string) (bool, error)     { return f.exited[id], nil }
+func (f *fakeSupervisor) AgentEnded(id string) (bool, error) { return f.exited[id], nil }
+func (f *fakeSupervisor) AgentRun(id string) (string, bool, error) {
+	if f.exited[id] {
+		return "", true, nil
+	}
+	run, err := f.store.LatestRun(id)
+	return run.ID, false, err
+}
 func (f *fakeSupervisor) AttachCommand(row store.Session) string { return "tmux attach " + row.ID }
 func (f *fakeSupervisor) TranscriptPath(store.Session) (string, error) {
 	f.looked.Add(1)

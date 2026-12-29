@@ -31,7 +31,7 @@ export function PastRow({ session, view, query, ...actions }: PastRowProps) {
   const over = session.state === 'dead'
   const isUnknown = useAway()(session.id) && !over
   const at = over ? (end?.at ?? session.updated_at) : session.created_at
-  const point = usePointMenu(<SessionMenuItems session={session} {...actions} />)
+  const point = usePointMenu((returnFocus) => <SessionMenuItems session={session} returnFocus={returnFocus} {...actions} />)
   return (
     <li data-session={session.id} onContextMenu={session.state === 'stopping' ? undefined : point.onContextMenu} className="relative px-4 py-3 first:rounded-t-[1.375rem] last:rounded-b-[1.375rem]">
       <div className="flex min-h-8 items-center gap-2.5">

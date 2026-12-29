@@ -29,7 +29,7 @@ interface Props {
   returnFocus?: RefObject<HTMLElement | null>
 }
 
-export function KillDialog({ session, serverName, open, onClose, onToast, onSuccess, returnFocus }: Props) {
+export function EndSessionDialog({ session, serverName, open, onClose, onToast, onSuccess, returnFocus }: Props) {
   // It has no trigger of its own that Radix could give the focus back to.
   const [opener] = useState(() => document.activeElement)
   // A kill that is answered after this is gone must not close the question that is open by then.
@@ -45,10 +45,10 @@ export function KillDialog({ session, serverName, open, onClose, onToast, onSucc
       const res = await killSession(session.id)
       const ended = res.outcome !== 'accepted-pending'
       if (ended) {
-        onToast({ title: 'Session killed', description: `${sessionLabel(session)} is now ${res.session.state}` })
+        onToast({ title: 'Session ended', description: `${sessionLabel(session)} is now ${res.session.state}` })
       } else {
         const why = res.reason ? `: ${res.reason}` : ''
-        onToast({ title: 'Termination pending', description: `${sessionLabel(session)} is now ${res.session.state}${why}`, variant: 'warning' })
+        onToast({ title: 'Session is stopping', description: `${sessionLabel(session)} is now ${res.session.state}${why}`, variant: 'warning' })
       }
       onSuccess?.(ended)
       if (shown.current) onClose()
@@ -66,7 +66,7 @@ export function KillDialog({ session, serverName, open, onClose, onToast, onSucc
         }}
       >
         <DialogHeader>
-          <DialogTitle>Kill Session</DialogTitle>
+          <DialogTitle>End session</DialogTitle>
           <DialogDescription>
             {isShell(session) ? 'End the shell and all that runs in ' : 'End the agent and the terminal of '}
             <span className="text-foreground">{sessionLabel(session)}</span>
@@ -74,11 +74,11 @@ export function KillDialog({ session, serverName, open, onClose, onToast, onSucc
             {isShell(session) ? 'Resume then opens a new shell in this folder.' : 'The conversation is kept and can be resumed.'}
           </DialogDescription>
         </DialogHeader>
-        <DialogError title="Kill failed" error={error} />
+        <DialogError title="Could not end session" error={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
           <Button variant="destructive" onClick={() => { void handleKill() }} disabled={loading}>
-            {loading ? 'Killing…' : 'Kill'}
+            {loading ? 'Ending…' : 'End session'}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -79,22 +79,31 @@ func (a agentPane) startedAt(run time.Time) time.Time {
 // reconcile noted it, and that the user started no other in its place. It is true along with an
 // error when only that is not known.
 func (s *Supervisor) AgentEnded(id string) (bool, error) {
+	_, ended, err := s.AgentRun(id)
+	return ended, err
+}
+
+// AgentRun gives a run ID while the original agent has no recorded exit. When it has exited,
+// ended says whether the user has left the terminal without starting another agent there.
+func (s *Supervisor) AgentRun(id string) (runID string, ended bool, err error) {
 	run, err := s.cfg.Store.LatestRun(id)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
-	if _, ended, err := s.readExit(run.ID); err != nil || !ended {
-		return false, err
+	if _, ended, err := s.readExit(run.ID); err != nil {
+		return "", false, err
+	} else if !ended {
+		return run.ID, false, nil
 	}
 	row, terminal, err := s.terminalOf(context.Background(), id)
 	if errors.Is(err, ErrNoTerminal) || errors.Is(err, ErrStopping) {
-		return true, nil
+		return "", true, nil
 	}
 	if err != nil {
-		return true, err
+		return "", true, err
 	}
 	_, there, err := s.agentIn(row, terminal)
-	return !there, err
+	return "", !there, err
 }
 
 // settleAgain keeps on record whether an agent runs that the user started after the first one of the

@@ -199,9 +199,9 @@ describe('SessionDetailPage — state and actions', () => {
     const open = await screen.findByRole('button', { name: 'Session actions' })
     expect(screen.getByRole('heading', { level: 1, name: 'my agent' })).toBeVisible()
     expect(screen.getByTestId('keys')).toContainElement(open)
-    expect(screen.queryByRole('button', { name: 'Kill' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'End session' })).not.toBeInTheDocument()
     fireEvent.click(open)
-    expect(await screen.findByRole('button', { name: 'Kill' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'End session' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument()
   })
 

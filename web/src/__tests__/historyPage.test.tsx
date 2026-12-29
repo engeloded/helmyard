@@ -118,9 +118,9 @@ it('names the server of a live row where its command is given, and before it is 
   }
   expect(await choose('kf3x9a~far', 'Attach')).toHaveTextContent('Run this command on the box')
   await close()
-  expect(await choose('kf3x9a~far', 'Kill')).toHaveTextContent(/ on the box —/)
+  expect(await choose('kf3x9a~far', 'End session')).toHaveTextContent(/ on the box —/)
   await close()
-  expect(await choose('near', 'Kill')).not.toHaveTextContent('the box')
+  expect(await choose('near', 'End session')).not.toHaveTextContent('the box')
 })
 
 it('has no choice of a server without others', async () => {
