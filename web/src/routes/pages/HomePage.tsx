@@ -29,7 +29,6 @@ import { plural } from '@/lib/plural'
 import { sessionLabel } from '@/lib/sessionName'
 import { cn } from '@/lib/utils'
 import { useSidebarLayout } from '@/lib/view'
-import { IN_PANE } from '@/lib/workspace/pane'
 import { useShell } from '../shellContext'
 
 /** How much of the activity stands there before the user asks for all. */
@@ -74,14 +73,10 @@ export function HomePage() {
     <div className="space-y-6">
       <h1 className="sr-only">Overview</h1>
       <HomeClosePlain />
-      {(servers.length > 0 || !IN_PANE) && (
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <ServerFilter only={only} onOnly={onOnly} />
-          {!IN_PANE && (
-            <Link to="/sessions" className={buttonVariants({ variant: 'outline', size: 'sm' })}>{hasSidebar ? 'Session list' : 'Live sessions'}</Link>
-          )}
-        </div>
-      )}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <ServerFilter only={only} onOnly={onOnly} />
+        <Link to="/sessions" className={buttonVariants({ variant: 'outline', size: 'sm' })}>{hasSidebar ? 'Session list' : 'Live sessions'}</Link>
+      </div>
       <NeedsYouZone waits={questions} instead={waitActions} />
       <NeedsYouZone kind="finished" waits={finished} instead={waitActions} />
       {snapshot && <Reports snapshot={snapshot} />}

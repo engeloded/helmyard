@@ -85,9 +85,10 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
   await expect(panes(page)).toHaveCount(2)
   await inTerminalOf(page, LANTERN)
 
-  // By the right button on the page of sessions, inside its pane.
-  await inPane(page, 'Overview').getByRole('link', { name: new RegExp(ORCHARD) }).click({ button: 'right' })
-  await inPane(page, 'Overview').getByRole('menuitem', { name: 'Open in new tab' }).click()
+  // By the right button on the dedicated Sessions page, inside its pane.
+  await inPane(page, 'Overview').getByRole('link', { name: 'Live sessions' }).click()
+  await inPane(page, 'Sessions').getByRole('link', { name: new RegExp(ORCHARD) }).click({ button: 'right' })
+  await inPane(page, 'Sessions').getByRole('menuitem', { name: 'Open in new tab' }).click()
   await expect(tabs(page)).toHaveCount(2)
   await inTerminalOf(page, ORCHARD)
 
@@ -96,7 +97,7 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
   const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Open in new window' }).click()])
   await expect(other.getByRole('heading', { name: new RegExp(LANTERN) })).toBeVisible()
   await expect(other.locator('iframe')).toHaveCount(0)
-  await tabs(page).nth(0).getByRole('button', { name: 'Overview', exact: true }).click()
+  await tabs(page).nth(0).getByRole('button', { name: 'Sessions', exact: true }).click()
   await expect(panes(page)).toHaveCount(1)
   await expect.poll(() => viewers(lantern.tmux_session).split('\n').filter(Boolean).length).toBe(1)
   await other.close()
@@ -104,7 +105,7 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
 
 test('a click with Ctrl opens a tab, and one with Shift a window', async ({ page, context }) => {
   await home(page)
-  await page.getByRole('link', { name: new RegExp(LANTERN) }).click({ modifiers: ['ControlOrMeta'] })
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click({ modifiers: ['ControlOrMeta'] })
   await expect(tabs(page)).toHaveCount(2)
   await inTerminalOf(page, LANTERN)
   await sidebar(page).getByRole('link', { name: new RegExp(ORCHARD) }).click({ modifiers: ['ControlOrMeta'] })
@@ -120,7 +121,7 @@ test('a click with Ctrl opens a tab, and one with Shift a window', async ({ page
 
 test('a pane moves to a tab, and to a window', async ({ page, context }) => {
   await home(page)
-  await page.getByRole('link', { name: new RegExp(LANTERN) }).click()
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click()
   await expect(page.locator('.xterm')).toBeVisible()
   await page.keyboard.press('Alt+Shift+KeyD')
   await pick(page, 'orchard')
@@ -195,7 +196,7 @@ test('the palette, a new session and the login are the window\'s', async ({ page
 
 test('a login that ends while panes are open takes the whole window to the login', async ({ page }) => {
   await home(page)
-  await page.getByRole('link', { name: new RegExp(LANTERN) }).click()
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click()
   await expect(page.locator('.xterm')).toBeVisible()
   await page.keyboard.press('Alt+Shift+KeyD')
   await pick(page, 'orchard')
@@ -240,7 +241,7 @@ test('a tab is renamed by the keys and from its menu', async ({ page }) => {
 
 test('Overview from the palette opens in a new pane that still asks', async ({ page }) => {
   await home(page)
-  await page.getByRole('link', { name: new RegExp(LANTERN) }).click()
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click()
   await expect(page.locator('.xterm')).toBeVisible()
   await page.keyboard.press('Alt+Shift+KeyD')
   await expect(page.getByRole('combobox', { name: 'Search sessions and pages' })).toBeFocused()
