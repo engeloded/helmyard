@@ -250,6 +250,20 @@ for (const sidebarState of ['open', 'collapsed']) {
   })
 }
 
+test('the collapsed sidebar keeps More reachable in a short window', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 360 })
+  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+  await page.goto(loadState().baseURL + '/')
+  const rail = sidebar(page)
+  const more = rail.getByRole('button', { name: 'More', exact: true })
+  await rail.getByRole('button', { name: 'New tab', exact: true }).hover()
+  await page.mouse.wheel(0, 240)
+  // A locator click can scroll even an overflow-hidden ancestor. Check what a mouse can reach first.
+  await expect(more).toBeInViewport({ ratio: 1, timeout: 3_000 })
+  await more.click()
+  await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
+})
+
 test('opening a tab from the sidebar sheet closes it even when the page stays the same', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 })
   await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
