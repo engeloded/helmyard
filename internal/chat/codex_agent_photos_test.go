@@ -138,11 +138,27 @@ func TestCodexAgentPhotoSources(t *testing.T) {
 	})
 	t.Run("attachment count is bounded", func(t *testing.T) {
 		part := `{"type":"input_image","image_url":"` + firstURL + `"}`
-		output := strings.Replace(output, `"output":[`, `"output":[`+strings.Repeat(part+",", 10), 1)
+		extra := `{"type":"input_image","image_url":42},`
+		output := strings.Replace(output, `"output":[`, `"output":[`+strings.Repeat(part+",", 4)+extra, 1)
 		file := transcriptOf(t, runtime.TranscriptFormatCodex, output+"\n")
 		page, err := Latest(file)
 		if err != nil || len(page.Entries) != 1 || page.Entries[0].Photos != 4 {
-			t.Fatal("a single tool output should expose at most four photos")
+			t.Fatal("the first four photo slots should remain usable regardless of later parts")
+		}
+	})
+	t.Run("malformed image part preserves siblings", func(t *testing.T) {
+		output := strings.Replace(output, `"image_url":"`+firstURL+`"`, `"image_url":42`, 1)
+		file := transcriptOf(t, runtime.TranscriptFormatCodex, output+"\n")
+		page, err := Latest(file)
+		if err != nil || len(page.Entries) != 1 || page.Entries[0].Photos != 2 {
+			t.Fatal("an invalid image field should retain its slot")
+		}
+		id := page.Entries[0].ID
+		if _, _, err := ReadPhoto(file, page.Conversation, id, 0); !errors.Is(err, ErrNoEntry) {
+			t.Fatalf("the invalid field should be unavailable: %v", err)
+		}
+		if _, _, err := ReadPhoto(file, page.Conversation, id, 1); err != nil {
+			t.Fatalf("the other attachment should stay usable: %v", err)
 		}
 	})
 }
