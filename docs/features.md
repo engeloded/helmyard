@@ -83,6 +83,9 @@ as diffs. You can:
 - follow its subagents and the commands it has running
 - edit an earlier message and go on from there
 
+When Codex records images in tool output, Chat shows them inline. Tap or click a photo to open it. Images are available
+after reload while the conversation still contains their bytes. A local path in a message stays text.
+
 Underneath it is still the real Claude Code or Codex in a terminal. You can switch between Chat and Terminal at any moment.
 
 ## Terminal

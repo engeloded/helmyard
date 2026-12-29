@@ -42,12 +42,20 @@ type codexPhotoRecord struct {
 
 func (r *reading) parseAt(offset int64, raw []byte) parsed {
 	out := r.parse(raw)
-	if opt := out.codexPhotos; r.lim.localPhotos && opt != nil {
+	if !r.lim.localPhotos {
+		return out
+	}
+	if opt := out.codexPhotos; opt != nil {
 		if photos := opt.photos(r.previousPhotoLine(offset)); len(photos) > 0 {
 			out.entries = codexMessage(opt.item, photos)
 			for i := range out.entries {
 				out.entries[i].At = out.at
 			}
+		}
+	}
+	if out.codexToolOutput {
+		if photos := codexToolPhotos(raw); len(photos) > 0 {
+			out.entries = []Entry{{Kind: KindPhotos, At: out.at, photos: photos}}
 		}
 	}
 	return out

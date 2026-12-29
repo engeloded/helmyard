@@ -1,0 +1,137 @@
+package chat
+
+import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	runtime "github.com/engeloded/helmyard/internal/harness"
+)
+
+func codexAgentPhotoFixture(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile("testdata/codex-agent-photos.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestCodexAgentPhotosFromForwardedToolOutput(t *testing.T) {
+	fixture := codexAgentPhotoFixture(t)
+	file := transcriptOf(t, runtime.TranscriptFormatCodex, "")
+	start, err := Latest(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(t, file, fixture)
+	page, err := After(file, start.Newer)
+	if err != nil || len(page.Entries) != 3 {
+		t.Fatalf("following produced %d entries, want two ImageViews and one attachment entry (error: %v)", len(page.Entries), err)
+	}
+	for _, view := range page.Entries[:2] {
+		if view.Tool == nil || view.Tool.Verb != VerbRead || view.Photos != 0 {
+			t.Fatal("a reference-only ImageView should remain a read")
+		}
+	}
+	attachment := page.Entries[2]
+	if attachment.Kind != KindPhotos || attachment.Photos != 2 || attachment.Text != "" {
+		t.Fatal("the attachment row should contain both images from the tool output, without its diagnostic text")
+	}
+	reloaded, err := Latest(file)
+	if err != nil || len(reloaded.Entries) != 3 || reloaded.Entries[2].ID != attachment.ID || reloaded.Entries[2].Photos != 2 {
+		t.Fatal("the same attachment should be visible after reopening the conversation")
+	}
+	for i, want := range [][2]int{{4, 2}, {2, 4}} {
+		mediaType, data, err := ReadPhoto(file, page.Conversation, attachment.ID, i)
+		if err != nil || mediaType != "image/png" {
+			t.Fatalf("image %d: got %q (%v)", i, mediaType, err)
+		}
+		config, err := png.DecodeConfig(bytes.NewReader(data))
+		if err != nil || [2]int{config.Width, config.Height} != want {
+			t.Fatalf("image %d: got dimensions %dx%d (%v), want %v", i, config.Width, config.Height, err, want)
+		}
+	}
+	other := transcriptOf(t, runtime.TranscriptFormatCodex, fixture)
+	if _, _, err := ReadPhoto(other, page.Conversation, attachment.ID, 0); !errors.Is(err, ErrStartAgain) {
+		t.Fatalf("a different transcript must reject this conversation cursor: %v", err)
+	}
+}
+
+func TestCodexAgentPhotoSources(t *testing.T) {
+	fixture := codexAgentPhotoFixture(t)
+	lines := strings.Split(strings.TrimSpace(fixture), "\n")
+	output := lines[len(lines)-1]
+	firstURL := strings.Split(strings.SplitN(output, `"image_url":"`, 2)[1], `"`)[0]
+	for label, url := range map[string]string{
+		"remote":       "https://example.test/photo.png",
+		"file URL":     "file:///example/artifacts/desktop.png",
+		"path":         "/example/artifacts/desktop.png",
+		"non-raster":   "data:image/svg+xml;base64,PHN2Zy8+",
+		"wrong format": "data:image/png;base64,PHN2Zy8+",
+		"bad base64":   firstURL + "!",
+		"too big":      "data:image/png;base64," + strings.Repeat("A", 7<<20),
+	} {
+		t.Run(label, func(t *testing.T) {
+			file := transcriptOf(t, runtime.TranscriptFormatCodex, strings.Replace(output, firstURL, url, 1)+"\n")
+			page, err := Latest(file)
+			if err != nil || len(page.Entries) != 1 || page.Entries[0].Photos != 2 {
+				t.Fatalf("the unavailable photo should retain its position (error: %v)", err)
+			}
+			id := page.Entries[0].ID
+			if _, _, err := ReadPhoto(file, page.Conversation, id, 0); !errors.Is(err, ErrNoEntry) {
+				t.Fatalf("unavailable source should be refused: %v", err)
+			}
+			if _, _, err := ReadPhoto(file, page.Conversation, id, 1); err != nil {
+				t.Fatalf("the other photo should remain available: %v", err)
+			}
+		})
+	}
+	t.Run("local references never open a file", func(t *testing.T) {
+		filePath := filepath.Join(t.TempDir(), "actual.png")
+		data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(firstURL, "data:image/png;base64,"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filePath, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		view := strings.Replace(lines[1], "/example/artifacts/desktop.png", filePath, 1)
+		file := transcriptOf(t, runtime.TranscriptFormatCodex, view+"\n")
+		page, err := Latest(file)
+		if err != nil || len(page.Entries) != 1 || page.Entries[0].Photos != 0 {
+			t.Fatal("a reference to an existing local file should remain a read")
+		}
+		if _, _, err := ReadPhoto(file, page.Conversation, page.Entries[0].ID, 0); !errors.Is(err, ErrNoEntry) {
+			t.Fatalf("local file must remain unavailable: %v", err)
+		}
+	})
+	t.Run("missing tool output provenance", func(t *testing.T) {
+		for _, line := range []string{
+			strings.Replace(output, `"call_id":"call-screenshots",`, "", 1),
+			strings.Replace(output, `"type":"custom_tool_call_output"`, `"type":"message","role":"user"`, 1),
+			strings.Replace(output, `"type":"custom_tool_call_output"`, `"type":"function_call_output"`, 1),
+			strings.ReplaceAll(output, `"type":"input_image"`, `"type":"input_text"`),
+		} {
+			file := transcriptOf(t, runtime.TranscriptFormatCodex, line+"\n")
+			page, err := Latest(file)
+			if err != nil || len(page.Entries) != 0 {
+				t.Fatal("only typed tool output can provide an attachment")
+			}
+		}
+	})
+	t.Run("attachment count is bounded", func(t *testing.T) {
+		part := `{"type":"input_image","image_url":"` + firstURL + `"}`
+		output := strings.Replace(output, `"output":[`, `"output":[`+strings.Repeat(part+",", 10), 1)
+		file := transcriptOf(t, runtime.TranscriptFormatCodex, output+"\n")
+		page, err := Latest(file)
+		if err != nil || len(page.Entries) != 1 || page.Entries[0].Photos != 8 {
+			t.Fatal("a single tool output should expose at most eight photos")
+		}
+	})
+}

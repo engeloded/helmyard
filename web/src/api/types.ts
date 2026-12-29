@@ -791,7 +791,7 @@ export interface ChatChange {
 /** One thing in a conversation. Its id is its place in the transcript: "<offset>.<n>". */
 export interface ChatEntry {
   id: string
-  kind: 'user' | 'text' | 'plan' | 'tool' | 'finished' | 'interrupted' | 'compacted' | 'skipped' | 'unknown' | 'shell'
+  kind: 'user' | 'text' | 'photos' | 'plan' | 'tool' | 'finished' | 'interrupted' | 'compacted' | 'skipped' | 'unknown' | 'shell'
   at?: string
   text?: string
   /** Who wrote it, for what is of kind "user" and not the user's: another session, or Helmyard. */

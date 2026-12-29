@@ -23,7 +23,7 @@ type limits struct {
 	read        int64 // how much of the file it reads
 	send        int   // how many bytes of text it has, about
 	chunk       int64 // how much is read at a time
-	localPhotos bool  // whether to read the companion record for Codex photos
+	localPhotos bool  // whether to read Codex photo records alongside display events
 }
 
 var pageLimits = limits{entries: 60, read: 8 << 20, send: 256 << 10, chunk: 256 << 10, localPhotos: true}

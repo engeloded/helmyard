@@ -20,6 +20,7 @@ type Kind string
 const (
 	KindUser        Kind = "user"        // a message of the user
 	KindText        Kind = "text"        // what the agent wrote
+	KindPhotos      Kind = "photos"      // photos from the agent's tool output
 	KindPlan        Kind = "plan"        // what the agent wants to do, for the user's approval
 	KindTool        Kind = "tool"        // what the agent did, or news of something it did before
 	KindShell       Kind = "shell"       // what came of a shell line of the user, "! …" before it
@@ -207,12 +208,13 @@ const (
 
 // parsed is what one line of a transcript holds.
 type parsed struct {
-	entries     []Entry
-	turn        Turn   // "" when the line says nothing about it
-	cwd         string // where the agent was, "" when the line does not say
-	at          *time.Time
-	setup       Setup // what it says about how the agent runs
-	codexPhotos *codexPhotoEntry
+	entries         []Entry
+	turn            Turn   // "" when the line says nothing about it
+	cwd             string // where the agent was, "" when the line does not say
+	at              *time.Time
+	setup           Setup // what it says about how the agent runs
+	codexPhotos     *codexPhotoEntry
+	codexToolOutput bool
 }
 
 // isBefore says that the line is from before the agent was started. One without a time can be.

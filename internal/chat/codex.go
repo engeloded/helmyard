@@ -140,6 +140,8 @@ func parseCodex(raw []byte) parsed {
 		if l.Payload.Name == "request_user_input_async" {
 			out.entries = []Entry{{Kind: KindTool, Tool: codexQuestions(l)}}
 		}
+	case l.Type == "response_item" && l.Payload.Type == "custom_tool_call_output":
+		out.codexToolOutput = l.Payload.CallID != ""
 	case l.Type == "event_msg":
 		switch l.Payload.Type {
 		case "task_started":
