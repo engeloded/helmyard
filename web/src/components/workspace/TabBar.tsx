@@ -163,7 +163,7 @@ export function TabBar({ desk }: { desk: WorkspaceDesk }) {
   ] as const
   const look = 'min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground'
   return (
-    <div data-tab-bar className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2">
+    <div data-tab-bar className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2 [@media(max-height:360px)_and_(pointer:fine)]:h-9">
       <ul aria-label="Tabs" className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
         {ws.tabs.map((tab) => {
           const { href } = ws.panes[tab.focused]

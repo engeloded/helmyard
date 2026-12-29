@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { DEVICES, asksOnScreen, chatOfEachTest, claudeTalk, log, setTheme } from './chat-talk'
+import { tabBar } from './tabs'
 import { PALETTES } from '../src/lib/palette'
 
 // Chat as a page: one thing scrolls, its header has an edge, nothing is drawn behind the words, its
@@ -158,6 +159,7 @@ for (const [device, options] of DEVICES) {
       await page.setViewportSize({ width: touch ? 390 : 1280, height: 300 })
       await page.addInitScript(() => localStorage.setItem('helmyard-chat-text-size', '130'))
       await open(page, talk)
+      if (!touch) await expect(tabBar(page).getByRole('button', { name: 'New tab', exact: true })).toBeVisible()
       const box = page.getByRole('textbox', { name: 'Message' })
       await box.fill('/')
       const list = page.getByRole('listbox', { name: 'Commands' })
