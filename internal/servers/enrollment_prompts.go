@@ -240,8 +240,8 @@ func isPasswordChangePrompt(prompt string) bool {
 		return false
 	}
 	login, change, found := strings.Cut(text, "'s ")
-	phase, prompt := strings.CutSuffix(change, " password: ")
-	return found && prompt && isPromptLogin(login) && (phase == "old" || phase == "new")
+	phase, hasSuffix := strings.CutSuffix(change, " password: ")
+	return found && hasSuffix && isPromptLogin(login) && (phase == "old" || phase == "new")
 }
 
 func isPromptLogin(login string) bool {
