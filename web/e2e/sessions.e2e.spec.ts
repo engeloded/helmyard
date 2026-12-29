@@ -134,7 +134,7 @@ test('a session is closed from the sidebar, on the page of another', async ({ pa
 
 test('renames in the list and restarts the same conversation from Session actions', async ({ page, isMobile }) => {
   const session = await start('claude')
-  const { baseURL } = await authenticate(page)
+  await authenticate(page)
   await openSessionList(page)
 
   const sessionLink = row(page, session.id).getByRole('link')
@@ -168,7 +168,8 @@ test('renames in the list and restarts the same conversation from Session action
   await expect(restart).toBeHidden()
   expect((await read(session.id)).restart_run_id).toBe(before.restart_run_id)
 
-  await page.goto(`${baseURL}/sessions/${session.id}?view=chat`)
+  await sessionLink.click()
+  await expect(page.getByRole('log', { name: 'Conversation' })).toBeVisible()
   const actions = page.getByRole('button', { name: 'Session actions' })
   await actions.click()
   const sheet = page.getByRole('dialog', { name: 'Session actions' })
