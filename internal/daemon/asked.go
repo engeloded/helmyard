@@ -35,7 +35,7 @@ func (a *asked) waits(conversationID string, written time.Time) (bool, error) {
 	if a.last.At.IsZero() {
 		return false, errNotLooked
 	}
-	if slices.ContainsFunc(a.last.Asks, func(ask watcher.Ask) bool {
+	if a.last.PendingDialogs[conversationID] || slices.ContainsFunc(a.last.Asks, func(ask watcher.Ask) bool {
 		return ask.Conversation == conversationID && ask.Asks != marker.Message
 	}) {
 		return true, nil
