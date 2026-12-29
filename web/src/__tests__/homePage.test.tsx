@@ -3,6 +3,7 @@ import { screen, fireEvent, within, waitFor } from '@testing-library/react'
 import type { SessionListQuery } from '../api/types'
 import { stubScreen } from './screen'
 import { summarize } from '../components/YardSummary'
+import { filterChoice } from '../hooks/useServerFilter'
 import { calls, groupOf, historyOf, homeOf, make, renderHome, resetWorld, snapshotOf, waitOf, world } from './homeHarness'
 
 const overviewErrors = vi.hoisted(() => ({ snapshot: null as string | null, home: '' }))
@@ -34,6 +35,8 @@ vi.mock('../routes/shellContext', async () => {
 })
 
 beforeEach(() => {
+  localStorage.clear()
+  filterChoice.recall()
   resetWorld()
   overviewErrors.snapshot = null
   overviewErrors.home = ''
@@ -91,6 +94,27 @@ describe('Overview hierarchy', () => {
     const welcome = screen.getByText('Welcome to Helmyard.')
     expect(welcome.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('link', { name: /^(Live sessions|Session list)$/ })).toBeInTheDocument()
+  })
+
+  it('shows configured pull requests before the first session', async () => {
+    world.home = homeOf({ sessions: 0 })
+    world.snapshot = snapshotOf([], { pulls: { ready: 0, failed: 1, running: 0, waiting: 0, review: 1, updated_at: '' } })
+    renderHome()
+    await screen.findByText('Welcome to Helmyard.')
+    expect(within(screen.getByRole('region', { name: 'Progress' })).getByRole('link', { name: /Pull requests: 1 failed/ })).toBeInTheDocument()
+  })
+
+  it('takes an All-servers Overview to the full phone list despite a saved drawer filter', async () => {
+    stubScreen(390, true)
+    world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' }]
+    world.snapshot = snapshotOf([make({ id: 'here', name: 'Here' }), make({ id: 'kf3x9a~there', name: 'There' })])
+    filterChoice.set('kf3x9a')
+    renderHome()
+    fireEvent.click(await screen.findByRole('link', { name: 'Session list' }))
+    const list = within(await screen.findByRole('navigation', { name: 'Sessions' }))
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked()
+    expect(list.getByRole('link', { name: /Here/ })).toBeInTheDocument()
+    expect(list.getByRole('link', { name: /There/ })).toBeInTheDocument()
   })
 
   it.each([null, 'Sessions could not be read.'])('keeps welcome and the session list reachable without a snapshot (%s)', async (error) => {

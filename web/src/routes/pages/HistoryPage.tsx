@@ -16,7 +16,7 @@ import { byDay } from '@/lib/days'
 import { folderName } from '@/lib/folderName'
 import { HISTORY_SHOWS, type HistorySearch, type HistoryShow } from '@/lib/historySearch'
 import { plural } from '@/lib/plural'
-import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
+import { ALL_ROSTER_SERVERS, SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { cn } from '@/lib/utils'
 import { viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '../shellContext'
@@ -55,7 +55,7 @@ export function HistoryPage() {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
         <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">{title}</h1>
         {terminated && (
-          <Link to="/sessions" search={search.server === undefined ? {} : { server: search.server }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          <Link to="/sessions" search={{ server: search.server ?? ALL_ROSTER_SERVERS }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             Active sessions
           </Link>
         )}

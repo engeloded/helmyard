@@ -30,7 +30,7 @@ interface SessionListProps {
   isPhone?: boolean
   /** A phone sheet has touch-sized rows and its own scrolling list. */
   inDrawer?: boolean
-  pageFilter?: { only: string | null; onOnly: (server: string | null) => void }
+  pageFilter?: { only: string | null; explicit: boolean; onOnly: (server: string | null) => void }
   heading?: ReactNode
   /** Starts a session, on that server when one is named. */
   onNew: (server?: string) => void
@@ -49,10 +49,10 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
   const source = useSessionSource()
   const { servers } = source
   const saved = useServerFilter(servers)
-  const filter = pageFilter?.only ?? saved.filter
+  const filter = pageFilter?.explicit ? pageFilter.only : saved.filter
   const setFilter = (server: string | null) => {
     saved.setFilter(server)
-    if (pageFilter?.only != null) pageFilter.onOnly(server)
+    if (pageFilter?.explicit) pageFilter.onOnly(server)
   }
   const listed = onServer(source, filter)
   const list = useRef<HTMLDivElement>(null)

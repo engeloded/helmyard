@@ -26,7 +26,7 @@ export function SessionsPage() {
   const [launchOn, setLaunchOn] = useState<string | null>(null)
   const hasSidebar = useSidebarLayout()
   const compact = !hasSidebar && !IN_PANE
-  const roster = useRosterSnapshot()
+  const roster = useRosterSnapshot(compact)
   usePageTitle('Sessions')
   useListPlace(compact)
   const title = <h1 className="mr-auto text-lg font-semibold">Sessions</h1>

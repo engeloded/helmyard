@@ -215,6 +215,20 @@ describe('the order while the pointer is in the list', () => {
     expect(names(list)).toEqual([['Open', 'new']])
   })
 
+  it('shows arrivals without moving rows that are held in their previous status', async () => {
+    world.snapshot = snapshotOf([session('working', 1, { activity: 'working' })])
+    const { list } = await show()
+    const working = row(list, 'working')
+    act(() => working.focus())
+    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    snapshotNow(snapshotOf([session('working', 1, { activity: 'idle' }), session('recent', 2, { activity: 'working' })]))
+    expect(within(list).getByRole('region', { name: 'Live' })).toContainElement(working)
+    expect(working).toHaveFocus()
+    expect(row(list, 'recent')).toBeInTheDocument()
+    fireEvent.pointerLeave(list)
+    expect(names(list)).toEqual([['Live', 'recent'], ['Idle', 'working']])
+  })
+
   it('waits with a move until the pointer leaves, and tells the news in place', async () => {
     world.snapshot = after()
     const { list } = await show()

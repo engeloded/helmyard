@@ -34,7 +34,17 @@ test('Terminated follows the roster server filter from desktop and phone', async
         const terminated = roster.getByRole('link', { name: 'Terminated', exact: true })
         const backToActive = main.getByRole('link', { name: 'Active sessions' })
         await reveal()
-        await terminated.click()
+        if (isPhone) {
+          await roster.getByRole('radio', { name: 'my-vm' }).tap()
+          await roster.getByRole('button', { name: 'Close' }).tap()
+          await main.getByRole('group', { name: 'Servers' }).getByRole('button', { name: 'All', exact: true }).tap()
+          await openSessionList(page)
+          await expect(main.locator(`[data-session$="~${remote.id}"]`)).toBeVisible()
+          await expect(main.getByText('local live', { exact: true })).toBeVisible()
+          await main.getByRole('link', { name: 'Terminated', exact: true }).tap()
+        } else {
+          await terminated.click()
+        }
         await expect(page).toHaveURL(/\/history\?show=ended$/)
         await backToActive.click()
         await expect(main.locator(`[data-session$="~${remote.id}"]`)).toBeVisible()

@@ -48,7 +48,7 @@ describe('HistoryPage', () => {
   it('returns to the usual active roster when the terminated link did not specify a server', async () => {
     there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
     renderHome('/history?show=ended')
-    expect(await screen.findByRole('link', { name: 'Active sessions' })).toHaveAttribute('href', '/sessions')
+    expect(await screen.findByRole('link', { name: 'Active sessions' })).toHaveAttribute('href', '/sessions?server=all')
   })
 
   it('keeps an explicit local-server choice when returning to the active roster', async () => {

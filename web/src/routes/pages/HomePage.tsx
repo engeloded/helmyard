@@ -27,6 +27,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { startersOf, useAgents, useQuickStart } from '@/hooks/useQuickStart'
 import { plural } from '@/lib/plural'
 import { sessionLabel } from '@/lib/sessionName'
+import { ALL_ROSTER_SERVERS } from '@/lib/sessionsSearch'
 import { countWords } from '@/lib/pulls'
 import { useShell } from '../shellContext'
 
@@ -80,7 +81,7 @@ export function HomePage() {
         waits={questions}
         instead={waitActions}
         emptyText={snapshot ? 'Nothing needs your attention.' : undefined}
-        rosterLink={<Link to="/sessions" search={only === null ? {} : { server: only }} className={OVERVIEW_LINK}>Session list <ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>}
+        rosterLink={<Link to="/sessions" search={{ server: only ?? ALL_ROSTER_SERVERS }} className={OVERVIEW_LINK}>Session list <ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>}
       />
       <ServerFilter only={only} onOnly={onOnly} />
       {installPrompt && <InstallNudge {...installPrompt} className="mx-0" />}
@@ -90,7 +91,12 @@ export function HomePage() {
       {homeError && !home && <Problem text={homeError} />}
       {!snapshot && !error && <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
 
-      {isNew && <Welcome healthz={healthz} agents={agents} projects={home.projects} starters={starters} quick={quick} onLaunch={launch} />}
+      {isNew && (
+        <>
+          <Welcome healthz={healthz} agents={agents} projects={home.projects} starters={starters} quick={quick} onLaunch={launch} />
+          {snapshot && <Reports snapshot={snapshot} showPulls={ownShown} />}
+        </>
+      )}
 
       {snapshot && !isNew && (
         <div className="grid items-start gap-x-[1.375rem] gap-y-4 @[48rem]:grid-cols-[minmax(0,1.73fr)_minmax(0,1fr)]">
