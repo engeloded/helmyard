@@ -1,10 +1,10 @@
 import { Link } from '@tanstack/react-router'
-import { Bell, Bot, ChevronRight, FileCode, FolderKanban, Globe, MonitorSmartphone, Server, SlidersHorizontal, Webhook, type LucideIcon } from 'lucide-react'
+import { Bell, Bot, ChevronRight, FileCode, FolderKanban, Globe, MonitorSmartphone, Server, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import { SECTIONS, type SectionId } from '@/lib/config/sections'
 import { cn } from '@/lib/utils'
 
 const ICONS: Record<SectionId, LucideIcon> = {
-  general: SlidersHorizontal, agents: Bot, projects: FolderKanban, notifications: Bell, hooks: Webhook, servers: Server, network: Globe, remote: MonitorSmartphone, file: FileCode,
+  general: SlidersHorizontal, agents: Bot, projects: FolderKanban, notifications: Bell, servers: Server, network: Globe, remote: MonitorSmartphone, file: FileCode,
 }
 
 export type Mark = 'error' | 'edited' | 'todo'

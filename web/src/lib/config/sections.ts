@@ -3,7 +3,7 @@
 
 import type { Harness } from '@/api/types'
 
-export type SectionId = 'general' | 'agents' | 'projects' | 'notifications' | 'hooks' | 'servers' | 'network' | 'remote' | 'file'
+export type SectionId = 'general' | 'agents' | 'projects' | 'notifications' | 'servers' | 'network' | 'remote' | 'file'
 
 interface Section {
   id: SectionId
@@ -15,14 +15,20 @@ interface Section {
   words?: string
 }
 
+export const AGENT_HOOKS = 'agent-hooks'
+export const HOOK_FOLDERS_CARD = 'Hook folders'
+
 export const SECTIONS: Section[] = [
   {
     id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette simple full view sidebar editor vs code vscode update version release github pull requests gh prs',
     groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
   },
   {
-    id: 'agents', title: 'Agents', about: 'What Helmyard starts, and each agent’s own settings',
-    groups: [{ title: 'Agents and shell', keys: ['agents', 'default_agent', 'permissions', 'shell'] }],
+    id: 'agents', title: 'Agents', about: 'What Helmyard starts, and each agent’s own settings', words: 'hooks install approve folders',
+    groups: [
+      { title: 'Agents and shell', keys: ['agents', 'default_agent', 'permissions', 'shell'] },
+      { title: HOOK_FOLDERS_CARD, keys: ['hook_folders'] },
+    ],
   },
   {
     id: 'projects', title: 'Projects', about: 'Folders to start in', words: '',
@@ -36,7 +42,6 @@ export const SECTIONS: Section[] = [
       { title: 'ntfy', keys: ['alerts.ntfy.enabled', 'alerts.ntfy.server', 'alerts.ntfy.topic', 'alerts.ntfy.include_text', 'public_url', 'alerts.ntfy.token_env', 'alerts.ntfy.priority'] },
     ],
   },
-  { id: 'hooks', title: 'Hooks', about: 'How Helmyard hears from the agents', groups: [{ title: 'Folders', keys: ['hook_folders'] }] },
   { id: 'servers', title: 'Servers', about: 'Other Helmyards, connected to this one or as links', groups: [{ title: 'Links to other servers', keys: ['servers'] }], words: 'connect ssh add remove switch' },
   { id: 'network', title: 'Network', about: 'Who can reach Helmyard, and where', groups: [{ title: 'Access', keys: ['listen', 'allowed_origins'] }], words: 'port address' },
   { id: 'remote', title: 'Remote access', about: 'Your phone or another computer, and who is logged in', words: 'devices logins log out phone computer browser connect address https qr code', groups: [] },
@@ -67,6 +72,7 @@ export function agentOf(search: object): Harness | undefined {
 /** Where the sections of the former one long page went, by the hash that they had. */
 export const MOVED: Record<string, { section: SectionId; hash?: string }> = {
   'agents-and-shell': { section: 'agents' },
+  hooks: { section: 'agents', hash: AGENT_HOOKS },
   tickets: { section: 'projects' },
   'ticket-buttons': { section: 'projects', hash: 'actions' },
   sessions: { section: 'general' },

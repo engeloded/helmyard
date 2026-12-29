@@ -91,6 +91,31 @@ func showsEnd(v Screen, box composerBox) bool {
 	return 3*(box.bottom-box.top) >= box.paneRows && v.CursorY == box.bottom-1
 }
 
+// boxCutRule is the rule above Claude's input box when that has no room for the first rows of its text.
+var boxCutRule = regexp.MustCompile(`^─+ ↑ \d+ more `)
+
+// BoxCut reports that the first rows of the input box the cursor is in are not on the screen: Claude leaves
+// them out and says so in the rule above, or, where it does not draw a full screen, has them scroll off at
+// the top. What is in sight of the text is not enough to send it, but in a higher window all of it is.
+// A dialog can look the same.
+func BoxCut(v Screen) bool {
+	rows := v.Rows()
+	if v.Scrolled || v.CursorY < 0 || v.CursorY >= len(rows) {
+		return false
+	}
+	for y := v.CursorY; y >= 0; y-- {
+		row := rows[y]
+		switch {
+		case strings.HasPrefix(row, Rule):
+			return boxCutRule.MatchString(row)
+		case strings.TrimSpace(row) == "", strings.HasPrefix(row, "  "), strings.HasPrefix(row, ShellMark), BoxMark.MatchString(row):
+		default:
+			return false // no text of the box: that is indented
+		}
+	}
+	return slices.ContainsFunc(rows[v.CursorY:], func(row string) bool { return strings.HasPrefix(row, Rule) })
+}
+
 // hasHint reports that the box shows the command and then what can follow it. Claude leaves a
 // gap before that, which nothing typed after the command would have.
 func hasHint(shown, command string) bool {

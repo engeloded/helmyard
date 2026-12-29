@@ -1,3 +1,4 @@
+import { AGENT_HOOKS } from '@/lib/config/sections'
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Play } from 'lucide-react'
@@ -34,7 +35,7 @@ export function LiveEmpty({ healthz, onLaunch }: { healthz: Healthz | null; onLa
       {unhooked.length > 0 && (
         <p className="max-w-prose text-warning-foreground">
           The hooks of {unhooked.join(' and ')} are not installed, so the app cannot tell when a session needs you. Install them in the{' '}
-          <Link to="/settings/$section" params={{ section: 'hooks' }} className="text-foreground underline underline-offset-2">
+          <Link to="/settings/$section" params={{ section: 'agents' }} hash={AGENT_HOOKS} className="text-foreground underline underline-offset-2">
             Settings
           </Link>
           .
