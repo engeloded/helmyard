@@ -35,7 +35,7 @@ export function RecoveryList({ stamp, onChanged }: { stamp: string; onChanged: (
       {!items && !error && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Loading…</p>}
       {items?.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nothing waits to be recovered.</p>}
       {items && items.length > 0 && (
-        <ul className="grid items-start gap-3 md:grid-cols-2">
+        <ul className="glass divide-y divide-border rounded-[0.875rem]">
           {items.map((item) => (
             <RecoveryRow key={item.session.id} item={item} onChanged={onChanged} />
           ))}
@@ -55,7 +55,7 @@ function RecoveryRow({ item, onChanged }: { item: RecoveryItem; onChanged: () =>
       onChanged()
     })
   return (
-    <li className="glass min-w-0 space-y-1 rounded-[1.375rem] px-4 py-3.5" aria-label={name}>
+    <li className="min-w-0 space-y-1 px-3.5 py-2.5" aria-label={name}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link
           to="/sessions/$sessionId"

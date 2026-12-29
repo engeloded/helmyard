@@ -71,7 +71,7 @@ function expected({ isRich, isAway, isTouch }: Setup, width: number, path: strin
   // An open session has the whole screen, but for the way out. One of a server that is away does not open.
   if (isSession(path) && !(isAway && path.includes('~'))) return [['button', /^All sessions/, 'in the page']]
   const pages = pagesOf(isRich).filter(([, name]) => name !== 'History')
-  return [...back, SEARCH, BELL, ['button', 'More controls'], ...pages, ...only(!isRich, RESUME), NEW]
+  return [...back, ['button', 'Sessions'], SEARCH, BELL, ['button', 'More controls'], ...pages, ...only(!isRich, RESUME), NEW]
 }
 
 interface Opening {
@@ -104,7 +104,7 @@ function openings({ isRich, mode, isTouch }: Setup, width: number): Opening[] {
       ['button', 'Log out'],
     ],
   }
-  return [sheet]
+  return [sheet, { opener: ['button', 'Sessions'], inside: [['link', 'Terminated'], ['button', 'New session'], ['button', 'Close']] }]
 }
 
 /** Why a control cannot be used, '' if it can. */

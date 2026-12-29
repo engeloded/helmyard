@@ -103,7 +103,7 @@ test('a session is closed from its own page, which leads back to the list', asyn
   await ask()
   await dialog(page).getByRole('button', { name: 'End session', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/(?:sessions\/?)?$/)
+  await expect(page).toHaveURL((url) => url.pathname === '/' || url.pathname === '/sessions')
   await expect.poll(() => hasTmux(session.tmux_session)).toBe(false)
   await page.getByRole('link', { name: 'Overview', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Recent work' }).locator(`[data-session="${session.id}"]`)).toHaveCount(1)

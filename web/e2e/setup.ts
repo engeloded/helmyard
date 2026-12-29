@@ -90,9 +90,8 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
   const bin = process.env.HELMYARD_E2E_BIN ?? path.resolve(E2E_DIR, '../../bin/helmyard')
   if (!fs.existsSync(bin)) throw new Error(`no program at ${bin}: run "make build" first`)
 
-  // A tmux socket's path may not be long.
-  const tmp = os.tmpdir().length > 40 ? '/tmp' : os.tmpdir()
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'helmyard-e2e-')))
+  // Keep the prefix short to leave room for the tmux socket under TMPDIR.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hy-e2e-')))
   const dir = (name: string) => {
     const made = path.join(root, name)
     fs.mkdirSync(made, { mode: 0o700 })
@@ -109,6 +108,7 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
     LANG: 'C.UTF-8',
     TERM: 'xterm-256color',
     HISTFILE: '/dev/null',
+    TMPDIR: root,
     HELMYARD_DATA_DIR: data,
     HELMYARD_CONFIG: configFile,
     HELMYARD_TMUX_DIR: dir('tmux'),

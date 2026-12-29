@@ -14,6 +14,7 @@ import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
+import { passFocus } from '@/lib/passFocus'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
@@ -72,7 +73,7 @@ function Field({ label, children }: { label: string; children: (id: string) => R
 /** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
  *  it starts an action of a ticket: the daemon fills the fields in and the user may change them. With
  *  `shell` it opens on the shell, in that place, and else on `server`. */
-export function LaunchDialog({ onClose, start, shell, server: first = '' }: { onClose: () => void; start?: TicketStart; shell?: ShellStart; server?: string }) {
+export function LaunchDialog({ onClose, start, shell, server: first = '', returnFocus }: { onClose: () => void; start?: TicketStart; shell?: ShellStart; server?: string; returnFocus?: string }) {
   const navigate = useNavigate()
   const { healthz, openResume, servers = [] } = useShell()
   const [server, setServer] = useState(shell?.server ?? first)
@@ -175,6 +176,11 @@ export function LaunchDialog({ onClose, start, shell, server: first = '' }: { on
           if (!start) return
           event.preventDefault()
           promptRef.current?.focus()
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!returnFocus) return
+          event.preventDefault()
+          passFocus(returnFocus)
         }}
       >
         <DialogHeader>

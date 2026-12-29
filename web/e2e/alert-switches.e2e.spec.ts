@@ -54,7 +54,7 @@ test('a kind that is turned off does not ring, and the choice outlives the daemo
   await page.keyboard.press('Escape')
 
   await launch('claude-asks', 'first ask')
-  const needsYou = page.getByRole('main').getByRole('region', { name: 'Needs you' })
+  const needsYou = page.getByRole('main').getByRole('region', { name: 'Needs you now' })
   await expect(needsYou.getByRole('link', { name: 'first ask' })).toBeVisible({ timeout: 15_000 })
   await page.waitForTimeout(2000)
   expect(await bells()).toEqual([])

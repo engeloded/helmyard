@@ -27,6 +27,7 @@ type facts struct {
 	stopped  bool      // the user stopped it, and the agent has not answered since
 	asks     []askCall
 	last     string // the last text the agent wrote to the user
+	plan     planLook
 	work     backgroundWork
 	corrupt  bool // a whole line was not JSON
 }

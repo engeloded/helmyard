@@ -1,9 +1,8 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { PanelLeftClose, Play, RotateCcw, Search } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Tip } from '@/components/ui/tip'
 import { useSidebarKey } from '@/hooks/useSidebarKey'
 import { SHORTCUT } from '@/lib/shortcut'
@@ -17,26 +16,24 @@ import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButton
 import { MoreMenu } from './MoreMenu'
 import { Rail } from './Rail'
 import { SessionList } from './SessionList'
+import { SHORT_SCROLL, SidebarSheet } from './SidebarSheet'
 import { WaitNews } from './WaitNews'
-
-// In short windows the whole sidebar scrolls, including the controls above and below the list.
-const SHORT_SCROLL = '[@media(max-height:32rem)]:overflow-y-auto [@media(max-height:32rem)]:overscroll-contain'
 
 interface SidebarProps {
   back?: ReactNode
   bell: ReactNode
   install: InstallPromptState
+  phone?: boolean
   /** Starts a session, on that server when one is named. */
-  onNew: (server?: string) => void
+  onNew: (server?: string, returnFocus?: string) => void
 }
 
 /** Sidebar keeps the sessions, navigation and app controls beside the page.
  *  It collapses to a column of tiles, and in a narrow window it opens over the page. */
-export function Sidebar({ back, bell, install, onNew }: SidebarProps) {
+export function Sidebar({ back, bell, install, onNew, phone }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
   const { hasTabs } = useShell()
   const [isOver, setOver] = useState(false)
-  const hasChosen = useRef(false)
   const href = useRouterState({ select: (s) => s.location.href })
   useSidebarKey()
   const choose = (choice: 'open' | 'collapsed') => {
@@ -57,47 +54,18 @@ export function Sidebar({ back, bell, install, onNew }: SidebarProps) {
       {isOpen ? (
         <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
       ) : (
-        <Rail bell={bell} install={install} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
+        <Rail bell={bell} install={install} phone={phone && !fits} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
       )}
-      <Sheet open={isOver && !fits} onOpenChange={setOver}>
-        <SheetContent
-          side="left"
-          className={cn('flex w-72 max-w-none flex-col p-0', SHORT_SCROLL)}
-          // One Escape closes it from anywhere in it: a tip that shows would take the first one, and the
-          // list sends the focus to the page, which it cannot reach from here. A menu in it is drawn
-          // elsewhere and has its own.
-          onKeyDownCapture={(event) => {
-            if (event.key !== 'Escape' || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
-            event.stopPropagation()
+      <SidebarSheet open={isOver && !fits} onOpenChange={setOver} phone={phone}>
+        <Open
+          install={install}
+          phone={phone}
+          onNew={(server) => {
             setOver(false)
+            onNew(server, '[data-sidebar-toggle]')
           }}
-          // Else the focus is lost, since no SheetTrigger opened it. It goes to the page that was chosen,
-          // and not to a message box there: on a tablet that would open the keyboard.
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            passFocus(hasChosen.current ? '#main-content' : '[data-sidebar-toggle]')
-            hasChosen.current = false
-          }}
-          // The open session has the address of the page below, so that nothing changes there.
-          onClick={(event) => {
-            const isNewTab = event.ctrlKey || event.metaKey || event.shiftKey
-            if (!isNewTab && event.target instanceof Element && event.target.closest('a')) {
-              hasChosen.current = true
-              setOver(false)
-            }
-          }}
-        >
-          <SheetTitle className="sr-only">Sidebar</SheetTitle>
-          <SheetDescription className="sr-only">Your sessions and the pages of Helmyard.</SheetDescription>
-          <Open
-            install={install}
-            onNew={(server) => {
-              setOver(false)
-              onNew(server)
-            }}
-          />
-        </SheetContent>
-      </Sheet>
+        />
+      </SidebarSheet>
     </aside>
   )
 }
@@ -106,7 +74,7 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 
 /** The whole sidebar. Over the page it has the Close button of a sheet in place of Collapse, and the bell
  *  stays where it was. */
-function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
+function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
   const { healthz, openPalette, openResume, hasTabs } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const pages = navItems(healthz)
@@ -134,7 +102,19 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
         {bell}
         {onCollapse && (
           <Tip label="Collapse the sidebar">
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Collapse the sidebar" data-sidebar-toggle onClick={onCollapse}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-muted-foreground"
+              aria-label="Collapse the sidebar"
+              data-sidebar-toggle
+              // Blurring the roster can scroll this button away before the click lands.
+              onMouseDown={(event) => {
+                const roster = event.currentTarget.closest('[data-sidebar]')?.querySelector('[data-session-list]')
+                if (event.button === 0 && roster?.contains(document.activeElement)) event.preventDefault()
+              }}
+              onClick={onCollapse}
+            >
               <PanelLeftClose aria-hidden="true" className="h-4 w-4" />
             </Button>
           </Tip>
@@ -156,7 +136,7 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
         {pages.filter((item) => item.to !== '/settings').map((item) => link(item))}
       </nav>
       <div className="flex min-h-0 flex-1 flex-col border-t border-border [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:[&_[data-session-list]]:overflow-visible">
-        <SessionList onNew={onNew} />
+        <SessionList onNew={onNew} isPhone={phone} inDrawer={phone} />
       </div>
       <div className="flex shrink-0 items-center border-t border-border py-1.5 pl-3 pr-1.5">
         {pages.filter((item) => item.to === '/settings').map((item) => link(item, 'min-w-0 flex-1'))}
