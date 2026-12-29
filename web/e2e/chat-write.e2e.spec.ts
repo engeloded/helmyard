@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DEVICES, capturePane, chatOfEachTest, launch, log, photo, typeIn, viewers } from './chat-talk'
+import { DEVICES, PIXEL, capturePane, chatOfEachTest, codexTalk, launch, log, now, photo, typeIn, viewers } from './chat-talk'
 import { loadState, tmux } from './helpers'
 
 // The whole way of a message: from the box in Chat, into the agent's own input box, into its
@@ -47,6 +47,51 @@ for (const [device, options] of DEVICES) {
         expect(fs.readFileSync(path.join(loadState().root, 'daemon.log'), 'utf8')).not.toMatch(/first words|look at this|a new start|You wrote/)
       })
     }
+
+    test('a pasted Codex photo has a thumbnail that opens in Chat', async ({ page }) => {
+      const talk = await codexTalk()
+      const imagePath = '/tmp/codex-clipboard-helmyard.png'
+      const turn = 'photo-turn'
+      const harness = { provenance: { type: 'harness', hook: false } }
+      const records = [
+        {
+          type: 'response_item',
+          payload: {
+            type: 'message', role: 'user', id: 'provider-item',
+            content: [
+              { type: 'input_text', text: `<image name=[Image #1] path="${imagePath}">` },
+              { type: 'input_image', image_url: `data:image/png;base64,${PIXEL}` },
+              { type: 'input_text', text: '</image>' },
+              { type: 'input_text', text: 'Look at the photo' },
+            ],
+            internal_chat_message_metadata_passthrough: {
+              turn_id: turn,
+              content_item_kinds: ['images.wrapper', 'user.image', 'images.wrapper', 'user.text'],
+              content_item_metadata: [harness, { provenance: { type: 'user' } }, harness, { provenance: { type: 'user' } }],
+            },
+          },
+        },
+        {
+          type: 'event_msg',
+          payload: {
+            type: 'item_completed', turn_id: turn,
+            item: { type: 'UserMessage', id: 'visible-item', content: [{ type: 'local_image', path: imagePath }, { type: 'text', text: 'Look at the photo' }] },
+          },
+        },
+      ]
+      talk.raw(records.map((record) => JSON.stringify({ timestamp: now(), ...record })).join('\n') + '\n')
+
+      await open(page, talk)
+      const conversation = log(page)
+      const message = conversation.locator('[data-user-text]').filter({ hasText: 'Look at the photo' })
+      await expect(message).toHaveCount(1)
+      const thumbnail = conversation.getByRole('link', { name: 'Open the photo' })
+      await expect(thumbnail.locator('img')).toBeVisible()
+      await expect(message).toHaveText('Look at the photo')
+      await expect.poll(() => thumbnail.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1)
+      await thumbnail.click()
+      await expect(page.getByRole('dialog', { name: 'Photo', exact: true }).locator('img')).toBeVisible()
+    })
 
     test('the time beside a message breaks none of its words', async ({ page }) => {
       const session = await launch('claude')
