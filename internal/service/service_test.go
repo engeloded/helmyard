@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +35,7 @@ func TestDaemonUnit(t *testing.T) {
 	}
 	for _, line := range []string{
 		"[Unit]", "Description=Helmyard", "Type=exec", `ExecStart=/bin/bash -lc 'exec "$$0" serve' "%h/.local/bin/helmyard"`,
-		"Restart=on-failure", "RestartSec=5", "RestartPreventExitStatus=2 3", "KillMode=process", "TimeoutStopSec=90",
+		"Restart=on-failure", "RestartSec=5", fmt.Sprintf("RestartPreventExitStatus=%d %d", ExitRefused, ExitInUse), "KillMode=process", "TimeoutStopSec=90",
 		"OOMPolicy=continue", "WantedBy=default.target", `Environment="HELMYARD_ADDR=127.0.0.1:7000"`,
 		`Environment="XDG_DATA_HOME=/a b/100%%/\"q\"\\"`,
 	} {
@@ -54,6 +55,15 @@ func TestDaemonUnit(t *testing.T) {
 	}
 	if _, err := DaemonUnit(map[string]string{"HELMYARD_CONFIG": "/a\nExecStart=/bin/false"}); err == nil {
 		t.Error("a line break was taken")
+	}
+}
+
+// A Go program that panics ends with 2, and one that fails otherwise with 1: those are started again.
+func TestACrashIsNoRefusal(t *testing.T) {
+	for _, status := range []int{ExitRefused, ExitInUse} {
+		if status <= 2 || status >= 126 { // from there on they are the shell's
+			t.Errorf("%d also has another meaning", status)
+		}
 	}
 }
 

@@ -11,12 +11,13 @@ import (
 	"github.com/engeloded/helmyard/internal/marker"
 )
 
-// Exit codes. Scripts tell them apart.
+// Exit codes. Scripts tell them apart. "serve" has its own for what a restart does not mend: see
+// service.ExitRefused.
 const (
 	exitOK       = 0
 	exitFailed   = 1
 	exitUsage    = 2 // wrong usage, or a configuration that is refused
-	exitNoDaemon = 3 // no daemon to talk to, or one too many
+	exitNoDaemon = 3 // no daemon to talk to
 	exitTimeout  = 4 // what was waited for did not happen in time
 	exitNotOpen  = 5 // it is installed, but not at the address of --listen: install.sh knows it too
 	exitNoExec   = 126
