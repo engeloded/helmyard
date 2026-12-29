@@ -31,6 +31,9 @@ session. This is why the daemon can stop, crash or be upgraded without touching 
 **The ledger** is a SQLite database in the data folder. It knows which sessions exist, which run is the current one, and what
 should happen after a reboot. It does not hold the conversations.
 
+The switches of the kinds of alert are in the ledger and not in the configuration file, since a change of that file needs a
+restart and a switch counts at once.
+
 ## Starting a session
 
 1. The ledger records the session and a new run before anything starts. A crash at any later moment leaves a row that says

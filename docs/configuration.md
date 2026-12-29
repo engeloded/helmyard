@@ -99,6 +99,8 @@ with the server's name:
 - **While the main server sleeps or is off, it sends nothing.** If it is a laptop, alerts come after you open the lid. Keep it
   awake, or keep push or ntfy of the other server on too.
 - If both servers send alerts to the same device, you get two.
+- The switches of the kinds of alert (in the bell) of both count. The other server decides what rings there, so a kind that is
+  off there never reaches the main one. Of what does, the main one shows and sends only the kinds that are on there.
 - The bell must be on at the connected server (`alerts.browser`), which it is by default. It keeps its last 50 alerts, and
   the main one the last 25 of each server.
 - Dismissing an alert on the main server does not dismiss it on the other one.
