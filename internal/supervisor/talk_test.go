@@ -239,7 +239,8 @@ func (k *talk) in(t *testing.T, conversation, status string, since time.Time) {
 		t.Fatal(err)
 	}
 	body := fmt.Sprintf(`{"sessionId":%q,"procStart":%q,"status":%q,"statusUpdatedAt":%d}`, conversation, harness.ClaudeStart(stat.Process), status, since.UnixMilli())
-	if err := os.WriteFile(filepath.Join(k.dir, ".claude", "sessions", fmt.Sprintf("%d.json", k.pid)), []byte(body), 0o600); err != nil {
+	// Publish a complete snapshot when a waiting line is polling the agent.
+	if err := replaceFile(filepath.Join(k.dir, ".claude", "sessions", fmt.Sprintf("%d.json", k.pid)), []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 }
