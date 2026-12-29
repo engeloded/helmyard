@@ -86,7 +86,7 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
   await inTerminalOf(page, LANTERN)
 
   // By the right button on the dedicated Sessions page, inside its pane.
-  await inPane(page, 'Overview').getByRole('link', { name: 'Live sessions' }).click()
+  await inPane(page, 'Overview').getByRole('link', { name: 'Session list' }).click()
   await inPane(page, 'Sessions').getByRole('link', { name: new RegExp(ORCHARD) }).click({ button: 'right' })
   await inPane(page, 'Sessions').getByRole('menuitem', { name: 'Open in new tab' }).click()
   await expect(tabs(page)).toHaveCount(2)

@@ -28,10 +28,12 @@ import { useShell } from '@/routes/shellContext'
 import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
 import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
+import { TerminatedLink } from './TerminatedLink'
 
 interface RailProps {
   bell: ReactNode
   install: InstallPromptState
+  phone?: boolean
   onNew: () => void
   onExpand: () => void
 }
@@ -50,7 +52,7 @@ function TileTip({ name, told, blocked }: { name: string; told: string; blocked:
 }
 
 /** Rail is the sidebar collapsed to a column of tiles, one for each session. */
-export function Rail({ bell, install, onNew, onExpand }: RailProps) {
+export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
   const { healthz, openPalette, daemonStatus, hasTabs } = useShell()
   const source = useSessionSource()
   const list = useRef<HTMLDivElement>(null)
@@ -133,9 +135,10 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   return (
     <>
       <div className="flex shrink-0 flex-col items-center gap-1 pb-1.5">
-        <Tip label="Open the sidebar" side="right">
-          <Button variant="ghost" size="icon" className={button} aria-label="Open the sidebar" data-sidebar-toggle onClick={onExpand}>
+        <Tip label={phone ? undefined : 'Open the sidebar'} side="right">
+          <Button variant="ghost" size="icon" className={cn(button, phone && 'h-12 w-auto flex-col gap-0.5 px-1 text-[10px]')} aria-label={phone ? 'Sessions' : 'Open the sidebar'} data-sidebar-toggle onClick={onExpand}>
             <PanelLeftOpen aria-hidden="true" className="h-5 w-5" />
+            {phone && 'Sessions'}
           </Button>
         </Tip>
         <Tip label="New session" side="right">
@@ -172,6 +175,7 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
       <div className="no-scrollbar grid min-h-14 auto-rows-max justify-items-center gap-1 overflow-y-auto border-t border-border pt-1.5">
         {!hasTabs && <NewTabButton sidebar side="right" />}
         {!hasTabs && <SidebarSplitMenu side="right" />}
+        <TerminatedLink iconOnly />
         <MoreMenu install={install} side="right" pages={navItems(healthz)} />
       </div>
     </>

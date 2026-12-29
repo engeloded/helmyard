@@ -35,6 +35,16 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISO
 const last = () => calls.history.mock.lastCall?.[0]
 
 describe('HistoryPage', () => {
+  it('identifies a direct terminated link and offers a way back to the active roster', async () => {
+    there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
+    world.history = () => historyOf([past('kf3x9a~closed')], 27)
+    renderHome('/history?show=ended&server=kf3x9a&page=2')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Terminated sessions' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Active sessions' })).toHaveAttribute('href', '/sessions?server=kf3x9a')
+    await waitFor(() => expect(calls.history).toHaveBeenLastCalledWith({ state: 'dead', order: 'changed', page: 2, limit: 25 }, 'kf3x9a'))
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled()
+  })
+
   it('has all sessions by day, 25 a page', async () => {
     world.history = () =>
       historyOf([past('new', { end: { outcome: 'finished', at: daysAgo(0) } }), past('old', { end: { outcome: 'stopped', at: daysAgo(1) }, last_message: 'I am done.' })], 60)

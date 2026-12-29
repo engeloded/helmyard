@@ -60,9 +60,9 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('the list of sessions', () => {
-  it('shows what waits on top with its question, and the rest by their start', async () => {
+  it('shows what waits on top with its question, then paused and open sessions', async () => {
     const { list } = await show('/sessions/beta')
-    expect(names(list)).toEqual([['Needs you', 'gamma'], ['photos', 'alpha', 'beta'], ['Other sessions', 'delta']])
+    expect(names(list)).toEqual([['Needs you', 'gamma'], ['Paused', 'delta'], ['Open', 'alpha', 'beta']])
     expect(row(list, 'gamma')).toHaveTextContent(/^needs you.*Which rounding\?$/)
     expect(row(list, 'gamma')).toHaveAttribute('href', '/sessions/gamma?view=chat')
     expect(row(list, 'beta')).toHaveTextContent('Edit queue.py')
@@ -169,9 +169,9 @@ describe('the keys of the list', () => {
     const { list } = await show()
     act(() => row(list, 'gamma').focus())
     key('ArrowDown')
-    expect(at()).toBe('alpha')
-    key('End')
     expect(at()).toBe('delta')
+    key('End')
+    expect(at()).toBe('beta')
     key('b')
     expect(at()).toBe('beta')
     key('ArrowRight')
@@ -202,8 +202,8 @@ describe('the keys of the list', () => {
 
 describe('the order while the pointer is in the list', () => {
   const after = () => ({ ...usual(), needs_you: [...usual().needs_you, waitOf({ key: 'w2', ledger_id: 'beta', message: 'May I?', since: '2026-06-27T12:05:00Z' })] })
-  const before = [['Needs you', 'gamma'], ['photos', 'alpha', 'beta'], ['Other sessions', 'delta']]
-  const moved = [['Needs you', 'gamma', 'beta'], ['photos', 'alpha'], ['Other sessions', 'delta']]
+  const before = [['Needs you', 'gamma'], ['Paused', 'delta'], ['Open', 'alpha', 'beta']]
+  const moved = [['Needs you', 'gamma', 'beta'], ['Paused', 'delta'], ['Open', 'alpha']]
 
   it('waits with a move until the pointer leaves, and tells the news in place', async () => {
     world.snapshot = after()
@@ -287,7 +287,7 @@ describe('with several servers', () => {
     const { list } = await show()
     expect(screen.getByRole('radio', { name: /attic.*something waits/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: 'workshop' }))
-    expect(names(list)).toEqual([['photos', 'alpha', 'beta']])
+    expect(names(list)).toEqual([['Open', 'alpha', 'beta']])
     expect(localStorage.getItem('helmyard-server-filter')).toBe('')
     expect(screen.getByText('1 more on attic')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show all servers' }))
@@ -304,7 +304,7 @@ describe('with several servers', () => {
   it('the sessions of one that does not answer stay, without a claim to wait', async () => {
     more.source = onTwo(false)
     const { list } = await show()
-    expect(names(list)).toEqual([['photos', 'alpha', 'beta'], ['Other sessions', 'gamma', 'delta']])
+    expect(names(list)).toEqual([['Open', 'alpha', 'beta'], ['Out of reach', 'gamma', 'delta']])
     expect(row(list, 'gamma')).toHaveTextContent(/Last seen/)
   })
 
@@ -336,7 +336,7 @@ describe('with a connected server, as the shell tells of it', () => {
 
   it('has the sessions of both, each with its server, also where names and groups are the same', async () => {
     const { list } = await show(`/sessions/${KEY}~faraway`)
-    expect(refs(list)).toEqual(['gamma', `${KEY}~alpha`, 'alpha', 'beta', `${KEY}~faraway`, `${KEY}~helper`, 'delta'])
+    expect(refs(list)).toEqual(['gamma', `${KEY}~alpha`, 'delta', 'alpha', 'beta', `${KEY}~faraway`, `${KEY}~helper`])
     expect(item(list, 'alpha')).toHaveTextContent(/on workshop/)
     expect(item(list, `${KEY}~alpha`)).toHaveTextContent(/on attic/)
     expect(item(list, `${KEY}~alpha`)).toHaveAttribute('href', `/sessions/${KEY}~alpha?view=chat`)
@@ -350,7 +350,7 @@ describe('with a connected server, as the shell tells of it', () => {
     expect(refs(list)).toEqual([`${KEY}~alpha`, `${KEY}~faraway`, `${KEY}~helper`])
     expect(screen.getByText('1 more on workshop')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /workshop/ }))
-    expect(refs(list)).toEqual(['gamma', 'alpha', 'beta', 'delta'])
+    expect(refs(list)).toEqual(['gamma', 'delta', 'alpha', 'beta'])
   })
 
   it.each(['online', 'offline'] as const)('shows the quota only while its server is there: %s', async (state) => {

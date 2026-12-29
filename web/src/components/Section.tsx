@@ -5,19 +5,21 @@ import { cn } from '@/lib/utils'
 interface SectionProps {
   title: string
   aside?: ReactNode
+  badge?: ReactNode
   className?: string
   collapsible?: boolean
+  overview?: boolean
   children: ReactNode
 }
 
 /** A part of a page under its name, with what belongs beside the name at the end of the line. */
-export function Section({ title, aside, className, collapsible = false, children }: SectionProps) {
+export function Section({ title, aside, badge, className, collapsible = false, overview = false, children }: SectionProps) {
   const id = useId()
   const [open, setOpen] = useState(true)
   return (
     <section aria-label={title} className={cn('min-w-0', className)}>
-      <div className="mb-1.5 flex min-h-8 items-center gap-3 px-1.5 text-muted-foreground">
-        <h2 className="text-sm font-medium">
+      <div className={cn('mb-1.5 flex min-h-8 flex-wrap items-center gap-x-2 gap-y-0', !overview && 'gap-x-3 px-1.5 text-muted-foreground')}>
+        <h2 className={overview ? 'text-[19px] font-semibold leading-tight tracking-tight' : 'text-sm font-medium'}>
           {collapsible ? (
             <button
               type="button"
@@ -31,7 +33,8 @@ export function Section({ title, aside, className, collapsible = false, children
             </button>
           ) : title}
         </h2>
-        {aside && <span className="ml-auto flex items-center gap-2 text-xs">{aside}</span>}
+        {badge}
+        {aside && <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{aside}</div>}
       </div>
       {collapsible ? <div id={id} hidden={!open}>{children}</div> : children}
     </section>

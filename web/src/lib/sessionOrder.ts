@@ -1,5 +1,5 @@
 import type { Listed, ListedSession, OutsideWait } from '@/hooks/useSessionSource'
-import { isQuestion } from './sessionState'
+import { isQuestion, viewOf, type SessionView } from './sessionState'
 
 /** A session with the helpers that hang under it. */
 export interface Block {
@@ -17,11 +17,14 @@ export interface ListGroup {
 }
 
 /** Whether it waits for the user, as far as anybody knows. */
-export const isWaiting = ({ wait, stale }: ListedSession) => Boolean(wait) && !stale
+export const isWaiting = (item: ListedSession) => {
+  const view = rosterView(item)
+  return view === 'needs_you' || view === 'finished'
+}
 /** Whether its agent cannot go on, as opposed to one that finished its turn. */
-export const isBlocked = (item: ListedSession) => isWaiting(item) && isQuestion(item.wait)
+export const isBlocked = (item: ListedSession) => rosterView(item) === 'needs_you'
 
-const OTHERS = 'others'
+const rosterView = ({ session, wait, stale }: ListedSession) => viewOf(session, session.state === 'dead' || session.agent_exited ? undefined : wait, stale)
 const byStart = (a: ListedSession, b: ListedSession) => Date.parse(a.session.created_at) - Date.parse(b.session.created_at) || a.ref.localeCompare(b.ref)
 const byWait = (a: ListedSession, b: ListedSession) => Date.parse(a.wait!.since) - Date.parse(b.wait!.since) || a.ref.localeCompare(b.ref)
 
@@ -49,39 +52,58 @@ function blocksOf(members: ListedSession[], byRef: ReadonlyMap<string, ListedSes
     .map((item) => ({ item, helpers: members.filter((other) => other !== item && lead(other) === item).sort(byStart) }))
 }
 
-/** arrange puts the sessions in the groups of the list. What waits stands on top. The rest is sorted by
- *  its start, which never changes, and not by its last activity: rows would jump under the pointer. */
+const STATUSES: { key: string; title: string; views: SessionView[] }[] = [
+  { key: 'live', title: 'Live', views: ['running'] },
+  { key: 'paused', title: 'Paused', views: ['paused'] },
+  { key: 'idle', title: 'Idle', views: ['idle'] },
+  { key: 'transition', title: 'Starting or stopping', views: ['starting', 'stopping'] },
+  { key: 'open', title: 'Open', views: ['open'] },
+  { key: 'away', title: 'Out of reach', views: ['away'] },
+  // The agent exited, but there is still a terminal to open or close.
+  { key: 'exited', title: 'Agent exited', views: ['ended'] },
+]
+
+/** Status takes priority across projects. Within a status, keep the project and start order. */
 export function arrange({ sessions, outside }: Listed): ListGroup[] {
-  const byRef = new Map(sessions.map((item) => [item.ref, item]))
+  const active = sessions.filter(({ session }) => session.state !== 'dead')
+  const byRef = new Map(active.map((item) => [item.ref, item]))
   const waiting = (key: string, title: string, found: ListedSession[], others: OutsideWait[]): ListGroup => ({
     key, title, waits: true, blocks: found.sort(byWait).map((item) => ({ item, helpers: [] })), outside: others,
   })
-  const blocked = sessions.filter(isBlocked)
-  const finished = sessions.filter((item) => isWaiting(item) && !isBlocked(item))
-  const asksNothing = (other: OutsideWait) => !asksOutside(other)
+  const views = new Map(active.map((item) => [item, rosterView(item)]))
+  const blocked = active.filter((item) => views.get(item) === 'needs_you')
+  const finished = active.filter((item) => views.get(item) === 'finished')
 
   // One that waits still counts as part of its group, so that the others stay in their place.
   const groups = new Map<string, ListedSession[]>()
-  for (const item of [...sessions].sort(byStart)) if (item.group) groups.set(item.group.key, [...(groups.get(item.group.key) ?? []), item])
+  for (const item of [...active].sort(byStart)) if (item.group) groups.set(item.group.key, [...(groups.get(item.group.key) ?? []), item])
   const own = [...groups].filter(([, members]) => members.length > 1)
   const grouped = new Set(own.map(([key]) => key))
-  const quiet = (members: ListedSession[]) => members.filter((item) => !isWaiting(item))
+  const projects = [...own.map(([, members]) => members), active.filter((item) => !item.group || !grouped.has(item.group.key))]
 
   return [
-    waiting('needs you', 'Needs you', blocked, outside.filter((o) => !asksNothing(o))),
-    waiting('finished', 'Finished', finished, outside.filter(asksNothing)),
-    ...own.map(([key, members]): ListGroup => ({ key: `group ${key}`, title: members[0].group!.title, waits: false, blocks: blocksOf(quiet(members), byRef), outside: [] })),
-    { key: OTHERS, title: 'Other sessions', waits: false, blocks: blocksOf(quiet(sessions.filter((item) => !item.group || !grouped.has(item.group.key))), byRef), outside: [] },
+    waiting('needs you', 'Needs you', blocked, outside.filter(asksOutside)),
+    waiting('finished', 'Finished', finished, outside.filter((item) => !asksOutside(item))),
+    ...STATUSES.map(({ key, title, views: statuses }): ListGroup => ({
+      key, title, waits: false, outside: [],
+      blocks: projects.flatMap((members) => blocksOf(members.filter((item) => statuses.includes(views.get(item)!)), byRef)),
+    })),
   ].filter(({ blocks, outside: others }) => blocks.length + others.length > 0)
 }
 
 export const inOrder = (groups: ListGroup[]): ListedSession[] => groups.flatMap(({ blocks }) => blocks.flatMap(({ item, helpers }) => [item, ...helpers]))
 
-/** keepOrder leaves every row in its place, with the news of its session. One that is gone has ended. */
+/** Keep the surviving rows in order while still showing their current state. */
 export function keepOrder(groups: ListGroup[], sessions: ListedSession[]): ListGroup[] {
-  const now = new Map(sessions.map((item) => [item.ref, item]))
-  const news = (item: ListedSession): ListedSession => now.get(item.ref) ?? { ...item, wait: undefined, session: { ...item.session, state: 'dead' } }
-  return groups.map((group) => ({ ...group, blocks: group.blocks.map(({ item, helpers }) => ({ item: news(item), helpers: helpers.map(news) })) }))
+  const now = new Map(sessions.filter(({ session }) => session.state !== 'dead').map((item) => [item.ref, item]))
+  return groups.map((group) => ({
+    ...group,
+    blocks: group.blocks.flatMap(({ item, helpers }) => {
+      const lead = now.get(item.ref)
+      const stillHere = helpers.flatMap(({ ref }) => now.get(ref) ?? [])
+      return lead ? [{ item: lead, helpers: stillHere }] : stillHere.map((helper) => ({ item: helper, helpers: [] }))
+    }),
+  })).filter(({ blocks, outside }) => blocks.length + outside.length > 0)
 }
 
 /** Names everything that waits, each wait on its own. */

@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import type { ServerStatus } from '../api/servers'
 import type { Snapshot, Healthz } from '../api/types'
 import type { DaemonStatus } from '../hooks/useDaemonLiveness'
+import type { InstallPromptState } from '../lib/useInstallPrompt'
 
 // What the shell owns (daemon liveness and the live snapshot) reaches the pages through this
 // context, so that they do not read it again.
@@ -41,6 +42,7 @@ export interface ShellState {
   aroundTerminal: 'page' | 'name' | 'nothing'
   /** The window has tabs and panes, and the pages are in those. */
   hasTabs?: boolean
+  installPrompt?: InstallPromptState
   // Toast surface — pages call this for user-facing messages.
   toast: ToastFn
   /** Opens the command palette. */

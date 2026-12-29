@@ -3,10 +3,51 @@ import * as path from 'node:path'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
-import { openSessionList, daemonApi, launch, showTerminal, tmux } from './helpers'
+import { openSessionList, daemonApi, kill, launch, showTerminal, tmux } from './helpers'
 import { fixtureSSHFingerprint, fixtureSSHPassword, twoServers } from './two-servers'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
+
+test('Terminated follows the roster server filter from desktop and phone', async ({ browser }) => {
+  const { hub, teardown } = await twoServers(() => launch('shell', 'local live'))
+  try {
+    const remote = await launch('shell', 'remote live')
+    const ended = await launch('shell', 'remote terminated')
+    await kill(ended.id)
+    await expect.poll(() => daemonApi().get(`/sessions/${ended.id}`)).toMatchObject({ session: { state: 'dead' } })
+    for (const isPhone of [false, true]) {
+      const context = await browser.newContext({
+        storageState: hub.storage, isMobile: isPhone, hasTouch: isPhone,
+        viewport: isPhone ? { width: 390, height: 800 } : { width: 1440, height: 900 },
+      })
+      try {
+        const page = await context.newPage()
+        await page.goto(hub.state.baseURL)
+        const main = page.getByRole('main')
+        await expect(main.getByRole('group', { name: 'Servers' })).toBeVisible()
+        await main.getByRole('group', { name: 'Servers' }).getByRole('button', { name: 'my-vm' }).click()
+        await expect(main.getByRole('link', { name: 'Session list' })).toHaveAttribute('href', /\/sessions\?server=[a-z0-9]{6}$/)
+        if (isPhone) await page.locator('header').getByRole('button', { name: 'Sessions', exact: true }).tap()
+        const roster = isPhone ? page.getByRole('dialog', { name: 'Sessions' }) : page.getByRole('complementary', { name: 'Sidebar' })
+        await roster.getByRole('radio', { name: 'my-vm' }).click()
+        await expect(roster.locator(`[data-item$="~${remote.id}"]`)).toBeVisible()
+        await expect(roster.getByText('local live', { exact: true })).toHaveCount(0)
+        await roster.getByRole('link', { name: 'Terminated', exact: true }).click()
+        await expect(page).toHaveURL(/\/history\?show=ended&server=[a-z0-9]{6}$/)
+        await expect(main.getByRole('combobox', { name: 'Server' }).locator('option:checked')).toHaveText('my-vm')
+        await expect(main.locator(`[data-session$="~${ended.id}"]`)).toBeVisible()
+        await expect(main.locator(`[data-session$="~${remote.id}"]`)).toHaveCount(0)
+        await main.getByRole('link', { name: 'Active sessions' }).click()
+        await expect(main.locator(`[data-session$="~${remote.id}"]`)).toBeVisible()
+        await expect(main.getByText('local live', { exact: true })).toHaveCount(0)
+      } finally {
+        await context.close()
+      }
+    }
+  } finally {
+    await teardown()
+  }
+})
 
 test('the sessions of a connected server are in the list, and one of them works through it', async ({ browser }) => {
   test.setTimeout(120_000)

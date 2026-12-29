@@ -19,6 +19,7 @@ import { NotificationBell } from '@/components/advanced/NotificationBell'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Sidebar } from '@/components/simple/Sidebar'
+import { PhoneSessions } from '@/components/simple/PhoneSessions'
 import { WaitNews } from '@/components/simple/WaitNews'
 import { ToastProvider } from '@/components/ui/toast'
 import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
@@ -116,7 +117,8 @@ function Shell() {
   const sidebarLayout = useSidebarLayout()
   const hasSidebar = workspace.isActive || sidebarLayout
   const sidebar = useSidebar()
-  const showMobileShell = useCoarsePointer() && !hasSidebar
+  const touchShell = useCoarsePointer()
+  const showMobileShell = touchShell && !hasSidebar
 
   // While the user types into the terminal with an on-screen keyboard, the shell ends above that
   // keyboard. On a touch screen the header and the tabs give their height to a live terminal or a chat; the page
@@ -145,13 +147,7 @@ function Shell() {
   // instance would not clear the other's state.
   const installPrompt = useInstallPrompt(toast)
 
-  // Mobile-shell header overflow Sheet — in the touch shell the header shows
-  // only the brand, title, and NotificationBell; the rest (mode toggle, daemon
-  // badge, install affordance, polling indicator) live behind a "More" trigger
-  // that opens this thumb-reachable bottom Sheet. Closes if the shell reverts
-  // to the desktop header (viewport widens AND the pointer is no longer coarse)
-  // so a sheet left open across that transition can never get stuck on a
-  // now-desktop layout.
+  // Secondary controls share the More sheet in the touch header. Close it when the layout changes.
   const [overflowOpen, setOverflowOpen] = useState(false)
   useEffect(() => {
     if (!showMobileShell) setOverflowOpen(false)
@@ -172,6 +168,7 @@ function Shell() {
     usingPoll,
     aroundTerminal,
     hasTabs: workspace.isActive,
+    installPrompt,
     toast,
     openPalette: palette.open,
     openResume: () => setResumeOpen(true),
@@ -201,27 +198,28 @@ function Shell() {
           style={shellStyle}
         >
           <Canopy />
-          {hasSidebar && <Sidebar back={workspace.isActive ? undefined : <BackButton iconOnly />} bell={bell} install={installPrompt} onNew={launch} />}
+          {hasSidebar && <Sidebar back={workspace.isActive ? undefined : <BackButton iconOnly />} bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
           {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             {showHeader && (
               <header
                 className={cn(
                   'relative z-10 grid h-14 shrink-0 items-center',
-                  !showMobileShell && fillsPage
+                  showMobileShell ? 'grid-cols-[minmax(0,1fr)_auto] gap-1' : fillsPage
                     ? 'grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-1 xl:gap-3'
                     : 'grid-cols-[1fr_auto_1fr] gap-3',
                   showMobileShell ? 'px-3' : 'px-3 xl:px-6',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:hidden',
                 )}
               >
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="group/header-start flex min-w-0 items-center gap-2">
                   <BackButton />
-                  <span className={cn(!showMobileShell && fillsPage && (navItems(healthz).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
+                  {showMobileShell && <PhoneSessions onNew={launch} />}
+                  <span className={cn(showMobileShell && (pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'), !showMobileShell && fillsPage && (navItems(healthz).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
                     <Brand />
                   </span>
                 </div>
-                {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />}
+                {!showMobileShell && (fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />)}
                 <div className={cn('flex items-center justify-end', showMobileShell ? 'gap-1' : 'lg:gap-1')}>
                   <Tip label={`Search or start anything (${SHORTCUT})`}>
                     <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
@@ -241,9 +239,6 @@ function Shell() {
                       </span>
                     </>
                   )}
-                  {/* Touch shell: the rest collapses behind a thumb-reachable
-                      "More" bottom Sheet. Keeps the header to ≤3 visible controls
-                      (Back + title + bell) plus the overflow affordance. */}
                   {showMobileShell && (
                     <div className="flex items-center gap-2">
                       <Sheet open={overflowOpen} onOpenChange={setOverflowOpen}>
@@ -306,7 +301,7 @@ function Shell() {
               </header>
             )}
 
-            <InstallNudge {...installPrompt} />
+            {(pathname !== '/' || workspace.isActive) && <InstallNudge {...installPrompt} />}
             {/* Over a terminal it lies in there instead: here it would resize the agent. */}
             <ServersAway className={cn('group-has-[[data-terminal]]/shell:hidden', !showHeader && 'pt-[env(safe-area-inset-top)]', compact && 'group-has-[[data-chat]]/shell:pt-[env(safe-area-inset-top)]')} />
 

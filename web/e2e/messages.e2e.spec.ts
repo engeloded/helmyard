@@ -105,7 +105,7 @@ for (const [device, options] of DEVICES) {
           await page.waitForTimeout(12_000) // its start is over
           tmux('send-keys', '-t', session.tmux_session, 'F12') // the dialog takes the place of the box
           await authenticate(page)
-          const wait = page.getByRole('main').getByRole('region', { name: 'Needs you' }).getByRole('link', { name: 'Holds one' })
+          const wait = page.getByRole('main').getByRole('region', { name: 'Needs you now' }).getByRole('link', { name: 'Holds one' })
           await expect(wait).toHaveAccessibleDescription(/message from another Claude session/, { timeout: 15_000 })
           await expect(wait).toHaveAttribute('href', /view=chat/)
           await wait.click()

@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 import { AlertCircle, ChevronLeft, ChevronRight, Folder, Search, X } from 'lucide-react'
 import { PastRow } from '@/components/PastRow'
 import { Section } from '@/components/Section'
 import { ServerSelect } from '@/components/ServerSelect'
 import { useSessionDialogs } from '@/components/SessionDialogs'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PAGE_SIZE, useHistory, useHistorySearch } from '@/hooks/useHistory'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -34,7 +35,9 @@ export function HistoryPage() {
   const agents = useAgentsOf(search.server ?? '').agents
   const live = new Map(snapshot?.sessions.map((s) => [s.id, s]))
   const isAway = useAway()
-  usePageTitle('History')
+  const terminated = search.show === 'ended'
+  const title = terminated ? 'Terminated sessions' : 'History'
+  usePageTitle(title)
 
   const page = search.page ?? 1
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 0
@@ -49,7 +52,14 @@ export function HistoryPage() {
   const names = [...(agents?.items.map((a) => a.name) ?? []), 'shell']
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">History</h1>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+        <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">{title}</h1>
+        {terminated && (
+          <Link to="/sessions" search={search.server || servers.length > 0 ? { server: search.server ?? '' } : {}} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            Active sessions
+          </Link>
+        )}
+      </div>
 
       <div className="space-y-2.5">
         <label className="relative block">

@@ -26,17 +26,25 @@ export function SessionsPage() {
   const [launchOn, setLaunchOn] = useState<string | null>(null)
   const hasSidebar = useSidebarLayout()
   const compact = !hasSidebar && !IN_PANE
+  const roster = useRosterSnapshot()
   usePageTitle('Sessions')
   useListPlace(compact)
+  const title = <h1 className="mr-auto text-lg font-semibold">Sessions</h1>
+  const history = <Link to="/history" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Session history</Link>
   return (
     <div className="space-y-3" data-plain={compact || undefined}>
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold">Sessions</h1>
-        <Link to="/history" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Session history</Link>
-      </div>
       {compact
-        ? <SessionListContent isPhone actionsOf={actionsOf} onNew={(server = '') => setLaunchOn(server)} />
-        : <DetailedSessions actionsOf={actionsOf} onNew={() => setLaunchOn('')} />}
+        ? <SessionListContent
+            isPhone
+            heading={<div className="flex items-center gap-2">{title}{history}</div>}
+            pageFilter={roster}
+            actionsOf={actionsOf}
+            onNew={(server = '') => setLaunchOn(server)}
+          />
+        : <>
+            <div className="flex items-center justify-between gap-3">{title}{history}</div>
+            <DetailedSessions roster={roster} actionsOf={actionsOf} onNew={() => setLaunchOn('')} />
+          </>}
       {compact && snapshot?.sessions.length === 0 && snapshot.needs_you.length === 0 && (
         <LiveEmpty healthz={healthz} onLaunch={() => setLaunchOn('')} />
       )}
@@ -46,9 +54,9 @@ export function SessionsPage() {
   )
 }
 
-function DetailedSessions({ actionsOf, onNew }: { actionsOf: ActionsOf; onNew: () => void }) {
+function DetailedSessions({ roster, actionsOf, onNew }: { roster: ReturnType<typeof useRosterSnapshot>; actionsOf: ActionsOf; onNew: () => void }) {
   const { healthz } = useShell()
-  const { snapshot, only, onOnly, questions, finished } = useRosterSnapshot()
+  const { snapshot, only, onOnly, questions, finished } = roster
   const waitActions = snapshot ? { snapshot, actionsOf } : undefined
   const live = snapshot?.sessions.length ?? 0
   const waiting = waitingIn(snapshot)

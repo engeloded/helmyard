@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch, loadState, loginCode, tmux, showTerminal } from './helpers'
+import { overviewWorld } from './overview-world'
+import { config, makeRun } from './setup'
 
 // The home page against the real daemon: its groups, a helper under its session, a start of each
 // fake agent from the dialog, what there is to recover, and logging out.
@@ -123,4 +125,129 @@ test('the overview has a clock with the date and keeps search in the shell', asy
   await expect(clock).toBeVisible()
   await expect(page.getByRole('main').getByRole('button', { name: 'Search or start anything' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Search or start anything' })).toBeVisible()
+})
+
+test('Overview follows the approved order and shows each response type and its destination', async ({ page, isMobile }, info) => {
+  const sample = await overviewWorld(page)
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 1205 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await authenticate(page)
+  const main = page.getByRole('main')
+  const hero = main.getByText('Welcome back.')
+  const needs = main.getByRole('region', { name: 'Needs you now' })
+  const progress = main.getByRole('region', { name: 'Progress' })
+  const projects = main.getByRole('region', { name: 'Projects' })
+  await expect(hero).toBeInViewport()
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText([
+    'Needs you now', 'Progress', 'Finished', 'To recover', 'Recent work', 'Projects', 'Activity', 'At a glance',
+  ])
+  for (const [type, row, chat] of [
+    ['Plan to review', sample.plan, true], ['Permission needed', sample.permit, true], ['Question', sample.question, false],
+  ] as const) {
+    const card = needs.locator(`[data-session="${row.id}"]`)
+    await expect(card.getByText(type, { exact: true })).toBeVisible()
+    await expect(card.getByRole('link', { name: `Open session ${row.name}` })).toHaveAttribute('href', `/sessions/${row.id}${chat ? '?view=chat' : ''}`)
+  }
+  await expect(progress.getByRole('link', { name: /^Pull requests:/ })).toBeVisible()
+  const primary = (await progress.boundingBox())!
+  const secondary = (await projects.boundingBox())!
+  if (isMobile) {
+    expect(secondary.x).toBe(primary.x)
+    expect(secondary.y).toBeGreaterThan(primary.y + primary.height)
+  } else {
+    expect(secondary.x).toBeGreaterThan(primary.x + primary.width)
+    expect(secondary.y).toBe(primary.y)
+  }
+  await page.screenshot({ path: info.outputPath('overview.png'), animations: 'disabled' })
+  if (isMobile) await page.setViewportSize({ width: 320, height: 620 })
+  expect(await main.evaluate((el) => el.scrollWidth)).toBe(await main.evaluate((el) => el.clientWidth))
+})
+
+test('the live sidebar and phone drawer use status order across projects', async ({ page, isMobile }, info) => {
+  const sample = await overviewWorld(page)
+  await authenticate(page)
+  if (isMobile) await page.locator('header').getByRole('button', { name: 'Sessions', exact: true }).tap()
+  const panel = isMobile ? page.getByRole('dialog', { name: 'Sessions' }) : page.getByRole('complementary', { name: 'Sidebar' })
+  const list = panel.getByRole('navigation', { name: 'Sessions' })
+  await expect(list.getByRole('region')).toHaveCount(8)
+  expect(await list.getByRole('region').evaluateAll((regions) => regions.map((el) => el.getAttribute('aria-label')))).toEqual([
+    'Needs you', 'Finished', 'Live', 'Paused', 'Idle', 'Starting or stopping', 'Open', 'Agent exited',
+  ])
+  for (const [name, row] of [
+    ['Needs you', sample.plan], ['Finished', sample.done], ['Live', sample.live], ['Paused', sample.paused], ['Idle', sample.idle],
+    ['Starting or stopping', sample.starting], ['Starting or stopping', sample.stopping], ['Open', sample.open], ['Agent exited', sample.exited],
+  ] as const) {
+    await expect(list.getByRole('region', { name, exact: true }).locator(`[data-item="${row.id}"]`)).toBeVisible()
+  }
+  const working = list.locator(`[data-item="${sample.live.id}"]`)
+  await working.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(list.locator(`[data-item="${sample.paused.id}"]`)).toBeFocused()
+  await page.screenshot({ path: info.outputPath('roster.png'), animations: 'disabled' })
+})
+
+test('first use keeps welcome first with the clock off and opens the launch dialog', async ({ page }) => {
+  const run = await makeRun(() => config() + 'theme: {clock: false, palette: iris}\n')
+  try {
+    await page.context().addCookies(run.cookies)
+    await authenticate(page)
+    const main = page.getByRole('main')
+    await expect(main.getByText('Welcome to Helmyard.')).toBeVisible()
+    await expect(main.locator('time[data-clock]')).toHaveCount(0)
+    await expect(main.getByText('Nothing needs your attention.')).toBeVisible()
+    await main.getByRole('button', { name: 'Choose the folder, the model and the first message' }).click()
+    await expect(page.getByRole('dialog').getByLabel('Folder', { exact: true })).toBeVisible()
+  } finally {
+    await run.teardown()
+  }
+})
+
+test('Terminated opens the server-backed history pages separately from active sessions', async ({ page, isMobile }) => {
+  test.setTimeout(90_000)
+  const run = await makeRun(() => config())
+  try {
+    await page.context().addCookies(run.cookies)
+    const active = await launch('shell', 'pagination active')
+    for (let i = 0; i < 26; i += 5) {
+      await Promise.all(Array.from({ length: Math.min(5, 26 - i) }, async (_, j) => {
+        const ended = await launch('shell', `pagination terminated ${i + j + 1}`)
+        await kill(ended.id)
+      }))
+    }
+    await expect.poll(() => daemonApi().get('/sessions?state=dead&q=pagination+terminated')).toMatchObject({ total: 26 })
+    await authenticate(page)
+    const main = page.getByRole('main')
+    const activeRow = (root: typeof main) => root.locator(`[data-session="${active.id}"]`)
+    if (isMobile) await page.locator('header').getByRole('button', { name: 'Sessions', exact: true }).tap()
+    const roster = isMobile ? page.getByRole('dialog', { name: 'Sessions' }) : page.getByRole('complementary', { name: 'Sidebar' })
+    await expect(activeRow(roster)).toBeVisible()
+    await expect(roster.getByText('pagination terminated', { exact: false })).toHaveCount(0)
+    const ends = roster.getByRole('link', { name: 'Terminated', exact: true })
+    await expect(ends).toBeInViewport()
+    const served = page.waitForResponse((res) => {
+      const url = new URL(res.url())
+      return url.pathname === '/api/sessions' && url.searchParams.get('state') === 'dead' && url.searchParams.get('limit') === '25'
+    })
+    await ends.click()
+    expect((await served).ok()).toBe(true)
+    await expect(main.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
+    await expect(activeRow(main)).toHaveCount(0)
+    await main.getByRole('searchbox').fill('pagination terminated')
+    await expect(main.getByRole('status')).toHaveText('26 sessions')
+    await expect(main.locator('[data-session]')).toHaveCount(25)
+    await main.getByRole('button', { name: 'Next page' }).click()
+    await expect(main.getByText('Page 2 of 2')).toBeVisible()
+    await expect(main.locator('[data-session]')).toHaveCount(1)
+    await page.reload()
+    await expect(main.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
+    await expect(main.locator('[data-session]')).toHaveCount(1)
+    await main.getByRole('button', { name: 'Previous page' }).click()
+    await expect(main.locator('[data-session]')).toHaveCount(25)
+    await main.getByRole('link', { name: 'Active sessions' }).click()
+    await expect(main.getByRole('heading', { name: 'Sessions', exact: true })).toBeVisible()
+    await expect(activeRow(main)).toBeVisible()
+    await expect(main.getByText('pagination terminated', { exact: false })).toHaveCount(0)
+  } finally {
+    await run.teardown()
+  }
 })
