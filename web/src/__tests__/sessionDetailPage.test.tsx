@@ -53,7 +53,7 @@ describe('SessionDetailPage', () => {
   it('opens its folder in the editor only where VS Code is installed', async () => {
     world.session = make({ cwd: '/home/u/a b' })
     const first = renderDetail()
-    await screen.findByRole('button', { name: 'Kill' })
+    await screen.findByRole('button', { name: 'End session' })
     expect(screen.queryByRole('link', { name: 'Open in editor' })).not.toBeInTheDocument()
     first.unmount()
     world.healthz = { status: 'ok', editor: { installed: true, running: true } }
@@ -103,7 +103,7 @@ describe('SessionDetailPage', () => {
     world.session = make({ agent_exited: true, exit_code: 1, resumable: true })
     renderDetail()
     expect(await screen.findByRole('button', { name: 'Attach' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Kill' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
     expect(screen.getByText('agent ended, status 1')).toBeInTheDocument()
     expect(screen.queryByText('running')).toBeNull()
@@ -112,7 +112,7 @@ describe('SessionDetailPage', () => {
   it('lets a pending session be killed, the only way out of a stuck start', async () => {
     world.session = make({ state: 'pending' })
     renderDetail()
-    expect(await screen.findByRole('button', { name: 'Kill' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'End session' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument()
     expect(await screen.findByText('The session is starting.')).toBeInTheDocument()
     expect(world.wire).toBeNull()
@@ -171,21 +171,21 @@ describe('SessionDetailPage', () => {
     })
 
     it('refetches metadata after a Kill that is still pending (refreshKey bump)', async () => {
-      // F2' regression guard: KillDialog's onSuccess must bump refreshKey so
+      // F2' regression guard: EndSessionDialog's onSuccess must bump refreshKey so
       // the metadata effect re-runs and the state Badge shows what became of it.
       // A Kill that ended the session leaves the page instead: closeSession.test.tsx.
       world.session = make({ state: 'running' })
       vi.mocked(killSession).mockResolvedValueOnce({ session: make({ state: 'stopping' }), outcome: 'accepted-pending', attach_command: '' })
       renderDetail()
       await waitFor(() => {
-        expect(screen.getByTitle('Kill session')).toBeInTheDocument()
+        expect(screen.getByTitle('End session')).toBeInTheDocument()
       })
       expect(world.reads).toBe(1)
-      fireEvent.click(screen.getByTitle('Kill session'))
+      fireEvent.click(screen.getByTitle('End session'))
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: 'Kill' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
       })
-      fireEvent.click(screen.getByRole('button', { name: 'Kill' }))
+      fireEvent.click(screen.getByRole('button', { name: 'End session' }))
       await waitFor(() => {
         expect(world.reads).toBe(2)
       })
@@ -193,13 +193,13 @@ describe('SessionDetailPage', () => {
 
     it('shows Delete (not Kill) for a dead session and navigates back to /sessions after a successful delete', async () => {
       // The regression this fixes: a dead session previously offered only a
-      // disabled "Kill session" button and no way to actually remove it.
+      // disabled "End session" button and no way to actually remove it.
       world.session = make({ state: 'dead', resumable: true })
       const { router } = renderDetail()
       await waitFor(() => {
         expect(screen.getByTitle('Delete session')).toBeInTheDocument()
       })
-      expect(screen.queryByTitle('Kill session')).not.toBeInTheDocument()
+      expect(screen.queryByTitle('End session')).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByTitle('Delete session'))
       await waitFor(() => {
@@ -228,7 +228,7 @@ describe('SessionDetailPage of a shell', () => {
     expect(screen.queryByRole('group', { name: 'View' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Details: shell' })).toBeInTheDocument()
     expect(screen.getByText('Plain terminal')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Kill' }))
+    fireEvent.click(screen.getByRole('button', { name: 'End session' }))
     expect(await screen.findByRole('dialog')).toHaveTextContent(/End the shell and all that runs in/)
     window.localStorage.clear()
   })

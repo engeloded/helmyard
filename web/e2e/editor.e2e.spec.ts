@@ -22,7 +22,7 @@ test('@small without VS Code there is no entry, no button and no page', async ({
   await expect(page.getByRole('link', { name: 'Editor', exact: true })).toHaveCount(0)
   await inTerminal(page, session)
   await page.goto(`${baseURL}/sessions/${session.id}`)
-  await expect(page.getByRole('button', { name: 'Kill' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'End session' }).first()).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open in editor' })).toHaveCount(0)
   await page.goto(baseURL + '/editor')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()

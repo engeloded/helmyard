@@ -70,7 +70,7 @@ function WaitCard({ wait, instead, kind, overview }: { wait: Wait; instead: Need
   const group = session && instead?.snapshot.groups.find((g) => g.session_ids.includes(session.id))
   const actions = session && instead?.actionsOf(session)
   const opens = useOpens()
-  const point = usePointMenu(session && actions && <SessionMenuItems session={session} href={sessionHref(session.id, answerView(wait).view)} {...actions} />)
+  const point = usePointMenu((returnFocus) => session && actions && <SessionMenuItems session={session} href={sessionHref(session.id, answerView(wait).view)} returnFocus={returnFocus} {...actions} />)
   const age = (
     <span className={cn('ml-auto shrink-0 text-xs tabular-nums', urgent ? 'text-muted-foreground' : time)}>
       <span className="sr-only">{since}</span>

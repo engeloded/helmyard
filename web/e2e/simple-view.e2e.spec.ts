@@ -70,7 +70,7 @@ test.describe('on a desktop', () => {
     await expect(row(page, first.id)).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('menuitem', { name: 'Kill' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'End session' })).toBeVisible()
     await page.keyboard.press('Escape')
     await row(page, first.id).focus()
     await page.keyboard.press('Escape')

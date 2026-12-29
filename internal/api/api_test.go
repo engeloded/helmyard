@@ -126,7 +126,7 @@ func (r *rig) golden(method, path, body string, status int, want string) {
 
 const sessionJSON = `{"id":"a","name":"AB-1 fix","label":"AB-1 fix","agent":"main","harness":"claude","model":"",
 	"permission_mode":"ask","cwd":"DIR","tmux_session":"helmyard-a","attach_command":"tmux attach a",
-	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"ticket_key":"AB-1",
+	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"restart_run_id":"run-a","ticket_key":"AB-1",
 	"group_key":"ticket:AB-1","created_at":"2030-01-02T03:04:05Z","updated_at":"2030-01-02T03:04:05Z"}`
 
 func TestShapes(t *testing.T) {

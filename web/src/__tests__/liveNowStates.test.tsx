@@ -27,15 +27,15 @@ describe('one question and two finished turns', () => {
     expect(screen.getByRole('button', { name: 'laptop 1 waiting' })).toBeInTheDocument()
     const live = screen.getByRole('button', { name: 'Live now, 1 waiting' })
     fireEvent.pointerDown(live, { button: 0, ctrlKey: false, pointerType: 'mouse' })
-    expect(await screen.findByRole('menuitem', { name: /^(?!Close ).*asker/ })).toHaveTextContent('needs you')
-    expect(screen.getByRole('menuitem', { name: /^(?!Close ).*done too/ })).toHaveTextContent('finished')
+    expect(await screen.findByRole('menuitem', { name: /^(?!End session ).*asker/ })).toHaveTextContent('needs you')
+    expect(screen.getByRole('menuitem', { name: /^(?!End session ).*done too/ })).toHaveTextContent('finished')
   })
 
   it('does not call a session of a server that is away running', async () => {
     shell.state = 'offline'
     await show()
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Live now, 1 waiting' }), { button: 0, ctrlKey: false, pointerType: 'mouse' })
-    expect(await screen.findByRole('menuitem', { name: /^(?!Close ).*far runner/ })).toHaveTextContent('not known')
+    expect(await screen.findByRole('menuitem', { name: /^(?!End session ).*far runner/ })).toHaveTextContent('not known')
     shell.state = 'online'
   })
 })

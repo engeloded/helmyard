@@ -59,6 +59,9 @@ func TestClaudeStartedAgainInItsShell(t *testing.T) {
 
 	again := r.types(row.TmuxSession, "claude", "--resume "+row.ConversationID)
 	r.wantEnded(row.ID, false)
+	if runID, ended, err := r.AgentRun(row.ID); err != nil || ended || runID != "" {
+		t.Fatalf("hand-started agent advertised as restartable: %q, %v, %v", runID, ended, err)
+	}
 	r.wantConversation(row.ID, row.ConversationID)
 	if got, why, err := r.Deliver(ctx, row.ID, "hello again", nil); got != store.MessageDelivered || err != nil {
 		t.Fatalf("%s %s %v", got, why, err)

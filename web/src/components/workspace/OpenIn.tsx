@@ -45,15 +45,16 @@ export function OpenInItems({ href }: { href: string }) {
 
 /** usePointMenu is a menu that a right-click opens at the pointer. Where there are no tabs and panes the
  *  browser's own stays. `onClosed` may keep the focus from going back to where it was. */
-export function usePointMenu(items: ReactNode, onClosed?: (event: Event) => void) {
+export function usePointMenu(items: ReactNode | ((returnFocus: HTMLElement | null) => ReactNode), onClosed?: (event: Event) => void) {
   const canSplit = useCanSplit()
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [at, setAt] = useState<{ x: number; y: number; returnFocus: HTMLElement | null } | null>(null)
   const [isOpen, setOpen] = useState(false)
   const onContextMenu = (event: MouseEvent) => {
     // A menu that is open is a part of the row for React, and not on the screen.
     if (!canSplit || !event.currentTarget.contains(event.target as Node)) return
     event.preventDefault()
-    setAt({ x: event.clientX, y: event.clientY })
+    const returnFocus = event.currentTarget.querySelector<HTMLElement>('a[href], button')
+    setAt({ x: event.clientX, y: event.clientY, returnFocus })
     setOpen(true)
   }
   const menu = at && (
@@ -66,7 +67,7 @@ export function usePointMenu(items: ReactNode, onClosed?: (event: Event) => void
         document.body,
       )}
       <DropdownMenuContent align="start" sideOffset={2} className="min-w-52" onCloseAutoFocus={onClosed}>
-        {items}
+        {typeof items === 'function' ? items(at.returnFocus) : items}
       </DropdownMenuContent>
     </DropdownMenu>
   )

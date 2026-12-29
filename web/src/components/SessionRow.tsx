@@ -77,7 +77,7 @@ export function SessionRow({ session, view: stands, helperOf, under, ...actions 
   const { last_activity: active, latest, paused: limit } = session as Partial<LiveSession>
   const paused = isAway ? undefined : limit
   const opens = useOpens()
-  const point = usePointMenu(<SessionMenuItems session={session} {...actions} />)
+  const point = usePointMenu((returnFocus) => <SessionMenuItems session={session} returnFocus={returnFocus} {...actions} />)
   return (
     <div
       data-session={session.id}

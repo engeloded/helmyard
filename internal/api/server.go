@@ -49,12 +49,14 @@ type Supervisor interface {
 	Reports(id string) (harness.TranscriptFormat, bool)
 	Launch(ctx context.Context, req supervisor.LaunchRequest) (store.Session, error)
 	ResumeWith(ctx context.Context, id, prompt string, choice supervisor.Choice) (supervisor.ResumeResult, error)
+	Restart(ctx context.Context, id, runID string) (store.Session, error)
 	FindConversations(ctx context.Context, agent supervisor.AgentSpec, query string, limit int) (supervisor.PastConversations, error)
 	ResumeConversation(ctx context.Context, id string, req supervisor.LaunchRequest, usual store.PermissionMode) (supervisor.ResumeResult, error)
 	Kill(ctx context.Context, id string, o supervisor.KillOptions) (supervisor.KillResult, error)
 	Delete(ctx context.Context, id string) error
 	SetLabel(ctx context.Context, id, label string) (store.Session, error)
 	AgentEnded(id string) (bool, error)
+	AgentRun(id string) (runID string, ended bool, err error)
 	AttachCommand(row store.Session) string
 	TranscriptPath(row store.Session) (string, error)
 	Attach(ctx context.Context, id string, req supervisor.AttachRequest) (supervisor.Terminal, error)
@@ -274,6 +276,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"PATCH /api/sessions/{id}":                s.patchSession,
 		"DELETE /api/sessions/{id}":               s.deleteSession,
 		"POST /api/sessions/{id}/resume":          s.resume,
+		"POST /api/sessions/{id}/restart":         s.restartSession,
 		"POST /api/sessions/{id}/seen":            s.seen,
 		"POST /api/sessions/{id}/kill":            s.kill,
 		"GET /api/sessions/{id}/terminal":         s.terminal,

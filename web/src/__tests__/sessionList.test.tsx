@@ -111,7 +111,7 @@ describe('the list of sessions', () => {
   it('has the actions of a session in a menu', async () => {
     const { list } = await show()
     fireEvent.keyDown(within(list).getByRole('button', { name: 'Actions for alpha' }), { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Kill' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'End session' }))
     expect(await screen.findByRole('dialog')).toHaveTextContent('alpha')
   })
 })

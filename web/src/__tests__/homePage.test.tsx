@@ -288,7 +288,7 @@ describe('HomePage: live', () => {
     const menu = await screen.findByRole('button', { name: 'Actions for asks' })
     expect(menu.closest('a')).toBeNull()
     fireEvent.keyDown(menu, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Kill' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'End session' }))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
   })
