@@ -46,8 +46,11 @@ type Ask struct {
 
 // Snapshot is what waits at one time, the longest wait first.
 type Snapshot struct {
-	Asks        []Ask
-	Unparseable int // markers and transcripts that could not be understood
+	Asks []Ask
+	// PendingDialogs are Codex permission markers that may be automatic reviews. They still
+	// hold delivery, but are not user-facing waits. The map is keyed by conversation.
+	PendingDialogs map[string]bool
+	Unparseable    int // markers and transcripts that could not be understood
 	// Ended holds the app's sessions whose agent has ended, though their pane may run on.
 	Ended map[string]bool
 	// Background holds the app's sessions whose turn is over while work that it started runs on. Claude
@@ -120,25 +123,7 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		if own && (session.Ended || m.WrittenAt.Before(session.RunStarted)) || !own && m.SessionID != "" {
 			continue
 		}
-		ask, waits, busy := w.judge(m, snap.At)
-		if busy && own {
-			snap.Background[session.ID] = true
-		}
-		if !waits {
-			continue
-		}
-		if ask.SessionID = session.ID; !own && !w.open(m) {
-			continue
-		}
-		if ask.SessionID != "" && ask.Asks != marker.Message && w.dialogGone(ask, m.WrittenAt, snap.At) {
-			if ask.Asks != marker.Plan || m.Asks != marker.Message {
-				continue
-			}
-			// Once Codex's dialog about a plan is gone, its turn has just ended.
-			_, f := w.transcript(m)
-			ask.Asks, ask.Prompt, ask.TurnEnd = marker.Message, f.last, m.WrittenAt
-		}
-		snap.Asks = append(snap.Asks, ask)
+		w.recordWait(&snap, m, session, own)
 	}
 	w.dialogs = w.seen
 	for _, f := range w.used {
@@ -151,6 +136,36 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		return cmp.Or(a.Since.Compare(b.Since), strings.Compare(a.Conversation, b.Conversation))
 	})
 	return snap
+}
+
+// recordWait adds what a single marker says to the snapshot under construction.
+func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, own bool) {
+	ask, waits, busy := w.judge(m, snap.At)
+	if busy && own {
+		snap.Background[session.ID] = true
+	}
+	if !waits {
+		return
+	}
+	if ask.SessionID = session.ID; !own && !w.open(m) {
+		return
+	}
+	if ask.SessionID != "" && ask.Asks != marker.Message && w.dialogGone(ask, m.WrittenAt, snap.At) {
+		if ask.Asks != marker.Plan || m.Asks != marker.Message {
+			return
+		}
+		// Once Codex's dialog about a plan is gone, its turn has just ended.
+		_, f := w.transcript(m)
+		ask.Asks, ask.Prompt, ask.TurnEnd = marker.Message, f.last, m.WrittenAt
+	}
+	if m.Harness == store.HarnessCodex && ask.Asks == marker.Dialog && w.permissionPending(m, snap.At) {
+		if snap.PendingDialogs == nil {
+			snap.PendingDialogs = map[string]bool{}
+		}
+		snap.PendingDialogs[m.Conversation] = true
+		return
+	}
+	snap.Asks = append(snap.Asks, ask)
 }
 
 func (w *Watcher) open(m marker.Marker) bool {
