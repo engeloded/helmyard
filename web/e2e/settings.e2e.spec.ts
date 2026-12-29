@@ -54,7 +54,8 @@ test.beforeEach(async ({ context }) => {
 
 async function open(page: Page, isMobile: boolean) {
   await page.goto(loadState().baseURL + '/')
-  await page.getByRole('navigation', { name: isMobile ? 'Mobile primary' : 'Primary', exact: true }).getByRole('link', { name: 'Settings' }).click()
+  const controls = isMobile ? page.getByRole('navigation', { name: 'Mobile primary' }) : page.getByRole('complementary', { name: 'Sidebar' })
+  await controls.getByRole('link', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
 }
 /** Goes to a section: from the panel at the left, on a phone through the list of them. */
@@ -179,8 +180,9 @@ test('an address leads to a section, a former one too, and a problem to its fiel
   await expect(page.getByLabel('Other addresses')).toBeInViewport()
   await shot(page, 'network')
   await page.getByRole('button', { name: 'Discard' }).click()
-  for (const name of ['General', 'Projects', 'Notifications', 'Hooks', 'Config file']) {
+  for (const name of ['General', 'Projects', 'Notifications', 'Agents', 'Config file']) {
     await go(page, name)
+    if (name === 'Agents') await expect(page.getByRole('region', { name: 'Agent hooks' })).toBeVisible()
     expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     await shot(page, name.split(' ')[0].toLowerCase())
   }
@@ -211,12 +213,12 @@ test('the text of the file tells its wrong lines, and a file that changed is not
 
   // Leaving asks first.
   await text(page).fill('# gone\n')
-  await page.getByRole('link', { name: 'Sessions' }).first().click()
+  await page.getByRole('link', { name: 'Overview' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Stay' }).click()
   await expect(text(page)).toHaveValue('# gone\n')
-  await page.getByRole('link', { name: 'Sessions' }).first().click()
+  await page.getByRole('link', { name: 'Overview' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
 })
 
 test('the prompt to go on with is a box in the Settings, which fits the screen', async ({ page, isMobile }) => {

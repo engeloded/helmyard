@@ -23,11 +23,11 @@ test.afterAll(async () => {
 const home = async (page: Page) => {
   await inTerminal(page, lantern, orchard)
   await page.goto(loadState().baseURL + '/')
-  await expect(page.getByRole('link', { name: `Open session ${LANTERN}` })).toBeVisible()
+  await expect(sidebar(page).getByRole('link', { name: new RegExp(LANTERN) })).toBeVisible()
 }
 
 for (const view of ['full', 'simple']) {
-  test(`the current session is already a tab in the desktop ${view} view`, async ({ page }) => {
+  test(`the current session is already a tab in the desktop with a previous ${view} preference`, async ({ page }) => {
     await page.addInitScript((saved) => localStorage.setItem('helmyard-view', saved), view)
     await inTerminal(page, lantern, orchard)
     await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
@@ -42,7 +42,7 @@ for (const view of ['full', 'simple']) {
     await strip.getByRole('button', { name: 'New tab', exact: true }).click()
     await expect(tabs(page)).toHaveCount(2)
     await expect(tabs(page).first()).toContainText(LANTERN)
-    await expect(tabs(page).last().getByRole('button', { name: 'Sessions', exact: true })).toHaveAttribute('aria-current', 'true')
+    await expect(tabs(page).last().getByRole('button', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'true')
   })
 }
 
@@ -51,10 +51,10 @@ test('a tab is a fresh view of the app, with a name of its own', async ({ page }
   await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
   await expect(tabs(page)).toHaveCount(2)
   await expect(page.getByRole('banner')).toHaveCount(0)
-  await inPane(page, 'Sessions').getByRole('link', { name: `Open session ${ORCHARD}` }).click()
+  await sidebar(page).getByRole('link', { name: new RegExp(ORCHARD) }).click()
   await inTerminalOf(page, ORCHARD)
   await expect(tabs(page).nth(1)).toContainText(ORCHARD)
-  await expect(tabs(page).nth(0)).toContainText('Sessions')
+  await expect(tabs(page).nth(0)).toContainText('Overview')
 
   await tabs(page).nth(1).getByRole('button', { name: ORCHARD, exact: true }).dblclick()
   const name = page.getByRole('textbox', { name: 'Name of the tab' })
@@ -62,7 +62,7 @@ test('a tab is a fresh view of the app, with a name of its own', async ({ page }
   await name.press('Enter')
   await expect(tabs(page).nth(1)).toContainText('Morning round')
   // The first tab was not touched by any of it.
-  await tabs(page).nth(0).getByRole('button', { name: 'Sessions', exact: true }).click()
+  await tabs(page).nth(0).getByRole('button', { name: 'Overview', exact: true }).click()
   await expect(page).toHaveURL(loadState().baseURL + '/')
   await expect(page.locator('iframe')).toHaveCount(2)
 
@@ -85,8 +85,9 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
   await expect(panes(page)).toHaveCount(2)
   await inTerminalOf(page, LANTERN)
 
-  // By the right button on the page of sessions, inside its pane.
-  await inPane(page, 'Sessions').getByRole('link', { name: `Open session ${ORCHARD}` }).click({ button: 'right' })
+  // By the right button on the dedicated Sessions page, inside its pane.
+  await inPane(page, 'Overview').getByRole('link', { name: 'Live sessions' }).click()
+  await inPane(page, 'Sessions').getByRole('link', { name: new RegExp(ORCHARD) }).click({ button: 'right' })
   await inPane(page, 'Sessions').getByRole('menuitem', { name: 'Open in new tab' }).click()
   await expect(tabs(page)).toHaveCount(2)
   await inTerminalOf(page, ORCHARD)
@@ -104,7 +105,7 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
 
 test('a click with Ctrl opens a tab, and one with Shift a window', async ({ page, context }) => {
   await home(page)
-  await page.getByRole('link', { name: `Open session ${LANTERN}` }).click({ modifiers: ['ControlOrMeta'] })
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click({ modifiers: ['ControlOrMeta'] })
   await expect(tabs(page)).toHaveCount(2)
   await inTerminalOf(page, LANTERN)
   await sidebar(page).getByRole('link', { name: new RegExp(ORCHARD) }).click({ modifiers: ['ControlOrMeta'] })
@@ -120,7 +121,7 @@ test('a click with Ctrl opens a tab, and one with Shift a window', async ({ page
 
 test('a pane moves to a tab, and to a window', async ({ page, context }) => {
   await home(page)
-  await page.getByRole('link', { name: `Open session ${LANTERN}` }).click()
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click()
   await expect(page.locator('.xterm')).toBeVisible()
   await page.keyboard.press('Alt+Shift+KeyD')
   await pick(page, 'orchard')
@@ -172,7 +173,7 @@ test('the palette, a new session and the login are the window\'s', async ({ page
   await home(page)
   await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
   await expect(tabs(page)).toHaveCount(2)
-  await inPane(page, 'Sessions').getByRole('main').focus()
+  await inPane(page, 'Overview').getByRole('main').focus()
   await page.keyboard.press('Control+k')
   const palette = page.getByRole('dialog')
   await expect(palette).toBeVisible()
@@ -195,7 +196,7 @@ test('the palette, a new session and the login are the window\'s', async ({ page
 
 test('a login that ends while panes are open takes the whole window to the login', async ({ page }) => {
   await home(page)
-  await page.getByRole('link', { name: `Open session ${LANTERN}` }).click()
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click()
   await expect(page.locator('.xterm')).toBeVisible()
   await page.keyboard.press('Alt+Shift+KeyD')
   await pick(page, 'orchard')
@@ -218,7 +219,7 @@ test('a tab is renamed by the keys and from its menu', async ({ page }) => {
   await home(page)
   await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
   // Opening the tab gives the new pane the keyboard once its page is ready.
-  await expect(inPane(page, 'Sessions').locator('#main-content')).toBeFocused()
+  await expect(inPane(page, 'Overview').locator('#main-content')).toBeFocused()
   const button = tabs(page).nth(1).getByRole('button').first()
   await button.focus()
   await page.keyboard.press('F2')
@@ -238,24 +239,23 @@ test('a tab is renamed by the keys and from its menu', async ({ page }) => {
   await expect(tabs(page)).toHaveCount(1)
 })
 
-test('Sessions from the palette opens in a new pane that still asks', async ({ page }) => {
+test('Overview from the palette opens in a new pane that still asks', async ({ page }) => {
   await home(page)
-  await page.getByRole('link', { name: `Open session ${LANTERN}` }).click()
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click()
   await expect(page.locator('.xterm')).toBeVisible()
   await page.keyboard.press('Alt+Shift+KeyD')
   await expect(page.getByRole('combobox', { name: 'Search sessions and pages' })).toBeFocused()
   await page.keyboard.press('Control+k')
   await expect(page.getByRole('dialog')).toBeVisible()
-  await page.keyboard.type('Sessions')
-  await page.getByRole('dialog').getByRole('option', { name: /^Sessions/ }).first().click()
-  await expect(paneOf(page, 'Sessions')).toBeVisible()
+  await page.keyboard.type('Overview')
+  await page.getByRole('dialog').getByRole('option', { name: /^Overview/ }).first().click()
+  await expect(paneOf(page, 'Overview')).toBeVisible()
 })
 
 for (const sidebarState of ['open', 'collapsed']) {
   test(`a new tab can be opened directly from the ${sidebarState} sidebar`, async ({ page }) => {
     await page.setViewportSize({ width: sidebarState === 'open' ? 1024 : 900, height: 900 })
     await page.addInitScript((state) => {
-      localStorage.setItem('helmyard-view', 'simple')
       localStorage.setItem('helmyard-sidebar', state)
     }, sidebarState)
     await inTerminal(page, lantern, orchard)
@@ -265,14 +265,41 @@ for (const sidebarState of ['open', 'collapsed']) {
     await sidebar(page).getByRole('button', { name: 'New tab', exact: true }).click()
     await expect(tabs(page)).toHaveCount(2)
     await expect(tabs(page).first()).toContainText(LANTERN)
-    await expect(tabs(page).last()).toContainText('Sessions')
+    await expect(tabs(page).last()).toContainText('Overview')
     await expect(sidebar(page).getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
+  })
+}
+
+for (const width of [1200, 900]) {
+  test(`the open sidebar scrolls to its sessions and More at ${width}×240`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 240 })
+    await page.route('**/api/healthz', async (route) => {
+      const answer = await route.fetch()
+      const features = { tasks: 'jira', github: 'on', editor: { installed: true, running: false } }
+      await route.fulfill({ json: { ...await answer.json(), ...features } })
+    })
+    await page.goto(loadState().baseURL + '/')
+    if (width === 900) await sidebar(page).getByRole('button', { name: 'Open the sidebar' }).click()
+    const open = width === 1200 ? sidebar(page) : page.getByRole('dialog', { name: 'Sidebar' })
+    const primary = open.getByRole('navigation', { name: 'Primary' })
+    await expect(primary.getByRole('link', { name: 'Editor' })).toBeAttached()
+
+    // A pointer over the sidebar must be able to reach the rows, without an automatic locator scroll.
+    await primary.getByRole('link', { name: 'Overview', exact: true }).hover()
+    await page.mouse.wheel(0, 220)
+    const session = open.getByRole('navigation', { name: 'Sessions' }).locator(`a[data-item="${lantern.id}"]`)
+    await expect(session).toBeInViewport({ ratio: 1 })
+    await session.hover()
+    await page.mouse.wheel(0, 240)
+    const more = open.getByRole('button', { name: 'More', exact: true })
+    await expect(more).toBeInViewport({ ratio: 1 })
+    await more.click()
+    await expect(page.getByRole('menuitem', { name: 'New Helmyard window' })).toBeVisible()
   })
 }
 
 test('the collapsed sidebar keeps sessions and More reachable in a short window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 360 })
-  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
   await page.goto(loadState().baseURL + '/')
   const rail = sidebar(page)
   const sessions = rail.getByRole('navigation', { name: 'Sessions' })
@@ -288,7 +315,6 @@ test('the collapsed sidebar keeps sessions and More reachable in a short window'
 
 test('the collapsed sidebar can reach New tab in a very short window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 240 })
-  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
   await page.goto(loadState().baseURL + '/')
   const rail = sidebar(page)
   await expect(rail.getByRole('navigation', { name: 'Sessions' }).getByRole('link').first()).toBeAttached()
@@ -302,7 +328,6 @@ test('the collapsed sidebar can reach New tab in a very short window', async ({ 
 
 test('opening a tab from the sidebar sheet closes it even when the page stays the same', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 })
-  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
   await page.goto(loadState().baseURL + '/')
   await sidebar(page).getByRole('button', { name: 'Open the sidebar' }).click()
   const sheet = page.getByRole('dialog', { name: 'Sidebar' })
@@ -311,8 +336,7 @@ test('opening a tab from the sidebar sheet closes it even when the page stays th
   await expect(tabs(page)).toHaveCount(2)
 })
 
-test('a split can be started from the sidebar of the simple view', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
+test('a split can be started from the sidebar', async ({ page }) => {
   await inTerminal(page, lantern, orchard)
   await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
   await expect(page.locator('.xterm')).toBeVisible()

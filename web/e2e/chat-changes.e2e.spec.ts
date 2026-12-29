@@ -113,7 +113,9 @@ for (const engine of ['webkit', 'chromium'] as const) {
         const talk: Talk = await start()
         const browser = await playwright[engine].launch()
         try {
-          const context = await browser.newContext({ ...options, permissions: [], serviceWorkers: 'block', storageState: process.env[STORAGE_ENV] })
+          // Leave room for multiple inline diffs beside Chat and the open sidebar.
+          const viewport = device === 'desktop' ? { width: 1440, height: 900 } : options.viewport
+          const context = await browser.newContext({ ...options, viewport, permissions: [], serviceWorkers: 'block', storageState: process.env[STORAGE_ENV] })
           await readsFolderChanges(await context.newPage(), talk, agent, device === 'phone')
         } finally {
           await browser.close()

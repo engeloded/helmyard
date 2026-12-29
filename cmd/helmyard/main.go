@@ -7,7 +7,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/engeloded/helmyard/internal/agentname"
 	"github.com/engeloded/helmyard/internal/envelope"
+	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/servers"
 )
@@ -173,6 +175,11 @@ func main() {
 	// Also before all else: an agent waits for its hook, which must say nothing and not fail.
 	if len(os.Args) > 1 && os.Args[1] == hookCommand {
 		marker.Hook(os.Args[2:], os.Stdin)
+		return
+	}
+	// The hook that names Claude's conversation, which waits for it too.
+	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {
+		agentname.Hook(os.Stdin, os.Stdout)
 		return
 	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))

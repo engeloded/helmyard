@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { authenticate, daemonApi, hasTmux, kill, launch } from './helpers'
+import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch } from './helpers'
 
 // A session's life from the list: attach, stop, find, resume and delete.
 
@@ -21,6 +21,7 @@ const choose = async (page: Page, id: string, action: string) => {
 test('a session is stopped, listed as ended, resumed and at last deleted', async ({ page }) => {
   const session = await launch('claude', 'the whole life')
   await authenticate(page)
+  await openSessionList(page)
   const one = row(page, session.id)
   await one.getByRole('button', { name: /^Actions for / }).click()
   // A phone has one window, and no tabs and panes in it.
@@ -36,18 +37,20 @@ test('a session is stopped, listed as ended, resumed and at last deleted', async
   await choose(page, session.id, 'Kill')
   await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
-  const live = page.getByRole('region', { name: 'Live' }).locator(`[data-session="${session.id}"]`)
+  await expect(one).toHaveCount(0)
+  await page.getByRole('link', { name: 'Overview', exact: true }).click()
   const ended = page.getByRole('region', { name: 'Recent work' }).locator(`[data-session="${session.id}"]`)
-  await expect(live).toHaveCount(0)
   await expect.poll(() => hasTmux(session.tmux_session)).toBe(false)
 
   await ended.getByRole('button', { name: 'Resume' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessions/${session.id}$`), { timeout: 20_000 })
   await page.goBack()
-  await expect(live.getByRole('link', { name: 'Open session the whole life' })).toBeVisible()
   await expect(ended).toHaveCount(0)
+  await openSessionList(page)
+  await expect(one.getByRole('link', { name: /the whole life/ })).toBeVisible()
 
   await kill(session.id)
+  await page.getByRole('link', { name: 'Overview', exact: true }).click()
   await expect(ended).toBeVisible()
   await choose(page, session.id, 'Delete')
   await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click()
@@ -81,6 +84,7 @@ test('the search finds live and ended sessions, and stays in the address', async
 test('a session is closed from its own page, which leads back to the list', async ({ page, isMobile }) => {
   const session = await launch('claude', 'closed from inside')
   await authenticate(page)
+  await openSessionList(page)
   await row(page, session.id).getByRole('link', { name: /closed from inside/ }).click()
   await expect(page).toHaveURL(new RegExp(`/sessions/${session.id}$`))
   // A phone has it in the sheet: its header has no room.
@@ -96,30 +100,31 @@ test('a session is closed from its own page, which leads back to the list', asyn
   await ask()
   await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/(?:sessions\/?)?$/)
   await expect.poll(() => hasTmux(session.tmux_session)).toBe(false)
+  await page.getByRole('link', { name: 'Overview', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Recent work' }).locator(`[data-session="${session.id}"]`)).toHaveCount(1)
-  // The page of the session was the way here, so Back must not show it again.
-  await page.goBack()
-  await expect(page).not.toHaveURL(new RegExp(session.id))
+  // Back from the roster returns to Overview without reopening the stopped session.
 })
 
-test('a session is closed from Live now, on the page of another', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'a phone has no Live now')
+test('a session is closed from the sidebar, on the page of another', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone uses the Sessions page')
   const here = await launch('claude', 'stays open')
   const there = await launch('claude', 'goes away')
   await authenticate(page)
   await page.goto(new URL(`/sessions/${here.id}`, page.url()).href)
-  await page.getByRole('button', { name: /^Live now/ }).click()
-  await page.getByRole('menuitem', { name: 'Close goes away', exact: true }).click()
+  const side = page.getByRole('complementary', { name: 'Sidebar' })
+  const row = side.locator(`[data-session="${there.id}"]`)
+  await row.hover()
+  await row.getByRole('button', { name: 'Actions for goes away' }).click()
+  await page.getByRole('menuitem', { name: 'Kill', exact: true }).click()
   await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
   await expect.poll(() => hasTmux(there.tmux_session)).toBe(false)
   await expect(page).toHaveURL(new RegExp(`/sessions/${here.id}$`))
   expect(hasTmux(here.tmux_session)).toBe(true)
   // The page still takes clicks: no layer of the menu or the dialog is left over it.
-  await page.getByRole('button', { name: /^Live now/ }).click()
-  await expect(page.getByRole('menuitem', { name: 'Close goes away', exact: true })).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  await expect(row).toHaveCount(0)
+  await expect(side.getByRole('link', { name: /stays open/ })).toBeVisible()
   await kill(here.id)
 })

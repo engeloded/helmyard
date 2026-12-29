@@ -39,6 +39,14 @@ export function sessionOf(href: string): SessionAddress | null {
   }
 }
 
+/** A pane can return to the other explicit view, but a missing view might be either one. */
+export function sessionIsTaken(target: SessionAddress, pages: readonly string[]): boolean {
+  return pages.some((href) => {
+    const other = sessionOf(href)
+    return other?.ref === target.ref && (!other.view || !target.view || other.view === target.view)
+  })
+}
+
 export const sessionHref = (ref: string, view?: SessionView) => `/sessions/${encodeURIComponent(ref)}${view ? `?view=${view}` : ''}`
 
 export const pathOf = (href: string) => new URL(href, BASE).pathname

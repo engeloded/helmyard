@@ -1,9 +1,10 @@
 //go:build realagents && linux
 
 // These tests run the real claude and codex programs and so cost model turns: two for each
-// of the four cases of TestRealAgents, one for each agent in TestRealAgentsFolders, and one in
-// TestRealAgentsNumberedChoice. They never run by default. Run them with a clean environment, so that no
-// agent reports to anything that variables of the calling shell point at:
+// of the four cases of TestRealAgents, one for each agent in TestRealAgentsFolders, one in
+// TestRealAgentsNumberedChoice, four in TestRealAgentsLongMessageInALowWindow and two in
+// TestRealAgentsEditALongMessageInALowWindow. They never run by default. Run them with a clean
+// environment, so that no agent reports to anything that variables of the calling shell point at:
 //
 //	go test -c -tags realagents -o /tmp/hy-real.test ./internal/supervisor
 //	env -i HOME="$HOME" PATH="$PATH" TERM=xterm-256color /tmp/hy-real.test -test.v -test.run TestRealAgents
@@ -17,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +28,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/procfs"
 	"github.com/engeloded/helmyard/internal/store"
@@ -503,4 +508,100 @@ func TestRealAgentsNumberedChoice(t *testing.T) {
 	if err != nil || strings.Contains(string(raw), "doesn't want to proceed") {
 		t.Fatalf("it was not approved: %v", err)
 	}
+}
+
+// Two turns for each way in which Claude draws: messages that are higher than its message box, while a small
+// terminal has the session open and right after that was closed, which leaves the window small.
+func TestRealAgentsLongMessageInALowWindow(t *testing.T) {
+	cleanEnvironment(t)
+	for name, full := range map[string]string{"full screen": "1", "inline": "0"} {
+		t.Run(name, func(t *testing.T) { longMessages(t, full) })
+	}
+}
+
+func longMessages(t *testing.T, full string) {
+	r, model := newRealRig(t, store.HarnessClaude, false)
+	r.spec.Env = map[string]string{"CLAUDE_CODE_NO_FLICKER": full}
+	r.agents["real"] = r.spec
+	r.cfg.Questions = func(string, time.Time) (bool, error) { return false, nil }
+	req := r.request("real")
+	req.Model, req.Prompt = model, ""
+	row := r.launched(req)
+	r.ready(row)
+	const cols, rows = 45, 20
+	terminal, err := r.cfg.Tmux.Attach(row.TmuxSession, cols, rows, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer terminal.Close()
+	go func() { _, _ = io.Copy(io.Discard, terminal) }()
+	ask := func(format string) string {
+		out, err := exec.Command("tmux", "-S", r.cfg.Tmux.Socket(), "display-message", "-p", "-t", "="+row.TmuxSession+":", format).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	size := func() string { return ask("#{window_width}x#{window_height}") }
+	if got := ask("#{alternate_on}"); got != full {
+		t.Fatalf("Claude draws a full screen: %s, want %s", got, full)
+	}
+	low := fmt.Sprintf("%dx%d", cols, rows-1) // tmux has a line of its own
+	r.await(row, "the size of the terminal", func() bool { return size() == low })
+	text := firstPrompt + " and take no notice of these made up words: " + words(620)
+	send := func(what string) {
+		t.Helper()
+		sent, err := r.SendFromChat(ctx, row.ID, uuid.NewString(), UserMessage{Text: text})
+		if err != nil || sent.Outcome != store.MessageDelivered {
+			t.Fatalf("%s: %q %q, %v\n%s", what, sent.Outcome, sent.Reason, err, r.screen(row))
+		}
+	}
+	send("with a terminal")
+	r.await(row, "the size of the terminal again", func() bool { return size() == low })
+	r.awaitOK(row)
+	r.ready(row)
+	if err := terminal.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := size(); got != low {
+		t.Fatalf("the window has %s without its terminal", got)
+	}
+	send("after the terminal was closed")
+	r.awaitOK(row)
+}
+
+// Two turns: a long message and the one that takes its place, while a small terminal has the session open.
+func TestRealAgentsEditALongMessageInALowWindow(t *testing.T) {
+	cleanEnvironment(t)
+	r, model := newRealRig(t, store.HarnessClaude, false)
+	r.cfg.Questions = func(string, time.Time) (bool, error) { return false, nil }
+	req := r.request("real")
+	req.Model, req.Prompt = model, ""
+	row := r.launched(req)
+	r.ready(row)
+	terminal, err := r.cfg.Tmux.Attach(row.TmuxSession, 45, 20, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer terminal.Close()
+	go func() { _, _ = io.Copy(io.Discard, terminal) }()
+	long := firstPrompt + " and take no notice of these made up words: " + words(620)
+	if sent, err := r.SendFromChat(ctx, row.ID, uuid.NewString(), UserMessage{Text: long}); err != nil || sent.Outcome != store.MessageDelivered {
+		t.Fatalf("%q %q, %v\n%s", sent.Outcome, sent.Reason, err, r.screen(row))
+	}
+	row = r.awaitOK(row)
+	r.ready(row)
+	page, err := chat.Latest(chat.File{ID: row.ConversationID, Path: r.transcript(row), Format: harness.TranscriptFormatClaude})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(page.Entries, func(e chat.Entry) bool { return e.Kind == chat.KindUser && e.Text == long })
+	if at < 0 {
+		t.Fatal("the message is not in the conversation")
+	}
+	got, err := r.EditFromChat(ctx, row.ID, uuid.NewString(), MessageRef{page.Conversation, page.Entries[at].ID}, UserMessage{Text: firstPrompt})
+	if err != nil || !got.WentBack || got.Outcome != store.MessageDelivered {
+		t.Fatalf("%+v, %v\n%s", got, err, r.screen(row))
+	}
+	r.awaitOK(row)
 }

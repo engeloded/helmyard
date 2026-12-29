@@ -17,6 +17,7 @@ import { isShell } from '@/lib/sessionKind'
 import { isBlocked } from '@/lib/sessionOrder'
 import { sessionHref } from '@/lib/workspace/address'
 import { cn } from '@/lib/utils'
+import { waitingCount } from '@/lib/waitingCount'
 import { ServerName } from './ServerName'
 
 /** The look of a row, which one without a page has too. */
@@ -42,9 +43,10 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
   const name = sessionLabel(session)
   const { tone, state, when, what } = sessionLine(item, server)
   const blocked = isBlocked(item)
-  const opens = useOpens()
+  const opens = useOpens(!isPhone)
   const items = <SessionMenuItems session={session} href={sessionHref(ref, wait && answerView(wait).view)} {...actions} />
-  const hasMenu = !isPhone && !stale && session.state !== 'stopping'
+  const mailCount = !stale && 'mail' in session ? session.mail?.length ?? 0 : 0
+  const hasMenu = !stale && session.state !== 'stopping'
   const point = usePointMenu(items)
   return (
     <div data-row data-session={ref} onContextMenu={hasMenu ? point.onContextMenu : undefined} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
@@ -59,6 +61,7 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
         aria-current={isOpen ? 'page' : undefined}
         className={cn(
           rowLook(isPhone),
+          isPhone && hasMenu && 'pr-12',
           !isOpen && 'hover:bg-foreground/5',
           blocked && AMBER,
           blocked && !isOpen && 'hover:bg-[hsl(var(--signal)/0.15)]',
@@ -88,16 +91,19 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
             <QuotaUsed quota={!stale && 'quota' in session ? session.quota : undefined} short className="shrink-0 text-xs tabular-nums text-muted-foreground" />
             {server && <ServerName server={server} className="max-w-[5.25rem] shrink-0" />}
           </span>
+          {mailCount > 0 && (
+            <span className="block text-xs text-muted-foreground">{waitingCount(mailCount)}</span>
+          )}
         </span>
       </Link>
-      {hasMenu && <RowMenu name={name}>{items}</RowMenu>}
+      {hasMenu && <RowMenu name={name} isPhone={isPhone}>{items}</RowMenu>}
       {point.menu}
     </div>
   )
 }
 
-/** What can be done with the session. A finger finds the same on the page of the session. */
-function RowMenu({ name, children }: { name: string; children: ReactNode }) {
+/** What can be done with the session. The standalone list gives touch users a direct control. */
+function RowMenu({ name, isPhone, children }: { name: string; isPhone: boolean; children: ReactNode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -107,9 +113,12 @@ function RowMenu({ name, children }: { name: string; children: ReactNode }) {
             variant="ghost"
             size="sm"
             // The list is one stop of the Tab key: the right arrow leads here.
-            tabIndex={-1}
+            tabIndex={isPhone ? 0 : -1}
             aria-label={`Actions for ${name}`}
-            className="absolute right-1.5 top-0.5 h-7 w-7 p-0 text-muted-foreground opacity-0 focus-visible:opacity-100 focus-visible:ring-offset-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden"
+            className={cn(
+              'absolute p-0 text-muted-foreground',
+              isPhone ? 'right-0.5 top-2 h-11 w-11' : 'right-1.5 top-0.5 h-7 w-7 opacity-0 focus-visible:opacity-100 focus-visible:ring-offset-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden',
+            )}
           >
             <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
           </Button>

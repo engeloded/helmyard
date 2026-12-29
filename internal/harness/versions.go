@@ -95,12 +95,7 @@ func (v *Versions) Of(ctx context.Context, program string) string {
 		return last.version
 	}
 	// Not ended with the request: what was read counts for the next one.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), versionTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, program, "--version")
-	cmd.Env = v.Env()
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
+	out, err := queryVersion(context.WithoutCancel(ctx), []string{program}, "", v.Env())
 	version := ""
 	if err == nil {
 		version = parseVersion(string(out))
@@ -110,4 +105,28 @@ func (v *Versions) Of(ctx context.Context, program string) string {
 	}
 	v.read[program] = versionRead{info.Size(), info.ModTime(), version, time.Now()}
 	return version
+}
+
+// ClaudeVersion asks the command that will actually launch Claude. Its wrapper can choose a
+// different program by profile or working directory, or change its target without itself changing.
+func ClaudeVersion(ctx context.Context, command []string, dir string, env []string) string {
+	out, err := queryVersion(ctx, command, dir, env)
+	if err != nil {
+		return ""
+	}
+	for _, line := range slices.Backward(strings.Split(string(out), "\n")) {
+		if strings.Contains(line, "(Claude Code)") {
+			return parseVersion(line)
+		}
+	}
+	return ""
+}
+
+func queryVersion(ctx context.Context, command []string, dir string, env []string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, command[0], append(slices.Clone(command[1:]), "--version")...)
+	cmd.Dir, cmd.Env = dir, env
+	cmd.WaitDelay = time.Second
+	return cmd.Output()
 }

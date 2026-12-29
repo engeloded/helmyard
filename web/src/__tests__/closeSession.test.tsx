@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { make, renderDetail, resetWorld, world } from './detailHarness'
+import { stubScreen } from './screen'
 
 const kill = vi.fn()
 
@@ -21,7 +22,10 @@ beforeEach(() => {
   resetWorld()
   kill.mockReset().mockResolvedValue({ session: { name: 's1', state: 'dead' }, outcome: 'completed' })
 })
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
 
 const close = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Close session' }))
@@ -30,6 +34,7 @@ const close = async () => {
 
 describe('closing the session from its page', () => {
   it('asks, kills it and leaves the page', async () => {
+    stubScreen(1440)
     world.session = make()
     const { router } = renderDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Close session' }))

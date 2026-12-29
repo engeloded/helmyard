@@ -2,7 +2,6 @@ import { createElement, useEffect, useLayoutEffect, useRef, useState, type React
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { LeaveDialog } from '@/components/settings/SettingsNotes'
 import { giveLayersEntries } from '@/lib/backLayers'
-import { viewChoice } from '@/lib/view'
 import { windowHref } from '@/lib/workspace/address'
 import { hearKeys, pageInView, takeDesk } from '@/lib/workspace/ask'
 import { hearClicks } from '@/lib/workspace/clicks'
@@ -84,13 +83,7 @@ export function useWorkspace(shell: Shell): { canSplit: boolean; isActive: boole
 
   useEffect(() => {
     if (!isActive) return
-    // The page of the settings is in a pane, and the choice of the view shows once there is one page again.
-    window.addEventListener('storage', viewChoice.recall)
-    const stop = onAlertAsked((url) => paneShowing(getWorkspace(), url) !== undefined)
-    return () => {
-      window.removeEventListener('storage', viewChoice.recall)
-      stop()
-    }
+    return onAlertAsked((url) => paneShowing(getWorkspace(), url) !== undefined)
   }, [isActive])
 
   useEffect(() => {

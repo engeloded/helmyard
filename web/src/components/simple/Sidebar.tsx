@@ -15,22 +15,24 @@ import { Brand, isActive, navItems, type NavItem } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
-import { asOverview } from './pages'
 import { Rail } from './Rail'
 import { SessionList } from './SessionList'
-import { ViewButton } from './ViewButton'
 import { WaitNews } from './WaitNews'
 
+// In short windows the whole sidebar scrolls, including the controls above and below the list.
+const SHORT_SCROLL = '[@media(max-height:32rem)]:overflow-y-auto [@media(max-height:32rem)]:overscroll-contain'
+
 interface SidebarProps {
+  back?: ReactNode
   bell: ReactNode
   install: InstallPromptState
   /** Starts a session, on that server when one is named. */
   onNew: (server?: string) => void
 }
 
-/** Sidebar is the simple view's way around: the sessions, the pages and what the header has otherwise.
+/** Sidebar keeps the sessions, navigation and app controls beside the page.
  *  It collapses to a column of tiles, and in a narrow window it opens over the page. */
-export function Sidebar({ bell, install, onNew }: SidebarProps) {
+export function Sidebar({ back, bell, install, onNew }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
   const { hasTabs } = useShell()
   const [isOver, setOver] = useState(false)
@@ -48,9 +50,10 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
       data-sidebar
       aria-label="Sidebar"
       // Nothing moves on the way: a terminal beside it gets its new size once.
-      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? 'w-[16.5rem] xl:w-72' : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
+      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? cn('w-[16.5rem] xl:w-72', SHORT_SCROLL) : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
     >
       <WaitNews />
+      {back && <div className="flex shrink-0 px-2 empty:hidden">{back}</div>}
       {isOpen ? (
         <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
       ) : (
@@ -59,7 +62,7 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
       <Sheet open={isOver && !fits} onOpenChange={setOver}>
         <SheetContent
           side="left"
-          className="flex w-72 max-w-none flex-col p-0"
+          className={cn('flex w-72 max-w-none flex-col p-0', SHORT_SCROLL)}
           // One Escape closes it from anywhere in it: a tip that shows would take the first one, and the
           // list sends the focus to the page, which it cannot reach from here. A menu in it is drawn
           // elsewhere and has its own.
@@ -106,8 +109,7 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
   const { healthz, openPalette, openResume, hasTabs } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  // Beside panes the page of sessions has them all, since a pane has no list next to it.
-  const pages = hasTabs ? navItems(healthz) : navItems(healthz).map(asOverview)
+  const pages = navItems(healthz)
   const link = (item: NavItem, className?: string) => {
     const active = isActive(pathname, item)
     return (
@@ -153,12 +155,11 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
       <nav aria-label="Primary" className="shrink-0 px-3 pb-2">
         {pages.filter((item) => item.to !== '/settings').map((item) => link(item))}
       </nav>
-      <div className="flex min-h-0 flex-1 flex-col border-t border-border">
+      <div className="flex min-h-0 flex-1 flex-col border-t border-border [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:[&_[data-session-list]]:overflow-visible">
         <SessionList onNew={onNew} />
       </div>
       <div className="flex shrink-0 items-center border-t border-border py-1.5 pl-3 pr-1.5">
         {pages.filter((item) => item.to === '/settings').map((item) => link(item, 'min-w-0 flex-1'))}
-        {!hasTabs && <ViewButton side="top" />}
         <ModeToggle />
         <MoreMenu install={install} side="top" />
       </div>

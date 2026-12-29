@@ -31,8 +31,8 @@ test('a label typed on the session page is kept, shown in the list, and can be c
   await expect(page.getByTitle('Click to edit label')).toContainText('my own name')
   await expect.poll(() => labelOf(session.id)).toBe('my own name')
 
-  await page.goto(baseURL + '/')
-  await expect(page.getByRole('main').getByRole('link', { name: 'Open session my own name' })).toBeVisible()
+  await page.goto(baseURL + '/sessions')
+  await expect(page.getByRole('main').getByRole('link', { name: /my own name/ })).toBeVisible()
 
   await page.goto(`${baseURL}/sessions/${session.id}`)
   await openName()

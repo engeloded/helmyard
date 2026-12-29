@@ -555,21 +555,24 @@ describe('SettingsPage: sections', () => {
   it('asks before it is left with changes, but not between sections', async () => {
     const router = await open()
     pick('Permission mode', 'Bypass permissions')
-    await go('Hooks')
+    await go('Projects')
     expect(screen.queryByRole('dialog')).toBeNull()
     act(() => void router.navigate({ to: '/' }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stay' }))
-    expect(router.state.location.pathname).toBe('/settings/hooks')
+    expect(router.state.location.pathname).toBe('/settings/projects')
     act(() => void router.navigate({ to: '/' }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }))
     expect(await screen.findByText('elsewhere')).toBeInTheDocument()
   })
 
-  it('says at the hooks that there is something to do', async () => {
+  it('shows hook setup under Agents and marks that section when hooks need attention', async () => {
     api.hooks.mockResolvedValue([{ harness: 'claude', path: '/h/s.json', state: 'missing', plan: ['run it'] }])
-    await open('hooks')
-    await waitFor(() => expect(marked()).toEqual(['Hooks, To do']))
-    expect(screen.getByRole('button', { name: 'Install hooks' })).toBeInTheDocument()
+    await open('general')
+    await waitFor(() => expect(marked()).toEqual(['Agents, To do']))
+    expect(screen.queryByRole('link', { name: /^Hooks/ })).not.toBeInTheDocument()
+    await go('Agents')
+    const hooks = screen.getByRole('region', { name: 'Agent hooks' })
+    expect(within(hooks).getByRole('button', { name: 'Install hooks' })).toBeVisible()
   })
 
   describe('with the agents’ own files', () => {
@@ -737,7 +740,7 @@ describe('SettingsPage: what a choice decides', () => {
     type('After a reboot', 'off')
     expect(screen.getByLabelText('Helpers after a reboot')).toBeInTheDocument()
     expect(screen.queryByLabelText('Folders outside the app')).toBeNull()
-    expect(at('hooks').getByText(/kept in the config file: Folders outside the app/)).toBeInTheDocument()
+    expect(at('agents').getByText(/kept in the config file: Folders outside the app/)).toBeInTheDocument()
   })
 
   it('offers the prompt only where a session is told to go on, and resets it', async () => {

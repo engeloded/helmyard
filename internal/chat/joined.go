@@ -114,6 +114,19 @@ func (j *joined) ReadAt(p []byte, offset int64) (n int, err error) {
 	return n, io.EOF
 }
 
+// partStart is the first logical byte of the same transcript part as offset.
+func (j *joined) partStart(offset int64) int64 {
+	var start int64
+	for _, part := range j.parts {
+		end := start + part.end - part.start
+		if offset < end {
+			return start
+		}
+		start = end
+	}
+	return start
+}
+
 func (j *joined) Close() error {
 	var errs []error
 	for _, f := range j.files {

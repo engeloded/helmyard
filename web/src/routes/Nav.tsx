@@ -1,5 +1,5 @@
 import type { LinkProps } from '@tanstack/react-router'
-import { Code, GitPullRequest, History, ListChecks, MonitorDot, SlidersHorizontal } from 'lucide-react'
+import { Code, GitPullRequest, History, House, ListChecks, MonitorDot, SlidersHorizontal } from 'lucide-react'
 import type { Healthz } from '@/api/types'
 
 // The app's destinations, which the dock shows. `satisfies` keeps the literal types, so that a wrong path does not compile.
@@ -25,7 +25,7 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS = [
-  { label: 'Sessions', to: '/', match: 'exact', owns: '/sessions/', icon: MonitorDot },
+  { label: 'Overview', to: '/', match: 'exact', icon: House },
   { label: 'History', to: '/history', match: 'exact', icon: History, notInReach: true },
   { label: 'Pull requests', short: 'PRs', to: '/pulls', match: 'exact', icon: GitPullRequest, needsGithub: true },
   { label: 'Tasks', to: '/tasks', match: 'prefix', icon: ListChecks, needsTasks: true },

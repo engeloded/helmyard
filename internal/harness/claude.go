@@ -69,6 +69,9 @@ type ClaudeProcess struct {
 	StatusUpdatedAt int64 `json:"statusUpdatedAt"`
 	// StartedAt is when the process started, in Unix milliseconds.
 	StartedAt int64 `json:"startedAt"`
+	// CustomName and NameSource are what the conversation is called and who said so, see Name.
+	CustomName string `json:"name"`
+	NameSource string `json:"nameSource"`
 }
 
 // IdleSince is since when the process waits for the user, zero when it does not say so.

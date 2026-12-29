@@ -123,7 +123,12 @@ func (s *Supervisor) deliver(ctx context.Context, id string, e errand) delivery 
 
 // deliverHeld is deliver for one who holds the keys. typed is called once nothing more is typed.
 func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed func()) delivery {
-	to, refusal, err := s.typeAndRelease(ctx, id, e, typed)
+	room := &boxRoom{s: s}
+	defer room.close()
+	to, refusal, err := s.typeAndRelease(ctx, id, room, e, typed)
+	if !e.shell && !(e.byUser && harness.IsCommand(e.text)) {
+		room.close() // only command receipts recheck the text in the box
+	}
 	if refusal != "" {
 		return delivery{outcome: store.MessageRefused, why: refusal, err: err}
 	}
@@ -144,103 +149,15 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 	return d
 }
 
-func (s *Supervisor) typeAndRelease(ctx context.Context, id string, e errand, typed func()) (recipient, store.MessageRefusal, error) {
+func (s *Supervisor) typeAndRelease(ctx context.Context, id string, room *boxRoom, e errand, typed func()) (recipient, store.MessageRefusal, error) {
 	defer typed() // also after a panic, or the session could not be stopped or resumed any more
-	return s.typeMessage(ctx, id, e)
-}
-
-// awaitReceipt looks for the message in the agent's conversation. A command the user sent may
-// start no turn there, but it leaves the input box: that is empty again, or a menu is in its
-// place. One that the agent does not know stays there, or the agent says so.
-func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand) delivery {
-	command := e.byUser && harness.IsCommand(e.text)
-	boxSeen, sent, taken := time.Now(), time.Now(), false
-	for deadline := time.Now().Add(turnStartWait); ; time.Sleep(turnStartPoll) {
-		talks := s.withNewTalks(to)
-		if received(talks, e.text, len(e.photos)) {
-			return delivery{outcome: store.MessageDelivered}
-		}
-		if e.byUser && s.keeps(ctx, to, e) {
-			return delivery{outcome: store.MessageDelivered, queued: true}
-		}
-		if command {
-			shown, err := s.input.View(ctx, to.pane)
-			switch box := harness.ReadComposer(shown); {
-			case s.agentLeft(ctx, to): // as after /exit
-				return delivery{outcome: store.MessageDelivered}
-			case err == nil && harness.ComposerHolds(shown, e.text, 0) && time.Since(sent) >= unknownSettle:
-				if s.clearBox(ctx, to) && !received(talks, e.text, 0) {
-					return refused(store.RefusedCommand)
-				}
-				return delivery{outcome: store.MessageUnconfirmed}
-			case err != nil || shown.Scrolled || box == harness.ComposerDraft || box == harness.ComposerElsewhere:
-				boxSeen = time.Now()
-			case box == harness.ComposerEmpty && unknownCommand(talks):
-				return refused(store.RefusedCommand)
-			case box == harness.ComposerEmpty && taken: // seen twice, since the agent writes that down later
-				return delivery{outcome: store.MessageDelivered}
-			case box == harness.ComposerEmpty:
-				taken = true
-			case time.Since(boxSeen) >= menuSettle:
-				s.menus.open(to.row.ID, writtenSoFar(talks), s.said.above(to.row.ID), shown.Rows())
-				return delivery{outcome: store.MessageDelivered, menu: true}
-			}
-		}
-		if time.Now().After(deadline) {
-			return delivery{outcome: store.MessageUnconfirmed}
-		}
-	}
-}
-
-// keeps reports that the agent has the message in its queue, and no longer in its message box.
-func (s *Supervisor) keeps(ctx context.Context, to recipient, e errand) bool {
-	queued, err := s.queueOf(ctx, to)
-	if err != nil || !slices.ContainsFunc(queued, func(q harness.Queued) bool {
-		return sameMessage(q, UserMessage{Text: e.text, Photos: e.photos})
-	}) {
-		return false
-	}
-	shown, err := s.input.View(ctx, to.pane)
-	return err == nil && !harness.ComposerHolds(shown, e.text, len(e.photos))
-}
-
-// withNewTalks adds the conversations that the agent began since it was found idle. The message
-// can begin one, also while the one before /clear is still open.
-func (s *Supervisor) withNewTalks(to recipient) []conversation {
-	now, err := s.conversationsOf(to.row, to.pane.PID)
-	if err != nil {
-		return to.talks
-	}
-	return append(slices.Clone(to.talks), slices.DeleteFunc(now, func(c conversation) bool {
-		return slices.ContainsFunc(to.talks, func(known conversation) bool { return known.path == c.path })
-	})...)
-}
-
-// agentLeft reports that the agent ended since it was found idle.
-func (s *Supervisor) agentLeft(ctx context.Context, to recipient) bool {
-	row, terminal, err := s.terminalOf(ctx, to.row.ID)
-	if errors.Is(err, ErrNoTerminal) || errors.Is(err, ErrStopping) {
-		return true
-	}
-	if err != nil {
-		return false
-	}
-	now, there, err := s.agentIn(row, terminal)
-	return err == nil && (!there || now.again != to.agent.again)
-}
-
-// unknownCommand reports that the agent wrote that it does not know the command it was given.
-func unknownCommand(talks []conversation) bool {
-	return slices.ContainsFunc(talks, func(c conversation) bool {
-		unknown, err := harness.UnknownCommand(c.path, c.size)
-		return err == nil && unknown
-	})
+	return s.typeMessage(ctx, id, room, e)
 }
 
 // typeMessage checks the session and types the text. The caller sees to it that nobody can kill or
 // resume it meanwhile.
 // Nothing was typed when it names a refusal; after any other error something may have been.
-func (s *Supervisor) typeMessage(ctx context.Context, id string, e errand) (recipient, store.MessageRefusal, error) {
+func (s *Supervisor) typeMessage(ctx context.Context, id string, room *boxRoom, e errand) (recipient, store.MessageRefusal, error) {
 	typing, cancel := context.WithTimeout(ctx, typingBudget)
 	defer cancel()
 	var to recipient
@@ -263,14 +180,15 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, e errand) (reci
 			return recipient{}, store.RefusedWithdrawn, err
 		}
 	}
+	room.to = to
 	if e.shell {
 		err := guard.Do("typing a shell line", func() (err error) {
-			refusal, err = s.submitShellLine(ctx, typing, to, e)
+			refusal, err = s.submitShellLine(ctx, typing, room, to, e)
 			return err
 		})
 		return to, refusal, err
 	}
-	if err = guard.Do("typing a message", func() error { return s.submit(typing, to, e) }); err != nil {
+	if err = guard.Do("typing a message", func() error { return s.submitIn(typing, room, to, e) }); err != nil {
 		// Somebody switched the box to shell mode meanwhile. No message may stay there, but a line
 		// that the user types there is theirs.
 		_ = guard.Do("clearing the box after a message", func() error {
@@ -285,7 +203,13 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, e errand) (reci
 
 // submit types the text and sends it, or queues it with an agent that works.
 func (s *Supervisor) submit(ctx context.Context, to recipient, e errand) error {
-	return s.input.Submit(ctx, to.pane, e.photos, e.text, func() string {
+	room := s.roomForBox(to)
+	defer room.close()
+	return s.submitIn(ctx, room, to, e)
+}
+
+func (s *Supervisor) submitIn(ctx context.Context, room *boxRoom, to recipient, e errand) error {
+	return s.input.Submit(ctx, to.pane, e.photos, e.text, room.whole(ctx, func() string {
 		if !s.unchanged(to, e) {
 			return ""
 		}
@@ -302,7 +226,7 @@ func (s *Supervisor) submit(ctx context.Context, to recipient, e errand) error {
 			return ""
 		}
 		return key
-	})
+	}))
 }
 
 // unchanged reports that the agent is where it was found, asks nothing and, unless it is the

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { SCREENS, SHOTS, start } from './model-talk'
-import { capturePane, sessionURL } from './chat-talk'
+import { capturePane, log, sessionURL } from './chat-talk'
 import { kill } from './helpers'
 import { STORAGE_ENV } from './state'
 
@@ -134,7 +134,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
               await expect(list.getByRole('button', { name: /^calendar/ })).toContainText('Connected · 40 tools')
               await tap('MCP servers', /^bookings/)
               await tap('bookings', 'Reconnect')
-              await expect(page.getByText('Reconnected to bookings.')).toBeVisible()
+              await expect(log(page).getByText('Reconnected to bookings.')).toBeVisible()
             }
             expect(leaks).toEqual([])
             await ctx.close()

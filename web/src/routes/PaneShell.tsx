@@ -14,7 +14,7 @@ import { setPalette } from '@/lib/palette'
 import { opensPalette } from '@/lib/shortcut'
 import { askWindow } from '@/lib/workspace/ask'
 import { cn } from '@/lib/utils'
-import { useSystemBack } from './BackButton'
+import { BackButton, useSystemBack } from './BackButton'
 import { ShellContext, type ShellState } from './shellContext'
 
 /** Has the keys for the window work in the pane too: its palette, and F6 to its sidebar. */
@@ -45,7 +45,7 @@ export function PaneShell() {
   useWindowKeys()
   useSystemBack()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const isSession = pathname.startsWith('/sessions/')
+  const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
   const isEditor = pathname === '/editor'
 
   const shell: ShellState = {
@@ -69,7 +69,7 @@ export function PaneShell() {
       <ToastProvider>
         <div className="group/shell flex h-full w-full flex-col atmosphere overflow-hidden text-foreground">
           {!isSession && !isEditor && <Canopy />}
-          {!isSession && <PaneBar />}
+          {!isSession && <PaneBar back={<BackButton />} />}
           {daemonStatus === 'down' && !healthz?.update?.job?.running && (
             <div className="group-has-[[data-terminal],[data-chat],[data-restarting]]/shell:hidden">
               <DaemonDownOverlay lastContactAgo={lastContactAgo} />

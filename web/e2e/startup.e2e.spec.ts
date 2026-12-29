@@ -23,7 +23,7 @@ for (const [device, options] of DEVICES) {
           try {
             await authenticate(page)
             await expect(page.locator(`main a[href="/sessions/${session.id}"]`).first()).toBeVisible()
-            const wait = page.getByRole('region', { name: 'Needs you' }).getByRole('link', { name: `${agent} at its start` })
+            const wait = page.getByRole('main').getByRole('region', { name: 'Needs you' }).getByRole('link', { name: `${agent} at its start` })
             await expect(wait).toHaveAccessibleDescription(/trust this folder\?/, { timeout: 15_000 })
             await wait.click()
             await expect(page).toHaveURL(sessionURL(session.id))
@@ -51,7 +51,7 @@ for (const [device, options] of DEVICES) {
             await page.getByRole('button', { name: 'Send' }).click({ timeout: 20_000 })
             await expect(log(page).getByText(/You wrote 5 characters/)).toBeVisible({ timeout: 20_000 })
             await authenticate(page)
-            await expect(page.getByRole('region', { name: 'Needs you' }).getByRole('link', { name: `${agent} at its start` })).toHaveCount(0)
+            await expect(wait).toHaveCount(0)
           } finally {
             await kill(session.id)
           }

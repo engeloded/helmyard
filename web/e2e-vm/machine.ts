@@ -21,7 +21,7 @@ export function inMachine(command: string, input = ''): string {
 
 export const loginCode = () => (JSON.parse(inMachine('helmyard login --json')) as { code: string }).code
 
-export const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Sessions' })
+export const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Overview' })
 
 export async function logIn(page: Page, link: string) {
   await page.goto(link)

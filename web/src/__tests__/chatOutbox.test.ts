@@ -97,10 +97,26 @@ describe('sending', () => {
     api.sendChatMessage.mockResolvedValueOnce(sent('delivered')).mockResolvedValueOnce(sent('delivered', { opened_menu: true }))
     const box = written('/compact now')
     await box.send()
-    expect(box.get()).toMatchObject({ notice: { text: '/compact was sent.', calm: true }, menu: null })
+    expect(box.get()).toMatchObject({ commandConfirmation: { text: '/compact was sent.', calm: true }, menu: null })
     box.write('/model')
     await box.send()
-    expect(box.get()).toMatchObject({ notice: null, menu: '/model' })
+    expect(box.get()).toMatchObject({ notice: null, commandConfirmation: undefined, menu: '/model' })
+  })
+
+  it('gives a second confirmation its own timeout and keeps a later warning', async () => {
+    api.sendChatMessage.mockResolvedValue(sent('delivered'))
+    const box = written('/compact')
+    await box.send()
+    await pass(2000)
+    box.write('/compact')
+    await box.send()
+    await pass(1000)
+    expect(box.get().commandConfirmation?.text).toBe('/compact was sent.')
+    const warning = { text: 'The connection was lost.' }
+    box.say(warning)
+    await pass(3000)
+    expect(box.get().notice).toBe(warning)
+    expect(box.get().commandConfirmation).toBeUndefined()
   })
 })
 

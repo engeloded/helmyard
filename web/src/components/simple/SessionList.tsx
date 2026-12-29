@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Play } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useSessionDialogs } from '@/components/SessionDialogs'
+import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { useListKeys } from '@/hooks/useListKeys'
@@ -31,10 +31,16 @@ interface SessionListProps {
   onNew: (server?: string) => void
 }
 
-/** SessionList is every live session in two lines each: what waits for the user first, and the rest in
- *  an order that holds still. */
-export function SessionList({ isPhone = false, onNew }: SessionListProps) {
-  const { snapshot, daemonStatus, toast, servers: others } = useShell()
+/** The sidebar list owns its action dialogs. */
+export function SessionList(props: SessionListProps) {
+  const { toast, servers } = useShell()
+  const { actionsOf, dialog } = useSessionDialogs(toast, () => {}, servers)
+  return <><SessionListContent {...props} actionsOf={actionsOf} />{dialog}</>
+}
+
+/** The rows take their actions from the shell or page that owns the dialogs. */
+export function SessionListContent({ isPhone = false, onNew, actionsOf }: SessionListProps & { actionsOf: ActionsOf }) {
+  const { snapshot, daemonStatus } = useShell()
   const source = useSessionSource()
   const { servers } = source
   const { filter, setFilter } = useServerFilter(servers)
@@ -44,7 +50,6 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
   const groups = useSteadyOrder(listed, isStill, filter)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const open = useOpenSession()
-  const { actionsOf, dialog } = useSessionDialogs(toast, () => {}, others)
 
   const shownIn = (block: Block) => (unfolded.has(foldOf(block)) ? block.helpers : block.helpers.slice(0, HELPERS_SHOWN))
   const keysOf = (block: Block) => [block.item.ref, ...shownIn(block).map((helper) => helper.ref), ...(block.helpers.length > HELPERS_SHOWN ? [foldOf(block)] : [])]
@@ -124,7 +129,6 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
         )}
         {!snapshot && <p className="animate-pulse px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
       </div>
-      {dialog}
     </div>
   )
 }

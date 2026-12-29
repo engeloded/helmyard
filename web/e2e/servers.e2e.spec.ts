@@ -15,7 +15,7 @@ for (const loggedIn of [true, false]) {
     const opened = context.waitForEvent('page')
     await page.getByRole('link', { name: 'Open Helmyard' }).click()
     const app = await opened
-    if (loggedIn) await expect(app.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    if (loggedIn) await expect(app.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     else await expect(app).toHaveURL(`${baseURL}/login`)
     await context.close()
   })

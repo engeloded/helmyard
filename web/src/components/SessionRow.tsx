@@ -1,3 +1,4 @@
+import { useOpens } from '@/hooks/useOpens'
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
@@ -75,6 +76,7 @@ export function SessionRow({ session, view: stands, helperOf, under, ...actions 
   const view = isAway ? 'away' : stands
   const { last_activity: active, latest, paused: limit } = session as Partial<LiveSession>
   const paused = isAway ? undefined : limit
+  const opens = useOpens()
   const point = usePointMenu(<SessionMenuItems session={session} {...actions} />)
   return (
     <div
@@ -87,6 +89,7 @@ export function SessionRow({ session, view: stands, helperOf, under, ...actions 
         {isShell(session) && <SquareTerminal aria-hidden="true" data-shell className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />}
         <Link
           to="/sessions/$sessionId"
+          {...opens(false)}
           params={{ sessionId: session.id }}
           className={cn(
             'min-w-0 truncate font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-[1.375rem] hover:after:bg-foreground/[0.03] focus-visible:after:ring-2 focus-visible:after:ring-ring',

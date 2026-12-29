@@ -5,7 +5,7 @@ import { loadState, loginCode } from './helpers'
 // makes its own logins and ends them; the login of the run is left alone.
 
 const nobody = { cookies: [], origins: [] }
-const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Sessions' })
+const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Overview' })
 const rows = (page: Page) => page.getByRole('list', { name: 'Devices' }).getByRole('listitem')
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 

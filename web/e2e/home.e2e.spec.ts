@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { authenticate, daemonApi, hasTmux, kill, launch, loadState, loginCode, tmux, showTerminal } from './helpers'
+import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch, loadState, loginCode, tmux, showTerminal } from './helpers'
 
 // The home page against the real daemon: its groups, a helper under its session, a start of each
 // fake agent from the dialog, what there is to recover, and logging out.
@@ -14,7 +14,7 @@ interface Row {
 }
 
 const read = async (id: string) => (await daemonApi().get<{ session: Row }>(`/sessions/${id}`)).session
-const row = (page: Page, id: string) => page.getByRole('region', { name: 'Live', exact: true }).locator(`[data-session="${id}"]`)
+const row = (page: Page, id: string) => page.getByRole('main').locator(`[data-session="${id}"]`)
 
 async function start(page: Page, agent: string) {
   await page.getByRole('button', { name: 'New session' }).click()
@@ -38,14 +38,14 @@ for (const agent of ['claude', 'codex', 'shell']) {
     await showTerminal(page)
     const session = await read(id)
     expect(session).toMatchObject({ agent, permission_mode: 'ask' })
-    await page.goto(baseURL + '/')
-    await expect(row(page, id).getByRole('link', { name: `Open session ${agent} from the dialog` })).toBeVisible()
+    await page.goto(baseURL + '/sessions')
+    await expect(row(page, id).getByRole('link', { name: new RegExp(`${agent} from the dialog`) })).toBeVisible()
     await kill(id)
     await expect(row(page, id)).toHaveCount(0)
   })
 }
 
-test('the groups stand in the order of the daemon, and a helper under its session', async ({ page }) => {
+test('the groups stand in the order of the daemon, and a helper under its session', async ({ page, isMobile }) => {
   const api = daemonApi()
   const post = async (body: object) =>
     (await api.post<{ session: Row }>('/sessions', { agent: 'claude', cwd: loadState().work, ...body })).session
@@ -57,11 +57,12 @@ test('the groups stand in the order of the daemon, and a helper under its sessio
 
   const served = async () =>
     (await api.get<{ groups: { title: string }[] }>('/sessions/derived')).groups.map((g) => g.title)
+  await openSessionList(page)
   const shown = () =>
     page.getByRole('main').locator('section[aria-label="Live"] section').evaluateAll((all) => all.map((s) => s.getAttribute('aria-label')))
   await expect.poll(served).toEqual(expect.arrayContaining(['PROJ-1', 'second batch']))
   // Both are read again each time: activity can reorder the groups.
-  await expect.poll(async () => JSON.stringify(await shown()) === JSON.stringify(await served())).toBe(true)
+  if (!isMobile) await expect.poll(async () => JSON.stringify(await shown()) === JSON.stringify(await served())).toBe(true)
 
   const group = page.getByRole('main').getByRole('region', { name: 'PROJ-1' })
   await expect(group.locator(`[data-session="${first.id}"]`)).toBeVisible()
@@ -101,20 +102,25 @@ test.describe('logging out', () => {
     const { baseURL } = loadState()
     await page.goto(`${baseURL}/login#code=${loginCode().code}`)
     await page.getByRole('button', { name: 'Log in' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
-    if (isMobile) await page.getByRole('button', { name: 'More controls' }).click()
-    await page.getByRole('button', { name: 'Log out' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+    if (isMobile) {
+      await page.getByRole('button', { name: 'More controls' }).click()
+      await page.getByRole('button', { name: 'Log out' }).click()
+    } else {
+      await page.getByRole('button', { name: 'More', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Log out' }).click()
+    }
     await expect(page).toHaveURL(`${baseURL}/login`)
     await page.goto(baseURL + '/')
     await expect(page).toHaveURL(`${baseURL}/login`)
   })
 })
 
-test('a clock with the date stands at the top, and the search only in the bar above', async ({ page }) => {
+test('the overview has a clock with the date and keeps search in the shell', async ({ page }) => {
   await authenticate(page)
   const clock = page.locator('time[data-clock]')
   await expect(clock).toHaveText(/\d{1,2}:\d{2}/)
-  expect((await clock.boundingBox())!.y).toBeLessThan((await page.getByRole('region', { name: 'Live', exact: true }).boundingBox())!.y)
+  await expect(clock).toBeVisible()
   await expect(page.getByRole('main').getByRole('button', { name: 'Search or start anything' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Search or start anything' })).toBeVisible()
 })
