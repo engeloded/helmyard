@@ -270,6 +270,34 @@ for (const sidebarState of ['open', 'collapsed']) {
   })
 }
 
+for (const width of [1200, 900]) {
+  test(`the open sidebar scrolls to its sessions and More at ${width}×240`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 240 })
+    await page.route('**/api/healthz', async (route) => {
+      const answer = await route.fetch()
+      const features = { tasks: 'jira', github: 'on', editor: { installed: true, running: false } }
+      await route.fulfill({ json: { ...await answer.json(), ...features } })
+    })
+    await page.goto(loadState().baseURL + '/')
+    if (width === 900) await sidebar(page).getByRole('button', { name: 'Open the sidebar' }).click()
+    const open = width === 1200 ? sidebar(page) : page.getByRole('dialog', { name: 'Sidebar' })
+    const primary = open.getByRole('navigation', { name: 'Primary' })
+    await expect(primary.getByRole('link', { name: 'Editor' })).toBeAttached()
+
+    // A pointer over the sidebar must be able to reach the rows, without an automatic locator scroll.
+    await primary.getByRole('link', { name: 'Overview', exact: true }).hover()
+    await page.mouse.wheel(0, 220)
+    const session = open.getByRole('navigation', { name: 'Sessions' }).locator(`a[data-item="${lantern.id}"]`)
+    await expect(session).toBeInViewport({ ratio: 1 })
+    await session.hover()
+    await page.mouse.wheel(0, 240)
+    const more = open.getByRole('button', { name: 'More', exact: true })
+    await expect(more).toBeInViewport({ ratio: 1 })
+    await more.click()
+    await expect(page.getByRole('menuitem', { name: 'New Helmyard window' })).toBeVisible()
+  })
+}
+
 test('the collapsed sidebar keeps sessions and More reachable in a short window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 360 })
   await page.goto(loadState().baseURL + '/')
