@@ -40,14 +40,22 @@ type codexPhotoRecord struct {
 	} `json:"payload"`
 }
 
-func (r *reading) parseAt(offset int64, raw []byte) parsed {
+func (r *reading) parseAt(offset int64, raw []byte, photoIndex *int) parsed {
 	out := r.parse(raw)
-	if opt := out.codexPhotos; r.lim.localPhotos && opt != nil {
+	if !r.lim.localPhotos {
+		return out
+	}
+	if opt := out.codexPhotos; opt != nil {
 		if photos := opt.photos(r.previousPhotoLine(offset)); len(photos) > 0 {
 			out.entries = codexMessage(opt.item, photos)
 			for i := range out.entries {
 				out.entries[i].At = out.at
 			}
+		}
+	}
+	if out.codexToolOutput {
+		if photos := codexToolPhotos(raw, photoIndex); len(photos) > 0 {
+			out.entries = []Entry{{Kind: KindPhotos, At: out.at, photos: photos}}
 		}
 	}
 	return out
@@ -106,7 +114,7 @@ func (e codexPhotoEntry) photos(raw []byte) []photo {
 		if len(out) == len(paths) || !record.wrapsLocalPhoto(i, paths[len(out)]) {
 			return nil
 		}
-		out = append(out, decodePhotoURL(content.ImageURL))
+		out = append(out, decodePhotoURL(content.ImageURL, pageLimits.read))
 	}
 	if len(out) != len(paths) {
 		return nil
@@ -138,13 +146,14 @@ func (r *codexPhotoRecord) wrapsLocalPhoto(i int, path string) bool {
 	return ok && err == nil && n > 0
 }
 
-func decodePhotoURL(url string) photo {
+func decodePhotoURL(url string, maxBytes int64) photo {
 	dataURL, ok := strings.CutPrefix(url, "data:")
 	mediaType, data, separated := strings.Cut(dataURL, ";base64,")
 	if !ok || !separated || !slices.Contains(photoTypes, mediaType) || data == "" {
 		return photo{}
 	}
-	if n, err := io.Copy(io.Discard, base64.NewDecoder(base64.StdEncoding, strings.NewReader(data))); err != nil || n == 0 {
+	reader := base64.NewDecoder(base64.StdEncoding, strings.NewReader(data))
+	if n, err := io.Copy(io.Discard, io.LimitReader(reader, maxBytes+1)); err != nil || n == 0 || n > maxBytes {
 		return photo{}
 	}
 	return photo{mediaType, data}

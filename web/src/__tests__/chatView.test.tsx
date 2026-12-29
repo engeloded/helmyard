@@ -44,6 +44,19 @@ afterEach(() => {
 })
 
 describe('reading', () => {
+  it('follows all pending pages from the live end', async () => {
+    api.getChat
+      .mockResolvedValueOnce(page([entry('text', { text: 'At the end' })]))
+      .mockResolvedValueOnce(page([entry('text', { text: 'First batch' })], { more: true }))
+      .mockResolvedValueOnce(page([entry('text', { text: 'Second batch' })]))
+      .mockImplementation(async () => nothing())
+    await show()
+    await pass(1000)
+    await pass(1)
+    expect(log().getByText('First batch')).toBeInTheDocument()
+    expect(log().getByText('Second batch')).toBeInTheDocument()
+  })
+
   it('shows text as text, and only links that are safe', async () => {
     api.getChat.mockResolvedValueOnce(page([
       entry('user', { text: '<b>hi</b> **x**' }),
