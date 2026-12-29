@@ -39,7 +39,7 @@ const BELL: Control = ['button', /^Notifications/]
 const THEME: Control = ['button', /^Switch to (light|dark) mode$/]
 const NEW: Control = ['button', 'New session']
 const NEW_TAB: Control = ['button', 'New tab']
-const TAB_BAR: Control[] = ['New tab', 'Split right', 'Split down'].map((name) => ['button', name, 'in the tab bar'])
+const TAB_BAR: Control = ['button', 'New tab', 'in the tab bar']
 const SPLIT: Control = ['button', 'Split this view']
 const RESUME: Control = ['button', 'Resume a conversation']
 const BACK: Control = ['button', 'Back']
@@ -63,7 +63,7 @@ const awayNotice = (path: string, { own }: Terminals): Control => (path === own 
 function expected({ isRich, isAway, isTouch }: Setup, width: number, path: string): Control[] {
   const back = only(path !== '/', BACK)
   const hasSidebar = width >= (isTouch ? 1024 : PHONE_BELOW)
-  const tabBar = only((hasSidebar || !isTouch) && width >= PHONE_BELOW, ...TAB_BAR)
+  const tabBar = only((hasSidebar || !isTouch) && width >= PHONE_BELOW, TAB_BAR)
   if (hasSidebar && width >= SIDEBAR_OPEN_FROM)
     return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_TAB, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More']]
   if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, ...tabBar, ['button', 'More']]
@@ -104,7 +104,7 @@ function openings({ isRich, mode, isTouch }: Setup, width: number): Opening[] {
       ['button', 'Log out'],
     ],
   }
-  return [sheet, { opener: ['button', 'Sessions'], inside: [['link', 'Terminated'], ['button', 'New session'], ['button', 'Close']] }]
+  return [sheet, { opener: ['button', 'Sessions'], inside: [['button', 'New session'], ['button', 'Close']] }]
 }
 
 /** Why a control cannot be used, '' if it can. */
