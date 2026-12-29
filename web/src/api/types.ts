@@ -131,6 +131,7 @@ export interface Wait {
   group_key?: string
   asks: Asks
   prompt?: string
+  plan_preview?: string
   message: string
   since: string
   /** The app did not start this session, so it has no page. */

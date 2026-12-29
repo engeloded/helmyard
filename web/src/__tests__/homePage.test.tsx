@@ -148,6 +148,24 @@ describe('Overview hierarchy', () => {
     expect(screen.getByText('1 running')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'To recover' })).toBeNull()
   })
+
+  it('shows an unavailable server as unknown on Overview', async () => {
+    world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'offline' }]
+    world.snapshot = snapshotOf([{ ...make({ id: 'kf3x9a~a' }), activity: 'working' }], {
+      needs_you: [waitOf({ key: 'kf3x9a~wa', ledger_id: 'kf3x9a~a' })],
+    })
+    renderHome('/?server=kf3x9a')
+    expect(await screen.findByText('1 out of reach')).toBeInTheDocument()
+    expect(screen.getByText('Waiting status is unavailable on this server.')).toBeInTheDocument()
+    expect(screen.queryByText('Nothing needs your attention.')).toBeNull()
+  })
+
+  it('offers Terminated in the detailed roster with the server in its address', async () => {
+    stubScreen(1440)
+    world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' }]
+    renderHome('/sessions?server=kf3x9a')
+    expect(await screen.findByRole('link', { name: 'Terminated' })).toHaveAttribute('href', '/history?show=ended&server=kf3x9a')
+  })
 })
 
 describe('HomePage: progress and pauses', () => {

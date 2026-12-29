@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { arrange, inOrder, keepOrder, waitKeys, type ListGroup } from '@/lib/sessionOrder'
+import { ARRIVALS, arrange, inOrder, keepOrder, waitKeys, type ListGroup } from '@/lib/sessionOrder'
 import type { Listed, ListedSession } from './useSessionSource'
 
 interface Kept {
@@ -8,8 +8,6 @@ interface Kept {
   /** What waited then. */
   waits: ReadonlySet<string>
 }
-
-const ARRIVALS = 'new sessions'
 
 /** While the list is held, keep its order and put newly opened sessions at the end. A new wait goes
  *  to the top at once. `of` names the scope, and `all` includes rows that may have become hidden. */

@@ -12,7 +12,7 @@ import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { plural } from '@/lib/plural'
 import { formatElapsed } from '@/lib/relativeTime'
-import { onServer, type Block, type ListGroup } from '@/lib/sessionOrder'
+import { ARRIVALS, onServer, type Block, type ListGroup } from '@/lib/sessionOrder'
 import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
@@ -84,6 +84,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
       </button>
     )
   }
+  const rowsOf = (block: Block) => [rowOf(block.item), ...shownIn(block).map((helper) => rowOf(helper, true)), ...(block.helpers.length > HELPERS_SHOWN ? [foldRow(block)] : [])]
   const projectRows = (blocks: Block[]) => {
     const projects = new Map<string, { title?: string; rows: ReactNode[] }>()
     for (const block of blocks) {
@@ -91,7 +92,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
       const project = projects.get(key) ?? { title: block.project?.title, rows: [] }
       projects.set(key, {
         ...project,
-        rows: [...project.rows, rowOf(block.item), ...shownIn(block).map((helper) => rowOf(helper, true)), ...(block.helpers.length > HELPERS_SHOWN ? [foldRow(block)] : [])],
+        rows: [...project.rows, ...rowsOf(block)],
       })
     }
     return [...projects].map(([key, { title, rows }]) => title ? (
@@ -109,7 +110,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         </span>
         <span className="ml-auto tabular-nums">{group.outside.length + group.blocks.reduce((sum, { helpers }) => sum + 1 + helpers.length, 0)}</span>
       </h2>
-      {projectRows(group.blocks)}
+      {group.key === ARRIVALS ? group.blocks.flatMap(rowsOf) : projectRows(group.blocks)}
       {group.outside.map((wait) => (
         <OutsideRow key={wait.wait.key} {...wait} from={serverOf(wait.server)} isPhone={isPhone} isAmber={group.key === 'needs you'} />
       ))}

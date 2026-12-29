@@ -30,10 +30,11 @@ type Ask struct {
 	SessionID    string // the app's session, "" for one outside it
 	Cwd          string
 	// ID tells one wait of the conversation from the next.
-	ID     string
-	Asks   marker.Kind
-	Prompt string
-	Since  time.Time
+	ID          string
+	Asks        marker.Kind
+	Prompt      string
+	PlanPreview string
+	Since       time.Time
 	// InTerminal marks what the agent asks before it takes anything from the app. Its hooks do
 	// not tell of it, so nothing but the user in the terminal may answer.
 	InTerminal bool
@@ -213,14 +214,17 @@ func (w *Watcher) judge(m marker.Marker, now time.Time) (Ask, bool, bool) {
 		if !codexWaits(m) {
 			return ask, false, false
 		}
-		if m.Asks == marker.Message && endsWithPlan(m) {
-			ask.Asks, ask.Prompt = marker.Plan, ""
-			return ask, true, false
+		if m.Asks == marker.Message {
+			if plan := codexPlan(m); plan.ID != "" {
+				ask.Asks, ask.Prompt, ask.PlanPreview = marker.Plan, "", previewOf(plan)
+				return ask, true, false
+			}
 		}
 	} else if f.activity.After(m.WrittenAt) {
 		return ask, false, false
 	} else if m.Asks == marker.Dialog && strings.Contains(m.Prompt, claudePlanNotice) {
 		ask.Asks, ask.Prompt = marker.Plan, ""
+		ask.PlanPreview = f.claudePlanPreview(m, path, now)
 	}
 	if m.Asks == marker.Message {
 		ask.Prompt = f.last

@@ -27,6 +27,13 @@ test('Terminated follows the roster server filter from desktop and phone', async
         await expect(main.getByRole('group', { name: 'Servers' })).toBeVisible()
         await main.getByRole('group', { name: 'Servers' }).getByRole('button', { name: 'my-vm' }).click()
         await expect(main.getByRole('link', { name: 'Session list' })).toHaveAttribute('href', /\/sessions\?server=[a-z0-9]{6}$/)
+        if (!isPhone) {
+          await openSessionList(page)
+          await main.getByRole('link', { name: 'Terminated', exact: true }).click()
+          await expect(page).toHaveURL(/\/history\?show=ended&server=[a-z0-9]{6}$/)
+          await expect(main.locator(`[data-session$="~${ended.id}"]`)).toBeVisible()
+          await page.goto(hub.state.baseURL)
+        }
         const reveal = async () => {
           if (isPhone) await page.locator('header').getByRole('button', { name: 'Sessions', exact: true }).tap()
         }

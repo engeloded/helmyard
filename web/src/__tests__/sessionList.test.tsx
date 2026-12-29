@@ -210,7 +210,7 @@ describe('the order while the pointer is in the list', () => {
   it('shows new quiet sessions when a newer snapshot arrives under a stationary pointer', async () => {
     world.snapshot = snapshotOf([session('old', 1)])
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow(snapshotOf([session('new', 2)]))
     expect(names(list)).toEqual([['Open', 'new']])
   })
@@ -220,7 +220,7 @@ describe('the order while the pointer is in the list', () => {
     const { list } = await show()
     const working = row(list, 'working')
     act(() => working.focus())
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow(snapshotOf([session('working', 1, { activity: 'idle' }), session('recent', 2, { activity: 'working' })]))
     expect(within(list).getByRole('region', { name: 'Live' })).toContainElement(working)
     expect(working).toHaveFocus()
@@ -229,10 +229,23 @@ describe('the order while the pointer is in the list', () => {
     expect(names(list)).toEqual([['Live', 'recent'], ['Idle', 'working']])
   })
 
+  it('appends another batch of arrivals without moving an earlier batch by project', async () => {
+    const initial = session('first', 0)
+    world.snapshot = snapshotOf([initial])
+    const { list } = await show()
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
+    const one = [session('one-a', 1), session('one-b', 2)]
+    const two = [session('two-a', 3), session('two-b', 4)]
+    snapshotNow(snapshotOf([initial, ...one, ...two], { groups: [groupOf('one', one.map(({ id }) => id)), groupOf('two', two.map(({ id }) => id))] }))
+    const more = [session('one-c', 5), session('one-d', 6)]
+    snapshotNow(snapshotOf([initial, ...one, ...two, ...more], { groups: [groupOf('one', [...one, ...more].map(({ id }) => id)), groupOf('two', two.map(({ id }) => id))] }))
+    expect(names(list)).toEqual([['Open', 'first'], ['New sessions', 'one-a', 'one-b', 'two-a', 'two-b', 'one-c', 'one-d']])
+  })
+
   it('waits with a move until the pointer leaves, and tells the news in place', async () => {
     world.snapshot = after()
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow(usual())
     expect(names(list)).toEqual(moved)
     expect(row(list, 'beta')).toHaveTextContent('Edit queue.py')
@@ -242,14 +255,14 @@ describe('the order while the pointer is in the list', () => {
 
   it('shows a new wait at once all the same', async () => {
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow(after())
     expect(names(list)).toEqual(moved)
   })
 
   it('shows a session that is new and waits, and a wait from outside', async () => {
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     const now = usual()
     const since = '2026-06-27T12:05:00Z'
     snapshotNow({ ...now, sessions: [...now.sessions, session('fresh', 9)], needs_you: [...now.needs_you, waitOf({ key: 'w2', ledger_id: 'fresh', since }), waitOf({ key: 'w3', name: 'elsewhere', outside: true, since })] })
@@ -262,7 +275,7 @@ describe('the order while the pointer is in the list', () => {
     const now = snapshotOf(all.map((id, i) => session(id, i, i ? { helper_of: 'lead' } : {})), { groups: [groupOf('g', all)] })
     world.snapshot = now
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow({ ...now, needs_you: [waitOf({ ledger_id: 'h4' })] })
     expect(names(list)[0]).toEqual(['Needs you', 'h4'])
   })
@@ -283,7 +296,7 @@ describe('the order while the pointer is in the list', () => {
     const { list } = await show()
     vi.useFakeTimers()
     snapshotNow(after())
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow(usual())
     expect(names(list)).toEqual(moved)
     act(() => void vi.advanceTimersByTime(STILL_MS))

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { DEVICES, PHONE, asksOnScreen, chatOfEachTest, claudeTalk, codexTalk, fromEnd, log, needsPermission, now, planText, sessionURL, smallTargets, typeIn, type Talk } from './chat-talk'
-import { daemonApi, kill, loadState } from './helpers'
+import { authenticate, daemonApi, kill, loadState } from './helpers'
 import { STORAGE_ENV } from './state'
 
 // What the agent changed is read in Chat, and a plan is approved there as it was read.
@@ -28,6 +28,13 @@ const saysWhatToChange = (talk: { line: (type: string, content: unknown) => void
 }
 
 const planCard = (page: Page) => page.getByRole('region', { name: 'The agent wants your approval for its plan' })
+
+async function previewOnOverview(page: Page, session: string, title: string) {
+  await authenticate(page)
+  const card = page.getByRole('region', { name: 'Needs you now' }).locator(`[data-session="${session}"]`)
+  await expect(card.getByText('Plan to review', { exact: true })).toBeVisible()
+  await expect(card.getByText(title, { exact: false })).toBeVisible()
+}
 
 /** The files that the agent changed, read, opened and closed. */
 async function readsChanges(page: Page, talk: Talk, agent: 'Claude' | 'Codex', touch: boolean, open: () => Promise<void>) {
@@ -234,6 +241,7 @@ for (const [device, options] of DEVICES) {
       const talk = await claudeTalk()
       talk.user('Plan how each refund is paid once')
       const first = await claudeAsksForPlan(talk, planText('Pay each refund only once'), { box: true })
+      await previewOnOverview(page, talk.id, 'Pay each refund only once')
       const alerts = async () => ((await daemonApi().get<any>('/sessions/derived')).needs_you as any[]).filter((w) => w.ledger_id === talk.id)
       await expect.poll(async () => (await alerts()).map((w) => `${w.asks} ${w.message}`), { timeout: 15_000 }).toEqual(['plan Plan to approve'])
       await open(page, talk)
@@ -352,6 +360,7 @@ for (const [device, options] of DEVICES) {
         return asksOnScreen(talk, { plan, codex: true, box: true })
       }
       const first = await asks('Pay each refund only once')
+      await previewOnOverview(page, talk.id, 'Pay each refund only once')
       await open(page, talk)
       const card = planCard(page)
       await expect(card.getByRole('heading', { name: 'Pay each refund only once' })).toBeInViewport({ timeout: 15_000 })

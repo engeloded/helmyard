@@ -32,7 +32,7 @@ export async function overviewWorld(page: Page) {
       session_ids: sessions.filter((row) => row.group_key === name).map(({ id }) => id),
     })),
     needs_you: [
-      wait(plan, 'plan', 19, 'Schedule a weekly report and retry failed deliveries.'),
+      { ...wait(plan, 'plan', 19, 'Plan to approve'), plan_preview: 'Schedule a weekly report and retry failed deliveries.' },
       wait(permit, 'dialog', 8, 'Run the thumbnail repair?'),
       wait(question, 'question', 4, 'Which days should the calendar exclude?', true),
       wait(done, 'message', 26, 'Export preferences now save across restarts.'),

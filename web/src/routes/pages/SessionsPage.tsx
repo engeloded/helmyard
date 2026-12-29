@@ -8,6 +8,7 @@ import { NeedsYouZone } from '@/components/NeedsYouZone'
 import { Section } from '@/components/Section'
 import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
 import { SessionListContent } from '@/components/simple/SessionList'
+import { TerminatedLink } from '@/components/simple/TerminatedLink'
 import { buttonVariants } from '@/components/ui/button'
 import { YardSummary } from '@/components/YardSummary'
 import { useListPlace } from '@/hooks/useListPlace'
@@ -30,7 +31,7 @@ export function SessionsPage() {
   usePageTitle('Sessions')
   useListPlace(compact)
   const title = <h1 className="mr-auto text-lg font-semibold">Sessions</h1>
-  const history = <Link to="/history" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Session history</Link>
+  const history = <Link to="/history" search={roster.only === null ? {} : { server: roster.only }} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Session history</Link>
   return (
     <div className="space-y-3" data-plain={compact || undefined}>
       {compact
@@ -42,7 +43,7 @@ export function SessionsPage() {
             onNew={(server = '') => setLaunchOn(server)}
           />
         : <>
-            <div className="flex items-center justify-between gap-3">{title}{history}</div>
+            <div className="flex flex-wrap items-center gap-x-2">{title}{history}<TerminatedLink server={roster.only} /></div>
             <DetailedSessions roster={roster} actionsOf={actionsOf} onNew={() => setLaunchOn('')} />
           </>}
       {compact && snapshot?.sessions.length === 0 && snapshot.needs_you.length === 0 && (

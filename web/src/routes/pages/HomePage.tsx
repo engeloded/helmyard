@@ -40,6 +40,10 @@ export function HomePage() {
   const { snapshot, only, onOnly, questions, finished } = useRosterSnapshot()
   // Projects, activity and what to recover are only of this server.
   const ownShown = only === null || only === ''
+  const unavailable = servers.some(({ key, state, listed }) => (only === null || key === only) && (state !== 'online' || listed === false))
+  const waitingSummary = unavailable
+    ? only === null ? 'No requests from servers that reported their sessions.' : 'Waiting status is unavailable on this server.'
+    : 'Nothing needs your attention.'
   // The server that the dialog starts with, '' for this one.
   const [launchOn, setLaunchOn] = useState<string | null>(null)
   const launch = () => setLaunchOn('')
@@ -73,6 +77,7 @@ export function HomePage() {
         questions={questions}
         finished={finished}
         recover={ownShown ? (snapshot?.recovery_count ?? 0) : 0}
+        unavailable={unavailable}
         isNew={isNew}
         clock={!!healthz && healthz.clock !== false}
       />
@@ -80,7 +85,7 @@ export function HomePage() {
         overview
         waits={questions}
         instead={waitActions}
-        emptyText={snapshot ? 'Nothing needs your attention.' : undefined}
+        emptyText={snapshot ? waitingSummary : undefined}
         rosterLink={<Link to="/sessions" search={{ server: only ?? ALL_ROSTER_SERVERS }} className={OVERVIEW_LINK}>Session list <ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>}
       />
       <ServerFilter only={only} onOnly={onOnly} />

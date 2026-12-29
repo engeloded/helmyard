@@ -17,6 +17,8 @@ export interface ListGroup {
   outside: OutsideWait[]
 }
 
+export const ARRIVALS = 'new sessions'
+
 /** Whether it waits for the user, as far as anybody knows. */
 export const isWaiting = (item: ListedSession) => {
   const view = rosterView(item)

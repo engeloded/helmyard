@@ -115,7 +115,7 @@ function WaitCard({ wait, instead, kind, overview }: { wait: Wait; instead: Need
           </span>
         )}
       </div>
-      <div id={messageId} className={cn('break-words', overview ? 'line-clamp-3 text-sm text-muted-foreground' : kind === 'finished' ? 'line-clamp-2 text-sm' : 'line-clamp-5 text-[15px]')}>{urgent ? wait.prompt || wait.message : wait.message}</div>
+      <div id={messageId} className={cn('break-words', overview ? 'line-clamp-3 text-sm text-muted-foreground' : kind === 'finished' ? 'line-clamp-2 text-sm' : 'line-clamp-5 text-[15px]')}>{urgent ? wait.plan_preview || wait.prompt || wait.message : wait.message}</div>
       <div className={cn(urgent && 'mt-auto flex min-w-0 items-end gap-2')}>
         <div className="min-w-0 flex-1">
           {session ? (

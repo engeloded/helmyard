@@ -185,7 +185,7 @@ describe('the sidebar', () => {
     world.snapshot = { ...now, needs_you: [waitOf({ ledger_id: 'h' })] }
     await show('/history')
     const tiles = await screen.findByRole('navigation', { name: 'Sessions' })
-    fireEvent.pointerEnter(tiles, { pointerType: 'mouse' })
+    fireEvent.pointerMove(tiles, { pointerType: 'mouse' })
     act(() => {
       world.snapshot = { ...now, needs_you: [] }
       told.tell()

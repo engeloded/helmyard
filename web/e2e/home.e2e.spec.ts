@@ -59,10 +59,10 @@ test('the groups stand in the order of the daemon, and a helper under its sessio
 
   const served = async () =>
     (await api.get<{ groups: { title: string }[] }>('/sessions/derived')).groups.map((g) => g.title)
+  await expect.poll(served).toEqual(expect.arrayContaining(['PROJ-1', 'second batch']))
   await openSessionList(page)
   const shown = () =>
     page.getByRole('main').locator('section[aria-label="Live"] section').evaluateAll((all) => all.map((s) => s.getAttribute('aria-label')))
-  await expect.poll(served).toEqual(expect.arrayContaining(['PROJ-1', 'second batch']))
   // Both are read again each time: activity can reorder the groups.
   if (!isMobile) await expect.poll(async () => JSON.stringify(await shown()) === JSON.stringify(await served())).toBe(true)
 

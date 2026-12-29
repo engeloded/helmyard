@@ -41,8 +41,10 @@ type Wait struct {
 	GroupKey  string      `json:"group_key,omitempty"`
 	Asks      marker.Kind `json:"asks"`
 	Prompt    string      `json:"prompt,omitempty"`
-	Message   string      `json:"message"`
-	Since     time.Time   `json:"since"`
+	// PlanPreview is for the live roster, and is never copied to an Event.
+	PlanPreview string    `json:"plan_preview,omitempty"`
+	Message     string    `json:"message"`
+	Since       time.Time `json:"since"`
 	// Outside marks a session the app did not start.
 	Outside bool `json:"outside"`
 	// InTerminal marks a question that only the session's terminal can answer.
@@ -150,7 +152,7 @@ func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 	row, known := rows[ask.SessionID]
 	w := Wait{
 		Key: Key(ask), SessionID: ask.Conversation, Cwd: ask.Cwd,
-		Asks: ask.Asks, Prompt: ask.Prompt, Message: what(ask.Asks), Since: ask.Since, Outside: ask.SessionID == "", InTerminal: ask.InTerminal, TurnEnd: ask.TurnEnd,
+		Asks: ask.Asks, Prompt: ask.Prompt, PlanPreview: ask.PlanPreview, Message: what(ask.Asks), Since: ask.Since, Outside: ask.SessionID == "", InTerminal: ask.InTerminal, TurnEnd: ask.TurnEnd,
 		Name: "session in " + filepath.Base(ask.Cwd),
 	}
 	if known {

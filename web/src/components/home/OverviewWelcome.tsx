@@ -4,11 +4,12 @@ import { plural } from '@/lib/plural'
 import { viewOf, waitFor } from '@/lib/sessionState'
 import { HomeClock } from './HomeClock'
 
-export function OverviewWelcome({ snapshot, questions, finished, recover, isNew, clock }: {
+export function OverviewWelcome({ snapshot, questions, finished, recover, unavailable, isNew, clock }: {
   snapshot: Snapshot | null
   questions: Wait[]
   finished: Wait[]
   recover: number
+  unavailable: boolean
   isNew: boolean
   clock: boolean
 }) {
@@ -16,13 +17,15 @@ export function OverviewWelcome({ snapshot, questions, finished, recover, isNew,
   const views = snapshot?.sessions.map((session) => viewOf(session, waitFor(snapshot, session.id), isAway(session.id))) ?? []
   const count = (view: (typeof views)[number]) => views.filter((value) => value === view).length
   const running = count('running')
-  const open = views.filter((view) => view !== 'ended').length
+  const away = count('away')
+  const open = views.length - count('ended') - away
   const summary = [
     running && `${running} running`,
     finished.length && plural(finished.length, 'finished turn'),
     recover && `${recover} to recover`,
+    away && `${away} out of reach`,
   ].filter(Boolean).join(' · ')
-  const fallback = open ? `${open} open` : questions.length ? plural(questions.length, 'request') + ' waiting' : 'No sessions are open.'
+  const fallback = open ? `${open} open` : questions.length ? plural(questions.length, 'request') + ' waiting' : unavailable ? 'Some sessions are unavailable.' : 'No sessions are open.'
   return (
     <div className="relative isolate grid min-w-0 items-center gap-3.5 overflow-hidden rounded-[1.125rem] border border-primary/20 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.19),transparent_78%)] bg-card px-4 py-4 before:pointer-events-none before:absolute before:-z-10 before:-right-24 before:-top-44 before:h-80 before:w-[28rem] before:-rotate-[25deg] before:rounded-[50%] before:border before:border-primary/15 after:pointer-events-none after:absolute after:-z-10 after:-right-36 after:-top-52 after:h-96 after:w-[33rem] after:-rotate-[25deg] after:rounded-[50%] after:border after:border-primary/15 @[40rem]:min-h-[10.625rem] @[40rem]:grid-cols-[minmax(0,1fr)_auto] @[40rem]:gap-5 @[40rem]:px-8 @[40rem]:py-6">
       <div className="min-w-0">
