@@ -45,7 +45,7 @@ export function PaneShell() {
   useWindowKeys()
   useSystemBack()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const isSession = pathname.startsWith('/sessions/')
+  const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
   const isEditor = pathname === '/editor'
 
   const shell: ShellState = {

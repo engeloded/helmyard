@@ -149,7 +149,7 @@ test.describe('with VS Code', () => {
     await editor.close()
 
     // From the list: the menu of the row, and a click with the key for another window on the row itself.
-    await page.goto(baseURL + '/')
+    await page.goto(baseURL + '/sessions')
     await page.getByRole('button', { name: 'Actions for two windows' }).click()
     const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Open in new window' }).click()])
     await expect(other).toHaveURL(`${baseURL}/sessions/${session.id}`)
@@ -157,7 +157,7 @@ test.describe('with VS Code', () => {
     await other.close()
     const [clicked] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Open session two windows' }).click({ modifiers: ['Shift'] })])
     await expect(clicked).toHaveURL(`${baseURL}/sessions/${session.id}`)
-    await expect(page).toHaveURL(baseURL + '/')
+    await expect(page).toHaveURL(baseURL + '/sessions')
     await clicked.close()
     await kill(session.id)
   })

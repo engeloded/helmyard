@@ -1,4 +1,4 @@
-import { Code, MonitorDot, Play, Search } from 'lucide-react'
+import { Code, House, Play, Search } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { StateDot } from '@/components/StateDot'
 import { useSessionSource, type ListedSession } from '@/hooks/useSessionSource'
@@ -67,7 +67,7 @@ export function Picker({ id, ws, desk, onNew, onFlash }: PickerProps) {
   }
   const pages: Offer[] = [
     ...(healthz?.editor?.installed ? [{ key: 'editor', name: 'Editor', hint: 'VS Code', mark: <Code aria-hidden="true" className={ICON} />, choose: () => open(editorPagePath(healthz.default_cwd)) }] : []),
-    { key: 'sessions', name: 'Sessions', hint: 'All of them', mark: <MonitorDot aria-hidden="true" className={ICON} />, choose: () => open('/') },
+    { key: 'overview', name: 'Overview', hint: 'What needs your attention', mark: <House aria-hidden="true" className={ICON} />, choose: () => open('/') },
     { key: 'new', name: 'New session', mark: <Play aria-hidden="true" className={ICON} />, choose: onNew },
   ]
   const words = query.trim().toLowerCase()

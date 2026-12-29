@@ -35,7 +35,7 @@ async function visitor(browser: Browser, world: World, options: Parameters<Brows
   const page = await context.newPage()
   await page.goto(`${world.state.baseURL}/login#code=${world.login().code}`)
   await page.getByRole('button', { name: 'Log in' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   // A phone's browser is offered to install the app, which would hide part of the page.
   if (options?.isMobile) await page.getByRole('button', { name: 'Not now' }).click()
   return { context, page }

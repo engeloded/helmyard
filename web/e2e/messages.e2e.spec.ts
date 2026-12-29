@@ -3,7 +3,7 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { DEVICES, capturePane, launch, log, sessionURL, typeIn } from './chat-talk'
-import { authenticate, kill, loadState, tmux } from './helpers'
+import { openSessionList, authenticate, kill, loadState, tmux } from './helpers'
 
 // Messages between sessions, sent with the command line and typed into an agent's input box
 // (fake-talk.py's box). A session gets none in its first 15 seconds, and is looked at every 3.
@@ -35,7 +35,8 @@ for (const [device, options] of DEVICES) {
 
         const id = helmyard(from.id, 'send', to.id, file('letter', 'please look\nat two lines'))
         await authenticate(page)
-        await expect(page.locator(`[data-session="${to.id}"]`)).toContainText('1 message waits')
+        await openSessionList(page)
+        await expect(page.getByRole('main').locator(`[data-session="${to.id}"]`)).toContainText('1 message waits')
         await expect.poll(() => helmyard(from.id, 'message', 'status', id), DELIVERY).toContain('something is typed in its input box')
 
         await page.goto(sessionURL(to.id))

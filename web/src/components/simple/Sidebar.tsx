@@ -15,10 +15,8 @@ import { Brand, isActive, navItems, type NavItem } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
-import { asOverview } from './pages'
 import { Rail } from './Rail'
 import { SessionList } from './SessionList'
-import { ViewButton } from './ViewButton'
 import { WaitNews } from './WaitNews'
 
 interface SidebarProps {
@@ -28,7 +26,7 @@ interface SidebarProps {
   onNew: (server?: string) => void
 }
 
-/** Sidebar is the simple view's way around: the sessions, the pages and what the header has otherwise.
+/** Sidebar keeps the sessions, navigation and app controls beside the page.
  *  It collapses to a column of tiles, and in a narrow window it opens over the page. */
 export function Sidebar({ bell, install, onNew }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
@@ -106,8 +104,7 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
   const { healthz, openPalette, openResume, hasTabs } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  // Beside panes the page of sessions has them all, since a pane has no list next to it.
-  const pages = hasTabs ? navItems(healthz) : navItems(healthz).map(asOverview)
+  const pages = navItems(healthz)
   const link = (item: NavItem, className?: string) => {
     const active = isActive(pathname, item)
     return (
@@ -158,7 +155,6 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
       </div>
       <div className="flex shrink-0 items-center border-t border-border py-1.5 pl-3 pr-1.5">
         {pages.filter((item) => item.to === '/settings').map((item) => link(item, 'min-w-0 flex-1'))}
-        {!hasTabs && <ViewButton side="top" />}
         <ModeToggle />
         <MoreMenu install={install} side="top" />
       </div>

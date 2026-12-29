@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { authenticate, daemonApi, kill, launch, loadState, showTerminal } from './helpers'
+import { openSessionList, authenticate, daemonApi, kill, launch, loadState, showTerminal } from './helpers'
 
 // The short road of each agent: started, in the list, on its terminal, and resumed after its end.
 
@@ -9,6 +9,7 @@ test('@small the app starts and shows a live terminal of a shell', async ({ page
   const refused: string[] = []
   page.on('console', (message) => /content security policy/i.test(message.text()) && refused.push(message.text()))
   await authenticate(page)
+  await openSessionList(page)
   await page.locator(`main [data-session="${session.id}"] a`).click()
   await showTerminal(page)
   await page.locator('.xterm-screen').click()

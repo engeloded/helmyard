@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { authenticate, daemonApi, hasTmux, kill, launch, loadState, type SessionRow, showTerminal } from './helpers'
+import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch, loadState, type SessionRow, showTerminal } from './helpers'
 
 // Sessions that are only a shell, and what the header does on a narrow screen with a mouse.
 
@@ -23,10 +23,18 @@ test('a shell is opened from the dialog and from a folder, and is its terminal',
   expect(hasTmux(session.tmux_session)).toBe(true)
 
   await authenticate(page)
+  await openSessionList(page)
   const pane = page.locator(`main [data-session="${first}"]`)
-  await expect(pane.locator('[data-shell]')).toBeVisible()
+  await expect(pane.locator('[data-shell], .lucide-square-terminal')).toBeVisible()
   await expect(pane).toContainText('shell')
-  await page.getByRole('button', { name: /^Open a shell in / }).first().click()
+  if (isMobile) {
+    await page.getByRole('button', { name: 'New session' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Shell', exact: true }).click()
+    await page.getByRole('dialog').getByLabel('Folder').fill(loadState().work)
+    await page.getByRole('dialog').getByRole('button', { name: 'Open shell' }).click()
+  } else {
+    await page.getByRole('button', { name: /^Open a shell in / }).first().click()
+  }
   await expect(page).toHaveURL(/\/sessions\//)
   await expect(page.locator('.xterm')).toBeVisible()
   const second = idIn(page.url())
@@ -48,12 +56,12 @@ test('the parts of the header do not overlap between a phone and a desktop', asy
   test.skip(isMobile, 'a phone has its dock at the bottom')
   const session = await launch('shell', 'narrow')
   await authenticate(page)
-  await page.locator(`main [data-session="${session.id}"] a`).click()
+  await page.locator(`[data-sidebar] a[data-item="${session.id}"]`).click()
   await showTerminal(page)
   for (const width of [768, 800, 970, 1024, 1279, 1280]) {
     await page.setViewportSize({ width, height: 800 })
-    const header = page.locator('header')
-    await expect(header.getByRole('link', { name: 'Settings' })).toBeVisible()
+    const header = page.getByRole('complementary', { name: 'Sidebar' })
+    await expect(header.getByRole('button', { name: 'Search or start anything' })).toBeVisible()
     const boxes = await header.locator('a, button').evaluateAll((all) =>
       all.map((el) => ({ name: el.getAttribute('aria-label') ?? el.textContent, ...el.getBoundingClientRect().toJSON() })).filter((b) => b.width > 1))
     for (const [i, a] of boxes.entries()) {
@@ -64,9 +72,7 @@ test('the parts of the header do not overlap between a phone and a desktop', asy
         expect(apart, `${a.name} and ${b.name} at ${width}`).toBe(true)
       }
     }
-    const brand = await header.getByText('Helmyard', { exact: true }).boundingBox()
-    const dock = (await header.locator('.dock').boundingBox())!
-    if (brand && brand.width > 1) expect(brand.x + brand.width).toBeLessThanOrEqual(dock.x)
+
   }
   await kill(session.id)
 })

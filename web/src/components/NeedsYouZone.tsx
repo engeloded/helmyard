@@ -1,7 +1,9 @@
 import { useId } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ServerLabel } from '@/components/ServerLabel'
+import { Section } from '@/components/Section'
 import { SessionMenu, SessionMenuItems } from '@/components/SessionActions'
+import { useOpens } from '@/hooks/useOpens'
 import type { ActionsOf } from '@/components/SessionDialogs'
 import { SessionFacts } from '@/components/SessionRow'
 import { StateDot } from '@/components/StateDot'
@@ -32,14 +34,13 @@ export function NeedsYouZone({ waits, instead, kind = 'needs' }: NeedsYouZonePro
   const { title } = KINDS[kind]
   if (waits.length === 0) return null
   return (
-    <section aria-label={title}>
-      <h2 className="sr-only">{title} ({waits.length})</h2>
+    <Section collapsible title={title} aside={<span className="tabular-nums">{waits.length}</span>}>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {waits.map((wait) => (
           <WaitCard key={wait.key} wait={wait} instead={instead} kind={kind} />
         ))}
       </div>
-    </section>
+    </Section>
   )
 }
 
@@ -53,14 +54,16 @@ function WaitCard({ wait, instead, kind }: { wait: Wait; instead: NeedsYouZonePr
   const lead = session?.helper_of ? instead?.snapshot.sessions.find((s) => s.id === session.helper_of) : undefined
   const group = session && instead?.snapshot.groups.find((g) => g.session_ids.includes(session.id))
   const actions = session && instead?.actionsOf(session)
+  const opens = useOpens()
   const point = usePointMenu(session && actions && <SessionMenuItems session={session} href={sessionHref(session.id, answerView(wait).view)} {...actions} />)
   return (
-    <div data-session={id} onContextMenu={session && session.state !== 'stopping' ? point.onContextMenu : undefined} className={cn(pane, 'relative min-w-0 space-y-1 rounded-[1.375rem] px-4 py-3.5', id && 'hover:brightness-[1.03]')}>
+    <div data-session={id} onContextMenu={session && session.state !== 'stopping' ? point.onContextMenu : undefined} className={cn(pane, 'relative min-w-0 rounded-[1.375rem] px-4', kind === 'finished' ? 'space-y-0.5 py-2' : 'space-y-1 py-3.5', id && 'hover:brightness-[1.03]')}>
       <div className="flex items-center gap-2.5" title={wait.name}>
         <StateDot {...LOOKS[view]} />
         {id ? (
           <Link
             to="/sessions/$sessionId"
+            {...opens(false)}
             params={{ sessionId: id }}
             search={answerView(wait)}
             aria-label={`Open session ${wait.name}`}
@@ -82,7 +85,7 @@ function WaitCard({ wait, instead, kind }: { wait: Wait; instead: NeedsYouZonePr
           </span>
         )}
       </div>
-      <div id={messageId} className="line-clamp-5 break-words text-[15px]">{wait.message}</div>
+      <div id={messageId} className={cn('break-words', kind === 'finished' ? 'line-clamp-2 text-sm' : 'line-clamp-5 text-[15px]')}>{wait.message}</div>
       {session ? (
         <SessionFacts session={session} helperOf={lead && sessionLabel(lead)}>
           {group?.url ? (

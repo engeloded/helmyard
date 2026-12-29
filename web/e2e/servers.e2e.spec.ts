@@ -16,7 +16,7 @@ for (const loggedIn of [true, false]) {
     const opened = context.waitForEvent('page')
     await page.getByRole('link', { name: 'Desk' }).click()
     const app = await opened
-    if (loggedIn) await expect(app.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    if (loggedIn) await expect(app.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     else await expect(app).toHaveURL(`${baseURL}/login`)
     await context.close()
   })
@@ -34,7 +34,7 @@ test('the menu, the sheet of a phone and the palette open the other server', asy
         const opened = context.waitForEvent('page')
         await act()
         const app = await opened
-        await expect(app.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+        await expect(app.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
         expect(new URL(app.url()).origin).toBe(baseURL)
         expect(await app.evaluate(() => [window.opener, document.referrer])).toEqual([null, ''])
         await app.close()

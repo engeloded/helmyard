@@ -28,8 +28,6 @@ import { useShell } from '@/routes/shellContext'
 import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
 import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
-import { asOverview } from './pages'
-import { ViewButton } from './ViewButton'
 
 interface RailProps {
   bell: ReactNode
@@ -67,7 +65,7 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
   const items = [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
   const { keys, tabIndexOf } = useListKeys(list, items, open)
   useOpenInView(list, items, open, source.isWhole)
-  const opens = useOpens()
+  const opens = useOpens(true)
   const [pointed, setPointed] = useState('')
   const point = usePointMenu(<OpenInItems href={pointed} />)
   const button = 'min-tap-44 shrink-0 text-muted-foreground'
@@ -174,8 +172,7 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
       <div className="no-scrollbar grid min-h-14 auto-rows-max justify-items-center gap-1 overflow-y-auto border-t border-border pt-1.5">
         {!hasTabs && <NewTabButton sidebar side="right" />}
         {!hasTabs && <SidebarSplitMenu side="right" />}
-        {!hasTabs && <ViewButton side="right" />}
-        <MoreMenu install={install} side="right" pages={hasTabs ? navItems(healthz) : navItems(healthz).map(asOverview)} />
+        <MoreMenu install={install} side="right" pages={navItems(healthz)} />
       </div>
     </>
   )

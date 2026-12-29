@@ -13,8 +13,8 @@ const all: Healthz = { status: 'ok', github: 'on', tasks: 'jira', editor: { inst
 
 it('has a place in the menu only while it is on', () => {
   const labels = (healthz: Healthz) => navItems(healthz).map((item) => item.label)
-  expect(labels({ status: 'ok', github: 'off' })).toEqual(['Sessions', 'History', 'Settings'])
-  expect(labels({ status: 'ok', github: 'on' })).toEqual(['Sessions', 'History', 'Pull requests', 'Settings'])
+  expect(labels({ status: 'ok', github: 'off' })).toEqual(['Overview', 'History', 'Settings'])
+  expect(labels({ status: 'ok', github: 'on' })).toEqual(['Overview', 'History', 'Pull requests', 'Settings'])
 })
 
 describe('the dock of a phone', () => {
@@ -25,12 +25,12 @@ describe('the dock of a phone', () => {
     return within(nav).getAllByRole('link').map((link) => link.textContent)
   }
   it('calls it PRs', async () => {
-    expect(await dock({ status: 'ok', github: 'on' })).toEqual(['Sessions', 'PRs', 'Settings'])
+    expect(await dock({ status: 'ok', github: 'on' })).toEqual(['Overview', 'PRs', 'Settings'])
   })
   it('leaves it out when there are five pages', async () => {
-    expect(await dock(all)).toEqual(['Sessions', 'Tasks', 'Editor', 'Settings'])
+    expect(await dock(all)).toEqual(['Overview', 'Tasks', 'Editor', 'Settings'])
   })
   it('has it with four', async () => {
-    expect(await dock({ ...all, tasks: 'off' })).toEqual(['Sessions', 'PRs', 'Editor', 'Settings'])
+    expect(await dock({ ...all, tasks: 'off' })).toEqual(['Overview', 'PRs', 'Editor', 'Settings'])
   })
 })

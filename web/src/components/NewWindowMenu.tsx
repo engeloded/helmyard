@@ -5,7 +5,7 @@ import { Tip } from '@/components/ui/tip'
 import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { useShell } from '@/routes/shellContext'
 
-/** NewWindowMenu opens another window of the whole app or of the editor, from the header of the full view.
+/** NewWindowMenu opens another window of the whole app or of the editor, from the header when space allows.
  *  The installed app has no other way to do this; from a browser's tab it is another tab. */
 export function NewWindowMenu() {
   const { healthz } = useShell()

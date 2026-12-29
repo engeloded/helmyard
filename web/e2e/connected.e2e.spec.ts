@@ -3,7 +3,7 @@ import * as path from 'node:path'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
-import { daemonApi, launch, showTerminal, tmux } from './helpers'
+import { openSessionList, daemonApi, launch, showTerminal, tmux } from './helpers'
 import { twoServers } from './two-servers'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
@@ -21,17 +21,20 @@ test('the sessions of a connected server are in the list, and one of them works 
       const asked: string[] = []
       page.on('request', (request) => asked.push(new URL(request.url()).origin))
       await page.goto(hub.state.baseURL)
-      const row = page.getByRole('link', { name: 'Open session far away' })
+      await openSessionList(page)
+      const main = page.getByRole('main')
+      const row = main.getByRole('link', { name: /far away/ })
       await expect(row).toBeVisible()
-      await expect(page.locator('[data-session] [data-server]').first()).toContainText('my-vm')
+      await expect(main.locator('[data-session] [data-server]').first()).toContainText('my-vm')
       await page.screenshot({ path: test.info().outputPath(`home-${phone ? 'phone' : 'desktop'}.png`), fullPage: true })
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 
-      const filter = page.getByRole('group', { name: 'Servers' })
-      await filter.getByRole('button').nth(1).click()
+      const filter = phone ? main.getByRole('radiogroup', { name: 'Server', exact: true }) : main.getByRole('group', { name: 'Servers', exact: true })
+      const role = phone ? 'radio' : 'button'
+      await filter.getByRole(role).nth(1).click()
       await expect(row).toBeHidden()
-      await filter.getByRole('button', { name: 'my-vm' }).click()
-      await expect(page).toHaveURL(/\?server=[a-z0-9]{6}$/)
+      await filter.getByRole(role, { name: 'my-vm' }).click()
+      if (!phone) await expect(page).toHaveURL(/\?server=[a-z0-9]{6}$/)
       await page.reload()
       await row.click()
 
@@ -71,7 +74,7 @@ test('the sessions of a connected server are in the list, and one of them works 
   }
 })
 
-test('the simple view has them beside its own, by name and by filter', async ({ browser }) => {
+test('the session list shows them beside its own, by name and by filter', async ({ browser }) => {
   test.setTimeout(120_000)
   const { hub, there, teardown } = await twoServers(() => launch('shell', 'near by'))
   try {
@@ -81,9 +84,8 @@ test('the simple view has them beside its own, by name and by filter', async ({ 
       const isPhone = size === 'phone'
       const context = await browser.newContext({ viewport, isMobile: isPhone, hasTouch: isPhone, storageState: hub.storage })
       const page = await context.newPage()
-      await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
       const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`simple-${name}-${size}.png`) })
-      await page.goto(hub.state.baseURL)
+      await page.goto(hub.state.baseURL + (isPhone ? '/sessions' : ''))
       if (size === 'narrow') await page.getByRole('button', { name: 'Open the sidebar' }).click()
       const list = page.getByRole('navigation', { name: 'Sessions' }).filter({ visible: true }).last()
       const [near, far] = ['near by', 'far away'].map((name) => list.locator(`[data-name="${name}"]`))
@@ -112,7 +114,6 @@ test('the simple view has them beside its own, by name and by filter', async ({ 
     // The other server goes away: what ran there stays in sight, and nothing else is lost.
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: hub.storage })
     const page = await context.newPage()
-    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
     await page.goto(hub.state.baseURL)
     const far = page.locator('[data-session-list] [data-name="far away"]')
     await expect(far).toBeVisible()
@@ -134,7 +135,7 @@ test('the bell has the questions of a connected server, also those from while th
     const first = await claudeTalk()
     const context = await browser.newContext({ storageState: hub.storage })
     const page = await context.newPage()
-    await page.goto(hub.state.baseURL)
+    await page.goto(hub.state.baseURL + '/sessions')
     await expect(page.locator('[data-session] [data-server]').first()).toContainText('my-vm')
     // The link is new, and what waited before it would not count as unread.
     await page.waitForTimeout(4_000)
@@ -149,7 +150,7 @@ test('the bell has the questions of a connected server, also those from while th
     for (const phone of [false, true]) {
       const again = await browser.newContext(phone ? { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage } : { storageState: hub.storage })
       const view = await again.newPage()
-      await view.goto(hub.state.baseURL)
+      await view.goto(hub.state.baseURL + '/sessions')
       await expect(view.locator('[data-session] [data-server]').first()).toContainText('my-vm', { timeout: 20_000 })
       await view.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
       // The test logs in anew after the restart, which the bell has as well.
@@ -251,7 +252,6 @@ test('a finished turn of a connected server is seen there once its page is looke
 
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: hub.storage })
     const page = await context.newPage()
-    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
     await page.goto(hub.state.baseURL)
     const far = page.locator('[data-session-list]').getByRole('region', { name: 'Finished' }).locator('a[data-item]')
     await expect(far).toHaveCount(1)
@@ -273,28 +273,27 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     const shell = await launch('shell', 'far away')
     const talk = await claudeTalk()
     const contexts: BrowserContext[] = []
-    const open = async (view: 'full' | 'simple', phone: boolean, at: string) => {
+    const open = async (phone: boolean, at: string) => {
       const context = await browser.newContext(phone ? { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage } : { storageState: hub.storage })
       contexts.push(context)
       const page = await context.newPage()
-      await page.addInitScript((view) => localStorage.setItem('helmyard-view', view), view)
       await page.goto(hub.state.baseURL + at)
       return page
     }
-    const home = await open('full', false, '/')
-    await expect(home.locator('[data-session] [data-server]').filter({ hasText: 'my-vm' })).toHaveCount(2)
+    const home = await open(false, '/sessions')
+    await expect(home.locator('main [data-session] [data-server]').filter({ hasText: 'my-vm' })).toHaveCount(2)
     const key = (await (await home.request.get(`${hub.state.baseURL}/api/servers`)).json()).items[0].key as string
-    const terminal = await open('full', false, `/sessions/${key}~${shell.id}`)
+    const terminal = await open(false, `/sessions/${key}~${shell.id}`)
     await showTerminal(terminal)
-    const chat = await open('simple', true, `/sessions/${key}~${talk.id}`)
+    const chat = await open(true, `/sessions/${key}~${talk.id}`)
     const box = chat.getByRole('textbox', { name: 'Message' })
     await box.fill('typed before the VPN went off')
-    const small = await open('full', true, `/sessions/${key}~${shell.id}`)
+    const small = await open(true, `/sessions/${key}~${shell.id}`)
     await showTerminal(small)
     // A terminal of the main server has nothing to do with it.
-    const own = await open('full', false, `/sessions/${atHome}`)
+    const own = await open(false, `/sessions/${atHome}`)
     await showTerminal(own)
-    const pages = { home, terminal, small, own, chat, settings: await open('full', true, '/settings'), list: await open('simple', true, '/'), history: await open('simple', false, '/history') }
+    const pages = { home, terminal, small, own, chat, settings: await open(true, '/settings'), list: await open(true, '/sessions'), history: await open(false, '/history') }
     await home.waitForTimeout(4_000) // the hub knows what waited before
 
     // No terminal changes its size, which would paint the agent anew.
@@ -320,7 +319,7 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     await expect(home.getByText('(offline)').first()).toBeVisible()
     // Nothing claims to know how they stand.
     await expect(home.getByText('One is open. Two are out of reach.')).toBeVisible()
-    await expect(home.locator('[data-session]').getByText('not known')).toHaveCount(2)
+    await expect(home.locator('main [data-session]').getByText('not known')).toHaveCount(2)
     await expect(terminal.getByText('running', { exact: true })).toHaveCount(0)
     const refused = await home.evaluate(async (key) => {
       const began = Date.now()

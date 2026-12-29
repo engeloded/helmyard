@@ -211,12 +211,12 @@ test('the text of the file tells its wrong lines, and a file that changed is not
 
   // Leaving asks first.
   await text(page).fill('# gone\n')
-  await page.getByRole('link', { name: 'Sessions' }).first().click()
+  await page.getByRole('link', { name: 'Overview' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Stay' }).click()
   await expect(text(page)).toHaveValue('# gone\n')
-  await page.getByRole('link', { name: 'Sessions' }).first().click()
+  await page.getByRole('link', { name: 'Overview' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
 })
 
 test('the prompt to go on with is a box in the Settings, which fits the screen', async ({ page, isMobile }) => {

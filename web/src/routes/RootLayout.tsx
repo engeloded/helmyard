@@ -21,7 +21,6 @@ import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Sidebar } from '@/components/simple/Sidebar'
 import { WaitNews } from '@/components/simple/WaitNews'
-import { ViewButton } from '@/components/simple/ViewButton'
 import { ToastProvider } from '@/components/ui/toast'
 import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
 import { TabBar } from '@/components/workspace/TabBar'
@@ -43,7 +42,7 @@ import { useInstallPrompt } from '@/lib/useInstallPrompt'
 import { useSetupOffer } from '@/hooks/useSetupOffer'
 import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
 import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
-import { useLayout } from '@/lib/view'
+import { useSidebarLayout } from '@/lib/view'
 import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
 import { SHORTCUT } from '@/lib/shortcut'
@@ -99,7 +98,7 @@ function Shell() {
   const launch = (server = '') => setLaunchOn(server)
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
-  // With tabs and panes the pages are in frames, and the sidebar beside them is there in every view.
+  // With tabs and panes the pages are in frames beside the sidebar.
   const workspace = useWorkspace({ toast, openPalette: palette.open, openResume: () => setResumeOpen(true) })
   useSystemBack()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -115,10 +114,8 @@ function Shell() {
   // that case). Do NOT also check useIsMobile directly here — useCoarsePointer
   // already composes it, so `useCoarsePointer() || useIsMobile()` would be
   // redundant.
-  // Where the simple view has its sidebar, that takes the place of both shells' header and dock.
-  const chosenLayout = useLayout()
-  const layout = workspace.isActive ? 'sidebar' : chosenLayout
-  const hasSidebar = layout === 'sidebar'
+  const sidebarLayout = useSidebarLayout()
+  const hasSidebar = workspace.isActive || sidebarLayout
   const sidebar = useSidebar()
   const showMobileShell = useCoarsePointer() && !hasSidebar
 
@@ -136,7 +133,8 @@ function Shell() {
 
   // A terminal, a chat and the editor need the whole height, so the dock is in the header there. On
   // a phone the editor takes the place of the header too.
-  const fillsPage = pathname.startsWith('/sessions/') || pathname === '/editor'
+  const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
+  const fillsPage = isSession || pathname === '/editor'
   const editorOpen = pathname === '/editor' && !!healthz?.editor?.running
   const showHeader = !hasSidebar && !(showMobileShell && editorOpen)
 
@@ -181,7 +179,7 @@ function Shell() {
 
   const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} github={healthz?.github} pulls={snapshot?.pulls?.updated_at} waits={snapshot?.needs_you} servers={servers} selfName={selfName} />
 
-  // The page keeps its place among these elements in every layout, so that a switch of the view loses
+  // The page keeps its place when the window changes size, so that a change in layout loses
   // neither the open session nor what was typed.
   return (
     <ShellContext.Provider value={shell}>
@@ -204,7 +202,7 @@ function Shell() {
         >
           <Canopy />
           {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} />}
-          {layout === 'list' && <WaitNews />}
+          {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             {showHeader && (
               <header
@@ -233,8 +231,7 @@ function Shell() {
                   {bell}
                   {!showMobileShell && (
                     <>
-                      {!pathname.startsWith('/sessions/') && <HeaderSplitMenu />}
-                      <ViewButton />
+                      {!isSession && <HeaderSplitMenu />}
                       <NewWindowMenu />
                       <ModeToggle />
                       <ServersMenu />
@@ -271,10 +268,6 @@ function Shell() {
                             Secondary controls: theme, daemon status, install.
                           </SheetDescription>
                           <div className="flex flex-col divide-y divide-border">
-                            <div className="flex items-center justify-between gap-3 px-4 py-3">
-                              <span className="text-sm text-muted-foreground">{layout === 'full' ? 'Full view' : 'Simple view'}</span>
-                              <ViewButton />
-                            </div>
                             <div className="flex items-center justify-between gap-3 px-4 py-3">
                               <span className="text-sm text-muted-foreground">Theme</span>
                               <ModeToggle />

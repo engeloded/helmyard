@@ -122,7 +122,7 @@ test.describe('on a computer', () => {
     await give(page, 'paste', [{ name: 'a.png', mimeType: 'image/png' }])
     await expect(status(page)).toContainText('Uploading photo…')
     const name = (await page.title()).split(' — ')[0].split(' · ')[0]
-    await page.getByRole('link', { name: 'Sessions' }).first().click()
+    await page.getByRole('link', { name: 'Overview' }).first().click()
     await expect(page.locator('.xterm-screen')).toHaveCount(0)
     fail()
     const toast = page.getByRole('listitem').filter({ hasText: 'Photo for' })
@@ -149,7 +149,7 @@ test.describe('on a computer', () => {
     })
     await give(page, 'paste', [{ name: 'a.png', mimeType: 'image/png' }])
     await expect(status(page)).toContainText('Uploading photo…')
-    await page.getByRole('link', { name: 'Sessions' }).first().click()
+    await page.getByRole('link', { name: 'Overview' }).first().click()
     await page.locator(`a[href="/sessions/${other.id}"]`).first().click()
     await showTerminal(page)
     release()

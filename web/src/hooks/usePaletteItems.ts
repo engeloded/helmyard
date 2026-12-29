@@ -1,7 +1,7 @@
 import { useAway } from '@/hooks/useAway'
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { CircleCheck, AppWindow, ArrowDown, History, LayoutGrid, Moon, PanelLeft, Play, RotateCcw, Server, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
+import { CircleCheck, AppWindow, ArrowDown, History, MonitorDot, Moon, PanelLeft, Play, RotateCcw, Server, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
 import { getHistory, getHome } from '@/api/client'
 import type { Home, PastSession, Session, Wait } from '@/api/types'
 import { useTheme } from '@/components/ui/theme-provider'
@@ -16,7 +16,7 @@ import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { openServer } from '@/lib/servers'
 import { inOrder, arrange } from '@/lib/sessionOrder'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
-import { useLayout, viewChoice } from '@/lib/view'
+import { useSidebarLayout } from '@/lib/view'
 import { navItems } from '@/routes/Nav'
 import { isQuestion, LOOKS, questionsOf, viewOf } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
@@ -89,24 +89,21 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
   const asking = questionsOf(snapshot)
   const dark = mode === 'dark'
 
-  // The simple view goes from one session to another, so the open one is not among the choices there.
-  const layout = useLayout()
+  // The palette offers other sessions, leaving out the open one.
+  const hasSidebar = useSidebarLayout()
   const sidebar = useSidebar()
   const source = useSessionSource()
-  const opened = useOpenSession()
-  const here = layout === 'full' ? undefined : opened
+  const here = useOpenSession()
   const order = inOrder(arrange(source))
   const next = order[(order.findIndex((item) => item.ref === here) + 1) % order.length]
-  const simple: PaletteItem[] = [
-    ...(layout !== 'full' && next && next.ref !== here
+  const navigation: PaletteItem[] = [
+    ...(next && next.ref !== here
       ? [{ id: 'next', section: 'Actions', label: 'Next session', hint: sessionLabel(next.session), words: 'switch list', icon: ArrowDown, run: () => open(next.ref) }]
       : []),
-    ...(layout === 'sidebar' && sidebar.fits
+    ...(hasSidebar && sidebar.fits
       ? [{ id: 'sidebar', section: 'Actions', label: sidebar.isOpen ? 'Collapse the sidebar' : 'Open the sidebar', words: 'expand hide', icon: PanelLeft, run: () => sidebarChoice.set(sidebar.isOpen ? 'collapsed' : 'open') }]
       : []),
-    layout === 'full'
-      ? { id: 'view', section: 'Actions', label: 'Switch to the simple view', words: 'sidebar look', icon: PanelLeft, run: () => viewChoice.set('simple') }
-      : { id: 'view', section: 'Actions', label: 'Switch to the full view', words: 'look', icon: LayoutGrid, run: () => viewChoice.set('full') },
+    { id: 'page /sessions', section: 'Go to', label: 'Live sessions', words: 'page list all', icon: MonitorDot, run: () => void navigate({ to: '/sessions' }) },
   ]
 
   return [
@@ -142,7 +139,7 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
       ? [{ id: 'history', section: 'Ended', label: `Search the history for “${query.trim()}”`, icon: History, last: true, run: () => void navigate({ to: '/history', search: { q: query.trim() } }) }]
       : []),
     ...navItems(healthz).map((nav): PaletteItem => ({ id: `page ${nav.to}`, section: 'Go to', label: nav.label, words: 'page', icon: nav.icon, run: () => void navigate({ to: nav.to }) })),
-    ...simple,
+    ...navigation,
     { id: 'theme', section: 'Actions', label: dark ? 'Switch to light mode' : 'Switch to dark mode', words: 'theme look', icon: dark ? Sun : Moon, run: () => setTheme(dark ? 'light' : 'dark') },
     ...(theme === 'system' ? [] : [{ id: 'theme-system', section: 'Actions', label: 'Follow the light and dark mode of the system', words: 'theme look automatic', icon: SunMoon, hidden: true, run: () => setTheme('system') } satisfies PaletteItem]),
     ...SECTIONS.map(({ id, title, groups, words }): PaletteItem => ({
