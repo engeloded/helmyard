@@ -282,6 +282,8 @@ func TestSSHEnrollmentRecognizesHardwarePrompts(t *testing.T) {
 	}{
 		{promptRequest{Hint: "none", Text: "Confirm user presence for key ED25519-SK SHA256:fixture"}, "notice"},
 		{promptRequest{Text: "Enter PIN for ED25519-SK key fixture: "}, "secret"},
+		{promptRequest{Text: "Enter me@box's old password: "}, "secret"},
+		{promptRequest{Text: "Retype me@box's new password: "}, "secret"},
 		{promptRequest{Text: "status"}, ""},
 	} {
 		if got := enrollmentPromptKind(test.request); got != test.kind {

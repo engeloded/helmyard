@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/creack/pty"
 	"github.com/engeloded/helmyard/internal/peer"
 )
 
@@ -100,11 +101,7 @@ func (s SSH) openBackground(args, env []string, diagnostic io.Writer, grace time
 	// A group of its own, so that its end is also that of the jump hosts' ssh.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	p := &process{cmd: cmd, own: s.KeyFile != "", group: true, grace: grace}
-	cmd.Stderr = &p.errors
-	if diagnostic != nil {
-		cmd.Stderr = io.MultiWriter(cmd.Stderr, diagnostic)
-	}
-	if err := p.start(); err != nil {
+	if err := p.startBackground(diagnostic); err != nil {
 		return nil, &Problem{Reason: ReasonFailed, Text: "ssh could not be started: " + err.Error(), NeedsUser: true}
 	}
 	return p, nil
@@ -139,14 +136,51 @@ func openEnrollmentAccept(program, address string, prompts *enrollmentPrompts) (
 type process struct {
 	io.Writer
 	io.Reader
-	in, out io.Closer
-	cmd     *exec.Cmd
-	own     bool // with a key of this connection
-	group   bool
-	grace   time.Duration
-	errors  tail
-	ended   sync.Once
-	status  int
+	in, out           io.Closer
+	cmd               *exec.Cmd
+	own               bool // with a key of this connection
+	group             bool
+	grace             time.Duration
+	errors            tail
+	finishDiagnostics func()
+	ended             sync.Once
+	status            int
+}
+
+func (p *process) startBackground(diagnostic io.Writer) error {
+	if diagnostic == nil {
+		p.cmd.Stderr = &p.errors
+		return p.start()
+	}
+	// Some OpenSSH packages write keyboard-interactive instructions to stderr only if it
+	// is a terminal. This terminal is output only. Authentication answers still use askpass,
+	// and the SSH command still exchanges protocol messages over separate pipes.
+	master, terminal, err := pty.Open()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = terminal.Close() }()
+	p.cmd.Stderr = terminal
+	if err := p.start(); err != nil {
+		_ = master.Close()
+		return err
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = master.Close() }()
+		_, _ = io.Copy(io.MultiWriter(&p.errors, diagnostic), master)
+	}()
+	p.finishDiagnostics = func() {
+		timer := time.NewTimer(endWithin)
+		defer timer.Stop()
+		select {
+		case <-done:
+		case <-timer.C:
+			_ = master.Close()
+		}
+	}
+	return nil
 }
 
 func (p *process) start() error {
@@ -175,6 +209,9 @@ func (p *process) end() {
 		})
 		defer kill.Stop()
 		_ = p.cmd.Wait() // its status says all
+		if p.finishDiagnostics != nil {
+			p.finishDiagnostics()
+		}
 		p.status = p.cmd.ProcessState.ExitCode()
 	})
 }

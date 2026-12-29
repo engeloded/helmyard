@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"os"
@@ -210,9 +209,7 @@ func enrollmentPromptKind(request promptRequest) string {
 	case isPasswordPrompt(text),
 		strings.HasPrefix(text, "Enter passphrase for "),
 		strings.HasPrefix(text, "Enter PIN for "),
-		strings.HasPrefix(text, "Enter old password"),
-		strings.HasPrefix(text, "Enter new password"),
-		strings.HasPrefix(text, "Retype new password"):
+		isPasswordChangePrompt(text):
 		return "secret"
 	}
 	// OpenSSH prefixes keyboard-interactive prompts with the remote login.
@@ -233,9 +230,23 @@ func SSHAskpass(args []string, out io.Writer) (code int, handled bool) {
 }
 
 func isPasswordPrompt(prompt string) bool {
-	login, ok := strings.CutSuffix(prompt, "'s password: ")
+	login, found := strings.CutSuffix(prompt, "'s password: ")
+	return found && isPromptLogin(login)
+}
+
+func isPasswordChangePrompt(prompt string) bool {
+	verb, text, found := strings.Cut(prompt, " ")
+	if !found || verb != "Enter" && verb != "Retype" {
+		return false
+	}
+	login, change, found := strings.Cut(text, "'s ")
+	phase, prompt := strings.CutSuffix(change, " password: ")
+	return found && prompt && isPromptLogin(login) && (phase == "old" || phase == "new")
+}
+
+func isPromptLogin(login string) bool {
 	user, host, at := strings.Cut(login, "@")
-	return ok && at && user != "" && host != "" && !strings.ContainsAny(login, " \t\r\n\x00")
+	return at && user != "" && host != "" && !strings.ContainsAny(login, " \t\r\n\x00")
 }
 
 func interactiveAskpass(socket string, args []string, out io.Writer) int {
@@ -265,5 +276,3 @@ func interactiveAskpass(socket string, args []string, out io.Writer) int {
 	}
 	return 0
 }
-
-var errPromptPeer = errors.New("cannot identify the SSH prompt process")

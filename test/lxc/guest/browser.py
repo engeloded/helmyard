@@ -66,7 +66,8 @@ class Browser:
             return self.until(lambda: self.press("click", last) or (self.press("click", each) and False), 60, f"no button {last!r} after the pages of {each!r}")
         if step == "type":
             label = quoted(args[0])
-            path = f"//*[@aria-label={label}] | //*[@id=//label[normalize-space()={label}]/@for]"
+            path = (f"//*[@aria-label={label}] | //*[@id=//label[normalize-space()={label}]/@for]"
+                    f" | //label[normalize-space()={label}]//*[self::input or self::textarea]")
             self.until(lambda: self.driver.find_elements(By.XPATH, path), 20, f"no field {args[0]!r}")[0].send_keys(args[1])
             return True
         if step == "text":

@@ -1,6 +1,7 @@
 package servers
 
 import (
+	"errors"
 	"net"
 	"os"
 	"strconv"
@@ -28,6 +29,8 @@ func promptPeerPID(conn *net.UnixConn) (int, error) {
 	}
 	return pid, lookup
 }
+
+var errPromptPeer = errors.New("cannot identify the SSH prompt process")
 
 func promptProcess(pid int) (int, string, error) {
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")

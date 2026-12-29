@@ -1,5 +1,6 @@
 """Part D: a second server. The browser is at the main one, which reaches the other over SSH."""
 import re
+import shlex
 
 from lab.people import CTRL_C, ENTER, WAY, failed, says_status
 from lab.ways import login_link, opened
@@ -118,6 +119,44 @@ def in_the_browser(part, world, *steps):
     return world.laptop.browse("main", ["open", f"http://{main.ip}:7171/"], ["wait", "Sessions", 30], *steps)
 
 
+def ui(part, world):
+    """Enrolls and removes a real SSH peer from Settings, with one declined offer first."""
+    ready(part, world)
+    main, other = world.servers
+    part.need("No servers." in main.helmyard("servers") and not keys(other), "neither guest has a linked peer yet")
+    # This lab uses plain HTTP, so OpenSSH must already authenticate without browser prompts.
+    main.told(f"ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -- {shlex.quote(other.address)} true")
+    before = other.keys()
+    name = "browser-peer"
+    where = ["open", f"http://{main.ip}:7171/settings/servers"]
+    preview = (where, ["click", "Add server"], ["type", "SSH address", other.address],
+               ["type", "Display name (optional)", name], ["click", "Connect over SSH"],
+               ["wait", "Install key and add server", 30], ["text"])
+
+    got = in_the_browser(part, world, *preview, ["click", "Cancel"], ["gone", "Install key and add server"])
+    part.need(not failed(got), "the user can decline the SSH key offer in Settings", failed(got))
+    part.check(other.keys() == before and not key_files(main) and "No servers." in main.helmyard("servers"),
+               "declining leaves the real SSH authorization, key directory and server list untouched")
+
+    try:
+        got = in_the_browser(part, world, *preview, ["click", "Install key and add server"],
+                             ["gone", "Install key and add server", 30], ["wait", f"{name} was added", 10])
+        part.need(not failed(got), "Settings can finish enrollment", failed(got))
+        part.soon("the browser-enrolled peer is online over SSH", lambda: is_online(main), 20)
+        shown, added = got[-4], keys(other)
+        part.check(f"{other.home}/.ssh/authorized_keys" in shown and len(added) == 1 and added[0] in shown,
+                   "Settings presented the exact restricted line and path used by the remote SSH server")
+        part.check(len(key_files(main)) == 1, "the hub created one dedicated SSH key")
+
+        got = in_the_browser(part, world, where, ["click", f"Remove {name}"], ["click", "Remove"], ["wait", "No servers yet", 30])
+        part.need(not failed(got), "Settings can remove the browser-enrolled peer", failed(got))
+        part.soon("the approved line is gone and the original remote keys remain", lambda: other.keys() == before, 10)
+        part.check(not key_files(main), "the hub removed the dedicated key")
+    finally:
+        if name in main.helmyard("servers"):
+            main.helmyard(f"servers remove {name}")
+
+
 def question(part, world):
     connected(part, world)
     main, other = world.servers
@@ -189,7 +228,7 @@ def remove_there(part, world):
     part.check("refused" in said or "key" in said, "and why", said)
 
 
-CASES = {"nowhere": nowhere, "no": no, "yes": yes, "question": question, "other-reboot": other_reboot, "main-reboot": main_reboot, "remove-here": remove_here,
+CASES = {"nowhere": nowhere, "no": no, "ui": ui, "yes": yes, "question": question, "other-reboot": other_reboot, "main-reboot": main_reboot, "remove-here": remove_here,
          "remove-there": remove_there}
 
 
