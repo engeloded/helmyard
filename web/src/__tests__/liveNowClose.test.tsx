@@ -4,6 +4,7 @@ import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRou
 import { LiveNow } from '../components/LiveNow'
 import type { Snapshot } from '../api/types'
 import { make } from './sessionFixture'
+import { stubScreen } from './screen'
 
 const kill = vi.fn(async (..._: unknown[]) => ({ session: { name: 's2', state: 'dead' }, outcome: 'completed' }))
 vi.mock('../api/client', () => ({ killSession: (...args: unknown[]) => kill(...args) }))
@@ -17,6 +18,7 @@ const shell = { snapshot, servers: [], toast: vi.fn() }
 vi.mock('../routes/shellContext', () => ({ useShell: () => shell }))
 afterEach(() => {
   vi.clearAllMocks()
+  vi.unstubAllGlobals()
   shell.snapshot = snapshot
 })
 
@@ -56,6 +58,7 @@ describe('Live now', () => {
   })
 
   it('leaves the page of the session that it closes', async () => {
+    stubScreen(1440)
     const router = renderAt('/sessions/s1')
     await closeFromMenu('first one')
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))

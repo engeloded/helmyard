@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test'
-import { authenticate, inTerminal, kill, launch, loadState, loginCode } from './helpers'
+import { openSessionList, authenticate, inTerminal, kill, launch, loadState, loginCode } from './helpers'
 
 // The Back of an Android phone, from every page: to where the user came from, else to the page
 // above, and out of the app from the home page only. Chromium hands the close request of Escape to
@@ -36,7 +36,7 @@ const ROUTES: [address: string, above: string[]][] = [
   ['/settings/file', ['/settings', HOME]],
   ['/settings/nonsense', [HOME]], // redirects to /settings
   ['/setup', [HOME]],
-  ['/sessions', []], // redirects home
+  ['/sessions', [HOME]],
   ['/sessions/none-such', [HOME]],
   ['/sessions/SHELL', [HOME]],
   ['/sessions/CHAT?view=chat', [HOME]],
@@ -80,15 +80,17 @@ test('Back goes to where the user came from, also after a page that no tap opene
   await nav.getByRole('link', { name: 'Settings' }).tap()
   await page.getByRole('link', { name: /^Agents/ }).first().tap()
   await expect.poll(() => path(page)).toBe('/settings/agents')
-  await nav.getByRole('link', { name: 'Sessions' }).tap()
-  await page.getByRole('link', { name: 'All sessions' }).first().tap()
+  await nav.getByRole('link', { name: 'Overview' }).tap()
+  await openSessionList(page)
+  await page.getByRole('link', { name: 'Session history' }).tap()
   await expect.poll(() => path(page)).toBe('/history')
-  for (const to of [HOME, '/settings/agents', '/settings', HOME]) {
+  for (const to of ['/sessions', HOME, '/settings/agents', '/settings', HOME]) {
     await systemBack(page)
     await expect.poll(() => path(page)).toBe(to)
   }
 
   // As an alert does that is tapped while the app is open.
+  await openSessionList(page)
   await page.locator(`main [data-session="${session.id}"] a`).tap()
   await expect.poll(() => path(page)).toBe(chat)
   await page.evaluate(() => navigator.serviceWorker.ready)

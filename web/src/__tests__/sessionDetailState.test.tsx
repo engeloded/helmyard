@@ -202,7 +202,7 @@ describe('SessionDetailPage — state and actions', () => {
     expect(screen.queryByRole('button', { name: 'Kill' })).not.toBeInTheDocument()
     fireEvent.click(open)
     expect(await screen.findByRole('button', { name: 'Kill' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Sessions' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument()
   })
 
   it('shows how the session stands in the header of the chat on a phone', async () => {

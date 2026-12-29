@@ -19,11 +19,10 @@ test.afterEach(async () => {
 
 type Talk = Awaited<ReturnType<typeof talking>>
 
-/** A page of its own, as of another device, in the simple view. */
+/** A page of its own, as of another device. */
 async function device(browser: Browser, options: BrowserContextOptions, path = '/') {
   const context = await browser.newContext({ ...options, storageState: process.env.HELMYARD_E2E_STORAGE })
   const page = await context.newPage()
-  await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
   await page.goto(loadState().baseURL + path)
   return page
 }
@@ -53,7 +52,7 @@ function finishes(talk: Talk, text: string) {
 
 test('@small a finished turn shows on every device until one of them looks at it', async ({ browser }) => {
   const talk = await talking()
-  const [desk, phone] = [await device(browser, DESK), await device(browser, PHONE)]
+  const [desk, phone] = [await device(browser, DESK), await device(browser, PHONE, '/sessions')]
   talk.status('busy')
   await expect(row(desk, talk.id).getByText('running', { exact: true })).toBeAttached()
   finishes(talk, 'All done')
@@ -109,7 +108,6 @@ test('a page in the background marks nothing until it is looked at', async ({ br
   const talk = await talking()
   const context = await browser.newContext({ ...DESK, storageState: process.env.HELMYARD_E2E_STORAGE })
   await context.addInitScript(() => {
-    localStorage.setItem('helmyard-view', 'simple')
     let state = 'hidden'
     Object.defineProperty(document, 'visibilityState', { get: () => state })
     Object.assign(window, { lookAt: () => { state = 'visible'; document.dispatchEvent(new Event('visibilitychange')) } })
@@ -128,7 +126,6 @@ test('a page in the background marks nothing until it is looked at', async ({ br
 test('a page left alone on a desk marks nothing until somebody is there again', async ({ browser }) => {
   const talk = await talking()
   const context = await browser.newContext({ ...DESK, storageState: process.env.HELMYARD_E2E_STORAGE })
-  await context.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
   const page = await context.newPage()
   // The browser's time alone runs ahead, past the five minutes that are the default.
   await page.clock.install()

@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { authenticate, kill, launch, loadState } from './helpers'
+import { openSessionList, authenticate, kill, launch, loadState } from './helpers'
 
 // The page as a whole: it never scrolls past the app, a command to copy is all in sight, the
 // browser's own offer to install becomes a button, and a new version is told of once.
@@ -58,6 +58,7 @@ test('the command to attach is all in sight, and Copy gives it as one line', asy
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const session = await launch('shell', 'attach me')
   await authenticate(page)
+  await openSessionList(page)
   await page.getByRole('main').locator(`[data-session="${session.id}"]`).getByRole('button', { name: /^Actions for / }).click()
   await page.getByRole('menuitem', { name: 'Attach' }).click()
   const dialog = page.getByRole('dialog')
@@ -86,7 +87,7 @@ test('Chromium offers to install, and the app has its own button for it', async 
     const page = await context.newPage()
     const cdp = await context.newCDPSession(page)
     await page.goto(baseURL + '/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     await expect.poll(async () => (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors).toEqual([])
     const nudge = page.getByRole('complementary', { name: 'Install Helmyard' })
     await expect(nudge.getByRole('button', { name: 'Install' })).toBeVisible({ timeout: 20_000 })

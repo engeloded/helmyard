@@ -20,7 +20,7 @@ export const HOOK_FOLDERS_CARD = 'Hook folders'
 
 export const SECTIONS: Section[] = [
   {
-    id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette simple full view sidebar editor vs code vscode update version release github pull requests gh prs',
+    id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette theme sidebar editor vs code vscode update version release github pull requests gh prs',
     groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
   },
   {

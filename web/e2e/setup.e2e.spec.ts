@@ -160,7 +160,7 @@ test('a setup at which the page was loaded can be left', async ({ page, context 
   await page.goto(run.state.baseURL + '/setup')
   await expect(step(page, 'Agents')).toContainText('Claude Code')
   await page.getByRole('button', { name: 'Skip the setup' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await expect(page.getByRole('heading', { level: 1, name: 'Setup' })).toBeHidden()
 })
 
@@ -189,7 +189,7 @@ test('the address can be opened to the network, where a browser still has to log
   }
   expect(links()).toHaveLength(1)
   await logIn(links()[0])
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await page.goto(new URL('/setup', links()[0]).href)
   await expect(step(page, 'Agents')).toContainText('Claude Code')
   for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next' }).click()
@@ -198,7 +198,7 @@ test('the address can be opened to the network, where a browser still has to log
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Next' }).click()
   await restarted(() => page.getByRole('button', { name: 'Finish' }).click(), '')
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached({ timeout: 20_000 })
   expect(fs.readFileSync(file, 'utf8')).toBe(`listen: "0.0.0.0:${port}"\n`)
 
   await context.clearCookies()
@@ -207,7 +207,7 @@ test('the address can be opened to the network, where a browser still has to log
   const asked = await page.request.get(`http://${ip}:${port}/api/config`)
   expect(asked.status()).toBe(401)
   await logIn(there!)
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await page.goto(`http://${ip}:${port}/settings/network`)
   await expect(page.getByRole('radio', { name: /Everyone/ })).toBeChecked()
   await expect(page.getByLabel('Port', { exact: true })).toHaveValue(String(port))
@@ -265,7 +265,7 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
     const { code } = JSON.parse(cp.execFileSync(run.state.bin, ['login', '--json'], { env: run.state.env }).toString()) as { code: string }
     await page.goto(`https://${NAME}/login#code=${code}`)
     await page.getByRole('button', { name: 'Log in' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
     const card = page.getByRole('region', { name: 'Plain address' })
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     await expect(card).toContainText(`plain http at port ${port}.`)
@@ -293,7 +293,7 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
     expect(fs.readFileSync(file, 'utf8')).toBe(`# mine\nlisten: "127.0.0.1:${port}"\n`)
     await expect(fetch(`http://${ip}:${port}/api/healthz`)).rejects.toThrow()
     await page.goto(`https://${NAME}/`)
-    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
     await expect(card).toHaveCount(0)
   } finally {
     await own.close()

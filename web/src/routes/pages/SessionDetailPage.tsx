@@ -33,7 +33,7 @@ import { SessionSide } from '@/components/session/SessionSide'
 import { checkTerminal, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
-import { useLayout } from '@/lib/view'
+import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { navItems } from '../Nav'
 import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
@@ -289,8 +289,8 @@ export function SessionDetailPage() {
     side.setOpen(open)
   }
   const isWide = useWideScreen()
-  const layout = useLayout()
-  const backButton = layout === 'list' ? <ToList from={sessionId} /> : <BackButton />
+  const hasSidebar = useSidebarLayout()
+  const backButton = IN_PANE || hasSidebar ? <BackButton /> : <ToList from={sessionId} />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
   const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''
@@ -500,7 +500,7 @@ export function SessionDetailPage() {
         </div>
       )}
       {!titleHidden && (
-        <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && layout === 'sidebar' && 'pt-3')}>
+        <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && hasSidebar && 'pt-3')}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <div className="min-w-0 flex-1 basis-60">{heading}</div>
             {changesButton}

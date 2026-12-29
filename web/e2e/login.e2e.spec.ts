@@ -8,7 +8,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 
 const button = (page: Page) => page.getByRole('button', { name: 'Log in' })
 const field = (page: Page) => page.getByLabel('Login code')
-const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Sessions' })
+const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Overview' })
 
 /** Errors of the page, the content security policy's refusals among them. */
 function watch(page: Page): string[] {

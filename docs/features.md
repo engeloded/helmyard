@@ -28,21 +28,18 @@ recently used (you typed, clicked, touched or scrolled there within
 device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
 stays. A background command that goes on after a turn counts as running for up to an hour.
 
-## The simple view
+## Overview and Sessions
 
-There are two views of the same pages. The full view is the one you start with. In the simple view your sessions stay on the
-side, and you go from one to the next without the home page between them:
+Overview puts sessions that need you first, then finished turns and any reported progress. Each section can be folded.
+A wide window keeps the full session list in the sidebar beside the page:
 
 - What needs you is on top: first the agents that ask something, then those that finished their turn. A session that waits
   moves up, and returns to its place once you answered or, after a finished turn, looked. The others keep their order.
 - `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
-- On a phone the list is the first page, and the way back from a session says how many others wait.
+- On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
 - With [connected servers](configuration.md#connected-servers), each row names its server, and a filter shows those of one.
-
-Choose the view in the last step of the setup, in Settings > General, or with the button beside the theme. Each browser keeps
-its own choice, so a phone and a desk can differ.
 
 ## Tabs and split panes
 

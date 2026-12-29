@@ -1,12 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { agentSizes, expectWholeScreen, launchFakeAgent } from './agent-terminal'
 import { claudeTalk, log, needsPermission, PHONE, sessionURL, waits } from './chat-talk'
-import { authenticate, daemonApi, inTerminal, kill, launch, loadState } from './helpers'
+import { openSessionList, authenticate, daemonApi, inTerminal, kill, launch, loadState } from './helpers'
 
-// The simple view against the real daemon: the sessions beside the page, and as the first page of a
-// phone. The full view is what every other spec sees.
+// The workspace against a private daemon: the desktop sidebar and the phone's full session list.
 
-const inSimpleView = (page: Page) => page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
 const list = (page: Page) => page.getByRole('navigation', { name: 'Sessions' })
 const row = (page: Page, id: string) => list(page).locator(`a[data-item="${id}"]`)
 const group = (page: Page, name: string) => list(page).getByRole('region', { name, exact: true })
@@ -24,7 +22,8 @@ test.afterEach(async () => {
 test.describe('on a desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('@small a switch of the view keeps the session and what was typed, and is remembered', async ({ page }) => {
+  test('@small the desktop sidebar ignores a previously saved Full view and preserves a draft', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'full'))
     const talk = keep(await claudeTalk())
     await named(talk.id, 'the open one')
     talk.user('hello')
@@ -36,20 +35,18 @@ test.describe('on a desktop', () => {
     await box.fill('not sent yet')
     await box.evaluate((el) => el.setAttribute('data-same', ''))
 
-    await page.getByRole('button', { name: 'Switch to the simple view' }).click()
+    await page.getByRole('button', { name: 'Collapse the sidebar' }).click()
     await expect(row(page, talk.id)).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('banner')).toHaveCount(0)
     await expect(page.locator('[data-same]')).toHaveValue('not sent yet')
     await page.reload()
     await expect(row(page, talk.id)).toBeVisible()
-    await page.getByRole('button', { name: 'Switch to the full view' }).click()
-    await expect(list(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Switch to the (full|simple) view$/ })).toHaveCount(0)
     await expect(box).toHaveValue('not sent yet')
   })
 
   test('what waits moves to the top, and back when it is answered', async ({ page }) => {
     const [talk, done] = [keep(await claudeTalk()), keep(await claudeTalk())]
-    await inSimpleView(page)
     await page.goto(loadState().baseURL + '/history')
     await expect(row(page, talk.id)).toBeVisible()
     needsPermission(talk, 'May it run make?')
@@ -64,7 +61,6 @@ test.describe('on a desktop', () => {
 
   test('the keys go from the session to the list and back', async ({ page }) => {
     const [first, second] = [keep(await claudeTalk()), keep(await claudeTalk())]
-    await inSimpleView(page)
     await page.goto(sessionURL(first.id))
     await expect(row(page, second.id)).toBeVisible()
     await page.locator('body').press('F6')
@@ -84,7 +80,6 @@ test.describe('on a desktop', () => {
   test('collapsing gives a terminal its new size once', async ({ page }) => {
     const agent = keep(await launchFakeAgent())
     await inTerminal(page, agent)
-    await inSimpleView(page)
     await page.goto(sessionURL(agent.id))
     const before = await expectWholeScreen(page)
     const sizes = agentSizes(agent).length
@@ -97,7 +92,6 @@ test.describe('on a desktop', () => {
 
   test('the panels go by the room beside the sidebar', async ({ page }) => {
     const talk = keep(await claudeTalk())
-    await inSimpleView(page)
     await page.goto(sessionURL(talk.id))
     const aside = page.getByRole('complementary', { name: 'Files and timeline' })
     await page.getByRole('button', { name: 'Files and timeline' }).click()
@@ -116,7 +110,6 @@ test.describe('on a desktop', () => {
   test('a sidebar over the page closes with one Escape, also while a tip shows', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 800 })
     const talk = keep(await claudeTalk())
-    await inSimpleView(page)
     await page.goto(sessionURL(talk.id))
     const button = page.getByRole('button', { name: 'Open the sidebar' })
     const over = page.getByRole('dialog', { name: 'Sidebar' })
@@ -140,7 +133,6 @@ test.describe('on a desktop', () => {
     const sessions = []
     for (let i = 0; i < 14; i++) sessions.push(keep(await launch('claude', `row number ${String.fromCharCode(97 + i)}`)))
     await page.setViewportSize({ width: 1440, height: 500 })
-    await inSimpleView(page)
     const last = sessions[13].id
     await page.goto(sessionURL(last))
     await expect(row(page, last)).toBeInViewport({ ratio: 1 })
@@ -156,26 +148,32 @@ test.describe('on a desktop', () => {
     await expect(row(page, last)).toBeInViewport({ ratio: 1 })
   })
 
-  test('the Settings show both views', async ({ page }) => {
+  test('General settings no longer offer a workspace layout choice', async ({ page }) => {
     const { baseURL } = await authenticate(page)
     await page.goto(baseURL + '/settings/general')
-    await expect(page.getByRole('radio', { name: /^Full/ })).toBeChecked()
-    await page.getByRole('radio', { name: /^Simple/ }).check()
     await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
-    await expect(page.getByRole('radio', { name: /^Simple/ })).toBeChecked()
+    await expect(page.getByRole('radio', { name: /^(Full|Simple)/ })).toHaveCount(0)
   })
 })
 
 test.describe('on a phone', () => {
   test.use(PHONE)
 
-  test('@small the list is the first page, and a session leads back to its place there', async ({ page }) => {
+  test('@small the phone Overview can fold a group and a session leads back to its place in Sessions', async ({ page }) => {
     const sessions = []
     for (let i = 0; i < 12; i++) sessions.push(keep(await launch('claude', `phone ${i}`)))
     const talk = keep(await claudeTalk())
     needsPermission(talk)
-    await inSimpleView(page)
     await authenticate(page)
+    const needs = page.getByRole('region', { name: 'Needs you', exact: true })
+    const toggle = needs.getByRole('button', { name: 'Needs you', exact: true })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(needs.getByRole('link')).toBeVisible()
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(needs.getByText('1', { exact: true })).toBeVisible()
+    await expect(needs.getByRole('link')).toHaveCount(0)
+    await openSessionList(page)
     await expect(group(page, 'Needs you').locator(`[data-item="${talk.id}"]`)).toBeVisible()
     const last = row(page, sessions[11].id)
     await last.scrollIntoViewIfNeeded()
@@ -196,6 +194,9 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: /^All sessions/ }).tap()
     await expect(row(page, talk.id)).toBeVisible()
     expect(await entries()).toBe(home)
+
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 
     // An alert opens a session with nothing before it.
     await page.goto(sessionURL(talk.id))

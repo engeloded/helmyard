@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { authenticate, inTerminal, kill, launch, loadState } from './helpers'
+import { openSessionList, authenticate, inTerminal, kill, launch, loadState } from './helpers'
 
 // The web UI on a touch phone, against the real daemon: every page fits the width of the
 // screen, everything to tap is large enough, and the list and the terminal work.
@@ -48,14 +48,15 @@ test.describe('on a phone', () => {
     await authenticate(page)
     await inTerminal(page, session)
     await page.goto(loadState().baseURL + '/')
+    await openSessionList(page)
     await page.locator(`main [data-session="${session.id}"] a`).tap()
     await expect(page.locator('.xterm')).toBeVisible({ timeout: 15_000 })
     // The terminal is what the page is for: it gets a fair part of the screen without scrolling, with its keys below.
     const { height } = page.viewportSize()!
     await expect.poll(async () => (await page.locator('.terminal-shell').boundingBox())?.height ?? 0).toBeGreaterThan(height * 0.25)
-    await page.getByRole('button', { name: 'Back', exact: true }).tap()
-    await page.getByRole('navigation', { name: 'Mobile primary' }).getByRole('link', { name: 'Sessions' }).tap()
-    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    await page.getByRole('button', { name: /^All sessions/ }).tap()
+    await page.getByRole('navigation', { name: 'Mobile primary' }).getByRole('link', { name: 'Overview' }).tap()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     await kill(session.id)
   })
 

@@ -9,7 +9,6 @@ import { ListenStep } from '../components/setup/ListenStep'
 import { useAgentHooks } from '../hooks/useAgentHooks'
 import { SetupPage } from '../routes/pages/SetupPage'
 import { readListen } from '../lib/listen'
-import { viewChoice } from '../lib/view'
 import { ORIGIN, setUp, statusOf } from './remoteFixtures'
 import { renderInRouter } from './renderInRouter'
 
@@ -576,13 +575,9 @@ describe('Other devices in the setup', () => {
 })
 
 describe('the last step', () => {
-  it('shows the two views with the full one chosen, and takes a choice at once', async () => {
-    localStorage.clear()
-    viewChoice.recall()
+  it('finishes setup without a workspace layout choice', async () => {
     await openAt(8)
-    expect(await screen.findByRole('radio', { name: /^Full/ })).toBeChecked()
-    fireEvent.click(screen.getByRole('radio', { name: /^Simple/ }))
-    expect(localStorage.getItem('helmyard-view')).toBe('simple')
-    viewChoice.set('full')
+    expect(await screen.findByRole('button', { name: 'Finish' })).toBeEnabled()
+    expect(screen.queryByRole('radio', { name: /^(Full|Simple)/ })).toBeNull()
   })
 })
