@@ -157,7 +157,12 @@ export function Rail({ bell, install, onNew, onExpand }: RailProps) {
         role="navigation"
         aria-label="Sessions"
         data-session-list
-        className={cn('no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-t border-border py-2.5', daemonStatus === 'down' && 'opacity-60')}
+        className={cn(
+          'no-scrollbar flex w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-t border-border py-2.5',
+          // Keep room for one whole tile and its padding when the footer has to scroll.
+          items.length > 0 ? 'min-h-16' : 'min-h-0',
+          daemonStatus === 'down' && 'opacity-60',
+        )}
         {...keys}
         {...holds}
       >

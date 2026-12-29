@@ -250,11 +250,13 @@ for (const sidebarState of ['open', 'collapsed']) {
   })
 }
 
-test('the collapsed sidebar keeps More reachable in a short window', async ({ page }) => {
+test('the collapsed sidebar keeps sessions and More reachable in a short window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 360 })
   await page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
   await page.goto(loadState().baseURL + '/')
   const rail = sidebar(page)
+  const sessions = rail.getByRole('navigation', { name: 'Sessions' })
+  await expect(sessions.getByRole('link').first()).toBeInViewport({ ratio: 1, timeout: 3_000 })
   const more = rail.getByRole('button', { name: 'More', exact: true })
   await rail.getByRole('button', { name: 'New tab', exact: true }).hover()
   await page.mouse.wheel(0, 240)
