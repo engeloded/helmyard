@@ -147,14 +147,12 @@
 </section>
 
 <section id="servers"><h2>Connect another server</h2>
-<p>One Helmyard can show the sessions of others, so that only the first has to be reachable from your phone. Install Helmyard on both. On the first one, <code>ssh my-vm</code> has to work in a terminal. Run there:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard servers add my-vm</code></pre><button class="copy" type="button">Copy</button></div>
-<p>It shows the line it would add to <code>~/.ssh/authorized_keys</code> on the other machine, and asks before it changes anything.</p>
+<p>One Helmyard can show the sessions of others, so that only the first has to be reachable from your phone. Run Helmyard on both.</p>
+<p>Open Settings, Servers, and choose Add server. Enter the SSH address. Use HTTPS or the local app when SSH needs a password, passphrase, or host verification. Review the restricted key before approving it, or choose Use existing SSH setup to reuse the hub’s configuration without installing a key.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="The home page with the sessions of two servers, a filter above them, and the server’s name on each" loading="lazy"></picture><figcaption>Each session names its server, and the filter shows those of one. You can also start new ones there.</figcaption></figure>
 <div class="note"><p><strong>Whoever is logged in to the first Helmyard can run programs on the connected machines too.</strong></p></div>
 <p>Questions of a connected server come to the same bell. While the first machine sleeps or is off, it sends nothing.</p>
-<p>Settings, Servers shows how each connection stands. To end one, press Remove there, or run this with the name that <code>helmyard servers</code> shows:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard servers remove NAME</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Settings, Servers shows how each connection stands. Press Remove there to end a connection.</p>
 <p><a href="https://github.com/engeloded/helmyard/blob/develop/docs/configuration.md#connected-servers">Connected servers</a> has the details, such as jump hosts and your own SSH keys.</p>
 </section>
 

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { AppWindow, Download, ExternalLink, LogOut, Moon, MoreHorizontal, Sun } from 'lucide-react'
+import { AppWindow, Download, LogOut, Moon, MoreHorizontal, Sun } from 'lucide-react'
 import { daemonWords } from '@/components/DaemonBadge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -7,7 +7,6 @@ import { useTheme } from '@/components/ui/theme-provider'
 import { Tip } from '@/components/ui/tip'
 import { useLogout } from '@/hooks/useLogout'
 import { appWindows, openInNewWindow } from '@/lib/newWindow'
-import { newTab } from '@/lib/servers'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import type { NavItem } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
@@ -53,15 +52,6 @@ export function MoreMenu({ install, pages = [], side }: { install: InstallPrompt
           <DropdownMenuItem key={name} className={ITEM} onSelect={() => openInNewWindow(path)}>
             <AppWindow aria-hidden="true" className={ICON} />
             New {name === 'Editor' ? 'editor' : name} window
-          </DropdownMenuItem>
-        ))}
-        {(healthz?.servers ?? []).map(({ name, url }) => (
-          <DropdownMenuItem key={name} asChild className={ITEM}>
-            <a href={url} title={url} {...newTab}>
-              <ExternalLink aria-hidden="true" className={ICON} />
-              <span className="truncate">{name}</span>
-              <span className="sr-only">, another server</span>
-            </a>
           </DropdownMenuItem>
         ))}
         {install.available && (

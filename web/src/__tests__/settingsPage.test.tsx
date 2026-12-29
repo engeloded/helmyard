@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { APIError, type ConfigCheck, type ConfigField, type ConfigFile, type ConfigSettings } from '../api/types'
 import { useSettings } from '../hooks/useSettings'
-import { readConfig } from '../lib/config/configText'
 import { setUp, statusOf } from './remoteFixtures'
 import { renderSettings } from './renderSettings'
 
@@ -636,7 +635,6 @@ describe('SettingsPage: what a choice decides', () => {
     { path: 'recovery.prompt', type: 'text', default: 'Go on.', description: 'Told.' },
     { path: 'recovery.helpers', type: 'choice', choices: ['with_parent', 'resume'], default: 'with_parent', description: 'Helpers.' },
     { path: 'hook_folders', type: 'folders', default: [], description: 'Folders.' },
-    { path: 'servers', type: 'servers', default: [], description: 'Other Helmyards.' },
     { path: 'listen', type: 'text', default: '127.0.0.1:7171', description: 'Where.' },
   ]
   const fields = [...FIELDS, ...MORE]
@@ -763,29 +761,6 @@ describe('SettingsPage: what a choice decides', () => {
   it('offers the prompt where one kind of ticket goes on', async () => {
     await start('actions:\n  fix:\n    after_reboot: continue\n', 'general')
     expect(screen.getByLabelText('Prompt to go on with')).toBeInTheDocument()
-  })
-
-  it('adds, changes and removes the other servers, and keeps comments', async () => {
-    const text = 'servers:\n  - name: Desk # upstairs\n    url: https://desk.example\n'
-    await start(text, 'servers')
-    type('Name of server 1', 'Attic')
-    press('Add link')
-    type('Name of server 2', 'Lab')
-    type('Address of server 2', ' https://lab.example ')
-    await showFile()
-    expect(area().value).toContain('# upstairs')
-    expect(readConfig(area().value)?.get('servers')).toEqual([new Map([['name', 'Attic'], ['url', 'https://desk.example']]), new Map([['name', 'Lab'], ['url', 'https://lab.example']])])
-    await go('Servers')
-    press('Remove Lab')
-    press('Remove Attic')
-    expect(screen.queryByLabelText('Name of server 1')).toBeNull()
-    await showFile()
-    expect(readConfig(area().value)?.has('servers')).toBe(false)
-  })
-
-  it('leaves servers with something unknown to the file', async () => {
-    await start('servers: [{ name: a, url: https://a.example, more: x }]\n', 'servers')
-    expect(screen.getByText('Change this one in the file')).toBeInTheDocument()
   })
 
   it('asks for an address only where one is chosen, and keeps the box while it is typed', async () => {

@@ -18,8 +18,6 @@ export interface PaletteItem {
   found?: boolean
   /** A way on that fits every search, and stands after what fits this one. */
   last?: boolean
-  /** It is a link to another site, which opens beside this page. */
-  href?: string
   run: () => void
 }
 

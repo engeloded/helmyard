@@ -1,5 +1,6 @@
 """Part D: a second server. The browser is at the main one, which reaches the other over SSH."""
 import re
+import shlex
 
 from lab.people import CTRL_C, ENTER, WAY, failed, says_status
 from lab.ways import login_link, opened
@@ -106,7 +107,7 @@ def yes(part, world):
 
 
 def in_the_browser(part, world, *steps):
-    """Opens Home of the main one, with a login the first time."""
+    """Opens Overview of the main one, with a login the first time."""
     main = world.servers[0]
     if not getattr(world, "is_in", False):
         got = world.laptop.login("main", login_link(world.laptop, main), ["sleep", 2], ["url"])
@@ -115,7 +116,45 @@ def in_the_browser(part, world, *steps):
             got = world.laptop.browse("main", ["open", f"http://{main.ip}:7171/setup"], ["click", "Skip the setup"], ["gone", "Skip the setup", 30], ["sleep", 1])
             part.need(not failed(got), "the setup can be skipped", failed(got))
         world.is_in = True
-    return world.laptop.browse("main", ["open", f"http://{main.ip}:7171/"], ["wait", "Sessions", 30], *steps)
+    return world.laptop.browse("main", ["open", f"http://{main.ip}:7171/"], ["wait", "Session list", 30], *steps)
+
+
+def ui(part, world):
+    """Enrolls and removes a real SSH peer from Settings, with one declined offer first."""
+    ready(part, world)
+    main, other = world.servers
+    part.need("No servers." in main.helmyard("servers") and not keys(other), "neither guest has a linked peer yet")
+    # This lab uses plain HTTP, so OpenSSH must already authenticate without browser prompts.
+    main.told(f"ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -- {shlex.quote(other.address)} true")
+    before = other.keys()
+    name = "browser-peer"
+    where = ["open", f"http://{main.ip}:7171/settings/servers"]
+    preview = (where, ["click", "Add server"], ["type", "SSH address", other.address],
+               ["type", "Display name (optional)", name], ["click", "Connect over SSH"],
+               ["wait", "Install key and add server", 30], ["text"])
+
+    got = in_the_browser(part, world, *preview, ["click", "Cancel"], ["gone", "Install key and add server"])
+    part.need(not failed(got), "the user can decline the SSH key offer in Settings", failed(got))
+    part.check(other.keys() == before and not key_files(main) and "No servers." in main.helmyard("servers"),
+               "declining leaves the real SSH authorization, key directory and server list untouched")
+
+    try:
+        got = in_the_browser(part, world, *preview, ["click", "Install key and add server"],
+                             ["gone", "Install key and add server", 30], ["wait", f"{name} was added", 10])
+        part.need(not failed(got), "Settings can finish enrollment", failed(got))
+        part.soon("the browser-enrolled peer is online over SSH", lambda: is_online(main), 20)
+        shown, added = got[-4], keys(other)
+        part.check(f"{other.home}/.ssh/authorized_keys" in shown and len(added) == 1 and added[0] in shown,
+                   "Settings presented the exact restricted line and path used by the remote SSH server")
+        part.check(len(key_files(main)) == 1, "the hub created one dedicated SSH key")
+
+        got = in_the_browser(part, world, where, ["click", f"Remove {name}"], ["click", "Remove"], ["wait", "No servers yet", 30])
+        part.need(not failed(got), "Settings can remove the browser-enrolled peer", failed(got))
+        part.soon("the approved line is gone and the original remote keys remain", lambda: other.keys() == before, 10)
+        part.check(not key_files(main), "the hub removed the dedicated key")
+    finally:
+        if name in main.helmyard("servers"):
+            main.helmyard(f"servers remove {name}")
 
 
 def question(part, world):
@@ -125,14 +164,14 @@ def question(part, world):
         other.helmyard("hooks install")
     session = other.launch("asks", "--agent", "claude")
     name = other.box.name
-    got = in_the_browser(part, world, ["wait", "asks", 30], ["text"])
-    part.check(not failed(got) and name in got[-1], "Home of the main one shows the session with its server's name", failed(got) or got)
+    got = in_the_browser(part, world, ["click", "Session list"], ["wait", "Session history", 30], ["wait", "asks", 30], ["text"])
+    part.check(not failed(got) and name in got[-1], "the main server's session list shows the session with its server's name", failed(got) or got)
     # What a person types into the agent's terminal. The session's own command to attach has the tmux to use.
     tmux, _, _ = session["attach_command"].partition(" attach")
     done = other.look(f"{tmux} send-keys -t {session['tmux_session']} ask Enter")
     part.need(done.ok, "the agent is asked to need a permission", done.said)
-    got = in_the_browser(part, world, ["gone", "Nothing needs you", 30], ["text"])
-    part.check(not failed(got) and "needs your permission" in got[-1], "Home of the main one shows its question", failed(got) or got)
+    got = in_the_browser(part, world, ["wait", "needs your permission", 30])
+    part.check(not failed(got), "Overview of the main one shows its question", failed(got) or got)
     got = in_the_browser(part, world, ["click-start", "Notifications"], ["wait", "Open session", 10], ["text"])
     listed = "" if failed(got) else got[-1].partition("Clear all")[2] or got[-1][got[-1].index("Open session") - 400:]
     part.check(not failed(got) and "permission" in listed.lower() and name in listed, "the bell of the main one has it, with the server's name", failed(got) or got)
@@ -189,7 +228,7 @@ def remove_there(part, world):
     part.check("refused" in said or "key" in said, "and why", said)
 
 
-CASES = {"nowhere": nowhere, "no": no, "yes": yes, "question": question, "other-reboot": other_reboot, "main-reboot": main_reboot, "remove-here": remove_here,
+CASES = {"nowhere": nowhere, "no": no, "ui": ui, "yes": yes, "question": question, "other-reboot": other_reboot, "main-reboot": main_reboot, "remove-here": remove_here,
          "remove-there": remove_there}
 
 

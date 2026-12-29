@@ -4,7 +4,7 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
 import { openSessionList, daemonApi, launch, showTerminal, tmux } from './helpers'
-import { twoServers } from './two-servers'
+import { fixtureSSHFingerprint, fixtureSSHPassword, twoServers } from './two-servers'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
 
@@ -173,7 +173,7 @@ test('the bell has the questions of a connected server, also those from while th
   }
 })
 
-test('the Settings list the server with its state, say how to add one, and remove it', async ({ browser }) => {
+test('the Settings list the server with its state and can remove it', async ({ browser }) => {
   test.setTimeout(120_000)
   const { hub, there, teardown } = await twoServers()
   try {
@@ -192,20 +192,17 @@ test('the Settings list the server with its state, say how to add one, and remov
       await page.goto(`${hub.state.baseURL}/settings/servers`)
       const list = page.getByRole('region', { name: 'Connected servers' })
       await expect(list.getByRole('listitem')).toContainText('Connected')
-      const howTo = page.getByRole('button', { name: 'How to add a server' })
-      const command = page.getByText('helmyard servers add user@host')
-      await expect(command).toHaveCount(0)
-      await picture('settings-closed')
-      await howTo.focus()
-      await page.keyboard.press('Enter')
-      await expect(command).toBeVisible()
+      const add = page.getByRole('button', { name: 'Add server' })
+      await expect(add).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Add link' })).toHaveCount(0)
+      await picture('settings')
+      await add.click()
+      const form = page.getByRole('dialog', { name: 'Add server' })
+      await expect(form.getByLabel('SSH address')).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
-      await picture('settings-open')
-      await page.getByText('--use-my-ssh').scrollIntoViewIfNeeded()
-      await page.getByRole('button', { name: 'Add link' }).scrollIntoViewIfNeeded()
-      await picture('settings-open-end')
-      await page.keyboard.press('Enter')
-      await expect(command).toHaveCount(0)
+      await picture('settings-add')
+      await form.getByRole('button', { name: 'Cancel' }).click()
+      await expect(form).toHaveCount(0)
 
       // One of another version is only looked at. The daemons here are the same program, so the answer is made up.
       await page.route('**/api/servers', async (route) => {
@@ -233,6 +230,71 @@ test('the Settings list the server with its state, say how to add one, and remov
       await page.setViewportSize({ width, height })
       await page.screenshot({ path: test.info().outputPath(`settings-none-${name}.png`), fullPage: true })
     }
+    await context.close()
+  } finally {
+    await teardown()
+  }
+})
+
+test('Settings enrolls an SSH server with a one-time password and opens its session', async ({ browser }) => {
+  const { hub, there, teardown } = await twoServers(undefined, false, true)
+  try {
+    const far = await launch('shell', 'browser-enrolled shell')
+    const context = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, storageState: hub.storage })
+    const page = await context.newPage()
+    const keys = path.join(there.state.home, '.ssh/authorized_keys')
+    await page.goto(`${hub.state.baseURL}/settings/servers`)
+    const list = page.getByRole('region', { name: 'Connected servers' })
+    await expect(list).toContainText('No servers yet')
+    await list.getByRole('button', { name: 'Add server' }).click()
+    const form = page.getByRole('dialog', { name: 'Add server' })
+    await form.getByLabel('SSH address').fill('me@box')
+    await form.getByLabel('Display name').fill('my-vm')
+    await form.getByRole('button', { name: 'Connect over SSH' }).click()
+    await expect(form.getByText(fixtureSSHFingerprint, { exact: false })).toBeVisible()
+    await form.getByRole('button', { name: 'Trust host key' }).click()
+    await expect(form.getByText('Use the test account password.', { exact: false })).toBeVisible()
+    await form.getByLabel('SSH response').fill(fixtureSSHPassword)
+    await form.getByRole('button', { name: 'Continue' }).click()
+    await expect(form.getByText(keys)).toBeVisible()
+    await expect(form.getByText(/helmyard-peer/)).toBeVisible()
+    expect(fs.existsSync(keys)).toBe(false)
+    await form.getByRole('button', { name: 'Install key and add server' }).click()
+    await expect(form).toBeHidden()
+    await expect(list.getByRole('listitem')).toContainText('Connected')
+    expect(fs.readFileSync(keys, 'utf8')).toContain('helmyard-peer ')
+    await page.goto(hub.state.baseURL)
+    await openSessionList(page)
+    const row = page.getByRole('main').locator(`[data-session$="~${far.id}"]`)
+    const session = row.getByRole('link', { name: /browser-enrolled shell/ })
+    await expect(session).toBeVisible()
+    await expect(row.getByText('my-vm', { exact: true })).toBeVisible()
+    await session.click()
+    await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${far.id}`))
+    await context.close()
+  } finally {
+    await teardown()
+  }
+})
+
+test('Settings can use an SSH alias and existing credentials without installing a key', async ({ browser }) => {
+  const { hub, there, teardown } = await twoServers(undefined, false)
+  try {
+    const context = await browser.newContext({ storageState: hub.storage })
+    const page = await context.newPage()
+    const keys = path.join(there.state.home, '.ssh/authorized_keys')
+    await page.goto(`${hub.state.baseURL}/settings/servers`)
+    const list = page.getByRole('region', { name: 'Connected servers' })
+    await list.getByRole('button', { name: 'Add server' }).click()
+    const form = page.getByRole('dialog', { name: 'Add server' })
+    await form.getByLabel('SSH address').fill('box')
+    await form.getByLabel('Display name').fill('my-vm')
+    await form.getByLabel('Use existing SSH setup').check()
+    await form.getByRole('button', { name: 'Connect over SSH' }).click()
+    await expect(form.getByText(/use the hub’s existing SSH setup/)).toBeVisible()
+    await form.getByRole('button', { name: 'Add connection' }).click()
+    await expect(list.getByRole('listitem')).toContainText('Connected')
+    expect(fs.existsSync(keys)).toBe(false)
     await context.close()
   } finally {
     await teardown()

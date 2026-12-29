@@ -5,7 +5,6 @@ import { Marked } from '@/components/Marked'
 import { Dialog, DialogOverlay, DialogPortal } from '@/components/ui/dialog'
 import { usePaletteItems } from '@/hooks/usePaletteItems'
 import { paletteSections, type PaletteItem } from '@/lib/paletteItems'
-import { newTab } from '@/lib/servers'
 import { SEARCH_MAX_LENGTH } from '@/lib/sessionsSearch'
 import { cn } from '@/lib/utils'
 
@@ -85,7 +84,7 @@ export function CommandPalette({ onClose, onNew, onResume }: { onClose: () => vo
                   {title}
                 </p>
                 {found.map((item) => (
-                  <Option key={item.id} id={idOf(item)} item={item} query={query} active={item === active} onPoint={() => setChosen(item.id)} onRun={() => (item.href ? onClose() : run(item))} />
+                  <Option key={item.id} id={idOf(item)} item={item} query={query} active={item === active} onPoint={() => setChosen(item.id)} onRun={() => run(item)} />
                 ))}
               </div>
             ))}
@@ -107,12 +106,9 @@ interface OptionProps {
 
 function Option({ id, item, query, active, onPoint, onRun }: OptionProps) {
   const Icon = item.icon
-  // A link goes there by itself, so that a click with a key held does what it does on any link.
-  const [Row, link] = item.href ? (['a', { href: item.href, tabIndex: -1, ...newTab }] as const) : (['div', {}] as const)
   return (
     // The keys are taken by the input, which keeps the focus.
-    <Row
-      {...link}
+    <div
       id={id}
       role="option"
       aria-selected={active}
@@ -125,6 +121,6 @@ function Option({ id, item, query, active, onPoint, onRun }: OptionProps) {
         <Marked text={item.label} query={item.last ? '' : query} />
       </span>
       {item.hint && <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{item.hint}</span>}
-    </Row>
+    </div>
   )
 }

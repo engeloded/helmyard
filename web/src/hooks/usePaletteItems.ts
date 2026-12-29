@@ -1,7 +1,7 @@
 import { useAway } from '@/hooks/useAway'
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { CircleCheck, AppWindow, ArrowDown, History, MonitorDot, Moon, PanelLeft, Play, RotateCcw, Server, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
+import { CircleCheck, AppWindow, ArrowDown, History, MonitorDot, Moon, PanelLeft, Play, RotateCcw, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
 import { getHistory, getHome } from '@/api/client'
 import type { Home, PastSession, Session, Wait } from '@/api/types'
 import { useTheme } from '@/components/ui/theme-provider'
@@ -13,7 +13,6 @@ import { isShell, kindOf } from '@/lib/sessionKind'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
-import { openServer } from '@/lib/servers'
 import { inOrder, arrange } from '@/lib/sessionOrder'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
@@ -116,9 +115,6 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
     { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
     ...(windows ? appWindows(healthz) : []).map(({ name, path }): PaletteItem => ({
       id: `window ${name}`, section: 'Actions', label: `New ${name === 'Editor' ? 'editor' : name} window`, words: 'open another', icon: AppWindow, run: () => openInNewWindow(path),
-    })),
-    ...(healthz?.servers ?? []).map(({ name, url }): PaletteItem => ({
-      id: `server ${name}`, section: 'Servers', label: name, hint: url, words: 'switch open other helmyard', icon: Server, href: url, run: () => openServer(url),
     })),
     ...projects.flatMap((project, i) =>
       starters.map((starter): PaletteItem => ({

@@ -36,15 +36,16 @@ func (p *Problem) Error() string { return p.Text }
 
 // Reasons of a Problem.
 const (
-	ReasonUnreachable  = "unreachable"
-	ReasonLost         = "lost"
-	ReasonKeyRefused   = "key_refused"
-	ReasonLineChanged  = "line_changed"
-	ReasonHostKey      = "host_key"
-	ReasonNotRunning   = "not_running"
-	ReasonNotInstalled = "not_installed"
-	ReasonOther        = "other_server"
-	ReasonFailed       = "failed"
+	ReasonUnreachable       = "unreachable"
+	ReasonLost              = "lost"
+	ReasonKeyRefused        = "key_refused"
+	ReasonLineChanged       = "line_changed"
+	ReasonHostKey           = "host_key"
+	ReasonNotRunning        = "not_running"
+	ReasonNotInstalled      = "not_installed"
+	ReasonOther             = "other_server"
+	ReasonFailed            = "failed"
+	ReasonEnrollmentCleanup = "ssh_enrollment_cleanup"
 )
 
 // connectTimeout is for all from the start of a transport to the hello.

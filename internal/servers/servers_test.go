@@ -71,6 +71,9 @@ func TestArgumentsOfSSH(t *testing.T) {
 	if own := strings.Join(SSH{Address: "box"}.arguments(), " "); strings.Contains(own, "-i ") || !strings.Contains(own, `exec "$p" bridge`) {
 		t.Errorf("%s", own)
 	}
+	if ipv6 := strings.Join(SSH{Address: "ssh://me@[2001:db8::1]:2222"}.arguments(), " "); !strings.Contains(ipv6, "-p 2222 -- me@2001:db8::1 ") {
+		t.Errorf("unexpected IPv6 destination: %s", ipv6)
+	}
 	for address, valid := range map[string]bool{"box": true, "me@box.example": true, "ssh://me@box:2222": true, "me@[::1]": true,
 		"-oProxyCommand=x": false, "": false, "a b": false, "a;b": false, "$(x)": false, "ssh://-x": false, "a\nb": false, "a/b": false} {
 		if ValidAddress(address) != valid {

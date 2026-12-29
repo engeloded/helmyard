@@ -28,13 +28,17 @@ type fakeServers struct {
 	err   error
 	added []store.Server
 	// opened is called when a request is about to be passed on.
-	opened func()
+	opened            func()
+	enrollInteractive func(context.Context, servers.EnrollmentOptions) (servers.Status, error)
 }
 
 func (f *fakeServers) Status() []servers.Status {
 	return []servers.Status{{Key: "abcdef", Name: "Box", State: servers.Online}}
 }
 func (f *fakeServers) Add(one store.Server) error { f.added = append(f.added, one); return f.err }
+func (f *fakeServers) EnrollInteractive(ctx context.Context, opts servers.EnrollmentOptions) (servers.Status, error) {
+	return f.enrollInteractive(ctx, opts)
+}
 func (f *fakeServers) Remove(context.Context, string) (bool, error) {
 	return true, f.err
 }

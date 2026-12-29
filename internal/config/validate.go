@@ -89,7 +89,8 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 				c.AllowedOrigins = append(c.AllowedOrigins, value)
 			})
 		},
-		"servers": func(n *yaml.Node, f field) { c.Servers = r.servers(n, f) },
+		// Old files may still list browser shortcuts. They have no effect.
+		"servers": func(_ *yaml.Node, f field) { delete(r.at, f.path) },
 	})
 }
 

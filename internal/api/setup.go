@@ -38,9 +38,6 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	}
 	body["palette"] = s.cfg.Config.Theme.Palette
 	body["clock"] = s.cfg.Config.Theme.Clock
-	if servers := s.cfg.Config.Servers; len(servers) > 0 {
-		body["servers"] = servers
-	}
 	body["editor"] = s.editorHealth()
 	if s.cfg.Updates != nil {
 		body["update"] = s.cfg.Updates.Status()

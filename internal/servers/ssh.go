@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/creack/pty"
 	"github.com/engeloded/helmyard/internal/peer"
 )
 
@@ -72,7 +74,15 @@ func (s SSH) arguments() []string {
 		// A % would begin one of ssh's own marks.
 		args = append(args, "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-i", strings.ReplaceAll(s.KeyFile, "%", "%%"))
 	}
-	return append(args, "--", s.Address, command)
+	address := s.Address
+	// OpenSSH's URI syntax cannot carry a bracketed IPv6 host and a port. Store the
+	// unambiguous URI and give OpenSSH those two parts separately.
+	if parsed, err := url.Parse(address); err == nil && parsed.Scheme == "ssh" && parsed.User != nil &&
+		strings.Contains(parsed.Hostname(), ":") && parsed.Port() != "" {
+		args = append(args, "-p", parsed.Port())
+		address = parsed.User.Username() + "@" + parsed.Hostname()
+	}
+	return append(args, "--", address, command)
 }
 
 // Open implements Transport.
@@ -80,29 +90,97 @@ func (s SSH) Open(context.Context) (Stream, error) {
 	if !ValidAddress(s.Address) {
 		return nil, &Problem{Reason: ReasonFailed, Text: "this is no address for SSH", NeedsUser: true}
 	}
-	cmd := exec.Command(s.Program, s.arguments()...)
+	return s.openBackground(s.arguments(), nil, nil, endWithin)
+}
+
+func (s SSH) openBackground(args, env []string, diagnostic io.Writer, grace time.Duration) (*process, error) {
+	cmd := exec.Command(s.Program, args...)
+	if len(env) > 0 {
+		cmd.Env = append(cmd.Environ(), env...)
+	}
 	// A group of its own, so that its end is also that of the jump hosts' ssh.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	p := &process{cmd: cmd, own: s.KeyFile != "", group: true, grace: endWithin}
-	cmd.Stderr = &p.errors
-	if err := p.start(); err != nil {
+	p := &process{cmd: cmd, own: s.KeyFile != "", group: true, grace: grace}
+	if err := p.startBackground(diagnostic); err != nil {
 		return nil, &Problem{Reason: ReasonFailed, Text: "ssh could not be started: " + err.Error(), NeedsUser: true}
 	}
 	return p, nil
+}
+
+func openEnrollmentAccept(program, address string, prompts *enrollmentPrompts) (*process, error) {
+	if !ValidAddress(address) {
+		return nil, errors.New("this is no address for SSH")
+	}
+	ssh := SSH{Program: program, Address: address}
+	args := ssh.arguments()
+	args[len(args)-1] = find("peers accept 2>/dev/null")
+	if prompts == nil {
+		return ssh.openBackground(args, nil, nil, undoWithin)
+	}
+	args = append([]string{
+		"-o", "BatchMode=no",
+		"-o", "StrictHostKeyChecking=ask",
+		"-o", "VerifyHostKeyDNS=no",
+		"-o", "NoHostAuthenticationForLocalhost=no",
+		"-o", "LogLevel=INFO",
+	}, args...)
+	executable, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	env := []string{"SSH_ASKPASS=" + executable, "SSH_ASKPASS_REQUIRE=force", "SSH_ASKPASS_PROMPT=", enrollmentPromptSocket + "=" + prompts.listener.Addr().String()}
+	return ssh.openBackground(args, env, prompts, undoWithin)
 }
 
 // process is a running ssh as a stream.
 type process struct {
 	io.Writer
 	io.Reader
-	in, out io.Closer
-	cmd     *exec.Cmd
-	own     bool // with a key of this connection
-	group   bool
-	grace   time.Duration
-	errors  tail
-	ended   sync.Once
-	status  int
+	in, out           io.Closer
+	cmd               *exec.Cmd
+	own               bool // with a key of this connection
+	group             bool
+	grace             time.Duration
+	errors            tail
+	finishDiagnostics func()
+	ended             sync.Once
+	status            int
+}
+
+func (p *process) startBackground(diagnostic io.Writer) error {
+	if diagnostic == nil {
+		p.cmd.Stderr = &p.errors
+		return p.start()
+	}
+	// Some OpenSSH packages write keyboard-interactive instructions to stderr only if it
+	// is a terminal. This terminal is output only. Authentication answers still use askpass,
+	// and the SSH command still exchanges protocol messages over separate pipes.
+	master, terminal, err := pty.Open()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = terminal.Close() }()
+	p.cmd.Stderr = terminal
+	if err := p.start(); err != nil {
+		_ = master.Close()
+		return err
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = master.Close() }()
+		_, _ = io.Copy(io.MultiWriter(&p.errors, diagnostic), master)
+	}()
+	p.finishDiagnostics = func() {
+		timer := time.NewTimer(endWithin)
+		defer timer.Stop()
+		select {
+		case <-done:
+		case <-timer.C:
+			_ = master.Close()
+		}
+	}
+	return nil
 }
 
 func (p *process) start() error {
@@ -131,6 +209,9 @@ func (p *process) end() {
 		})
 		defer kill.Stop()
 		_ = p.cmd.Wait() // its status says all
+		if p.finishDiagnostics != nil {
+			p.finishDiagnostics()
+		}
 		p.status = p.cmd.ProcessState.ExitCode()
 	})
 }

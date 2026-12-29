@@ -96,11 +96,12 @@ type Config struct {
 type Hub struct {
 	cfg Config
 
-	mu      sync.Mutex
-	ctx     context.Context // nil before Run
-	over    bool
-	members []*member
-	work    sync.WaitGroup
+	enrolling sync.Mutex // only one browser SSH enrollment at a time
+	mu        sync.Mutex
+	ctx       context.Context // nil before Run
+	over      bool
+	members   []*member
+	work      sync.WaitGroup
 }
 
 type member struct {
@@ -398,12 +399,17 @@ func (h *Hub) Add(row store.Server) error {
 	if err := h.cfg.Ledger.AddServer(row); err != nil {
 		return err
 	}
+	h.publish(row)
+	return nil
+}
+
+// publish makes a stored server visible and starts its connection. The hub lock is held.
+func (h *Hub) publish(row store.Server) {
 	m := newMember(row)
 	h.members = append(h.members, m)
 	if h.ctx != nil { // else Run starts it
 		h.start(m)
 	}
-	return nil
 }
 
 // Reconnect tries again now.

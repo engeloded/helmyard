@@ -10,7 +10,6 @@ import type { Value } from '@/lib/config/configText'
 import { same } from '@/lib/config/configText'
 import { wordOf } from '@/lib/config/words'
 import { joinCommand, splitCommand } from '@/lib/commandLine'
-import { areServers, ServersControl } from './ServersControl'
 import { cn } from '@/lib/utils'
 import { inputClass } from './inputClass'
 import { ListenControl } from './ListenFields'
@@ -56,8 +55,6 @@ export function canShow(field: ConfigField, value: Value | undefined): boolean {
       return (Array.isArray(value) ? value : [value]).every(isWord)
     case 'number':
       return typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))
-    case 'servers':
-      return areServers(value)
     case 'prompt':
     case 'secret':
       return typeof value === 'string' ? field.type === 'prompt' : value instanceof Map && (field.type === 'prompt' || canShow({ ...field, type: 'command' }, value.get('command')))
@@ -418,7 +415,6 @@ export function Control(props: ControlProps) {
   if (field.type === 'choice' || choices) return <ChoiceControl {...props} />
   if (field.type === 'list' && field.choices) return <OrderControl {...props} />
   if (field.type === 'command') return <CommandControl {...props} placeholder={field.default ? joinCommand(field.default as string[]) : 'program --argument'} />
-  if (field.type === 'servers') return <ServersControl {...props} />
   if (field.type === 'folders') return <FoldersControl {...props} />
   if (field.type === 'list') return <LinesControl {...props} placeholder="One on each line" />
   return <TextControl {...props} />
