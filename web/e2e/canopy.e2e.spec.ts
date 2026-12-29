@@ -6,10 +6,9 @@ import { openSessionList, authenticate, inTerminal, kill, launch, loadState } fr
 // user, the latest output of a session, and the palette of the configuration.
 
 const dock = (page: Page, isMobile: boolean) => page.getByRole('navigation', { name: isMobile ? 'Mobile primary' : 'Primary', exact: true })
-const isCompact = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768
 const pane = (page: Page, id: string) => page.getByRole('main').locator(`[data-session="${id}"]`)
 
-test('a session shows what its agent did last, and an amber light once it waits', async ({ page }) => {
+test('a session shows what its agent did last, and an amber light once it waits', async ({ page, isMobile }) => {
   const talk = await claudeTalk()
   await authenticate(page)
   await openSessionList(page)
@@ -22,8 +21,9 @@ test('a session shows what its agent did last, and an amber light once it waits'
 
   needsPermission(talk)
   await expect(page.locator('[data-needs-you]')).toHaveCount(1)
-  await expect(page.getByText(/sessions? needs? you\./i).first()).toBeVisible()
-  await expect(pane(page, talk.id)).toHaveClass(isCompact(page) ? /group\/row/ : /glass-amber/)
+  const needs = page.getByRole('main').getByRole('region', { name: 'Needs you', exact: true })
+  await expect(needs.locator(`[data-session="${talk.id}"]`)).toBeVisible()
+  if (!isMobile) await expect(pane(page, talk.id)).toHaveClass(/glass-amber/)
   await kill(talk.id)
   await expect(page.locator('[data-needs-you]')).toHaveCount(0)
 })
