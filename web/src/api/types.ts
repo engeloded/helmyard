@@ -794,6 +794,8 @@ export interface ChatEntry {
   kind: 'user' | 'text' | 'photos' | 'plan' | 'tool' | 'finished' | 'interrupted' | 'compacted' | 'skipped' | 'unknown' | 'shell'
   at?: string
   text?: string
+  /** Resume here when the entry marks a skipped record. */
+  cursor?: string
   /** Who wrote it, for what is of kind "user" and not the user's: another session, or Helmyard. */
   from?: string
   /** A message that is a shell line of the user, "! …". */

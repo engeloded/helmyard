@@ -47,8 +47,8 @@ export interface Reader {
   following: boolean
 }
 
-/** The cursor of the place where an entry's line starts. */
-const cursorAt = (conversation: string, entry: ChatEntry) => `${conversation}~${lineOf(entry)}`
+/** The cursor for paging at an entry. A skipped record can resume from within its line. */
+const cursorAt = (conversation: string, entry: ChatEntry) => entry.cursor ?? `${conversation}~${lineOf(entry)}`
 
 const lineOf = (entry: ChatEntry) => entry.id.split('.')[0]
 

@@ -340,7 +340,7 @@ func (r *reading) back(end int64, cut bool) (Page, error) {
 		if r.left <= 0 {
 			if !cut && int64(len(buf)) >= r.lim.read {
 				// The line alone is more than one page may read. The next page looks for its start.
-				fromEnd = append(fromEnd, Entry{ID: entryID(start, 0), Kind: KindSkipped})
+				fromEnd = append(fromEnd, Entry{ID: entryID(start, 0), Kind: KindSkipped, Cursor: r.at(start, true)})
 				end, cut = start, true
 			} else if cut {
 				end = start
