@@ -101,10 +101,10 @@ follows, also when the conversation was renamed while the session was closed. Sh
 
 - A running Claude Code shows a name given in Helmyard from your next message on. That way it costs no tokens. One that was
   already running when you updated Helmyard gets it at its next start.
-- An open Codex keeps the old name at the bottom of its screen until it is resumed. Its list of conversations has the new one
-  at once.
-- A closed Claude conversation that you renamed in Helmyard shows the old name if you open it outside Helmyard before you
-  resume it here.
+- An unlabeled session can take the title Codex generates. A name given in Helmyard takes precedence while the rename is
+  pending. An open Codex keeps the old name at the bottom of its screen until it is resumed.
+- A closed Claude conversation renamed in Helmyard gets the name when you resume it here. A rename made outside Helmyard that
+  is buried deep in a long transcript can take until the conversation runs again to show in Helmyard.
 - Neither agent can remove a name, so an empty label stays in Helmyard only.
 - With Claude Code, this needs version 2.1.94 or later.
 

@@ -166,9 +166,10 @@ type Supervisor struct {
 	// plansRead has, for each session, the borrowedPlan that was last read in borrowed room.
 	plansRead sync.Map
 	// kin knows the processes of the runs that their environment does not tell.
-	kin   *procfs.Kin
-	past  *conversations.Index
-	names sessionNames
+	kin      *procfs.Kin
+	past     *conversations.Index
+	names    sessionNames
+	versions harness.Versions
 	// liveLog is findLiveLog, but for a test.
 	liveLog func(h store.Harness, dir string, panePID int, path string) (*chat.LiveLog, error)
 }
@@ -218,6 +219,7 @@ func New(cfg Config) (*Supervisor, error) {
 		past:    conversations.New(),
 		names:   sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
 	}
+	s.versions.Env = s.ProgramEnv
 	if err := os.MkdirAll(s.exits, 0o700); err != nil {
 		return nil, fmt.Errorf("supervisor: %w", err)
 	}

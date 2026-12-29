@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -104,7 +105,7 @@ func (s *Supervisor) lookAtNames(ctx context.Context) ([]naming, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.look(ctx, rows)
+	_, err = s.look(ctx, rows)
 	due, dueErr := s.namesToSet(rows)
 	return due, errors.Join(err, dueErr)
 }
@@ -147,7 +148,7 @@ func (s *Supervisor) setName(ctx context.Context, one naming) error {
 		return errors.Join(err, gone)
 	}
 	if err == nil {
-		err = s.look(ctx, []store.Session{row})
+		_, err = s.look(ctx, []store.Session{row})
 	}
 	known, _, readErr := s.cfg.Store.AgentName(id)
 	if readErr != nil {
@@ -231,33 +232,32 @@ func (s *Supervisor) namedSessions() ([]store.Session, error) {
 	return rows, nil
 }
 
-// syncName looks at one session's agent now.
-func (s *Supervisor) syncName(ctx context.Context, id string) error {
+// withNewestName looks at the agent's name and returns the session and its name for the next run.
+func (s *Supervisor) withNewestName(ctx context.Context, row store.Session) (store.Session, string, error) {
+	if row.Harness.IsShell() {
+		return row, "", nil
+	}
 	s.names.mu.Lock()
 	defer s.names.mu.Unlock()
-	row, err := s.cfg.Store.GetSession(id)
+	current, err := s.cfg.Store.GetSession(row.ID)
 	if err != nil {
-		return err
+		return row, "", err
 	}
-	return s.look(ctx, []store.Session{row})
-}
-
-// withNewestName looks at the agent's name and returns the session as it then is. A name that cannot
-// be read holds nothing up.
-func (s *Supervisor) withNewestName(ctx context.Context, row store.Session) (store.Session, error) {
-	if err := s.syncName(ctx, row.ID); err != nil {
+	read, err := s.look(ctx, []store.Session{current})
+	if err != nil {
 		log.Printf("session %s: its name: %v", row.ID, err)
 	}
 	now, err := s.cfg.Store.GetSession(row.ID)
 	if err != nil {
-		return row, err
+		return row, "", err
 	}
-	return now, nil
+	name, err := s.startName(now, read[row.ID])
+	return now, name, err
 }
 
 // look reads what the agents of these sessions call their conversations and does what follows.
 // The caller holds names.mu.
-func (s *Supervisor) look(ctx context.Context, rows []store.Session) error {
+func (s *Supervisor) look(ctx context.Context, rows []store.Session) (map[string]agentReading, error) {
 	read, err := s.readNames(ctx, rows)
 	errs := []error{err}
 	for _, row := range rows {
@@ -269,7 +269,7 @@ func (s *Supervisor) look(ctx context.Context, rows []store.Session) error {
 			errs = append(errs, fmt.Errorf("session %s: its name: %w", row.ID, err))
 		}
 	}
-	return errors.Join(errs...)
+	return read, errors.Join(errs...)
 }
 
 // noteName stores what follows from a reading and shows a label taken from the agent.
@@ -319,15 +319,35 @@ func (s *Supervisor) handOver(row store.Session) error {
 	return agentname.Write(s.cfg.DataDir, row.ID, agentname.Handover{Conversation: known.Conversation, Over: known.Seen, Name: known.Wanted})
 }
 
-// startName is the name that a start gives the conversation, "" to leave it: the label, when the
-// agent is still to get it or had it. The second repairs one that another program renamed, of which
-// Claude itself keeps the old name. A label that differs on purpose is not forced on it.
-func (s *Supervisor) startName(row store.Session) (string, error) {
+// claudeCanName leaves launch and prompt submission alone when the program does not support
+// naming. In particular, older Claude versions exit if started with an unknown option.
+func (s *Supervisor) claudeCanName(ctx context.Context, spec AgentSpec) bool {
+	command := slices.Clone(spec.Command)
+	if len(command) == 0 {
+		command = []string{"claude"}
+	}
+	program, err := FindProgram(command[0], s.pathOf(spec))
+	if err != nil {
+		return false
+	}
+	command[0] = program
+	return harness.ClaudeNaming(s.versions.ClaudeOf(ctx, command))
+}
+
+// startName sends a pending label or repeats a current title that Claude can forget on resume.
+// A title of unknown age never replaces what the agent has.
+func (s *Supervisor) startName(row store.Session, found agentReading) (string, error) {
+	if row.Harness != store.HarnessClaude || row.Label == "" {
+		return "", nil
+	}
 	known, _, err := s.cfg.Store.AgentName(row.ID)
-	if err != nil || row.Label == "" || known.Wanted == "" && !harness.SameName(known.Seen, row.Label) {
+	if err != nil {
 		return "", err
 	}
-	return row.Label, nil
+	if known.Wanted != "" || found.conversation == row.ConversationID && harness.SameName(found.name.Text, row.Label) {
+		return row.Label, nil
+	}
+	return "", nil
 }
 
 // forgetName drops what is kept of a session's name outside of the ledger.

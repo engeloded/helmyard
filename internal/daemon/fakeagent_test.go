@@ -41,6 +41,10 @@ type agent struct {
 // fakeAgent claims its conversation the way the real program does, logs its start and then
 // does what is typed into its terminal.
 func fakeAgent(harness string, args []string) error {
+	if harness == "claude" && slices.Equal(args, []string{"--version"}) {
+		fmt.Println("2.1.358 (Claude Code)")
+		return nil
+	}
 	if harness == "codex" && slices.Equal(args, []string{"app-server"}) {
 		return fakeAppServer()
 	}

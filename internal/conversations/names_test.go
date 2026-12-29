@@ -75,7 +75,7 @@ func TestNamesOfCodex(t *testing.T) {
 		}
 		return got
 	}
-	want := map[string]harness.Name{namedID: {Text: "Made by Codex", Origin: harness.NameByAgent}, unnamedID: {}}
+	want := map[string]harness.Name{namedID: {Text: "Made by Codex", Origin: harness.NameUnattributed}, unnamedID: {}}
 	if got := ask(); !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
 	}
@@ -87,7 +87,23 @@ func TestNamesOfCodex(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if got := ask()[namedID]; got != (harness.Name{Text: "Mine", Origin: harness.NameByUser}) {
+	if got := ask()[namedID]; got != (harness.Name{Text: "Mine", Origin: harness.NameUnattributed}) {
 		t.Errorf("%+v", got)
+	}
+}
+
+// A title seen before a gap can be older than one written in the skipped part.
+func TestClaudeNameBeforeAnUnreadGapIsUnknown(t *testing.T) {
+	dir := t.TempDir()
+	message := `{"type":"user","cwd":"/w","message":{"role":"user","content":"hello"}}` + "\n"
+	body := strings.Repeat(`{"type":"assistant","message":{"content":"`+strings.Repeat("x", 1000)+`"}}`+"\n", 2500)
+	path := filepath.Join(dir, "projects", "-w", namedID+".jsonl")
+	put(t, path, message+`{"type":"custom-title","customTitle":"old"}`+"\n"+body+`{"type":"custom-title","customTitle":"new"}`+"\n"+body+message)
+	got, err := New().Names(store.HarnessClaude, dir, []string{namedID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, known := got[namedID]; known {
+		t.Errorf("treated an old title as current: %+v", name)
 	}
 }

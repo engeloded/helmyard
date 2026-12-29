@@ -3,11 +3,9 @@ package harness
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -111,54 +109,11 @@ func TestCodexNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := time.Date(2026, 1, 2, 3, 4, 5, 500_000_000, time.UTC)
-	want := map[string]CodexName{
-		"a": {Text: "first", At: at, First: true},
-		"b": {Text: "two ", At: time.Date(2026, 1, 2, 3, 5, 5, 0, time.UTC)},
+	want := map[string]Name{
+		"a": {Text: "first", Origin: NameUnattributed},
+		"b": {Text: "two ", Origin: NameUnattributed},
 	}
 	if !reflect.DeepEqual(names, want) {
 		t.Errorf("%+v", names)
-	}
-}
-
-func TestCodexNameOrigin(t *testing.T) {
-	asked := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
-	for what, c := range map[string]struct {
-		name  CodexName
-		asked time.Time
-		want  NameOrigin
-	}{
-		"made by codex":        {CodexName{"x", asked.Add(time.Second), true}, asked, NameByAgent},
-		"at the message":       {CodexName{"x", asked, true}, asked, NameByAgent},
-		"too late":             {CodexName{"x", asked.Add(3 * time.Minute), true}, asked, NameByUser},
-		"before the message":   {CodexName{"x", asked.Add(-time.Second), true}, asked, NameByUser},
-		"before any message":   {CodexName{"x", asked, true}, time.Time{}, NameByUser},
-		"a later name of hers": {CodexName{"x", asked.Add(time.Second), false}, asked, NameByUser},
-	} {
-		if got := c.name.Name(c.asked); got != (Name{"x", c.want}) {
-			t.Errorf("%s: %+v", what, got)
-		}
-	}
-}
-
-func TestCodexFirstMessage(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "rollout-x.jsonl")
-	lines := `{"timestamp":"2026-01-02T03:00:00.000Z","type":"session_meta","payload":{"id":"x"}}
-{"timestamp":"2026-01-02T03:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user"}}
-{"timestamp":"2026-01-02T03:00:02.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage"}}}
-{"timestamp":"2026-01-02T03:00:09.000Z","type":"event_msg","payload":{"type":"user_message","message":"again"}}
-`
-	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	at, err := CodexFirstMessage(path)
-	if err != nil || !at.Equal(time.Date(2026, 1, 2, 3, 0, 2, 0, time.UTC)) {
-		t.Error(at, err)
-	}
-	if err := os.WriteFile(path, []byte(lines[:strings.Index(lines, "\n")+1]), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if at, err := CodexFirstMessage(path); err != nil || !at.IsZero() {
-		t.Error("no message:", at, err)
 	}
 }

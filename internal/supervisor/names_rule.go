@@ -21,7 +21,7 @@ func decide(label string, known *store.AgentName, conversation string, now harne
 	if known == nil {
 		// Of a name and a label that were there before, nobody knows which is newer.
 		first := &store.AgentName{Conversation: conversation, Seen: now.Text}
-		if label == "" && now.Origin == harness.NameByUser {
+		if label == "" && (now.Origin == harness.NameByUser || now.Origin == harness.NameUnattributed) {
 			return first, asLabel(now.Text)
 		}
 		return first, nil
@@ -39,6 +39,12 @@ func decide(label string, known *store.AgentName, conversation string, now harne
 			// Given by our hook, or by one of the user's that would fight with ours, or changed by
 			// the agent since another had it: in each case there is nothing left to hand over.
 			next.Wanted = ""
+		case now.Origin == harness.NameUnattributed:
+			// Codex does not say who chose a title. Keep an explicit label when
+			// adopting the first title or while a rename here is still waiting.
+			if known.Wanted == "" && (known.Seen != "" || label == "") {
+				take = asLabel(now.Text)
+			}
 		case (now.Origin == harness.NameByUser || now.Origin == harness.NameAdjusted) && !harness.SameName(now.Text, known.Wanted):
 			if take = asLabel(now.Text); take != nil {
 				next.Wanted = ""

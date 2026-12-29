@@ -70,7 +70,7 @@ type LaunchRequest struct {
 // in the ledger, and its state tells what became of it; the caller must not launch again
 // before looking there.
 func (s *Supervisor) Launch(ctx context.Context, req LaunchRequest) (store.Session, error) {
-	row, argv, err := s.prepare(req)
+	row, argv, err := s.prepare(ctx, req)
 	if err != nil {
 		return store.Session{}, err
 	}
@@ -93,7 +93,7 @@ func (s *Supervisor) Launch(ctx context.Context, req LaunchRequest) (store.Sessi
 }
 
 // prepare is the session as it would be, with its command line. It changes nothing.
-func (s *Supervisor) prepare(req LaunchRequest) (row store.Session, argv []string, err error) {
+func (s *Supervisor) prepare(ctx context.Context, req LaunchRequest) (row store.Session, argv []string, err error) {
 	row, err = newRow(req)
 	if err != nil {
 		return store.Session{}, nil, err
@@ -115,7 +115,7 @@ func (s *Supervisor) prepare(req LaunchRequest) (row store.Session, argv []strin
 	if nameToGet(req, row) != nil {
 		name = row.Label
 	}
-	argv, err = s.argv(build, req.Agent, row, req.Prompt, name)
+	argv, err = s.argv(ctx, build, req.Agent, row, req.Prompt, name)
 	if err != nil && row.Harness.IsShell() {
 		return store.Session{}, nil, invalid{err} // it names the configured command, which is no secret
 	}
@@ -227,24 +227,38 @@ func ownSubagents(req LaunchRequest) bool {
 }
 
 // argv builds the full command line, with the program's absolute path.
-func (s *Supervisor) argv(build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt, name string) ([]string, error) {
-	argv, err := build(row.Harness, harness.Options{
+func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt, name string) ([]string, error) {
+	options := harness.Options{
 		Command: spec.Command, Model: row.Model, Effort: row.Effort, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID,
-		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck, Name: name, NameHook: s.cfg.Executable,
+		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck,
 		DraftURL: s.draftURL(row.ID), DraftHeaders: map[string]string{chat.DraftHeader: s.cfg.DraftKey.Secret(row.ID)},
-	})
+	}
+	if err := argvSecrets(spec.Command, spec.Secrets); err != nil {
+		return nil, err
+	}
+	if row.Harness == store.HarnessClaude && s.claudeCanName(ctx, spec) {
+		options.Name, options.NameHook = name, s.cfg.Executable
+	}
+	argv, err := build(row.Harness, options)
 	if err != nil {
 		return nil, err
 	}
 	if argv[0], err = FindProgram(argv[0], s.pathOf(spec)); err != nil {
 		return nil, err
 	}
-	for key, secret := range spec.Secrets {
-		if len(secret) >= minSecret && slices.ContainsFunc(argv, func(arg string) bool { return strings.Contains(arg, secret) }) {
-			return nil, fmt.Errorf("supervisor: the command line holds the secret %s: pass it in the environment only", key)
-		}
+	if err := argvSecrets(argv, spec.Secrets); err != nil {
+		return nil, err
 	}
 	return argv, nil
+}
+
+func argvSecrets(argv []string, secrets map[string]string) error {
+	for key, secret := range secrets {
+		if len(secret) >= minSecret && slices.ContainsFunc(argv, func(arg string) bool { return strings.Contains(arg, secret) }) {
+			return fmt.Errorf("supervisor: the command line holds the secret %s: pass it in the environment only", key)
+		}
+	}
+	return nil
 }
 
 func (s *Supervisor) pathOf(spec AgentSpec) string {

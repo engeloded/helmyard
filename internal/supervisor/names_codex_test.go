@@ -152,16 +152,15 @@ func TestThePauseBetweenTriesGrows(t *testing.T) {
 	}
 }
 
-// Codex names a conversation by itself after its first message. That is no name of the user's, and a
-// session that was renamed here gets that name after all.
-func TestTheNameThatCodexMakesIsNotTheSessions(t *testing.T) {
+// Codex writes a quick explicit rename in the same form as a generated title.
+func TestCodexFirstExplicitRenameIsTheSessions(t *testing.T) {
 	r := newRig(t)
 	row := r.talking("plain-codex", "")
 	rollout := r.transcriptOf(row)
 	sayTo(rollout, `{"timestamp":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage"}}}`)
-	r.renameThere(row, "Made by Codex")
+	r.renameThere(row, "my first name")
 	r.look()
-	r.wantLabel(row, "")
+	r.wantLabel(row, "my first name")
 	if name := harness.NamingOf(store.HarnessCodex); name.Set == nil {
 		t.Fatal("no way to set it")
 	}

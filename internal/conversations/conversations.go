@@ -44,10 +44,8 @@ const listFor = time.Second
 type Index struct {
 	mu     sync.Mutex
 	places map[place]*shelf
-	// indexes are Codex's lists of names by folder, and asked when the conversations of those
-	// got their first message, by file.
+	// indexes are Codex's lists of names by folder.
 	indexes map[string]index
-	asked   map[string]time.Time
 	// readFor and maxReads bound the reading of one search.
 	readFor  time.Duration
 	maxReads int
@@ -62,7 +60,7 @@ type place struct {
 type index struct {
 	size    int64
 	written time.Time
-	names   map[string]harness.CodexName
+	names   map[string]harness.Name
 }
 
 // shelf is what is known of one agent's folder.
@@ -70,7 +68,7 @@ type shelf struct {
 	listed time.Time
 	files  []harness.TranscriptFile
 	read   map[string]known // by path
-	names  map[string]harness.CodexName
+	names  map[string]harness.Name
 }
 
 type known struct {
@@ -82,7 +80,7 @@ type known struct {
 
 // New returns an empty Index.
 func New() *Index {
-	return &Index{places: map[place]*shelf{}, indexes: map[string]index{}, asked: map[string]time.Time{},
+	return &Index{places: map[place]*shelf{}, indexes: map[string]index{},
 		readFor: time.Second, maxReads: 1000}
 }
 
@@ -207,7 +205,7 @@ func matches(c Conversation, words []string) bool {
 }
 
 // codexNames is Codex's list of names, read again when the file changed.
-func (x *Index) codexNames(dir string) (map[string]harness.CodexName, error) {
+func (x *Index) codexNames(dir string) (map[string]harness.Name, error) {
 	info, err := os.Stat(harness.CodexIndex(dir))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

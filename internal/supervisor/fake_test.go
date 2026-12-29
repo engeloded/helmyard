@@ -39,6 +39,10 @@ func TestMain(m *testing.M) {
 	}
 	switch filepath.Base(os.Args[0]) {
 	case "claude":
+		if slices.Equal(os.Args[1:], []string{"--version"}) {
+			fmt.Println("2.1.358 (Claude Code)")
+			os.Exit(0)
+		}
 		fakeAgent(fakeClaude)
 	case "codex":
 		if len(os.Args) > 1 && os.Args[1] == "app-server" {

@@ -24,8 +24,10 @@ import (
 type Outline struct {
 	// Title is the name the agent keeps in the file, that of the user before its own.
 	Title string
-	// Named is the title that the user, or a hook, gave a conversation of Claude, as it is written.
+	// Named is the latest explicit title of a Claude conversation, when NameKnown.
 	Named string
+	// NameKnown is false if a later explicit title could lie outside the bytes read.
+	NameKnown bool
 	// First and Last are messages to the agent. Last is "" when it is the first, or is not found near
 	// the end of the file.
 	First, Last string
@@ -68,7 +70,7 @@ func ReadOutline(file File) (out Outline, ok bool, err error) {
 		o.read = o.codexLine
 	case runtime.TranscriptFormatClaude:
 		o.project = filepath.Base(filepath.Dir(file.Path))
-		o.read = o.claudeLine
+		o.read, o.readClaude = o.claudeLine, true
 	default:
 		return Outline{}, false, fmt.Errorf("chat: no reader for the format %q", file.Format)
 	}
@@ -126,6 +128,8 @@ type outliner struct {
 	prompt         string // what Claude notes as the last prompt
 	person, script bool
 	first, last    message
+	readClaude     bool
+	nameKnown      bool
 	apart          bool // the end was read apart from the start, so last is of the end
 }
 
@@ -148,6 +152,7 @@ func (o *outliner) scan() error {
 	}
 	if from == int64(len(start)) {
 		o.lines(append(start, end...)) // a line can lie across the two
+		o.nameKnown = true
 		return nil
 	}
 	o.lines(start)
@@ -157,6 +162,7 @@ func (o *outliner) scan() error {
 	o.lines(end)
 	// The titles of the end are the latest ones, whatever is read after it.
 	endGiven, endMade := o.given, o.made
+	o.nameKnown = endGiven != ""
 	o.given, o.made = cmp.Or(endGiven, given), cmp.Or(endMade, made)
 	if o.last.text != "" || o.prompt != "" {
 		return nil
@@ -209,8 +215,11 @@ func (o *outliner) outline() (Outline, bool, error) {
 		last = ""
 	}
 	out := Outline{
-		Title: oneLine(cmp.Or(o.given, o.made)), Named: o.given, First: o.first.text, Last: last,
+		Title: oneLine(cmp.Or(o.given, o.made)), First: o.first.text, Last: last,
 		Cwd: cmp.Or(o.cwd, o.anyCwd), Branch: oneLine(o.branch),
+	}
+	if o.nameKnown && o.readClaude {
+		out.Named, out.NameKnown = o.given, true
 	}
 	if o.script && !o.person || !cleanPath(out.Cwd) || out.Title+out.First+out.Last == "" {
 		return Outline{}, false, nil

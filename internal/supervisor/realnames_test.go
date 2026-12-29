@@ -320,7 +320,7 @@ func TestRealClaudeNames(t *testing.T) {
 
 func TestRealCodexNames(t *testing.T) {
 	r := newRealAgent(t, "HELMYARD_REAL_CODEX", store.HarnessCodex)
-	indexed := func(row store.Session) harness.CodexName {
+	indexed := func(row store.Session) harness.Name {
 		names, err := harness.CodexNames(r.configDir(row))
 		if err != nil {
 			t.Fatal(err)
@@ -335,13 +335,13 @@ func TestRealCodexNames(t *testing.T) {
 		})
 	}
 
-	// Codex names a conversation by itself after its first message. That is not the session's name.
+	// Codex names a conversation by itself after its first message. An unlabeled session takes it.
 	row := r.begin("", "please look at the login button")
 	r.until(row, "a title of Codex", func() bool { r.reconcile(); return indexed(row).Text != "" })
 	made := indexed(row).Text
 	t.Logf("Codex made the title %q", made)
 	r.look()
-	r.wantLabel(row, "")
+	r.wantLabel(row, made)
 
 	r.types(row, "/rename mine")
 	called(row, "mine")

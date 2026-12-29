@@ -344,7 +344,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
-		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: (&harness.Versions{Env: d.supervisor.ProgramEnv}).Of, JiraTransport: opts.JiraTransport, Updates: updates,
+		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, Updates: updates,
 	})
 	return err
 }

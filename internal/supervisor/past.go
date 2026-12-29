@@ -156,7 +156,7 @@ func (s *Supervisor) makeWay(ctx context.Context, id string, req LaunchRequest) 
 	if ended, err := s.AgentEnded(id); err != nil || !ended {
 		return ResumeResult{Session: row, AlreadyRunning: err == nil}, err
 	}
-	if _, _, err := s.prepare(req); err != nil {
+	if _, _, err := s.prepare(ctx, req); err != nil {
 		return ResumeResult{Session: row}, err
 	}
 	run, err := s.cfg.Store.LatestRun(id)

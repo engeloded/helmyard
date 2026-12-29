@@ -93,10 +93,11 @@ func (s *Supervisor) resume(ctx context.Context, id, prompt string, choice Choic
 		return ResumeResult{Session: row}, err
 	}
 	// A rename from outside is in the label before the agent starts.
-	if row, err = s.withNewestName(ctx, row); err != nil {
+	row, name, err := s.withNewestName(ctx, row)
+	if err != nil {
 		return ResumeResult{Session: row}, err
 	}
-	row, runID, err := s.reopen(ctx, row, prompt, choice)
+	row, runID, err := s.reopen(ctx, row, prompt, name, choice)
 	return ResumeResult{Session: row, RunID: runID}, err
 }
 
@@ -150,7 +151,7 @@ func (s *Supervisor) continuing(row store.Session) (func(store.Harness, harness.
 }
 
 // reopen starts a new run of a session whose agent ended, and names it.
-func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt string, choice Choice) (store.Session, string, error) {
+func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt, name string, choice Choice) (store.Session, string, error) {
 	if row.Harness.IsShell() && prompt != "" {
 		return row, "", invalid{errors.New("supervisor: a shell takes no prompt")}
 	}
@@ -178,11 +179,7 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt strin
 	if err != nil {
 		return row, "", err
 	}
-	name, err := s.startName(row)
-	if err != nil {
-		return row, "", err
-	}
-	argv, err := s.argv(build, spec, told, prompt, name)
+	argv, err := s.argv(ctx, build, spec, told, prompt, name)
 	if err != nil {
 		return row, "", err
 	}

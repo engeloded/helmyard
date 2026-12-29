@@ -43,7 +43,7 @@ func (x *Index) Names(h store.Harness, dir string, ids []string) (map[string]har
 			reads++
 			s.look(h, f)
 		}
-		if k := s.read[f.Path]; k.ok {
+		if k := s.read[f.Path]; k.ok && k.outline.NameKnown {
 			out[id] = harness.Name{}
 			if k.outline.Named != "" {
 				out[id] = harness.Name{Text: k.outline.Named, Origin: harness.NameByUser}
@@ -61,35 +61,7 @@ func (x *Index) ofCodex(dir string, ids []string) (map[string]harness.Name, erro
 	}
 	out := make(map[string]harness.Name, len(ids))
 	for _, id := range ids {
-		entry, named := names[id]
-		if !named {
-			out[id] = harness.Name{}
-			continue
-		}
-		var asked time.Time
-		if entry.First { // only the first name can be one that Codex made
-			if asked, err = x.firstMessage(dir, id); err != nil {
-				return nil, err
-			}
-		}
-		out[id] = entry.Name(asked)
+		out[id] = names[id]
 	}
 	return out, nil
-}
-
-// firstMessage is read once for each conversation, as soon as there is one.
-func (x *Index) firstMessage(dir, id string) (time.Time, error) {
-	key := dir + "\x00" + id
-	if at, ok := x.asked[key]; ok {
-		return at, nil
-	}
-	path, err := harness.Transcript(store.HarnessCodex, dir, id)
-	if err != nil || path == "" {
-		return time.Time{}, err
-	}
-	at, err := harness.CodexFirstMessage(path)
-	if err == nil && !at.IsZero() {
-		x.asked[key] = at
-	}
-	return at, err
 }

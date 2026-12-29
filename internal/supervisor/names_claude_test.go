@@ -64,6 +64,39 @@ func TestAClaudeSessionStartsWithItsName(t *testing.T) {
 	}
 }
 
+func TestAnUnsupportedNameOptionDoesNotPreventLaunch(t *testing.T) {
+	for _, version := range []string{"2.1.70 (Claude Code)", "9.1.70 (a wrapper)"} {
+		t.Run(version, func(t *testing.T) { testClaudeWithoutNameOption(t, version) })
+	}
+}
+
+func testClaudeWithoutNameOption(t *testing.T, version string) {
+	t.Helper()
+	r := newRig(t)
+	program := filepath.Join(r.dir, "bin", "old-claude")
+	script := `#!/bin/sh
+if [ "$#" = 1 ] && [ "$1" = --version ]; then
+    echo '` + version + `'
+    exit
+fi
+for arg do
+    case "$arg" in
+        --name=*|*name-hook*) exit 2 ;;
+    esac
+done
+exec claude "$@"
+`
+	if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.agents["old"] = AgentSpec{Name: "old", Harness: store.HarnessClaude, Command: []string{program}}
+	row := r.talking("old", "the Helmyard label")
+	r.wantLabel(row, "the Helmyard label")
+	if got := r.startedAs(row); got != "" {
+		t.Errorf("older Claude started as %q", got)
+	}
+}
+
 func TestARenameHereReachesClaudeWithTheNextMessage(t *testing.T) {
 	r := newRig(t)
 	row := r.talking("plain-claude", "first")
@@ -137,6 +170,22 @@ func TestAnEndedClaudeGetsItsNameAtTheStart(t *testing.T) {
 				t.Error("still to be handed over")
 			}
 		})
+	}
+}
+
+func TestClaudeResumeDoesNotRestoreAnUnverifiedOldName(t *testing.T) {
+	r := newRig(t)
+	row := r.talking("plain-claude", "old")
+	r.look()
+	r.killed(row.ID)
+	path := r.transcriptOf(row)
+	filler := strings.Repeat(`{"type":"assistant","message":{"content":"`+strings.Repeat("x", 1000)+`"}}`+"\n", 2500)
+	sayTo(path, filler)
+	r.renameThere(row, "new")
+	sayTo(path, filler)
+	resumed := r.resumed(row.ID)
+	if got := r.startedAs(resumed); got != "" {
+		t.Errorf("resume tried to set an unverified name: %q", got)
 	}
 }
 
