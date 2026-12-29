@@ -107,7 +107,7 @@ def yes(part, world):
 
 
 def in_the_browser(part, world, *steps):
-    """Opens Home of the main one, with a login the first time."""
+    """Opens Overview of the main one, with a login the first time."""
     main = world.servers[0]
     if not getattr(world, "is_in", False):
         got = world.laptop.login("main", login_link(world.laptop, main), ["sleep", 2], ["url"])
@@ -116,7 +116,7 @@ def in_the_browser(part, world, *steps):
             got = world.laptop.browse("main", ["open", f"http://{main.ip}:7171/setup"], ["click", "Skip the setup"], ["gone", "Skip the setup", 30], ["sleep", 1])
             part.need(not failed(got), "the setup can be skipped", failed(got))
         world.is_in = True
-    return world.laptop.browse("main", ["open", f"http://{main.ip}:7171/"], ["wait", "Sessions", 30], *steps)
+    return world.laptop.browse("main", ["open", f"http://{main.ip}:7171/"], ["wait", "Session list", 30], *steps)
 
 
 def ui(part, world):
@@ -164,14 +164,14 @@ def question(part, world):
         other.helmyard("hooks install")
     session = other.launch("asks", "--agent", "claude")
     name = other.box.name
-    got = in_the_browser(part, world, ["wait", "asks", 30], ["text"])
-    part.check(not failed(got) and name in got[-1], "Home of the main one shows the session with its server's name", failed(got) or got)
+    got = in_the_browser(part, world, ["click", "Session list"], ["wait", "Session history", 30], ["wait", "asks", 30], ["text"])
+    part.check(not failed(got) and name in got[-1], "the main server's session list shows the session with its server's name", failed(got) or got)
     # What a person types into the agent's terminal. The session's own command to attach has the tmux to use.
     tmux, _, _ = session["attach_command"].partition(" attach")
     done = other.look(f"{tmux} send-keys -t {session['tmux_session']} ask Enter")
     part.need(done.ok, "the agent is asked to need a permission", done.said)
-    got = in_the_browser(part, world, ["gone", "Nothing needs you", 30], ["text"])
-    part.check(not failed(got) and "needs your permission" in got[-1], "Home of the main one shows its question", failed(got) or got)
+    got = in_the_browser(part, world, ["wait", "needs your permission", 30])
+    part.check(not failed(got), "Overview of the main one shows its question", failed(got) or got)
     got = in_the_browser(part, world, ["click-start", "Notifications"], ["wait", "Open session", 10], ["text"])
     listed = "" if failed(got) else got[-1].partition("Clear all")[2] or got[-1][got[-1].index("Open session") - 400:]
     part.check(not failed(got) and "permission" in listed.lower() and name in listed, "the bell of the main one has it, with the server's name", failed(got) or got)
