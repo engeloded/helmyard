@@ -6,14 +6,14 @@ Each agent runs in tmux as your own user, with your own Claude or Codex login. T
 
 ## Pages
 
-- [Guide](https://engeloded.github.io/helmyard/guide.html): install, log in, first session, answers, diffs, resume, updates, problems
+- [Guide](https://engeloded.github.io/helmyard/guide.html): install, log in, first session, answers, diffs, resume, the simple view, connected servers, updates, problems
 - [On your phone](https://engeloded.github.io/helmyard/phone.html): Tailscale, Cloudflare Tunnel, app and alerts
 
 ## Reference
 
 - [Features](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/features.md): each part in detail
 - [Install](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/install.md): options, updates, macOS
-- [Configuration](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/configuration.md): the file, with an example
+- [Configuration](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/configuration.md): the file, with an example, and connected servers
 - [Remote access](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/remote-access.md): SSH, an HTTPS proxy, the network
 - [Command line](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/command-line.md): the commands, for scripts and agents
 - [Security](https://raw.githubusercontent.com/engeloded/helmyard/develop/SECURITY.md): what a login gives, and what is not protected

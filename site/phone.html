@@ -53,7 +53,7 @@
 <main id="main">
 <section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Use Claude Code and Codex from your phone</h1>
 <p class="lead">The agents stay on your computer or server. Your phone opens their page through a private connection. Do this after <a href="guide.html">installing Helmyard</a>.</p></div></section>
-<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#choose">Choose a way in</a></li><li><a href="#tailscale">Tailscale</a></li><li><a href="#cloudflare">Cloudflare Tunnel</a></li><li><a href="#app">Install it as an app</a></li><li><a href="#alerts">Alerts</a></li><li><a href="#use">What you can do</a></li><li><a href="#ssh">A laptop over SSH</a></li></ol></nav><article>
+<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#choose">Choose a way in</a></li><li><a href="#tailscale">Tailscale</a></li><li><a href="#cloudflare">Cloudflare Tunnel</a></li><li><a href="#app">Install it as an app</a></li><li><a href="#alerts">Alerts</a></li><li><a href="#use">What you can do</a></li><li><a href="#more">More than one machine</a></li><li><a href="#ssh">A laptop over SSH</a></li></ol></nav><article>
 <section id="choose"><h2>Choose a way in</h2>
 <p>By default only the machine that runs Helmyard can reach it, at <code>127.0.0.1:7171</code>. A phone needs a way in that keeps everyone else out.</p>
 <div class="note"><p><strong>A login to Helmyard is a shell on your machine.</strong> Never put it on the public internet with only its own login in front.</p></div>
@@ -105,7 +105,7 @@
 
 <section id="alerts"><h2>Alerts</h2>
 <div class="pair">
-<figure><div class="phone"><img src="img/phone-settings-notifications.webp" width="780" height="1520" alt="The notification settings on a phone" loading="lazy"></div><figcaption>Settings, Notifications: web push and ntfy.</figcaption></figure>
+<figure><div class="phone"><img src="img/phone-settings-notifications.webp" width="780" height="1520" alt="The notification settings on a phone" loading="lazy"></div><figcaption>Choose which events you hear about and how they reach your phone.</figcaption></figure>
 <figure><div class="phone"><img src="img/phone-home.webp" width="780" height="1520" alt="The home page on a phone, with sessions that wait for an answer at the top" loading="lazy"></div><figcaption>What waits for you is at the top.</figcaption></figure>
 </div>
 <p><strong>Web push</strong> comes also while the page is closed. It needs HTTPS, and it is off at first: turn it on under Settings, Notifications, then press Enable on each device that should get alerts. On an iPhone or iPad, add Helmyard to the Home Screen first. Web push alerts go through your browser vendor’s push service, and by default they say only that a session needs you, has finished or has stopped.</p>
@@ -123,6 +123,10 @@
 <figure><div class="phone"><img src="img/phone-model.webp" width="780" height="1520" alt="The menu for model, effort and permission mode on a phone" loading="lazy"></div><figcaption>Change the model, the effort or the permission mode.</figcaption></figure>
 <figure><div class="phone"><img src="img/phone-terminal.webp" width="780" height="1520" alt="The terminal on a phone, with a row of keys below it" loading="lazy"></div><figcaption>Use the terminal, with keys that phones lack, such as Esc, Tab and Ctrl.</figcaption></figure>
 </div>
+</section>
+
+<section id="more"><h2>More than one machine</h2>
+<p>Your phone needs a way to one Helmyard only. <a href="guide.html#servers">Connect the others</a> to it, and their sessions and questions are on the same page.</p>
 </section>
 
 <section id="ssh"><h2>A laptop over SSH</h2>
