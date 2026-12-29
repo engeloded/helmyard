@@ -310,10 +310,10 @@ test('a session that is closed in its pane leads that pane to the list, and no o
   await expect(paneOf(page, 'History')).toBeVisible()
 
   const pane = inPane(page, 'Ferry kiosk')
-  await expect(pane.getByRole('button', { name: 'Close session' })).toHaveCount(0) // the cross there closes the pane
+  await expect(pane.getByRole('button', { name: 'End session' })).toHaveCount(0) // the cross there closes the pane
   await pane.getByRole('button', { name: 'Session actions' }).click()
-  await pane.getByRole('button', { name: 'Close session' }).click()
-  await pane.getByRole('dialog').getByRole('button', { name: 'Kill', exact: true }).click()
+  await pane.getByRole('button', { name: 'End session' }).click()
+  await pane.getByRole('dialog').getByRole('button', { name: 'End session', exact: true }).click()
   await expect(paneOf(page, 'Overview')).toBeVisible()
   await expect(paneOf(page, 'History')).toBeVisible()
   await expect(panes(page)).toHaveCount(2)

@@ -42,10 +42,10 @@ function renderAt(path: string) {
 
 const closeFromMenu = async (name: string) => {
   fireEvent.keyDown(await screen.findByRole('button', { name: /^Live now/ }), { key: 'Enter' })
-  fireEvent.click(await screen.findByRole('menuitem', { name: `Close ${name}` }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: `End session ${name}` }))
   const dialog = await screen.findByRole('dialog')
   expect(dialog).toHaveTextContent(name)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Kill' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'End session' }))
 }
 
 describe('Live now', () => {
@@ -72,14 +72,14 @@ describe('Live now', () => {
     shell.snapshot = { ...snapshot, sessions: [], groups: [] }
     // Any new render of the menu, as a snapshot of the daemon gives.
     await act(() => router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 's9' } }))
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Killing…' })).toBeDisabled()
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Ending…' })).toBeDisabled()
   })
 
   it('gives the focus back to its button after Cancel', async () => {
     renderAt('/sessions/s1')
     const trigger = await screen.findByRole('button', { name: /^Live now/ })
     fireEvent.keyDown(trigger, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close second one' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'End session second one' }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(trigger).toHaveFocus())
   })

@@ -33,6 +33,8 @@ export interface Session {
   exit_code?: number
   /** Resume has something to reopen. */
   resumable: boolean
+  /** Identifies the live run that the server offers to restart. */
+  restart_run_id?: string
   ticket_key?: string
   group_name?: string
   group_key: string

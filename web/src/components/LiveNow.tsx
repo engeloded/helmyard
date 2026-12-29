@@ -8,7 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { KillDialog } from '@/components/KillDialog'
+import { EndSessionDialog } from '@/components/EndSessionDialog'
 import { ServerLabel } from '@/components/ServerLabel'
 import { StateDot } from '@/components/StateDot'
 import type { LiveSession } from '@/api/types'
@@ -37,7 +37,7 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
   const [closing, setClosing] = useState<LiveSession | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const dialog = closing && (
-    <KillDialog session={closing} returnFocus={trigger} open onClose={() => setClosing(null)} onToast={toast} onSuccess={(ended) => ended && leaveEnded(closing.id)} />
+    <EndSessionDialog session={closing} returnFocus={trigger} open onClose={() => setClosing(null)} onToast={toast} onSuccess={(ended) => ended && leaveEnded(closing.id)} />
   )
   // The dialog keeps its place in the tree, else it would begin anew, with its kill forgotten.
   if (!snapshot || snapshot.sessions.length === 0) return <>{null}{dialog}</>
@@ -82,7 +82,7 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    aria-label={`Close ${sessionLabel(session)}`}
+                    aria-label={`End session ${sessionLabel(session)}`}
                     disabled={session.state === 'stopping'}
                     className="min-tap-44 shrink-0 cursor-pointer justify-center px-2 text-muted-foreground"
                     onSelect={() => setClosing(session)}

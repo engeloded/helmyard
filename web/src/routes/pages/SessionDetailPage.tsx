@@ -11,8 +11,9 @@ import { ChatTextSize } from '@/components/chat/ChatTextSize'
 import { SessionViewSwitch } from '@/components/chat/SessionViewSwitch'
 import { setupLine, setupParts } from '@/components/chat/chatSetup'
 import { useSessionView, type SessionView } from '@/components/chat/sessionView'
+import { RestartSessionDialog } from '@/components/RestartSessionDialog'
 import { ResumeDialog } from '@/components/ResumeDialog'
-import { KillDialog } from '@/components/KillDialog'
+import { EndSessionDialog } from '@/components/EndSessionDialog'
 import { DeleteDialog } from '@/components/DeleteDialog'
 import { AttachDialog } from '@/components/AttachDialog'
 import { EditableSessionLabel } from '@/components/EditableSessionLabel'
@@ -45,7 +46,7 @@ import { useShell } from '../shellContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSidePanel } from '@/hooks/useSidePanel'
 import { useLeaveEnded } from '@/hooks/useToList'
-import { useTerminalReturn } from '@/hooks/useTerminalReturn'
+import { useTerminalGeneration, useTerminalReturn } from '@/hooks/useTerminalReturn'
 import { cn } from '@/lib/utils'
 import { liveRowOf } from '@/lib/derivedRows'
 import { agentEndWords } from '@/lib/agentEnd'
@@ -66,8 +67,8 @@ import { Tip } from '@/components/ui/tip'
 const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
 
 /** What of a session makes its page read the row again when it changes. */
-const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label'>) =>
-  `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''}`
+const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label' | 'restart_run_id'>) =>
+  `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''} ${row.restart_run_id ?? ''}`
 
 const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'success', idle: 'muted', open: 'muted', ended: 'muted' }
 
@@ -115,11 +116,13 @@ export function SessionDetailPage() {
   const [sessionLandedGeneration, setSessionLandedGeneration] = useState(0)
 
   const [resumeOpen, setResumeOpen] = useState(false)
-  const [killForId, setKillForId] = useState<string | null>(null)
-  const killOpen = killForId === sessionId
-  const setKillOpen = (open: boolean) => setKillForId(open ? sessionId : null)
+  const [endForId, setEndForId] = useState<string | null>(null)
+  const endOpen = endForId === sessionId
+  const setEndOpen = (open: boolean) => setEndForId(open ? sessionId : null)
   // Back over several pages can leave a question open, which must not wait for a return.
-  useEffect(() => setKillForId(null), [sessionId])
+  useEffect(() => setEndForId(null), [sessionId])
+  const [restart, setRestart] = useState<{ session: Session; returnFocus: HTMLElement | null } | null>(null)
+  useEffect(() => setRestart(null), [sessionId])
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
 
@@ -193,6 +196,8 @@ export function SessionDetailPage() {
 
   const hasLiveTmuxSession = currentSession !== null && hasLiveTerminal(currentSession)
 
+  const terminalGeneration = useTerminalGeneration(sessionId, currentSession?.restart_run_id)
+
   // It must not depend on the row itself: a new wire reconnects the open terminal.
   const terminalWire = useMemo(() => {
     if (!hasLiveTmuxSession) return null
@@ -202,14 +207,14 @@ export function SessionDetailPage() {
     }
   }, [sessionId, hasLiveTmuxSession])
 
-  // The row on screen is older than a lifecycle action (Resume, Kill), or than the daemon's answer
+  // The row on screen is older than a lifecycle action (Resume, Restart, End session), or than the daemon's answer
   // that the session has no terminal. The terminal itself keeps asking now and then, so it is
   // back when the session is resumed, from wherever.
   const rereadSession = () => {
     setRefreshKey((k) => k + 1)
   }
 
-  // Unlike Resume/Kill, a successful Delete removes the row entirely — a
+  // Unlike the other session actions, a successful Delete removes the row entirely — a
   // refetch would just land on the "Session not found" fallback state, so
   // navigate straight back to the list instead of refetching. It takes
   // the place of the deleted session, so that Back does not lead there again.
@@ -224,21 +229,22 @@ export function SessionDetailPage() {
   const stands = currentSession ? viewOf({ ...currentSession, activity: liveRow?.activity, paused: liveRow?.paused }, wait, isAway) : undefined
   const mail = useWaitingMail(sessionId, liveRow?.mail, currentSession?.state === 'dead' && !liveRow, snapshot?.updated_at)
 
-  // The live view is ahead of the row read above. Read it again when the session comes up, ends
-  // or is renamed, and with every snapshot while it is starting or stopping.
+  // Read metadata when the live session appears, changes, or leaves the snapshot, and with every
+  // snapshot while it is starting or stopping.
   const settling = currentSession?.state === 'pending' || currentSession?.state === 'stopping'
-  const liveView = settling ? snapshot?.updated_at : liveRow && lifeOf(liveRow)
+  const liveView = settling ? snapshot?.updated_at : liveRow ? lifeOf(liveRow) : 'absent'
   const readForRef = useRef({ id: '', liveView: '' })
   useEffect(() => {
     if (loading || !liveView) return
     const last = readForRef.current
+    if (liveView === 'absent' && (last.id !== sessionId || isAway)) return
     readForRef.current = { id: sessionId, liveView }
     // The first live view can be ahead already: the agent may end between the two.
     const before = last.id === sessionId ? last.liveView : currentSession && !settling ? lifeOf(currentSession) : liveView
     if (before !== liveView) setRefreshKey((k) => k + 1)
     // The row only tells what the first live view is compared with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, liveView, sessionId])
+  }, [loading, liveView, sessionId, isAway])
 
   // What failed while its server was away is read when that is back.
   const serverState = server?.state
@@ -372,12 +378,10 @@ export function SessionDetailPage() {
     setOpen(true)
   }
   const closable = currentSession && currentSession.state !== 'dead' && currentSession.state !== 'stopping'
-  // A phone has no room for it beside the name and what the agent runs with: there the sheet has it. So it does in a
-  // pane, whose header has a cross that closes only the pane.
-  const headerHasClose = !IN_PANE && (!titleHidden || inChat)
-  const closeButton = closable && headerHasClose && (
-    <Tip label="Close session">
-      <Button size="sm" variant="ghost" className="min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground max-[429px]:hidden" aria-label="Close session" onClick={() => openDialog(setKillOpen)}>
+  // The sheet has the action on narrow screens and in panes.
+  const endButton = closable && !IN_PANE && inChat && (
+    <Tip label="End session">
+      <Button size="sm" variant="ghost" className="min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground max-[429px]:hidden" aria-label="End session" onClick={() => openDialog(setEndOpen)}>
         <X aria-hidden="true" className="h-4 w-4" />
       </Button>
     </Tip>
@@ -426,7 +430,11 @@ export function SessionDetailPage() {
         session={currentSession}
         onResume={() => openDialog(setResumeOpen)}
         onAttach={() => openDialog(setAttachOpen)}
-        onKill={() => openDialog(setKillOpen)}
+        onEnd={() => openDialog(setEndOpen)}
+        onRestart={() => {
+          setRestart({ session: currentSession, returnFocus: sheetForId === sessionId ? sheetButtonRef.current : null })
+          setSheetForId(null)
+        }}
         onDelete={() => openDialog(setDeleteOpen)}
       />
       {hasEditor && editorFolder && (
@@ -478,7 +486,7 @@ export function SessionDetailPage() {
           {sheetButton('icon')}
           {IN_PANE && splitMenu}
           {IN_PANE && <PaneControls onCommand={askCommand} closes="Close, the session keeps running" />}
-          {closeButton}
+          {endButton}
         </div>
       )}
       {titleHidden && !oneLine && (
@@ -511,7 +519,7 @@ export function SessionDetailPage() {
             <span className="flex items-center">
               {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
               {sideButton}
-              {closeButton}
+              {endButton}
             </span>
           </div>
           {!inChat && details}
@@ -525,7 +533,7 @@ export function SessionDetailPage() {
           onCloseAutoFocus={() => sheetButtonRef.current?.focus()}
         >
           <SheetTitle className="text-sm text-muted-foreground">Session actions</SheetTitle>
-          <SheetDescription className="sr-only">Rename, resume, attach to or end this session, or leave it.</SheetDescription>
+          <SheetDescription className="sr-only">Rename, restart, resume, attach to or end this session, or leave it.</SheetDescription>
           {heading}
           {inChat && <ChatTextSize className="min-tap-44 self-start" />}
           {aroundTerminal === 'nothing' && !inChat && viewSwitch && <div className="flex">{viewSwitch}</div>}
@@ -544,12 +552,6 @@ export function SessionDetailPage() {
             </Button>
           )}
           <nav aria-label="Leave this session" className="flex flex-wrap items-center gap-1 border-t border-border pt-2">
-            {closable && (
-              <Button variant="ghost" size="sm" className={cn('min-tap-44 gap-2 text-destructive-text', headerHasClose && 'min-[430px]:hidden')} onClick={() => openDialog(setKillOpen)}>
-                <X aria-hidden="true" className="h-4 w-4" />
-                Close session
-              </Button>
-            )}
             <BackButton />
             {navItems(healthz).map(({ to, label, icon: Icon }) => (
               <Link key={to} to={to} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 gap-2')}>
@@ -622,7 +624,7 @@ export function SessionDetailPage() {
               {currentSession && !hasLiveTmuxSession && <NoTerminalState reason={noTerminalReason(currentSession)} />}
               {terminalWire && (
                 <WebTerminal
-                  key={sessionId}
+                  key={`${sessionId}:${terminalGeneration}`}
                   connectUrl={terminalWire.connectUrl}
                   subprotocols={terminalWire.subprotocols}
                   checkTerminal={() => checkTerminal(sessionId)}
@@ -670,12 +672,22 @@ export function SessionDetailPage() {
           onSuccess={rereadSession}
         />
       )}
-      {currentSession && killOpen && (
-        <KillDialog
+      {restart?.session.id === sessionId && (
+        <RestartSessionDialog
+          session={restart.session}
+          serverName={server?.name}
+          onClose={() => setRestart((current) => current === restart ? null : current)}
+          onToast={toast}
+          onSettled={rereadSession}
+          returnFocus={restart.returnFocus}
+        />
+      )}
+      {currentSession && endOpen && (
+        <EndSessionDialog
           serverName={server?.name}
           session={currentSession}
           open={true}
-          onClose={() => setKillOpen(false)}
+          onClose={() => setEndOpen(false)}
           returnFocus={sheetButtonRef}
           onToast={toast}
           onSuccess={(ended) => (ended ? leaveEnded(currentSession.id) : rereadSession())}

@@ -182,11 +182,11 @@ describe('renaming a session', () => {
     world.session = { ...world.session, label: 'externally changed label' }
     // Still pending, so that the page stays and reads the session again.
     vi.mocked(killSession).mockResolvedValueOnce({ session: make({ state: 'stopping' }), outcome: 'accepted-pending', attach_command: '' })
-    fireEvent.click(screen.getByTitle('Kill session'))
+    fireEvent.click(screen.getByTitle('End session'))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Kill' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Kill' }))
+    fireEvent.click(screen.getByRole('button', { name: 'End session' }))
     await waitFor(() => {
       expect(world.reads).toBe(3)
     })

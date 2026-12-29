@@ -23,7 +23,7 @@ describe('DeleteDialog', () => {
     render(<DeleteDialog session={dead} open onClose={onClose} onToast={onToast} onSuccess={onSuccess} onConflict={onConflict} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({
-      title: 'Termination pending', variant: 'warning',
+      title: 'Session is stopping', variant: 'warning',
     })))
     expect(onConflict).toHaveBeenCalledTimes(1)
     expect(onSuccess).not.toHaveBeenCalled()

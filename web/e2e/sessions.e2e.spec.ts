@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type WebSocket } from '@playwright/test'
+import { start } from './model-talk'
 import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch } from './helpers'
 
 // A session's life from the list: attach, stop, find, resume and delete.
@@ -7,6 +8,8 @@ interface Row {
   id: string
   state: string
   attach_command: string
+  session_id: string
+  restart_run_id?: string
 }
 
 const read = async (id: string) => (await daemonApi().get<{ session: Row }>(`/sessions/${id}`)).session
@@ -26,7 +29,7 @@ test('a session is stopped, listed as ended, resumed and at last deleted', async
   await one.getByRole('button', { name: /^Actions for / }).click()
   // A phone has one window, and no tabs and panes in it.
   const places = test.info().project.name === 'phone' ? [] : ['Open here', 'Split right', 'Split down', /^New tab/, /^New window/]
-  await expect(page.getByRole('menuitem')).toHaveText([...places, 'Attach', 'Kill'])
+  await expect(page.getByRole('menuitem')).toContainText([...places, 'Attach', 'Rename', 'End session'])
   await page.keyboard.press('Escape')
 
   await choose(page, session.id, 'Attach')
@@ -34,8 +37,8 @@ test('a session is stopped, listed as ended, resumed and at last deleted', async
   await dialog(page).getByRole('button', { name: 'Close' }).first().click()
   await expect(dialog(page)).toBeHidden()
 
-  await choose(page, session.id, 'Kill')
-  await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
+  await choose(page, session.id, 'End session')
+  await dialog(page).getByRole('button', { name: 'End session', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
   await expect(one).toHaveCount(0)
   await page.getByRole('link', { name: 'Overview', exact: true }).click()
@@ -90,15 +93,15 @@ test('a session is closed from its own page, which leads back to the list', asyn
   // A phone has it in the sheet: its header has no room.
   const ask = async () => {
     if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
-    await page.getByRole('button', { name: 'Close session' }).click()
+    await page.getByRole('button', { name: 'End session' }).click()
   }
   await ask()
   // The sheet must be gone, with what had the focus in it.
   await expect(page.getByRole('dialog')).toHaveCount(1)
   await dialog(page).getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('button', { name: isMobile ? 'Session actions' : 'Close session' })).toBeFocused()
+  await expect(page.getByRole('button', { name: isMobile ? 'Session actions' : 'End session' })).toBeFocused()
   await ask()
-  await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'End session', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
   await expect(page).toHaveURL(/\/(?:sessions\/?)?$/)
   await expect.poll(() => hasTmux(session.tmux_session)).toBe(false)
@@ -117,8 +120,8 @@ test('a session is closed from the sidebar, on the page of another', async ({ pa
   const row = side.locator(`[data-session="${there.id}"]`)
   await row.hover()
   await row.getByRole('button', { name: 'Actions for goes away' }).click()
-  await page.getByRole('menuitem', { name: 'Kill', exact: true }).click()
-  await dialog(page).getByRole('button', { name: 'Kill', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'End session', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'End session', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
   await expect.poll(() => hasTmux(there.tmux_session)).toBe(false)
   await expect(page).toHaveURL(new RegExp(`/sessions/${here.id}$`))
@@ -127,4 +130,99 @@ test('a session is closed from the sidebar, on the page of another', async ({ pa
   await expect(row).toHaveCount(0)
   await expect(side.getByRole('link', { name: /stays open/ })).toBeVisible()
   await kill(here.id)
+})
+
+test('renames in the list and restarts the same conversation from Session actions', async ({ page, isMobile }) => {
+  const session = await start('claude')
+  await authenticate(page)
+  await openSessionList(page)
+
+  const sessionLink = row(page, session.id).getByRole('link')
+  const rename = page.getByRole('dialog', { name: 'Rename session' })
+  const renameFromMenu = async () => {
+    if (isMobile) {
+      await choose(page, session.id, 'Rename')
+    } else {
+      await sessionLink.click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+    }
+  }
+  await renameFromMenu()
+  if (!isMobile) {
+    await rename.getByRole('button', { name: 'Cancel' }).click()
+    await expect(sessionLink).toBeFocused()
+    await renameFromMenu()
+  }
+  const name = rename.getByRole('textbox', { name: 'Session name' })
+  await expect(name).toBeFocused()
+  await name.fill('Bakery dispatch')
+  await name.press('Enter')
+  await expect(rename).toBeHidden()
+  await expect(sessionLink).toContainText('Bakery dispatch')
+
+  await expect.poll(async () => (await read(session.id)).restart_run_id).toBeTruthy()
+  const before = await read(session.id)
+  await choose(page, session.id, 'Restart')
+  const restart = page.getByRole('dialog', { name: 'Restart session' })
+  await restart.getByRole('button', { name: 'Cancel' }).click()
+  await expect(restart).toBeHidden()
+  expect((await read(session.id)).restart_run_id).toBe(before.restart_run_id)
+
+  await sessionLink.click()
+  await expect(page.getByRole('log', { name: 'Conversation' })).toBeVisible()
+  const actions = page.getByRole('button', { name: 'Session actions' })
+  await actions.click()
+  const sheet = page.getByRole('dialog', { name: 'Session actions' })
+  await sheet.getByRole('button', { name: 'Restart', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  await restart.getByRole('button', { name: 'Restart', exact: true }).click()
+  await expect(restart).toBeHidden()
+  await expect(actions).toBeFocused()
+  await expect(page).toHaveURL((url) => url.pathname === `/sessions/${session.id}`)
+  const after = await read(session.id)
+  expect(after.state).toBe('running')
+  expect(after.session_id).toBe(before.session_id)
+  expect(after.restart_run_id).toBeTruthy()
+  expect(after.restart_run_id).not.toBe(before.restart_run_id)
+  await expect(page.getByRole('log')).toContainText('It is fixed.')
+  await kill(session.id)
+})
+
+test('reconnects an open terminal after Restart', async ({ page, isMobile }) => {
+  const session = await start('claude')
+  const { baseURL } = await authenticate(page)
+  const terminalWires = new Set<WebSocket>()
+  const readyWires = new Set<WebSocket>()
+  page.on('websocket', (wire) => {
+    if (!wire.url().includes(`/sessions/${session.id}/terminal`)) return
+    terminalWires.add(wire)
+    wire.on('framereceived', ({ payload }) => {
+      if (Buffer.isBuffer(payload)) readyWires.add(wire)
+    })
+  })
+  const liveWire = (before: ReadonlySet<WebSocket>) =>
+    [...readyWires].some((wire) => !before.has(wire) && !wire.isClosed())
+  await page.goto(`${baseURL}/sessions/${session.id}?view=terminal`)
+  await expect.poll(() => liveWire(new Set())).toBe(true)
+  await expect.poll(async () => (await read(session.id)).restart_run_id).toBeTruthy()
+  const before = await read(session.id)
+
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Session actions' }).click()
+    await page.getByRole('dialog', { name: 'Session actions' }).getByRole('button', { name: 'Restart', exact: true }).click()
+  } else {
+    const side = page.getByRole('complementary', { name: 'Sidebar' })
+    await side.locator(`[data-session="${session.id}"]`).getByRole('link').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Restart', exact: true }).click()
+  }
+  const oldWires = new Set(terminalWires)
+  const restart = page.getByRole('dialog', { name: 'Restart session' })
+  await restart.getByRole('button', { name: 'Restart', exact: true }).click()
+  await expect(restart).toBeHidden()
+  await expect.poll(() => liveWire(oldWires)).toBe(true)
+  const after = await read(session.id)
+  expect(after.restart_run_id).toBeTruthy()
+  expect(after.restart_run_id).not.toBe(before.restart_run_id)
+  expect(after.session_id).toBe(before.session_id)
+  await kill(session.id)
 })
