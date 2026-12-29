@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 )
 
@@ -143,7 +144,8 @@ func (l *contextLimits) get(agent, program, model, settings string, ask func() (
 		}
 		l.mu.Unlock()
 		if !others {
-			limit, err := ask()
+			var limit harness.ContextLimit
+			err := guard.Do("asking for a context limit", func() (err error) { limit, err = ask(); return err })
 			l.answer(key, model, keptLimit{Agent: agent, Program: program, ContextLimit: limit}, err)
 			close(answered)
 			continue

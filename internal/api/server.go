@@ -165,22 +165,24 @@ type Config struct {
 
 // Server is the API.
 type Server struct {
-	lookAgain   time.Duration // how often the line of an open connection is looked for
-	cfg         Config
-	handler     http.Handler
-	gate        gate
-	feed        feed
-	limits      streamLimits
-	codes       loginCodes
-	chats       chatFiles
-	said        said
-	peers       peers
-	homes       homeCache
-	git         *gitview.Viewer
-	workFolders workFolders
-	results     chatResults
-	drafts      chat.Drafts
-	themeMu     sync.Mutex // one writer of the editor's settings
+	lookAgain time.Duration // how often the line of an open connection is looked for
+	cfg       Config
+	handler   http.Handler
+	gate      gate
+	feed      feed
+	limits    streamLimits
+	codes     loginCodes
+	chats     chatFiles
+	said      said
+	peers     peers
+	homes     homeCache
+	git       *gitview.Viewer
+	// worktreesFailed are the sessions whose failed list of worktrees is in the log already.
+	worktreesFailed sync.Map
+	workFolders     workFolders
+	results         chatResults
+	drafts          chat.Drafts
+	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
 	editorJob editorJob
 	now       func() time.Time
@@ -267,6 +269,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/sessions/{id}/git":              s.repository,
 		"GET /api/sessions/{id}/git/diff":         s.fileDiff,
 		"GET /api/sessions/{id}/editor-folder":    s.editorFolderOf,
+		"PUT /api/sessions/{id}/editor-folder":    s.chooseEditorFolder,
 		"GET /api/sessions/{id}":                  s.getSession,
 		"PATCH /api/sessions/{id}":                s.patchSession,
 		"DELETE /api/sessions/{id}":               s.deleteSession,

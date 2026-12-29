@@ -107,17 +107,22 @@ func (k *Kin) Follow(run string, root int) error {
 	if err != nil {
 		return err
 	}
-	k.mu.Lock()
-	if k.runs[run] == nil {
-		k.runs[run] = kinRun{}
-	}
-	k.runs[run][root] = relative{Start: stat.Start, Seen: time.Now().UnixMilli()}
-	_, err = k.observe(time.Now())
-	k.mu.Unlock()
+	err = k.add(run, root, stat.Start)
 	k.watching.Do(k.watch)
 	if k.nudge != nil {
 		k.nudge()
 	}
+	return err
+}
+
+func (k *Kin) add(run string, root int, start uint64) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.runs[run] == nil {
+		k.runs[run] = kinRun{}
+	}
+	k.runs[run][root] = relative{Start: start, Seen: time.Now().UnixMilli()}
+	_, err := k.observe(time.Now())
 	return err
 }
 

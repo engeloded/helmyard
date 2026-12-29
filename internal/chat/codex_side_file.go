@@ -60,7 +60,7 @@ func codexBeside(at beside, raw []byte) beside {
 	case item.Type == "UserMessage":
 		var said []string
 		for _, part := range item.Content {
-			said = append(said, part.Text)
+			said = append(said, part.Text.text)
 		}
 		if strings.HasPrefix(strings.Join(said, ""), OnPlan) {
 			return at
