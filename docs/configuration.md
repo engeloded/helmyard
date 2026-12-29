@@ -97,7 +97,7 @@ them without you.
 | To | Run |
 |---|---|
 | See the connections | `helmyard servers`, or Settings, Servers |
-| End one, here | `helmyard servers remove my-vm`, or Remove there |
+| End one, here | `helmyard servers remove NAME`, with the name that `helmyard servers` shows, or Remove there |
 | See who may use this machine's Helmyard | `helmyard peers` |
 | End that, on the machine itself | `helmyard peers remove NAME` |
 
