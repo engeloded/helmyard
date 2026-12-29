@@ -13,7 +13,7 @@ import { EditorPage } from '../routes/pages/EditorPage'
 import { PullsRoute } from '../routes/pages/PullsRoute'
 import type { Harness } from '../api/types'
 import type { SessionView } from '../components/chat/sessionView'
-import { agentOf, isSectionId, MOVED } from '../lib/config/sections'
+import { AGENT_HOOKS, agentOf, isSectionId, MOVED } from '../lib/config/sections'
 import { parseEditorSearch } from '../lib/editor'
 
 // The route tree, written by hand: no generation step.
@@ -75,6 +75,7 @@ const settingsSectionRoute = createRoute({
     return agent ? { agent } : {}
   },
   beforeLoad: ({ params, location }) => {
+    if (params.section === 'hooks') throw redirect({ to: '/settings/$section', params: { section: 'agents' }, hash: location.hash || AGENT_HOOKS, replace: true })
     // The links to other servers were there before.
     if (params.section === 'network' && location.hash === 'servers') throw redirect({ to: '/settings/$section', params: { section: 'servers' }, hash: 'servers', replace: true })
     if (!isSectionId(params.section)) throw redirect({ to: '/settings', replace: true })
