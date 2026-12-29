@@ -2,6 +2,7 @@ import { expect, type FrameLocator, type Page } from '@playwright/test'
 
 // What the specs of tabs and split panes look at. A pane is a page of the app in a frame.
 
+export const tabBar = (page: Page) => page.locator('[data-tab-bar]')
 export const tabs = (page: Page) => page.getByRole('list', { name: 'Tabs' }).getByRole('listitem')
 /** The panes on the screen, in the order in which they were made. */
 export const panes = (page: Page) => page.locator('[data-pane]:visible')

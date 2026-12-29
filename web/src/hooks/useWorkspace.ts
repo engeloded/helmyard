@@ -26,9 +26,9 @@ function useFrames(canSplit: boolean, ws: Workspace): boolean {
   return wanted
 }
 
-/** useWorkspace has the tabs and panes of the window. Until there is a second one, the window shows its
- *  page by itself and nothing here is in its way. */
-export function useWorkspace(shell: Shell): { isActive: boolean; desk: WorkspaceDesk; question: ReactNode } {
+/** useWorkspace has the tabs and panes of the window. The first page is rendered directly until
+ * another tab or pane is opened. */
+export function useWorkspace(shell: Shell): { canSplit: boolean; isActive: boolean; desk: WorkspaceDesk; question: ReactNode } {
   const router = useRouter()
   const canSplit = useCanSplit()
   // The address wins over what was stored: a link that was pasted into the window says what to open.
@@ -103,5 +103,5 @@ export function useWorkspace(shell: Shell): { isActive: boolean; desk: Workspace
     setAsked(null)
     leave?.()
   }
-  return { isActive, desk, question: asked && createElement(LeaveDialog, { onStay: () => answer(), onLeave: () => answer(asked.leave) }) }
+  return { canSplit, isActive, desk, question: asked && createElement(LeaveDialog, { onStay: () => answer(), onLeave: () => answer(asked.leave) }) }
 }

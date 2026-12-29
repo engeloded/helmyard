@@ -15,9 +15,8 @@ const MOST_PROBLEMS = 12
 const PHONE_BELOW = 768
 const SIDEBAR_OPEN_FROM = 1024
 
-/** A role and the accessible name, whole or as a pattern. One in the page is not of the shell, but takes
- *  its place there. */
-type Control = [role: 'button' | 'link' | 'menuitem', name: string | RegExp, place?: 'in the page']
+/** A role and accessible name, with a region when the shell has another control of the same name. */
+type Control = [role: 'button' | 'link' | 'menuitem', name: string | RegExp, place?: 'in the page' | 'in the tab bar']
 type DisplayMode = 'browser' | 'standalone' | 'fullscreen'
 
 /** The pages of sessions that show their terminal: of this server, and of the connected one. */
@@ -41,6 +40,7 @@ const BELL: Control = ['button', /^Notifications/]
 const THEME: Control = ['button', /^Switch to (light|dark) mode$/]
 const NEW: Control = ['button', 'New session']
 const NEW_TAB: Control = ['button', 'New tab']
+const TAB_BAR: Control[] = ['New tab', 'Split right', 'Split down'].map((name) => ['button', name, 'in the tab bar'])
 const SPLIT: Control = ['button', 'Split this view']
 const RESUME: Control = ['button', 'Resume a conversation']
 const BACK: Control = ['button', 'Back']
@@ -65,9 +65,10 @@ const awayNotice = (path: string, { own }: Terminals): Control => (path === own 
 function expected({ isRich, isAway, mode, isTouch, view }: Setup, width: number, path: string): Control[] {
   const back = only(path !== '/', BACK)
   const hasSidebar = view === 'simple' && width >= (isTouch ? 1024 : PHONE_BELOW)
+  const tabBar = only((hasSidebar || !isTouch) && width >= PHONE_BELOW, ...TAB_BAR)
   if (hasSidebar && width >= SIDEBAR_OPEN_FROM)
-    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_TAB, SPLIT, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More']]
-  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, viewButton('full'), ['button', 'More']]
+    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_TAB, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), viewButton('full'), THEME, ['button', 'More']]
+  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, ...tabBar, viewButton('full'), ['button', 'More']]
 
   if (isTouch || width < PHONE_BELOW) {
     // An open session has the whole screen, but for the way out. One of a server that is away does not open.
@@ -83,7 +84,7 @@ function expected({ isRich, isAway, mode, isTouch, view }: Setup, width: number,
     NEW,
     SEARCH,
     BELL,
-    NEW_TAB,
+    ...tabBar,
     ...only(!isSession(path), SPLIT),
     viewButton('simple'),
     ['button', 'New window'],
@@ -132,9 +133,13 @@ function openings({ isRich, mode, isTouch, view }: Setup, width: number): Openin
 /** Why a control cannot be used, '' if it can. */
 async function trouble(page: Page, [role, name, place]: Control, isScrolled = false): Promise<string> {
   const all = page.getByRole(role, typeof name === 'string' ? { name, exact: true } : { name }).filter({ visible: true })
-  const found = await all.evaluateAll((elements, { scroll, inPage }) => {
-    // The page may have one of the same name.
-    return elements.filter((el) => Boolean(el.closest('main')) === inPage).map((el) => {
+  const found = await all.evaluateAll((elements, { scroll, place }) => {
+    const region = (element: Element) => {
+      if (element.closest('main')) return 'in the page'
+      if (element.closest('[data-tab-bar]')) return 'in the tab bar'
+      return undefined
+    }
+    return elements.filter((el) => region(el) === place).map((el) => {
       if (scroll) el.scrollIntoView({ block: 'center' })
       const box = el.getBoundingClientRect()
       if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)
@@ -146,7 +151,7 @@ async function trouble(page: Page, [role, name, place]: Control, isScrolled = fa
       }
       return ''
     })
-  }, { scroll: isScrolled, inPage: place === 'in the page' })
+  }, { scroll: isScrolled, place })
   if (found.length === 0) return 'is missing'
   return found.includes('') ? '' : found[0]
 }
