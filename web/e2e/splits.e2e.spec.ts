@@ -246,6 +246,21 @@ test('a reload brings the panes back, and a page of its own address opens in one
   await other.close()
 })
 
+test('the Back button returns only its own pane to the previous page', async ({ page }) => {
+  await openTwo(page)
+  await sidebar(page).getByRole('link', { name: 'History' }).click()
+  await expect(inPane(page, 'History').getByRole('searchbox', { name: 'Search sessions' })).toBeVisible()
+
+  await inPane(page, 'Harbour lights').locator('.xterm-screen').click()
+  await sidebar(page).getByRole('link', { name: 'Settings' }).click()
+  await expect(paneOf(page, 'Settings')).toBeVisible()
+
+  await inPane(page, 'History').getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(inPane(page, 'Bakery orders').locator('.xterm')).toBeVisible()
+  await expect(paneOf(page, 'Settings')).toBeVisible()
+  await expect(panes(page)).toHaveCount(2)
+})
+
 test('Back goes to the page before, in the pane that had it', async ({ page }) => {
   await openTwo(page)
   await sidebar(page).getByRole('link', { name: 'History' }).click()

@@ -6,6 +6,7 @@ import { askWindow, hearKeys, openPageAt } from '@/lib/workspace/ask'
 import { hearClicks } from '@/lib/workspace/clicks'
 import { TYPED_INTO } from '@/lib/useHeightAboveKeyboard'
 import { hearWindow, onPanePlace, panePlace, tell } from '@/lib/workspace/pane'
+import { watchPaneHistory } from '@/lib/workspace/paneHistory'
 
 /** What the window says of the place of this pane. In the window itself it is that of a page alone. */
 export const usePanePlace = () => useSyncExternalStore(onPanePlace, panePlace)
@@ -28,6 +29,7 @@ export function usePane() {
         if (message.kind === 'focus') return focusSession()
         if (history.location.href !== message.href) history[message.replace ? 'replace' : 'push'](message.href, undefined, { ignoreBlocker: true })
       }),
+      watchPaneHistory(history),
       hearKeys(window),
       hearClicks(false),
       history.block({
