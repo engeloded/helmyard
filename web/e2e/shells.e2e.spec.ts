@@ -52,18 +52,27 @@ test('a shell is opened from the dialog and from a folder, and is its terminal',
   for (const id of [first, second]) await kill(id)
 })
 
-test('the parts of the header do not overlap between a phone and a desktop', async ({ page, isMobile }) => {
+test('the sidebar controls fit at each desktop width and the row menu can open', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone has its dock at the bottom')
   const session = await launch('shell', 'narrow')
   await authenticate(page)
-  await page.locator(`[data-sidebar] a[data-item="${session.id}"]`).click()
+  const sidebar = page.getByRole('complementary', { name: 'Sidebar' })
+  const row = sidebar.locator(`a[data-item="${session.id}"]`)
+  await row.click()
   await showTerminal(page)
   for (const width of [768, 800, 970, 1024, 1279, 1280]) {
     await page.setViewportSize({ width, height: 800 })
-    const header = page.getByRole('complementary', { name: 'Sidebar' })
-    await expect(header.getByRole('button', { name: 'Search or start anything' })).toBeVisible()
-    const boxes = await header.locator('a, button').evaluateAll((all) =>
-      all.map((el) => ({ name: el.getAttribute('aria-label') ?? el.textContent, ...el.getBoundingClientRect().toJSON() })).filter((b) => b.width > 1))
+    const expanded = width >= 1024
+    await expect(sidebar.getByRole('button', { name: expanded ? 'Collapse the sidebar' : 'Open the sidebar' })).toBeVisible()
+    await expect(sidebar.getByRole('button', { name: 'Search or start anything' })).toBeVisible()
+    // The row menu deliberately overlays its link's trailing time, which hides when the menu button shows.
+    const boxes = await sidebar.locator('a, button:not([data-row-menu])').evaluateAll((all) =>
+      all.flatMap((el) => {
+        const rect = el.getBoundingClientRect()
+        const style = getComputedStyle(el)
+        if (rect.width <= 1 || style.visibility !== 'visible' || Number(style.opacity) === 0) return []
+        return [{ name: el.getAttribute('aria-label') ?? el.textContent, ...rect.toJSON() }]
+      }))
     for (const [i, a] of boxes.entries()) {
       expect(a.left, `${a.name} at ${width}`).toBeGreaterThanOrEqual(0)
       expect(a.right, `${a.name} at ${width}`).toBeLessThanOrEqual(width)
@@ -73,6 +82,15 @@ test('the parts of the header do not overlap between a phone and a desktop', asy
       }
     }
 
+    if (expanded) {
+      await row.hover()
+      const actions = sidebar.getByRole('button', { name: 'Actions for narrow' })
+      await expect(actions).toHaveCSS('opacity', '1')
+      await expect(actions).toBeInViewport({ ratio: 1 })
+      await actions.click()
+      await expect(page.getByRole('menuitem', { name: 'Attach', exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+    }
   }
   await kill(session.id)
 })
