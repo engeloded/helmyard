@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type WebSocket } from '@playwright/test'
 import { start } from './model-talk'
 import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch } from './helpers'
 
@@ -191,11 +191,19 @@ test('renames in the list and restarts the same conversation from Session action
 test('reconnects an open terminal after Restart', async ({ page, isMobile }) => {
   const session = await start('claude')
   const { baseURL } = await authenticate(page)
-  const terminalFrame = () => page.waitForEvent('websocket', (wire) => wire.url().includes(`/sessions/${session.id}/terminal`))
-    .then((wire) => wire.waitForEvent('framereceived'))
-  const opened = terminalFrame()
+  const terminalWires = new Set<WebSocket>()
+  const readyWires = new Set<WebSocket>()
+  page.on('websocket', (wire) => {
+    if (!wire.url().includes(`/sessions/${session.id}/terminal`)) return
+    terminalWires.add(wire)
+    wire.on('framereceived', ({ payload }) => {
+      if (Buffer.isBuffer(payload)) readyWires.add(wire)
+    })
+  })
+  const liveWire = (before: ReadonlySet<WebSocket>) =>
+    [...readyWires].some((wire) => !before.has(wire) && !wire.isClosed())
   await page.goto(`${baseURL}/sessions/${session.id}?view=terminal`)
-  await opened
+  await expect.poll(() => liveWire(new Set())).toBe(true)
   await expect.poll(async () => (await read(session.id)).restart_run_id).toBeTruthy()
   const before = await read(session.id)
 
@@ -207,11 +215,11 @@ test('reconnects an open terminal after Restart', async ({ page, isMobile }) => 
     await side.locator(`[data-session="${session.id}"]`).getByRole('link').click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Restart', exact: true }).click()
   }
-  const reconnected = terminalFrame()
+  const oldWires = new Set(terminalWires)
   const restart = page.getByRole('dialog', { name: 'Restart session' })
   await restart.getByRole('button', { name: 'Restart', exact: true }).click()
   await expect(restart).toBeHidden()
-  await reconnected
+  await expect.poll(() => liveWire(oldWires)).toBe(true)
   const after = await read(session.id)
   expect(after.restart_run_id).toBeTruthy()
   expect(after.restart_run_id).not.toBe(before.restart_run_id)
