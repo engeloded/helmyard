@@ -18,6 +18,15 @@ import (
 // DaemonName is the daemon's unit.
 const DaemonName = "helmyard.service"
 
+// With these statuses "helmyard serve" says that starting it again does not help, and the unit names
+// them for that. Neither may be 2, with which Go ends a program that panics.
+const (
+	// ExitRefused is for a configuration or an address that is refused.
+	ExitRefused = 78
+	// ExitInUse is for a data folder that another daemon has.
+	ExitInUse = 69
+)
+
 // Runner runs a command and returns all that it printed.
 type Runner func(ctx context.Context, name string, args ...string) (string, error)
 
@@ -38,7 +47,7 @@ Type=exec
 ExecStart=/bin/bash -lc 'exec "$$0" serve' "%%h/.local/bin/helmyard"
 Restart=on-failure
 RestartSec=5
-RestartPreventExitStatus=2 3
+RestartPreventExitStatus=78 69
 KillMode=process
 TimeoutStopSec=90
 OOMPolicy=continue
@@ -136,6 +145,12 @@ func (m Manager) DisableNow(ctx context.Context, unit string) error {
 func (m Manager) Active(ctx context.Context, unit string) bool {
 	_, err := m.Run(ctx, "systemctl", "--user", "is-active", unit)
 	return err == nil
+}
+
+// Failed reports whether the unit ended with an error, also when systemd is about to try again.
+func (m Manager) Failed(ctx context.Context, unit string) bool {
+	out, err := m.Run(ctx, "systemctl", "--user", "show", unit, "--property=ActiveState,SubState")
+	return err == nil && (strings.Contains(out, "ActiveState=failed") || strings.Contains(out, "SubState=auto-restart"))
 }
 
 // Journal are the unit's last lines.

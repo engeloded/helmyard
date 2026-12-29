@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
-import { useSearch } from '@tanstack/react-router'
-import { setEditorTheme } from '@/api/client'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { getEditorFolder, setEditorTheme } from '@/api/client'
 import { useTheme } from '@/components/ui/theme-provider'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { editorUrl } from '@/lib/editor'
 import { errorMessage } from '@/lib/errorMessage'
+import { hearEditor } from '@/lib/workspace/ask'
 import { useShell } from '../shellContext'
 import { NotFound } from './NotFound'
+
+/** How long the folder of a session is looked for before the editor opens on the one that was given. */
+const LOOK_UP_MS = 5_000
 
 /** EditorPage shows VS Code on the folder in the address, else on the home folder of the host. It
  *  gets the whole area beside the menu (RootLayout). */
 export function EditorPage() {
-  const { folder } = useSearch({ from: '/editor' })
+  const { folder, session } = useSearch({ from: '/editor' })
+  const navigate = useNavigate()
   const { healthz, toast } = useShell()
   const { mode } = useTheme()
   usePageTitle('Editor')
@@ -29,6 +34,26 @@ export function EditorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, healthz?.palette, running])
 
+  // An address that names a session is replaced by that of its folder before the editor opens.
+  useEffect(() => {
+    if (!session) return
+    let isDone = false
+    const go = (found?: string) => {
+      if (isDone) return
+      isDone = true
+      void navigate({ to: '/editor', search: { folder: found ?? folder }, replace: true })
+    }
+    const timer = setTimeout(go, LOOK_UP_MS)
+    getEditorFolder(session).then(
+      (found) => go(found.folder),
+      () => go(),
+    )
+    return () => {
+      isDone = true
+      clearTimeout(timer)
+    }
+  }, [session, folder, navigate])
+
   if (!healthz) return <p className="text-sm text-muted-foreground">Connecting…</p>
   if (!healthz.editor?.installed) return <NotFound />
   if (!running) {
@@ -45,7 +70,7 @@ export function EditorPage() {
   return (
     <div data-fill-page className="h-full">
       <h1 className="sr-only">Editor</h1>
-      {ready && <iframe key={url} src={url} title="VS Code" className="block h-full w-full" />}
+      {ready && !session && <iframe key={url} src={url} title="VS Code" onLoad={(event) => hearEditor(event.currentTarget)} className="block h-full w-full" />}
     </div>
   )
 }

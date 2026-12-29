@@ -5,6 +5,7 @@ import type { ChatEntry } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 import { cn } from '@/lib/utils'
 import { formatDuration, type ChatCall } from './chatBlocks'
+import { CannotShow } from './ChatBoundary'
 import { CopyMessage } from './ChatCopy'
 import { ChatPhotos, ChatSession } from './ChatPhotos'
 import { ChatAgent } from './subagentList'
@@ -40,9 +41,9 @@ export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: C
         </p>
       )
     case 'skipped':
-      return <p className="text-[13px] text-muted-foreground">Something here is too long to show. Terminal may have it.</p>
+      return <CannotShow>Something here is too long to show. Terminal may have it.</CannotShow>
     case 'unknown':
-      return <p className="text-[13px] text-muted-foreground">Something here cannot be shown. See Terminal.</p>
+      return <CannotShow>Something here cannot be shown. See Terminal.</CannotShow>
     case 'shell':
       return <ChatShellOutput entry={entry} conversation={conversation} />
     case 'tool':
@@ -111,7 +112,7 @@ function OthersMessage({ entry, conversation }: { entry: ChatEntry; conversation
   )
 }
 
-function Clock({ at }: { at: string }) {
+export function Clock({ at }: { at: string }) {
   const time = new Date(at)
   const today = new Date().toDateString() === time.toDateString()
   const text = time.toLocaleString(undefined, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })

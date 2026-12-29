@@ -22,3 +22,18 @@ it('a page of a session that fails leaves the rest of the app, says so in its ow
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(await screen.findByText('all is well')).toBeInTheDocument()
 })
+
+it('any other page that fails says so too, in its own words, inside the app', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const root = createRootRoute({ component: () => <><nav>the shell</nav><Outlet /></> })
+  const Page = (): never => {
+    throw new Error('words from elsewhere')
+  }
+  const page = createRoute({ getParentRoute: () => root, path: '/', component: Page })
+  const router = createRouter({ routeTree: root.addChildren([page]), history: createMemoryHistory(), defaultErrorComponent: app.options.defaultErrorComponent })
+  render(<RouterProvider router={router} />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('This page cannot be shown')
+  expect(screen.getByText('the shell')).toBeInTheDocument()
+  expect(screen.queryByText(/elsewhere/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+})

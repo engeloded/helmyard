@@ -98,6 +98,12 @@
         --warning-soft: 42 95% 84%;
         --warning-border: 36 80% 52%;
 
+        /* Orchid: a turn that ended and that the user has not seen. Not part of a palette, as amber. */
+        --news: 322 72% 42%;
+        --news-text: 322 75% 28%;
+        --news-soft: 322 70% 93%;
+        --news-border: 322 50% 60%;
+
         /* Behind a dialog or a sheet. */
         --overlay: var(--hue) 22% 62%;
 
@@ -169,6 +175,11 @@
         --warning-foreground: 38 100% 74%;
         --warning-soft: 36 60% 13%;
         --warning-border: 38 70% 42%;
+
+        --news: 322 85% 74%;
+        --news-text: 322 90% 85%;
+        --news-soft: 322 40% 15%;
+        --news-border: 322 45% 45%;
 
         --overlay: var(--hue) 60% 3%;
 
@@ -399,11 +410,39 @@
    fine-pointer viewport. Apply to buttons, checkbox/kebab wrappers, and icon
    toggles reachable on a touch surface. min-width/min-height (not
    width/height) so a control with larger content is never shrunk. */
-@media (max-width: 767px), (pointer: coarse) {
+@media (pointer: coarse) {
     .min-tap-44 {
         min-width: 2.75rem;
         min-height: 2.75rem;
     }
+}
+/* A narrow pane is no phone: a mouse is at work there. */
+@media (max-width: 767px) {
+    :where(html:not([data-pane])) .min-tap-44 {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+}
+/* Where a session was that is open already. */
+.flash-pane {
+    animation: flash-pane 0.9s;
+}
+@keyframes flash-pane {
+    0%, 60% {
+        box-shadow: 0 0 0 4px hsl(var(--signal));
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .flash-pane {
+        animation: none;
+        box-shadow: 0 0 0 4px hsl(var(--signal));
+    }
+}
+
+/* A camera reads a QR code as dark squares on a light ground, so it keeps these in every theme. */
+.qr-code {
+    background: #fff;
+    color: #000;
 }
 
 /* Custom scrollbar */

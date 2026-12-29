@@ -40,7 +40,7 @@ describe('open in a new window', () => {
     menu(true)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open editor in new window' }))
     // The app's editor page, which logs in as every page does: not /vscode/ itself.
-    expect(open).toHaveBeenLastCalledWith('/editor?folder=%2Fsrv%2Fmy+app', '_blank', 'noopener')
+    expect(open).toHaveBeenLastCalledWith('/editor?folder=%2Fsrv%2Fmy+app&session=ab+1', '_blank', 'noopener')
     expect(editorPagePath()).toBe('/editor')
   })
 
@@ -95,10 +95,13 @@ describe('open in a new window', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Helmyard'])
   })
 
-  it('has no control in the header of a tab, nor on a phone', () => {
+  it.each(['browser', 'standalone', 'fullscreen'])('has the control in the header of a window whose display mode is %s', (mode) => {
+    media(`display-mode: ${mode}`)
     header(true)
-    expect(screen.queryByRole('button')).toBeNull()
-    cleanup()
+    expect(screen.getByRole('button', { name: 'New window' })).toBeTruthy()
+  })
+
+  it('has no control in the header on a phone', () => {
     media('display-mode: standalone', 'max-width')
     header(true)
     expect(screen.queryByRole('button')).toBeNull()

@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -16,6 +17,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 const (
@@ -45,6 +50,7 @@ const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 type loginCode struct {
 	text string
 	ends time.Time
+	by   string // the login that made it, "" for the command line
 }
 
 // loginCodes are the codes that are open. They are kept in memory only.
@@ -57,8 +63,9 @@ type loginCodes struct {
 	wrong []time.Time
 }
 
-// add makes a code. The oldest goes when there are too many: the user wants the new one.
-func (c *loginCodes) add() loginCode {
+// add makes a code. The oldest of the same maker goes when there are too many: the user wants the new one.
+// Nobody pushes out the code of another, or a stolen login could keep the user from logging in a device.
+func (c *loginCodes) add(by string) loginCode {
 	raw := make([]byte, codeLength)
 	_, _ = rand.Read(raw) // never fails
 	for i, b := range raw {
@@ -66,29 +73,45 @@ func (c *loginCodes) add() loginCode {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	code := loginCode{string(raw), c.now().Add(codeLifetime).UTC()}
+	c.dropOld()
+	code := loginCode{string(raw), c.now().Add(codeLifetime).UTC(), by}
 	c.open = append(c.open, code)
-	c.open = c.open[max(0, len(c.open)-maxCodes):]
+	same := func(one loginCode) bool { return one.by == by }
+	made := 0
+	for _, one := range c.open {
+		if same(one) {
+			made++
+		}
+	}
+	if made > maxCodes {
+		oldest := slices.IndexFunc(c.open, same)
+		c.open = slices.Delete(c.open, oldest, oldest+1)
+	}
 	return code
 }
 
-// take uses a code up. wait is above zero when there were too many wrong ones. The caller holds mu.
-func (c *loginCodes) take(text string) (ok bool, wait time.Duration) {
+func (c *loginCodes) dropOld() {
 	now := c.now()
 	c.open = slices.DeleteFunc(c.open, func(code loginCode) bool { return !now.Before(code.ends) })
+}
+
+// take uses a code up. wait is above zero when there were too many wrong ones. The caller holds mu.
+func (c *loginCodes) take(text string) (by string, ok bool, wait time.Duration) {
+	now := c.now()
+	c.dropOld()
 	text = typed(text)
 	for i, code := range c.open {
 		if subtle.ConstantTimeCompare([]byte(code.text), []byte(text)) == 1 {
 			c.open = slices.Delete(c.open, i, i+1)
-			return true, 0
+			return code.by, true, 0
 		}
 	}
 	c.wrong = slices.DeleteFunc(c.wrong, func(at time.Time) bool { return now.Sub(at) >= wrongWindow })
 	if len(c.wrong) >= maxWrong {
-		return false, c.wrong[0].Add(wrongWindow).Sub(now)
+		return "", false, c.wrong[0].Add(wrongWindow).Sub(now)
 	}
 	c.wrong = append(c.wrong, now)
-	return false, 0
+	return "", false, 0
 }
 
 // typed is the code that a person meant.
@@ -142,9 +165,30 @@ func commandLine(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // loginCode makes a code and the links that carry it. It stands behind the #, which a
-// browser sends to no server.
+// browser sends to no server. With an origin there is one link, and the squares of its QR code.
+//
+// A logged-in browser gets one too, for an address that a phone can open. That gives it no new power,
+// since a login is a shell, but it could stay when its own login is ended: so a code ends with the
+// login that made it, and each login is told to the others.
 func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
-	if !commandLine(w, r) {
+	if isPeer(r) {
+		commandLine(w, r)
+		return
+	}
+	var body struct {
+		Origin string `json:"origin"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	by, origin := loginOf(r), strings.ToLower(body.Origin)
+	if by != "" && origin == "" {
+		commandLine(w, r)
+		return
+	}
+	s.firstLook(r.Context())
+	if origin != "" && !slices.Contains(remote.HTTPS(s.origins()), origin) {
+		writeError(w, r, invalidRequest("Helmyard is not reached at this address over https"))
 		return
 	}
 	_, done, ok := s.act(w, r)
@@ -152,17 +196,33 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	code := s.codes.add()
+	code := s.codes.add(by)
+	if origin != "" {
+		link := loginLink(origin, code)
+		squares, err := remote.Squares(link)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": []string{link}, "squares": squares})
+		return
+	}
 	links := []string{}
 	for _, origin := range s.loginOrigins() {
-		links = append(links, strings.ToLower(origin)+"/login#code="+code.text)
+		links = append(links, loginLink(origin, code))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": links})
+	writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": links, "waits_for": s.waitsFor()})
+}
+
+func loginLink(origin string, code loginCode) string {
+	return strings.ToLower(origin) + "/login#code=" + code.text
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Code string `json:"code"`
+		// Name is what the browser calls itself, for the list of devices.
+		Name string `json:"name"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -174,13 +234,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	s.codes.mu.Lock()
 	defer s.codes.mu.Unlock()
-	ok, wait := s.codes.take(body.Code)
+	by, ok, wait := s.codes.take(body.Code)
 	if wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
 		writeJSON(w, http.StatusTooManyRequests, apiError{Error: "too many wrong codes: wait a minute", Reason: "too_many_codes"})
 		return
 	}
-	if !ok {
+	if !ok || by != "" && !s.stillIn(by) {
 		writeJSON(w, http.StatusUnauthorized, apiError{Error: "this code is wrong, used or too old", Reason: "bad_code"})
 		return
 	}
@@ -188,17 +248,22 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	_, _ = rand.Read(raw) // never fails
 	secret := base64.RawURLEncoding.EncodeToString(raw)
 	// The browser forgets the cookie it had, and nobody could end that login by hand.
-	old := loginHashes(r, s.cookieName())
-	if err := s.cfg.Store.AddLogin(uuid.NewString(), hashSecret(secret), old...); err != nil {
+	id, name := uuid.NewString(), deviceName(body.Name)
+	replaced, err := s.cfg.Store.AddLogin(id, name, hashSecret(secret), loginHashes(r, s.cookieName())...)
+	if err != nil {
 		writeError(w, r, err)
 		return
 	}
+	// Also of one that replaces its own login: whoever has a stolen cookie could send that, and be unseen.
+	if s.cfg.Tell != nil {
+		s.cfg.Tell(notifier.DeviceEvent(id, name, len(replaced) > 0))
+	}
 	s.setCookie(w, r, secret, int(cookieAge/time.Second))
 	w.WriteHeader(http.StatusNoContent)
-	if len(old) > 0 {
+	if len(replaced) > 0 {
 		// The browser has the new cookie first, with which its other pages connect again.
 		_ = http.NewResponseController(w).Flush() // it has left when this fails
-		s.gate.closeBrowsers()
+		s.gate.closeLogins(replaced...)
 	}
 }
 
@@ -211,8 +276,7 @@ func (s *Server) checkLogin(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// logout ends this browser's login. All browsers' WebSockets are closed, and those that are
-// still logged in connect again.
+// logout ends this browser's login and closes its WebSockets.
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	login := loginOf(r)
 	if login == "" {
@@ -224,13 +288,21 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	if err := s.cfg.Store.DeleteLogin(login); err != nil {
+	// One that was ended since the guard looked is what was asked for.
+	if err := s.deleteLogin(login); err != nil && !errors.Is(err, store.ErrNotFound) {
 		writeError(w, r, err)
 		return
 	}
-	s.gate.closeBrowsers()
+	s.gate.closeLogins(login)
 	s.setCookie(w, r, "", -1)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// deleteLogin waits for a login that is being made, so that none is made with a code of this one after it.
+func (s *Server) deleteLogin(id string) error {
+	s.codes.mu.Lock()
+	defer s.codes.mu.Unlock()
+	return s.cfg.Store.DeleteLogin(id)
 }
 
 // logoutAll ends every browser's login and every open code.
@@ -255,21 +327,39 @@ func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int64{"ended": ended})
 }
 
-// hold has a WebSocket closed when the server stops or, if it is a browser's, on a logout.
-// One that was let in just before a logout is held only after it, so the login is looked up
-// once more.
+// hold has a WebSocket closed when the server stops or, if it is a browser's, when its login ends.
+// One that was let in just before a logout, or before its address was closed, is held only after it, so both are
+// looked at once more.
 func (s *Server) hold(r *http.Request, c io.Closer) (release func()) {
 	login := loginOf(r)
-	release = s.gate.hold(c, login != "")
-	if login == "" {
-		return release
+	release = s.gate.hold(c, login)
+	if login != "" && !s.stillIn(login) || s.isShut(r) {
+		_ = c.Close()
 	}
+	return release
+}
+
+// stillIn says no as well when the ledger cannot tell.
+func (s *Server) stillIn(login string) bool {
 	there, err := s.cfg.Store.HasLogin(login)
 	if err != nil {
 		log.Printf("api: %v", err)
 	}
-	if !there {
-		_ = c.Close()
+	return there
+}
+
+// hasEnded reports that the browser that asks was logged out since the request came in.
+func (s *Server) hasEnded(r *http.Request) bool {
+	login := loginOf(r)
+	return login != "" && !s.stillIn(login)
+}
+
+// CloseOldLogins closes what a login still holds open that was over in the meantime. An open connection is
+// no use of a login, and the list of devices does not have one that is over.
+func (s *Server) CloseOldLogins() {
+	for login := range s.gate.active() {
+		if !s.stillIn(login) {
+			s.gate.closeLogins(login)
+		}
 	}
-	return release
 }

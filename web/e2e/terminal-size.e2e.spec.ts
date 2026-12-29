@@ -144,6 +144,10 @@ test.describe('terminal size', () => {
           unusedWidth: main.clientWidth - panel - document.querySelector('.terminal-shell')!.clientWidth,
         }
       })
+      expect((await layout()).panel).toBe(0)
+      await page.getByRole('button', { name: 'Files and timeline' }).click()
+      await expect.poll(async () => (await layout()).panel).toBeGreaterThan(0)
+      await expectWholeScreen(page)
       const beside = await layout()
       expect(beside.scroll).toBe(0)
       expect(beside.panel).toBeGreaterThan(0)
@@ -222,7 +226,7 @@ test.describe('terminal size', () => {
       await input.press('Enter')
       await expect(page.getByRole('button', { name: 'Rename session renamed on a phone' })).toBeVisible()
       await setKeyboard(page, 0)
-      await page.getByRole('button', { name: 'Close' }).tap()
+      await page.getByRole('button', { name: 'Close', exact: true }).tap()
       await expect(page.getByRole('heading', { level: 1, name: 'renamed on a phone' })).toBeVisible()
       await expectWholeScreen(page)
       expect(agentSizes(session)).toEqual(before)

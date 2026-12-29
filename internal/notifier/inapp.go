@@ -15,7 +15,6 @@ const (
 	bellSize = 50
 	// listenerRoom is how many bells a listener can be behind before it is dropped.
 	listenerRoom = 16
-	edge         = "needs_human"
 )
 
 // Bell is one entry of the history in the app.
@@ -38,6 +37,10 @@ type Bell struct {
 	// Server is the key of the Helmyard where it rang, absent for this one. The key of the wait has it
 	// in front, and the ids belong to that server.
 	Server string `json:"server,omitempty"`
+	// Page is the path that it leads to, absent for one of a session.
+	Page string `json:"page,omitempty"`
+	// Own is set in an answer to the browser whose login it tells of. It is not kept.
+	Own bool `json:"own,omitempty"`
 }
 
 // History keeps the bells across restarts; the ledger does.
@@ -48,6 +51,15 @@ type History interface {
 	AddBellFrom(server string, mark, id uint64, body []byte, keep int) error
 	DeleteBell(id uint64) error
 	ClearBell() error
+}
+
+// edgeOf is how urgent a page takes an alert of this kind: a finished turn does not stay on the screen
+// until it is dealt with.
+func edgeOf(asks marker.Kind) string {
+	if asks == marker.Message {
+		return "finished"
+	}
+	return "needs_human"
 }
 
 // InApp is the Transport of the bell. A write of the history that fails is logged: the bell
@@ -91,9 +103,9 @@ func (a *InApp) Send(_ context.Context, ev Event) error {
 	defer a.mu.Unlock()
 	now := time.Now().UTC()
 	b := Bell{
-		ID: max(a.last+1, uint64(now.UnixMicro())), Key: ev.Key, Timestamp: now, Edge: edge, Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
+		ID: max(a.last+1, uint64(now.UnixMicro())), Key: ev.Key, Timestamp: now, Edge: ev.edge(), Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
 		Cwd: ev.Cwd, TicketKey: ev.TicketKey, Asks: ev.Asks, Prompt: ev.Prompt, Message: ev.Message,
-		InTerminal: ev.InTerminal,
+		InTerminal: ev.InTerminal, Page: ev.Page,
 	}
 	body, err := json.Marshal(b)
 	if err == nil {

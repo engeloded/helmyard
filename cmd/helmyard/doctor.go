@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,10 +18,13 @@ import (
 
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/doctor"
 	"github.com/engeloded/helmyard/internal/hooks"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/tailscale"
 	"github.com/engeloded/helmyard/internal/tmux"
 )
 
@@ -36,9 +40,10 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	cfg, _, configErr := loadConfig(io.Discard)
+	sessionErr := asSession(stderr) // it judges what the sessions find, not this terminal
 	host, dataDir, err := doctorHost(cfg)
 	cwd, cwdErr := os.Getwd()
-	if err := errors.Join(err, cwdErr); err != nil {
+	if err := errors.Join(sessionErr, err, cwdErr); err != nil {
 		fmt.Fprintln(stderr, "helmyard:", err)
 		return exitFailed
 	}
@@ -98,6 +103,12 @@ func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 		OS: goos, UnitFile: appdir.UnitFileOn(goos, home),
 		ProcDir: "/proc",
 		Program: program, Version: version, Commit: commit, HookFiles: hooks.DefaultFiles(home, os.Getenv),
+		Tailscale: tailscale.Installed(),
+		// The service is looked at only when the data folder says that there is a tunnel.
+		Cloudflared: cloudflared.Installed(home), Tunnel: cloudflared.ServiceFor(home, remote.TunnelDir(dataDir)),
+	}
+	if who, err := user.Current(); err == nil {
+		h.User = who.Username
 	}
 	if cfg != nil {
 		h.TasksOff = !cfg.Experimental.Tasks

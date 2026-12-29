@@ -15,6 +15,7 @@ import { activeSearchMatchIndex, collectSearchMatches, type SearchPreferences } 
 import { attachTerminalShortcuts } from "./terminalShortcuts";
 import { terminalLook } from "./terminalTheme";
 import { currentPalette, onPalette } from "@/lib/palette";
+import { isInView, mayTakeFocus, onPanePlace } from "@/lib/workspace/pane";
 
 /** Encode a string-or-bytes payload to the Uint8Array the PTY WS expects. */
 function encodeTerminalBytes(bytes: Uint8Array | string): Uint8Array {
@@ -262,7 +263,7 @@ export function useTerminalConnection({
     term.loadAddon(searchAddon);
     term.loadAddon(webLinksAddon);
     term.open(terminalRef.current);
-    if (takesFocusRef.current) term.focus();
+    if (takesFocusRef.current && mayTakeFocus()) term.focus();
     searchAddonRef.current = searchAddon;
 
     // xterm textarea hardening (xtermjs #2403): the hidden IME <textarea> xterm
@@ -312,7 +313,10 @@ export function useTerminalConnection({
           return;
         }
         try {
-          term.loadAddon(new WebglAddon());
+          const webgl = new WebglAddon();
+          // A browser takes the oldest ones back when many terminals are open, and an empty screen would stay.
+          webgl.onContextLoss(() => webgl.dispose());
+          term.loadAddon(webgl);
           // Its cells are whole pixels wide, so another number of them fits than was measured before.
           sendResizeRef.current();
         } catch (error) {
@@ -382,7 +386,7 @@ export function useTerminalConnection({
     // output repainted in place never reaches xterm's scrollback. Refits fire on
     // every layout change, so only a changed size is sent, except by claimSize. The window
     // follows a changed size, which comes of something the user did.
-    // A page that is not on screen keeps out: a size it sent would become the window's.
+    // A page that is not on screen, or a pane in a tab that is not, keeps out: a size it sent would become the window's.
     let sentSize = "";
     let connectStarted = false;
     let isClaimDue = false;
@@ -396,7 +400,7 @@ export function useTerminalConnection({
     term.onCursorMove(showCursor);
     /** Fits the terminal to its host and tells tmux. The first grid measured starts the connection. */
     const sendResize = () => {
-      const grid = document.hidden || !fontSettled ? undefined : fitAddon.proposeDimensions();
+      const grid = !isInView() || !fontSettled ? undefined : fitAddon.proposeDimensions();
       // Without a layout the grid is NaN.
       if (!grid || Number.isNaN(grid.cols) || Number.isNaN(grid.rows)) return;
       if (grid.cols < MIN_GRID.cols || grid.rows < MIN_GRID.rows) {
@@ -483,8 +487,16 @@ export function useTerminalConnection({
       isClaimDue = true;
       scheduleResize();
     };
+    const onReturn = () => (mayTakeFocus() ? claimSize() : scheduleResize());
+    // A pane that comes on the screen has the size of its place there, which may have changed.
+    let wasInView = isInView();
+    const stopHearingPlace = onPanePlace(() => {
+      const isBack = isInView() && !wasInView;
+      wasInView = isInView();
+      if (isBack) onReturn();
+    });
     window.addEventListener("focus", claimSize);
-    document.addEventListener("visibilitychange", claimSize);
+    document.addEventListener("visibilitychange", onReturn);
     if (!fontSettled) {
       void loadTerminalFont(font).then((fontFamily) => {
         if (didUnmount) return;
@@ -501,7 +513,8 @@ export function useTerminalConnection({
       resizeObserver.disconnect();
       if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
       window.removeEventListener("focus", claimSize);
-      document.removeEventListener("visibilitychange", claimSize);
+      document.removeEventListener("visibilitychange", onReturn);
+      stopHearingPlace();
       detachScroll();
       copyPaste.dispose();
       copyPasteRef.current = null;
@@ -534,7 +547,7 @@ export function useTerminalConnection({
 
   const reconnect = () => {
     linkRef.current?.reconnect();
-    if (takesFocusRef.current) focusTerminalRef.current();
+    if (takesFocusRef.current && mayTakeFocus()) focusTerminalRef.current();
   };
 
   const toggleOutputPause = () => {

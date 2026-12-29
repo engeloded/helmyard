@@ -260,13 +260,15 @@ func happeningsOf(row store.Session, run store.PastRun) []Happening {
 func (s *Server) asked(session func(id string) (store.Session, bool)) []Happening {
 	var out []Happening
 	for _, bell := range s.cfg.Bell.Recent(0) {
-		if bell.Server != "" {
-			continue // that server's own home has it
+		if bell.Server != "" || notifier.IsPull(bell.Asks) {
+			continue // that server's own home has it, and a pull request is of no session
 		}
 		h := Happening{At: bell.Timestamp, What: happenedAsk, Name: "session in " + filepath.Base(bell.Cwd), Message: cmp.Or(bell.Prompt, bell.Message)}
 		switch {
 		case bell.Asks == notifier.Limited:
 			h.What, h.Message = happenedPause, ""
+		case bell.Asks == notifier.NewDevice:
+			continue // about no session
 		case bell.Asks != marker.Message:
 		case bell.SessionID == "":
 			// A turn ends in a conversation. Without one the bell is about a message of the app itself.

@@ -75,6 +75,19 @@ func (s *Setup) Status(ctx context.Context) []Status {
 	return out
 }
 
+// Missing are the agents on this machine that would not run the app's hooks: they are not in the
+// agent's file, or run another program. It only reads the files. What Codex approved is not asked, which
+// takes long, and a file that cannot be read says nothing.
+func (s *Setup) Missing() []store.Harness {
+	out := []store.Harness{}
+	for _, f := range s.found() {
+		if result, err := Install(f, s.Program, true); err == nil && result.Changed {
+			out = append(out, f.Harness)
+		}
+	}
+	return out
+}
+
 // Of is the state of one agent's hooks.
 func (s *Setup) Of(ctx context.Context, f File) Status {
 	out := Status{Harness: f.Harness, Path: f.Path, State: StateOK, Plan: []string{}}

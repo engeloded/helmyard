@@ -12,6 +12,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/tasks"
 	"github.com/engeloded/helmyard/internal/update"
@@ -21,14 +22,14 @@ var (
 	// dataEntries are all that Helmyard makes in its data folder.
 	dataEntries = []string{
 		"ledger.db", "ledger.db-wal", "ledger.db-shm", "ledger.db-journal", "ledger.db.lock",
-		"token", "browser-host", "draft-key", "server-id", "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "processes.json",
+		"token", "browser-host", "draft-key", "server-id", remote.RecordFile, remote.UndoFile, remote.TunnelFolder, "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "setup-open.json", "processes.json",
 		"markers", "exits", "photos", "chat-results", "editor", "servers", update.FolderName, manifestName, appdir.PointerFile,
 	}
 	// temporaryEntries begin the names of files that a write which was cut off leaves.
 	temporaryEntries = []string{
 		"ledger.db" + store.BackupMark, // the copies made before an upgrade, whole ones too
-		".token-", ".browser-host-", ".draft-key-", ".server-id-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", ".setup.json-", "processes.json.tmp",
-		"." + manifestName + "-", "." + appdir.PointerFile + "-",
+		".token-", ".browser-host-", ".draft-key-", ".server-id-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", ".setup.json-", ".setup-open.json-", "processes.json.tmp",
+		remote.TemporaryPrefix, "." + manifestName + "-", "." + appdir.PointerFile + "-",
 	}
 	// configEntries are the configuration and the token that the documentation puts beside it.
 	configEntries = []string{"config.yaml", "jira-token"}
@@ -90,7 +91,7 @@ func tasksFolder(parent string, own func(folder string) ([]string, error)) (*pur
 }
 
 // confirmPurge shows what --purge deletes and has the user type the word.
-func (h *Host) confirmPurge(p paths) (*purge, error) {
+func (h *Host) confirmPurge(p paths, peers peerKeys) (*purge, error) {
 	out := &purge{}
 	add := func(path string, names, temporary []string, inTasks func(string) ([]string, error)) error {
 		folder, err := newPurgeFolder(path, names, temporary)
@@ -140,6 +141,7 @@ func (h *Host) confirmPurge(p paths) (*purge, error) {
 		h.say("  %s, with its backups", out.file)
 		out.link(out.file)
 	}
+	peers.show(h)
 	fmt.Fprint(h.Out, `Type "delete" to go on: `)
 	if word, err := h.line(); err != nil || word != "delete" {
 		return nil, errors.New("cancelled, nothing was changed")

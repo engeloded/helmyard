@@ -40,6 +40,8 @@ interface PushPayload {
   edge?: string
   ledger_id?: string
   session_id?: string
+  /** What it tells of where that is no session, so that one does not replace another. */
+  tag?: string
   deep_link?: string
   urgency?: string
   timestamp?: string
@@ -58,8 +60,8 @@ self.addEventListener('push', (event: PushEvent) => {
   // The tag deduplicates per session: a new question for the same session replaces
   // the original needs-you ping rather than stacking beside it. Falls back to
   // the edge when no session identity is present (so different edges still
-  // render separately).
-  const tag = payload.ledger_id || payload.session_id || payload.edge || 'Helmyard'
+  // render separately). A tag of the daemon's goes first: two new devices are two.
+  const tag = payload.tag || payload.ledger_id || payload.session_id || payload.edge || 'Helmyard'
   // The standard TS DOM lib's NotificationOptions type omits a few Web
   // Notification properties the SW uses (renotify is part of the Web
   // Notifications spec — the tag + renotify pair is how a new question replaces
@@ -82,6 +84,30 @@ self.addEventListener('push', (event: PushEvent) => {
   event.waitUntil(self.registration.showNotification(title, options))
 })
 
+/** A page that does not answer is busy, or older than the question. */
+const ANSWER_MS = 300
+
+/** The window that has the page in one of its panes. */
+async function windowShowing(windows: readonly WindowClient[], url: string): Promise<WindowClient | undefined> {
+  const answers = await Promise.all(
+    windows.map(
+      (client) =>
+        new Promise<boolean>((resolve) => {
+          const { port1, port2 } = new MessageChannel()
+          const done = (shown: boolean) => {
+            clearTimeout(timer)
+            port1.close()
+            resolve(shown)
+          }
+          const timer = setTimeout(() => done(false), ANSWER_MS)
+          port1.onmessage = (event) => done(event.data === true)
+          client.postMessage({ type: 'SHOWS', url }, [port2])
+        }),
+    ),
+  )
+  return windows.find((_, i) => answers[i])
+}
+
 // notificationclick: focus an existing window already on the deep_link if one
 // exists (avoid opening a duplicate tab), otherwise open the deep_link in a new
 // window. Then close the notification (the platform-default on click is to
@@ -92,10 +118,12 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
   event.notification.close()
   event.waitUntil(
     (async () => {
-      const allClients = await self.clients.matchAll({
+      const found = await self.clients.matchAll({
         type: 'window',
         includeUncontrolled: true,
       })
+      // The panes of a window are clients too, and only their window can go to one.
+      const allClients = found.filter((client) => client.frameType !== 'nested')
       // Focus an existing window already showing the target URL (or the app
       // root) so a click does not spawn a redundant tab. A same-origin check
       // is implicit — clients.matchAll returns only SW-controlled clients.
@@ -111,6 +139,18 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
             } catch {
               // focus can throw on some browsers; fall through to openWindow.
             }
+          }
+        }
+      }
+      if (allClients.length < found.length) {
+        const window = await windowShowing(allClients, targetUrl)
+        if (window) {
+          try {
+            await window.focus()
+            window.postMessage({ type: 'OPEN', url: targetUrl })
+            return
+          } catch {
+            // As above.
           }
         }
       }

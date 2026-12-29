@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/overview"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/watcher"
 )
@@ -28,38 +30,62 @@ const (
 	joinTimeout = 70 * time.Second
 )
 
+var (
+	// remoteEvery is how soon an address that was made public is closed.
+	remoteEvery = 2 * time.Minute
+	// remoteSoon is how soon tailscale is asked again after a start, while the address is closed until it answers.
+	remoteSoon = 10 * time.Second
+)
+
 // Run serves and looks after the sessions until ctx ends, and then closes the daemon.
 func (d *Daemon) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	server := &http.Server{Handler: d.api.Handler(), ReadHeaderTimeout: headerTimeout}
-	served := make(chan error, len(d.listeners)+1)
+	server := &http.Server{Handler: guard.Handler(d.api.Handler()), ReadHeaderTimeout: headerTimeout}
+	servers := []*http.Server{server}
+	served := make(chan error, len(d.listeners)+2)
 	for _, listener := range d.listeners {
 		go func() { served <- server.Serve(listener) }()
+	}
+
+	if tunnel := d.api.TunnelHandler(); tunnel != nil {
+		// Without it the address does not lead here, and everything else goes on.
+		if listener, err := remote.ListenTunnel(d.dataDir); err != nil {
+			log.Printf("daemon: warning: the tunnel of the remote access cannot reach Helmyard: %v", err)
+		} else {
+			through := &http.Server{Handler: guard.Handler(tunnel), ReadHeaderTimeout: headerTimeout}
+			servers = append(servers, through)
+			go func() { served <- through.Serve(listener) }()
+		}
 	}
 
 	var work sync.WaitGroup
 	if d.missing != "" {
 		work.Go(func() {
-			d.awaitAddress(ctx, func(l net.Listener) { go func() { served <- server.Serve(l) }() })
+			guard.Keep(ctx, "waiting for the address", func(ctx context.Context) {
+				d.awaitAddress(ctx, func(l net.Listener) { go func() { served <- server.Serve(l) }() })
+			})
 		})
 	}
 	work.Go(func() {
-		if err := d.recovery.Run(ctx); err != nil && ctx.Err() == nil {
+		if err := guard.Do("recovery", func() error { return d.recovery.Run(ctx) }); err != nil && ctx.Err() == nil {
 			log.Printf("recovery: %v", err)
 		}
 	})
 	work.Go(func() { every(ctx, reconcileEvery, "reconcile", d.supervisor.Reconcile) })
 	work.Go(func() { every(ctx, watchEvery, "watcher", d.observe) })
-	work.Go(func() { d.notifier.Run(ctx) })
-	work.Go(func() { d.mail.Run(ctx) })
+	work.Go(func() { guard.Keep(ctx, "notifier", d.notifier.Run) })
+	work.Go(func() { guard.Keep(ctx, "mail", d.mail.Run) })
 	work.Go(func() { d.servers.Run(ctx) })
+	work.Go(func() { guard.Keep(ctx, "remote access", d.watchRemote) })
 	if d.updates != nil {
-		work.Go(func() { d.updates.Run(ctx) })
+		work.Go(func() { guard.Keep(ctx, "updates", d.updates.Run) })
 	}
+	// A loop of its own: nothing of the sessions waits for GitHub.
+	work.Go(func() { d.pulls.Run(ctx) })
 	// A loop of its own: nothing of the sessions waits for Jira.
 	if d.jira != nil {
-		work.Go(func() { d.jira.Run(ctx) })
+		work.Go(func() { guard.Keep(ctx, "jira", d.jira.Run) })
 	}
 
 	var failed error
@@ -69,7 +95,23 @@ func (d *Daemon) Run(ctx context.Context) error {
 		failed = fmt.Errorf("daemon: serve: %w", err)
 		cancel()
 	}
-	return errors.Join(failed, d.shutdown(server, &work))
+	return errors.Join(failed, d.shutdown(servers, &work))
+}
+
+// watchRemote looks at once, and often until there is an answer: at a start of the machine tailscale can come later.
+func (d *Daemon) watchRemote(ctx context.Context) {
+	if err := d.api.WatchRemote(ctx); err != nil {
+		log.Printf("remote access: %v", err)
+	}
+	for d.api.RemoteIsUnknown() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(remoteSoon):
+		}
+		_ = d.api.WatchRemote(ctx) // the page has the warning
+	}
+	every(ctx, remoteEvery, "remote access", d.api.WatchRemote)
 }
 
 // observe reads the markers and tells the notifier what waits, and now and then removes the
@@ -104,8 +146,16 @@ func (d *Daemon) observe(ctx context.Context) error {
 	starting, unread := d.startups.look(ctx, d.supervisor.StartScreen, rows, runs, snapshot)
 	snapshot.Asks = append(withoutEnds(snapshot.Asks, starting), starting...)
 	snapshot = d.pauses.look(d.supervisor.TranscriptPath, rows, runs, snapshot)
+	// Scripts are told what waits, whoever has looked: a finished turn stands until the session goes on.
+	noted := d.signals.note(d.store, snapshot)
+	// Without what has been seen, a question is still told: the last that was read stands in.
+	seen, unseen := d.store.SeenTurns()
+	if unseen == nil {
+		d.seen = seen
+	}
+	snapshot = d.activity.look(rows, runs, snapshot, d.seen)
 	d.notifier.Observe(snapshot, rows)
-	if err := d.signals.note(d.store, snapshot); err != nil {
+	if err := errors.Join(noted, unseen); err != nil {
 		return err
 	}
 	if err := d.api.Refresh(snapshot.Unparseable); err != nil {
@@ -114,6 +164,7 @@ func (d *Daemon) observe(ctx context.Context) error {
 	if now := time.Now(); now.Sub(d.pruned) >= pruneEvery {
 		d.watcher.Prune(sessions)
 		d.prunePhotos(now)
+		d.api.CloseOldLogins()
 		if err := d.store.PruneSignals(now.Add(-keepSignals)); err != nil {
 			return err
 		}
@@ -132,15 +183,17 @@ func withoutEnds(asks, inTerminal []watcher.Ask) []watcher.Ask {
 
 // shutdown expects the loops' context to have ended. From here nothing new is started, and
 // what was is waited for.
-func (d *Daemon) shutdown(server *http.Server, work *sync.WaitGroup) error {
+func (d *Daemon) shutdown(servers []*http.Server, work *sync.WaitGroup) error {
 	d.api.Stop()
 	ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
 	defer cancel()
-	if err := server.Shutdown(ctx); err != nil {
-		log.Printf("daemon: requests were cut off: %v", err)
+	for _, server := range servers {
+		if err := server.Shutdown(ctx); err != nil {
+			log.Printf("daemon: requests were cut off: %v", err)
+		}
 	}
 	done := make(chan struct{})
-	go func() { work.Wait(); d.api.Wait(); close(done) }()
+	go func() { work.Wait(); d.api.Wait(); d.notifier.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(joinTimeout):
@@ -150,7 +203,7 @@ func (d *Daemon) shutdown(server *http.Server, work *sync.WaitGroup) error {
 }
 
 // every does the work now and then until ctx ends. An error is logged when it changes, not
-// each time.
+// each time, and a panic is one.
 func every(ctx context.Context, pause time.Duration, name string, do func(context.Context) error) {
 	tick := time.NewTicker(pause)
 	defer tick.Stop()
@@ -165,7 +218,7 @@ func every(ctx context.Context, pause time.Duration, name string, do func(contex
 			return // both were ready
 		}
 		said := ""
-		if err := do(ctx); err != nil && ctx.Err() == nil {
+		if err := guard.Do(name, func() error { return do(ctx) }); err != nil && ctx.Err() == nil {
 			said = err.Error()
 		}
 		if said != "" && said != last {

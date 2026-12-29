@@ -5,6 +5,8 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
+import { withFakeCloudflared } from './fake-cloudflared'
+import { withFakeTailscale } from './fake-tailscale'
 import { STATE_ENV, STORAGE_ENV, saveState, type E2EState } from './state'
 
 // One daemon for the whole run, in a folder of its own: its own HOME, data, configuration and tmux
@@ -45,6 +47,9 @@ function fakePrograms(root: string, data: string): string {
     const { size, mtimeNs } = fs.statSync(file, { bigint: true })
     return [name, { program: `${file} ${size} ${mtimeNs}`, commands: Object.entries(commands).map(([command, description]) => ({ name: command, description })) }]
   })
+  // It answers from a file in the run's folder, which a spec writes. Nothing is asked unless one turns GitHub on.
+  const gh = `#!/bin/sh\nexec python3 ${JSON.stringify(path.join(E2E_DIR, 'fake-gh.py'))} ${JSON.stringify(path.join(root, 'github.json'))}\n`
+  fs.writeFileSync(path.join(bin, 'gh'), gh, { mode: 0o755 })
   fs.writeFileSync(path.join(data, 'builtin-commands.json'), JSON.stringify(Object.fromEntries(remembered)), { mode: 0o600 })
   return bin
 }
@@ -97,7 +102,7 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
   const configFile = path.join(root, 'config.yaml')
   fs.writeFileSync(configFile, configure(root))
   const data = dir('data')
-  const env = {
+  const wanted = {
     PATH: PATH_OF_RUN,
     HOME: home,
     SHELL: '/bin/bash',
@@ -110,6 +115,9 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
     HELMYARD_SESSION_PATH: `${fakePrograms(root, data)}:${PATH_OF_RUN}`,
     ...extraEnv,
   }
+  // Also in front of a PATH that a spec gives itself.
+  const paths: ('PATH' | 'HELMYARD_SESSION_PATH')[] = ['PATH', 'HELMYARD_SESSION_PATH']
+  const env = withFakeCloudflared(root, withFakeTailscale(root, wanted, paths), paths)
   const state: E2EState = { root, bin, env, home, work: dir('work'), baseURL: '', apiURL: '', socket: path.join(env.HELMYARD_TMUX_DIR, 'tmux.sock') }
   const stateFile = path.join(root, 'state.json')
   const before = process.env[STATE_ENV]

@@ -346,7 +346,7 @@ func (c claudeFiles) asked(now claudeNow, server ServerChange) step {
 		if _, err := hooks.Backup(now.MCPPath); err != nil {
 			return err
 		}
-		if err := program.ChangeServer(ctx, c.dir, server); err != nil {
+		if err := program.ChangeServer(ctx, c.dir, c.state, server); err != nil {
 			return err
 		}
 		_, _, state, err := hooks.ReadJSON(realPath(c.state))

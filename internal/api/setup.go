@@ -18,14 +18,20 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	if s.cfg.Hooks != nil {
 		body["hooks"] = s.cfg.Hooks()
 	}
+	if missing := s.missingHooks(); missing != nil {
+		body["missing_hooks"] = missing // for "helmyard servers" on another machine
+	}
 	if s.setupPending() {
 		body["setup"] = true
 	}
-	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil}
+	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil, "seen_within_minutes": s.cfg.Config.Alerts.SeenWithinMinutes}
 	if s.cfg.Config.Alerts.Ntfy.Enabled {
 		alerts["ntfy"] = true
 	}
 	body["alerts"] = alerts
+	if status := s.pullStatus(); status != pullsMissing {
+		body["github"] = status
+	}
 	body["tasks"] = s.cfg.Config.Tasks.Mode
 	if s.cfg.Config.Experimental.Jira {
 		body["jira"] = true

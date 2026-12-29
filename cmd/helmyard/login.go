@@ -4,10 +4,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
-	"os/user"
-	"strings"
 	"time"
 )
 
@@ -31,51 +27,12 @@ type loginCode struct {
 	Code      string    `json:"code"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Links     []string  `json:"links"`
+	// WaitsFor is the address that has no link because this machine does not have it now.
+	WaitsFor string `json:"waits_for"`
 }
 
-func (c loginCode) print(w io.Writer) {
-	fmt.Fprintf(w, "Code: %s\nIt logs in one browser, once, until %s. Open one of these and press \"Log in\":\n",
-		c.Code, c.ExpiresAt.Local().Format("15:04"))
-	for _, link := range c.Links {
-		fmt.Fprintln(w, " ", link)
-	}
-	c.sayHowFromElsewhere(w)
-	if goos != "darwin" {
-		return
-	}
-	for _, link := range c.Links {
-		if at, err := url.Parse(link); err == nil && strings.HasSuffix(at.Hostname(), ".helmyard.localhost") {
-			fmt.Fprintf(w, "Safari before macOS 26 may not find the name in this link.\n"+
-				"Use Chrome or Firefox, or add this line to /etc/hosts, which every user of this Mac can read:\n  127.0.0.1 %s\n",
-				at.Hostname())
-		}
-	}
-}
-
-// sayHowFromElsewhere tells whoever has no browser here how to open the link of this machine on
-// another computer: over SSH, or on a machine without a screen.
-func (c loginCode) sayHowFromElsewhere(w io.Writer) {
-	headless := goos == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == ""
-	if os.Getenv("SSH_CONNECTION") == "" && !headless {
-		return
-	}
-	for _, link := range c.Links {
-		at, err := url.Parse(link)
-		if err != nil || !strings.HasSuffix(at.Hostname(), ".helmyard.localhost") {
-			continue
-		}
-		to := "USER@THIS-MACHINE"
-		if who, err := user.Current(); err == nil {
-			if host, err := os.Hostname(); err == nil {
-				to = who.Username + "@" + host
-			}
-		}
-		fmt.Fprintf(w, "A .localhost link opens only on this machine. To open it from another computer, run there\n"+
-			"  ssh -L %[1]s:127.0.0.1:%[1]s %[2]s\n"+
-			"and leave it running, then open the link in Chrome or Firefox on that computer.\n", at.Port(), to)
-		return
-	}
-}
+// print says how to log in from where the user is.
+func (c loginCode) print(w io.Writer) { fmt.Fprint(w, c.text(seatHere())) }
 
 // logoutCommand logs every browser out.
 func logoutCommand() func([]string, io.Writer, io.Writer) int {

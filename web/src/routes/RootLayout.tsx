@@ -1,6 +1,6 @@
-import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Outlet, useRouterState } from '@tanstack/react-router'
 import { MoreHorizontal, Search } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Canopy } from '@/components/Canopy'
@@ -8,6 +8,7 @@ import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { ResumePicker } from '@/components/ResumePicker'
+import { awayServers, ServersAway } from '@/components/ServersAway'
 import { ServerRows, ServersMenu } from '@/components/ServersMenu'
 import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
@@ -22,28 +23,37 @@ import { Sidebar } from '@/components/simple/Sidebar'
 import { WaitNews } from '@/components/simple/WaitNews'
 import { ViewButton } from '@/components/simple/ViewButton'
 import { ToastProvider } from '@/components/ui/toast'
+import { TabButtons } from '@/components/workspace/TabButtons'
+import { Workspace } from '@/components/workspace/Workspace'
 import { Toaster } from '@/components/Toaster'
 import { usePaletteKey } from '@/hooks/usePaletteKey'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
 import { useFleet } from '@/hooks/useFleet'
+import { useSeen } from '@/hooks/useSeen'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
 import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
+import { useWorkspace } from '@/hooks/useWorkspace'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
-import { useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
+import { TYPED_INTO, useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
 import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
 import { useInstallPrompt } from '@/lib/useInstallPrompt'
+import { useSetupOffer } from '@/hooks/useSetupOffer'
 import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
 import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
 import { useLayout } from '@/lib/view'
+import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
 import { SHORTCUT } from '@/lib/shortcut'
 import { followHashLink } from '@/lib/hashLink'
 import { setPalette } from '@/lib/palette'
+import { IN_PANE } from '@/lib/workspace/pane'
 import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
-import { Brand } from './Nav'
+import { Brand, FEW_PAGES, navItems } from './Nav'
+import { isQuestion } from '@/lib/sessionState'
+import { PaneShell } from './PaneShell'
 import { ShellContext, type ShellState } from './shellContext'
 import { Tip } from '@/components/ui/tip'
 
@@ -59,7 +69,7 @@ function LoggedIn() {
   if (login !== 'in') {
     return <div className="flex h-full w-full items-center justify-center bg-background text-muted-foreground">Connecting…</div>
   }
-  return <Shell />
+  return IN_PANE ? <PaneShell /> : <Shell />
 }
 
 /** After this long without the daemon, an update does not explain it any more: it has a minute to
@@ -71,7 +81,9 @@ const LONGEST_UPDATE_S = 240
 function Shell() {
   const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
   const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
-  const { snapshot, servers, selfName, retryServer } = useFleet(own)
+  const { snapshot: fleet, servers, selfName, retryServer } = useFleet(own)
+  // Above every page, so that all of them agree on what has been seen.
+  const snapshot = useSeen(fleet, servers, healthz?.alerts?.seen_within_minutes)
   const { toasts, toast, dismiss } = useToast()
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)
@@ -86,17 +98,12 @@ function Shell() {
   const launch = (server = '') => setLaunchOn(server)
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
+  // With tabs and panes the pages are in frames, and the sidebar beside them is there in every view.
+  const workspace = useWorkspace({ toast, openPalette: palette.open, openResume: () => setResumeOpen(true) })
   useSystemBack()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
-  // A new install opens its setup, once for each load of the page: whoever leaves it is let go.
-  const navigate = useNavigate()
-  const offered = useRef(false)
-  useEffect(() => {
-    if (!healthz?.setup || offered.current || pathname !== '/') return
-    offered.current = true
-    void navigate({ to: '/setup', replace: true })
-  }, [healthz?.setup, pathname, navigate])
+  useSetupOffer(healthz?.setup === true)
 
   // Canonical touch-shell predicate: mobile-width viewport OR a coarse primary
   // pointer (useCoarsePointer = isMobile || pointer-coarse — see
@@ -108,7 +115,8 @@ function Shell() {
   // already composes it, so `useCoarsePointer() || useIsMobile()` would be
   // redundant.
   // Where the simple view has its sidebar, that takes the place of both shells' header and dock.
-  const layout = useLayout()
+  const chosenLayout = useLayout()
+  const layout = workspace.isActive ? 'sidebar' : chosenLayout
   const hasSidebar = layout === 'sidebar'
   const sidebar = useSidebar()
   const showMobileShell = useCoarsePointer() && !hasSidebar
@@ -116,7 +124,7 @@ function Shell() {
   // While the user types into the terminal with an on-screen keyboard, the shell ends above that
   // keyboard. On a touch screen the header and the tabs give their height to a live terminal or a chat; the page
   // then offers the ways out (SessionDetailPage).
-  const heightAboveKeyboard = useHeightAboveKeyboard('[data-terminal],[data-chat-box]')
+  const heightAboveKeyboard = useHeightAboveKeyboard(TYPED_INTO)
   const typingInTerminal = heightAboveKeyboard !== null
   const isShort = useShortTouchScreen()
   const aroundTerminal = isShort || typingInTerminal ? 'nothing' : showMobileShell ? 'name' : 'page'
@@ -151,6 +159,7 @@ function Shell() {
     if (!showMobileShell) setOverflowOpen(false)
   }, [showMobileShell])
 
+  const isAnyAway = awayServers(servers).length > 0
   const shell: ShellState = {
     daemonStatus,
     healthz,
@@ -163,12 +172,13 @@ function Shell() {
     error,
     usingPoll,
     aroundTerminal,
+    hasTabs: workspace.isActive,
     toast,
     openPalette: palette.open,
     openResume: () => setResumeOpen(true),
   }
 
-  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} waits={snapshot?.needs_you} servers={servers} selfName={selfName} />
+  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} github={healthz?.github} pulls={snapshot?.pulls?.updated_at} waits={snapshot?.needs_you} servers={servers} selfName={selfName} />
 
   // The page keeps its place among these elements in every layout, so that a switch of the view loses
   // neither the open session nor what was typed.
@@ -188,7 +198,7 @@ function Shell() {
         </a>
         <div
           className="group/shell peer/shell flex h-[var(--visible-height,100%)] w-full max-w-[100vw] atmosphere overflow-hidden text-foreground"
-          data-needs-you={(snapshot?.needs_you?.length ?? 0) > 0 || undefined}
+          data-needs-you={snapshot?.needs_you?.some((wait) => isQuestion(wait) && (servers?.find(({ key }) => key === serverOf(wait.key))?.state ?? 'online') === 'online') || undefined}
           style={shellStyle}
         >
           <Canopy />
@@ -198,19 +208,22 @@ function Shell() {
             {showHeader && (
               <header
                 className={cn(
-                  'relative z-10 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3',
-                  showMobileShell ? 'px-3' : 'px-6',
+                  'relative z-10 grid h-14 shrink-0 items-center',
+                  !showMobileShell && fillsPage
+                    ? 'grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-1 xl:gap-3'
+                    : 'grid-cols-[1fr_auto_1fr] gap-3',
+                  showMobileShell ? 'px-3' : 'px-3 xl:px-6',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:hidden',
                 )}
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <BackButton />
-                  <span className={cn(!showMobileShell && fillsPage && 'max-xl:sr-only')}>
+                  <span className={cn(!showMobileShell && fillsPage && (navItems(healthz).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
                     <Brand />
                   </span>
                 </div>
                 {!showMobileShell && fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />}
-                <div className="flex items-center justify-end gap-1">
+                <div className={cn('flex items-center justify-end', showMobileShell ? 'gap-1' : 'lg:gap-1')}>
                   <Tip label={`Search or start anything (${SHORTCUT})`}>
                     <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
                       <Search aria-hidden="true" className="h-5 w-5" />
@@ -219,6 +232,7 @@ function Shell() {
                   {bell}
                   {!showMobileShell && (
                     <>
+                      <TabButtons canSplitHere={!pathname.startsWith('/sessions/')} />
                       <ViewButton />
                       <NewWindowMenu />
                       <ModeToggle />
@@ -301,16 +315,20 @@ function Shell() {
             )}
 
             <InstallNudge {...installPrompt} />
+            {/* Over a terminal it lies in there instead: here it would resize the agent. */}
+            <ServersAway className={cn('group-has-[[data-terminal]]/shell:hidden', !showHeader && 'pt-[env(safe-area-inset-top)]', compact && 'group-has-[[data-chat]]/shell:pt-[env(safe-area-inset-top)]')} />
 
             {/* A terminal and a chat say themselves that they are not connected, and stay readable.
                 The settings page waits for a restart that it asked for. */}
-            {daemonStatus === 'down' && !isUpdating && (
+            {daemonStatus === 'down' && !isUpdating && !workspace.isActive && (
               <div className="group-has-[[data-terminal],[data-chat],[data-restarting]]/shell:hidden">
                 <DaemonDownOverlay lastContactAgo={lastContactAgo} />
               </div>
             )}
 
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {workspace.question}
+            {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
+            {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <main
                 id="main-content"
                 tabIndex={-1}
@@ -325,6 +343,7 @@ function Shell() {
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
                   !showMobileShell && 'group-has-[[data-chat]]/shell:pb-0',
                   hasSidebar && !compact && 'group-has-[[data-chat]]/shell:pt-0',
+                  compact && isAnyAway && 'group-has-[[data-chat]]/shell:!pt-0',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:p-[env(safe-area-inset-top)_env(safe-area-inset-right)_0px_env(safe-area-inset-left)]',
                 )}
                 style={{ WebkitOverflowScrolling: 'touch' }}
@@ -336,7 +355,7 @@ function Shell() {
                   </SidebarWidth.Provider>
                 </div>
               </main>
-            </div>
+            </div>}
           </div>
         </div>
 

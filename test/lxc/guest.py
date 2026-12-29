@@ -93,6 +93,11 @@ def remember(**more):
     old = recall()
     with open(STATE, "w") as file:
         json.dump({**old, **more}, file)
+    # A power cut takes what is not on the disk yet. These are the notes of the test: what Helmyard writes is its own matter.
+    for path in (STATE, f"{HOME}/starts.jsonl"):
+        if os.path.exists(path):
+            with open(path) as file:
+                os.fsync(file.fileno())
 
 
 def recall():
@@ -116,7 +121,8 @@ def healthy():
     if not info:
         return False
     try:
-        with socket.create_connection(tuple(info["address"].rsplit(":", 1)), 2):
+        host, port = info["address"].rsplit(":", 1)
+        with socket.create_connection((host.strip("[]"), port), 2):  # an address of IPv6 stands in brackets
             return bool(sessions()) or as_user(f"{PROGRAM} list", ok=None).returncode == 0
     except OSError:
         return False
@@ -156,7 +162,7 @@ def install(which):
         check(not os.path.exists(PROGRAM) and not os.path.exists(DATA), "a dry run writes nothing")
     # The first install needs a login: without linger the user has no systemd before that.
     done = subprocess.run(["runuser", "-l", USER, "-c", f"~/{which}/install.sh {answers}"], text=True, capture_output=True)
-    print(re.sub(r"(code=|Code: )\S+|\S+\.helmyard\.localhost", r"\1...", done.stdout + done.stderr))
+    print(re.sub(r"(code=|Code: |The code )\S+|\S+\.helmyard\.localhost", r"\1...", done.stdout + done.stderr))
     check(done.returncode == 0, f"install the {which} release")
     linger = os.path.exists(f"/var/lib/systemd/linger/{USER}")
     if not linger:
@@ -249,7 +255,7 @@ class Browser:
         self.jar = f"{HOME}/tmp/{jar}"
         links = json.loads(as_user(f"{PROGRAM} login --json").stdout)
         self.code = links["code"]
-        self.origin = next(l for l in links["links"] if ".helmyard.localhost" in l).split("/login")[0]
+        self.origin = next(link for link in links["links"] if ".helmyard.localhost" in link).split("/login")[0]
         self.host = self.origin.split("//")[1]
 
     def curl(self, path, *more):

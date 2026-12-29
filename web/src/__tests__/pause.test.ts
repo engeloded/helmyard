@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pauseLabel, pauseText } from '../lib/pause'
+import { pausedText, pauseLabel, pauseText } from '../lib/pause'
 
 const now = new Date(2026, 5, 24, 12, 0)
 const limit = (until?: Date) => ({ window: 'five_hour' as const, since: now.toISOString(), until: until?.toISOString() })
@@ -14,6 +14,12 @@ describe('a pause', () => {
     expect(pauseLabel(limit(tomorrow), now)).toContain(tomorrow.toLocaleDateString(undefined, { weekday: 'short' }))
     expect(pauseLabel(limit(tomorrow), now)).not.toContain('25')
     expect(pauseLabel(limit(far), now)).toContain(far.toLocaleDateString(undefined, { month: 'short' }))
+  })
+  it('says of a rate limit only that it stopped the agent', () => {
+    const rate = { rate: true, since: now.toISOString() }
+    expect(pauseLabel(rate, now)).toBe('stopped by a rate limit')
+    expect(pauseText(rate, now)).toBe('Stopped by a rate limit.')
+    expect(pausedText(rate, now)).toBe('Stopped by a rate limit. Tell it to go on.')
   })
   it('says when the reset is not known, or has passed', () => {
     expect(pauseLabel(limit(), now)).toBe('paused by a usage limit')

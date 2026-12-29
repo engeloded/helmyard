@@ -87,7 +87,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: shellcheck
-        run: shellcheck install.sh packaging/*.sh test/lxc/run.sh .github/scripts/*.sh .github/rulesets/*.sh
+        run: shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh test/lxc/guest/as test/lxc/guest/prepare.sh test/vm/*.sh .github/scripts/*.sh .github/rulesets/*.sh
+      - name: the container suite itself, without a container
+        run: python3 -B -m unittest discover -s test/lxc -p '*_test.py'
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
 
@@ -112,6 +114,8 @@ jobs:
       # Those of packaging/ are in the job "install". Those that need a real Claude Code or Codex
       # never run here: see .github/expected-skips.txt.
       - name: go test
+        env:
+          HELMYARD_TEST_NETWORK: 1 # a test daemon may open an address of this machine, which is thrown away
         run: |
           go list ./... | grep -v '/packaging$' >"$RUNNER_TEMP/packages"
           xargs go test -race -p 2 -timeout 30m -covermode=atomic -coverprofile="$RUNNER_TEMP/go.cov" -json <"$RUNNER_TEMP/packages" |

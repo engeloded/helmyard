@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { APIError, type ConfigCheck, type ConfigField, type ConfigFile, type ConfigSettings } from '../api/types'
+import { useSettings } from '../hooks/useSettings'
 import { readConfig } from '../lib/config/configText'
+import { setUp, statusOf } from './remoteFixtures'
 import { renderSettings } from './renderSettings'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn(), versions: vi.fn() }))
-const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
+const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn(), versions: vi.fn(), logins: vi.fn(), remote: vi.fn(), kinds: vi.fn(), setKind: vi.fn() }))
+const shell = vi.hoisted(() => ({ healthz: null as { alerts: { browser?: boolean; push: boolean; ntfy?: boolean } } | null }))
 const looks = vi.hoisted(() => [] as unknown[])
 vi.mock('../components/PushPanel', () => ({
   PushPanel: ({ look }: { look?: unknown }) => {
@@ -14,7 +16,7 @@ vi.mock('../components/PushPanel', () => ({
   },
 }))
 vi.mock('../api/client', () => ({
-  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getAgentConfig: api.agents, getAgents: api.offered, getAgentVersions: api.versions, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents,
+  getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getLogins: api.logins, getRemote: api.remote, getAgentConfig: api.agents, getAgents: api.offered, getAgentVersions: api.versions, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents, getAlertSwitches: api.kinds, setAlertSwitch: api.setKind,
 }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast, healthz: shell.healthz }) }))
 
@@ -53,10 +55,14 @@ beforeEach(() => {
   api.get.mockResolvedValue(fileOf())
   api.validate.mockResolvedValue(checkOf())
   api.hooks.mockResolvedValue([])
-  api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '', network: ['192.0.2.7'] } })
+  api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '', waits_for: '', network: ['192.0.2.7'] } })
   api.agents.mockResolvedValue({ agents: [], fields: [] })
   api.offered.mockResolvedValue({ default: 'work', permission_mode: 'ask', items: [] })
   api.versions.mockResolvedValue([])
+  api.kinds.mockResolvedValue([{ kind: 'question', on: true }, { kind: 'plan', on: true }])
+  api.setKind.mockResolvedValue([{ kind: 'question', on: false }, { kind: 'plan', on: true }])
+  api.logins.mockResolvedValue([])
+  api.remote.mockReturnValue(new Promise(() => {}))
 })
 
 const link = (name: string | RegExp) => within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name })
@@ -77,6 +83,103 @@ const pick = (label: string, option: string) => fireEvent.click(within(screen.ge
 const flip = (label: string) => fireEvent.click(screen.getByLabelText(label))
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
+describe('Remote access in the Settings', () => {
+  const panel = () => screen.findByRole('region', { name: 'Address' })
+
+  it('opens with the way that the setup chose, once, and keeps nothing of it', async () => {
+    api.remote.mockResolvedValue(statusOf({ ways: ['tailscale', 'other'] }))
+    const router = renderSettings('/')
+    await screen.findByText('elsewhere')
+    await act(() => router.navigate({ to: '/settings/$section', params: { section: 'remote' }, state: { remoteWay: 'other' } }))
+    await panel()
+    expect(await screen.findByRole('radio', { name: /^Other/ })).toBeChecked()
+    expect(router.history.location.state.remoteWay).toBeUndefined()
+    await go('General')
+    await go('Remote access')
+    expect(await screen.findByRole('radio', { name: /^Other/ })).not.toBeChecked()
+  })
+
+  it('takes no way from an address', async () => {
+    api.remote.mockResolvedValue(statusOf({ ways: ['tailscale', 'other'] }))
+    await open('remote?way=other')
+    expect(await screen.findByRole('radio', { name: /^Other/ })).not.toBeChecked()
+  })
+
+  it('does not offer to close the plain address while something is not saved', async () => {
+    api.remote.mockResolvedValue(setUp({ open_listen: '0.0.0.0:7171' }))
+    await open('file')
+    fireEvent.change(area(), { target: { value: `${TEXT}shell: [bash]\n` } })
+    await go('Remote access')
+    const card = await screen.findByRole('region', { name: 'Plain address' })
+    expect(card).toHaveTextContent('Save or discard your unsaved changes first.')
+    expect(within(card).queryByRole('button', { name: 'Close the plain address' })).toBeNull()
+  })
+
+  /** The Settings at Remote access, with a plain address to close and a file that the click changes. */
+  async function toClose() {
+    const listening = (listen: string, more: Partial<ConfigFile> = {}) => fileOf({ text: `${TEXT}listen: ${listen}\n`, settings: settingsWith({ listen }), ...more })
+    const written = listening('127.0.0.1:7171', { text: `${TEXT}listen: "127.0.0.1:7171"\n`, revision: 'r2', changed: ['listen'], restart: { needed: true, available: true } })
+    api.remote.mockResolvedValue(setUp({ open_listen: '0.0.0.0:7171' }))
+    api.get.mockResolvedValue(listening('0.0.0.0:7171'))
+    api.save.mockImplementation(async () => {
+      api.get.mockResolvedValue(written)
+      return written
+    })
+    await open('remote')
+    return { written, card: await screen.findByRole('region', { name: 'Plain address' }) }
+  }
+  const notUnsaved = () => {
+    expect(screen.queryByRole('button', { name: 'Keep my text' })).toBeNull()
+    expect(screen.queryByText(/unsaved changes/i)).toBeNull()
+  }
+
+  it('closes the plain address and takes the written file for its own', async () => {
+    const { written, card } = await toClose()
+    api.apply.mockImplementation(async () => {
+      api.get.mockResolvedValue({ ...written, started_at: 't2', restart: { needed: false, available: true } })
+      return { restarting: true, started_at: 't1' }
+    })
+    fireEvent.click(within(card).getByRole('button', { name: 'Close the plain address' }))
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith({ title: 'The plain address is closed' }), { timeout: 4000 })
+    await act(async () => {})
+    notUnsaved()
+  })
+
+  it('goes on offering the restart after a refused one', async () => {
+    const { card } = await toClose()
+    api.apply.mockRejectedValue(new APIError('busy', 409, { error: 'busy' }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Close the plain address' }))
+    await within(card).findByRole('button', { name: 'Try the restart again' })
+    await act(async () => {})
+    expect(within(card).getByRole('button', { name: 'Try the restart again' })).toBeEnabled()
+    notUnsaved()
+  })
+
+  it('asks for the address again once the daemon was started anew, as after Apply', async () => {
+    api.remote.mockResolvedValue(statusOf())
+    api.get.mockResolvedValue(fileOf({ restart: { needed: true, available: true } }))
+    api.apply.mockRejectedValue(new TypeError('Failed to fetch'))
+    await open('remote')
+    const before = api.remote.mock.calls.length
+    api.get.mockResolvedValue(fileOf({ started_at: 't2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(api.remote.mock.calls.length).toBeGreaterThan(before), { timeout: 4000 })
+  })
+})
+
+describe('useSettings, read anew after a restart', () => {
+  it('keeps text typed meanwhile, also when asked from before it was typed', async () => {
+    const { result } = renderHook(() => useSettings(() => {}))
+    await waitFor(() => expect(result.current.file).not.toBeNull())
+    const { refresh } = result.current
+    act(() => result.current.change('mine: 1\n'))
+    api.get.mockResolvedValue(fileOf({ text: 'theirs: 1\n', revision: 'r2' }))
+    await act(async () => refresh())
+    expect(result.current.text).toBe('mine: 1\n')
+    expect(result.current.theirs?.revision).toBe('r2')
+  })
+})
+
 describe('Push to this device in the Settings', () => {
   it('is looked at again once the daemon was started again with push on', async () => {
     shell.healthz = { alerts: { push: false } }
@@ -87,6 +190,35 @@ describe('Push to this device in the Settings', () => {
     api.get.mockResolvedValue(fileOf({ started_at: 't2' }))
     renderSettings('/settings/notifications')
     await waitFor(() => expect(looks.at(-1)).toContain('t2|true'))
+    shell.healthz = null
+  })
+})
+
+describe('What you hear about, in the Settings', () => {
+  const card = () => screen.getByRole('region', { name: 'What you hear about' })
+
+  it('is in force at once, without a bar to save', async () => {
+    await open('notifications')
+    fireEvent.click(await within(card()).findByRole('switch', { name: 'Questions' }))
+    await waitFor(() => expect(api.setKind).toHaveBeenCalledWith('question', false))
+    expect(within(card()).getByRole('switch', { name: 'Questions' })).not.toBeChecked()
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull()
+  })
+
+  it('is read only when it is looked at', async () => {
+    await open('general')
+    expect(api.kinds).not.toHaveBeenCalled()
+  })
+
+  it('says when no channel is on', async () => {
+    shell.healthz = { alerts: { browser: false, push: false, ntfy: false } }
+    await open('notifications')
+    expect(within(card()).getByText('No channel is on, so nothing is sent.')).toBeInTheDocument()
+    cleanup()
+    shell.healthz = { alerts: { browser: true, push: false } }
+    await open('notifications')
+    expect(within(card()).queryByText('No channel is on, so nothing is sent.')).toBeNull()
     shell.healthz = null
   })
 })
@@ -548,6 +680,17 @@ describe('SettingsPage: what a choice decides', () => {
     expect(screen.getByLabelText('Hide details in pop-ups')).toBeInTheDocument()
   })
 
+  it('takes a number of minutes, and writes it as a number', async () => {
+    const seen: ConfigField[] = [{ path: 'alerts.seen_within_minutes', type: 'number', default: 5, description: 'Minutes without input.' }]
+    await start('alerts:\n  seen_within_minutes: 3\n', 'notifications', { fields: [...fields, ...seen] })
+    const box = screen.getByLabelText('Seen needs input within (minutes)')
+    expect(box).toHaveValue(3)
+    expect(box).toHaveAttribute('inputmode', 'numeric')
+    type('Seen needs input within (minutes)', '0')
+    await showFile()
+    expect(area().value).toBe('alerts:\n  seen_within_minutes: 0\n')
+  })
+
   it('has a switch for the update check of Codex, off unless the file turns it on', async () => {
     const updates: ConfigField[] = [
       { path: 'updates', type: 'group', description: 'New releases.' },
@@ -571,7 +714,7 @@ describe('SettingsPage: what a choice decides', () => {
   })
 
   it.each([['fixed', () => type('Address to listen at', '10.0.0.5')], ['cleared', () => press('Take it out of the file')]])('lets a wrong address be %s while the command line sets another', async (how, act) => {
-    api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '--addr', network: [] } })
+    api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '127.0.0.1:7171', by: '--addr', waits_for: '', network: [] } })
     api.validate.mockResolvedValue(checkOf())
     await start('listen: nowhere\n', 'network', { valid: false, settings: null, problems: [{ line: 1, path: 'listen', reason: 'needs an IP address and a port' }] })
     expect(await screen.findByText('--addr')).toBeInTheDocument()
@@ -581,6 +724,12 @@ describe('SettingsPage: what a choice decides', () => {
     if (how === 'fixed') expect(screen.getByLabelText('Address to listen at')).toHaveValue('10.0.0.5')
     await showFile()
     expect(area().value.trim()).toBe(how === 'fixed' ? 'listen: "10.0.0.5:7171"' : '')
+  })
+
+  it('says that an address is waited for', async () => {
+    api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '10.8.0.20:7171', by: '', waits_for: '10.8.0.20:7171', network: [] } })
+    await start('listen: 10.8.0.20:7171\n', 'network')
+    expect(await screen.findByText(/Helmyard waits for/)).toHaveTextContent('10.8.0.20:7171, an address that this machine does not have now (a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly only from this machine, and from elsewhere through the remote access')
   })
 
   it('always asks about helpers, and about folders only with hooks', async () => {
@@ -710,7 +859,7 @@ describe('SettingsPage: restart', () => {
     vi.useFakeTimers()
     try {
       press('Apply')
-      await act(() => vi.advanceTimersByTimeAsync(62_000))
+      await act(() => vi.advanceTimersByTimeAsync(92_000))
       expect(screen.getByText(/has not come back/)).toBeInTheDocument()
       expect(screen.getByText('look at the daemon')).toBeInTheDocument()
       vi.useRealTimers()
@@ -738,5 +887,15 @@ describe('SettingsPage: restart', () => {
     press('Apply')
     expect(await screen.findByText(/does not run as a service/)).toBeInTheDocument()
     expect(document.querySelector('[data-restarting]')).toBeNull()
+  })
+})
+
+describe('Remote access', () => {
+  it('is a section of its own, which reads the devices when it shows', async () => {
+    await open('general')
+    expect(api.logins).not.toHaveBeenCalled()
+    await go('Remote access')
+    expect(await screen.findByRole('list', { name: 'Devices' })).toBeInTheDocument()
+    expect(api.logins).toHaveBeenCalled()
   })
 })

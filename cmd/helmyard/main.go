@@ -11,20 +11,33 @@ import (
 	"github.com/engeloded/helmyard/internal/marker"
 )
 
-// Exit codes. Scripts tell them apart.
+// Exit codes. Scripts tell them apart. "serve" has its own for what a restart does not mend: see
+// service.ExitRefused.
 const (
 	exitOK       = 0
 	exitFailed   = 1
 	exitUsage    = 2 // wrong usage, or a configuration that is refused
-	exitNoDaemon = 3 // no daemon to talk to, or one too many
+	exitNoDaemon = 3 // no daemon to talk to
 	exitTimeout  = 4 // what was waited for did not happen in time
+	exitNotOpen  = 5 // it is installed, but not at the address of --listen: install.sh knows it too
 	exitNoExec   = 126
 )
+
+// remoteUsage is also the help of "helmyard remote".
+const remoteUsage = `  helmyard remote                          set up an https address for your other devices, through
+                                           Tailscale, Cloudflare or your own proxy; asks, in a terminal
+  helmyard remote status                   what is set up, and whether it is in force
+  helmyard remote qr [ADDRESS]             a QR code and a code that log one more device in
+  helmyard remote off [--yes]              remove the address that was set up, after asking
+  helmyard remote devices [remove ID]      the logged-in browsers; remove logs one out, and ends its alerts
+`
 
 const usageText = `usage:
   helmyard install                         install for this user, or upgrade
       [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license]
       [--no-service|--service] [--no-login] [--dry-run]
+      [--listen ADDRESS [--public]]        open it to the network at once, over plain HTTP: whoever can read
+                                           the traffic can run programs as you
   helmyard update [--check] [--yes]        to the newest release, after asking; --check only looks
   helmyard uninstall [--stop-sessions] [--purge]
   helmyard version
@@ -36,8 +49,14 @@ const usageText = `usage:
       [--claude-settings FILE] [--codex-hooks FILE]
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   helmyard login                           a code and links that log a browser in
+  helmyard network                         how to open Helmyard from another computer: directly at one address
+                                           of this machine, over plain HTTP, or through SSH
+      [--listen ADDRESS [--public]]        does it without asking; --public is for an address that may be
+                                           reached from the internet, and 127.0.0.1 closes the network again
+  helmyard network tunnel                  a script for your own computer that keeps an SSH tunnel open;
+                                           helmyard network shows how to run it
   helmyard logout                          log every browser out
-  helmyard notify test                     send a test message through ntfy
+` + remoteUsage + `  helmyard notify test                     send a test message through ntfy
   helmyard list [--all]                    the sessions
   helmyard show [ID]                       one session, by default the calling one
   helmyard launch [--agent NAME] [--model M] [--effort E] [--permissions ask|accept_edits|plan|auto|yolo]
@@ -74,13 +93,14 @@ const usageText = `usage:
                                            that the work is done. After "unclear", look before you resend.
   helmyard servers [list]                  the other Helmyards that this one reaches
   helmyard servers add ADDRESS [--name N] [--use-my-ssh]
-                                           reach one over SSH. It shows what it would change there and
-                                           asks first; --use-my-ssh changes nothing there, and needs an
-                                           SSH setup that works without typing
+                                           ADDRESS is what you give to ssh: my-server, me@my-server, or
+                                           ssh://me@my-server:2222 for another port. It shows what it
+                                           would change there and asks first; --use-my-ssh changes nothing
+                                           there, and needs an SSH setup that works without typing
   helmyard servers remove NAME
   helmyard peers [list] | remove NAME      the other Helmyards that may use this one
   helmyard bridge [--peer NAME]            what another Helmyard starts here over SSH; not for typing
-  login, logout and the session commands take --json.
+  login, logout, remote and the session commands take --json.
 `
 
 // tasksUsage is shown before tasksUsageBefore, and only while the ticket board is on.
@@ -106,25 +126,27 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"doctor":    doctorCommand,
 	"version":   versionCommand,
 
-	"serve":   serve,
-	"bridge":  bridgeCommand,
-	"servers": serversCommand(),
-	"peers":   peersCommand(),
-	"config":  configCommand,
-	"hooks":   hooksCommand,
-	"editor":  editorCommand,
-	"tasks":   tasksCommand,
-	"login":   loginCommand(),
-	"logout":  logoutCommand(),
-	"notify":  notifyCommand(),
-	"list":    listCommand(),
-	"show":    showCommand(),
-	"launch":  launchCommand(),
-	"send":    sendCommand(),
-	"stop":    stopCommand(),
-	"resume":  resumeCommand(),
-	"group":   groupCommand(),
-	"label":   labelCommand(),
+	"serve":            serve,
+	"bridge":           bridgeCommand,
+	"servers":          serversCommand(),
+	"peers":            peersCommand(),
+	"config":           configCommand,
+	"hooks":            hooksCommand,
+	"editor":           editorCommand,
+	"tasks":            tasksCommand,
+	"login":            loginCommand(),
+	networkCommandName: networkCommand,
+	"logout":           logoutCommand(),
+	"remote":           remoteCommand(),
+	"notify":           notifyCommand(),
+	"list":             listCommand(),
+	"show":             showCommand(),
+	"launch":           launchCommand(),
+	"send":             sendCommand(),
+	"stop":             stopCommand(),
+	"resume":           resumeCommand(),
+	"group":            groupCommand(),
+	"label":            labelCommand(),
 
 	"recovery": recoveryCommand(),
 	"events":   eventsCommand(),

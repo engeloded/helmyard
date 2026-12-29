@@ -108,7 +108,7 @@
 <figure><div class="phone"><img src="img/phone-settings-notifications.webp" width="780" height="1520" alt="The notification settings on a phone" loading="lazy"></div><figcaption>Settings, Notifications: web push and ntfy.</figcaption></figure>
 <figure><div class="phone"><img src="img/phone-home.webp" width="780" height="1520" alt="The home page on a phone, with sessions that wait for an answer at the top" loading="lazy"></div><figcaption>What waits for you is at the top.</figcaption></figure>
 </div>
-<p><strong>Web push</strong> comes also while the page is closed. It needs HTTPS, and it is off at first: turn it on under Settings, Notifications, then press Enable on each device that should get alerts. On an iPhone or iPad, add Helmyard to the Home Screen first. Web push alerts go through your browser vendor’s push service, and by default they say only that a session needs you.</p>
+<p><strong>Web push</strong> comes also while the page is closed. It needs HTTPS, and it is off at first: turn it on under Settings, Notifications, then press Enable on each device that should get alerts. On an iPhone or iPad, add Helmyard to the Home Screen first. Web push alerts go through your browser vendor’s push service, and by default they say only that a session needs you, has finished or has stopped.</p>
 <p><strong>ntfy</strong> needs no HTTPS, so it is the quickest way to reach a phone. Install the ntfy app and set a topic:</p>
 <div class="command"><pre tabindex="0" aria-label="Command"><code>alerts:
   ntfy: { enabled: true, topic: a-long-random-name }</code></pre><button class="copy" type="button">Copy</button></div>

@@ -3,6 +3,7 @@ package servers
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -147,6 +148,65 @@ func accept(t *testing.T, file string, say ...string) string {
 	return out.String()
 }
 
+// What is taken back is the line that was added, and no other with its id.
+func TestAcceptTakesBackOnlyItsOwnLine(t *testing.T) {
+	pair, err := NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := authkeys.Path(t.TempDir())
+	login := strings.TrimSpace(pair.Public) + " helmyard-peer 0123456789abcdef laptop\n"
+	if err := errors.Join(os.Mkdir(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(login), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	said := accept(t, file, `{"id":"0123456789abcdef","name":"laptop","public_key":"`+pair.Public+`"}`, `{"write":true}`, `{"undo":true}`)
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != login {
+		t.Errorf("%v %s\n%s", err, raw, said)
+	}
+}
+
+// between changes the file before the last word is heard.
+type between struct {
+	said []string
+	last func()
+}
+
+func (b *between) Read(p []byte) (int, error) {
+	if len(b.said) == 0 {
+		return 0, io.EOF
+	}
+	if len(b.said) == 1 {
+		b.last()
+	}
+	n := copy(p, b.said[0]+"\n")
+	b.said = b.said[1:]
+	return n, nil
+}
+
+func TestAcceptSaysWhenItsLineWasChanged(t *testing.T) {
+	pair, err := NewPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := authkeys.Path(t.TempDir())
+	in := &between{said: []string{`{"id":"0123456789abcdef","name":"laptop","public_key":"` + pair.Public + `"}`, `{"write":true}`, `{"undo":true}`}}
+	in.last = func() {
+		raw, err := os.ReadFile(file)
+		if err := errors.Join(err, os.WriteFile(file, append([]byte("pty,"), raw...), 0o600)); err != nil {
+			t.Error(err)
+		}
+	}
+	var out bytes.Buffer
+	a := Acceptor{File: file, Program: "/bin/helmyard", Hello: func() (peer.Hello, error) { return peer.Hello{Level: 1, ServerID: thereID}, nil }}
+	err = a.Accept(in, &out)
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	last := lines[len(lines)-1]
+	// A refusal is what every version of the other side takes for "it is not certain".
+	if err == nil || !strings.Contains(last, `"refused":"failed"`) || !strings.Contains(last, "not taken out") || strings.Contains(last, `"done"`) {
+		t.Errorf("%v\n%s", err, out.String())
+	}
+}
+
 func TestAcceptKeepsALineOnlyWhenTold(t *testing.T) {
 	pair, err := NewPair()
 	if err != nil {
@@ -235,8 +295,8 @@ func newHub(t *testing.T, hello peer.Hello) (*Hub, *pipeTransport, func()) {
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case peer.ConnectPath:
-			raw := `{"secret":"s","hello":{"level":` + string(rune('0'+hello.Level)) + `,"server_id":"` + hello.ServerID + `","version":"1.0.0"}}`
-			_, _ = io.WriteString(w, raw+"\n")
+			hello.Version = "1.0.0"
+			_ = json.NewEncoder(w).Encode(peer.Registration{Secret: "s", Hello: hello})
 			_ = http.NewResponseController(w).Flush()
 			<-r.Context().Done()
 		case peer.LeavePath:
@@ -340,6 +400,29 @@ func TestAnotherServerThere(t *testing.T) {
 	h, _, _ := newHub(t, peer.Hello{Level: 1, ServerID: selfID})
 	if got := h.wait(t, Attention); got.Reason != ReasonOther {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestTheHubTellsWhichHooksAreMissing(t *testing.T) {
+	hostile := []string{"claude", "'; id #", "\x1b[2J"}
+	if got := (&Offer{Hello: peer.Hello{MissingHooks: hostile}.Shown()}).Hello.MissingHooks; !slices.Equal(got, []string{"claude"}) {
+		t.Errorf("%q", got)
+	}
+	for _, missing := range [][]string{nil, {}, {"claude"}} {
+		h, _, stop := newHub(t, peer.Hello{Level: 1, ServerID: thereID, MissingHooks: missing})
+		if got := h.wait(t, Online); !slices.Equal(got.MissingHooks, missing) || (got.MissingHooks == nil) != (missing == nil) {
+			t.Errorf("%#v: %+v", missing, got)
+		}
+		stop()
+	}
+}
+
+func TestHowToStartHelmyardThere(t *testing.T) {
+	const linux, mac = "systemctl --user start helmyard", "launchctl kickstart -k gui/$(id -u)/local.helmyard"
+	for system, want := range map[string][2]bool{"linux": {true, false}, "darwin": {false, true}, "": {true, true}, "x\x1b": {true, true}} {
+		if got := startCommand(system); strings.Contains(got, linux) != want[0] || strings.Contains(got, mac) != want[1] || strings.Contains(got, "\x1b") {
+			t.Errorf("%q: %s", system, got)
+		}
 	}
 }
 

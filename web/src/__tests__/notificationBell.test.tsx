@@ -43,6 +43,11 @@ vi.mock('../hooks/useNotifications', () => ({
 
 const looks: unknown[] = []
 
+const switches = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('../api/client', async (original) => ({ ...(await original<typeof import('../api/client')>()), getAlertSwitches: switches.get, setAlertSwitch: vi.fn() }))
+
+const listOf = (...off: string[]) => ['question', 'dialog', 'plan', 'message', 'limit', 'undelivered'].map((kind) => ({ kind, on: !off.includes(kind) }))
+
 vi.mock('../hooks/usePushSubscription', () => ({
   usePushSubscription: (opts: { look?: unknown }) => {
     looks.push(opts.look)
@@ -75,11 +80,26 @@ async function renderBellOpen() {
 }
 
 describe('NotificationBell', () => {
+  const amber = () => document.querySelector('button[aria-label^="Notifications"] svg')!.getAttribute('class')!.includes('text-warning')
+
+  it.each([
+    ['two that finished', ['message', 'message'], false],
+    ['a question beside two that finished', ['message', 'question', 'message'], true],
+    ['a usage limit', ['limit'], true],
+  ] as const)('is amber only for what needs the user: %s', async (_name, asks, is) => {
+    mockState.items = asks.map((one, i) => makeItem({ id: i + 1, asks: one }))
+    mockState.unread = asks.length
+    renderInRouter(() => <NotificationBell />)
+    await screen.findByRole('button', { name: /^Notifications \(/ })
+    expect(amber()).toBe(is)
+  })
+
   beforeEach(() => {
     defaultDismiss.mockClear()
     defaultClearAll.mockClear()
     defaultEnable.mockClear()
     defaultDisable.mockClear()
+    switches.get.mockResolvedValue(listOf())
     mockState = {
       items: [],
       unread: 0,
@@ -401,5 +421,110 @@ describe('NotificationBell', () => {
       expect(screen.queryByRole('dialog', { name: 'Notifications' })).not.toBeInTheDocument()
     })
     expect(screen.getByText('other page')).toBeInTheDocument()
+  })
+
+  it('says how much it tells about, and opens the choice from there', async () => {
+    switches.get.mockResolvedValue(listOf('message', 'plan'))
+    await renderBellOpen()
+    const line = await screen.findByRole('button', { name: 'Notify me about: 4 of 6 kinds' })
+    expect(line).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('switch')).toBeNull()
+    fireEvent.click(line)
+    expect(line).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('switch')).toHaveLength(6)
+  })
+
+  it.each([
+    [[], 'everything'],
+    [['question', 'dialog', 'plan', 'message', 'limit', 'undelivered'], 'nothing'],
+  ])('sums up %j as %s', async (off, words) => {
+    switches.get.mockResolvedValue(listOf(...off))
+    await renderBellOpen()
+    expect(await screen.findByRole('button', { name: `Notify me about: ${words}` })).toBeInTheDocument()
+  })
+
+  it('starts with the choice closed each time, and clearing still works', async () => {
+    mockState.items = [makeItem()]
+    const bell = await renderBellOpen()
+    fireEvent.click(await screen.findByRole('button', { name: /^Notify me about/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all notifications' }))
+    expect(defaultClearAll).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(bell)
+    expect(await screen.findByRole('button', { name: /^Notify me about/ })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('says when the choice cannot be read', async () => {
+    switches.get.mockRejectedValue(new Error('no'))
+    await renderBellOpen()
+    expect(await screen.findByText('The choice of alerts could not be read')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Notify me about/ })).toBeNull()
+  })
+
+  it('does not say that a question shows here while questions are off', async () => {
+    switches.get.mockResolvedValue(listOf('question'))
+    await renderBellOpen()
+    expect(await screen.findByText('Questions are turned off above.')).toBeInTheDocument()
+    expect(screen.queryByText('A question shows here until it is answered.')).toBeNull()
+  })
+
+  it('has the pull request kinds only with GitHub on, else a way to turn it on', async () => {
+    switches.get.mockResolvedValue([...listOf(), ...['pr_failed', 'pr_ready', 'pr_review'].map((kind) => ({ kind, on: true }))])
+    renderInRouter(() => <NotificationBell github="off" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Notify me about: everything' }))
+    expect(screen.getAllByRole('switch')).toHaveLength(6)
+    expect(screen.getByRole('link', { name: 'turn GitHub on in Settings' })).toHaveAttribute('href', '/settings/general#github')
+  })
+
+  it('shows the three kinds with GitHub on', async () => {
+    switches.get.mockResolvedValue([...listOf(), ...['pr_failed', 'pr_ready', 'pr_review'].map((kind) => ({ kind, on: kind !== 'pr_ready' }))])
+    renderInRouter(() => <NotificationBell github="on" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Notify me about: 8 of 9 kinds' }))
+    expect(screen.getByRole('switch', { name: 'Failed checks' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'turn GitHub on in Settings' })).toBeNull()
+  })
+
+  it.each([
+    ['pr_failed', 'lucide-circle-x'],
+    ['pr_ready', 'lucide-circle-check'],
+    ['pr_review', 'lucide-eye'],
+  ] as const)('gives %s an icon of its own', async (asks, icon) => {
+    mockState.items = [makeItem({ asks, title: 'About a pull request', page: '/pulls?pr=PR_abc', edge: 'pull' })]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /About a pull request/ })
+    expect(link.querySelector(`.${icon}`)).not.toBeNull()
+  })
+
+  it('leads from a pull request to its row, without the look of a wait', async () => {
+    mockState.items = [makeItem({ asks: 'pr_failed', title: 'Checks failed: acme/shop #12', message: 'Add a cart: test', page: '/pulls?pr=PR_abc', edge: 'pull' })]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /Checks failed: acme\/shop #12/ })
+    expect(link).toHaveAttribute('href', '/pulls?pr=PR_abc')
+    expect(link).toHaveTextContent('Open pull request')
+    expect(link.innerHTML).not.toContain('animate-pulse')
+  })
+
+  it('tells of a new device and leads to the list of them', async () => {
+    mockState.items = [makeItem({ asks: 'new_device', edge: 'new_device', title: 'A new device logged in', message: 'Safari on iPhone' })]
+    await renderBellOpen()
+    const link = await screen.findByRole('link', { name: /A new device logged in/ })
+    expect(link).toHaveAttribute('href', '/settings/remote')
+    expect(link).toHaveTextContent('Safari on iPhone')
+    expect(link).toHaveTextContent('Show devices')
+  })
+
+  it('shows the title that the daemon gives a browser that logged in again', async () => {
+    mockState.items = [makeItem({ asks: 'new_device', edge: 'new_device', title: 'A device logged in again', message: 'Safari on iPhone' })]
+    await renderBellOpen()
+    expect(await screen.findByRole('link', { name: /A device logged in again/ })).toHaveAttribute('href', '/settings/remote')
+    expect(screen.queryByText('A new device logged in')).toBeNull()
+  })
+
+  it('shows an entry of a newer daemon that asks what it does not know', async () => {
+    mockState.items = [makeItem({ asks: 'from_the_future' as Bell['asks'], title: 'Something new', message: 'from later' })]
+    await renderBellOpen()
+    expect(await screen.findByText('from later')).toBeInTheDocument()
   })
 })

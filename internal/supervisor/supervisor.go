@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,6 +63,9 @@ type invalid struct{ cause error }
 
 func (e invalid) Error() string   { return e.cause.Error() }
 func (e invalid) Unwrap() []error { return []error{ErrInvalid, e.cause} }
+
+// ConfigDir is the folder that the session's agent keeps its own files in.
+func (s *Supervisor) ConfigDir(row store.Session) string { return s.configDir(row) }
 
 // TranscriptPath is the file of the session's conversation, "" while there is none. It looks
 // in the folder the session's agent was started with.
@@ -131,6 +135,7 @@ type Supervisor struct {
 	sending sessionLocks
 	// answered keeps a second key from a dialog that has its answer.
 	answered answeredDialogs
+	steps    dialogSteps
 	// ready holds the runs whose agent has been seen to have started.
 	ready    sync.Map
 	viewers  viewers
@@ -196,10 +201,11 @@ func New(cfg Config) (*Supervisor, error) {
 			return AgentSpec{Name: string(store.HarnessShell), Harness: store.HarnessShell, Command: []string{"bash"}}
 		}
 	}
-	login := loginEnv()
-	if cfg.SessionPath == "" {
-		cfg.SessionPath = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), login[pathName])
+	login, err := LoginEnv()
+	if err != nil {
+		log.Printf("supervisor: the login shell did not answer, using the daemon's environment: %v", err)
 	}
+	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
 	s := &Supervisor{liveLog: findLiveLog, markKey: []byte(rand.Text()),
 		cfg:     cfg,
 		login:   login,

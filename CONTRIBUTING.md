@@ -27,6 +27,24 @@ make lint         # golangci-lint, ESLint, types and shellcheck
 
 `make e2e` uses Playwright. Install its browsers once with `cd web && npx playwright install chromium firefox webkit`.
 
+`make e2e-lxc` installs Helmyard as a user does, in throwaway LXC containers with a real systemd, sshd, logouts and reboots,
+and tries every way to connect. CI cannot run it, since it needs a Proxmox host, so run it by hand after a change to the
+installer, `helmyard network`, the tunnel, the servers or the update:
+
+```sh
+make e2e-lxc STORAGE=local-zfs TEMPLATES="local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst local:vztmpl/ubuntu-24.04-standard_24.04-2_amd64.tar.zst"
+make e2e-lxc ARGS="--only A,B/reboot" STORAGE=... TEMPLATES=...
+```
+
+It touches only containers that it made, builds what is committed, says ok or FAIL for each check and ends with a list of them. The head of
+[test/lxc/suite.py](test/lxc/suite.py) says what it needs, which parts it has and what it does not cover.
+
+**On a Proxmox host**, `make e2e-vm STORAGE=local-zfs RELEASE=dist/helmyard-1.2.3-linux-amd64.tar.gz` tries a release for real in about
+three minutes: it makes a virtual machine with 1 core and 512 MB, installs Helmyard there, opens it over https through a proxy to a
+browser of the size of a phone, restarts, reboots and cuts the power, and uninstalls it. It needs `sudo`. Nobody on your network
+reaches the machine, but it reaches your network and the host, so try only a release that you trust. It is deleted
+afterwards. It is no part of CI, since GitHub has no such host. Tailscale, Cloudflare and real phones are not tried there.
+
 The tests use their own folders, their own tmux server and fake agents. They do not touch an installed Helmyard and do not
 call a model. If you run your own build beside an installed one, give it other folders and another port through
 `HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.
@@ -52,6 +70,22 @@ them after testing with newer ones: `helmyard doctor` and the app warn of a newe
 - Database migrations are numbered and only go forward. Do not edit one that was released.
 - Add tests for what you change, and check pages at desktop and phone size.
 
+## Limits
+
+`make lint` and CI refuse code that is over these:
+
+| What | Limit |
+|---|---|
+| A file of code | 500 lines. A test file 1,000, which for Go and Python is checked in review |
+| A Go function | 80 lines, 60 statements, cognitive complexity 30, cyclomatic complexity 25. Tests are free of these |
+| Imports of the web app | `lib/` and `api/` import nothing of `hooks/`, `components/` or `routes/`; `hooks/` nothing of `components/` or `routes/`; `components/` nothing of `routes/`. `routes/shellContext` is let through for now |
+
+Aim for 200 to 400 lines a file with one reason to change, and put new calls of the API in a file of their area rather than in
+`client.ts`.
+
+What was over a limit already is listed in `.golangci.yml` and `web/eslint.config.js`. These lists may only shrink: do not add
+a file or function to them and do not raise a number. CI does not compare them with `develop`, so a reviewer checks that.
+
 ## Pull requests
 
 Branch off `develop`, the default branch, and open the pull request against it. Keep each one to a single topic. Say what
@@ -72,6 +106,13 @@ A pull request can be merged when the check `ci` is green. It stands for all the
   board, `.github/workflows/ci.yml`. Raise it when the number grows, and do not lower it.
 - **A skipped test fails CI** unless `.github/expected-skips.txt` has it with a reason. That file also says how to run the
   tests that need a real Claude Code or Codex, which CI does not have.
+
+**Once a week**, and by hand, `.github/workflows/newest-agents.yml` tries the newest Claude Code and Codex. It is no part of
+`ci`, since a release of theirs must not hold up a pull request. It needs no login and no key: a made-up model on the same
+machine answers them. It compares the options that Helmyard passes with `--help`, starts each agent in each permission mode,
+and fails for anything in their conversations that Chat does not know, or does not show. When it fails, make up lines of the
+shape that it prints for the tests of `internal/chat`, and extend the reader. The head of
+`test/newestagents/newest_test.go` says how to run it on your machine.
 
 ## Releases
 

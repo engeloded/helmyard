@@ -22,6 +22,24 @@ type claudeDialog struct {
 	result    [][]string
 	closed    bool
 	silent    bool // it writes nothing down
+	cols      int  // of the terminal, 80 when it is 0
+}
+
+// wrapped breaks a long text into rows between its words, as Claude does.
+func (d *claudeDialog) wrapped(text string) string {
+	cols := d.cols
+	if cols == 0 {
+		cols = 80
+	}
+	var rows []string
+	row := ""
+	for _, word := range strings.Fields(text) {
+		if row != "" && len(row)+1+len(word) > cols-12 {
+			rows, row = append(rows, row), ""
+		}
+		row = strings.TrimSpace(row + " " + word)
+	}
+	return strings.Join(append(rows, row), "\n         ")
 }
 
 func openDialog(questions ...chat.Question) *claudeDialog {
@@ -136,7 +154,7 @@ func (d *claudeDialog) view() harness.Screen {
 				}
 				parts = append(parts, own)
 			}
-			rows = append(rows, "  "+q.Header+":  "+strings.Join(parts, ", "))
+			rows = append(rows, "  "+q.Header+":  "+d.wrapped(strings.Join(parts, ", ")))
 		}
 		rows = append(rows, "", at(1)+"1. Submit answers", at(2)+"2. Cancel")
 	} else {
@@ -172,7 +190,7 @@ func (d *claudeDialog) view() harness.Screen {
 		if words == "" {
 			words = ownWords
 		}
-		rows = append(rows, fmt.Sprintf("%s%d. %s%s%s", at(own), own, mark(own), words, taken(own)))
+		rows = append(rows, fmt.Sprintf("%s%d. %s%s%s", at(own), own, mark(own), d.wrapped(words), taken(own)))
 		if q.Multi {
 			way := "Next"
 			if len(d.questions) == 1 {

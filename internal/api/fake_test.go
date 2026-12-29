@@ -20,6 +20,7 @@ import (
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 const (
@@ -211,30 +212,45 @@ func (f *fakeRecovery) List(context.Context) ([]recovery.Entry, error) { return 
 const testHost = "0123456789abcdef0123456789abcdef.helmyard.localhost"
 
 type rig struct {
-	t       *testing.T
-	dir     string
-	store   *store.Store
-	sup     *fakeSupervisor
-	rec     *fakeRecovery
-	waits   []notifier.Wait
-	bell    *notifier.InApp
-	mail    *mail.Room
-	server  *Server
-	http    *httptest.Server
-	page    string       // the origin of the app's own page
-	later   atomic.Int64 // how far the clock was moved
-	jira    *tracker
-	service *fakeService
+	t        *testing.T
+	dir      string
+	store    *store.Store
+	sup      *fakeSupervisor
+	rec      *fakeRecovery
+	waits    []notifier.Wait
+	activity map[string]watcher.Activity
+	bell     *notifier.InApp
+	mail     *mail.Room
+	server   *Server
+	http     *httptest.Server
+	page     string       // the origin of the app's own page
+	later    atomic.Int64 // how far the clock was moved
+	jira     *tracker
+	service  *fakeService
 }
 
 // fakeService stands in for systemd.
 type fakeService struct {
 	absent    error
 	restarted int
+	asked     func()                      // runs while a change asks for the service
+	broken    error                       // of a restart
+	during    func(context.Context) error // runs in a restart
 }
 
-func (f *fakeService) Supervised(context.Context) error { return f.absent }
-func (f *fakeService) Restart(context.Context) error    { f.restarted++; return nil }
+func (f *fakeService) Supervised(context.Context) error {
+	if f.asked != nil {
+		f.asked()
+	}
+	return f.absent
+}
+func (f *fakeService) Restart(ctx context.Context) error {
+	f.restarted++
+	if f.during != nil {
+		return f.during(ctx)
+	}
+	return f.broken
+}
 
 func (r *rig) now() time.Time {
 	return time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC).Add(time.Duration(r.later.Load()))
@@ -287,6 +303,8 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	t.Cleanup(func() { r.check(r.store.Close()) })
 	r.bell, err = notifier.NewInApp(0, r.store)
 	r.check(err)
+	switches, err := notifier.NewSwitches(r.store)
+	r.check(err)
 	r.sup = &fakeSupervisor{store: r.store, exited: map[string]bool{}}
 	r.mail = mail.New(mail.Config{Store: r.store, Ended: r.sup.AgentEnded, Alert: func(mail.Failure) {}, Now: r.now})
 	r.jira = newTracker(t, r)
@@ -297,7 +315,8 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	r.server, err = New(Config{
 		Tickets: tickets,
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
-		Waits: func() []notifier.Wait { return r.waits }, Bell: r.bell, Mail: r.mail, Home: "/home/user",
+		Activity: func() map[string]watcher.Activity { return r.activity },
+		Waits:    func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },
 		ConfigPath: path, Service: r.service,
 		Port: testPort, BrowserHost: testHost, DataDir: dir,

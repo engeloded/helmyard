@@ -31,6 +31,9 @@ helmyard login     # prints a link for one browser, good for 10 minutes
 helmyard doctor    # says what is wrong, and the fix
 ```
 
+On a server without a screen, `helmyard login` also says how to open it
+[from your own computer](docs/install.md#on-a-server-without-a-screen).
+
 A short setup opens in the browser. Please take the hooks it offers: they are how Claude Code and Codex tell Helmyard that
 they finished or need an answer.
 
@@ -43,6 +46,7 @@ they finished or need an answer.
   messages, send photos, and change its model, effort or permission mode.
 - **Terminal** is the agent's own screen, always there underneath.
 - **Changes** shows the branch, the diffs and the last commits.
+- **Pull requests** of yours on GitHub, with what failed and what can be merged, if you turn that on.
 - **Alerts** tell you that an agent needs you: in the browser, as web push or through [ntfy](https://ntfy.sh).
 - **Recovery** opens your sessions again after a reboot, each in the same conversation.
 - **The simple view** keeps your sessions at the side, with those that need you on top. On a phone the list is the first page.

@@ -1,26 +1,29 @@
+import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { SessionMenu, type SessionActionHandlers } from '@/components/SessionActions'
+import { SessionMenu, SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
+import { usePointMenu } from '@/components/workspace/OpenIn'
 import type { LatestOutput, LiveSession, Session } from '@/api/types'
+import { useAway } from '@/hooks/useAway'
 import { folderName } from '@/lib/folderName'
 import { pauseText } from '@/lib/pause'
 import { formatElapsed, formatRelative } from '@/lib/relativeTime'
 import { isShell, kindOf } from '@/lib/sessionKind'
 import { sessionLabel } from '@/lib/sessionName'
+import { LOOKS, type SessionView } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { waitingCount } from '@/lib/waitingCount'
 import { VERBS } from '@/lib/verbs'
 
-const DOTS = { pending: 'quiet', running: 'live', stopping: 'quiet', dead: 'ended' } as const
-
 interface SessionRowProps extends SessionActionHandlers {
   session: Session | LiveSession
-  needsYou: boolean
+  /** How it stands. */
+  view: SessionView
   /** The session it helps, where that one does not stand above it. */
   helperOf?: string
   /** It hangs under the pane of the session it helps. */
@@ -37,18 +40,50 @@ function Latest({ latest }: { latest: LatestOutput }) {
   )
 }
 
+interface SessionFactsProps {
+  session: Session | LiveSession
+  helperOf?: string
+  /** What else tells it apart, at the end of the line. */
+  children?: ReactNode
+}
+
+/** The small line that tells a session apart: where it is, what it is and whom it helps. */
+export function SessionFacts({ session, helperOf, children }: SessionFactsProps) {
+  const isAway = useAway()(session.id)
+  const { quota, mail } = session as Partial<LiveSession>
+  return (
+    <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+      <ServerLabel of={session.id} />
+      {helperOf && <span>helper of {helperOf}</span>}
+      <span>{kindOf(session)}</span>
+      <span className="min-w-0 truncate" title={session.cwd}>
+        {folderName(session.cwd)}
+      </span>
+      <QuotaUsed quota={isAway ? undefined : quota} />
+      {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
+      {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
+      {children}
+    </div>
+  )
+}
+
 /** SessionRow is the pane of one session in a list: its name and state, its latest output, what tells
  *  it apart, and what can be done with it. All of the pane opens the session. */
-export function SessionRow({ session, needsYou, helperOf, under, ...actions }: SessionRowProps) {
+export function SessionRow({ session, view: stands, helperOf, under, ...actions }: SessionRowProps) {
   const name = sessionLabel(session)
-  const { last_activity: active, latest, paused, quota, mail } = session as Partial<LiveSession>
+  const isAway = useAway()(session.id)
+  const view = isAway ? 'away' : stands
+  const { last_activity: active, latest, paused: limit } = session as Partial<LiveSession>
+  const paused = isAway ? undefined : limit
+  const point = usePointMenu(<SessionMenuItems session={session} {...actions} />)
   return (
     <div
       data-session={session.id}
-      className={cn('relative px-4 pb-3.5 pt-2', needsYou ? 'glass-amber' : 'glass', under ? 'ml-8 mr-3 rounded-b-[1.25rem]' : 'rounded-[1.375rem]')}
+      onContextMenu={session.state === 'stopping' ? undefined : point.onContextMenu}
+      className={cn('relative px-4 pb-3.5 pt-2', view === 'needs_you' ? 'glass-amber' : 'glass', under ? 'ml-8 mr-3 rounded-b-[1.25rem]' : 'rounded-[1.375rem]')}
     >
       <div className="flex min-h-9 items-center gap-2.5">
-        <StateDot tone={needsYou ? 'waiting' : session.agent_exited ? 'ended' : paused ? 'quiet' : DOTS[session.state]} label={session.agent_exited ? 'agent ended' : session.state} />
+        <StateDot tone={LOOKS[view].tone} label={view === 'ended' && session.agent_exited ? 'agent ended' : LOOKS[view].label} />
         {isShell(session) && <SquareTerminal aria-hidden="true" data-shell className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />}
         <Link
           to="/sessions/$sessionId"
@@ -62,8 +97,8 @@ export function SessionRow({ session, needsYou, helperOf, under, ...actions }: S
           {name}
         </Link>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {(session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
-          <SessionBadge needsYou={needsYou} agentExited={session.agent_exited} exitCode={session.exit_code} />
+          {!isAway && (session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
+          {!isAway && <SessionBadge view={view} agentExited={session.agent_exited} exitCode={session.exit_code} />}
           {active && (
             <span className="text-[13px] tabular-nums text-muted-foreground" title={`active ${formatRelative(active)}`}>
               <span className="sr-only">active </span>
@@ -76,17 +111,8 @@ export function SessionRow({ session, needsYou, helperOf, under, ...actions }: S
       </div>
       {paused && <p data-paused className="mt-1 break-words text-[15px]">{pauseText(paused)}</p>}
       {latest && <Latest latest={latest} />}
-      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-        <ServerLabel of={session.id} />
-        {helperOf && <span>helper of {helperOf}</span>}
-        <span>{kindOf(session)}</span>
-        <span className="min-w-0 truncate" title={session.cwd}>
-          {folderName(session.cwd)}
-        </span>
-        <QuotaUsed quota={quota} />
-        {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
-        {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
-      </div>
+      <SessionFacts session={session} helperOf={helperOf} />
+      {point.menu}
     </div>
   )
 }

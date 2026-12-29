@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 
 	"github.com/engeloded/helmyard/internal/authkeys"
@@ -45,6 +46,8 @@ type answered struct {
 	Done    bool        `json:"done,omitempty"`
 	Refused string      `json:"refused,omitempty"`
 	Problem string      `json:"problem,omitempty"`
+	// System comes with a refusal: what the machine runs, as runtime.GOOS names it.
+	System string `json:"system,omitempty"`
 }
 
 // Acceptor is the side of the server that is added.
@@ -67,7 +70,7 @@ func (a Acceptor) Accept(in io.Reader, out io.Writer) error {
 		return err
 	}
 	fail := func(reason string, err error) error {
-		return errors.Join(err, say(answered{Refused: reason, Problem: err.Error()}))
+		return errors.Join(err, say(answered{Refused: reason, Problem: err.Error(), System: runtime.GOOS}))
 	}
 	hello, err := a.Hello()
 	if err != nil {
@@ -105,7 +108,11 @@ func (a Acceptor) Accept(in io.Reader, out io.Writer) error {
 			return nil
 		}
 	}
-	if removed := authkeys.Remove(a.File, first.ID); removed != nil {
+	removed := authkeys.RemoveLine(a.File, offer.Line)
+	if errors.Is(removed, authkeys.ErrNone) {
+		removed = errors.New("the line that was added is not in " + a.File + " as it was written, so it was not taken out: look whether it is there in another form")
+	}
+	if removed != nil {
 		return errors.Join(err, fail(ReasonFailed, removed))
 	}
 	_ = say(answered{Done: true}) // the hub may have left
@@ -151,8 +158,7 @@ func Ask(program, address string, terminal io.Writer, id, name, publicKey string
 		_ = o.Close()
 		return nil, err
 	}
-	o.Hello, o.NewFile = *got.Hello, got.NewFile
-	o.Hello.Name, o.Hello.Version = peer.Plain(got.Hello.Name, 60), peer.Plain(got.Hello.Version, 60)
+	o.Hello, o.NewFile = got.Hello.Shown(), got.NewFile
 	// As the other machine means to write it. What a terminal could misread is not shown, and so not agreed to.
 	o.File, o.Line = peer.Plain(got.File, maxLine), peer.Plain(got.Line, maxLine)
 	if !peer.ServerIDPattern.MatchString(o.Hello.ServerID) || o.File != got.File || o.Line != got.Line ||
@@ -185,6 +191,18 @@ func (o *Offer) Undo() error { return o.ask(asked{Undo: true}) }
 // Close ends the conversation, and waits until the other side has ended.
 func (o *Offer) Close() error { return o.stream.Close() }
 
+// startCommand starts the service on a machine of this system, which one of before this field does not tell.
+func startCommand(system string) string {
+	const linux, mac = "  systemctl --user start helmyard", "  launchctl kickstart -k gui/$(id -u)/local.helmyard"
+	switch system {
+	case "linux":
+		return linux
+	case "darwin":
+		return mac
+	}
+	return "on Linux\n" + linux + "\non a Mac\n" + mac
+}
+
 func (o *Offer) say(one asked) (answered, error) {
 	raw, err := json.Marshal(one)
 	if err != nil {
@@ -205,7 +223,7 @@ func (o *Offer) say(one asked) (answered, error) {
 		case "":
 			return got, nil
 		case ReasonNotRunning:
-			return answered{}, errors.New("Helmyard is installed there but not running. Start it there, then try again")
+			return answered{}, errors.New("Helmyard is installed there but not running. Start it there, then try again:\n" + startCommand(got.System))
 		}
 		return answered{}, errors.New("Helmyard there refused: " + peer.Plain(got.Problem, 400))
 	}

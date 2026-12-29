@@ -144,8 +144,20 @@ func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name != "" {
-		if err := authkeys.Remove(authkeys.Path(s.cfg.Home), name); err != nil && !errors.Is(err, authkeys.ErrNone) {
+		// It let itself in with a line that is as it should be. Another one with its id may be a login key.
+		file := authkeys.Path(s.cfg.Home)
+		_, err := authkeys.RemoveWhere(file, func(e authkeys.Entry) bool { return e.ID == name && e.Problem == "" })
+		if err != nil {
 			writeError(w, r, err)
+			return
+		}
+		left, err := authkeys.List(file)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if slices.ContainsFunc(left, func(e authkeys.Entry) bool { return e.ID == name }) {
+			writeJSON(w, http.StatusConflict, apiError{Error: "a line with this id was changed by hand and stays: helmyard peers there says how to remove it"})
 			return
 		}
 	}
@@ -178,7 +190,7 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	defer s.gate.hold(&onClose{cancel}, false)()
+	defer s.gate.hold(&onClose{cancel}, "")()
 	secret, remove := s.peers.add(name, cancel)
 	defer remove()
 	// Only after it is registered. Who takes the right away removes the line first and then ends what is
@@ -216,7 +228,8 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 
 // hello is what this Helmyard says of itself to another.
 func (s *Server) hello() peer.Hello {
-	return peer.Hello{Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version, Alerts: s.cfg.Config.Alerts.Browser}
+	return peer.Hello{Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version,
+		Alerts: s.cfg.Config.Alerts.Browser, MissingHooks: s.missingHooks()}
 }
 
 // onClose makes something that can be closed of what ends a context.

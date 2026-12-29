@@ -30,6 +30,8 @@ type removal struct {
 	sessions  []string
 	lingerOff bool
 	purge     *purge // nil without --purge
+	remote    remoteSetup
+	peers     peerKeys
 }
 
 // Uninstall takes out what the manifest lists, and the app's hooks wherever they are. It works
@@ -52,10 +54,10 @@ func Uninstall(ctx context.Context, h *Host, r Removal) error {
 		name string
 		do   func(context.Context) error
 	}{
-		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"hooks", func(context.Context) error { return h.removeHooks(u.m) }},
+		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"remote", u.undoRemote}, {"hooks", func(context.Context) error { return h.removeHooks(u.m) }},
 		{"tmux", func(ctx context.Context) error { return h.endTmux(ctx, u.p) }}, {"editor", u.removeEditor},
 		{"tasks", u.removeTasks},
-		{"linger", u.undoLinger}, {"data", u.deleteData}, {"program", u.removeProgram},
+		{"linger", u.undoLinger}, {"peers", func(context.Context) error { u.removePeers(); return nil }}, {"data", u.deleteData}, {"program", u.removeProgram},
 	} {
 		if err := s.do(ctx); err != nil {
 			return err
@@ -80,6 +82,8 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 		u.m = &manifest{}
 		u.h.say("Helmyard is not installed here: there is no %s.", u.p.manifest())
 	}
+	u.remote = readRemote(u.p.data)
+	u.peers = readPeerKeys(u.h.Home, u.p.program)
 	if info, alive := daemon(u.p); alive && !u.ownsUnit() {
 		return stillRuns(info.PID)
 	}
@@ -90,8 +94,9 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 		return err
 	}
 	u.askLinger(ctx)
+	u.sayUnread(r.Purge)
 	if r.Purge {
-		u.purge, err = u.h.confirmPurge(u.p)
+		u.purge, err = u.h.confirmPurge(u.p, u.peers)
 	}
 	return err
 }
@@ -114,6 +119,10 @@ func (u *removal) deleteData(context.Context) error {
 	if info, alive := daemon(u.p); alive {
 		return stillRuns(info.PID)
 	}
+	if u.remote.stuck != "" {
+		return fmt.Errorf("the service of the tunnel may still run, so --purge keeps the data: stop it with %q and run this again",
+			u.remote.stuck)
+	}
 	return u.purge.delete()
 }
 
@@ -126,6 +135,8 @@ func (u *removal) finish() error {
 			return err
 		}
 	}
+	u.sayRemote()
+	u.sayPeers()
 	for _, dir := range slices.Backward(u.m.Dirs) {
 		_ = os.Remove(dir) // only an empty folder goes
 	}

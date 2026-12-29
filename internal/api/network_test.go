@@ -13,8 +13,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/hooks"
+	"github.com/engeloded/helmyard/internal/store"
 )
 
 // over is a request as it comes in over the network, at 192.0.2.7:7171.
@@ -75,6 +78,31 @@ func TestABrowserOnTheNetwork(t *testing.T) {
 	if got := put("127.0.0.2:7171"); got.Code != 409 || !strings.Contains(got.Body.String(), "listen_not_reached") {
 		t.Error(got.Code, got.Body)
 	}
+	// A proxy that came by 127.0.1.1 would find nothing there with the daemon on 127.0.0.1 only.
+	debian := func(q *http.Request) {
+		local := &net.TCPAddr{IP: net.ParseIP("127.0.1.1"), Port: 7171}
+		*q = *q.WithContext(context.WithValue(q.Context(), http.LocalAddrContextKey, net.Addr(local)))
+		q.Host = testHost + ":7171"
+		q.Header.Set("Origin", "http://"+testHost+":7171")
+	}
+	on127 := r.over("POST", "/api/login", `{"code":"`+r.code()+`"}`, debian)
+	if on127.Code != 204 {
+		t.Fatal(on127.Code, on127.Body)
+	}
+	there := cookied(on127.Result().Cookies()[0])
+	before := r.server.cfg.Config.Listen
+	r.server.cfg.Config.Listen = "0.0.0.0:7171" // as a daemon that was started with it
+	body, _ := json.Marshal(map[string]string{"text": text.Text + "listen: 127.0.0.1:7171\n", "revision": text.Revision})
+	if got := r.over("PUT", "/api/config", string(body), debian, there); got.Code != 409 || !strings.Contains(got.Body.String(), "listen_not_reached") {
+		t.Error("save:", got.Code, got.Body)
+	}
+	// Apply is asked of the file as it is, which can have been written elsewhere.
+	r.check(os.WriteFile(r.configPath(), []byte(text.Text+"listen: 127.0.0.1:7171\n"), 0o600))
+	if got := r.over("POST", "/api/config/apply", "", debian, there); got.Code != 409 || !strings.Contains(got.Body.String(), "listen_not_reached") || r.service.restarted != 0 {
+		t.Error("apply:", got.Code, got.Body)
+	}
+	r.check(os.WriteFile(r.configPath(), []byte(text.Text), 0o600))
+	r.server.cfg.Config.Listen = before
 	r.server.cfg.CanListen = func(addr string) error { return errors.New("taken: " + addr) }
 	if got := put("0.0.0.0:7172"); got.Code != 409 || !strings.Contains(got.Body.String(), "listen_not_free") || !strings.Contains(got.Body.String(), "taken: 0.0.0.0:7172") {
 		t.Error(got.Code, got.Body)
@@ -137,6 +165,30 @@ func TestTheLinksOfANetworkAddress(t *testing.T) {
 	}
 }
 
+// A link with an address that this machine does not have leads nowhere.
+func TestAnAddressThatIsNotThereYet(t *testing.T) {
+	r := newRig(t)
+	const vpn = "192.0.2.7:7171"
+	waits := vpn
+	r.server.cfg.Listen, r.server.cfg.WaitsFor = vpn, func() string { return waits }
+	for _, is := range []bool{true, false} {
+		if !is {
+			waits = ""
+		}
+		_, code := r.call("POST", "/api/login/code", "")
+		if strings.Contains(code, "http://"+vpn) == is || strings.Contains(code, `"waits_for":"`+vpn+`"`) != is {
+			t.Error(is, code)
+		}
+		_, setup := r.call("GET", "/api/setup", "")
+		if !strings.Contains(setup, `"address":"`+vpn+`"`) || !strings.Contains(setup, `"waits_for":"`+waits+`"`) {
+			t.Error(is, setup)
+		}
+		if _, raw := r.call("GET", "/api/diagnostics", ""); strings.Contains(raw, `"waits_for":"`+vpn+`"`) != is {
+			t.Error(is, raw)
+		}
+	}
+}
+
 func TestTheFirstRun(t *testing.T) {
 	r := newRig(t)
 	pending := func() bool {
@@ -172,6 +224,28 @@ func TestTheFirstRun(t *testing.T) {
 	if pending() {
 		t.Error("it is remembered")
 	}
+	// "helmyard network" writes the address before anyone was in the browser, and leaves a mark. Without
+	// that a file with only the address is of somebody who is through, perhaps since an older version.
+	for _, isMarked := range []bool{false, true} {
+		if isMarked {
+			r.check(appdir.WriteSetupOpen(r.dir, time.Now()))
+		}
+		for text, isNew := range map[string]bool{"listen: 10.8.0.20:7171\n": true, "listen: 10.8.0.20:7171\npermissions: ask\n": false, "nope: 1\n": false} {
+			r.check(os.WriteFile(r.configPath(), []byte(text), 0o600))
+			fresh()
+			if got := pending(); got != (isMarked && isNew) {
+				t.Errorf("with %q, marked %v, it is pending: %v", text, isMarked, got)
+			}
+		}
+	}
+	r.check(os.WriteFile(r.configPath(), []byte("listen: 10.8.0.20:7171\n"), 0o600))
+	if status, raw := r.call("POST", "/api/setup/done", ""); status != 204 {
+		t.Error(status, raw)
+	}
+	if r.server.settled.Store(false); pending() {
+		t.Error("it is done, whatever the mark says")
+	}
+	r.check(os.Remove(r.configPath()))
 	fresh()
 	r.add("a")
 	if pending() {
@@ -180,13 +254,15 @@ func TestTheFirstRun(t *testing.T) {
 }
 
 type fakeHooks struct {
-	asked []string
-	err   error
+	asked   []string
+	missing []store.Harness
+	err     error
 }
 
 func (f *fakeHooks) Status(context.Context) []hooks.Status {
 	return []hooks.Status{{Harness: "codex", Path: "/h", State: hooks.StateUnapproved, Plan: []string{"approve x"}}}
 }
+func (f *fakeHooks) Missing() []store.Harness { return f.missing }
 func (f *fakeHooks) Install(_ context.Context, plan []string) error {
 	f.asked = append(f.asked, "install "+strings.Join(plan, "+"))
 	return f.err

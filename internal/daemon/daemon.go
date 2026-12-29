@@ -20,13 +20,17 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/agentconf"
 	"github.com/engeloded/helmyard/internal/api"
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/github"
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/jira"
@@ -37,10 +41,12 @@ import (
 	"github.com/engeloded/helmyard/internal/photos"
 	"github.com/engeloded/helmyard/internal/procfs"
 	"github.com/engeloded/helmyard/internal/recovery"
+	"github.com/engeloded/helmyard/internal/remote"
 	"github.com/engeloded/helmyard/internal/servers"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tailscale"
 	"github.com/engeloded/helmyard/internal/tmux"
 	"github.com/engeloded/helmyard/internal/update"
 	"github.com/engeloded/helmyard/internal/watcher"
@@ -69,6 +75,12 @@ type Options struct {
 	// Service runs systemctl or launchctl, with which the daemon restarts itself to apply a configuration. Without
 	// it the user is told to.
 	Service service.Runner
+	// Tailscale is the program of this machine. Without it that way of the remote access is not offered.
+	Tailscale *tailscale.Program
+	// Cloudflared is the program of this machine, and Tunnel makes the service that runs it for the files in a
+	// folder. Without them that way is not offered.
+	Cloudflared *cloudflared.Program
+	Tunnel      func(folder string) *cloudflared.Service
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
 
@@ -80,6 +92,7 @@ type Options struct {
 	NoSystemd     bool
 	JiraTransport http.RoundTripper
 	Listen        func(network, address string) (net.Listener, error)
+	HasAddress    func(net.IP) bool
 }
 
 // Daemon is a started daemon that does not serve yet.
@@ -91,20 +104,27 @@ type Daemon struct {
 	watcher    *watcher.Watcher
 	notifier   *notifier.Notifier
 	bell       *notifier.InApp
+	switches   *notifier.Switches
 	mail       *mail.Room
 	rules      overview.Rules
 	jira       *jira.Cache // nil when tasks are off
+	pulls      *github.Cache
 	api        *api.Server
 	servers    *servers.Hub
 	updates    *update.Watcher // nil for a build from the source
 	pruned     time.Time
-	asked      asked
-	startups   startups
-	pauses     pauses
-	signals    signals
-	open       opener
-	missing    string         // the address asked for, when this machine did not have it at the start
-	listeners  []net.Listener // the address asked for, then the other loopback
+	// seen is what was last read of the turns that the user has seen.
+	seen      map[string]store.SeenTurn
+	asked     asked
+	startups  startups
+	pauses    pauses
+	signals   signals
+	activity  *activities
+	open      opener
+	has       func(net.IP) bool // whether this machine has the address now
+	missing   string            // the address asked for, when this machine did not have it at the start
+	came      atomic.Bool       // the missing address is served since
+	listeners []net.Listener    // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.
@@ -119,12 +139,26 @@ func (d *Daemon) Store() *store.Store { return d.store }
 // Supervisor acts on the daemon's sessions.
 func (d *Daemon) Supervisor() *supervisor.Supervisor { return d.supervisor }
 
-// Addr is the address the daemon was asked to listen on, with its real port.
+// Addr is the address the daemon was asked to listen on, with its real port. WaitsFor says whether it
+// is served.
 func (d *Daemon) Addr() string {
 	if d.missing != "" {
 		return d.missing
 	}
 	return d.listeners[0].Addr().String()
+}
+
+// WaitsFor is Addr while this machine does not have that address and the daemon answers at the
+// loopbacks alone, else "". An address that went away under its listener is served again once it is back.
+func (d *Daemon) WaitsFor() string {
+	if d.missing != "" && !d.came.Load() {
+		return d.missing
+	}
+	host, _, _ := net.SplitHostPort(d.Addr())
+	if ip := net.ParseIP(host); ip == nil || ip.IsLoopback() || ip.IsUnspecified() || d.has(ip) {
+		return ""
+	}
+	return d.Addr()
 }
 
 // Start opens the ledger, takes the address and catches up with what happened while no
@@ -162,6 +196,10 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 	if opts.Listen != nil {
 		d.open = opts.Listen
 	}
+	d.has = hasAddress
+	if opts.HasAddress != nil {
+		d.has = opts.HasAddress
+	}
 	if d.listeners, d.missing, err = listenOrWait(opts.Addr, d.open); err != nil {
 		return err
 	}
@@ -185,7 +223,7 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 		return err
 	}
 	// What waits is known before the first request is served.
-	if err := d.observe(ctx); err != nil {
+	if err := guard.Do("watcher", func() error { return d.observe(ctx) }); err != nil {
 		log.Printf("watcher: %v", err)
 	}
 	return nil
@@ -232,17 +270,28 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.bell, err = notifier.NewInApp(0, d.store); err != nil {
 		return err
 	}
+	if d.switches, err = notifier.NewSwitches(d.store); err != nil {
+		return err
+	}
 	d.mail = mail.New(mail.Config{
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
-	transports, push, err := d.alerts(opts.Config)
+	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
+	record, err := remote.Load(d.dataDir)
+	if err != nil {
+		log.Printf("daemon: %v: its address is not used", err)
+	}
+	transports, push, err := d.alerts(opts.Config, record)
 	if err != nil {
 		return err
 	}
 	d.notifier = notifier.New(notifier.Config{
-		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"),
+		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"), Switches: d.switches,
 	})
+	if d.pulls, err = d.pullRequests(); err != nil {
+		return err
+	}
 	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
 	tickets, err := d.tasks(opts)
 	if err != nil {
@@ -264,7 +313,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
-	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell}
+	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell, Wants: d.switches.Wants}
 	if opts.Config.Alerts.Browser {
 		alerts.Bell = d.bell
 	}
@@ -278,16 +327,20 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		return err
 	}
 	agents := d.agentConfig(home, opts.Config, setup, opts.Config.Withheld())
+	var tunnel *cloudflared.Service
+	if opts.Cloudflared != nil {
+		tunnel = opts.Tunnel(remote.TunnelDir(d.dataDir))
+	}
 	var updates api.Updates
 	if d.updates != nil {
 		updates = d.updates
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Home: home, Hooks: hookStatus(hooks.DefaultFiles(home, os.Getenv)),
-		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
-		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, DataDir: d.dataDir, Pages: webui.Handler(),
-		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
+		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), WaitsFor: d.WaitsFor, ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
+		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
+		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
@@ -370,7 +423,7 @@ func (d *Daemon) hookSetup(home string, c *config.Config, without []string) (*ho
 	}
 	env := environWithout(without)
 	return &hooks.Setup{
-		Files: hooks.DefaultFiles(home, os.Getenv), Program: program,
+		Files: hooks.DefaultFiles(home, d.supervisor.Getenv), Program: program,
 		Found: func(h store.Harness) bool {
 			return slices.ContainsFunc(c.Programs(h), func(name string) bool { _, err := d.supervisor.Program(name); return err == nil })
 		},
@@ -390,7 +443,7 @@ func environWithout(names []string) []string {
 // agentConfig looks after the agents' own configuration, of the agents that the hooks are for.
 func (d *Daemon) agentConfig(home string, c *config.Config, setup *hooks.Setup, without []string) *agentconf.Service {
 	return &agentconf.Service{
-		Files: setup.Files, ClaudeState: agentconf.ClaudeStatePath(home, os.Getenv), Found: setup.Found, Codex: setup.Codex,
+		Files: setup.Files, ClaudeState: agentconf.ClaudeStatePath(home, d.supervisor.Getenv), Found: setup.Found, Codex: setup.Codex,
 		Claude: func() (agentconf.Claude, error) {
 			program, err := hooks.ProgramAmong("claude", c.Programs(store.HarnessClaude), d.supervisor.Program)
 			return agentconf.Claude{Program: program, Env: environWithout(without)}, err
@@ -433,7 +486,7 @@ func catchUp(ctx context.Context, note noter, sessions reconciler) error {
 	if err := note.Note(ctx); err != nil {
 		return fmt.Errorf("daemon: the list of what the reboot closed would be lost: %w", err)
 	}
-	if err := sessions.Reconcile(ctx); err != nil {
+	if err := guard.Do("reconcile", func() error { return sessions.Reconcile(ctx) }); err != nil {
 		log.Printf("reconcile: %v", err)
 	}
 	return nil

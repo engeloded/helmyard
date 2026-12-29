@@ -27,6 +27,7 @@ recovery:
   default: resume                 # resume | continue | ask | off
 
 alerts:
+  seen_within_minutes: 5          # see below; 0: a visible page is enough
   ntfy: { enabled: true, topic: a-long-random-name }
 
 theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on Home
@@ -38,7 +39,23 @@ file. You name a variable, a file or a command that has them, and a file must be
 A mistake in the file is refused with its line and the reason. `helmyard config check` checks it without a restart. Changes
 count after a restart of Helmyard, which the Settings page offers. Your sessions keep running.
 
+A finished turn counts as seen when the page of its session is visible and you have typed, clicked, touched or scrolled
+there within `alerts.seen_within_minutes` minutes. So a page that stays open on your desk while you are away takes no alert
+from your phone. Returning to the page, or any input on it, marks it at once.
+
 The Settings page describes every key. Data is in `~/.local/share/helmyard`.
+
+## Pull requests
+
+There is nothing about them in the configuration file. Turning them on or off is a button in Settings, General, kept with
+Helmyard's data. gh is found like the other programs of a session, and `GH_HOST` picks another host than github.com.
+
+## The address
+
+`listen` is the IP address and port that Helmyard answers at, `127.0.0.1:7171` by default, so on this machine only. With one address
+of your network, such as `10.8.0.20:7171`, it answers there and on this machine. `helmyard network` asks and writes it for you, checks
+that it works, and else goes back. The traffic there is plain HTTP: [SECURITY.md](../SECURITY.md#do-not-expose-it-to-the-internet)
+says what that means. HTTPS is described in [Remote access](remote-access.md).
 
 ## Several servers
 
@@ -66,9 +83,16 @@ running on both, and `ssh my-vm` must work in a terminal on the first one, where
 helmyard servers add my-vm
 ```
 
+Give the address that you give to ssh: a name of your SSH setup, `me@my-vm`, or `ssh://me@my-vm:2222` for another port.
+An IPv6 address with another port needs a `Host` entry in `~/.ssh/config`, whose name you then give.
+
 It makes a key for this connection only. Then it shows you which line it would add to `~/.ssh/authorized_keys` on the other machine,
 and how to take it back, and asks. Before you say yes nothing is changed there. If the new key does not work, the line is taken out
 again.
+
+A session says that it needs you through the hooks of Claude Code and Codex. If they are not installed on the other machine,
+`helmyard servers add` and `helmyard servers` say so and print the command for it, which you run on the first machine. Nothing installs
+them without you.
 
 | To | Run |
 |---|---|
@@ -85,6 +109,8 @@ with the server's name:
 - **While the main server sleeps or is off, it sends nothing.** If it is a laptop, alerts come after you open the lid. Keep it
   awake, or keep push or ntfy of the other server on too.
 - If both servers send alerts to the same device, you get two.
+- The switches of the kinds of alert (in the bell) of both count. The other server decides what rings there, so a kind that is
+  off there never reaches the main one. Of what does, the main one shows and sends only the kinds that are on there.
 - The bell must be on at the connected server (`alerts.browser`), which it is by default. It keeps its last 50 alerts, and
   the main one the last 25 of each server.
 - Dismissing an alert on the main server does not dismiss it on the other one.
@@ -93,13 +119,28 @@ When one of the two Helmyards is too old for the other, the page says which one.
 server and get its alerts, but cannot open or start sessions there. If the connected one is older, Settings, Servers can update it.
 Two different releases that still fit each other work as usual.
 
+When a server cannot be reached, such as while your VPN is off, a line at the top of every page says which one and why, with "Try
+again". Over a terminal of another server it is only a word in the corner, which opens with a click:
+
+- A connection that dies without a word is noticed within about 20 seconds. Until then, what you do there waits. After that it is
+  refused at once.
+- Helmyard tries again by itself, after 1 second, then 2, 4 and so on up to once a minute, for as long as it takes. It tries
+  within 5 seconds when the main server wakes up or gets another network address, as when a VPN goes on. If a click or such a change
+  comes while an attempt is under way, that one has 3 seconds in all, and then a new one begins. When the network changes again and
+  again, each attempt gets more time than the one before, up to 27 seconds.
+- A refused key is not tried again by itself, because that can lock an account. SSH never asks for a password here.
+- Its sessions stay in the lists, marked as out of reach. An open terminal or chat goes on when the server is back, and what you
+  typed into the message box stays. Keys typed into a terminal are not kept: the page says when some were lost.
+
 And about the connection:
 
 - `--use-my-ssh` makes no key and changes nothing on the other machine. Your own SSH setup must then work without typing, also for a
   program in the background, which may not reach your SSH agent.
 - A jump host in your SSH configuration is used too, and must also let a program in the background through.
-- After a lost connection Helmyard tries again by itself. After a refused key or another host key it does not, since that could lock
-  your account, nor after a change of its line in `authorized_keys` there: `helmyard servers` says what is wrong.
+- After a lost connection Helmyard tries again by itself. After a refused key it does not, since that could lock your
+  account, nor after a change of its line in `authorized_keys` there. A machine that shows another host key gets no key at all, so
+  that is tried again once a minute: another machine can have that address while your VPN is off. `helmyard servers` says what is
+  wrong.
 - You may narrow the line in `authorized_keys` further, with `from="10.0.0.0/8"`, `expiry-time="20300101"`, `no-pty`,
   `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding` or `no-user-rc`. It must keep `restrict` and its command as they
   are. With any other option or command the bridge is refused, and `helmyard peers` warns of the line until you correct or remove it.

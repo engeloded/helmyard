@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Search } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { waitingIn } from '@/components/GroupList'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { TicketSections } from '@/components/tasks/TicketSections'
 import { TicketsStatus } from '@/components/tasks/TicketsStatus'
@@ -62,7 +61,7 @@ export function TasksPage() {
           <TicketSections
             sections={sections}
             sessions={new Map(snapshot?.sessions.map((s) => [s.id, s]))}
-            waiting={waitingIn(snapshot)}
+            snapshot={snapshot}
             onStart={(ticket, action) => setStart({ ticket, action })}
           />
         </>

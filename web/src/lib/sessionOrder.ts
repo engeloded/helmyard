@@ -1,4 +1,5 @@
 import type { Listed, ListedSession, OutsideWait } from '@/hooks/useSessionSource'
+import { isQuestion } from './sessionState'
 
 /** A session with the helpers that hang under it. */
 export interface Block {
@@ -18,7 +19,7 @@ export interface ListGroup {
 /** Whether it waits for the user, as far as anybody knows. */
 export const isWaiting = ({ wait, stale }: ListedSession) => Boolean(wait) && !stale
 /** Whether its agent cannot go on, as opposed to one that finished its turn. */
-export const isBlocked = (item: ListedSession) => isWaiting(item) && item.wait?.asks !== 'message'
+export const isBlocked = (item: ListedSession) => isWaiting(item) && isQuestion(item.wait)
 
 const OTHERS = 'others'
 const byStart = (a: ListedSession, b: ListedSession) => Date.parse(a.session.created_at) - Date.parse(b.session.created_at) || a.ref.localeCompare(b.ref)
@@ -57,7 +58,7 @@ export function arrange({ sessions, outside }: Listed): ListGroup[] {
   })
   const blocked = sessions.filter(isBlocked)
   const finished = sessions.filter((item) => isWaiting(item) && !isBlocked(item))
-  const asksNothing = ({ wait }: OutsideWait) => wait.asks === 'message'
+  const asksNothing = (other: OutsideWait) => !asksOutside(other)
 
   // One that waits still counts as part of its group, so that the others stay in their place.
   const groups = new Map<string, ListedSession[]>()
@@ -89,21 +90,23 @@ export const waitKeys = ({ sessions, outside }: Listed): string[] => [
   ...outside.map(({ server, wait }) => `outside ${server} ${wait.key}`),
 ]
 
-/** How many wait, those from outside the app included, but for the session that is open. */
-export const waitCount = ({ sessions, outside }: Listed, open?: string) => sessions.filter((item) => item.ref !== open && isWaiting(item)).length + outside.length
+const asksOutside = ({ wait }: OutsideWait) => isQuestion(wait)
 
-/** What waits on the servers that a filter hides. */
+/** How many need an answer, those from outside the app included, but for the session that is open. */
+export const waitCount = ({ sessions, outside }: Listed, open?: string) => sessions.filter((item) => item.ref !== open && isBlocked(item)).length + outside.filter(asksOutside).length
+
+/** What needs an answer on the servers that a filter hides. */
 export function hiddenWaits({ sessions, outside }: Listed, filter: string | null): { count: number; servers: string[] } {
   if (filter === null) return { count: 0, servers: [] }
-  const hidden = [...sessions.filter(isWaiting), ...outside].filter(({ server }) => server !== filter)
+  const hidden = [...sessions.filter(isBlocked), ...outside.filter(asksOutside)].filter(({ server }) => server !== filter)
   return { count: hidden.length, servers: [...new Set(hidden.map(({ server }) => server))] }
 }
 
 export const onServer = <T extends Listed>(listed: T, filter: string | null): Listed =>
   filter === null ? listed : { sessions: listed.sessions.filter(({ server }) => server === filter), outside: listed.outside.filter(({ server }) => server === filter) }
 
-/** Whether something waits on a server. */
+/** Whether something needs an answer on a server. */
 export const waitsOn = (listed: Listed, server: string) => {
   const { sessions, outside } = onServer(listed, server)
-  return sessions.some(isWaiting) || outside.length > 0
+  return sessions.some(isBlocked) || outside.some(asksOutside)
 }

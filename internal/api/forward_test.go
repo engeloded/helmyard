@@ -27,6 +27,8 @@ type fakeServers struct {
 	there *httptest.Server
 	err   error
 	added []store.Server
+	// opened is called when a request is about to be passed on.
+	opened func()
 }
 
 func (f *fakeServers) Status() []servers.Status {
@@ -40,6 +42,9 @@ func (f *fakeServers) Reconnect(string) error { return f.err }
 func (f *fakeServers) Open(key string, live bool) (http.RoundTripper, error) {
 	if key != "abcdef" {
 		return nil, servers.ErrUnknown
+	}
+	if f.opened != nil {
+		f.opened()
 	}
 	if live && errors.Is(f.err, servers.ErrVersion) {
 		return f, nil
@@ -111,6 +116,22 @@ func TestARequestIsPassedOn(t *testing.T) {
 	}
 	if status, body := r.call("POST", "/api/servers/abcdef/api/sessions", "{}"); status != 502 || !strings.Contains(body, "server_unclear") {
 		t.Errorf("%d %s", status, body)
+	}
+}
+
+// Such a change was not sent, so nobody is told that it may have been done.
+func TestAForwardedChangeWhoseLoginEndsIsNotSent(t *testing.T) {
+	asked := 0
+	r, f := newHubRig(t, func(http.ResponseWriter, *http.Request) { asked++ })
+	for _, body := range []string{"", "{}"} {
+		cookie := r.login()
+		f.opened = func() {
+			f.opened = nil
+			r.call("DELETE", "/api/logins", "")
+		}
+		if status, raw := r.call("POST", "/api/servers/abcdef/api/sessions/a/kill", body, browser(cookie, with("Origin", r.page))); status != 401 || asked != 0 {
+			t.Errorf("body %q: %d %s, asked %d times", body, status, raw, asked)
+		}
 	}
 }
 
@@ -217,7 +238,18 @@ func TestAForwardedSocketEndsWithTheLogin(t *testing.T) {
 		}
 		_ = conn.Close()
 	}
+	theirs := open()
+	cookie = r.login()
 	first := open()
+	// The end of one login closes its own and no other.
+	if status, _ := r.call("DELETE", "/api/logins/"+r.devices()[1].ID, ""); status != 204 {
+		t.Fatal(status)
+	}
+	ended(theirs)
+	r.check(first.WriteMessage(websocket.BinaryMessage, []byte("still")))
+	if _, got, err := first.ReadMessage(); err != nil || string(got) != "still" {
+		t.Fatalf("the other login's: %q %v", got, err)
+	}
 	if status, _ := r.call("DELETE", "/api/logins", ""); status != 200 {
 		t.Fatal(status)
 	}
@@ -287,6 +319,28 @@ func TestAPeerLeaves(t *testing.T) {
 	}
 	if status, _ := r.call("GET", "/api/agents", "", asPeer(registration.Secret)); status != 401 {
 		t.Errorf("after its end: %d", status)
+	}
+}
+
+// A line that only has its id, such as a login key, is not for another machine to remove.
+func TestAPeerThatLeavesTakesOnlyItsOwnLine(t *testing.T) {
+	r := newRig(t)
+	r.server.cfg.Home = t.TempDir()
+	const id = "0123456789abcdef"
+	file := authkeys.Path(r.server.cfg.Home)
+	pair, err := servers.NewPair()
+	r.check(err)
+	line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
+	r.check(err)
+	r.check(authkeys.Add(file, line))
+	registration, _ := r.connectPeerAs(id)
+	login := strings.TrimSpace(pair.Public) + " helmyard-peer " + id + " x\n"
+	r.check(os.WriteFile(file, []byte(login+line+"\n"), 0o600))
+	if status, body := r.call("DELETE", peer.LeavePath, "", asPeer(registration.Secret)); status != 409 || !strings.Contains(body, "helmyard peers") {
+		t.Errorf("%d %s", status, body)
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != login {
+		t.Errorf("%v %s", err, raw)
 	}
 }
 
@@ -438,5 +492,41 @@ func TestNothingIsAddedToAnAnswer(t *testing.T) {
 		if got := ask(); !strings.Contains(got, want) || strings.Contains(got, "utf-7") || strings.Contains(got, "text/html") {
 			t.Errorf("%s:\n%s", header, got)
 		}
+	}
+}
+
+// The body of a change can come long after its head. Without its login it goes no further.
+func TestAForwardedChangeEndsWithTheLogin(t *testing.T) {
+	arrived, ended := make(chan struct{}), make(chan error, 1)
+	r, _ := newHubRig(t, func(w http.ResponseWriter, q *http.Request) {
+		_, _ = q.Body.Read(make([]byte, 1))
+		close(arrived)
+		_, err := io.ReadAll(q.Body)
+		ended <- err
+	})
+	cookie := r.login()
+	body, more := io.Pipe()
+	defer more.Close()
+	req, err := http.NewRequest("POST", r.http.URL+"/api/servers/abcdef/api/sessions/a/chat/messages", body)
+	r.check(err)
+	browser(cookie, with("Origin", r.page))(req)
+	go func() {
+		if res, err := http.DefaultClient.Do(req); err == nil {
+			_ = res.Body.Close()
+		}
+	}()
+	_, err = more.Write([]byte(`{"text":`))
+	r.check(err)
+	<-arrived
+	if status, _ := r.call("DELETE", "/api/logins/"+r.devices()[0].ID, ""); status != 204 {
+		t.Fatal(status)
+	}
+	select {
+	case err := <-ended:
+		if err == nil {
+			t.Error("the server got a whole body")
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the change is still under way")
 	}
 }

@@ -1,17 +1,21 @@
 package doctor
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/service"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tailscale"
 )
 
 var tmuxVersion = regexp.MustCompile(`^tmux (?:next-)?(\d+)\.(\d+)`)
@@ -22,6 +26,8 @@ type Host struct {
 	OS  string
 	Run service.Runner
 	UID int
+	// User is the name for the commands that are shown.
+	User string
 	// DataDir, ConfigFile, Socket (tmux's) and UnitFile are where the app keeps these.
 	DataDir, ConfigFile, Socket, UnitFile string
 	// Lookup resolves a name as the system does; nil is the system's own.
@@ -38,6 +44,13 @@ type Host struct {
 	// turns the board off.
 	Tasks    TasksStatus
 	TasksOff bool
+	// Tailscale is the program that serves an address of the remote access, nil to leave it alone.
+	// TailscaleWait bounds what is asked of it; 0 is the usual time.
+	Tailscale     *tailscale.Program
+	TailscaleWait time.Duration
+	// Cloudflared and Tunnel are the program and the service of a tunnel, nil to leave it alone.
+	Cloudflared *cloudflared.Program
+	Tunnel      *cloudflared.Service
 }
 
 // Checks looks at the host. running is nil without a daemon.
@@ -51,6 +64,8 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 		out = append(out, h.browserName(ctx)...)
 		out = append(out, h.hooks(ctx)...)
 		out = append(out, h.vsCode(ctx)...)
+		out = append(out, h.tailscaleEntry(ctx)...)
+		out = append(out, h.tunnel(ctx, running)...)
 		return append(out, h.tasks()...)
 	}
 	out = append(out, h.systemd(ctx)...)
@@ -59,6 +74,8 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 	out = append(out, h.tmuxServer(ctx))
 	out = append(out, h.hooks(ctx)...)
 	out = append(out, h.vsCode(ctx)...)
+	out = append(out, h.tailscaleEntry(ctx)...)
+	out = append(out, h.tunnel(ctx, running)...)
 	return append(out, h.tasks()...)
 }
 
@@ -93,7 +110,8 @@ func (h *Host) systemd(ctx context.Context) []Check {
 	}
 	linger := Check{Area: "linger", Level: OK, Message: "on: the daemon starts at boot"}
 	if !(service.Manager{Run: h.Run}).Linger(ctx, h.UID) {
-		linger = Check{"linger", Warn, "off: nothing starts at boot, and a logout ends the sessions", "loginctl enable-linger"}
+		linger = Check{"linger", Warn, "off: Helmyard and its sessions stop when you log out of this machine, and nothing starts at boot",
+			"sudo loginctl enable-linger " + cmp.Or(h.User, `"$USER"`)}
 	}
 	return []Check{check, linger}
 }

@@ -1,4 +1,5 @@
 // The terminal stays dark in both themes: its palette is that of a console.
+import { mayTakeFocus } from "@/lib/workspace/pane";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { isMac } from "@/lib/platform";
@@ -52,6 +53,8 @@ export interface WebTerminalProps {
   onMaximizeToggle?: () => void;
   /** The page's own controls among the keys of a touch screen. */
   touchControl?: ReactNode;
+  /** What the page says over the terminal, without a change of its size. */
+  overlay?: ReactNode;
 }
 
 export function WebTerminal({
@@ -68,6 +71,7 @@ export function WebTerminal({
   onLateNotice,
   onMaximizeToggle,
   touchControl,
+  overlay,
 }: WebTerminalProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResultIndex, setSearchResultIndex] = useState(0);
@@ -265,7 +269,7 @@ export function WebTerminal({
   // The click that toggled left the focus on its button; typing belongs to the terminal.
   // On a touch screen that would open the keyboard over the terminal.
   useEffect(() => {
-    if (!showAdaptedMode) focusTerminalRef.current();
+    if (!showAdaptedMode && mayTakeFocus()) focusTerminalRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen]);
 
@@ -373,6 +377,7 @@ export function WebTerminal({
       <div className="relative z-10">
         <div className="pointer-events-none absolute inset-x-0 top-0">
           <ConnectionBanner state={connectionState} isInputRefused={isInputRefused} onReconnect={reconnect} />
+          {overlay}
           <TerminalNoticeBar
             notice={notice}
             isToldElsewhere={isInputRefused}

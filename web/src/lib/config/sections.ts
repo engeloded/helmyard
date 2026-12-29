@@ -3,7 +3,7 @@
 
 import type { Harness } from '@/api/types'
 
-export type SectionId = 'general' | 'agents' | 'projects' | 'notifications' | 'hooks' | 'servers' | 'network' | 'file'
+export type SectionId = 'general' | 'agents' | 'projects' | 'notifications' | 'hooks' | 'servers' | 'network' | 'remote' | 'file'
 
 interface Section {
   id: SectionId
@@ -17,7 +17,7 @@ interface Section {
 
 export const SECTIONS: Section[] = [
   {
-    id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette simple full view sidebar editor vs code vscode update version release',
+    id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette simple full view sidebar editor vs code vscode update version release github pull requests gh prs',
     groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
   },
   {
@@ -29,15 +29,17 @@ export const SECTIONS: Section[] = [
     groups: [{ title: 'Projects', keys: ['projects'] }, { title: 'Tickets', keys: ['tasks'] }, { title: 'Ticket buttons', keys: ['actions'] }],
   },
   {
-    id: 'notifications', title: 'Notifications', about: 'How you hear that an agent needs you', words: 'alerts push phone public url',
+    id: 'notifications', title: 'Notifications', about: 'How you hear that an agent needs you', words: 'alerts push phone public url kinds questions finished mute pull requests review checks',
     groups: [
       { title: 'In the browser', keys: ['alerts.browser', 'alerts.phone', 'alerts.hide_titles'] },
+      { title: 'Finished turns', keys: ['alerts.seen_within_minutes'] },
       { title: 'ntfy', keys: ['alerts.ntfy.enabled', 'alerts.ntfy.server', 'alerts.ntfy.topic', 'alerts.ntfy.include_text', 'public_url', 'alerts.ntfy.token_env', 'alerts.ntfy.priority'] },
     ],
   },
   { id: 'hooks', title: 'Hooks', about: 'How Helmyard hears from the agents', groups: [{ title: 'Folders', keys: ['hook_folders'] }] },
   { id: 'servers', title: 'Servers', about: 'Other Helmyards, connected to this one or as links', groups: [{ title: 'Links to other servers', keys: ['servers'] }], words: 'connect ssh add remove switch' },
   { id: 'network', title: 'Network', about: 'Who can reach Helmyard, and where', groups: [{ title: 'Access', keys: ['listen', 'allowed_origins'] }], words: 'port address' },
+  { id: 'remote', title: 'Remote access', about: 'Your phone or another computer, and who is logged in', words: 'devices logins log out phone computer browser connect address https qr code', groups: [] },
   { id: 'file', title: 'Config file', about: 'The same settings as text', groups: [], words: 'yaml' },
 ]
 

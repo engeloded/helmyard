@@ -13,20 +13,34 @@ import (
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/photos"
+	"github.com/engeloded/helmyard/internal/remote"
 )
 
 // alerts is where alerts go: the bell in the open page, web push to the devices that
-// turned it on, and ntfy.
-func (d *Daemon) alerts(c *config.Config) (out []notifier.Transport, push api.Push, err error) {
+// turned it on, and ntfy. record is that of the remote access, nil for none.
+func (d *Daemon) alerts(c *config.Config, record *remote.Record) (out []notifier.Transport, push api.Push, err error) {
 	if c.Alerts.Browser {
 		out = append(out, d.bell)
 	}
 	// Added last, so that the other transports keep their places in what was announced.
 	defer func() {
 		if err == nil && c.Alerts.Ntfy.Enabled {
-			base, from := config.LinkBase(c.PublicURL, c.AllowedOrigins, d.Addr())
+			address := ""
+			if record != nil {
+				address = record.Origin
+			}
+			base := func() (string, string) {
+				return config.LinkBase(c.PublicURL, c.AllowedOrigins, address, d.Addr(), d.WaitsFor())
+			}
+			link, from := base()
 			log.Printf("daemon: ntfy is on, its links take their address from %s", from)
-			out = append(out, notifier.NewNtfy(c.Alerts.Ntfy, base))
+			if config.LeadsTo(link, d.WaitsFor()) {
+				log.Printf("daemon: warning: this machine does not have that address now, and there is no other for the links of ntfy: they do not open until it is there")
+			}
+			out = append(out, notifier.NewNtfyAt(c.Alerts.Ntfy, func() string {
+				link, _ := base()
+				return link
+			}))
 		}
 	}()
 	if !c.Alerts.Phone {
@@ -36,8 +50,12 @@ func (d *Daemon) alerts(c *config.Config) (out []notifier.Transport, push api.Pu
 	if err != nil {
 		return nil, nil, err
 	}
-	web := notifier.NewWebPush(notifier.WebPushConfig{Keys: keys, Contact: contact(c.AllowedOrigins), Subscriptions: d.store, HideTitles: c.Alerts.HideTitles})
+	web := notifier.NewWebPush(d.webPush(c, record, keys))
 	return append(out, web), web, nil
+}
+
+func (d *Daemon) webPush(c *config.Config, record *remote.Record, keys notifier.PushKeys) notifier.WebPushConfig {
+	return notifier.WebPushConfig{Keys: keys, Contact: contact(remote.Origins(c.AllowedOrigins, record)), Subscriptions: d.store, HideTitles: c.Alerts.HideTitles}
 }
 
 // publicContact is who push services can ask about an installation that has no https address.
@@ -57,7 +75,7 @@ func contact(origins []string) string {
 // undelivered puts a message that did not arrive on the bell, when its sender cannot be told.
 func (d *Daemon) undelivered(bell bool) func(mail.Failure) {
 	return func(f mail.Failure) {
-		if !bell {
+		if !bell || !d.switches.Wants(marker.Message, "") {
 			return
 		}
 		from := f.Mail.SenderName
@@ -69,6 +87,19 @@ func (d *Daemon) undelivered(bell bool) func(mail.Failure) {
 		if err := d.bell.Send(context.Background(), ev); err != nil {
 			log.Printf("daemon: bell: %v", err)
 		}
+	}
+}
+
+// tell sends an alert that is about no session. The bell keeps each, also when it is not to alert: a
+// device that logged in must leave a trace there.
+func (d *Daemon) tell(bell bool) func(notifier.Event) {
+	return func(ev notifier.Event) {
+		if !bell {
+			if err := d.bell.Send(context.Background(), ev); err != nil {
+				log.Printf("daemon: bell: %v", err)
+			}
+		}
+		d.notifier.Tell(ev)
 	}
 }
 

@@ -24,6 +24,8 @@ type apiError struct {
 	State     store.State `json:"state,omitempty"`
 	// Folders are the repositories to choose from when one could not be read.
 	Folders []string `json:"folders,omitempty"`
+	// Command is what the user runs so that it works the next time.
+	Command string `json:"command,omitempty"`
 }
 
 // invalidRequest is a fault of the request that the API itself found.
@@ -70,7 +72,7 @@ func classify(err error) (int, apiError) {
 	case errors.Is(err, servers.ErrUnknown):
 		return http.StatusNotFound, apiError{Error: "there is no such server", Reason: "no_server"}
 	case errors.Is(err, servers.ErrOffline):
-		return http.StatusServiceUnavailable, apiError{Error: "this server is not connected", Reason: "server_offline"}
+		return http.StatusServiceUnavailable, apiError{Error: "this server is not connected now", Reason: "server_offline"}
 	case errors.Is(err, servers.ErrVersion):
 		return http.StatusConflict, apiError{Error: "the two Helmyards do not fit each other: update the older one", Reason: "server_version"}
 	case errors.Is(err, servers.ErrSelf):

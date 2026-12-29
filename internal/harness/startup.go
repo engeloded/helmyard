@@ -26,11 +26,6 @@ func (w StartWait) InChat() bool {
 	return false
 }
 
-// NumberMoves reports that the number of a line does not choose it for certain: in Codex 0.180 it only
-// takes the cursor there, or does nothing. Enter on the line does, in every question that Chat answers.
-// The choices about a held message have no numbers.
-func (w StartWait) NumberMoves() bool { return w.InChat() && w.Kind != HeldKind }
-
 // hooksReview is all of the screen on which Codex 0.180 asks about its hooks, without white space.
 var hooksReview = regexp.MustCompile(`(?i)^hooksneedreview\d+hooks?(is|are)neworchanged\.hookscanrunoutsidethesandboxafteryoutrust(it|them)\.›?1\.reviewhooks›?2\.trustallandcontinue›?3\.continuewithouttrusting\(hookswon['’]trun\)enterconfirm·escskip$`)
 

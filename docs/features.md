@@ -4,13 +4,29 @@ What Helmyard does, part by part. The [guide](https://engeloded.github.io/helmya
 
 ## Home
 
-The home page starts with what's waiting for you. Below that are the live sessions, each with the latest line its agent wrote,
-grouped by parent session or folder. A session that an agent started stands under the one that started it.
+The home page starts with what's waiting for you, then what has finished. Below that is the progress that sessions report, if any,
+and then the other live sessions, each with the latest line its agent wrote, grouped by parent session or folder. A session that an agent started stands under the one that started it.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be
 searched. Resume lists the past conversations that Claude Code and Codex have on this machine, including ones you never
 started from Helmyard, and continues the one you pick.
+
+## The states of a session
+
+| State | When | Its mark |
+|---|---|---|
+| needs you | The agent asks a question, a permission or for a plan to be approved | amber diamond |
+| finished | Its turn ended and you have not looked since | orchid square |
+| running | It works, or will be called again by its own work in the background | lit disc |
+| idle | None of these | empty ring |
+
+A plain shell, or an agent of which nobody can tell, is shown as open. A question stays "needs you" until it is answered, also
+after you looked at it. A finished turn is seen once the page of its session is open, visible and
+recently used (you typed, clicked, touched or scrolled there within
+[`alerts.seen_within_minutes`](configuration.md), 5 by default; 0 asks for a visible page only): it then counts as idle on every
+device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
+stays. A background command that goes on after a turn counts as running for up to an hour.
 
 ## The simple view
 
@@ -18,7 +34,7 @@ There are two views of the same pages. The full view is the one you start with. 
 side, and you go from one to the next without the home page between them:
 
 - What needs you is on top: first the agents that ask something, then those that finished their turn. A session that waits
-  moves up, and returns to its place once you answered. The others keep their order.
+  moves up, and returns to its place once you answered or, after a finished turn, looked. The others keep their order.
 - `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
@@ -27,6 +43,33 @@ side, and you go from one to the next without the home page between them:
 
 Choose the view in the last step of the setup, in Settings > General, or with the button beside the theme. Each browser keeps
 its own choice, so a phone and a desk can differ.
+
+## Tabs and split panes
+
+One window can hold several sessions, on a computer and in any window at least 768 pixels wide:
+
+- A tab is a fresh view of Helmyard. The + opens one, a double-click or `F2` renames it, and a dot says that a session in it needs you.
+- A tab splits into panes, beside or below each other, as often as there is room. Drag the line between two of them, or use the
+  arrow keys on it. A double-click gives both the same size.
+- Split in the header of a session puts another session next to it, its editor, or its Chat beside its terminal. From there it
+  also moves to a tab or a window of its own.
+- The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
+  with a click a window.
+- A session is in a window once, so opening it again goes to it. Closing a pane or a tab never stops a session.
+- Changes in the settings that you did not save are asked about before their page closes or loads again.
+- A reload brings the tabs and panes back. Each window of the browser has its own.
+
+The shortcuts work in a terminal and in VS Code too. All are with `Alt+Shift`, on a Mac with `Control+Option`. VoiceOver and some
+window managers of a Mac use the same keys, and take them first:
+
+| Key | What |
+|---|---|
+| `D`, `S` | Split right, split down |
+| `T`, `1` to `9` | New tab, go to a tab |
+| `W`, `Z` | Close the pane, bring back what was closed |
+| `Enter` | Enlarge the pane, and back |
+| Arrows | Go to the pane on that side. VS Code keeps these for itself |
+| `[`, `]` | Go to the pane before or after |
 
 ## Chat
 
@@ -53,20 +96,46 @@ the session's menu gives you the tmux command. A session can be a plain shell, w
 
 ## Changes
 
-The side panel of a session shows the branch, the changed files with their diffs and the last commits. It opens at the
+The side panel of a session opens when you ask for it. It shows the branch, the changed files with their diffs and the last commits. It opens at the
 repository where the agent last edited. It can also compare with the point where the branch left the main one. Helmyard only
 reads git here.
 
+## Pull requests
+
+Helmyard can show your open pull requests on GitHub and those that wait for your review: which failed, which can be merged,
+which still run their checks and which wait for something else, with the names of the failed checks. It is off until you turn
+it on in Settings, General, or on its page. It reads them with [gh](https://cli.github.com), so gh has to be installed and
+logged in on the machine that runs Helmyard. Without gh there is nothing of it to see. It only reads: it merges, approves and
+re-runs nothing.
+
+It tells you when checks fail, when a pull request can be merged and when somebody asks for your review. Each of these is a
+kind of its own under "Notify me about". The first read is silent, and one that is ready has to stay so for a moment before it
+rings. The bell and the pop-up lead to the row, and the row leads to GitHub.
+
+GitHub is asked every five minutes, every minute while checks run, and when you press the button on the page, which counts
+once in ten seconds. The list has the 50 pull requests that changed last. Connected servers do not pass their pull requests on.
+
 ## Alerts
 
-Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. The
-alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
+Helmyard tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
+new browser logs in. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
+still stands there after five minutes. The alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
 by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
 neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
 and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
+you, has finished or is paused, what happened to a pull request, or that a new device logged in. Turn off
+"Hide details in pop-ups" to read the names, titles, questions and folders there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
+
+You choose what you hear about, in the bell under "Notify me about" or in Settings, Notifications: questions, permission
+requests, plans, finished turns, usage and rate limits and messages between sessions that did not arrive, and with [pull requests](#pull-requests) on, their three kinds. All
+are on at first. A switch
+counts at once and on every channel, for who uses this Helmyard on any device. It is read when an alert is due, so a finished
+turn that you turn off within its two minutes does not ring. Turning a kind on again rings for nothing old, and bells that rang
+before stay until they are answered or dismissed. A new device that logged in, and a change of the
+address for your devices, are always told: no switch silences them. The home page still shows what waits. Its recent activity is made from the
+bell, so questions and finished turns of a kind that is off are missing there.
 
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.
@@ -89,9 +158,21 @@ Resume button and is never restarted behind your back.
 ## VS Code in the browser
 
 You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
-can have its own window, next to the chat. This is Microsoft's
+can have its own window, or a [pane](#tabs-and-split-panes) next to the session.
+
+This is Microsoft's
 program under Microsoft's license, and you have to accept that license first. Its web views load from a Microsoft
 address, and that request seems to include the address of your Helmyard page. Leave it out if that bothers you.
+
+A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
+worktree and name it. The arrow beside them lists the worktrees of the repository, as git does, the one git last wrote in first, and what you pick there is
+kept for the session, until you pick **Automatic** again.
+
+By itself Helmyard takes the worktree that the agent's latest tool ran in, or else the one where it or one of its subagents
+last changed a file with its editing tools, or else the session's own folder. It reads no text of a command, so an agent
+that stays in one folder and works in another only through the shell is not seen: pick that worktree from the list. A
+worktree in a temporary folder is taken only when you pick it. Of subagents, the 20 that wrote last are looked at, up to
+64 MB, and of a very long conversation only the end.
 
 ## Settings and looks
 
