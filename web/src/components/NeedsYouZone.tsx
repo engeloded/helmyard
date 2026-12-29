@@ -22,7 +22,7 @@ const KINDS = {
   finished: { title: 'Finished', view: 'finished', pane: 'glass', time: 'text-muted-foreground', since: 'finished ' },
 } as const
 const RESPONSE: Record<Wait['asks'], string> = {
-  plan: 'Plan to review', dialog: 'Permission needed', question: 'Question', message: 'Finished',
+  plan: 'Plan to review', dialog: 'Response needed', question: 'Question', message: 'Finished',
 }
 
 interface NeedsYouZoneProps {

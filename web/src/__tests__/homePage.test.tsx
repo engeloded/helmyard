@@ -105,6 +105,25 @@ describe('Overview hierarchy', () => {
     if (error) expect(screen.getByText(error)).toHaveAttribute('role', 'alert')
     else expect(screen.getByText('Loading…')).toHaveAttribute('role', 'status')
   })
+
+  it('names an untyped dialog without assuming that it asks for permission', async () => {
+    world.snapshot = snapshotOf([make({ id: 'a' })], {
+      needs_you: [waitOf({ ledger_id: 'a', asks: 'dialog', prompt: 'Deliver or decline a held message?' })],
+    })
+    renderHome()
+    const needs = within(await screen.findByRole('region', { name: 'Needs you now' }))
+    expect(needs.getByText('Response needed')).toBeInTheDocument()
+    expect(needs.getByText('Deliver or decline a held message?')).toBeInTheDocument()
+  })
+
+  it('keeps the hub recovery count out of a remote Overview', async () => {
+    world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' }]
+    world.snapshot = snapshotOf([{ ...make({ id: 'kf3x9a~a' }), activity: 'working' }], { recovery_count: 1 })
+    renderHome('/?server=kf3x9a')
+    await screen.findByText('Welcome back.')
+    expect(screen.getByText('1 running')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'To recover' })).toBeNull()
+  })
 })
 
 describe('HomePage: progress and pauses', () => {

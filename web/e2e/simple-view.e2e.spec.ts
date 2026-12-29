@@ -108,16 +108,18 @@ test.describe('on a desktop', () => {
   })
 
   test('Terminated stays reachable in the short desktop sidebar and overlay', async ({ page }) => {
-    await authenticate(page)
+    const { baseURL } = await authenticate(page)
     await page.setViewportSize({ width: 1024, height: 320 })
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' })
     await sidebar.getByRole('link', { name: 'Terminated', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
+    await page.goto(baseURL + '/')
     await page.setViewportSize({ width: 900, height: 240 })
     await sidebar.getByRole('button', { name: 'Open the sidebar' }).click()
     const sheet = page.getByRole('dialog', { name: 'Sidebar' })
     await sheet.getByRole('link', { name: 'Terminated', exact: true }).click()
     await expect(sheet).toHaveCount(0)
+    await expect(page).toHaveURL(/\/history\?show=ended$/)
     await expect(page.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
   })
 

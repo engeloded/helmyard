@@ -25,7 +25,7 @@ interface SidebarProps {
   install: InstallPromptState
   phone?: boolean
   /** Starts a session, on that server when one is named. */
-  onNew: (server?: string) => void
+  onNew: (server?: string, returnFocus?: string) => void
 }
 
 /** Sidebar keeps the sessions, navigation and app controls beside the page.
@@ -62,7 +62,7 @@ export function Sidebar({ back, bell, install, onNew, phone }: SidebarProps) {
           phone={phone}
           onNew={(server) => {
             setOver(false)
-            onNew(server)
+            onNew(server, '[data-sidebar-toggle]')
           }}
         />
       </SidebarSheet>

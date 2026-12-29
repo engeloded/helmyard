@@ -12,7 +12,7 @@ export interface HistorySearch {
   show?: Exclude<HistoryShow, 'all'>
   agent?: string
   folder?: string
-  /** The key of another server whose history it is. */
+  /** The chosen server. Empty means this one explicitly. */
   server?: string
 }
 
@@ -31,6 +31,6 @@ export function parseHistorySearch(raw: Record<string, unknown>): HistorySearch 
     ...((raw.show === 'live' || raw.show === 'ended') && { show: raw.show }),
     ...(agent && { agent }),
     ...(folder.startsWith('/') && { folder }),
-    ...(isServerKey(server) && { server }),
+    ...((raw.server === '' || isServerKey(server)) && { server }),
   }
 }

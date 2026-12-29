@@ -94,8 +94,8 @@ function Shell() {
   useEffect(() => setPalette(healthz?.palette), [healthz?.palette])
 
   // The server that the dialog starts with, '' for this one.
-  const [launchOn, setLaunchOn] = useState<string | null>(null)
-  const launch = (server = '') => setLaunchOn(server)
+  const [launchOn, setLaunchOn] = useState<{ server: string; returnFocus?: string } | null>(null)
+  const launch = (server = '', returnFocus?: string) => setLaunchOn({ server, returnFocus })
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
   // With tabs and panes the pages are in frames beside the sidebar.
@@ -214,7 +214,7 @@ function Shell() {
               >
                 <div className="group/header-start flex min-w-0 items-center gap-2">
                   <BackButton />
-                  {showMobileShell && <PhoneSessions onNew={launch} />}
+                  {showMobileShell && <PhoneSessions onNew={(server) => launch(server, '[data-phone-sessions]')} />}
                   <span className={cn(showMobileShell && (pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'), !showMobileShell && fillsPage && (navItems(healthz).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
                     <Brand />
                   </span>
@@ -359,7 +359,7 @@ function Shell() {
         )}
 
         {palette.isOpen && <CommandPalette onClose={palette.close} onNew={() => launch()} onResume={shell.openResume} />}
-        {launchOn !== null && <LaunchDialog server={launchOn} onClose={() => setLaunchOn(null)} />}
+        {launchOn !== null && <LaunchDialog {...launchOn} onClose={() => setLaunchOn(null)} />}
         {resumeOpen && <ResumePicker onClose={() => setResumeOpen(false)} />}
 
         {/* Toasts — app-global, owned by the shell */}

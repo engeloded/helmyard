@@ -142,7 +142,7 @@ test('Overview follows the approved order and shows each response type and its d
     'Needs you now', 'Progress', 'Finished', 'To recover', 'Recent work', 'Projects', 'Activity', 'At a glance',
   ])
   for (const [type, row, chat] of [
-    ['Plan to review', sample.plan, true], ['Permission needed', sample.permit, true], ['Question', sample.question, false],
+    ['Plan to review', sample.plan, true], ['Response needed', sample.permit, true], ['Question', sample.question, false],
   ] as const) {
     const card = needs.locator(`[data-session="${row.id}"]`)
     await expect(card.getByText(type, { exact: true })).toBeVisible()
@@ -169,8 +169,9 @@ test('the live sidebar and phone drawer use status order across projects', async
   if (isMobile) await page.locator('header').getByRole('button', { name: 'Sessions', exact: true }).tap()
   const panel = isMobile ? page.getByRole('dialog', { name: 'Sessions' }) : page.getByRole('complementary', { name: 'Sidebar' })
   const list = panel.getByRole('navigation', { name: 'Sessions' })
-  await expect(list.getByRole('region')).toHaveCount(8)
-  expect(await list.getByRole('region').evaluateAll((regions) => regions.map((el) => el.getAttribute('aria-label')))).toEqual([
+  const states = list.locator(':scope > section')
+  await expect(states).toHaveCount(8)
+  expect(await states.evaluateAll((regions) => regions.map((el) => el.getAttribute('aria-label')))).toEqual([
     'Needs you', 'Finished', 'Live', 'Paused', 'Idle', 'Starting or stopping', 'Open', 'Agent exited',
   ])
   for (const [name, row] of [

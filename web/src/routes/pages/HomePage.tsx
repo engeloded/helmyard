@@ -67,7 +67,14 @@ export function HomePage() {
   )
   return (
     <div data-plain className="@container mx-auto max-w-[75rem] space-y-4 sm:space-y-5">
-      <OverviewWelcome snapshot={snapshot} questions={questions} finished={finished} isNew={isNew} clock={!!healthz && healthz.clock !== false} />
+      <OverviewWelcome
+        snapshot={snapshot}
+        questions={questions}
+        finished={finished}
+        recover={ownShown ? (snapshot?.recovery_count ?? 0) : 0}
+        isNew={isNew}
+        clock={!!healthz && healthz.clock !== false}
+      />
       <NeedsYouZone
         overview
         waits={questions}

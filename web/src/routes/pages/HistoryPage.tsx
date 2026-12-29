@@ -55,7 +55,7 @@ export function HistoryPage() {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
         <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">{title}</h1>
         {terminated && (
-          <Link to="/sessions" search={search.server || servers.length > 0 ? { server: search.server ?? '' } : {}} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          <Link to="/sessions" search={search.server === undefined ? {} : { server: search.server }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             Active sessions
           </Link>
         )}
@@ -88,7 +88,7 @@ export function HistoryPage() {
             <ServerSelect
               className="min-tap-44 h-10 max-w-full rounded-full border border-input bg-card/80 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={search.server ?? ''}
-              onChoose={(server) => update({ server: server || undefined, agent: undefined, folder: undefined })}
+              onChoose={(server) => update({ server: terminated && servers.length > 0 ? server : server || undefined, agent: undefined, folder: undefined })}
             />
           )}
           <select

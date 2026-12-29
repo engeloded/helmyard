@@ -5,6 +5,7 @@ import { isQuestion, viewOf, type SessionView } from './sessionState'
 export interface Block {
   item: ListedSession
   helpers: ListedSession[]
+  project?: NonNullable<ListedSession['group']>
 }
 
 export interface ListGroup {
@@ -42,14 +43,14 @@ function leadOf(item: ListedSession, byRef: ReadonlyMap<string, ListedSession>):
 }
 
 /** The sessions of one group in the order of their start, a helper with its lead. */
-function blocksOf(members: ListedSession[], byRef: ReadonlyMap<string, ListedSession>): Block[] {
+function blocksOf(members: ListedSession[], byRef: ReadonlyMap<string, ListedSession>, project?: Block['project']): Block[] {
   const here = new Set(members.map((item) => item.ref))
   const lead = (item: ListedSession) => leadOf(item, byRef)
   // The helpers of a session that has moved up stay where they were: in its place.
   const roots = members.filter((item) => lead(item) === item || !here.has(lead(item).ref))
   return roots
     .sort((a, b) => byStart(lead(a), lead(b)) || byStart(a, b))
-    .map((item) => ({ item, helpers: members.filter((other) => other !== item && lead(other) === item).sort(byStart) }))
+    .map((item) => ({ item, project, helpers: members.filter((other) => other !== item && lead(other) === item).sort(byStart) }))
 }
 
 const STATUSES: { key: string; title: string; views: SessionView[] }[] = [
@@ -79,14 +80,17 @@ export function arrange({ sessions, outside }: Listed): ListGroup[] {
   for (const item of [...active].sort(byStart)) if (item.group) groups.set(item.group.key, [...(groups.get(item.group.key) ?? []), item])
   const own = [...groups].filter(([, members]) => members.length > 1)
   const grouped = new Set(own.map(([key]) => key))
-  const projects = [...own.map(([, members]) => members), active.filter((item) => !item.group || !grouped.has(item.group.key))]
+  const projects = [
+    ...own.map(([, members]) => ({ members, project: members[0].group })),
+    { members: active.filter((item) => !item.group || !grouped.has(item.group.key)), project: undefined },
+  ]
 
   return [
     waiting('needs you', 'Needs you', blocked, outside.filter(asksOutside)),
     waiting('finished', 'Finished', finished, outside.filter((item) => !asksOutside(item))),
     ...STATUSES.map(({ key, title, views: statuses }): ListGroup => ({
       key, title, waits: false, outside: [],
-      blocks: projects.flatMap((members) => blocksOf(members.filter((item) => statuses.includes(views.get(item)!)), byRef)),
+      blocks: projects.flatMap(({ members, project }) => blocksOf(members.filter((item) => statuses.includes(views.get(item)!)), byRef, project)),
     })),
   ].filter(({ blocks, outside: others }) => blocks.length + others.length > 0)
 }
@@ -98,10 +102,10 @@ export function keepOrder(groups: ListGroup[], sessions: ListedSession[]): ListG
   const now = new Map(sessions.filter(({ session }) => session.state !== 'dead').map((item) => [item.ref, item]))
   return groups.map((group) => ({
     ...group,
-    blocks: group.blocks.flatMap(({ item, helpers }) => {
+    blocks: group.blocks.flatMap(({ item, helpers, project }) => {
       const lead = now.get(item.ref)
       const stillHere = helpers.flatMap(({ ref }) => now.get(ref) ?? [])
-      return lead ? [{ item: lead, helpers: stillHere }] : stillHere.map((helper) => ({ item: helper, helpers: [] }))
+      return lead ? [{ item: lead, helpers: stillHere, project }] : stillHere.map((helper) => ({ item: helper, helpers: [], project }))
     }),
   })).filter(({ blocks, outside }) => blocks.length + outside.length > 0)
 }

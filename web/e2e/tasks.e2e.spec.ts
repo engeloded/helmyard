@@ -181,8 +181,9 @@ test.describe('with Jira', () => {
 
     await page.goto(run.state.baseURL + '/')
     await openSessionList(page)
-    // The compact roster only gives groups with several sessions their own heading.
-    const group = page.getByRole('main').getByRole('region', { name: isMobile ? 'Other sessions' : 'Checkout' })
+    // The compact roster groups by status, with the ticket's epic still recorded by the daemon.
+    const main = page.getByRole('main')
+    const group = isMobile ? main.getByRole('navigation', { name: 'Sessions' }) : main.getByRole('region', { name: 'Checkout' })
     await expect(group.locator(`[data-session="${id}"]`)).toBeVisible()
     if (isMobile) {
       const snapshot = await daemonApi().get<{ groups: { title: string; session_ids: string[] }[] }>('/sessions/derived')

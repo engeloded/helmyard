@@ -39,7 +39,7 @@ async function show(entry = '/') {
   return { router, list: await screen.findByRole('navigation', { name: 'Sessions' }) }
 }
 const snapshotNow = (snapshot: Snapshot) => act(() => { world.snapshot = snapshot; told.tell() })
-const names = (list: HTMLElement) => [...list.querySelectorAll('section')].map((group) => [group.getAttribute('aria-label'), ...[...group.querySelectorAll('[data-item]')].map((row) => row.getAttribute('data-name'))])
+const names = (list: HTMLElement) => [...list.querySelectorAll(':scope > section')].map((group) => [group.getAttribute('aria-label'), ...[...group.querySelectorAll('[data-item]')].map((row) => row.getAttribute('data-name'))])
 const row = (list: HTMLElement, name: string) => list.querySelector<HTMLElement>(`[data-name="${name}"]`)!
 
 const session = (id: string, minute: number, extra = {}) => ({ ...make({ id, name: id, created_at: `2026-06-27T12:${String(minute).padStart(2, '0')}:00Z` }), ...extra })
@@ -68,6 +68,8 @@ describe('the list of sessions', () => {
     expect(row(list, 'beta')).toHaveTextContent('Edit queue.py')
     expect(row(list, 'beta')).toHaveAttribute('aria-current', 'page')
     expect(row(list, 'delta')).toHaveTextContent('paused')
+    const open = within(list).getByRole('region', { name: 'Open' })
+    expect(within(open).getByRole('region', { name: 'photos' })).toContainElement(row(list, 'alpha'))
     expect(within(list).queryByText(/^on/)).toBeNull()
     expect(screen.queryByRole('radiogroup')).toBeNull()
   })
@@ -204,6 +206,14 @@ describe('the order while the pointer is in the list', () => {
   const after = () => ({ ...usual(), needs_you: [...usual().needs_you, waitOf({ key: 'w2', ledger_id: 'beta', message: 'May I?', since: '2026-06-27T12:05:00Z' })] })
   const before = [['Needs you', 'gamma'], ['Paused', 'delta'], ['Open', 'alpha', 'beta']]
   const moved = [['Needs you', 'gamma', 'beta'], ['Paused', 'delta'], ['Open', 'alpha']]
+
+  it('shows new quiet sessions when a newer snapshot arrives under a stationary pointer', async () => {
+    world.snapshot = snapshotOf([session('old', 1)])
+    const { list } = await show()
+    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    snapshotNow(snapshotOf([session('new', 2)]))
+    expect(names(list)).toEqual([['Open', 'new']])
+  })
 
   it('waits with a move until the pointer leaves, and tells the news in place', async () => {
     world.snapshot = after()

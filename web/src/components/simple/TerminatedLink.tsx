@@ -9,7 +9,7 @@ export function TerminatedLink({ server, iconOnly = false }: { server?: string |
     <Tip label={iconOnly ? 'Terminated sessions' : undefined} side="right">
       <Link
         to="/history"
-        search={{ show: 'ended', ...(server && { server }) }}
+        search={{ show: 'ended', ...(server != null && { server }) }}
         aria-label={iconOnly ? 'Terminated' : undefined}
         className={cn(buttonVariants({ variant: 'ghost', size: iconOnly ? 'icon' : 'sm' }), 'min-tap-44 gap-2 text-muted-foreground')}
       >

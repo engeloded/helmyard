@@ -45,6 +45,18 @@ describe('HistoryPage', () => {
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled()
   })
 
+  it('returns to the usual active roster when the terminated link did not specify a server', async () => {
+    there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
+    renderHome('/history?show=ended')
+    expect(await screen.findByRole('link', { name: 'Active sessions' })).toHaveAttribute('href', '/sessions')
+  })
+
+  it('keeps an explicit local-server choice when returning to the active roster', async () => {
+    there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
+    renderHome('/history?show=ended&server=')
+    expect(await screen.findByRole('link', { name: 'Active sessions' })).toHaveAttribute('href', '/sessions?server=')
+  })
+
   it('has all sessions by day, 25 a page', async () => {
     world.history = () =>
       historyOf([past('new', { end: { outcome: 'finished', at: daysAgo(0) } }), past('old', { end: { outcome: 'stopped', at: daysAgo(1) }, last_message: 'I am done.' })], 60)

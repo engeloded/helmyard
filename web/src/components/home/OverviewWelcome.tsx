@@ -4,10 +4,11 @@ import { plural } from '@/lib/plural'
 import { viewOf, waitFor } from '@/lib/sessionState'
 import { HomeClock } from './HomeClock'
 
-export function OverviewWelcome({ snapshot, questions, finished, isNew, clock }: {
+export function OverviewWelcome({ snapshot, questions, finished, recover, isNew, clock }: {
   snapshot: Snapshot | null
   questions: Wait[]
   finished: Wait[]
+  recover: number
   isNew: boolean
   clock: boolean
 }) {
@@ -15,7 +16,6 @@ export function OverviewWelcome({ snapshot, questions, finished, isNew, clock }:
   const views = snapshot?.sessions.map((session) => viewOf(session, waitFor(snapshot, session.id), isAway(session.id))) ?? []
   const count = (view: (typeof views)[number]) => views.filter((value) => value === view).length
   const running = count('running')
-  const recover = snapshot?.recovery_count ?? 0
   const open = views.filter((view) => view !== 'ended').length
   const summary = [
     running && `${running} running`,

@@ -26,6 +26,33 @@ const home = async (page: Page) => {
   await expect(sidebar(page).getByRole('link', { name: new RegExp(LANTERN) })).toBeVisible()
 }
 
+test.describe('a short touch workspace', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: true })
+
+  test('Sessions opens the drawer and Terminated routes into the active pane', async ({ page }) => {
+    await home(page)
+    await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
+    await expect(tabs(page)).toHaveCount(2)
+    await page.setViewportSize({ width: 900, height: 512 })
+    const trigger = sidebar(page).getByRole('button', { name: 'Sessions', exact: true })
+    const drawer = page.getByRole('dialog', { name: 'Sessions', exact: true })
+    await expect(trigger).toBeInViewport()
+    await trigger.tap()
+    await drawer.getByRole('link', { name: new RegExp(LANTERN) }).focus()
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    await trigger.tap()
+    await drawer.getByRole('link', { name: 'Terminated', exact: true }).tap()
+    await expect(drawer).toHaveCount(0)
+    await expect(page).toHaveURL(/\/history\?show=ended$/)
+    const pane = page.frameLocator('[data-pane][data-focused] iframe')
+    await expect(pane.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
+    await pane.getByRole('link', { name: 'Active sessions' }).tap()
+    await expect(pane.getByRole('link', { name: `Open session ${LANTERN}` })).toBeVisible()
+  })
+})
+
 for (const view of ['full', 'simple']) {
   test(`the current session is already a tab in the desktop with a previous ${view} preference`, async ({ page }) => {
     await page.addInitScript((saved) => localStorage.setItem('helmyard-view', saved), view)

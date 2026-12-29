@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Play } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
@@ -84,6 +84,23 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
       </button>
     )
   }
+  const projectRows = (blocks: Block[]) => {
+    const projects = new Map<string, { title?: string; rows: ReactNode[] }>()
+    for (const block of blocks) {
+      const key = block.project ? `project ${block.project.key}` : 'ungrouped'
+      const project = projects.get(key) ?? { title: block.project?.title, rows: [] }
+      projects.set(key, {
+        ...project,
+        rows: [...project.rows, rowOf(block.item), ...shownIn(block).map((helper) => rowOf(helper, true)), ...(block.helpers.length > HELPERS_SHOWN ? [foldRow(block)] : [])],
+      })
+    }
+    return [...projects].map(([key, { title, rows }]) => title ? (
+      <section key={key} aria-label={title}>
+        <h3 className="truncate px-2.5 pb-0.5 pt-1 text-xs text-muted-foreground" title={title}>{title}</h3>
+        {rows}
+      </section>
+    ) : <Fragment key={key}>{rows}</Fragment>)
+  }
   const groupOf = (group: ListGroup) => (
     <section key={group.key} aria-label={group.title}>
       <h2 className={cn('flex items-center gap-2 px-2.5 pb-1 pt-3 font-medium', isPhone ? 'text-[13px]' : 'text-xs', group.key === 'needs you' ? 'text-warning-foreground' : group.key === 'finished' ? 'text-news-text' : 'text-muted-foreground')}>
@@ -92,7 +109,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         </span>
         <span className="ml-auto tabular-nums">{group.outside.length + group.blocks.reduce((sum, { helpers }) => sum + 1 + helpers.length, 0)}</span>
       </h2>
-      {group.blocks.flatMap((block) => [rowOf(block.item), ...shownIn(block).map((helper) => rowOf(helper, true)), ...(block.helpers.length > HELPERS_SHOWN ? [foldRow(block)] : [])])}
+      {projectRows(group.blocks)}
       {group.outside.map((wait) => (
         <OutsideRow key={wait.wait.key} {...wait} from={serverOf(wait.server)} isPhone={isPhone} isAmber={group.key === 'needs you'} />
       ))}
