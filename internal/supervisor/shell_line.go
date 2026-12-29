@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -151,7 +152,7 @@ func (s *Supervisor) untold(ctx context.Context, to recipient) (works, idle bool
 // alone. An error without a refusal means that nobody knows whether the line ran.
 func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, e errand) (store.MessageRefusal, error) {
 	entered, why, began := false, store.RefusedShellUnread, time.Now()
-	err := s.input.Submit(typing, to.pane, nil, e.text, func() string {
+	mayEnter := func() string {
 		why = store.RefusedShellBusy
 		if !s.unchanged(to, e) || e.wanted != nil && !e.wanted() {
 			return ""
@@ -167,6 +168,11 @@ func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, 
 		}
 		entered = true
 		return "Enter"
+	}
+	err := s.input.Submit(typing, to.pane, nil, e.text, func() (key string) {
+		// After a panic nothing is entered, and the line is taken out below.
+		_ = guard.Do("the look before a shell line", func() error { key = mayEnter(); return nil })
+		return key
 	})
 	if entered {
 		if err != nil {
@@ -175,9 +181,14 @@ func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, 
 		return "", err
 	}
 	// Any key would be an answer to what may be there in place of the box.
-	shown, viewErr := s.input.View(ctx, to.pane)
-	if viewErr != nil || !holdsPartOf(shown, e.text) || !s.clearBox(ctx, to) {
-		return store.RefusedShellLeft, errors.Join(err, viewErr)
+	cleared := false
+	clearErr := guard.Do("taking a shell line out of the box", func() error {
+		shown, err := s.input.View(ctx, to.pane)
+		cleared = err == nil && holdsPartOf(shown, e.text) && s.clearBox(ctx, to)
+		return err
+	})
+	if !cleared {
+		return store.RefusedShellLeft, errors.Join(err, clearErr)
 	}
 	return why, err
 }

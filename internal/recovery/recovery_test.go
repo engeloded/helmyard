@@ -425,3 +425,21 @@ func TestShells(t *testing.T) {
 		t.Errorf("told %q", got)
 	}
 }
+
+func TestASessionThatBreaksTheRecoveryKeepsNoOther(t *testing.T) {
+	h := newHost(t)
+	h.noted()
+	h.add("bad", nil)
+	h.add("good", nil)
+	h.reopen = func(id string) {
+		if id == "bad" {
+			panic("the words of a file")
+		}
+	}
+	r := h.reboot()
+	h.check(r.Run(ctx))
+	h.want(map[string]store.RecoveryState{"bad": "listed", "good": "back"})
+	if reason := listed(t, r)["bad"].Reason; reason != "reopening a session crashed (string)" {
+		t.Errorf("the user is told %q", reason)
+	}
+}

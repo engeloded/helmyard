@@ -36,6 +36,8 @@ type Entry struct {
 	Kind Kind       `json:"kind"`
 	At   *time.Time `json:"at,omitempty"`
 	Text string     `json:"text,omitempty"`
+	// Why is set for a KindUnknown only.
+	Why UnknownWhy `json:"why,omitempty"`
 	// From is who wrote a KindUser that is not the user's: another session, or Helmyard.
 	From string `json:"from,omitempty"`
 	// Shell says that a message is a shell line of the user, "! …". A message can begin so too.
@@ -220,8 +222,9 @@ func (p parsed) isBefore(started time.Time) bool {
 	return p.at.Before(started)
 }
 
-// parser reads one line. One that it does not know holds nothing: the agents write many that
-// are only for themselves, and new ones with each version.
+// parser reads one line. One of a type that it does not know gives a KindUnknown when it seems to
+// hold conversation, and else nothing: the agents write many that are only for themselves, and new
+// ones with each version.
 type parser func(line []byte) parsed
 
 // parsers has a reader for each format a transcript can have.

@@ -48,7 +48,7 @@ describe('the editor page', () => {
   })
 
   it.each([
-    ['the folder that the session works in', () => Promise.resolve('/w/tree'), '%2Fw%2Ftree'],
+    ['the folder that the session works in', () => Promise.resolve({ folder: '/w/tree', chosen: false, worktrees: [] }), '%2Fw%2Ftree'],
     ['the folder in the address when that cannot be asked', () => Promise.reject(new Error('gone')), '%2Fw%2Fapp'],
   ])('opens on %s', async (_, answer, folder) => {
     vi.mocked(getEditorFolder).mockImplementationOnce(answer)
