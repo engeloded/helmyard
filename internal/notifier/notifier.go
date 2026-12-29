@@ -58,11 +58,17 @@ type Event struct {
 	// Server is the key of the Helmyard where it waits, "" for this one, and ServerName what the user
 	// calls it.
 	Server, ServerName string
+	// Page is the path that the alert leads to, "" for its session's. About names what it tells of,
+	// where that is no session. Neither says anything that was written.
+	Page, About string
 }
 
 // Public is the event without anything the session or the user wrote, for channels that
 // pass through others' servers.
 func (e Event) Public() Event {
+	if IsPull(e.Asks) {
+		return Event{Key: e.Key, Title: publicPull(e.Asks), Message: what(e.Asks), Asks: e.Asks, Page: e.Page, About: e.About}
+	}
 	if e.Asks == NewDevice {
 		message := what(e.Asks)
 		if e.Key == addressKey {
@@ -113,6 +119,12 @@ func what(kind marker.Kind) string {
 		return "Plan to approve"
 	case Limited:
 		return "Stopped by a usage or rate limit"
+	case PullFailed:
+		return "Checks failed"
+	case PullReady:
+		return "Ready to merge"
+	case PullReview:
+		return "Review asked"
 	case NewDevice:
 		return "See which devices are logged in"
 	}

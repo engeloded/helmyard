@@ -44,7 +44,8 @@ type Snapshot struct {
 	UnparseableCount int        `json:"unparseable_count"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 	// TicketsUpdatedAt moves when the tickets changed; the page then reads them again.
-	TicketsUpdatedAt *time.Time `json:"tickets_updated_at,omitempty"`
+	TicketsUpdatedAt *time.Time  `json:"tickets_updated_at,omitempty"`
+	Pulls            *PullCounts `json:"pulls,omitempty"`
 }
 
 func emptySnapshot() Snapshot {
@@ -149,6 +150,7 @@ func (s *Server) Refresh(unparseable int) error {
 	}
 	out := emptySnapshot()
 	out.UnparseableCount, out.RecoveryCount, out.UpdatedAt = unparseable, len(offered), time.Now().UTC()
+	out.Pulls = s.pullCounts()
 	if s.cfg.Tickets != nil {
 		if at := s.cfg.Tickets.State().ChangedAt; !at.IsZero() {
 			out.TicketsUpdatedAt = &at
