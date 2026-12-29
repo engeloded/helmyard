@@ -40,7 +40,7 @@ type codexPhotoRecord struct {
 	} `json:"payload"`
 }
 
-func (r *reading) parseAt(offset int64, raw []byte) parsed {
+func (r *reading) parseAt(offset int64, raw []byte, photoIndex *int) parsed {
 	out := r.parse(raw)
 	if !r.lim.localPhotos {
 		return out
@@ -54,7 +54,7 @@ func (r *reading) parseAt(offset int64, raw []byte) parsed {
 		}
 	}
 	if out.codexToolOutput {
-		if photos := codexToolPhotos(raw); len(photos) > 0 {
+		if photos := codexToolPhotos(raw, photoIndex); len(photos) > 0 {
 			out.entries = []Entry{{Kind: KindPhotos, At: out.at, photos: photos}}
 		}
 	}

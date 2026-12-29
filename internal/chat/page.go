@@ -445,7 +445,7 @@ func (r *reading) after(newer string) (Page, error) {
 			}
 			break
 		}
-		chunk, err := r.readAt(read, min(r.lim.chunk, r.size-read, r.left))
+		chunk, err := r.readAt(read, min(max(r.lim.chunk, int64(len(buf))), r.size-read, r.left))
 		if err != nil {
 			return Page{}, err
 		}
@@ -465,7 +465,7 @@ func (r *reading) line(offset int64, raw []byte) parsed {
 	if len(raw) == 0 {
 		return parsed{}
 	}
-	out := r.parseAt(offset, raw)
+	out := r.parseAt(offset, raw, nil)
 	entries := make([]Entry, len(out.entries))
 	for i, e := range out.entries {
 		e.ID, e.Photos, e.photos = entryID(offset, i), len(e.photos), nil
@@ -478,7 +478,7 @@ func (r *reading) line(offset int64, raw []byte) parsed {
 var entryPattern = regexp.MustCompile(`^([0-9]{1,18})\.([0-9]{1,4})$`)
 
 // whole reads one entry again, with all of its texts.
-func whole(file File, conversation, id string) (Entry, error) {
+func whole(file File, conversation, id string, photoIndex *int) (Entry, error) {
 	r, err := open(file, chatPageLimits(file))
 	if err != nil {
 		return Entry{}, err
@@ -497,7 +497,7 @@ func whole(file File, conversation, id string) (Entry, error) {
 		return Entry{}, ErrNoEntry
 	}
 	var buf []byte
-	for bytes.IndexByte(buf, '\n') < 0 {
+	for {
 		from := c.offset + int64(len(buf))
 		size := min(r.lim.chunk, r.size-from, r.left)
 		if size <= 0 {
@@ -507,9 +507,13 @@ func whole(file File, conversation, id string) (Entry, error) {
 		if err != nil {
 			return Entry{}, err
 		}
+		if end := bytes.IndexByte(chunk, '\n'); end >= 0 {
+			buf = append(buf, chunk[:end]...)
+			break
+		}
 		buf = append(buf, chunk...)
 	}
-	entries := r.parseAt(c.offset, buf[:bytes.IndexByte(buf, '\n')]).entries
+	entries := r.parseAt(c.offset, buf, photoIndex).entries
 	if n >= len(entries) {
 		return Entry{}, ErrNoEntry
 	}
@@ -520,7 +524,7 @@ func whole(file File, conversation, id string) (Entry, error) {
 
 // ReadEntry is one entry with the whole of its texts, up to a limit.
 func ReadEntry(file File, conversation, id string) (Entry, error) {
-	e, err := whole(file, conversation, id)
+	e, err := whole(file, conversation, id, nil)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -599,7 +603,7 @@ func ReadAsked(file File, conversation, id string) (Asked, error) {
 // MessagesFrom are the messages of the user from an entry on, which is the first of them, with the
 // whole of their texts. Among those after it can be some of other sessions, as the agent got them.
 func MessagesFrom(file File, conversation, id string) ([]Entry, error) {
-	first, err := whole(file, conversation, id)
+	first, err := whole(file, conversation, id, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -647,7 +651,7 @@ var photoTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 // ReadPhoto is one photo of an entry.
 func ReadPhoto(file File, conversation, id string, n int) (mediaType string, data []byte, err error) {
-	e, err := whole(file, conversation, id)
+	e, err := whole(file, conversation, id, &n)
 	if err != nil {
 		return "", nil, err
 	}

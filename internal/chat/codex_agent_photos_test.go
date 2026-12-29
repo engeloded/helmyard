@@ -261,11 +261,26 @@ func TestCodexAgentPhotoRasterFormats(t *testing.T) {
 	if err := gif.Encode(&animation, source, nil); err != nil {
 		t.Fatal(err)
 	}
-	for format, data := range map[string][]byte{"image/jpeg": jpg.Bytes(), "image/gif": animation.Bytes()} {
-		url := "data:" + format + ";base64," + base64.StdEncoding.EncodeToString(data)
-		if photo := codexToolPhoto(url); photo.mediaType != format {
-			t.Errorf("expected accepted raster format %s", format)
-		}
+	if photo := codexToolPhoto("data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpg.Bytes())); photo.mediaType != "image/jpeg" {
+		t.Error("expected JPEG to be accepted")
+	}
+	// A GIF's logical screen header cannot establish the bounds of every frame.
+	if photo := codexToolPhoto("data:image/gif;base64," + base64.StdEncoding.EncodeToString(animation.Bytes())); photo.mediaType != "" {
+		t.Error("expected GIF to be unavailable as an agent attachment")
+	}
+}
+
+func TestCodexAgentPhotoLookupLoadsOnlyItsSlot(t *testing.T) {
+	fixture := strings.TrimSpace(codexAgentPhotoFixture(t))
+	start := strings.LastIndexByte(fixture, '\n') + 1
+	record := []byte(fixture[start:])
+	if slots := codexToolPhotos(record, nil); len(slots) != 2 || slots[0] != (photo{}) || slots[1] != (photo{}) {
+		t.Fatal("pagination should count images without loading their bytes")
+	}
+	index := 1
+	slots := codexToolPhotos(record, &index)
+	if len(slots) != 2 || slots[0] != (photo{}) || slots[1].mediaType != "image/png" {
+		t.Fatal("lookup should load only the selected photo")
 	}
 }
 
