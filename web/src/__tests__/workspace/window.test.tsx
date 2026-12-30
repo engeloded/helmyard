@@ -446,6 +446,15 @@ describe('changes that are not saved', () => {
     await waitFor(() => expect(names()).toEqual(['Overview']))
   })
 
+  it('closes only the Settings pane after discarding its changes', async () => {
+    await withSettings()
+    const [left, right] = frames()
+    await say(right, { kind: 'command', command: 'close' })
+    await leave()
+    expect(frames()).toEqual([left])
+    expect(right.isConnected).toBe(false)
+  })
+
   it('are asked about before their tab closes, and hold the panes in a window that gets narrow', async () => {
     stop()
     const wide = stubScreen(1440)

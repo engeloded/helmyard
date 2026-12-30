@@ -74,7 +74,7 @@ test('Settings opened from the picker protects unsaved edits when closed or repl
   await page.keyboard.press('Alt+Shift+KeyD')
   await pick(page, 'settings')
   const settings = inPane(page, 'Settings')
-  await settings.getByRole('navigation', { name: 'Settings', exact: true }).getByRole('link', { name: /^Config file(,|$)/ }).click()
+  await settings.getByRole('navigation', { name: 'Settings', exact: true }).locator('a[href="/settings/file"]').click()
   const text = settings.locator('[data-section=file] textarea')
   await text.fill('# unsaved\n' + await text.inputValue())
   const dialog = page.getByRole('dialog', { name: 'Leave without saving?' })
