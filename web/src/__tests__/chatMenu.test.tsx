@@ -210,20 +210,18 @@ describe('the button for photos', () => {
   const asPhone = (width: number) => vi.stubGlobal('matchMedia', (query: string) => ({ matches: width <= Number(/max-width: (\d+)/.exec(query)?.[1] ?? 0), addEventListener() {}, removeEventListener() {} }))
   const buttons = () => within(box().parentElement!).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)
 
-  it('is in the menu on a phone, and beside the model once the text has a row of its own', async () => {
+  it('stays in the menu on a phone while the user types', async () => {
     asPhone(390)
     await show()
     expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull()
-    const [menu, model, send] = buttons()
+    const before = buttons()
     await write('L')
-    expect(buttons()).toEqual([menu, model, 'Add a photo', send])
+    expect(buttons()).toEqual(before)
     const picker = vi.spyOn(screen.getByLabelText<HTMLInputElement>('Photos'), 'click')
+    await click(button('Commands'))
     await click(button('Add a photo'))
     expect(picker).toHaveBeenCalledOnce()
-    await write('')
-    expect(buttons()).toEqual([menu, model, send])
-    await click(button('Commands'))
-    expect(button('Add a photo')).toBeInTheDocument()
+    expect(box()).toHaveValue('L')
   })
 
   it('stays first where there is room', async () => {

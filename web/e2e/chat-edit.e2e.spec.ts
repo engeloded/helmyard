@@ -38,7 +38,18 @@ async function editsAMessage(page: Page, talk: Talk, agent: 'Claude' | 'Codex', 
   await press('Edit your message', row)
   await expect(box).toHaveValue('go on')
   await expect(box).toBeFocused()
-  await press('Cancel')
+  const viewport = page.viewportSize()!
+  try {
+    await page.setViewportSize({ width: 750, height: 170 })
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 })
+    const text = (await box.boundingBox())!
+    expect((await cancel.boundingBox())!.y).toBeGreaterThanOrEqual(text.y + text.height - 1)
+    await press('Cancel')
+  } finally {
+    await page.setViewportSize(viewport)
+  }
   await expect(box).toHaveValue('A draft of mine')
 
   if (!touch) await row.hover()
