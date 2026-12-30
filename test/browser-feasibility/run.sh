@@ -67,7 +67,8 @@ if [[ $kind == linux ]]; then
     fi
 else
     mkdir "$mount"
-    hdiutil attach "$scratch/archive" -readonly -nobrowse -mountpoint "$mount"
+    mv "$scratch/archive" "$scratch/chromium.dmg"
+    hdiutil attach "$scratch/chromium.dmg" -readonly -nobrowse -mountpoint "$mount"
     mounted=1
     app="$scratch/Chromium.app"
     ditto "$mount/Chromium.app" "$app"
@@ -81,4 +82,4 @@ else
 fi
 
 "$chrome" --version | grep -F "$engine"
-python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch"
+python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch" --document-policy

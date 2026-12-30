@@ -13,22 +13,39 @@ import time
 import threading
 
 
+POPUP_PAGE = """<!doctype html>
+<button style="width:240px;height:100px" id="popup"
+    onclick="window.clicked = true; window.open('/clicked-popup', '_blank')">Open popup</button>
+<script>window.open('/automatic-popup', '_blank')</script>
+"""
+
+
 class Fixture(http.server.BaseHTTPRequestHandler):
     hits = collections.Counter()
 
     def do_GET(self):
         self.hits[self.path] += 1
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        if self.path == "/service-worker.js":
+            self.send_header("Content-Type", "application/javascript")
+        else:
+            self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         self.end_headers()
-        if self.path == "/":
-            self.wfile.write(b"""
-                <button style="width:240px;height:100px" id="popup"
-                    onclick="window.open('/clicked-popup', '_blank')">Open popup</button>
-                <script>window.open('/automatic-popup', '_blank')</script>
-            """)
+        if self.path == "/service-worker.js":
+            self.wfile.write(f"""
+                self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+                self.addEventListener('fetch', event => {{
+                    if (event.request.mode === 'navigate') {{
+                        event.respondWith(new Response({json.dumps(POPUP_PAGE)}, {{
+                            headers: {{'Content-Type': 'text/html'}}
+                        }}));
+                    }}
+                }});
+            """.encode())
+        elif self.path in ("/", "/next"):
+            self.wfile.write(POPUP_PAGE.encode())
 
     def log_message(self, *_):
         pass
@@ -84,6 +101,14 @@ class Pipe:
             raise RuntimeError(f"{method}: {response['error']}")
         return response["result"]
 
+    def evaluate(self, session, expression, await_promise=False):
+        result = self.call("Runtime.evaluate", {
+            "expression": expression, "returnByValue": True, "awaitPromise": await_promise,
+        }, session)
+        if "exceptionDetails" in result:
+            raise RuntimeError(f"Fixture script failed: {result['exceptionDetails']['text']}")
+        return result["result"].get("value")
+
     def close(self):
         os.close(self.input_write)
         try:
@@ -107,26 +132,26 @@ def page_targets(pipe):
 def wait_for_button(pipe, session):
     for _ in range(50):
         time.sleep(0.06)
-        result = pipe.call("Runtime.evaluate", {"expression": "Boolean(document.querySelector('#popup'))"},
-                           session)
-        if result["result"]["value"]:
+        if pipe.evaluate(session, "Boolean(document.querySelector('#popup'))"):
             return
     raise RuntimeError("Popup fixture did not load")
 
 
-def check_popups(pipe, url):
-    version = pipe.call("Browser.getVersion")
-    print("Browser version", version["product"], "engine revision", version["revision"], flush=True)
-    target, = page_targets(pipe)
-    session = pipe.call("Target.attachToTarget", {"targetId": target["targetId"], "flatten": True})["sessionId"]
+def navigate(pipe, session, url):
     response = pipe.call("Page.navigate", {"url": url}, session)
     if "errorText" in response:
         raise RuntimeError(response["errorText"])
+
+
+def check_popups(pipe, session, url):
+    navigate(pipe, session, url)
     wait_for_button(pipe, session)
     for action in ("mousePressed", "mouseReleased"):
         pipe.call("Input.dispatchMouseEvent",
                   {"type": action, "x": 75, "y": 45, "button": "left", "clickCount": 1}, session)
     time.sleep(1)
+    if not pipe.evaluate(session, "window.clicked === true"):
+        raise RuntimeError("Chromium did not dispatch a click to the fixture")
     targets = page_targets(pipe)
     observed = {path: count for path, count in Fixture.hits.items() if path.endswith("-popup")}
     print("Popup fixture requests", observed, "page targets", len(targets), flush=True)
@@ -134,19 +159,44 @@ def check_popups(pipe, url):
         raise RuntimeError("Native Chromium permitted popup creation")
 
 
+def probe(pipe, port, document_policy):
+    version = pipe.call("Browser.getVersion")
+    print("Browser version", version["product"], "engine revision", version["revision"], flush=True)
+    target, = page_targets(pipe)
+    session = pipe.call("Target.attachToTarget", {"targetId": target["targetId"], "flatten": True})["sessionId"]
+    if document_policy:
+        pipe.call("Network.enable", session=session)
+        pipe.call("Network.setBypassServiceWorker", {"bypass": True}, session)
+    url = f"http://127.0.0.1:{port}"
+    check_popups(pipe, session, f"{url}/")
+    if document_policy:
+        pipe.evaluate(session, """(async () => {
+            await navigator.serviceWorker.register('/service-worker.js');
+            await navigator.serviceWorker.ready;
+        })()""", await_promise=True)
+        check_popups(pipe, session, f"{url}/next")
+        if Fixture.hits["/next"] != 1:
+            raise RuntimeError("Main-frame navigation escaped the browser response policy via a service worker")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("browser", type=lambda path: str(Path(path).resolve()))
     parser.add_argument("--scratch", required=True)
+    parser.add_argument("--document-policy", action="store_true")
     args = parser.parse_args()
     fixture = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
     threading.Thread(target=fixture.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory(prefix="profile-", dir=args.scratch) as profile:
         diagnostics = Path(profile) / "chromium.log"
         with diagnostics.open("wb") as stderr:
-            pipe = Pipe(args.browser, profile, ["--block-new-web-contents"], stderr)
+            switches = ["--block-new-web-contents"]
+            if args.document_policy:
+                extension = Path(__file__).resolve().parent / "policy"
+                switches = [f"--disable-extensions-except={extension}", f"--load-extension={extension}"]
+            pipe = Pipe(args.browser, profile, switches, stderr)
             try:
-                check_popups(pipe, f"http://127.0.0.1:{fixture.server_port}/")
+                probe(pipe, fixture.server_port, args.document_policy)
             except Exception:
                 print(diagnostics.read_text(errors="replace")[-3000:], flush=True)
                 raise

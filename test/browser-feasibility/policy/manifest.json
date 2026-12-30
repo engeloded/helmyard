@@ -1,0 +1,10 @@
+{
+  "name": "Helmyard Browser policy probe",
+  "version": "0.1",
+  "manifest_version": 3,
+  "permissions": ["declarativeNetRequestWithHostAccess"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "declarative_net_request": {
+    "rule_resources": [{"id": "documents", "enabled": true, "path": "rules.json"}]
+  }
+}
