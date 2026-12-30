@@ -46,7 +46,7 @@ async function show(path = '/sessions/a') {
   const root = createRootRoute({ component: Shell })
   const at = (to: string) => createRoute({ getParentRoute: () => root, path: to, component: () => <p>page {to}</p> })
   const history = createBrowserHistory()
-  const router = createRouter({ routeTree: root.addChildren([at('/'), at('/history'), at('/settings/$section'), at('/login'), at('/sessions/$sessionId')]), history })
+  const router = createRouter({ routeTree: root.addChildren([at('/'), at('/history'), at('/pulls'), at('/settings'), at('/settings/$section'), at('/login'), at('/sessions/$sessionId')]), history })
   const { unmount } = render(<RouterProvider router={router} />)
   stop = () => {
     unmount()
@@ -102,7 +102,7 @@ describe('a window with tabs and panes', () => {
   it('is the page by itself until the first split', async () => {
     await show()
     expect(frames()).toHaveLength(0)
-    expect(within(tabs()[0]).getByRole('button', { name: 'Photo import' })).toHaveAttribute('aria-current', 'true')
+    expect(within(tabs()[0]).getByRole('button', { name: 'Tab 1' })).toHaveAttribute('aria-current', 'true')
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Split this view' }), { button: 0 })
     fireEvent.click(await screen.findByRole('menuitem', { name: /Split down/ }))
     expect(await screen.findByRole('combobox')).toBeInTheDocument()
@@ -117,7 +117,8 @@ describe('a window with tabs and panes', () => {
     key('KeyD')
     await screen.findByRole('combobox')
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      expect.stringContaining('Third'), expect.stringMatching(/Photo import.*Open, moves here/), expect.stringContaining('Boat house'), expect.stringContaining('Editor'), expect.stringContaining('Overview'), 'New session',
+      expect.stringContaining('Third'), expect.stringMatching(/Photo import.*Open, moves here/), expect.stringContaining('Boat house'),
+      expect.stringContaining('Overview'), 'History', expect.stringContaining('Editor'), 'Settings', 'New session',
     ])
     expect(screen.getAllByRole('option')[0]).toHaveTextContent('Needs you')
     fireEvent.keyDown(picker(), { key: 'ArrowUp' })
@@ -132,6 +133,32 @@ describe('a window with tabs and panes', () => {
     expect(frames()[1].getAttribute('src')).toBe('/sessions/c?view=chat')
   })
 
+  it.each([
+    ['settings', '/settings'],
+    ['pull requests', '/pulls'],
+    ['tasks', '/tasks'],
+    ['history', '/history'],
+    ['editor', '/editor?folder=%2Fhome%2Fu'],
+  ])('opens %s in the new pane with tools enabled', async (name, href) => {
+    world.healthz = { ...world.healthz!, github: 'on', tasks: 'jira' }
+    await show()
+    key('KeyD')
+    await screen.findByRole('combobox')
+    await pick(name)
+    expect(frames().map((frame) => frame.getAttribute('src'))).toEqual(['/sessions/a', href])
+  })
+
+  it('omits unavailable tools even when searched for', async () => {
+    world.healthz = { ...world.healthz!, github: 'off', editor: { installed: false, running: false } }
+    await show()
+    key('KeyD')
+    await screen.findByRole('combobox')
+    for (const name of ['Pull requests', 'Tasks', 'Editor']) {
+      fireEvent.change(picker(), { target: { value: name } })
+      expect(screen.queryByRole('option')).toBeNull()
+    }
+  })
+
   it('has the address and the title of the pane in use, and sends it where a link leads', async () => {
     const router = await split()
     expect(router.state.location.href).toBe('/sessions/b')
@@ -142,6 +169,7 @@ describe('a window with tabs and panes', () => {
     expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'go', href: '/history', replace: false }, window.location.origin)
     await waitFor(() => expect(router.state.location.href).toBe('/history'))
     await waitFor(() => expect(names()).toEqual(['Photo import', 'History']))
+    expect(tabs()[0]).toHaveTextContent('Tab 12 panes')
     // Code of the app that goes somewhere is sent there too.
     await act(async () => router.history.push('/sessions/c'))
     expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'go', href: '/sessions/c' }), window.location.origin)
@@ -156,6 +184,7 @@ describe('a window with tabs and panes', () => {
     const [left, right] = frames()
     await say(left, { kind: 'focus' })
     await waitFor(() => expect(router.state.location.href).toBe('/sessions/a'))
+    expect(tabs()[0]).toHaveTextContent('Tab 12 panes')
     await say(left, { kind: 'at', href: '/sessions/a?view=chat', stepped: false })
     await waitFor(() => expect(router.state.location.href).toBe('/sessions/a?view=chat'))
     await say(right, { kind: 'at', href: '/history', stepped: true })
@@ -232,9 +261,9 @@ describe('a window with tabs and panes', () => {
     const router = await split()
     fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
     await waitFor(() => expect(tabs()).toHaveLength(2))
-    expect(tabs()[0]).toHaveTextContent('Boat house2 panes')
-    expect(tabs()[1]).toHaveTextContent('Overview')
-    fireEvent.doubleClick(within(tabs()[0]).getByRole('button', { name: /^Boat house/ }))
+    expect(tabs()[0]).toHaveTextContent('Tab 12 panes')
+    expect(tabs()[1]).toHaveTextContent('Tab 2')
+    fireEvent.doubleClick(within(tabs()[0]).getByRole('button', { name: /^Tab 1/ }))
     const box = screen.getByRole('textbox', { name: 'Name of the tab' })
     fireEvent.change(box, { target: { value: 'Evening' } })
     fireEvent.keyDown(box, { key: 'Enter' })
@@ -243,10 +272,16 @@ describe('a window with tabs and panes', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name of the tab' }), { key: 'Escape' })
     expect(tabs()[0]).toHaveTextContent('Evening')
 
+    fireEvent.doubleClick(within(tabs()[0]).getByRole('button', { name: /^Evening/ }))
+    const clear = screen.getByRole('textbox', { name: 'Name of the tab' })
+    fireEvent.change(clear, { target: { value: ' ' } })
+    fireEvent.blur(clear)
+    expect(tabs()[0]).toHaveTextContent('Tab 1')
+
     key('Digit1')
     await waitFor(() => expect(router.state.location.href).toBe('/sessions/b'))
     key('Digit9')
-    fireEvent.click(within(tabs()[1]).getByRole('button', { name: 'Close the tab Overview' }))
+    fireEvent.click(within(tabs()[1]).getByRole('button', { name: 'Close the tab Tab 2' }))
     await waitFor(() => expect(tabs()).toHaveLength(1))
     expect(told()).toContain('Tab closed. Its sessions keep running.')
     fireEvent(tabs()[0], new MouseEvent('auxclick', { button: 1, bubbles: true }))
@@ -357,8 +392,11 @@ describe('changes that are not saved', () => {
   const isAsked = () => screen.queryByText('Leave without saving?') !== null
   /** Photo import on the left, and the settings with changes on the right. */
   async function withSettings() {
-    await split()
-    await say(frames()[1], { kind: 'at', href: '/settings/look', stepped: false })
+    await show()
+    key('KeyD')
+    await screen.findByRole('combobox')
+    await pick('settings')
+    expect(frames()[1].getAttribute('src')).toBe('/settings')
     await say(frames()[1], { kind: 'edits', within: '/settings' })
   }
   afterEach(() => act(() => [0, 2, 3, 4, 5].forEach((id) => setEdits(id, null))))
@@ -414,6 +452,15 @@ describe('changes that are not saved', () => {
     await leave()
     expect(open).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(names()).toEqual(['Overview']))
+  })
+
+  it('closes only the Settings pane after discarding its changes', async () => {
+    await withSettings()
+    const [left, right] = frames()
+    await say(right, { kind: 'command', command: 'close' })
+    await leave()
+    expect(frames()).toEqual([left])
+    expect(right.isConnected).toBe(false)
   })
 
   it('are asked about before their tab closes, and hold the panes in a window that gets narrow', async () => {

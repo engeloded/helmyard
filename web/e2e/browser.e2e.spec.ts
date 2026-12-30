@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { authenticate } from './helpers'
-import { inPane, paneOf, picker, sidebar, tabBar, tabs } from './tabs'
+import { inPane, paneOf, pick, picker, sidebar, tabBar, tabs } from './tabs'
 
 const SITE = 'iframe[title="Embedded website"]'
 const preview = (view: Page | ReturnType<typeof inPane>) => view.frameLocator(SITE).frameLocator('iframe')
@@ -234,8 +234,7 @@ test('opens Browser in a workspace tab and then in a split beside it', async ({ 
 
   await page.keyboard.press('Alt+Shift+Digit1')
   await page.keyboard.press('Alt+Shift+KeyD')
-  await expect(picker(page)).toBeFocused()
-  await browser.click()
+  await pick(page, 'Browser')
   await expect(paneOf(page, 'Overview')).toBeVisible()
   const split = inPane(page, 'Browser')
   await expect(urlBar(split)).toHaveValue('')
