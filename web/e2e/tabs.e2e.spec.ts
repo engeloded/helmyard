@@ -321,8 +321,9 @@ for (const width of [1200, 900]) {
 
     // A pointer over the sidebar must be able to reach the rows, without an automatic locator scroll.
     await primary.getByRole('link', { name: 'Overview', exact: true }).hover()
-    await page.mouse.wheel(0, 220)
     const session = open.getByRole('navigation', { name: 'Sessions' }).locator(`a[data-item="${lantern.id}"]`)
+    const toSession = await session.evaluate((row) => Math.ceil(row.getBoundingClientRect().bottom - window.innerHeight / 2))
+    await page.mouse.wheel(0, toSession)
     await expect(session).toBeInViewport({ ratio: 1 })
     await session.hover()
     await page.mouse.wheel(0, 240)
