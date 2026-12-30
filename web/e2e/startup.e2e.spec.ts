@@ -27,6 +27,7 @@ for (const [device, options] of DEVICES) {
           await page.getByRole('region', { name: 'Needs you now' }).getByRole('link', { name: `Open session ${title}`, exact: true }).click()
           const card = log(page).getByRole('region', { name: 'Permission request' })
           await expect(card).toContainText(title)
+          if (recipe === 'codex-asks-limit') await expect(card.getByRole('button', { name: /Keep waiting until the current limit resets/ })).toBeVisible()
           await expect(message(page)).toHaveCount(0)
           expect(fs.existsSync(answers)).toBe(false)
           const option = card.getByRole('button', { name: choice })

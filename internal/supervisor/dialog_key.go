@@ -165,7 +165,7 @@ func (s *Supervisor) viewWithRoom(ctx context.Context, id string, to recipient) 
 	s.awaitDrawn(id)
 	at := time.Now()
 	shown, err := s.viewPrompt(ctx, to, false)
-	if err == nil && shown.Cramped && s.giveRoom(ctx, id, to.pane) {
+	if err == nil && !to.startupChoice && shown.Cramped && s.giveRoom(ctx, id, to.pane) {
 		s.awaitDrawn(id)
 		at = time.Now()
 		shown, err = s.viewPrompt(ctx, to, false)

@@ -333,7 +333,11 @@ func (s *Server) chatScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "idle": screen.Idle, "start": screen.Start, "startup_options": screen.StartupOptions, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line})
+	response := map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "idle": screen.Idle, "start": screen.Start, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line}
+	if screen.StartupOptions != nil {
+		response["startup_options"] = screen.StartupOptions
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 // chatReady answers GET /sessions/{id}/chat/ready: whether the agent has started, so that it

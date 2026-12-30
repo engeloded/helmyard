@@ -182,15 +182,17 @@ function unnumbered(dialog: string[], width: number, atStart = false): List | nu
   const column = at < 0 ? 0 : dialog[at].search(/[^\s❯›]/)
   if ((!atStart && width === 0) || column < 1) return null
   const listed = (l: string | undefined) => l !== undefined && l.replace(/[❯›]/, ' ').search(/\S/) === column
-  let first = at
+  let first = atStart ? 0 : at
   while (listed(dialog[first - 1])) first--
-  let end = at + 1
+  let end = atStart ? dialog.length : at + 1
   while (listed(dialog[end])) end++
   const options: DialogOption[] = []
   dialog.slice(first, end).forEach((row, i, rows) => {
     const text = row.slice(column).trimEnd()
-    const goesOn = width > 0 && i > 0 && !CURSOR.test(row) && !/^\p{Lu}/u.test(text) && rows[i - 1].trimEnd().length + 1 + text.split(' ')[0].length > width - 2
-    if (goesOn) options[options.length - 1].text += `\n${text}`
+    const goesOn = atStart
+      ? i > 0 && !listed(row)
+      : width > 0 && i > 0 && !CURSOR.test(row) && !/^\p{Lu}/u.test(text) && rows[i - 1].trimEnd().length + 1 + text.split(' ')[0].length > width - 2
+    if (goesOn) options[options.length - 1].text += `\n${text.trimStart()}`
     else options.push({ line: text, text, current: CURSOR.test(row) })
   })
   const whole = wholeName(dialog[end - 1], dialog[end], column)

@@ -46,6 +46,13 @@ func TestReadStart(t *testing.T) {
 
 		"scrolled away": {view: Screen{Styled: "A remaining part of the question\n\n ❯ Cancel\n   Continue\n\n enter to confirm\n", CursorHidden: true, History: true}, kind: "other"},
 
+		"clipped footer":           {view: Screen{Styled: "Security options\n\n ❯ Cancel\n   Continue\n\n Enter to confirm · Esc to cancel · 3 more lines\n", CursorHidden: true}, kind: "other"},
+		"continued numbered label": {view: Screen{Styled: "Security options\n\n   1. Keep waiting until your\n      current limit resets\n › 2. Go back\n\n Enter to confirm\n Esc to cancel\n", CursorHidden: true}, kind: "choice"},
+
+		"cropped alternate screen":  {view: Screen{Styled: "Only the remainder is visible\n\n ❯ Cancel\n   Continue\n\n enter to confirm\n", Alternate: true, CursorHidden: true}, kind: "other"},
+		"complete alternate screen": {view: Screen{Styled: "\nSecurity options\n\n ❯ Cancel\n   Continue\n\n enter to confirm\n", Alternate: true, CursorHidden: true}, kind: "choice"},
+		"redrawn with scrollback":   {view: Screen{Styled: "Security options\n\n ❯ Cancel\n   Continue\n\n enter to confirm\n\n\n", History: true, CursorHidden: true}, kind: "choice"},
+
 		"one that is new":    {view: dialog(" May I?", " ❯ 1. Yes", footer), kind: "other"},
 		"a question it asks": {view: dialog(" Which colour?", " ❯ 1. Red", " Enter to select · ↑/↓ to navigate · Esc to cancel")},
 		"nothing yet":        {view: dialog("", "", "")},

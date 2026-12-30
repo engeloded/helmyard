@@ -40,7 +40,7 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 		footer--
 	}
 	hints := Bare(startHintRow.ReplaceAllString(strings.Join(rows[footer+1:end], "\n"), "·$1"))
-	if footer < 0 || !startConfirm.MatchString(hints) || slices.ContainsFunc(rows[:footer], startClipped.MatchString) {
+	if footer < 0 || !startConfirm.MatchString(hints) || slices.ContainsFunc(rows[:end], startClipped.MatchString) {
 		return StartupOptions{}, false
 	}
 	first := footer
@@ -64,7 +64,7 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 // startupChoiceOnScreen corroborates the printed selection marker with the live terminal.
 func startupChoiceOnScreen(v Screen, rows []string) bool {
 	options, ok := ReadStartupOptions(rows)
-	if !ok || v.History || v.Side != SideNone || v.Scrolled {
+	if !ok || v.Side != SideNone || v.Scrolled || startupEdgeCut(v, rows) {
 		return false
 	}
 	if v.CursorHidden || v.CursorY == options.cursor && v.CursorX <= options.column {
@@ -74,13 +74,31 @@ func startupChoiceOnScreen(v Screen, rows []string) bool {
 	return options.cursor < len(styled) && startHighlight.MatchString(styled[options.cursor])
 }
 
+// Scrollback can be left by a redraw even when the new frame fits. A screen with scrollback
+// and no space below the footer may have lost its beginning. An alternate screen has no useful
+// scrollback signal, so require top padding or a visible frame above the question.
+func startupEdgeCut(v Screen, rows []string) bool {
+	if v.Alternate {
+		top := strings.TrimSpace(rows[0])
+		return top != "" && strings.Trim(top, "─━═▔") != ""
+	}
+	if v.History {
+		return len(rows) < 2 || strings.TrimSpace(rows[len(rows)-2]) != "" || strings.TrimSpace(rows[len(rows)-1]) != ""
+	}
+	return false
+}
+
 // startupList requires aligned choices and, when numbered, an uninterrupted sequence from 1.
 func startupList(rows []string, column int) bool {
 	count, numbered := 0, false
 	for _, row := range rows {
 		row = startCursor.ReplaceAllString(row, strings.Repeat(" ", column))
 		text := strings.TrimLeft(row, " ")
-		if text == "" || len(row)-len(text) != column {
+		indent := len(row) - len(text)
+		if count > 0 && indent > column && text != "" {
+			continue // a label can continue underneath the option text
+		}
+		if text == "" || indent != column {
 			return false
 		}
 		hasNumber := startNumber.MatchString(text)
@@ -88,7 +106,7 @@ func startupList(rows []string, column int) bool {
 			numbered = hasNumber
 		}
 		if numbered && !hasNumber {
-			continue // a numbered option can wrap onto another aligned row
+			continue // some agents wrap directly beneath the number
 		}
 		if hasNumber && (!numbered || int(text[0]-'0') != count+1) {
 			return false

@@ -17,6 +17,8 @@ type Screen struct {
 	CursorHidden bool
 	// History says that the pane has scrolled text out of its current view.
 	History bool
+	// Alternate says the current display has its own screen without normal scrollback.
+	Alternate bool
 	// Scrolled reports a pane in a tmux mode, where keys do not reach the agent.
 	Scrolled bool
 	// Side is SideUnsure or SideFocused when there is no text because of a side pane.

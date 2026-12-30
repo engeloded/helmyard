@@ -181,13 +181,15 @@ def asks(kind, variant):
         question = question.removeprefix(RULE + "\n ").replace("this folder", "this repository")
         lines[1] = "Yes, I trust this repository"
     elif variant == "limit":
-        question = "Usage paused\n Try again later or change how this run continues.\n\n@\n\n ↑/↓ to navigate · enter to select · esc back\n"
+        question = "Usage paused\n Try again later or change how this run continues.\n\n@\n\n ↑/↓ to navigate · enter to select\n esc back\n"
         lines = ["Keep waiting", "Go back"]
     at, typed = 0, ""
 
     def draw(*_):
         marker = "❯" if kind == "claude" else "›"
         rows = [f" {marker if n == at else ' '} {line if kind == 'claude' else f'{n + 1}. {line}'}" for n, line in enumerate(lines)]
+        if variant == "limit":
+            rows.insert(1, "      until the current limit resets")
         screen = question.replace("@", "\n".join(rows))
         hide_cursor = "\x1b[?25l" if variant else ""
         os.write(1, (hide_cursor + "\x1b[H\x1b[2J" + screen.replace("\n", "\r\n")).encode())
