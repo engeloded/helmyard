@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readWorkspace, writeWorkspace } from '@/lib/workspace/read'
-import { addPane, closePane, renameTab, startWith } from '@/lib/workspace/state'
+import { addPane, closePane, closeTab, renameTab, startWith } from '@/lib/workspace/state'
 
 const ws = renameTab(addPane(addPane(startWith('/sessions/a?view=chat'), '', 'right', 2), '/history', 'tab', 2), 1, 'Work')
 const changed = (change: (raw: any) => void) => {
@@ -21,7 +21,34 @@ describe('the layout in the storage of a window', () => {
   })
 
   it('holds addresses and names, and nothing else', () => {
-    expect(Object.keys(JSON.parse(writeWorkspace(ws)!)).sort()).toEqual(['current', 'panes', 'tabs'])
+    expect(Object.keys(JSON.parse(writeWorkspace(ws)!)).sort()).toEqual(['current', 'nextTabNumber', 'panes', 'tabs'])
+  })
+
+  it('assigns numbers to legacy tabs in saved order, including custom tabs', () => {
+    const legacy = changed((raw) => {
+      delete raw.nextTabNumber
+      for (const tab of raw.tabs) delete tab.number
+    })!
+    expect(legacy.tabs).toMatchObject([{ name: 'Work', number: 1 }, { number: 2 }])
+    expect(readWorkspace(writeWorkspace(legacy))).toEqual(legacy)
+  })
+
+  it('keeps a surviving tab and its numbering sequence across reload', () => {
+    const third = addPane(ws, '/', 'tab', 2)
+    const survivor = closeTab(closeTab(third, third.tabs[2].id), third.tabs[0].id)
+    const restored = readWorkspace(writeWorkspace(survivor))!
+    expect(restored.tabs).toMatchObject([{ number: 2 }])
+    expect(addPane(restored, '/', 'tab', 4).tabs[1].number).toBe(4)
+  })
+
+  it('keeps tab numbers through a reload when the stored counter reaches the integer limit', () => {
+    const restored = changed((raw) => {
+      raw.nextTabNumber = Number.MAX_SAFE_INTEGER
+    })!
+    const third = addPane(restored, '/', 'tab', 2)
+    const fourth = addPane(third, '/sessions/b', 'tab', 2)
+    expect(fourth.tabs.map((tab) => tab.number)).toEqual([1, 2, Number.MAX_SAFE_INTEGER, 3])
+    expect(readWorkspace(writeWorkspace(fourth))).toEqual(fourth)
   })
 
   it('is refused when it is broken', () => {
