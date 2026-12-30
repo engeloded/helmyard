@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -142,7 +143,10 @@ func probeRuntime(ctx context.Context, pair browserruntime.Pair) error {
 		return err
 	}
 	defer child.close()
-	return probePage(ctx, child, server.URL)
+	if err := probePage(ctx, child, server.URL); err != nil {
+		return err
+	}
+	return probeInspector(ctx, child)
 }
 
 func probePage(ctx context.Context, child *chromium, address string) error {
@@ -164,4 +168,20 @@ func probePage(ctx context.Context, child *chromium, address string) error {
 			return errors.New("Chromium did not load the readiness page")
 		}
 	}
+}
+
+func probeInspector(ctx context.Context, child *chromium) error {
+	inspector, err := newInspector(ctx, child.pipe, child.root.ID, nil)
+	if err != nil {
+		return errors.New("The matching DevTools could not attach to Chromium")
+	}
+	defer inspector.Close()
+	reply, err := inspector.Send(ctx, []byte(`{"id":1,"method":"DOM.getDocument","params":{"depth":0}}`))
+	var proof struct {
+		Result struct{ Root struct{ NodeID int } }
+	}
+	if err != nil || json.Unmarshal(reply, &proof) != nil || proof.Result.Root.NodeID == 0 {
+		return errors.New("The matching DevTools could not inspect the readiness page")
+	}
+	return nil
 }

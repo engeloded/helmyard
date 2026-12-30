@@ -72,11 +72,14 @@ func (i *Inspector) trackDebugger(target *inspectorTarget, event cdpEvent) bool 
 	return true
 }
 
+type inspectorNetworkRequest struct{ frame, loader string }
+
 func (i *Inspector) trackNetwork(target *inspectorTarget, event cdpEvent) bool {
 	var p struct {
 		ID       string               `json:"requestId"`
 		Frame    string               `json:"frameId"`
 		Loader   string               `json:"loaderId"`
+		Type     string               `json:"type"`
 		Request  struct{ URL string } `json:"request"`
 		Response struct{ URL string } `json:"response"`
 	}
@@ -93,10 +96,11 @@ func (i *Inspector) trackNetwork(target *inspectorTarget, event cdpEvent) bool {
 		if target != i.page {
 			frame = target.parentFrame
 		}
-		if !i.ownsFrame(frame) || (target == i.page && i.frames[frame].Loader != p.Loader) {
+		mainDocument := target == i.page && frame == i.rootFrame && p.Type == "Document" && p.Loader != ""
+		if !mainDocument && (!i.ownsFrame(frame) || (target == i.page && i.frames[frame].Loader != p.Loader)) {
 			return false
 		}
-		target.requests[p.ID] = frame
+		target.requests[p.ID] = inspectorNetworkRequest{frame: frame, loader: p.Loader}
 	case "Network.responseReceived":
 		if inspectorOrigin(p.Response.URL) == "" {
 			delete(target.requests, p.ID)

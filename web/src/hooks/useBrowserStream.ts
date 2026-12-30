@@ -42,10 +42,17 @@ export function useBrowserStream() {
     const stream = openBrowserStream()
     socket.current = stream
     let frame = ''
+    let previousFrame = ''
     let target = 0
     let previousState = ''
     let initialError = ''
+    const releasePrevious = () => {
+      if (previousFrame) URL.revokeObjectURL(previousFrame)
+      previousFrame = ''
+    }
+    picture?.addEventListener('load', releasePrevious)
     const clearImage = () => {
+      releasePrevious()
       picture?.removeAttribute('src')
       if (frame) URL.revokeObjectURL(frame)
       frame = ''
@@ -75,9 +82,10 @@ export function useBrowserStream() {
         }
       } else if (data instanceof Blob && picture) {
         const next = URL.createObjectURL(data.slice(0, data.size, 'image/jpeg'))
-        picture.src = next
-        if (frame) URL.revokeObjectURL(frame)
+        releasePrevious()
+        previousFrame = frame
         frame = next
+        picture.src = next
       }
     }
     stream.onclose = () => {
@@ -94,6 +102,7 @@ export function useBrowserStream() {
       stream.onmessage = null
       stream.onclose = null
       stream.close()
+      picture?.removeEventListener('load', releasePrevious)
       clearImage()
     }
   }, [attempt])

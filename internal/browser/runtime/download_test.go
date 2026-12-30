@@ -80,7 +80,7 @@ func TestReleaseSelection(t *testing.T) {
 	for _, tc := range cases {
 		r, ok := offeredRelease(tc.os, tc.arch)
 		if !ok || !strings.Contains(r.url, chromiumVersion) || !strings.HasSuffix(r.url, tc.asset) ||
-			r.executable != tc.executable || len(r.digest) != 64 || r.revision != chromiumRevision {
+			r.executable != tc.executable || len(r.digest) != 64 || r.revision != "@320e043c27115e490236803d38a3bac84239eff5" {
 			t.Fatalf("%s/%s release: %+v, %v", tc.os, tc.arch, r, ok)
 		}
 	}
@@ -108,5 +108,21 @@ func TestDownloadErrorOmitsSignedURL(t *testing.T) {
 	err := download(t.Context(), client, r, io.Discard)
 	if !errors.Is(err, offline) || strings.Contains(err.Error(), "signature=") {
 		t.Fatalf("download transport error = %v", err)
+	}
+}
+
+func TestCatalogKeepsEarlierRuntimePairsWhenOfferedVersionChanges(t *testing.T) {
+	old := chromiumCatalog[0]
+	next := upstreamRelease{
+		version: "160.0.0.1", revision: "next-engine", frontendDigest: "next-frontend",
+		digests: map[string]string{"linux/amd64": "next-runtime"},
+	}
+	known := releasesFor([]upstreamRelease{old, next}, "linux", "amd64")
+	active := known[old.version].pair("previous", old.version)
+	if active.Revision != old.revision || active.FrontendDigest != old.frontendDigest {
+		t.Fatalf("the previous active runtime lost its pairing: %+v", active)
+	}
+	if got := known[next.version]; got.revision != next.revision || got.frontendDigest != next.frontendDigest {
+		t.Fatalf("the new runtime lost its pairing: %+v", got)
 	}
 }

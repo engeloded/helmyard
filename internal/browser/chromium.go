@@ -82,7 +82,7 @@ func startChromium(executable, profile, scratch string, proxy *childProxy) (*chr
 		return nil, errors.New("Could not start the installed Chromium")
 	}
 	child := &chromium{pipe: newCDPPipe(writeCommand, readEvent), proxy: proxy, cmd: cmd, done: make(chan struct{})}
-	child.events, _ = child.pipe.listen()
+	child.events, _ = child.pipe.listenFor(browserEvent)
 	go func() {
 		_ = cmd.Wait()
 		child.pipe.close()

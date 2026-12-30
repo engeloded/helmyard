@@ -20,7 +20,7 @@ type Inspector struct {
 	reload      func(context.Context) error
 	stop        context.CancelFunc
 	events      chan []byte
-	detachQueue chan string
+	maintenance chan inspectorMaintenance
 	lifetime    context.Context
 
 	mu         sync.Mutex
@@ -77,7 +77,7 @@ func newInspector(ctx context.Context, pipe *cdpPipe, target string, reload func
 	}
 	lifetime, stop := context.WithCancel(context.Background())
 	i := &Inspector{
-		pipe: pipe, reload: reload, stop: stop, lifetime: lifetime, events: make(chan []byte, 64), detachQueue: make(chan string, 32),
+		pipe: pipe, reload: reload, stop: stop, lifetime: lifetime, events: make(chan []byte, 64), maintenance: make(chan inspectorMaintenance, 32),
 		page: newInspectorTarget(attachment.Session), children: make(map[string]*inspectorTarget),
 		frames: make(map[string]inspectorFrame), inFlight: make(map[inspectorRequestID]struct{}),
 	}
@@ -87,7 +87,7 @@ func newInspector(ctx context.Context, pipe *cdpPipe, target string, reload func
 		i.detach(attachment.Session)
 		return nil, err
 	}
-	go i.drainDetaches()
+	go i.maintainChildren()
 	go i.readEvents(input, unsubscribe)
 	return i, nil
 }

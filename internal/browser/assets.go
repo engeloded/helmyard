@@ -21,6 +21,9 @@ import (
 //go:embed assets/devtools.tar.gz
 var frontendBundle []byte
 
+//go:embed assets/helmyard-compat.js
+var frontendCompat []byte
+
 const (
 	frontendArchive  = "devtools.tar.gz"
 	frontendDigest   = "578a821855ce7f1d3f6f3bace58d23c36aa1de5d164aaab89f321b5f50ba244f"
@@ -41,7 +44,7 @@ func digest(data []byte) string {
 }
 
 func stageFrontend(pair browserruntime.Pair) error {
-	if digest(frontendBundle) != frontendDigest {
+	if digest(frontendBundle) != frontendDigest || pair.FrontendDigest != "" && pair.FrontendDigest != frontendDigest {
 		return errors.New("The embedded DevTools bundle did not match its expected checksum")
 	}
 	files, manifest, err := unpackFrontend(frontendBundle)
@@ -122,7 +125,7 @@ func (m *Manager) Frontend(name string) ([]byte, bool) {
 			return nil, false
 		}
 		compressed, err := os.ReadFile(path)
-		if err != nil {
+		if err != nil || pair.FrontendDigest == "" || digest(compressed) != pair.FrontendDigest {
 			return nil, false
 		}
 		files, manifest, err := unpackFrontend(compressed)
@@ -131,6 +134,15 @@ func (m *Manager) Frontend(name string) ([]byte, bool) {
 		}
 		m.assetsDir, m.assets = pair.Dir, files
 	}
+	const compatName = "front_end/helmyard-compat.js"
+	if name == compatName {
+		return frontendCompat, true
+	}
 	data, ok := m.assets[name]
+	if ok && name == "front_end/devtools_app.html" {
+		data = bytes.Replace(data, []byte(`<script type="module"`),
+			[]byte(`<script src="./helmyard-compat.js"></script>
+<script type="module"`), 1)
+	}
 	return data, ok
 }

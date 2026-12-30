@@ -91,7 +91,7 @@ func inspectorTestState() *Inspector {
 func TestInspectorWorkerRequiresOwnedParentAndTranslatesSession(t *testing.T) {
 	i := inspectorTestState()
 	i.events = make(chan []byte, 4)
-	i.detachQueue = make(chan string, 4)
+	i.maintenance = make(chan inspectorMaintenance, 4)
 	i.autoAttach = true
 
 	foreign := inspectorJSON(`{"sessionId":"foreign-session","targetInfo":{
@@ -99,13 +99,16 @@ func TestInspectorWorkerRequiresOwnedParentAndTranslatesSession(t *testing.T) {
 	if !i.attachChild(foreign) || len(i.children) != 0 || len(i.events) != 0 {
 		t.Fatal("forwarded a worker without verified ancestry")
 	}
-	if session := <-i.detachQueue; session != "foreign-session" {
-		t.Fatalf("detached %q, want foreign-session", session)
+	if job := <-i.maintenance; job != (inspectorMaintenance{session: "foreign-session"}) {
+		t.Fatalf("unexpected worker maintenance: %+v", job)
 	}
 	owned := inspectorJSON(`{"sessionId":"private-worker","targetInfo":{
 		"type":"worker","url":"https://page.test/worker.js","parentFrameId":"root"},"waitingForDebugger":false}`)
 	if !i.attachChild(owned) || len(i.children) != 1 {
 		t.Fatal("did not attach verified worker")
+	}
+	if job := <-i.maintenance; job != (inspectorMaintenance{session: "private-worker", resume: true}) {
+		t.Fatalf("unexpected worker maintenance: %+v", job)
 	}
 	var event cdpEvent
 	if err := json.Unmarshal(<-i.events, &event); err != nil {
@@ -126,8 +129,8 @@ func TestInspectorWorkerRequiresOwnedParentAndTranslatesSession(t *testing.T) {
 	if _, ok := i.plan(inspectorRequest{Method: "Runtime.enable", Session: alias}); ok {
 		t.Fatal("accepted previous document worker")
 	}
-	if session := <-i.detachQueue; session != "private-worker" {
-		t.Fatalf("detached %q, want private-worker", session)
+	if job := <-i.maintenance; job != (inspectorMaintenance{session: "private-worker"}) {
+		t.Fatalf("unexpected worker maintenance: %+v", job)
 	}
 }
 
@@ -193,5 +196,32 @@ func TestInspectorOriginRetainsBrowserOriginBoundaries(t *testing.T) {
 		if a == "" || b == "" || a == b {
 			t.Fatalf("browser origins collapsed: %q, %q", a, b)
 		}
+	}
+}
+
+func TestInspectorKeepsTheProvisionalDocumentRequestAtCommit(t *testing.T) {
+	page := newInspectorTarget("page")
+	i := &Inspector{
+		page: page, rootFrame: "root",
+		frames: map[string]inspectorFrame{"root": {ID: "root", Loader: "previous", URL: "https://before.test/"}},
+	}
+	sendNetwork := func(params string) bool {
+		return i.trackNetwork(page, cdpEvent{Method: "Network.requestWillBeSent", Params: json.RawMessage(params)})
+	}
+	if !sendNetwork(`{"requestId":"old","frameId":"root","loaderId":"previous","type":"Fetch","request":{"url":"https://before.test/api"}}`) {
+		t.Fatal("active fetch was rejected")
+	}
+	if sendNetwork(`{"requestId":"foreign","frameId":"unknown","loaderId":"next","type":"Document","request":{"url":"https://foreign.test/"}}`) {
+		t.Fatal("unowned document was admitted")
+	}
+	if !sendNetwork(`{"requestId":"document","frameId":"root","loaderId":"next","type":"Document","request":{"url":"https://after.test/"}}`) {
+		t.Fatal("the top-level document request was rejected before commit")
+	}
+	i.trackFrame(cdpEvent{Method: "Page.frameNavigated", Params: json.RawMessage(`{"frame":{"id":"root","loaderId":"next","url":"https://after.test/"}}`)})
+	if !i.trackNetwork(page, cdpEvent{Method: "Network.responseReceived", Params: json.RawMessage(`{"requestId":"document","response":{"url":"https://after.test/"}}`)}) {
+		t.Fatal("the top-level document response was rejected after commit")
+	}
+	if _, ok := page.requests["old"]; ok {
+		t.Fatal("an old document's fetch grant survived navigation")
 	}
 }

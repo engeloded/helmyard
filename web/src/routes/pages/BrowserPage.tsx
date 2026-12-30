@@ -32,6 +32,7 @@ export function BrowserPage() {
         : (
           <div className="space-y-2 px-4 py-5 text-sm text-muted-foreground">
             <p role="status">{touch ? 'Browser is available on desktop.' : unavailable}</p>
+            {touch && <Link to="/" className="text-foreground underline underline-offset-4">Go to Overview</Link>}
             {!touch && runtime?.supported && (
               <Link to="/settings/$section" params={{ section: 'general' }} hash="browser" className="text-foreground underline underline-offset-4">
                 Manage Chromium in Settings

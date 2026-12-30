@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { BrowserCommand } from '@/api/browser'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Tip } from '@/components/ui/tip'
 
 export function BrowserClipboard({ trigger, selection, send }: {
   trigger: RefObject<HTMLButtonElement | null>
@@ -35,11 +36,13 @@ export function BrowserClipboard({ trigger, selection, send }: {
 
   return (
     <Dialog open={open} onOpenChange={show}>
-      <DialogTrigger asChild>
-        <Button ref={trigger} type="button" variant="ghost" size="icon" aria-label="Browser clipboard">
-          <Clipboard aria-hidden="true" className="size-4" />
-        </Button>
-      </DialogTrigger>
+      <Tip label="Browser clipboard" side="bottom">
+        <DialogTrigger asChild>
+          <Button ref={trigger} type="button" variant="ghost" size="icon" aria-label="Browser clipboard">
+            <Clipboard aria-hidden="true" className="size-4" />
+          </Button>
+        </DialogTrigger>
+      </Tip>
       <DialogContent>
         <DialogTitle>Browser clipboard</DialogTitle>
         <label className="grid gap-1 text-sm">

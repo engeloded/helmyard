@@ -36,12 +36,12 @@ type cdpPipe struct {
 	mu      sync.Mutex
 	next    uint64
 	pending map[uint64]chan cdpMessage
-	events  map[chan cdpEvent]struct{}
+	events  map[chan cdpEvent]func(cdpEvent) bool
 	done    chan struct{}
 }
 
 func newCDPPipe(in, out *os.File) *cdpPipe {
-	p := &cdpPipe{in: in, out: out, pending: make(map[uint64]chan cdpMessage), events: make(map[chan cdpEvent]struct{}), done: make(chan struct{})}
+	p := &cdpPipe{in: in, out: out, pending: make(map[uint64]chan cdpMessage), events: make(map[chan cdpEvent]func(cdpEvent) bool), done: make(chan struct{})}
 	go p.read()
 	return p
 }
@@ -63,14 +63,16 @@ func (p *cdpPipe) close() {
 	}
 }
 
-func (p *cdpPipe) listen() (<-chan cdpEvent, func()) {
+func (p *cdpPipe) listen() (<-chan cdpEvent, func()) { return p.listenFor(nil) }
+
+func (p *cdpPipe) listenFor(accept func(cdpEvent) bool) (<-chan cdpEvent, func()) {
 	ch := make(chan cdpEvent, 128)
 	p.mu.Lock()
 	select {
 	case <-p.done:
 		close(ch)
 	default:
-		p.events[ch] = struct{}{}
+		p.events[ch] = accept
 	}
 	p.mu.Unlock()
 	return ch, func() {
@@ -112,7 +114,10 @@ func (p *cdpPipe) deliver(msg cdpMessage) {
 		}
 		return
 	}
-	for ch := range p.events {
+	for ch, accept := range p.events {
+		if accept != nil && !accept(msg.cdpEvent) {
+			continue
+		}
 		select {
 		case ch <- msg.cdpEvent:
 		default:

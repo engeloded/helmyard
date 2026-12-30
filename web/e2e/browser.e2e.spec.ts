@@ -67,7 +67,7 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
     { kind: 'reload' },
   ]))
   await page.getByRole('button', { name: 'DevTools' }).click()
-  await expect(page.getByTitle('Chromium DevTools')).toHaveAttribute('src', /inspector\.html\?ws=.*view%3De2e$/)
+  await expect(page.getByTitle('Chromium DevTools')).toHaveAttribute('src', /devtools_app\.html\?[^#]*[?&]?ws=.*view%3De2e$/)
   await expect(page).toHaveURL(/\/browser$/)
 })
 

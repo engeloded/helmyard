@@ -1,11 +1,13 @@
 package browser
 
 import (
+	"context"
 	"encoding/json"
 	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const maxInspectorGrants = 8192
@@ -38,7 +40,7 @@ type inspectorTarget struct {
 	generation                  uint64
 	retired                     bool
 	contexts                    map[int]inspectorContext
-	requests                    map[string]string
+	requests                    map[string]inspectorNetworkRequest
 	storage                     map[string]string
 	scripts                     map[string]int
 	calls                       map[string]struct{}
@@ -47,7 +49,7 @@ type inspectorTarget struct {
 
 func newInspectorTarget(session string) *inspectorTarget {
 	return &inspectorTarget{
-		session: session, contexts: make(map[int]inspectorContext), requests: make(map[string]string),
+		session: session, contexts: make(map[int]inspectorContext), requests: make(map[string]inspectorNetworkRequest),
 		storage: make(map[string]string), scripts: make(map[string]int), calls: make(map[string]struct{}),
 		objects: make(map[string]struct{}),
 	}
@@ -187,6 +189,9 @@ func (i *Inspector) attachChild(params json.RawMessage) bool {
 	child.alias = "worker-" + strconv.FormatUint(i.nextChild, 10)
 	child.parentFrame = info.Parent
 	i.children[child.session] = child
+	if !i.queueMaintenance(inspectorMaintenance{session: child.session, resume: true}) {
+		return false
+	}
 
 	var translated map[string]json.RawMessage
 	if json.Unmarshal(params, &translated) != nil {
@@ -196,22 +201,37 @@ func (i *Inspector) attachChild(params json.RawMessage) bool {
 	return i.emit("", "Target.attachedToTarget", translated)
 }
 
+type inspectorMaintenance struct {
+	session string
+	resume  bool
+}
+
 func (i *Inspector) queueDetach(session string) bool {
+	return i.queueMaintenance(inspectorMaintenance{session: session})
+}
+
+func (i *Inspector) queueMaintenance(job inspectorMaintenance) bool {
 	select {
-	case i.detachQueue <- session:
+	case i.maintenance <- job:
 		return true
 	default:
 		return false
 	}
 }
 
-func (i *Inspector) drainDetaches() {
+func (i *Inspector) maintainChildren() {
 	for {
 		select {
 		case <-i.lifetime.Done():
 			return
-		case session := <-i.detachQueue:
-			i.detach(session)
+		case job := <-i.maintenance:
+			if job.resume {
+				ctx, cancel := context.WithTimeout(i.lifetime, time.Second)
+				_ = i.pipe.call(ctx, job.session, "Runtime.runIfWaitingForDebugger", nil, nil)
+				cancel()
+			} else {
+				i.detach(job.session)
+			}
 		}
 	}
 }
@@ -275,7 +295,7 @@ func (i *Inspector) track(target *inspectorTarget, event cdpEvent) bool {
 func (i *Inspector) trackFrame(event cdpEvent) bool {
 	switch event.Method {
 	case "Page.frameDetached":
-		i.retireFrame(inspectorString(event.Params, "frameId"))
+		i.retireFrame(inspectorString(event.Params, "frameId"), "")
 	case "Page.frameAttached":
 		id := inspectorString(event.Params, "frameId")
 		parent := inspectorString(event.Params, "parentFrameId")
@@ -291,11 +311,11 @@ func (i *Inspector) trackFrame(event cdpEvent) bool {
 		}
 		f := nav.Frame
 		if f.Parent == "" && i.rootFrame != f.ID {
-			i.retireFrame(i.rootFrame)
+			i.retireFrame(i.rootFrame, "")
 			i.rootFrame = f.ID
 		}
 		if old := i.frames[f.ID]; old.Loader != f.Loader || old.origin() != f.origin() {
-			i.retireFrame(f.ID)
+			i.retireFrame(f.ID, f.Loader)
 		}
 		if f.ID == i.rootFrame || i.frames[f.Parent].ID != "" {
 			i.frames[f.ID] = f
@@ -304,7 +324,7 @@ func (i *Inspector) trackFrame(event cdpEvent) bool {
 	return true
 }
 
-func (i *Inspector) retireFrame(id string) {
+func (i *Inspector) retireFrame(id, loader string) {
 	if id == "" {
 		return
 	}
@@ -327,8 +347,8 @@ func (i *Inspector) retireFrame(id string) {
 			i.page.removeContext(contextID)
 		}
 	}
-	for request, frame := range i.page.requests {
-		if affected[frame] {
+	for request, current := range i.page.requests {
+		if affected[current.frame] && (loader == "" || current.frame != id || current.loader != loader) {
 			delete(i.page.requests, request)
 		}
 	}

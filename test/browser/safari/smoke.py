@@ -151,16 +151,31 @@ def install_runtime(driver):
 
 def wait_for_pixels(driver, expected):
     def pixel():
-        return driver.script("""
-            const image = document.querySelector(arguments[0]);
-            if (!image?.complete || !image.naturalWidth || !image.naturalHeight ||
-                !image.getBoundingClientRect().width || !image.getBoundingClientRect().height) return null;
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 1;
-            const context = canvas.getContext('2d');
-            context.drawImage(image, image.naturalWidth >> 1, image.naturalHeight >> 1, 1, 1, 0, 0, 1, 1);
-            return Array.from(context.getImageData(0, 0, 1, 1).data);
-        """, IMAGE)
+        return driver.command("POST", "/execute/async", {
+            "script": """
+                const [selector, done] = arguments;
+                const image = document.querySelector(selector);
+                if (!image?.complete || !image.naturalWidth || !image.naturalHeight ||
+                    !image.getBoundingClientRect().width || !image.getBoundingClientRect().height) {
+                    done(null);
+                    return;
+                }
+                const source = image.currentSrc;
+                image.decode().then(() => {
+                    if (image.currentSrc !== source) { done(null); return; }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 1;
+                    const context = canvas.getContext('2d');
+                    try {
+                        context.drawImage(image, image.naturalWidth >> 1, image.naturalHeight >> 1, 1, 1, 0, 0, 1, 1);
+                        done(Array.from(context.getImageData(0, 0, 1, 1).data));
+                    } catch (error) {
+                        done(null);
+                    }
+                }, () => done(null));
+            """,
+            "args": [IMAGE],
+        })
 
     def matches():
         actual = pixel()

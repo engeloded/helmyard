@@ -29,6 +29,7 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
   const targets: { session: string; type: string; url: string; parent: string }[] = []
   const workerContexts = new Set<string>()
   const committedURLs = new Set<string>()
+  const documentResponses = new Set<string>()
   page.on('websocket', (socket) => {
     if (!new URL(socket.url()).pathname.endsWith('/browser/inspect')) return
     const sent = new Map<number, string>()
@@ -46,6 +47,9 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
       }
       if (message.method === 'Page.frameNavigated' && !message.params.frame.parentId) {
         committedURLs.add(message.params.frame.url)
+      }
+      if (message.method === 'Network.responseReceived' && message.params.type === 'Document') {
+        documentResponses.add(message.params.response.url)
       }
       if (message.sessionId && message.method === 'Runtime.executionContextCreated') {
         workerContexts.add(message.sessionId)
@@ -94,13 +98,14 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
 
   await checkNetwork(page, inspector)
   if (browserName === 'chromium') await checkSources(page, inspector)
-  await checkApplication(inspector)
+  await checkApplication(inspector, browserName === 'firefox')
   await checkEmulation(page, inspector)
 
   await address.fill(origin + '/next')
   await address.press('Enter')
   await expect(address).toHaveValue(origin + '/next')
   await expect.poll(() => committedURLs.has(origin + '/next')).toBe(true)
+  await expect.poll(() => documentResponses.has(origin + '/next')).toBe(true)
   await consoleCommand(page, inspector, 'document.title + "-after-navigation"', 'Second fixture-after-navigation')
   await toggle.click()
   await expect(page.getByTitle('Chromium DevTools')).toHaveCount(0)
@@ -115,7 +120,7 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
     !!parent && workerContexts.has(session))).toBe(true)
   await expect.poll(workerReady).toBe(true)
   const contexts = inspector.getByRole('button', { name: /^JavaScript context:/ }).first()
-  await contexts.click()
+  await contexts.press('Enter')
   await inspector.getByText('worker.js', { exact: false }).filter({ visible: true }).first().click()
   await consoleCommand(page, inspector, 'globalThis.fixtureValue', 'synthetic-worker-result')
   console.log('Owned dedicated worker reported by hosted frontend attachment')
@@ -197,18 +202,20 @@ async function checkSources(page: Page, inspector: FrameLocator) {
   console.log('Sources line breakpoint, paused and resumed')
 }
 
-async function checkApplication(inspector: FrameLocator) {
+async function checkApplication(inspector: FrameLocator, refresh: boolean) {
   await selectTab(inspector, 'Application')
   const local = inspector.getByRole('treeitem', { name: 'Local storage', exact: true })
   await local.click()
   await local.press('ArrowRight')
   await inspector.getByRole('treeitem', { name: /127\.0\.0\.1/ }).first().click()
+  if (refresh) await inspector.getByRole('button', { name: 'Refresh', exact: true }).press('Enter')
   await expect(inspector.getByRole('cell', { name: 'synthetic-storage-value', exact: true })).toBeVisible()
 
   const cookies = inspector.getByRole('treeitem', { name: 'Cookies', exact: true })
   await cookies.click()
   await cookies.press('ArrowRight')
   await inspector.getByRole('treeitem', { name: /127\.0\.0\.1/ }).last().click()
+  if (refresh) await inspector.getByRole('button', { name: 'Refresh', exact: true }).press('Enter')
   await expect(inspector.getByRole('cell', { name: 'synthetic-cookie-value', exact: true })).toBeVisible()
   console.log('Application local storage and HttpOnly cookie')
 }

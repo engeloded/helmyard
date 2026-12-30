@@ -17,10 +17,11 @@ import (
 // Pair identifies a verified Chromium build. Revision is the Chromium revision
 // returned by CDP Browser.getVersion.
 type Pair struct {
-	Dir        string
-	Executable string
-	Version    string
-	Revision   string
+	Dir            string
+	Executable     string
+	Version        string
+	Revision       string
+	FrontendDigest string
 }
 
 // Status describes the host and its active installation.
@@ -41,9 +42,9 @@ type Store struct {
 }
 
 func New(dataDir string) *Store {
-	s := &Store{dir: filepath.Join(dataDir, "browser", "runtime"), prepare: prepareRelease}
-	if r, ok := offeredRelease(runtime.GOOS, runtime.GOARCH); ok {
-		s.releases = map[string]release{chromiumVersion: r}
+	s := &Store{dir: filepath.Join(dataDir, "browser", "runtime"), prepare: prepareRelease,
+		releases: releasesFor(chromiumCatalog, runtime.GOOS, runtime.GOARCH)}
+	if _, ok := s.releases[chromiumVersion]; ok {
 		s.offered = chromiumVersion
 	}
 	return s
@@ -231,7 +232,7 @@ func checkExecutable(path string) error {
 }
 
 func (r release) pair(dir, version string) Pair {
-	return Pair{Dir: dir, Executable: filepath.Join(dir, r.executable), Version: version, Revision: r.revision}
+	return Pair{Dir: dir, Executable: filepath.Join(dir, r.executable), Version: version, Revision: r.revision, FrontendDigest: r.frontendDigest}
 }
 
 var errNotInstalled = errors.New("Chromium is not installed")

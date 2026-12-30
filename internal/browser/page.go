@@ -17,6 +17,16 @@ func (m *Manager) captureLocked(ctx context.Context, tgt *pageTarget) error {
 	}, nil)
 }
 
+func browserEvent(e cdpEvent) bool {
+	switch e.Method {
+	case "Target.attachedToTarget", "Target.detachedFromTarget",
+		"Page.screencastFrame", "Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired",
+		"Browser.downloadWillBegin", "Page.fileChooserOpened", "Page.javascriptDialogOpening":
+		return true
+	}
+	return false
+}
+
 func (m *Manager) watch(child *chromium) {
 	for {
 		select {

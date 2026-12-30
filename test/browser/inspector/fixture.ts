@@ -36,7 +36,7 @@ export async function startFixture() {
     switch (request.url) {
       case '/target.js': return reply(response, 'text/javascript', script)
       case '/response': return reply(response, 'text/plain', 'synthetic-network-response')
-      case '/style.css': return reply(response, 'text/css', '#sample { color: rgb(12, 34, 56); }')
+      case '/style.css': return reply(response, 'text/css', '#sample { color: rgb(12, 34, 56); } body::after { content: ""; display: block; width: 2px; height: 2px; animation: marker 1s infinite alternate; } @keyframes marker { from { background: #222; } to { background: #ccc; } }')
       case '/worker.js':
         return reply(response, 'text/javascript',
           "globalThis.fixtureValue = 'synthetic-worker-result'; postMessage(fixtureValue); fetch('/worker-ready');")
