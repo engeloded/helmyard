@@ -382,7 +382,7 @@ export function SessionDetailPage() {
       </Button>
     </Tip>
   )
-  const heading = (
+  const heading = (showQuota: boolean) => (
     <h1 className="text-xl font-semibold flex flex-wrap md:text-2xl items-center gap-2 md:gap-3">
       {currentSession ? (
         // Keep a rename draft tied to its session when the router reuses this page.
@@ -411,7 +411,7 @@ export function SessionDetailPage() {
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
         </span>
       )}
-      <QuotaUsed quota={isAway ? undefined : liveRow?.quota} className="text-xs font-normal text-muted-foreground" />
+      {showQuota && <QuotaUsed quota={isAway ? undefined : liveRow?.quota} className="text-xs font-normal text-muted-foreground" />}
     </h1>
   )
   const sessionActions = currentSession && (
@@ -485,9 +485,10 @@ export function SessionDetailPage() {
       {titleHidden && !oneLine && (
         // The line is lower than a finger needs, for the terminal's sake.
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
-          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
-          <ServerLabel of={sessionId} className="max-w-28" />
-          {currentSession && !isAway && <SessionBadge view={stands} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+          <h1 className="min-w-[4ch] flex-1 truncate text-sm font-semibold">{title}</h1>
+          {aroundTerminal === 'name' && <QuotaUsed quota={isAway ? undefined : liveRow?.quota} short className="shrink-0 whitespace-nowrap text-xs font-normal text-muted-foreground" />}
+          <ServerLabel of={sessionId} className="max-w-28 overflow-hidden" />
+          {currentSession && !isAway && <SessionBadge compact view={stands} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
           {aroundTerminal === 'name' && viewSwitch && (
             // The area to tap goes over the corner of the terminal.
             <button
@@ -503,7 +504,7 @@ export function SessionDetailPage() {
       {!titleHidden && (
         <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && hasSidebar && 'pt-3')}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <div className="min-w-0 flex-1 basis-60">{heading}</div>
+            <div className="min-w-0 flex-1 basis-60">{heading(true)}</div>
             {changesButton}
             {inChat && currentSession && <ChatTextSize />}
             {viewSwitch}
@@ -527,7 +528,7 @@ export function SessionDetailPage() {
         >
           <SheetTitle className="text-sm text-muted-foreground">Session actions</SheetTitle>
           <SheetDescription className="sr-only">Manage this session and view its details.</SheetDescription>
-          {heading}
+          {heading(false)}
           {inChat && <ChatTextSize className="min-tap-44 self-start" />}
           {aroundTerminal === 'nothing' && !inChat && viewSwitch && <div className="flex">{viewSwitch}</div>}
           <div className="flex flex-wrap items-start gap-1">
