@@ -393,3 +393,15 @@ func TestWindowOfAModel(t *testing.T) {
 		t.Error("the id to ask for")
 	}
 }
+
+func TestClaudeResizeDoesNotConfirmAnOlderReply(t *testing.T) {
+	before := strings.Split("\n◦ Working…\n────\n❯ \n────", "\n")
+	for _, after := range [][]string{
+		strings.Split("❯ /model\n  ⎿ Set model to Haiku 5.5 for this session only with low effort\n◦ Working…\n────\n❯ \n────", "\n"),
+		strings.Split("❯ /model\n  ⎿ Set model to Haiku 5.5 for this session only with low effort\n────────\n❯ \n────────", "\n"),
+	} {
+		if claudeChosen(before, after, ModelChoice{Model: Model{Runs: "Haiku 5.5"}, Effort: "low"}) {
+			t.Error("older reply exposed by a resize confirmed the selection")
+		}
+	}
+}

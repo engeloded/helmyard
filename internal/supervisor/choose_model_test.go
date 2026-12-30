@@ -112,6 +112,9 @@ func choosingFixture(t *testing.T, menu *modelMenuShown) (*Supervisor, *tap, sto
 	k := newTalk(t)
 	shorten(t, map[*time.Duration]time.Duration{&dialogWait: 100 * time.Millisecond, &dialogPoll: time.Millisecond, &modelProofWait: 50 * time.Millisecond})
 	sup, tap, row := k.Supervisor, k.tap, k.row
+	if !menu.open {
+		tap.view = menu.view()
+	}
 	models := []harness.Model{{ID: "sonnet", Name: "Sonnet 5.6", Runs: "Sonnet 5.6"}}
 	for _, name := range []string{"Opus 5.6", "Haiku 5.5", "Opus 5"} {
 		models = append(models, harness.Model{ID: strings.ToLower(name), Name: name, Runs: name, Efforts: menuEfforts})

@@ -96,7 +96,11 @@ func checkNativeLiveSettings(t *testing.T, h store.Harness) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer sup.Kill(ctx, row.ID, supervisor.KillOptions{})
+	defer func() {
+		if _, err := sup.Kill(ctx, row.ID, supervisor.KillOptions{}); err != nil {
+			t.Errorf("stop private agent: %v", err)
+		}
+	}()
 	screen := func() string {
 		out, _ := exec.Command("tmux", "-S", serverTmux.Socket(), "capture-pane", "-p", "-t", "="+row.TmuxSession+":").Output()
 		return blankLines.ReplaceAllString(strings.TrimSpace(string(out)), "\n")

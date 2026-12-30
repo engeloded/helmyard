@@ -355,6 +355,16 @@ func claudeModelReplyOf(rows []string) (reply claudeModelReply) {
 	return reply
 }
 
+// claudeViewportWidth reads the width of the rule below the composer.
+func claudeViewportWidth(rows []string) int {
+	for _, row := range slices.Backward(rows) {
+		if strings.HasPrefix(row, "────") {
+			return len(strings.TrimRight(row, " "))
+		}
+	}
+	return 0
+}
+
 func claudeChosen(before, rows []string, want ModelChoice) bool {
 	matches := func(set Setup) bool {
 		return set.Model == want.Model.Runs && (want.Model.Window == "" || set.Window == want.Model.Window) &&
@@ -362,6 +372,11 @@ func claudeChosen(before, rows []string, want ModelChoice) bool {
 	}
 	if live := claudeModelNotice(rows); live.Model != "" {
 		return live != claudeModelNotice(before) && matches(live)
+	}
+	// Resizing can expose or reflow an older command in scrollback. In that
+	// case only the live notice above can prove the selection.
+	if len(before) > 0 && (len(rows) != len(before) || claudeViewportWidth(rows) != claudeViewportWidth(before)) {
+		return false
 	}
 	reply, previous := claudeModelReplyOf(rows), claudeModelReplyOf(before)
 	fresh := reply.commands > previous.commands || reply.setup != previous.setup || !previous.sessionOnly
