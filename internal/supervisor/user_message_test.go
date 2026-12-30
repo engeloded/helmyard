@@ -164,6 +164,20 @@ func TestChatSendUsesReceiptIfTerminalSubmittedFirst(t *testing.T) {
 	}
 }
 
+func TestChatDoesNotConfirmAnUnpressedCommandFromAnEmptyComposer(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.pasted = claudeEmpty
+	k.onPaste = func() {
+		k.write(t, claudeFinished+`{"type":"system","subtype":"informational","content":"a new notice"}`+"\n")
+	}
+
+	sent := k.send(t, UserMessage{Text: "/compact"})
+	if sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 0 {
+		t.Fatalf("outcome=%s reason=%s submitted=%v", sent.Outcome, sent.Reason, k.submitted)
+	}
+}
+
 func TestChatSendReturnsTerminalErrorWithoutClaimingItWasUnsent(t *testing.T) {
 	k := newTalk(t)
 	k.fresh(t)

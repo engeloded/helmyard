@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
@@ -135,7 +134,10 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 	if refusal != "" {
 		return delivery{outcome: store.MessageRefused, why: refusal, detail: detail, err: err}
 	}
-	if err != nil {
+	// If another user may have submitted, require a real receipt. An empty composer alone
+	// cannot establish that they ran a command.
+	checkReceiptOnly := e.byUser && !e.shell && errors.Is(err, tmux.ErrNotSubmitted)
+	if err != nil && !checkReceiptOnly {
 		return delivery{outcome: store.MessageUnconfirmed, err: err}
 	}
 	var d delivery
@@ -143,7 +145,7 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 		if e.shell {
 			d = s.awaitShellLine(ctx, to, e)
 		} else {
-			d = s.awaitReceipt(ctx, to, e)
+			d = s.awaitReceipt(ctx, to, e, !checkReceiptOnly)
 		}
 		return nil
 	}); err != nil {
@@ -161,7 +163,7 @@ func (s *Supervisor) typeAndRelease(ctx context.Context, id string, room *boxRoo
 	detail, settled := s.inputFailure(ctx, to)
 	if !settled {
 		// Something other than this attempt could have sent the draft. Look for its receipt.
-		return to, "", "", nil
+		return to, "", "", err
 	}
 	return to, store.RefusedNotSubmitted, detail, nil
 }
@@ -223,14 +225,11 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, room *boxRoom, 
 		return to, refusal, err
 	}
 	err = guard.Do("typing a message", func() error { return s.submitIn(typing, room, to, e) })
-	if errors.Is(err, tmux.ErrNotSubmitted) {
-		// Clear an accidental shell draft only when it is exactly this paste and nobody else typed.
+	if err != nil && !e.byUser {
+		// Preserve the inter-session delivery behavior. Chat instead leaves the terminal
+		// alone after a failed send, since its composer can contain newer input.
 		_ = guard.Do("clearing the box after a message", func() error {
-			shown, viewErr := s.input.View(ctx, to.pane)
-			text, visible := harness.BoxText(shown)
-			if viewErr == nil && visible && strings.TrimSpace(text) == strings.TrimSpace(e.text) &&
-				strings.TrimSpace(text) != "" && harness.InShellMode(shown) && !harness.BoxCut(shown) &&
-				!s.terminalUsedSince(ctx, to) {
+			if shown, viewErr := s.input.View(ctx, to.pane); viewErr == nil && harness.RunsWith(shown, e.text) {
 				s.clearBox(ctx, to)
 			}
 			return nil

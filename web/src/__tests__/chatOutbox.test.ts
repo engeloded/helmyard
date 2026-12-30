@@ -77,6 +77,15 @@ describe('sending', () => {
     expect(localStorage).toHaveLength(0)
   })
 
+  it('restores whitespace in a photo-only draft exactly', async () => {
+    api.uploadChatPhoto.mockResolvedValue('p.png')
+    api.sendChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'not-submitted' })
+    const box = written('  \n ')
+    await box.addPhotos([picture()])
+    await box.send()
+    expect(box.get()).toMatchObject({ text: '  \n ', photos: ['p.png'], outgoing: undefined })
+  })
+
   it('preserves a newer draft when no terminal error can be read', async () => {
     api.sendChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'not-submitted' })
     const box = written('  first')
@@ -619,6 +628,17 @@ describe('an earlier message written anew', () => {
       text: '  replacement  \n\nnewer draft\n\nsaved draft',
       photos: ['old.png', 'new.png'], outgoing: undefined,
     })
+  })
+
+  it('keeps a leading bang literal and unchanged when retrying a failed replacement', async () => {
+    api.editChatMessage.mockResolvedValue(sent('refused', { reason: 'not-submitted', went_back: true }))
+    api.sendChatMessage.mockResolvedValue(sent('delivered'))
+    const box = editing()
+    box.write('!explain this')
+    await box.send()
+    expect(box.get().text).toBe('!explain this')
+    await box.send()
+    expect(api.sendChatMessage).toHaveBeenCalledWith('s1', { id: ID, photos: [], text: '!explain this' })
   })
 
   it('may have arrived when the agent went back and nobody knows more', async () => {

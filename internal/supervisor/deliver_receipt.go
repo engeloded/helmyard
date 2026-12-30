@@ -13,8 +13,8 @@ import (
 // awaitReceipt looks for the message in the agent's conversation. A command the user sent may
 // start no turn there, but it leaves the input box: that is empty again, or a menu is in its
 // place. One that the agent does not know stays there, or the agent says so.
-func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand) delivery {
-	command := e.byUser && harness.IsCommand(e.text)
+func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand, submitKeyPressed bool) delivery {
+	command := submitKeyPressed && e.byUser && harness.IsCommand(e.text)
 	boxSeen, sent, taken := time.Now(), time.Now(), false
 	for deadline := time.Now().Add(turnStartWait); ; time.Sleep(turnStartPoll) {
 		talks := s.withNewTalks(to)
