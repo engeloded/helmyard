@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
+import { linksSuppressingPointerClicks } from '@/lib/workspace/clicks'
 
 const HOLD_MS = 500
 const MOVE_LIMIT = 10
@@ -7,7 +8,6 @@ const MOVE_LIMIT = 10
 export function useRowHold(enabled: boolean, open: () => void) {
   const pending = useRef<{ timer: number; id: number; x: number; y: number } | null>(null)
   const touch = useRef(false)
-  const held = useRef(false)
 
   useEffect(() => () => {
     window.clearTimeout(pending.current?.timer)
@@ -20,17 +20,18 @@ export function useRowHold(enabled: boolean, open: () => void) {
     pending.current = null
   }
 
-  return enabled ? {
-    onPointerDown(event: PointerEvent) {
+  return {
+    onPointerDown(event: PointerEvent<HTMLAnchorElement>) {
       if (!event.isPrimary) return
       window.clearTimeout(pending.current?.timer)
       pending.current = null
       touch.current = event.pointerType === 'touch'
-      held.current = false
-      if (!touch.current) return
+      const link = event.currentTarget
+      linksSuppressingPointerClicks.delete(link)
+      if (!enabled || !touch.current) return
       const timer = window.setTimeout(() => {
         pending.current = null
-        held.current = true
+        linksSuppressingPointerClicks.add(link)
         open()
       }, HOLD_MS)
       pending.current = { timer, id: event.pointerId, x: event.clientX, y: event.clientY }
@@ -48,15 +49,14 @@ export function useRowHold(enabled: boolean, open: () => void) {
     onContextMenu(event: MouseEvent) {
       // Some browsers report a touch callout as a MouseEvent without a pointer type.
       const pointerType = (event.nativeEvent as Partial<globalThis.PointerEvent>).pointerType
-      if (pointerType ? pointerType !== 'touch' : !touch.current) return
+      if (!enabled || (pointerType ? pointerType !== 'touch' : !touch.current)) return
       event.preventDefault()
       event.stopPropagation()
     },
-    onClickCapture(event: MouseEvent) {
-      if (!held.current || event.detail === 0) return
-      held.current = false
+    onClickCapture(event: MouseEvent<HTMLAnchorElement>) {
+      if (event.detail === 0 || !linksSuppressingPointerClicks.has(event.currentTarget)) return
       event.preventDefault()
       event.stopPropagation()
     },
-  } : {}
+  }
 }

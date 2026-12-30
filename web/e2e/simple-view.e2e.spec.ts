@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { agentSizes, expectWholeScreen, launchFakeAgent } from './agent-terminal'
 import { claudeTalk, log, needsPermission, PHONE, sessionURL, waits } from './chat-talk'
 import { openSessionList, authenticate, daemonApi, inTerminal, kill, launch, loadState } from './helpers'
+import { expectFocused, panes, pick } from './tabs'
 
 // The workspace against a private daemon: the desktop sidebar and the phone's full session list.
 
@@ -187,6 +188,8 @@ test.describe('on a wide touchscreen', () => {
     await authenticate(page)
     const roster = page.locator('[data-sidebar] [data-session-list]')
     const links = roster.locator('a[data-item]')
+    await expect(links).toHaveCount(9)
+    await expect(roster.getByRole('region', { name: 'Starting or stopping' })).toHaveCount(0)
     const touch = await page.context().newCDPSession(page)
     const pointOf = async (link: typeof links) => {
       const box = (await link.boundingBox())!
@@ -211,7 +214,9 @@ test.describe('on a wide touchscreen', () => {
       await expect(menu).toHaveCount(0)
       await expect(page).toHaveURL(loadState().baseURL + '/')
 
-      const link = links.last()
+      // The roster can reorder as the fixture sessions settle.
+      const ref = await links.last().getAttribute('data-item')
+      const link = roster.locator(`a[data-item="${ref}"]`)
       await link.scrollIntoViewIfNeeded()
       const trigger = link.locator('..').locator('[data-row-menu]')
       await expect(trigger).toBeVisible()
@@ -226,6 +231,24 @@ test.describe('on a wide touchscreen', () => {
       await expect(page).toHaveURL(loadState().baseURL + '/')
       await page.keyboard.press('Escape')
       await expect(trigger).toBeFocused()
+
+      const heldName = await link.getAttribute('data-name')
+      const paneName = heldName === 'sidebar touch 0' ? 'sidebar touch 1' : 'sidebar touch 0'
+      await page.keyboard.press('Alt+Shift+KeyD')
+      await pick(page, paneName)
+      await expect(panes(page)).toHaveCount(2)
+      await expectFocused(page, paneName)
+      await link.scrollIntoViewIfNeeded()
+      await start(await pointOf(link))
+      await page.clock.runFor(600)
+      await expect(menu).toBeVisible()
+      // If the browser sends a compatibility click to the original link, it reaches
+      // the workspace's document listener before React's row handler.
+      await link.dispatchEvent('click', { button: 0, detail: 1 })
+      await end()
+      await page.clock.runFor(300)
+      await expectFocused(page, paneName)
+      await expect(menu).toBeVisible()
     } finally {
       await touch.detach()
     }
