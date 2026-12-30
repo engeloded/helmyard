@@ -58,6 +58,7 @@ var oldRows = [][]string{
 	{`INSERT INTO preferences VALUES('test-choice','on','` + oldTime + `')`},
 	{`INSERT INTO seen_turns VALUES('z','c-z','` + oldTime + `')`},
 	{`INSERT INTO editor_folders VALUES('z','/w')`},
+	{`INSERT INTO agent_names(session_id, seen) VALUES('z','agent title')`},
 }
 
 // oldDatabase makes the database as a program of that version left it.

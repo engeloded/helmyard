@@ -50,6 +50,17 @@ function renderSessions() {
   return renderHome('/sessions')
 }
 
+it('leaves quota out of session cards', async () => {
+  const session = make({ id: 'a', label: 'Bakery dispatch', harness: 'codex' })
+  world.snapshot = snapshotOf([{ ...session, quota: [{ window: 'weekly', used_percent: 61 }] }], {
+    groups: [groupOf('bakery', ['a'])],
+    needs_you: [waitOf({ ledger_id: 'a', name: 'Bakery dispatch' })],
+  })
+  const { container } = renderHome()
+  await screen.findByRole('link', { name: 'Open session Bakery dispatch' })
+  expect(container.querySelector('[data-quota]')).toBeNull()
+})
+
 const rows = (region: HTMLElement) => within(region).getAllByRole('link', { name: /^Open session / }).map((link) => link.textContent)
 
 describe('Overview hierarchy', () => {
@@ -641,7 +652,7 @@ describe('HomePage with other servers', () => {
 
   it('claims nothing of how those of a server that is away stand', async () => {
     world.snapshot = both()
-    world.snapshot = { ...world.snapshot, groups: world.snapshot.groups.map((group) => ({ ...group, needs_you: 1 })), sessions: world.snapshot.sessions.map((s) => (s.id === 'a' ? s : { ...s, paused: { since: '2026-06-27T10:00:00Z' }, quota: [{ window: 'weekly' as const, used_percent: 61 }] })) }
+    world.snapshot = { ...world.snapshot, groups: world.snapshot.groups.map((group) => ({ ...group, needs_you: 1 })), sessions: world.snapshot.sessions.map((s) => (s.id === 'a' ? s : { ...s, paused: { since: '2026-06-27T10:00:00Z' } })) }
     world.servers = [{ ...there, state: 'offline' }]
     const { container } = renderSessions()
     await screen.findByRole('region', { name: 'there' })
@@ -649,7 +660,6 @@ describe('HomePage with other servers', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
     expect(within(screen.getByRole('region', { name: 'there' })).queryByText(/waiting/)).toBeNull()
     expect(screen.queryByText(/usage limit/)).toBeNull()
-    expect(container.querySelector('[data-quota]')).toBeNull()
     const far = container.querySelector<HTMLElement>('[data-session="kf3x9a~b"]')!
     expect(within(far).getByText('not known')).toBeInTheDocument()
     expect(within(far).queryByText('needs you')).toBeNull()

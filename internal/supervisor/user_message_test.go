@@ -36,7 +36,7 @@ func TestSendFromChat(t *testing.T) {
 		outcome    store.MessageOutcome
 		reason     store.MessageRefusal
 		menu       bool
-		clears     bool // the keys that empty the box do
+		detail     string
 		leaves     bool // the agent, with its pane
 	}{
 		{name: "a message", message: UserMessage{Text: "hello"}, transcript: claudeFinished, answers: claudeStarted, typed: "hello ", outcome: store.MessageDelivered},
@@ -51,15 +51,19 @@ func TestSendFromChat(t *testing.T) {
 		{name: "a terminal that was scrolled up", message: UserMessage{Text: "hello"}, transcript: claudeFinished, scrolled: true, answers: claudeStarted, typed: "hello ", outcome: store.MessageDelivered},
 		{name: "photos", message: UserMessage{Text: "hello", Photos: []string{"/p/a.png", "/p/b.png"}}, transcript: claudeFinished,
 			pasted: harness.Screen{Styled: "────\n❯\u00a0[Image #3] [Image #4] hello\n────", CursorX: 29, CursorY: 1}, answers: claudeWithPhotos, typed: "hello ", outcome: store.MessageDelivered},
-		{name: "a photo that the agent did not take", message: UserMessage{Text: "hello", Photos: []string{"/p/a.png"}}, transcript: claudeFinished, outcome: store.MessageUnconfirmed},
+		{name: "a photo that the agent did not take", message: UserMessage{Text: "hello", Photos: []string{"/p/a.png"}}, transcript: claudeFinished, outcome: store.MessageRefused, reason: store.RefusedNotSubmitted},
 		{name: "no shell command", message: UserMessage{Text: "!ls"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0 !ls\n────", CursorX: 7, CursorY: 1},
 			typed: " !ls ", outcome: store.MessageUnconfirmed},
 		{name: "a command that starts no turn", message: UserMessage{Text: "/compact"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/compact\n────", CursorX: 11, CursorY: 1},
 			after: claudeEmpty, typed: "/compact ", outcome: store.MessageDelivered},
+		{name: "an empty composer after a command error", message: UserMessage{Text: "/compact"}, transcript: claudeFinished,
+			pasted: harness.Screen{Styled: "────\n❯\u00a0/compact\n────", CursorX: 11, CursorY: 1},
+			after:  harness.Screen{Styled: "  ⎿  Error: Cannot compact now\n" + claudeEmpty.Styled, CursorX: claudeEmpty.CursorX, CursorY: claudeEmpty.CursorY + 1},
+			typed:  "/compact ", outcome: store.MessageUnconfirmed, detail: "Error: Cannot compact now"},
 		{name: "a command with a menu", message: UserMessage{Text: "/rewind"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/rewind\n────", CursorX: 10, CursorY: 1},
 			after: claudeMenu, typed: "/rewind ", outcome: store.MessageDelivered, menu: true},
 		{name: "a command the agent does not know", message: UserMessage{Text: "/what"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/what\n────", CursorX: 8, CursorY: 1},
-			clears: true, typed: "/what ", outcome: store.MessageRefused, reason: store.RefusedCommand},
+			typed: "/what ", outcome: store.MessageUnconfirmed},
 		{name: "a command that stays in the box", message: UserMessage{Text: "/what"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/what\n────", CursorX: 8, CursorY: 1},
 			typed: "/what ", outcome: store.MessageUnconfirmed},
 		{name: "a command with a hint", message: UserMessage{Text: "/clear"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/clear  \x1b[38;5;248m[name]\x1b[39m\n────", CursorX: 9, CursorY: 1},
@@ -67,7 +71,7 @@ func TestSendFromChat(t *testing.T) {
 		{name: "a command with an emoji and a hint", message: UserMessage{Text: "/note 👨‍👩‍👧 hi"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/note 👨‍👩‍👧 hi  \x1b[38;5;248m[when]\x1b[39m\n────", CursorX: 14, CursorY: 1},
 			after: claudeEmpty, typed: "/note 👨‍👩‍👧 hi ", outcome: store.MessageDelivered},
 		{name: "a command that someone typed after", message: UserMessage{Text: "/clear"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/clear wait\n────", CursorX: 13, CursorY: 1},
-			outcome: store.MessageUnconfirmed},
+			outcome: store.MessageRefused, reason: store.RefusedNotSubmitted},
 		{name: "a command that Claude says it does not know", message: UserMessage{Text: "/what"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/what\n────", CursorX: 8, CursorY: 1},
 			answers: `{"type":"system","subtype":"informational","content":"Unknown command: /what"}` + "\n", after: claudeEmpty, typed: "/what ", outcome: store.MessageRefused, reason: store.RefusedCommand},
 		{name: "a command that ends the agent", message: UserMessage{Text: "/gone"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/gone\n────", CursorX: 8, CursorY: 1},
@@ -99,12 +103,6 @@ func TestSendFromChat(t *testing.T) {
 			if tc.pasted.Styled != "" {
 				k.pasted = tc.pasted
 			}
-			k.onKey = func(string) error {
-				if tc.clears {
-					k.view = claudeEmpty
-				}
-				return nil
-			}
 			k.onSubmit = func() error {
 				if tc.after.Styled != "" {
 					k.view = tc.after
@@ -122,6 +120,9 @@ func TestSendFromChat(t *testing.T) {
 			if sent.Outcome != tc.outcome || sent.Reason != tc.reason || sent.OpenedMenu != tc.menu {
 				t.Errorf("sent = %s %s menu=%v, want %s %s menu=%v", sent.Outcome, sent.Reason, sent.OpenedMenu, tc.outcome, tc.reason, tc.menu)
 			}
+			if sent.Detail != tc.detail || len(k.keys) != 0 {
+				t.Errorf("detail %q (want %q), cleanup keys %v", sent.Detail, tc.detail, k.keys)
+			}
 			if recorded, err := k.SentFromChat(k.row.ID, sent.ID); err != nil || recorded != sent.SessionMessage {
 				t.Errorf("recorded %+v, %v; want %+v", recorded, err, sent.SessionMessage)
 			}
@@ -136,6 +137,91 @@ func TestSendFromChat(t *testing.T) {
 				t.Errorf("photos %q", k.photos)
 			}
 		})
+	}
+}
+
+func TestChatSendReturnsNewTerminalErrorBeforeSubmit(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.pasted = claudeEmpty
+	k.pasted.Styled = "  ⎿  Error: Could not process the attachment.\n" + k.pasted.Styled
+	k.pasted.CursorY++
+
+	sent := k.send(t, UserMessage{Text: "hello", Photos: []string{"/p/a.png"}})
+	if sent.Outcome != store.MessageRefused || sent.Reason != store.RefusedNotSubmitted || sent.Detail != "Error: Could not process the attachment." || len(k.submitted) != 0 {
+		t.Fatalf("outcome=%s reason=%s submitted=%v", sent.Outcome, sent.Reason, k.submitted)
+	}
+}
+
+func TestChatSendUsesReceiptIfTerminalSubmittedFirst(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.pasted = claudeEmpty
+	k.onPaste = func() { k.write(t, claudeFinished+claudeStarted) }
+
+	sent := k.send(t, UserMessage{Text: "hello"})
+	if sent.Outcome != store.MessageDelivered || len(k.submitted) != 0 {
+		t.Fatalf("outcome=%s reason=%s submitted=%v", sent.Outcome, sent.Reason, k.submitted)
+	}
+}
+
+func TestChatDoesNotConfirmAnUnpressedSendFromAnOlderQueueEntry(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.write(t, claudeWorking+claudeQueued)
+	k.pasted = claudeEmpty
+	k.onPaste = func() {
+		k.write(t, claudeWorking+claudeQueued+`{"type":"system","subtype":"informational","content":"new notice"}`+"\n")
+	}
+
+	sent := k.send(t, UserMessage{Text: "hello"})
+	if sent.Outcome != store.MessageUnconfirmed || sent.Queued || len(k.submitted) != 0 {
+		t.Fatalf("outcome=%s reason=%s queued=%v submitted=%v", sent.Outcome, sent.Reason, sent.Queued, k.submitted)
+	}
+}
+
+func TestChatDoesNotConfirmAnEmptyCommandComposerWithAmbiguousError(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.view.Styled = "  ⎿  Error: Cannot compact now\n" + k.view.Styled
+	k.view.CursorY++
+	k.pasted = harness.Screen{Styled: "────\n❯\u00a0/compact\n────", CursorX: 11, CursorY: 1}
+	after := k.view
+	k.onSubmit = func() error { k.view = after; return nil }
+
+	sent := k.send(t, UserMessage{Text: "/compact"})
+	if sent.Outcome != store.MessageUnconfirmed || sent.Detail != "" || len(k.submitted) != 1 {
+		t.Fatalf("outcome=%s detail=%q submitted=%v", sent.Outcome, sent.Detail, k.submitted)
+	}
+}
+
+func TestChatDoesNotConfirmAnUnpressedCommandFromAnEmptyComposer(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.pasted = claudeEmpty
+	k.onPaste = func() {
+		k.write(t, claudeFinished+`{"type":"system","subtype":"informational","content":"a new notice"}`+"\n")
+	}
+
+	sent := k.send(t, UserMessage{Text: "/compact"})
+	if sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 0 {
+		t.Fatalf("outcome=%s reason=%s submitted=%v", sent.Outcome, sent.Reason, k.submitted)
+	}
+}
+
+func TestChatSendReturnsTerminalErrorWithoutClaimingItWasUnsent(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.onSubmit = func() error {
+		k.view = claudeEmpty
+		k.view.Styled = "  ⎿  Error: Could not read the input.\n" + k.view.Styled
+		k.view.CursorY++
+		return nil
+	}
+
+	sent := k.send(t, UserMessage{Text: "hello"})
+	if sent.Outcome != store.MessageUnconfirmed || sent.Detail != "Error: Could not read the input." || len(k.submitted) != 1 {
+		t.Fatalf("outcome=%s detail=%q submitted=%v", sent.Outcome, sent.Detail, k.submitted)
 	}
 }
 

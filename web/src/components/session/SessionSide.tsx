@@ -1,4 +1,5 @@
 import { useAway } from '@/hooks/useAway'
+import { OpenShell } from '@/components/OpenShell'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
 import type { EditorChoice } from '@/hooks/useEditorFolder'
@@ -20,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { ChangesParts, Part, useChanges } from './Changes'
+import { SessionPullPart } from './SessionPullPart'
 import { Tip } from '@/components/ui/tip'
 
 const ABOUT_EVERY_MS = 60_000
@@ -47,6 +49,7 @@ export function SessionSide({ session, stamp, editor, onLeave, onCount, unfolds 
   return (
     <div className="divide-y divide-border">
       <FolderPart session={session} editor={editor} />
+      <SessionPullPart sessionId={id} />
       <ChangesParts sessionId={id} cwd={session.cwd} changes={changes} unfolds={unfolds} />
       {about.error && !about.data && <Problem>{about.error}</Problem>}
       {about.data && <AboutParts about={about.data} onLeave={onLeave} />}
@@ -93,6 +96,7 @@ function FolderPart({ session, editor }: { session: Session; editor?: EditorChoi
         {hasEditor && editor && <EditorFolderMenu editor={editor} className="h-8" />}
         {hasEditor && <NewWindowButton label="Open editor in new window" path={editorPagePath(target.folder, target.session)} />}
       </div>
+      <OpenShell folders={[cwd]} server={serverOf(session.id)} place="this folder" ticket_key={session.ticket_key} group={session.group_name} />
       {elsewhere && (
         <p className="truncate text-xs text-muted-foreground" title={editorFolder}>
           Editor opens {elsewhere}

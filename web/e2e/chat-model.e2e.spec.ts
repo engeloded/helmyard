@@ -197,6 +197,44 @@ for (const engine of ['webkit', 'chromium'] as const) {
   }
 }
 
+for (const agent of ['claude', 'codex'] as const) {
+  test(`${agent}: changes the model and effort during an active turn`, async ({ playwright }) => {
+    const talk = await start(agent)
+    const phone = agent === 'claude'
+    const browser = await (phone ? playwright.webkit : playwright.chromium).launch()
+    try {
+      const ctx = await browser.newContext({ ...SCREENS[phone ? 'phone' : 'desktop'], storageState: process.env[STORAGE_ENV] })
+      const page = await ctx.newPage()
+      await page.goto(`${sessionURL(talk.id)}?view=chat`)
+      const { first, second } = talk.models
+      await expect(modelButton(page, first)).toBeVisible()
+      if (agent === 'claude') {
+        keys(talk, 'BTab')
+        await expect(line(page)).toContainText('Auto')
+      }
+      typeIn(talk.tmux, 'work 45')
+      await expect(page.getByRole('log')).toContainText('work 45')
+      await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      await modelButton(page, first).click()
+      const choice = (name: string | RegExp) => page.getByRole(phone ? 'radio' : 'menuitemradio', { name })
+      await choice(new RegExp(`^${second}`)).click()
+      await expect(choice(new RegExp(`^${second}`)).first()).toHaveAttribute('aria-checked', 'true')
+      await choice('high').click()
+      await expect(choice('high')).toHaveAttribute('aria-checked', 'true')
+      if (agent === 'claude') {
+        await choice('Manual').click()
+        await expect(choice('Manual')).toHaveAttribute('aria-checked', 'true')
+      }
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      expect(fs.readFileSync(talk.file, 'utf8')).not.toMatch(/turn_aborted|Request interrupted by user|Answer to work 45/)
+    } finally {
+      await browser.close()
+      await kill(talk.id)
+    }
+  })
+}
+
 test('the context meter stays below the text and beside Send with a keyboard open', async ({ playwright }) => {
   const talk = await start('claude')
   const browser = await playwright.webkit.launch()

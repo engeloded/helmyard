@@ -13,8 +13,8 @@ const all: Healthz = { status: 'ok', github: 'on', tasks: 'jira', editor: { inst
 
 it('has a place in the menu only while it is on', () => {
   const labels = (healthz: Healthz) => navItems(healthz).map((item) => item.label)
-  expect(labels({ status: 'ok', github: 'off' })).toEqual(['Overview', 'History', 'Settings'])
-  expect(labels({ status: 'ok', github: 'on' })).toEqual(['Overview', 'History', 'Pull requests', 'Settings'])
+  expect(labels({ status: 'ok', github: 'off' })).toEqual(['Overview', 'History', 'Browser', 'Settings'])
+  expect(labels({ status: 'ok', github: 'on' })).toEqual(['Overview', 'History', 'Pull requests', 'Browser', 'Settings'])
 })
 
 describe('the dock of a phone', () => {

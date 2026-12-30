@@ -8,6 +8,7 @@ export interface Polled<T> {
   data?: T
   error: string
   reload: () => void
+  setData: (data: T) => void
 }
 
 /** usePolled reads something now, when `stamp` changes and every now and then, and not while the page
@@ -33,6 +34,12 @@ export function usePolled<T>(owner: string, stamp: string, everyMs: number, load
     )
   }, [owner])
 
+  const setData = useCallback((data: T) => {
+    asked.current += 1
+    waitingSince.current = undefined
+    setRead({ owner, data, error: '' })
+  }, [owner])
+
   useEffect(reload, [reload, stamp])
   useEffect(() => {
     const again = () => {
@@ -48,5 +55,5 @@ export function usePolled<T>(owner: string, stamp: string, everyMs: number, load
     }
   }, [reload, everyMs])
 
-  return read.owner === owner ? { data: read.data, error: read.error, reload } : { error: '', reload }
+  return read.owner === owner ? { data: read.data, error: read.error, reload, setData } : { error: '', reload, setData }
 }

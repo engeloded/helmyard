@@ -7,12 +7,12 @@ import type { Healthz } from '../api/types'
 describe('Tasks', () => {
   it('has a place in the menu only when the daemon says so', () => {
     const labels = (healthz: Healthz | null) => navItems(healthz).map((item) => item.label)
-    expect(labels(null)).toEqual(['Overview', 'History', 'Settings'])
-    expect(labels({ status: 'ok', tasks: 'off' })).toEqual(['Overview', 'History', 'Settings'])
-    expect(labels({ status: 'ok', tasks: 'jira' })).toEqual(['Overview', 'History', 'Tasks', 'Settings'])
-    expect(labels({ status: 'ok', editor: { installed: false, running: false } })).toEqual(['Overview', 'History', 'Settings'])
+    expect(labels(null)).toEqual(['Overview', 'History', 'Browser', 'Settings'])
+    expect(labels({ status: 'ok', tasks: 'off' })).toEqual(['Overview', 'History', 'Browser', 'Settings'])
+    expect(labels({ status: 'ok', tasks: 'jira' })).toEqual(['Overview', 'History', 'Tasks', 'Browser', 'Settings'])
+    expect(labels({ status: 'ok', editor: { installed: false, running: false } })).toEqual(['Overview', 'History', 'Browser', 'Settings'])
     // Also while it does not run: its page says what to do.
-    expect(labels({ status: 'ok', editor: { installed: true, running: false } })).toEqual(['Overview', 'History', 'Editor', 'Settings'])
+    expect(labels({ status: 'ok', editor: { installed: true, running: false } })).toEqual(['Overview', 'History', 'Editor', 'Browser', 'Settings'])
   })
 
   it('shows no text as HTML anywhere in the app', () => {

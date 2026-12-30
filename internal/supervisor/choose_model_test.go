@@ -112,12 +112,15 @@ func choosingFixture(t *testing.T, menu *modelMenuShown) (*Supervisor, *tap, sto
 	k := newTalk(t)
 	shorten(t, map[*time.Duration]time.Duration{&dialogWait: 100 * time.Millisecond, &dialogPoll: time.Millisecond, &modelProofWait: 50 * time.Millisecond})
 	sup, tap, row := k.Supervisor, k.tap, k.row
+	if !menu.open {
+		tap.view = menu.view()
+	}
 	models := []harness.Model{{ID: "sonnet", Name: "Sonnet 5.6", Runs: "Sonnet 5.6"}}
 	for _, name := range []string{"Opus 5.6", "Haiku 5.5", "Opus 5"} {
 		models = append(models, harness.Model{ID: strings.ToLower(name), Name: name, Runs: name, Efforts: menuEfforts})
 	}
 	keepLists(t, sup, row, models, models)
-	tap.pasted = harness.Screen{Styled: "────\n❯\u00a0/model \n────", CursorX: 9, CursorY: 1}
+	tap.pasted = harness.Screen{Styled: "  ❯ /model  Set the AI model\n────\n❯\u00a0/model\n────", CursorX: 8, CursorY: 2}
 	tap.onSubmit = func() error { menu.open = true; tap.view = menu.view(); return nil }
 	tap.onKey = func(key string) error { menu.press(key); tap.view = menu.view(); return nil }
 	return sup, tap, row
@@ -135,15 +138,15 @@ func TestChooseModel(t *testing.T) {
 		{"further up, with less effort", modelMenuShown{at: 2, effort: 2}, "opus 5.6", "low", []string{"Up", "Left", "Left", "s", "Enter"}, ModelChanged},
 		{"below the fold", modelMenuShown{at: 2}, "opus 5", "high", []string{"Down", "Enter", "Right", "Right", "s", "Enter"}, ModelChanged},
 		{"not in the menu", modelMenuShown{at: 0, extra: true, strange: true}, "opus 5", "", nil, ModelKept},
-		{"nothing of it to be seen", modelMenuShown{at: 2, unclear: "menu"}, "haiku 5.5", "", []string{"Escape"}, ModelKept},
-		{"nothing of the question to be seen", modelMenuShown{at: 2, unclear: "question"}, "haiku 5.5", "", []string{"s", "Escape", "Escape"}, ModelUnconfirmed},
+		{"nothing of it to be seen", modelMenuShown{at: 2, unclear: "menu"}, "haiku 5.5", "", []string{}, ModelOpen},
+		{"nothing of the question to be seen", modelMenuShown{at: 2, unclear: "question"}, "haiku 5.5", "", []string{"s"}, ModelOpen},
 		{"no key for this session only", modelMenuShown{at: 2, noSession: true}, "haiku 5.5", "", []string{"Escape"}, ModelKept},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			menu := tc.menu
 			sup, tap, row := choosingFixture(t, &menu)
 			got, err := sup.ChooseModel(ctx, row.ID, tc.model, tc.effort)
-			if err != nil || got.Outcome != tc.want || menu.open || menu.keepsDefault {
+			if err != nil || got.Outcome != tc.want || (tc.want != ModelOpen && menu.open) || menu.keepsDefault {
 				t.Fatalf("%+v, %v; pressed %q; %+v", got, err, tap.keys, menu)
 			}
 			if tc.keys != nil && !slices.Equal(tap.keys, tc.keys) {
@@ -161,6 +164,28 @@ func TestChooseModelTellsEffort(t *testing.T) {
 		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", tc.effort); err != nil || got != (ModelResult{Outcome: ModelChanged, Effort: tc.want}) {
 			t.Errorf("%q: %+v, %v", tc.effort, got, err)
 		}
+	}
+}
+
+func TestOldModelNoticeDoesNotConfirmLiveEffort(t *testing.T) {
+	menu := modelMenuShown{at: 2, effort: 1}
+	sup, tap, row := choosingFixture(t, &menu)
+	if err := os.WriteFile(transcriptOf(t, sup, row), []byte(claudeStarted), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := harness.Screen{Styled: "◦ Working…\n  Set model to Haiku 5.5 for this session only\n────\n❯ \n────", CursorX: 2, CursorY: 3}
+	tap.view = old
+	press := tap.onKey
+	tap.onKey = func(key string) error {
+		if menu.asks && key == "Enter" {
+			tap.view = old
+			return nil
+		}
+		return press(key)
+	}
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "high")
+	if err != nil || got != (ModelResult{Outcome: ModelUnconfirmed}) {
+		t.Errorf("old notice confirmed the new effort: %+v, %v", got, err)
 	}
 }
 
@@ -195,7 +220,7 @@ func TestChooseModelNotNow(t *testing.T) {
 		transcript string
 		want       store.MessageRefusal
 	}{
-		{"it works", claudeEmpty, claudeStarted, store.RefusedBusy},
+		{"a draft while it works", claudeDraft, claudeStarted, store.RefusedDraft},
 		{"text in the box", claudeDraft, claudeFinished, store.RefusedDraft},
 		{"a dialog", permissionShown, claudeFinished, store.RefusedBusy},
 		{"a side pane", side, claudeFinished, store.RefusedSidePane},
@@ -211,6 +236,57 @@ func TestChooseModelNotNow(t *testing.T) {
 				t.Errorf("%+v, %v; typed %q, pressed %q", got, err, tap.submitted, tap.keys)
 			}
 		})
+	}
+}
+
+func TestChooseModelWhileWorking(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		listed, unclear bool
+		want            ModelOutcome
+		keys            []string
+	}{
+		{"native command", true, false, ModelChanged, []string{"s", "Enter"}},
+		{"unrecognized slash command", false, false, ModelKept, nil},
+		{"unrecognized screen after opening", true, true, ModelOpen, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			menu := modelMenuShown{at: 2}
+			sup, tap, row := choosingFixture(t, &menu)
+			if err := os.WriteFile(transcriptOf(t, sup, row), []byte(claudeStarted), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.listed {
+				tap.pasted.Styled = strings.SplitN(tap.pasted.Styled, "\n", 2)[1]
+				tap.pasted.CursorY--
+			}
+			if tc.unclear {
+				tap.onSubmit = func() error { tap.view = harness.Screen{Styled: "Working…"}; return nil }
+			}
+			if !tc.listed {
+				tap.onKey = func(string) error { tap.view = claudeEmpty; return nil } // clear the pasted command
+			}
+			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+			if err != nil || got.Outcome != tc.want || (tap.submitKey == "Enter") != tc.listed {
+				t.Fatalf("%+v, %v; submitted with %q", got, err, tap.submitKey)
+			}
+			if tc.listed && !slices.Equal(tap.keys, tc.keys) || !tc.listed && slices.Contains(tap.keys, "Escape") {
+				t.Errorf("pressed %q", tap.keys)
+			}
+		})
+	}
+}
+
+func TestFailedSettingsSubmitLeavesNewDialogAlone(t *testing.T) {
+	sup, tap, row := choosingFixture(t, &modelMenuShown{})
+	if err := os.WriteFile(transcriptOf(t, sup, row), []byte(claudeStarted), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tap.pasted = harness.Screen{Styled: "────\n❯ /model\n────", CursorX: 8, CursorY: 1}
+	tap.onKey = func(string) error { tap.view = permissionShown; return nil }
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+	if err != nil || got.Outcome != ModelUnconfirmed || tap.submitKey != "" || !slices.Equal(tap.keys, []string{"C-u"}) {
+		t.Errorf("%+v, %v; submitted with %q; pressed %q", got, err, tap.submitKey, tap.keys)
 	}
 }
 
@@ -263,7 +339,11 @@ func TestMenuThatCanStillBeOpen(t *testing.T) {
 	} {
 		sup, tap, row := choosingFixture(t, &menu)
 		got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
-		if err != nil || got.Outcome != ModelOpen || len(tap.keys) != maxMenuEscapes {
+		wantKeys := maxMenuEscapes
+		if menu.unclear != "" {
+			wantKeys = 0
+		}
+		if err != nil || got.Outcome != ModelOpen || len(tap.keys) != wantKeys {
 			t.Errorf("%s: %+v, %v; pressed %q", name, got, err, tap.keys)
 		}
 	}

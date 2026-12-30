@@ -6,8 +6,8 @@ Each agent runs in tmux as your own user, with your own Claude or Codex login. T
 
 ## Pages
 
-- [Guide](https://engeloded.github.io/helmyard/guide.html): install, log in, first session, answers, diffs, resume, Overview, the Sessions sidebar and drawer, tabs and panes, connected servers, updates, problems
-- [On your phone](https://engeloded.github.io/helmyard/phone.html): Tailscale, Cloudflare Tunnel, app, alerts and the Sessions drawer
+- [Guide](https://engeloded.github.io/helmyard/guide.html): install, log in, first session, answers, diffs, resume, Overview, the Sessions sidebar and drawer, tabs and split panes, GitHub pull requests and check alerts, connected servers, updates, problems
+- [On your phone](https://engeloded.github.io/helmyard/phone.html): guided remote setup, Tailscale, Cloudflare Access, SSH tunneling, app, alerts and the Sessions drawer
 
 ## Reference
 

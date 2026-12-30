@@ -78,6 +78,7 @@ export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, 
   const problemOf = ({ outcome, reason, mode }: ModeChosen, wanted: PermissionMode): string => {
     const has = mode ? ` The agent now has ${words(mode).name}.` : ' Look in Terminal which one it has.'
     if (outcome === 'refused') return refusal(reason)
+    if (outcome === 'after-turn') return 'Wait until the turn ends to make this change. Claude may cycle through a more permissive mode on the way.'
     if (outcome === 'looser' && mode) return `Careful: the agent was left in ${words(mode).name}, which asks you less than ${words(wanted).name}. ${words(mode).about} Change it now, here or in Terminal.`
     if (outcome === 'missing') return `The agent does not offer ${words(wanted).name} in this session.${has}`
     if (outcome === 'kept') return 'The agent did not show its mode as expected, or Terminal is too small for it, so nothing was changed. Change it in Terminal.'

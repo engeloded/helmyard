@@ -123,8 +123,8 @@ func TestDeliverShellLine(t *testing.T) {
 		"while work goes on behind it":     {message: line, status: "shell", ran: true, outcome: store.MessageDelivered},
 		"several rows":                     {message: UserMessage{Text: "!ls\npwd", Shell: true}, ran: true, outcome: store.MessageDelivered},
 		"shown in short":                   {message: line, box: shellBox{hides: true}, outcome: store.MessageRefused, reason: store.RefusedShellUnread, keys: pressed},
-		"someone typed after it":           {message: line, meanwhile: func(b *shellBox, _ func(string)) { b.text += "x" }, outcome: store.MessageRefused, reason: store.RefusedShellUnread, keys: pressed},
-		"someone typed before it":          {message: line, meanwhile: func(b *shellBox, _ func(string)) { b.shell, b.text = false, "x!ls -la" }, outcome: store.MessageRefused, reason: store.RefusedShellUnread, keys: "C-u C-k"},
+		"someone typed after it":           {message: line, meanwhile: func(b *shellBox, _ func(string)) { b.text += "x" }, outcome: store.MessageRefused, reason: store.RefusedShellLeft, left: true},
+		"someone typed before it":          {message: line, meanwhile: func(b *shellBox, _ func(string)) { b.shell, b.text = false, "x!ls -la" }, outcome: store.MessageRefused, reason: store.RefusedShellLeft, left: true},
 		"the box cannot be emptied":        {message: line, box: shellBox{hides: true}, meanwhile: func(b *shellBox, _ func(string)) { b.stuck = true }, outcome: store.MessageRefused, reason: store.RefusedShellLeft, keys: strings.TrimSpace(strings.Repeat("C-u C-k ", 1+idlePresses)), left: true},
 		"a dialog opened":                  {message: line, meanwhile: func(b *shellBox, _ func(string)) { b.dialog = true }, outcome: store.MessageRefused, reason: store.RefusedShellLeft, left: true},
 		"the user's own line came instead": {message: line, meanwhile: func(b *shellBox, _ func(string)) { b.text = "make" }, outcome: store.MessageRefused, reason: store.RefusedShellLeft, left: true},
@@ -137,8 +137,9 @@ func TestDeliverShellLine(t *testing.T) {
 		"no mark":                          {message: UserMessage{Text: "ls", Shell: true}, outcome: store.MessageRefused, reason: store.RefusedNotFound},
 		"a message to shell mode":          {message: UserMessage{Text: "rm -rf x"}, box: shellBox{shell: true}, outcome: store.MessageRefused, reason: store.RefusedShellMode, left: true},
 		"a message to a shell line":        {message: UserMessage{Text: "rm -rf x"}, box: shellBox{shell: true, text: "ls"}, outcome: store.MessageRefused, reason: store.RefusedShellMode, left: true},
-		"shell mode came with the text":    {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell = true }, outcome: store.MessageUnconfirmed, keys: pressed},
-		"the user's own line came":         {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell, b.text = true, "make" }, outcome: store.MessageUnconfirmed, left: true},
+		"shell mode came with the text":    {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell = true }, outcome: store.MessageRefused, reason: store.RefusedNotSubmitted, left: true},
+		"user added to the pasted text":    {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell, b.text = true, "echo hello" }, outcome: store.MessageRefused, reason: store.RefusedNotSubmitted, left: true},
+		"the user's own line came":         {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell, b.text = true, "make" }, outcome: store.MessageRefused, reason: store.RefusedNotSubmitted, left: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := newTalk(t)
@@ -216,7 +217,7 @@ func TestShellLineThatStaysIsNotRunAgain(t *testing.T) {
 	inShellBox(k.tap, box)
 	k.onSubmit = func() error { return nil }
 	sent, err := k.SendFromChat(ctx, k.row.ID, "m", UserMessage{Text: "!ls", Shell: true})
-	if err != nil || sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 || box.shell || box.text != "" {
+	if err != nil || sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 || !box.shell || strings.TrimSpace(box.text) != "ls" {
 		t.Fatalf("sent = %+v, %v; entered %q, left %+v", sent, err, k.submitted, box)
 	}
 	if again, err := k.SendFromChat(ctx, k.row.ID, "m", UserMessage{Text: "!ls", Shell: true}); err != nil || again.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 {
@@ -240,7 +241,7 @@ func TestShellLineWhoseEnterFails(t *testing.T) {
 				return errors.New("tmux failed")
 			}
 			sent, err := k.SendFromChat(ctx, k.row.ID, "m", UserMessage{Text: "!ls", Shell: true})
-			if err != nil || sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 || box.shell || box.text != "" {
+			if err != nil || sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 || box.shell != !ran || ran && box.text != "" || !ran && strings.TrimSpace(box.text) != "ls" {
 				t.Errorf("sent = %+v, %v; entered %q, left %+v", sent, err, k.submitted, box)
 			}
 		})

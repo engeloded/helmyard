@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { browserAddress, isBrowserPage, setBrowserAddress } from '@/lib/workspace/browser'
 import type { WorkspaceDesk } from '@/lib/workspace/desk'
 import { setEdits } from '@/lib/workspace/edits'
 import { setTitle, setTyping, takeFrame } from '@/lib/workspace/frames'
@@ -42,6 +43,10 @@ export function PaneFrame({ id, href, title, place, desk, onFlash }: Props) {
     () =>
       hear(() => frame.current?.contentWindow, readFromPane, (message) => {
         if (message.kind === 'title') return setTitle(id, message.title)
+        if (message.kind === 'browser-address') {
+          if (isBrowserPage(latest.current.href)) setBrowserAddress(id, message.url)
+          return
+        }
         if (message.kind !== 'ready') return desk.hear(id, message)
         // A page that has just loaded has nothing of the one before.
         setEdits(id, null)
@@ -49,6 +54,8 @@ export function PaneFrame({ id, href, title, place, desk, onFlash }: Props) {
         setReady(true)
         isListening.current = true
         send({ kind: 'place', ...now })
+        const url = isBrowserPage(wanted) && isBrowserPage(message.href) ? browserAddress(id) : undefined
+        if (url) send({ kind: 'browser-address', url })
         // A browser may bring a frame back where it was before a reload.
         if (message.href !== wanted) send({ kind: 'go', href: wanted, replace: true })
         const at = document.activeElement

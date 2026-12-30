@@ -51,7 +51,7 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
   const files = useRef<HTMLInputElement>(null)
   const written = box.text.trim() !== '' || box.photos.length > 0
   // What takes the place of an earlier message is a message.
-  const shell = !box.editing && isShellLine(box.text)
+  const shell = !box.editing && !box.literal && isShellLine(box.text)
   const withPhotos = shell && box.photos.length + box.uploading > 0
   const ready = written && !(shell && box.text.trim() === '!') && !withPhotos && !blocked && !box.outgoing && box.uploading === 0
 

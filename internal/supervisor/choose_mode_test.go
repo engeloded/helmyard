@@ -74,12 +74,6 @@ func TestChooseModeNotInADialog(t *testing.T) {
 	if got, err := k.ChooseMode(ctx, k.row.ID, auto, true); err != nil || got.Outcome != ModelRefused || len(k.keys) > 0 {
 		t.Errorf("a dialog: %+v, %v; pressed %q", got, err, k.keys)
 	}
-	k.fresh(t)
-	k.view = claudeIn(asks)
-	k.write(t, claudeStarted)
-	if got, err := k.ChooseMode(ctx, k.row.ID, auto, true); err != nil || got != (ModeResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) || len(k.keys) > 0 {
-		t.Errorf("it works: %+v, %v; pressed %q", got, err, k.keys)
-	}
 	// One that comes on the way ends it, and what is known is told.
 	k.fresh(t)
 	k.view = claudeIn(asks)
@@ -96,6 +90,39 @@ func TestChooseModeNotInADialog(t *testing.T) {
 	k.onKey = func(string) error { k.view = permissionShown; return nil }
 	if got, err := k.ChooseMode(ctx, k.row.ID, auto, true); err != nil || got != (ModeResult{Outcome: ModelUnconfirmed}) || len(k.keys) != 1 {
 		t.Errorf("after a key: %+v, %v; pressed %q", got, err, k.keys)
+	}
+}
+
+func TestChooseClaudeModeWhileWorking(t *testing.T) {
+	k := modeTalk(t)
+	cycle := []store.PermissionMode{asks, edits, plans, auto}
+	for _, tc := range []struct {
+		name        string
+		start, want store.PermissionMode
+		sure        bool
+		outcome     ModelOutcome
+		keys        int
+	}{
+		{"restrict", auto, asks, false, ModelChanged, 1},
+		{"permit", asks, edits, true, ModelChanged, 1},
+		{"confirm first", asks, edits, false, ModeUnsure, 0},
+		{"skip an intermediate escalation", plans, asks, false, "after-turn", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k.fresh(t)
+			k.write(t, claudeStarted)
+			at := tc.start
+			k.view = claudeIn(at)
+			k.onKey = func(string) error {
+				at = cycle[(slices.Index(cycle, at)+1)%len(cycle)]
+				k.view = claudeIn(at)
+				return nil
+			}
+			got, err := k.ChooseMode(ctx, k.row.ID, tc.want, tc.sure)
+			if err != nil || got.Outcome != tc.outcome || got.Mode != at || len(k.keys) != tc.keys {
+				t.Errorf("%+v, %v; pressed %q, mode %s", got, err, k.keys, at)
+			}
+		})
 	}
 }
 
@@ -246,7 +273,7 @@ func TestChooseModeInAMenu(t *testing.T) {
 			k.fresh(t)
 			menu := tc.menu
 			k.view = menu.view()
-			k.pasted = harness.Screen{Styled: "────\n› /permissions\n────", CursorX: 14, CursorY: 1}
+			k.pasted = harness.Screen{Styled: "\x1b[7m› /permissions  choose what Codex is allowed to do\x1b[0m\n────\n› /permissions\n────", CursorX: 14, CursorY: 2}
 			k.onSubmit = func() error { menu.open, menu.at = true, menu.current; k.view = menu.view(); return nil }
 			k.onKey = func(key string) error { menu.press(key); k.view = menu.view(); return nil }
 			got, err := k.changeMode(ctx, k.row.ID, modes, tc.want, tc.sure)

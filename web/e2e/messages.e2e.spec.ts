@@ -68,16 +68,21 @@ for (const [device, options] of DEVICES) {
       }
     })
 
-    test('can be taken back by the user', async ({ page }) => {
+    test('can be taken back by the user from Terminal', async ({ page }) => {
       const to = await launch('claude')
       try {
         typeIn(to.tmux_session, 'box')
+        await expect.poll(() => capturePane(to.tmux_session)).toContain('? for shortcuts')
+        tmux('send-keys', '-t', to.tmux_session, '-l', 'my draft')
         const id = helmyard('', 'send', to.id, file('letter', 'never mind'))
-        await page.goto(sessionURL(to.id))
-        await page.getByRole('button', { name: 'Chat', exact: true }).click()
+        await page.goto(`${sessionURL(to.id)}?view=terminal`)
+        await expect(page.locator('.xterm')).toBeVisible()
+        if (device !== 'desktop') await page.getByRole('button', { name: 'Session actions' }).click()
         await page.getByRole('button', { name: '1 message waits' }).click()
         await page.getByRole('button', { name: 'Cancel message' }).click()
         await expect.poll(() => helmyard('', 'message', 'status', id)).toContain('cancelled')
+        const mail = page.getByRole('dialog', { name: 'Messages from other sessions' })
+        await expect(mail.getByText('Nothing waits any more.')).toBeVisible()
         expect(capturePane(to.tmux_session)).not.toContain('never mind')
       } finally {
         await kill(to.id)

@@ -497,13 +497,16 @@ describe('NotificationBell', () => {
     expect(link.querySelector(`.${icon}`)).not.toBeNull()
   })
 
-  it('leads from a pull request to its row, without the look of a wait', async () => {
+  it('opens a pull request from its own list and closes the sheet', async () => {
     mockState.items = [makeItem({ asks: 'pr_failed', title: 'Checks failed: acme/shop #12', message: 'Add a cart: test', page: '/pulls?pr=PR_abc', edge: 'pull' })]
-    await renderBellOpen()
+    renderInRouter(() => <NotificationBell />, '/pulls')
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
     const link = await screen.findByRole('link', { name: /Checks failed: acme\/shop #12/ })
     expect(link).toHaveAttribute('href', '/pulls?pr=PR_abc')
     expect(link).toHaveTextContent('Open pull request')
     expect(link.innerHTML).not.toContain('animate-pulse')
+    fireEvent.click(link)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('tells of a new device and leads to the list of them', async () => {
