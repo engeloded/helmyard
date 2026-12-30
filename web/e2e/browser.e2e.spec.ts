@@ -78,13 +78,13 @@ async function navigate(input: Locator, url: string) {
 
 const urlBar = (view: Page | ReturnType<typeof inPane>) => view.getByRole('textbox', { name: 'URL', exact: true })
 
-test('navigates and reloads a real isolated frame and can open the address outside it', async ({ page }) => {
+test('navigates without a scheme and reloads a real isolated frame and can open the address outside it', async ({ page }) => {
   visits = 0
   const { baseURL } = await authenticate(page)
   await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
   const input = urlBar(page)
   const embedded = preview(page)
-  await navigate(input, site)
+  await navigate(input, new URL(site).host)
   await expect(embedded.getByRole('heading', { name: 'First page, visit 1' })).toBeVisible()
   await expect(embedded.locator('#origin')).toHaveText(site)
   await embedded.getByRole('link', { name: 'Next page' }).click()
@@ -95,7 +95,7 @@ test('navigates and reloads a real isolated frame and can open the address outsi
 
   for (const address of ['javascript:void(0)', 'data:text/plain,example', 'https://user:pass@example.com', 'https://']) {
     await navigate(input, address)
-    await expect(page.getByRole('alert')).toContainText('Enter a full HTTP or HTTPS URL')
+    await expect(page.getByRole('alert')).toContainText('Enter a valid web address')
     await expect(page.frameLocator(SITE).locator('iframe')).toHaveAttribute('src', site + '/')
   }
   const sameHost = new URL(baseURL)
@@ -245,16 +245,18 @@ test('opens Browser in a workspace tab and then in a split beside it', async ({ 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true })
 
-  test('opens from Search and fits the address bar and frame in the viewport', async ({ page }) => {
+  test('opens from Search, navigates by touch and fits the address bar and frame in the viewport', async ({ page }) => {
     await authenticate(page)
     const search = 'Search or start anything'
     await page.getByRole('button', { name: search }).tap()
     await page.getByRole('combobox', { name: search }).fill('Browser')
     await page.getByRole('option', { name: 'Browser', exact: true }).tap()
     const input = urlBar(page)
-    await navigate(input, site + '/second')
+    const go = page.getByRole('button', { name: 'Go', exact: true })
+    await input.fill(new URL(site).host + '/second')
+    await go.tap()
     await expect(preview(page).getByRole('heading', { name: 'Second page' })).toBeVisible()
-    for (const item of [input, page.getByRole('button', { name: 'Reload' }), page.getByRole('link', { name: 'Open in external browser' }), page.locator(SITE)]) {
+    for (const item of [input, go, page.getByRole('button', { name: 'Reload' }), page.getByRole('link', { name: 'Open in external browser' }), page.locator(SITE)]) {
       const box = (await item.boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(320)

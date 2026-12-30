@@ -216,10 +216,14 @@ test('the address can be opened to the network, where a browser still has to log
 const NAME = 'helmyard.example.com'
 
 /** An https proxy on this computer, as the user's own would be: it passes the Host on unchanged. */
-async function proxyTo(port: number, folder: string) {
+async function proxyTo(port: number, folder: string, previewHost?: string) {
   const [key, cert] = [path.join(folder, 'key.pem'), path.join(folder, 'cert.pem')]
   cp.execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', `/CN=${NAME}`, '-keyout', key, '-out', cert], { stdio: 'ignore' })
   const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (asked, answer) => {
+    if (previewHost && asked.headers.host === previewHost) {
+      answer.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>Secure preview</h1>')
+      return
+    }
     const on = http.request({ host: '127.0.0.1', port, path: asked.url, method: asked.method, headers: asked.headers }, (got) => {
       answer.writeHead(got.statusCode!, got.headers)
       got.pipe(answer)
@@ -297,6 +301,57 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
     await expect(card).toHaveCount(0)
   } finally {
     await own.close()
+    proxy.close()
+  }
+})
+
+test('Browser loads a bare HTTPS hostname behind a TLS proxy and opens an HTTP site externally', async ({ browser }, info) => {
+  const previewHost = 'preview.example.com'
+  const plainHost = 'plain.example.com'
+  fs.writeFileSync(path.join(run.state.env.HELMYARD_DATA_DIR, 'remote.json'), JSON.stringify({ version: 1, way: 'other', origin: `https://${NAME}` }))
+  await stopDaemon(run.state)
+  await startDaemon(run.state, '127.0.0.1:0')
+  const proxy = await proxyTo(Number(new URL(run.state.apiURL).port), inRoot(), previewHost)
+  const plain = http.createServer((_asked, answer) => {
+    answer.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>Plain preview</h1>')
+  })
+  try {
+    await new Promise<void>((done, fail) => plain.once('error', fail).listen(0, '127.0.0.1', done))
+    const rules = [NAME, previewHost].map((host) => `MAP ${host}:443 127.0.0.1:${proxy.port}`)
+    rules.push(`MAP ${plainHost}:80 127.0.0.1:${(plain.address() as net.AddressInfo).port}`)
+    const own = await browser.browserType().launch({ args: [`--host-resolver-rules=${rules.join(',')}`, '--no-proxy-server'] })
+    try {
+      const { viewport, userAgent, isMobile, hasTouch } = info.project.use
+      const page = await own.newPage({ viewport, userAgent, isMobile, hasTouch, ignoreHTTPSErrors: true, serviceWorkers: 'block' })
+      const { code } = JSON.parse(cp.execFileSync(run.state.bin, ['login', '--json'], { env: run.state.env }).toString()) as { code: string }
+      await page.goto(`https://${NAME}/login#code=${code}`)
+      await page.getByRole('button', { name: 'Log in' }).click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
+      await page.goto(`https://${NAME}/browser`)
+
+      const urlBar = page.getByRole('textbox', { name: 'URL', exact: true })
+      const embedded = page.frameLocator('iframe[title="Embedded website"]').frameLocator('iframe')
+      await urlBar.fill(previewHost)
+      await urlBar.press('Enter')
+      await expect(urlBar).toHaveValue(`https://${previewHost}/`)
+      await expect(embedded.getByRole('heading', { name: 'Secure preview' })).toBeVisible()
+
+      const mixedContent = page.waitForEvent('console', {
+        predicate: (message) => message.text().includes('Mixed Content:') && message.text().includes(plainHost),
+      })
+      await urlBar.fill(`http://${plainHost}`)
+      await urlBar.press('Enter')
+      await mixedContent
+      await expect(page.getByText('Your browser may block HTTP previews when Helmyard is open over HTTPS.')).toBeVisible()
+      const popup = page.waitForEvent('popup')
+      await page.getByRole('link', { name: 'Open in external browser' }).click()
+      await expect((await popup).getByRole('heading', { name: 'Plain preview' })).toBeVisible()
+    } finally {
+      await own.close()
+    }
+  } finally {
+    plain.closeAllConnections()
+    plain.close()
     proxy.close()
   }
 })

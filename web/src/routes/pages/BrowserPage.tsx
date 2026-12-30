@@ -1,10 +1,10 @@
 import { ExternalLink, RotateCw } from 'lucide-react'
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { browserAddress, isHelmyardHost, previewDocument, setBrowserAddress, webAddress } from '@/lib/workspace/browser'
+import { browserAddress, enteredWebAddress, isHelmyardHost, previewDocument, setBrowserAddress, webAddress } from '@/lib/workspace/browser'
 import { hear, readToPane } from '@/lib/workspace/messages'
 import { IN_PANE, tell } from '@/lib/workspace/pane'
 import { focusedPane } from '@/lib/workspace/state'
@@ -22,6 +22,7 @@ export function BrowserPage() {
   const errorId = useId()
   const submitted = page?.url
   const preview = useMemo(() => submitted && previewDocument(submitted), [submitted])
+  const mayBlockHttp = window.location.protocol === 'https:' && submitted?.startsWith('http://')
 
   useEffect(() => {
     if (!IN_PANE) return
@@ -36,8 +37,8 @@ export function BrowserPage() {
 
   const navigate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const url = webAddress(draft)
-    if (!url) return setError('Enter a full HTTP or HTTPS URL without credentials.')
+    const url = enteredWebAddress(draft)
+    if (!url) return setError('Enter a valid web address without credentials.')
     if (isHelmyardHost(url)) return setError('Enter a URL outside Helmyard.')
     setDraft(url.href)
     setError('')
@@ -54,7 +55,7 @@ export function BrowserPage() {
           aria-label="URL"
           aria-invalid={error !== ''}
           aria-describedby={error ? errorId : undefined}
-          placeholder="https://example.com"
+          placeholder="example.com"
           inputMode="url"
           enterKeyHint="go"
           autoCapitalize="none"
@@ -67,6 +68,7 @@ export function BrowserPage() {
             setDraft(event.target.value)
           }}
         />
+        <Button type="submit" size="sm" className="shrink-0" disabled={!draft.trim()}>Go</Button>
         <Tip label="Reload" side="bottom">
           <Button
             type="button"
@@ -80,26 +82,26 @@ export function BrowserPage() {
             <RotateCw aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
-        {page && (
-          <Tip label="Open in external browser" side="bottom">
-            <a
-              href={page.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open in external browser"
-              className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'shrink-0' })}
-            >
-              <ExternalLink aria-hidden="true" className="h-4 w-4" />
-            </a>
-          </Tip>
-        )}
       </form>
       {error && <p id={errorId} role="alert" className="shrink-0 px-3 py-2 text-sm text-destructive">{error}</p>}
-      <p className="shrink-0 px-3 py-2 text-xs text-muted-foreground">
-        {!page ? 'Enter an HTTP or HTTPS address to open a page.' : !preview
-          ? 'This address can be opened in an external browser.'
-          : 'If the page cannot be embedded, use Open in external browser.'}
-      </p>
+      {page && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 border-b border-border px-3 text-xs text-muted-foreground">
+          <p className="py-2">
+            {!preview ? 'This address can be opened in an external browser.' : mayBlockHttp
+              ? 'Your browser may block HTTP previews when Helmyard is open over HTTPS.'
+              : 'Some sites block embedded previews.'}
+          </p>
+          <a
+            href={page.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 font-medium text-primary underline underline-offset-4"
+          >
+            Open in external browser
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      )}
       {page && preview && (
         <iframe
           key={page.visit}
