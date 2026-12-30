@@ -1,9 +1,12 @@
 import { ExternalLink, RotateCw } from 'lucide-react'
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { setStandaloneBrowserAddress } from '@/lib/workspace/browser'
+import { hear, readToPane } from '@/lib/workspace/messages'
+import { IN_PANE } from '@/lib/workspace/pane'
 
 function webAddress(text: string): URL | null {
   const address = text.trim()
@@ -24,6 +27,17 @@ export function BrowserPage() {
   const [error, setError] = useState('')
   const errorId = useId()
 
+  useEffect(() => {
+    if (!IN_PANE) return () => setStandaloneBrowserAddress('')
+    return hear(() => window.parent, readToPane, (message) => {
+      if (message.kind !== 'browser-address') return
+      const url = webAddress(message.url)
+      if (!url || url.origin === window.location.origin) return
+      setDraft(url.href)
+      setPage({ url: url.href, visit: 1 })
+    })
+  }, [])
+
   const navigate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const url = webAddress(draft)
@@ -31,6 +45,7 @@ export function BrowserPage() {
     if (url.origin === window.location.origin) return setError('Enter a URL outside Helmyard.')
     setDraft(url.href)
     setError('')
+    if (!IN_PANE) setStandaloneBrowserAddress(url.href)
     setPage((previous) => ({ url: url.href, visit: (previous?.visit ?? 0) + 1 }))
   }
 

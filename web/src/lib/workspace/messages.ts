@@ -51,7 +51,7 @@ export interface PanePlace {
   others: string[]
 }
 
-export type ToPane = ({ kind: 'place' } & PanePlace) | { kind: 'go'; href: string; replace: boolean } | { kind: 'focus' }
+export type ToPane = ({ kind: 'place' } & PanePlace) | { kind: 'go'; href: string; replace: boolean } | { kind: 'browser-address'; url: string } | { kind: 'focus' }
 
 const SENDER = 'helmyard'
 const LONGEST_TITLE = 300
@@ -99,6 +99,8 @@ export function readToPane(raw: unknown): ToPane | null {
             idle: message.idle.filter((command) => isOneOf(COMMANDS, command)), others: message.others.filter(isPage),
           }
         : null
+    case 'browser-address':
+      return typeof message.url === 'string' ? { kind: 'browser-address', url: message.url } : null
     case 'go':
       return isPage(message.href) ? { kind: 'go', href: message.href, replace: message.replace === true } : null
     case 'focus':

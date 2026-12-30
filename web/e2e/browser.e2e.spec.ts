@@ -129,6 +129,44 @@ test('an interactive dev preview can run scripts in the frame and use storage, f
   await expect(external.getByRole('heading', { name: 'Preview submitted' })).toBeVisible()
 })
 
+for (const action of ['split', 'new tab'] as const) {
+  test(`the first ${action} keeps the already open preview in its own pane`, async ({ page }) => {
+    await authenticate(page)
+    const browser = sidebar(page).getByRole('link', { name: 'Browser', exact: true })
+    await browser.click()
+    await navigate(urlBar(page), site + '/second')
+    await expect(page.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+
+    if (action === 'split') {
+      await page.keyboard.press('Alt+Shift+KeyD')
+      await expect(picker(page)).toBeFocused()
+    } else {
+      await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
+      await expect(tabs(page)).toHaveCount(2)
+    }
+    await browser.click()
+    if (action === 'split') {
+      const originals = paneOf(page, 'Browser')
+      const original = originals.first().frameLocator('iframe')
+      const fresh = originals.last().frameLocator('iframe')
+      await expect(urlBar(original)).toHaveValue(site + '/second')
+      await expect(urlBar(fresh)).toHaveValue('')
+      await expect(original.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+    } else {
+      const browserPane = inPane(page, 'Browser')
+      await expect(urlBar(browserPane)).toHaveValue('')
+      await navigate(urlBar(browserPane), site + '/preview')
+      await page.keyboard.press('Alt+Shift+Digit1')
+      await expect(urlBar(browserPane)).toHaveValue(site + '/second')
+      await expect(browserPane.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+      await page.keyboard.press('Alt+Shift+Digit2')
+      await expect(urlBar(browserPane)).toHaveValue(site + '/preview')
+    }
+    const stored = await page.evaluate(() => sessionStorage.getItem('helmyard-workspace'))
+    expect(stored).not.toContain(site)
+  })
+}
+
 test('opens Browser in a workspace tab and then in a split beside it', async ({ page }) => {
   await authenticate(page)
   await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()

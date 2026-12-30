@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { takeBrowserAddress } from '@/lib/workspace/browser'
 import type { WorkspaceDesk } from '@/lib/workspace/desk'
 import { setEdits } from '@/lib/workspace/edits'
 import { setTitle, setTyping, takeFrame } from '@/lib/workspace/frames'
@@ -49,6 +50,8 @@ export function PaneFrame({ id, href, title, place, desk, onFlash }: Props) {
         setReady(true)
         isListening.current = true
         send({ kind: 'place', ...now })
+        const url = takeBrowserAddress(id, message.href, wanted)
+        if (url) send({ kind: 'browser-address', url })
         // A browser may bring a frame back where it was before a reload.
         if (message.href !== wanted) send({ kind: 'go', href: wanted, replace: true })
         const at = document.activeElement

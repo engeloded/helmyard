@@ -5,6 +5,7 @@ import { openInNewWindow } from '@/lib/newWindow'
 import type { ToastFn } from '@/routes/shellContext'
 import { pathOf, sessionOf, windowHref } from './address'
 import { pageInView, type Desk } from './ask'
+import { handoffBrowserAddress } from './browser'
 import { hasEdits, lostIn, PAGE, setEdits } from './edits'
 import { attend, sendTo, setTyping } from './frames'
 import { idleCommands } from './idle'
@@ -126,7 +127,9 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
     }
     leaveLayers(() => {
       giveLayersEntries(false)
-      setWorkspace({ ...next, first: focusedPane(before) })
+      const first = focusedPane(before)
+      handoffBrowserAddress(first, next.panes[first]?.href ?? '')
+      setWorkspace({ ...next, first })
       then?.()
     })
   }
