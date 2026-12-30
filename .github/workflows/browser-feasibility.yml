@@ -1,0 +1,26 @@
+name: Browser native feasibility
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - .github/workflows/browser-feasibility.yml
+      - test/browser-feasibility/**
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ matrix.runner }} native Chromium
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash test/browser-feasibility/run.sh
