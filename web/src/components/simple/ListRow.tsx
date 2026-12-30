@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { MoreHorizontal, SquareTerminal } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
 import { StateDot } from '@/components/StateDot'
@@ -19,6 +19,7 @@ import { sessionHref } from '@/lib/workspace/address'
 import { cn } from '@/lib/utils'
 import { waitingCount } from '@/lib/waitingCount'
 import { ServerName } from './ServerName'
+import { useRowHold } from './useRowHold'
 
 /** The look of a row, which one without a page has too. */
 export const rowLook = (isPhone: boolean) =>
@@ -48,6 +49,9 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
   const mailCount = !stale && 'mail' in session ? session.mail?.length ?? 0 : 0
   const hasMenu = !stale && session.state !== 'stopping'
   const point = usePointMenu(items)
+  const [menuOpen, setMenuOpen] = useState(false)
+  if (!hasMenu && menuOpen) setMenuOpen(false)
+  const hold = useRowHold(hasMenu, () => setMenuOpen(true))
   return (
     <div data-row data-session={ref} onContextMenu={hasMenu ? point.onContextMenu : undefined} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
       <Link
@@ -55,12 +59,14 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
         params={{ sessionId: ref }}
         search={wait ? answerView(wait) : {}}
         {...opens(isOpen)}
+        {...hold}
         data-item={ref}
         data-name={name}
         tabIndex={tabIndex}
         aria-current={isOpen ? 'page' : undefined}
         className={cn(
           rowLook(isPhone),
+          hasMenu && 'pointer-coarse:select-none [-webkit-touch-callout:none]',
           isPhone && hasMenu && 'pr-12',
           !isOpen && 'hover:bg-foreground/5',
           blocked && AMBER,
@@ -96,16 +102,22 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           )}
         </span>
       </Link>
-      {hasMenu && <RowMenu name={name} isPhone={isPhone}>{items()}</RowMenu>}
+      {hasMenu && <RowMenu name={name} isPhone={isPhone} open={menuOpen} onOpenChange={setMenuOpen}>{items()}</RowMenu>}
       {point.menu}
     </div>
   )
 }
 
 /** What can be done with the session. The standalone list gives touch users a direct control. */
-function RowMenu({ name, isPhone, children }: { name: string; isPhone: boolean; children: ReactNode }) {
+function RowMenu({ name, isPhone, open, onOpenChange, children }: {
+  name: string
+  isPhone: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Tip label={`Actions for ${name}`}>
           <Button
