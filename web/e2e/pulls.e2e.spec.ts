@@ -234,5 +234,11 @@ test('pull request details open from rows, direct links and alerts', async ({ pa
     await expect(tabs(page)).toHaveCount(2)
     const tab = panes(page).frameLocator('iframe')
     await expect(tab.getByRole('region', { name: 'Pull request details' }).getByRole('heading', { name: 'Log in with a passkey' })).toBeVisible()
+
+    // A bare PR list address replaces the saved detail after the workspace is restored.
+    await page.goto(run.state.baseURL + '/pulls')
+    await expect(tab.getByRole('searchbox', { name: 'Filter pull requests' })).toBeVisible()
+    await expect(page).toHaveURL(run.state.baseURL + '/pulls')
+    await expect(tab.getByRole('region', { name: 'Pull request details' })).toHaveCount(0)
   }
 })
