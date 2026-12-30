@@ -6,6 +6,7 @@ import * as path from 'node:path'
 import { DEVICES, claudeTalk, codexTalk, log, now, sessionURL, setTheme, smallTargets, type Talk } from './chat-talk'
 import { kill, loadState } from './helpers'
 import { STORAGE_ENV } from './state'
+import { inPane, panes } from './tabs'
 
 // What git tells of the folders that a session works in, from the button above its conversation.
 
@@ -162,6 +163,20 @@ for (const [device, options] of DEVICES) {
       if (!(await pull.isVisible())) await git.click()
       await expect(pull.getByRole('button', { name: 'Attach PR' })).toBeVisible()
       await expect(external).toHaveCount(0)
+      await pull.getByRole('button', { name: 'Attach PR' }).click()
+      await pull.getByRole('textbox', { name: 'GitHub PR URL' }).fill(created)
+      await pull.getByRole('button', { name: 'Save PR' }).click()
+      const destination = device === 'desktop' ? inPane(page, 'Pull requests') : page
+      if (device === 'desktop') {
+        await pull.getByRole('button', { name: 'Open pull request in' }).click()
+        await page.getByRole('menuitem', { name: 'Split right' }).click()
+        await expect(panes(page)).toHaveCount(2)
+      } else {
+        await pull.getByRole('link', { name: 'Open in Helmyard' }).click()
+      }
+      const detail = destination.getByRole('region', { name: 'Pull request details' })
+      await expect(detail.getByRole('heading', { name: 'example/shop #12' })).toBeVisible()
+      await expect(detail.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', created)
     } finally {
       await context.close()
       await kill(talk.id)

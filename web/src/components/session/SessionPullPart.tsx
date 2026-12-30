@@ -8,11 +8,9 @@ import { Tip } from '@/components/ui/tip'
 import { OpenInItems } from '@/components/workspace/OpenIn'
 import { usePolled } from '@/hooks/usePolled'
 import { errorMessage } from '@/lib/errorMessage'
+import { githubPullTarget, pullDetailHref } from '@/lib/pulls'
 import { useCanSplit } from '@/lib/workspace/useCanSplit'
 import { Part } from './Changes'
-
-// Connected servers supply this data too. Only a canonical GitHub PR can become a link.
-const pullAddress = /^https:\/\/github\.com\/([a-z0-9-]{1,39}\/([a-z0-9_.-]{1,100}))\/pull\/([1-9][0-9]{0,15})$/
 
 export function SessionPullPart({ sessionId }: { sessionId: string }) {
   // Read on open and periodically. Streamed activity updates do not trigger transcript reads.
@@ -24,11 +22,9 @@ export function SessionPullPart({ sessionId }: { sessionId: string }) {
   const [problem, setProblem] = useState('')
   if (pull.data === null || (!pull.data && !pull.error)) return null
 
-  const match = pullAddress.exec(pull.data?.url ?? '')
-  const target = match && match[2] !== '.' && match[2] !== '..' ? match : undefined
-  const url = target?.[0]
-  // #102's direct selection takes the explicit URL, including when the PR is outside its cache.
-  const detail = url ? `/pulls?pr=${encodeURIComponent(url)}` : undefined
+  const target = githubPullTarget(pull.data?.url)
+  const url = target?.url
+  const detail = url && pullDetailHref(url)
 
   async function save(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault()
@@ -54,7 +50,7 @@ export function SessionPullPart({ sessionId }: { sessionId: string }) {
         {pull.data?.ambiguous && <p className="text-xs text-muted-foreground">This conversation created multiple pull requests. Attach the one you want to use.</p>}
         {target && detail && (
           <>
-            <p className="break-words font-mono text-xs">{target[1]} #{target[3]}</p>
+            <p className="break-words font-mono text-xs">{target.repo} #{target.number}</p>
             <div className="flex flex-wrap items-center gap-1">
               <a href={detail} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-tap-44' })}>Open in Helmyard</a>
               {canSplit && (
