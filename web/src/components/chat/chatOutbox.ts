@@ -555,7 +555,8 @@ export class Outbox {
 
   private restored(outgoing: Outgoing): Draft {
     const text = outgoing.draftText ?? outgoing.text
-    return appendDraft({ text, photos: outgoing.photos, literal: !outgoing.shell && isShellLine(text) }, this.state)
+    if (outgoing.shell) return this.before({ ...outgoing, text })
+    return appendDraft({ text, photos: outgoing.photos, literal: isShellLine(text) }, this.state)
   }
 
   /** Gives a message back to where it was written. A Start is no text, so only the notice says
