@@ -1,4 +1,4 @@
-import { Code, House, Play, Search } from 'lucide-react'
+import { Play, Search } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { StateDot } from '@/components/StateDot'
 import { useSessionSource, type ListedSession } from '@/hooks/useSessionSource'
@@ -6,6 +6,7 @@ import type { WorkspaceDesk } from '@/lib/workspace/desk'
 import { answerView } from '@/lib/answerView'
 import { editorPagePath } from '@/lib/editor'
 import { folderName } from '@/lib/folderName'
+import { navItems } from '@/lib/navigation'
 import { sessionLabel } from '@/lib/sessionName'
 import { arrange, inOrder, isBlocked } from '@/lib/sessionOrder'
 import { sessionLine } from '@/lib/sessionLine'
@@ -36,7 +37,7 @@ interface PickerProps {
 
 const ICON = 'h-4 w-4 shrink-0 text-muted-foreground'
 
-/** Picker asks what goes into a new pane: the sessions, those that wait first, and a few pages. */
+/** Picker asks what goes into a new pane: the sessions, those that wait first, and available pages. */
 export function Picker({ id, ws, desk, onNew, onFlash }: PickerProps) {
   const { healthz } = useShell()
   const source = useSessionSource()
@@ -66,8 +67,13 @@ export function Picker({ id, ws, desk, onNew, onFlash }: PickerProps) {
     }
   }
   const pages: Offer[] = [
-    ...(healthz?.editor?.installed ? [{ key: 'editor', name: 'Editor', hint: 'VS Code', mark: <Code aria-hidden="true" className={ICON} />, choose: () => open(editorPagePath(healthz.default_cwd)) }] : []),
-    { key: 'overview', name: 'Overview', hint: 'What needs your attention', mark: <House aria-hidden="true" className={ICON} />, choose: () => open('/') },
+    ...navItems(healthz).map(({ to, label, icon: Icon }): Offer => ({
+      key: `page-${to}`,
+      name: label,
+      hint: to === '/editor' ? 'VS Code' : to === '/' ? 'What needs your attention' : undefined,
+      mark: <Icon aria-hidden="true" className={ICON} />,
+      choose: () => open(to === '/editor' ? editorPagePath(healthz?.default_cwd) : to),
+    })),
     { key: 'new', name: 'New session', mark: <Play aria-hidden="true" className={ICON} />, choose: onNew },
   ]
   const words = query.trim().toLowerCase()
