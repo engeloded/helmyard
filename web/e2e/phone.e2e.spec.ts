@@ -74,6 +74,56 @@ test.describe('on a phone', () => {
     await kill(session.id)
   })
 
+  test('@small a touch hold opens session actions and release leaves the list open', async ({ page }) => {
+    const session = await launch('shell', 'hold for actions')
+    const touch = await page.context().newCDPSession(page)
+    try {
+      await authenticate(page)
+      await openSessionList(page)
+      const row = page.locator(`main a[data-item="${session.id}"]`)
+      await expect(row).toBeVisible()
+      const box = (await row.boundingBox())!
+      const point = { x: Math.round(box.x + 40), y: Math.round(box.y + box.height / 2) }
+      const start = () => touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      const end = () => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      const menu = page.getByRole('menu')
+
+      // Move horizontally without scrolling, then cancel a separate stationary contact.
+      await page.clock.install()
+      await start()
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...point, x: point.x + 30 }] })
+      await page.clock.runFor(800)
+      await expect(menu).toHaveCount(0)
+      await end()
+      await start()
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      await page.clock.runFor(800)
+      await expect(menu).toHaveCount(0)
+
+      await start()
+      const calloutAllowed = await row.evaluate((link) => link.dispatchEvent(new PointerEvent('contextmenu', {
+        bubbles: true, cancelable: true, pointerType: 'touch',
+      })))
+      expect(calloutAllowed).toBe(false)
+      await page.clock.runFor(800)
+      await expect(menu.getByRole('menuitem', { name: 'End session' })).toBeVisible()
+      await end()
+      await expect(menu).toBeVisible()
+      await expect(page).toHaveURL((url) => url.pathname === '/sessions')
+      await page.keyboard.press('Escape')
+      const actions = page.getByRole('button', { name: 'Actions for hold for actions' })
+      await expect(actions).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(menu.getByRole('menuitem', { name: 'End session' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await row.tap({ position: { x: 40, y: box.height / 2 } })
+      await expect(page).toHaveURL(new RegExp(`/sessions/${session.id}$`))
+    } finally {
+      await touch.detach()
+      await kill(session.id)
+    }
+  })
+
   test('every page fits the screen and can be used with a finger', async ({ page }) => {
     const session = await launch('shell', 'a session with a name far too long to stand on one line of a phone')
     const { baseURL } = await authenticate(page)
