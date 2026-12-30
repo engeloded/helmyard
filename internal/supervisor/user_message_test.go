@@ -36,7 +36,7 @@ func TestSendFromChat(t *testing.T) {
 		outcome    store.MessageOutcome
 		reason     store.MessageRefusal
 		menu       bool
-		clears     bool // the keys that empty the box do
+		detail     string
 		leaves     bool // the agent, with its pane
 	}{
 		{name: "a message", message: UserMessage{Text: "hello"}, transcript: claudeFinished, answers: claudeStarted, typed: "hello ", outcome: store.MessageDelivered},
@@ -56,10 +56,14 @@ func TestSendFromChat(t *testing.T) {
 			typed: " !ls ", outcome: store.MessageUnconfirmed},
 		{name: "a command that starts no turn", message: UserMessage{Text: "/compact"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/compact\n────", CursorX: 11, CursorY: 1},
 			after: claudeEmpty, typed: "/compact ", outcome: store.MessageDelivered},
+		{name: "an empty composer after a command error", message: UserMessage{Text: "/compact"}, transcript: claudeFinished,
+			pasted: harness.Screen{Styled: "────\n❯\u00a0/compact\n────", CursorX: 11, CursorY: 1},
+			after:  harness.Screen{Styled: "  ⎿  Error: Cannot compact now\n" + claudeEmpty.Styled, CursorX: claudeEmpty.CursorX, CursorY: claudeEmpty.CursorY + 1},
+			typed:  "/compact ", outcome: store.MessageUnconfirmed, detail: "Error: Cannot compact now"},
 		{name: "a command with a menu", message: UserMessage{Text: "/rewind"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/rewind\n────", CursorX: 10, CursorY: 1},
 			after: claudeMenu, typed: "/rewind ", outcome: store.MessageDelivered, menu: true},
 		{name: "a command the agent does not know", message: UserMessage{Text: "/what"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/what\n────", CursorX: 8, CursorY: 1},
-			clears: true, typed: "/what ", outcome: store.MessageRefused, reason: store.RefusedCommand},
+			typed: "/what ", outcome: store.MessageUnconfirmed},
 		{name: "a command that stays in the box", message: UserMessage{Text: "/what"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/what\n────", CursorX: 8, CursorY: 1},
 			typed: "/what ", outcome: store.MessageUnconfirmed},
 		{name: "a command with a hint", message: UserMessage{Text: "/clear"}, transcript: claudeFinished, pasted: harness.Screen{Styled: "────\n❯\u00a0/clear  \x1b[38;5;248m[name]\x1b[39m\n────", CursorX: 9, CursorY: 1},
@@ -99,12 +103,6 @@ func TestSendFromChat(t *testing.T) {
 			if tc.pasted.Styled != "" {
 				k.pasted = tc.pasted
 			}
-			k.onKey = func(string) error {
-				if tc.clears {
-					k.view = claudeEmpty
-				}
-				return nil
-			}
 			k.onSubmit = func() error {
 				if tc.after.Styled != "" {
 					k.view = tc.after
@@ -121,6 +119,9 @@ func TestSendFromChat(t *testing.T) {
 			sent := k.send(t, tc.message)
 			if sent.Outcome != tc.outcome || sent.Reason != tc.reason || sent.OpenedMenu != tc.menu {
 				t.Errorf("sent = %s %s menu=%v, want %s %s menu=%v", sent.Outcome, sent.Reason, sent.OpenedMenu, tc.outcome, tc.reason, tc.menu)
+			}
+			if sent.Detail != tc.detail || len(k.keys) != 0 {
+				t.Errorf("detail %q (want %q), cleanup keys %v", sent.Detail, tc.detail, k.keys)
 			}
 			if recorded, err := k.SentFromChat(k.row.ID, sent.ID); err != nil || recorded != sent.SessionMessage {
 				t.Errorf("recorded %+v, %v; want %+v", recorded, err, sent.SessionMessage)
@@ -161,6 +162,21 @@ func TestChatSendUsesReceiptIfTerminalSubmittedFirst(t *testing.T) {
 	sent := k.send(t, UserMessage{Text: "hello"})
 	if sent.Outcome != store.MessageDelivered || len(k.submitted) != 0 {
 		t.Fatalf("outcome=%s reason=%s submitted=%v", sent.Outcome, sent.Reason, k.submitted)
+	}
+}
+
+func TestChatDoesNotConfirmAnUnpressedSendFromAnOlderQueueEntry(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.write(t, claudeWorking+claudeQueued)
+	k.pasted = claudeEmpty
+	k.onPaste = func() {
+		k.write(t, claudeWorking+claudeQueued+`{"type":"system","subtype":"informational","content":"new notice"}`+"\n")
+	}
+
+	sent := k.send(t, UserMessage{Text: "hello"})
+	if sent.Outcome != store.MessageUnconfirmed || sent.Queued || len(k.submitted) != 0 {
+		t.Fatalf("outcome=%s reason=%s queued=%v submitted=%v", sent.Outcome, sent.Reason, sent.Queued, k.submitted)
 	}
 }
 

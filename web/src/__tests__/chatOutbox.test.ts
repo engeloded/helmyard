@@ -86,6 +86,14 @@ describe('sending', () => {
     expect(box.get()).toMatchObject({ text: '  \n ', photos: ['p.png'], outgoing: undefined })
   })
 
+  it.each(['draft', 'preflight'] as const)('preserves the exact draft after %s refuses it', async (source) => {
+    if (source === 'draft') api.sendChatMessage.mockResolvedValue(sent('refused', { reason: 'draft' }))
+    else api.sendChatMessage.mockRejectedValue(new APIError('Invalid request', 400, {}))
+    const box = written('  keep this  ')
+    await box.send()
+    expect(box.get()).toMatchObject({ text: '  keep this  ', outgoing: undefined })
+  })
+
   it('preserves a newer draft when no terminal error can be read', async () => {
     api.sendChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'not-submitted' })
     const box = written('  first')

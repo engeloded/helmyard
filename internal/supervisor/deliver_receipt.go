@@ -12,32 +12,30 @@ import (
 
 // awaitReceipt looks for the message in the agent's conversation. A command the user sent may
 // start no turn there, but it leaves the input box: that is empty again, or a menu is in its
-// place. One that the agent does not know stays there, or the agent says so.
+// place. A command that stays in the box has an uncertain outcome unless the agent refused it.
 func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand, submitKeyPressed bool) delivery {
 	command := submitKeyPressed && e.byUser && harness.IsCommand(e.text)
-	boxSeen, sent, taken := time.Now(), time.Now(), false
+	boxSeen, taken := time.Now(), false
 	for deadline := time.Now().Add(turnStartWait); ; time.Sleep(turnStartPoll) {
 		talks := s.withNewTalks(to)
 		if received(talks, e.text, len(e.photos)) {
 			return delivery{outcome: store.MessageDelivered}
 		}
-		if e.byUser && s.keeps(ctx, to, e) {
+		if submitKeyPressed && e.byUser && s.keeps(ctx, to, e) {
 			return delivery{outcome: store.MessageDelivered, queued: true}
 		}
 		if command {
 			shown, err := s.input.View(ctx, to.pane)
 			switch box := commandComposer(to.row.Harness, shown, err); {
+			case unknownCommand(talks):
+				return refused(store.RefusedCommand)
+			case err == nil && harness.NewInputError(to.row.Harness, to.beforeInput, shown) != "":
+				detail, _ := s.inputFailure(ctx, to)
+				return delivery{outcome: store.MessageUnconfirmed, detail: detail}
 			case s.agentLeft(ctx, to): // as after /exit
 				return delivery{outcome: store.MessageDelivered}
-			case err == nil && harness.BoxLabel(shown) == to.boxLabel && harness.ComposerHolds(shown, e.text, 0) && time.Since(sent) >= unknownSettle:
-				if s.clearBox(ctx, to) && !received(talks, e.text, 0) {
-					return refused(store.RefusedCommand)
-				}
-				return delivery{outcome: store.MessageUnconfirmed}
 			case box == harness.ComposerDraft || box == harness.ComposerElsewhere:
-				boxSeen = time.Now()
-			case box == harness.ComposerEmpty && unknownCommand(talks):
-				return refused(store.RefusedCommand)
+				boxSeen, taken = time.Now(), false
 			case box == harness.ComposerEmpty && taken: // seen twice, since the agent writes that down later
 				return delivery{outcome: store.MessageDelivered}
 			case box == harness.ComposerEmpty:

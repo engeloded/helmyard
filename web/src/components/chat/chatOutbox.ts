@@ -381,13 +381,12 @@ export class Outbox {
     return edit ? appendDraft({ ...current, literal: literal || isShellLine(text) }, edit.draft) : current
   }
 
-  /** Puts text that came back into the box, before what was written since. */
-  readonly putBack = (written: Written, notice: Notice | null = null) => {
+  private putBack = (written: Outgoing, notice: Notice | null = null) => {
     const { outgoing } = this.state
     if (outgoing?.shell) this.done.add(outgoing.id)
     const joined = written.shell && this.state.text.trim() !== ''
     this.set({
-      ...this.before(written),
+      ...this.restored(written),
       editing: outgoing?.edit ?? this.state.editing,
       outgoing: undefined,
       notice: notice && joined ? { ...notice, text: `${notice.text} ${JOINED}` } : notice,
@@ -516,7 +515,7 @@ export class Outbox {
     } catch (error) {
       if (error instanceof APIError && error.status < 500) {
         // It was not even tried.
-        this.putBack({ ...written, photos: written.photos.filter((p) => p !== error.body.photo) }, { text: errorMessage(error) })
+        this.putBack({ ...outgoing, photos: photos.filter((p) => p !== error.body.photo) }, { text: errorMessage(error) })
       } else {
         void this.check(id)
       }
@@ -561,12 +560,9 @@ export class Outbox {
 
   /** Gives a message back to where it was written. A Start is no text, so only the notice says
    *  what came of it: the user starts the plan again as it is then. */
-  private giveBack(outgoing: Outgoing, notice: Notice | null = null, exact = false) {
+  private giveBack(outgoing: Outgoing, notice: Notice | null = null) {
     const { apart } = outgoing
-    if (!apart) {
-      if (exact) return this.set({ ...this.restored(outgoing), outgoing: undefined, notice })
-      return this.putBack(outgoing, notice)
-    }
+    if (!apart) return this.putBack(outgoing, notice)
     const { beside } = this.state
     this.set({ outgoing: undefined, beside: 'start' in apart ? beside : mergeComments(apart.comment, beside), besideNotice: notice })
   }
@@ -741,13 +737,12 @@ export class Outbox {
         }
         return true
       }
-      case 'refused':
-        {
-          const notice = apart ? refusalApart(apart, sent.reason) : { ...refusalOf(sent.reason, sent.detail), ...(TO_CONFIRM.includes(sent.reason) && { confirm: outgoing.text }) }
-          if (outgoing.chosen) this.set({ outgoing: undefined, notice })
-          else this.giveBack(outgoing, notice, sent.reason === 'not-submitted')
-        }
+      case 'refused': {
+        const notice = apart ? refusalApart(apart, sent.reason) : { ...refusalOf(sent.reason, sent.detail), ...(TO_CONFIRM.includes(sent.reason) && { confirm: outgoing.text }) }
+        if (outgoing.chosen) this.set({ outgoing: undefined, notice })
+        else this.giveBack(outgoing, notice)
         return false
+      }
       case 'unconfirmed':
         this.unsure(outgoing, sent.detail)
         return false
