@@ -76,7 +76,9 @@ else
     assessment=$(spctl --assess --type execute --verbose=4 "$app" 2>&1)
     printf '%s\n' "$assessment"
     grep -Fx 'source=Notarized Developer ID' <<< "$assessment"
-    grep -Fx 'origin=Developer ID Application: Qian Qian (B9A88FL5XJ)' <<< "$assessment"
+    identity=$(codesign --display --verbose=4 "$app" 2>&1)
+    grep -Fx 'TeamIdentifier=B9A88FL5XJ' <<< "$identity"
+    grep -Fx 'Authority=Developer ID Application: Qian Qian (B9A88FL5XJ)' <<< "$identity"
     /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist"
     chrome="$app/Contents/MacOS/Chromium"
 fi
