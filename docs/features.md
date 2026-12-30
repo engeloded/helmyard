@@ -199,11 +199,13 @@ desktop you can open Browser in a new Helmyard tab or in a split beside your wor
 browser** use the last address you entered, including after you follow a link inside the embedded page.
 
 For a development preview, enter the URL you can already open from the device where you opened Helmyard.
-For example, `http://localhost:3000` points to that device. The preview can use scripts, forms, its own storage and
-same-origin API requests. Enter a new URL in the bar to switch sites. Popups and navigation to other origins are blocked inside the preview.
+For example, `http://localhost:3000` points to that device. The preview can use scripts, forms and same-origin
+API requests. Browser privacy settings can restrict its storage. Popups are blocked. The preview stays on the selected
+site, with browsers able to upgrade HTTP to HTTPS on the same host. Enter a new URL in the bar to switch sites.
 
 Some sites refuse embedding through their security headers, and an HTTPS Helmyard page may be unable to embed an
-HTTP preview. Use **Open in external browser** for an address Helmyard cannot frame, including IPv6 literals, or when a site needs a cross-site sign-in.
+HTTP preview. Use **Open in external browser** for an address Helmyard cannot frame, including IPv6 literals, or
+when a site needs unrestricted storage or a cross-site sign-in.
 
 ## Settings and looks
 

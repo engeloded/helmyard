@@ -9,18 +9,25 @@ const preview = (view: Page | ReturnType<typeof inPane>) => view.frameLocator(SI
 let server: ReturnType<typeof createServer>
 let site: string
 let visits = 0
+let redirectTo: string
+let redirectVisits = 0
 
 test.beforeAll(async () => {
   server = createServer((request, response) => {
     response.setHeader('Content-Type', 'text/html')
     response.setHeader('Cache-Control', 'no-store')
+    if (request.url === '/other-origin' && redirectTo) {
+      redirectVisits += 1
+      response.writeHead(302, { Location: redirectTo }).end()
+      return
+    }
     if (request.url === '/blocked') {
       response.setHeader('X-Frame-Options', 'DENY')
       response.end('<h1>External only</h1>')
       return
     }
     if (request.url === '/second') {
-      response.end('<h1>Second page</h1>')
+      response.end('<h1>Second page</h1><a href="/other-origin">Follow redirect</a>')
       return
     }
     if (request.url === '/preview') {
@@ -135,21 +142,19 @@ test('a dev preview uses its own storage, fetch and forms inside the Browser pan
 test('the selected origin cannot navigate the preview frame into Helmyard', async ({ page }) => {
   const { baseURL } = await authenticate(page)
   await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
-  await page.route(site + '/other-origin', (route) => route.fulfill({
-    status: 302,
-    headers: { location: baseURL + '/settings' },
-  }))
+  redirectTo = baseURL + '/settings'
   await navigate(urlBar(page), site + '/second')
   const embedded = preview(page)
-  const violation = page.waitForEvent('console', { predicate: (message) => message.text().includes('frame-src') })
-  await embedded.locator('h1').evaluate((heading, url) => {
-    const link = document.createElement('a')
-    link.href = url
-    heading.append(link)
-    link.click()
-  }, site + '/other-origin')
-  await violation
-  expect(page.frames().some((frame) => frame.url() === baseURL + '/settings')).toBe(false)
+  const wrapper = page.frameLocator(SITE).locator('body')
+  await wrapper.evaluate((body) => {
+    body.ownerDocument.addEventListener('securitypolicyviolation', (event) => {
+      if (event.effectiveDirective === 'frame-src') body.setAttribute('data-frame-blocked', '')
+    })
+  })
+  await embedded.getByRole('link', { name: 'Follow redirect' }).click()
+  await expect.poll(() => redirectVisits).toBe(1)
+  await expect(wrapper).toHaveAttribute('data-frame-blocked', '')
+  expect(page.frames().some((frame) => frame.url() === redirectTo)).toBe(false)
   await expect(urlBar(page)).toHaveValue(site + '/second')
 })
 

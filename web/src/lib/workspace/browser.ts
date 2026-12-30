@@ -36,7 +36,8 @@ export function forgetClosedBrowserAddresses(ws: Workspace) {
 }
 
 // Only this trusted document is same-origin with Helmyard. Its nested frame can use its
-// own storage and APIs, but its navigations must stay at the origin the user entered.
+// own storage and APIs. CSP limits frame navigation to the selected source and allows
+// secure-scheme upgrades on that host.
 export function previewDocument(url: string): string | undefined {
   const address = new URL(url)
   // URL host parsing accepts characters with special meaning in CSP. Only exact
