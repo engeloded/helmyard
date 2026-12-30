@@ -441,7 +441,7 @@ function DialogControls({ screen, close }: { screen: AgentDialog; close: string 
           </Button>
         ))}
       </div>
-      <CloseDialog screen={screen} does={close} />
+      {dialog?.cancel !== false && <CloseDialog screen={screen} does={close} />}
     </>
   )
 }
