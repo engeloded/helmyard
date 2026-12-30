@@ -121,7 +121,7 @@ func checkCandidate(ctx context.Context, pair browserruntime.Pair) error {
 }
 
 func probeRuntime(ctx context.Context, pair browserruntime.Pair) error {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	dir, err := newChromiumScratch()
 	if err != nil {
@@ -145,6 +145,9 @@ func probeRuntime(ctx context.Context, pair browserruntime.Pair) error {
 	defer child.close()
 	if err := probePage(ctx, child, server.URL); err != nil {
 		return err
+	}
+	if pixels, err := captureStill(ctx, child, child.root.Session); err != nil || pixels == "" {
+		return errors.New("Chromium could not render the readiness page")
 	}
 	return probeInspector(ctx, child)
 }

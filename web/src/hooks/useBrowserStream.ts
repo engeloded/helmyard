@@ -40,6 +40,7 @@ export function useBrowserStream() {
   useEffect(() => {
     const picture = image.current
     const stream = openBrowserStream()
+    stream.binaryType = 'arraybuffer'
     socket.current = stream
     let frame = ''
     let previousFrame = ''
@@ -80,8 +81,8 @@ export function useBrowserStream() {
         } else if (message?.url && message.url === requested.current) {
           setApproval(message)
         }
-      } else if (data instanceof Blob && picture) {
-        const next = URL.createObjectURL(data.slice(0, data.size, 'image/jpeg'))
+      } else if ((data instanceof ArrayBuffer || data instanceof Blob) && picture) {
+        const next = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }))
         releasePrevious()
         previousFrame = frame
         frame = next

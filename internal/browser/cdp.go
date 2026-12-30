@@ -128,7 +128,11 @@ func (p *cdpPipe) deliver(msg cdpMessage) {
 }
 
 func (p *cdpPipe) call(ctx context.Context, session, method string, params, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	limit := 5 * time.Second
+	if method == "Browser.getVersion" {
+		limit = 35 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	ch := make(chan cdpMessage, 1)
 	p.mu.Lock()

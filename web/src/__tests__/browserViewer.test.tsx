@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserPage } from '@/routes/pages/BrowserPage'
 import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
@@ -7,6 +8,9 @@ import { stubScreen } from './screen'
 
 const shell = vi.hoisted(() => ({ useShell: vi.fn() }))
 vi.mock('@/routes/shellContext', () => shell)
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
+}))
 
 class Stream {
   static OPEN = 1
@@ -124,6 +128,7 @@ describe('Browser viewer', () => {
     const last = Stream.latest
     render(<BrowserPage />)
     expect(screen.getByRole('status')).toHaveTextContent('Browser is available on desktop')
+    expect(screen.getByRole('link', { name: 'Go to Overview' })).toHaveAttribute('href', '/')
     expect(Stream.latest).toBe(last)
   })
 

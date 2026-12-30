@@ -1,13 +1,16 @@
 """Loopback fixture sites and processes used by the Safari smoke."""
 
+import base64
 import http.client
 import json
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import threading
 import time
+import zlib
 from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -163,3 +166,53 @@ def site(marker):
         finally:
             server.shutdown()
             thread.join(timeout=5)
+
+
+def screenshot_rgb(data, horizontal, vertical):
+    raw = base64.b64decode(data)
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("Safari did not return a PNG screenshot")
+    width, height, bits, color, _, _, interlace = struct.unpack(">IIBBBBB", raw[16:29])
+    if bits != 8 or color not in (2, 6) or interlace or not (0 < width <= 8192 and 0 < height <= 8192):
+        raise ValueError("Unexpected Safari screenshot format")
+    channels = 4 if color == 6 else 3
+    stride = width * channels
+    compressed = bytearray()
+    offset = 8
+    while offset + 12 <= len(raw):
+        size = struct.unpack_from(">I", raw, offset)[0]
+        if raw[offset + 4:offset + 8] == b"IDAT":
+            compressed.extend(raw[offset + 8:offset + 8 + size])
+        offset += size + 12
+    frame = zlib.decompress(compressed)
+    x = min(width - 1, max(0, int(horizontal * width))) * channels
+    y = min(height - 1, max(0, int(vertical * height)))
+    previous = bytearray(stride)
+    for row in range(y + 1):
+        start = row * (stride + 1)
+        kind = frame[start]
+        pixels = bytearray(frame[start + 1:start + 1 + stride])
+        if kind:
+            unfilter(pixels, previous, channels, kind)
+        previous = pixels
+    return tuple(previous[x:x + 3])
+
+
+def unfilter(pixels, previous, channels, kind):
+    for index, value in enumerate(pixels):
+        left = pixels[index - channels] if index >= channels else 0
+        above = previous[index]
+        corner = previous[index - channels] if index >= channels else 0
+        if kind == 1:
+            predictor = left
+        elif kind == 2:
+            predictor = above
+        elif kind == 3:
+            predictor = (left + above) // 2
+        elif kind == 4:
+            mean = left + above - corner
+            a, b, c = abs(mean - left), abs(mean - above), abs(mean - corner)
+            predictor = left if a <= b and a <= c else above if b <= c else corner
+        else:
+            raise ValueError("Unexpected Safari PNG row filter")
+        pixels[index] = (value + predictor) & 255

@@ -139,10 +139,20 @@ func (m *Manager) Frontend(name string) ([]byte, bool) {
 		return frontendCompat, true
 	}
 	data, ok := m.assets[name]
-	if ok && name == "front_end/devtools_app.html" {
+	if !ok {
+		return nil, false
+	}
+	switch name {
+	case "front_end/devtools_app.html":
 		data = bytes.Replace(data, []byte(`<script type="module"`),
 			[]byte(`<script src="./helmyard-compat.js"></script>
 <script type="module"`), 1)
+	case "front_end/ui/legacy/components/data_grid/data_grid.js":
+		// Firefox lays out the pinned Cookies rows at the same offset as the
+		// 21px header, which covers the first row. Scope the offset to this grid.
+		const selector = ".data-grid .aria-live-label"
+		const spacing = "@supports(-moz-appearance:none){.data-grid table.data:has(.http-only-column) tbody{transform:translateY(21px)}}"
+		data = bytes.Replace(data, []byte(selector), []byte(spacing+selector), 1)
 	}
-	return data, ok
+	return data, true
 }

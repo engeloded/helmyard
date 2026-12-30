@@ -215,7 +215,7 @@ func (m *Manager) startLocked(ctx context.Context) error {
 		m.profile = "public"
 	}
 	profile := filepath.Join(m.dir, "profiles", pair.Version, m.profile)
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
 	child, err := launchChromium(ctx, pair, profile, scratch, m.policy)
 	if err != nil {

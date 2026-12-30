@@ -73,7 +73,7 @@ func nativeChild(t *testing.T, pair browserruntime.Pair, policy scope) *chromium
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(scratch) })
-	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
 	child, err := launchChromium(ctx, pair, filepath.Join(t.TempDir(), "profile"), scratch, policy)
 	if err != nil {

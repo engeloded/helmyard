@@ -170,7 +170,10 @@ type attachment struct {
 func (c *chromium) initialize(ctx context.Context, pair browserruntime.Pair) error {
 	var version struct{ Product, Revision string }
 	if err := c.pipe.call(ctx, "", "Browser.getVersion", nil, &version); err != nil {
-		return errors.New("Chromium could not start with its native sandbox")
+		if errors.Is(err, context.DeadlineExceeded) {
+			return errors.New("Chromium timed out opening its private debugger pipe")
+		}
+		return errors.New("Chromium ended before opening its private debugger pipe")
 	}
 	if version.Product != "Chrome/"+pair.Version ||
 		strings.TrimPrefix(version.Revision, "@") != strings.TrimPrefix(pair.Revision, "@") {

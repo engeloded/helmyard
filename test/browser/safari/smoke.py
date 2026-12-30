@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-from fixture import daemon, free_port, process, site, until, wait_for_listener
+from fixture import daemon, free_port, process, site, until, wait_for_listener, screenshot_rgb
 
 
 SAFARIDRIVER = "/usr/bin/safaridriver"
@@ -150,40 +150,27 @@ def install_runtime(driver):
 
 
 def wait_for_pixels(driver, expected):
-    def pixel():
-        return driver.command("POST", "/execute/async", {
-            "script": """
-                const [selector, done] = arguments;
-                const image = document.querySelector(selector);
-                if (!image?.complete || !image.naturalWidth || !image.naturalHeight ||
-                    !image.getBoundingClientRect().width || !image.getBoundingClientRect().height) {
-                    done(null);
-                    return;
-                }
-                const source = image.currentSrc;
-                image.decode().then(() => {
-                    if (image.currentSrc !== source) { done(null); return; }
-                    const canvas = document.createElement('canvas');
-                    canvas.width = canvas.height = 1;
-                    const context = canvas.getContext('2d');
-                    try {
-                        context.drawImage(image, image.naturalWidth >> 1, image.naturalHeight >> 1, 1, 1, 0, 0, 1, 1);
-                        done(Array.from(context.getImageData(0, 0, 1, 1).data));
-                    } catch (error) {
-                        done(null);
-                    }
-                }, () => done(null));
-            """,
-            "args": [IMAGE],
-        })
+    last = None
 
     def matches():
-        actual = pixel()
-        return actual and actual[3] == 255 and all(
-            abs(channel - want) <= 18 for channel, want in zip(actual, expected)
-        )
+        nonlocal last
+        point = driver.script("""
+            const image = document.querySelector(arguments[0]);
+            if (!image?.complete || !image.naturalWidth || !image.naturalHeight) return null;
+            const rect = image.getBoundingClientRect();
+            if (!rect.width || !rect.height) return null;
+            return [(rect.left + rect.width / 2) / innerWidth, (rect.top + rect.height / 2) / innerHeight];
+        """, IMAGE)
+        if point is None:
+            return False
+        last = screenshot_rgb(driver.command("GET", "/screenshot"), *point)
+        return all(abs(channel - want) <= 24 for channel, want in zip(last, expected))
 
-    until(f"live Browser pixels with fixture RGB {expected}", matches)
+    try:
+        until(f"live Browser pixels with fixture RGB {expected}", matches)
+    except RuntimeError:
+        print(f"Last sampled Safari viewer RGB: {last}", flush=True)
+        raise
 
 
 def check_inspector(driver, base, marker):

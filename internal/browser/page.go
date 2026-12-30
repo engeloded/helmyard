@@ -83,6 +83,7 @@ func (m *Manager) onEvent(child *chromium, event cdpEvent) {
 			m.readHistoryLocked(ctx)
 			if event.Method == "Page.loadEventFired" {
 				m.state.Loading = false
+				m.firstPaintLocked(ctx, active.Session)
 			}
 		}
 	case "Browser.downloadWillBegin":
@@ -166,7 +167,36 @@ func (m *Manager) onFrameLocked(ctx context.Context, active *pageTarget, event c
 	if event.Session != active.Session || len(frame.Data) > 6<<20 {
 		return
 	}
-	data, err := base64.StdEncoding.DecodeString(frame.Data)
+	m.keepFrameLocked(frame.Data, frame.Metadata.DeviceWidth, frame.Metadata.DeviceHeight)
+}
+
+// A navigation can complete without another screencast frame for a static page.
+func (m *Manager) firstPaintLocked(ctx context.Context, session string) {
+	var layout struct {
+		Viewport struct{ ClientWidth, ClientHeight float64 } `json:"cssVisualViewport"`
+	}
+	if m.child.pipe.call(ctx, session, "Page.getLayoutMetrics", nil, &layout) != nil {
+		return
+	}
+	data, err := captureStill(ctx, m.child, session)
+	if err == nil {
+		m.keepFrameLocked(data, layout.Viewport.ClientWidth, layout.Viewport.ClientHeight)
+	}
+}
+
+func captureStill(ctx context.Context, child *chromium, session string) (string, error) {
+	var result struct{ Data string }
+	err := child.pipe.call(ctx, session, "Page.captureScreenshot", map[string]any{
+		"format": "jpeg", "quality": 75, "captureBeyondViewport": false,
+	}, &result)
+	return result.Data, err
+}
+
+func (m *Manager) keepFrameLocked(encoded string, width, height float64) {
+	if len(encoded) > 6<<20 {
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil || len(data) == 0 {
 		return
 	}
@@ -175,9 +205,9 @@ func (m *Manager) onFrameLocked(ctx context.Context, active *pageTarget, event c
 		return
 	}
 	m.pixelScaleX, m.pixelScaleY = 1, 1
-	if frame.Metadata.DeviceWidth > 0 && frame.Metadata.DeviceHeight > 0 {
-		m.pixelScaleX = frame.Metadata.DeviceWidth / float64(config.Width)
-		m.pixelScaleY = frame.Metadata.DeviceHeight / float64(config.Height)
+	if width > 0 && height > 0 {
+		m.pixelScaleX = width / float64(config.Width)
+		m.pixelScaleY = height / float64(config.Height)
 	}
 	m.frame = data
 	m.sequence++

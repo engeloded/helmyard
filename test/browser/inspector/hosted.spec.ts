@@ -97,7 +97,7 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
   console.log('Elements CSS mutation, Console evaluation and same-origin frame')
 
   await checkNetwork(page, inspector)
-  if (browserName === 'chromium') await checkSources(page, inspector)
+  await checkSources(page, inspector)
   await checkApplication(inspector, browserName === 'firefox')
   await checkEmulation(page, inspector)
 
@@ -216,7 +216,10 @@ async function checkApplication(inspector: FrameLocator, refresh: boolean) {
   await cookies.press('ArrowRight')
   await inspector.getByRole('treeitem', { name: /127\.0\.0\.1/ }).last().click()
   if (refresh) await inspector.getByRole('button', { name: 'Refresh', exact: true }).press('Enter')
-  await expect(inspector.getByRole('cell', { name: 'synthetic-cookie-value', exact: true })).toBeVisible()
+  const cookie = inspector.getByRole('cell', { name: 'synthetic-cookie-value', exact: true })
+  await expect(cookie).toBeVisible()
+  await cookie.click()
+  await expect(inspector.getByText('Cookie Value', { exact: true })).toBeVisible()
   console.log('Application local storage and HttpOnly cookie')
 }
 
