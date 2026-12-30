@@ -189,7 +189,8 @@ def asks(kind, variant):
         marker = "❯" if kind == "claude" else "›"
         rows = [f" {marker if n == at else ' '} {line if kind == 'claude' else f'{n + 1}. {line}'}" for n, line in enumerate(lines)]
         screen = question.replace("@", "\n".join(rows))
-        os.write(1, ("\x1b[H\x1b[2J" + screen.replace("\n", "\r\n")).encode())
+        hide_cursor = "\x1b[?25l" if variant else ""
+        os.write(1, (hide_cursor + "\x1b[H\x1b[2J" + screen.replace("\n", "\r\n")).encode())
 
     tty.setraw(0)
     signal.signal(signal.SIGWINCH, draw)
@@ -219,6 +220,7 @@ def main():
     if args[:1] == ["asks"]:
         answers = os.path.expanduser("~/start-answers")
         answer = asks(kind, args[1] if args[1:2] in (["repository"], ["limit"]) else "")
+        os.write(1, b"\x1b[?25h")
         with open(answers, "a") as file:
             file.write(f"{kind} {answer}\n")
         box({"claude": Claude, "codex": Codex}[kind](args))

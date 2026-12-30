@@ -116,7 +116,7 @@ func ReadStart(v Screen) StartScreen {
 			return StartScreen{Wait: q.wait}
 		}
 	}
-	if _, ok := ReadStartupOptions(rows); ok {
+	if startupChoiceOnScreen(v, rows) {
 		return StartScreen{Wait: StartWait{StartupChoiceKind, "choose how the agent continues"}}
 	}
 	if otherStart.MatchString(text) {

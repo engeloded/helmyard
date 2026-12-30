@@ -86,6 +86,20 @@ func TestGenericStartupChoiceUsesEntireScreen(t *testing.T) {
 		t.Fatalf("changed scope: %q, %v; pressed %q", why, err, k.keys)
 	}
 	k.view.Styled = question + "\n\n"
+	k.view.Roomy = true
+	k.view.Styled = strings.Replace(question, "Files here can run code without asking. Learn more", "More details…", 1) + "\n\n"
+	if screen, err := k.AgentScreen(ctx, k.row.ID); err != nil || screen.Start {
+		t.Fatalf("truncated question is actionable: %+v, %v", screen, err)
+	}
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "Enter", seenNow(k.Supervisor, k.view.Styled)); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("truncated prompt: %q, %v; pressed %q", why, err, k.keys)
+	}
+	k.view.Styled = question + "\n\n"
+	k.view.CursorY = 11
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "Enter", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("printed output: %q, %v; pressed %q", why, err, k.keys)
+	}
+	k.view.CursorY = 6
 	if why, err := k.ChooseDialogLine(ctx, k.row.ID, "/work/new", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
 		t.Fatalf("non-option: %q, %v; pressed %q", why, err, k.keys)
 	}
@@ -95,6 +109,7 @@ func TestGenericStartupChoiceUsesEntireScreen(t *testing.T) {
 	k.onKey = func(key string) error {
 		if key == "Down" {
 			k.view.Styled = strings.NewReplacer("❯ No", "  No", "  Yes", "❯ Yes").Replace(k.view.Styled)
+			k.view.CursorY = 7
 		}
 		return nil
 	}

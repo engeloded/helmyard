@@ -9,18 +9,21 @@ import (
 const StartupChoiceKind = "choice"
 
 var (
-	startConfirm = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?enter(?:to)?(?:confirm|continue|select|choose|accept)(?:$|[·•|])`)
-	startCancel  = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?(?:to)?(?:cancel|exit|close|back|goback|skip)(?:$|[·•|])`)
-	startCursor  = regexp.MustCompile(`^ *[❯›] +`)
-	startNumber  = regexp.MustCompile(`^[1-9]\.\s+`)
-	startClipped = regexp.MustCompile(`(?i)^\s*[↑↓](?:\s*\d+\s+more)?\s*$|\b\d+ (?:more|hidden|omitted|truncated) (?:lines?|rows?)\b`)
+	startConfirm   = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?enter(?:to)?(?:confirm|continue|select|choose|accept)(?:$|[·•|])`)
+	startCancel    = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?(?:to)?(?:cancel|exit|close|back|goback|skip)(?:$|[·•|])`)
+	startCursor    = regexp.MustCompile(`^ *[❯›] +`)
+	startNumber    = regexp.MustCompile(`^[1-9]\.\s+`)
+	startHintRow   = regexp.MustCompile(`(?i)\n[ \t]*((?:press[ \t]+)?(?:enter\b|esc(?:ape)?\b)|[↑↓])`)
+	startHighlight = regexp.MustCompile(`\x1b\[(?:[0-9]+;)*7(?:;[0-9]+)*m`)
+	startClipped   = regexp.MustCompile(`(?i)…|\.\.\.|^\s*[↑↓](?:\s*\d+\s+more)?\s*$|\b\d+ (?:more|hidden|omitted|truncated) (?:lines?|rows?|chars?|characters?)\b|\+\s?\d+ lines?\b`)
 )
 
 // StartupOptions describes the choice block of an unfamiliar startup question.
 type StartupOptions struct {
-	First  int  `json:"first"`
-	End    int  `json:"end"`
-	Cancel bool `json:"cancel"`
+	First          int  `json:"first"`
+	End            int  `json:"end"`
+	Cancel         bool `json:"cancel"`
+	cursor, column int
 }
 
 // ReadStartupOptions recognizes the shape of a startup choice without using the question's
@@ -36,8 +39,8 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 	for footer >= 0 && !blank(rows[footer]) {
 		footer--
 	}
-	if footer < 0 || !startConfirm.MatchString(Bare(strings.Join(rows[footer+1:end], "\n"))) ||
-		slices.ContainsFunc(rows[:end], startClipped.MatchString) {
+	hints := Bare(startHintRow.ReplaceAllString(strings.Join(rows[footer+1:end], "\n"), "·$1"))
+	if footer < 0 || !startConfirm.MatchString(hints) || slices.ContainsFunc(rows[:footer], startClipped.MatchString) {
 		return StartupOptions{}, false
 	}
 	first := footer
@@ -55,7 +58,20 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 	if !startupList(rows[first:footer], column) {
 		return StartupOptions{}, false
 	}
-	return StartupOptions{First: first, End: footer, Cancel: startCancel.MatchString(Bare(strings.Join(rows[footer+1:end], "\n")))}, true
+	return StartupOptions{First: first, End: footer, Cancel: startCancel.MatchString(hints), cursor: cursor, column: column}, true
+}
+
+// startupChoiceOnScreen corroborates the printed selection marker with the live terminal.
+func startupChoiceOnScreen(v Screen, rows []string) bool {
+	options, ok := ReadStartupOptions(rows)
+	if !ok || v.History || v.Side != SideNone || v.Scrolled {
+		return false
+	}
+	if v.CursorHidden || v.CursorY == options.cursor && v.CursorX <= options.column {
+		return true
+	}
+	styled := strings.Split(v.Styled, "\n")
+	return options.cursor < len(styled) && startHighlight.MatchString(styled[options.cursor])
 }
 
 // startupList requires aligned choices and, when numbered, an uninterrupted sequence from 1.
