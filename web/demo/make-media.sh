@@ -34,11 +34,13 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv --hostname devbox
 
 img=$repo/site/img
 # A picture that the website has, in the size it has there. The first picture of a clip is its poster.
-for webp in "$img"/*.webp; do
-  name=$(basename "${webp%.webp}")
-  png=$work/out/$name.png
+for png in "$work/out"/*.png; do
   [ -e "$png" ] || continue
-  size=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0:s=x "$webp")
+  name=$(basename "${png%.png}")
+  webp=$img/$name.webp
+  reference=$webp
+  if [ ! -e "$reference" ]; then reference=$img/${name%%-*}-home.webp; fi
+  size=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0:s=x "$reference")
   ffmpeg -v error -y -i "$png" -vf "scale=$size:flags=lanczos" -c:v libwebp -quality 82 "$webp"
 done
 
@@ -66,6 +68,7 @@ clip() { # the file, kind, width of a picture, its height, caption's height or n
     -c:v libx264 -crf 24 -preset veryslow -pix_fmt yuv420p -movflags +faststart -an "$file"
 }
 for kind in phone desk; do
+  [ -d "$work/out/frames/$kind" ] || continue
   if [ "$kind" = phone ]; then size='780 1520'; else size='1400 874'; fi
   # shellcheck disable=SC2086 # two numbers
   clip "$repo/site/video/$kind.mp4" "$kind" $size ''
