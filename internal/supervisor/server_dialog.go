@@ -31,6 +31,15 @@ func (to recipient) serversPage(rows []string) *harness.ServersPage {
 // dialogIn is the dialog on the screen. The menu of the servers is known also where a small screen
 // leaves out how to close it.
 func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefusal) {
+	if to.startupChoice {
+		rows := shown.Rows()
+		if elsewhere(shown) == "" && !shown.Scrolled && !boxShown(shown) &&
+			harness.ReadStart(shown).Wait.Kind == harness.StartupChoiceKind &&
+			!slices.ContainsFunc(rows, planAsked.MatchString) {
+			return rows, ""
+		}
+		return nil, store.RefusedQuestion
+	}
 	rows, no := dialogIn(shown)
 	if no == "" {
 		return withoutAbove(rows, to.above), ""
