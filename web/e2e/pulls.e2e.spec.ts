@@ -209,6 +209,12 @@ test('pull request details open from rows, direct links and alerts', async ({ pa
   await expect(page.locator('[data-pull="PR_cart"]')).toHaveAttribute('data-chosen', 'true')
   await shot(page, 'pulls-chosen')
 
+  await detail.getByRole('link', { name: 'Close details' }).click()
+  await page.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
+  await sheet.getByRole('link', { name: /Checks failed/ }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(detail.getByRole('heading', { name: 'Add a cart that keeps its items over a reload' })).toBeVisible()
+
   world(repaired)
   await reads(page, 'Waiting', 'PR_cart')
   await expect.poll(pullBells, { timeout: 15_000 }).toEqual([])
