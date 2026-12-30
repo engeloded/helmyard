@@ -199,12 +199,9 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
       </div>
       <div className="glass relative shrink-0 rounded-[1.75rem] border border-input bg-card/80 p-1.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
         {box.editing && (
-          <div className="flex items-center gap-2 border-b border-border pb-1 pl-2.5 text-[13px] text-muted-foreground">
-            <p className="min-w-0 flex-1 truncate [@container_(max-height:320px)]:sr-only">Editing your message{box.editing.at && ` from ${new Date(box.editing.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}</p>
-            <Button variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 text-[13px]" onMouseDown={(e) => e.preventDefault()} onClick={outbox.cancelEdit}>
-              Cancel
-            </Button>
-          </div>
+          <p className="truncate border-b border-border px-2.5 pb-1 text-[13px] text-muted-foreground [@container_(max-height:320px)]:sr-only">
+            Editing your message{box.editing.at && ` from ${new Date(box.editing.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}
+          </p>
         )}
         {shell && (
           <p role="status" className="flex items-center gap-2 border-b border-border px-2.5 pb-1.5 pt-0.5 text-[13px] font-medium text-warning-foreground">
@@ -261,7 +258,14 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
             {menu({ write: writeCommand, focus: () => input.current?.focus(), addPhoto: narrow && !fullOfPhotos ? () => files.current?.click() : undefined })}
             {tools}
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
-              {meter?.('all')}
+              {meter?.(narrow && box.editing ? 'ring-when-low' : 'all')}
+              {box.editing && (
+                <Tip label="Cancel edit">
+                  <Button variant="ghost" size="sm" aria-label="Cancel" className="min-tap-44 h-9 w-9 shrink-0 p-0" onMouseDown={(e) => e.preventDefault()} onClick={outbox.cancelEdit}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </Tip>
+              )}
               <Button
                 size="sm"
                 className="min-tap-44 h-9 shrink-0 px-4"
