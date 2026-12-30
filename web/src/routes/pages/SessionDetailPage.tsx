@@ -386,7 +386,7 @@ export function SessionDetailPage() {
       </Button>
     </Tip>
   )
-  const heading = (
+  const heading = (showQuota: boolean) => (
     <h1 className="text-xl font-semibold flex flex-wrap md:text-2xl items-center gap-2 md:gap-3">
       {currentSession ? (
         // key={currentSession.id}: TanStack Router reuses this route
@@ -421,7 +421,7 @@ export function SessionDetailPage() {
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
         </span>
       )}
-      <QuotaUsed quota={isAway ? undefined : liveRow?.quota} className="text-xs font-normal text-muted-foreground" />
+      {showQuota && <QuotaUsed quota={isAway ? undefined : liveRow?.quota} className="text-xs font-normal text-muted-foreground" />}
     </h1>
   )
   const details = currentSession && (
@@ -510,7 +510,7 @@ export function SessionDetailPage() {
       {!titleHidden && (
         <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && hasSidebar && 'pt-3')}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <div className="min-w-0 flex-1 basis-60">{heading}</div>
+            <div className="min-w-0 flex-1 basis-60">{heading(true)}</div>
             {changesButton}
             {inChat && currentSession && <ChatTextSize />}
             {viewSwitch}
@@ -534,7 +534,7 @@ export function SessionDetailPage() {
         >
           <SheetTitle className="text-sm text-muted-foreground">Session actions</SheetTitle>
           <SheetDescription className="sr-only">Rename, restart, resume, attach to or end this session, or leave it.</SheetDescription>
-          {heading}
+          {heading(false)}
           {inChat && <ChatTextSize className="min-tap-44 self-start" />}
           {aroundTerminal === 'nothing' && !inChat && viewSwitch && <div className="flex">{viewSwitch}</div>}
           {details}
