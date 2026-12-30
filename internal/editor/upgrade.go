@@ -1,0 +1,247 @@
+package editor
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/update"
+)
+
+const (
+	pendingName    = "update-pending.json"
+	trialName      = "update-trial"
+	restoreTimeout = 45 * time.Second
+)
+
+// A pending replacement can be reverted after a daemon crash. The installed record is the
+// commit point. Until then the previous unit and its executable remain available.
+type pendingUpdate struct {
+	PreviousUnit []byte
+	Previous     record
+	Target       string
+	Commit       string
+	WasActive    bool
+}
+
+func (e *Editor) serverData() string {
+	if e.trialData != "" {
+		return e.trialData
+	}
+	return serverData(Dir(e.DataDir))
+}
+
+func pendingPath(dataDir string) string { return filepath.Join(Dir(dataDir), pendingName) }
+
+// Switching keeps new browser requests from reaching a replacement being tested.
+func Switching(dataDir string) bool {
+	_, err := os.Stat(pendingPath(dataDir))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// Upgrade uses the approved publisher metadata, leaving the pinned installer available separately.
+func (e *Editor) Upgrade(ctx context.Context, offer Offer) error {
+	lock, err := update.Lock(e.DataDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if _, err := e.recoverUpdate(ctx); err != nil {
+		return err
+	}
+	old, err := readRecord(Dir(e.DataDir))
+	if err != nil {
+		return err
+	}
+	if old.Version != offer.from || !update.Newer(offer.Version, old.Version) || offer.platform != e.platform() {
+		return ErrOfferChanged
+	}
+	meta, err := e.releaseMetadata(ctx, offer.Version)
+	if err != nil {
+		return err
+	}
+	if meta.Commit != offer.commit || meta.Digest != offer.digest {
+		return ErrOfferChanged
+	}
+	next := *e
+	next.Pin = Pin{Version: offer.Version, Commit: offer.commit, SHA256: map[string]string{offer.platform: offer.digest}}
+	next.accepted = time.Now().UTC()
+	return next.replace(ctx, old)
+}
+
+func (e *Editor) replace(ctx context.Context, old record) error {
+	if err := e.ready(ctx); err != nil {
+		return err
+	}
+	unit, exists, err := e.readUnit()
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return errors.New("the installed VS Code service is missing: repair it first")
+	}
+	if e.mac() {
+		e.Env = service.PlistEnvironment(unit)
+	}
+	wanted, err := e.wanted()
+	if err != nil {
+		return err
+	}
+	if err := e.download(ctx, true); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	pending := pendingUpdate{PreviousUnit: unit, Previous: old, Target: e.Pin.Version, Commit: e.Pin.Commit,
+		WasActive: old.state().Running() || e.active(ctx)}
+	if err := e.savePending(pending); err != nil {
+		return err
+	}
+	if err := e.activate(ctx, wanted); err != nil {
+		e.say("Restoring VS Code %s ...", old.Version)
+		restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), restoreTimeout)
+		defer cancel()
+		if _, rollback := e.recoverUpdate(restore); rollback != nil {
+			return fmt.Errorf("update failed: %w. Could not restore VS Code %s: %w", err, old.Version, rollback)
+		}
+		if !pending.WasActive {
+			return fmt.Errorf("update failed: %w. VS Code %s remains installed", err, old.Version)
+		}
+		return fmt.Errorf("update failed: %w. Restored VS Code %s", err, old.Version)
+	}
+	if err := e.clearPending(); err != nil {
+		e.say("warning: %v", err)
+	}
+	if err := e.removeOlder(); err != nil {
+		e.say("warning: %v", err)
+	}
+	e.say("VS Code was updated to %s", e.Pin.Version)
+	return nil
+}
+
+func (e *Editor) activate(ctx context.Context, wanted []byte) error {
+	path := e.unitPath()
+	socket := filepath.Join(e.socketDir(), socketName)
+	trial := *e
+	trial.trialData = filepath.Join(Dir(e.DataDir), trialName)
+	testUnit, err := trial.wanted()
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	e.say("Restarting VS Code to check %s ...", e.Pin.Version)
+	if err := writeFile(path, testUnit, 0o644); err != nil {
+		return err
+	}
+	if err := e.startService(ctx, true); err != nil {
+		return err
+	}
+	if err := e.openAt(ctx, socket, true); err != nil {
+		return err
+	}
+	e.say("Starting VS Code %s with your settings and extensions ...", e.Pin.Version)
+	if err := writeFile(path, wanted, 0o644); err != nil {
+		return err
+	}
+	if err := e.startService(ctx, true); err != nil {
+		return err
+	}
+	if err := e.openAt(ctx, socket, true); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	sum := sha256.Sum256(wanted)
+	next := record{License: license{Version: e.Pin.Version, Link: LicenseLink, AcceptedAt: e.accepted},
+		Version: e.Pin.Version, Commit: e.Pin.Commit, Socket: socket, Started: hex.EncodeToString(sum[:])}
+	return next.save(Dir(e.DataDir))
+}
+
+func (e *Editor) savePending(p pendingUpdate) error {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return writeFile(pendingPath(e.DataDir), raw, 0o600)
+}
+
+func (e *Editor) clearPending() error {
+	if err := os.Remove(pendingPath(e.DataDir)); err != nil {
+		return err
+	}
+	return os.RemoveAll(filepath.Join(Dir(e.DataDir), trialName))
+}
+
+// Recover restores a replacement interrupted before the installed record was committed.
+func (e *Editor) Recover(ctx context.Context) (bool, error) {
+	if !Switching(e.DataDir) {
+		return false, nil
+	}
+	lock, err := update.Lock(e.DataDir)
+	if err != nil {
+		return false, err
+	}
+	defer lock.Close()
+	ctx, cancel := context.WithTimeout(ctx, restoreTimeout)
+	defer cancel()
+	return e.recoverUpdate(ctx)
+}
+
+func (e *Editor) recoverUpdate(ctx context.Context) (bool, error) {
+	raw, err := os.ReadFile(pendingPath(e.DataDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	var pending pendingUpdate
+	if err != nil {
+		return false, err
+	}
+	if err := json.Unmarshal(raw, &pending); err != nil {
+		return false, err
+	}
+	current, err := readRecord(Dir(e.DataDir))
+	if err != nil {
+		return false, err
+	}
+	if current.Version == pending.Target && current.Commit == pending.Commit {
+		return false, e.clearPending()
+	}
+	if current != pending.Previous {
+		return false, errors.New("the installed VS Code record changed during the update")
+	}
+	if _, _, err := e.readUnit(); err != nil {
+		return false, err
+	}
+	if err := writeFile(e.unitPath(), pending.PreviousUnit, 0o644); err != nil {
+		return false, err
+	}
+	if err := e.restoreService(ctx, pending.WasActive, current.Socket); err != nil {
+		return false, err
+	}
+	return true, e.clearPending()
+}
+
+func (e *Editor) restoreService(ctx context.Context, wasActive bool, socket string) error {
+	if wasActive {
+		if err := e.startService(ctx, true); err != nil {
+			return err
+		}
+		return e.openAt(ctx, socket, false)
+	}
+	if e.mac() {
+		return e.launchd().Unload(ctx)
+	}
+	return errors.Join(e.manager().Stop(ctx, UnitName), e.manager().DaemonReload(ctx))
+}

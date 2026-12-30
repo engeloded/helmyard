@@ -125,7 +125,7 @@ async function get<T>(path: string, options?: RequestInit): Promise<T> {
   return (await call(path, options)).json() as Promise<T>
 }
 
-async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = { method, signal }
   if (body !== undefined) {
     init.headers = { 'Content-Type': 'application/json' }

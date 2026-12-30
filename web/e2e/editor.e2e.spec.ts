@@ -69,7 +69,7 @@ test.describe('with VS Code', () => {
 
   test.beforeAll(async () => {
     shared = process.env[STATE_ENV]
-    run = await makeRun(() => config())
+    run = await makeRun(() => config() + 'updates: { check: false }\n')
     socket = path.join(run.state.root, 'editor.sock')
     const dir = path.join(run.state.env.HELMYARD_DATA_DIR, 'editor')
     fs.mkdirSync(dir, { mode: 0o700 })

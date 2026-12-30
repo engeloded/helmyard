@@ -46,7 +46,7 @@ func (s *Server) editorState() editor.State {
 
 func (s *Server) editorHealth() map[string]bool {
 	state := s.editorState()
-	return map[string]bool{"installed": state.Installed, "running": state.Running()}
+	return map[string]bool{"installed": state.Installed, "running": state.Running() && !editor.Switching(s.cfg.DataDir)}
 }
 
 // refuseEditor answers a browser without a login. What asks is often a frame of the app.
@@ -69,6 +69,10 @@ func (s *Server) editorHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.editorState().Installed {
 			http.Error(w, "VS Code is not installed. To install it: Settings, or helmyard editor install", http.StatusNotFound)
+			return
+		}
+		if editor.Switching(s.cfg.DataDir) {
+			http.Error(w, "VS Code is restarting for an update", http.StatusServiceUnavailable)
 			return
 		}
 		done, ok := s.gate.begin()
@@ -95,6 +99,9 @@ func (s *Server) editorProxy() http.Handler {
 		},
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				if editor.Switching(s.cfg.DataDir) {
+					return nil, errors.New("VS Code is restarting")
+				}
 				return editor.Dialer(s.editorState().Socket)(ctx, network, address)
 			},
 		},

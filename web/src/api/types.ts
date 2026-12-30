@@ -1,3 +1,4 @@
+import type { EditorUpdateStatus } from './editor'
 // The shapes of the daemon's API (internal/api), field by field.
 
 import type { UpdateStatus } from './update'
@@ -259,6 +260,7 @@ export interface Healthz {
   version?: string
   /** Newer releases; absent for a build from the source. */
   update?: UpdateStatus
+  editor_update?: EditorUpdateStatus
   alerts?: { browser: boolean; push: boolean; ntfy?: boolean; seen_within_minutes?: number }
   /** The pull requests of GitHub; absent without the program gh. */
   github?: 'off' | 'on'

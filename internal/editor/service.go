@@ -77,7 +77,7 @@ func (e *Editor) plist(env map[string]string) ([]byte, error) {
 			filepath.Join(e.cliDir(), e.Pin.Version, programName), e.socketDir(),
 			"serve-web", "--socket-path", filepath.Join(e.socketDir(), socketName), "--without-connection-token",
 			"--accept-server-license-terms", "--server-base-path", BasePath, "--default-folder", e.Home,
-			"--commit-id", e.Pin.Commit, "--cli-data-dir", filepath.Join(dir, "server"), "--server-data-dir", serverData(dir),
+			"--commit-id", e.Pin.Commit, "--cli-data-dir", filepath.Join(dir, "server"), "--server-data-dir", e.serverData(),
 			"--disable-telemetry",
 		},
 	}.Plist()

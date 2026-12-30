@@ -215,3 +215,14 @@ func TestWhereTheEditorCannotBeInstalledItIsNotOffered(t *testing.T) {
 		}
 	}
 }
+
+func TestEditorUpdateRequiresAnOfferAndLicense(t *testing.T) {
+	r := newRig(t)
+	h := r.editorHost()
+	r.server.cfg.EditorReleases = editor.NewReleases(r.server.cfg.Editor(io.Discard), false)
+	r.editorAnswer("POST", "/api/editor/update", `{"version":"1.2.4","offer_id":"other"}`, 400)
+	r.editorAnswer("POST", "/api/editor/update", `{"version":"1.2.4","offer_id":"other","accept_license":true}`, 409)
+	if h.downloads.Load() != 0 || r.server.editorJob.view() != nil {
+		t.Fatal("an unapproved VS Code update began")
+	}
+}

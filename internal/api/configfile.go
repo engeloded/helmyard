@@ -389,6 +389,6 @@ func (s *Server) refuseBusyEditor(w http.ResponseWriter) bool {
 	if !s.editorJob.isRunning() {
 		return false
 	}
-	writeJSON(w, http.StatusConflict, apiError{Error: "VS Code is being installed or removed: try again when that is done", Reason: "editor_busy"})
+	writeJSON(w, http.StatusConflict, apiError{Error: "A VS Code operation is in progress: try again when it is done", Reason: "editor_busy"})
 	return true
 }

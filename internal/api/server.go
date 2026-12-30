@@ -150,7 +150,8 @@ type Config struct {
 	// Service restarts the daemon; nil when nothing can.
 	Service Service
 	// Editor is VS Code of this user, whose steps are written to out; nil where it cannot be installed.
-	Editor func(out io.Writer) *editor.Editor
+	Editor         func(out io.Writer) *editor.Editor
+	EditorReleases *editor.Releases
 	// ServiceLook is the command with which the user looks at a daemon that does not come back.
 	ServiceLook string
 	// Updates looks for newer releases and installs one; nil for a build from the source.
@@ -187,6 +188,7 @@ type Server struct {
 	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
 	editorJob editorJob
+	updateMu  sync.Mutex // admits Editor jobs and app update launches
 	now       func() time.Time
 	// configMu admits one writer of the configuration.
 	configMu sync.Mutex

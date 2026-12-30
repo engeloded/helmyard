@@ -57,21 +57,52 @@ var ErrBusy = errors.New("an update is under way already")
 // Record is the record of an update that goes on. It is in files, since the daemon that shows it is
 // restarted meanwhile. The lock ends with the process.
 type Record struct {
-	dir  string
-	lock *os.File
-	job  Job
+	dir       string
+	lock      *os.File
+	operation *os.File
+	job       Job
 }
 
 // Begin starts a record in the data folder.
 func Begin(dataDir, from, to string) (*Record, error) {
-	dir := filepath.Join(dataDir, FolderName)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	lock, err := os.OpenFile(filepath.Join(dir, lockName), os.O_CREATE|os.O_RDWR, 0o600)
+	operation, err := Lock(dataDir)
 	if err != nil {
 		return nil, err
 	}
+	dir := filepath.Join(dataDir, FolderName)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, errors.Join(err, operation.Close())
+	}
+	file, err := os.OpenFile(filepath.Join(dir, lockName), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, errors.Join(err, operation.Close())
+	}
+	lock, err := takeLock(file)
+	if err != nil {
+		return nil, errors.Join(err, operation.Close())
+	}
+	r := &Record{dir: dir, lock: lock, operation: operation, job: Job{From: from, To: to, Phase: Downloading, StartedAt: time.Now().UTC()}}
+	if err := r.save(); err != nil {
+		return nil, errors.Join(err, lock.Close(), operation.Close())
+	}
+	return r, nil
+}
+
+// Lock coordinates app upgrades with changes to the Editor, including CLI callers.
+func Lock(dataDir string) (*os.File, error) {
+	// Lock the directory inode so an Editor install leaves no app update record behind.
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, err
+	}
+	dir, err := os.Open(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	return takeLock(dir)
+}
+
+func takeLock(lock *os.File) (*os.File, error) {
+	var err error
 	for try := 1; ; try++ {
 		if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
 			break
@@ -84,11 +115,7 @@ func Begin(dataDir, from, to string) (*Record, error) {
 		}
 		time.Sleep(lockPause)
 	}
-	r := &Record{dir: dir, lock: lock, job: Job{From: from, To: to, Phase: Downloading, StartedAt: time.Now().UTC()}}
-	if err := r.save(); err != nil {
-		return nil, errors.Join(err, lock.Close())
-	}
-	return r, nil
+	return lock, nil
 }
 
 // StartedAt is when it began.
@@ -106,7 +133,7 @@ func (r *Record) End(p Phase, cause error) error {
 	if cause != nil {
 		r.job.Error = cause.Error()
 	}
-	return errors.Join(r.save(), r.lock.Close())
+	return errors.Join(r.save(), r.lock.Close(), r.operation.Close())
 }
 
 func (r *Record) save() (err error) {

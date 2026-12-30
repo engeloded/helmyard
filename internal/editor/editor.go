@@ -26,6 +26,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/update"
 )
 
 const (
@@ -63,7 +64,8 @@ type Editor struct {
 	// Grace is how long an editor that runs has to listen before it is started anew; zero is the default.
 	Grace time.Duration
 
-	accepted time.Time
+	accepted  time.Time
+	trialData string
 }
 
 func (e *Editor) say(format string, args ...any) { fmt.Fprintf(e.Out, format+"\n", args...) }
@@ -126,6 +128,14 @@ func (e *Editor) Install(ctx context.Context, acceptLicense bool) error {
 	if err := e.ready(ctx); err != nil {
 		return err
 	}
+	lock, err := update.Lock(e.DataDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if _, err := e.recoverUpdate(ctx); err != nil {
+		return err
+	}
 	wanted, err := e.wanted()
 	if err != nil {
 		return err
@@ -136,7 +146,7 @@ func (e *Editor) Install(ctx context.Context, acceptLicense bool) error {
 	if err := appdir.Prepare(e.DataDir); err != nil {
 		return err
 	}
-	if err := e.download(ctx); err != nil {
+	if err := e.download(ctx, false); err != nil {
 		return err
 	}
 	if err := e.start(ctx, wanted); err != nil {
@@ -200,6 +210,10 @@ func (e *Editor) open(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return e.openAt(ctx, state.Socket, false)
+}
+
+func (e *Editor) openAt(ctx context.Context, socket string, strict bool) error {
 	timeout, poll := e.Timeout, e.Poll
 	if timeout == 0 {
 		timeout = openTimeout
@@ -209,7 +223,7 @@ func (e *Editor) open(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	transport := &http.Transport{DialContext: Dialer(state.Socket)}
+	transport := &http.Transport{DialContext: Dialer(socket)}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -224,7 +238,7 @@ func (e *Editor) open(ctx context.Context) error {
 			}
 		case status == http.StatusAccepted:
 			last, failed = errors.New("the download of its server did not end"), 0
-		case status < http.StatusBadRequest:
+		case status == http.StatusOK || !strict && status < http.StatusBadRequest:
 			return nil
 		default:
 			last = fmt.Errorf("it answers %d %s", status, http.StatusText(status))
@@ -262,6 +276,17 @@ func Dialer(socket string) func(ctx context.Context, network, address string) (n
 // Uninstall stops the editor and removes its unit and what was downloaded. The user's settings
 // and extensions stay unless purged. Where nothing is installed it does and says nothing.
 func (e *Editor) Uninstall(ctx context.Context, purge bool) error {
+	if _, err := os.Stat(e.DataDir); errors.Is(err, fs.ErrNotExist) {
+		return e.removeUnit(ctx)
+	}
+	lock, err := update.Lock(e.DataDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if _, err := e.recoverUpdate(ctx); err != nil {
+		return err
+	}
 	if err := e.removeUnit(ctx); err != nil {
 		return err
 	}
