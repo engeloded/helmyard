@@ -118,7 +118,7 @@ func TestCatalogKeepsEarlierRuntimePairsWhenOfferedVersionChanges(t *testing.T) 
 		digests: map[string]string{"linux/amd64": "next-runtime"},
 	}
 	known := releasesFor([]upstreamRelease{old, next}, "linux", "amd64")
-	active := known[old.version].pair("previous", old.version)
+	active := known[old.version].pair("previous")
 	if active.Revision != old.revision || active.FrontendDigest != old.frontendDigest {
 		t.Fatalf("the previous active runtime lost its pairing: %+v", active)
 	}

@@ -49,6 +49,27 @@ func TestUnpackLinux(t *testing.T) {
 	}
 }
 
+func TestUnpackLinuxConfinesExistingDirectoryLinks(t *testing.T) {
+	destination, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(destination, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	writer := tar.NewWriter(&buf)
+	if err := writer.WriteHeader(&tar.Header{Name: "pkg/linked/chrome", Mode: 0700, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := unpackLinux(&buf, "pkg", destination); err == nil {
+		t.Fatal("extraction accepted a directory link outside the runtime root")
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Fatalf("outside directory changed: %v, %v", entries, err)
+	}
+}
+
 func TestInstallLinuxChecksNativeDependencies(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)

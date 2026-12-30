@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,6 +50,13 @@ func installLinux(ctx context.Context, r release, archive, destination string) e
 }
 
 func unpackLinux(stream io.Reader, prefix, destination string) error {
+	// Confine writes even if an existing directory entry is a symlink.
+	root, err := os.OpenRoot(destination)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
 	reader := tar.NewReader(stream)
 	for count := 0; count < maxEntries; count++ {
 		header, err := reader.Next()
@@ -65,26 +71,27 @@ func unpackLinux(stream io.Reader, prefix, destination string) error {
 			continue
 		}
 		rel, found := strings.CutPrefix(name, prefix+"/")
-		if !found || !fs.ValidPath(rel) || rel == "." {
+		path, err := filepath.Localize(rel)
+		if !found || err != nil || path == "." {
 			return errors.New("Chromium archive has a path outside its distribution directory")
 		}
-		if err := unpackEntry(reader, header, filepath.Join(destination, filepath.FromSlash(rel))); err != nil {
+		if err := unpackEntry(root, reader, header, path); err != nil {
 			return err
 		}
 	}
 	return errors.New("Chromium archive has too many entries")
 }
 
-func unpackEntry(reader io.Reader, header *tar.Header, path string) error {
+func unpackEntry(root *os.Root, reader io.Reader, header *tar.Header, path string) error {
 	switch header.Typeflag {
 	case tar.TypeDir:
-		return os.MkdirAll(path, 0700)
+		return root.MkdirAll(path, 0700)
 	case tar.TypeReg:
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		if err := root.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			return err
 		}
 		mode := os.FileMode(0600 | header.Mode&0100)
-		file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+		file, err := root.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 		if err != nil {
 			return err
 		}

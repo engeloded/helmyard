@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,7 +24,15 @@ func TestNativeChromium(t *testing.T) {
 	pair := nativePair(t)
 	t.Logf("Chromium %s %s, DevTools %s", pair.Version, pair.Revision, frontendRevision)
 	t.Run("popup and service worker", func(t *testing.T) { nativePages(t, pair) })
+	t.Run("local development reload", func(t *testing.T) { nativeReload(t, pair) })
 	t.Run("strict TLS", func(t *testing.T) { nativeTLS(t, pair) })
+	if runtime.GOOS == "linux" {
+		t.Run("Chromium sandbox", func(t *testing.T) {
+			child := nativeChild(t, pair, scope{})
+			mustNavigate(t, child, child.root.Session, "chrome://sandbox")
+			waitValue(t, child, child.root.Session, `String(document.body.innerText.includes('You are adequately sandboxed'))`, "true")
+		})
+	}
 	if address := os.Getenv("HELMYARD_NATIVE_PUBLIC_URL"); address != "" {
 		t.Run("public HTTPS", func(t *testing.T) {
 			child := nativeChild(t, pair, scope{})
@@ -175,6 +184,46 @@ window.close();
 		_ = conn.WriteMessage(websocket.TextMessage, []byte("fixture reload"))
 	})
 	return httptest.NewServer(mux)
+}
+
+func nativeReload(t *testing.T, pair browserruntime.Pair) {
+	reload := make(chan struct{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Cache-Control", "no-store")
+		select {
+		case <-reload:
+			_, _ = fmt.Fprint(w, `<title>Development page v2</title>`)
+		default:
+			_, _ = fmt.Fprint(w, `<script>
+const hmr = new WebSocket('ws://'+location.host+'/hmr');
+hmr.onopen = () => { document.title = 'Development page v1 connected'; };
+hmr.onmessage = event => { if (event.data === 'full-reload') location.reload(); };
+</script>`)
+		}
+	})
+	mux.HandleFunc("/hmr", func(w http.ResponseWriter, r *http.Request) {
+		upgrader := websocket.Upgrader{}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		select {
+		case <-reload:
+			_ = conn.WriteMessage(websocket.TextMessage, []byte("full-reload"))
+		case <-t.Context().Done():
+		}
+	})
+	site := httptest.NewServer(mux)
+	defer site.Close()
+	child := nativeChild(t, pair, authorizeFixture(t, site.URL))
+	root := child.root.Session
+	mustNavigate(t, child, root, site.URL)
+	waitValue(t, child, root, "document.title", "Development page v1 connected")
+	close(reload)
+	waitValue(t, child, root, "document.title", "Development page v2")
 }
 
 func nativeTLS(t *testing.T, pair browserruntime.Pair) {

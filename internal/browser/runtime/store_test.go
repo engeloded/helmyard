@@ -14,8 +14,8 @@ func testStore(t *testing.T) *Store {
 	s := New(t.TempDir())
 	s.offered = "2.0"
 	s.releases = map[string]release{
-		"1.0": {executable: "chrome", revision: "@one"},
-		"2.0": {executable: "chrome", revision: "@two"},
+		"1.0": {version: "1.0", executable: "chrome", revision: "@one"},
+		"2.0": {version: "2.0", executable: "chrome", revision: "@two"},
 	}
 	s.prepare = func(_ context.Context, r release, _, destination string) error {
 		return os.WriteFile(filepath.Join(destination, r.executable), []byte("fixture"), 0700)
@@ -91,8 +91,13 @@ func TestStoreRejectsInvalidRequestsAndBrokenInstall(t *testing.T) {
 	s := testStore(t)
 	probe := stageFrontend
 	ctx := context.Background()
-	if err := s.Install(ctx, "../2.0", probe); err == nil {
-		t.Fatal("accepted an unknown version")
+	for _, version := range []string{"../2.0", "99.0"} {
+		if err := s.Install(ctx, version, probe); err == nil {
+			t.Fatalf("accepted an unknown version %q", version)
+		}
+	}
+	if _, err := os.Stat(s.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an unapproved version touched the runtime directory: %v", err)
 	}
 	if err := s.Install(ctx, "", nil); err == nil {
 		t.Fatal("installed without a probe")

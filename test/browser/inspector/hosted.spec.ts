@@ -1,6 +1,7 @@
 import { expect, test, type FrameLocator, type Page } from '../../../web/node_modules/@playwright/test/index.mjs'
 import { config, makeRun } from '../../../web/e2e/setup'
 import { prepareRuntime, startFixture } from './fixture'
+import { checkMobileBrowser, checkRuntimeRemoval, observeBrowserSockets } from './lifecycle'
 
 test('uses the matched hosted DevTools against the real Browser page', async ({ browser, browserName }) => {
   const fixture = await startFixture()
@@ -10,17 +11,23 @@ test('uses the matched hosted DevTools against the real Browser page', async ({ 
     try {
       const context = await browser.newContext({ storageState: run.storage, viewport: { width: 1720, height: 900 } })
       try {
-        await prepareRuntime(context.request, run.state.baseURL, run.state.env.HELMYARD_DATA_DIR)
+        const { baseURL, env } = run.state
+        const dataDir = env.HELMYARD_DATA_DIR
+        await prepareRuntime(context.request, baseURL, dataDir)
+        const checkLifecycle = browserName === 'chromium'
+        if (checkLifecycle) await checkMobileBrowser(browser, run.storage, baseURL, true)
+
         const page = await context.newPage()
+        const sockets = observeBrowserSockets(page)
         console.log(`Viewer ${browserName} ${browser.version()}`)
-        await exercisePanels(page, run.state.baseURL, fixture, browserName)
-        const baseURL = run.state.baseURL
-        const runtime = baseURL + '/api/browser/runtime'
-        const remove = await context.request.post(runtime + '/remove', { headers: { Origin: baseURL }, data: {} })
-        expect(remove.status()).toBe(202)
-        await expect.poll(async () => (await (await context.request.get(runtime)).json()).installed).toBe(false)
-        await expect(page.getByRole('link', { name: 'Manage Chromium in Settings' })).toBeVisible()
-        console.log('Runtime removed through Settings API and Browser gated')
+        await exercisePanels(page, baseURL, fixture, browserName)
+        if (checkLifecycle) {
+          await checkRuntimeRemoval(page, baseURL, dataDir, sockets)
+          await checkMobileBrowser(browser, run.storage, baseURL, false)
+        } else {
+          await removeRuntime(page, baseURL)
+        }
+        console.log('Runtime removed and Browser gated')
       } finally {
         await context.close()
       }
@@ -31,6 +38,14 @@ test('uses the matched hosted DevTools against the real Browser page', async ({ 
     await fixture.close()
   }
 })
+
+async function removeRuntime(page: Page, baseURL: string) {
+  const runtime = baseURL + '/api/browser/runtime'
+  const remove = await page.request.post(runtime + '/remove', { headers: { Origin: baseURL }, data: {} })
+  expect(remove.status()).toBe(202)
+  await expect.poll(async () => (await (await page.request.get(runtime)).json()).installed).toBe(false)
+  await expect(page.getByRole('link', { name: 'Manage Chromium in Settings' })).toBeVisible()
+}
 
 async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<ReturnType<typeof startFixture>>, browserName: string) {
   const { origin, workerReady } = fixture

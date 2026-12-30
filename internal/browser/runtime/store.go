@@ -84,7 +84,7 @@ func (s *Store) Active() (Pair, error) {
 	if !ok {
 		return Pair{Version: version}, errors.New("the installed Chromium version is unavailable in this build")
 	}
-	pair := r.pair(filepath.Join(s.dir, name), version)
+	pair := r.pair(filepath.Join(s.dir, name))
 	return pair, errors.Join(checkExecutable(pair.Executable), checkFrontend(pair.Dir))
 }
 
@@ -113,17 +113,17 @@ func (s *Store) Install(ctx context.Context, version string, probe func(context.
 	if err := s.clean(active); err != nil {
 		return err
 	}
-	return s.install(ctx, version, r, probe)
+	return s.install(ctx, r, probe)
 }
 
-func (s *Store) install(ctx context.Context, version string, r release, probe func(context.Context, Pair) error) error {
+func (s *Store) install(ctx context.Context, r release, probe func(context.Context, Pair) error) error {
 	stage, err := os.MkdirTemp(s.dir, "stage-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(stage)
 
-	destination, err := os.MkdirTemp(s.dir, "release-"+version+"-")
+	destination, err := os.MkdirTemp(s.dir, "release-"+r.version+"-")
 	if err != nil {
 		return err
 	}
@@ -137,7 +137,7 @@ func (s *Store) install(ctx context.Context, version string, r release, probe fu
 	if err := s.prepare(ctx, r, stage, destination); err != nil {
 		return err
 	}
-	pair := r.pair(destination, version)
+	pair := r.pair(destination)
 	if err := checkExecutable(pair.Executable); err != nil {
 		return err
 	}
@@ -231,8 +231,8 @@ func checkExecutable(path string) error {
 	return nil
 }
 
-func (r release) pair(dir, version string) Pair {
-	return Pair{Dir: dir, Executable: filepath.Join(dir, r.executable), Version: version, Revision: r.revision, FrontendDigest: r.frontendDigest}
+func (r release) pair(dir string) Pair {
+	return Pair{Dir: dir, Executable: filepath.Join(dir, r.executable), Version: r.version, Revision: r.revision, FrontendDigest: r.frontendDigest}
 }
 
 var errNotInstalled = errors.New("Chromium is not installed")

@@ -28,6 +28,7 @@ var chromiumCatalog = []upstreamRelease{{
 }}
 
 type release struct {
+	version        string
 	url            string
 	digest         string
 	archivePrefix  string
@@ -58,13 +59,15 @@ func (u upstreamRelease) platformRelease(digest, goos, goarch string) release {
 		tag := u.version + "-1"
 		prefix := "ungoogled-chromium-" + tag + "-" + arch + "_linux"
 		return release{
-			url:    upstream + "portablelinux/releases/download/" + tag + "/" + prefix + ".tar.xz",
-			digest: digest, archivePrefix: prefix, executable: "chrome", revision: u.revision, frontendDigest: u.frontendDigest,
+			version: u.version,
+			url:     upstream + "portablelinux/releases/download/" + tag + "/" + prefix + ".tar.xz",
+			digest:  digest, archivePrefix: prefix, executable: "chrome", revision: u.revision, frontendDigest: u.frontendDigest,
 		}
 	}
 	tag := u.version + "-1.1"
 	return release{
-		url:    upstream + "macos/releases/download/" + tag + "/ungoogled-chromium_" + tag + "_" + arch + "-macos.dmg",
-		digest: digest, executable: "Chromium.app/Contents/MacOS/Chromium", revision: u.revision, frontendDigest: u.frontendDigest,
+		version: u.version,
+		url:     upstream + "macos/releases/download/" + tag + "/ungoogled-chromium_" + tag + "_" + arch + "-macos.dmg",
+		digest:  digest, executable: "Chromium.app/Contents/MacOS/Chromium", revision: u.revision, frontendDigest: u.frontendDigest,
 	}
 }
