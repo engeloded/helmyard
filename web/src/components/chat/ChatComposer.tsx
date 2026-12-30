@@ -197,7 +197,7 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
           </div>
         )}
       </div>
-      <div className="glass relative shrink-0 rounded-[1.75rem] border border-input bg-card/80 p-1.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+      <div className="glass relative shrink-0 rounded-[1.75rem] border border-input bg-card/80 p-1.5 [@media_(max-height:240px)_and_(pointer:fine)]:p-0.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
         {box.editing && (
           <p className="truncate border-b border-border px-2.5 pb-1 text-[13px] text-muted-foreground [@container_(max-height:320px)]:sr-only">
             Editing your message{box.editing.at && ` from ${new Date(box.editing.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}
@@ -228,7 +228,7 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          className={cn('block max-h-[clamp(2.75rem,min(0.4*var(--chat-height),var(--chat-height)-10rem),10.5rem)] w-full resize-none bg-transparent px-2.5 py-2.5 text-base leading-normal outline-none placeholder:text-muted-foreground md:pointer-fine:py-1.5', shell && 'font-mono')}
+          className={cn('block max-h-[clamp(2.75rem,min(0.4*var(--chat-height),var(--chat-height)-10rem),10.5rem)] w-full resize-none bg-transparent px-2.5 py-2.5 text-base leading-normal outline-none placeholder:text-muted-foreground md:pointer-fine:py-1.5 [@media_(max-height:240px)_and_(pointer:fine)]:py-0.5', shell && 'font-mono')}
         />
         <div className="[@container_(max-height:180px)]:flex [@container_(max-height:180px)]:items-center">
           {(box.photos.length > 0 || box.uploading > 0) && (

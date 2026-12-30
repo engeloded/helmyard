@@ -18,7 +18,7 @@ export function ChatCommandList({ id, completion, onChoose }: { id: string; comp
       id={id}
       role="listbox"
       aria-label="Commands"
-      className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[min(15rem,calc(var(--chat-height)-8rem))] overflow-y-auto overscroll-contain rounded-lg border border-input bg-card p-1 shadow-lg"
+      className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[min(15rem,calc(var(--chat-height)-8rem))] md:pointer-fine:mb-1 md:pointer-fine:max-h-[min(15rem,calc(var(--chat-height)-6.25rem))] overflow-y-auto overscroll-contain rounded-lg border border-input bg-card p-1 shadow-lg"
     >
       {options.map((command, n) => (
         <li
