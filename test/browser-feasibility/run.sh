@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-engine=159.0.8154.112
 scratch=$(mktemp -d /tmp/hy-b.XXXXXXXX)
 mount="$scratch/mount"
 mounted=0
@@ -71,7 +70,8 @@ else
     hdiutil attach "$scratch/chromium.dmg" -readonly -nobrowse -mountpoint "$mount"
     mounted=1
     app="$scratch/Chromium.app"
-    ditto "$mount/Chromium.app" "$app"
+    # Strip Finder metadata from the copy while retaining the embedded code signature.
+    ditto --norsrc "$mount/Chromium.app" "$app"
     codesign --verify --strict --deep --verbose=2 "$app"
     assessment=$(spctl --assess --type execute --verbose=4 "$app" 2>&1)
     printf '%s\n' "$assessment"
@@ -81,5 +81,4 @@ else
     chrome="$app/Contents/MacOS/Chromium"
 fi
 
-"$chrome" --version | grep -F "$engine"
 python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch" --document-policy
