@@ -27,7 +27,7 @@ export function usePane() {
     const stops = [
       hearWindow((message) => {
         if (message.kind === 'focus') return focusSession()
-        if (history.location.href !== message.href) history[message.replace ? 'replace' : 'push'](message.href, undefined, { ignoreBlocker: true })
+        if (message.kind === 'go' && history.location.href !== message.href) history[message.replace ? 'replace' : 'push'](message.href, undefined, { ignoreBlocker: true })
       }),
       watchPaneHistory(history),
       hearKeys(window),

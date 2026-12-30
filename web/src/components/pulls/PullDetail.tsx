@@ -8,6 +8,7 @@ import { Tip } from '@/components/ui/tip'
 import { OpenInItems } from '@/components/workspace/OpenIn'
 import { githubPullTarget, notesOf, stateWords } from '@/lib/pulls'
 import { webUrl } from '@/lib/serverRef'
+import { mayTakeFocus } from '@/lib/workspace/pane'
 import { useCanSplit } from '@/lib/workspace/useCanSplit'
 import { PullFailures } from './PullFailures'
 
@@ -35,6 +36,7 @@ export function PullDetail({ pr, pull, loading }: { pr: string; pull: Pull | und
   const notes = pull ? notesOf(pull) : []
 
   useEffect(() => {
+    if (!mayTakeFocus()) return
     panel.current?.focus({ preventScroll: true })
     panel.current?.scrollIntoView?.({ block: 'nearest' })
   }, [pr])

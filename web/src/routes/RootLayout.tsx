@@ -132,10 +132,9 @@ function Shell() {
     '--visible-height': typingInTerminal ? `${heightAboveKeyboard}px` : undefined,
   }
 
-  // A terminal, a chat and the editor need the whole height, so the dock is in the header there. On
-  // a phone the editor takes the place of the header too.
+  // Full-height pages have the dock in the header. On a phone the editor also takes the header's place.
   const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
-  const fillsPage = isSession || pathname === '/editor'
+  const fillsPage = isSession || pathname === '/editor' || pathname === '/browser'
   const editorOpen = pathname === '/editor' && !!healthz?.editor?.running
   const showHeader = !hasSidebar && !(showMobileShell && editorOpen)
 

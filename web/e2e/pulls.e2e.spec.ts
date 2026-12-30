@@ -209,6 +209,12 @@ test('pull request details open from rows, direct links and alerts', async ({ pa
   await expect(page.locator('[data-pull="PR_cart"]')).toHaveAttribute('data-chosen', 'true')
   await shot(page, 'pulls-chosen')
 
+  await detail.getByRole('link', { name: 'Close details' }).click()
+  await page.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
+  await sheet.getByRole('link', { name: /Checks failed/ }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(detail.getByRole('heading', { name: 'Add a cart that keeps its items over a reload' })).toBeVisible()
+
   world(repaired)
   await reads(page, 'Waiting', 'PR_cart')
   await expect.poll(pullBells, { timeout: 15_000 }).toEqual([])
@@ -234,5 +240,11 @@ test('pull request details open from rows, direct links and alerts', async ({ pa
     await expect(tabs(page)).toHaveCount(2)
     const tab = panes(page).frameLocator('iframe')
     await expect(tab.getByRole('region', { name: 'Pull request details' }).getByRole('heading', { name: 'Log in with a passkey' })).toBeVisible()
+
+    // A bare PR list address replaces the saved detail after the workspace is restored.
+    await page.goto(run.state.baseURL + '/pulls')
+    await expect(tab.getByRole('searchbox', { name: 'Filter pull requests' })).toBeVisible()
+    await expect(page).toHaveURL(run.state.baseURL + '/pulls')
+    await expect(tab.getByRole('region', { name: 'Pull request details' })).toHaveCount(0)
   }
 })

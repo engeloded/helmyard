@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { DEVICES, claudeTalk, codexTalk, log, now, sessionURL, setTheme, smallTargets, type Talk } from './chat-talk'
 import { kill, loadState } from './helpers'
 import { STORAGE_ENV } from './state'
-import { inPane, panes } from './tabs'
+import { inPane, panes, tabs } from './tabs'
 
 // What git tells of the folders that a session works in, from the button above its conversation.
 
@@ -149,7 +149,7 @@ for (const [device, options] of DEVICES) {
       await expect(external).toHaveAttribute('target', '_blank')
       await expect(pull.getByRole('link', { name: 'Open in Helmyard' })).toHaveAttribute('href', `/pulls?pr=${encodeURIComponent(created)}`)
       await pull.getByRole('button', { name: 'Replace PR' }).click()
-      await pull.getByRole('textbox', { name: 'GitHub PR URL' }).fill(manual)
+      await pull.getByRole('textbox', { name: 'GitHub PR URL' }).fill(manual + '?tab=conversation#discussion')
       await pull.getByRole('button', { name: 'Save PR' }).click()
       await expect(external).toHaveAttribute('href', manual)
       await context.route('https://github.com/example/shop/pull/*', (route) => route.fulfill({ body: 'GitHub PR fixture' }))
@@ -177,6 +177,15 @@ for (const [device, options] of DEVICES) {
       const detail = destination.getByRole('region', { name: 'Pull request details' })
       await expect(detail.getByRole('heading', { name: 'example/shop #12' })).toBeVisible()
       await expect(detail.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', created)
+      if (device === 'desktop') {
+        const sessionPane = panes(page).first().frameLocator('iframe')
+        const open = sessionPane.getByRole('button', { name: 'Open pull request in' })
+        if (!(await open.isVisible())) await sessionPane.getByRole('button', { name: /^Git/ }).click()
+        await open.click()
+        await sessionPane.getByRole('menuitem', { name: 'Open in new tab' }).click()
+        await expect(tabs(page)).toHaveCount(2)
+        await expect(inPane(page, 'Pull requests').getByRole('heading', { name: 'example/shop #12' })).toBeVisible()
+      }
     } finally {
       await context.close()
       await kill(talk.id)

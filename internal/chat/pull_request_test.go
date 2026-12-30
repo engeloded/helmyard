@@ -32,6 +32,7 @@ func TestCreatedPullRequest(t *testing.T) {
 	}{
 		{"claude", claude, bashCreate + result("bash", pr1), pr1, false},
 		{"unmatched", claude, bashCreate + result("other", pr1), "", false},
+		{"claude mixed result blocks", claude, bashCreate + `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"bash","content":[{"type":"text","text":"Related pull request:"},{"type":"text","text":"` + pr1 + `"}]}]}}` + "\n", "", false},
 		{"claude stdout", claude, bashCreate + `{"type":"user","toolUseResult":{"stdout":"` + pr1 + `","stderr":"notice"},"message":{"content":[{"type":"tool_result","tool_use_id":"bash","content":"notice"}]}}` + "\n", pr1, false},
 		{"claude background", claude, bashCreate + `{"type":"user","toolUseResult":{"stdout":"` + pr1 + `","backgroundTaskId":"pending"},"message":{"content":[{"type":"tool_result","tool_use_id":"bash","content":"` + pr1 + `"}]}}` + "\n", "", false},
 		{"dry run", claude, strings.Replace(bashCreate, "gh pr create", "gh pr create --dry-run", 1) + result("bash", pr1), "", false},

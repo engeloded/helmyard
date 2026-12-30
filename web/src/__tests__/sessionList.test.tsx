@@ -390,14 +390,6 @@ describe('with a connected server, as the shell tells of it', () => {
     expect(refs(list)).toEqual(['gamma', 'delta', 'alpha', 'beta'])
   })
 
-  it.each(['online', 'offline'] as const)('shows the quota only while its server is there: %s', async (state) => {
-    world.servers = [server({ state })]
-    const snap = both()
-    world.snapshot = { ...snap, sessions: snap.sessions.map((s) => (s.id === `${KEY}~faraway` ? { ...s, quota: [{ window: 'weekly' as const, used_percent: 61 }] } : s)) }
-    const { list } = await show()
-    expect(item(list, `${KEY}~faraway`).textContent!.includes('week 61%')).toBe(state === 'online')
-  })
-
   it('claims nothing of what waits on a server that is away', async () => {
     world.servers = [server({ state: 'offline', problem: 'the key was refused' })]
     const { list } = await show()
@@ -413,14 +405,13 @@ describe('with a connected server, as the shell tells of it', () => {
   })
 })
 
-describe("Codex's quota in a row", () => {
-  it('says how full its fullest window is', async () => {
-    world.snapshot = snapshotOf([session('alpha', 1, { harness: 'codex', quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 61 }] }), session('beta', 2)], {
-      groups: [groupOf('photos', ['alpha', 'beta'])],
-    })
-    const { list } = await show()
-    expect(row(list, 'alpha').textContent).toContain('week 61%')
-    expect(row(list, 'alpha').textContent).not.toContain('12%')
-    expect(row(list, 'beta').textContent).not.toContain('%')
-  })
+it('leaves quota out of session rows', async () => {
+  world.snapshot = snapshotOf([session('alpha', 1, {
+    harness: 'codex',
+    latest: { verb: 'edit', text: 'queue.py' },
+    quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 61 }],
+  })])
+  const { list } = await show()
+  expect(row(list, 'alpha')).toHaveTextContent('Edit queue.py')
+  expect(row(list, 'alpha').querySelector('[data-quota]')).toBeNull()
 })

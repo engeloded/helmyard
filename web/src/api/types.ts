@@ -909,7 +909,7 @@ export interface ModeChosen {
   /** `unsure`: it asks less than now, which the user has to confirm. `missing`: the agent went
    *  through its modes, and this one is not among them. `looser`: it was left in one on the way,
    *  which asks less than both. */
-  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser'
+  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser' | 'after-turn'
   reason?: ChatRefusal
   /** The one that the agent showed last, absent when it did not tell. */
   mode?: PermissionMode
@@ -922,7 +922,7 @@ export interface ChatMessage {
   photos: string[]
 }
 
-export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'unanswered' | 'unseen' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
+export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'not-submitted' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'unanswered' | 'unseen' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
 
 /** Something that a message can call by its name, such as "/compact". */
 export interface ChatCommand {
@@ -955,6 +955,8 @@ export interface ChatSent {
   outcome: 'delivered' | 'unconfirmed' | 'refused' | 'waiting'
   /** Why nothing was typed. */
   reason?: ChatRefusal
+  /** An error the agent displayed while Helmyard was composing the message. */
+  detail?: string
   /** The command waits in the terminal for a choice. */
   opened_menu?: boolean
   /** The agent works, and keeps the message until it reads it. */
@@ -1074,6 +1076,7 @@ export interface AgentScreen {
   said?: ScreenAnswer | null
   /** The agent asks it at its start: whether to trust the folder, or such. */
   start?: boolean
+  startup_options?: { first: number; end: number; cancel: boolean } | null
   /** A part of the question is not here: only Terminal can have all of it. */
   cut?: boolean
   /** The agent asks something that Helmyard does not recognise. */

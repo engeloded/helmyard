@@ -81,8 +81,9 @@ as diffs. You can:
   pasted text are taken out)
 - start a line with `!` to run a shell command, as in the agent's own terminal (Claude then answers it, which costs a turn)
 - answer its questions and permission requests, and approve a plan or send it back
-- change the model, the reasoning effort and the permission mode of a running session, with the model list taken from the
-  agent itself or from your own gateway
+- change the model, reasoning effort and permission mode in Chat while an agent works. Models that require a restart
+  are available after the turn. Claude also needs to finish the turn if its permission shortcut would pass through a
+  mode more permissive than the current and requested modes
 - use the agent's own slash commands, skills and MCP server menu
 - follow its subagents and the commands it has running
 - edit an earlier message and go on from there
@@ -164,7 +165,7 @@ bell, so questions and finished turns of a kind that is off are missing there.
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.
 
-A running Codex session also says how much of its five-hour and weekly quota is used, in the lists and on its page. Helmyard
+A running Codex session shows its quota usage in the session header. Helmyard
 reads that from what Codex wrote in the session's own file, so it is as old as the session's last answer.
 
 ## On a phone
@@ -197,6 +198,21 @@ last changed a file with its editing tools, or else the session's own folder. It
 that stays in one folder and works in another only through the shell is not seen: pick that worktree from the list. A
 worktree in a temporary folder is taken only when you pick it. Of subagents, the 20 that wrote last are looked at, up to
 64 MB, and of a very long conversation only the end.
+
+## Browser
+
+Open **Browser** from navigation or from Search on a phone. Enter a full HTTP or HTTPS URL and press Enter. On a
+desktop you can open Browser in a new Helmyard tab or in a split beside your work. Reload and **Open in external
+browser** use the last address you entered, including after you follow a link inside the embedded page.
+
+For a development preview, enter the URL you can already open from the device where you opened Helmyard.
+For example, `http://localhost:3000` points to that device. The preview can use scripts, forms and same-origin
+API requests. Browser privacy settings can restrict its storage. Popups are blocked. The preview stays on the selected
+site, with browsers able to upgrade HTTP to HTTPS on the same host. Enter a new URL in the bar to switch sites.
+
+Some sites refuse embedding through their security headers, and an HTTPS Helmyard page may be unable to embed an
+HTTP preview. Use **Open in external browser** for an address Helmyard cannot frame, including IPv6 literals, or
+when a site needs unrestricted storage or a cross-site sign-in.
 
 ## Settings and looks
 

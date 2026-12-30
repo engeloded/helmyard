@@ -32,6 +32,8 @@ type UserMessage struct {
 // Sent is what became of it.
 type Sent struct {
 	store.SessionMessage
+	// Detail is the agent’s error from this send, only in its live response.
+	Detail string
 	// OpenedMenu says that a command waits in the terminal for the user to choose something.
 	OpenedMenu bool
 	// Queued says that the agent works, and keeps the message until it reads it.
@@ -164,7 +166,7 @@ func (s *Supervisor) sendAsUser(ctx context.Context, sessionID, messageID string
 	if d.err != nil {
 		log.Printf("message %s to session %s: %s: %v", messageID, sessionID, d.outcome, d.err)
 	}
-	return Sent{SessionMessage: s.settleMessage(m, d), OpenedMenu: d.menu, Queued: d.queued}, nil
+	return Sent{SessionMessage: s.settleMessage(m, d), OpenedMenu: d.menu, Queued: d.queued, Detail: d.detail}, nil
 }
 
 // SentFromChat is the record of a message to the session, or store.ErrNotFound. A shell line that

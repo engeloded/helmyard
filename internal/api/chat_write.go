@@ -226,32 +226,6 @@ func textProblem(text string) string {
 	return ""
 }
 
-func sentBody(sent supervisor.Sent) map[string]any {
-	body := map[string]any{"id": sent.ID, "outcome": sent.Outcome}
-	if sent.Reason != "" {
-		body["reason"] = sent.Reason
-	}
-	if sent.OpenedMenu {
-		body["opened_menu"] = true
-	}
-	if sent.Queued {
-		body["queued"] = true
-	}
-	return body
-}
-
-// chatSent answers GET /sessions/{id}/chat/messages/{message}, for a page that lost the
-// answer to a send.
-func (s *Server) chatSent(w http.ResponseWriter, r *http.Request) {
-	m, err := s.cfg.Supervisor.SentFromChat(r.PathValue("id"), r.PathValue("message"))
-	if err != nil {
-		writeWriterError(w, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, sentBody(supervisor.Sent{SessionMessage: m}))
-}
-
 // chatCancel answers DELETE /sessions/{id}/chat/messages/{message}, for a shell line that waits.
 func (s *Server) chatCancel(w http.ResponseWriter, r *http.Request) {
 	_, done, ok := s.act(w, r)
@@ -322,18 +296,6 @@ func (s *Server) chatAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sentBody(supervisor.Sent{SessionMessage: m}))
-}
-
-// chatScreen answers GET /sessions/{id}/chat/screen: what holds the agent in place of its
-// message box, if anything does. The page asks while Chat is in sight.
-func (s *Server) chatScreen(w http.ResponseWriter, r *http.Request) {
-	screen, err := s.cfg.Supervisor.AgentScreen(r.Context(), r.PathValue("id"))
-	if err != nil {
-		writeWriterError(w, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "idle": screen.Idle, "start": screen.Start, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line})
 }
 
 // chatReady answers GET /sessions/{id}/chat/ready: whether the agent has started, so that it

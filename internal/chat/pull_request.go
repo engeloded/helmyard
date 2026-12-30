@@ -188,16 +188,19 @@ func (p *pullEvidence) claudeResult(l claudeLine, b claudeBlock, onlyResult bool
 		}
 		return
 	}
+	var output []string
 	for _, c := range claudeBlocks(b.Content) {
 		if c.Type != "text" {
 			continue
 		}
-		switch tool {
-		case pullCLI:
-			p.commandOutput(c.Text)
-		case pullMCP:
+		if tool == pullMCP {
 			p.mcpOutput([]byte(c.Text))
+		} else {
+			output = append(output, c.Text)
 		}
+	}
+	if tool == pullCLI {
+		p.commandOutput(strings.Join(output, "\n"))
 	}
 }
 

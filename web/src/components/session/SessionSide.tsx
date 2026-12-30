@@ -1,4 +1,5 @@
 import { useAway } from '@/hooks/useAway'
+import { OpenShell } from '@/components/OpenShell'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
 import type { EditorChoice } from '@/hooks/useEditorFolder'
@@ -95,6 +96,7 @@ function FolderPart({ session, editor }: { session: Session; editor?: EditorChoi
         {hasEditor && editor && <EditorFolderMenu editor={editor} className="h-8" />}
         {hasEditor && <NewWindowButton label="Open editor in new window" path={editorPagePath(target.folder, target.session)} />}
       </div>
+      <OpenShell folders={[cwd]} server={serverOf(session.id)} place="this folder" ticket_key={session.ticket_key} group={session.group_name} />
       {elsewhere && (
         <p className="truncate text-xs text-muted-foreground" title={editorFolder}>
           Editor opens {elsewhere}

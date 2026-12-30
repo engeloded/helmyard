@@ -86,7 +86,7 @@ describe('the sidebar', () => {
     world.healthz = { ...world.healthz!, tasks: 'jira', editor: { installed: true, running: true } }
     await show('/sessions/a')
     const pages = await screen.findByRole('navigation', { name: 'Primary' })
-    expect(within(pages).getAllByRole('link').map((link) => link.textContent)).toEqual(['Overview', 'History', 'Tasks', 'Editor'])
+    expect(within(pages).getAllByRole('link').map((link) => link.textContent)).toEqual(['Overview', 'History', 'Tasks', 'Editor', 'Browser'])
     expect(within(pages).queryByRole('link', { current: 'page' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'New session' }))

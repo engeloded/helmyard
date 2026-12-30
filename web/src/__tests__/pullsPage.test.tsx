@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, within, waitFor } from '@testing-library/react'
 import type { Pull, PullList } from '../api/types'
 import { PullsPage } from '../routes/pages/PullsPage'
+import * as pane from '../lib/workspace/pane'
 import { renderInRouter } from './renderInRouter'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), refresh: vi.fn(), connect: vi.fn() }))
@@ -56,6 +57,7 @@ describe('PullsPage', () => {
     fireEvent.change(filter, { target: { value: 'cart' } })
     fireEvent.click(screen.getByRole('link', { name: 'Title of a' }))
     const detail = await screen.findByRole('region', { name: 'Pull request details' })
+    expect(detail).toHaveFocus()
     expect(within(detail).getByRole('heading', { name: 'Title of a' })).toBeInTheDocument()
     expect(within(detail).getByText('Needs a review')).toBeInTheDocument()
     const github = within(detail).getByRole('link', { name: 'Open on GitHub' })
@@ -99,6 +101,19 @@ describe('PullsPage', () => {
     page('/pulls?pr=gone')
     expect(await screen.findByText('Helmyard has no cached details for this pull request.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open on GitHub' })).toBeNull()
+  })
+
+  it('does not take keyboard focus when a background pane restores PR details', async () => {
+    const focus = vi.spyOn(pane, 'mayTakeFocus').mockReturnValue(false)
+    try {
+      api.get.mockResolvedValue(list({ items: [pull('a')] }))
+      page('/pulls?pr=a')
+      const detail = await screen.findByRole('region', { name: 'Pull request details' })
+      expect(await within(detail).findByRole('heading', { name: 'Title of a' })).toBeInTheDocument()
+      expect(detail).not.toHaveFocus()
+    } finally {
+      focus.mockRestore()
+    }
   })
 
   it('says why the list is old, and tries again unless GitHub said to wait', async () => {

@@ -233,11 +233,11 @@ it('has another id for a message than for a lost command with the same text', as
 const waits = () => screen.queryByRole('status', { name: 'Your command waits' })
 const box = () => screen.getByRole('textbox', { name: 'Message' })
 /** Sends "!ls" while the agent works, so that it waits. */
-const showWaiting = async () => {
+const showWaiting = async (text = '!ls') => {
   api.sendChatMessage.mockResolvedValueOnce({ id: 'x', outcome: 'waiting' })
   api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'waiting' })
   await show('running')
-  write('!ls')
+  write(text)
   expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
   await press('Run')
 }
@@ -264,14 +264,14 @@ it('takes a command while the agent works, and shows it waiting, then running', 
 })
 
 it('gives a command back that is cancelled', async () => {
-  await showWaiting()
+  await showWaiting('!ls  ')
   const { id } = api.sendChatMessage.mock.lastCall![1]
   api.cancelChatLine.mockResolvedValue({ cancelled: true })
   api.getChatMessage.mockResolvedValue({ id, outcome: 'refused', reason: 'shell-cancelled' })
   await press('Cancel this command')
   expect(api.cancelChatLine).toHaveBeenCalledWith(`x${n}`, id)
   expect(waits()).toBeNull()
-  expect(box()).toHaveValue('!ls')
+  expect(box()).toHaveValue('!ls  ')
   expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
 })
 

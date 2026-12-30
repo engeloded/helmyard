@@ -72,6 +72,7 @@ func TestSendALongMessageInALowWindow(t *testing.T) {
 		cols, rows int // of the open terminal, none with 0 rows
 		prepare    func()
 		unsent     bool
+		uncertain  bool
 		lent       int
 		asked      int // how often it was looked for rows, 0 for as often as lent
 		roomGiven  bool
@@ -89,7 +90,7 @@ func TestSendALongMessageInALowWindow(t *testing.T) {
 		{name: "there is room for all", cols: 80, rows: 60},
 		{name: "a short message", text: "hello", cols: 45, rows: 20},
 		{name: "no terminal is open", cols: 45, roomGiven: true},
-		{name: "the label changes while the box grows", cols: 45, roomGiven: true, unsent: true, prepare: func() {
+		{name: "the label changes while the box grows", cols: 45, roomGiven: true, unsent: true, uncertain: true, prepare: func() {
 			k.view = wrappedBox("❯", "", 45)
 			k.view.Styled = strings.Replace(k.view.Styled, strings.Repeat(harness.Rule, 45), "─── Example name… ───", 1)
 			k.roomy.Styled = strings.Replace(k.roomy.Styled, strings.Repeat(harness.Rule, 80), "─── Example name of a different box ───", 1)
@@ -98,8 +99,8 @@ func TestSendALongMessageInALowWindow(t *testing.T) {
 			k.inUse, k.looks = true, 5
 			k.onLend = func() { k.inUse = k.lendAsked < 3 }
 		}},
-		{name: "somebody types there all the time", cols: 45, rows: 20, unsent: true, asked: 5, prepare: func() { k.inUse, k.looks = true, 5 }},
-		{name: "tmux gives no rows", cols: 45, rows: 20, unsent: true, asked: 1, prepare: func() { k.lendErr = errors.New("no") }},
+		{name: "somebody types there all the time", cols: 45, rows: 20, unsent: true, uncertain: true, asked: 5, prepare: func() { k.inUse, k.looks = true, 5 }},
+		{name: "tmux gives no rows", cols: 45, rows: 20, unsent: true, uncertain: true, asked: 1, prepare: func() { k.lendErr = errors.New("no") }},
 		{name: "the terminal closes just then", cols: 45, rows: 20, roomGiven: true, asked: 1, prepare: func() {
 			k.looks = 2
 			k.onLend = func() {
@@ -150,12 +151,15 @@ func TestSendALongMessageInALowWindow(t *testing.T) {
 				return nil
 			}
 			sent := k.send(t, UserMessage{Text: message})
-			want := store.MessageDelivered
+			want, reason := store.MessageDelivered, store.MessageRefusal("")
 			if tc.unsent {
-				want = store.MessageUnconfirmed
+				want, reason = store.MessageRefused, store.RefusedNotSubmitted
 			}
-			if sent.Outcome != want || (len(k.submitted) == 0) != tc.unsent {
-				t.Fatalf("outcome %q %q, want %q; sent %d", sent.Outcome, sent.Reason, want, len(k.submitted))
+			if tc.uncertain {
+				want, reason = store.MessageUnconfirmed, ""
+			}
+			if sent.Outcome != want || sent.Reason != reason || (len(k.submitted) == 0) != tc.unsent {
+				t.Fatalf("outcome %q %q, want %q %q; sent %d", sent.Outcome, sent.Reason, want, reason, len(k.submitted))
 			}
 			if tc.asked == 0 {
 				tc.asked = tc.lent
@@ -250,44 +254,28 @@ func TestEditALongMessageInALowWindow(t *testing.T) {
 
 func TestLongInputThatStaysInALowWindow(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		mark    string
-		text    string
-		shell   bool
-		outcome store.MessageOutcome
-		reason  store.MessageRefusal
+		name  string
+		mark  string
+		text  string
+		shell bool
 	}{
-		{"command", "❯", "/unknown " + words(700), false, store.MessageRefused, store.RefusedCommand},
-		{"shell line", "!", "echo " + words(500), true, store.MessageUnconfirmed, ""},
+		{"command", "❯", "/unknown " + words(700), false},
+		{"shell line", "!", "echo " + words(500), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			k := newTalk(t)
 			k.terminalCols, k.terminalRows = 45, 20
 			k.pasted = wrappedBox(tc.mark, tc.text, 45)
 			k.onSubmit = func() error { return nil } // Enter leaves the text in the box.
-			k.onKey = func(key string) error {
-				if key == "C-u" {
-					shown := mustView(t, k)
-					whole := harness.ComposerHolds(shown, tc.text, 0)
-					if tc.shell {
-						whole = harness.ShellHolds(shown, "!"+tc.text)
-					}
-					if !whole {
-						t.Error("the box was cleared before reading the whole input")
-					}
-					k.view = claudeEmpty
-				}
-				return nil
-			}
 			text := tc.text
 			if tc.shell {
 				text = "!" + text
 			}
 			sent := k.send(t, UserMessage{Text: text, Shell: tc.shell})
-			if sent.Outcome != tc.outcome || sent.Reason != tc.reason || sent.OpenedMenu {
-				t.Errorf("outcome %q %q, menu %v, want %q %q without a menu", sent.Outcome, sent.Reason, sent.OpenedMenu, tc.outcome, tc.reason)
+			if sent.Outcome != store.MessageUnconfirmed || sent.Reason != "" || sent.OpenedMenu {
+				t.Errorf("outcome %q %q, menu %v, want an unconfirmed send", sent.Outcome, sent.Reason, sent.OpenedMenu)
 			}
-			if len(k.submitted) != 1 || !slices.Contains(k.keys, "C-u") || k.lentRows != 0 {
+			if len(k.submitted) != 1 || len(k.keys) != 0 || k.lentRows != 0 {
 				t.Errorf("entered %d times, pressed %v, still holds %d rows", len(k.submitted), k.keys, k.lentRows)
 			}
 		})
