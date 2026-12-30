@@ -17,7 +17,7 @@ import subprocess
 import tempfile
 import time
 
-from proxy import FixedProxy
+from proxy import FixedProxy, untrusted_tls_fixture
 import threading
 
 
@@ -321,6 +321,13 @@ def test_proxy(pipe, primary_port, proxy, denied_port):
         raise RuntimeError("Chromium did not route the denied loopback origin through the proxy")
     if "errorText" in result:
         print("Denied Chromium navigation", result["errorText"], flush=True)
+    tls_origin = f"127.0.0.1:{proxy.tls_port}"
+    result = pipe.call("Page.navigate", {"url": f"https://{tls_origin}/untrusted"}, session)
+    if result.get("errorText") != "net::ERR_CERT_AUTHORITY_INVALID":
+        raise RuntimeError("Chromium did not reject the untrusted certificate through the proxy")
+    if tls_origin not in proxy.tunneled_authorities or Fixture.hits["/untrusted"]:
+        raise RuntimeError("Chromium did not enforce TLS through the authenticated CONNECT tunnel")
+    print("Authenticated CONNECT used Chromium's native certificate validation", flush=True)
     connection = http.client.HTTPConnection("127.0.0.1", proxy.server_port, timeout=4)
     try:
         connection.request("GET", f"{origin}/unauthenticated")
@@ -332,7 +339,8 @@ def test_proxy(pipe, primary_port, proxy, denied_port):
 
 
 def wait_for_proxy_extension(pipe):
-    for _ in range(50):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
         targets = pipe.call("Target.getTargets")["targetInfos"]
         for target in targets:
             if target["type"] != "service_worker" or not target["url"].endswith("/proxy-auth.js"):
@@ -341,11 +349,11 @@ def wait_for_proxy_extension(pipe):
                 "targetId": target["targetId"], "flatten": True,
             })["sessionId"]
             try:
-                if pipe.evaluate(session, "chrome.webRequest.onAuthRequired.hasListeners()"):
+                if pipe.evaluate(session, "globalThis.chrome?.webRequest?.onAuthRequired?.hasListeners() ?? false"):
                     return
             finally:
                 pipe.call("Target.detachFromTarget", {"sessionId": session})
-        time.sleep(0.05)
+        time.sleep(0.2)
     raise RuntimeError("Chromium did not register the test proxy's authentication handler")
 
 
@@ -375,7 +383,8 @@ def main():
         profile = resources.enter_context(tempfile.TemporaryDirectory(prefix="profile-", dir=args.scratch))
         proxy = None
         if args.private_proxy:
-            proxy = resources.enter_context(running(FixedProxy(fixture.server_port)))
+            tls = resources.enter_context(running(untrusted_tls_fixture(Fixture, Path(profile))))
+            proxy = resources.enter_context(running(FixedProxy(fixture.server_port, tls.server_port)))
             denied = resources.enter_context(running(http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)))
         diagnostics = Path(profile) / "chromium.log"
         with diagnostics.open("wb") as stderr:

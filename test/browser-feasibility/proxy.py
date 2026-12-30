@@ -4,17 +4,23 @@ import http.client
 import http.server
 import json
 import secrets
+import select
+import socket
+import ssl
+import subprocess
 from urllib.parse import urlsplit
 
 
 class FixedProxy(http.server.ThreadingHTTPServer):
-    def __init__(self, allowed_port):
+    def __init__(self, allowed_port, tls_port):
         super().__init__(("127.0.0.1", 0), Handler)
         self.allowed_port = allowed_port
+        self.tls_port = tls_port
         self.password = secrets.token_urlsafe()
         self.authorization = "Basic " + base64.b64encode(f"probe:{self.password}".encode()).decode()
         self.forwarded_paths = []
         self.denied_paths = []
+        self.tunneled_authorities = []
 
     def chromium_options(self, extension):
         manifest_path = extension / "manifest.json"
@@ -37,11 +43,16 @@ class FixedProxy(http.server.ThreadingHTTPServer):
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
+    def authorized(self):
         if not secrets.compare_digest(self.headers.get("Proxy-Authorization", ""), self.server.authorization):
             self.send_response(407)
             self.send_header("Proxy-Authenticate", 'Basic realm="Helmyard fixture"')
             self.end_headers()
+            return False
+        return True
+
+    def do_GET(self):
+        if not self.authorized():
             return
         target = urlsplit(self.path)
         allowed_authorities = {f"{host}:{self.server.allowed_port}" for host in ("127.0.0.1", "localhost")}
@@ -68,5 +79,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
         finally:
             upstream.close()
 
+    def do_CONNECT(self):
+        if not self.authorized():
+            return
+        if self.path != f"127.0.0.1:{self.server.tls_port}":
+            self.send_error(403)
+            return
+        self.server.tunneled_authorities.append(self.path)
+        with socket.create_connection(("127.0.0.1", self.server.tls_port), timeout=4) as upstream:
+            self.send_response(200)
+            self.end_headers()
+            peers = {self.connection: upstream, upstream: self.connection}
+            try:
+                while readable := select.select(list(peers), [], [], 4)[0]:
+                    for peer in readable:
+                        chunk = peer.recv(65536)
+                        if not chunk:
+                            return
+                        peers[peer].sendall(chunk)
+            except (ConnectionError, TimeoutError):
+                return
+
     def log_message(self, *_):
         pass
+
+
+def untrusted_tls_fixture(fixture, path):
+    cert = path / "fixture.pem"
+    key = path / "fixture-key.pem"
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+         "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "1",
+         "-subj", "/CN=Helmyard isolated TLS fixture", "-addext", "subjectAltName=IP:127.0.0.1"],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), fixture)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    return server
