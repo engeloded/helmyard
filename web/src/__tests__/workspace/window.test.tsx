@@ -46,7 +46,7 @@ async function show(path = '/sessions/a') {
   const root = createRootRoute({ component: Shell })
   const at = (to: string) => createRoute({ getParentRoute: () => root, path: to, component: () => <p>page {to}</p> })
   const history = createBrowserHistory()
-  const router = createRouter({ routeTree: root.addChildren([at('/'), at('/history'), at('/settings/$section'), at('/login'), at('/sessions/$sessionId')]), history })
+  const router = createRouter({ routeTree: root.addChildren([at('/'), at('/history'), at('/pulls'), at('/settings'), at('/settings/$section'), at('/login'), at('/sessions/$sessionId')]), history })
   const { unmount } = render(<RouterProvider router={router} />)
   stop = () => {
     unmount()
@@ -117,7 +117,8 @@ describe('a window with tabs and panes', () => {
     key('KeyD')
     await screen.findByRole('combobox')
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      expect.stringContaining('Third'), expect.stringMatching(/Photo import.*Open, moves here/), expect.stringContaining('Boat house'), expect.stringContaining('Editor'), expect.stringContaining('Overview'), 'New session',
+      expect.stringContaining('Third'), expect.stringMatching(/Photo import.*Open, moves here/), expect.stringContaining('Boat house'),
+      expect.stringContaining('Overview'), 'History', expect.stringContaining('Editor'), 'Settings', 'New session',
     ])
     expect(screen.getAllByRole('option')[0]).toHaveTextContent('Needs you')
     fireEvent.keyDown(picker(), { key: 'ArrowUp' })
@@ -130,6 +131,32 @@ describe('a window with tabs and panes', () => {
     await act(async () => void fireEvent.click(screen.getByRole('option', { name: /Third/ })))
     // Where its question is answered.
     expect(frames()[1].getAttribute('src')).toBe('/sessions/c?view=chat')
+  })
+
+  it.each([
+    ['settings', '/settings'],
+    ['pull requests', '/pulls'],
+    ['tasks', '/tasks'],
+    ['history', '/history'],
+    ['editor', '/editor?folder=%2Fhome%2Fu'],
+  ])('opens %s in the new pane with tools enabled', async (name, href) => {
+    world.healthz = { ...world.healthz!, github: 'on', tasks: 'jira' }
+    await show()
+    key('KeyD')
+    await screen.findByRole('combobox')
+    await pick(name)
+    expect(frames().map((frame) => frame.getAttribute('src'))).toEqual(['/sessions/a', href])
+  })
+
+  it('omits unavailable tools even when searched for', async () => {
+    world.healthz = { ...world.healthz!, github: 'off', editor: { installed: false, running: false } }
+    await show()
+    key('KeyD')
+    await screen.findByRole('combobox')
+    for (const name of ['Pull requests', 'Tasks', 'Editor']) {
+      fireEvent.change(picker(), { target: { value: name } })
+      expect(screen.queryByRole('option')).toBeNull()
+    }
   })
 
   it('has the address and the title of the pane in use, and sends it where a link leads', async () => {
@@ -357,8 +384,11 @@ describe('changes that are not saved', () => {
   const isAsked = () => screen.queryByText('Leave without saving?') !== null
   /** Photo import on the left, and the settings with changes on the right. */
   async function withSettings() {
-    await split()
-    await say(frames()[1], { kind: 'at', href: '/settings/look', stepped: false })
+    await show()
+    key('KeyD')
+    await screen.findByRole('combobox')
+    await pick('settings')
+    expect(frames()[1].getAttribute('src')).toBe('/settings')
     await say(frames()[1], { kind: 'edits', within: '/settings' })
   }
   afterEach(() => act(() => [0, 2, 3, 4, 5].forEach((id) => setEdits(id, null))))

@@ -43,7 +43,7 @@ test('a session is split from its header, and the new pane asks what goes there'
   await page.getByRole('button', { name: 'Split', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Something else…' }).click()
   await expect(picker(page)).toBeFocused()
-  await expect(page.getByRole('option')).toContainText([/Harbour lights.*Open, moves here/, 'Bakery orders', 'Recipe box', 'Overview', 'New session'])
+  await expect(page.getByRole('option')).toContainText([/Harbour lights.*Open, moves here/, 'Bakery orders', 'Recipe box', 'Overview', 'History', 'Settings', 'New session'])
   await picker(page).fill('nothing like this')
   await expect(page.getByText('Nothing has that name.')).toBeVisible()
   await pick(page, 'bakery')
@@ -67,6 +67,47 @@ test('a session is split from its header, and the new pane asks what goes there'
   await expect(page).toHaveTitle('Harbour lights · Helmyard')
   expect(viewers(harbour.tmux_session).split('\n')).toHaveLength(1)
   expect(errors).toEqual([])
+})
+
+test('Settings opened from the picker protects unsaved edits when closed or replaced', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await pick(page, 'settings')
+  const settings = inPane(page, 'Settings')
+  await settings.getByRole('navigation', { name: 'Settings', exact: true }).getByRole('link', { name: /^Config file(,|$)/ }).click()
+  const text = settings.locator('[data-section=file] textarea')
+  await text.fill('# unsaved\n' + await text.inputValue())
+  const dialog = page.getByRole('dialog', { name: 'Leave without saving?' })
+
+  await page.keyboard.press('Alt+Shift+KeyW')
+  await dialog.getByRole('button', { name: 'Stay' }).click()
+  await expect(text).toHaveValue(/^# unsaved/)
+  await expect(panes(page)).toHaveCount(2)
+
+  const history = sidebar(page).getByRole('link', { name: 'History', exact: true })
+  await history.click()
+  await dialog.getByRole('button', { name: 'Stay' }).click()
+  await expect(text).toHaveValue(/^# unsaved/)
+  await history.click()
+  await dialog.getByRole('button', { name: 'Leave' }).click()
+  await expect(paneOf(page, 'History')).toBeVisible()
+  await expect(paneOf(page, 'Harbour lights')).toBeVisible()
+  await expect(paneOf(page, 'Settings')).toHaveCount(0)
+})
+
+test('Pull requests open in a split when GitHub is enabled', async ({ page }) => {
+  await page.route('**/healthz', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), github: 'on' } })
+  })
+  await open(page)
+  await expect(sidebar(page).getByRole('link', { name: 'Pull requests', exact: true })).toBeVisible()
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await pick(page, 'pull requests')
+  await expect(inPane(page, 'Pull requests').getByRole('heading', { name: 'Pull requests', exact: true })).toBeVisible()
+  await expect(paneOf(page, 'Harbour lights')).toBeVisible()
+  await expectFocused(page, 'Pull requests')
+  await expect(page).toHaveURL(/\/pulls$/)
 })
 
 test('panes are nested, resized, enlarged, closed and brought back', async ({ page }) => {
