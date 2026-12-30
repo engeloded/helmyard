@@ -31,11 +31,8 @@ func (to recipient) serversPage(rows []string) *harness.ServersPage {
 // dialogIn is the dialog on the screen. The menu of the servers is known also where a small screen
 // leaves out how to close it.
 func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefusal) {
-	if to.startupChoice {
-		rows := shown.Rows()
-		if elsewhere(shown) == "" && !shown.Scrolled && !boxShown(shown) &&
-			harness.ReadStart(shown).Wait.Kind == harness.StartupChoiceKind &&
-			!slices.ContainsFunc(rows, planAsked.MatchString) {
+	if to.screenChoice {
+		if rows, ok := to.readScreenChoice(shown); ok {
 			return rows, ""
 		}
 		return nil, store.RefusedQuestion
@@ -48,6 +45,35 @@ func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefus
 		return page, ""
 	}
 	return nil, no
+}
+
+// withScreenChoice recognizes structural selectors during a conversation. Existing structured
+// requests still use their own handlers.
+func (to recipient) withScreenChoice(shown harness.Screen) recipient {
+	if !to.screenChoice && len(to.talks) > 0 {
+		_, to.screenChoice = to.readScreenChoice(shown)
+	}
+	return to
+}
+
+func (to recipient) readScreenChoice(shown harness.Screen) ([]string, bool) {
+	var rows []string
+	var options harness.StartupOptions
+	var ok bool
+	if len(to.talks) == 0 {
+		rows, options, _, ok = harness.ReadScreenChoice(shown)
+	} else {
+		rows, options, ok = harness.ReadActiveScreenChoice(shown)
+		part := dialogPart(rows)
+		// A frameless dialog below a known boundary already has its normal keys.
+		// Use the structural path when that boundary or its key hints are missing.
+		if options.Caption == "" && len(part) < len(rows) && asksThere(part) {
+			ok = false
+		}
+	}
+	return rows, ok && elsewhere(shown) == "" && !boxShown(shown) && !isHeldMessage(dialogPart(rows)) &&
+		!slices.ContainsFunc(rows, planAsked.MatchString) && to.serversPage(rows) == nil &&
+		harness.ReadStart(shown).Wait.Kind == harness.StartupChoiceKind
 }
 
 // serversOpen says that the menu of the servers can be on the screen in the pane of that PID. A
@@ -104,7 +130,7 @@ func (s *Supervisor) heldBy(to recipient, rows []string, taken time.Time) (hold 
 		s.inServers.Store(id, serversOpen{pid: to.pane.PID, until: taken})
 		return HoldMenu, servers, hold == HoldRequest, false, err
 	}
-	if slices.ContainsFunc(dialogPart(rows), chosenRow.MatchString) {
+	if to.screenChoice || slices.ContainsFunc(dialogPart(rows), chosenRow.MatchString) {
 		s.inServers.Delete(id)
 	} else if s.maybeServers(to) {
 		if hold == HoldRequest {

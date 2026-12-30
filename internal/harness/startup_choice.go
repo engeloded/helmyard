@@ -9,6 +9,7 @@ import (
 const StartupChoiceKind = "choice"
 
 var (
+	choiceFrame    = regexp.MustCompile(`^(?:▔+ (.+)| (.+…)) ▔+ *$`)
 	startConfirm   = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?enter(?:to)?(?:confirm|continue|select|choose|accept)(?:$|[·•|])`)
 	startCancel    = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?(?:to)?(?:cancel|exit|close|back|goback|skip)(?:$|[·•|])`)
 	startCursor    = regexp.MustCompile(`^ *[❯›] +`)
@@ -18,11 +19,12 @@ var (
 	startClipped   = regexp.MustCompile(`(?i)…|\.\.\.|^\s*[↑↓](?:\s*\d+\s+more)?\s*$|\b\d+ (?:more|hidden|omitted|truncated) (?:lines?|rows?|chars?|characters?)\b|\+\s?\d+ lines?\b`)
 )
 
-// StartupOptions describes the choice block of an unfamiliar startup question.
+// StartupOptions describes the choice block of a terminal selector.
 type StartupOptions struct {
-	First          int  `json:"first"`
-	End            int  `json:"end"`
-	Cancel         bool `json:"cancel"`
+	First          int    `json:"first"`
+	End            int    `json:"end"`
+	Cancel         bool   `json:"cancel"`
+	Caption        string `json:"caption,omitempty"`
 	cursor, column int
 }
 
@@ -30,6 +32,12 @@ type StartupOptions struct {
 // wording. The question, options and key hints must each occupy their own block, with one
 // selection cursor and a footer that explicitly says what Enter does.
 func ReadStartupOptions(rows []string) (StartupOptions, bool) {
+	caption := ""
+	if len(rows) > 0 {
+		if found := choiceFrame.FindStringSubmatch(rows[0]); found != nil {
+			caption = found[1] + found[2]
+		}
+	}
 	blank := func(row string) bool { return strings.TrimSpace(row) == "" }
 	end := len(rows)
 	for end > 0 && blank(rows[end-1]) {
@@ -40,14 +48,24 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 		footer--
 	}
 	hints := Bare(startHintRow.ReplaceAllString(strings.Join(rows[footer+1:end], "\n"), "·$1"))
-	if footer < 0 || !startConfirm.MatchString(hints) || slices.ContainsFunc(rows[:end], startClipped.MatchString) {
+	// At small widths a status caption can be shortened while the full question and
+	// its choices still fit. Its visible text stays attached to every answer.
+	content := rows[:end]
+	if caption != "" {
+		content = content[1:]
+	}
+	if footer < 0 || !startConfirm.MatchString(hints) || slices.ContainsFunc(content, startClipped.MatchString) {
 		return StartupOptions{}, false
 	}
 	first := footer
 	for first > 0 && !blank(rows[first-1]) {
 		first--
 	}
-	if first == 0 || !slices.ContainsFunc(rows[:first], func(row string) bool { return !blank(row) && strings.Trim(row, " ─━═▔") != "" }) {
+	question := rows[:first]
+	if caption != "" {
+		question = question[min(1, len(question)):]
+	}
+	if !slices.ContainsFunc(question, func(row string) bool { return !blank(row) && strings.Trim(row, " ─━═▔") != "" }) {
 		return StartupOptions{}, false
 	}
 	cursor := slices.IndexFunc(rows[:end], startCursor.MatchString)
@@ -58,20 +76,48 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 	if !startupList(rows[first:footer], column) {
 		return StartupOptions{}, false
 	}
-	return StartupOptions{First: first, End: footer, Cancel: startCancel.MatchString(hints), cursor: cursor, column: column}, true
+	return StartupOptions{First: first, End: footer, Cancel: startCancel.MatchString(hints), Caption: caption, cursor: cursor, column: column}, true
 }
 
-// startupChoiceOnScreen corroborates the printed selection marker with the live terminal.
-func startupChoiceOnScreen(v Screen, rows []string) bool {
-	options, ok := ReadStartupOptions(rows)
-	if !ok || v.Side != SideNone || v.Scrolled || startupEdgeCut(v, rows) {
-		return false
+// ReadScreenChoice recognizes a selector. An opening rail with a caption marks a distinct
+// dialog whose question and choices can be read apart from the conversation above it.
+func ReadScreenChoice(v Screen) (rows []string, options StartupOptions, framed bool, ok bool) {
+	return readScreenChoice(v, true)
+}
+
+// ReadActiveScreenChoice needs the cursor or its highlight to identify a frameless choice
+// during a conversation, where earlier output can also contain printed cursor markers.
+func ReadActiveScreenChoice(v Screen) (rows []string, options StartupOptions, ok bool) {
+	rows, options, _, ok = readScreenChoice(v, false)
+	return rows, options, ok
+}
+
+func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOptions, framed bool, ok bool) {
+	if v.Side != SideNone || v.Scrolled {
+		return nil, StartupOptions{}, false, false
 	}
-	if v.CursorHidden || v.CursorY == options.cursor && v.CursorX <= options.column {
-		return true
+	rows = v.Rows()
+	start := 0
+	for i := len(rows) - 1; i >= 0; i-- {
+		if choiceFrame.MatchString(rows[i]) {
+			start, framed = i, true
+			break
+		}
 	}
-	styled := strings.Split(v.Styled, "\n")
-	return options.cursor < len(styled) && startHighlight.MatchString(styled[options.cursor])
+	options, ok = ReadStartupOptions(rows[start:])
+	if !ok || !framed && startupEdgeCut(v, rows) {
+		return nil, StartupOptions{}, false, false
+	}
+	cursor := start + options.cursor
+	hiddenInDialog := v.CursorHidden && (atStart || framed)
+	cursorOnOption := !v.CursorHidden && v.CursorY == cursor && v.CursorX <= options.column
+	if !hiddenInDialog && !cursorOnOption {
+		styled := strings.Split(v.Styled, "\n")
+		if cursor >= len(styled) || !startHighlight.MatchString(styled[cursor]) {
+			return nil, StartupOptions{}, false, false
+		}
+	}
+	return rows[start:], options, framed, true
 }
 
 // Scrollback can be left by a redraw even when the new frame fits. A screen with scrollback

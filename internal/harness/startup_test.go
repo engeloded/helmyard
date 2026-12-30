@@ -37,6 +37,18 @@ func TestReadStart(t *testing.T) {
 		"repository trust": {view: Screen{Styled: "Trust this repository?\n\n /work/new\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this repository\n\n" + footer + "\n", CursorHidden: true}, kind: "choice"},
 		"usage limit": {view: dialog("No more requests for now", " Try again after 2 PM.", "", "   1. Keep waiting",
 			" \x1b[1;7m› 2. Switch to another account\x1b[0m", "", " ↑/↓ to navigate · enter to select · esc back", ""), kind: "choice"},
+		"framed numbered choice over a conversation": {view: Screen{Styled: "\n❯ Check today's report\n  Earlier output was shortened…\n\n" +
+			"▔▔▔▔▔▔▔▔▔▔ Review usage settings before continuing ▔\n  How should the run continue?\n\n  ❯ 1. Wait\n    2. Leave\n\n  enter to confirm · esc to cancel\n",
+			Alternate: true, CursorHidden: true}, kind: "choice"},
+
+		"update title before plain rule": {view: Screen{Styled: "Update available\n" + rule +
+			"\n  Select an option:\n\n  › 1. Update now\n    2. Skip until next version\n\n  enter to confirm · esc to cancel", CursorHidden: true}, kind: "update"},
+		"plain rule between question and options": {view: Screen{Styled: "Usage paused\n" + rule +
+			"\n\n  › 1. Wait\n    2. Leave\n\n  enter to confirm · esc to cancel", CursorHidden: true}, kind: "choice"},
+		"shortened framed caption": {view: Screen{Styled: "\n❯ Previous prompt\n\n" +
+			" Workspace settings for a very long directory na… ▔\n  What should happen?\n\n  ❯ 1. Wait\n    2. Leave\n\n  enter to confirm · esc to cancel",
+			Alternate: true, CursorHidden: true}, kind: "choice"},
+
 		"clipped choice":   {view: dialog(" ↑ 3 more lines", " No more requests for now", "", " › 1. Keep waiting", "   2. Exit", "", footer), kind: "other"},
 		"missing question": {view: dialog(" ❯ 1. Keep waiting", "   2. Exit", "", footer), kind: "other"},
 

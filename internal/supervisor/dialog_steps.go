@@ -144,12 +144,13 @@ func (s *Supervisor) awaitStep(ctx context.Context, id string, to recipient, mos
 			return false, err
 		}
 		shown.Scrolled = false // what the agent shows is there all the same
-		rows, no := to.dialogIn(shown)
+		reading := to.withScreenChoice(shown)
+		rows, no := reading.dialogIn(shown)
 		if no != "" && no != store.RefusedQuestion {
 			return true, nil // whoever asked is told what is there instead
 		}
 		if no == "" || boxShown(shown) {
-			s.steps.see(id, dialogPart(rows), now)
+			s.steps.see(id, reading.dialogBody(rows), now)
 		}
 	}
 	return true, nil

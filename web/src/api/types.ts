@@ -1078,7 +1078,7 @@ export interface AgentScreen {
   said?: ScreenAnswer | null
   /** The agent asks it at its start: whether to trust the folder, or such. */
   start?: boolean
-  startup_options?: { first: number; end: number; cancel: boolean } | null
+  startup_options?: { first: number; end: number; cancel: boolean; caption?: string } | null
   /** A part of the question is not here: only Terminal can have all of it. */
   cut?: boolean
   /** The agent asks something that Helmyard does not recognise. */
