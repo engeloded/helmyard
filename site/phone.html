@@ -55,6 +55,7 @@
 <p class="lead">The agents stay on your computer or server. Your phone opens their page through a private connection. Do this after <a href="guide.html">installing Helmyard</a>.</p></div></section>
 <div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#choose">Choose a way in</a></li><li><a href="#tailscale">Tailscale</a></li><li><a href="#cloudflare">Cloudflare Tunnel</a></li><li><a href="#app">Install it as an app</a></li><li><a href="#alerts">Alerts</a></li><li><a href="#use">What you can do</a></li><li><a href="#more">More than one machine</a></li><li><a href="#ssh">A laptop over SSH</a></li></ol></nav><article>
 <section id="choose"><h2>Choose a way in</h2>
+<p>Start on the Helmyard machine in <strong>Settings → Remote access</strong>. The guided setup checks what Tailscale or Cloudflare needs. When it finishes, scan the QR code from your phone to log in. The steps below are for setting up the connection by hand.</p>
 <p>By default only the machine that runs Helmyard can reach it, at <code>127.0.0.1:7171</code>. A phone needs a way in that keeps everyone else out.</p>
 <div class="note"><p><strong>A login to Helmyard is a shell on your machine.</strong> Never put it on the public internet with only its own login in front.</p></div>
 <p>Before you rely on one of these, open the address from a device that should be kept out and make sure it is.</p>
@@ -127,7 +128,7 @@
 </section>
 
 <section id="more"><h2>More than one machine</h2>
-<p>Your phone needs a way to one Helmyard only. <a href="guide.html#servers">Connect the others</a> to it, and their sessions and questions are on the same page.</p>
+<p>Your phone needs access to only one Helmyard. <a href="guide.html#servers">Link your other Helmyards</a> over SSH from the hub’s Servers settings. You can then switch between their sessions and see their questions in the same bell.</p>
 </section>
 
 <section id="ssh"><h2>A laptop over SSH</h2>

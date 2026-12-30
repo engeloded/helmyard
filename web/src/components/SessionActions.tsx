@@ -32,11 +32,6 @@ export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, o
           Resume
         </Button>
       )}
-      {hasLiveTerminal(session) && (
-        <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs" onClick={onAttach} title="Attach (copy tmux command)">
-          Attach
-        </Button>
-      )}
       {isDead && (
         <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs text-destructive-text" onClick={onDelete} title="Delete session">
           Delete
@@ -49,8 +44,13 @@ export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, o
       )}
       {/* Also for a pending session: ending it is the only way out for a start that got stuck. */}
       {!isDead && (
-        <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs text-muted-foreground" onClick={onEnd} title="End session">
+        <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs" onClick={onEnd} title="End session">
           End session
+        </Button>
+      )}
+      {hasLiveTerminal(session) && (
+        <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs" onClick={onAttach} title="Get the command to attach from your own terminal">
+          tmux command
         </Button>
       )}
     </div>

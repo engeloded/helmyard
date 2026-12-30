@@ -132,3 +132,40 @@ func TestBoxCut(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexComposerWithoutRules(t *testing.T) {
+	view := Screen{Styled: "› Previous message\n\n• Working (2s • esc to interrupt)\n\n\n\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m\n\n  GPT-6.2 Sol default · ~/work\n  ← for agents · ? for shortcuts", CursorX: 2, CursorY: 5}
+	if got := ReadComposer(view); got != ComposerEmpty {
+		t.Errorf("empty composer = %d", got)
+	}
+	view.Styled = "› Previous message\n\n• Working (2s • esc to interrupt)\n\n\x1b[7m› /permissions  choose what Codex is allowed to do\x1b[0m\n\n› /permissions\n\n  GPT-6.2 Sol default · ~/work"
+	view.CursorX, view.CursorY = 14, 6
+	if !ComposerListsCommand(view, "/permissions") {
+		t.Error("native /permissions completion was not recognized")
+	}
+	view.CursorY -= 2
+	if ComposerListsCommand(view, "/permissions") || ReadComposer(view) != ComposerMissing {
+		t.Error("the completion row was mistaken for a composer")
+	}
+}
+
+func TestSettingsCompletionIsAdjacentToTheComposer(t *testing.T) {
+	for _, tc := range []struct {
+		name, command, screen string
+		cursor                int
+		want                  bool
+	}{
+		{"Codex scrollback", "/permissions", "› /permissions  earlier text\n\n• Working (2s • esc to interrupt)\n\n\n› /permissions\n\n  GPT-6.2 Sol default · ~/work", 5, false},
+		{"Codex unselected adjacent row", "/permissions", "› /permissions  prior text\n\n› /permissions\n\n  GPT-6.2 Sol default · ~/work", 2, false},
+		{"Codex bordered popup", "/permissions", "\x1b[7m› /permissions  choose what Codex is allowed to do\x1b[0m\n────\n› /permissions\n────", 2, true},
+		{"Claude popup with other suggestions", "/model", "❯ A previous message\n  ❯ /model  Switch model (currently Sonnet 5.6)\n    /effort  Set the model's effort level\n────\n❯ /model\n────", 4, true},
+		{"Claude earlier output", "/model", "  ❯ /model  earlier text\nClaude is working…\n────\n❯ /model\n────", 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			view := Screen{Styled: tc.screen, CursorX: 2 + len(tc.command), CursorY: tc.cursor}
+			if got := ComposerListsCommand(view, tc.command); got != tc.want {
+				t.Errorf("native completion = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}

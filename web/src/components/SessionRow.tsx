@@ -4,7 +4,6 @@ import { Link } from '@tanstack/react-router'
 import { SquareTerminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { SessionMenu, SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
-import { QuotaUsed } from '@/components/QuotaUsed'
 import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
@@ -50,8 +49,7 @@ interface SessionFactsProps {
 
 /** The small line that tells a session apart: where it is, what it is and whom it helps. */
 export function SessionFacts({ session, helperOf, children }: SessionFactsProps) {
-  const isAway = useAway()(session.id)
-  const { quota, mail } = session as Partial<LiveSession>
+  const { mail } = session as Partial<LiveSession>
   return (
     <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
       <ServerLabel of={session.id} />
@@ -60,7 +58,6 @@ export function SessionFacts({ session, helperOf, children }: SessionFactsProps)
       <span className="min-w-0 truncate" title={session.cwd}>
         {folderName(session.cwd)}
       </span>
-      <QuotaUsed quota={isAway ? undefined : quota} />
       {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
       {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
       {children}

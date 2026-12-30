@@ -30,6 +30,30 @@ for (const [device, options] of DEVICES) {
     })
 
     for (const agent of ['claude', 'codex'] as const) {
+      test(`${agent} shows a new attachment error and returns the draft`, async ({ page }) => {
+        const session = await launch(agent)
+        typeIn(session.tmux_session, 'box reject-photo')
+        await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
+        await open(page, session)
+
+        const box = page.getByRole('textbox', { name: 'Message' })
+        const text = '  look at this\n  please  '
+        const send = page.getByRole('button', { name: 'Send', exact: true })
+        await box.fill(text)
+        await page.locator('input[type=file]').setInputFiles(photo)
+        await expect(page.getByAltText('Photo to send')).toBeVisible()
+        await send.click()
+
+        await expect(page.getByRole('status').filter({ hasText: 'Could not accept the attachment. Your message was not sent.' })).toBeVisible()
+        await expect(box).toHaveValue(text)
+        await expect(page.getByAltText('Photo to send')).toBeVisible()
+        await expect(log(page).getByText('look at this')).toHaveCount(0)
+
+        await send.click()
+        await expect(log(page).getByText('look at this')).toHaveCount(1)
+        await expect(box).toHaveValue('')
+      })
+
       test(`${agent} gets what is written in Chat, also after /clear`, async ({ page }) => {
         const session = await launch(agent)
         typeIn(session.tmux_session, 'box')

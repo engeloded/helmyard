@@ -99,10 +99,10 @@ describe('SessionDetailPage', () => {
     expect(world.wire).toBeNull()
   })
 
-  it('offers Attach and Kill on a running session, and Resume once its agent has ended', async () => {
+  it('offers the tmux command and End session on a running session, and Resume once its agent has ended', async () => {
     world.session = make({ agent_exited: true, exit_code: 1, resumable: true })
     renderDetail()
-    expect(await screen.findByRole('button', { name: 'Attach' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'tmux command' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
     expect(screen.getByText('agent ended, status 1')).toBeInTheDocument()
@@ -260,7 +260,7 @@ describe('SessionDetailPage of a session on another server', () => {
     world.servers = [there]
     world.session = make({ id })
     renderDetail(id)
-    fireEvent.click(await screen.findByRole('button', { name: 'Attach' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'tmux command' }))
     expect(await screen.findByText('Run this command on my-vm to attach to the tmux session:')).toBeInTheDocument()
     expect(document.querySelector('h1 [data-server]')).toHaveTextContent('on my-vm')
     expect(world.wire?.connectUrl).toContain(id)
@@ -273,7 +273,7 @@ describe('SessionDetailPage of a session on another server', () => {
     world.session = make({ id, harness: 'codex', agent: 'codex' })
     world.snapshot = { sessions: [{ ...world.session, quota: [{ window: 'weekly', used_percent: 61 }] }], needs_you: [], groups: [], progress: [], recovery_count: 0, unparseable_count: 0, updated_at: '' }
     renderDetail(id)
-    await screen.findByRole('button', { name: 'Attach' })
+    await screen.findByRole('button', { name: 'tmux command' })
     expect(document.querySelectorAll('[data-quota]').length > 0).toBe(state === 'online')
   })
 

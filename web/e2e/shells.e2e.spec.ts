@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { start } from './model-talk'
 import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch, loadState, type SessionRow, showTerminal } from './helpers'
 
 // Sessions that are only a shell, and what the header does on a narrow screen with a mouse.
@@ -50,6 +51,21 @@ test('a shell is opened from the dialog and from a folder, and is its terminal',
     expect(await page.evaluate(() => document.fullscreenElement)).toBeNull()
   }
   for (const id of [first, second]) await kill(id)
+})
+
+test('Changes opens a shell in the session folder', async ({ page }) => {
+  const talk = await start('claude')
+  const { baseURL, work } = loadState()
+  await page.goto(`${baseURL}/sessions/${talk.id}`)
+  await page.getByRole('button', { name: /^Changes/ }).click()
+  const folder = page.getByRole('region', { name: 'Folder', exact: true })
+  await folder.getByRole('button', { name: 'Open a shell in this folder' }).click()
+  await expect(page).toHaveURL((url) => url.pathname.startsWith('/sessions/') && !url.pathname.endsWith(talk.id))
+  const id = idIn(page.url())
+  const { session } = await daemonApi().get<{ session: { harness: string; cwd: string } }>(`/sessions/${id}`)
+  expect(session).toMatchObject({ harness: 'shell', cwd: work })
+  await kill(id)
+  await kill(talk.id)
 })
 
 test('the sidebar controls fit at each desktop width and the row menu can open', async ({ page, isMobile }) => {

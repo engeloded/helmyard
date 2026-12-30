@@ -279,7 +279,7 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
   if (pull) {
     return (
       <li>
-        <Link to="/pulls" search={{ pr: pull }} className="block transition hover:opacity-90" title="Open pull request">
+        <Link to="/pulls" search={{ pr: pull }} onClick={onFollow} className="block transition hover:opacity-90" title="Open pull request">
           {body}
         </Link>
       </li>

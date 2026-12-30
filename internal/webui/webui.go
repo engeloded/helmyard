@@ -25,7 +25,8 @@ const (
 	index = "index.html"
 	// csp allows styles in the page, since the terminal adds style elements. The pages may be in frames of
 	// this app only, for its split panes: another site cannot have the user click in them unseen.
-	csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+	// Browser can navigate within the SPA, so its HTTP(S) frame sources belong on the shared document.
+	csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-src 'self' http: https:; frame-ancestors 'self'"
 
 	missing = `<!DOCTYPE html>
 <html lang="en"><meta charset="utf-8"><title>Helmyard</title>

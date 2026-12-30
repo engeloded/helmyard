@@ -226,32 +226,6 @@ func textProblem(text string) string {
 	return ""
 }
 
-func sentBody(sent supervisor.Sent) map[string]any {
-	body := map[string]any{"id": sent.ID, "outcome": sent.Outcome}
-	if sent.Reason != "" {
-		body["reason"] = sent.Reason
-	}
-	if sent.OpenedMenu {
-		body["opened_menu"] = true
-	}
-	if sent.Queued {
-		body["queued"] = true
-	}
-	return body
-}
-
-// chatSent answers GET /sessions/{id}/chat/messages/{message}, for a page that lost the
-// answer to a send.
-func (s *Server) chatSent(w http.ResponseWriter, r *http.Request) {
-	m, err := s.cfg.Supervisor.SentFromChat(r.PathValue("id"), r.PathValue("message"))
-	if err != nil {
-		writeWriterError(w, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, sentBody(supervisor.Sent{SessionMessage: m}))
-}
-
 // chatCancel answers DELETE /sessions/{id}/chat/messages/{message}, for a shell line that waits.
 func (s *Server) chatCancel(w http.ResponseWriter, r *http.Request) {
 	_, done, ok := s.act(w, r)

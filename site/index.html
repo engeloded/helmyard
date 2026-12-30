@@ -179,18 +179,32 @@
 <p>The Files and timeline panel shows the branch, each changed file and the last commits.</p></div>
 </div></section>
 
-<section><div class="wrap split wide-right">
-<div><h2>Go from one session to the next</h2>
-<p>Your sessions stay in the sidebar on a wide screen, with the ones that need you at the top. Open one, answer it and pick up the next.</p>
-<p>On a phone, tap Sessions to open the list. On a wide screen, use tabs and split panes to keep more than one conversation in view.</p></div>
-<picture><source media="(max-width:560px)" srcset="img/phone-sessions.webp" width="780" height="1520"><img class="shot" src="img/desk-sessions.webp" width="1600" height="1000" alt="Session list with waiting agents at the top" loading="lazy"></picture>
+<section id="workspace"><div class="wrap">
+<div class="head"><h2>Keep several sessions in view</h2>
+<p class="lead">Open sessions in tabs, then split a tab side by side or top and bottom. Read Chat beside its terminal, or watch two agents working at once. Drag the divider to give a pane more room.</p>
+<p>Open a session in a separate window when you need another screen. Helmyard restores your tabs and panes when you reload. <a href="guide.html#workspace">See how to use tabs and split panes</a>.</p></div>
+<a href="img/desk-workspace.webp" aria-label="Open the full-size workspace screenshot"><img class="shot" src="img/desk-workspace.webp" width="1600" height="1000" alt="Helmyard on desktop with multiple tabs and two panes open side by side" loading="lazy"></a>
 </div></section>
 
-<section class="pale"><div class="wrap split wide-right">
+<section class="pale" id="pulls"><div class="wrap split wide-left">
+<picture><source media="(max-width:560px)" srcset="img/phone-pulls.webp" width="780" height="1520"><img class="shot" src="img/desk-pulls.webp" width="1600" height="1000" alt="Pull requests grouped by status" loading="lazy"></picture>
+<div><h2>See which pull requests need you</h2>
+<p>See failed checks by name, watch checks in progress, and find pull requests that are ready to merge or waiting for your review. Open a row to review or merge on GitHub.</p>
+<p>With the GitHub CLI signed in on the Helmyard machine, <a href="guide.html#pulls">turn on Pull requests</a> and choose which events should alert you.</p></div>
+</div></section>
+
+<section id="remote"><div class="wrap split wide-right">
+<div><h2>Reach your sessions away from your desk</h2>
+<p>Open Settings, then Remote access, to set up private access from your phone with Tailscale or a Cloudflare tunnel protected by Access. Once the address is ready, scan a QR code to add your phone.</p>
+<p>A laptop can also connect through an SSH tunnel. <a href="phone.html#choose">Choose a way to connect</a>.</p></div>
+<picture><source media="(max-width:560px)" srcset="img/phone-remote-access.webp" width="780" height="1520"><img class="shot" src="img/desk-remote-access.webp" width="1600" height="1000" alt="Remote access settings with Tailscale, Cloudflare and a custom HTTPS address" loading="lazy"></picture>
+</div></section>
+
+<section class="pale" id="servers"><div class="wrap split wide-right">
 <div><h2>Several machines on one page</h2>
-<p>Connect another Helmyard over SSH from Settings, under Servers. Its sessions appear beside your own, each with its server name, and its questions come to the same bell.</p>
-<p>Only the first machine has to be reachable from your phone. Review the restricted key before installing it, or use the hub’s existing SSH setup. Whoever is logged in to the first can run programs on the other too.</p></div>
-<picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="Sessions from two servers, with server names and a filter" loading="lazy"></picture>
+<p>Link another Helmyard in Settings, under Servers. The hub connects over SSH and shows those sessions beside its own. Filter by server, start an agent there, and get its questions in the same bell.</p>
+<p>Your phone only needs to reach the hub. <a href="guide.html#servers">Connect another server</a>.</p></div>
+<picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="Sessions from two servers with a filter for each server" loading="lazy"></picture>
 </div></section>
 
 <section><div class="wrap split wide-right">
@@ -218,7 +232,6 @@
 <li><strong>Alerts</strong>When an agent asks, finishes or is paused by a usage limit: in the browser, as web push, or through ntfy.</li>
 <li><strong>Search</strong>Ctrl+K, or Cmd+K on a Mac, finds sessions, projects, settings and actions.</li>
 <li><strong>Resume</strong>Continue any past conversation on the machine, also one you started in a terminal.</li>
-<li><strong>Pull requests</strong>See GitHub checks and review requests with the optional Pull requests page, powered by the GitHub CLI.</li>
 <li><strong>Scripts</strong>The <code>helmyard</code> command starts a session, waits for it and sends it a message.</li>
 <li><strong>VS Code in the browser</strong>Optional, under Microsoft’s own license, in the folder of a session.</li>
 </ul>
