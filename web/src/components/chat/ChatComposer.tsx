@@ -75,8 +75,6 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
     input.current?.focus()
   }
   const narrow = useNarrow(NARROW)
-  // Beside the buttons there is room for a few words only. What is written has a row of its own.
-  const ownRow = narrow && box.text !== ''
   const fullOfPhotos = box.photos.length + box.uploading >= MAX_PHOTOS
   const choose = (command: ChatCommand) => {
     const next = completion.complete(command)
@@ -153,12 +151,12 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
     void outbox.addPhotos(photos)
   }
 
-  const photoButton = (className?: string) => (
+  const photoButton = (
     <Tip label="Add a photo">
       <Button
         variant="ghost"
         size="sm"
-        className={cn('min-tap-44 h-9 w-9 shrink-0 p-0', className)}
+        className="min-tap-44 h-9 w-9 shrink-0 p-0"
         aria-label="Add a photo"
         disabled={fullOfPhotos}
         onClick={() => files.current?.click()}
@@ -199,9 +197,9 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
           </div>
         )}
       </div>
-      <div className="glass relative shrink-0 [@container_(max-height:320px)]:flex [@container_(max-height:320px)]:items-end rounded-[1.75rem] border border-input bg-card/80 p-1.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+      <div className="glass relative shrink-0 rounded-[1.75rem] border border-input bg-card/80 p-1.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
         {box.editing && (
-          <div className="flex items-center gap-2 border-b border-border pb-1 pl-2.5 text-[13px] text-muted-foreground [@container_(max-height:320px)]:shrink-0 [@container_(max-height:320px)]:border-b-0">
+          <div className="flex items-center gap-2 border-b border-border pb-1 pl-2.5 text-[13px] text-muted-foreground">
             <p className="min-w-0 flex-1 truncate [@container_(max-height:320px)]:sr-only">Editing your message{box.editing.at && ` from ${new Date(box.editing.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}</p>
             <Button variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 text-[13px]" onMouseDown={(e) => e.preventDefault()} onClick={outbox.cancelEdit}>
               Cancel
@@ -209,73 +207,72 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
           </div>
         )}
         {shell && (
-          <p role="status" className="flex items-center gap-2 border-b border-border px-2.5 pb-1.5 pt-0.5 text-[13px] font-medium text-warning-foreground [@container_(max-height:320px)]:shrink-0 [@container_(max-height:320px)]:border-b-0">
+          <p role="status" className="flex items-center gap-2 border-b border-border px-2.5 pb-1.5 pt-0.5 text-[13px] font-medium text-warning-foreground">
             <SquareTerminal aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span className={cn(!withPhotos && '[@container_(max-height:320px)]:sr-only')}>{withPhotos ? NO_PHOTOS : 'Runs as a command in the session’s folder'}</span>
           </p>
         )}
         {offers && <ChatCommandList id={listId} completion={completion} onChoose={choose} />}
-        {(box.photos.length > 0 || box.uploading > 0) && (
-          <ul aria-label="Photos to send" className="flex flex-wrap gap-3 px-2 pb-1 pt-1.5 [@container_(max-height:320px)]:max-w-[35%] [@container_(max-height:320px)]:shrink-0 [@container_(max-height:320px)]:flex-nowrap [@container_(max-height:320px)]:overflow-x-auto [@container_(max-height:320px)]:pb-0">
-            {box.photos.map((name) => (
-              <DraftPhoto key={name} sessionId={sessionId} name={name} onRemove={() => outbox.removePhoto(name)} />
-            ))}
-            {box.uploading > 0 && (
-              <li role="status" className="grid h-16 w-16 shrink-0 place-items-center rounded-md border border-border bg-muted text-xs text-muted-foreground">Adding…</li>
-            )}
-          </ul>
-        )}
-        <div className={cn('flex min-w-0 flex-1 items-end gap-1.5', ownRow && '[@container_(min-height:241px)]:flex-wrap')}>
-          {!narrow && photoButton()}
-          <input
-            ref={files}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            aria-label="Photos"
-            onChange={(e) => {
-              void outbox.addPhotos(Array.from(e.target.files ?? []))
-              e.target.value = '' // the same photo can be chosen again
-            }}
-          />
-          {menu({ write: writeCommand, focus: () => input.current?.focus(), addPhoto: narrow && !fullOfPhotos ? () => files.current?.click() : undefined })}
-          {tools}
-          {/* Below its own row the text leaves room for it. On a low screen it has no such row. */}
-          {ownRow && photoButton('[@container_(max-height:240px)]:hidden')}
-          <textarea
-            ref={input}
-            rows={1}
-            aria-label="Message"
-            // A second line for it would make the box higher.
-            placeholder={placeholder ?? (narrow ? 'Message' : 'Message the agent')}
-            value={box.text}
-            {...(shell && AS_TYPED)}
-            enterKeyHint={touch ? 'enter' : 'send'}
-            aria-autocomplete="list"
-            aria-controls={offers ? listId : undefined}
-            aria-activedescendant={offers ? optionId(listId, completion.active) : undefined}
-            onChange={(e) => {
-              setCaret(e.target.selectionStart)
-              outbox.write(e.target.value)
-            }}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            className={cn('block max-h-[clamp(2.75rem,min(0.45*var(--chat-height),var(--chat-height)-8rem),10.5rem)] min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-normal outline-none placeholder:text-muted-foreground md:pointer-fine:py-1.5', shell && 'font-mono', ownRow && '[@container_(min-height:241px)]:order-first [@container_(min-height:241px)]:basis-full [@container_(min-height:241px)]:px-2.5')}
-          />
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            {meter?.(!narrow ? 'all' : ownRow ? 'ring-when-low' : 'ring')}
-            <Button
-              size="sm"
-              className="min-tap-44 h-9 shrink-0 px-4"
-              disabled={!ready}
-              // The keyboard of a phone stays open. The same on pointerdown would cost WebKit the click.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => send()}
-            >
-              {shell ? 'Run' : 'Send'}
-            </Button>
+        <textarea
+          ref={input}
+          rows={1}
+          aria-label="Message"
+          placeholder={placeholder ?? (narrow ? 'Message' : 'Message the agent')}
+          value={box.text}
+          {...(shell && AS_TYPED)}
+          enterKeyHint={touch ? 'enter' : 'send'}
+          aria-autocomplete="list"
+          aria-controls={offers ? listId : undefined}
+          aria-activedescendant={offers ? optionId(listId, completion.active) : undefined}
+          onChange={(e) => {
+            setCaret(e.target.selectionStart)
+            outbox.write(e.target.value)
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          className={cn('block max-h-[clamp(2.75rem,min(0.4*var(--chat-height),var(--chat-height)-10rem),10.5rem)] w-full resize-none bg-transparent px-2.5 py-2.5 text-base leading-normal outline-none placeholder:text-muted-foreground md:pointer-fine:py-1.5', shell && 'font-mono')}
+        />
+        <div className="[@container_(max-height:180px)]:flex [@container_(max-height:180px)]:items-center">
+          {(box.photos.length > 0 || box.uploading > 0) && (
+            <ul aria-label="Photos to send" className="flex min-w-0 gap-3 overflow-x-auto px-2 pb-1 pt-2 [@container_(max-height:180px)]:flex-1">
+              {box.photos.map((name) => (
+                <DraftPhoto key={name} sessionId={sessionId} name={name} onRemove={() => outbox.removePhoto(name)} />
+              ))}
+              {box.uploading > 0 && (
+                <li role="status" className="grid h-10 w-16 shrink-0 place-items-center rounded-md border border-border bg-muted text-xs text-muted-foreground">Adding…</li>
+              )}
+            </ul>
+          )}
+          <div className="flex min-w-0 grow flex-wrap items-center gap-1.5 [@container_(max-height:180px)]:shrink-0">
+            {!narrow && photoButton}
+            <input
+              ref={files}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              aria-label="Photos"
+              onChange={(e) => {
+                void outbox.addPhotos(Array.from(e.target.files ?? []))
+                e.target.value = '' // the same photo can be chosen again
+              }}
+            />
+            {menu({ write: writeCommand, focus: () => input.current?.focus(), addPhoto: narrow && !fullOfPhotos ? () => files.current?.click() : undefined })}
+            {tools}
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {meter?.('all')}
+              <Button
+                size="sm"
+                className="min-tap-44 h-9 shrink-0 px-4"
+                disabled={!ready}
+                // The keyboard of a phone stays open. The same on pointerdown would cost WebKit the click.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => send()}
+              >
+                {shell ? 'Run' : 'Send'}
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -403,10 +400,10 @@ function DraftPhoto({ sessionId, name, onRemove }: { sessionId: string; name: st
     <li className="relative shrink-0">
       {url ? (
         <PhotoLink url={url}>
-          <img src={url} alt="Photo to send" className="h-16 w-auto max-w-40 [@container_(max-height:320px)]:h-9 rounded-md border border-border object-cover" />
+          <img src={url} alt="Photo to send" className="h-10 w-auto max-w-24 rounded-md border border-border object-cover" />
         </PhotoLink>
       ) : (
-        <span className="grid h-16 w-16 [@container_(max-height:320px)]:h-9 place-items-center rounded-md border border-border bg-muted text-xs text-muted-foreground">Photo</span>
+        <span className="grid h-10 w-16 place-items-center rounded-md border border-border bg-muted text-xs text-muted-foreground">Photo</span>
       )}
       <Tip label="Remove the photo">
         <button
