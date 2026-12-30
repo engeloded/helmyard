@@ -32,6 +32,7 @@ type rig struct {
 	fails     map[string]bool
 	active    bool
 	server    *http.Server
+	listener  net.Listener
 	answers   []int // of the editor's page, in order; the last one stays
 	downloads int
 	archive   []byte
@@ -126,6 +127,7 @@ func (r *rig) listen() {
 	r.check(os.MkdirAll(dir, 0o700))
 	l, err := net.Listen("unix", filepath.Join(dir, socketName))
 	r.check(err)
+	r.listener = l
 	answers := r.answers
 	r.server = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		if q.URL.Path != "/vscode/" {
@@ -140,6 +142,10 @@ func (r *rig) listen() {
 }
 
 func (r *rig) stop() {
+	if r.listener != nil {
+		_ = r.listener.Close()
+		r.listener = nil
+	}
 	if r.server != nil {
 		_ = r.server.Close()
 		r.server = nil

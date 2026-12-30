@@ -144,9 +144,14 @@ func (e *Editor) Install(ctx context.Context, acceptLicense bool) error {
 	if err != nil {
 		return err
 	}
-	if hasUnit && old.Version != "" && old.Version != e.Pin.Version {
-		candidate := *e
-		return candidate.replace(ctx, old)
+	if old.Version != "" && old.Version != e.Pin.Version {
+		if hasUnit {
+			candidate := *e
+			return candidate.replace(ctx, old)
+		}
+		if old.state().Running() || e.active(ctx) {
+			return errors.New("VS Code is running without its service definition: restore the definition or stop VS Code before replacing it")
+		}
 	}
 	wanted, err := e.wanted()
 	if err != nil {
