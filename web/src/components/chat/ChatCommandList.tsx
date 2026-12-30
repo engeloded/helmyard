@@ -18,8 +18,7 @@ export function ChatCommandList({ id, completion, onChoose }: { id: string; comp
       id={id}
       role="listbox"
       aria-label="Commands"
-      // Where the text has a row of its own, see ownRow, the box below is higher.
-      className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[min(15rem,calc(var(--chat-height)-5rem))] max-[479px]:[@container_(min-height:241px)]:max-h-[min(15rem,calc(var(--chat-height)-8rem))] overflow-y-auto overscroll-contain rounded-lg border border-input bg-card p-1 shadow-lg"
+      className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[min(15rem,calc(var(--chat-height)-8rem))] md:pointer-fine:mb-1 md:pointer-fine:max-h-[min(15rem,calc(var(--chat-height)-6.25rem))] overflow-y-auto overscroll-contain rounded-lg border border-input bg-card p-1 shadow-lg"
     >
       {options.map((command, n) => (
         <li

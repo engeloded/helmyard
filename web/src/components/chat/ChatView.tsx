@@ -477,7 +477,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
             )}
           </div>
         </div>
-        <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3">
+        <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3 [@media_(max-height:240px)_and_(pointer:fine)]:pb-[max(0.25rem,env(safe-area-inset-bottom))]">
           <div className={cn(COLUMN, SIZED, 'relative flex min-h-0 flex-col')}>
             {(position.far || held?.atEnd === false) && (
               <Tip label="Go to the latest message">
