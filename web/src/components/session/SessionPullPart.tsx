@@ -4,6 +4,7 @@ import { getSessionPull, removeSessionPull, setSessionPull } from '@/api/session
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Tip } from '@/components/ui/tip'
 import { OpenInItems } from '@/components/workspace/OpenIn'
 import { usePolled } from '@/hooks/usePolled'
 import { errorMessage } from '@/lib/errorMessage'
@@ -59,9 +60,11 @@ export function SessionPullPart({ sessionId }: { sessionId: string }) {
               {canSplit && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm" className="min-tap-44" aria-label="Open pull request in">
-                      <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-                    </Button>
+                    <Tip label="Open pull request in">
+                      <Button variant="ghost" size="sm" className="min-tap-44" aria-label="Open pull request in">
+                        <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+                      </Button>
+                    </Tip>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start"><OpenInItems href={detail} /></DropdownMenuContent>
                 </DropdownMenu>
