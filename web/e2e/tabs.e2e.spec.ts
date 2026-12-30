@@ -62,13 +62,13 @@ for (const view of ['full', 'simple']) {
     await expect(strip).toBeVisible()
     await expect(strip.getByRole('button', { name: /^(Split right|Split down)$/ })).toHaveCount(0)
     await expect(tabs(page)).toHaveCount(1)
-    await expect(tabs(page).first().getByRole('button', { name: LANTERN, exact: true })).toHaveAttribute('aria-current', 'true')
+    await expect(tabs(page).first().getByRole('button', { name: 'Tab 1', exact: true })).toHaveAttribute('aria-current', 'true')
     await expect(page.locator('iframe')).toHaveCount(0)
 
     await strip.getByRole('button', { name: 'New tab', exact: true }).click()
     await expect(tabs(page)).toHaveCount(2)
-    await expect(tabs(page).first()).toContainText(LANTERN)
-    await expect(tabs(page).last().getByRole('button', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'true')
+    await expect(tabs(page).first()).toContainText('Tab 1')
+    await expect(tabs(page).last().getByRole('button', { name: 'Tab 2', exact: true })).toHaveAttribute('aria-current', 'true')
   })
 }
 
@@ -79,16 +79,16 @@ test('a tab is a fresh view of the app, with a name of its own', async ({ page }
   await expect(page.getByRole('banner')).toHaveCount(0)
   await sidebar(page).getByRole('link', { name: new RegExp(ORCHARD) }).click()
   await inTerminalOf(page, ORCHARD)
-  await expect(tabs(page).nth(1)).toContainText(ORCHARD)
-  await expect(tabs(page).nth(0)).toContainText('Overview')
+  await expect(tabs(page).nth(1)).toContainText('Tab 2')
+  await expect(tabs(page).nth(0)).toContainText('Tab 1')
 
-  await tabs(page).nth(1).getByRole('button', { name: ORCHARD, exact: true }).dblclick()
+  await tabs(page).nth(1).getByRole('button', { name: 'Tab 2', exact: true }).dblclick()
   const name = page.getByRole('textbox', { name: 'Name of the tab' })
   await name.fill('Morning round')
   await name.press('Enter')
   await expect(tabs(page).nth(1)).toContainText('Morning round')
   // The first tab was not touched by any of it.
-  await tabs(page).nth(0).getByRole('button', { name: 'Overview', exact: true }).click()
+  await tabs(page).nth(0).getByRole('button', { name: 'Tab 1', exact: true }).click()
   await expect(page).toHaveURL(loadState().baseURL + '/')
   await expect(page.locator('iframe')).toHaveCount(2)
 
@@ -100,6 +100,15 @@ test('a tab is a fresh view of the app, with a name of its own', async ({ page }
   await expect(tabs(page)).toHaveCount(2)
   await expect(tabs(page).nth(1)).toContainText('Morning round')
   await inTerminalOf(page, ORCHARD)
+  await tabs(page).first().getByRole('button', { name: 'Close the tab Tab 1', exact: true }).click()
+  await expect(tabs(page)).toHaveCount(1)
+  await expect(page).toHaveURL((url) => url.pathname === `/sessions/${orchard.id}`)
+  await page.reload()
+  const restored = tabs(page).first().getByRole('button', { name: 'Morning round', exact: true })
+  await restored.dblclick()
+  await name.fill('')
+  await name.press('Enter')
+  await expect(tabs(page).first().getByRole('button', { name: 'Tab 2', exact: true })).toBeVisible()
 })
 
 test('the menu of a session opens it here, in a split, a tab or a window', async ({ page, context }) => {
@@ -123,7 +132,7 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
   const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'Open in new window' }).click()])
   await expect(other.getByRole('heading', { name: new RegExp(LANTERN) })).toBeVisible()
   await expect(other.locator('iframe')).toHaveCount(0)
-  await tabs(page).nth(0).getByRole('button', { name: 'Sessions', exact: true }).click()
+  await tabs(page).nth(0).getByRole('button', { name: /^Tab 1/ }).click()
   await expect(panes(page)).toHaveCount(1)
   await expect.poll(() => viewers(lantern.tmux_session).split('\n').filter(Boolean).length).toBe(1)
   await other.close()
@@ -290,8 +299,8 @@ for (const sidebarState of ['open', 'collapsed']) {
     await expect(tabs(page)).toHaveCount(1)
     await sidebar(page).getByRole('button', { name: 'New tab', exact: true }).click()
     await expect(tabs(page)).toHaveCount(2)
-    await expect(tabs(page).first()).toContainText(LANTERN)
-    await expect(tabs(page).last()).toContainText('Overview')
+    await expect(tabs(page).first()).toContainText('Tab 1')
+    await expect(tabs(page).last()).toContainText('Tab 2')
     await expect(sidebar(page).getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
   })
 }
