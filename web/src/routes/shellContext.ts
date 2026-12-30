@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { useBrowserRuntime } from '@/hooks/useBrowserRuntime'
 import type { ServerStatus } from '../api/servers'
 import type { Snapshot, Healthz } from '../api/types'
 import type { DaemonStatus } from '../hooks/useDaemonLiveness'
@@ -25,6 +26,7 @@ export interface ShellState {
   // Daemon liveness (drives the header badge + down overlay).
   daemonStatus: DaemonStatus
   healthz: Healthz | null
+  browser?: ReturnType<typeof useBrowserRuntime>
   lastContactAgo: number | null
   // The live snapshot: sessions, waits and groups, of this server and of those it is connected to.
   snapshot: Snapshot | null

@@ -1,0 +1,180 @@
+package browser
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"sync"
+	"time"
+)
+
+const maxCDPMessage = 16 << 20
+
+var errCDPClosed = errors.New("The Chromium session ended")
+
+type cdpEvent struct {
+	Session string          `json:"sessionId"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type cdpMessage struct {
+	cdpEvent
+	ID     uint64          `json:"id"`
+	Result json.RawMessage `json:"result"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+type cdpPipe struct {
+	in, out *os.File
+	writeMu sync.Mutex
+	mu      sync.Mutex
+	next    uint64
+	pending map[uint64]chan cdpMessage
+	events  map[chan cdpEvent]struct{}
+	done    chan struct{}
+}
+
+func newCDPPipe(in, out *os.File) *cdpPipe {
+	p := &cdpPipe{in: in, out: out, pending: make(map[uint64]chan cdpMessage), events: make(map[chan cdpEvent]struct{}), done: make(chan struct{})}
+	go p.read()
+	return p
+}
+
+func (p *cdpPipe) close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	select {
+	case <-p.done:
+		return
+	default:
+		close(p.done)
+	}
+	_ = p.in.Close()
+	_ = p.out.Close()
+	for listener := range p.events {
+		close(listener)
+		delete(p.events, listener)
+	}
+}
+
+func (p *cdpPipe) listen() (<-chan cdpEvent, func()) {
+	ch := make(chan cdpEvent, 128)
+	p.mu.Lock()
+	select {
+	case <-p.done:
+		close(ch)
+	default:
+		p.events[ch] = struct{}{}
+	}
+	p.mu.Unlock()
+	return ch, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if _, ok := p.events[ch]; ok {
+			delete(p.events, ch)
+			close(ch)
+		}
+	}
+}
+
+func (p *cdpPipe) read() {
+	defer p.close()
+	scanner := bufio.NewScanner(p.out)
+	scanner.Buffer(make([]byte, 32<<10), maxCDPMessage)
+	scanner.Split(func(data []byte, _ bool) (int, []byte, error) {
+		if end := bytes.IndexByte(data, 0); end >= 0 {
+			return end + 1, data[:end], nil
+		}
+		return 0, nil, nil
+	})
+	for scanner.Scan() {
+		var msg cdpMessage
+		if json.Unmarshal(scanner.Bytes(), &msg) != nil {
+			return
+		}
+		p.deliver(msg)
+	}
+}
+
+func (p *cdpPipe) deliver(msg cdpMessage) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if msg.ID != 0 {
+		if ch := p.pending[msg.ID]; ch != nil {
+			ch <- msg
+			delete(p.pending, msg.ID)
+		}
+		return
+	}
+	for ch := range p.events {
+		select {
+		case ch <- msg.cdpEvent:
+		default:
+			close(ch)
+			delete(p.events, ch)
+		}
+	}
+}
+
+func (p *cdpPipe) call(ctx context.Context, session, method string, params, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ch := make(chan cdpMessage, 1)
+	p.mu.Lock()
+	p.next++
+	id := p.next
+	p.pending[id] = ch
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(p.pending, id)
+		p.mu.Unlock()
+	}()
+	packet, err := json.Marshal(struct {
+		ID      uint64 `json:"id"`
+		Session string `json:"sessionId,omitempty"`
+		Method  string `json:"method"`
+		Params  any    `json:"params,omitempty"`
+	}{ID: id, Session: session, Method: method, Params: params})
+	if err != nil {
+		return err
+	}
+	if err := p.write(ctx, append(packet, 0)); err != nil {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.done:
+		return errCDPClosed
+	case answer := <-ch:
+		if answer.Error != nil {
+			return errors.New(answer.Error.Message)
+		}
+		if out != nil {
+			return json.Unmarshal(answer.Result, out)
+		}
+		return nil
+	}
+}
+
+func (p *cdpPipe) write(ctx context.Context, packet []byte) error {
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	deadline, _ := ctx.Deadline()
+	_ = p.in.SetWriteDeadline(deadline)
+	if _, err := p.in.Write(packet); err != nil {
+		p.close()
+		return errCDPClosed
+	}
+	return nil
+}

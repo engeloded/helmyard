@@ -28,7 +28,6 @@ export type FromPane =
   /** It shows another page; `stepped` when Back or Forward led there. */
   | { kind: 'at'; href: string; stepped: boolean }
   | { kind: 'title'; title: string }
-  | { kind: 'browser-address'; url: string }
   | { kind: 'focus' }
   /** It has changes that nobody saved, on the pages under that path; null when it has none any more. */
   | { kind: 'edits'; within: string | null }
@@ -52,7 +51,7 @@ export interface PanePlace {
   others: string[]
 }
 
-export type ToPane = ({ kind: 'place' } & PanePlace) | { kind: 'go'; href: string; replace: boolean } | { kind: 'browser-address'; url: string } | { kind: 'focus' }
+export type ToPane = ({ kind: 'place' } & PanePlace) | { kind: 'go'; href: string; replace: boolean } | { kind: 'focus' }
 
 const SENDER = 'helmyard'
 const LONGEST_TITLE = 300
@@ -68,8 +67,6 @@ export function readFromPane(raw: unknown): FromPane | null {
       return isPage(message.href) ? { kind: 'ready', href: message.href } : null
     case 'at':
       return isPage(message.href) ? { kind: 'at', href: message.href, stepped: message.stepped === true } : null
-    case 'browser-address':
-      return typeof message.url === 'string' ? { kind: 'browser-address', url: message.url } : null
     case 'title':
       return typeof message.title === 'string' ? { kind: 'title', title: message.title.slice(0, LONGEST_TITLE) } : null
     case 'focus':
@@ -102,8 +99,6 @@ export function readToPane(raw: unknown): ToPane | null {
             idle: message.idle.filter((command) => isOneOf(COMMANDS, command)), others: message.others.filter(isPage),
           }
         : null
-    case 'browser-address':
-      return typeof message.url === 'string' ? { kind: 'browser-address', url: message.url } : null
     case 'go':
       return isPage(message.href) ? { kind: 'go', href: message.href, replace: message.replace === true } : null
     case 'focus':

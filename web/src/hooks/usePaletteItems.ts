@@ -68,7 +68,7 @@ function useProjects(): Home['projects'] {
 /** usePaletteItems is everything that the command palette offers. */
 export function usePaletteItems(query: string, onNew: () => void, onResume: () => void): PaletteItem[] {
   const navigate = useNavigate()
-  const { snapshot, healthz, servers = [], selfName } = useShell()
+  const { snapshot, browser, healthz, servers = [], selfName } = useShell()
   const serverName = (ref: string) => (servers.length === 0 ? '' : (servers.find((s) => s.key === serverOf(ref))?.name ?? selfName ?? ''))
   const { theme, mode, setTheme } = useTheme()
   const ended = useEnded(query.trim())
@@ -134,7 +134,7 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
     ...(query.trim()
       ? [{ id: 'history', section: 'Ended', label: `Search the history for “${query.trim()}”`, icon: History, last: true, run: () => void navigate({ to: '/history', search: { q: query.trim() } }) }]
       : []),
-    ...navItems(healthz).map((nav): PaletteItem => ({ id: `page ${nav.to}`, section: 'Go to', label: nav.label, words: 'page', icon: nav.icon, run: () => void navigate({ to: nav.to }) })),
+    ...navItems(healthz, browser?.canBrowse).map((nav): PaletteItem => ({ id: `page ${nav.to}`, section: 'Go to', label: nav.label, words: 'page', icon: nav.icon, run: () => void navigate({ to: nav.to }) })),
     ...navigation,
     { id: 'theme', section: 'Actions', label: dark ? 'Switch to light mode' : 'Switch to dark mode', words: 'theme look', icon: dark ? Sun : Moon, run: () => setTheme(dark ? 'light' : 'dark') },
     ...(theme === 'system' ? [] : [{ id: 'theme-system', section: 'Actions', label: 'Follow the light and dark mode of the system', words: 'theme look automatic', icon: SunMoon, hidden: true, run: () => setTheme('system') } satisfies PaletteItem]),

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import type { HookStatus, SetupInfo, SetupSettings } from '../api/setup'
+import type { BrowserRuntime } from '../api/browser'
 import { APIError, type ConfigField, type ConfigFile } from '../api/types'
 import { HooksPanel } from '../components/setup/HooksPanel'
 import { ListenStep } from '../components/setup/ListenStep'
@@ -17,10 +18,13 @@ const api = vi.hoisted(() => ({
   getConfig: vi.fn(), validateConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), testNtfy: vi.fn(),
   getFolders: vi.fn(), getRemote: vi.fn(), getAgentVersions: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
 }))
-const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
+const shell = vi.hoisted(() => ({
+  healthz: null as { alerts: { push: boolean } } | null,
+  browser: undefined as { runtime: BrowserRuntime; install: (version: string) => void } | undefined,
+}))
 vi.mock('../api/client', () => api)
 vi.mock('../components/PushPanel', () => ({ PushPanel: () => <p>push block</p> }))
-vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: shell.healthz }) }))
+vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: shell.healthz, browser: shell.browser }) }))
 
 const hook = (harness: 'claude' | 'codex', state: HookStatus['state'], plan: string[] = [], why?: string): HookStatus => ({ harness, state, plan, why, path: `/h/.${harness}/file` })
 const MISSING = [hook('claude', 'missing', ["set the Stop hook: 'x' hook claude"]), hook('codex', 'missing', ["set the Stop hook: 'x' hook codex"])]
@@ -55,6 +59,7 @@ beforeEach(() => {
   api.finishSetup.mockResolvedValue(undefined)
   api.getFolders.mockResolvedValue({ path: '/', folders: [], truncated: false })
   shell.healthz = null
+  shell.browser = undefined
   api.getAgentVersions.mockResolvedValue([])
   api.getEditorSetup.mockResolvedValue({ supported: false })
   api.getRemote.mockResolvedValue(statusOf({ ways: ['tailscale', 'cloudflare', 'other'] }))
@@ -127,6 +132,17 @@ describe('The hooks on the Settings page', () => {
 })
 
 describe('SetupPage', () => {
+  it('offers the Chromium runtime alongside the hooks and lets setup continue without installing it', async () => {
+    const install = vi.fn()
+    shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0' }, install }
+    await openAt(5)
+    expect(screen.getByRole('region', { name: 'Chromium for Browser' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Install Chromium 1.0' })).toBeEnabled()
+    press('Next')
+    expect(install).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region', { name: 'Chromium for Browser' })).not.toBeInTheDocument()
+  })
+
   it('can be skipped, and says which agents are there', async () => {
     await openAt(0)
     expect(screen.getByText(/is not found/)).toBeInTheDocument()

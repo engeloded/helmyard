@@ -153,6 +153,16 @@ again, because it would lose what it has not saved.
   dialogs.
 - The pages may be framed by Helmyard itself and by nobody else (`frame-ancestors 'self'`).
 
+## Browser
+
+The Helmyard daemon owns the native headless Chromium process and talks to it on inherited private pipes. The desktop pane
+displays live frames over an authenticated WebSocket. The same page can occupy several panes, with one input owner.
+The Chromium process and its authentication extension use a private forward proxy for public or explicitly approved
+development destinations. The proxy resolves each destination and dials a checked IP address. Chromium handles TLS.
+
+DevTools loads the resource bundle pinned to that Chromium installation. Its authenticated WebSocket attaches to the owned
+page and relays the supported DevTools commands through the same private pipe.
+
 ## Pull requests
 
 Off until the user turns them on. A loop of the daemon then asks GitHub's GraphQL API through `gh`, so Helmyard holds no token

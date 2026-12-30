@@ -30,9 +30,9 @@ const (
 type Options struct {
 	// Source is the program to install.
 	Source, Version, Commit string
-	// Hooks, VSCode and Service are the answers given as flags; nil is none.
-	Hooks, VSCode, Service *bool
-	AcceptLicense, DryRun  bool
+	// Hooks, VSCode, Browser and Service are the answers given as flags; nil is none.
+	Hooks, VSCode, Browser, Service *bool
+	AcceptLicense, DryRun           bool
 	// Login prints how to log a browser in.
 	Login func(dataDir string) error
 	// Listen is the address of this machine at which others may reach it, "" for none that was given.
@@ -57,6 +57,7 @@ type installation struct {
 	unit      []byte
 	hooks     bool
 	vscode    bool
+	browser   bool
 	service   bool
 	stale     string // the manifest of an earlier data folder
 	hookFiles []hooks.File
@@ -234,6 +235,9 @@ func (in *installation) questions() error {
 			}
 		}
 	}
+	if err := in.askBrowser(); err != nil {
+		return err
+	}
 	if in.h.Editor == nil {
 		if in.o.VSCode != nil && *in.o.VSCode {
 			in.h.say("warning: VS Code in the browser is not available for this machine")
@@ -284,6 +288,9 @@ func (in *installation) plan() {
 	}
 	if in.vscode {
 		in.h.say("  install VS Code")
+	}
+	if in.browser {
+		in.h.say("  install Chromium for Browser")
 	}
 	if in.o.Listen != "" {
 		in.h.say("  open Helmyard to the network at %s, over plain HTTP", in.o.Listen)
@@ -513,6 +520,7 @@ func (in *installation) finish(ctx context.Context) error {
 			in.h.say("warning: VS Code: %v\nTo try again: %s editor install", err, command)
 		}
 	}
+	in.installBrowser(ctx)
 	in.h.say("Helmyard %s is installed.\n", in.o.Version)
 	failed := in.reach(ctx, command)
 	in.h.say("Check the setup with: %s doctor", command)

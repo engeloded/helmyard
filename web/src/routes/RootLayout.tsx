@@ -36,6 +36,7 @@ import { useToast } from '@/hooks/useToast'
 import { useEditorUpdatePrompt } from '@/hooks/useEditorUpdatePrompt'
 import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { useBrowserRuntime } from '@/hooks/useBrowserRuntime'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { TYPED_INTO, useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
 import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
@@ -121,6 +122,7 @@ function Shell() {
   const sidebar = useSidebar()
   const touchShell = useCoarsePointer()
   const showMobileShell = touchShell && !hasSidebar
+  const browser = useBrowserRuntime(touchShell)
 
   // While the user types into the terminal with an on-screen keyboard, the shell ends above that
   // keyboard. On a touch screen the header and the tabs give their height to a live terminal or a chat; the page
@@ -158,6 +160,7 @@ function Shell() {
   const shell: ShellState = {
     daemonStatus,
     healthz,
+    browser,
     lastContactAgo,
     snapshot,
     servers,
@@ -216,7 +219,7 @@ function Shell() {
                 <div className="group/header-start flex min-w-0 items-center gap-2">
                   <BackButton />
                   {showMobileShell && <PhoneSessions onNew={(server) => launch(server, '[data-phone-sessions]')} />}
-                  <span className={cn(showMobileShell && (pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'), !showMobileShell && fillsPage && (navItems(healthz).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
+                  <span className={cn(showMobileShell && (pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'), !showMobileShell && fillsPage && (navItems(healthz, browser.canBrowse).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
                     <Brand />
                   </span>
                 </div>

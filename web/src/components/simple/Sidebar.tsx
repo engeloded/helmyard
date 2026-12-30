@@ -75,9 +75,9 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 /** The whole sidebar. Over the page it has the Close button of a sheet in place of Collapse, and the bell
  *  stays where it was. */
 function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
-  const { healthz, openPalette, openResume, hasTabs } = useShell()
+  const { browser, healthz, openPalette, openResume, hasTabs } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const pages = navItems(healthz)
+  const pages = navItems(healthz, browser?.canBrowse)
   const link = (item: NavItem, className?: string) => {
     const active = isActive(pathname, item)
     return (

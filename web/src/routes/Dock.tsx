@@ -17,9 +17,9 @@ const THUMB_PAGES = 4
 /** The dock is the app's navigation, with the start of a new session and the way back into a past conversation. */
 export function Dock({ place, onNew, onResume, className }: { place: DockPlace; onNew: () => void; onResume: () => void; className?: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const { healthz } = useShell()
+  const { browser, healthz } = useShell()
   const thumb = place === 'thumb'
-  const reach = navItems(healthz).filter((nav: NavItem) => !thumb || !nav.notInReach)
+  const reach = navItems(healthz, browser?.canBrowse).filter((nav: NavItem) => !thumb || !nav.notInReach)
   const items = thumb && reach.length > THUMB_PAGES ? reach.filter((nav: NavItem) => !nav.needsGithub) : reach
   const isShort = items.length <= FEW_PAGES
   const item = thumb

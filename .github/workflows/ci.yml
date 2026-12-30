@@ -413,6 +413,54 @@ jobs:
       contents: read
       security-events: write
 
+  browser-native:
+    name: Browser / ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install and exercise the pinned native runtime
+        run: |
+          uname -srm
+          go test -tags browsernative -run '^TestNativeChromium$' -v ./internal/browser
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.runner == 'macos-15' || matrix.runner == 'ubuntu-22.04'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the viewer
+        if: matrix.runner == 'macos-15' || matrix.runner == 'ubuntu-22.04'
+        run: |
+          npm ci --prefix web --ignore-scripts
+          make build
+      - name: Native Safari viewer
+        if: matrix.runner == 'macos-15'
+        env:
+          HELMYARD_SAFARI_HOSTED: '1'
+        run: |
+          command -v tmux >/dev/null || brew install tmux
+          python3 -B test/browser/safari/smoke.py
+      - name: Hosted DevTools on Chromium and Firefox
+        if: matrix.runner == 'ubuntu-22.04'
+        env:
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-inspector-results
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux
+          web/node_modules/.bin/playwright install --with-deps chromium firefox
+          web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts --project chromium --project firefox
+
   # ---- The gate ----
 
   ci:
@@ -432,6 +480,7 @@ jobs:
       - e2e-report
       - install
       - security
+      - browser-native
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

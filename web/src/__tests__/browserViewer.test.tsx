@@ -1,0 +1,173 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BrowserPage } from '@/routes/pages/BrowserPage'
+import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
+import type { BrowserRuntime } from '@/api/browser'
+import { stubScreen } from './screen'
+
+const shell = vi.hoisted(() => ({ useShell: vi.fn() }))
+vi.mock('@/routes/shellContext', () => shell)
+
+class Stream {
+  static OPEN = 1
+  static latest: Stream
+  readonly readyState = Stream.OPEN
+  readonly close = vi.fn()
+  readonly send = vi.fn<(message: string) => void>()
+  onmessage: ((event: { data: string }) => void) | null = null
+  onclose: (() => void) | null = null
+
+  constructor(readonly url: string) {
+    Stream.latest = this
+  }
+
+  // A daemon reply, delivered as a websocket text message.
+  tell(message: object) {
+    act(() => this.onmessage?.({ data: JSON.stringify(message) }))
+  }
+
+  state(state = {}) {
+    this.tell({ kind: 'state', control: true, view: 'view-1', ...state })
+  }
+
+  commands() {
+    return this.send.mock.calls.map(([message]: [string]) => JSON.parse(message))
+  }
+}
+
+const install = vi.fn()
+const remove = vi.fn()
+function runtime(status: Partial<BrowserRuntime> = {}, canBrowse = true) {
+  shell.useShell.mockReturnValue({
+    browser: {
+      canBrowse, install, remove, failure: '', pending: false,
+      runtime: { supported: true, installed: true, usable: true, version: '1.0', offered: '2.0', ...status },
+    },
+  })
+}
+
+beforeEach(() => {
+  stubScreen(1440)
+  vi.stubGlobal('WebSocket', Stream)
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    disconnect() {}
+  })
+  install.mockReset()
+  remove.mockReset()
+  runtime()
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('Browser viewer', () => {
+  it('uses the shared location, gates commands by ownership, and removes DevTools on ownership loss', () => {
+    const { unmount } = render(<BrowserPage />)
+    const stream = Stream.latest
+    expect(stream.url).toMatch(/^ws:\/\/.*\/api\/browser\/stream$/)
+    const input = screen.getByRole('textbox', { name: 'URL' })
+    stream.state({ control: false, url: 'https://example.test/', back: true })
+    expect(input).toHaveValue('https://example.test/')
+    expect(input).toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: 'Page back' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Take control' }))
+    stream.state({ url: 'https://example.test/', back: true, secondary: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Page back' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Return to main page' }))
+    const tools = screen.getByRole('button', { name: 'DevTools' })
+    fireEvent.click(tools)
+    const inspector = new URL((screen.getByTitle('Chromium DevTools') as HTMLIFrameElement).src)
+    expect(inspector.pathname).toBe('/api/browser/devtools/front_end/devtools_app.html')
+    expect(inspector.searchParams.get('ws')).toBe(location.host + '/api/browser/inspect?view=view-1')
+    stream.state({ control: false })
+    expect(screen.queryByTitle('Chromium DevTools')).not.toBeInTheDocument()
+    stream.state()
+    expect(tools).toHaveAttribute('aria-pressed', 'false')
+    expect(stream.commands()).toEqual([{ kind: 'take' }, { kind: 'back' }, { kind: 'reload' }, { kind: 'return' }])
+    unmount()
+    expect(stream.close).toHaveBeenCalledOnce()
+  })
+
+  it('confirms only the exact private navigation that initiated the approval', () => {
+    render(<BrowserPage />)
+    const stream = Stream.latest
+    stream.state()
+    const input = screen.getByRole('textbox', { name: 'URL' })
+    fireEvent.change(input, { target: { value: 'localhost:5173/path' } })
+    fireEvent.submit(input.closest('form')!)
+    const approval = { kind: 'approve', origin: 'http://localhost:5173', addresses: ['127.0.0.1'] }
+    stream.tell({ ...approval, url: 'http://localhost:5173/earlier' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    stream.tell({ ...approval, url: 'http://localhost:5173/path' })
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('127.0.0.1')
+    fireEvent.click(screen.getByRole('button', { name: 'Allow and open' }))
+    expect(stream.commands()).toEqual([
+      { kind: 'navigate', url: 'http://localhost:5173/path' },
+      { kind: 'navigate', url: 'http://localhost:5173/path', approve: true },
+    ])
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('offers a new connection after the stream closes', () => {
+    render(<BrowserPage />)
+    const original = Stream.latest
+    original.state()
+    act(() => original.onclose?.())
+    expect(screen.getByRole('status')).toHaveTextContent('Chromium disconnected')
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
+    expect(Stream.latest).not.toBe(original)
+    expect(original.close).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a direct mobile URL out of the stream even when Chromium is installed', () => {
+    stubScreen(375, true)
+    const last = Stream.latest
+    render(<BrowserPage />)
+    expect(screen.getByRole('status')).toHaveTextContent('Browser is available on desktop')
+    expect(Stream.latest).toBe(last)
+  })
+
+  it('forwards keys, composed text and paste from the page input', () => {
+    render(<BrowserPage />)
+    const stream = Stream.latest
+    stream.state()
+    const keys = screen.getByRole('textbox', { name: 'Chromium page input' })
+    fireEvent.keyDown(keys, { key: 'A', code: 'KeyA', shiftKey: true })
+    fireEvent.keyUp(keys, { key: 'A', code: 'KeyA', shiftKey: true })
+    fireEvent.keyDown(keys, { key: 'ArrowLeft', code: 'ArrowLeft' })
+    fireEvent.compositionEnd(keys, { data: '漢字' })
+    fireEvent.paste(keys, { clipboardData: { getData: () => 'example' } })
+    expect(stream.commands()).toEqual([
+      { kind: 'key', type: 'keyDown', key: 'A', code: 'KeyA', modifiers: 8, text: 'A' },
+      { kind: 'key', type: 'keyUp', key: 'A', code: 'KeyA', modifiers: 8 },
+      { kind: 'key', type: 'rawKeyDown', key: 'ArrowLeft', code: 'ArrowLeft', modifiers: 0 },
+      { kind: 'text', text: '漢字' },
+      { kind: 'text', text: 'example' },
+    ])
+  })
+})
+
+describe('Chromium runtime card', () => {
+  it('installs the offered version and disables actions while the install runs', () => {
+    runtime({ installed: false, usable: false }, false)
+    const { rerender } = render(<BrowserRuntimeCard />)
+    fireEvent.click(screen.getByRole('button', { name: 'Install Chromium 2.0' }))
+    expect(install).toHaveBeenCalledWith('2.0')
+    runtime({ installed: false, usable: false, job: { running: true, action: 'install' } }, false)
+    rerender(<BrowserRuntimeCard />)
+    expect(screen.getByRole('button', { name: 'Install Chromium 2.0' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing Chromium')
+  })
+
+  it('offers an update, reports job errors and confirms removal', () => {
+    runtime({ job: { running: false, action: 'install', error: 'Download failed.' } })
+    render(<BrowserRuntimeCard />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Download failed.')
+    fireEvent.click(screen.getByRole('button', { name: 'Update Chromium 2.0' }))
+    expect(install).toHaveBeenCalledWith('2.0')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Chromium' }))
+    expect(remove).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove Chromium' }))
+    expect(remove).toHaveBeenCalledOnce()
+  })
+})
