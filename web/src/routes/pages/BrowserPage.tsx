@@ -109,7 +109,7 @@ export function BrowserPage() {
           title="Embedded website"
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
-          className="block min-h-0 w-full flex-1 border-0 bg-white"
+          className="block min-h-0 w-full flex-1 border-0"
         />
       )}
     </section>
