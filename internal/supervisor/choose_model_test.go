@@ -117,7 +117,7 @@ func choosingFixture(t *testing.T, menu *modelMenuShown) (*Supervisor, *tap, sto
 		models = append(models, harness.Model{ID: strings.ToLower(name), Name: name, Runs: name, Efforts: menuEfforts})
 	}
 	keepLists(t, sup, row, models, models)
-	tap.pasted = harness.Screen{Styled: "  ❯ /model  Set the AI model\n────\n❯\u00a0/model \n────", CursorX: 9, CursorY: 2}
+	tap.pasted = harness.Screen{Styled: "  ❯ /model  Set the AI model\n────\n❯\u00a0/model\n────", CursorX: 8, CursorY: 2}
 	tap.onSubmit = func() error { menu.open = true; tap.view = menu.view(); return nil }
 	tap.onKey = func(key string) error { menu.press(key); tap.view = menu.view(); return nil }
 	return sup, tap, row
@@ -249,6 +249,19 @@ func TestChooseModelWhileWorking(t *testing.T) {
 				t.Errorf("pressed %q", tap.keys)
 			}
 		})
+	}
+}
+
+func TestFailedSettingsSubmitLeavesNewDialogAlone(t *testing.T) {
+	sup, tap, row := choosingFixture(t, &modelMenuShown{})
+	if err := os.WriteFile(transcriptOf(t, sup, row), []byte(claudeStarted), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tap.pasted = harness.Screen{Styled: "────\n❯ /model\n────", CursorX: 8, CursorY: 1}
+	tap.onKey = func(string) error { tap.view = permissionShown; return nil }
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+	if err != nil || got.Outcome != ModelUnconfirmed || tap.submitKey != "" || !slices.Equal(tap.keys, []string{"C-u"}) {
+		t.Errorf("%+v, %v; submitted with %q; pressed %q", got, err, tap.submitKey, tap.keys)
 	}
 }
 

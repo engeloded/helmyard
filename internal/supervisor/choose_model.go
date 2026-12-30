@@ -3,6 +3,7 @@ package supervisor
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tmux"
 )
 
 // ModelOutcome is what came of choosing a model.
@@ -100,14 +102,37 @@ func settingsErrand(command string) errand {
 func (s *Supervisor) openSettings(ctx context.Context, to recipient, e errand) ModelOutcome {
 	if err := s.submit(ctx, to, e); err != nil {
 		log.Printf("choose settings: session=%s: menu not opened: %v", to.row.ID, err)
-		if shown, err := s.input.View(ctx, to.pane); err == nil &&
-			harness.BoxLabel(shown) == to.boxLabel && harness.ComposerHolds(shown, e.text, 0) &&
-			s.clearBox(ctx, to) {
+		if errors.Is(err, tmux.ErrNotSubmitted) && s.discardSettingsCommand(ctx, to, e.text) {
 			return ModelKept
 		}
 		return ModelUnconfirmed
 	}
 	return ""
+}
+
+// discardSettingsCommand erases only the command at the cursor. If another
+// screen appears after that key, it receives no cleanup input.
+func (s *Supervisor) discardSettingsCommand(ctx context.Context, to recipient, command string) bool {
+	shown, err := s.input.View(ctx, to.pane)
+	if err != nil || harness.BoxLabel(shown) != to.boxLabel || !harness.ComposerHasCommand(shown, command) {
+		return false
+	}
+	if err := s.input.Press(ctx, to.pane, "C-u"); err != nil {
+		return false
+	}
+	for deadline := time.Now().Add(dialogWait); time.Now().Before(deadline); time.Sleep(dialogPoll) {
+		shown, err = s.input.View(ctx, to.pane)
+		if err != nil || harness.BoxLabel(shown) != to.boxLabel {
+			return false
+		}
+		if harness.ReadComposer(shown) == harness.ComposerEmpty {
+			return true
+		}
+		if !harness.ComposerHasCommand(shown, command) {
+			return false
+		}
+	}
+	return false
 }
 
 // defaultModel is what Claude calls no choice of a model.

@@ -273,7 +273,7 @@ func TestChooseModeInAMenu(t *testing.T) {
 			k.fresh(t)
 			menu := tc.menu
 			k.view = menu.view()
-			k.pasted = harness.Screen{Styled: "› /permissions  choose what Codex is allowed to do\n────\n› /permissions\n────", CursorX: 14, CursorY: 2}
+			k.pasted = harness.Screen{Styled: "\x1b[7m› /permissions  choose what Codex is allowed to do\x1b[0m\n────\n› /permissions\n────", CursorX: 14, CursorY: 2}
 			k.onSubmit = func() error { menu.open, menu.at = true, menu.current; k.view = menu.view(); return nil }
 			k.onKey = func(key string) error { menu.press(key); k.view = menu.view(); return nil }
 			got, err := k.changeMode(ctx, k.row.ID, modes, tc.want, tc.sure)

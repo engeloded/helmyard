@@ -174,24 +174,58 @@ func findComposer(v Screen) (box composerBox, ok bool) {
 	return box, true
 }
 
-// ComposerListsCommand proves that Enter will dispatch the command shown in the input box.
-// The highlighted completion can be above or below the box, depending on the CLI.
-func ComposerListsCommand(v Screen, command string) bool {
+// ComposerHasCommand reports that the cursor is immediately after the command
+// in the main input box, with no other text there.
+func ComposerHasCommand(v Screen, command string) bool {
+	_, ok := commandComposer(v, command)
+	return ok
+}
+
+func commandComposer(v Screen, command string) (composerBox, bool) {
 	box, ok := findComposer(v)
-	if !ok || box.shell || !ComposerHolds(v, command, 0) {
+	return box, ok && !box.shell && v.Side != SideFocused && v.CursorY == box.top &&
+		v.CursorX == 2+len(command) && strings.TrimSpace(box.text) == command
+}
+
+// ComposerListsCommand checks the native command picker immediately above the
+// input. A matching line in the transcript does not count as a completion.
+func ComposerListsCommand(v Screen, command string) bool {
+	box, ok := commandComposer(v, command)
+	if !ok || box.top == 0 {
 		return false
 	}
 	rows := v.Rows()
-	match := func(row string) bool {
-		row = strings.TrimSpace(row)
-		if !BoxMark.MatchString(row) {
-			return false
-		}
-		words := strings.TrimSpace(string([]rune(row)[1:]))
-		desc, ok := strings.CutPrefix(words, command+"  ")
+	picker := box.top
+	if strings.HasPrefix(rows[picker-1], Rule) {
+		picker--
+	}
+	if picker == 0 {
+		return false
+	}
+	listed := func(row, prefix string) bool {
+		desc, ok := strings.CutPrefix(row, prefix+command+"  ")
 		return ok && strings.TrimSpace(desc) != ""
 	}
-	return slices.ContainsFunc(rows[max(0, box.top-8):box.top], match) || slices.ContainsFunc(rows[box.bottom+1:], match)
+	if !strings.HasPrefix(rows[box.top], "❯") {
+		// Codex's borderless picker leaves one blank row above the input.
+		if picker == box.top && strings.TrimSpace(rows[picker-1]) == "" {
+			picker--
+		}
+		// Only the selected popup row is inverse. Transcript lines use the
+		// same prompt marker, even when they are close to the input.
+		return picker > 0 && listed(InverseOnly(v.Styled)[picker-1], "› ")
+	}
+	// Claude highlights one row and can show other suggestions below it.
+	for i := picker - 1; i >= max(0, picker-8); i-- {
+		row := rows[i]
+		if listed(row, "  ❯ ") {
+			return true
+		}
+		if !strings.HasPrefix(row, "    /") && !strings.HasPrefix(row, "            ") {
+			break
+		}
+	}
+	return false
 }
 
 // BoxLabel is what the rule above the input box says. It has to stay the same while a message is

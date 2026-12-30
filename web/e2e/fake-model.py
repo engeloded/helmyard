@@ -122,7 +122,12 @@ class Agent:
         at = (2 + len(lines[-1]), len(rows) - 3)
         if re.fullmatch(r"/[a-z]*", self.text):
             matches = [(name, says) for name, says in BUILTIN[self.name].items() if name.startswith(self.text)]
-            rows += [f"  {self.sign if n == 0 else ' '} {name:<16}{says}" for n, (name, says) in enumerate(matches)]
+            if self.name == "claude":
+                suggestions = [f"  {mark if n == 0 else ' '} {name:<16}{says}" for n, (name, says) in enumerate(matches)]
+            else:
+                suggestions = [f"\x1b[7m{mark} {name}  {says}\x1b[0m" for name, says in matches[:1]]
+            rows[at[1] - len(box):at[1] - len(box)] = suggestions
+            at = (at[0], at[1] + len(suggestions))
         return rows, at
 
     def status(self, width):
@@ -196,7 +201,7 @@ class Claude(Agent):
     def box(self, width):
         top = [" ▐▛███▛█   Claude Code v2.1.358", f"▝▜██████▀  {CLAUDE[1][0]} with medium effort · Claude Max"]
         rows, at = self.box_rows(width, top, "❯", self.below(width))
-        if self.until and self.live_model_notice:
+        if self.until and self.live_model_notice and not self.text:
             rows[at[1] - 2] = f"  {self.live_model_notice}"
         return rows, at
 
