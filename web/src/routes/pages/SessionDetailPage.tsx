@@ -385,13 +385,7 @@ export function SessionDetailPage() {
   const heading = (
     <h1 className="text-xl font-semibold flex flex-wrap md:text-2xl items-center gap-2 md:gap-3">
       {currentSession ? (
-        // key={currentSession.id}: TanStack Router reuses this route
-        // component instance across a same-page session-to-session
-        // navigation (only the sessionId param changes), so without a key,
-        // EditableSessionLabel's internal state (optimisticRawLabel,
-        // in-progress edit/draft) would leak from the PREVIOUS session onto
-        // the newly-loaded one. Keying on the id forces a clean remount
-        // whenever the target session actually changes.
+        // Keep a rename draft tied to its session when the router reuses this page.
         <EditableSessionLabel
           key={currentSession.id}
           session={currentSession}
@@ -536,8 +530,10 @@ export function SessionDetailPage() {
           {heading}
           {inChat && <ChatTextSize className="min-tap-44 self-start" />}
           {aroundTerminal === 'nothing' && !inChat && viewSwitch && <div className="flex">{viewSwitch}</div>}
-          {sessionActions}
-          {!inChat && mail.length > 0 && <div><WaitingMail messages={mail} /></div>}
+          <div className="flex flex-wrap items-start gap-1">
+            {sessionActions}
+            {!inChat && <WaitingMail key={sessionId} messages={mail} />}
+          </div>
           {titleHidden && (
             <Button
               variant="outline"

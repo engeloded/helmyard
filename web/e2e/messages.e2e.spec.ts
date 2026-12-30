@@ -81,6 +81,8 @@ for (const [device, options] of DEVICES) {
         await page.getByRole('button', { name: '1 message waits' }).click()
         await page.getByRole('button', { name: 'Cancel message' }).click()
         await expect.poll(() => helmyard('', 'message', 'status', id)).toContain('cancelled')
+        const mail = page.getByRole('dialog', { name: 'Messages from other sessions' })
+        await expect(mail.getByText('Nothing waits any more.')).toBeVisible()
         expect(capturePane(to.tmux_session)).not.toContain('never mind')
       } finally {
         await kill(to.id)
