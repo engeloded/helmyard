@@ -110,3 +110,17 @@ func TestActiveFramelessChoiceNeedsCursorEvidence(t *testing.T) {
 		t.Fatalf("live choice after a menu: %+v, %v", screen, err)
 	}
 }
+
+func TestScreenChoiceCannotFallBackWhenCursorEvidenceDisappears(t *testing.T) {
+	k := newTalk(t)
+	const choice = "\n  Which workspace?\n\n  › 1. Home\n    2. Work\n\n  enter confirm · esc back\n"
+	k.view = harness.Screen{Styled: strings.Replace(choice, "› 1. Home", "\x1b[7m› 1. Home\x1b[27m", 1), CursorHidden: true}
+	screen, err := k.AgentScreen(ctx, k.row.ID)
+	if err != nil || screen.StartupOptions == nil {
+		t.Fatalf("live choice: %+v, %v", screen, err)
+	}
+	k.view.Styled = choice
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "1", Seen{Text: screen.Text, Reading: screen.Reading}); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("lost cursor evidence: %q, %v; pressed %q", why, err, k.keys)
+	}
+}

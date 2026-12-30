@@ -23,6 +23,9 @@ var DialogKeys = append([]string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "U
 // readyAfter is how long an agent is waited for, as long as its start is looked at.
 const readyAfter = 10 * time.Minute
 
+// A structured selector must still pass its screen checks when a person answers it.
+const choiceReading = "choice:"
+
 var (
 	arrowKeys = []string{"Up", "Down", "Left", "Right"}
 	// movingKeys choose nothing.
@@ -153,6 +156,7 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 	if to.screenChoice {
 		options, _ := harness.ReadStartupOptions(rows)
 		screen.StartupOptions = &options
+		screen.Reading = choiceReading + screen.Reading
 	}
 	if servers != nil {
 		screen.Text = servers.Text()
@@ -391,6 +395,10 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 		return "", err
 	}
 	to = to.withScreenChoice(shown)
+	reading, sawChoice := strings.CutPrefix(seen.Reading, choiceReading)
+	if sawChoice != to.screenChoice {
+		return store.RefusedQuestion, nil
+	}
 	rows, refusal := s.dialogOf(ctx, to, shown, now)
 	if page := pageIn(shown); page != nil && refusal != "" {
 		if s.pageHold(ctx, to, page) != HoldPage || !slices.Contains(pageKeys, key) || endingWith(page, seen.Text) == nil && !sameTitle(page, seen.Text) {
@@ -430,7 +438,7 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 	if !slices.Contains(pageKeys, key) && needsRoom(hold, rows, shown) {
 		return store.RefusedQuestion, nil
 	}
-	taken, known := s.answered.taken(seen.Reading)
+	taken, known := s.answered.taken(reading)
 	if d.rows == nil || !known || hold == HoldPlan {
 		return store.RefusedQuestion, nil
 	}
