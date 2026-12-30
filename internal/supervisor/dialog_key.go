@@ -632,7 +632,10 @@ func (d shownDialog) screenChoiceKey(key string) bool {
 	case "Escape":
 		options, ok := harness.ReadStartupOptions(d.part)
 		return ok && options.Cancel
-	case "Up", "Down", "Enter":
+	case "Enter":
+		options, ok := harness.ReadStartupOptions(d.part)
+		return ok && !strings.HasSuffix(options.Caption, "…")
+	case "Up", "Down":
 		return true
 	default:
 		return key >= "1" && key <= "9"
@@ -863,7 +866,7 @@ func (s *Supervisor) DialogScreen(ctx context.Context, id, conversationID string
 	if err != nil || shown.Scrolled || strings.TrimSpace(shown.Styled) == "" || harness.SubagentShown(shown) {
 		return harness.HeldUnknown, err // behind a subagent the main agent's dialog can be out of sight
 	}
-	if _, no := s.dialogOf(ctx, to, shown, now); no == "" {
+	if _, no := s.dialogOf(ctx, to.withScreenChoice(shown), shown, now); no == "" {
 		return harness.HeldTaken, nil
 	}
 	if boxShown(shown) {

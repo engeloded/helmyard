@@ -29,7 +29,7 @@ for (const [device, options] of DEVICES) {
           const card = log(page).getByRole('region', { name: 'Permission request' })
           await expect(card).toContainText(title)
           if (recipe === 'claude-asks-framed') {
-            await expect(card.getByText('Continue using the current settings', { exact: true })).toBeVisible()
+            await expect(card.getByLabel("The agent's screen")).toContainText('Continue using the current settings')
             await expect(card).not.toContainText('The report is long')
           }
           if (recipe === 'codex-asks-limit') await expect(card.getByRole('button', { name: /Keep waiting until the current limit resets/ })).toBeVisible()
@@ -58,10 +58,12 @@ for (const [device, options] of DEVICES) {
         const answers = info.outputPath('answer')
         fs.mkdirSync(path.dirname(answers), { recursive: true })
         typeIn(talk.tmux, `choice ${answers}`)
-        const card = log(page).getByRole('region', { name: 'Waiting on the agent’s screen' })
-        await expect(card.getByText('Continue using the current settings', { exact: true })).toBeVisible()
-        await expect(card).not.toContainText('The report is long')
-        const choice = card.getByRole('button', { name: '3. Change settings' })
+        const screen = log(page).getByRole('group', { name: "The agent's screen" })
+        const caption = agent === 'Claude' ? 'Continue using the current setti…' : 'Continue using the current settings'
+        await expect(screen).toContainText(caption)
+        await expect(screen).not.toContainText('The report is long')
+        expect(await daemonApi().get<{ start: boolean }>(`/sessions/${talk.id}/chat/screen`)).toMatchObject({ start: false })
+        const choice = screen.getByRole('button', { name: '3. Change settings' })
         await expect(choice).toHaveAttribute('aria-disabled', 'false')
         await choice.click()
         await expect.poll(() => fs.existsSync(answers) && fs.readFileSync(answers, 'utf8')).toBe('Change settings')

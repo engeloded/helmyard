@@ -9,7 +9,7 @@ import (
 const StartupChoiceKind = "choice"
 
 var (
-	choiceFrame    = regexp.MustCompile(`^(?:[─━═▔]{20,}[ ]*|▔+ .+ ▔+)$`)
+	choiceFrame    = regexp.MustCompile(`^(?:▔+ (.+)| (.+…)) ▔+ *$`)
 	startConfirm   = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?enter(?:to)?(?:confirm|continue|select|choose|accept)(?:$|[·•|])`)
 	startCancel    = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?(?:to)?(?:cancel|exit|close|back|goback|skip)(?:$|[·•|])`)
 	startCursor    = regexp.MustCompile(`^ *[❯›] +`)
@@ -19,11 +19,12 @@ var (
 	startClipped   = regexp.MustCompile(`(?i)…|\.\.\.|^\s*[↑↓](?:\s*\d+\s+more)?\s*$|\b\d+ (?:more|hidden|omitted|truncated) (?:lines?|rows?|chars?|characters?)\b|\+\s?\d+ lines?\b`)
 )
 
-// StartupOptions describes the choice block of an unfamiliar startup question.
+// StartupOptions describes the choice block of a terminal selector.
 type StartupOptions struct {
-	First          int  `json:"first"`
-	End            int  `json:"end"`
-	Cancel         bool `json:"cancel"`
+	First          int    `json:"first"`
+	End            int    `json:"end"`
+	Cancel         bool   `json:"cancel"`
+	Caption        string `json:"caption,omitempty"`
 	cursor, column int
 }
 
@@ -31,6 +32,12 @@ type StartupOptions struct {
 // wording. The question, options and key hints must each occupy their own block, with one
 // selection cursor and a footer that explicitly says what Enter does.
 func ReadStartupOptions(rows []string) (StartupOptions, bool) {
+	caption := ""
+	if len(rows) > 0 {
+		if found := choiceFrame.FindStringSubmatch(rows[0]); found != nil {
+			caption = found[1] + found[2]
+		}
+	}
 	blank := func(row string) bool { return strings.TrimSpace(row) == "" }
 	end := len(rows)
 	for end > 0 && blank(rows[end-1]) {
@@ -41,14 +48,24 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 		footer--
 	}
 	hints := Bare(startHintRow.ReplaceAllString(strings.Join(rows[footer+1:end], "\n"), "·$1"))
-	if footer < 0 || !startConfirm.MatchString(hints) || slices.ContainsFunc(rows[:end], startClipped.MatchString) {
+	// At small widths a status caption can be shortened while the full question and
+	// its choices still fit. Its visible text stays attached to every answer.
+	content := rows[:end]
+	if caption != "" {
+		content = content[1:]
+	}
+	if footer < 0 || !startConfirm.MatchString(hints) || slices.ContainsFunc(content, startClipped.MatchString) {
 		return StartupOptions{}, false
 	}
 	first := footer
 	for first > 0 && !blank(rows[first-1]) {
 		first--
 	}
-	if first == 0 || !slices.ContainsFunc(rows[:first], func(row string) bool { return !blank(row) && strings.Trim(row, " ─━═▔") != "" }) {
+	question := rows[:first]
+	if caption != "" {
+		question = question[min(1, len(question)):]
+	}
+	if !slices.ContainsFunc(question, func(row string) bool { return !blank(row) && strings.Trim(row, " ─━═▔") != "" }) {
 		return StartupOptions{}, false
 	}
 	cursor := slices.IndexFunc(rows[:end], startCursor.MatchString)
@@ -59,11 +76,11 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 	if !startupList(rows[first:footer], column) {
 		return StartupOptions{}, false
 	}
-	return StartupOptions{First: first, End: footer, Cancel: startCancel.MatchString(hints), cursor: cursor, column: column}, true
+	return StartupOptions{First: first, End: footer, Cancel: startCancel.MatchString(hints), Caption: caption, cursor: cursor, column: column}, true
 }
 
-// ReadScreenChoice recognizes a complete selector. A visible opening rule separates a dialog
-// from the conversation above it. Its caption can be part of the question and stays in Rows.
+// ReadScreenChoice recognizes a selector. An opening rail with a caption marks a distinct
+// dialog whose question and choices can be read apart from the conversation above it.
 func ReadScreenChoice(v Screen) (rows []string, options StartupOptions, framed bool, ok bool) {
 	if v.Side != SideNone || v.Scrolled {
 		return nil, StartupOptions{}, false, false
