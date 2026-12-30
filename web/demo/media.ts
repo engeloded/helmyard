@@ -164,6 +164,23 @@ async function fillNewSession(page: Page) {
 /** One picture, by its name, so that the report says which one went wrong. */
 const attempt = (name: string, take: () => Promise<void>) => test.step(name, take)
 
+test('login screenshots', async () => {
+  await inWorld(async (world, browser) => {
+    for (const [kind, options] of [['desk', SCREEN], ['phone', PHONE]] as const) {
+      const context = await browser.newContext({ ...options, colorScheme: 'dark', serviceWorkers: 'block' })
+      try {
+        const page = await context.newPage()
+        await page.goto(`${world.state.baseURL}/login#code=DEMO-ONLY`)
+        await expect(page.getByLabel('Login code')).toHaveValue('DEMO-ONLY')
+        await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
+        await still(page, `${kind}-login`)
+      } finally {
+        await context.close()
+      }
+    }
+  })
+})
+
 test('stills', async () => {
   test.setTimeout(600_000)
   await inWorld(async (world, browser, { bakery, bikes }) => {
@@ -173,14 +190,6 @@ test('stills', async () => {
     const recipe = await world.launch('claude', 'recipe-box', 'Scale recipes')
     await world.shows(recipe, 'enter to select')
     for (const [kind, options] of [['desk', SCREEN], ['phone', { ...PHONE, viewport: { width: 390, height: 760 } }]] as const) {
-      const fresh = await browser.newContext({ ...options, colorScheme: 'dark', serviceWorkers: 'block' })
-      await attempt(`${kind}-login`, async () => {
-        const page = await fresh.newPage()
-        await page.goto(`${url}/login#code=${world.login().code}`)
-        await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
-        await still(page, `${kind}-login`)
-      })
-      await fresh.close()
       const { page } = await visitor(browser, world, options)
       page.setDefaultTimeout(8000)
       const chat = (id: string) => page.goto(`${url}/sessions/${id}?view=chat`)
@@ -215,24 +224,26 @@ test('stills', async () => {
   })
 })
 
-test('simple view and servers', async () => {
+test('session roster and servers', async () => {
   test.setTimeout(600_000)
   await inWorld(async (world, browser, { bakery }) => {
     const url = world.state.baseURL
     const recipe = await world.launch('claude', 'recipe-box', 'Scale recipes')
     await world.shows(recipe, 'enter to select')
     const kinds = [['desk', SCREEN], ['phone', PHONE]] as const
-    const simple = { 'helmyard-view': 'simple' }
     for (const [kind, options] of kinds) {
       const { context, page } = await visitor(browser, world, options)
-      await attempt(`${kind}-simple`, async () => {
-        await page.evaluate((kept) => Object.entries(kept).forEach(([key, value]) => localStorage.setItem(key, value)), simple)
-        // On a phone the list is a page of its own.
-        await page.goto(kind === 'phone' ? `${url}/` : `${url}/sessions/${bakery.id}?view=chat`)
+      await attempt(`${kind}-sessions`, async () => {
+        if (kind === 'phone') {
+          await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+          await expect(page.getByRole('dialog', { name: 'Sessions' })).toBeVisible()
+        } else {
+          await page.goto(`${url}/sessions/${bakery.id}?view=chat`)
+          await expect(page.getByText('The page now says').first()).toBeVisible()
+        }
         const list = page.getByRole('navigation', { name: 'Sessions' })
         await expect(list.getByText('Stop double refunds')).toBeVisible()
-        if (kind === 'desk') await expect(page.getByText('The page now says').first()).toBeVisible()
-        await still(page, `${kind}-simple`)
+        await still(page, `${kind}-sessions`)
       })
       await context.close()
     }
@@ -247,7 +258,9 @@ test('simple view and servers', async () => {
       for (const [kind, options] of kinds) {
         const { context, page } = await visitor(browser, world, options)
         await attempt(`${kind}-servers`, async () => {
-          await expect(page.locator('[data-session] [data-server]', { hasText: 'studio' }).first()).toBeVisible()
+          await page.getByRole('link', { name: 'Session list' }).click()
+          await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+          await expect(page.locator('main [data-session]').getByText('studio', { exact: true }).first()).toBeVisible()
           await still(page, `${kind}-servers`)
         })
         await context.close()
@@ -352,7 +365,7 @@ test('desktop clip', async () => {
     await page.goto(url + '/')
     await expect(page.getByText('Plan to approve').first()).toBeVisible()
     await pause(1500)
-    let stop = await record(browser, 'desk', page, 'Home shows what needs you first, then what is running')
+    let stop = await record(browser, 'desk', page, 'Overview shows what needs you first')
     await page.mouse.move(900, 560)
     await pause(3500)
     await click(page, page.getByRole('link', { name: /Stop double refunds/ }).first())
