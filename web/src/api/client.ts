@@ -121,11 +121,11 @@ async function call(path: string, options?: RequestInit): Promise<Response> {
   }
 }
 
-async function get<T>(path: string, options?: RequestInit): Promise<T> {
+export async function get<T>(path: string, options?: RequestInit): Promise<T> {
   return (await call(path, options)).json() as Promise<T>
 }
 
-async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = { method, signal }
   if (body !== undefined) {
     init.headers = { 'Content-Type': 'application/json' }
@@ -135,7 +135,7 @@ async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: stri
 }
 
 /** The address of a session at the server that has it. */
-function sessionPath(ref: string): string {
+export function sessionPath(ref: string): string {
   const { server, id } = splitRef(ref)
   return serverPath(server, `/sessions/${encodeURIComponent(id)}`)
 }

@@ -112,11 +112,16 @@ follows, also when the conversation was renamed while the session was closed. Sh
 - Neither agent can remove a name, so an empty label stays in Helmyard only.
 - With Claude Code, this needs version 2.1.94 or later.
 
-## Changes
+## Git
 
 The side panel of a session opens when you ask for it. It shows the branch, the changed files with their diffs and the last commits. It opens at the
 repository where the agent last edited. It can also compare with the point where the branch left the main one. Helmyard only
 reads git here.
+
+A session links to a pull request when its conversation records one confirmed creation URL. Helmyard checks the recent
+conversation the first time and remembers what it found as the conversation grows. A rewind or replacement of the transcript
+can change what can be confirmed. If several pull requests were created or the URL is outside the part that was checked, use
+Attach PR. You can replace or remove an attachment. Open in Helmyard opens its details, and Open on GitHub opens a browser tab.
 
 ## Pull requests
 

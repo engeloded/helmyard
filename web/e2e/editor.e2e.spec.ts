@@ -389,7 +389,7 @@ test.describe('with VS Code', () => {
       await page.keyboard.press('Escape')
       // The next Escape would only take the tooltip of the arrow away.
       await page.getByRole('dialog', { name: 'Session actions' }).getByRole('button', { name: 'Close', exact: true }).click()
-      await page.getByRole('button', { name: 'Changes' }).click()
+      await page.getByRole('button', { name: 'Git' }).click()
       await expect(page.getByText('Editor opens feat-x')).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       await page.screenshot({ path: info.outputPath('phone.png'), animations: 'disabled' })

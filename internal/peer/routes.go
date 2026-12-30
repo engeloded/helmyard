@@ -14,8 +14,8 @@ import (
 // APILevel is raised when a route below, or what it takes or gives, changes so that a Helmyard of
 // the level before could not go along. The hub only reads from a server of another level.
 //
-// Seen and restart did not raise it: an older Helmyard goes along without those routes, while a
-// raise would cut every mixed pair down to the live list. Restart requires a run given by the peer.
+// Optional routes such as seen, restart and git/pull do not raise it: an older Helmyard goes
+// along without them, while a raise would cut every mixed pair down to the live list.
 const APILevel = 1
 
 // forwarded are the routes that the hub passes on for its pages.
@@ -31,6 +31,9 @@ var forwarded = []string{
 	"GET /api/sessions/{id}/about",
 	"GET /api/sessions/{id}/git",
 	"GET /api/sessions/{id}/git/diff",
+	"GET /api/sessions/{id}/git/pull",
+	"PUT /api/sessions/{id}/git/pull",
+	"DELETE /api/sessions/{id}/git/pull",
 	"GET /api/sessions/{id}/terminal",
 	"GET /api/sessions/{id}/terminal/check",
 	"GET /api/sessions/{id}/terminal/text",

@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { ChangesParts, Part, useChanges } from './Changes'
+import { SessionPullPart } from './SessionPullPart'
 import { Tip } from '@/components/ui/tip'
 
 const ABOUT_EVERY_MS = 60_000
@@ -47,6 +48,7 @@ export function SessionSide({ session, stamp, editor, onLeave, onCount, unfolds 
   return (
     <div className="divide-y divide-border">
       <FolderPart session={session} editor={editor} />
+      <SessionPullPart sessionId={id} />
       <ChangesParts sessionId={id} cwd={session.cwd} changes={changes} unfolds={unfolds} />
       {about.error && !about.data && <Problem>{about.error}</Problem>}
       {about.data && <AboutParts about={about.data} onLeave={onLeave} />}

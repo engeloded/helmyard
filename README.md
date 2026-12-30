@@ -45,7 +45,7 @@ they finished or need an answer.
 - **Chat** is a readable view of an agent, with diffs. Answer its questions and permission requests, approve its plan, queue
   messages, send photos, and change its model, effort or permission mode.
 - **Terminal** is the agent's own screen, always there underneath.
-- **Changes** shows the branch, the diffs and the last commits.
+- **Git** shows the branch, the diffs, the last commits and the session’s attached pull request.
 - **Pull requests** of yours on GitHub, with what failed and what can be merged, if you turn that on.
 - **Alerts** tell you that an agent needs you: in the browser, as web push or through [ntfy](https://ntfy.sh).
 - **Recovery** opens your sessions again after a reboot, each in the same conversation.
