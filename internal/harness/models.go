@@ -103,9 +103,9 @@ type Models struct {
 	// MenuEffort is the effort that a choice of the model at the cursor takes along, "" when the menu
 	// does not tell. It is nil for an agent whose screen tells the effort after the choice.
 	MenuEffort func(rows []string, model Model) string
-	// Chosen reports that the agent says on the screen that it runs with the choice now, in this
-	// session only.
-	Chosen func(rows []string, want ModelChoice) bool
+	// Chosen reports that the agent confirms the session-only choice. The
+	// screen from before the menu opened distinguishes earlier confirmations.
+	Chosen func(before, rows []string, want ModelChoice) bool
 	// Shown is what the screen tells while the message box is there.
 	Shown func(rows []string) SetupShown
 }

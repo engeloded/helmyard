@@ -251,6 +251,9 @@ func TestChosenModelOnTheScreen(t *testing.T) {
 		want ModelChoice
 		is   bool
 	}{
+		{"live confirmation", strings.Split("✶ Working…\n              Set model to Haiku 5.5 for this session only with low effort\n────────\n❯ \n────────", "\n"), ModelChoice{haiku, "low"}, true},
+		{"wrapped live confirmation", strings.Split("✶ Working…\n  Set model to Haiku 5.5 for this\n    session only with low effort\n────────\n❯ \n────────", "\n"), ModelChoice{haiku, "low"}, true},
+		{"live confirmation without requested effort", strings.Split("✶ Working…\n  Set model to Haiku 5.5 for this session only\n────────\n❯ \n────────", "\n"), ModelChoice{haiku, "low"}, false},
 		{"chosen", screen("Set model to Sonnet 5.6 for this session only"), ModelChoice{Model: sonnet}, true},
 		{"in a narrow pane", screen("Set model to Sonnet 5.6 for this\n     session only with max effort"), ModelChoice{sonnet, "max"}, true},
 		{"another effort", screen("Set model to Sonnet 5.6 for this session only with max effort"), ModelChoice{sonnet, "low"}, false},
@@ -260,8 +263,11 @@ func TestChosenModelOnTheScreen(t *testing.T) {
 		{"the same as before", screen("Kept model as Haiku 5.5"), ModelChoice{Model: haiku}, true},
 		{"an earlier choice", append(screen("Set model to Haiku 5.5 for this session only"), "❯ /model", ""), ModelChoice{Model: haiku}, false},
 	} {
-		if got := claudeChosen(tc.rows, tc.want); got != tc.is {
+		if got := claudeChosen(nil, tc.rows, tc.want); got != tc.is {
 			t.Errorf("%s: %t", tc.name, got)
+		}
+		if claudeChosen(tc.rows, tc.rows, tc.want) {
+			t.Errorf("%s: the old confirmation was accepted", tc.name)
 		}
 	}
 	box := modelScreens(t)["codex-box"]
@@ -364,7 +370,7 @@ func TestWindowOfAModel(t *testing.T) {
 	}
 
 	rows := strings.Split("❯ /model\n  ⎿  Set model to Sonnet 4.6 (1M context) for this session only\n\n────────\n❯ \n────────", "\n")
-	if !claudeChosen(rows, ModelChoice{Model: Model{Runs: "Sonnet 4.6", Window: WindowLarger}}) || claudeChosen(rows, ModelChoice{Model: Model{Runs: "Sonnet 4.6", Window: WindowUsual}}) {
+	if !claudeChosen(nil, rows, ModelChoice{Model: Model{Runs: "Sonnet 4.6", Window: WindowLarger}}) || claudeChosen(nil, rows, ModelChoice{Model: Model{Runs: "Sonnet 4.6", Window: WindowUsual}}) {
 		t.Error("the choice of one is not that of the other")
 	}
 
@@ -385,5 +391,17 @@ func TestWindowOfAModel(t *testing.T) {
 	}
 	if got := claudeInWindow("claude-sonnet-4-6", WindowLarger); got != "claude-sonnet-4-6[1m]" || claudeInWindow(got, WindowLarger) != got || claudeInWindow("claude-sonnet-4-6", WindowUsual) != "claude-sonnet-4-6" {
 		t.Error("the id to ask for")
+	}
+}
+
+func TestClaudeResizeDoesNotConfirmAnOlderReply(t *testing.T) {
+	before := strings.Split("\n◦ Working…\n────\n❯ \n────", "\n")
+	for _, after := range [][]string{
+		strings.Split("❯ /model\n  ⎿ Set model to Haiku 5.5 for this session only with low effort\n◦ Working…\n────\n❯ \n────", "\n"),
+		strings.Split("❯ /model\n  ⎿ Set model to Haiku 5.5 for this session only with low effort\n────────\n❯ \n────────", "\n"),
+	} {
+		if claudeChosen(before, after, ModelChoice{Model: Model{Runs: "Haiku 5.5"}, Effort: "low"}) {
+			t.Error("older reply exposed by a resize confirmed the selection")
+		}
 	}
 }

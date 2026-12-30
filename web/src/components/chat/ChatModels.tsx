@@ -92,6 +92,8 @@ interface ChatModelsProps {
   onOpen: (open: boolean) => void
   /** Why nothing can be changed now, null when it can. */
   blocked: string | null
+  restartBlocked: boolean
+  onModel: (model: string, effort?: string) => void
   onNotice: (notice: Notice | null) => void
   /** Gets the permission mode that the agent showed after a change, in the words of the daemon. */
   onMode: (mode: string) => void
@@ -100,7 +102,7 @@ interface ChatModelsProps {
 /** ChatModels is the button for the model of a session, with the list that its agent offers: a
  *  sheet under a finger, a menu elsewhere. It stays open after a choice, for the next one. The
  *  agent's own menu opens only for a choice. */
-export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, onMode }: ChatModelsProps) {
+export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlocked, onNotice, onMode, onModel }: ChatModelsProps) {
   const touch = useCoarsePointer()
   const [models, setModels] = useState<AgentModel[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -145,7 +147,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
   }
 
   const choose = async (model: AgentModel, effort?: string, sure = false) => {
-    if (off) return
+    if (off || (model.restart && restartBlocked)) return
     if (model.restart && !sure) return setAsked({ model, effort })
     setChoosing({ id: model.id, effort })
     setProblem(null)
@@ -163,6 +165,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
     setAsked(null)
     if (failed === null) {
       setTaken({ model, effort: has })
+      onModel(model.runs, has)
       notice({ text: `${sure ? model.name : model.runs}${effort ? ` with ${effortName(effort)} effort` : ''}, in this session only.`, calm: true })
     } else if (isOpen.current) setProblem(failed)
     else onNotice({ text: failed })
@@ -212,7 +215,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
           </p>
           <div className="flex flex-wrap gap-1.5">
             <Item chip checked={false} disabled={off} onChoose={() => setAsked(null)}>Cancel</Item>
-            <Item chip checked={false} disabled={off} onChoose={() => void choose(asked.model, asked.effort, true)}>
+            <Item chip checked={false} disabled={off || restartBlocked} onChoose={() => void choose(asked.model, asked.effort, true)}>
               {choosing ? 'Restarting…' : `Restart with ${asked.model.name}`}
             </Item>
           </div>
@@ -222,11 +225,11 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
         // The efforts below stay in sight. Where that leaves less than two models, all of it scrolls.
         <div ref={inSight} data-models className={cn('scroll-hint overflow-y-auto', models.length > 2 ? 'min-h-[6.5rem]' : 'shrink-0')}>
           {models.map((m) => (
-            <Item key={m.id} checked={m === current} disabled={off} onChoose={() => void choose(m)}>
+            <Item key={m.id} checked={m === current} disabled={off || Boolean(m.restart && restartBlocked)} onChoose={() => void choose(m)}>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{m.name}</span>
                 {m.description && <span className="block text-[13px] text-muted-foreground">{m.description}</span>}
-                {m.restart && m !== current && <span className="block text-[13px] text-muted-foreground">Restarts the agent</span>}
+                {m.restart && m !== current && <span className="block text-[13px] text-muted-foreground">{restartBlocked ? 'Available after the turn' : 'Restarts the agent'}</span>}
               </span>
               {choosing?.id === m.id && !choosing.effort ? <span className="shrink-0 text-[13px] text-muted-foreground">Changing…</span> : m === current && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
             </Item>
@@ -240,7 +243,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
             {/* Which level that is the agent has not told. It is no choice. */}
             {!effortNow && <span className="flex items-center rounded-md border border-ring bg-accent px-3 py-1 text-[13px] font-medium">default</span>}
             {current.efforts?.map((effort) => (
-              <Item key={effort} chip checked={effort === effortNow} disabled={off} onChoose={() => void choose(current, effort)}>
+              <Item key={effort} chip checked={effort === effortNow} disabled={off || Boolean(current.restart && restartBlocked)} onChoose={() => void choose(current, effort)}>
                 {choosing?.effort === effort ? 'Changing…' : effortName(effort)}
               </Item>
             ))}
@@ -250,7 +253,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, onNotice, 
       <ChatModes sessionId={sessionId} shown={setup.mode} Item={Item} blocked={off} refusal={refusalOf} onNotice={notice} onChanged={onMode} onChoosing={setChangingMode} />
     </>
   )
-  const hint = 'Another model counts in this session only. The next answer then reads the whole conversation again, which is slower and uses more tokens.'
+  const hint = 'Model changes apply to this session only. The next answer may take longer or use more tokens after switching models.'
 
   if (touch) {
     return (

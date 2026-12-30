@@ -371,6 +371,23 @@ describe('the model button', () => {
     expect(models).not.toContainElement(screen.getByRole('group', { name: 'Effort of Opus 5.6' }))
   })
 
+  it('keeps the confirmed model after the live notice disappears', async () => {
+    let confirm!: (result: { outcome: 'changed'; effort: string }) => void
+    api.chooseChatModel.mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve }))
+    await show('running')
+    await openList()
+    await click(screen.getByRole('radio', { name: /Haiku/ }))
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { model: 'Haiku 5.5', effort: 'low' }, began: {} })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Haiku 5.5', effort: 'low' }))
+    await act(async () => confirm({ outcome: 'changed', effort: 'low' }))
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { mode: 'auto mode' }, began: {} })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    await click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('button', { name: 'Model: Haiku 5.5' })).toBeInTheDocument()
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Haiku 5.5', effort: 'low' }))
+  })
+
   it('opens with /model while a message is edited, and gives the draft back', async () => {
     await show()
     fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'my draft' } })
@@ -429,11 +446,19 @@ describe('the model button', () => {
     expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(says)
   })
 
-  it('says why not now while the agent works', async () => {
+  it('changes model, effort and permissions during a turn and holds restart-only choices', async () => {
+    api.getChatModels.mockResolvedValue([...MODELS, { id: 'restart', name: 'Fast One', runs: 'Fast One', restart: true }])
+    api.getChatModes.mockResolvedValue({ modes: ['ask', 'auto'], began: 'auto', now: 'auto', harness: 'claude' })
+    api.chooseChatMode.mockResolvedValue({ outcome: 'changed', mode: 'ask' })
     await show('running')
     await openList()
-    expect(screen.getByText(/The agent works/)).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Haiku/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /Fast One/ })).toBeDisabled()
+    await click(screen.getByRole('radio', { name: /Haiku/ }))
+    await click(screen.getByRole('radio', { name: 'low' }))
+    await click(screen.getByRole('radio', { name: 'Manual' }))
+    expect(api.chooseChatModel.mock.calls).toEqual([[`m${n}`, 'haiku', undefined], [`m${n}`, 'haiku', 'low']])
+    expect(api.chooseChatMode).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'ask', false)
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Haiku 5.5', effort: 'low' }))
   })
 
   it('opens with /model and /effort too, which are not sent', async () => {

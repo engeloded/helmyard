@@ -162,6 +162,9 @@ func findComposer(v Screen) (box composerBox, ok bool) {
 		}
 		top--
 	}
+	if v.CursorY == top && codexInlineBox(all, top) {
+		return composerBox{text: string([]rune(typed[top])[1:]), top: top, bottom: top + 1, paneRows: len(all)}, true
+	}
 	bottom := top + 1
 	for bottom < len(all) && !strings.HasPrefix(all[bottom], Rule) {
 		bottom++
@@ -175,6 +178,60 @@ func findComposer(v Screen) (box composerBox, ok bool) {
 		box.label = strings.Trim(all[top-1], Rule+" ")
 	}
 	return box, true
+}
+
+// ComposerHasCommand reports that the cursor is immediately after the command
+// in the main input box, with no other text there.
+func ComposerHasCommand(v Screen, command string) bool {
+	_, ok := commandComposer(v, command)
+	return ok
+}
+
+func commandComposer(v Screen, command string) (composerBox, bool) {
+	box, ok := findComposer(v)
+	return box, ok && !box.shell && v.Side != SideFocused && v.CursorY == box.top &&
+		v.CursorX == 2+len(command) && strings.TrimSpace(box.text) == command
+}
+
+// ComposerListsCommand checks the native command picker immediately above the
+// input. A matching line in the transcript does not count as a completion.
+func ComposerListsCommand(v Screen, command string) bool {
+	box, ok := commandComposer(v, command)
+	if !ok || box.top == 0 {
+		return false
+	}
+	rows := v.Rows()
+	picker := box.top
+	if strings.HasPrefix(rows[picker-1], Rule) {
+		picker--
+	}
+	if picker == 0 {
+		return false
+	}
+	listed := func(row, prefix string) bool {
+		desc, ok := strings.CutPrefix(row, prefix+command+"  ")
+		return ok && strings.TrimSpace(desc) != ""
+	}
+	if !strings.HasPrefix(rows[box.top], "❯") {
+		// Codex's borderless picker leaves one blank row above the input.
+		if picker == box.top && strings.TrimSpace(rows[picker-1]) == "" {
+			picker--
+		}
+		// Only the selected popup row is inverse. Transcript lines use the
+		// same prompt marker, even when they are close to the input.
+		return picker > 0 && listed(InverseOnly(v.Styled)[picker-1], "› ")
+	}
+	// Claude highlights one row and can show other suggestions below it.
+	for i := picker - 1; i >= max(0, picker-8); i-- {
+		row := rows[i]
+		if listed(row, "  ❯ ") {
+			return true
+		}
+		if !strings.HasPrefix(row, "    /") && !strings.HasPrefix(row, "            ") {
+			break
+		}
+	}
+	return false
 }
 
 // BoxLabel is what the rule above the input box says. It has to stay the same while a message is
