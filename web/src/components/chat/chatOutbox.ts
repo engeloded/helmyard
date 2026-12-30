@@ -750,12 +750,12 @@ export class Outbox {
   private settleEdit({ edit, ...message }: Outgoing, sent: ChatSent): boolean {
     if (!sent.went_back) {
       if (sent.outcome === 'refused') this.putBack(message, refusalOfEdit(sent.reason))
-      else this.set({ ...this.withDraft(edit, message), outgoing: undefined, notice: { text: 'It is not known whether the agent went back to your earlier message. Look in Terminal before you send this.' } })
+      else this.set({ ...this.withDraft(edit, this.before(this.original(message))), outgoing: undefined, notice: { text: 'It is not known whether the agent went back to your earlier message. Look in Terminal before you send this.' } })
       return false
     }
     if (sent.outcome === 'refused') {
       const why = sent.reason === 'draft' ? 'The message box in Terminal still holds the old text. Delete it there, then send this.' : refusalOf(sent.reason, sent.detail).text
-      this.set({ ...this.withDraft(edit, sent.reason === 'not-submitted' ? this.original(message) : message), outgoing: undefined, notice: { text: `The agent went back to before your earlier message, but this was not sent. ${why}` } })
+      this.set({ ...this.withDraft(edit, this.before(this.original(message))), outgoing: undefined, notice: { text: `The agent went back to before your earlier message, but this was not sent. ${why}` } })
       return false
     }
     this.set({ ...this.withDraft(edit), outgoing: message })

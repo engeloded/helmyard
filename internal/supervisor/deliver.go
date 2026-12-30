@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
@@ -157,22 +158,34 @@ func (s *Supervisor) typeAndRelease(ctx context.Context, id string, room *boxRoo
 	if !errors.Is(err, tmux.ErrNotSubmitted) || !e.byUser || e.shell {
 		return to, refusal, "", err
 	}
-	return to, store.RefusedNotSubmitted, s.inputFailure(ctx, to), nil
+	detail, settled := s.inputFailure(ctx, to)
+	if !settled {
+		// Something other than this attempt could have sent the draft. Look for its receipt.
+		return to, "", "", nil
+	}
+	return to, store.RefusedNotSubmitted, detail, nil
 }
 
-// inputFailure only attributes fresh terminal output while the conversation has not moved.
-// The caller determines delivery independently, even when the screen offers an explanation.
-func (s *Supervisor) inputFailure(ctx context.Context, to recipient) string {
-	if over, err := turnsOver(to.talks); err != nil || !over || grew(to.talks) {
-		return ""
-	}
+// inputFailure reads a diagnostic only when no other input or conversation change is evident.
+// ok also means the composer can still be identified, so an unpressed send key is conclusive.
+func (s *Supervisor) inputFailure(ctx context.Context, to recipient) (detail string, ok bool) {
 	look, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	shown, err := s.input.View(look, to.pane)
-	if err != nil {
-		return ""
+	talks, err := s.conversationsOf(to.row, to.pane.PID)
+	if err != nil || grew(to.talks) || !slices.EqualFunc(to.talks, talks, func(a, b conversation) bool { return a.path == b.path }) {
+		return "", false
 	}
-	return harness.NewInputError(to.row.Harness, to.beforeInput, shown)
+	shown, err := s.input.View(look, to.pane)
+	if err != nil || harness.BoxLabel(shown) != to.boxLabel || s.terminalUsedSince(look, to) {
+		return "", false
+	}
+	if box := harness.ReadComposer(shown); box != harness.ComposerEmpty && box != harness.ComposerDraft {
+		return "", false
+	}
+	if idle, err := turnsOver(to.talks); err == nil && idle {
+		detail = harness.NewInputError(to.row.Harness, to.beforeInput, shown)
+	}
+	return detail, true
 }
 
 // typeMessage checks the session and types the text. The caller sees to it that nobody can kill or
@@ -209,11 +222,15 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, room *boxRoom, 
 		})
 		return to, refusal, err
 	}
-	if err = guard.Do("typing a message", func() error { return s.submitIn(typing, room, to, e) }); err != nil {
-		// Somebody switched the box to shell mode meanwhile. No message may stay there, but a line
-		// that the user types there is theirs.
+	err = guard.Do("typing a message", func() error { return s.submitIn(typing, room, to, e) })
+	if errors.Is(err, tmux.ErrNotSubmitted) {
+		// Clear an accidental shell draft only when it is exactly this paste and nobody else typed.
 		_ = guard.Do("clearing the box after a message", func() error {
-			if shown, viewErr := s.input.View(ctx, to.pane); viewErr == nil && harness.RunsWith(shown, e.text) {
+			shown, viewErr := s.input.View(ctx, to.pane)
+			text, visible := harness.BoxText(shown)
+			if viewErr == nil && visible && strings.TrimSpace(text) == strings.TrimSpace(e.text) &&
+				strings.TrimSpace(text) != "" && harness.InShellMode(shown) && !harness.BoxCut(shown) &&
+				!s.terminalUsedSince(ctx, to) {
 				s.clearBox(ctx, to)
 			}
 			return nil
@@ -293,6 +310,7 @@ type recipient struct {
 	// boxLabel is what the rule above its input box said when that was found empty.
 	boxLabel    string
 	beforeInput harness.Screen
+	inputSince  time.Time
 	// above is what a menu that Chat opened has above it, see openedMenus.
 	above string
 }
@@ -389,7 +407,7 @@ func (s *Supervisor) checkIdle(ctx context.Context, to *recipient, e errand) (st
 	}
 	switch harness.ReadComposer(shown) {
 	case harness.ComposerEmpty:
-		to.boxLabel, to.beforeInput = harness.BoxLabel(shown), shown
+		to.boxLabel, to.beforeInput, to.inputSince = harness.BoxLabel(shown), shown, time.Now()
 		return "", nil
 	case harness.ComposerElsewhere:
 		return elsewhere(shown), nil

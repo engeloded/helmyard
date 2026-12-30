@@ -10,7 +10,7 @@ import (
 // NewInputError reads a new error above the same input box. The send path already knows
 // whether it submitted the message. The screen is only used to explain what happened.
 func NewInputError(kind store.Harness, before, after Screen) string {
-	if BoxLabel(before) != BoxLabel(after) {
+	if before.Cols != after.Cols || before.Height != after.Height || before.Side != after.Side || BoxLabel(before) != BoxLabel(after) {
 		return ""
 	}
 	was, now := inputErrors(kind, before), inputErrors(kind, after)

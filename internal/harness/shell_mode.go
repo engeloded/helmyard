@@ -31,12 +31,6 @@ func ShellHolds(v Screen, line string) bool {
 	return ok && box.shell && Bare(ShellMark+box.text) == Bare(line)
 }
 
-// RunsWith reports that the text is part of what would run.
-func RunsWith(v Screen, text string) bool {
-	box, ok := findComposer(v)
-	return ok && box.shell && Bare(text) != "" && strings.Contains(Bare(ShellMark+box.text), Bare(text))
-}
-
 // GivenBack reports that the box holds the message that the agent put back there, in whatever mode:
 // it does so without the space that was typed before a "!".
 func GivenBack(v Screen, text string, photos int) bool {

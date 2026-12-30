@@ -29,7 +29,7 @@ func (s *Server) View(ctx context.Context, pane Pane) (harness.Screen, error) {
 		return harness.Screen{}, fmt.Errorf("tmux: %q is not an exact pane", pane.ID)
 	}
 	out, err := s.ask(ctx, "capture-pane", "-p", "-e", "-t", pane.ID,
-		";", "display-message", "-p", "-t", pane.ID, "#{cursor_x} #{cursor_y} #{pane_in_mode} "+isCramped+" "+isRoomy)
+		";", "display-message", "-p", "-t", pane.ID, "#{cursor_x} #{cursor_y} #{pane_width} #{pane_height} #{pane_in_mode} "+isCramped+" "+isRoomy)
 	if err != nil {
 		return harness.Screen{}, err
 	}
@@ -39,7 +39,7 @@ func (s *Server) View(ctx context.Context, pane Pane) (harness.Screen, error) {
 		return harness.Screen{}, errors.New("tmux: unexpected view of a pane")
 	}
 	view, modes, cramped, roomy := harness.Screen{Styled: text[:cut]}, 0, 0, 0
-	if _, err := fmt.Sscanf(text[cut+1:], "%d %d %d %d %d", &view.CursorX, &view.CursorY, &modes, &cramped, &roomy); err != nil {
+	if _, err := fmt.Sscanf(text[cut+1:], "%d %d %d %d %d %d %d", &view.CursorX, &view.CursorY, &view.Cols, &view.Height, &modes, &cramped, &roomy); err != nil {
 		return harness.Screen{}, fmt.Errorf("tmux: unexpected cursor of a pane: %w", err)
 	}
 	view.Scrolled, view.Cramped, view.Roomy = modes > 0, cramped > 0, roomy > 0

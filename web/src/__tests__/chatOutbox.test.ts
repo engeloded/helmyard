@@ -603,6 +603,24 @@ describe('an earlier message written anew', () => {
     expect(box.get().notice?.text).toMatch(/went back.*not sent/)
   })
 
+  it('keeps newer text and photos when a replacement fails after rewind', async () => {
+    api.uploadChatPhoto.mockResolvedValueOnce('old.png').mockResolvedValueOnce('new.png')
+    let respond: (reply: ChatSent) => void = () => {}
+    api.editChatMessage.mockReturnValue(new Promise<ChatSent>((resolve) => { respond = resolve }))
+    const box = editing('saved draft')
+    box.write('  replacement  ')
+    await box.addPhotos([picture()])
+    void box.send()
+    box.write('newer draft')
+    await box.addPhotos([picture()])
+    respond(sent('refused', { reason: 'not-submitted', went_back: true }))
+    await pass(0)
+    expect(box.get()).toMatchObject({
+      text: '  replacement  \n\nnewer draft\n\nsaved draft',
+      photos: ['old.png', 'new.png'], outgoing: undefined,
+    })
+  })
+
   it('may have arrived when the agent went back and nobody knows more', async () => {
     api.editChatMessage.mockResolvedValue(sent('unconfirmed', { went_back: true }))
     const box = editing('my draft')

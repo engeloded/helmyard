@@ -30,3 +30,11 @@ func TestNewInputError(t *testing.T) {
 		})
 	}
 }
+
+func TestInputErrorDoesNotCompareDifferentPaneSizes(t *testing.T) {
+	before := Screen{Styled: "─────\n› \n─────", CursorX: 2, CursorY: 1, Cols: 80, Height: 20}
+	after := Screen{Styled: "■ Already printed\n─────\n› \n─────", CursorX: 2, CursorY: 2, Cols: 80, Height: 24}
+	if got := NewInputError(store.HarnessCodex, before, after); got != "" {
+		t.Fatalf("reported %q after a resize", got)
+	}
+}

@@ -403,11 +403,12 @@ func TestRealCodexInputFailure(t *testing.T) {
 	spec.Env = map[string]string{"TMPDIR": temp, "TERM": "xterm-256color", "COLORTERM": "truecolor"}
 	r.agents["real"] = spec
 	req := r.request("real")
-	req.Model = "gpt-5.4"
+	req.Model, req.Prompt = "gpt-5.4", "warm up this test session"
 	row := r.launched(req)
 	r.until(row, "the input box", func() bool {
 		r.reconcile()
-		return strings.Contains(r.screen(row), "›")
+		shown := r.screen(row)
+		return r.api.asked(req.Prompt) && strings.Contains(shown, "›") && strings.Contains(shown, "ok")
 	})
 	var encoded bytes.Buffer
 	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {

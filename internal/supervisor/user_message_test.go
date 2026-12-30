@@ -152,6 +152,18 @@ func TestChatSendReturnsNewTerminalErrorBeforeSubmit(t *testing.T) {
 	}
 }
 
+func TestChatSendUsesReceiptIfTerminalSubmittedFirst(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.pasted = claudeEmpty
+	k.onPaste = func() { k.write(t, claudeFinished+claudeStarted) }
+
+	sent := k.send(t, UserMessage{Text: "hello"})
+	if sent.Outcome != store.MessageDelivered || len(k.submitted) != 0 {
+		t.Fatalf("outcome=%s reason=%s submitted=%v", sent.Outcome, sent.Reason, k.submitted)
+	}
+}
+
 func TestChatSendReturnsTerminalErrorWithoutClaimingItWasUnsent(t *testing.T) {
 	k := newTalk(t)
 	k.fresh(t)

@@ -50,7 +50,7 @@ func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand) d
 		if time.Now().After(deadline) {
 			result := delivery{outcome: store.MessageUnconfirmed}
 			if e.byUser {
-				result.detail = s.inputFailure(ctx, to)
+				result.detail, _ = s.inputFailure(ctx, to)
 			}
 			return result
 		}

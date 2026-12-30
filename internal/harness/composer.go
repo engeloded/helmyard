@@ -13,6 +13,7 @@ type Screen struct {
 	// Styled is the visible text with its SGR sequences, one line per row.
 	Styled           string
 	CursorX, CursorY int
+	Cols, Height     int // dimensions at capture, zero for a synthetic view
 	// Scrolled reports a pane in a tmux mode, where keys do not reach the agent.
 	Scrolled bool
 	// Side is SideUnsure or SideFocused when there is no text because of a side pane.
