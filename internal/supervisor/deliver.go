@@ -73,6 +73,9 @@ type errand struct {
 	byUser bool
 	// atOnce sends the text into the turn that runs.
 	atOnce bool
+	// settingsMenu requires the CLI's completion before Enter, which could otherwise
+	// send an ordinary message.
+	settingsMenu bool
 	// start is the plan that the text is about, "" for none: only that one, while it waits.
 	start string
 	// shell runs the text as a shell line. No other errand may.
@@ -217,12 +220,17 @@ func (s *Supervisor) submitIn(ctx context.Context, room *boxRoom, to recipient, 
 			return ""
 		}
 		key := "Enter"
-		if over, err := turnsOver(to.talks); err == nil && !over && !e.atOnce && to.queue.AddKey != "" {
-			key = to.queue.AddKey
+		if !e.atOnce && to.queue.AddKey != "" {
+			if over, err := turnsOver(to.talks); err == nil && !over {
+				key = to.queue.AddKey
+			}
 		}
 		// The look at the screen comes last: the key follows it at once.
 		shown, err := s.input.View(ctx, to.pane)
 		if err != nil || harness.BoxLabel(shown) != to.boxLabel || !harness.ComposerHolds(shown, e.text, len(e.photos)) {
+			return ""
+		}
+		if e.settingsMenu && !harness.ComposerListsCommand(shown, e.text) {
 			return ""
 		}
 		return key

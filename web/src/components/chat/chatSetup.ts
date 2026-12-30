@@ -97,6 +97,29 @@ interface AgentSetupUse {
   turn: string | undefined
 }
 
+interface ChosenModel {
+  model: string
+  effort?: string
+  turn?: string
+  previous: AgentSetup
+}
+
+/** A live selection can be newer than the model on the in-flight request and its transcript. */
+function withChosenModel(setup: AgentSetup, chosen: ChosenModel | null, turn: string | undefined): AgentSetup {
+  if (!chosen || chosen.turn !== turn) return setup
+  const alreadyShown = setup.model === chosen.model && setup.effort === chosen.effort
+  const stillPrevious = setup.model === chosen.previous.model && setup.effort === chosen.previous.effort
+  const missingEffort = setup.model === chosen.model && !setup.effort
+  if (alreadyShown || (setup.model && !stillPrevious && !missingEffort)) return setup
+  return {
+    model: chosen.model,
+    model_id: setup.model === chosen.model ? setup.model_id : undefined,
+    window: setup.model === chosen.model ? setup.window : undefined,
+    effort: chosen.effort,
+    mode: setup.mode,
+  }
+}
+
 /** useAgentSetup is what the agent of a session runs with now, and how full its conversation is. */
 export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }: AgentSetupUse) {
   const [screen, setScreen] = useState<OnScreen>(NOTHING)
@@ -107,11 +130,17 @@ export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }
   }, [])
   // Started again, the agent has another screen.
   const [chosen, setChosen] = useState<ChosenMode | null>(null)
+  const [chosenModel, setChosenModel] = useState<ChosenModel | null>(null)
   useEffect(() => () => {
     setScreen(NOTHING)
     setChosen(null)
-  }, [state])
-  const setup = useMemo(() => wordsOnly(currentSetup(told, screen, chosen, turn)), [told, screen, chosen, turn])
+    setChosenModel(null)
+  }, [sessionId, state])
+  const observed = useMemo(() => wordsOnly(currentSetup(told, screen, chosen, turn)), [told, screen, chosen, turn])
+  const setup = useMemo(() => withChosenModel(observed, chosenModel, turn), [observed, chosenModel, turn])
+  const observedModel = useRef({ previous: observed, turn })
+  observedModel.current = { previous: observed, turn }
+  const onModel = useCallback((model: string, effort?: string) => setChosenModel({ model, effort, ...observedModel.current }), [])
   const latest = useRef({ told: told?.mode, turn })
   latest.current = { told: told?.mode, turn }
   const onMode = useCallback((mode: string) => setChosen({ mode, ...latest.current }), [])
@@ -141,7 +170,7 @@ export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }
     if (wrong > 0) addWrongLimit(sessionId, wrong)
   }, [sessionId, wrong])
   const context = useMemo(() => contextOf(size, model, found, wrongLimitsOf(sessionId)), [sessionId, size, model, found])
-  return { setup, context, onScreen, onMode }
+  return { setup, context, onScreen, onMode, onModel }
 }
 
 const WRONG_LIMITS = 'helmyard-chat-wrong-limits'

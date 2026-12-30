@@ -909,7 +909,7 @@ export interface ModeChosen {
   /** `unsure`: it asks less than now, which the user has to confirm. `missing`: the agent went
    *  through its modes, and this one is not among them. `looser`: it was left in one on the way,
    *  which asks less than both. */
-  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser'
+  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser' | 'after-turn'
   reason?: ChatRefusal
   /** The one that the agent showed last, absent when it did not tell. */
   mode?: PermissionMode

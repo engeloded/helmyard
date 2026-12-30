@@ -156,6 +156,9 @@ func findComposer(v Screen) (box composerBox, ok bool) {
 		}
 		top--
 	}
+	if v.CursorY == top && codexInlineBox(all, top) {
+		return composerBox{text: string([]rune(typed[top])[1:]), top: top, bottom: top + 1, paneRows: len(all)}, true
+	}
 	bottom := top + 1
 	for bottom < len(all) && !strings.HasPrefix(all[bottom], Rule) {
 		bottom++
@@ -169,6 +172,26 @@ func findComposer(v Screen) (box composerBox, ok bool) {
 		box.label = strings.Trim(all[top-1], Rule+" ")
 	}
 	return box, true
+}
+
+// ComposerListsCommand proves that Enter will dispatch the command shown in the input box.
+// The highlighted completion can be above or below the box, depending on the CLI.
+func ComposerListsCommand(v Screen, command string) bool {
+	box, ok := findComposer(v)
+	if !ok || box.shell || !ComposerHolds(v, command, 0) {
+		return false
+	}
+	rows := v.Rows()
+	match := func(row string) bool {
+		row = strings.TrimSpace(row)
+		if !BoxMark.MatchString(row) {
+			return false
+		}
+		words := strings.TrimSpace(string([]rune(row)[1:]))
+		desc, ok := strings.CutPrefix(words, command+"  ")
+		return ok && strings.TrimSpace(desc) != ""
+	}
+	return slices.ContainsFunc(rows[max(0, box.top-8):box.top], match) || slices.ContainsFunc(rows[box.bottom+1:], match)
 }
 
 // BoxLabel is what the rule above the input box says. It has to stay the same while a message is

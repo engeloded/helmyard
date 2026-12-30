@@ -166,8 +166,22 @@ var (
 	codexAsked = regexp.MustCompile(`^[›»](?: |$)`)
 )
 
+// codexInlineBox is the one-line composer drawn without separators. Its blank
+// bottom border and model status identify it even when the placeholder is hidden.
+func codexInlineBox(rows []string, top int) bool {
+	return top+2 < len(rows) && codexAsked.MatchString(rows[top]) &&
+		strings.TrimSpace(rows[top+1]) == "" && codexStatus.MatchString(rows[top+2])
+}
+
 func codexShown(rows []string) (shown SetupShown) {
-	for _, row := range underBox(rows) {
+	footer := underBox(rows)
+	for top := len(rows) - 3; top >= max(0, len(rows)-10); top-- {
+		if codexInlineBox(rows, top) {
+			footer = rows[top+2:]
+			break
+		}
+	}
+	for _, row := range footer {
 		if m := codexStatus.FindStringSubmatch(row); m != nil {
 			shown.Now = Setup{Model: m[1], Effort: strings.TrimPrefix(m[2], codexUsualEffort)}
 		}

@@ -132,3 +132,19 @@ func TestBoxCut(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexComposerWithoutRules(t *testing.T) {
+	view := Screen{Styled: "› Previous message\n\n• Working (2s • esc to interrupt)\n\n\n\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m\n\n  GPT-6.2 Sol default · ~/work\n  ← for agents · ? for shortcuts", CursorX: 2, CursorY: 5}
+	if got := ReadComposer(view); got != ComposerEmpty {
+		t.Errorf("empty composer = %d", got)
+	}
+	view.Styled = "› Previous message\n\n• Working (2s • esc to interrupt)\n\n› /permissions  choose what Codex is allowed to do\n› /permissions\n\n  GPT-6.2 Sol default · ~/work"
+	view.CursorX = 14
+	if !ComposerListsCommand(view, "/permissions") {
+		t.Error("native /permissions completion was not recognized")
+	}
+	view.CursorY--
+	if ComposerListsCommand(view, "/permissions") || ReadComposer(view) != ComposerMissing {
+		t.Error("the completion row was mistaken for a composer")
+	}
+}

@@ -81,8 +81,9 @@ as diffs. You can:
   pasted text are taken out)
 - start a line with `!` to run a shell command, as in the agent's own terminal (Claude then answers it, which costs a turn)
 - answer its questions and permission requests, and approve a plan or send it back
-- change the model, the reasoning effort and the permission mode of a running session, with the model list taken from the
-  agent itself or from your own gateway
+- change the model, reasoning effort and permission mode in Chat while an agent works. Models that require a restart
+  are available after the turn. Claude also needs to finish the turn if its permission shortcut would pass through a
+  mode more permissive than the current and requested modes
 - use the agent's own slash commands, skills and MCP server menu
 - follow its subagents and the commands it has running
 - edit an earlier message and go on from there

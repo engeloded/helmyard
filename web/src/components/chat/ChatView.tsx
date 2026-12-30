@@ -160,7 +160,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const announced = (live || unstarted) && wait && wait.asks !== 'message' && !holds ? wait : undefined
   const canHold = state === 'running' && !holds && (live || unstarted)
   const turn = held?.entries.findLast((e) => e.kind === 'user')?.id
-  const { setup, context, onScreen, onMode } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
+  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
   useEffect(() => {
     onSetup?.(setup)
     return () => onSetup?.(null)
@@ -599,9 +599,11 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                     setup={setup}
                     open={modelsOpen}
                     onOpen={setModelsOpen}
-                    blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : working || runs ? 'The agent works. You can change the model when it is done.' : null}
+                    blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : box.outgoing ? 'A message is on its way.' : null}
+                    restartBlocked={working || runs}
                     onNotice={outbox.say}
                     onMode={onMode}
+                    onModel={onModel}
                   />
                 }
               />

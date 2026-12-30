@@ -251,7 +251,7 @@ var (
 const claudeTitleRows = 3
 
 func claudeShown(rows []string) SetupShown {
-	var now, began Setup
+	now, began := claudeModelNotice(rows), (Setup{})
 	for _, row := range underBox(rows) {
 		if m := claudeMode.FindStringSubmatch(row); m != nil {
 			now.Mode = m[1]
@@ -309,7 +309,30 @@ func claudeAnswered(rows []string) (set Setup, sessionOnly bool) {
 	return Setup{}, false
 }
 
+// In an active turn, Claude shows the session-only choice just above its composer
+// instead of writing a /model command and its answer into the scrollback.
+func claudeModelNotice(rows []string) Setup {
+	for i, row := range slices.Backward(rows) {
+		if i == 0 || !strings.HasPrefix(row, "────") || i+1 >= len(rows) || !strings.HasPrefix(rows[i+1], "❯") {
+			continue
+		}
+		notice := strings.TrimSpace(rows[i-1])
+		if strings.Contains(notice, " for this session only") {
+			return ClaudeCommandSetup(notice)
+		}
+		break
+	}
+	return Setup{}
+}
+
 func claudeChosen(rows []string, want ModelChoice) bool {
+	matches := func(set Setup) bool {
+		return set.Model == want.Model.Runs && (want.Model.Window == "" || set.Window == want.Model.Window) &&
+			(want.Effort == "" || set.Effort == "" || set.Effort == want.Effort)
+	}
+	if live := claudeModelNotice(rows); live.Model != "" {
+		return matches(live)
+	}
 	asked := -1
 	for i, row := range rows {
 		if strings.TrimRight(row, " ") == "❯ "+ModelMenuCommand {
@@ -317,7 +340,7 @@ func claudeChosen(rows []string, want ModelChoice) bool {
 		}
 	}
 	set, sessionOnly := claudeAnswered(rows[asked+1:])
-	return asked >= 0 && sessionOnly && set.Model == want.Model.Runs && (want.Model.Window == "" || set.Window == want.Model.Window) && (want.Effort == "" || set.Effort == "" || set.Effort == want.Effort)
+	return asked >= 0 && sessionOnly && matches(set)
 }
 
 // claudeModes are the names on Claude's screen for the modes in its transcript.

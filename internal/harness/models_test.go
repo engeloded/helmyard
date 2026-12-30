@@ -251,6 +251,7 @@ func TestChosenModelOnTheScreen(t *testing.T) {
 		want ModelChoice
 		is   bool
 	}{
+		{"live confirmation", strings.Split("✶ Working…\n              Set model to Haiku 5.5 for this session only with low effort\n────────\n❯ \n────────", "\n"), ModelChoice{haiku, "low"}, true},
 		{"chosen", screen("Set model to Sonnet 5.6 for this session only"), ModelChoice{Model: sonnet}, true},
 		{"in a narrow pane", screen("Set model to Sonnet 5.6 for this\n     session only with max effort"), ModelChoice{sonnet, "max"}, true},
 		{"another effort", screen("Set model to Sonnet 5.6 for this session only with max effort"), ModelChoice{sonnet, "low"}, false},
