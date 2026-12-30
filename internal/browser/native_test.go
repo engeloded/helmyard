@@ -103,7 +103,9 @@ func nativePages(t *testing.T, pair browserruntime.Pair) {
 	defer site.Close()
 	policy := authorizeFixture(t, site.URL)
 	child := nativeChild(t, pair, policy)
-	store := &Manager{child: child, views: make(map[string]*View), work: t.Context()}
+	store := &Manager{child: child, views: make(map[string]*View), work: t.Context(), pixelScaleX: 1, pixelScaleY: 1}
+	view := &View{ID: "native-fixture", m: store, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	store.views[view.ID], store.owner = view, view.ID
 	go store.watch(child)
 	root := child.root.Session
 	mustNavigate(t, child, root, site.URL)
@@ -114,13 +116,10 @@ func nativePages(t *testing.T, pair browserruntime.Pair) {
 	if err := child.pipe.call(t.Context(), root, "Runtime.enable", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"mousePressed", "mouseReleased"} {
-		err := child.pipe.call(t.Context(), root, "Input.dispatchMouseEvent", map[string]any{
-			"type": kind, "x": 80, "y": 35, "button": "left", "clickCount": 1,
-		}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+	view.Send(t.Context(), Command{Kind: "mouse", Type: "mousePressed", X: 80, Y: 35, Button: "left", Buttons: 1, ClickCount: 1})
+	view.Send(t.Context(), Command{Kind: "mouse", Type: "mouseReleased", X: 80, Y: 35, Button: "left", ClickCount: 1})
+	if state, _, _, _ := view.Snapshot(); state.Error != "" {
+		t.Fatalf("native sign-in click reported an error: %s", state.Error)
 	}
 	waitValue(t, child, root, "document.title", "Signed in with fixture identity")
 	if automatic.Load() != 0 || denied.Load() != 0 {

@@ -58,7 +58,26 @@ func (v *View) Send(ctx context.Context, cmd Command) {
 		m.notifyLocked()
 		return
 	}
-	if err := m.commandLocked(ctx, v, cmd); err != nil {
+	var err error
+	switch cmd.Kind {
+	case "mouse", "key", "text":
+		child, epoch := m.child, m.targetEpoch
+		var response func(any) error
+		response, err = m.sendInputLocked(ctx, m.activeTargetLocked().Session, cmd)
+		if response != nil {
+			// Target and dialog events can be needed to finish a trusted click.
+			// The input is already written under the current view's lease.
+			m.mu.Unlock()
+			err = response(nil)
+			m.mu.Lock()
+			if m.views[v.ID] != v || m.owner != v.ID || m.child != child || m.targetEpoch != epoch {
+				return
+			}
+		}
+	default:
+		err = m.commandLocked(ctx, v, cmd)
+	}
+	if err != nil {
 		m.state.Error = err.Error()
 	}
 	m.notifyLocked()
@@ -86,8 +105,6 @@ func (m *Manager) commandLocked(ctx context.Context, v *View, cmd Command) error
 	case "copy":
 		v.clipboard = m.copySelection(ctx, session)
 		return nil
-	case "mouse", "key", "text":
-		return m.inputLocked(ctx, session, cmd)
 	default:
 		return errors.New("Unknown Browser command")
 	}
@@ -188,36 +205,36 @@ func (m *Manager) resizeLocked(ctx context.Context, width, height int) error {
 	return err
 }
 
-func (m *Manager) inputLocked(ctx context.Context, session string, cmd Command) error {
+func (m *Manager) sendInputLocked(ctx context.Context, session string, cmd Command) (func(any) error, error) {
 	if cmd.Modifiers < 0 || cmd.Modifiers > 15 || len(cmd.Text) > 16384 {
-		return nil
+		return nil, nil
 	}
 	switch cmd.Kind {
 	case "text":
-		return m.child.pipe.call(ctx, session, "Input.insertText", map[string]string{"text": cmd.Text}, nil)
+		return m.child.pipe.send(ctx, session, "Input.insertText", map[string]string{"text": cmd.Text})
 	case "mouse":
 		if !mouseCommand(cmd) {
-			return nil
+			return nil, nil
 		}
 		button := cmd.Button
 		if button == "" {
 			button = "none"
 		}
-		return m.child.pipe.call(ctx, session, "Input.dispatchMouseEvent", map[string]any{
+		return m.child.pipe.send(ctx, session, "Input.dispatchMouseEvent", map[string]any{
 			"type": cmd.Type, "x": cmd.X * m.pixelScaleX, "y": cmd.Y * m.pixelScaleY, "button": button, "buttons": cmd.Buttons, "deltaX": cmd.DeltaX,
 			"deltaY": cmd.DeltaY, "clickCount": cmd.ClickCount, "modifiers": cmd.Modifiers,
-		}, nil)
+		})
 	case "key":
 		if !slices.Contains([]string{"keyDown", "rawKeyDown", "keyUp"}, cmd.Type) ||
 			len(cmd.Code) > 64 || len(cmd.Key) > 64 || len(cmd.Text) > 64 {
-			return nil
+			return nil, nil
 		}
-		return m.child.pipe.call(ctx, session, "Input.dispatchKeyEvent", map[string]any{
+		return m.child.pipe.send(ctx, session, "Input.dispatchKeyEvent", map[string]any{
 			"type": cmd.Type, "code": cmd.Code, "key": cmd.Key, "text": cmd.Text, "modifiers": cmd.Modifiers,
 			"windowsVirtualKeyCode": virtualKey(cmd.Code, cmd.Key),
-		}, nil)
+		})
 	}
-	return nil
+	return nil, nil
 }
 
 func mouseCommand(cmd Command) bool {

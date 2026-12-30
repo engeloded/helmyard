@@ -128,23 +128,33 @@ func (p *cdpPipe) deliver(msg cdpMessage) {
 }
 
 func (p *cdpPipe) call(ctx context.Context, session, method string, params, out any) error {
+	response, err := p.send(ctx, session, method, params)
+	if err != nil {
+		return err
+	}
+	return response(out)
+}
+
+// send writes the command in order and returns a function to await its reply.
+// The caller must collect the reply even if it no longer needs the result.
+func (p *cdpPipe) send(ctx context.Context, session, method string, params any) (func(any) error, error) {
 	limit := 5 * time.Second
 	if method == "Browser.getVersion" {
 		limit = 35 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
 	ch := make(chan cdpMessage, 1)
 	p.mu.Lock()
 	p.next++
 	id := p.next
 	p.pending[id] = ch
 	p.mu.Unlock()
-	defer func() {
+	cleanup := func() {
+		cancel()
 		p.mu.Lock()
 		delete(p.pending, id)
 		p.mu.Unlock()
-	}()
+	}
 	packet, err := json.Marshal(struct {
 		ID      uint64 `json:"id"`
 		Session string `json:"sessionId,omitempty"`
@@ -152,25 +162,30 @@ func (p *cdpPipe) call(ctx context.Context, session, method string, params, out 
 		Params  any    `json:"params,omitempty"`
 	}{ID: id, Session: session, Method: method, Params: params})
 	if err != nil {
-		return err
+		cleanup()
+		return nil, err
 	}
 	if err := p.write(ctx, append(packet, 0)); err != nil {
-		return err
+		cleanup()
+		return nil, err
 	}
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-p.done:
-		return errCDPClosed
-	case answer := <-ch:
-		if answer.Error != nil {
-			return errors.New(answer.Error.Message)
+	return func(out any) error {
+		defer cleanup()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-p.done:
+			return errCDPClosed
+		case answer := <-ch:
+			if answer.Error != nil {
+				return errors.New(answer.Error.Message)
+			}
+			if out != nil {
+				return json.Unmarshal(answer.Result, out)
+			}
+			return nil
 		}
-		if out != nil {
-			return json.Unmarshal(answer.Result, out)
-		}
-		return nil
-	}
+	}, nil
 }
 
 func (p *cdpPipe) write(ctx context.Context, packet []byte) error {
