@@ -23,9 +23,28 @@ self.addEventListener('fetch', event => {
 });
 """
 FRAME = """<!doctype html><title>Owned child frame</title>
-<style>body {margin:0} button {position:absolute;left:24px;top:24px;width:140px;height:42px}</style>
-<button>Open from child</button><script>
-document.querySelector('button').onclick = event => {
+<style>
+body {margin:0}
+button {position:absolute;left:24px;top:24px;width:140px;height:42px}
+#cross-marker {position:absolute;left:0;top:0;width:20px;height:20px;background:#0b9cdf}
+</style>
+<button id="frame-popup">Open from child</button><script>
+const button = document.querySelector('#frame-popup');
+if (location.search === '?case=1') {
+  document.body.append(Object.assign(document.createElement('div'), {id: 'cross-marker'}));
+}
+window.frameInput = [];
+let sequence = 0;
+for (const type of ['mousemove', 'mousedown', 'mouseup', 'click']) {
+  button.addEventListener(type, event => {
+    window.frameInput.push({
+      sequence: ++sequence, type, trusted: event.isTrusted, target: event.target.id,
+      x: event.clientX, y: event.clientY, active: navigator.userActivation.isActive
+    });
+    if (window.frameInput.length > 16) window.frameInput.shift();
+  });
+}
+button.onclick = event => {
   window.attempt = [event.isTrusted, navigator.userActivation.isActive];
   window.open('/frame-popup', '_blank');
   window.attempt.push('returned');

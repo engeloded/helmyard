@@ -79,8 +79,10 @@ cancel fixture requests.
   two characters. These thresholds qualify local feasibility.
 - The default Chromium popup policy stays active. Native `OnBeforePopup`
   vetoes activated requests from the top page, same-origin child and
-  cross-site out-of-process child. Automatic script execution, positive
-  destinations, zero denied-destination GETs, target discovery and native
+  cross-site out-of-process child. Before clicking the cross-site button, the
+  fixture decodes a child-specific marker from the top-level capture and
+  confirms a fresh trusted CEF mouse move hit that button. Automatic script
+  execution, positive destinations, zero denied-destination GETs, target discovery and native
   create/close callbacks exercise the early veto. A trusted real anchor
   commits in the same target through a fixture-owned isolated world. An
   untrusted script click does not qualify. Back triggers another fresh

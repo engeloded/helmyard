@@ -189,15 +189,17 @@ class Probe final : public CefClient,
       page_->GetMainFrame()->LoadURL(line.substr(5));
     } else if (command == "back") {
       page_->GoBack();
-    } else if (command == "click") {
+    } else if (command == "move" || command == "click") {
       CefMouseEvent ev;
       if (input >> ev.x >> ev.y) {
         host->SetFocus(true);
         host->SendMouseMoveEvent(ev, false);
-        ev.modifiers = EVENTFLAG_LEFT_MOUSE_BUTTON;
-        host->SendMouseClickEvent(ev, MBT_LEFT, false, 1);
-        ev.modifiers = 0;
-        host->SendMouseClickEvent(ev, MBT_LEFT, true, 1);
+        if (command == "click") {
+          ev.modifiers = EVENTFLAG_LEFT_MOUSE_BUTTON;
+          host->SendMouseClickEvent(ev, MBT_LEFT, false, 1);
+          ev.modifiers = 0;
+          host->SendMouseClickEvent(ev, MBT_LEFT, true, 1);
+        }
       }
     } else if (command == "text") {
       for (const char key : line.substr(5)) {

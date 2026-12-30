@@ -1,10 +1,12 @@
 """Qualify the pinned displayless CEF mechanism against two synthetic origins."""
 
+import itertools
 import json
 import math
 import os
 from pathlib import Path
 import platform
+import queue
 import statistics
 import sys
 import time
@@ -27,6 +29,7 @@ def popup(browser, path, *, main):
         message = browser.wait("CANCEL ")
     _, page, _, gesture, _, source, url = message.split()
     assert (page, gesture, source, urlsplit(url).path) == ("1", "1", str(int(main)), path), message
+    return url
 
 
 def activated_popup(browser):
@@ -155,7 +158,71 @@ def linked_page(browser, fixtures, secondary):
     return browser.sandbox(destination)
 
 
-def frame_popups(browser, primary, secondary):
+def oopif_hit(browser, evaluate_child):
+    left, top = browser.evaluate("""(() => {
+      const rect = document.querySelector('#child').getBoundingClientRect();
+      return [rect.left, rect.top];
+    })()""")
+    center_x, center_y = evaluate_child("""(() => {
+      const rect = document.querySelector('#frame-popup').getBoundingClientRect();
+      return [Math.floor(rect.x + rect.width / 2), Math.floor(rect.y + rect.height / 2)];
+    })()""")
+    marker = (int(left) + 10, int(top) + 10)
+    prior = evaluate_child("window.frameInput.at(-1)?.sequence ?? 0")
+    offsets = itertools.cycle((-2, 2))
+    attempted = {}
+    last_pixel = None
+    samples = 0
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        _, last_pixel = browser.capture((marker,))
+        samples += 1
+        # A child DOM commit does not guarantee its surface can receive input.
+        # The unique decoded pixel rules out a stale same-origin surface.
+        if last_pixel != (223, 156, 11, 255):
+            continue
+        for event in reversed(evaluate_child("window.frameInput")):
+            point = (event["x"], event["y"])
+            if (point in attempted and event["sequence"] > prior and event["trusted"]
+                    and event["type"] == "mousemove" and event["target"] == "frame-popup"):
+                ready = {"pixel_bgra": last_pixel, "capture_samples": samples, "move": event}
+                print("Cross-site iframe native hit ready", ready, flush=True)
+                return attempted[point], ready
+        child_x = center_x + next(offsets)
+        x, y = int(left) + child_x, int(top) + center_y
+        assert browser.evaluate(f"document.elementFromPoint({x}, {y})?.id") == "child"
+        assert evaluate_child(f"document.elementFromPoint({child_x}, {center_y})?.id") == "frame-popup"
+        browser.command(f"move {x} {y}")
+        attempted[child_x, center_y] = (x, y)
+
+    raise AssertionError(f"OOPIF trusted move never reached its button: "
+                         f"{samples=} {last_pixel=} {attempted=}")
+
+
+def frame_popup_diagnostics(browser, evaluate_child, point, popup_requests):
+    x, y = point
+    state = {"phase": browser.phase, "point": point, "popup_requests": popup_requests,
+             "recent_cancellations": [line for line in browser.history if line.startswith("CANCEL ")][-4:]}
+    queries = {
+        "parent_hit": lambda: browser.evaluate(f"document.elementFromPoint({x}, {y})?.id"),
+        "child": lambda: evaluate_child("""({
+            url: location.href, ready: document.readyState,
+            rect: document.querySelector('#frame-popup')?.getBoundingClientRect().toJSON(),
+            input: window.frameInput, attempt: window.attempt ?? null
+        })"""),
+        "page_targets": lambda: [target["targetId"] for target in
+                                 browser.pipe.call("Target.getTargets")["targetInfos"]
+                                 if target["type"] == "page"],
+    }
+    for name, query in queries.items():
+        try:
+            state[name] = query()
+        except (queue.Empty, RuntimeError) as error:
+            state[name] = str(error)
+    print("Frame popup diagnostics", state, flush=True)
+
+
+def frame_popups(browser, fixtures, primary, secondary):
     results = []
     for index, origin in enumerate((primary, secondary)):
         url = f"{origin}/frame?case={index}"
@@ -166,25 +233,48 @@ def frame_popups(browser, primary, secondary):
           document.body.append(child);
         }})()""")
         if index == 0:
-            browser.until("document.querySelector('#child').contentDocument?.title", "Owned child frame")
-            read_attempt = lambda: browser.evaluate("document.querySelector('#child').contentWindow.attempt")
+            evaluate_child = lambda expression: browser.evaluate(
+                f"document.querySelector('#child').contentWindow.eval({json.dumps(expression)})")
         else:
             iframe = browser.pipe.event("Target.attachedToTarget", browser.session,
                                         lambda event: event["targetInfo"]["type"] == "iframe")
             child = iframe["sessionId"]
-            for _ in range(40):
-                if browser.pipe.evaluate(child, "[location.href,document.title]") == [url, "Owned child frame"]:
-                    break
-                time.sleep(0.05)
-            else:
-                raise AssertionError("Cross-site iframe did not commit its fixture document")
-            read_attempt = lambda: browser.pipe.evaluate(child, "window.attempt")
-        browser.command("click 414 145")
-        popup(browser, "/frame-popup", main=False)
-        assert read_attempt() == [True, True, "returned"]
+            evaluate_child = lambda expression: browser.pipe.evaluate(child, expression)
+        for _ in range(40):
+            document = evaluate_child("""[
+              location.href, document.title,
+              Array.isArray(window.frameInput) && typeof document.querySelector('#frame-popup')?.onclick === 'function'
+            ]""")
+            if document == [url, "Owned child frame", True]:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError(f"Frame fixture and input handler not ready: {url=} {document=}")
+        point = (414, 145)
+        ready = None
+        key = urlsplit(origin).netloc, "/frame-popup"
+        baseline = fixtures.snapshot()[key]
+        try:
+            if index == 1:
+                point, ready = oopif_hit(browser, evaluate_child)
+                assert evaluate_child("window.attempt ?? null") is None
+            print("Frame popup native click", url, point, flush=True)
+            browser.command(f"click {point[0]} {point[1]}")
+            assert popup(browser, "/frame-popup", main=False) == origin + "/frame-popup"
+            assert evaluate_child("window.attempt") == [True, True, "returned"]
+            if ready is not None:
+                clicks = [event for event in evaluate_child("window.frameInput") if event["type"] == "click"]
+                move = ready["move"]
+                assert len(clicks) == 1, clicks
+                click = clicks[0]
+                assert click["sequence"] > move["sequence"] and click["trusted"] and click["active"], click
+                assert (click["target"], click["x"], click["y"]) == (move["target"], move["x"], move["y"]), click
+        except (AssertionError, queue.Empty, RuntimeError):
+            frame_popup_diagnostics(browser, evaluate_child, point, fixtures.snapshot()[key] - baseline)
+            raise
         browser.expect_single_page()
         results.append({"kind": "same-origin" if index == 0 else "cross-site-oopif",
-                        "trusted_event": True, "native_veto": True})
+                        "trusted_event": True, "native_veto": True, "input_readiness": ready})
     return results
 
 
@@ -233,7 +323,7 @@ def exercise(browser, fixtures, primary, secondary, ports):
     browser.until("[location.href, document.title]", [worker_url, "Worker document"])
     restored = browser.evaluate("window.wasRestored")
     activated_popup(browser)
-    frames = frame_popups(browser, primary, secondary)
+    frames = frame_popups(browser, fixtures, primary, secondary)
     sockets = browser.listener_check(ports)
     hits = fixtures.snapshot()
     assert all(hits[urlsplit(origin).netloc, path] == 0

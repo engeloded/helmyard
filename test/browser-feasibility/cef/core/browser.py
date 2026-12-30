@@ -226,7 +226,7 @@ class Browser:
         self.command("paint")
         return int(self.wait("PAINT ").split()[1])
 
-    def capture(self):
+    def capture(self, points=((48, 32), (185, 36))):
         result = self.pipe.call("Page.captureScreenshot", {"format": "png", "fromSurface": True},
                                 self.session)
         png = base64.b64decode(result["data"], validate=True)
@@ -238,9 +238,12 @@ class Browser:
              "-i", "pipe:0", "-threads", "1", "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"],
             input=png, capture_output=True, timeout=5, check=True).stdout
         assert len(raw) == width * height * 4
-        motion = (width * 32 + 48) * 4
-        feedback = (width * 36 + 185) * 4
-        return (width, height), tuple(raw[motion:motion + 4]), tuple(raw[feedback:feedback + 4])
+        pixels = []
+        for x, y in points:
+            assert 0 <= x < width and 0 <= y < height, (x, y, width, height)
+            start = (width * y + x) * 4
+            pixels.append(tuple(raw[start:start + 4]))
+        return (width, height), *pixels
 
     def sandbox(self, url):
         result = require_sandbox(self.pipe, self.session, url)
