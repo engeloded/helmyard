@@ -194,6 +194,9 @@ def asks(kind, variant):
         caption = " Continue using the current setti… ▔" if variant == "short-caption" else "▔▔▔ Continue using the current settings ▔"
         question += f"{caption}\n  What should happen next?\n\n@\n\n  enter to confirm · esc to cancel\n"
         lines = ["Wait", "Return to the report", "Change settings"]
+    elif variant == "unframed":
+        question = "\n  What should happen next?\n\n@\n\n  enter to confirm\n"
+        lines = ["Wait", "Return to the report", "Change settings"]
     at, typed = 0, ""
 
     def draw(*_):
@@ -201,6 +204,9 @@ def asks(kind, variant):
         rows = [f" {marker if n == at else ' '} {line if kind == 'claude' and variant not in ('framed', 'short-caption') else f'{n + 1}. {line}'}" for n, line in enumerate(lines)]
         if variant == "limit":
             rows.insert(1, "      until the current limit resets")
+        if variant == "unframed":
+            rows = [f"  {marker if n == at else ' '} {line}" for n, line in enumerate(lines)]
+            rows[at] = "\x1b[7m" + rows[at] + "\x1b[27m"
         screen = question.replace("@", "\n".join(rows))
         hide_cursor = "\x1b[?25l" if variant else ""
         os.write(1, (hide_cursor + "\x1b[H\x1b[2J" + screen.replace("\n", "\r\n")).encode())
@@ -243,7 +249,7 @@ def main():
         if line[0] == "dialog":
             subprocess.run(beside("fake-dialog.py", *line[1:]))
         elif line[0] == "choice":
-            answer = asks(kind, "short-caption" if kind == "claude" else "framed")
+            answer = asks(kind, "short-caption" if kind == "claude" else "unframed")
             os.write(1, b"\x1b[?25h")
             with open(line[1], "w") as file:
                 file.write(answer)

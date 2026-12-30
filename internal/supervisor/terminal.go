@@ -93,7 +93,8 @@ func (s *Supervisor) StartScreen(ctx context.Context, id string) (screen harness
 	}
 	screen = harness.ReadStart(shown)
 	if screen.Wait.Kind == harness.StartupChoiceKind {
-		if pid, ready := s.boxSeen.Load(id); ready && pid == pane.PID {
+		_, _, framed, _ := harness.ReadScreenChoice(shown)
+		if pid, ready := s.boxSeen.Load(id); !framed && ready && pid == pane.PID {
 			return harness.StartScreen{Box: true}, true, nil
 		}
 	}

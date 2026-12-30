@@ -268,7 +268,8 @@ func (s *Supervisor) dialogRecipient(ctx context.Context, id string) (recipient,
 	wait := harness.ReadStart(shown).Wait
 	if wait.Kind == harness.StartupChoiceKind {
 		pid, ready := s.boxSeen.Load(id)
-		to.screenChoice = !ready || pid != to.pane.PID
+		_, _, framed, _ := harness.ReadScreenChoice(shown)
+		to.screenChoice = framed || !ready || pid != to.pane.PID
 	} else if wait.InChat() {
 		return to, "", nil
 	}

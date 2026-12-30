@@ -82,6 +82,17 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 // ReadScreenChoice recognizes a selector. An opening rail with a caption marks a distinct
 // dialog whose question and choices can be read apart from the conversation above it.
 func ReadScreenChoice(v Screen) (rows []string, options StartupOptions, framed bool, ok bool) {
+	return readScreenChoice(v, true)
+}
+
+// ReadActiveScreenChoice needs the cursor or its highlight to identify a frameless choice
+// during a conversation, where earlier output can also contain printed cursor markers.
+func ReadActiveScreenChoice(v Screen) (rows []string, options StartupOptions, ok bool) {
+	rows, options, _, ok = readScreenChoice(v, false)
+	return rows, options, ok
+}
+
+func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOptions, framed bool, ok bool) {
 	if v.Side != SideNone || v.Scrolled {
 		return nil, StartupOptions{}, false, false
 	}
@@ -98,7 +109,9 @@ func ReadScreenChoice(v Screen) (rows []string, options StartupOptions, framed b
 		return nil, StartupOptions{}, false, false
 	}
 	cursor := start + options.cursor
-	if !v.CursorHidden && (v.CursorY != cursor || v.CursorX > options.column) {
+	hiddenInDialog := v.CursorHidden && (atStart || framed)
+	cursorOnOption := !v.CursorHidden && v.CursorY == cursor && v.CursorX <= options.column
+	if !hiddenInDialog && !cursorOnOption {
 		styled := strings.Split(v.Styled, "\n")
 		if cursor >= len(styled) || !startHighlight.MatchString(styled[cursor]) {
 			return nil, StartupOptions{}, false, false

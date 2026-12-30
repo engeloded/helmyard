@@ -71,3 +71,42 @@ func TestShortFramedCaptionNeedsAnExplicitChoice(t *testing.T) {
 		t.Fatalf("explicit choice: %q, %v; pressed %q", why, err, k.keys)
 	}
 }
+
+func TestFramedChoiceAfterComposerBeforeTranscript(t *testing.T) {
+	k := newSession(t)
+	k.view = claudeEmpty
+	if _, err := k.AgentScreen(ctx, k.row.ID); err != nil {
+		t.Fatal(err)
+	}
+	k.view = harness.Screen{
+		Styled:       "❯ First request\n\n▔▔▔ Limit on this account ▔\n  Continue?\n\n  ❯ 1. Wait\n    2. Continue\n\n  enter to confirm",
+		CursorHidden: true,
+	}
+	start, known, err := k.StartScreen(ctx, k.row.ID)
+	if err != nil || !known || !start.Wait.InChat() {
+		t.Fatalf("first request: %+v, %v, %v", start, known, err)
+	}
+	screen, err := k.AgentScreen(ctx, k.row.ID)
+	if err != nil || screen.StartupOptions == nil {
+		t.Fatalf("first request choice: %+v, %v", screen, err)
+	}
+	k.closesOnEnter()
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "1", Seen{Text: screen.Text, Reading: screen.Reading}); why != "" || err != nil || strings.Join(k.keys, " ") != "Enter" {
+		t.Fatalf("first request answer: %q, %v; pressed %q", why, err, k.keys)
+	}
+}
+
+func TestActiveFramelessChoiceNeedsCursorEvidence(t *testing.T) {
+	k := newTalk(t)
+	k.inServers.Store(k.row.ID, serversOpen{pid: k.pid})
+	const choice = "\n  Which workspace?\n\n  › Home\n    Work\n\n  enter confirm\n"
+	k.view = harness.Screen{Styled: choice, CursorHidden: true}
+	if screen, err := k.AgentScreen(ctx, k.row.ID); err != nil || screen.StartupOptions != nil {
+		t.Fatalf("printed choice: %+v, %v", screen, err)
+	}
+	k.view.Styled = strings.Replace(choice, "› Home", "\x1b[7m› Home\x1b[27m", 1)
+	screen, err := k.AgentScreen(ctx, k.row.ID)
+	if err != nil || screen.StartupOptions == nil || screen.Servers != nil || screen.Unread {
+		t.Fatalf("live choice after a menu: %+v, %v", screen, err)
+	}
+}

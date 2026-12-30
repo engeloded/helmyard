@@ -49,7 +49,7 @@ for (const [device, options] of DEVICES) {
 
     const { open } = chatOfEachTest()
     for (const [agent, talkFor] of [['Claude', claudeTalk], ['Codex', codexTalk]] as const) {
-      test(`@small answers a framed ${agent} choice during a conversation`, async ({ page }, info) => {
+      test(`@small answers a ${agent} screen choice during a conversation`, async ({ page }, info) => {
         const talk = await talkFor()
         talk.user('Check the report')
         talk.agent('I am checking the report.')
@@ -59,11 +59,11 @@ for (const [device, options] of DEVICES) {
         fs.mkdirSync(path.dirname(answers), { recursive: true })
         typeIn(talk.tmux, `choice ${answers}`)
         const screen = log(page).getByRole('group', { name: "The agent's screen" })
-        const caption = agent === 'Claude' ? 'Continue using the current setti…' : 'Continue using the current settings'
-        await expect(screen).toContainText(caption)
+        await expect(screen).toContainText('What should happen next?')
+        if (agent === 'Claude') await expect(screen).toContainText('Continue using the current setti…')
         await expect(screen).not.toContainText('The report is long')
         expect(await daemonApi().get<{ start: boolean }>(`/sessions/${talk.id}/chat/screen`)).toMatchObject({ start: false })
-        const choice = screen.getByRole('button', { name: '3. Change settings' })
+        const choice = screen.getByRole('button', { name: agent === 'Claude' ? '3. Change settings' : 'Change settings', exact: true })
         await expect(choice).toHaveAttribute('aria-disabled', 'false')
         await choice.click()
         await expect.poll(() => fs.existsSync(answers) && fs.readFileSync(answers, 'utf8')).toBe('Change settings')

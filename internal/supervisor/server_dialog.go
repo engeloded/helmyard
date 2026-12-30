@@ -32,7 +32,7 @@ func (to recipient) serversPage(rows []string) *harness.ServersPage {
 // leaves out how to close it.
 func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefusal) {
 	if to.screenChoice {
-		if rows, _, _, ok := harness.ReadScreenChoice(shown); ok && to.isScreenChoice(shown, rows) {
+		if rows, ok := to.readScreenChoice(shown); ok {
 			return rows, ""
 		}
 		return nil, store.RefusedQuestion
@@ -47,18 +47,21 @@ func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefus
 	return nil, no
 }
 
-// withScreenChoice lets an established session use the same selector as at startup, where a
-// visible frame marks its beginning. Existing structured requests still use their own handlers.
+// withScreenChoice recognizes structural selectors during a conversation. Existing structured
+// requests still use their own handlers.
 func (to recipient) withScreenChoice(shown harness.Screen) recipient {
 	if !to.screenChoice && len(to.talks) > 0 {
-		rows, _, framed, ok := harness.ReadScreenChoice(shown)
-		to.screenChoice = ok && framed && to.isScreenChoice(shown, rows)
+		_, to.screenChoice = to.readScreenChoice(shown)
 	}
 	return to
 }
 
-func (to recipient) isScreenChoice(shown harness.Screen, rows []string) bool {
-	return elsewhere(shown) == "" && !boxShown(shown) && !isHeldMessage(dialogPart(rows)) &&
+func (to recipient) readScreenChoice(shown harness.Screen) ([]string, bool) {
+	rows, _, ok := harness.ReadActiveScreenChoice(shown)
+	if len(to.talks) == 0 {
+		rows, _, _, ok = harness.ReadScreenChoice(shown)
+	}
+	return rows, ok && elsewhere(shown) == "" && !boxShown(shown) && !isHeldMessage(dialogPart(rows)) &&
 		!slices.ContainsFunc(rows, planAsked.MatchString) && to.serversPage(rows) == nil &&
 		harness.ReadStart(shown).Wait.Kind == harness.StartupChoiceKind
 }
@@ -117,7 +120,7 @@ func (s *Supervisor) heldBy(to recipient, rows []string, taken time.Time) (hold 
 		s.inServers.Store(id, serversOpen{pid: to.pane.PID, until: taken})
 		return HoldMenu, servers, hold == HoldRequest, false, err
 	}
-	if slices.ContainsFunc(dialogPart(rows), chosenRow.MatchString) {
+	if to.screenChoice || slices.ContainsFunc(dialogPart(rows), chosenRow.MatchString) {
 		s.inServers.Delete(id)
 	} else if s.maybeServers(to) {
 		if hold == HoldRequest {
