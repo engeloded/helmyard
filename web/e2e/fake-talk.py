@@ -189,13 +189,24 @@ def asks(kind, variant):
     elif variant == "limit":
         question = "Usage paused\n Try again later or change how this run continues.\n\n@\n\n ↑/↓ to navigate · enter to select\n esc back\n"
         lines = ["Keep waiting", "Go back"]
+    elif variant in ("framed", "short-caption"):
+        question = "\n❯ Check the report\n  The report is long…\n\n"
+        caption = " Continue using the current setti… ▔" if variant == "short-caption" else "▔▔▔ Continue using the current settings ▔"
+        question += f"{caption}\n  What should happen next?\n\n@\n\n  enter to confirm · esc to cancel\n"
+        lines = ["Wait", "Return to the report", "Change settings"]
+    elif variant == "unframed":
+        question = "\n  What should happen next?\n\n@\n\n  enter to confirm\n"
+        lines = ["Wait", "Return to the report", "Change settings"]
     at, typed = 0, ""
 
     def draw(*_):
         marker = "❯" if kind == "claude" else "›"
-        rows = [f" {marker if n == at else ' '} {line if kind == 'claude' else f'{n + 1}. {line}'}" for n, line in enumerate(lines)]
+        rows = [f" {marker if n == at else ' '} {line if kind == 'claude' and variant not in ('framed', 'short-caption') else f'{n + 1}. {line}'}" for n, line in enumerate(lines)]
         if variant == "limit":
             rows.insert(1, "      until the current limit resets")
+        if variant == "unframed":
+            rows = [f"  {marker if n == at else ' '} {line}" for n, line in enumerate(lines)]
+            rows[at] = "\x1b[7m" + rows[at] + "\x1b[27m"
         screen = question.replace("@", "\n".join(rows))
         hide_cursor = "\x1b[?25l" if variant else ""
         os.write(1, (hide_cursor + "\x1b[H\x1b[2J" + screen.replace("\n", "\r\n")).encode())
@@ -206,9 +217,9 @@ def asks(kind, variant):
         draw()
         for _, key in KEYS.findall(os.read(0, 65536).decode("utf-8", "replace")):
             if key == "\x1b[A":
-                at = 0
+                at = max(0, at - 1)
             elif key == "\x1b[B":
-                at = 1
+                at = min(len(lines) - 1, at + 1)
             elif kind == "codex" and key in ("1", "2"):
                 return lines[int(key) - 1]
             elif key == "\r":
@@ -227,7 +238,7 @@ def main():
         os.execv(sys.executable, beside("fake-model.py", "ask", kind))
     if args[:1] == ["asks"]:
         answers = os.path.expanduser("~/start-answers")
-        answer = asks(kind, args[1] if args[1:2] in (["repository"], ["limit"]) else "")
+        answer = asks(kind, args[1] if args[1:2] in (["repository"], ["limit"], ["framed"]) else "")
         os.write(1, b"\x1b[?25h")
         with open(answers, "a") as file:
             file.write(f"{kind} {answer}\n")
@@ -237,6 +248,12 @@ def main():
     while line := sys.stdin.readline().split():
         if line[0] == "dialog":
             subprocess.run(beside("fake-dialog.py", *line[1:]))
+        elif line[0] == "choice":
+            answer = asks(kind, "short-caption" if kind == "claude" else "unframed")
+            os.write(1, b"\x1b[?25h")
+            with open(line[1], "w") as file:
+                file.write(answer)
+            box(agent)
         elif line[0] == "rewind":
             subprocess.run(beside("fake-rewind.py", *line[1:]))
         elif line[0] == "model":

@@ -30,6 +30,7 @@ export function config(): string {
     ]),
     agent('claude-asks-repository', 'claude', 'claude, asks, repository', 'fake-talk.py'),
     agent('codex-asks-limit', 'codex', 'codex, asks, limit', 'fake-talk.py'),
+    agent('claude-asks-framed', 'claude', 'claude, asks, framed', 'fake-talk.py'),
     'default_agent: shell',
     '',
   ].join('\n')

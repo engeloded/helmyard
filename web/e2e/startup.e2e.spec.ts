@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { DEVICES, capturePane, log, sessionURL } from './chat-talk'
+import { DEVICES, capturePane, chatOfEachTest, claudeTalk, codexTalk, log, sessionURL, typeIn } from './chat-talk'
 import { authenticate, daemonApi, kill, launch, loadState, showTerminal, tmux } from './helpers'
 
 // An agent that asks something before its first conversation, such as whether to trust the folder.
@@ -17,6 +17,7 @@ for (const [device, options] of DEVICES) {
     for (const { recipe, title, choice, answer } of [
       { recipe: 'claude-asks-repository', title: 'Trust this repository?', choice: /Yes, I trust this repository/, answer: 'claude Yes, I trust this repository' },
       { recipe: 'codex-asks-limit', title: 'Usage paused', choice: /Go back/, answer: 'codex Go back' },
+      { recipe: 'claude-asks-framed', title: 'What should happen next?', choice: /Change settings/, answer: 'claude Change settings' },
     ]) {
       test(`@small answers ${title} in Chat`, async ({ page }) => {
         const answers = path.join(loadState().home, 'start-answers')
@@ -27,6 +28,10 @@ for (const [device, options] of DEVICES) {
           await page.getByRole('region', { name: 'Needs you now' }).getByRole('link', { name: `Open session ${title}`, exact: true }).click()
           const card = log(page).getByRole('region', { name: 'Permission request' })
           await expect(card).toContainText(title)
+          if (recipe === 'claude-asks-framed') {
+            await expect(card.getByLabel("The agent's screen")).toContainText('Continue using the current settings')
+            await expect(card).not.toContainText('The report is long')
+          }
           if (recipe === 'codex-asks-limit') await expect(card.getByRole('button', { name: /Keep waiting until the current limit resets/ })).toBeVisible()
           await expect(message(page)).toHaveCount(0)
           expect(fs.existsSync(answers)).toBe(false)
@@ -39,6 +44,31 @@ for (const [device, options] of DEVICES) {
         } finally {
           await kill(session.id)
         }
+      })
+    }
+
+    const { open } = chatOfEachTest()
+    for (const [agent, talkFor] of [['Claude', claudeTalk], ['Codex', codexTalk]] as const) {
+      test(`@small answers a ${agent} screen choice during a conversation`, async ({ page }, info) => {
+        const talk = await talkFor()
+        talk.user('Check the report')
+        talk.agent('I am checking the report.')
+        await open(page, talk)
+        await expect(log(page).getByText('I am checking the report.')).toBeVisible()
+        const answers = info.outputPath('answer')
+        fs.mkdirSync(path.dirname(answers), { recursive: true })
+        typeIn(talk.tmux, `choice ${answers}`)
+        const screen = log(page).getByRole('group', { name: "The agent's screen" })
+        await expect(screen).toContainText('What should happen next?')
+        if (agent === 'Claude') await expect(screen).toContainText('Continue using the current setti…')
+        await expect(screen).not.toContainText('The report is long')
+        expect(await daemonApi().get<{ start: boolean }>(`/sessions/${talk.id}/chat/screen`)).toMatchObject({ start: false })
+        const choice = screen.getByRole('button', { name: agent === 'Claude' ? '3. Change settings' : 'Change settings', exact: true })
+        await expect(choice).toHaveAttribute('aria-disabled', 'false')
+        await choice.click()
+        await expect.poll(() => fs.existsSync(answers) && fs.readFileSync(answers, 'utf8')).toBe('Change settings')
+        await expect(message(page)).toBeVisible()
+        await expect(page.locator('.xterm-screen')).toHaveCount(0)
       })
     }
 
