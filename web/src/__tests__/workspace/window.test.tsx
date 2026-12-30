@@ -118,7 +118,7 @@ describe('a window with tabs and panes', () => {
     await screen.findByRole('combobox')
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       expect.stringContaining('Third'), expect.stringMatching(/Photo import.*Open, moves here/), expect.stringContaining('Boat house'),
-      expect.stringContaining('Overview'), 'History', expect.stringContaining('Editor'), 'Settings', 'New session',
+      expect.stringContaining('Overview'), 'History', expect.stringContaining('Editor'), 'Browser', 'Settings', 'New session',
     ])
     expect(screen.getAllByRole('option')[0]).toHaveTextContent('Needs you')
     fireEvent.keyDown(picker(), { key: 'ArrowUp' })
