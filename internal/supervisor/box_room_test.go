@@ -254,44 +254,28 @@ func TestEditALongMessageInALowWindow(t *testing.T) {
 
 func TestLongInputThatStaysInALowWindow(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		mark    string
-		text    string
-		shell   bool
-		outcome store.MessageOutcome
-		reason  store.MessageRefusal
+		name  string
+		mark  string
+		text  string
+		shell bool
 	}{
-		{"command", "❯", "/unknown " + words(700), false, store.MessageRefused, store.RefusedCommand},
-		{"shell line", "!", "echo " + words(500), true, store.MessageUnconfirmed, ""},
+		{"command", "❯", "/unknown " + words(700), false},
+		{"shell line", "!", "echo " + words(500), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			k := newTalk(t)
 			k.terminalCols, k.terminalRows = 45, 20
 			k.pasted = wrappedBox(tc.mark, tc.text, 45)
 			k.onSubmit = func() error { return nil } // Enter leaves the text in the box.
-			k.onKey = func(key string) error {
-				if key == "C-u" {
-					shown := mustView(t, k)
-					whole := harness.ComposerHolds(shown, tc.text, 0)
-					if tc.shell {
-						whole = harness.ShellHolds(shown, "!"+tc.text)
-					}
-					if !whole {
-						t.Error("the box was cleared before reading the whole input")
-					}
-					k.view = claudeEmpty
-				}
-				return nil
-			}
 			text := tc.text
 			if tc.shell {
 				text = "!" + text
 			}
 			sent := k.send(t, UserMessage{Text: text, Shell: tc.shell})
-			if sent.Outcome != tc.outcome || sent.Reason != tc.reason || sent.OpenedMenu {
-				t.Errorf("outcome %q %q, menu %v, want %q %q without a menu", sent.Outcome, sent.Reason, sent.OpenedMenu, tc.outcome, tc.reason)
+			if sent.Outcome != store.MessageUnconfirmed || sent.Reason != "" || sent.OpenedMenu {
+				t.Errorf("outcome %q %q, menu %v, want an unconfirmed send", sent.Outcome, sent.Reason, sent.OpenedMenu)
 			}
-			if len(k.submitted) != 1 || !slices.Contains(k.keys, "C-u") || k.lentRows != 0 {
+			if len(k.submitted) != 1 || len(k.keys) != 0 || k.lentRows != 0 {
 				t.Errorf("entered %d times, pressed %v, still holds %d rows", len(k.submitted), k.keys, k.lentRows)
 			}
 		})

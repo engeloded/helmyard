@@ -24,10 +24,6 @@ var (
 // redraws its screen has none for a moment.
 var menuSettle = 1500 * time.Millisecond
 
-// unknownSettle is how long a command has to stay in the input box after Enter before the agent
-// did not know it. A busy host can be slow to take the key.
-var unknownSettle = 3 * time.Second
-
 // typingBudget bounds the checks and the typing, during which the session cannot be killed
 // or resumed.
 var typingBudget = 12 * time.Second
@@ -143,7 +139,7 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 	var d delivery
 	if err := guard.Do("the look for what became of a message", func() error {
 		if e.shell {
-			d = s.awaitShellLine(ctx, to, e)
+			d = s.awaitShellLine(ctx, to)
 		} else {
 			d = s.awaitReceipt(ctx, to, e, !checkReceiptOnly)
 		}

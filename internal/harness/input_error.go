@@ -23,6 +23,11 @@ func NewInputError(kind store.Harness, before, after Screen) string {
 	return last
 }
 
+// HasInputError reports whether the output shows an error, without attributing it to this send.
+func HasInputError(kind store.Harness, shown Screen) bool {
+	return len(inputErrors(kind, shown)) != 0
+}
+
 func errorCopies(rows []string, detail string) int {
 	count := 0
 	for _, row := range rows {

@@ -217,7 +217,7 @@ func TestShellLineThatStaysIsNotRunAgain(t *testing.T) {
 	inShellBox(k.tap, box)
 	k.onSubmit = func() error { return nil }
 	sent, err := k.SendFromChat(ctx, k.row.ID, "m", UserMessage{Text: "!ls", Shell: true})
-	if err != nil || sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 || box.shell || box.text != "" {
+	if err != nil || sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 || !box.shell || strings.TrimSpace(box.text) != "ls" {
 		t.Fatalf("sent = %+v, %v; entered %q, left %+v", sent, err, k.submitted, box)
 	}
 	if again, err := k.SendFromChat(ctx, k.row.ID, "m", UserMessage{Text: "!ls", Shell: true}); err != nil || again.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 {
@@ -241,7 +241,7 @@ func TestShellLineWhoseEnterFails(t *testing.T) {
 				return errors.New("tmux failed")
 			}
 			sent, err := k.SendFromChat(ctx, k.row.ID, "m", UserMessage{Text: "!ls", Shell: true})
-			if err != nil || sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 || box.shell || box.text != "" {
+			if err != nil || sent.Outcome != store.MessageUnconfirmed || len(k.submitted) != 1 || box.shell != !ran || ran && box.text != "" || !ran && strings.TrimSpace(box.text) != "ls" {
 				t.Errorf("sent = %+v, %v; entered %q, left %+v", sent, err, k.submitted, box)
 			}
 		})

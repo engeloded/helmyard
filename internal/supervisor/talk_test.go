@@ -194,7 +194,7 @@ type talk struct {
 func newTalk(t *testing.T) *talk {
 	t.Helper()
 	shorten(t, map[*time.Duration]time.Duration{&turnStartWait: 50 * time.Millisecond, &turnStartPoll: time.Millisecond, &busyWait: 20 * time.Millisecond,
-		&busyPoll: time.Millisecond, &menuSettle: 5 * time.Millisecond, &unknownSettle: 5 * time.Millisecond, &stopWait: 50 * time.Millisecond, &stopPoll: time.Millisecond, &lineBack: 20 * time.Millisecond, &deliveryWait: 20 * time.Millisecond,
+		&busyPoll: time.Millisecond, &menuSettle: 5 * time.Millisecond, &stopWait: 50 * time.Millisecond, &stopPoll: time.Millisecond, &lineBack: 20 * time.Millisecond, &deliveryWait: 20 * time.Millisecond,
 		&dialogWait: 40 * time.Millisecond, &answerDrawn: 40 * time.Millisecond, &borrowWait: 40 * time.Millisecond, &borrowPoll: time.Millisecond, &answerWait: 60 * time.Millisecond, &dialogPoll: time.Millisecond, &roomDrawn: time.Millisecond,
 		&quietWait: 20 * time.Millisecond, &quietPoll: time.Millisecond, &unreadableWait: 10 * time.Millisecond, &keepPoll: time.Millisecond})
 	r := newRig(t)

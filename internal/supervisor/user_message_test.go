@@ -180,6 +180,21 @@ func TestChatDoesNotConfirmAnUnpressedSendFromAnOlderQueueEntry(t *testing.T) {
 	}
 }
 
+func TestChatDoesNotConfirmAnEmptyCommandComposerWithAmbiguousError(t *testing.T) {
+	k := newTalk(t)
+	k.fresh(t)
+	k.view.Styled = "  ⎿  Error: Cannot compact now\n" + k.view.Styled
+	k.view.CursorY++
+	k.pasted = harness.Screen{Styled: "────\n❯\u00a0/compact\n────", CursorX: 11, CursorY: 1}
+	after := k.view
+	k.onSubmit = func() error { k.view = after; return nil }
+
+	sent := k.send(t, UserMessage{Text: "/compact"})
+	if sent.Outcome != store.MessageUnconfirmed || sent.Detail != "" || len(k.submitted) != 1 {
+		t.Fatalf("outcome=%s detail=%q submitted=%v", sent.Outcome, sent.Detail, k.submitted)
+	}
+}
+
 func TestChatDoesNotConfirmAnUnpressedCommandFromAnEmptyComposer(t *testing.T) {
 	k := newTalk(t)
 	k.fresh(t)

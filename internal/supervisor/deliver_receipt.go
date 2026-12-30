@@ -36,6 +36,9 @@ func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand, s
 				return delivery{outcome: store.MessageDelivered}
 			case box == harness.ComposerDraft || box == harness.ComposerElsewhere:
 				boxSeen, taken = time.Now(), false
+			// A repeated error can replace an older copy without changing the visible count.
+			case box == harness.ComposerEmpty && harness.HasInputError(to.row.Harness, shown):
+				return delivery{outcome: store.MessageUnconfirmed}
 			case box == harness.ComposerEmpty && taken: // seen twice, since the agent writes that down later
 				return delivery{outcome: store.MessageDelivered}
 			case box == harness.ComposerEmpty:

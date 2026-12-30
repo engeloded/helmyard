@@ -3,7 +3,6 @@ package supervisor
 import (
 	"context"
 	"errors"
-	"log"
 	"os"
 	"slices"
 	"strings"
@@ -175,9 +174,6 @@ func (s *Supervisor) submitShellLine(ctx, typing context.Context, room *boxRoom,
 		return key
 	})
 	if entered {
-		if err != nil {
-			s.awaitShellLine(ctx, to, e) // it can still be in the box
-		}
 		return "", err
 	}
 	// Any key would be an answer to what may be there in place of the box.
@@ -201,25 +197,18 @@ func holdsPartOf(v harness.Screen, line string) bool {
 	return ok && (strings.Contains(line, text) || pastes.FindString(text) == text)
 }
 
-// awaitShellLine waits until the line left the input box, which is when it runs. The conversation
-// may have it only once it ended. A line that stays there is taken out: nobody knows whether it ran,
-// so it must not wait there for another Enter.
-func (s *Supervisor) awaitShellLine(ctx context.Context, to recipient, e errand) delivery {
-	sent, taken := time.Now(), false
+// awaitShellLine waits until the line leaves the input box. After Enter, any text still
+// there might be a new draft, so the receipt check leaves the composer alone.
+func (s *Supervisor) awaitShellLine(ctx context.Context, to recipient) delivery {
+	taken := false
 	for deadline := time.Now().Add(turnStartWait); ; time.Sleep(turnStartPoll) {
 		if s.agentLeft(ctx, to) { // as after "!kill $PPID"
 			return delivery{outcome: store.MessageDelivered}
 		}
 		shown, err := s.input.View(ctx, to.pane)
 		isEmpty := err == nil && harness.ReadComposer(shown) == harness.ComposerEmpty
-		switch {
-		case isEmpty && taken: // seen twice, since the agent can be drawing
+		if isEmpty && taken { // seen twice, since the agent can be drawing
 			return delivery{outcome: store.MessageDelivered}
-		case err == nil && harness.BoxLabel(shown) == to.boxLabel && harness.ShellHolds(shown, e.text) && time.Since(sent) >= unknownSettle:
-			if !s.clearBox(ctx, to) {
-				log.Printf("shell line: session=%s: still in the input box", to.row.ID)
-			}
-			return delivery{outcome: store.MessageUnconfirmed}
 		}
 		taken = isEmpty
 		if time.Now().After(deadline) {
