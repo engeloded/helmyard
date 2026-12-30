@@ -172,16 +172,23 @@ def beside(script, *args):
     return [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), script), *args]
 
 
-def asks(kind):
+def asks(kind, variant):
     """The question of a start, answered with the keys that the real ones take. Returns the line
     that was chosen."""
     lines = ["No, exit", "Yes, I trust this folder"] if kind == "claude" else ["Trust and continue", "Back"]
+    question = QUESTIONS[kind]
+    if variant == "repository":
+        question = question.removeprefix(RULE + "\n ").replace("this folder", "this repository")
+        lines[1] = "Yes, I trust this repository"
+    elif variant == "limit":
+        question = "Usage paused\n Try again later or change how this run continues.\n\n@\n\n ↑/↓ to navigate · enter to select · esc back\n"
+        lines = ["Keep waiting", "Go back"]
     at, typed = 0, ""
 
     def draw(*_):
         marker = "❯" if kind == "claude" else "›"
         rows = [f" {marker if n == at else ' '} {line if kind == 'claude' else f'{n + 1}. {line}'}" for n, line in enumerate(lines)]
-        screen = QUESTIONS[kind].replace("@", "\n".join(rows))
+        screen = question.replace("@", "\n".join(rows))
         os.write(1, ("\x1b[H\x1b[2J" + screen.replace("\n", "\r\n")).encode())
 
     tty.setraw(0)
@@ -204,14 +211,14 @@ def asks(kind):
 
 def main():
     kind, args = sys.argv[1], sys.argv[2:]
-    if args in (["--version"], ["asks", "--version"]):
+    if args[-1:] == ["--version"]:
         print("2.1.358 (Claude Code)" if kind == "claude" else "codex-cli 0.180.0")
         return
     if "-p" in args or args[-1:] == ["app-server"]:
         os.execv(sys.executable, beside("fake-model.py", "ask", kind))
     if args[:1] == ["asks"]:
         answers = os.path.expanduser("~/start-answers")
-        answer = asks(kind)
+        answer = asks(kind, args[1] if args[1:2] in (["repository"], ["limit"]) else "")
         with open(answers, "a") as file:
             file.write(f"{kind} {answer}\n")
         box({"claude": Claude, "codex": Codex}[kind](args))

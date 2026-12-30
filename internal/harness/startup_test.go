@@ -34,6 +34,13 @@ func TestReadStart(t *testing.T) {
 		"codex: hooks": {view: dialog(" Hooks need review", " 1 hook is new or changed.", " › 1. Review hooks", "   2. Trust all and continue", " enter confirm · esc skip"), kind: "hooks"},
 		"codex: update": {view: Screen{Styled: "  \x1b[1mUpdate available\x1b[0;2m · 0.180.0 → 999.0.0\x1b[0m\n  \x1b[2mRelease notes: https://github.com/openai/codex/releases/latest\x1b[0m\n\n" +
 			"\x1b[1;7m› 1. Update now (runs `npm install -g @openai/codex`)\n\x1b[0m  2. Skip\n  3. Skip until next version\n\n  \x1b[1menter\x1b[0;2m continue · \x1b[0;1mesc\x1b[0;2m skip\x1b[0m", CursorX: 1, CursorY: 18}, kind: "update"},
+		"repository trust": {view: dialog("Trust this repository?", "", " /work/new", "", " Files here can run code without asking. Learn more", "",
+			" ❯ No, exit", "   Yes, I trust this repository", "", footer, ""), kind: "choice"},
+		"usage limit": {view: dialog("No more requests for now", " Try again after 2 PM.", "", "   1. Keep waiting",
+			" › 2. Switch to another account", "", " ↑/↓ to navigate · enter to select · esc back", ""), kind: "choice"},
+		"clipped choice":   {view: dialog(" ↑ 3 more lines", " No more requests for now", "", " › 1. Keep waiting", "   2. Exit", "", footer), kind: "other"},
+		"missing question": {view: dialog(" ❯ 1. Keep waiting", "   2. Exit", "", footer), kind: "other"},
+
 		"one that is new":    {view: dialog(" May I?", " ❯ 1. Yes", footer), kind: "other"},
 		"a question it asks": {view: dialog(" Which colour?", " ❯ 1. Red", " Enter to select · ↑/↓ to navigate · Esc to cancel")},
 		"nothing yet":        {view: dialog("", "", "")},
@@ -43,7 +50,7 @@ func TestReadStart(t *testing.T) {
 		if got := ReadStart(tc.view); got.Wait.Kind != tc.kind || got.Box != tc.box || (got.Wait.Says == "") != (tc.kind == "") {
 			t.Errorf("%s: %+v, want %q", name, got, tc.kind)
 		}
-		if want := tc.kind == "trust" || tc.kind == "key" || tc.kind == "bypass" || tc.kind == "hooks"; ReadStart(tc.view).Wait.InChat() != want {
+		if want := tc.kind == "trust" || tc.kind == "key" || tc.kind == "bypass" || tc.kind == "hooks" || tc.kind == "choice"; ReadStart(tc.view).Wait.InChat() != want {
 			t.Errorf("%s: answered in Chat = %v", name, !want)
 		}
 		// Nobody but the user answers these, so nothing may take one for an input box.

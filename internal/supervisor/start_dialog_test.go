@@ -71,6 +71,42 @@ func TestStartQuestionIsAnsweredInChat(t *testing.T) {
 	}
 }
 
+func TestGenericStartupChoiceUsesEntireScreen(t *testing.T) {
+	k := newTalk(t)
+	k.in(t, "", "", time.Time{})
+	const question = "Trust this repository?\n\n /work/new\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this repository\n\n enter to confirm · esc to cancel"
+	k.view = harness.Screen{Styled: question + "\n\n", CursorX: 1, CursorY: 6}
+	got, err := k.AgentScreen(ctx, k.row.ID)
+	if err != nil || !got.Start || got.Cut || !strings.Contains(got.Text, "Trust this repository?") {
+		t.Fatalf("question in Chat: %+v, %v", got, err)
+	}
+	seen := Seen{got.Text, got.Reading}
+	k.view.Styled = " Another checkout is affected.\n" + k.view.Styled
+	if why, err := k.ChooseDialogLine(ctx, k.row.ID, "Yes, I trust this repository", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("changed scope: %q, %v; pressed %q", why, err, k.keys)
+	}
+	k.view.Styled = question + "\n\n"
+	if why, err := k.ChooseDialogLine(ctx, k.row.ID, "/work/new", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("non-option: %q, %v; pressed %q", why, err, k.keys)
+	}
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "y", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("unadvertised key: %q, %v; pressed %q", why, err, k.keys)
+	}
+	k.onKey = func(key string) error {
+		if key == "Down" {
+			k.view.Styled = strings.NewReplacer("❯ No", "  No", "  Yes", "❯ Yes").Replace(k.view.Styled)
+		}
+		return nil
+	}
+	if why, err := k.ChooseDialogLine(ctx, k.row.ID, "Yes, I trust this repository", seen); why != "" || err != nil || strings.Join(k.keys, " ") != "Down Enter" {
+		t.Fatalf("choose: %q, %v; pressed %q", why, err, k.keys)
+	}
+	after := Seen{k.view.Styled, got.Reading}
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "Enter", after); why != store.RefusedAnswered || err != nil || len(k.keys) != 2 {
+		t.Fatalf("repeated answer: %q, %v; pressed %q", why, err, k.keys)
+	}
+}
+
 // A login, and what is not known, stay with the terminal.
 func TestStartQuestionsForTheTerminal(t *testing.T) {
 	k := newTalk(t)

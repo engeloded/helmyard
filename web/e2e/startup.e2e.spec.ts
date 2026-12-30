@@ -14,6 +14,33 @@ for (const [device, options] of DEVICES) {
   test.describe(`a start that waits, on a ${device}`, () => {
     test.use({ ...options, serviceWorkers: 'block' })
 
+    for (const { recipe, title, choice, answer } of [
+      { recipe: 'claude-asks-repository', title: 'Trust this repository?', choice: /Yes, I trust this repository/, answer: 'claude Yes, I trust this repository' },
+      { recipe: 'codex-asks-limit', title: 'Usage paused', choice: /Go back/, answer: 'codex Go back' },
+    ]) {
+      test(`@small answers ${title} in Chat`, async ({ page }) => {
+        const answers = path.join(loadState().home, 'start-answers')
+        fs.rmSync(answers, { force: true })
+        const session = await launch(recipe, title)
+        try {
+          await authenticate(page)
+          await page.getByRole('region', { name: 'Needs you now' }).getByRole('link', { name: `Open session ${title}`, exact: true }).click()
+          const card = log(page).getByRole('region', { name: 'Permission request' })
+          await expect(card).toContainText(title)
+          await expect(message(page)).toHaveCount(0)
+          expect(fs.existsSync(answers)).toBe(false)
+          const option = card.getByRole('button', { name: choice })
+          await expect(option).toHaveAttribute('aria-disabled', 'false')
+          await option.click()
+          await expect.poll(() => fs.existsSync(answers) && fs.readFileSync(answers, 'utf8')).toBe(`${answer}\n`)
+          await expect(message(page)).toBeVisible()
+          await expect(page.locator('.xterm-screen')).toHaveCount(0)
+        } finally {
+          await kill(session.id)
+        }
+      })
+    }
+
     for (const agent of ['claude', 'codex'] as const) {
       for (const where of ['Chat', 'Terminal']) {
         test(`@small ${agent} is listed, needs the user and is answered in ${where}`, async ({ page }) => {

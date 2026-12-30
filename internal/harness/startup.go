@@ -20,7 +20,7 @@ type StartWait struct {
 // A login, a first setup and what is not known yet need the terminal.
 func (w StartWait) InChat() bool {
 	switch w.Kind {
-	case "trust", "key", "bypass", "hooks", HeldKind:
+	case "trust", "key", "bypass", "hooks", StartupChoiceKind, HeldKind:
 		return true
 	}
 	return false
@@ -81,9 +81,10 @@ var startQuestions = []struct {
 	{StartWait{"update", "its update question. In its terminal choose Skip: Update now closes Codex and ends this session"},
 		all(`updateavailable`, `skipuntilnextversion`)},
 	{logIn, all(`selectloginmethod|signinwith(chatgpt|devicecode)`)},
-	// One that is not known yet. A question in a conversation says "enter to select".
-	{StartWait{"other", "a question at its start. Answer in its terminal"}, all(`enter(to)?(confirm|continue)\b`)},
 }
+
+// A confirmation footer alone can signal a wait, but it does not establish what Enter would do.
+var otherStart = regexp.MustCompile(`(?i)enter(to)?(confirm|continue)\b`)
 
 func all(patterns ...string) []*regexp.Regexp {
 	out := make([]*regexp.Regexp, len(patterns))
@@ -114,6 +115,12 @@ func ReadStart(v Screen) StartScreen {
 		if matchesAll(q.patterns, text) {
 			return StartScreen{Wait: q.wait}
 		}
+	}
+	if _, ok := ReadStartupOptions(rows); ok {
+		return StartScreen{Wait: StartWait{StartupChoiceKind, "choose how the agent continues"}}
+	}
+	if otherStart.MatchString(text) {
+		return StartScreen{Wait: StartWait{"other", "a question at its start. Answer in its terminal"}}
 	}
 	return StartScreen{}
 }
