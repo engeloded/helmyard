@@ -136,11 +136,20 @@ func (e *Editor) Install(ctx context.Context, acceptLicense bool) error {
 	if _, err := e.recoverUpdate(ctx); err != nil {
 		return err
 	}
-	wanted, err := e.wanted()
+	old, err := readRecord(Dir(e.DataDir))
 	if err != nil {
 		return err
 	}
-	if _, _, err := e.readUnit(); err != nil {
+	_, hasUnit, err := e.readUnit()
+	if err != nil {
+		return err
+	}
+	if hasUnit && old.Version != "" && old.Version != e.Pin.Version {
+		candidate := *e
+		return candidate.replace(ctx, old)
+	}
+	wanted, err := e.wanted()
+	if err != nil {
 		return err
 	}
 	if err := appdir.Prepare(e.DataDir); err != nil {
@@ -291,7 +300,7 @@ func (e *Editor) Uninstall(ctx context.Context, purge bool) error {
 		return err
 	}
 	dir := Dir(e.DataDir)
-	paths := []string{e.cliDir(), filepath.Join(dir, "server"), filepath.Join(dir, recordName)}
+	paths := []string{e.cliDir(), filepath.Join(dir, "server"), filepath.Join(dir, recordName), filepath.Join(dir, attemptName)}
 	if purge {
 		paths = []string{dir}
 	}

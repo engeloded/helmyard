@@ -43,8 +43,16 @@ func pendingPath(dataDir string) string { return filepath.Join(Dir(dataDir), pen
 
 // Switching keeps new browser requests from reaching a replacement being tested.
 func Switching(dataDir string) bool {
-	_, err := os.Stat(pendingPath(dataDir))
-	return !errors.Is(err, fs.ErrNotExist)
+	hasPending, err := exists(pendingPath(dataDir))
+	if err != nil || !hasPending {
+		return err != nil
+	}
+	pending, err := readPending(dataDir)
+	if err != nil {
+		return true
+	}
+	current, err := readRecord(Dir(dataDir))
+	return err != nil || !pending.committed(current)
 }
 
 // Upgrade uses the approved publisher metadata, leaving the pinned installer available separately.
@@ -91,8 +99,14 @@ func (e *Editor) replace(ctx context.Context, old record) error {
 	if e.mac() {
 		e.Env = service.PlistEnvironment(unit)
 	}
+	if old.License.Version == e.Pin.Version && e.accepted.IsZero() {
+		e.accepted = old.License.AcceptedAt
+	}
 	wanted, err := e.wanted()
 	if err != nil {
+		return err
+	}
+	if err := e.cleanProfilePaths(); err != nil {
 		return err
 	}
 	if err := e.download(ctx, true); err != nil {
@@ -150,6 +164,10 @@ func (e *Editor) activate(ctx context.Context, wanted []byte) error {
 	if err := e.openAt(ctx, socket, true); err != nil {
 		return err
 	}
+	e.say("Preparing the settings and extensions for VS Code %s ...", e.Pin.Version)
+	if err := e.stageProfile(ctx); err != nil {
+		return err
+	}
 	e.say("Starting VS Code %s with your settings and extensions ...", e.Pin.Version)
 	if err := writeFile(path, wanted, 0o644); err != nil {
 		return err
@@ -181,13 +199,25 @@ func (e *Editor) clearPending() error {
 	if err := os.Remove(pendingPath(e.DataDir)); err != nil {
 		return err
 	}
-	return os.RemoveAll(filepath.Join(Dir(e.DataDir), trialName))
+	return e.cleanProfilePaths()
+}
+
+func (e *Editor) cleanProfilePaths() error {
+	dir := Dir(e.DataDir)
+	return errors.Join(
+		os.RemoveAll(filepath.Join(dir, trialName)),
+		os.RemoveAll(filepath.Join(dir, profileStage)),
+		os.RemoveAll(filepath.Join(dir, profileBackup)),
+		os.RemoveAll(filepath.Join(dir, profileAbsent)),
+		os.RemoveAll(filepath.Join(dir, profileDiscard)),
+	)
 }
 
 // Recover restores a replacement interrupted before the installed record was committed.
 func (e *Editor) Recover(ctx context.Context) (bool, error) {
-	if !Switching(e.DataDir) {
-		return false, nil
+	hasPending, err := exists(pendingPath(e.DataDir))
+	if err != nil || !hasPending {
+		return false, err
 	}
 	lock, err := update.Lock(e.DataDir)
 	if err != nil {
@@ -199,23 +229,33 @@ func (e *Editor) Recover(ctx context.Context) (bool, error) {
 	return e.recoverUpdate(ctx)
 }
 
+func readPending(dataDir string) (pendingUpdate, error) {
+	var pending pendingUpdate
+	raw, err := os.ReadFile(pendingPath(dataDir))
+	if err != nil {
+		return pending, err
+	}
+	err = json.Unmarshal(raw, &pending)
+	return pending, err
+}
+
+func (p pendingUpdate) committed(current record) bool {
+	return current.Version == p.Target && current.Commit == p.Commit && current != p.Previous
+}
+
 func (e *Editor) recoverUpdate(ctx context.Context) (bool, error) {
-	raw, err := os.ReadFile(pendingPath(e.DataDir))
+	pending, err := readPending(e.DataDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
-	var pending pendingUpdate
 	if err != nil {
-		return false, err
-	}
-	if err := json.Unmarshal(raw, &pending); err != nil {
 		return false, err
 	}
 	current, err := readRecord(Dir(e.DataDir))
 	if err != nil {
 		return false, err
 	}
-	if current.Version == pending.Target && current.Commit == pending.Commit {
+	if pending.committed(current) {
 		return false, e.clearPending()
 	}
 	if current != pending.Previous {
@@ -224,13 +264,22 @@ func (e *Editor) recoverUpdate(ctx context.Context) (bool, error) {
 	if _, _, err := e.readUnit(); err != nil {
 		return false, err
 	}
+	if err := e.restoreProfile(ctx); err != nil {
+		return false, err
+	}
 	if err := writeFile(e.unitPath(), pending.PreviousUnit, 0o644); err != nil {
 		return false, err
 	}
 	if err := e.restoreService(ctx, pending.WasActive, current.Socket); err != nil {
 		return false, err
 	}
-	return true, e.clearPending()
+	if err := e.clearPending(); err != nil {
+		if Switching(e.DataDir) {
+			return false, err
+		}
+		e.say("warning: %v", err)
+	}
+	return true, nil
 }
 
 func (e *Editor) restoreService(ctx context.Context, wasActive bool, socket string) error {

@@ -20,7 +20,7 @@ const data = (...parts: string[]) => path.join(run.state.env.HELMYARD_DATA_DIR, 
 const inService = () => fs.readFileSync(fixture('editor.pid'), 'utf8')
 
 const systemctl = () => `#!/usr/bin/python3
-import os, signal, subprocess, sys
+import os, re, signal, subprocess, sys
 root, args = ${JSON.stringify(root)}, sys.argv[1:]
 pidfile = os.path.join(root, "editor.pid")
 socket = os.path.join(root, "run", "helmyard-editor", "editor.sock")
@@ -41,10 +41,15 @@ elif "helmyard-editor.service" in args and "restart" in args:
     stop()
     os.makedirs(os.path.dirname(socket), 0o700, exist_ok=True)
     unit = open(os.path.join(os.environ["HOME"], ".config/systemd/user/helmyard-editor.service")).read()
-    is_unready = "/cli/${NEXT}/code" in unit and os.path.exists(os.path.join(root, "fail"))
+    profile = re.search(r'--server-data-dir "([^"]+)"', unit).group(1)
+    is_unready = "/cli/${NEXT}/code" in unit and not profile.endswith("update-trial") and os.path.exists(os.path.join(root, "fail"))
+    if is_unready:
+        with open(os.path.join(profile, "data", "Machine", "settings.json"), "w") as settings:
+            settings.write('{"editor.fontSize":99}')
+        open(os.path.join(root, "candidate-wrote-settings"), "w").close()
     child = subprocess.Popen([${JSON.stringify(process.execPath)}, ${JSON.stringify(FAKE)}, socket, "503" if is_unready else "200"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     open(pidfile, "w").write(str(child.pid))
-elif "helmyard-editor.service" in args and "disable" in args:
+elif "helmyard-editor.service" in args and ("disable" in args or "stop" in args):
     stop()
 `
 
@@ -131,6 +136,7 @@ test('checks in the background and on demand, then confirms, rolls back and retr
   expect(inService()).toBe(oldPID)
   fs.rmSync(fixture('hold'))
   await expect(panel.getByRole('alert')).toContainText(`Restored VS Code ${PIN}`, { timeout: 20_000 })
+  expect(fs.existsSync(fixture('candidate-wrote-settings'))).toBe(true)
   await expect(panel.getByRole('link', { name: 'Open the editor' })).toBeVisible()
   expect(fs.readFileSync(settings, 'utf8')).toBe('{"editor.fontSize":18}')
 

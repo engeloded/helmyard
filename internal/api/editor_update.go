@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log"
 	"net/http"
 
 	"github.com/engeloded/helmyard/internal/editor"
@@ -56,7 +57,41 @@ func (s *Server) startEditorUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e := s.cfg.Editor(&s.editorJob)
-	s.runEditorJob(w, r, editorUpgrade, offer.Version, func(ctx context.Context) error {
+	attempt := offer.Attempt()
+	s.runEditorJob(w, r, editorUpgrade, offer.Version, &attempt, func(ctx context.Context) error {
 		return e.Upgrade(ctx, offer)
 	})
+}
+
+// Recover the job view after the Editor transaction itself was recovered at startup.
+func (s *Server) restoreEditorAttempt() {
+	attempt, err := editor.ReadUpdateAttempt(s.cfg.DataDir)
+	if err != nil {
+		log.Printf("api: read the VS Code update result: %v", err)
+		return
+	}
+	if attempt == nil {
+		return
+	}
+	state := s.editorState()
+	if !state.Installed || state.Version != attempt.From && state.Version != attempt.To {
+		return
+	}
+	if !attempt.Finished {
+		attempt.Finished = true
+		switch {
+		case editor.Switching(s.cfg.DataDir):
+			attempt.Error = "Helmyard stopped during the update and VS Code still needs repair"
+		case state.Version != attempt.To || state.Commit != attempt.Commit:
+			attempt.Error = "Helmyard stopped during the update. VS Code " + state.Version + " remains installed"
+		}
+		s.saveEditorAttempt(*attempt)
+	}
+	s.editorJob = editorJob{action: editorUpgrade, version: attempt.To, started: attempt.Started, failure: attempt.Error}
+}
+
+func (s *Server) saveEditorAttempt(attempt editor.UpdateAttempt) {
+	if err := attempt.Save(s.cfg.DataDir); err != nil {
+		log.Printf("api: save the VS Code update result: %v", err)
+	}
 }

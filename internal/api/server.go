@@ -230,6 +230,9 @@ func New(cfg Config) (*Server, error) {
 		s.results.dir = filepath.Join(cfg.DataDir, chatResultsFolder)
 		s.results.prune(time.Now().Add(-keepResults)) // they hold message text
 	}
+	if cfg.Editor != nil && cfg.DataDir != "" {
+		s.restoreEditorAttempt()
+	}
 	s.startWatch()
 	pages := cfg.Pages
 	if pages == nil {

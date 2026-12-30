@@ -148,7 +148,7 @@ func (s *Server) installEditor(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard installs VS Code " + e.Pin.Version + " now: look at its license again", Reason: "editor_changed"})
 		return
 	}
-	s.runEditorJob(w, r, editorInstall, e.Pin.Version, func(ctx context.Context) error { return e.Install(ctx, true) })
+	s.runEditorJob(w, r, editorInstall, e.Pin.Version, nil, func(ctx context.Context) error { return e.Install(ctx, true) })
 }
 
 func (s *Server) uninstallEditor(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +157,7 @@ func (s *Server) uninstallEditor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e := s.cfg.Editor(&s.editorJob)
-	s.runEditorJob(w, r, editorUninstall, "", func(ctx context.Context) error { return e.Uninstall(ctx, false) })
+	s.runEditorJob(w, r, editorUninstall, "", nil, func(ctx context.Context) error { return e.Uninstall(ctx, false) })
 }
 
 func (s *Server) noEditor(w http.ResponseWriter) {
@@ -166,7 +166,7 @@ func (s *Server) noEditor(w http.ResponseWriter) {
 
 // runEditorJob answers at once. The end of the daemon cuts the job off; an install that is asked for
 // again completes it.
-func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action, version string, do func(context.Context) error) {
+func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action, version string, attempt *editor.UpdateAttempt, do func(context.Context) error) {
 	done, ok := s.begin(w, r)
 	if !ok {
 		return
@@ -184,6 +184,15 @@ func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action, ve
 		}
 		return
 	}
+	if attempt != nil {
+		attempt.Started = s.editorJob.view().Started
+		if err := attempt.Save(s.cfg.DataDir); err != nil {
+			s.editorJob.end(err)
+			done()
+			writeError(w, r, err)
+			return
+		}
+	}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	release := s.gate.hold(&canceler{cancel}, "")
 	go func() {
@@ -198,6 +207,13 @@ func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action, ve
 			log.Printf("api: editor %s: %v", action, err)
 		} else {
 			log.Printf("api: editor %s: done", action)
+		}
+		if attempt != nil {
+			attempt.Finished = true
+			if err != nil {
+				attempt.Error = err.Error()
+			}
+			s.saveEditorAttempt(*attempt)
 		}
 		s.editorJob.end(err)
 	}()

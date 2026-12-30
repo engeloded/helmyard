@@ -104,7 +104,7 @@ func (r *rig) run(_ context.Context, name string, args ...string) (string, error
 	case "systemctl --user restart " + UnitName:
 		r.stop()
 		r.listen()
-	case "systemctl --user disable --now " + UnitName, "launchctl bootout gui/501/local.helmyard.editor":
+	case "systemctl --user stop " + UnitName, "systemctl --user disable --now " + UnitName, "launchctl bootout gui/501/local.helmyard.editor":
 		r.stop()
 	case "launchctl bootstrap gui/501 " + r.e.unitPath():
 		r.listen()

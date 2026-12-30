@@ -226,3 +226,26 @@ func TestEditorUpdateRequiresAnOfferAndLicense(t *testing.T) {
 		t.Fatal("an unapproved VS Code update began")
 	}
 }
+
+func TestInterruptedEditorUpdateReappearsAfterDaemonRestart(t *testing.T) {
+	r := newRig(t)
+	r.editorHost()
+	r.editorAnswer("POST", "/api/editor/install", acceptEditor, 202)
+	r.jobDone()
+	attempt := editor.UpdateAttempt{From: "1.2.3", To: "1.2.4", Started: time.Now().UTC()}
+	r.check(attempt.Save(r.dir))
+
+	// Rebuild the in-memory job from the installed record and interrupted attempt.
+	r.server.restoreEditorAttempt()
+	answer := r.editorAnswer("GET", "/api/editor", "", 200)
+	if answer.Job == nil || answer.Job.Running || answer.Job.Action != "update" ||
+		answer.Job.Version != attempt.To || !answer.Job.Started.Equal(attempt.Started) ||
+		!strings.Contains(answer.Job.Error, "VS Code 1.2.3 remains installed") {
+		t.Fatalf("the interrupted job was lost: %+v", answer.Job)
+	}
+	saved, err := editor.ReadUpdateAttempt(r.dir)
+	r.check(err)
+	if saved == nil || !saved.Finished || saved.Error != answer.Job.Error {
+		t.Fatalf("the recovered outcome was not persisted: %+v", saved)
+	}
+}

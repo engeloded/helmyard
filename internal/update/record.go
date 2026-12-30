@@ -65,7 +65,7 @@ type Record struct {
 
 // Begin starts a record in the data folder.
 func Begin(dataDir, from, to string) (*Record, error) {
-	operation, err := Lock(dataDir)
+	operation, err := LockApp(dataDir)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func Begin(dataDir, from, to string) (*Record, error) {
 	if err != nil {
 		return nil, errors.Join(err, operation.Close())
 	}
-	lock, err := takeLock(file)
+	lock, err := takeLock(file, syscall.LOCK_EX)
 	if err != nil {
 		return nil, errors.Join(err, operation.Close())
 	}
@@ -90,6 +90,16 @@ func Begin(dataDir, from, to string) (*Record, error) {
 
 // Lock coordinates app upgrades with changes to the Editor, including CLI callers.
 func Lock(dataDir string) (*os.File, error) {
+	return lockOperation(dataDir, syscall.LOCK_EX)
+}
+
+// LockApp excludes Editor mutations while an app installer runs. App upgrades
+// can call a nested installer while still holding this read lock.
+func LockApp(dataDir string) (*os.File, error) {
+	return lockOperation(dataDir, syscall.LOCK_SH)
+}
+
+func lockOperation(dataDir string, mode int) (*os.File, error) {
 	// Lock the directory inode so an Editor install leaves no app update record behind.
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, err
@@ -98,13 +108,13 @@ func Lock(dataDir string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	return takeLock(dir)
+	return takeLock(dir, mode)
 }
 
-func takeLock(lock *os.File) (*os.File, error) {
+func takeLock(lock *os.File, mode int) (*os.File, error) {
 	var err error
 	for try := 1; ; try++ {
-		if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		if err = syscall.Flock(int(lock.Fd()), mode|syscall.LOCK_NB); err == nil {
 			break
 		}
 		if try == lockTries || !errors.Is(err, syscall.EWOULDBLOCK) {

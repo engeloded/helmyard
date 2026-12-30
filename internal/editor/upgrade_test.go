@@ -21,17 +21,19 @@ import (
 const nextVersion = "1.2.4"
 
 type publisher struct {
-	downloads     atomic.Int32
-	wrongDigest   atomic.Bool
-	changedCommit atomic.Bool
-	failCheck     atomic.Bool
+	downloads       atomic.Int32
+	wrongDigest     atomic.Bool
+	changedCommit   atomic.Bool
+	failCheck       atomic.Bool
+	pauseDownload   atomic.Bool
+	downloadStarted chan struct{}
 }
 
 func updateRig(t *testing.T) (*rig, *publisher, *Releases) {
 	t.Helper()
 	r := newRig(t)
 	r.check(r.install(true))
-	p := &publisher{}
+	p := &publisher{downloadStarted: make(chan struct{}, 1)}
 	sum := sha256.Sum256(r.archive)
 	web := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		const platformPath = "/cli-linux-x64/stable"
@@ -54,6 +56,11 @@ func updateRig(t *testing.T) (*rig, *publisher, *Releases) {
 			_ = json.NewEncoder(w).Encode(releaseMetadata{Version: nextVersion, Commit: commit, Digest: digest})
 		case "/commit:" + strings.Repeat("a", 40) + platformPath:
 			p.downloads.Add(1)
+			if p.pauseDownload.Load() {
+				p.downloadStarted <- struct{}{}
+				<-q.Context().Done()
+				return
+			}
 			_, _ = w.Write(r.archive)
 		default:
 			http.NotFound(w, q)
@@ -136,6 +143,8 @@ func TestEditorUpdateReadinessAndRollback(t *testing.T) {
 							cancel()
 						}
 					} else if scenario == "unready with user settings" && strings.Contains(string(unit), "/cli/"+nextVersion+"/code") {
+						r.check(os.WriteFile(settings, []byte("candidate changed the settings"), 0o600))
+						r.check(os.WriteFile(filepath.Join(filepath.Dir(settings), "new-extension"), nil, 0o600))
 						r.answers = []int{http.StatusServiceUnavailable}
 					} else {
 						r.answers = []int{http.StatusOK}
@@ -155,6 +164,9 @@ func TestEditorUpdateReadinessAndRollback(t *testing.T) {
 			}
 			raw, readErr := os.ReadFile(settings)
 			r.check(readErr)
+			if _, err := os.Stat(filepath.Join(filepath.Dir(settings), "new-extension")); !os.IsNotExist(err) {
+				t.Fatalf("failed candidate's profile was retained: %v", err)
+			}
 			record, readErr := readRecord(Dir(r.e.DataDir))
 			r.check(readErr)
 			if record.Version != want || record.License.Version != want || !r.state().Running() || Switching(r.e.DataDir) || string(raw) != "user settings" {
@@ -181,6 +193,39 @@ func TestEditorAndAppOperationsShareTheLock(t *testing.T) {
 	}
 }
 
+func TestCancelEditorDownloadLeavesTheWorkingServiceAndReleasesTheLock(t *testing.T) {
+	r, p, releases := updateRig(t)
+	offer := discovered(t, r, releases)
+	p.pauseDownload.Store(true)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- r.e.Upgrade(ctx, offer) }()
+	select {
+	case <-p.downloadStarted:
+	case err := <-done:
+		t.Fatalf("update ended before downloading: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the update did not request the approved artifact")
+	}
+	if app, err := update.Begin(r.e.DataDir, "1.0.0", "1.1.0"); !errors.Is(err, update.ErrBusy) {
+		if app != nil {
+			r.check(app.End(update.Failed, nil))
+		}
+		t.Fatalf("app update was admitted during an Editor download: %v", err)
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("the download did not cancel: %v", err)
+	}
+	if state := r.state(); state.Version != r.e.Pin.Version || !state.Running() || Switching(r.e.DataDir) || r.called("restart") != 1 {
+		t.Fatalf("canceling changed the Editor: %+v, service calls %v", state, r.calls)
+	}
+	app, err := update.Begin(r.e.DataDir, "1.0.0", "1.1.0")
+	r.check(err)
+	r.check(app.End(update.Done, nil))
+}
+
 func TestInterruptedEditorUpdateRecoversFromTheSavedUnit(t *testing.T) {
 	r, _, _ := updateRig(t)
 	old, err := readRecord(Dir(r.e.DataDir))
@@ -197,5 +242,54 @@ func TestInterruptedEditorUpdateRecoversFromTheSavedUnit(t *testing.T) {
 	r.check(err)
 	if !recovered || Switching(r.e.DataDir) || string(restored) != string(unit) || !r.state().Running() {
 		t.Fatal("interrupted replacement was not recovered")
+	}
+}
+
+func TestBundledReplacementRestoresTheWorkingEditor(t *testing.T) {
+	r, _, releases := updateRig(t)
+	offer := discovered(t, r, releases)
+	old := r.state()
+	next := *r.e
+	next.Pin = Pin{Version: offer.Version, Commit: offer.commit, SHA256: map[string]string{offer.platform: offer.digest}}
+	run := next.Run
+	next.Run = func(ctx context.Context, cmd string, args ...string) (string, error) {
+		if len(args) == 3 && args[1] == "restart" {
+			unit, _, err := r.e.readUnit()
+			r.check(err)
+			if strings.Contains(string(unit), offer.commit) {
+				r.answers = []int{http.StatusServiceUnavailable}
+			} else {
+				r.answers = []int{http.StatusOK}
+			}
+		}
+		return run(ctx, cmd, args...)
+	}
+	if err := next.Install(t.Context(), true); err == nil || !strings.Contains(err.Error(), "Restored VS Code "+old.Version) {
+		t.Fatalf("bundled replacement: %v", err)
+	}
+	if state := r.state(); state.Version != old.Version || !state.Running() || Switching(next.DataDir) {
+		t.Fatalf("bundled replacement displaced the working Editor: %+v", state)
+	}
+}
+
+func TestCommittedUpdateWithPendingCleanupCanServe(t *testing.T) {
+	r, _, _ := updateRig(t)
+	old, err := readRecord(Dir(r.e.DataDir))
+	r.check(err)
+	next := old
+	next.Version = nextVersion
+	next.Commit = strings.Repeat("a", 40)
+	r.check(r.e.savePending(pendingUpdate{Previous: old, Target: next.Version, Commit: next.Commit}))
+	if !Switching(r.e.DataDir) {
+		t.Fatal("uncommitted replacement reached the proxy")
+	}
+	r.check(next.save(Dir(r.e.DataDir)))
+	if Switching(r.e.DataDir) {
+		t.Fatal("a completed replacement was blocked by pending housekeeping")
+	}
+	recovered, err := r.e.Recover(t.Context())
+	r.check(err)
+	if recovered || Switching(r.e.DataDir) || r.state().Version != nextVersion {
+		t.Fatal("housekeeping rolled back a committed update")
 	}
 }

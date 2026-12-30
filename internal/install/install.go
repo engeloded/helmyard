@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/update"
 )
 
 const (
@@ -78,6 +80,27 @@ func Install(ctx context.Context, h *Host, o Options) error {
 		in.plan()
 		return nil
 	}
+	if err := in.apply(ctx); err != nil {
+		return err
+	}
+	return in.finish(ctx)
+}
+
+func (in *installation) apply(ctx context.Context) error {
+	in.m.note(missing(filepath.Dir(in.p.data)))
+	in.m.note(missing(filepath.Join(in.h.Home, ".local", "share")))
+	lock, err := lockAppInstall(in.p.data)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if in.stale != "" {
+		old, err := lockAppInstall(filepath.Dir(in.stale))
+		if err != nil {
+			return err
+		}
+		defer old.Close()
+	}
 	for _, s := range []struct {
 		name string
 		do   func(context.Context) error
@@ -88,11 +111,22 @@ func Install(ctx context.Context, h *Host, o Options) error {
 		if err := s.do(ctx); err != nil {
 			return err
 		}
-		if err := step(o.After, s.name); err != nil {
+		if err := step(in.o.After, s.name); err != nil {
 			return err
 		}
 	}
-	return in.finish(ctx)
+	return nil
+}
+
+func lockAppInstall(dataDir string) (*os.File, error) {
+	lock, err := update.LockApp(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if editor.Switching(dataDir) {
+		return nil, errors.Join(errors.New("VS Code has an interrupted update: retry it or repair VS Code first"), lock.Close())
+	}
+	return lock, nil
 }
 
 // prepare reads, checks and asks. It writes nothing.
@@ -260,8 +294,6 @@ func (in *installation) plan() {
 func (in *installation) save() error { return in.m.save(in.p.manifest()) }
 
 func (in *installation) begin(context.Context) error {
-	in.m.note(missing(filepath.Dir(in.p.data)))
-	in.m.note(missing(filepath.Join(in.h.Home, ".local", "share")))
 	if err := appdir.Prepare(in.p.data); err != nil {
 		return err
 	}
