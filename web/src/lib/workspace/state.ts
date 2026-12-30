@@ -10,7 +10,9 @@ export interface Pane {
 
 export interface Tab {
   id: number
-  /** What the user calls it; else it goes by its focused pane. */
+  /** The number assigned when the tab was created, used for its default name. */
+  number: number
+  /** The custom name, when one was given. */
   name?: string
   tree: Tree
   focused: number
@@ -26,6 +28,7 @@ export type Closed =
 export interface Workspace {
   /** The id of the next tab or pane. None is used twice. */
   next: number
+  nextTabNumber: number
   current: number
   tabs: Tab[]
   panes: Record<number, Pane>
@@ -40,10 +43,12 @@ export type Place = 'here' | 'tab' | Side
 
 const MOST_CLOSED = 10
 
+export const afterTabNumber = (number: number): number => number === Number.MAX_SAFE_INTEGER ? 1 : number + 1
+
 export const PICKER: Pane = { href: '' }
 
 export const startWith = (href: string): Workspace => ({
-  next: 3, current: 1, tabs: [{ id: 1, tree: 2, focused: 2, enlarged: false }], panes: { 2: { href } }, closed: [],
+  next: 3, nextTabNumber: 2, current: 1, tabs: [{ id: 1, number: 1, tree: 2, focused: 2, enlarged: false }], panes: { 2: { href } }, closed: [],
 })
 
 export const currentTab = (ws: Workspace): Tab => ws.tabs.find((tab) => tab.id === ws.current) ?? ws.tabs[0]
@@ -112,8 +117,12 @@ export function placePane(ws: Workspace, id: number, place: Place, target: numbe
   if (place === 'tab' && from && !hasMany(from)) return focusPane(ws, id)
   const free = detach(ws, id)
   if (place === 'tab' || !goal) {
-    const tab: Tab = { id: ws.next, tree: id, focused: id, enlarged: false }
-    return { ...free, next: ws.next + 1, tabs: [...free.tabs, tab], current: tab.id }
+    const used = new Set(ws.tabs.map((tab) => tab.number))
+    for (const entry of ws.closed) if (entry.kind === 'tab') used.add(entry.tab.number)
+    let number = ws.nextTabNumber
+    while (used.has(number)) number = afterTabNumber(number)
+    const tab: Tab = { id: ws.next, number, tree: id, focused: id, enlarged: false }
+    return { ...free, next: ws.next + 1, nextTabNumber: afterTabNumber(number), tabs: [...free.tabs, tab], current: tab.id }
   }
   const placed = withTab(free, goal.id, (tab) => ({
     ...tab, focused: id, enlarged: false, tree: place === 'here' ? replaceLeaf(tab.tree, target, id) : splitLeaf(tab.tree, target, id, place),

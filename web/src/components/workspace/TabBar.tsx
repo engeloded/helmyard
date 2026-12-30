@@ -6,8 +6,8 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import type { WorkspaceDesk } from '@/lib/workspace/desk'
 import { useSessionSource } from '@/hooks/useSessionSource'
-import { attendToNone, useTitles } from '@/lib/workspace/frames'
-import { nameOfPane, pageOf, tabWaits } from '@/lib/workspace/names'
+import { attendToNone } from '@/lib/workspace/frames'
+import { pageOf, tabWaits } from '@/lib/workspace/names'
 import { keysOf } from '@/lib/workspace/shortcuts'
 import { renameTab, type Tab } from '@/lib/workspace/state'
 import { getWorkspace, setWorkspace, useWorkspaceState } from '@/lib/workspace/store'
@@ -156,13 +156,12 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk }: TabItemP
 export function TabBar({ desk }: { desk: WorkspaceDesk }) {
   const ws = useWorkspaceState()
   const { sessions } = useSessionSource()
-  const titles = useTitles()
   return (
     <div data-tab-bar className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2 md:[@media(max-height:360px)_and_(pointer:fine)]:h-9">
       <ul aria-label="Tabs" className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
         {ws.tabs.map((tab) => {
           const { href } = ws.panes[tab.focused]
-          const name = tab.name ?? nameOfPane(href, titles[tab.focused], sessions)
+          const name = tab.name ?? `Tab ${tab.number}`
           return <TabItem key={tab.id} tab={tab} name={name} href={href} waits={tabWaits(ws, tab, sessions)} isCurrent={tab.id === ws.current} canClose={ws.tabs.length > 1} desk={desk} />
         })}
       </ul>
