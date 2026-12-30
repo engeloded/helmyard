@@ -170,9 +170,12 @@ func TestChatSend(t *testing.T) {
 		want    string
 		types   bool
 	}{
-		"delivered":       {body: `{"id":"` + chatID + `","text":" hello\n"}`, outcome: supervisor.Sent{SessionMessage: store.SessionMessage{Outcome: store.MessageDelivered}}, status: 200, want: `{"id":"` + chatID + `","outcome":"delivered"}`, types: true},
-		"a menu":          {body: `{"id":"` + chatID + `","text":"hello"}`, outcome: supervisor.Sent{SessionMessage: store.SessionMessage{Outcome: store.MessageDelivered}, OpenedMenu: true}, status: 200, want: `{"id":"` + chatID + `","opened_menu":true,"outcome":"delivered"}`, types: true},
-		"refused":         {body: `{"id":"` + chatID + `","text":"hello"}`, outcome: supervisor.Sent{SessionMessage: store.SessionMessage{Outcome: store.MessageRefused, Reason: store.RefusedDraft}}, status: 200, want: `{"id":"` + chatID + `","outcome":"refused","reason":"draft"}`, types: true},
+		"delivered": {body: `{"id":"` + chatID + `","text":" hello\n"}`, outcome: supervisor.Sent{SessionMessage: store.SessionMessage{Outcome: store.MessageDelivered}}, status: 200, want: `{"id":"` + chatID + `","outcome":"delivered"}`, types: true},
+		"a menu":    {body: `{"id":"` + chatID + `","text":"hello"}`, outcome: supervisor.Sent{SessionMessage: store.SessionMessage{Outcome: store.MessageDelivered}, OpenedMenu: true}, status: 200, want: `{"id":"` + chatID + `","opened_menu":true,"outcome":"delivered"}`, types: true},
+		"refused":   {body: `{"id":"` + chatID + `","text":"hello"}`, outcome: supervisor.Sent{SessionMessage: store.SessionMessage{Outcome: store.MessageRefused, Reason: store.RefusedDraft}}, status: 200, want: `{"id":"` + chatID + `","outcome":"refused","reason":"draft"}`, types: true},
+		"an agent error": {body: `{"id":"` + chatID + `","text":"hello"}`, outcome: supervisor.Sent{
+			SessionMessage: store.SessionMessage{Outcome: store.MessageRefused, Reason: store.RefusedNotSubmitted}, Detail: "Could not save the image",
+		}, status: 200, want: `{"detail":"Could not save the image","id":"` + chatID + `","outcome":"refused","reason":"not-submitted"}`, types: true},
 		"a fault":         {body: `{"id":"` + chatID + `","text":"hello"}`, err: errors.New("secret detail"), status: 500, want: `{"error":"The daemon could not do that."}`, types: true},
 		"no id":           {body: `{"text":"hello"}`, status: 400},
 		"empty":           {body: `{"id":"` + chatID + `","text":" \n"}`, status: 400},

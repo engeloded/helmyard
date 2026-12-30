@@ -13,6 +13,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +29,7 @@ import (
 	"github.com/engeloded/helmyard/internal/appdir"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/google/uuid"
 )
 
 // madeTitle is what the stand-in answers when Codex asks for a title.
@@ -381,5 +384,56 @@ func TestRealCodexNames(t *testing.T) {
 	r.wantLabel(labelled, "from the start")
 	if got := indexed(labelled).Text; got != "from the start" {
 		t.Errorf("Codex calls it %q", got)
+	}
+}
+
+// This tests the real TUI's pre-submit save failure and retry against a local API.
+// Only Codex's private temporary directory is made read-only.
+func TestRealCodexInputFailure(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	if err := os.Unsetenv("NO_COLOR"); err != nil {
+		t.Fatal(err)
+	}
+	r := newRealAgent(t, "HELMYARD_REAL_CODEX", store.HarnessCodex)
+	temp := filepath.Join(r.dir, "codex-temp")
+	if err := os.Mkdir(temp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	spec := r.agents["real"]
+	spec.Env = map[string]string{"TMPDIR": temp, "TERM": "xterm-256color", "COLORTERM": "truecolor"}
+	r.agents["real"] = spec
+	req := r.request("real")
+	req.Model = "gpt-5.4"
+	row := r.launched(req)
+	r.until(row, "the input box", func() bool {
+		r.reconcile()
+		return strings.Contains(r.screen(row), "›")
+	})
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	photo := filepath.Join(r.dir, "photo.png")
+	if err := os.WriteFile(photo, encoded.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(temp, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	msg := UserMessage{Text: "please inspect this test image", Photos: []string{photo}}
+	sent, err := r.SendFromChat(ctx, row.ID, uuid.NewString(), msg)
+	if err != nil || sent.Reason != store.RefusedNotSubmitted || !strings.Contains(sent.Detail, "Failed to paste image: Permission denied") {
+		t.Fatalf("want a paste error before submit, got %+v, %v\n%s", sent, err, r.screen(row))
+	}
+	if r.api.asked(msg.Text) {
+		t.Fatal("Codex submitted the message with the failed attachment")
+	}
+	if err := os.Chmod(temp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sent, err = r.SendFromChat(ctx, row.ID, uuid.NewString(), msg)
+	if err != nil || sent.Outcome != store.MessageDelivered || !r.api.asked(msg.Text) {
+		t.Fatalf("retry = %+v, %v\n%s", sent, err, r.screen(row))
 	}
 }

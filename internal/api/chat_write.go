@@ -231,6 +231,9 @@ func sentBody(sent supervisor.Sent) map[string]any {
 	if sent.Reason != "" {
 		body["reason"] = sent.Reason
 	}
+	if sent.Detail != "" {
+		body["detail"] = sent.Detail
+	}
 	if sent.OpenedMenu {
 		body["opened_menu"] = true
 	}

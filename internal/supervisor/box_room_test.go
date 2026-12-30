@@ -150,12 +150,12 @@ func TestSendALongMessageInALowWindow(t *testing.T) {
 				return nil
 			}
 			sent := k.send(t, UserMessage{Text: message})
-			want := store.MessageDelivered
+			want, reason := store.MessageDelivered, store.MessageRefusal("")
 			if tc.unsent {
-				want = store.MessageUnconfirmed
+				want, reason = store.MessageRefused, store.RefusedNotSubmitted
 			}
-			if sent.Outcome != want || (len(k.submitted) == 0) != tc.unsent {
-				t.Fatalf("outcome %q %q, want %q; sent %d", sent.Outcome, sent.Reason, want, len(k.submitted))
+			if sent.Outcome != want || sent.Reason != reason || (len(k.submitted) == 0) != tc.unsent {
+				t.Fatalf("outcome %q %q, want %q %q; sent %d", sent.Outcome, sent.Reason, want, reason, len(k.submitted))
 			}
 			if tc.asked == 0 {
 				tc.asked = tc.lent

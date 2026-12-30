@@ -50,6 +50,21 @@ describe('a draft', () => {
 })
 
 describe('sending', () => {
+  it('restores the exact text and photos when submission stopped before the send key', async () => {
+    api.uploadChatPhoto.mockResolvedValue('p.png')
+    api.sendChatMessage.mockResolvedValue({
+      id: 'x', outcome: 'refused', reason: 'not-submitted', detail: 'Could not save the image.',
+    })
+    const text = '  look at this\n  please  '
+    const box = written(text)
+    await box.addPhotos([picture()])
+    await box.send()
+    expect(box.get()).toMatchObject({
+      text, photos: ['p.png'], outgoing: undefined,
+      notice: { text: 'Could not save the image. Your message was not sent.' },
+    })
+  })
+
   it('sends once and empties the box', async () => {
     api.sendChatMessage.mockResolvedValue(sent('delivered'))
     const box = written(' hi\r\nyou\u0007 ')
@@ -60,6 +75,18 @@ describe('sending', () => {
     expect(api.sendChatMessage).toHaveBeenCalledWith('s1', { id: expect.stringMatching(/^[0-9a-f]{32}$/), text: 'hi\nyou', photos: [] })
     expect(box.get()).toMatchObject({ text: '', outgoing: undefined, notice: null })
     expect(localStorage).toHaveLength(0)
+  })
+
+  it('preserves a newer draft when no terminal error can be read', async () => {
+    api.sendChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'not-submitted' })
+    const box = written('  first')
+    void box.send()
+    box.write('newer')
+    await pass(0)
+    expect(box.get()).toMatchObject({
+      text: '  first\n\nnewer', outgoing: undefined,
+      notice: { text: expect.stringContaining('Your message was not sent.') },
+    })
   })
 
   it('gives the text back with the reason when the agent cannot take it', async () => {
@@ -188,6 +215,28 @@ describe('a message nobody could confirm', () => {
     expect(box.get()).toMatchObject({ text: '', outgoing: { text: 'go  on', state: 'unsure' } })
     return box
   }
+
+  it('keeps an uncertain photo draft when only its text appears in the conversation', async () => {
+    api.sendChatMessage.mockResolvedValue(sent('unconfirmed'))
+    api.uploadChatPhoto.mockResolvedValue('p.png')
+    const box = written('  caption  ')
+    await box.addPhotos([picture()])
+    await box.send(1000)
+    box.seen('caption', 2000)
+    expect(box.get().outgoing?.state).toBe('unsure')
+    box.edit()
+    expect(box.get()).toMatchObject({ text: '  caption  ', photos: ['p.png'], outgoing: undefined })
+  })
+
+  it('shows the reported error while preserving an uncertain draft', async () => {
+    api.sendChatMessage.mockResolvedValue(sent('unconfirmed', { detail: 'The input could not be read.' }))
+    const box = written('hello')
+    await box.send()
+    expect(box.get()).toMatchObject({
+      text: '', outgoing: { state: 'unsure', text: 'hello' },
+      notice: { text: 'The input could not be read.' },
+    })
+  })
 
   it('blocks the next one until the user decides', async () => {
     const box = await unsure()

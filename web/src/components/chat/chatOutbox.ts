@@ -67,6 +67,8 @@ export interface Outgoing extends Written {
   chosen?: boolean
   /** The text as written, where the daemon has to see it so (textToSend). `text` is what it types. */
   raw?: string
+  /** The textarea before cleaning, kept for putting the message back. */
+  draftText?: string
 }
 
 export interface Notice {
@@ -476,9 +478,10 @@ export class Outbox {
     if (shell && written.photos.length > 0) return this.set({ notice: { text: NO_PHOTOS } })
     if (shell && written.text === '!') return
     const id = lost && !editing && same(lost, { ...written, shell }) ? lost.id : randomId()
-    const raw = textToSend(this.state.text, written.text)
+    const draftText = this.state.text
+    const raw = textToSend(draftText, written.text)
     this.set({ text: '', photos: [], editing: undefined })
-    await this.deliver({ id, at: Date.now(), after, state: 'sending', now: now && !shell, edit: editing, ...(shell && { shell }), ...(raw !== written.text && { raw }), ...written })
+    await this.deliver({ id, at: Date.now(), after, state: 'sending', now: now && !shell, edit: editing, ...(shell && { shell }), ...(raw !== written.text && { raw }), ...(draftText !== written.text && { draftText }), ...written })
   }
 
   /** Sends a command from the menu. What is written stays in the box. */
@@ -538,6 +541,10 @@ export class Outbox {
     return this.check(outgoing.id)
   }
 
+  private original(outgoing: Outgoing): Outgoing {
+    return { ...outgoing, text: outgoing.draftText ?? outgoing.text }
+  }
+
   /** Gives a message back to where it was written. A Start is no text, so only the notice says
    *  what came of it: the user starts the plan again as it is then. */
   private giveBack(outgoing: Outgoing, notice: Notice | null = null) {
@@ -552,7 +559,7 @@ export class Outbox {
   readonly edit = () => {
     const { outgoing } = this.state
     if (outgoing?.apart) this.giveBack(outgoing)
-    else if (outgoing) this.set({ ...this.withDraft(outgoing.edit, this.before(outgoing)), outgoing: undefined, notice: null })
+    else if (outgoing) this.set({ ...this.withDraft(outgoing.edit, this.before(this.original(outgoing))), outgoing: undefined, notice: null })
   }
 
   /** Takes back a command that waits. Its text is back in the box where it was written, and in the
@@ -663,7 +670,7 @@ export class Outbox {
   readonly seen = (text: string, at: number) => {
     const { outgoing, shell } = this.state
     if (shell && at > (shell.after ?? 0) && bare(shell.text) === bare(text)) this.shellEnded()
-    if (outgoing?.state === 'unsure' && outgoing.after !== undefined && at > outgoing.after && bare(outgoing.text) === bare(text)) this.forget()
+    if (outgoing?.state === 'unsure' && outgoing.photos.length === 0 && outgoing.after !== undefined && at > outgoing.after && bare(outgoing.text) === bare(text)) this.forget()
   }
 
   /** Says whether the agent has the message. */
@@ -719,20 +726,23 @@ export class Outbox {
       }
       case 'refused':
         {
-          const notice = apart ? refusalApart(apart, sent.reason) : { ...refusalOf(sent.reason), ...(TO_CONFIRM.includes(sent.reason) && { confirm: outgoing.text }) }
+          const notice = apart ? refusalApart(apart, sent.reason) : { ...refusalOf(sent.reason, sent.detail), ...(TO_CONFIRM.includes(sent.reason) && { confirm: outgoing.text }) }
           if (outgoing.chosen) this.set({ outgoing: undefined, notice })
-          else this.giveBack(outgoing, notice)
+          else this.giveBack(sent.reason === 'not-submitted' ? this.original(outgoing) : outgoing, notice)
         }
         return false
       case 'unconfirmed':
-        this.unsure(outgoing)
+        this.unsure(outgoing, sent.detail)
         return false
     }
   }
 
-  private unsure(outgoing: Outgoing) {
-    if (outgoing.apart) this.giveBack(outgoing, { text: wordsFor(outgoing.apart).unknown })
-    else this.set({ outgoing: { ...outgoing, state: 'unsure' } })
+  private unsure(outgoing: Outgoing, detail?: string) {
+    if (outgoing.apart) {
+      this.giveBack(outgoing, { text: [detail, wordsFor(outgoing.apart).unknown].filter(Boolean).join(' ') })
+      return
+    }
+    this.set({ outgoing: { ...outgoing, state: 'unsure' }, ...(detail && { notice: { text: detail } }) })
   }
 
   /** The agent went back, or nothing has changed, or nobody knows. In the first case what is left
@@ -744,8 +754,8 @@ export class Outbox {
       return false
     }
     if (sent.outcome === 'refused') {
-      const why = sent.reason === 'draft' ? 'The message box in Terminal still holds the old text. Delete it there, then send this.' : refusalOf(sent.reason).text
-      this.set({ ...this.withDraft(edit, message), outgoing: undefined, notice: { text: `The agent went back to before your earlier message, but this was not sent. ${why}` } })
+      const why = sent.reason === 'draft' ? 'The message box in Terminal still holds the old text. Delete it there, then send this.' : refusalOf(sent.reason, sent.detail).text
+      this.set({ ...this.withDraft(edit, sent.reason === 'not-submitted' ? this.original(message) : message), outgoing: undefined, notice: { text: `The agent went back to before your earlier message, but this was not sent. ${why}` } })
       return false
     }
     this.set({ ...this.withDraft(edit), outgoing: message })

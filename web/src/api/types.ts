@@ -922,7 +922,7 @@ export interface ChatMessage {
   photos: string[]
 }
 
-export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'unanswered' | 'unseen' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
+export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'not-submitted' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'unanswered' | 'unseen' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
 
 /** Something that a message can call by its name, such as "/compact". */
 export interface ChatCommand {
@@ -955,6 +955,8 @@ export interface ChatSent {
   outcome: 'delivered' | 'unconfirmed' | 'refused' | 'waiting'
   /** Why nothing was typed. */
   reason?: ChatRefusal
+  /** An error the agent displayed while Helmyard was composing the message. */
+  detail?: string
   /** The command waits in the terminal for a choice. */
   opened_menu?: boolean
   /** The agent works, and keeps the message until it reads it. */

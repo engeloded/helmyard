@@ -118,7 +118,8 @@ class Codex:
         self.file.write(json.dumps({"timestamp": now(), "type": kind, "payload": payload}) + "\n")
 
 
-def box(agent):
+def box(agent, reject_photo=False):
+    error = ""
     text, photos, held = "", [], None  # held: the line under the cursor
 
     def draw(*_):
@@ -129,7 +130,7 @@ def box(agent):
         shown = "".join(f"[Image #{n}] " for n, _ in enumerate(photos, 1)) + text
         rows = shown.split("\n")
         rule = "─" * os.get_terminal_size(1).columns
-        lines = ["● ready", "", rule, f"{agent.marker} {rows[0]}", *("  " + row for row in rows[1:]), rule, "  ? for shortcuts"]
+        lines = [error or "● ready", "", rule, f"{agent.marker} {rows[0]}", *("  " + row for row in rows[1:]), rule, "  ? for shortcuts"]
         os.write(1, ("\x1b[H\x1b[2J" + "\r\n".join(lines) + f"\x1b[{3 + len(rows)};{3 + len(rows[-1])}H").encode())
 
     tty.setraw(0)
@@ -149,7 +150,12 @@ def box(agent):
                     held = None
                 continue
             if pasted.startswith("/") and os.path.isfile(pasted):
-                photos.append(pasted)
+                if reject_photo:
+                    error = ("■ Could not accept the attachment" if isinstance(agent, Codex)
+                             else "  ⎿  Error: Could not accept the attachment")
+                    reject_photo = False
+                else:
+                    photos.append(pasted)
             elif pasted:
                 text += pasted
             elif key == "\r" and text.strip() == "/clear":
@@ -227,7 +233,7 @@ def main():
         elif line[0] == "runs":
             running = subprocess.Popen(["bash", *line[1:]])  # kept, since it goes on
         elif line[0] == "box":
-            box(agent)
+            box(agent, reject_photo="reject-photo" in line[1:])
         else:
             agent.name(line[0])
 

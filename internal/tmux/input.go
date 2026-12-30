@@ -19,8 +19,8 @@ const (
 	submitWait = 5 * time.Second
 )
 
-// ErrNotSubmitted means the text was pasted, but Enter was not pressed.
-var ErrNotSubmitted = errors.New("tmux: the text was pasted but not sent")
+// ErrNotSubmitted means Submit stopped before invoking the submit key. Some input can remain.
+var ErrNotSubmitted = errors.New("tmux: the submit key was not pressed")
 
 // View reads a pane and its cursor in one step, so both are of one moment. It has only what the
 // agent itself shows, without its side pane.
@@ -105,20 +105,23 @@ func (s *Server) pastePhotos(ctx context.Context, pane Pane, photos []string) er
 // once ready says so.
 func (s *Server) Submit(ctx context.Context, pane Pane, photos []string, text string, ready func() string) error {
 	if !validPane.MatchString(pane.ID) {
-		return fmt.Errorf("tmux: %q is not an exact pane", pane.ID)
+		return fmt.Errorf("%w: %q is not an exact pane", ErrNotSubmitted, pane.ID)
 	}
 	if err := s.pastePhotos(ctx, pane, photos); err != nil {
-		return err
+		if errors.Is(err, ErrNotSubmitted) {
+			return err
+		}
+		return errors.Join(ErrNotSubmitted, err)
 	}
 	if text != "" {
 		if err := s.paste(ctx, pane.ID, text); err != nil {
-			return err
+			return errors.Join(ErrNotSubmitted, err)
 		}
 	}
 	for deadline := time.Now().Add(submitWait); ; {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return errors.Join(ErrNotSubmitted, ctx.Err())
 		case <-time.After(submitDelay):
 		}
 		if key := ready(); key != "" {

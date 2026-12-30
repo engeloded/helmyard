@@ -137,8 +137,8 @@ func TestDeliverShellLine(t *testing.T) {
 		"no mark":                          {message: UserMessage{Text: "ls", Shell: true}, outcome: store.MessageRefused, reason: store.RefusedNotFound},
 		"a message to shell mode":          {message: UserMessage{Text: "rm -rf x"}, box: shellBox{shell: true}, outcome: store.MessageRefused, reason: store.RefusedShellMode, left: true},
 		"a message to a shell line":        {message: UserMessage{Text: "rm -rf x"}, box: shellBox{shell: true, text: "ls"}, outcome: store.MessageRefused, reason: store.RefusedShellMode, left: true},
-		"shell mode came with the text":    {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell = true }, outcome: store.MessageUnconfirmed, keys: pressed},
-		"the user's own line came":         {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell, b.text = true, "make" }, outcome: store.MessageUnconfirmed, left: true},
+		"shell mode came with the text":    {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell = true }, outcome: store.MessageRefused, reason: store.RefusedNotSubmitted, keys: pressed},
+		"the user's own line came":         {message: UserMessage{Text: "hello"}, meanwhile: func(b *shellBox, _ func(string)) { b.shell, b.text = true, "make" }, outcome: store.MessageRefused, reason: store.RefusedNotSubmitted, left: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := newTalk(t)

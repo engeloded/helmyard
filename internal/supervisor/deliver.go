@@ -95,6 +95,8 @@ func (e errand) busy(why store.MessageRefusal) store.MessageRefusal {
 type delivery struct {
 	outcome store.MessageOutcome
 	why     store.MessageRefusal // "" unless refused
+	// detail is text shown by the agent during composition, for Chat only.
+	detail string
 	// menu says that a command waits on the screen for the user to choose something.
 	menu bool
 	// queued says that the agent keeps the message until it reads it.
@@ -125,12 +127,12 @@ func (s *Supervisor) deliver(ctx context.Context, id string, e errand) delivery 
 func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed func()) delivery {
 	room := &boxRoom{s: s}
 	defer room.close()
-	to, refusal, err := s.typeAndRelease(ctx, id, room, e, typed)
+	to, refusal, detail, err := s.typeAndRelease(ctx, id, room, e, typed)
 	if !e.shell && !(e.byUser && harness.IsCommand(e.text)) {
 		room.close() // only command receipts recheck the text in the box
 	}
 	if refusal != "" {
-		return delivery{outcome: store.MessageRefused, why: refusal, err: err}
+		return delivery{outcome: store.MessageRefused, why: refusal, detail: detail, err: err}
 	}
 	if err != nil {
 		return delivery{outcome: store.MessageUnconfirmed, err: err}
@@ -149,9 +151,28 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 	return d
 }
 
-func (s *Supervisor) typeAndRelease(ctx context.Context, id string, room *boxRoom, e errand, typed func()) (recipient, store.MessageRefusal, error) {
+func (s *Supervisor) typeAndRelease(ctx context.Context, id string, room *boxRoom, e errand, typed func()) (recipient, store.MessageRefusal, string, error) {
 	defer typed() // also after a panic, or the session could not be stopped or resumed any more
-	return s.typeMessage(ctx, id, room, e)
+	to, refusal, err := s.typeMessage(ctx, id, room, e)
+	if !errors.Is(err, tmux.ErrNotSubmitted) || !e.byUser || e.shell {
+		return to, refusal, "", err
+	}
+	return to, store.RefusedNotSubmitted, s.inputFailure(ctx, to), nil
+}
+
+// inputFailure only attributes fresh terminal output while the conversation has not moved.
+// The caller determines delivery independently, even when the screen offers an explanation.
+func (s *Supervisor) inputFailure(ctx context.Context, to recipient) string {
+	if over, err := turnsOver(to.talks); err != nil || !over || grew(to.talks) {
+		return ""
+	}
+	look, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	shown, err := s.input.View(look, to.pane)
+	if err != nil {
+		return ""
+	}
+	return harness.NewInputError(to.row.Harness, to.beforeInput, shown)
 }
 
 // typeMessage checks the session and types the text. The caller sees to it that nobody can kill or
@@ -270,7 +291,8 @@ type recipient struct {
 	talks []conversation
 	queue harness.Queue
 	// boxLabel is what the rule above its input box said when that was found empty.
-	boxLabel string
+	boxLabel    string
+	beforeInput harness.Screen
 	// above is what a menu that Chat opened has above it, see openedMenus.
 	above string
 }
@@ -367,7 +389,7 @@ func (s *Supervisor) checkIdle(ctx context.Context, to *recipient, e errand) (st
 	}
 	switch harness.ReadComposer(shown) {
 	case harness.ComposerEmpty:
-		to.boxLabel = harness.BoxLabel(shown)
+		to.boxLabel, to.beforeInput = harness.BoxLabel(shown), shown
 		return "", nil
 	case harness.ComposerElsewhere:
 		return elsewhere(shown), nil
