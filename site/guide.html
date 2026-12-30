@@ -53,7 +53,7 @@
 <main id="main">
 <section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Get started with Helmyard</h1>
 <p class="lead">From the install to the first agent that works for you, then the daily things. To reach it from a phone, go on to <a href="phone.html">the phone guide</a> afterwards.</p></div></section>
-<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#install">Install</a></li><li><a href="#login">Log in</a></li><li><a href="#setup">First setup</a></li><li><a href="#session">Start a session</a></li><li><a href="#answer">Answer the agent</a></li><li><a href="#chat">Work in Chat</a></li><li><a href="#changes">See what changed</a></li><li><a href="#terminal">Use the terminal</a></li><li><a href="#resume">Find and resume</a></li><li><a href="#simple">Use the simple view</a></li><li><a href="#alerts">Get alerts</a></li><li><a href="#servers">Connect another server</a></li><li><a href="#reboot">After a reboot</a></li><li><a href="#scripts">Use it from scripts</a></li><li><a href="#update">Update or remove</a></li><li><a href="#trouble">Fix a problem</a></li></ol></nav><article>
+<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#install">Install</a></li><li><a href="#login">Log in</a></li><li><a href="#setup">First setup</a></li><li><a href="#session">Start a session</a></li><li><a href="#answer">Answer the agent</a></li><li><a href="#chat">Work in Chat</a></li><li><a href="#changes">See what changed</a></li><li><a href="#terminal">Use the terminal</a></li><li><a href="#resume">Find and resume</a></li><li><a href="#sessions">Switch between sessions</a></li><li><a href="#alerts">Get alerts</a></li><li><a href="#servers">Connect another server</a></li><li><a href="#reboot">After a reboot</a></li><li><a href="#scripts">Use it from scripts</a></li><li><a href="#update">Update or remove</a></li><li><a href="#trouble">Fix a problem</a></li></ol></nav><article>
 <section id="install"><h2>Install</h2>
 <p>You need Linux on x86_64 with a systemd user session, or a Mac. You also need tmux 3.2 or later, bash and curl, and Claude Code, Codex or both, installed and logged in. With git, Helmyard can show what the agents changed.</p>
 <p>Run this as yourself. It refuses to run as root.</p>
@@ -74,7 +74,7 @@
 <section id="setup"><h2>First setup</h2>
 <p>A new install opens a short setup. You can pass each step by and change everything later in the Settings.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-setup-agents.webp" width="780" height="1520"><img class="shot" src="img/desk-setup-agents.webp" width="1600" height="1000" alt="The first step of the setup lists Claude Code and Codex as found" loading="lazy"></picture><figcaption>It shows the agents it found. One that runs through a wrapper can be added.</figcaption></figure>
-<p>The next steps ask about permissions, your project folders, alerts and what happens after a reboot. In the last one you choose between two views, the full and the simple one.</p>
+<p>The next steps ask about permissions, your project folders, alerts and what happens after a reboot.</p>
 <h3>Take the hooks</h3>
 <p>The hooks are how Claude Code and Codex tell Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left alone.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-setup-hooks.webp" width="780" height="1520"><img class="shot" src="img/desk-setup-hooks.webp" width="1600" height="1000" alt="The setup shows each hook it would add, above the button Install hooks" loading="lazy"></picture><figcaption>Press Install hooks. For Codex you may be asked to approve them.</figcaption></figure>
@@ -84,7 +84,7 @@
 </section>
 
 <section id="session"><h2>Start a session</h2>
-<p>Press <strong>New</strong>. Choose the agent and a folder, write the first message and press Launch.</p>
+<p>Choose <strong>New session</strong> in the sidebar, or open <strong>Sessions</strong> on a phone and tap <strong>New session</strong>. Choose the agent and a folder, write the first message and press Launch.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-new.webp" width="780" height="1520"><img class="shot" src="img/desk-new.webp" width="1600" height="1000" alt="The form for a new session, with agent, model, permission mode, folder, name and prompt" loading="lazy"></picture><figcaption>Model and effort can stay as they are. Then the agent’s own settings count.</figcaption></figure>
 <p>The permission mode says what the agent may do without asking. Manual asks before it changes a file or runs most commands. Bypass permissions, called <code>yolo</code> in the configuration, never asks.</p>
 <p>From a terminal it is one line:</p>
@@ -92,7 +92,7 @@
 </section>
 
 <section id="answer"><h2>Answer the agent</h2>
-<p>A session that waits for you turns amber and moves to the top of the home page. Open it, and Chat shows what the agent wants.</p>
+<p>Look under <strong>Needs you now</strong> in Overview for sessions waiting on you. They move to the top of the session list, too. Open one to see its request in Chat.</p>
 <h3>A permission request</h3>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-permission.webp" width="780" height="1520"><img class="shot" src="img/desk-permission.webp" width="1600" height="1000" alt="A permission request in Chat with a command and three choices" loading="lazy"></picture><figcaption>Read the command, then choose. The choices are the agent’s own.</figcaption></figure>
 <h3>A question</h3>
@@ -105,7 +105,7 @@
 <section id="chat"><h2>Work in Chat</h2>
 <ul>
 <li><strong>Write while it works.</strong> Your message is queued until the agent can take it. Stop interrupts the agent.</li>
-<li><strong>Attach photos</strong> with the button beside the message.</li>
+<li><strong>Attach photos</strong> with the button beside the message. Codex images included in the conversation open with a tap or click.</li>
 <li><strong>Run a shell command</strong> by starting the line with <code>!</code>, as in the agent’s own terminal. Claude then answers it, which costs a turn.</li>
 <li><strong>Use the agent’s commands,</strong> skills and MCP server menu from the button for commands.</li>
 <li><strong>Go back</strong> by editing an earlier message. The agent goes on from there.</li>
@@ -116,8 +116,8 @@
 </section>
 
 <section id="changes"><h2>See what changed</h2>
-<p>The panel at the side shows the branch, the changed files and the last commits. Press a file to see its diff. Branch compares with the point where the branch left the main one.</p>
-<figure><picture><source media="(max-width:560px)" srcset="img/phone-diff.webp" width="780" height="1520"><img class="shot" src="img/desk-diff.webp" width="1600" height="1000" alt="Chat on the left and the diff of a changed file on the right" loading="lazy"></picture><figcaption>Helmyard only reads git here. It commits nothing.</figcaption></figure>
+<p>Open <strong>Changes</strong> to see the branch, the changed files and the last commits. On a phone this opens over the session. Press a file to see its diff. Branch compares with the point where the branch left the main one.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-diff.webp" width="780" height="1520"><img class="shot" src="img/desk-diff.webp" width="1600" height="1000" alt="The diff of a file changed during the conversation" loading="lazy"></picture><figcaption>Helmyard only reads git here. It commits nothing.</figcaption></figure>
 </section>
 
 <section id="terminal"><h2>Use the terminal</h2>
@@ -129,15 +129,18 @@
 <section id="resume"><h2>Find and resume</h2>
 <p>Ctrl+K, or Cmd+K on a Mac, finds sessions, projects, settings and actions.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-search.webp" width="780" height="1520"><img class="shot" src="img/desk-search.webp" width="1600" height="1000" alt="The search finds a live session and offers to start an agent in its project" loading="lazy"></picture><figcaption>It also starts an agent in a project.</figcaption></figure>
-<p>Resume lists the past conversations that Claude Code and Codex have on this machine, including the ones you never started from Helmyard.</p>
+<p>Choose <strong>Resume a conversation</strong> from the sidebar or search. It lists past Claude Code and Codex conversations on this machine, including ones you started in a terminal.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-resume.webp" width="780" height="1520"><img class="shot" src="img/desk-resume.webp" width="1600" height="1000" alt="The list of past conversations, with a search" loading="lazy"></picture><figcaption>Search by words, folder or branch, then pick one to continue it.</figcaption></figure>
 </section>
 
-<section id="simple"><h2>Use the simple view</h2>
-<p>There are two views of the same pages. In the simple one your sessions stay at the side, and those that need you are on top.</p>
-<figure><picture><source media="(max-width:560px)" srcset="img/phone-simple.webp" width="780" height="1520"><img class="shot" src="img/desk-simple.webp" width="1600" height="1000" alt="The simple view: the sessions at the side, those that need an answer on top, and an open conversation" loading="lazy"></picture><figcaption>On a phone the list is a page of its own, and the first one.</figcaption></figure>
-<p>Switch with the button beside the theme, or under Settings, General. Each browser keeps its own choice.</p>
-<p>F6 goes from the page to the list and back, except in a terminal, which keeps that key. In the list, use the arrows, or type the beginning of a name.</p>
+<section id="sessions"><h2 id="simple">Switch between sessions</h2>
+<p>On a wide screen the sidebar keeps your sessions beside the page. Collapse it to a column of initials if you need the space. On a phone, tap <strong>Sessions</strong> from Overview to open the drawer. Use <strong>Session list</strong> from Overview or the back arrow in Chat or Terminal to see the full list.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-sessions.webp" width="780" height="1520"><img class="shot" src="img/desk-sessions.webp" width="1600" height="1000" alt="Session list with waiting agents at the top" loading="lazy"></picture><figcaption>Waiting sessions rise to the top. Finished turns are marked until you look.</figcaption></figure>
+<p>F6 goes from the page to the sidebar and back. In a terminal the key goes to the program running there. Use the arrows in the list, or type the beginning of a name.</p>
+<h3>Open a tab or split the page</h3>
+<p>On a wide screen, use <strong>New tab</strong> to open another view of Helmyard. Use <strong>Split this view</strong> to put two panes side by side or one above the other. For example, keep Chat and Terminal open together. Closing a tab or a pane leaves the session running.</p>
+<h3>Manage a session</h3>
+<p>Open the session’s menu to rename it, copy its tmux command with <strong>Attach</strong>, or end it. <strong>Restart</strong> starts an idle agent again in the same conversation, once the conversation exists. <strong>End session</strong> stops the agent and closes the terminal. You can resume the conversation later.</p>
 </section>
 
 <section id="alerts"><h2>Get alerts</h2>
@@ -148,8 +151,9 @@
 
 <section id="servers"><h2>Connect another server</h2>
 <p>One Helmyard can show the sessions of others, so that only the first has to be reachable from your phone. Run Helmyard on both.</p>
-<p>Open Settings, Servers, and choose Add server. Enter the SSH address. Use HTTPS or the local app when SSH needs a password, passphrase, or host verification. Review the restricted key before approving it, or choose Use existing SSH setup to reuse the hub’s configuration without installing a key.</p>
-<figure><picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="The home page with the sessions of two servers, a filter above them, and the server’s name on each" loading="lazy"></picture><figcaption>Each session names its server, and the filter shows those of one. You can also start new ones there.</figcaption></figure>
+<p>Under <strong>Settings → Servers</strong>, choose <strong>Add server</strong>. Enter an SSH alias, <code>user@host</code>, or an SSH URL for a custom port. Press <strong>Connect over SSH</strong>. Use HTTPS or open Helmyard on the hub itself to answer SSH prompts. Verify an unfamiliar host’s fingerprint before trusting it.</p>
+<p>Review the restricted key before choosing <strong>Install key and add server</strong>. If you choose <strong>Use existing SSH setup</strong>, the hub must be able to reconnect without prompts.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="Sessions from two servers, with server names and a filter" loading="lazy"></picture><figcaption>Each session names its server, and the filter shows those of one. You can also start new ones there.</figcaption></figure>
 <div class="note"><p><strong>Whoever is logged in to the first Helmyard can run programs on the connected machines too.</strong></p></div>
 <p>Questions of a connected server come to the same bell. While the first machine sleeps or is off, it sends nothing.</p>
 <p>Settings, Servers shows how each connection stands. Press Remove there to end a connection.</p>
