@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {EventEmitter, once} from 'node:events';
+import {EventEmitter} from 'node:events';
 import {mkdir, readFile, readdir, readlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -15,9 +15,7 @@ export async function startPipe(executable, profile) {
     '--no-default-browser-check', '--disable-background-networking', '--use-mock-keychain',
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank',
   ], {stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], env: {HOME: profile, TMPDIR: process.env.TMPDIR ?? profile, PATH: '/usr/bin:/bin'}});
-  const exited = once(child, 'exit');
-  // Awaited in close(). Handle an early spawn error even when startup has yet to finish.
-  exited.catch(() => {});
+  const closed = new Promise(resolve => child.once('close', () => resolve(true)));
   const events = new EventEmitter();
   const pending = new Map();
   let lastId = 0;
@@ -76,17 +74,20 @@ export async function startPipe(executable, profile) {
 
   async function close() {
     child.stdio[3].end();
-    await Promise.race([exited, delay(1500, null, {ref: false})]);
-    if (child.exitCode === null && child.signalCode === null) child.kill();
-    await Promise.race([exited, delay(1500, null, {ref: false})]);
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-    await exited;
+    for (const signal of ['SIGTERM', 'SIGKILL']) {
+      if (await Promise.race([closed, delay(1500, false, {ref: false})])) return;
+      if (child.pid && child.exitCode === null && child.signalCode === null) child.kill(signal);
+    }
+    if (!await Promise.race([closed, delay(1500, false, {ref: false})])) {
+      throw new Error('Owned Chromium did not close after termination');
+    }
   }
 
   try {
     const version = await command('Browser.getVersion');
     assert.equal(version.product, product);
     assert.equal(version.revision, `@${engine}`);
+    console.log(`Inspected runtime ${version.product}, engine ${version.revision}`);
     const {targetInfos} = await command('Target.getTargets');
     const [primary, ...extras] = targetInfos.filter(info => info.type === 'page');
     assert(primary && extras.length === 0, 'Expected one owned page at startup');

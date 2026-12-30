@@ -61,11 +61,21 @@ async function listen(server) {
   return `127.0.0.1:${server.address().port}`;
 }
 
-function tlsFiles(privateDir) {
+async function tlsFiles(privateDir) {
   const key = join(privateDir, 'key.pem');
   const cert = join(privateDir, 'cert.pem');
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj',
-    '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert],
+  const config = join(privateDir, 'openssl.cnf');
+  await writeFile(config, `[req]
+prompt = no
+distinguished_name = fixture_name
+x509_extensions = fixture_extensions
+[fixture_name]
+CN = 127.0.0.1
+[fixture_extensions]
+subjectAltName = IP:127.0.0.1
+`, {mode: 0o600});
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-config', config, '-keyout', key, '-out', cert],
   {stdio: 'ignore'});
   return Promise.all([readFile(key), readFile(cert)]).then(([key, cert]) => ({key, cert}));
 }
@@ -100,7 +110,6 @@ void update();
 `;
 
 export async function startFixture(source, executable, scratch) {
-  const privateDir = await mkdtemp(join(scratch, 'fixture-'));
   const owned = httpServer(targetHTTP);
   const credentials = randomBytes(32).toString('hex');
   const credentialCookie = `hy_fixture=${credentials}`;
@@ -120,6 +129,7 @@ export async function startFixture(source, executable, scratch) {
   const cspMeta = /<meta\s+http-equiv="Content-Security-Policy"\s+content="[^"]+">/g;
   assert.equal([...inspector.matchAll(cspMeta)].length, 1);
   assert.equal([...app.matchAll(cspMeta)].length, 1);
+  const privateDir = await mkdtemp(join(scratch, 'fixture-'));
   let pipe, control, hosted, authority, origin, prefix, websocket, targetOrigin;
   let alive = true;
   let lease = 0;
@@ -230,7 +240,11 @@ export async function startFixture(source, executable, scratch) {
     websocket = `wss://${authority}/inspect`;
     prefix = `/devtools/${digest}/`;
   } catch (error) {
-    await close();
+    try {
+      await close();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], 'Hosted fixture startup and cleanup failed');
+    }
     throw error;
   }
 
@@ -367,9 +381,14 @@ export async function startFixture(source, executable, scratch) {
       await new Promise((resolve, reject) => {
         const request = httpsRequest(`${origin}/logout`, {method: 'POST', headers: user, rejectUnauthorized: false}, res => {
           res.resume();
-          assert.equal(res.statusCode, 204);
+          if (res.statusCode !== 204) {
+            reject(new Error(`Fixture logout returned HTTP ${res.statusCode}`));
+            return;
+          }
+          res.once('error', reject);
           res.once('end', resolve);
         });
+        request.setTimeout(6000, () => request.destroy(new Error('Fixture logout timed out')));
         request.on('error', reject);
         request.end();
       });

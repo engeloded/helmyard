@@ -10,7 +10,7 @@ const require = createRequire(new URL('../../../web/package.json', import.meta.u
 const {chromium, firefox, webkit} = require('playwright');
 const {expect} = require('@playwright/test');
 const playwright = {chromium, firefox, webkit};
-const fixture = await startFixture(source, executable, scratch);
+const fixture = await startFixture(source, executable, process.env.TMPDIR ?? scratch);
 try {
   for (const name of engines.length ? engines : Object.keys(playwright)) {
     const browser = await playwright[name].launch();
@@ -130,7 +130,7 @@ async function extendedPanels(page, inspector, tab) {
   console.log('Chromium Network: fixture request and response body');
 
   await selectTab(inspector, tab, 'Sources');
-  await page.keyboard.press('Control+p');
+  await page.keyboard.press('ControlOrMeta+p');
   await inspector.getByRole('option', {name: /^target\.js /}).click();
   const line = inspector.locator('.cm-lineNumbers .cm-gutterElement').getByText('7', {exact: true});
   await line.click();

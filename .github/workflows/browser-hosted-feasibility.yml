@@ -1,0 +1,156 @@
+name: Browser hosted DevTools feasibility
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - .github/workflows/browser-hosted-feasibility.yml
+      - packaging/browser-devtools.sh
+      - test/browser-feasibility/hosted-devtools/**
+      - test/browser-feasibility/run.sh
+      - web/package.json
+      - web/package-lock.json
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  produce:
+    name: Build pinned hosted frontend on Linux x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      archive-sha256: ${{ steps.bundle.outputs.archive-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.5'
+      - name: Build and verify digest-addressed inspector
+        id: bundle
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -s)/$(uname -m)" = Linux/x86_64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -c 'import sys, zlib; print(f"Python {sys.version.split()[0]}, zlib build {zlib.ZLIB_VERSION}, runtime {zlib.ZLIB_RUNTIME_VERSION}")'
+          repo=$PWD
+          build=$(mktemp -d "$RUNNER_TEMP/hy-devtools.XXXXXXXX")
+          trap 'rm -rf -- "$build"' EXIT
+          payload="$RUNNER_TEMP/helmyard-hosted-input"
+          mkdir "$payload" "$build/tmp"
+          export TMPDIR="$build/tmp" DEPOT_TOOLS_UPDATE=0
+          export CIPD_CACHE_DIR="$build/cipd-cache" VPYTHON_VIRTUALENV_ROOT="$build/vpython"
+          export VPYTHON_BYPASS='manually managed python not supported by chrome operations'
+          bootstrap=5155865cca5e79641f6f1c731279a428e2aa1b63
+          frontend=40da9a2f224cd64c35cc55d804891e70885339ba
+          git init "$build/depot_tools"
+          git -C "$build/depot_tools" fetch --depth=1 \
+            https://chromium.googlesource.com/chromium/tools/depot_tools.git "$bootstrap"
+          git -C "$build/depot_tools" checkout --detach FETCH_HEAD
+          test "$(git -C "$build/depot_tools" rev-parse HEAD)" = "$bootstrap"
+          export PATH="$build/depot_tools:$PATH"
+          cd "$build"
+          cat > .gclient <<'GCLIENT'
+          solutions = [
+            {"name": "devtools-frontend",
+             "url": "https://chromium.googlesource.com/devtools/devtools-frontend.git",
+             "deps_file": "DEPS", "managed": False, "custom_deps": {}, "custom_vars": {}},
+          ]
+          GCLIENT
+          gclient sync --no-history --jobs 2 --revision "devtools-frontend@$frontend"
+          cd devtools-frontend
+          test "$(git rev-parse HEAD)" = "$frontend"
+          printf '%s  DEPS\n' 4a588aa493581cf0a97a5c09ec0707c7f5a15ea6a2f034bc93e1a5d321ddbb15 | sha256sum -c -
+          printf '%s  package-lock.json\n' 7d04d8330113af39995515492c896661a1d9071c0f759b6bc2c7a9bc9f2dd8a5 | sha256sum -c -
+          buildtools/linux64/gn gen out/Hosted \
+            --args='is_debug=false devtools_bundle=true use_remoteexec=false use_siso=false'
+          third_party/ninja/ninja -C out/Hosted -j 3 devtools_frontend_resources
+          bash "$repo/packaging/browser-devtools.sh" "$PWD" "$payload/devtools.tar.gz"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 3 --max-time 60 \
+            --max-filesize 1000000 -o "$payload/ws.tgz" https://registry.npmjs.org/ws/-/ws-8.21.0.tgz
+          archive_sha=$(sha256sum "$payload/devtools.tar.gz" | cut -d ' ' -f 1)
+          python3 "$repo/test/browser-feasibility/hosted-devtools/verify-artifact.py" "$payload" "$archive_sha"
+          printf 'archive-sha256=%s\n' "$archive_sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: helmyard-hosted-input-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/helmyard-hosted-input/devtools.tar.gz
+            ${{ runner.temp }}/helmyard-hosted-input/ws.tgz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  native:
+    name: ${{ matrix.runner }} hosted inspector
+    needs: produce
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04-arm
+            platform: Linux/aarch64
+          - runner: macos-15
+            platform: Darwin/arm64
+          - runner: macos-15-intel
+            platform: Darwin/x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.2'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.produce.outputs.artifact-id }}
+          path: ${{ runner.temp }}/helmyard-hosted-input
+          digest-mismatch: error
+          merge-multiple: true
+      - name: Verify host and install locked Playwright Chromium shell
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+          npm_config_cache: ${{ runner.temp }}/helmyard-hosted-npm-cache
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -s)/$(uname -m)" = "$EXPECTED_PLATFORM"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object web/package.json)" = 0789e8eed1877ac7de1ec2e822f83eaf2917e0bb
+          test "$(git hash-object web/package-lock.json)" = 064dca78d751fbea87b4d1bcc3da154222ab7869
+          openssl version
+          cd web
+          npm ci --ignore-scripts --no-audit --no-fund
+          if [[ $(uname -s) == Linux ]]; then
+              node ./node_modules/@playwright/test/cli.js install --with-deps --only-shell chromium
+          else
+              node ./node_modules/@playwright/test/cli.js install --only-shell chromium
+          fi
+      - name: Exercise upstream inspector against staged native Chromium
+        env:
+          BROWSER_DEVTOOLS_ARCHIVE_SHA256: ${{ needs.produce.outputs.archive-sha256 }}
+          HELMYARD_BROWSER_FEASIBILITY_TMP: ${{ runner.temp }}
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+          FIXTURE_TRACE: '1'
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$BROWSER_DEVTOOLS_ARCHIVE_SHA256"
+          node --version
+          node test/browser-feasibility/hosted-devtools/bridge.test.mjs
+          bash test/browser-feasibility/run.sh --hosted "$RUNNER_TEMP/helmyard-hosted-input"
