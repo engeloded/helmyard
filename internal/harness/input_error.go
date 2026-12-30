@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/engeloded/helmyard/internal/store"
@@ -18,10 +17,20 @@ func NewInputError(kind store.Harness, before, after Screen) string {
 		return ""
 	}
 	last := now[len(now)-1]
-	if slices.Contains(was, last) {
+	if errorCopies(now, last) <= errorCopies(was, last) {
 		return ""
 	}
 	return last
+}
+
+func errorCopies(rows []string, detail string) int {
+	count := 0
+	for _, row := range rows {
+		if row == detail {
+			count++
+		}
+	}
+	return count
 }
 
 // inputErrors reads error rows from each agent's presentation, without matching particular

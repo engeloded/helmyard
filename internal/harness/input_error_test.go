@@ -18,7 +18,7 @@ func TestNewInputError(t *testing.T) {
 		{"claude new", store.HarnessClaude, "", "  ⎿  Error: Could not add image", "Error: Could not add image"},
 		{"old", store.HarnessCodex, "■ Old fault", "a line\n■ Old fault", ""},
 		{"output without an error marker", store.HarnessCodex, "", "• Error: this is regular output", ""},
-		{"identical error already visible", store.HarnessCodex, "■ Old fault", "■ Old fault\n■ Old fault", ""},
+		{"repeated error", store.HarnessCodex, "■ Old fault", "■ Old fault\n■ Old fault", "Old fault"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			view := func(history string) Screen {

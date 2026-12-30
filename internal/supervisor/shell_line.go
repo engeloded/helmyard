@@ -184,7 +184,7 @@ func (s *Supervisor) submitShellLine(ctx, typing context.Context, room *boxRoom,
 	cleared := false
 	clearErr := guard.Do("taking a shell line out of the box", func() error {
 		shown, err := s.input.View(ctx, to.pane)
-		cleared = err == nil && holdsPartOf(shown, e.text) && s.clearBox(ctx, to)
+		cleared = err == nil && holdsPartOf(shown, e.text) && !s.terminalUsedSince(ctx, to) && s.clearBox(ctx, to)
 		return err
 	})
 	if !cleared {
@@ -193,12 +193,12 @@ func (s *Supervisor) submitShellLine(ctx, typing context.Context, room *boxRoom,
 	return why, err
 }
 
-// holdsPartOf reports that what is in the input box came from that line, whole or in part, also when
-// somebody typed more to it. Anything else there is the user's own.
+// holdsPartOf reports that what is visible is a part of the pasted line. Text added
+// around the paste belongs to the user.
 func holdsPartOf(v harness.Screen, line string) bool {
 	text, ok := harness.BoxText(v)
 	text, line = harness.Bare(text), harness.Bare(line)
-	return ok && (strings.Contains(line, text) || strings.Contains(harness.ShellMark+text, line) || pastes.MatchString(text))
+	return ok && (strings.Contains(line, text) || pastes.FindString(text) == text)
 }
 
 // awaitShellLine waits until the line left the input box, which is when it runs. The conversation

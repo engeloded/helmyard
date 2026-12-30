@@ -115,6 +115,7 @@ interface Pending {
 interface LineOfMine {
   id: string
   text: string
+  draftText?: string
   after?: number
 }
 
@@ -399,7 +400,6 @@ export class Outbox {
     return { text: join(shell && !since.text.trim() ? text : asMessage(text), since.text), photos: [...new Set([...photos, ...since.photos])] }
   }
 
-  /** What the agent can give back, as it was written. */
   readonly known = () => this.state.queued ?? []
 
   /** Stops the agent, has it read at once what it has queued, or takes that back. */
@@ -600,10 +600,10 @@ export class Outbox {
 
   /** Puts the text of a command that did not run into the box, and says why when that is no wish of
    *  the user. What is said already stays. */
-  private lineBack({ id, text }: { id: string; text: string }, why = '') {
+  private lineBack({ id, text, draftText = text }: LineOfMine, why = '') {
     const { waiting, editing, notice, gone } = this.state
     this.done.add(id)
-    const line = { text, photos: [], shell: true }
+    const line = { text: draftText, photos: [], shell: true }
     const joined = (editing?.draft ?? this.state).text.trim() !== ''
     const more = [why, joined && JOINED].filter(Boolean).join(' ')
     this.set({
@@ -659,7 +659,7 @@ export class Outbox {
     }
     const { waiting, outgoing } = this.state
     if (waiting?.id !== id || found.outcome === 'waiting') return
-    const { text, after } = waiting
+    const { text, after, draftText } = waiting
     const over = { waiting: undefined, lineOver: id }
     switch (found.outcome) {
       case 'delivered':
@@ -669,7 +669,7 @@ export class Outbox {
         // Shown in the place of a message that is on its way, once that has arrived.
         if (outgoing) return
         this.done.add(id)
-        this.set({ ...over, outgoing: { id, text, photos: [], shell: true, at: Date.now(), after, state: 'unsure' } })
+        this.set({ ...over, outgoing: { id, text, photos: [], shell: true, at: Date.now(), after, draftText, state: 'unsure' } })
         return
       case 'refused':
         this.lineBack(waiting, found.reason === 'shell-cancelled' ? '' : refusalOf(found.reason).text)
@@ -697,8 +697,8 @@ export class Outbox {
     const { apart } = outgoing
     switch (sent.outcome) {
       case 'waiting': {
-        const { text, after } = outgoing
-        this.set({ outgoing: undefined, waiting: { id, text, after } })
+        const { text, after, draftText } = outgoing
+        this.set({ outgoing: undefined, waiting: { id, text, after, draftText } })
         void this.followLine(id)
         return true
       }
