@@ -133,7 +133,8 @@ re-runs nothing.
 
 It tells you when checks fail, when a pull request can be merged and when somebody asks for your review. Each of these is a
 kind of its own under "Notify me about". The first read is silent, and one that is ready has to stay so for a moment before it
-rings. The bell and the pop-up lead to the row, and the row leads to GitHub.
+rings. Select a row or follow a notification to open the pull request details in Helmyard. Close the details to return to
+the list with its filter. Use **Open on GitHub** to open the pull request in a new browser tab.
 
 GitHub is asked every five minutes, every minute while checks run, and when you press the button on the page, which counts
 once in ten seconds. The list has the 50 pull requests that changed last. Connected servers do not pass their pull requests on.
