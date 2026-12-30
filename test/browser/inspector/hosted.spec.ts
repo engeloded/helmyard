@@ -5,7 +5,8 @@ import { prepareRuntime, startFixture } from './fixture'
 test('uses the matched hosted DevTools against the real Browser page', async ({ browser, browserName }) => {
   const fixture = await startFixture()
   try {
-    const run = await makeRun(() => config())
+    const coverage = process.env.HELMYARD_BROWSER_COVER_DIR
+    const run = await makeRun(() => config(), coverage ? { GOCOVERDIR: coverage } : {})
     try {
       const context = await browser.newContext({ storageState: run.storage, viewport: { width: 1720, height: 900 } })
       try {
@@ -13,6 +14,13 @@ test('uses the matched hosted DevTools against the real Browser page', async ({ 
         const page = await context.newPage()
         console.log(`Viewer ${browserName} ${browser.version()}`)
         await exercisePanels(page, run.state.baseURL, fixture, browserName)
+        const baseURL = run.state.baseURL
+        const runtime = baseURL + '/api/browser/runtime'
+        const remove = await context.request.post(runtime + '/remove', { headers: { Origin: baseURL }, data: {} })
+        expect(remove.status()).toBe(202)
+        await expect.poll(async () => (await (await context.request.get(runtime)).json()).installed).toBe(false)
+        await expect(page.getByRole('link', { name: 'Manage Chromium in Settings' })).toBeVisible()
+        console.log('Runtime removed through Settings API and Browser gated')
       } finally {
         await context.close()
       }

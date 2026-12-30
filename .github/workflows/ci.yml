@@ -120,11 +120,9 @@ jobs:
           go list ./... | grep -v '/packaging$' >"$RUNNER_TEMP/packages"
           xargs go test -race -p 2 -timeout 30m -covermode=atomic -coverprofile="$RUNNER_TEMP/go.cov" -json <"$RUNNER_TEMP/packages" |
               python3 .github/scripts/test_report.py go linux
-      - name: Coverage
-        run: .github/scripts/go_coverage.sh "$RUNNER_TEMP/go.cov"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-go
+          name: coverage-go-unit
           path: ${{ runner.temp }}/go.cov
 
   test-go-macos:
@@ -431,7 +429,8 @@ jobs:
       - name: Install and exercise the pinned native runtime
         run: |
           uname -srm
-          go test -tags browsernative -run '^TestNativeChromium$' -v ./internal/browser
+          go test -tags browsernative -run '^TestNativeChromium$' -v -covermode=atomic \
+            -coverpkg=./internal/browser/... -coverprofile="$RUNNER_TEMP/browser-native.cov" ./internal/browser
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.runner == 'macos-15' || matrix.runner == 'ubuntu-22.04'
         with:
@@ -459,7 +458,50 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends tmux
           web/node_modules/.bin/playwright install --with-deps chromium firefox
-          web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts --project chromium --project firefox
+          mkdir "$RUNNER_TEMP/helmyard-browser-cover"
+          go build -cover -covermode=atomic \
+            -o "$RUNNER_TEMP/helmyard-covered" ./cmd/helmyard
+          HELMYARD_E2E_BIN="$RUNNER_TEMP/helmyard-covered" \
+            HELMYARD_BROWSER_COVER_DIR="$RUNNER_TEMP/helmyard-browser-cover" \
+            web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts --project chromium --project firefox
+          go tool covdata textfmt -i="$RUNNER_TEMP/helmyard-browser-cover" -o="$RUNNER_TEMP/browser-hosted.cov"
+          test -s "$RUNNER_TEMP/browser-hosted.cov"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.runner == 'ubuntu-22.04'
+        with:
+          name: coverage-go-browser
+          path: |
+            ${{ runner.temp }}/browser-native.cov
+            ${{ runner.temp }}/browser-hosted.cov
+          if-no-files-found: error
+
+  coverage-go:
+    name: Go coverage
+    needs: [test-go-linux, browser-native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-go-*
+          path: ${{ runner.temp }}/go-coverage-input
+      - name: Check the existing coverage floor across unit and native Browser tests
+        run: |
+          input="$RUNNER_TEMP/go-coverage-input"
+          awk 'FNR != 1 || NR == 1' "$input/coverage-go-unit/go.cov" \
+            "$input/coverage-go-browser/browser-native.cov" \
+            "$input/coverage-go-browser/browser-hosted.cov" >"$RUNNER_TEMP/go.cov"
+          .github/scripts/go_coverage.sh "$RUNNER_TEMP/go.cov"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-go
+          path: ${{ runner.temp }}/go.cov
 
   # ---- The gate ----
 
@@ -481,6 +523,7 @@ jobs:
       - install
       - security
       - browser-native
+      - coverage-go
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
