@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.21)
+project(cef_probe LANGUAGES C CXX)
+list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
+find_package(CEF REQUIRED)
+add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" libcef_dll_wrapper)
+ADD_LOGICAL_TARGET(libcef_lib "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
+add_executable(cef_probe probe.cc)
+# The SDK places libcef beside the helper. Resolve it from the executable's
+# directory even when the browser runs with scratch as its working directory.
+list(REMOVE_ITEM CEF_LINKER_FLAGS "-Wl,-rpath,.")
+SET_EXECUTABLE_TARGET_PROPERTIES(cef_probe)
+target_link_libraries(cef_probe PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
+set_target_properties(cef_probe PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+COPY_FILES(cef_probe "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CMAKE_BINARY_DIR}")
+COPY_FILES(cef_probe "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CMAKE_BINARY_DIR}")

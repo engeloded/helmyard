@@ -1,0 +1,38 @@
+{
+  "purpose": "loopback-mechanism-only",
+  "publisher": "CEF Automated Builds (Spotify CDN)",
+  "catalog_url": "https://cef-builds.spotifycdn.com/index.json",
+  "catalog_observed": "2026-12-30",
+  "catalog_sha256": "8449ed5919cbba619f9c9c3d768951563b0a2f241bfe35f04e0212e8bcb08865",
+  "cef": {
+    "version": "150.0.26+g3457369+chromium-150.0.7871.323",
+    "revision": "34573699afcaa0ef039de4fcd52ae1eff62fdd75",
+    "catalog_channel": "stable",
+    "release_stream": "LTS"
+  },
+  "chromium": {
+    "version": "150.0.7871.323",
+    "revision": "f9bafaff6cd140ac12949071a417ed464f9808c5"
+  },
+  "devtools_frontend": {
+    "revision": "ec97cf3bbeea2cb623fbf97c4e3f22f5acb4d568",
+    "archive_sha256": "c35d3534edc6667ac8882c7d354ddcee7ac8924d1a4b8dad13a1b26400876dbc",
+    "manifest_sha256": "68834028d3ca9e70941cde8860b1e6351987ea4d9eafe8247c31f4b4dd6ade65"
+  },
+  "linux": {
+    "x86_64": {
+      "archive": "cef_binary_150.0.26+g3457369+chromium-150.0.7871.323_linux64_minimal.tar.xz",
+      "url": "https://cef-builds.spotifycdn.com/cef_binary_150.0.26%2Bg3457369%2Bchromium-150.0.7871.323_linux64_minimal.tar.xz",
+      "bytes": 246128720,
+      "publisher_sha1": "8653327ec3e8addc6b8fbbf649001002c58046e2",
+      "sha256": "dfe9a76588cbefa17a7d0fed37481eed933cb527a91cac844aa8995d6b055d86"
+    },
+    "aarch64": {
+      "archive": "cef_binary_150.0.26+g3457369+chromium-150.0.7871.323_linuxarm64_minimal.tar.xz",
+      "url": "https://cef-builds.spotifycdn.com/cef_binary_150.0.26%2Bg3457369%2Bchromium-150.0.7871.323_linuxarm64_minimal.tar.xz",
+      "bytes": 294465436,
+      "publisher_sha1": "eecd5c6c97a326c36b2d9664a8ab9381e424d807",
+      "sha256": "20c23398b2c8b7c4cd2a0922ee1730ec63810037acb824c8959d1cb273e58450"
+    }
+  }
+}
