@@ -265,6 +265,10 @@ func TestAnotherDialogInANewSession(t *testing.T) {
 		k := newSession(t)
 		opensMenu(t, k.Supervisor, k.row.ID, screens[name])
 		k.view = harness.Screen{Styled: now, CursorX: 1, CursorY: 3}
+		start, known, err := k.StartScreen(ctx, k.row.ID)
+		if err != nil || !known || start.Wait.Kind == harness.StartupChoiceKind {
+			t.Fatalf("a later menu must not become a startup wait: %+v, %v, %v", start, known, err)
+		}
 		got, err := k.AgentScreen(ctx, k.row.ID)
 		if err != nil || got.Hold != HoldNone || got.Text != "" {
 			t.Fatalf("%s: %+v, %v", name, got, err)

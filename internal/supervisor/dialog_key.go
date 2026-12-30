@@ -266,12 +266,12 @@ func (s *Supervisor) dialogRecipient(ctx context.Context, id string) (recipient,
 	}
 	wait := harness.ReadStart(shown).Wait
 	if wait.Kind == harness.StartupChoiceKind {
-		if pid, ready := s.boxSeen.Load(id); ready && pid == to.pane.PID {
-			return recipient{}, store.RefusedQuestion, nil
-		}
-		to.startupChoice = true
+		pid, ready := s.boxSeen.Load(id)
+		to.startupChoice = !ready || pid != to.pane.PID
+	} else if wait.InChat() {
+		return to, "", nil
 	}
-	if wait.InChat() || boxShown(shown) || s.openedInChat(to, shown) {
+	if to.startupChoice || boxShown(shown) || s.openedInChat(to, shown) {
 		return to, "", nil
 	}
 	return recipient{}, store.RefusedQuestion, nil
