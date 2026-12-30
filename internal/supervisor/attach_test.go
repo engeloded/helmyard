@@ -10,6 +10,33 @@ import (
 	"github.com/engeloded/helmyard/internal/store"
 )
 
+func TestTerminalPasteWaitsForChat(t *testing.T) {
+	r := newRig(t)
+	row := r.launched(r.request("plain-claude"))
+	r.started(1)
+	release, ok := r.sending.tryAcquire(row.ID)
+	if !ok {
+		t.Fatal("could not hold the send lock")
+	}
+	pasted := make(chan error, 1)
+	go func() { pasted <- r.PasteText(ctx, row.ID, "a photo path") }()
+	select {
+	case err := <-pasted:
+		release()
+		t.Fatalf("paste completed while Chat held the lock: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	select {
+	case err := <-pasted:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("paste did not finish after Chat released the lock")
+	}
+}
+
 func TestAttachNeedsALiveTerminal(t *testing.T) {
 	r := newRig(t)
 	row := r.launched(r.request("plain-claude"))

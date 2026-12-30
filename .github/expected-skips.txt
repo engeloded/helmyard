@@ -14,6 +14,8 @@ any      internal/chat TestInstalledCodexStillLogsItsText
 #     go test ./internal/supervisor -run 'TestReal.*Names'
 any      internal/supervisor TestRealClaudeNames
 any      internal/supervisor TestRealCodexNames
+# Uses Codex's real TUI with an unwritable private temp directory and a local model API.
+any      internal/supervisor TestRealCodexInputFailure
 
 # macOS has no systemd and no score for the memory killer.
 macos    internal/service TestSystemdReadsTheUnit

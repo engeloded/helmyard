@@ -221,6 +221,26 @@ func (s *Supervisor) otherUsedLater(ctx context.Context, sessionRowID, tmuxSessi
 	return false
 }
 
+// terminalUsedSince reports input or a claim on the terminal while a Chat send was in progress.
+// tmux reports outside clients' activity to the second, so the starting second counts.
+func (s *Supervisor) terminalUsedSince(ctx context.Context, to recipient) bool {
+	for _, v := range s.viewers.of(to.row.ID) {
+		if v.lastUse().After(to.inputSince) {
+			return true
+		}
+	}
+	clients, err := s.screens.Clients(ctx, to.row.TmuxSession)
+	if err != nil {
+		return true
+	}
+	for _, client := range clients {
+		if !s.viewers.ownsPID(client.PID) && !client.UsedAt.Before(to.inputSince.Truncate(time.Second)) {
+			return true
+		}
+	}
+	return false
+}
+
 // viewerLeft ends a viewer's client. If all others yield, the one used last gets the window first.
 func (s *Supervisor) viewerLeft(sessionRowID, tmuxSession string, gone *viewer) {
 	if !s.viewers.remove(sessionRowID, gone) {

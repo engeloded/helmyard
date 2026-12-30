@@ -9,6 +9,7 @@ const REFUSALS: Record<ChatRefusal, string> = {
   draft: 'The message box in Terminal holds text that was not sent. Send or delete it there first. Your message is still here.',
   subagent: 'Terminal shows a subagent. Go back to the main agent there, then send.',
   'side-pane': 'Terminal is in the pane beside the conversation. Leave it there, then send.',
+  'not-submitted': 'Helmyard could not finish putting the message into the agent’s input box. Your message was not sent.',
   command: 'The agent does not know this command. To send it as a message, begin with something other than "/".',
   terminal: 'This command ends the session or is about the terminal itself, so Chat does not send it. Use it in Terminal.',
   unsure: 'This leaves the conversation, or starts something beside it.',
@@ -34,4 +35,10 @@ const REFUSALS: Record<ChatRefusal, string> = {
   unfound: 'Helmyard did not find this message on the agent’s screen, or could not tell it from another one there. Nothing was changed, and your text is still here. You can go back in Terminal.',
 }
 
-export const refusalOf = (reason: ChatRefusal | undefined): Notice => ({ text: REFUSALS[reason ?? 'unchecked'], inTerminal: reason === 'subagent' || reason === 'side-pane' || reason === 'terminal' || reason?.startsWith('shell-') && reason !== 'shell-busy' })
+export function refusalOf(reason: ChatRefusal | undefined, detail?: string): Notice {
+  if (reason === 'not-submitted' && detail) {
+    const punctuation = /[.!?]$/.test(detail) ? '' : '.'
+    return { text: `${detail}${punctuation} Your message was not sent.` }
+  }
+  return { text: REFUSALS[reason ?? 'unchecked'], inTerminal: reason === 'subagent' || reason === 'side-pane' || reason === 'terminal' || reason?.startsWith('shell-') && reason !== 'shell-busy' }
+}

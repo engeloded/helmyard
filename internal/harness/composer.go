@@ -13,6 +13,7 @@ type Screen struct {
 	// Styled is the visible text with its SGR sequences, one line per row.
 	Styled           string
 	CursorX, CursorY int
+	Cols, Height     int // dimensions at capture, zero for a synthetic view
 	// CursorHidden says the application has hidden the terminal cursor.
 	CursorHidden bool
 	// History says that the pane has scrolled text out of its current view.
