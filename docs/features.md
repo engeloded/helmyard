@@ -158,7 +158,7 @@ bell, so questions and finished turns of a kind that is off are missing there.
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.
 
-A running Codex session also says how much of its five-hour and weekly quota is used, in the lists and on its page. Helmyard
+A running Codex session shows its quota usage in the session header. Helmyard
 reads that from what Codex wrote in the session's own file, so it is as old as the session's last answer.
 
 ## On a phone

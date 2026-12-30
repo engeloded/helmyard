@@ -1,6 +1,7 @@
 import { test, expect, type Page, type WebSocket } from '@playwright/test'
+import type { Snapshot } from '../src/api/types'
 import { start } from './model-talk'
-import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch } from './helpers'
+import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch, loadState } from './helpers'
 
 // A session's life from the list: attach, stop, find, resume and delete.
 
@@ -20,6 +21,34 @@ const choose = async (page: Page, id: string, action: string) => {
   await row(page, id).getByRole('button', { name: /^Actions for / }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).click()
 }
+
+test("Codex's quota appears in the session header only", async ({ page, isMobile }) => {
+  const session = await launch('codex', 'Quota example')
+  await page.routeWebSocket(/\/api\/ws$/, (ws) => {
+    ws.connectToServer().onMessage((message) => {
+      const frame = JSON.parse(String(message)) as { type: string; data: Snapshot }
+      if (frame.type !== 'derived') return ws.send(message)
+      const sessions = frame.data.sessions.map((one) => one.id === session.id ? {
+        ...one,
+        quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 61 }],
+      } : one)
+      ws.send(JSON.stringify({ ...frame, data: { ...frame.data, sessions } }))
+    })
+  })
+  try {
+    await page.goto(`${loadState().baseURL}/sessions/${session.id}?view=chat`)
+    const header = page.locator('[data-chat-header]')
+    await expect(header.getByRole('heading', { name: /Quota example/ })).toBeVisible()
+    await expect(header.locator('[data-quota]')).toContainText('week 61%')
+    if (isMobile) await page.getByRole('button', { name: /^All sessions/ }).click()
+    const list = isMobile ? page.getByRole('main') : page.getByRole('complementary', { name: 'Sidebar' })
+    const sessionRow = list.locator(`[data-session="${session.id}"]`)
+    await expect(sessionRow.getByRole('link', { name: /Quota example/ })).toBeVisible()
+    await expect(sessionRow.locator('[data-quota]')).toHaveCount(0)
+  } finally {
+    await kill(session.id)
+  }
+})
 
 test('a session is stopped, listed as ended, resumed and at last deleted', async ({ page }) => {
   const session = await launch('claude', 'the whole life')
