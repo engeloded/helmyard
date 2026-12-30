@@ -43,6 +43,29 @@ class FixturePipe(Pipe):
         self.ident = 0
         threading.Thread(target=self.read_messages, daemon=True).start()
 
+    def poll_frame(self, session):
+        def is_frame(event):
+            return event.get("method") == "Page.screencastFrame" and event.get("sessionId") == session
+
+        # Calls may have already buffered frames. Leave other events for their consumers.
+        for index, event in enumerate(self.events):
+            if is_frame(event):
+                del self.events[index]
+                return event["params"]
+
+        # A quiet surface has nothing to show. Never let it block this serial command pipe.
+        for _ in range(self.events.maxlen):
+            try:
+                event = self.messages.get_nowait()
+            except queue.Empty:
+                return None
+            if event is None:
+                raise RuntimeError("Chromium closed the debugger pipe")
+            if is_frame(event):
+                return event["params"]
+            self.events.append(event)
+        return None
+
 
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -69,7 +92,8 @@ class Site(http.server.BaseHTTPRequestHandler):
               }};
             </script>"""
         else:
-            markup = '<title>Second origin</title><div id="sample" style="background:#00c060"></div>'
+            markup = ('<title>Second origin</title><style>#motion { animation: none }</style>'
+                      '<div id="sample" style="background:#00c060"></div>')
         self.wfile.write(("<!doctype html>" + STYLE + markup).encode())
 
     def log_message(self, *_):
@@ -84,7 +108,9 @@ def send(value):
 def respond(pipe, session, site, proxy, command):
     kind = command["kind"]
     if kind == "frame":
-        frame = pipe.event("Page.screencastFrame", session)
+        frame = pipe.poll_frame(session)
+        if frame is None:
+            return {"jpeg": None}
         pipe.call("Page.screencastFrameAck", {"sessionId": frame["sessionId"]}, session)
         return {"jpeg": frame["data"]}
     if kind == "click":

@@ -2,7 +2,7 @@ export type ViewerCommand = { kind: 'frame' } | { kind: 'click'; x: number; y: n
 
 declare global {
   interface Window {
-    splitBrowser: (command: ViewerCommand) => Promise<{ jpeg?: string }>
+    splitBrowser: (command: ViewerCommand) => Promise<{ jpeg?: string | null }>
   }
 }
 
@@ -36,7 +36,13 @@ export function mountViewer(section: Element) {
   const colors = new Set<string>()
   async function draw() {
     while (canvas.isConnected) {
+      await new Promise(requestAnimationFrame)
+      if (!canvas.isConnected) return
       const { jpeg } = await request({ kind: 'frame' })
+      if (!canvas.isConnected) return
+      canvas.dataset.frameIdle = String(jpeg === null)
+      if (jpeg === null) continue
+      if (typeof jpeg !== 'string') throw new Error('Missing native frame payload')
       const frame = new Image()
       frame.src = `data:image/jpeg;base64,${jpeg}`
       await frame.decode()
@@ -49,7 +55,6 @@ export function mountViewer(section: Element) {
       canvas.dataset.motionColors = String(colors.size)
       const [r, g, b] = drawing.getImageData(276, 36, 1, 1).data
       canvas.dataset.sample = b > 170 && g < 130 ? 'blue' : g > 150 && b < 140 && r < 80 ? 'green' : 'other'
-      await new Promise(requestAnimationFrame)
     }
   }
   void draw().catch(fail)

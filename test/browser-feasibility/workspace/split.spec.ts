@@ -105,6 +105,8 @@ test('native pixels, trusted typing and cross-origin link in a real Helmyard age
       await expect(canvas).toHaveAttribute('data-sample', 'green')
       const linkedSandbox = await bridge.request<SandboxProof>({ kind: 'linkedSandbox' })
       expect(linkedSandbox).toEqual({ url: second, renderer: expect.any(Number) })
+      await expect(canvas).toHaveAttribute('data-frame-idle', 'true')
+      await expect(canvas).toHaveAttribute('data-sample', 'green')
       const committed = await status()
       expect(committed).toMatchObject({ frameId: started.frameId, targets: [target], observedTargets: [target] })
       expect(committed.hits).toEqual([[new URL(first).host, '/', 1], [new URL(second).host, '/linked', 1]])

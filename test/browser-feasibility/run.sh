@@ -3,29 +3,52 @@ set -euo pipefail
 
 mode=probe
 archive=
-if [[ ${1:-} == --split ]]; then
-    mode="split"
-    shift
-fi
+hosted_artifact=
+case "${1:-}" in
+    --split)
+        mode="split"
+        shift
+        ;;
+    --hosted)
+        if [[ -d ${2:-} ]]; then
+            mode=hosted
+            hosted_artifact=$(cd -- "$2" && pwd -P)
+            shift 2
+        fi
+        ;;
+esac
 if [[ ${1:-} == --archive && $# == 2 && -f ${2:-} ]]; then
     archive=$2
     shift 2
 fi
 if (( $# )); then
-    echo 'Usage: test/browser-feasibility/run.sh [--split] [--archive FILE]' >&2
+    echo 'Usage: test/browser-feasibility/run.sh [--split | --hosted ARTIFACT_DIR] [--archive FILE]' >&2
     exit 2
 fi
 
-scratch=$(mktemp -d "${HELMYARD_BROWSER_FEASIBILITY_TMP:-/tmp}/hy-b.XXXXXXXX")
+scratch_root=$(cd -- "${HELMYARD_BROWSER_FEASIBILITY_TMP:-/tmp}" && pwd -P)
+scratch=$(mktemp -d "$scratch_root/hy-b.XXXXXXXX")
 mount="$scratch/mount"
-mounted=0
+needs_detach=0
+hosted_short=
 cleanup() {
-    if (( mounted )); then
-        hdiutil detach "$mount" || return
+    local status=$1 cleanup_failed=0
+    if [[ -n $hosted_short ]]; then
+        rm -f -- "$hosted_short/scratch" || cleanup_failed=1
+        rmdir -- "$hosted_short" || cleanup_failed=1
     fi
-    rm -rf -- "$scratch"
+    if (( needs_detach )) && ! hdiutil detach "$mount"; then
+        printf 'Could not detach Chromium disk image. Staging retained at %s\n' "$scratch" >&2
+        cleanup_failed=1
+    else
+        rm -rf -- "$scratch" || cleanup_failed=1
+    fi
+    if (( status == 0 )); then
+        status=$cleanup_failed
+    fi
+    exit "$status"
 }
-trap cleanup EXIT
+trap 'cleanup "$?"' EXIT
 printf 'Probe checkout %s\n' "$(git rev-parse HEAD)"
 uname -smr
 
@@ -86,8 +109,8 @@ if [[ $kind == linux ]]; then
 else
     mkdir "$mount"
     mv "$scratch/archive" "$scratch/chromium.dmg"
+    needs_detach=1
     hdiutil attach "$scratch/chromium.dmg" -readonly -nobrowse -mountpoint "$mount"
-    mounted=1
     app="$scratch/Chromium.app"
     # Strip Finder metadata from the copy while retaining the embedded code signature.
     ditto --norsrc "$mount/Chromium.app" "$app"
@@ -102,8 +125,19 @@ else
     chrome="$app/Contents/MacOS/Chromium"
 fi
 
-if [[ $mode == split ]]; then
-    bash test/browser-feasibility/workspace/run.sh "$chrome"
-else
-    PYTHONDONTWRITEBYTECODE=1 python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch" --document-policy --private-proxy
-fi
+case "$mode" in
+    split)
+        bash test/browser-feasibility/workspace/run.sh "$chrome"
+        ;;
+    hosted)
+        # Keep Chromium's profile path short even when staging uses a long root.
+        hosted_short=$(mktemp -d /tmp/hy-h.XXXXXXXX)
+        mkdir -m 700 "$scratch/hosted"
+        ln -s -- "$scratch/hosted" "$hosted_short/scratch"
+        bash test/browser-feasibility/hosted-devtools/run.sh \
+            --prebuilt "$hosted_artifact" "$chrome" "$hosted_short/scratch" chromium
+        ;;
+    probe)
+        PYTHONDONTWRITEBYTECODE=1 python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch" --document-policy --private-proxy
+        ;;
+esac
