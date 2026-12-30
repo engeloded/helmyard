@@ -189,6 +189,12 @@ This is Microsoft's
 program under Microsoft's license, and you have to accept that license first. Its web views load from a Microsoft
 address, and that request seems to include the address of your Helmyard page. Leave it out if that bothers you.
 
+In **Settings → General → VS Code in the browser**, use **Check for updates** to ask Microsoft for a stable release.
+The background check follows the **Look for new releases** setting. Finding a release shows an offer, with no download
+until you confirm the exact version and accept its license. You can dismiss the popup and check again in Settings.
+Updating restarts VS Code and ends its terminals. The settings, extensions and project files stay, and Helmyard and
+its agent sessions keep running. Settings shows the result and lets you retry a failed update.
+
 A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
 worktree and name it. The arrow beside them lists the worktrees of the repository, as git does, the one git last wrote in first, and what you pick there is
 kept for the session, until you pick **Automatic** again.

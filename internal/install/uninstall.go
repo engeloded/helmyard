@@ -23,15 +23,16 @@ type Removal struct {
 
 // removal is one run of Uninstall, with the answers to what it asked.
 type removal struct {
-	h         *Host
-	p         paths
-	m         *manifest
-	installed bool // there is a manifest
-	sessions  []string
-	lingerOff bool
-	purge     *purge // nil without --purge
-	remote    remoteSetup
-	peers     peerKeys
+	h             *Host
+	p             paths
+	m             *manifest
+	installed     bool // there is a manifest
+	sessions      []string
+	lingerOff     bool
+	purge         *purge // nil without --purge
+	remote        remoteSetup
+	peers         peerKeys
+	editorRemoval func(context.Context, bool) error
 }
 
 // Uninstall takes out what the manifest lists, and the app's hooks wherever they are. It works
@@ -49,6 +50,14 @@ func Uninstall(ctx context.Context, h *Host, r Removal) error {
 	u := &removal{h: h}
 	if err := u.prepare(ctx, r); err != nil {
 		return err
+	}
+	if h.Editor != nil {
+		remove, release, err := h.Editor.BeginUninstall(ctx)
+		if err != nil {
+			return fmt.Errorf("remove VS Code: %w", err)
+		}
+		defer release()
+		u.editorRemoval = remove
 	}
 	for _, s := range []struct {
 		name string
@@ -303,10 +312,10 @@ func stillRuns(pid int) error {
 }
 
 func (u *removal) removeEditor(ctx context.Context) error {
-	if u.h.Editor == nil {
+	if u.editorRemoval == nil {
 		return nil
 	}
-	if err := u.h.Editor.Uninstall(ctx, u.purge != nil); err != nil {
+	if err := u.editorRemoval(ctx, u.purge != nil); err != nil {
 		return fmt.Errorf("remove VS Code: %w", err)
 	}
 	return nil

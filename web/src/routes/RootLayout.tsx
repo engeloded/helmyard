@@ -33,6 +33,7 @@ import { useFleet } from '@/hooks/useFleet'
 import { useSeen } from '@/hooks/useSeen'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
+import { useEditorUpdatePrompt } from '@/hooks/useEditorUpdatePrompt'
 import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
@@ -88,6 +89,7 @@ function Shell() {
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)
   useUpdatePrompt(healthz?.update, toast, dismiss)
+  useEditorUpdatePrompt(healthz?.editor_update, toast, dismiss)
   // The daemon is away for a moment while it updates itself, which the prompt tells.
   const isUpdating = healthz?.update?.job?.running === true && (lastContactAgo ?? 0) < LONGEST_UPDATE_S
 

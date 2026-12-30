@@ -113,6 +113,8 @@ type Daemon struct {
 	servers    *servers.Hub
 	updates    *update.Watcher // nil for a build from the source
 	pruned     time.Time
+
+	editorReleases *editor.Releases
 	// seen is what was last read of the turns that the user has seen.
 	seen      map[string]store.SeenTurn
 	asked     asked
@@ -335,6 +337,15 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.updates != nil {
 		updates = d.updates
 	}
+	editorFactory := editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir)
+	if editorFactory != nil {
+		if recovered, err := editorFactory(io.Discard).Recover(context.Background()); err != nil {
+			log.Printf("editor update recovery: %v", err)
+		} else if recovered {
+			log.Print("editor update was interrupted: restored the previous version")
+		}
+		d.editorReleases = editor.NewReleases(editorFactory(io.Discard), opts.Config.Updates.Check)
+	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
 		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
@@ -342,7 +353,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
-		Editor:   editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
+		Editor: editorFactory, EditorReleases: d.editorReleases,
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
 		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, Updates: updates,
 	})
@@ -386,6 +397,9 @@ func ownService(goos string, run service.Runner, dataDir string) (api.Service, s
 	return self, look
 }
 
+// The publisher is fixed for production builds. Browser fixtures build against a local TLS origin.
+var editorPublisher = editor.Downloads
+
 // editorSetup is VS Code of this user, nil where it cannot be installed.
 func editorSetup(goos, arch string, uid int, run service.Runner, home, dataDir string) func(io.Writer) *editor.Editor {
 	if !editor.Supported(goos, arch) || run == nil || uid == 0 {
@@ -395,7 +409,7 @@ func editorSetup(goos, arch string, uid int, run service.Runner, home, dataDir s
 		return &editor.Editor{
 			Home: home, DataDir: dataDir, RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"), OS: goos, Arch: arch, UID: uid,
 			Env: service.UserEnv(home, os.Getenv), Run: run, Out: out,
-			Pin: editor.Pinned, Downloads: editor.Downloads, Client: http.DefaultClient,
+			Pin: editor.Pinned, Downloads: editorPublisher, Client: http.DefaultClient,
 		}
 	}
 }

@@ -21,6 +21,7 @@ const (
 type State struct {
 	Installed bool
 	Version   string
+	Commit    string
 	// Socket is where the editor listens.
 	Socket string
 }
@@ -49,7 +50,7 @@ func Read(dataDir string) (State, error) {
 }
 
 func (r record) state() State {
-	return State{Installed: r.Version != "", Version: r.Version, Socket: r.Socket}
+	return State{Installed: r.Version != "", Version: r.Version, Commit: r.Commit, Socket: r.Socket}
 }
 
 // Dir is the editor's folder in the app's data folder.

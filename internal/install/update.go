@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/update"
 )
@@ -88,6 +89,10 @@ func Update(ctx context.Context, h *Host, o Upgrade) error {
 	u.service = choose(nil, m.Answers.Service, true)
 	if u.r, err = update.Begin(u.p.data, o.Version, o.To); err != nil {
 		return err
+	}
+	if editor.Switching(u.p.data) {
+		cause := errors.New("VS Code has an interrupted update: retry it or repair VS Code before updating Helmyard")
+		return errors.Join(cause, u.r.End(update.Failed, cause))
 	}
 	phase, cause := u.run(ctx)
 	if u.stage != "" {

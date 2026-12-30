@@ -188,7 +188,7 @@ func TestTheRecord(t *testing.T) {
 		t.Errorf("%+v %v", job, err)
 	}
 	// The process ended without a word.
-	if err := r.lock.Close(); err != nil {
+	if err := errors.Join(r.lock.Close(), r.operation.Close()); err != nil {
 		t.Fatal(err)
 	}
 	if job, err := Last(dir); err != nil || job.Running || job.Phase != Failed || job.Error == "" {
@@ -229,7 +229,7 @@ func TestTheWatcherOffersAndStartsWhatWasApproved(t *testing.T) {
 	if o := w.Status().Offer; o == nil || o.Version != "1.1.0" || !strings.HasSuffix(o.Notes, "/releases/tag/v1.1.0") {
 		t.Errorf("%+v", o)
 	}
-	now = now.Add(checkEvery - time.Minute)
+	now = now.Add(CheckEvery - time.Minute)
 	if w.isDue() {
 		t.Error("asked again too early")
 	}

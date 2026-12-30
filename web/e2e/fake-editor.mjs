@@ -17,6 +17,7 @@ const note = (request) => console.log(JSON.stringify({ method: request.method, u
 
 const server = http.createServer((request, response) => {
   note(request)
+  response.statusCode = Number(process.argv[3] || 200)
   response.setHeader('Content-Type', 'text/html; charset=utf-8')
   response.end(html(request.url))
 })
