@@ -308,6 +308,8 @@ type recipient struct {
 	inputSince  time.Time
 	// above is what a menu that Chat opened has above it, see openedMenus.
 	above string
+	// startupChoice uses the full screen of a structured choice before the agent has started.
+	startupChoice bool
 }
 
 // recipientOf finds the pane of a live session's agent. It names why there is none to type

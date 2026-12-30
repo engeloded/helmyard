@@ -44,7 +44,7 @@ func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand, s
 			case box == harness.ComposerEmpty:
 				taken = true
 			case time.Since(boxSeen) >= menuSettle:
-				s.menus.open(to.row.ID, writtenSoFar(talks), s.said.above(to.row.ID), shown.Rows())
+				s.rememberMenu(to, writtenSoFar(talks), shown)
 				return delivery{outcome: store.MessageDelivered, menu: true}
 			}
 		}
