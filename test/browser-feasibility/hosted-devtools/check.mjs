@@ -147,6 +147,7 @@ async function extendedPanels(page, inspector, tab) {
   await local.press('ArrowRight');
   await inspector.getByRole('treeitem', {name: /127\.0\.0\.1/}).first().click();
   await expect(inspector.getByRole('cell', {name: 'synthetic-storage-value', exact: true})).toBeVisible();
+  await fixture.checkTargetCookie();
   const cookies = inspector.getByRole('treeitem', {name: 'Cookies', exact: true});
   await cookies.click();
   await cookies.press('ArrowRight');

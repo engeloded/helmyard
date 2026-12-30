@@ -16,11 +16,12 @@ const content = new Map(Object.entries({'.css': 'text/css', '.html': 'text/html'
   '.md': 'text/plain'}));
 const inspectorDigest = 'e5ae9e7c4a5b1c29dd0576c42cbb17eebd6a2dab7a6e08438f8c424a71b9752a';
 const sha256 = value => createHash('sha256').update(value).digest('hex');
+const targetCookie = 'probeCookie=synthetic-cookie-value';
 
 const targetScript = `
 const sample = document.querySelector('#sample');
 localStorage.setItem('probe-storage', 'synthetic-storage-value');
-document.cookie = 'probeCookie=synthetic-cookie-value; SameSite=Strict; path=/';
+// The main document response seeds the HttpOnly fixture cookie.
 console.log(location.pathname === '/next' ? 'synthetic console log: second document' : 'synthetic console log: initial document');
 window.runFixture = function runFixture() {
   const message = 'synthetic-source-breakpoint';
@@ -42,11 +43,15 @@ function targetHTTP(request, response) {
   const path = request.url;
   if (path === '/target.js') return reply(response, 200, targetScript, 'text/javascript');
   if (path === '/response') return reply(response, 200, 'synthetic-network-response');
+  if (path === '/cookie-check') {
+    return reply(response, request.headers.cookie?.split(/;\s*/).includes(targetCookie) ? 204 : 409);
+  }
   if (path === '/style.css') return reply(response, 200, '#sample { color: rgb(12, 34, 56); }', 'text/css');
   if (path === '/worker.js') return reply(response, 200, `postMessage('synthetic-worker-result');`, 'text/javascript');
   if (path === '/frame') return reply(response, 200, '<!doctype html><p>Synthetic owned iframe</p>', 'text/html');
   if (!['/', '/next'].includes(path)) return reply(response, 404);
   const next = path === '/next';
+  response.setHeader('Set-Cookie', `${targetCookie}; HttpOnly; SameSite=Strict; Path=/`);
   response.setHeader('X-Frame-Options', 'DENY');
   response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; sandbox allow-same-origin allow-scripts");
   reply(response, 200, `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>${next ? 'Captured next page' : 'Captured initial page'}</title>
@@ -142,6 +147,21 @@ export async function startFixture(source, executable, scratch) {
   const cookie = request => request.headers.cookie?.split(/;\s*/).includes(credentialCookie);
   const checkHost = request => request.headers.host === authority;
   const renderer = (method, params) => pipe.command(method, params, control);
+  async function checkTargetCookie() {
+    const {result, exceptionDetails} = await renderer('Runtime.evaluate', {
+      expression: "fetch('/cookie-check', {credentials: 'same-origin', cache: 'no-store'}).then(response => response.status)",
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    assert.equal(exceptionDetails, undefined, 'Renderer could not reach its same-origin cookie check');
+    const {cookies} = await renderer('Network.getCookies', {urls: [`${targetOrigin}/`]});
+    const seeded = cookies.some(cookie => `${cookie.name}=${cookie.value}` === targetCookie &&
+      cookie.httpOnly && cookie.sameSite === 'Strict' && cookie.path === '/');
+    console.log(`Renderer cookie control: same-origin request HTTP ${result.value}; ` +
+      `direct Network.getCookies returned ${cookies.length} cookie(s), expected fixture cookie present: ${seeded}`);
+    assert.equal(result.value, 204, 'Renderer did not send the cookie set by the fixture document');
+    assert(seeded, 'Renderer sent the fixture cookie, but direct Network.getCookies did not return it');
+  }
   const navigate = async path => {
     const result = await renderer('Page.navigate', {url: `${targetOrigin}${path}`});
     assert.equal(result.errorText, undefined);
@@ -402,6 +422,7 @@ export async function startFixture(source, executable, scratch) {
   }
 
   return {origin, websocket, viewer: `${origin}/viewer`, credential: credentials, target: pipe.primary, checkAuthorization, close, observed,
+    checkTargetCookie,
     evaluate: async expression => (await renderer('Runtime.evaluate', {expression, returnByValue: true})).result.value,
     reset: async () => { revoke(); alive = true; await navigate('/'); }};
 }

@@ -234,6 +234,10 @@ export async function bridge(pipe, socket, origin, authorized, reload, trace) {
     if (target.generation !== generation || targets.get(session) !== target) {
       return deny(request, 'Fixture document changed during command');
     }
+    if (method === 'Network.getCookies') {
+      trace(response.error ? `Network.getCookies protocol error: ${response.error.code}` :
+        `Network.getCookies returned ${response.result?.cookies?.length ?? 'unknown'} cookie(s)`);
+    }
     if (method === 'Storage.getStorageKey') trace(response.error ? `Storage key protocol: ${response.error.code} ${response.error.message}` : `Storage key valid: ${validOrigin(response.result?.storageKey, origin)}`);
     if (['Storage.getStorageKey', 'Storage.getStorageKeyForFrame'].includes(method) && response.result?.storageKey) {
       const key = response.result.storageKey;
