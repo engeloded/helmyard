@@ -86,8 +86,8 @@ func TakesMessage(path string) (takes, begun bool, err error) {
 		return false, false, err
 	}
 	defer f.Close()
-	err = eachTurnLine(f, func(_ []byte, state turnState, at time.Time) {
-		takes, begun = state == turnNone || state == turnEnded && !at.IsZero(), true
+	err = eachTurnLine(f, func(_ []byte, state turnState, _ time.Time) {
+		takes, begun = state == turnNone || state == turnEnded, true
 	})
 	return takes && err == nil, begun, err
 }
@@ -195,8 +195,9 @@ func lineTurn(line []byte) (state turnState, relevant bool, at time.Time) {
 			StopReason string `json:"stop_reason"`
 		} `json:"message"`
 		Payload struct {
-			Type             string `json:"type"`
-			LastAgentMessage string `json:"last_agent_message"`
+			Type             string           `json:"type"`
+			LastAgentMessage string           `json:"last_agent_message"`
+			Error            *json.RawMessage `json:"error"`
 		} `json:"payload"`
 	}
 	if json.Unmarshal(line, &l) != nil {
@@ -209,8 +210,11 @@ func lineTurn(line []byte) (state turnState, relevant bool, at time.Time) {
 		return turnRuns, false, at
 	case l.Type == "assistant" && l.IsAPIError:
 		return turnStopped, true, at
+	case l.Type == "assistant" && l.Message.StopReason == "end_turn":
+		// Claude records the stop on its message, which must have a time.
+		return endedIf(!at.IsZero(), turnStopped), true, at
 	case l.Type == "assistant":
-		return endedIf(l.Message.StopReason == "end_turn", turnRuns), true, at
+		return turnRuns, true, at
 	case l.Type == "user":
 		if ClaudeStopped(line) {
 			return turnStopped, true, at
@@ -223,7 +227,8 @@ func lineTurn(line []byte) (state turnState, relevant bool, at time.Time) {
 		case "turn_aborted":
 			return turnStopped, true, at
 		case "task_complete":
-			return endedIf(l.Payload.LastAgentMessage != "", turnStopped), true, at
+			// This event explicitly ends the Codex turn. Only callers asking when it ended need a time.
+			return endedIf(l.Payload.LastAgentMessage != "" && l.Payload.Error == nil, turnStopped), true, at
 		}
 	}
 	return turnRuns, false, at
