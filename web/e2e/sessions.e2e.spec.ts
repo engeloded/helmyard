@@ -132,7 +132,7 @@ test('a session is closed from the sidebar, on the page of another', async ({ pa
   await kill(here.id)
 })
 
-test('renames in the list and restarts the same conversation from Session actions', async ({ page, isMobile }) => {
+test('renames in the list and restarts the same conversation from Session actions', async ({ page, isMobile }, info) => {
   const session = await start('claude')
   await authenticate(page)
   await openSessionList(page)
@@ -173,7 +173,23 @@ test('renames in the list and restarts the same conversation from Session action
   const actions = page.getByRole('button', { name: 'Session actions' })
   await actions.click()
   const sheet = page.getByRole('dialog', { name: 'Session actions' })
-  await sheet.getByRole('button', { name: 'Restart', exact: true }).click()
+  await expect(sheet.getByRole('region', { name: 'Session details' })).toContainText(session.id)
+  await expect(sheet.getByRole('button', { name: /^Details:/ })).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: /new window|open a shell/i })).toHaveCount(0)
+  await expect(sheet.getByRole('link')).toHaveText(isMobile ? ['Overview'] : [])
+  const restartButton = sheet.getByRole('button', { name: 'Restart', exact: true })
+  const endButton = sheet.getByRole('button', { name: 'End session', exact: true })
+  const color = (element: Element) => getComputedStyle(element).color
+  expect(await endButton.evaluate(color)).toBe(await restartButton.evaluate(color))
+  await sheet.screenshot({ path: info.outputPath('session-actions.png'), animations: 'disabled' })
+  await sheet.getByRole('button', { name: 'tmux command', exact: true }).click()
+  const command = page.getByRole('dialog', { name: 'Attach to Session' })
+  await expect(sheet).toBeHidden()
+  await expect(command.locator('pre')).toHaveText(before.attach_command)
+  await command.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await expect(actions).toBeFocused()
+  await actions.click()
+  await restartButton.click()
   await expect(sheet).toBeHidden()
   await restart.getByRole('button', { name: 'Restart', exact: true }).click()
   await expect(restart).toBeHidden()
