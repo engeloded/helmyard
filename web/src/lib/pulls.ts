@@ -3,6 +3,31 @@ import type { Pull, PullChecks, PullGroup } from '@/api/types'
 /** The sections of the page, in the order of what the user can act on. */
 export type PullSection = PullGroup | 'review'
 
+/** Accept an explicit github.com PR URL and strip browser-only suffixes. */
+export function githubPullTarget(url: string | undefined) {
+  const parts = /^https:\/\/github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+)\/pull\/([1-9][0-9]*)\/?(?:[?#].*)?$/i.exec(url?.trim() ?? '')
+  if (!parts || parts[1].endsWith('/.') || parts[1].endsWith('/..')) return undefined
+  const [, repo, number] = parts
+  return { repo, number, url: `https://github.com/${repo}/pull/${number}` }
+}
+
+/** The native PR page to pass to Helmyard's open actions, including for uncached PRs. */
+export function pullDetailHref(url: string): string | undefined {
+  const target = githubPullTarget(url)
+  return target && `/pulls?pr=${encodeURIComponent(target.url)}`
+}
+
+/** A direct URL or the GitHub node ID used in notifications. */
+export const pullSearch = (raw: Record<string, unknown>): { pr?: string } =>
+  typeof raw.pr === 'string' && raw.pr ? { pr: raw.pr } : {}
+
+export function selectedPull(items: Pull[], pr: string | undefined) {
+  if (!pr) return undefined
+  const target = githubPullTarget(pr)
+  if (!target) return items.find(({ id }) => id === pr)
+  return items.find(({ repo, number }) => repo.toLowerCase() === target.repo.toLowerCase() && String(number) === target.number)
+}
+
 export const PULL_SECTIONS: { key: PullSection; title: string }[] = [
   { key: 'failed', title: 'Failed' },
   { key: 'ready', title: 'Ready to merge' },
@@ -98,5 +123,10 @@ export function countWords(counts: { failed: number; ready: number; running: num
 /** What an alert leads to, only ever a page of this app. */
 export const pullPage = (page: string | undefined) => {
   const found = /^\/pulls\?pr=([A-Za-z0-9_=%-]+)$/.exec(page ?? '')
-  return found ? decodeURIComponent(found[1]) : undefined
+  if (!found) return undefined
+  try {
+    return decodeURIComponent(found[1])
+  } catch {
+    return undefined
+  }
 }

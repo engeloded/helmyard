@@ -17,6 +17,7 @@ import type { Harness } from '../api/types'
 import type { SessionView } from '../components/chat/sessionView'
 import { AGENT_HOOKS, agentOf, isSectionId, MOVED } from '../lib/config/sections'
 import { parseEditorSearch } from '../lib/editor'
+import { pullSearch } from '../lib/pulls'
 
 // The route tree, written by hand: no generation step.
 
@@ -45,12 +46,12 @@ const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login'
 
 const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksRoute })
 
-// An alert names the one it is about.
+// Alerts and direct links can select a pull request.
 const pullsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pulls',
   component: PullsRoute,
-  validateSearch: (raw: Record<string, unknown>): { pr?: string } => (typeof raw.pr === 'string' ? { pr: raw.pr } : {}),
+  validateSearch: pullSearch,
 })
 
 const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/editor', component: EditorPage, validateSearch: parseEditorSearch })

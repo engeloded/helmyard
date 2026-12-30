@@ -45,10 +45,11 @@ function roomFor(ws: Workspace, pane: number): Room {
   return { beside: (stage.clientWidth * box.w) / 100 >= LEAST_WIDTH_PX, below: (stage.clientHeight * box.h) / 100 >= LEAST_HEIGHT_PX }
 }
 
-/** Whether an address leads to what a pane shows. The login brings back the path alone, and an address
- *  without a view fits either. */
+/** Whether an address leads to what a pane shows. A session without a view fits either.
+ *  The bare pull request path explicitly shows the list. */
 function isAt(pane: string, href: string): boolean {
   if (href === windowHref('')) return pane === ''
+  if (href === '/pulls' || href === '/pulls/') return pane === href
   const [shown, asked] = [sessionOf(pane), sessionOf(href)]
   return (pane || '/') === href || pathOf(pane || '/') === href || (shown !== null && shown.ref === asked?.ref && !asked.view)
 }
