@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Pull } from '../api/types'
-import { countWords, matches, notesOf, pullPage, pullSections, stateWords } from '../lib/pulls'
+import { countWords, matches, notesOf, pullDetailHref, pullPage, pullSections, stateWords } from '../lib/pulls'
 
 const pull = (more: Partial<Pull> = {}): Pull => ({
   id: 'PR_1', role: 'mine', repo: 'acme/shop', number: 12, title: 'Add a cart', branch: 'feat/cart', base: 'main',
@@ -61,5 +61,17 @@ it('counts what there is', () => {
 
 it('follows only an address of its own page', () => {
   expect(pullPage('/pulls?pr=PR_a%3D')).toBe('PR_a=')
-  for (const other of [undefined, '/sessions/x', 'https://example.com/pulls?pr=a', '/pulls?pr=a&x=1']) expect(pullPage(other)).toBeUndefined()
+  for (const other of [undefined, '/sessions/x', 'https://example.com/pulls?pr=a', '/pulls?pr=a&x=1', '/pulls?pr=%']) expect(pullPage(other)).toBeUndefined()
+})
+
+it('builds a native detail address only from an explicit GitHub pull request URL', () => {
+  expect(pullDetailHref('https://github.com/acme/shop/pull/12/?x=1#check')).toBe('/pulls?pr=https%3A%2F%2Fgithub.com%2Facme%2Fshop%2Fpull%2F12')
+  for (const url of [
+    'javascript:alert(1)',
+    'https://github.com.example.com/acme/shop/pull/12',
+    'https://github.com@wrong.example/acme/shop/pull/12',
+    'https://github.com/acme/../pull/12',
+    'https://github.com/acme/shop/pull/12/files',
+    'https://github.com/acme/shop/issues/12',
+  ]) expect(pullDetailHref(url)).toBeUndefined()
 })

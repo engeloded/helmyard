@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearch } from '@tanstack/react-router'
 import { GitPullRequest, RefreshCw, Search } from 'lucide-react'
+import { PullDetail } from '@/components/pulls/PullDetail'
 import { PullRow } from '@/components/pulls/PullRow'
 import { PullsStatus } from '@/components/pulls/PullsStatus'
 import { ASKS_GITHUB, GitHubButton } from '@/components/pulls/TurnOn'
@@ -10,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePulls } from '@/hooks/usePulls'
-import { pullSections } from '@/lib/pulls'
+import { pullSearch, pullSections, selectedPull } from '@/lib/pulls'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
@@ -21,19 +22,27 @@ const Quiet = ({ className, children }: { className?: string; children: ReactNod
 export function PullsPage() {
   const { snapshot } = useShell()
   const { list, error, tryAgain, asking, take } = usePulls(snapshot?.pulls?.updated_at ?? '')
-  const { pr } = useSearch({ strict: false }) as { pr?: string }
+  const { pr } = useSearch({ strict: false, select: pullSearch })
   const [text, setText] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const hadDetail = useRef(false)
   usePageTitle('Pull requests')
+
+  useEffect(() => {
+    if (!pr && hadDetail.current) heading.current?.focus()
+    hadDetail.current = Boolean(pr)
+  }, [pr])
 
   const on = list?.status === 'on'
   const sections = on ? pullSections(list.items, text) : []
   const isFirst = on && !list.fetched_at && !list.error
   const busy = asking || Boolean(list?.refreshing)
+  const pull = selectedPull(list?.items ?? [], pr)
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className={cn('@container mx-auto space-y-5', pr ? 'max-w-6xl' : 'max-w-4xl')}>
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Pull requests</h1>
+          <h1 ref={heading} tabIndex={-1} className="outline-none text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Pull requests</h1>
           {on && list.fetched_at && (
             <p className="mt-1 text-sm text-muted-foreground">
               {list.login && `${list.login} · `}read {formatRelative(list.fetched_at)}
@@ -49,65 +58,65 @@ export function PullsPage() {
         )}
       </div>
 
-      {error && (
-        <p role="alert" className="text-sm text-destructive-text">
-          The pull requests could not be read: {error}
-        </p>
-      )}
-      {!list && !error && <Quiet className="animate-pulse">Loading…</Quiet>}
-      {list?.status === 'off' && (
-        <Invite title="Your pull requests, at a glance">
-          <p>{ASKS_GITHUB}</p>
-          <GitHubButton on={false} take={take} />
-        </Invite>
-      )}
-      {list?.status === 'missing' && (
-        <Invite title="This needs the program gh">
-          <p>
-            Helmyard reads your pull requests with GitHub’s own program. Install{' '}
-            <a href="https://cli.github.com" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
-              gh
-            </a>{' '}
-            on the machine that runs Helmyard and log in with <code className="font-mono text-foreground">gh auth login</code>.
-          </p>
-        </Invite>
-      )}
-
-      {on && (
-        <>
-          <PullsStatus list={list} asking={asking} onTryAgain={() => void tryAgain()} />
-          {list.items.length > 0 && (
-            <div className="relative">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="Title, repository, branch or number"
-                aria-label="Filter pull requests"
-                className="min-tap-44 h-11 rounded-full bg-card/80 pl-11"
-              />
-            </div>
-          )}
-          {pr && list.fetched_at && !list.items.some((pull) => pull.id === pr) && (
-            <p role="status" className="glass rounded-[1.375rem] px-4 py-3 text-sm">
-              This pull request is no longer open.
+      <div className={cn('grid items-start gap-5', pr && '@[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
+        {pr && <PullDetail pr={pr} pull={pull} loading={(!list && !error) || Boolean(isFirst)} />}
+        <div className="min-w-0 space-y-5 @[46rem]:col-start-1 @[46rem]:row-start-1">
+          {error && (
+            <p role="alert" className="text-sm text-destructive-text">
+              The pull requests could not be read: {error}
             </p>
           )}
-          {isFirst && <Quiet className="animate-pulse">Reading your pull requests…</Quiet>}
-          {!isFirst && list.fetched_at && list.items.length === 0 && <Invite title="All clear">You have no open pull requests.</Invite>}
-          {list.items.length > 0 && sections.length === 0 && <Quiet>No pull request matches the filter.</Quiet>}
-          {sections.map(({ key, title, pulls }) => (
-            <Section key={key} title={title} aside={<span className="tabular-nums">{pulls.length}</span>}>
-              <ul className="glass divide-y divide-border rounded-[1.375rem]">
-                {pulls.map((pull) => (
-                  <PullRow key={pull.id} pull={pull} chosen={pull.id === pr} />
-                ))}
-              </ul>
-            </Section>
-          ))}
-        </>
-      )}
+          {!list && !error && <Quiet className="animate-pulse">Loading…</Quiet>}
+          {list?.status === 'off' && (
+            <Invite title="Your pull requests, at a glance">
+              <p>{ASKS_GITHUB}</p>
+              <GitHubButton on={false} take={take} />
+            </Invite>
+          )}
+          {list?.status === 'missing' && (
+            <Invite title="This needs the program gh">
+              <p>
+                Helmyard reads your pull requests with GitHub’s own program. Install{' '}
+                <a href="https://cli.github.com" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
+                  gh
+                </a>{' '}
+                on the machine that runs Helmyard and log in with <code className="font-mono text-foreground">gh auth login</code>.
+              </p>
+            </Invite>
+          )}
+
+          {on && (
+            <>
+              <PullsStatus list={list} asking={asking} onTryAgain={() => void tryAgain()} />
+              {list.items.length > 0 && (
+                <div className="relative">
+                  <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="Title, repository, branch or number"
+                    aria-label="Filter pull requests"
+                    className="min-tap-44 h-11 rounded-full bg-card/80 pl-11"
+                  />
+                </div>
+              )}
+              {isFirst && <Quiet className="animate-pulse">Reading your pull requests…</Quiet>}
+              {!isFirst && list.fetched_at && list.items.length === 0 && <Invite title="All clear">You have no open pull requests.</Invite>}
+              {list.items.length > 0 && sections.length === 0 && <Quiet>No pull request matches the filter.</Quiet>}
+              {sections.map(({ key, title, pulls }) => (
+                <Section key={key} title={title} aside={<span className="tabular-nums">{pulls.length}</span>}>
+                  <ul className="glass divide-y divide-border rounded-[1.375rem]">
+                    {pulls.map((item) => (
+                      <PullRow key={item.id} pull={item} chosen={item.id === pull?.id} compact={Boolean(pr)} />
+                    ))}
+                  </ul>
+                </Section>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

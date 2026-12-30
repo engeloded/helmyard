@@ -4,6 +4,7 @@ import * as path from 'node:path'
 import { authenticate, daemonApi, launch } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
+import { panes, tabs } from './tabs'
 
 // The pull requests of GitHub, against a daemon of its own and the fake gh of the run (fake-gh.py):
 // GitHub stays on for it, and its bells would be there for the specs after this one. All names are
@@ -106,7 +107,7 @@ async function reads(page: Page, section: string, id: string) {
 }
 const sideways = (page: Page, of: string) => page.locator(of).first().evaluate((el) => el.scrollWidth - el.clientWidth)
 
-test('the pull requests show by their state, a failure rings once and leads to its row', async ({ page, context, isMobile }) => {
+test('pull request details open from rows, direct links and alerts', async ({ page, context, isMobile }) => {
   test.setTimeout(180_000)
   await context.addCookies(run.cookies)
   // The theme of the system, so that the pictures can be taken light and dark.
@@ -158,6 +159,40 @@ test('the pull requests show by their state, a failure rings once and leads to i
     await page.setViewportSize(size)
   }
 
+  const detail = page.getByRole('region', { name: 'Pull request details' })
+  const filter = page.getByRole('searchbox', { name: 'Filter pull requests' })
+  await filter.fill('acme/shop')
+  await page.getByRole('link', { name: 'Log in with a passkey' }).click()
+  await expect(detail.getByRole('heading', { name: 'Log in with a passkey' })).toBeVisible()
+  await expect(detail).toContainText('feat/passkeys into main')
+  await expect(detail).toContainText('4 passed')
+  const listBox = (await filter.boundingBox())!
+  const detailBox = (await detail.boundingBox())!
+  if (isMobile) expect(detailBox.y + detailBox.height).toBeLessThan(listBox.y)
+  else expect(listBox.x + listBox.width).toBeLessThan(detailBox.x)
+
+  const search = page.getByRole('link', { name: 'Search finds products by their number' })
+  await search.click()
+  await expect(detail.getByRole('heading', { name: 'Search finds products by their number' })).toBeVisible()
+  await expect(search).toHaveAttribute('aria-current', 'page')
+  await expect(detail.getByRole('link', { name: 'e2e-phone' })).toHaveAttribute('href', 'https://ci.example.com/e2e-phone')
+  await detail.getByRole('link', { name: 'Close details' }).click()
+  await expect(detail).toHaveCount(0)
+  await expect(filter).toHaveValue('acme/shop')
+  await expect(page.getByRole('link', { name: 'e2e-phone' })).toBeVisible()
+
+  const uncached = 'https://github.com/acme/shop/pull/100'
+  await page.goto(run.state.baseURL + '/pulls?pr=' + encodeURIComponent(uncached))
+  await expect(detail.getByRole('heading', { name: 'acme/shop #100' })).toBeVisible()
+  await expect(detail).toContainText('Helmyard has no cached details')
+  const github = detail.getByRole('link', { name: 'Open on GitHub' })
+  await context.route(uncached, (route) => route.fulfill({ body: 'GitHub fixture' }))
+  const [popup] = await Promise.all([page.waitForEvent('popup'), github.click()])
+  await expect(popup).toHaveURL(uncached)
+  await popup.close()
+  expect(await sideways(page, 'main')).toBeLessThanOrEqual(0)
+  await detail.getByRole('link', { name: 'Close details' }).click()
+
   world(broken)
   await reads(page, 'Failed', 'PR_cart')
   await expect.poll(pullBells, { timeout: 15_000 }).toEqual(['Checks failed: acme/shop #12'])
@@ -169,7 +204,8 @@ test('the pull requests show by their state, a failure rings once and leads to i
   await shot(page, 'bell')
   await sheet.getByRole('link', { name: /Checks failed/ }).click()
   await expect(page).toHaveURL(/\/pulls\?pr=PR_cart$/)
-  await expect(page.locator('[data-pull="PR_cart"]')).toBeFocused()
+  await expect(detail.getByRole('heading', { name: 'Add a cart that keeps its items over a reload' })).toBeVisible()
+  await expect(page.locator('[data-pull="PR_cart"]')).toHaveAttribute('data-chosen', 'true')
   await shot(page, 'pulls-chosen')
 
   world(repaired)
@@ -184,4 +220,18 @@ test('the pull requests show by their state, a failure rings once and leads to i
   await expect(page.locator('[data-pull="PR_login"]')).toBeVisible()
   expect(await sideways(page, 'main')).toBeLessThanOrEqual(0)
   await shot(page, 'pulls-problem')
+
+  if (!isMobile) {
+    await page.getByRole('link', { name: 'Log in with a passkey' }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Split right' }).click()
+    await expect(panes(page)).toHaveCount(2)
+    const right = panes(page).last().frameLocator('iframe')
+    const rightDetail = right.getByRole('region', { name: 'Pull request details' })
+    await expect(rightDetail.getByRole('heading', { name: 'Log in with a passkey' })).toBeVisible()
+    await rightDetail.getByRole('button', { name: 'Open pull request in workspace' }).click()
+    await right.getByRole('menuitem', { name: 'Open in new tab' }).click()
+    await expect(tabs(page)).toHaveCount(2)
+    const tab = panes(page).frameLocator('iframe')
+    await expect(tab.getByRole('region', { name: 'Pull request details' }).getByRole('heading', { name: 'Log in with a passkey' })).toBeVisible()
+  }
 })

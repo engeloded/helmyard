@@ -27,14 +27,13 @@ beforeEach(() => Object.values(api).forEach((call) => call.mockReset()))
 const page = (entry = '/pulls') => renderInRouter(PullsPage, '/pulls', entry)
 
 describe('PullsPage', () => {
-  it('lists by state, shows text only as text, links to GitHub, and filters', async () => {
+  it('lists by state, shows text only as text, links to native details, and filters', async () => {
     api.get.mockResolvedValue(list({ items: [failed, pull('waits'), pull('asked', { role: 'review', group: undefined, reason: undefined, author: 'colleague' })], truncated: true, partial: true }))
     const { container } = page()
     const region = await screen.findByRole('region', { name: 'Failed' })
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Failed', 'Waiting', 'For your review'])
     const title = within(region).getByRole('link', { name: '<img src=x onerror=alert(1)>' })
-    expect(title).toHaveAttribute('rel', 'noopener noreferrer')
-    expect(title).toHaveAttribute('target', '_blank')
+    expect(title).toHaveAttribute('href', '/pulls?pr=https%3A%2F%2Fgithub.com%2Facme%2Fshop%2Fpull%2F12')
     expect(container.querySelector('img')).toBeNull()
     expect(within(region).getByRole('link', { name: 'lint' })).toHaveAttribute('href', 'https://ci.example.com/1')
     expect(within(region).queryByRole('link', { name: 'unit' })).toBeNull()
@@ -50,14 +49,53 @@ describe('PullsPage', () => {
     expect(screen.getByText('No pull request matches the filter.')).toBeInTheDocument()
   })
 
-  it('goes to the one an alert names, or says that it is gone', async () => {
-    api.get.mockResolvedValue(list({ items: [pull('a'), pull('b')] }))
-    const first = page('/pulls?pr=b')
-    await screen.findByText('Title of b')
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-pull', 'b'))
-    first.unmount()
+  it('opens and switches details, and closes back to the filtered list', async () => {
+    api.get.mockResolvedValue(list({ items: [pull('a'), pull('b', { number: 15, url: 'https://github.com/acme/shop/pull/15' }), pull('other', { branch: 'feat/other' })] }))
+    page()
+    const filter = await screen.findByRole('searchbox', { name: 'Filter pull requests' })
+    fireEvent.change(filter, { target: { value: 'cart' } })
+    fireEvent.click(screen.getByRole('link', { name: 'Title of a' }))
+    const detail = await screen.findByRole('region', { name: 'Pull request details' })
+    expect(within(detail).getByRole('heading', { name: 'Title of a' })).toBeInTheDocument()
+    expect(within(detail).getByText('Needs a review')).toBeInTheDocument()
+    const github = within(detail).getByRole('link', { name: 'Open on GitHub' })
+    expect(github).toHaveAttribute('href', 'https://github.com/acme/shop/pull/12')
+    expect(github).toHaveAttribute('target', '_blank')
+    expect(github).toHaveAttribute('rel', 'noopener noreferrer')
+    fireEvent.click(screen.getByRole('link', { name: 'Title of b' }))
+    expect(await within(detail).findByRole('heading', { name: 'Title of b' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Title of b' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(within(detail).getByRole('link', { name: 'Close details' }))
+    await waitFor(() => expect(detail).not.toBeInTheDocument())
+    expect(filter).toHaveValue('cart')
+    expect(screen.queryByRole('link', { name: 'Title of other' })).toBeNull()
+  })
+
+  it('opens cached PRs from a notification or canonical GitHub address', async () => {
+    api.get.mockResolvedValue(list({ items: [pull('a'), pull('b', { number: 15, url: 'https://github.com/acme/shop/pull/15', checks: { total: 2, passed: 1, running: 1, failed: 0 } })] }))
+    for (const target of ['b', 'https://github.com/ACME/shop/pull/15']) {
+      const view = page('/pulls?pr=' + encodeURIComponent(target))
+      const detail = await screen.findByRole('region', { name: 'Pull request details' })
+      expect(await within(detail).findByRole('heading', { name: 'Title of b' })).toBeInTheDocument()
+      expect(within(detail).getByText('1 passed · 1 running')).toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
+  it('opens an uncached GitHub address with its identity and an explicit GitHub link', async () => {
+    api.get.mockResolvedValue(list({ status: 'off' }))
+    page('/pulls?pr=https%3A%2F%2Fgithub.com%2Facme%2Fshop%2Fpull%2F33')
+    const detail = await screen.findByRole('region', { name: 'Pull request details' })
+    expect(within(detail).getByRole('heading', { name: 'acme/shop #33' })).toBeInTheDocument()
+    expect(within(detail).getByText('Helmyard has no cached details for this pull request.')).toBeInTheDocument()
+    expect(within(detail).getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', 'https://github.com/acme/shop/pull/33')
+  })
+
+  it('reports a missing notification target without claiming it closed', async () => {
+    api.get.mockResolvedValue(list())
     page('/pulls?pr=gone')
-    expect(await screen.findByText('This pull request is no longer open.')).toBeInTheDocument()
+    expect(await screen.findByText('Helmyard has no cached details for this pull request.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open on GitHub' })).toBeNull()
   })
 
   it('says why the list is old, and tries again unless GitHub said to wait', async () => {
