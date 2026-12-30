@@ -251,7 +251,8 @@ var (
 const claudeTitleRows = 3
 
 func claudeShown(rows []string) SetupShown {
-	now, began := claudeModelNotice(rows), (Setup{})
+	now := claudeModelNotice(rows)
+	var began Setup
 	for _, row := range underBox(rows) {
 		if m := claudeMode.FindStringSubmatch(row); m != nil {
 			now.Mode = m[1]
@@ -316,31 +317,55 @@ func claudeModelNotice(rows []string) Setup {
 		if i == 0 || !strings.HasPrefix(row, "────") || i+1 >= len(rows) || !strings.HasPrefix(rows[i+1], "❯") {
 			continue
 		}
-		notice := strings.TrimSpace(rows[i-1])
-		if strings.Contains(notice, " for this session only") {
-			return ClaudeCommandSetup(notice)
+		for j := i - 1; j >= max(0, i-6); j-- {
+			line := strings.TrimSpace(rows[j])
+			if strings.HasPrefix(line, "Set model to ") {
+				notice := strings.Join(strings.Fields(strings.Join(rows[j:i], " ")), " ")
+				if strings.Contains(notice, " for this session only") {
+					return ClaudeCommandSetup(notice)
+				}
+				break
+			}
+			if line == "" || !strings.HasPrefix(rows[j], "  ") {
+				break
+			}
 		}
 		break
 	}
 	return Setup{}
 }
 
-func claudeChosen(rows []string, want ModelChoice) bool {
-	matches := func(set Setup) bool {
-		return set.Model == want.Model.Runs && (want.Model.Window == "" || set.Window == want.Model.Window) &&
-			(want.Effort == "" || set.Effort == "" || set.Effort == want.Effort)
-	}
-	if live := claudeModelNotice(rows); live.Model != "" {
-		return matches(live)
-	}
-	asked := -1
+type claudeModelReply struct {
+	setup       Setup
+	sessionOnly bool
+	commands    int
+}
+
+func claudeModelReplyOf(rows []string) (reply claudeModelReply) {
+	last := -1
 	for i, row := range rows {
 		if strings.TrimRight(row, " ") == "❯ "+ModelMenuCommand {
-			asked = i
+			last = i
+			reply.commands++
 		}
 	}
-	set, sessionOnly := claudeAnswered(rows[asked+1:])
-	return asked >= 0 && sessionOnly && matches(set)
+	if last >= 0 {
+		reply.setup, reply.sessionOnly = claudeAnswered(rows[last+1:])
+	}
+	return reply
+}
+
+func claudeChosen(before, rows []string, want ModelChoice) bool {
+	matches := func(set Setup) bool {
+		return set.Model == want.Model.Runs && (want.Model.Window == "" || set.Window == want.Model.Window) &&
+			(want.Effort == "" || set.Effort == want.Effort)
+	}
+	if live := claudeModelNotice(rows); live.Model != "" {
+		return live != claudeModelNotice(before) && matches(live)
+	}
+	reply, previous := claudeModelReplyOf(rows), claudeModelReplyOf(before)
+	fresh := reply.commands > previous.commands || reply.setup != previous.setup || !previous.sessionOnly
+	return fresh && reply.sessionOnly && matches(reply.setup)
 }
 
 // claudeModes are the names on Claude's screen for the modes in its transcript.

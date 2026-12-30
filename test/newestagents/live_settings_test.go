@@ -131,7 +131,10 @@ func checkNativeLiveSettings(t *testing.T, h store.Harness) {
 	if got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, modelEffort); err != nil || got.Outcome != supervisor.ModelChanged {
 		t.Errorf("model %+v %v\n%s", got, err, screen())
 	}
-	if got, err := sup.ChooseMode(ctx, row.ID, permission, false); err != nil || got.Outcome != supervisor.ModelChanged {
+	if observed, err := sup.AgentScreen(ctx, row.ID); err != nil || observed.Now.Model != want || observed.Now.Effort != modelEffort {
+		t.Errorf("screen model %q, effort %q: %v", observed.Now.Model, observed.Now.Effort, err)
+	}
+	if got, err := sup.ChooseMode(ctx, row.ID, permission, false); err != nil || got.Outcome != supervisor.ModelChanged || got.Mode != permission {
 		t.Errorf("permissions %+v %v\n%s", got, err, screen())
 	}
 	if text := screen(); !strings.Contains(text, "esc to interrupt") {

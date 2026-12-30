@@ -371,6 +371,23 @@ describe('the model button', () => {
     expect(models).not.toContainElement(screen.getByRole('group', { name: 'Effort of Opus 5.6' }))
   })
 
+  it('keeps the confirmed model after the live notice disappears', async () => {
+    let confirm!: (result: { outcome: 'changed'; effort: string }) => void
+    api.chooseChatModel.mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve }))
+    await show('running')
+    await openList()
+    await click(screen.getByRole('radio', { name: /Haiku/ }))
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { model: 'Haiku 5.5', effort: 'low' }, began: {} })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Haiku 5.5', effort: 'low' }))
+    await act(async () => confirm({ outcome: 'changed', effort: 'low' }))
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { mode: 'auto mode' }, began: {} })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    await click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('button', { name: 'Model: Haiku 5.5' })).toBeInTheDocument()
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Haiku 5.5', effort: 'low' }))
+  })
+
   it('opens with /model while a message is edited, and gives the draft back', async () => {
     await show()
     fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'my draft' } })

@@ -79,11 +79,15 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	if refusal != "" {
 		return ModelResult{Outcome: ModelRefused, Reason: refusal}, nil
 	}
+	before, err := s.input.View(ctx, to.pane)
+	if err != nil {
+		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedUnchecked}, nil
+	}
 	// Chat shows no dialog that opens and closes by itself.
 	s.choosing.Store(id, true)
 	s.said.forget(id)
 	defer s.choosing.Delete(id)
-	menu := modelMenu{s: s, to: to, models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort}}
+	menu := modelMenu{s: s, to: to, before: before.Rows(), models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort}}
 	if outcome := s.openSettings(ctx, to, e); outcome != "" {
 		return ModelResult{Outcome: outcome}, nil
 	}
@@ -158,6 +162,7 @@ type modelMenu struct {
 	to     recipient
 	models harness.Models
 	want   harness.ModelChoice
+	before []string
 	// part is what the screen has of a menu that can stand over the message box, nil for a menu that
 	// takes its place.
 	part func(rows []string) []string
@@ -312,7 +317,7 @@ func (m modelMenu) close(ctx context.Context) (left, closed bool) {
 // confirmed waits until the agent says that it runs with the choice.
 func (m modelMenu) confirmed(ctx context.Context) bool {
 	for deadline := time.Now().Add(modelProofWait); time.Now().Before(deadline); time.Sleep(dialogPoll) {
-		if at, err := m.look(ctx); err == nil && at.place == placeBox && m.models.Chosen(at.rows, m.want) {
+		if at, err := m.look(ctx); err == nil && at.place == placeBox && m.models.Chosen(m.before, at.rows, m.want) {
 			return true
 		}
 	}

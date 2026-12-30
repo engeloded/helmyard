@@ -164,6 +164,28 @@ func TestChooseModelTellsEffort(t *testing.T) {
 	}
 }
 
+func TestOldModelNoticeDoesNotConfirmLiveEffort(t *testing.T) {
+	menu := modelMenuShown{at: 2, effort: 1}
+	sup, tap, row := choosingFixture(t, &menu)
+	if err := os.WriteFile(transcriptOf(t, sup, row), []byte(claudeStarted), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := harness.Screen{Styled: "◦ Working…\n  Set model to Haiku 5.5 for this session only\n────\n❯ \n────", CursorX: 2, CursorY: 3}
+	tap.view = old
+	press := tap.onKey
+	tap.onKey = func(key string) error {
+		if menu.asks && key == "Enter" {
+			tap.view = old
+			return nil
+		}
+		return press(key)
+	}
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "high")
+	if err != nil || got != (ModelResult{Outcome: ModelUnconfirmed}) {
+		t.Errorf("old notice confirmed the new effort: %+v, %v", got, err)
+	}
+}
+
 // The menu is no question to the user while helmyard goes through it.
 func TestNoDialogWhileChoosing(t *testing.T) {
 	menu := modelMenuShown{at: 2}

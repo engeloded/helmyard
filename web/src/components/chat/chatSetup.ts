@@ -102,13 +102,14 @@ interface ChosenModel {
   effort?: string
   turn?: string
   previous: AgentSetup
+  transcript: AgentSetup
 }
 
 /** A live selection can be newer than the model on the in-flight request and its transcript. */
 function withChosenModel(setup: AgentSetup, chosen: ChosenModel | null, turn: string | undefined): AgentSetup {
   if (!chosen || chosen.turn !== turn) return setup
   const alreadyShown = setup.model === chosen.model && setup.effort === chosen.effort
-  const stillPrevious = setup.model === chosen.previous.model && setup.effort === chosen.previous.effort
+  const stillPrevious = [chosen.previous, chosen.transcript].some((before) => setup.model === before.model && setup.effort === before.effort)
   const missingEffort = setup.model === chosen.model && !setup.effort
   if (alreadyShown || (setup.model && !stillPrevious && !missingEffort)) return setup
   return {
@@ -138,9 +139,14 @@ export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }
   }, [sessionId, state])
   const observed = useMemo(() => wordsOnly(currentSetup(told, screen, chosen, turn)), [told, screen, chosen, turn])
   const setup = useMemo(() => withChosenModel(observed, chosenModel, turn), [observed, chosenModel, turn])
-  const observedModel = useRef({ previous: observed, turn })
-  observedModel.current = { previous: observed, turn }
-  const onModel = useCallback((model: string, effort?: string) => setChosenModel({ model, effort, ...observedModel.current }), [])
+  // The chooser retains this callback from the moment the request begins.
+  // A transient confirmation can arrive before the API responds.
+  const onModel = useCallback((model: string, effort?: string) => {
+    setChosenModel({
+      model, effort, turn, previous: observed,
+      transcript: wordsOnly(currentSetup(told, { began: screen.began })),
+    })
+  }, [observed, screen.began, told, turn])
   const latest = useRef({ told: told?.mode, turn })
   latest.current = { told: told?.mode, turn }
   const onMode = useCallback((mode: string) => setChosen({ mode, ...latest.current }), [])

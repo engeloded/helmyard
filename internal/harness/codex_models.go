@@ -11,7 +11,7 @@ import (
 // Models of Codex. Its menu goes from the model to the effort, where one key is for this session
 // only. A number there, or Enter, would choose the default of all sessions at once.
 func codexModels() Models {
-	return Models{List: codexModelList, NextKey: codexModelKey, MenuShown: codexModelMenu, Chosen: codexChosen, Shown: codexShown}
+	return Models{List: codexModelList, NextKey: codexModelKey, MenuShown: codexModelMenu, Chosen: func(_, rows []string, want ModelChoice) bool { return codexChosen(rows, want) }, Shown: codexShown}
 }
 
 func codexModelList() *Query[[]Model] {

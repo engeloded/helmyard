@@ -313,7 +313,7 @@ func (c *modeChange) openMenu(ctx context.Context, choose bool) (outcome ModelOu
 			}
 			return c.modes.NextKey(rows, c.want)
 		},
-		Chosen: func(rows []string, _ harness.ModelChoice) bool { return c.modes.Chosen(rows, c.want) },
+		Chosen: func(_, rows []string, _ harness.ModelChoice) bool { return c.modes.Chosen(rows, c.want) },
 	}}
 	if outcome := c.s.openSettings(ctx, c.to, c.errand); outcome != "" {
 		return outcome, ""
