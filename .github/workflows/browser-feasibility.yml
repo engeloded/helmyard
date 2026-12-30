@@ -24,3 +24,49 @@ jobs:
         with:
           persist-credentials: false
       - run: bash test/browser-feasibility/run.sh
+
+  split:
+    name: ${{ matrix.runner }} workspace split
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The split builds Helmyard from an immutable ancestor.
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.2'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install tmux on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tmux
+      - name: Install tmux on macOS
+        if: runner.os == 'macOS'
+        run: brew list --versions tmux || brew install tmux
+      - name: Install locked Playwright Chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: |
+          git diff --exit-code 00f524d1b59a2735b145bb45e0b040bf2d90b85c -- web/package.json web/package-lock.json
+          cd web
+          npm ci --ignore-scripts
+          node ./node_modules/@playwright/test/cli.js install --with-deps --only-shell chromium
+      - name: Run split with verified native Chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: bash test/browser-feasibility/run.sh --split

@@ -1,7 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-scratch=$(mktemp -d /tmp/hy-b.XXXXXXXX)
+mode=probe
+archive=
+if [[ ${1:-} == --split ]]; then
+    mode="split"
+    shift
+fi
+if [[ ${1:-} == --archive && $# == 2 && -f ${2:-} ]]; then
+    archive=$2
+    shift 2
+fi
+if (( $# )); then
+    echo 'Usage: test/browser-feasibility/run.sh [--split] [--archive FILE]' >&2
+    exit 2
+fi
+
+scratch=$(mktemp -d "${HELMYARD_BROWSER_FEASIBILITY_TMP:-/tmp}/hy-b.XXXXXXXX")
 mount="$scratch/mount"
 mounted=0
 cleanup() {
@@ -53,9 +68,13 @@ else
 fi
 
 printf 'Chromium artifact %s (expected sha256 %s)\n' "$url" "$digest"
-curl --fail --silent --show-error --location --max-redirs 4 --max-time 180 \
-    --proto '=https' --proto-redir '=https' --max-filesize 250000000 \
-    --output "$scratch/archive" "$url"
+if [[ -n $archive ]]; then
+    cat < "$archive" > "$scratch/archive"
+else
+    curl --fail --silent --show-error --location --max-redirs 4 --max-time 180 \
+        --proto '=https' --proto-redir '=https' --max-filesize 250000000 \
+        --output "$scratch/archive" "$url"
+fi
 printf '%s  %s\n' "$digest" "$scratch/archive" | shasum -a 256 -c
 if [[ $kind == linux ]]; then
     tar --no-same-owner --no-same-permissions -xJf "$scratch/archive" -C "$scratch"
@@ -83,4 +102,8 @@ else
     chrome="$app/Contents/MacOS/Chromium"
 fi
 
-python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch" --document-policy --private-proxy
+if [[ $mode == split ]]; then
+    bash test/browser-feasibility/workspace/run.sh "$chrome"
+else
+    PYTHONDONTWRITEBYTECODE=1 python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch" --document-policy --private-proxy
+fi

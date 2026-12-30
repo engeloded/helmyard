@@ -8,8 +8,24 @@
         "header": "content-security-policy",
         "operation": "append",
         "value": "sandbox allow-scripts allow-same-origin allow-forms allow-modals"
+      }, {
+        "header": "permissions-policy",
+        "operation": "append",
+        "value": "picture-in-picture=()"
       }]
     },
     "condition": {"resourceTypes": ["main_frame", "sub_frame"]}
+  },
+  {
+    "id": 2,
+    "priority": 2,
+    "action": {"type": "block"},
+    "condition": {
+      "resourceTypes": ["main_frame", "sub_frame", "object"],
+      "responseHeaders": [{
+        "header": "content-type",
+        "values": ["application/signed-exchange*", "application/pdf*", "application/x-pdf*"]
+      }]
+    }
   }
 ]
