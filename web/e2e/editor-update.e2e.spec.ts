@@ -40,6 +40,10 @@ def stop():
             os.remove(name)
 if "is-system-running" in args:
     print("running")
+elif "helmyard-editor.service" in args and "is-active" in args:
+    active = os.path.isfile(pidfile)
+    print("active" if active else "inactive")
+    sys.exit(0 if active else 3)
 elif "helmyard-editor.service" in args and "restart" in args:
     stop()
     os.makedirs(os.path.dirname(socket), 0o700, exist_ok=True)
@@ -158,6 +162,11 @@ test('checks in the background and on demand, then confirms, rolls back and retr
   await page.goto(baseURL + '/settings/general')
   await expect(panel).toContainText(`VS Code ${NEXT} is installed, but it does not run`)
   await panel.getByRole('button', { name: 'Repair VS Code', exact: true }).click()
+  await expect.poll(async () => {
+    const response = await page.request.get(baseURL + '/api/editor')
+    const state = await response.json() as { version?: string; running?: boolean; job?: { running: boolean; error?: string } }
+    return { version: state.version, running: state.running, jobRunning: state.job?.running, error: state.job?.error }
+  }).toEqual({ version: NEXT, running: true, jobRunning: false, error: undefined })
   await expect(panel.getByRole('link', { name: 'Open the editor' })).toBeVisible()
   await expect(panel).toContainText(`VS Code ${NEXT} is installed`)
   expect(fs.existsSync(fixture('requested'))).toBe(false)
