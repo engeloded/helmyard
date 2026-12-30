@@ -179,6 +179,59 @@ test.describe('on a desktop', () => {
   })
 })
 
+test.describe('on a wide touchscreen', () => {
+  test.use({ viewport: { width: 1100, height: 540 }, hasTouch: true, isMobile: true })
+
+  test('@small a sidebar row allows a native swipe and anchors its hold menu', async ({ page }) => {
+    for (let i = 0; i < 9; i++) keep(await launch('shell', `sidebar touch ${i}`))
+    await authenticate(page)
+    const roster = page.locator('[data-sidebar] [data-session-list]')
+    const links = roster.locator('a[data-item]')
+    const touch = await page.context().newCDPSession(page)
+    const pointOf = async (link: typeof links) => {
+      const box = (await link.boundingBox())!
+      return { x: Math.round(box.x + 40), y: Math.round(box.y + box.height / 2) }
+    }
+    const start = (point: { x: number; y: number }) =>
+      touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    const end = () => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const menu = page.getByRole('menu')
+    try {
+      const swipeRow = links.nth(2)
+      await expect(swipeRow).toBeInViewport()
+      const point = await pointOf(swipeRow)
+      await start(point)
+      for (const distance of [25, 65, 100]) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...point, y: point.y - distance }] })
+      }
+      await expect.poll(() => roster.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      await end()
+      await page.clock.install()
+      await page.clock.runFor(600)
+      await expect(menu).toHaveCount(0)
+      await expect(page).toHaveURL(loadState().baseURL + '/')
+
+      const link = links.last()
+      await link.scrollIntoViewIfNeeded()
+      const trigger = link.locator('..').locator('[data-row-menu]')
+      await expect(trigger).toBeVisible()
+      const anchor = (await trigger.boundingBox())!
+      await start(await pointOf(link))
+      await page.clock.runFor(600)
+      await expect(menu.getByRole('menuitem', { name: 'End session' })).toBeVisible()
+      const popup = (await menu.boundingBox())!
+      expect(Math.abs(popup.x + popup.width - (anchor.x + anchor.width))).toBeLessThan(8)
+      await end()
+      await expect(menu).toBeVisible()
+      await expect(page).toHaveURL(loadState().baseURL + '/')
+      await page.keyboard.press('Escape')
+      await expect(trigger).toBeFocused()
+    } finally {
+      await touch.detach()
+    }
+  })
+})
+
 test.describe('on a phone', () => {
   test.use(PHONE)
 

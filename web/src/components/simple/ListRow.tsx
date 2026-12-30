@@ -67,7 +67,7 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
         className={cn(
           rowLook(isPhone),
           hasMenu && 'pointer-coarse:select-none [-webkit-touch-callout:none]',
-          isPhone && hasMenu && 'pr-12',
+          hasMenu && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'),
           !isOpen && 'hover:bg-foreground/5',
           blocked && AMBER,
           blocked && !isOpen && 'hover:bg-[hsl(var(--signal)/0.15)]',
@@ -129,7 +129,7 @@ function RowMenu({ name, isPhone, open, onOpenChange, children }: {
             aria-label={`Actions for ${name}`}
             className={cn(
               'absolute p-0 text-muted-foreground',
-              isPhone ? 'right-0.5 top-2 h-11 w-11' : 'right-1.5 top-0.5 h-7 w-7 opacity-0 focus-visible:opacity-100 focus-visible:ring-offset-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden',
+              isPhone ? 'right-0.5 top-2 h-11 w-11' : 'right-1.5 top-0.5 h-7 w-7 opacity-0 focus-visible:opacity-100 focus-visible:ring-offset-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:right-0.5 pointer-coarse:top-1 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:opacity-100',
             )}
           >
             <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
