@@ -31,11 +31,8 @@ func (to recipient) serversPage(rows []string) *harness.ServersPage {
 // dialogIn is the dialog on the screen. The menu of the servers is known also where a small screen
 // leaves out how to close it.
 func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefusal) {
-	if to.startupChoice {
-		rows := shown.Rows()
-		if elsewhere(shown) == "" && !shown.Scrolled && !boxShown(shown) &&
-			harness.ReadStart(shown).Wait.Kind == harness.StartupChoiceKind &&
-			!slices.ContainsFunc(rows, planAsked.MatchString) {
+	if to.screenChoice {
+		if rows, _, _, ok := harness.ReadScreenChoice(shown); ok && to.isScreenChoice(shown, rows) {
 			return rows, ""
 		}
 		return nil, store.RefusedQuestion
@@ -48,6 +45,22 @@ func (to recipient) dialogIn(shown harness.Screen) ([]string, store.MessageRefus
 		return page, ""
 	}
 	return nil, no
+}
+
+// withScreenChoice lets an established session use the same selector as at startup, where a
+// visible frame marks its beginning. Existing structured requests still use their own handlers.
+func (to recipient) withScreenChoice(shown harness.Screen) recipient {
+	if !to.screenChoice && len(to.talks) > 0 {
+		rows, _, framed, ok := harness.ReadScreenChoice(shown)
+		to.screenChoice = ok && framed && to.isScreenChoice(shown, rows)
+	}
+	return to
+}
+
+func (to recipient) isScreenChoice(shown harness.Screen, rows []string) bool {
+	return elsewhere(shown) == "" && !boxShown(shown) && !isHeldMessage(dialogPart(rows)) &&
+		!slices.ContainsFunc(rows, planAsked.MatchString) && to.serversPage(rows) == nil &&
+		harness.ReadStart(shown).Wait.Kind == harness.StartupChoiceKind
 }
 
 // serversOpen says that the menu of the servers can be on the screen in the pane of that PID. A

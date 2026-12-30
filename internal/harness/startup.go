@@ -110,13 +110,17 @@ func ReadStart(v Screen) StartScreen {
 	if ShowsHeldMessage(v) {
 		return StartScreen{Wait: held}
 	}
+	choice, _, framed, choiceOK := ReadScreenChoice(v)
+	if choiceOK && framed {
+		rows = choice
+	}
 	text := Bare(strings.Join(rows, "\n"))
 	for _, q := range startQuestions {
 		if matchesAll(q.patterns, text) {
 			return StartScreen{Wait: q.wait}
 		}
 	}
-	if startupChoiceOnScreen(v, rows) {
+	if choiceOK {
 		return StartScreen{Wait: StartWait{StartupChoiceKind, "choose how the agent continues"}}
 	}
 	if otherStart.MatchString(text) {

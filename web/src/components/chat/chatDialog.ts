@@ -104,15 +104,16 @@ export function parseDialog(screen: string, held = false, menu = false, atStart 
     : list ?? { first: -1, end: dialog.length, options: [] }
   const text = (part: string[]) =>
     part
-      .filter((l) => !RULE.test(l))
-      .map((l) => (ACROSS.test(l) ? '' : l))
+      .map((line) => startup && /^▔+ .+ ▔+$/.test(line) ? line.replace(/^▔+ | ▔+$/g, '') : line)
+      .filter((line) => !RULE.test(line))
+      .map((line) => ACROSS.test(line) ? '' : line)
       .join('\n')
       .replace(/\n{3,}/g, '\n\n')
       .replace(/^\n+|\s+$/g, '')
   const tail = dialog.slice(first < 0 ? 0 : end).join('\n')
   const controls = isHeld ? [] : controlsOf(tail, options.length > 0 && !(menu && dialog.some((l) => MORE_ROWS.test(l))), menu)
   const from = isHeld ? wordsOf(dialog) : 0
-  const whole = (start > 0 || atStart) && from >= 0 && !(isHeld && options.length === 0) && !dialog.slice(isHeld ? end : 0).some((l) => CLIPPED.test(l)) && !dialog.slice(end).some((l) => MORE_ROWS.test(l))
+  const whole = (startup !== undefined || start > 0 || atStart) && from >= 0 && !(isHeld && options.length === 0) && !dialog.slice(isHeld ? end : 0).some((l) => CLIPPED.test(l)) && !dialog.slice(end).some((l) => MORE_ROWS.test(l))
   return { before: text(dialog.slice(0, first < 0 ? undefined : first)), options, after: text(dialog.slice(end)), controls: startup ? controls.filter(({ key }) => key === 'Enter' || key === 'Up' || key === 'Down') : controls, cancel: startup?.cancel, seen: dialog.join('\n'), whole, shortened: dialog.slice(Math.max(0, from), end).some((l) => LEFT_OUT.test(l)) }
 }
 

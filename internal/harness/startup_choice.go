@@ -9,6 +9,7 @@ import (
 const StartupChoiceKind = "choice"
 
 var (
+	choiceFrame    = regexp.MustCompile(`^(?:[─━═▔]{20,}[ ]*|▔+ .+ ▔+)$`)
 	startConfirm   = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?enter(?:to)?(?:confirm|continue|select|choose|accept)(?:$|[·•|])`)
 	startCancel    = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?(?:to)?(?:cancel|exit|close|back|goback|skip)(?:$|[·•|])`)
 	startCursor    = regexp.MustCompile(`^ *[❯›] +`)
@@ -61,17 +62,32 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 	return StartupOptions{First: first, End: footer, Cancel: startCancel.MatchString(hints), cursor: cursor, column: column}, true
 }
 
-// startupChoiceOnScreen corroborates the printed selection marker with the live terminal.
-func startupChoiceOnScreen(v Screen, rows []string) bool {
-	options, ok := ReadStartupOptions(rows)
-	if !ok || v.Side != SideNone || v.Scrolled || startupEdgeCut(v, rows) {
-		return false
+// ReadScreenChoice recognizes a complete selector. A visible opening rule separates a dialog
+// from the conversation above it. Its caption can be part of the question and stays in Rows.
+func ReadScreenChoice(v Screen) (rows []string, options StartupOptions, framed bool, ok bool) {
+	if v.Side != SideNone || v.Scrolled {
+		return nil, StartupOptions{}, false, false
 	}
-	if v.CursorHidden || v.CursorY == options.cursor && v.CursorX <= options.column {
-		return true
+	rows = v.Rows()
+	start := 0
+	for i := len(rows) - 1; i >= 0; i-- {
+		if choiceFrame.MatchString(rows[i]) {
+			start, framed = i, true
+			break
+		}
 	}
-	styled := strings.Split(v.Styled, "\n")
-	return options.cursor < len(styled) && startHighlight.MatchString(styled[options.cursor])
+	options, ok = ReadStartupOptions(rows[start:])
+	if !ok || !framed && startupEdgeCut(v, rows) {
+		return nil, StartupOptions{}, false, false
+	}
+	cursor := start + options.cursor
+	if !v.CursorHidden && (v.CursorY != cursor || v.CursorX > options.column) {
+		styled := strings.Split(v.Styled, "\n")
+		if cursor >= len(styled) || !startHighlight.MatchString(styled[cursor]) {
+			return nil, StartupOptions{}, false, false
+		}
+	}
+	return rows[start:], options, framed, true
 }
 
 // Scrollback can be left by a redraw even when the new frame fits. A screen with scrollback
