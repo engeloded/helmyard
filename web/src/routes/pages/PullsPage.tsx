@@ -25,19 +25,30 @@ export function PullsPage() {
   const { pr } = useSearch({ strict: false, select: pullSearch })
   const [text, setText] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
-  const hadDetail = useRef(false)
+  const rows = useRef<HTMLDivElement>(null)
+  // Undefined means the list was already shown, null means details had no matching row.
+  const previousId = useRef<string | null | undefined>(undefined)
+  const pull = selectedPull(list?.items ?? [], pr)
+  const selectedId = pull?.id
   usePageTitle('Pull requests')
 
   useEffect(() => {
-    if (!pr && hadDetail.current) heading.current?.focus()
-    hadDetail.current = Boolean(pr)
-  }, [pr])
+    if (pr) {
+      previousId.current = selectedId ?? null
+      return
+    }
+    if (previousId.current === undefined) return
+    const row = Array.from(rows.current?.querySelectorAll<HTMLLIElement>('[data-pull]') ?? [])
+      .find((item) => item.dataset.pull === previousId.current)
+    const target = row?.querySelector('a') ?? heading.current
+    target?.focus()
+    previousId.current = undefined
+  }, [pr, selectedId])
 
   const on = list?.status === 'on'
   const sections = on ? pullSections(list.items, text) : []
   const isFirst = on && !list.fetched_at && !list.error
   const busy = asking || Boolean(list?.refreshing)
-  const pull = selectedPull(list?.items ?? [], pr)
   return (
     <div className={cn('@container mx-auto space-y-5', pr ? 'max-w-6xl' : 'max-w-4xl')}>
       <div className="flex items-end gap-3">
@@ -60,7 +71,7 @@ export function PullsPage() {
 
       <div className={cn('grid items-start gap-5', pr && '@[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
         {pr && <PullDetail pr={pr} pull={pull} loading={(!list && !error) || Boolean(isFirst)} />}
-        <div className="min-w-0 space-y-5 @[46rem]:col-start-1 @[46rem]:row-start-1">
+        <div ref={rows} className="min-w-0 space-y-5 @[46rem]:col-start-1 @[46rem]:row-start-1">
           {error && (
             <p role="alert" className="text-sm text-destructive-text">
               The pull requests could not be read: {error}
@@ -108,7 +119,7 @@ export function PullsPage() {
                 <Section key={key} title={title} aside={<span className="tabular-nums">{pulls.length}</span>}>
                   <ul className="glass divide-y divide-border rounded-[1.375rem]">
                     {pulls.map((item) => (
-                      <PullRow key={item.id} pull={item} chosen={item.id === pull?.id} compact={Boolean(pr)} />
+                      <PullRow key={item.id} pull={item} chosen={item.id === selectedId} compact={Boolean(pr)} />
                     ))}
                   </ul>
                 </Section>

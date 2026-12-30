@@ -4,6 +4,7 @@ import { ExternalLink, MoreHorizontal, X } from 'lucide-react'
 import type { Pull, PullChecks } from '@/api/types'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tip } from '@/components/ui/tip'
 import { OpenInItems } from '@/components/workspace/OpenIn'
 import { githubPullTarget, notesOf, stateWords } from '@/lib/pulls'
 import { webUrl } from '@/lib/serverRef'
@@ -50,9 +51,11 @@ export function PullDetail({ pr, pull, loading }: { pr: string; pull: Pull | und
           {pull && <p className="font-mono text-xs text-muted-foreground">{identity}</p>}
           <h2 className="text-xl font-semibold leading-tight tracking-[-0.02em]">{pull?.title ?? identity ?? 'Pull request'}</h2>
         </div>
-        <Link to="/pulls" search={{}} aria-label="Close details" title="Close details" className={buttonVariants({ variant: 'ghost', size: 'icon', className: '-mr-1 -mt-1 shrink-0' })}>
-          <X aria-hidden="true" className="h-4 w-4" />
-        </Link>
+        <Tip label="Close details">
+          <Link to="/pulls" search={{}} activeOptions={{ exact: true }} aria-label="Close details" className={buttonVariants({ variant: 'ghost', size: 'icon', className: '-mr-1 -mt-1 shrink-0' })}>
+            <X aria-hidden="true" className="h-4 w-4" />
+          </Link>
+        </Tip>
       </div>
       {pull ? (
         <dl className="space-y-3 border-t border-border pt-4 text-sm [overflow-wrap:anywhere]">
@@ -89,9 +92,11 @@ export function PullDetail({ pr, pull, loading }: { pr: string; pull: Pull | und
         {canSplit && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Open pull request in workspace" title="Open pull request in workspace">
-                <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
-              </Button>
+              <Tip label="Open pull request in workspace">
+                <Button variant="ghost" size="icon" aria-label="Open pull request in workspace">
+                  <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
+                </Button>
+              </Tip>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               <OpenInItems href={`/pulls?pr=${encodeURIComponent(pr)}`} />

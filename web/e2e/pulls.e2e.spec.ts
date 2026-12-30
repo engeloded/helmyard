@@ -179,6 +179,7 @@ test('pull request details open from rows, direct links and alerts', async ({ pa
   await detail.getByRole('link', { name: 'Close details' }).click()
   await expect(detail).toHaveCount(0)
   await expect(filter).toHaveValue('acme/shop')
+  await expect(search).toBeFocused()
   await expect(page.getByRole('link', { name: 'e2e-phone' })).toBeVisible()
 
   const uncached = 'https://github.com/acme/shop/pull/100'
