@@ -11,7 +11,7 @@ export function BrowserRuntimeCard() {
   const { installed, version, offered, job } = runtime
   const busy = browser.pending || job?.running === true
   const failure = browser.failure || job?.error
-  const candidate = runtime.supported && offered && (!installed || version !== offered || !runtime.usable) ? offered : undefined
+  const candidate = runtime.supported && offered && (!installed || version !== offered || !runtime.usable || runtime.reason) ? offered : undefined
   const install = !installed ? 'Install' : version === offered ? 'Repair' : 'Update'
   return (
     <section id="browser" aria-labelledby="browser-runtime-heading" className="space-y-3 rounded-2xl border border-border px-4 py-3">

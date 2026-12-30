@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 )
 
-// copyProfiles leaves the old version intact and publishes a private copy only after it completes.
+const pendingProfileCopy = ".helmyard-pending-copy"
+
+// copyProfiles keeps the active profile intact. An unused copy from a prior
+// failed activation can be replaced with a fresh snapshot on retry.
 func copyProfiles(ctx context.Context, root, previous, next string) error {
 	if previous == "" || previous == next {
 		return nil
@@ -20,8 +23,14 @@ func copyProfiles(ctx context.Context, root, previous, next string) error {
 	} else if err != nil {
 		return err
 	}
+	replacePending := false
 	if _, err := os.Stat(destination); err == nil {
-		return nil
+		if _, err := os.Lstat(filepath.Join(destination, pendingProfileCopy)); errors.Is(err, os.ErrNotExist) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		replacePending = true
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -49,7 +58,27 @@ func copyProfiles(ctx context.Context, root, previous, next string) error {
 	if err != nil {
 		return err
 	}
+	if err := os.WriteFile(filepath.Join(staging, pendingProfileCopy), nil, 0600); err != nil {
+		return err
+	}
+	if replacePending {
+		if err := os.RemoveAll(destination); err != nil {
+			return err
+		}
+	}
 	return os.Rename(staging, destination)
+}
+
+// markProfilesActive protects a snapshot before Chromium or another update uses it.
+func markProfilesActive(root, version string) error {
+	if version == "" {
+		return nil
+	}
+	err := os.Remove(filepath.Join(root, version, pendingProfileCopy))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func copyProfileFile(source, destination string) error {

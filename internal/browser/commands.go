@@ -152,13 +152,20 @@ func (m *Manager) approveLocked(ctx context.Context, v *View, raw string, ep end
 }
 
 func (m *Manager) changeScopeLocked(ctx context.Context, allowed map[endpoint][]netip.Addr, profile string) error {
+	previousScope, previousProfile, previousURL := m.policy.approved, m.profile, m.lastURL
 	m.lastURL = ""
 	m.stopLocked()
 	m.policy.approved, m.profile = allowed, profile
 	for _, view := range m.views {
 		view.approval, view.prompt = nil, nil
 	}
-	return m.startLocked(ctx)
+	if err := m.startLocked(ctx); err != nil {
+		m.policy.approved, m.profile, m.lastURL = previousScope, previousProfile, previousURL
+		m.state = State{URL: previousURL}
+		m.disconnectLocked()
+		return err
+	}
+	return nil
 }
 
 func (m *Manager) resizeLocked(ctx context.Context, width, height int) error {

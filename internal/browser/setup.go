@@ -31,8 +31,7 @@ func (m *Manager) Status() RuntimeStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	status := m.store.Status()
-	if m.failure != "" {
-		status.Usable = false
+	if status.Usable && m.failure != "" {
 		status.Reason = m.failure
 	}
 	return RuntimeStatus{Status: status, Job: m.job}
@@ -97,7 +96,11 @@ func (m *Manager) installCandidate(ctx context.Context, version string) error {
 		m.disconnectLocked()
 		m.stopLocked()
 		m.mu.Unlock()
-		if err := copyProfiles(ctx, filepath.Join(m.dir, "profiles"), previous, pair.Version); err != nil {
+		profiles := filepath.Join(m.dir, "profiles")
+		if err := markProfilesActive(profiles, previous); err != nil {
+			return errors.New("Could not preserve the active Browser profiles")
+		}
+		if err := copyProfiles(ctx, profiles, previous, pair.Version); err != nil {
 			return errors.New("Could not make a private backup of the Browser profiles")
 		}
 		return nil

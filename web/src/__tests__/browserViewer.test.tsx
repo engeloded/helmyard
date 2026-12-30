@@ -113,10 +113,12 @@ describe('Browser viewer', () => {
   })
 
   it('offers a new connection after the stream closes', () => {
-    render(<BrowserPage />)
+    const { rerender } = render(<BrowserPage />)
     const original = Stream.latest
     original.state()
     act(() => original.onclose?.())
+    runtime({ reason: 'Chromium could not start.' })
+    rerender(<BrowserPage />)
     expect(screen.getByRole('status')).toHaveTextContent('Chromium disconnected')
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
     expect(Stream.latest).not.toBe(original)
@@ -153,6 +155,14 @@ describe('Browser viewer', () => {
 })
 
 describe('Chromium runtime card', () => {
+  it('offers repair after a launch failure even while Browser can reconnect', () => {
+    runtime({ version: '2.0', reason: 'Chromium could not start.' })
+    render(<BrowserRuntimeCard />)
+    expect(screen.getByText('Chromium could not start.')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Repair Chromium 2.0' }))
+    expect(install).toHaveBeenCalledWith('2.0')
+  })
+
   it('installs the offered version and disables actions while the install runs', () => {
     runtime({ installed: false, usable: false }, false)
     const { rerender } = render(<BrowserRuntimeCard />)

@@ -207,6 +207,10 @@ func (m *Manager) startLocked(ctx context.Context) error {
 	if err := os.MkdirAll(m.dir, 0700); err != nil {
 		return err
 	}
+	profiles := filepath.Join(m.dir, "profiles")
+	if err := markProfilesActive(profiles, pair.Version); err != nil {
+		return errors.New("Could not open the active Browser profiles")
+	}
 	scratch, err := newChromiumScratch()
 	if err != nil {
 		return err
@@ -214,13 +218,13 @@ func (m *Manager) startLocked(ctx context.Context) error {
 	if m.profile == "" {
 		m.profile = "public"
 	}
-	profile := filepath.Join(m.dir, "profiles", pair.Version, m.profile)
+	profile := filepath.Join(profiles, pair.Version, m.profile)
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
 	child, err := launchChromium(ctx, pair, profile, scratch, m.policy)
 	if err != nil {
 		_ = os.RemoveAll(scratch)
-		m.failure = "Chromium could not start. Check Browser in Settings."
+		m.failure = "Chromium could not start. Try reconnecting or check Browser in Settings."
 		return errors.New(m.failure)
 	}
 	m.child, m.scratch, m.failure = child, scratch, ""
