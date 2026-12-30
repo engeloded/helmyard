@@ -261,10 +261,9 @@ export function SessionDetailPage() {
 
   usePageTitle(currentSession ? sessionLabel(currentSession) : 'Session')
 
-  // The sheet keeps actions available over a compact terminal and belongs to the current session.
-  // So nothing that comes and goes on the page, like a badge, changes the terminal's size: that
-  // would take the window from the viewer that is in use.
   const [sheetForId, setSheetForId] = useState<string | null>(null)
+  // Forget a sheet when leaving its session so Back cannot reopen it.
+  if (sheetForId !== null && sheetForId !== sessionId) setSheetForId(null)
   const sheetButtonRef = useRef<HTMLButtonElement>(null)
   const hasChat = currentSession !== null && !isShell(currentSession)
   const asked = useSearch({ strict: false }).view
@@ -538,6 +537,7 @@ export function SessionDetailPage() {
           {inChat && <ChatTextSize className="min-tap-44 self-start" />}
           {aroundTerminal === 'nothing' && !inChat && viewSwitch && <div className="flex">{viewSwitch}</div>}
           {sessionActions}
+          {!inChat && mail.length > 0 && <div><WaitingMail messages={mail} /></div>}
           {titleHidden && (
             <Button
               variant="outline"
