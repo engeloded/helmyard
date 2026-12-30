@@ -30,10 +30,14 @@ func (p *CreatedPullRequest) add(url string) {
 	p.URL = url
 }
 
+// Advance when detection changes so saved scans can check the recent transcript again.
+const pullScanVersion = 1
+
 // PullScan is a checkpoint in the logical conversation that Chat reads. It holds the URLs and
 // hashed call IDs needed to continue matching creation results after reopening a session.
 type PullScan struct {
 	CreatedPullRequest
+	Version    int
 	Transcript string
 	Offset     int64
 	Size       int64
@@ -56,18 +60,28 @@ func readPullScan(file File, previous PullScan, window int64) (PullScan, error) 
 	defer f.Close()
 	name := string(file.Format) + ":" + file.ID + ":" + f.name()
 	next := previous
-	if next.Transcript != name || f.size < next.Size || next.Offset < 0 || next.Offset > f.size {
-		start := max(0, f.size-window)
-		next = PullScan{Transcript: name, Offset: start}
-		if start > 0 {
+	if !next.matches(name, f.size) {
+		next = PullScan{Transcript: name, Offset: max(0, f.size-window)}
+	}
+	recheck := next.Version != pullScanVersion
+	next.Version = pullScanVersion
+	if next.Ambiguous {
+		return next, nil
+	}
+	if recheck {
+		// Recheck the recent tail after a detector change. The same conversation can
+		// retain evidence that was already confirmed before that tail.
+		next.Offset = min(next.Offset, max(0, f.size-window))
+		next.Discard = false
+		if next.Offset > 0 {
 			var before [1]byte
-			if _, err := f.ReadAt(before[:], start-1); err != nil {
+			if _, err := f.ReadAt(before[:], next.Offset-1); err != nil {
 				return PullScan{}, err
 			}
 			next.Discard = before[0] != '\n'
 		}
 	}
-	if next.Ambiguous || (next.Size == f.size && !next.More) {
+	if !recheck && next.Size == f.size && !next.More {
 		return next, nil
 	}
 
@@ -93,6 +107,10 @@ func readPullScan(file File, previous PullScan, window int64) (PullScan, error) 
 		next.Calls, next.More = nil, false
 	}
 	return next, nil
+}
+
+func (s PullScan) matches(name string, size int64) bool {
+	return s.Transcript == name && s.Size <= size && 0 <= s.Offset && s.Offset <= size
 }
 
 func (p *pullEvidence) line(format harness.TranscriptFormat, line []byte) {
@@ -296,7 +314,7 @@ func (p *pullEvidence) commandOutput(output string) {
 func isPullMCP(name string) bool {
 	switch name {
 	case "github: create_pull_request", "plugin_github_github: create_pull_request",
-		"codex_apps: github_create_pull_request":
+		"codex_apps: github_create_pull_request", "codex_apps: github.create_pull_request":
 		return true
 	}
 	return false

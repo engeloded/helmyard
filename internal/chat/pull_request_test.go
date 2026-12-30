@@ -2,6 +2,7 @@ package chat
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -133,8 +134,51 @@ func TestPullScanKeepsEvidenceAcrossGrowth(t *testing.T) {
 	if got := read(); got.URL != pr1 || got.More {
 		t.Fatalf("creation should survive growth beyond the window: %+v", got)
 	}
+	scan.Version = 0
+	if got := read(); got.URL != pr1 || got.More {
+		t.Fatalf("rechecking the tail should keep older confirmed evidence: %+v", got)
+	}
 	add(t, file, replaceCall(bashCreate, "next")+result("next", pr2))
 	if got := read(); got.URL != "" || !got.Ambiguous {
 		t.Fatalf("later distinct creation should be ambiguous: %+v", got)
+	}
+}
+
+func TestCodexAppPullRequestRechecksSavedScan(t *testing.T) {
+	const created = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","id":"created","server":"codex_apps","tool":"github.create_pull_request","status":"completed","result":{"isError":false,"structuredContent":{"display_url":"` + pr1 + `","url":"` + pr1 + `","body":"See ` + pr2 + `."}}}}}` + "\n"
+	const changed = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","id":"updated","server":"codex_apps","tool":"github.update_pull_request","status":"completed","result":{"isError":false,"structuredContent":{"display_url":"` + pr2 + `"}}}}}` + "\n"
+	failed := strings.NewReplacer(pr1, pr2, `"isError":false`, `"isError":true`).Replace(created)
+	file := transcriptOf(t, harness.TranscriptFormatCodex, created+changed+failed)
+	prior, err := ReadPullScan(file, PullScan{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An earlier detector reached the same offset without recognizing the creation tool.
+	prior.Version = 0
+	prior.CreatedPullRequest = CreatedPullRequest{}
+	got, err := ReadPullScan(file, prior)
+	if err != nil || got.URL != pr1 || got.Ambiguous || got.Offset != prior.Offset {
+		t.Fatalf("rechecking the saved scan: %+v, %v", got, err)
+	}
+}
+
+func TestPullScanUpgradeKeepsAmbiguityBoundToTranscript(t *testing.T) {
+	const first = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","server":"github","tool":"create_pull_request","status":"completed","result":{"structuredContent":{"url":"` + pr1 + `"}}}}}` + "\n"
+	file := transcriptOf(t, harness.TranscriptFormatCodex, first+strings.ReplaceAll(first, pr1, pr2))
+	scan, err := ReadPullScan(file, PullScan{})
+	if err != nil || !scan.Ambiguous {
+		t.Fatalf("expected two distinct creations: %+v, %v", scan, err)
+	}
+	scan.Version = 0
+	scan, err = ReadPullScan(file, scan)
+	if err != nil || !scan.Ambiguous {
+		t.Fatalf("upgrading should preserve current ambiguity: %+v, %v", scan, err)
+	}
+	if err := os.Truncate(file.Path, int64(len(first))); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadPullScan(file, scan)
+	if err != nil || got.Ambiguous || got.URL != pr1 {
+		t.Fatalf("truncation should invalidate the old ambiguity: %+v, %v", got, err)
 	}
 }
