@@ -28,6 +28,7 @@ export type FromPane =
   /** It shows another page; `stepped` when Back or Forward led there. */
   | { kind: 'at'; href: string; stepped: boolean }
   | { kind: 'title'; title: string }
+  | { kind: 'browser-address'; url: string }
   | { kind: 'focus' }
   /** It has changes that nobody saved, on the pages under that path; null when it has none any more. */
   | { kind: 'edits'; within: string | null }
@@ -67,6 +68,8 @@ export function readFromPane(raw: unknown): FromPane | null {
       return isPage(message.href) ? { kind: 'ready', href: message.href } : null
     case 'at':
       return isPage(message.href) ? { kind: 'at', href: message.href, stepped: message.stepped === true } : null
+    case 'browser-address':
+      return typeof message.url === 'string' ? { kind: 'browser-address', url: message.url } : null
     case 'title':
       return typeof message.title === 'string' ? { kind: 'title', title: message.title.slice(0, LONGEST_TITLE) } : null
     case 'focus':

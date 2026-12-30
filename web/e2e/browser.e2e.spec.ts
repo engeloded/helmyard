@@ -167,6 +167,33 @@ for (const action of ['split', 'new tab'] as const) {
   })
 }
 
+test('Browser panes keep distinct previews across narrow and wide layouts', async ({ page }) => {
+  await authenticate(page)
+  const browser = sidebar(page).getByRole('link', { name: 'Browser', exact: true })
+  await browser.click()
+  await navigate(urlBar(page), site + '/second')
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await expect(picker(page)).toBeFocused()
+  await browser.click()
+  const both = paneOf(page, 'Browser')
+  const original = both.first().frameLocator('iframe')
+  const beside = both.last().frameLocator('iframe')
+  await navigate(urlBar(beside), site + '/preview')
+  await expect(beside.frameLocator(SITE).getByRole('heading', { name: 'Development preview' })).toBeVisible()
+
+  await page.setViewportSize({ width: 700, height: 800 })
+  await expect(both).toHaveCount(0)
+  await expect(urlBar(page)).toHaveValue(site + '/preview')
+  await navigate(urlBar(page), site)
+  await expect(page.frameLocator(SITE).getByRole('heading', { name: /First page/ })).toBeVisible()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(urlBar(original)).toHaveValue(site + '/second')
+  await expect(original.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+  await expect(urlBar(beside)).toHaveValue(site + '/')
+  await expect(beside.frameLocator(SITE).getByRole('heading', { name: /First page/ })).toBeVisible()
+})
+
 test('opens Browser in a workspace tab and then in a split beside it', async ({ page }) => {
   await authenticate(page)
   await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()

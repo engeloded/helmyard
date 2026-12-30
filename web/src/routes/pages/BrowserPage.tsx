@@ -4,31 +4,25 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { setStandaloneBrowserAddress } from '@/lib/workspace/browser'
+import { browserAddress, setBrowserAddress, webAddress } from '@/lib/workspace/browser'
 import { hear, readToPane } from '@/lib/workspace/messages'
-import { IN_PANE } from '@/lib/workspace/pane'
-
-function webAddress(text: string): URL | null {
-  const address = text.trim()
-  if (!/^https?:\/\//i.test(address)) return null
-  try {
-    const url = new URL(address)
-    return !url.username && !url.password ? url : null
-  } catch {
-    return null
-  }
-}
+import { IN_PANE, tell } from '@/lib/workspace/pane'
+import { focusedPane } from '@/lib/workspace/state'
+import { getWorkspace } from '@/lib/workspace/store'
 
 /** The address belongs to this view only. Keeping it out of the route also keeps it out of workspace storage. */
 export function BrowserPage() {
   usePageTitle('Browser')
-  const [draft, setDraft] = useState('')
-  const [page, setPage] = useState<{ url: string; visit: number }>()
+  const [page, setPage] = useState(() => {
+    const url = IN_PANE ? undefined : browserAddress(focusedPane(getWorkspace()))
+    return url ? { url, visit: 1 } : undefined
+  })
+  const [draft, setDraft] = useState(page?.url ?? '')
   const [error, setError] = useState('')
   const errorId = useId()
 
   useEffect(() => {
-    if (!IN_PANE) return () => setStandaloneBrowserAddress('')
+    if (!IN_PANE) return
     return hear(() => window.parent, readToPane, (message) => {
       if (message.kind !== 'browser-address') return
       const url = webAddress(message.url)
@@ -45,7 +39,8 @@ export function BrowserPage() {
     if (url.origin === window.location.origin) return setError('Enter a URL outside Helmyard.')
     setDraft(url.href)
     setError('')
-    if (!IN_PANE) setStandaloneBrowserAddress(url.href)
+    if (IN_PANE) tell({ kind: 'browser-address', url: url.href })
+    else setBrowserAddress(focusedPane(getWorkspace()), url.href)
     setPage((previous) => ({ url: url.href, visit: (previous?.visit ?? 0) + 1 }))
   }
 

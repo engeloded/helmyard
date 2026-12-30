@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { forgetClosedBrowserAddresses } from './browser'
 import { readWorkspace, writeWorkspace } from './read'
 import { isSplit, startWith, type Workspace } from './state'
 
@@ -33,6 +34,7 @@ export const getWorkspace = (): Workspace => (now ??= stored() ?? startWith('/')
 export function setWorkspace(next: Workspace) {
   if (next === now) return
   now = next
+  forgetClosedBrowserAddresses(next)
   store(next)
   listeners.forEach((listener) => listener())
 }
