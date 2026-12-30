@@ -24,13 +24,22 @@ const choose = async (page: Page, id: string, action: string) => {
 
 test("Codex's quota appears in the session header only", async ({ page, isMobile }) => {
   const session = await launch('codex', 'Quota example')
+  const since = new Date()
+  const until = new Date(since.getTime() + 6.5 * 86_400_000)
+  if (isMobile) {
+    await page.route('**/api/servers', (route) => route.fulfill({ json: {
+      self: { name: 'A long server name for the build workspace' },
+      items: [{ key: 'attic1', name: 'Attic', address: 'attic.example', state: 'offline' }],
+    } }))
+  }
   await page.routeWebSocket(/\/api\/ws$/, (ws) => {
     ws.connectToServer().onMessage((message) => {
       const frame = JSON.parse(String(message)) as { type: string; data: Snapshot }
       if (frame.type !== 'derived') return ws.send(message)
       const sessions = frame.data.sessions.map((one) => one.id === session.id ? {
         ...one,
-        quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 61 }],
+        quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 100 }],
+        paused: isMobile ? { window: 'weekly', since: since.toISOString(), until: until.toISOString() } : undefined,
       } : one)
       ws.send(JSON.stringify({ ...frame, data: { ...frame.data, sessions } }))
     })
@@ -39,7 +48,7 @@ test("Codex's quota appears in the session header only", async ({ page, isMobile
     await page.goto(`${loadState().baseURL}/sessions/${session.id}?view=chat`)
     const header = page.locator('[data-chat-header]')
     await expect(header.getByRole('heading', { name: /Quota example/ })).toBeVisible()
-    await expect(header.locator('[data-quota]')).toContainText('week 61%')
+    await expect(header.locator('[data-quota]')).toContainText('week 100%')
     await header.getByRole('button', { name: 'Session actions' }).click()
     const actions = page.getByRole('dialog', { name: 'Session actions' })
     await expect(actions.getByRole('heading', { name: /Quota example/ })).toBeVisible()
@@ -49,8 +58,21 @@ test("Codex's quota appears in the session header only", async ({ page, isMobile
     if (isMobile) {
       await showTerminal(page)
       const terminalTitle = page.getByRole('heading', { name: /Quota example/ })
-      await expect(terminalTitle.locator('[data-quota]')).toContainText('week 61%')
-      await page.getByRole('button', { name: 'Chat', exact: true }).click()
+      const terminalHeader = terminalTitle.locator('..')
+      const quota = terminalHeader.locator('[data-quota]')
+      const server = terminalHeader.locator('[data-server]')
+      const pause = terminalHeader.getByText(/^paused until/)
+      const chat = terminalHeader.getByRole('button', { name: 'Chat', exact: true })
+      await expect(quota).toContainText('week 100%')
+      await expect(server).toBeVisible()
+      await expect(pause).toBeVisible()
+      await expect(chat).toBeVisible()
+      expect((await terminalTitle.boundingBox())!.width).toBeGreaterThan(0)
+      const boxes = await Promise.all([quota, server, pause, chat].map((part) => part.boundingBox()))
+      for (const [index, box] of boxes.slice(0, -1).entries()) {
+        expect(box!.x + box!.width).toBeLessThanOrEqual(boxes[index + 1]!.x)
+      }
+      await chat.click()
       await page.getByRole('button', { name: /^All sessions/ }).click()
     }
     const list = isMobile ? page.getByRole('main') : page.getByRole('complementary', { name: 'Sidebar' })
