@@ -25,7 +25,7 @@ function renderAt(path: string) {
   const root = createRootRoute({ component: () => <Outlet /> })
   const page = (p: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path: p, component })
   const router = createRouter({
-    routeTree: root.addChildren([page('/', () => <p>home</p>), page('/login', LoginPage), page('/sessions/$sessionId', Guarded)]),
+    routeTree: root.addChildren([page('/', () => <p>home</p>), page('/login', LoginPage), page('/sessions/$sessionId', Guarded), page('/pulls', Guarded)]),
     history: createMemoryHistory({ initialEntries: [path] }),
   })
   render(<RouterProvider router={router} />)
@@ -118,6 +118,16 @@ describe('the login gate', () => {
     const router = renderAt('/sessions/s1')
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
     expect(takeRememberedPage()).toBe('/sessions/s1')
+  })
+
+  it.each(['PR_cart', 'https://github.com/acme/shop/pull/33'])('returns to the selected pull request after login (%s)', async (pr) => {
+    checkLoginMock.mockRejectedValueOnce(new APIError('no', 401))
+    const router = renderAt('/pulls?pr=' + encodeURIComponent(pr))
+    fireEvent.change(await field(), { target: { value: 'abcd' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    await screen.findByText('in')
+    expect(router.state.location.pathname).toBe('/pulls')
+    expect(router.state.location.search).toMatchObject({ pr })
   })
 
   it('opens the app when the daemon does not answer, which says nothing about the login', async () => {
