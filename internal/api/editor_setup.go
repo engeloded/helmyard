@@ -95,6 +95,7 @@ func (j *editorJob) Write(p []byte) (int, error) {
 func (s *Server) editorTable() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"GET /api/editor":               s.editorSetup,
+		"POST /api/editor/repair":       s.repairEditor,
 		"POST /api/editor/install":      s.installEditor,
 		"POST /api/editor/uninstall":    s.uninstallEditor,
 		"POST /api/editor/update/check": s.checkEditorUpdate,
@@ -148,7 +149,37 @@ func (s *Server) installEditor(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard installs VS Code " + e.Pin.Version + " now: look at its license again", Reason: "editor_changed"})
 		return
 	}
-	s.runEditorJob(w, r, editorInstall, e.Pin.Version, nil, func(ctx context.Context) error { return e.Install(ctx, true) })
+	current := s.editorState().Version
+	if update.Newer(current, e.Pin.Version) {
+		writeJSON(w, http.StatusConflict, apiError{Error: "Repair the installed VS Code version in Settings", Reason: "editor_changed"})
+		return
+	}
+	action := editorInstall
+	var attempt *editor.UpdateAttempt
+	if current != "" && current != e.Pin.Version {
+		action = editorUpgrade
+		attempt = &editor.UpdateAttempt{From: current, To: e.Pin.Version, Commit: e.Pin.Commit}
+	}
+	s.runEditorJob(w, r, action, e.Pin.Version, attempt, func(ctx context.Context) error { return e.Install(ctx, true) })
+}
+
+func (s *Server) repairEditor(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Editor == nil {
+		s.noEditor(w)
+		return
+	}
+	var body struct {
+		Version string `json:"version"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if body.Version == "" || s.editorState().Version != body.Version {
+		writeJSON(w, http.StatusConflict, apiError{Error: "The installed VS Code version changed: look again", Reason: "editor_changed"})
+		return
+	}
+	e := s.cfg.Editor(&s.editorJob)
+	s.runEditorJob(w, r, editorInstall, body.Version, nil, func(ctx context.Context) error { return e.Repair(ctx, body.Version) })
 }
 
 func (s *Server) uninstallEditor(w http.ResponseWriter, r *http.Request) {

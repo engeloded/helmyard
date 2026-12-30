@@ -258,11 +258,38 @@ func (l Launchd) Unload(ctx context.Context) error {
 // Load makes launchd read the property list and start the job, also in place of one that
 // is loaded. It starts it at each login from now on.
 func (l Launchd) Load(ctx context.Context, plist string) error {
+	return l.load(ctx, plist, true)
+}
+
+// Reload replaces a loaded job without changing launchd's enablement.
+func (l Launchd) Reload(ctx context.Context, plist string) error {
+	return l.load(ctx, plist, false)
+}
+
+// Disabled reports whether launchd has an explicit disabled override for the job.
+func (l Launchd) Disabled(ctx context.Context) (bool, error) {
+	out, err := l.Run(ctx, "launchctl", "print-disabled", l.domain())
+	if err != nil {
+		return false, fmt.Errorf("read launchd job enablement: %w", err)
+	}
+	label := strconv.Quote(cmp.Or(l.Label, Label))
+	for line := range strings.Lines(out) {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), label); ok {
+			value = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(value), "=>"))
+			return value == "disabled" || value == "true", nil
+		}
+	}
+	return false, nil
+}
+
+func (l Launchd) load(ctx context.Context, plist string, enable bool) error {
 	if err := l.Unload(ctx); err != nil {
 		return err
 	}
-	if err := l.launchctl(ctx, "enable", l.target()); err != nil {
-		return err
+	if enable {
+		if err := l.launchctl(ctx, "enable", l.target()); err != nil {
+			return err
+		}
 	}
 	var err error
 	for range loadTries {

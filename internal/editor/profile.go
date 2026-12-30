@@ -121,9 +121,9 @@ func copyProfileFile(root *os.Root, name, to string) error {
 	return errors.Join(copyErr, out.Chmod(info.Mode().Perm()), out.Close())
 }
 
-// Stop the candidate before touching its copy. Renaming the saved profile back
-// removes the backup marker at the same time, so interrupted rollback is repeatable.
-func (e *Editor) restoreProfile(ctx context.Context) error {
+// Rename the saved profile back after the previous service definition is in place.
+// The rename removes the backup marker, so interrupted rollback is repeatable.
+func (e *Editor) restoreProfile() error {
 	dir := Dir(e.DataDir)
 	backup := filepath.Join(dir, profileBackup)
 	hasBackup, err := exists(backup)
@@ -133,9 +133,6 @@ func (e *Editor) restoreProfile(ctx context.Context) error {
 	absent := filepath.Join(dir, profileAbsent)
 	wasAbsent, err := exists(absent)
 	if err != nil || !hasBackup && !wasAbsent {
-		return err
-	}
-	if err := e.stopForRestore(ctx); err != nil {
 		return err
 	}
 	live := serverData(dir)

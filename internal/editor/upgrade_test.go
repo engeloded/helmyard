@@ -293,3 +293,73 @@ func TestCommittedUpdateWithPendingCleanupCanServe(t *testing.T) {
 		t.Fatal("housekeeping rolled back a committed update")
 	}
 }
+
+func TestRecoveryRestoresTheDefinitionBeforeRevealingTheOriginalProfile(t *testing.T) {
+	r, _, releases := updateRig(t)
+	offer := discovered(t, r, releases)
+	old, err := readRecord(Dir(r.e.DataDir))
+	r.check(err)
+	unit, _, err := r.e.readUnit()
+	r.check(err)
+	settings := SettingsFile(r.e.DataDir)
+	r.check(os.MkdirAll(filepath.Dir(settings), 0o700))
+	r.check(os.WriteFile(settings, []byte("original"), 0o600))
+	r.check(r.e.savePending(pendingUpdate{Previous: old, PreviousUnit: unit, Target: offer.Version, Commit: offer.commit, WasActive: true}))
+	r.check(r.e.stageProfile(t.Context()))
+	r.check(os.WriteFile(settings, []byte("candidate wrote this"), 0o600))
+	candidate, err := unitWithData(Dir(r.e.DataDir), serverData(Dir(r.e.DataDir)), Pin{Version: offer.Version, Commit: offer.commit})
+	r.check(err)
+	r.check(writeFile(r.e.unitPath(), candidate, 0o644))
+	checked := false
+	run := r.e.Run
+	r.e.Run = func(ctx context.Context, cmd string, args ...string) (string, error) {
+		if len(args) >= 2 && args[1] == "daemon-reload" && !checked {
+			checked = true
+			definition, err := os.ReadFile(r.e.unitPath())
+			r.check(err)
+			raw, err := os.ReadFile(settings)
+			r.check(err)
+			if string(definition) != string(unit) || string(raw) != "candidate wrote this" {
+				t.Fatal("rollback exposed the previous profile before restoring its service definition")
+			}
+		}
+		return run(ctx, cmd, args...)
+	}
+	restored, err := r.e.Recover(t.Context())
+	r.check(err)
+	raw, err := os.ReadFile(settings)
+	r.check(err)
+	if !checked || !restored || string(raw) != "original" || !r.state().Running() {
+		t.Fatalf("profile was not recovered: %q", raw)
+	}
+}
+
+func TestFailedUpdateDoesNotEnableAnInactiveEditor(t *testing.T) {
+	r, _, releases := updateRig(t)
+	offer := discovered(t, r, releases)
+	r.stop()
+	r.calls = nil
+	r.answers = []int{http.StatusServiceUnavailable}
+	if err := r.e.Upgrade(t.Context(), offer); err == nil || !strings.Contains(err.Error(), "remains installed") {
+		t.Fatalf("update: %v", err)
+	}
+	if state := r.state(); state.Running() || state.Version != r.e.Pin.Version || r.called("enable") != 0 || Switching(r.e.DataDir) {
+		t.Fatalf("the failed update changed service enablement: %+v %v", state, r.calls)
+	}
+}
+
+func TestRepairOfNewerEditorFetchesOnlyItsOwnCommit(t *testing.T) {
+	r, p, releases := updateRig(t)
+	offer := discovered(t, r, releases)
+	r.check(r.e.Upgrade(t.Context(), offer))
+	r.stop()
+	r.check(os.Remove(filepath.Join(r.e.cliDir(), offer.Version, programName)))
+	if err := r.e.Install(t.Context(), true); err == nil || !strings.Contains(err.Error(), "repair the installed release") {
+		t.Fatalf("the bundled installer did not refuse a downgrade: %v", err)
+	}
+	r.check(r.e.Repair(t.Context(), offer.Version))
+	state := r.state()
+	if state.Version != offer.Version || !state.Running() || p.downloads.Load() != 2 {
+		t.Fatalf("the exact installed version was not repaired: %+v, %d downloads", state, p.downloads.Load())
+	}
+}

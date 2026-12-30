@@ -93,11 +93,17 @@ func (e *Editor) replace(ctx context.Context, old record) error {
 	if err != nil {
 		return err
 	}
-	if !exists {
-		return errors.New("the installed VS Code service is missing: repair it first")
+	wasActive := old.state().Running() || e.active(ctx)
+	if !exists && wasActive {
+		return errors.New("VS Code is running without its service definition: restore the definition or stop VS Code before replacing it")
 	}
 	if e.mac() {
-		e.Env = service.PlistEnvironment(unit)
+		if err := e.checkLaunchdEnabled(ctx); err != nil {
+			return err
+		}
+		if exists {
+			e.Env = service.PlistEnvironment(unit)
+		}
 	}
 	if old.License.Version == e.Pin.Version && e.accepted.IsZero() {
 		e.accepted = old.License.AcceptedAt
@@ -116,7 +122,7 @@ func (e *Editor) replace(ctx context.Context, old record) error {
 		return err
 	}
 	pending := pendingUpdate{PreviousUnit: unit, Previous: old, Target: e.Pin.Version, Commit: e.Pin.Commit,
-		WasActive: old.state().Running() || e.active(ctx)}
+		WasActive: wasActive}
 	if err := e.savePending(pending); err != nil {
 		return err
 	}
@@ -142,6 +148,17 @@ func (e *Editor) replace(ctx context.Context, old record) error {
 	return nil
 }
 
+func (e *Editor) checkLaunchdEnabled(ctx context.Context) error {
+	disabled, err := e.launchd().Disabled(ctx)
+	if err != nil {
+		return err
+	}
+	if disabled {
+		return errors.New("VS Code is disabled in launchd: enable its job before updating it")
+	}
+	return nil
+}
+
 func (e *Editor) activate(ctx context.Context, wanted []byte) error {
 	path := e.unitPath()
 	socket := filepath.Join(e.socketDir(), socketName)
@@ -155,10 +172,13 @@ func (e *Editor) activate(ctx context.Context, wanted []byte) error {
 		return err
 	}
 	e.say("Restarting VS Code to check %s ...", e.Pin.Version)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
 	if err := writeFile(path, testUnit, 0o644); err != nil {
 		return err
 	}
-	if err := e.startService(ctx, true); err != nil {
+	if err := e.restartReplacement(ctx); err != nil {
 		return err
 	}
 	if err := e.openAt(ctx, socket, true); err != nil {
@@ -172,7 +192,7 @@ func (e *Editor) activate(ctx context.Context, wanted []byte) error {
 	if err := writeFile(path, wanted, 0o644); err != nil {
 		return err
 	}
-	if err := e.startService(ctx, true); err != nil {
+	if err := e.restartReplacement(ctx); err != nil {
 		return err
 	}
 	if err := e.openAt(ctx, socket, true); err != nil {
@@ -261,17 +281,19 @@ func (e *Editor) recoverUpdate(ctx context.Context) (bool, error) {
 	if current != pending.Previous {
 		return false, errors.New("the installed VS Code record changed during the update")
 	}
-	if _, _, err := e.readUnit(); err != nil {
+	if err := e.restoreDefinition(ctx, pending); err != nil {
 		return false, err
 	}
-	if err := e.restoreProfile(ctx); err != nil {
+	if err := e.restoreProfile(); err != nil {
 		return false, err
 	}
-	if err := writeFile(e.unitPath(), pending.PreviousUnit, 0o644); err != nil {
-		return false, err
-	}
-	if err := e.restoreService(ctx, pending.WasActive, current.Socket); err != nil {
-		return false, err
+	if pending.WasActive {
+		if err := e.restartReplacement(ctx); err != nil {
+			return false, err
+		}
+		if err := e.openAt(ctx, current.Socket, false); err != nil {
+			return false, err
+		}
 	}
 	if err := e.clearPending(); err != nil {
 		if Switching(e.DataDir) {
@@ -282,15 +304,27 @@ func (e *Editor) recoverUpdate(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func (e *Editor) restoreService(ctx context.Context, wasActive bool, socket string) error {
-	if wasActive {
-		if err := e.startService(ctx, true); err != nil {
+// Restore the on-disk unit before exposing the original profile. After a reboot
+// the only definition that can then use the original profile is the previous one.
+func (e *Editor) restoreDefinition(ctx context.Context, pending pendingUpdate) error {
+	_, hasUnit, err := e.readUnit()
+	if err != nil {
+		return err
+	}
+	if hasUnit {
+		if err := e.stopForRestore(ctx); err != nil {
 			return err
 		}
-		return e.openAt(ctx, socket, false)
 	}
-	if e.mac() {
-		return e.launchd().Unload(ctx)
+	if len(pending.PreviousUnit) == 0 {
+		if err := os.Remove(e.unitPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	} else if err := writeFile(e.unitPath(), pending.PreviousUnit, 0o644); err != nil {
+		return err
 	}
-	return errors.Join(e.manager().Stop(ctx, UnitName), e.manager().DaemonReload(ctx))
+	if !e.mac() {
+		return e.manager().DaemonReload(ctx)
+	}
+	return nil
 }

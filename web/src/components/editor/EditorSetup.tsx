@@ -54,6 +54,7 @@ export function EditorSetup({ editor, showUpdates = false }: { editor: ReturnTyp
   }
 
   const isOld = installed && (setup.pin_is_newer ?? version !== offered)
+  const repairCurrent = installed && !isOld && version !== offered
   const isWell = installed && running && !isOld && !(job?.action === 'install' && job.error)
   return (
     <div className="space-y-3">
@@ -77,7 +78,7 @@ export function EditorSetup({ editor, showUpdates = false }: { editor: ReturnTyp
       {showUpdates && installed && setup.updates && (
         <EditorUpdates status={setup.updates} license={license} busy={busy} check={editor.check} update={editor.update} />
       )}
-      {!isWell && !setup.accepted && (
+      {!isWell && !repairCurrent && !setup.accepted && (
         <div className="space-y-2">
           {installed && version !== offered && <p>This Helmyard comes with VS Code {offered}, whose license is asked for again.</p>}
           <p className="text-muted-foreground">
@@ -95,10 +96,11 @@ export function EditorSetup({ editor, showUpdates = false }: { editor: ReturnTyp
       <div className="flex flex-wrap gap-2">
         {!isWell && (
           <Button
-            disabled={busy || !(setup.accepted || isAccepted)}
+            disabled={busy || !(repairCurrent || setup.accepted || isAccepted)}
             onClick={() => {
               setAccepted(false)
-              void install(offered)
+              if (repairCurrent) void editor.repair(version)
+              else void install(offered)
             }}
           >
             {isOld ? 'Update VS Code' : installed ? 'Repair VS Code' : 'Install VS Code'}

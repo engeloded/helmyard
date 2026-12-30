@@ -70,6 +70,7 @@ func (r *rig) editorHost() *editorHost {
 		case "is-system-running":
 			return "running\n", nil
 		case "restart":
+			stop()
 			dir := filepath.Join(run, "helmyard-editor")
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return "", err
@@ -80,7 +81,7 @@ func (r *rig) editorHost() *editorHost {
 			}
 			server = &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})}
 			go func(s *http.Server) { _ = s.Serve(l) }(server)
-		case "disable":
+		case "disable", "stop":
 			stop()
 		}
 		return "", nil
@@ -247,5 +248,26 @@ func TestInterruptedEditorUpdateReappearsAfterDaemonRestart(t *testing.T) {
 	r.check(err)
 	if saved == nil || !saved.Finished || saved.Error != answer.Job.Error {
 		t.Fatalf("the recovered outcome was not persisted: %+v", saved)
+	}
+}
+
+func TestBundledReplacementPersistsItsExactAttempt(t *testing.T) {
+	r := newRig(t)
+	h := r.editorHost()
+	r.editorAnswer("POST", "/api/editor/install", acceptEditor, 202)
+	r.jobDone()
+	h.pin.Version, h.pin.Commit = "1.2.4", strings.Repeat("a", 40)
+	h.wait = make(chan struct{})
+	body := `{"accept_license":true,"version":"1.2.4"}`
+	r.editorAnswer("POST", "/api/editor/install", body, 202)
+	attempt, err := editor.ReadUpdateAttempt(r.dir)
+	close(h.wait)
+	r.check(err)
+	if attempt == nil || attempt.From != "1.2.3" || attempt.To != h.pin.Version || attempt.Commit != h.pin.Commit || attempt.Finished {
+		t.Errorf("the bundled replacement did not persist what was approved: %+v", attempt)
+	}
+	answer := r.jobDone()
+	if answer.Job == nil || answer.Job.Action != "update" || answer.Job.Error != "" || answer.Version != h.pin.Version {
+		t.Fatalf("bundled update: %+v %+v", answer, answer.Job)
 	}
 }

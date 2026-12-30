@@ -122,6 +122,17 @@ func (e *Editor) startService(ctx context.Context, changed bool) error {
 	return systemd.Restart(ctx, UnitName)
 }
 
+// Restart a replacement without making a disabled job start on the next login.
+func (e *Editor) restartReplacement(ctx context.Context) error {
+	if e.mac() {
+		return e.launchd().Reload(ctx, e.unitPath())
+	}
+	if err := e.manager().DaemonReload(ctx); err != nil {
+		return err
+	}
+	return e.manager().Restart(ctx, UnitName)
+}
+
 // listens waits a little for the socket, as the editor may have just started.
 func (e *Editor) listens(ctx context.Context) bool {
 	state := State{Installed: true, Socket: filepath.Join(e.socketDir(), socketName)}

@@ -140,18 +140,15 @@ func (e *Editor) Install(ctx context.Context, acceptLicense bool) error {
 	if err != nil {
 		return err
 	}
-	_, hasUnit, err := e.readUnit()
-	if err != nil {
-		return err
+	if update.Newer(old.Version, e.Pin.Version) {
+		return errors.New("the installed VS Code is newer than the bundled version: repair the installed release")
 	}
 	if old.Version != "" && old.Version != e.Pin.Version {
-		if hasUnit {
-			candidate := *e
-			return candidate.replace(ctx, old)
-		}
-		if old.state().Running() || e.active(ctx) {
-			return errors.New("VS Code is running without its service definition: restore the definition or stop VS Code before replacing it")
-		}
+		candidate := *e
+		return candidate.replace(ctx, old)
+	}
+	if _, _, err := e.readUnit(); err != nil {
+		return err
 	}
 	wanted, err := e.wanted()
 	if err != nil {

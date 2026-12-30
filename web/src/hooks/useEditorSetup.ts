@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getEditorSetup, installEditor, uninstallEditor } from '@/api/client'
 import type { EditorOffer, EditorSetup } from '@/api/editor'
-import { checkEditorUpdate, startEditorUpdate } from '@/api/editorUpdates'
+import { checkEditorUpdate, repairEditor, startEditorUpdate } from '@/api/editorUpdates'
 import { errorMessage } from '@/lib/errorMessage'
 
 const ASK_EVERY_MS = 1500
@@ -46,6 +46,7 @@ export function useEditorSetup(refresh = '') {
   return {
     setup, failure, busy: asking || isWorking,
     install: (version: string) => change(() => installEditor(version)),
+    repair: (version: string) => change(() => repairEditor(version)),
     uninstall: () => change(uninstallEditor),
     check: () => change(checkEditorUpdate),
     update: (offer: EditorOffer) => change(() => startEditorUpdate(offer)),

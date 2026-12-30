@@ -155,3 +155,30 @@ func TestTail(t *testing.T) {
 		t.Errorf("missing: %q", got)
 	}
 }
+
+func TestReloadDoesNotChangeLaunchdEnablement(t *testing.T) {
+	j := &job{loaded: true}
+	if err := launchd(j).Reload(t.Context(), "/p.plist"); err != nil {
+		t.Fatal(err)
+	}
+	calls := slices.DeleteFunc(slices.Clone(j.calls), func(c string) bool { return strings.HasPrefix(c, "launchctl print") })
+	want := []string{"launchctl bootout gui/501/local.helmyard", "launchctl bootstrap gui/501 /p.plist"}
+	if !slices.Equal(calls, want) || !j.loaded {
+		t.Fatalf("reload changed enablement: %v", calls)
+	}
+}
+
+func TestLaunchdExplicitDisablement(t *testing.T) {
+	for _, state := range []string{"disabled", "true", "enabled", "false"} {
+		run := func(_ context.Context, name string, args ...string) (string, error) {
+			if name != "launchctl" || !slices.Equal(args, []string{"print-disabled", "gui/501"}) {
+				t.Fatalf("unexpected launchctl call: %s %v", name, args)
+			}
+			return "disabled services = {\n\t\"local.helmyard.other\" => disabled\n\t\"local.helmyard.editor\" => " + state + "\n}", nil
+		}
+		l := Launchd{Run: run, UID: 501, Label: "local.helmyard.editor"}
+		if disabled, err := l.Disabled(t.Context()); err != nil || disabled != (state == "disabled" || state == "true") {
+			t.Errorf("%s: disabled=%t, error=%v", state, disabled, err)
+		}
+	}
+}
