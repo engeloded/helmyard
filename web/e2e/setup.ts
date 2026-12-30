@@ -28,6 +28,8 @@ export function config(): string {
       agent(`${kind}-talk`, kind, kind, 'fake-talk.py'),
       agent(`${kind}-asks`, kind, `${kind}, asks`, 'fake-talk.py'),
     ]),
+    agent('claude-asks-repository', 'claude', 'claude, asks, repository', 'fake-talk.py'),
+    agent('codex-asks-limit', 'codex', 'codex, asks, limit', 'fake-talk.py'),
     'default_agent: shell',
     '',
   ].join('\n')
