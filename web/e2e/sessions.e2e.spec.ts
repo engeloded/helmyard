@@ -1,7 +1,7 @@
 import { test, expect, type Page, type WebSocket } from '@playwright/test'
 import type { Snapshot } from '../src/api/types'
 import { start } from './model-talk'
-import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch, loadState } from './helpers'
+import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch, loadState, showTerminal } from './helpers'
 
 // A session's life from the list: attach, stop, find, resume and delete.
 
@@ -46,7 +46,13 @@ test("Codex's quota appears in the session header only", async ({ page, isMobile
     await expect(actions.locator('[data-quota]')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(actions).toBeHidden()
-    if (isMobile) await page.getByRole('button', { name: /^All sessions/ }).click()
+    if (isMobile) {
+      await showTerminal(page)
+      const terminalTitle = page.getByRole('heading', { name: /Quota example/ })
+      await expect(terminalTitle.locator('[data-quota]')).toContainText('week 61%')
+      await page.getByRole('button', { name: 'Chat', exact: true }).click()
+      await page.getByRole('button', { name: /^All sessions/ }).click()
+    }
     const list = isMobile ? page.getByRole('main') : page.getByRole('complementary', { name: 'Sidebar' })
     const sessionRow = list.locator(`[data-session="${session.id}"]`)
     await expect(sessionRow.getByRole('link', { name: /Quota example/ })).toBeVisible()

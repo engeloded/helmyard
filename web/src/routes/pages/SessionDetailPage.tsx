@@ -492,7 +492,10 @@ export function SessionDetailPage() {
       {titleHidden && !oneLine && (
         // The line is lower than a finger needs, for the terminal's sake.
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
-          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
+          <h1 className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
+            <span className="truncate">{title}</span>
+            {aroundTerminal === 'name' && <QuotaUsed quota={isAway ? undefined : liveRow?.quota} short className="shrink-0 whitespace-nowrap text-xs font-normal text-muted-foreground" />}
+          </h1>
           <ServerLabel of={sessionId} className="max-w-28" />
           {currentSession && !isAway && <SessionBadge view={stands} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
           {aroundTerminal === 'name' && viewSwitch && (
