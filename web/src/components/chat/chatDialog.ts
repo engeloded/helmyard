@@ -43,6 +43,8 @@ export interface Dialog {
   whole: boolean
   /** The agent itself leaves something out, however much room it has. */
   shortened: boolean
+  /** A startup choice only offers Cancel when its own footer names Escape. */
+  cancel?: boolean
   /** It is a question that nobody here recognises. */
   unread?: boolean
   /** It is the agent's menu of MCP servers, which the daemon has read. */
@@ -79,7 +81,7 @@ const CLIPPED = /^\s*[↑↓] \d+ more lines?\s*$/
  * `menu` the user opened, there are arrows whatever it says about its keys. A question `atStart`
  * can fill the screen with nothing above it: the daemon knows it by its words.
  */
-export function parseDialog(screen: string, held = false, menu = false, atStart = false): Dialog | null {
+export function parseDialog(screen: string, held = false, menu = false, atStart = false, startup?: AgentScreen['startup_options']): Dialog | null {
   const lines = screen.replace(/\s+$/, '').split('\n')
   const startBelow = (is: (line: string) => boolean) => {
     const from = lines.findLastIndex((line, i) => is(line) && lines.slice(i + 1).some((l) => l.trim() && !RULE.test(l)))
@@ -88,14 +90,18 @@ export function parseDialog(screen: string, held = false, menu = false, atStart 
   // A menu can have a rule above its hints alone.
   const isFooter = (from: number) => menu && lines.slice(from).join('\n').trim().split(/\n\s*\n/).length === 1 && !lines.slice(from).some((l) => CURSOR.test(l))
   const below = startBelow((l) => RULE.test(l))
-  const start = below > 0 && isFooter(below) ? 0 : below || startBelow((l) => /^[^\s╌]/.test(l) && !CURSOR.test(l) && !MORE_ROWS.test(l)) || belowTitle(lines)
+  const start = startup ? 0 : below > 0 && isFooter(below) ? 0 : below || startBelow((l) => /^[^\s╌]/.test(l) && !CURSOR.test(l) && !MORE_ROWS.test(l)) || belowTitle(lines)
   const dialog = lines.slice(start)
   if (dialog.every((l) => !l.trim())) return null
 
-  const rule = /^[─━═▔]+/.exec(lines[start - 1] ?? '')
+  const rule = /^[─━═▔]+/.exec(lines[(startup ? below : start) - 1] ?? '')
   const width = rule?.[0].length ?? 0
   const isHeld = held || dialog.some((l) => HELD.test(l))
-  const { first, end, options } = (isHeld ? belowWords(dialog, width) : (numbered(dialog) ?? unnumbered(dialog, width))) ?? { first: -1, end: dialog.length, options: [] }
+  const listRows = startup ? dialog.slice(startup.first, startup.end) : dialog
+  const list = isHeld ? belowWords(dialog, width) : numbered(listRows) ?? unnumbered(listRows, width, startup != null)
+  const { first, end, options } = startup && list
+    ? { first: startup.first, end: startup.end, options: list.options }
+    : list ?? { first: -1, end: dialog.length, options: [] }
   const text = (part: string[]) =>
     part
       .filter((l) => !RULE.test(l))
@@ -104,9 +110,10 @@ export function parseDialog(screen: string, held = false, menu = false, atStart 
       .replace(/\n{3,}/g, '\n\n')
       .replace(/^\n+|\s+$/g, '')
   const tail = dialog.slice(first < 0 ? 0 : end).join('\n')
+  const controls = isHeld ? [] : controlsOf(tail, options.length > 0 && !(menu && dialog.some((l) => MORE_ROWS.test(l))), menu)
   const from = isHeld ? wordsOf(dialog) : 0
   const whole = (start > 0 || atStart) && from >= 0 && !(isHeld && options.length === 0) && !dialog.slice(isHeld ? end : 0).some((l) => CLIPPED.test(l)) && !dialog.slice(end).some((l) => MORE_ROWS.test(l))
-  return { before: text(dialog.slice(0, first < 0 ? undefined : first)), options, after: text(dialog.slice(end)), controls: isHeld ? [] : controlsOf(tail, options.length > 0 && !(menu && dialog.some((l) => MORE_ROWS.test(l))), menu), seen: dialog.join('\n'), whole, shortened: dialog.slice(Math.max(0, from), end).some((l) => LEFT_OUT.test(l)) }
+  return { before: text(dialog.slice(0, first < 0 ? undefined : first)), options, after: text(dialog.slice(end)), controls: startup ? controls.filter(({ key }) => key === 'Enter' || key === 'Up' || key === 'Down') : controls, cancel: startup?.cancel, seen: dialog.join('\n'), whole, shortened: dialog.slice(Math.max(0, from), end).some((l) => LEFT_OUT.test(l)) }
 }
 
 /** A page that says nothing about its keys: there is nothing to choose, only to walk through and to close. */
@@ -170,20 +177,22 @@ function numbered(dialog: string[]): List | null {
 /** The lines around the cursor that begin where the text of its line does. A long one goes on in
  *  the same column, so a row belongs to the one above when its first word had no room there. When
  *  in doubt it is a line of its own: the cursor never stops at one that is none. */
-function unnumbered(dialog: string[], width: number): List | null {
+function unnumbered(dialog: string[], width: number, atStart = false): List | null {
   const at = dialog.findLastIndex((l) => CURSOR.test(l))
   const column = at < 0 ? 0 : dialog[at].search(/[^\s❯›]/)
-  if (width === 0 || column < 1) return null
+  if ((!atStart && width === 0) || column < 1) return null
   const listed = (l: string | undefined) => l !== undefined && l.replace(/[❯›]/, ' ').search(/\S/) === column
-  let first = at
+  let first = atStart ? 0 : at
   while (listed(dialog[first - 1])) first--
-  let end = at + 1
+  let end = atStart ? dialog.length : at + 1
   while (listed(dialog[end])) end++
   const options: DialogOption[] = []
   dialog.slice(first, end).forEach((row, i, rows) => {
     const text = row.slice(column).trimEnd()
-    const goesOn = i > 0 && !CURSOR.test(row) && !/^\p{Lu}/u.test(text) && rows[i - 1].trimEnd().length + 1 + text.split(' ')[0].length > width - 2
-    if (goesOn) options[options.length - 1].text += `\n${text}`
+    const goesOn = atStart
+      ? i > 0 && !listed(row)
+      : width > 0 && i > 0 && !CURSOR.test(row) && !/^\p{Lu}/u.test(text) && rows[i - 1].trimEnd().length + 1 + text.split(' ')[0].length > width - 2
+    if (goesOn) options[options.length - 1].text += `\n${text.trimStart()}`
     else options.push({ line: text, text, current: CURSOR.test(row) })
   })
   const whole = wholeName(dialog[end - 1], dialog[end], column)
@@ -371,7 +380,7 @@ export function useAgentDialog(sessionId: string, { active, canWrite, announced,
       const held = screen.hold !== ''
       run.current = { held, count: run.current.held === held ? run.current.count + 1 : 1 }
       if (held) {
-        next = screen.servers ? serversOf(screen.text, screen.servers, screen.waits) : screen.hold === 'page' ? pageOf(screen.text) : parseDialog(screen.text, screen.hold === 'message', isOwn(screen.hold), screen.start)
+        next = screen.servers ? serversOf(screen.text, screen.servers, screen.waits) : screen.hold === 'page' ? pageOf(screen.text) : parseDialog(screen.text, screen.hold === 'message', isOwn(screen.hold), screen.start, screen.startup_options)
         if (next && screen.cut) next = { ...next, whole: false, unread: screen.unread }
       } else {
         setProblem(null)
@@ -509,7 +518,7 @@ export function useAgentDialog(sessionId: string, { active, canWrite, announced,
     if (!isThere) setProblem(CHANGED)
     else void send(target.dialog.servers !== undefined, () => how({ seen: target.dialog.seen, reading: target.reading }))
   }
-  const press = (key: ChatKey) => act(key === 'Escape' ? closable : ready, (seen) => pressChatKey(sessionId, key, seen), key)
+  const press = (key: ChatKey) => act(key === 'Escape' ? closable && dialog?.cancel !== false : ready, (seen) => pressChatKey(sessionId, key, seen), key)
   const choose = ({ key, line }: Pick<DialogOption, 'key' | 'line'>) => (key ? press(key) : act(ready, (seen) => chooseChatLine(sessionId, line, seen)))
   const enter = (address: string) => act(ready, (seen) => enterSignInAddress(sessionId, address, seen))
 
