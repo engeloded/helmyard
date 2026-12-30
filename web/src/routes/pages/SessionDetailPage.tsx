@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { AlertCircle, Ellipsis, FileDiff, PanelRight, X } from 'lucide-react'
+import { AlertCircle, Ellipsis, FileDiff, House, PanelRight, X } from 'lucide-react'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -36,7 +36,6 @@ import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
 import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
-import { navItems } from '../Nav'
 import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
 import { PaneControls } from '@/components/workspace/PaneControls'
 import { SplitMenu } from '@/components/workspace/SplitMenu'
@@ -262,12 +261,9 @@ export function SessionDetailPage() {
 
   usePageTitle(currentSession ? sessionLabel(currentSession) : 'Session')
 
-  // On a touch screen the name, the actions and the app's navigation make way for a live terminal.
-  // They move to a sheet, which a button among the terminal's keys opens. It belongs to one session,
-  // because this component stays mounted when the page changes sessions.
-  // So nothing that comes and goes on the page, like a badge, changes the terminal's size: that
-  // would take the window from the viewer that is in use.
   const [sheetForId, setSheetForId] = useState<string | null>(null)
+  // Forget a sheet when leaving its session so Back cannot reopen it.
+  if (sheetForId !== null && sheetForId !== sessionId) setSheetForId(null)
   const sheetButtonRef = useRef<HTMLButtonElement>(null)
   const hasChat = currentSession !== null && !isShell(currentSession)
   const asked = useSearch({ strict: false }).view
@@ -389,13 +385,7 @@ export function SessionDetailPage() {
   const heading = (
     <h1 className="text-xl font-semibold flex flex-wrap md:text-2xl items-center gap-2 md:gap-3">
       {currentSession ? (
-        // key={currentSession.id}: TanStack Router reuses this route
-        // component instance across a same-page session-to-session
-        // navigation (only the sessionId param changes), so without a key,
-        // EditableSessionLabel's internal state (optimisticRawLabel,
-        // in-progress edit/draft) would leak from the PREVIOUS session onto
-        // the newly-loaded one. Keying on the id forces a clean remount
-        // whenever the target session actually changes.
+        // Keep a rename draft tied to its session when the router reuses this page.
         <EditableSessionLabel
           key={currentSession.id}
           session={currentSession}
@@ -424,19 +414,22 @@ export function SessionDetailPage() {
       <QuotaUsed quota={isAway ? undefined : liveRow?.quota} className="text-xs font-normal text-muted-foreground" />
     </h1>
   )
+  const sessionActions = currentSession && (
+    <SessionActions
+      session={currentSession}
+      onResume={() => openDialog(setResumeOpen)}
+      onAttach={() => openDialog(setAttachOpen)}
+      onEnd={() => openDialog(setEndOpen)}
+      onRestart={() => {
+        setRestart({ session: currentSession, returnFocus: sheetForId === sessionId ? sheetButtonRef.current : null })
+        setSheetForId(null)
+      }}
+      onDelete={() => openDialog(setDeleteOpen)}
+    />
+  )
   const details = currentSession && (
     <div className="flex flex-wrap items-start gap-x-1">
-      <SessionActions
-        session={currentSession}
-        onResume={() => openDialog(setResumeOpen)}
-        onAttach={() => openDialog(setAttachOpen)}
-        onEnd={() => openDialog(setEndOpen)}
-        onRestart={() => {
-          setRestart({ session: currentSession, returnFocus: sheetForId === sessionId ? sheetButtonRef.current : null })
-          setSheetForId(null)
-        }}
-        onDelete={() => openDialog(setDeleteOpen)}
-      />
+      {sessionActions}
       {hasEditor && editorFolder && (
         <Link
           to="/editor"
@@ -533,11 +526,14 @@ export function SessionDetailPage() {
           onCloseAutoFocus={() => sheetButtonRef.current?.focus()}
         >
           <SheetTitle className="text-sm text-muted-foreground">Session actions</SheetTitle>
-          <SheetDescription className="sr-only">Rename, restart, resume, attach to or end this session, or leave it.</SheetDescription>
+          <SheetDescription className="sr-only">Manage this session and view its details.</SheetDescription>
           {heading}
           {inChat && <ChatTextSize className="min-tap-44 self-start" />}
           {aroundTerminal === 'nothing' && !inChat && viewSwitch && <div className="flex">{viewSwitch}</div>}
-          {details}
+          <div className="flex flex-wrap items-start gap-1">
+            {sessionActions}
+            {!inChat && <WaitingMail key={sessionId} messages={mail} />}
+          </div>
           {titleHidden && (
             <Button
               variant="outline"
@@ -551,15 +547,16 @@ export function SessionDetailPage() {
               Files and timeline
             </Button>
           )}
-          <nav aria-label="Leave this session" className="flex flex-wrap items-center gap-1 border-t border-border pt-2">
-            <BackButton />
-            {navItems(healthz).map(({ to, label, icon: Icon }) => (
-              <Link key={to} to={to} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 gap-2')}>
-                <Icon className="h-4 w-4" />
-                {label}
+          {!IN_PANE && !hasSidebar && titleHidden && (
+            <nav aria-label="Leave this session" className="flex flex-wrap items-center gap-1">
+              <BackButton />
+              <Link to="/" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-tap-44 gap-2')}>
+                <House aria-hidden="true" className="h-4 w-4" />
+                Overview
               </Link>
-            ))}
-          </nav>
+            </nav>
+          )}
+          {currentSession && <SessionMetadata session={currentSession} expanded />}
         </SheetContent>
       </Sheet>
       {currentSession && inChat && !sideOpen && (
@@ -710,6 +707,7 @@ export function SessionDetailPage() {
           session={currentSession}
           open={true}
           onClose={() => setAttachOpen(false)}
+          returnFocus={sheetButtonRef}
           onToast={toast}
         />
       )}

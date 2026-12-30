@@ -1,6 +1,6 @@
 import { test, expect, type Page, type WebSocket } from '@playwright/test'
 import { start } from './model-talk'
-import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch } from './helpers'
+import { openSessionList, authenticate, daemonApi, hasTmux, kill, launch, loadState } from './helpers'
 
 // A session's life from the list: attach, stop, find, resume and delete.
 
@@ -132,7 +132,7 @@ test('a session is closed from the sidebar, on the page of another', async ({ pa
   await kill(here.id)
 })
 
-test('renames in the list and restarts the same conversation from Session actions', async ({ page, isMobile }) => {
+test('renames in the list and restarts the same conversation from Session actions', async ({ page, isMobile }, info) => {
   const session = await start('claude')
   await authenticate(page)
   await openSessionList(page)
@@ -173,7 +173,23 @@ test('renames in the list and restarts the same conversation from Session action
   const actions = page.getByRole('button', { name: 'Session actions' })
   await actions.click()
   const sheet = page.getByRole('dialog', { name: 'Session actions' })
-  await sheet.getByRole('button', { name: 'Restart', exact: true }).click()
+  await expect(sheet.getByRole('region', { name: 'Session details' })).toContainText(session.id)
+  await expect(sheet.getByRole('button', { name: /^Details:/ })).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: /new window|open a shell/i })).toHaveCount(0)
+  await expect(sheet.getByRole('link')).toHaveText(isMobile ? ['Overview'] : [])
+  const restartButton = sheet.getByRole('button', { name: 'Restart', exact: true })
+  const endButton = sheet.getByRole('button', { name: 'End session', exact: true })
+  const color = (element: Element) => getComputedStyle(element).color
+  expect(await endButton.evaluate(color)).toBe(await restartButton.evaluate(color))
+  await sheet.screenshot({ path: info.outputPath('session-actions.png'), animations: 'disabled' })
+  await sheet.getByRole('button', { name: 'tmux command', exact: true }).click()
+  const command = page.getByRole('dialog', { name: 'Attach to Session' })
+  await expect(sheet).toBeHidden()
+  await expect(command.locator('pre')).toHaveText(before.attach_command)
+  await command.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await expect(actions).toBeFocused()
+  await actions.click()
+  await restartButton.click()
   await expect(sheet).toBeHidden()
   await restart.getByRole('button', { name: 'Restart', exact: true }).click()
   await expect(restart).toBeHidden()
@@ -186,6 +202,34 @@ test('renames in the list and restarts the same conversation from Session action
   expect(after.restart_run_id).not.toBe(before.restart_run_id)
   await expect(page.getByRole('log')).toContainText('It is fixed.')
   await kill(session.id)
+})
+
+test('following a parent from Session details leaves the sheet closed on Back and Forward', async ({ page }) => {
+  const parent = await launch('claude', 'parent conversation')
+  const { session: child } = await daemonApi().post<{ session: Row }>('/sessions', {
+    agent: 'claude', cwd: loadState().work, label: 'child conversation', parent_id: parent.id,
+  })
+  try {
+    const { baseURL } = await authenticate(page)
+    const childURL = `${baseURL}/sessions/${child.id}`
+    const parentURL = `${baseURL}/sessions/${parent.id}`
+    await page.goto(`${childURL}?view=chat`)
+    await page.getByRole('button', { name: 'Session actions' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Session actions' })
+    await sheet.getByRole('link', { name: 'its parent session' }).click()
+    await expect(page).toHaveURL(parentURL)
+    await expect(sheet).toBeHidden()
+    await page.goBack()
+    await expect(page).toHaveURL(childURL)
+    await expect(page.getByRole('heading', { name: /child conversation/ })).toBeVisible()
+    await expect(sheet).toBeHidden()
+    await page.goForward()
+    await expect(page).toHaveURL(parentURL)
+    await expect(sheet).toBeHidden()
+  } finally {
+    await kill(child.id)
+    await kill(parent.id)
+  }
 })
 
 test('reconnects an open terminal after Restart', async ({ page, isMobile }) => {
