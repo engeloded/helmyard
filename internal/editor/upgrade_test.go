@@ -357,9 +357,27 @@ func TestRepairOfNewerEditorFetchesOnlyItsOwnCommit(t *testing.T) {
 	if err := r.e.Install(t.Context(), true); err == nil || !strings.Contains(err.Error(), "repair the installed release") {
 		t.Fatalf("the bundled installer did not refuse a downgrade: %v", err)
 	}
+	r.calls = nil
 	r.check(r.e.Repair(t.Context(), offer.Version))
 	state := r.state()
-	if state.Version != offer.Version || !state.Running() || p.downloads.Load() != 2 {
+	if state.Version != offer.Version || !state.Running() || p.downloads.Load() != 2 || r.called("enable") != 0 {
 		t.Fatalf("the exact installed version was not repaired: %+v, %d downloads", state, p.downloads.Load())
+	}
+}
+
+func TestRollbackClearsTheGateForAnEditorThatWasAlreadyUnready(t *testing.T) {
+	r, _, releases := updateRig(t)
+	offer := discovered(t, r, releases)
+	r.answers = []int{http.StatusServiceUnavailable}
+	if err := r.e.Upgrade(t.Context(), offer); err == nil || !strings.Contains(err.Error(), "but it could not open") {
+		t.Fatalf("failed rollback readiness: %v", err)
+	}
+	if state := r.state(); state.Version != r.e.Pin.Version || Switching(r.e.DataDir) {
+		t.Fatalf("the old profile was restored but the update still blocks repair: %+v", state)
+	}
+	r.answers = []int{http.StatusOK}
+	r.check(r.e.Upgrade(t.Context(), offer))
+	if r.state().Version != offer.Version {
+		t.Fatal("the next attempt did not succeed")
 	}
 }

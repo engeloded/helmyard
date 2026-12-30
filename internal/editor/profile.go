@@ -136,14 +136,30 @@ func (e *Editor) restoreProfile() error {
 		return err
 	}
 	live := serverData(dir)
-	discard := filepath.Join(dir, profileDiscard)
-	if err := os.Rename(live, discard); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := discardProfile(live, filepath.Join(dir, profileDiscard)); err != nil {
 		return err
 	}
 	if hasBackup {
 		return os.Rename(backup, live)
 	}
 	return os.Remove(absent)
+}
+
+// A reboot can recreate a live directory after a prior rollback already moved
+// a candidate aside. Give each discarded profile its own directory.
+func discardProfile(live, discard string) error {
+	present, err := exists(live)
+	if err != nil || !present {
+		return err
+	}
+	if err := os.MkdirAll(discard, 0o700); err != nil {
+		return err
+	}
+	folder, err := os.MkdirTemp(discard, "profile-*")
+	if err != nil {
+		return err
+	}
+	return os.Rename(live, filepath.Join(folder, "data"))
 }
 
 func (e *Editor) stopForRestore(ctx context.Context) error {

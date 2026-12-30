@@ -11,6 +11,9 @@ import (
 
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/store"
+
+	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/helmyard/internal/update"
 )
 
 func names(tree map[string]string) []string { return slices.Sorted(maps.Keys(tree)) }
@@ -199,5 +202,23 @@ func TestUninstallBesideARunningDaemon(t *testing.T) {
 	}
 	if _, err := os.Stat(r.paths().data); err != nil {
 		t.Error("the data of a running daemon is gone")
+	}
+}
+
+func TestAppUninstallChecksTheEditorLockBeforeStoppingAnything(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	p := r.paths()
+	r.host.Editor = &editor.Editor{Home: r.home, DataDir: p.data}
+	lock, err := update.Lock(p.data)
+	r.check(err)
+	defer lock.Close()
+	before := r.tree()
+	r.calls = nil
+	if err := r.uninstall(Removal{StopSessions: true}); !errors.Is(err, update.ErrBusy) {
+		t.Fatalf("app removal was admitted while Editor update was active: %v", err)
+	}
+	if !maps.Equal(before, r.tree()) || r.called("systemctl --user disable") != 0 || r.called("tmux kill-server") != 0 {
+		t.Fatalf("the uninstall changed the app before getting its Editor lock: %v", r.calls)
 	}
 }

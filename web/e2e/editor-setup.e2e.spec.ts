@@ -10,6 +10,9 @@ import { STATE_ENV } from './state'
 // is run or downloaded: the program is in its folder already, as after a download, and systemctl is a
 // script that starts the stand-in (fake-editor.mjs) in place of the service.
 
+// Only Linux replaces the daemon's service manager with this fixture.
+test.skip(process.platform !== 'linux', 'This fixture replaces systemd on Linux.')
+
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake-editor.mjs')
 /** The version that the program pins. */
 const VERSION = /Version: "([\d.]+)"/.exec(fs.readFileSync(new URL('../../internal/editor/pin.go', import.meta.url), 'utf8'))![1]

@@ -63,6 +63,10 @@ func (e *fakeEditor) Uninstall(_ context.Context, purge bool) error {
 	return e.fails
 }
 
+func (e *fakeEditor) BeginUninstall(context.Context) (func(context.Context, bool) error, func(), error) {
+	return e.Uninstall, func() {}, nil
+}
+
 func (r *rig) withEditor() *fakeEditor {
 	r.editor = &fakeEditor{r: r}
 	r.host.Editor = r.editor

@@ -7,6 +7,9 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeRun } from './setup'
 
+// Only Linux replaces the daemon's service manager with this fixture.
+test.skip(process.platform !== 'linux', 'This fixture replaces systemd on Linux.')
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const FAKE = path.join(ROOT, 'web/e2e/fake-editor.mjs')
 const PIN = /Version: "([\d.]+)"/.exec(fs.readFileSync(path.join(ROOT, 'internal/editor/pin.go'), 'utf8'))![1]

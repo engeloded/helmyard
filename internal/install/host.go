@@ -31,7 +31,7 @@ type Editor interface {
 	// asked. It writes nothing.
 	License(accept bool) (bool, error)
 	Install(ctx context.Context, acceptLicense bool) error
-	Uninstall(ctx context.Context, purge bool) error
+	BeginUninstall(ctx context.Context) (remove func(context.Context, bool) error, release func(), err error)
 }
 
 // Tasks removes the ticket engine. A nil one means that the program has none.

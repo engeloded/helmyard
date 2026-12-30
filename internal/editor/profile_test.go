@@ -127,3 +127,26 @@ func TestDisabledLaunchdUpdateLeavesTheWorkingEditorAlone(t *testing.T) {
 		t.Fatalf("the original Editor was disturbed: %+v", state)
 	}
 }
+
+func TestRollbackDoesNotLoseTheBackupWhenTheLiveProfileWasRecreated(t *testing.T) {
+	r := newRig(t)
+	live := serverData(Dir(r.e.DataDir))
+	settings := filepath.Join(live, "settings.json")
+	r.check(os.MkdirAll(live, 0o700))
+	r.check(os.WriteFile(settings, []byte("original"), 0o600))
+	r.check(r.e.stageProfile(t.Context()))
+	r.check(os.WriteFile(settings, []byte("candidate"), 0o600))
+	discard := filepath.Join(Dir(r.e.DataDir), profileDiscard)
+	r.check(discardProfile(live, discard))
+	// Power loss here can start the previous service and recreate a profile
+	// before the daemon gets to finish the second rename.
+	r.check(os.MkdirAll(live, 0o700))
+	r.check(os.WriteFile(settings, []byte("recreated"), 0o600))
+	r.check(r.e.restoreProfile())
+	r.check(r.e.restoreProfile())
+	raw, err := os.ReadFile(settings)
+	r.check(err)
+	if string(raw) != "original" {
+		t.Fatalf("the backup was lost during recovery: %q", raw)
+	}
+}

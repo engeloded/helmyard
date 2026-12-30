@@ -130,7 +130,10 @@ func (e *Editor) replace(ctx context.Context, old record) error {
 		e.say("Restoring VS Code %s ...", old.Version)
 		restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), restoreTimeout)
 		defer cancel()
-		if _, rollback := e.recoverUpdate(restore); rollback != nil {
+		if restored, rollback := e.recoverUpdate(restore); rollback != nil {
+			if restored {
+				return fmt.Errorf("update failed: %w. Restored VS Code %s files, but it could not open: %w", err, old.Version, rollback)
+			}
 			return fmt.Errorf("update failed: %w. Could not restore VS Code %s: %w", err, old.Version, rollback)
 		}
 		if !pending.WasActive {
@@ -287,19 +290,19 @@ func (e *Editor) recoverUpdate(ctx context.Context) (bool, error) {
 	if err := e.restoreProfile(); err != nil {
 		return false, err
 	}
-	if pending.WasActive {
-		if err := e.restartReplacement(ctx); err != nil {
-			return false, err
-		}
-		if err := e.openAt(ctx, current.Socket, false); err != nil {
-			return false, err
-		}
-	}
+	// The old files and definition are back. A broken old service must not
+	// hold the transaction open and prevent repair or a later update.
 	if err := e.clearPending(); err != nil {
 		if Switching(e.DataDir) {
 			return false, err
 		}
 		e.say("warning: %v", err)
+	}
+	if pending.WasActive {
+		if err := e.restartReplacement(ctx); err != nil {
+			return true, err
+		}
+		return true, e.openAt(ctx, current.Socket, false)
 	}
 	return true, nil
 }

@@ -18,7 +18,7 @@ func (e *Editor) Repair(ctx context.Context, version string) error {
 		return err
 	}
 	defer lock.Close()
-	if _, err := e.recoverUpdate(ctx); err != nil {
+	if restored, err := e.recoverUpdate(ctx); err != nil && !restored {
 		return err
 	}
 	installed, err := readRecord(Dir(e.DataDir))
@@ -47,7 +47,7 @@ func (e *Editor) repairInstalled(ctx context.Context, installed record) error {
 	if err != nil {
 		return err
 	}
-	if err := next.start(ctx, wanted); err != nil {
+	if err := next.startUsing(ctx, wanted, next.restartForRepair); err != nil {
 		return err
 	}
 	return next.open(ctx)
@@ -71,4 +71,16 @@ func (e *Editor) ensureInstalledLauncher(ctx context.Context) error {
 	}
 	e.Pin.SHA256 = map[string]string{e.platform(): meta.Digest}
 	return e.download(ctx, true)
+}
+
+func (e *Editor) restartForRepair(ctx context.Context, changed bool) error {
+	if !changed && e.active(ctx) && e.listens(ctx) {
+		return nil
+	}
+	if e.mac() {
+		if err := e.checkLaunchdEnabled(ctx); err != nil {
+			return err
+		}
+	}
+	return e.restartReplacement(ctx)
 }
