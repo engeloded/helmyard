@@ -83,4 +83,4 @@ else
     chrome="$app/Contents/MacOS/Chromium"
 fi
 
-python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch" --document-policy
+python3 test/browser-feasibility/probe.py "$chrome" --scratch "$scratch" --document-policy --private-proxy

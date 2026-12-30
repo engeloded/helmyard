@@ -3,15 +3,21 @@
 import argparse
 import base64
 import collections
+import contextlib
+import fcntl
+import http.client
 import http.server
 import json
 import os
 from pathlib import Path
+import platform
 import queue
 import shutil
 import subprocess
 import tempfile
 import time
+
+from proxy import FixedProxy
 import threading
 
 
@@ -24,6 +30,8 @@ POPUP_PAGE = """<!doctype html>
     onclick="window.clicked = true; window.open('/clicked-popup', '_blank')">Open popup</button>
 <div id="motion"></div>
 <label>Input <input></label>
+<label>File <input id="upload" type="file"></label>
+<a id="download" href="/download" download>Download</a>
 <script>window.open('/automatic-popup', '_blank')</script>
 """
 
@@ -57,6 +65,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.wfile.write((POPUP_PAGE + anchor).encode())
         elif self.path == "/linked":
             self.wfile.write(b"<title>Second origin</title>")
+        elif self.path == "/download":
+            self.wfile.write(b"made-up download fixture")
 
     def log_message(self, *_):
         pass
@@ -66,18 +76,24 @@ class Pipe:
     def __init__(self, browser, path, switches, stderr):
         input_read, self.input_write = os.pipe()
         self.output_read, output_write = os.pipe()
-        self.child = subprocess.Popen(
-            ["/bin/sh", "-c", 'exec 3<&"$1" 4>&"$2"; shift 2; exec "$@"', "browser",
-             str(input_read), str(output_write), browser, "--headless",
-             "--remote-debugging-pipe", "--user-data-dir=" + path,
-             "--disable-background-networking", "--no-first-run",
-             "--no-default-browser-check", *switches, "about:blank"],
-            pass_fds=(input_read, output_write),
-            env={"HOME": path, "PATH": "/usr/bin:/bin", "TMPDIR": path},
-            stdout=stderr, stderr=stderr,
-        )
-        os.close(input_read)
-        os.close(output_write)
+        # Keep the sources distinct from Chromium's destination descriptors 3 and 4.
+        with contextlib.ExitStack() as inherited:
+            for fd in (input_read, output_write):
+                inherited.callback(os.close, fd)
+            child_read = fcntl.fcntl(input_read, fcntl.F_DUPFD_CLOEXEC, 10)
+            inherited.callback(os.close, child_read)
+            child_write = fcntl.fcntl(output_write, fcntl.F_DUPFD_CLOEXEC, 10)
+            inherited.callback(os.close, child_write)
+            self.child = subprocess.Popen(
+                ["/bin/bash", "-c", 'exec 3<&"$1" 4>&"$2"; shift 2; exec "$@"', "browser",
+                 str(child_read), str(child_write), browser, "--headless",
+                 "--remote-debugging-pipe", "--user-data-dir=" + path,
+                 "--disable-background-networking", "--no-first-run", "--no-default-browser-check",
+                 "--use-mock-keychain", *switches, "about:blank"],
+                pass_fds=(child_read, child_write),
+                env={"HOME": path, "PATH": "/usr/bin:/bin", "TMPDIR": path},
+                stdout=stderr, stderr=stderr,
+            )
         self.messages = queue.Queue()
         self.events = collections.deque(maxlen=64)
         self.discovered_pages = set()
@@ -212,7 +228,7 @@ def check_stream(pipe, session):
             raise RuntimeError("Chromium did not stream moving JPEG frames")
     finally:
         pipe.call("Page.stopScreencast", session=session)
-    click_element(pipe, session, "input")
+    click_element(pipe, session, 'input:not([type="file"])')
     pipe.call("Input.insertText", {"text": "made-up browser probe"}, session)
     if pipe.evaluate(session, "document.querySelector('input').value") != "made-up browser probe":
         raise RuntimeError("Chromium did not enter the fixture text")
@@ -232,6 +248,34 @@ def install_link_handler(pipe, session, destination):
     }, session)
 
 
+def check_sandbox(pipe):
+    processes = pipe.call("SystemInfo.getProcessInfo")["processInfo"]
+    renderers = [process["id"] for process in processes if process["type"] == "renderer"]
+    if not renderers:
+        raise RuntimeError("Chromium did not create a renderer process")
+    if platform.system() == "Linux":
+        status = Path(f"/proc/{renderers[0]}/status").read_text().splitlines()
+        required = ("NoNewPrivs:\t1", "Seccomp:\t2")
+        if not all(field in status for field in required):
+            raise RuntimeError("Linux Chromium renderer did not activate its seccomp sandbox")
+        print("Linux renderer is running with NoNewPrivs and seccomp filters", flush=True)
+
+
+def check_file_controls(pipe, session):
+    pipe.call("Page.setInterceptFileChooserDialog", {"enabled": True}, session)
+    pipe.call("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
+    click_element(pipe, session, "#upload")
+    pipe.event("Page.fileChooserOpened", session)
+    if pipe.evaluate(session, "document.querySelector('#upload').files.length") != 0:
+        raise RuntimeError("Fixture received a file from the intercepted chooser")
+    click_element(pipe, session, "#download")
+    # The document sandbox may deny the download before the browser dispatches a
+    # download event. In either case, the current document and page must survive.
+    if not pipe.evaluate(session, "Boolean(document.querySelector('#download'))"):
+        raise RuntimeError("Download attempt replaced the browsing page")
+    print("Chromium intercepted the native file chooser with an empty selection", flush=True)
+
+
 def probe(pipe, port, document_policy):
     version = pipe.call("Browser.getVersion")
     print("Browser version", version["product"], "engine revision", version["revision"], flush=True)
@@ -249,7 +293,9 @@ def probe(pipe, port, document_policy):
     url = f"http://127.0.0.1:{port}"
     check_popups(pipe, session, f"{url}/")
     if document_policy:
+        check_sandbox(pipe)
         check_stream(pipe, session)
+        check_file_controls(pipe, session)
         pipe.evaluate(session, """(async () => {
             await navigator.serviceWorker.register('/service-worker.js');
             await navigator.serviceWorker.ready;
@@ -257,11 +303,62 @@ def probe(pipe, port, document_policy):
         check_popups(pipe, session, f"{url}/next")
         if Fixture.hits["/next"] != 1:
             raise RuntimeError("Main-frame navigation escaped the browser response policy via a service worker")
-        click_element(pipe, session, "a")
+        click_element(pipe, session, 'a[target="_blank"]')
         wait_for_fixture(pipe, session, linked, "title")
         if [page["targetId"] for page in page_targets(pipe)] != [target["targetId"]]:
             raise RuntimeError("Trusted anchor changed the primary page target")
         print("Trusted anchor stayed in one page across origins with framing denied", flush=True)
+
+
+def test_proxy(pipe, primary_port, proxy, denied_port):
+    origin = f"http://127.0.0.1:{primary_port}"
+    if "/" not in proxy.forwarded_paths or "/linked" not in proxy.forwarded_paths:
+        raise RuntimeError("Chromium did not send both authorized origins through the authenticated proxy")
+    target, = page_targets(pipe)
+    session = pipe.call("Target.attachToTarget", {"targetId": target["targetId"], "flatten": True})["sessionId"]
+    result = pipe.call("Page.navigate", {"url": f"http://127.0.0.1:{denied_port}/blocked"}, session)
+    if Fixture.hits["/blocked"] or "/blocked" not in proxy.denied_paths:
+        raise RuntimeError("Chromium did not route the denied loopback origin through the proxy")
+    if "errorText" in result:
+        print("Denied Chromium navigation", result["errorText"], flush=True)
+    connection = http.client.HTTPConnection("127.0.0.1", proxy.server_port, timeout=4)
+    try:
+        connection.request("GET", f"{origin}/unauthenticated")
+        if connection.getresponse().status != 407 or Fixture.hits["/unauthenticated"]:
+            raise RuntimeError("Unauthenticated request passed the private proxy")
+    finally:
+        connection.close()
+    print("Chromium used the authenticated proxy and did not bypass it for loopback", flush=True)
+
+
+def wait_for_proxy_extension(pipe):
+    for _ in range(50):
+        targets = pipe.call("Target.getTargets")["targetInfos"]
+        for target in targets:
+            if target["type"] != "service_worker" or not target["url"].endswith("/proxy-auth.js"):
+                continue
+            session = pipe.call("Target.attachToTarget", {
+                "targetId": target["targetId"], "flatten": True,
+            })["sessionId"]
+            try:
+                if pipe.evaluate(session, "chrome.webRequest.onAuthRequired.hasListeners()"):
+                    return
+            finally:
+                pipe.call("Target.detachFromTarget", {"sessionId": session})
+        time.sleep(0.05)
+    raise RuntimeError("Chromium did not register the test proxy's authentication handler")
+
+
+@contextlib.contextmanager
+def running(server):
+    with server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def main():
@@ -269,10 +366,17 @@ def main():
     parser.add_argument("browser", type=lambda path: str(Path(path).resolve()))
     parser.add_argument("--scratch", required=True)
     parser.add_argument("--document-policy", action="store_true")
+    parser.add_argument("--private-proxy", action="store_true")
     args = parser.parse_args()
-    fixture = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
-    threading.Thread(target=fixture.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="profile-", dir=args.scratch) as profile:
+    if args.private_proxy and not args.document_policy:
+        parser.error("--private-proxy requires --document-policy")
+    with contextlib.ExitStack() as resources:
+        fixture = resources.enter_context(running(http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)))
+        profile = resources.enter_context(tempfile.TemporaryDirectory(prefix="profile-", dir=args.scratch))
+        proxy = None
+        if args.private_proxy:
+            proxy = resources.enter_context(running(FixedProxy(fixture.server_port)))
+            denied = resources.enter_context(running(http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)))
         diagnostics = Path(profile) / "chromium.log"
         with diagnostics.open("wb") as stderr:
             switches = ["--block-new-web-contents"]
@@ -283,15 +387,22 @@ def main():
                 for filename in ("manifest.json", "rules.json"):
                     shutil.copyfile(source / filename, extension / filename)
                 switches = [f"--disable-extensions-except={extension}", f"--load-extension={extension}"]
+                if proxy:
+                    switches += proxy.chromium_options(extension)
+            if platform.system() == "Darwin":
+                switches += ["--disable-gpu", "--disable-gpu-vsync"]
             pipe = Pipe(args.browser, profile, switches, stderr)
             try:
+                if proxy:
+                    wait_for_proxy_extension(pipe)
                 probe(pipe, fixture.server_port, args.document_policy)
+                if proxy:
+                    test_proxy(pipe, fixture.server_port, proxy, denied.server_port)
             except Exception:
                 print(diagnostics.read_text(errors="replace")[-3000:], flush=True)
                 raise
             finally:
                 pipe.close()
-                fixture.shutdown()
 
 
 if __name__ == "__main__":
