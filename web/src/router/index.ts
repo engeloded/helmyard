@@ -10,6 +10,7 @@ import { parseHistorySearch } from '../lib/historySearch'
 import { movedToHistory } from '../lib/sessionsSearch'
 import { NotFound } from '../routes/pages/NotFound'
 import { TasksRoute } from '../routes/pages/TasksRoute'
+import { BrowserPage } from '../routes/pages/BrowserPage'
 import { EditorPage } from '../routes/pages/EditorPage'
 import { PullsRoute } from '../routes/pages/PullsRoute'
 import type { Harness } from '../api/types'
@@ -53,6 +54,8 @@ const pullsRoute = createRoute({
 })
 
 const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/editor', component: EditorPage, validateSearch: parseEditorSearch })
+
+const browserRoute = createRoute({ getParentRoute: () => rootRoute, path: '/browser', component: BrowserPage })
 
 // Apart, for the YAML code that only this page needs.
 const settingsRoute = createRoute({
@@ -119,7 +122,7 @@ const sessionDetailRoute = createRoute({
   errorComponent: SessionProblem,
 })
 
-const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, pullsRoute, editorRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
+const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, pullsRoute, editorRoute, browserRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent', defaultNotFoundComponent: NotFound, defaultErrorComponent: PageProblem })
 

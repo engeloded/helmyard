@@ -1,0 +1,171 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { test, expect, type Locator, type Page } from '@playwright/test'
+import { authenticate } from './helpers'
+import { inPane, paneOf, picker, sidebar, tabBar, tabs } from './tabs'
+
+const SITE = 'iframe[title="Embedded website"]'
+let server: ReturnType<typeof createServer>
+let site: string
+let visits = 0
+
+test.beforeAll(async () => {
+  server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'text/html')
+    response.setHeader('Cache-Control', 'no-store')
+    if (request.url === '/blocked') {
+      response.setHeader('X-Frame-Options', 'DENY')
+      response.end('<h1>External only</h1>')
+      return
+    }
+    if (request.url === '/second') {
+      response.end('<h1>Second page</h1>')
+      return
+    }
+    if (request.url === '/preview') {
+      response.end(`<h1>Development preview</h1>
+        <button id="increment">Increment</button>
+        <p id="count">0</p><p id="storage"></p><p id="data"></p>
+        <form action="/preview-submit" method="post"><button>Submit preview</button></form>
+        <script>
+          const count = document.getElementById('count')
+          document.getElementById('increment').onclick = () => { count.textContent = Number(count.textContent) + 1 }
+          try {
+            localStorage.setItem('preview', 'saved')
+            document.getElementById('storage').textContent = localStorage.getItem('preview')
+          } catch {
+            document.getElementById('storage').textContent = 'storage unavailable'
+          }
+          fetch('/preview-data').then((response) => response.text()).then(
+            (data) => { document.getElementById('data').textContent = data },
+            () => { document.getElementById('data').textContent = 'data unavailable' },
+          )
+        </script>`)
+      return
+    }
+    if (request.url === '/preview-data') {
+      response.end('preview data')
+      return
+    }
+    if (request.url === '/preview-submit' && request.method === 'POST') {
+      response.end('<h1>Preview submitted</h1>')
+      return
+    }
+    response.end(`<h1>First page, visit ${++visits}</h1>
+      <p id="origin"></p><script>document.getElementById('origin').textContent = self.origin</script>
+      <a href="/second">Next page</a>`)
+  })
+  await new Promise<void>((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
+  site = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+})
+
+test.afterAll(async () => {
+  await new Promise<void>((done, fail) => server.close((error) => error ? fail(error) : done()))
+})
+
+async function navigate(input: Locator, url: string) {
+  await input.fill(url)
+  await input.press('Enter')
+}
+
+const urlBar = (view: Page | ReturnType<typeof inPane>) => view.getByRole('textbox', { name: 'URL', exact: true })
+
+test('navigates and reloads a real isolated frame and can open the address outside it', async ({ page }) => {
+  visits = 0
+  const { baseURL } = await authenticate(page)
+  await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
+  const input = urlBar(page)
+  const embedded = page.frameLocator(SITE)
+  await navigate(input, site)
+  await expect(embedded.getByRole('heading', { name: 'First page, visit 1' })).toBeVisible()
+  await expect(embedded.locator('#origin')).toHaveText('null')
+  await embedded.getByRole('link', { name: 'Next page' }).click()
+  await expect(embedded.getByRole('heading', { name: 'Second page' })).toBeVisible()
+  await expect(input).toHaveValue(site + '/')
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(embedded.getByRole('heading', { name: 'First page, visit 2' })).toBeVisible()
+
+  for (const address of ['javascript:void(0)', 'data:text/plain,example', 'https://user:pass@example.com', 'https://']) {
+    await navigate(input, address)
+    await expect(page.getByRole('alert')).toContainText('Enter a full HTTP or HTTPS URL')
+    await expect(page.locator(SITE)).toHaveAttribute('src', site + '/')
+  }
+  await navigate(input, baseURL + '/')
+  await expect(page.getByRole('alert')).toContainText('outside Helmyard')
+  await expect(embedded.getByRole('heading', { name: 'First page, visit 2' })).toBeVisible()
+
+  const refused = page.waitForResponse(site + '/blocked')
+  await navigate(input, site + '/blocked')
+  await refused
+  await expect(embedded.getByRole('heading', { name: 'External only' })).toHaveCount(0)
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('link', { name: 'Open in external browser' }).click()
+  const external = await popup
+  await expect(external.getByRole('heading', { name: 'External only' })).toBeVisible()
+  expect(await external.evaluate(() => window.opener === null)).toBe(true)
+  await expect(page).toHaveURL(baseURL + '/browser')
+})
+
+test('an interactive dev preview can run scripts in the frame and use storage, fetch and forms externally', async ({ page }) => {
+  await authenticate(page)
+  await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
+  await navigate(urlBar(page), site + '/preview')
+  const embedded = page.frameLocator(SITE)
+  await embedded.getByRole('button', { name: 'Increment' }).click()
+  await expect(embedded.locator('#count')).toHaveText('1')
+  await expect(embedded.locator('#storage')).toHaveText('storage unavailable')
+  await expect(embedded.locator('#data')).toHaveText('data unavailable')
+  const blocked = page.waitForEvent('console', { predicate: (message) => message.text().includes('allow-forms') })
+  await embedded.getByRole('button', { name: 'Submit preview' }).click()
+  await blocked
+  await expect(embedded.getByRole('heading', { name: 'Development preview' })).toBeVisible()
+
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('link', { name: 'Open in external browser' }).click()
+  const external = await popup
+  await expect(external.locator('#storage')).toHaveText('saved')
+  await expect(external.locator('#data')).toHaveText('preview data')
+  await external.getByRole('button', { name: 'Submit preview' }).click()
+  await expect(external.getByRole('heading', { name: 'Preview submitted' })).toBeVisible()
+})
+
+test('opens Browser in a workspace tab and then in a split beside it', async ({ page }) => {
+  await authenticate(page)
+  await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
+  await expect(tabs(page)).toHaveCount(2)
+  const browser = sidebar(page).getByRole('link', { name: 'Browser', exact: true })
+  await browser.click()
+  await navigate(urlBar(inPane(page, 'Browser')), site + '/second')
+  await expect(inPane(page, 'Browser').frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+
+  await page.keyboard.press('Alt+Shift+Digit1')
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await expect(picker(page)).toBeFocused()
+  await browser.click()
+  await expect(paneOf(page, 'Overview')).toBeVisible()
+  const split = inPane(page, 'Browser')
+  await expect(urlBar(split)).toHaveValue('')
+  await navigate(urlBar(split), site + '/second')
+  await expect(split.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true })
+
+  test('opens from Search and fits the address bar and frame in the viewport', async ({ page }) => {
+    await authenticate(page)
+    const search = 'Search or start anything'
+    await page.getByRole('button', { name: search }).tap()
+    await page.getByRole('combobox', { name: search }).fill('Browser')
+    await page.getByRole('option', { name: 'Browser', exact: true }).tap()
+    const input = urlBar(page)
+    await navigate(input, site + '/second')
+    await expect(page.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+    for (const item of [input, page.getByRole('button', { name: 'Reload' }), page.getByRole('link', { name: 'Open in external browser' }), page.locator(SITE)]) {
+      const box = (await item.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(320)
+      expect(box.y + box.height).toBeLessThanOrEqual(700)
+    }
+  })
+})

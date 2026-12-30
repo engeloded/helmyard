@@ -192,6 +192,21 @@ that stays in one folder and works in another only through the shell is not seen
 worktree in a temporary folder is taken only when you pick it. Of subagents, the 20 that wrote last are looked at, up to
 64 MB, and of a very long conversation only the end.
 
+## Browser
+
+Open **Browser** from navigation or from Search on a phone. Enter a full HTTP or HTTPS URL and press Enter. On a
+desktop you can open Browser in a new Helmyard tab or in a split beside your work. Reload and **Open in external
+browser** use the last address you entered, including after you follow a link inside the embedded page.
+
+For a development preview, enter the URL you can already open from the device where you opened Helmyard. For
+example, `http://localhost:3000` points to that device. The framed page can run JavaScript, including controls that
+update the page. The sandbox blocks form submissions, popups and downloads. It also gives the page a separate,
+opaque origin, so browser storage is unavailable and API calls that expect the preview's own origin may fail.
+
+Some sites refuse embedding through their security headers, and an HTTPS Helmyard page may be unable to embed an
+HTTP preview. Use **Open in external browser** when the preview relies on forms, storage or same-origin API requests,
+or when it cannot be framed.
+
 ## Settings and looks
 
 Everything can be changed on the Settings page, including the global settings of Claude Code and Codex themselves: model,

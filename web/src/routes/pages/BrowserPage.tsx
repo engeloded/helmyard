@@ -1,0 +1,102 @@
+import { ExternalLink, RotateCw } from 'lucide-react'
+import { useId, useState, type FormEvent } from 'react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Tip } from '@/components/ui/tip'
+import { usePageTitle } from '@/hooks/usePageTitle'
+
+function webAddress(text: string): URL | null {
+  const address = text.trim()
+  if (!/^https?:\/\//i.test(address)) return null
+  try {
+    const url = new URL(address)
+    return !url.username && !url.password ? url : null
+  } catch {
+    return null
+  }
+}
+
+/** The address belongs to this view only. Keeping it out of the route also keeps it out of workspace storage. */
+export function BrowserPage() {
+  usePageTitle('Browser')
+  const [draft, setDraft] = useState('')
+  const [page, setPage] = useState<{ url: string; visit: number }>()
+  const [error, setError] = useState('')
+  const errorId = useId()
+
+  const navigate = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const url = webAddress(draft)
+    if (!url) return setError('Enter a full HTTP or HTTPS URL without credentials.')
+    if (url.origin === window.location.origin) return setError('Enter a URL outside Helmyard.')
+    setDraft(url.href)
+    setError('')
+    setPage((previous) => ({ url: url.href, visit: (previous?.visit ?? 0) + 1 }))
+  }
+
+  return (
+    <section data-fill-page className="flex h-full min-h-0 flex-col bg-background">
+      <h1 className="sr-only">Browser</h1>
+      <form onSubmit={navigate} className="flex shrink-0 items-center gap-1.5 border-b border-border p-2">
+        <Input
+          aria-label="URL"
+          aria-invalid={error !== ''}
+          aria-describedby={error ? errorId : undefined}
+          placeholder="https://example.com"
+          inputMode="url"
+          enterKeyHint="go"
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+          className="min-w-0 flex-1 text-base sm:text-sm"
+          value={draft}
+          onChange={(event) => {
+            setError('')
+            setDraft(event.target.value)
+          }}
+        />
+        <Tip label="Reload" side="bottom">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            aria-label="Reload"
+            disabled={!page}
+            onClick={() => setPage((current) => current && { ...current, visit: current.visit + 1 })}
+          >
+            <RotateCw aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
+        {page && (
+          <Tip label="Open in external browser" side="bottom">
+            <a
+              href={page.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open in external browser"
+              className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'shrink-0' })}
+            >
+              <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            </a>
+          </Tip>
+        )}
+      </form>
+      {error && <p id={errorId} role="alert" className="shrink-0 px-3 py-2 text-sm text-destructive">{error}</p>}
+      <p className="shrink-0 px-3 py-2 text-xs text-muted-foreground">
+        {page ? 'If the page cannot be embedded, use Open in external browser.' : 'Enter an HTTP or HTTPS address to open a page.'}
+      </p>
+      {page && (
+        // The frame keeps an opaque origin even if the site redirects back to this origin.
+        <iframe
+          key={page.visit}
+          src={page.url}
+          title="Embedded website"
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          className="block min-h-0 w-full flex-1 border-0 bg-white"
+        />
+      )}
+    </section>
+  )
+}
