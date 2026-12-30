@@ -46,7 +46,7 @@ export function PaneShell() {
   useSystemBack()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
-  const isEditor = pathname === '/editor'
+  const fillsPage = isSession || pathname === '/editor' || pathname === '/browser'
 
   const shell: ShellState = {
     daemonStatus,
@@ -68,14 +68,14 @@ export function PaneShell() {
     <ShellContext.Provider value={shell}>
       <ToastProvider>
         <div className="group/shell flex h-full w-full flex-col atmosphere overflow-hidden text-foreground">
-          {!isSession && !isEditor && <Canopy />}
+          {!fillsPage && <Canopy />}
           {!isSession && <PaneBar back={<BackButton />} />}
           {daemonStatus === 'down' && !healthz?.update?.job?.running && (
             <div className="group-has-[[data-terminal],[data-chat],[data-restarting]]/shell:hidden">
               <DaemonDownOverlay lastContactAgo={lastContactAgo} />
             </div>
           )}
-          <main id="main-content" tabIndex={-1} className={cn('relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-none outline-none', !isSession && !isEditor && 'px-4 pb-8 pt-4 lg:px-6')}>
+          <main id="main-content" tabIndex={-1} className={cn('relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-none outline-none', !fillsPage && 'px-4 pb-8 pt-4 lg:px-6')}>
             <div className="mx-auto w-full max-w-7xl has-[>[data-fill-page]]:h-full has-[>[data-fill-page]]:max-w-none">
               <Outlet />
             </div>
