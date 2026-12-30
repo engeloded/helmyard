@@ -5,6 +5,7 @@ import { authenticate } from './helpers'
 import { inPane, paneOf, picker, sidebar, tabBar, tabs } from './tabs'
 
 const SITE = 'iframe[title="Embedded website"]'
+const preview = (view: Page | ReturnType<typeof inPane>) => view.frameLocator(SITE).frameLocator('iframe')
 let server: ReturnType<typeof createServer>
 let site: string
 let visits = 0
@@ -75,10 +76,10 @@ test('navigates and reloads a real isolated frame and can open the address outsi
   const { baseURL } = await authenticate(page)
   await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
   const input = urlBar(page)
-  const embedded = page.frameLocator(SITE)
+  const embedded = preview(page)
   await navigate(input, site)
   await expect(embedded.getByRole('heading', { name: 'First page, visit 1' })).toBeVisible()
-  await expect(embedded.locator('#origin')).toHaveText('null')
+  await expect(embedded.locator('#origin')).toHaveText(site)
   await embedded.getByRole('link', { name: 'Next page' }).click()
   await expect(embedded.getByRole('heading', { name: 'Second page' })).toBeVisible()
   await expect(input).toHaveValue(site + '/')
@@ -88,10 +89,14 @@ test('navigates and reloads a real isolated frame and can open the address outsi
   for (const address of ['javascript:void(0)', 'data:text/plain,example', 'https://user:pass@example.com', 'https://']) {
     await navigate(input, address)
     await expect(page.getByRole('alert')).toContainText('Enter a full HTTP or HTTPS URL')
-    await expect(page.locator(SITE)).toHaveAttribute('src', site + '/')
+    await expect(page.frameLocator(SITE).locator('iframe')).toHaveAttribute('src', site + '/')
   }
-  await navigate(input, baseURL + '/')
-  await expect(page.getByRole('alert')).toContainText('outside Helmyard')
+  const sameHost = new URL(baseURL)
+  sameHost.port = '1'
+  for (const address of [baseURL + '/', sameHost.href]) {
+    await navigate(input, address)
+    await expect(page.getByRole('alert')).toContainText('outside Helmyard')
+  }
   await expect(embedded.getByRole('heading', { name: 'First page, visit 2' })).toBeVisible()
 
   const refused = page.waitForResponse(site + '/blocked')
@@ -104,29 +109,48 @@ test('navigates and reloads a real isolated frame and can open the address outsi
   await expect(external.getByRole('heading', { name: 'External only' })).toBeVisible()
   expect(await external.evaluate(() => window.opener === null)).toBe(true)
   await expect(page).toHaveURL(baseURL + '/browser')
+
+  for (const address of ['http://[::1]:3000/', 'https://*.example.com/', 'https://example.com;frame-src/']) {
+    await navigate(input, address)
+    await expect(page.getByText('This address can be opened in an external browser.')).toBeVisible()
+    await expect(page.locator(SITE)).toHaveCount(0)
+    const normalized = await page.evaluate((value) => new URL(value).href, address)
+    await expect(page.getByRole('link', { name: 'Open in external browser' })).toHaveAttribute('href', normalized)
+  }
 })
 
-test('an interactive dev preview can run scripts in the frame and use storage, fetch and forms externally', async ({ page }) => {
+test('a dev preview uses its own storage, fetch and forms inside the Browser pane', async ({ page }) => {
   await authenticate(page)
   await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
   await navigate(urlBar(page), site + '/preview')
-  const embedded = page.frameLocator(SITE)
+  const embedded = preview(page)
   await embedded.getByRole('button', { name: 'Increment' }).click()
   await expect(embedded.locator('#count')).toHaveText('1')
-  await expect(embedded.locator('#storage')).toHaveText('storage unavailable')
-  await expect(embedded.locator('#data')).toHaveText('data unavailable')
-  const blocked = page.waitForEvent('console', { predicate: (message) => message.text().includes('allow-forms') })
+  await expect(embedded.locator('#storage')).toHaveText('saved')
+  await expect(embedded.locator('#data')).toHaveText('preview data')
   await embedded.getByRole('button', { name: 'Submit preview' }).click()
-  await blocked
-  await expect(embedded.getByRole('heading', { name: 'Development preview' })).toBeVisible()
+  await expect(embedded.getByRole('heading', { name: 'Preview submitted' })).toBeVisible()
+})
 
-  const popup = page.waitForEvent('popup')
-  await page.getByRole('link', { name: 'Open in external browser' }).click()
-  const external = await popup
-  await expect(external.locator('#storage')).toHaveText('saved')
-  await expect(external.locator('#data')).toHaveText('preview data')
-  await external.getByRole('button', { name: 'Submit preview' }).click()
-  await expect(external.getByRole('heading', { name: 'Preview submitted' })).toBeVisible()
+test('the selected origin cannot navigate the preview frame into Helmyard', async ({ page }) => {
+  const { baseURL } = await authenticate(page)
+  await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
+  await page.route(site + '/other-origin', (route) => route.fulfill({
+    status: 302,
+    headers: { location: baseURL + '/settings' },
+  }))
+  await navigate(urlBar(page), site + '/second')
+  const embedded = preview(page)
+  const violation = page.waitForEvent('console', { predicate: (message) => message.text().includes('frame-src') })
+  await embedded.locator('h1').evaluate((heading, url) => {
+    const link = document.createElement('a')
+    link.href = url
+    heading.append(link)
+    link.click()
+  }, site + '/other-origin')
+  await violation
+  expect(page.frames().some((frame) => frame.url() === baseURL + '/settings')).toBe(false)
+  await expect(urlBar(page)).toHaveValue(site + '/second')
 })
 
 for (const action of ['split', 'new tab'] as const) {
@@ -135,7 +159,7 @@ for (const action of ['split', 'new tab'] as const) {
     const browser = sidebar(page).getByRole('link', { name: 'Browser', exact: true })
     await browser.click()
     await navigate(urlBar(page), site + '/second')
-    await expect(page.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+    await expect(preview(page).getByRole('heading', { name: 'Second page' })).toBeVisible()
 
     if (action === 'split') {
       await page.keyboard.press('Alt+Shift+KeyD')
@@ -151,14 +175,14 @@ for (const action of ['split', 'new tab'] as const) {
       const fresh = originals.last().frameLocator('iframe')
       await expect(urlBar(original)).toHaveValue(site + '/second')
       await expect(urlBar(fresh)).toHaveValue('')
-      await expect(original.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+      await expect(preview(original).getByRole('heading', { name: 'Second page' })).toBeVisible()
     } else {
       const browserPane = inPane(page, 'Browser')
       await expect(urlBar(browserPane)).toHaveValue('')
       await navigate(urlBar(browserPane), site + '/preview')
       await page.keyboard.press('Alt+Shift+Digit1')
       await expect(urlBar(browserPane)).toHaveValue(site + '/second')
-      await expect(browserPane.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+      await expect(preview(browserPane).getByRole('heading', { name: 'Second page' })).toBeVisible()
       await page.keyboard.press('Alt+Shift+Digit2')
       await expect(urlBar(browserPane)).toHaveValue(site + '/preview')
     }
@@ -179,19 +203,19 @@ test('Browser panes keep distinct previews across narrow and wide layouts', asyn
   const original = both.first().frameLocator('iframe')
   const beside = both.last().frameLocator('iframe')
   await navigate(urlBar(beside), site + '/preview')
-  await expect(beside.frameLocator(SITE).getByRole('heading', { name: 'Development preview' })).toBeVisible()
+  await expect(preview(beside).getByRole('heading', { name: 'Development preview' })).toBeVisible()
 
   await page.setViewportSize({ width: 700, height: 800 })
   await expect(both).toHaveCount(0)
   await expect(urlBar(page)).toHaveValue(site + '/preview')
   await navigate(urlBar(page), site)
-  await expect(page.frameLocator(SITE).getByRole('heading', { name: /First page/ })).toBeVisible()
+  await expect(preview(page).getByRole('heading', { name: /First page/ })).toBeVisible()
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(urlBar(original)).toHaveValue(site + '/second')
-  await expect(original.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+  await expect(preview(original).getByRole('heading', { name: 'Second page' })).toBeVisible()
   await expect(urlBar(beside)).toHaveValue(site + '/')
-  await expect(beside.frameLocator(SITE).getByRole('heading', { name: /First page/ })).toBeVisible()
+  await expect(preview(beside).getByRole('heading', { name: /First page/ })).toBeVisible()
 })
 
 test('opens Browser in a workspace tab and then in a split beside it', async ({ page }) => {
@@ -201,7 +225,7 @@ test('opens Browser in a workspace tab and then in a split beside it', async ({ 
   const browser = sidebar(page).getByRole('link', { name: 'Browser', exact: true })
   await browser.click()
   await navigate(urlBar(inPane(page, 'Browser')), site + '/second')
-  await expect(inPane(page, 'Browser').frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+  await expect(preview(inPane(page, 'Browser')).getByRole('heading', { name: 'Second page' })).toBeVisible()
 
   await page.keyboard.press('Alt+Shift+Digit1')
   await page.keyboard.press('Alt+Shift+KeyD')
@@ -211,7 +235,7 @@ test('opens Browser in a workspace tab and then in a split beside it', async ({ 
   const split = inPane(page, 'Browser')
   await expect(urlBar(split)).toHaveValue('')
   await navigate(urlBar(split), site + '/second')
-  await expect(split.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+  await expect(preview(split).getByRole('heading', { name: 'Second page' })).toBeVisible()
 })
 
 test.describe('on a phone', () => {
@@ -225,7 +249,7 @@ test.describe('on a phone', () => {
     await page.getByRole('option', { name: 'Browser', exact: true }).tap()
     const input = urlBar(page)
     await navigate(input, site + '/second')
-    await expect(page.frameLocator(SITE).getByRole('heading', { name: 'Second page' })).toBeVisible()
+    await expect(preview(page).getByRole('heading', { name: 'Second page' })).toBeVisible()
     for (const item of [input, page.getByRole('button', { name: 'Reload' }), page.getByRole('link', { name: 'Open in external browser' }), page.locator(SITE)]) {
       const box = (await item.boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(0)

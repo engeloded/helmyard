@@ -1,10 +1,10 @@
 import { ExternalLink, RotateCw } from 'lucide-react'
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { browserAddress, setBrowserAddress, webAddress } from '@/lib/workspace/browser'
+import { browserAddress, isHelmyardHost, previewDocument, setBrowserAddress, webAddress } from '@/lib/workspace/browser'
 import { hear, readToPane } from '@/lib/workspace/messages'
 import { IN_PANE, tell } from '@/lib/workspace/pane'
 import { focusedPane } from '@/lib/workspace/state'
@@ -20,13 +20,15 @@ export function BrowserPage() {
   const [draft, setDraft] = useState(page?.url ?? '')
   const [error, setError] = useState('')
   const errorId = useId()
+  const submitted = page?.url
+  const preview = useMemo(() => submitted && previewDocument(submitted), [submitted])
 
   useEffect(() => {
     if (!IN_PANE) return
     return hear(() => window.parent, readToPane, (message) => {
       if (message.kind !== 'browser-address') return
       const url = webAddress(message.url)
-      if (!url || url.origin === window.location.origin) return
+      if (!url || isHelmyardHost(url)) return
       setDraft(url.href)
       setPage({ url: url.href, visit: 1 })
     })
@@ -36,7 +38,7 @@ export function BrowserPage() {
     event.preventDefault()
     const url = webAddress(draft)
     if (!url) return setError('Enter a full HTTP or HTTPS URL without credentials.')
-    if (url.origin === window.location.origin) return setError('Enter a URL outside Helmyard.')
+    if (isHelmyardHost(url)) return setError('Enter a URL outside Helmyard.')
     setDraft(url.href)
     setError('')
     if (IN_PANE) tell({ kind: 'browser-address', url: url.href })
@@ -72,7 +74,7 @@ export function BrowserPage() {
             size="icon"
             className="shrink-0"
             aria-label="Reload"
-            disabled={!page}
+            disabled={!preview}
             onClick={() => setPage((current) => current && { ...current, visit: current.visit + 1 })}
           >
             <RotateCw aria-hidden="true" className="h-4 w-4" />
@@ -94,15 +96,15 @@ export function BrowserPage() {
       </form>
       {error && <p id={errorId} role="alert" className="shrink-0 px-3 py-2 text-sm text-destructive">{error}</p>}
       <p className="shrink-0 px-3 py-2 text-xs text-muted-foreground">
-        {page ? 'If the page cannot be embedded, use Open in external browser.' : 'Enter an HTTP or HTTPS address to open a page.'}
+        {!page ? 'Enter an HTTP or HTTPS address to open a page.' : !preview
+          ? 'This address can be opened in an external browser.'
+          : 'If the page cannot be embedded, use Open in external browser.'}
       </p>
-      {page && (
-        // The frame keeps an opaque origin even if the site redirects back to this origin.
+      {page && preview && (
         <iframe
           key={page.visit}
-          src={page.url}
+          srcDoc={preview}
           title="Embedded website"
-          sandbox="allow-scripts"
           referrerPolicy="no-referrer"
           className="block min-h-0 w-full flex-1 border-0"
         />
