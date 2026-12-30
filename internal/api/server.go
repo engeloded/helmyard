@@ -273,8 +273,6 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/folders":                        s.folders,
 		"GET /api/folders/choices":                s.folderChoices,
 		"GET /api/sessions/{id}/about":            s.about,
-		"GET /api/sessions/{id}/git":              s.repository,
-		"GET /api/sessions/{id}/git/diff":         s.fileDiff,
 		"GET /api/sessions/{id}/editor-folder":    s.editorFolderOf,
 		"PUT /api/sessions/{id}/editor-folder":    s.chooseEditorFolder,
 		"GET /api/sessions/{id}":                  s.getSession,
@@ -319,6 +317,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"POST /api/editor/theme":                  s.editorTheme,
 	}
 	maps.Copy(table, s.chatTable())
+	maps.Copy(table, s.sessionGitTable())
 	maps.Copy(table, s.configTable())
 	maps.Copy(table, s.remoteTable())
 	maps.Copy(table, s.signalTable())

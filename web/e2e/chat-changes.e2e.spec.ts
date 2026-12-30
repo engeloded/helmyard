@@ -6,6 +6,7 @@ import * as path from 'node:path'
 import { DEVICES, claudeTalk, codexTalk, log, now, sessionURL, setTheme, smallTargets, type Talk } from './chat-talk'
 import { kill, loadState } from './helpers'
 import { STORAGE_ENV } from './state'
+import { inPane, panes, tabs } from './tabs'
 
 // What git tells of the folders that a session works in, from the button above its conversation.
 
@@ -45,11 +46,11 @@ async function readsFolderChanges(page: Page, talk: Talk, agent: 'Claude' | 'Cod
   const press = (at: ReturnType<Page['locator']>) => (touch ? at.tap() : at.click())
   await page.goto(`${sessionURL(talk.id)}?view=chat`)
   await expect(log(page).getByText('Fixed.')).toBeVisible()
-  const button = page.getByRole('button', { name: /^Changes/ })
+  const button = page.getByRole('button', { name: /^Git/ })
   if (touch) expect((await button.boundingBox())!.x).toBeLessThan(page.viewportSize()!.width - 60)
   const panel = page.getByRole(touch ? 'dialog' : 'complementary', { name: 'Files and timeline' })
   await expect(panel).toHaveCount(0)
-  await expect(button).toHaveAccessibleName('Changes, 3 not committed', { timeout: 15_000 })
+  await expect(button).toHaveAccessibleName('Git, 3 not committed', { timeout: 15_000 })
   await press(button)
 
   // The session's own folder is no repository, so the one it worked in is shown.
@@ -102,7 +103,7 @@ async function readsFolderChanges(page: Page, talk: Talk, agent: 'Claude' | 'Cod
   if (touch) await press(panel.getByRole('button', { name: 'Close' }))
   else await press(button)
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Changes, 3 not committed' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Git, 3 not committed' })).toBeVisible()
   await expect(log(page).getByText('Fixed.')).toBeVisible()
 }
 
@@ -124,4 +125,70 @@ for (const engine of ['webkit', 'chromium'] as const) {
       })
     }
   }
+}
+
+for (const [device, options] of DEVICES) {
+  test(`session Git pull request on ${device}`, async ({ browser }) => {
+    const talk = await claudeTalk()
+    const context = await browser.newContext({ ...options, storageState: process.env[STORAGE_ENV] })
+    const created = 'https://github.com/example/shop/pull/12'
+    const manual = 'https://github.com/example/shop/pull/13'
+    try {
+      talk.user('Open a pull request.')
+      talk.raw(JSON.stringify({ type: 'assistant', uuid: randomUUID(), timestamp: now(), message: { content: [{ type: 'tool_use', id: 'create', name: 'Bash', input: { command: 'gh pr create' } }] } }) + '\n')
+      talk.raw(JSON.stringify({ type: 'user', uuid: randomUUID(), timestamp: now(), message: { content: [{ type: 'tool_result', tool_use_id: 'create', content: created }] } }) + '\n')
+      talk.agent('Opened.')
+      const page = await context.newPage()
+      await page.goto(`${sessionURL(talk.id)}?view=chat`)
+      await expect(log(page).getByText('Opened.')).toBeVisible()
+      const git = page.getByRole('button', { name: /^Git/ })
+      await git.click()
+      const pull = page.getByRole('region', { name: 'Pull request' })
+      const external = pull.getByRole('link', { name: 'Open on GitHub' })
+      await expect(external).toHaveAttribute('href', created)
+      await expect(external).toHaveAttribute('target', '_blank')
+      await expect(pull.getByRole('link', { name: 'Open in Helmyard' })).toHaveAttribute('href', `/pulls?pr=${encodeURIComponent(created)}`)
+      await pull.getByRole('button', { name: 'Replace PR' }).click()
+      await pull.getByRole('textbox', { name: 'GitHub PR URL' }).fill(manual + '?tab=conversation#discussion')
+      await pull.getByRole('button', { name: 'Save PR' }).click()
+      await expect(external).toHaveAttribute('href', manual)
+      await context.route('https://github.com/example/shop/pull/*', (route) => route.fulfill({ body: 'GitHub PR fixture' }))
+      const [outside] = await Promise.all([page.waitForEvent('popup'), external.click()])
+      await expect(outside.getByText('GitHub PR fixture')).toBeVisible()
+      await outside.close()
+      await pull.getByRole('button', { name: 'Remove PR' }).click()
+      await expect(pull.getByRole('button', { name: 'Attach PR' })).toBeVisible()
+      await page.reload()
+      await expect(log(page).getByText('Opened.')).toBeVisible()
+      if (!(await pull.isVisible())) await git.click()
+      await expect(pull.getByRole('button', { name: 'Attach PR' })).toBeVisible()
+      await expect(external).toHaveCount(0)
+      await pull.getByRole('button', { name: 'Attach PR' }).click()
+      await pull.getByRole('textbox', { name: 'GitHub PR URL' }).fill(created)
+      await pull.getByRole('button', { name: 'Save PR' }).click()
+      const destination = device === 'desktop' ? inPane(page, 'Pull requests') : page
+      if (device === 'desktop') {
+        await pull.getByRole('button', { name: 'Open pull request in' }).click()
+        await page.getByRole('menuitem', { name: 'Split right' }).click()
+        await expect(panes(page)).toHaveCount(2)
+      } else {
+        await pull.getByRole('link', { name: 'Open in Helmyard' }).click()
+      }
+      const detail = destination.getByRole('region', { name: 'Pull request details' })
+      await expect(detail.getByRole('heading', { name: 'example/shop #12' })).toBeVisible()
+      await expect(detail.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', created)
+      if (device === 'desktop') {
+        const sessionPane = panes(page).first().frameLocator('iframe')
+        const open = sessionPane.getByRole('button', { name: 'Open pull request in' })
+        if (!(await open.isVisible())) await sessionPane.getByRole('button', { name: /^Git/ }).click()
+        await open.click()
+        await sessionPane.getByRole('menuitem', { name: 'Open in new tab' }).click()
+        await expect(tabs(page)).toHaveCount(2)
+        await expect(inPane(page, 'Pull requests').getByRole('heading', { name: 'example/shop #12' })).toBeVisible()
+      }
+    } finally {
+      await context.close()
+      await kill(talk.id)
+    }
+  })
 }

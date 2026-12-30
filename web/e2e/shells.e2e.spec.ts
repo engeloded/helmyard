@@ -57,7 +57,7 @@ test('Changes opens a shell in the session folder', async ({ page }) => {
   const talk = await start('claude')
   const { baseURL, work } = loadState()
   await page.goto(`${baseURL}/sessions/${talk.id}`)
-  await page.getByRole('button', { name: /^Changes/ }).click()
+  await page.getByRole('button', { name: /^Git/ }).click()
   const folder = page.getByRole('region', { name: 'Folder', exact: true })
   await folder.getByRole('button', { name: 'Open a shell in this folder' }).click()
   await expect(page).toHaveURL((url) => url.pathname.startsWith('/sessions/') && !url.pathname.endsWith(talk.id))

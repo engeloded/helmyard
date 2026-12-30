@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { AlertCircle, Ellipsis, FileDiff, House, PanelRight, X } from 'lucide-react'
+import { AlertCircle, Ellipsis, GitBranch, House, PanelRight, X } from 'lucide-react'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -327,18 +327,18 @@ export function SessionDetailPage() {
     </Tip>
   )
   const changedFiles = changed?.id === sessionId ? changed.files : 0
-  const changesButton = currentSession && inChat && (
-    <Tip label="Changes">
+  const gitButton = currentSession && inChat && (
+    <Tip label="Git">
       <Button
         size="sm"
         variant="ghost"
         className="relative min-tap-44 h-9 shrink-0 gap-1.5 px-2 max-md:w-9 max-md:p-0"
-        aria-label={changedFiles > 0 ? `Changes, ${changedFiles} not committed` : 'Changes'}
+        aria-label={changedFiles > 0 ? `Git, ${changedFiles} not committed` : 'Git'}
         aria-expanded={sideOpen}
         onClick={() => setSideOpen(!sideOpen)}
       >
-        <FileDiff aria-hidden="true" className="h-4 w-4" />
-        <span className="hidden md:inline">Changes</span>
+        <GitBranch aria-hidden="true" className="h-4 w-4" />
+        <span className="hidden md:inline">Git</span>
         {changedFiles > 0 && <span className="text-xs tabular-nums text-muted-foreground max-md:absolute max-md:-top-0.5 max-md:right-0 max-md:text-[11px]">{changedFiles > 999 ? '999+' : changedFiles}</span>}
       </Button>
     </Tip>
@@ -475,7 +475,7 @@ export function SessionDetailPage() {
             )}
           </div>
           {viewSwitch}
-          {changesButton}
+          {gitButton}
           {sheetButton('icon')}
           {IN_PANE && splitMenu}
           {IN_PANE && <PaneControls onCommand={askCommand} closes="Close, the session keeps running" />}
@@ -505,7 +505,7 @@ export function SessionDetailPage() {
         <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && hasSidebar && 'pt-3')}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <div className="min-w-0 flex-1 basis-60">{heading(true)}</div>
-            {changesButton}
+            {gitButton}
             {inChat && currentSession && <ChatTextSize />}
             {viewSwitch}
             {splitMenu}
