@@ -15,6 +15,16 @@ import (
 	"github.com/engeloded/helmyard/internal/store"
 )
 
+func (s *Server) sessionGitTable() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/sessions/{id}/git":         s.repository,
+		"GET /api/sessions/{id}/git/diff":    s.fileDiff,
+		"GET /api/sessions/{id}/git/pull":    s.getSessionPull,
+		"PUT /api/sessions/{id}/git/pull":    s.setSessionPull,
+		"DELETE /api/sessions/{id}/git/pull": s.setSessionPull,
+	}
+}
+
 // foldersStand is how long the folders of a session are not looked for again: that reads its whole
 // conversation, up to a limit. One that is not longer by then is not read again either.
 const foldersStand = time.Minute
