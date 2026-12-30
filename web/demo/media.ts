@@ -3,6 +3,7 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import { startDaemon, stopDaemon } from '../e2e/daemon'
 import { showTerminal } from '../e2e/helpers'
+import { panes, tabBar, tabs } from '../e2e/tabs'
 import { code, makeFarWorld, makeWorld } from './world'
 
 const OUT = '/out'
@@ -116,8 +117,8 @@ const click = async (page: Page, target: ReturnType<Page['locator']>) => {
 const planCard = (page: Page) => page.getByRole('region', { name: 'The agent wants your approval for its plan' })
 const question = (page: Page) => page.getByRole('region', { name: 'Waiting for your choice' })
 
-async function inWorld(tour: (world: World, browser: Browser, seeded: Awaited<ReturnType<World['seed']>>) => Promise<void>) {
-  const world = await makeWorld()
+async function inWorld(tour: (world: World, browser: Browser, seeded: Awaited<ReturnType<World['seed']>>) => Promise<void>, options?: Parameters<typeof makeWorld>[0]) {
+  const world = await makeWorld(options)
   const browser = await chromium.launch()
   try {
     await tour(world, browser, await world.seed())
@@ -269,6 +270,66 @@ test('session roster and servers', async () => {
       await there.end()
     }
   })
+})
+
+test('feature tour', async () => {
+  await inWorld(async (world, browser) => {
+    const url = world.state.baseURL
+    await attempt('desk-workspace', async () => {
+      // Give each split enough room for a terminal transcript.
+      const { context, page } = await visitor(browser, world, { viewport: { width: 1600, height: 1000 } })
+      try {
+        await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
+        await page.getByRole('navigation', { name: 'Sessions' }).getByRole('link', { name: /Show opening hours/ }).click()
+        const chat = page.frameLocator('[data-pane]:visible iframe')
+        await expect(chat.getByText('The page now says').first()).toBeVisible()
+        await chat.getByRole('button', { name: 'Split', exact: true }).click()
+        await chat.getByRole('menuitem', { name: 'Terminal of this session' }).click()
+        await expect(tabs(page)).toHaveCount(2)
+        await expect(panes(page)).toHaveCount(2)
+        const terminal = panes(page).nth(1).frameLocator('iframe')
+        await expect(terminal.locator('.xterm')).toBeVisible()
+        await page.mouse.move(0, 0)
+        await still(page, 'desk-workspace')
+      } finally {
+        await context.close()
+      }
+    })
+
+    for (const [kind, options] of [['desk', SCREEN], ['phone', PHONE]] as const) {
+      const { context, page } = await visitor(browser, world, options)
+      try {
+        await attempt(`${kind}-pulls`, async () => {
+          await page.goto(`${url}/pulls`)
+          await expect(page.getByRole('heading', { level: 1, name: 'Pull requests' })).toBeVisible()
+          if (kind === 'desk') await page.getByRole('button', { name: 'Turn on', exact: true }).click()
+          await expect(page.getByRole('region', { name: 'Failed' })).toContainText('Show holiday opening hours')
+          await expect(page.getByRole('region', { name: 'Ready to merge' })).toContainText('Scale recipes for more guests')
+          await still(page, `${kind}-pulls`)
+        })
+
+        await attempt(`${kind}-remote-access`, async () => {
+          await page.goto(`${url}/settings/remote`)
+          const address = page.getByRole('region', { name: 'Address' })
+          await expect(address.getByRole('radio', { name: /^Tailscale/ })).toBeVisible()
+          await expect(address.getByRole('radio', { name: /^Cloudflare/ })).toBeVisible()
+          await still(page, `${kind}-remote-access`)
+        })
+
+        await attempt(`${kind}-add-server`, async () => {
+          await page.goto(`${url}/settings/servers`)
+          await page.getByRole('button', { name: 'Add server', exact: true }).click()
+          const form = page.getByRole('dialog', { name: 'Add server' })
+          await form.getByLabel('SSH address').fill('demo@studio.example')
+          await form.getByLabel('Display name').fill('Studio')
+          await expect(form.getByRole('button', { name: 'Connect over SSH' })).toBeEnabled()
+          await still(page, `${kind}-add-server`)
+        })
+      } finally {
+        await context.close()
+      }
+    }
+  }, { withPulls: true })
 })
 
 test('setup stills', async () => {

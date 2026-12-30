@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from '../e2e/daemon'
 import { daemonApi, tmux } from '../e2e/helpers'
 import { STATE_ENV, saveState, type E2EState } from '../e2e/state'
+import { fakePulls } from './pulls'
 
 // A made-up machine: a home folder with a few projects, and a Helmyard of its own whose agents are
 // agent.py. make-media.sh makes the home folder private, so nothing of the real one is in reach.
@@ -26,9 +27,9 @@ const PROJECTS = [
 ] as const
 
 /** The other server, which has to be made while the first one runs. */
-export const makeFarWorld = () => makeWorld(FAR_HOME, '/tmp/demo-far')
+export const makeFarWorld = () => makeWorld({ home: FAR_HOME, root: '/tmp/demo-far' })
 
-export async function makeWorld(home = HOME, root = '/tmp/demo') {
+export async function makeWorld({ home = HOME, root = '/tmp/demo', withPulls = false } = {}) {
   // It empties the home folder, so only in the sandbox.
   if (process.env.DEMO_SANDBOX !== '1' || process.env.HOME !== HOME) throw new Error('run this with web/demo/make-media.sh')
   fs.mkdirSync(home, { recursive: true })
@@ -93,6 +94,7 @@ export async function makeWorld(home = HOME, root = '/tmp/demo') {
   process.env[STATE_ENV] = `${root}/state.json`
   // As on a machine that is set up: the agents report when they wait.
   cp.execFileSync(state.bin, ['hooks', 'install'], { env, stdio: 'ignore' })
+  if (withPulls) fakePulls(state)
   await startDaemon(state, '127.0.0.1:0')
   const login = () => JSON.parse(cp.execFileSync(state.bin, ['login', '--json'], { env }).toString()) as { code: string; links: string[] }
   state.baseURL = new URL(login().links[0]).origin
