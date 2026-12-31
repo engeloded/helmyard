@@ -262,8 +262,11 @@ func setupShown(kind store.Harness, shown harness.Screen) AgentScreen {
 func (s *Supervisor) dialogRecipient(ctx context.Context, id string) (recipient, store.MessageRefusal, error) {
 	to, refusal, err := s.recipientOf(ctx, id)
 	unnamed := errors.Is(err, errNoConversation)
-	if !unnamed && (err != nil || refusal != "" || len(to.talks) > 0) {
+	if !unnamed && (err != nil || refusal != "") {
 		return to, refusal, err
+	}
+	if len(to.talks) > 0 {
+		return s.withResumeStartup(to), "", nil
 	}
 	shown, err := s.input.View(ctx, to.pane)
 	if err != nil {
@@ -875,7 +878,7 @@ func (s *Supervisor) DialogScreen(ctx context.Context, id, conversationID string
 	if err != nil || shown.Scrolled || strings.TrimSpace(shown.Styled) == "" || harness.SubagentShown(shown) {
 		return harness.HeldUnknown, err // behind a subagent the main agent's dialog can be out of sight
 	}
-	if _, no := s.dialogOf(ctx, to.withScreenChoice(shown), shown, now); no == "" {
+	if _, no := s.dialogOf(ctx, s.withResumeStartup(to).withScreenChoice(shown), shown, now); no == "" {
 		return harness.HeldTaken, nil
 	}
 	if boxShown(shown) {

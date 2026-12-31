@@ -93,9 +93,17 @@ func (s *Supervisor) StartScreen(ctx context.Context, id string) (screen harness
 	}
 	screen = harness.ReadStart(shown)
 	if screen.Wait.Kind == harness.StartupChoiceKind {
-		_, _, framed, _ := harness.ReadScreenChoice(shown)
+		_, options, framed, _ := harness.ReadScreenChoice(shown)
 		if pid, ready := s.boxSeen.Load(id); !framed && ready && pid == pane.PID {
 			return harness.StartScreen{Box: true}, true, nil
+		}
+		if options.StartupOnly {
+			to, refusal, err := s.recipientOf(ctx, id)
+			if err == nil && refusal == "" && len(to.talks) > 0 {
+				if _, ok := s.withResumeStartup(to).readScreenChoice(shown); !ok {
+					screen.Wait = harness.TerminalStartupWait()
+				}
+			}
 		}
 	}
 	return screen, true, nil

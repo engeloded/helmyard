@@ -28,6 +28,7 @@ type StartupOptions struct {
 	End            int    `json:"end"`
 	Cancel         bool   `json:"cancel"`
 	Caption        string `json:"caption,omitempty"`
+	StartupOnly    bool   `json:"-"`
 	cursor, column int
 	footerEnd      int
 }
@@ -187,6 +188,14 @@ func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOpt
 	if !hiddenInDialog && !cursorOnOption {
 		styled := strings.Split(v.Styled, "\n")
 		if cursor >= len(styled) || !startHighlight.MatchString(styled[cursor]) {
+			// A standalone startup prompt can draw a selection marker while leaving its
+			// hidden terminal cursor at the footer. A rule above earlier output can
+			// have the same shape, so only accept the complete startup screen here.
+			if atStart && v.CursorHidden && plainFrame && start == 0 && !startupEdgeCut(v, rows) &&
+				Bare(strings.Join(rows[options.footerEnd:], "\n")) == "" {
+				options.StartupOnly = true
+				return rows, options, false, true
+			}
 			return nil, StartupOptions{}, false, false
 		}
 	}

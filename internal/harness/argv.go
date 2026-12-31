@@ -80,6 +80,25 @@ func ResumeArgv(h store.Harness, o Options) ([]string, error) {
 	return nil, fmt.Errorf("harness: unknown harness %q", h)
 }
 
+// ResumesConversation recognizes the arguments used to reopen a recorded conversation.
+func ResumesConversation(h store.Harness, argv []string, id string) bool {
+	if id == "" {
+		return false
+	}
+	flag := "--resume"
+	if h == store.HarnessCodex {
+		flag = "resume"
+	} else if h != store.HarnessClaude {
+		return false
+	}
+	for i := 1; i+1 < len(argv); i++ {
+		if argv[i] == flag && argv[i+1] == id {
+			return true
+		}
+	}
+	return false
+}
+
 // command returns a copy of the prefix, so that nothing appended reaches the caller's.
 func (o Options) command(name string) []string {
 	if len(o.Command) == 0 {

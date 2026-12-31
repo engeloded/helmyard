@@ -103,3 +103,32 @@ func TestSpacedSelectorRejectsAmbiguousParagraph(t *testing.T) {
 		t.Fatal("selector accepted a paragraph that would split the clickable list")
 	}
 }
+
+func TestStandaloneSelectorWithOpeningRuleAndHiddenCursor(t *testing.T) {
+	view := Screen{
+		Styled: strings.Repeat("─", 80) + "\n  Choose an account\n\n  ❯ Exit\n    Continue\n\n  enter to confirm · esc to exit\n",
+		Cols:   80, CursorY: 6, CursorHidden: true,
+	}
+	if _, _, _, ok := ReadActiveScreenChoice(view); ok {
+		t.Fatal("a plain rule alone is insufficient cursor evidence during a conversation")
+	}
+	if _, _, framed, ok := ReadScreenChoice(view); !ok || framed {
+		t.Fatalf("standalone startup choice: framed=%t ok=%t", framed, ok)
+	}
+	withHistory := view
+	withHistory.History = true
+	redrawn := withHistory
+	redrawn.Styled += "\n\n"
+	if _, options, framed, ok := ReadScreenChoice(redrawn); !ok || framed || !options.StartupOnly {
+		t.Fatalf("complete redraw above scrollback: framed=%t ok=%t", framed, ok)
+	}
+	withStatus := view
+	withStatus.Styled += "Earlier work is still running"
+	for name, incomplete := range map[string]Screen{"scrollback": withHistory, "outside status": withStatus} {
+		t.Run(name, func(t *testing.T) {
+			if _, _, _, ok := ReadScreenChoice(incomplete); ok {
+				t.Fatal("accepted a selector without evidence that it occupies the entire startup screen")
+			}
+		})
+	}
+}

@@ -19,6 +19,7 @@ for (const [device, options] of DEVICES) {
       { recipe: 'codex-asks-limit', title: 'Usage paused', choice: /Go back/, answer: 'codex Go back' },
       { recipe: 'claude-asks-framed', title: 'What should happen next?', choice: /Change settings/, answer: 'claude Change settings' },
       { recipe: 'claude-asks-inline', title: 'What should happen next?', choice: /Change settings/, answer: 'claude Change settings' },
+      { recipe: 'claude-asks-account-switch', title: 'This session belongs to another account', choice: /Copy to another account and continue/, answer: 'claude Copy to another account and continue' },
     ]) {
       test(`@small ${recipe} answers ${title} in Chat`, async ({ page }) => {
         const answers = path.join(loadState().home, 'start-answers')
