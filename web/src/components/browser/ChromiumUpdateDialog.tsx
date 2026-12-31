@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -26,6 +26,7 @@ interface Props {
 export function ChromiumUpdateDialog({ browser: { runtime, install, pending, failure }, enabled, toast }: Props) {
   const [answered, setAnswered] = useState<string>()
   const [following, setFollowing] = useState<string>()
+  const previousFocus = useRef<HTMLElement | null>(null)
   const { version, offered, supported, installed, usable, job } = runtime ?? {}
   const running = job?.running === true
   const canOffer = enabled && supported && installed && !pending && !running && offered && version &&
@@ -54,7 +55,18 @@ export function ChromiumUpdateDialog({ browser: { runtime, install, pending, fai
       window.localStorage.setItem(SEEN_PREFIX + offered, '1')
       setAnswered(offered)
     }}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onOpenAutoFocus={() => {
+          const active = document.activeElement
+          previousFocus.current = active instanceof HTMLElement && active !== document.body ? active : null
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = previousFocus.current
+          if (!target?.isConnected) return
+          event.preventDefault()
+          target.focus({ preventScroll: true })
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Chromium {offered} is available</AlertDialogTitle>
           <AlertDialogDescription>You have {version}. You can also update Chromium in Settings.</AlertDialogDescription>

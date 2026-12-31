@@ -23,20 +23,25 @@ test('offers one Chromium update across the window and Settings pane, and rememb
   const settings = inPane(page, 'Settings')
   await settings.getByRole('link', { name: 'General', exact: true }).click()
   await expect(settings.getByRole('heading', { name: 'Chromium for Browser' })).toBeVisible()
+  const previousFocus = sidebar(page).getByRole('button', { name: 'Search or start anything' })
+  await previousFocus.focus()
   runtime = installed
 
   await expect(update(page)).toHaveCount(1)
   await expect(settings.getByRole('button', { name: `Update Chromium ${offered}`, includeHidden: true })).toBeVisible()
   await expect(settings.getByRole('alertdialog', { name: /^Chromium .* is available$/, includeHidden: true })).toHaveCount(0)
   await dialog(page).getByRole('button', { name: 'Later', exact: true }).click()
+  await expect(previousFocus).toBeFocused()
   await page.reload()
   await expect(settings.getByRole('button', { name: `Update Chromium ${offered}` })).toBeVisible()
   await expect(update(page)).toHaveCount(0)
 
+  await previousFocus.focus()
   runtime = { ...installed, offered: next }
   await expect(page.getByText(`Chromium ${next} is available`, { exact: true })).toBeVisible()
   await expect(update(page)).toHaveCount(1)
   await page.keyboard.press('Escape')
+  await expect(previousFocus).toBeFocused()
   await expect(dialog(page)).toHaveCount(0)
   await page.reload()
   await expect(settings.getByRole('button', { name: `Update Chromium ${next}` })).toBeVisible()
@@ -46,6 +51,58 @@ test('offers one Chromium update across the window and Settings pane, and rememb
   await page.reload()
   await expect(settings.getByRole('button', { name: `Update Chromium ${offered}` })).toBeVisible()
   await expect(update(page)).toHaveCount(0)
+})
+
+test('defers to an update started in a Settings pane even before the window can poll', async ({ page }) => {
+  const helmyardOffer = page.getByText('Helmyard 2.0.0 is available', { exact: true })
+  let firstWindowStatus = true
+  let releasePoll!: () => void
+  const pollHeld = new Promise<void>((release) => { releasePoll = release })
+  await page.route('**/api/healthz', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({
+      json: { ...await response.json(), update: { current: '1.0.0', offer: { version: '2.0.0' } } },
+    })
+  })
+  await page.route('**/api/browser/runtime', async (route) => {
+    if (route.request().frame() === page.mainFrame()) {
+      if (!firstWindowStatus) {
+        await pollHeld
+        return route.abort()
+      }
+      firstWindowStatus = false
+      await expect(helmyardOffer).toBeVisible()
+    }
+    return route.fulfill({ json: installed })
+  })
+  let releaseRequest!: () => void
+  const requestHeld = new Promise<void>((release) => { releaseRequest = release })
+  await page.route('**/api/browser/runtime/install', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ version: offered })
+    await requestHeld
+    await route.fulfill({ status: 202, json: { ...installed, job: { running: true, action: 'install' } } })
+  })
+  try {
+    await authenticate(page)
+    await expect(sidebar(page).getByRole('link', { name: 'Browser', exact: true })).toBeVisible()
+    await page.keyboard.press('Alt+Shift+KeyD')
+    await pick(page, 'Settings')
+    const settings = inPane(page, 'Settings')
+    await settings.getByRole('link', { name: 'General', exact: true }).click()
+    const settingsUpdate = settings.getByRole('button', { name: `Update Chromium ${offered}` })
+    await settingsUpdate.click()
+    await expect(settingsUpdate).toBeDisabled()
+
+    // Hold the pane's POST open and prevent any follow-up runtime poll from
+    // telling the window what changed. Dismissing the Helmyard offer commits a
+    // render before the assertion about the Chromium dialog.
+    await page.getByRole('button', { name: 'Later', exact: true }).click()
+    await expect(helmyardOffer).toHaveCount(0)
+    await expect(dialog(page)).toHaveCount(0)
+  } finally {
+    releaseRequest()
+    releasePoll()
+  }
 })
 
 for (const outcome of ['success', 'job failure', 'request failure'] as const) {

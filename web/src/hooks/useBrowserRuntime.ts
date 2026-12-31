@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBrowserRuntime, installBrowserRuntime, removeBrowserRuntime, type BrowserRuntime } from '@/api/browser'
 import { errorMessage } from '@/lib/errorMessage'
+import { IN_PANE } from '@/lib/workspace/pane'
+
+const RUNTIME_CHANGE = 'helmyard:browser-runtime-change'
+type RuntimeChange = Promise<{ runtime?: BrowserRuntime; failure: string }>
+
+// The pane's parent is same-origin. Use its event target so a change is seen by
+// the window and every subscribed pane before the next poll, even while the POST is in flight.
+const runtimeWindow = () => IN_PANE ? window.parent : window
 
 export function useBrowserRuntime(touch: boolean, enabled = true) {
   const [runtime, setRuntime] = useState<BrowserRuntime | null>()
@@ -43,21 +51,39 @@ export function useBrowserRuntime(touch: boolean, enabled = true) {
     }
   }, [enabled, refresh, runtime?.job?.running])
 
-  const run = async (action: () => Promise<BrowserRuntime>) => {
-    if (changing.current || runtime?.job?.running) return
-    changing.current = true
-    request.current?.abort()
-    request.current = null
-    setPending(true)
-    setFailure('')
-    try {
-      setRuntime(await action())
-    } catch (error) {
-      setFailure(errorMessage(error))
-    } finally {
+  useEffect(() => {
+    let closed = false
+    const follow = async (event: Event) => {
+      const change = (event as CustomEvent<RuntimeChange>).detail
+      changing.current = true
+      request.current?.abort()
+      request.current = null
+      setPending(true)
+      setFailure('')
+      const result = await change
+      if (closed) return
+      if (result.runtime) setRuntime(result.runtime)
+      setFailure(result.failure)
       changing.current = false
       setPending(false)
     }
+    const owner = runtimeWindow()
+    owner.addEventListener(RUNTIME_CHANGE, follow)
+    return () => {
+      closed = true
+      changing.current = false
+      owner.removeEventListener(RUNTIME_CHANGE, follow)
+    }
+  }, [])
+
+  const run = async (action: () => Promise<BrowserRuntime>) => {
+    if (!enabled || changing.current || runtime?.job?.running) return
+    const change: RuntimeChange = action().then(
+      (runtime) => ({ runtime, failure: '' }),
+      (error: unknown) => ({ failure: errorMessage(error) }),
+    )
+    runtimeWindow().dispatchEvent(new CustomEvent(RUNTIME_CHANGE, { detail: change }))
+    await change
   }
 
   return {
