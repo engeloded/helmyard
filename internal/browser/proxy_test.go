@@ -1,14 +1,20 @@
 package browser
 
 import (
+	"bufio"
+	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -64,4 +70,55 @@ func proxyGET(t *testing.T, proxyURL *url.URL, address string) int {
 	defer answer.Body.Close()
 	_, _ = io.Copy(io.Discard, answer.Body)
 	return answer.StatusCode
+}
+
+func TestChildProxyRetriesSlowDNS(t *testing.T) {
+	addresses := []netip.Addr{netip.MustParseAddr("93.184.216.34"), netip.MustParseAddr("2606:4700::1111")}
+	for _, tc := range []struct{ method, target string }{
+		{http.MethodGet, "http://site.test/"},
+		{http.MethodConnect, "site.test:443"},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls atomic.Int32
+				p := &childProxy{password: "fixture", policy: scope{lookup: func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+					if calls.Add(1) == 1 {
+						<-ctx.Done()
+						return nil, ctx.Err()
+					}
+					return addresses, nil
+				}}}
+				forwarded := false
+				forward := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					forwarded = true
+					route, ok := r.Context().Value(checkedRouteKey{}).(checkedRoute)
+					if !ok || route.endpoint.host != "site.test" || !slices.Equal(route.ips, addresses) {
+						t.Errorf("unexpected checked route: %+v", route)
+					}
+				})
+				req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.target, nil)
+				req.SetBasicAuth("browser", p.password)
+				req.Header.Set("Proxy-Authorization", req.Header.Get("Authorization"))
+				writer := &proxyHijackRecorder{ResponseRecorder: httptest.NewRecorder()}
+				p.serve(forward, writer, req)
+				accepted := forwarded
+				if tc.method == http.MethodConnect {
+					accepted = writer.hijacked
+				}
+				if !accepted || calls.Load() != 2 {
+					t.Errorf("accepted=%v, status=%d after %d lookups", accepted, writer.Code, calls.Load())
+				}
+			})
+		})
+	}
+}
+
+type proxyHijackRecorder struct {
+	*httptest.ResponseRecorder
+	hijacked bool
+}
+
+func (r *proxyHijackRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	r.hijacked = true
+	return nil, nil, errors.ErrUnsupported
 }

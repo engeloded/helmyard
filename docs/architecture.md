@@ -160,6 +160,12 @@ displays live frames over an authenticated WebSocket. The same page can occupy s
 The Chromium process and its authentication extension use a private forward proxy for public or explicitly approved
 development destinations. The proxy resolves each destination and dials a checked IP address. Chromium handles TLS.
 
+Headless Chromium requests hardware acceleration. On Linux the isolated child has no X display, so it uses ANGLE
+with Vulkan. The daemon account needs access to the GPU render device and a working Vulkan driver for hardware
+compositing. Chromium can still render ordinary pages in software. To require hardware compositing in the native
+test, run `HELMYARD_NATIVE_REQUIRE_GPU=1 go test -tags browsernative -count=1 ./internal/browser -run TestNativeChromium`.
+The test checks Chromium's reported compositor and renderer.
+
 DevTools loads the resource bundle pinned to that Chromium installation. Its authenticated WebSocket attaches to the owned
 page and relays the supported DevTools commands through the same private pipe.
 

@@ -3,8 +3,12 @@ package browser
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestBrowserEgress(t *testing.T) {
@@ -69,4 +73,93 @@ func TestRejectUnsafeBrowserAddresses(t *testing.T) {
 			t.Errorf("accepted %s", value)
 		}
 	}
+}
+
+func TestBrowserDNSRetry(t *testing.T) {
+	public := netip.MustParseAddr("93.184.216.34")
+	publicV6 := netip.MustParseAddr("2606:4700::1111")
+	privateV6 := netip.MustParseAddr("fd00::1")
+	for _, tc := range []struct {
+		name          string
+		primaryErr    error
+		primaryDelay  time.Duration
+		retryDelay    time.Duration
+		secondAddress netip.Addr
+		wantErr       error
+		wantCalls     int
+	}{
+		{name: "fast success", secondAddress: publicV6, wantCalls: 1},
+		{name: "slow lookup recovers", primaryDelay: time.Hour, secondAddress: publicV6, wantCalls: 2},
+		{name: "slow primary can still succeed", primaryDelay: 2 * time.Second, retryDelay: time.Hour, secondAddress: publicV6, wantCalls: 2},
+		{name: "temporary error retries immediately", primaryErr: &net.DNSError{IsTemporary: true}, secondAddress: publicV6, wantCalls: 2},
+		{name: "timeout retries immediately", primaryErr: &net.DNSError{IsTimeout: true}, secondAddress: publicV6, wantCalls: 2},
+		{name: "permanent error stops", primaryErr: &net.DNSError{IsNotFound: true}, wantErr: errLookup, wantCalls: 1},
+		{name: "retry still rejects mixed scope", primaryDelay: time.Hour, secondAddress: privateV6, wantErr: errNetwork, wantCalls: 2},
+		{name: "deadline cancels both attempts", primaryDelay: time.Hour, retryDelay: time.Hour, wantErr: errLookup, wantCalls: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ep, err := parseAddress("https://site.test")
+				if err != nil {
+					t.Fatal(err)
+				}
+				var calls, canceled atomic.Int32
+				start := time.Now()
+				s := scope{lookup: func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+					if network != "ip" || host != ep.host {
+						t.Errorf("unexpected lookup %q %q", network, host)
+					}
+					delay := tc.retryDelay
+					if calls.Add(1) == 1 {
+						if tc.primaryErr != nil {
+							return nil, tc.primaryErr
+						}
+						delay = tc.primaryDelay
+					}
+					if delay > 0 {
+						select {
+						case <-ctx.Done():
+							canceled.Add(1)
+							return nil, ctx.Err()
+						case <-time.After(delay):
+						}
+					}
+					return []netip.Addr{public, tc.secondAddress}, nil
+				}}
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				ips, err := s.resolve(ctx, ep)
+				if !errors.Is(err, tc.wantErr) || err == nil && len(ips) != 2 {
+					t.Errorf("resolve returned %v, %v, want error %v", ips, err, tc.wantErr)
+				}
+				synctest.Wait()
+				if int(calls.Load()) != tc.wantCalls {
+					t.Errorf("got %d lookups, want %d", calls.Load(), tc.wantCalls)
+				}
+				if tc.primaryErr != nil && time.Since(start) != 0 {
+					t.Errorf("an immediate DNS response took %v to handle", time.Since(start))
+				}
+				if tc.primaryDelay == time.Hour && tc.retryDelay == time.Hour && canceled.Load() != 2 {
+					t.Errorf("canceled %d of 2 pending DNS lookups", canceled.Load())
+				}
+			})
+		})
+	}
+}
+
+func TestEnteredAddressAllowsResolverRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		page := &pane{policy: scope{lookup: func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+			select {
+			case <-time.After(5100 * time.Millisecond):
+				return []netip.Addr{netip.MustParseAddr("192.168.10.2")}, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}}}
+		view := &View{}
+		if err := page.enteredLocked(t.Context(), view, Command{URL: "https://app.test"}); err != nil || view.prompt == nil {
+			t.Fatalf("expected approval after delayed resolution, got %v, %v", view.prompt, err)
+		}
+	})
 }

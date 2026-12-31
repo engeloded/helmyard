@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var (
@@ -154,12 +155,8 @@ func (s scope) lookupEndpoint(ctx context.Context, host string) ([]netip.Addr, e
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1}), netip.IPv6Loopback()}, nil
 	}
-	lookup := s.lookup
-	if lookup == nil {
-		lookup = net.DefaultResolver.LookupNetIP
-	}
-	ips, err := lookup(ctx, "ip", host)
-	if err != nil || len(ips) == 0 || len(ips) > 64 {
+	ips := s.lookupDNS(ctx, host)
+	if len(ips) == 0 || len(ips) > 64 {
 		return nil, errLookup
 	}
 	result := make([]netip.Addr, 0, len(ips))
@@ -168,6 +165,68 @@ func (s scope) lookupEndpoint(ctx context.Context, host string) ([]netip.Addr, e
 	}
 	slices.SortFunc(result, netip.Addr.Compare)
 	return slices.Compact(result), nil
+}
+
+const dnsRetryDelay = 750 * time.Millisecond
+
+// Go coalesces simultaneous lookups per resolver. Share work across page
+// resources, but keep the retry independent of a stalled primary lookup.
+// StrictErrors prevents temporary failures from hiding one address family
+// when Go handles DNS directly.
+var (
+	primaryDNS = &net.Resolver{StrictErrors: true}
+	retryDNS   = &net.Resolver{StrictErrors: true}
+)
+
+func (s scope) lookupDNS(ctx context.Context, host string) []netip.Addr {
+	if ctx.Err() != nil {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	type answer struct {
+		ips []netip.Addr
+		err error
+	}
+	results := make(chan answer, 2)
+	start := func(resolver *net.Resolver) {
+		go func() {
+			lookup := s.lookup
+			if lookup == nil {
+				lookup = resolver.LookupNetIP
+			}
+			ips, err := lookup(ctx, "ip", host)
+			results <- answer{ips, err}
+		}()
+	}
+	start(primaryDNS)
+	timer := time.NewTimer(dnsRetryDelay)
+	defer timer.Stop()
+	retry := timer.C
+	for pending := 1; pending > 0; {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-retry:
+		case result := <-results:
+			pending--
+			if result.err == nil && ctx.Err() == nil {
+				return result.ips
+			}
+			dnsErr, ok := errors.AsType[*net.DNSError](result.err)
+			if retry == nil || !ok || !(dnsErr.IsTimeout || dnsErr.IsTemporary) {
+				continue
+			}
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		retry = nil
+		start(retryDNS)
+		pending++
+	}
+	return nil
 }
 
 var (
