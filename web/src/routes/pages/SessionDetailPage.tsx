@@ -448,9 +448,9 @@ export function SessionDetailPage() {
       <SessionMetadata key={currentSession.id} session={currentSession} />
     </div>
   )
-  // On a phone the model and quota use the full width below the controls.
+  // Give model and quota their own row when the viewport has room for it.
   const compactSetup = oneLine && currentSession && (
-    <div className={cn('flex h-4 gap-2 text-xs leading-4 text-muted-foreground', !IN_PANE && 'px-2')}>
+    <div className={cn('flex h-4 gap-2 text-xs leading-4 text-muted-foreground', !IN_PANE && 'px-2 [@media(max-height:320px)]:sr-only')}>
       <p data-session-setup className="flex h-4 min-w-0 flex-wrap overflow-hidden">
         <ServerLabel of={sessionId} className="mr-2" />
         {setupParts(setup, currentSession.harness, currentSession.agent).map((part, i) => (
@@ -464,7 +464,7 @@ export function SessionDetailPage() {
   return (
     <div data-fill-page className={cn('flex h-full flex-col', !titleHidden && !inChat && 'gap-1 md:gap-3')}>
       {oneLine && (
-        <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('shrink-0 border-b border-border bg-background px-1', IN_PANE ? 'pl-3 pr-1.5' : 'pb-1')}>
+        <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('shrink-0 border-b border-border bg-background px-1', IN_PANE ? 'pl-3 pr-1.5' : 'pb-1 [@media(max-height:320px)]:pb-0')}>
           <div className={cn('flex h-11 items-center gap-1 max-[429px]:gap-0', IN_PANE && 'h-[calc(2.625rem-1px)]')}>
             {backButton}
             {sessionsButton}
