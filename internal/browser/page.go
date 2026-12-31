@@ -1,39 +1,36 @@
 package browser
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"image/jpeg"
 	"strings"
 	"time"
 )
 
 func (m *pane) captureLocked(ctx context.Context, tgt *pageTarget) error {
+	m.frameCutoff = frameCutoff{
+		epoch: m.targetEpoch, sequence: m.child.pipe.discardBrowserFrame(tgt.Session), started: time.Now(),
+	}
 	return m.eventCallLocked(ctx, tgt.Session, "Page.startScreencast", screencastOptions())
 }
 
 func screencastOptions() map[string]any {
-	return map[string]any{"format": "jpeg", "quality": 75, "maxWidth": 2400, "maxHeight": 1600, "everyNthFrame": 1}
+	return map[string]any{
+		"format": "jpeg", "quality": 75, "maxWidth": 2400, "maxHeight": 1600,
+		"everyNthFrame": 1, "maxFramesInFlight": screencastFramesInFlight,
+	}
 }
 
 func (m *Manager) watch(child *chromium) {
+	go m.watchFrames(child)
 	for {
 		event, ok := child.pipe.nextBrowserEvent(m.work)
 		if !ok {
 			m.childEnded(child)
 			return
 		}
-		if event.frameACK != nil {
-			ctx, cancel := context.WithTimeout(m.work, 3*time.Second)
-			_ = child.pipe.call(ctx, event.Session, "Page.screencastFrameAck", map[string]int{"sessionId": *event.frameACK}, nil)
-			cancel()
-			if event.Params == nil {
-				continue
-			}
-		}
+
 		m.onEvent(child, event)
 	}
 }
@@ -190,8 +187,6 @@ func (p *pane) onDetachLocked(ctx context.Context, session string) {
 func (p *pane) onPageEventLocked(ctx context.Context, event cdpEvent) {
 	active := p.activeTargetLocked()
 	switch event.Method {
-	case "Page.screencastFrame":
-		p.onFrameLocked(active, event)
 	case "Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired":
 		if active.Session == event.Session {
 			paint := event.Method == "Page.loadEventFired"
@@ -246,20 +241,6 @@ func (m *pane) showPrimaryLocked(ctx context.Context) {
 	_ = m.captureLocked(ctx, m.root)
 }
 
-func (m *pane) onFrameLocked(active *pageTarget, event cdpEvent) {
-	if event.Session != active.Session {
-		return
-	}
-	var frame struct {
-		Data     string `json:"data"`
-		Metadata struct{ DeviceWidth, DeviceHeight float64 }
-	}
-	if json.Unmarshal(event.Params, &frame) != nil {
-		return
-	}
-	m.keepFrameLocked(frame.Data, frame.Metadata.DeviceWidth, frame.Metadata.DeviceHeight)
-}
-
 // Send event-triggered commands before releasing the state lock, so a
 // concurrent target switch cannot reorder capture and cleanup commands.
 func (p *pane) eventCallLocked(ctx context.Context, session, method string, params any) error {
@@ -278,27 +259,6 @@ func captureStill(ctx context.Context, child *chromium, session string) (string,
 		"format": "jpeg", "quality": 75, "captureBeyondViewport": false,
 	}, &result)
 	return result.Data, err
-}
-
-func (m *pane) keepFrameLocked(encoded string, width, height float64) {
-	if len(encoded) > 6<<20 {
-		return
-	}
-	data, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || len(data) == 0 {
-		return
-	}
-	config, err := jpeg.DecodeConfig(bytes.NewReader(data))
-	if err != nil || config.Width <= 0 || config.Height <= 0 {
-		return
-	}
-	m.pixelScaleX, m.pixelScaleY = 1, 1
-	if width > 0 && height > 0 {
-		m.pixelScaleX = width / float64(config.Width)
-		m.pixelScaleY = height / float64(config.Height)
-	}
-	m.frame = data
-	m.sequence++
 }
 
 type history struct {

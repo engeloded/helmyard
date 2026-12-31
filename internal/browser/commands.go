@@ -95,6 +95,10 @@ func (v *View) send(ctx context.Context, guard *CommandGuard, cmd Command) {
 		c.navigation = p.navigationEpoch
 	}
 	c.bindLocked()
+	if guard != nil && cmd.Kind == "mouse" && (cmd.Type == "mouseWheel" || cmd.Type == "mouseMoved") {
+		c.sendMotionLocked(cmd)
+		return
+	}
 	defer func() {
 		c.cancel()
 		if c.navigation != 0 && p.navigationEpoch == c.navigation {

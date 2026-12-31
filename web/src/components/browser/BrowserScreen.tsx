@@ -9,16 +9,16 @@ function modifiers(event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean;
   return Number(event.altKey) | (Number(event.ctrlKey) << 1) | (Number(event.metaKey) << 2) | (Number(event.shiftKey) << 3)
 }
 
-function framePoint(image: HTMLImageElement | null, event: { clientX: number; clientY: number }, clamp = false) {
-  if (!image?.naturalWidth || !image.naturalHeight) return
+function framePoint(image: HTMLCanvasElement | null, event: { clientX: number; clientY: number }, clamp = false) {
+  if (!image?.width || !image.height) return
   const rect = image.getBoundingClientRect()
   if (!rect.width || !rect.height) return
-  const x = (event.clientX - rect.left) * image.naturalWidth / rect.width
-  const y = (event.clientY - rect.top) * image.naturalHeight / rect.height
-  if (!clamp && (x < 0 || y < 0 || x >= image.naturalWidth || y >= image.naturalHeight)) return
+  const x = (event.clientX - rect.left) * image.width / rect.width
+  const y = (event.clientY - rect.top) * image.height / rect.height
+  if (!clamp && (x < 0 || y < 0 || x >= image.width || y >= image.height)) return
   return {
-    x: Math.max(0, Math.min(image.naturalWidth - 1, x)),
-    y: Math.max(0, Math.min(image.naturalHeight - 1, y)),
+    x: Math.max(0, Math.min(image.width - 1, x)),
+    y: Math.max(0, Math.min(image.height - 1, y)),
   }
 }
 
@@ -42,7 +42,7 @@ function useScreenSize(stage: RefObject<HTMLDivElement | null>, control: boolean
 export function BrowserScreen({ control, target, image, send, focusAddress, copySelection, description }: {
   control: boolean
   target?: number
-  image: RefObject<HTMLImageElement | null>
+  image: RefObject<HTMLCanvasElement | null>
   send: Send
   focusAddress: () => void
   copySelection: () => void
@@ -129,7 +129,7 @@ export function BrowserScreen({ control, target, image, send, focusAddress, copy
       onPointerMove={(event) => pointer('mouseMoved', event)}
       onContextMenu={(event) => { if (control) event.preventDefault() }}
     >
-      <img ref={image} alt="" aria-hidden="true" draggable={false} className="block h-auto max-h-full w-auto max-w-full select-none" />
+      <canvas ref={image} width={0} height={0} aria-hidden="true" className="block h-auto max-h-full w-auto max-w-full select-none" />
       {control && (
         <textarea
           ref={keys}

@@ -13,15 +13,12 @@ async function guestHits(log: string): Promise<Hit[]> {
 
 async function hasFixturePixels(page: Page) {
   return page.evaluate(() => {
-    const image = document.querySelector<HTMLImageElement>('img[src^="blob:"]')
-    if (!image?.complete || !image.naturalWidth || !image.naturalHeight) return false
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 1
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[width]:not([width="0"])')
+    if (!canvas?.width || !canvas.height) return false
     const context = canvas.getContext('2d')!
-    const x = Math.floor(image.naturalWidth * 0.75)
-    const y = Math.floor(image.naturalHeight * 0.75)
-    context.drawImage(image, x, y, 1, 1, 0, 0, 1, 1)
-    const pixel = context.getImageData(0, 0, 1, 1).data
+    const x = Math.floor(canvas.width * 0.75)
+    const y = Math.floor(canvas.height * 0.75)
+    const pixel = context.getImageData(x, y, 1, 1).data
     // Allow for JPEG encoding in the native screencast.
     return [24, 152, 89].every((value, index) => Math.abs(value - pixel[index]) <= 10)
   })

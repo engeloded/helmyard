@@ -60,9 +60,11 @@ type pane struct {
 	cancelCommands                           context.CancelFunc
 	starting                                 *paneStart
 	cancelNavigation                         context.CancelFunc
+	motionSlots                              chan struct{}
 	idle                                     *time.Timer
 	state                                    State
 	frame                                    []byte
+	frameCutoff                              frameCutoff
 	sequence                                 uint64
 	targetEpoch                              uint64
 	refreshing, refreshHistory, refreshPaint bool

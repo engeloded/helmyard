@@ -17,7 +17,7 @@ from fixture import daemon, free_port, process, site, until, wait_for_listener, 
 
 SAFARIDRIVER = "/usr/bin/safaridriver"
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
-IMAGE = 'img[src^="blob:"]'
+IMAGE = 'canvas[width]:not([width="0"])'
 
 
 class Safari:
@@ -156,7 +156,7 @@ def wait_for_pixels(driver, expected):
         nonlocal last
         point = driver.script("""
             const image = document.querySelector(arguments[0]);
-            if (!image?.complete || !image.naturalWidth || !image.naturalHeight) return null;
+            if (!image?.width || !image.height) return null;
             const rect = image.getBoundingClientRect();
             if (!rect.width || !rect.height) return null;
             return [(rect.left + rect.width / 2) / innerWidth, (rect.top + rect.height / 2) / innerHeight];

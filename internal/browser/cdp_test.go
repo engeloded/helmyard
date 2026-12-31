@@ -100,7 +100,10 @@ func TestBrowserEventsIgnoreSubframeNavigationBurst(t *testing.T) {
 }
 
 func TestBrowserInboxCoalescesPresentationEvents(t *testing.T) {
-	pipe := &cdpPipe{events: make(map[*cdpSubscription]struct{}), browser: newBrowserEvents(), done: make(chan struct{}), pending: make(map[uint64]chan cdpMessage)}
+	pipe := &cdpPipe{
+		events: make(map[*cdpSubscription]struct{}), browser: newBrowserEvents(),
+		done: make(chan struct{}), pending: make(map[uint64]chan cdpMessage), acks: make(chan []byte, maxScreencastACKs),
+	}
 	inspector, unsubscribe := pipe.subscribe(500, maxCDPMessage, nil)
 	defer unsubscribe()
 	reply := make(chan cdpMessage, 1)
@@ -131,16 +134,12 @@ func TestBrowserInboxCoalescesPresentationEvents(t *testing.T) {
 	want := []struct {
 		method string
 		params string
-		ack    int
 	}{
-		{"Page.screencastFrame", `{"sessionId":5,"data":"other"}`, 5},
-		{"Page.screencastFrame", "", 4},
-		{"Target.attachedToTarget", `{"sessionId":"page"}`, 0},
-		{"Page.navigatedWithinDocument", `{"frameId":"root","url":"https://example.test/"}`, 0},
-		{"Page.loadEventFired", `{}`, 0},
-		{"Page.screencastFrame", `{"sessionId":4,"data":"latest"}`, 4},
-		{"Page.javascriptDialogOpening", `{}`, 0},
-		{"Target.detachedFromTarget", `{"sessionId":"page"}`, 0},
+		{"Target.attachedToTarget", `{"sessionId":"page"}`},
+		{"Page.navigatedWithinDocument", `{"frameId":"root","url":"https://example.test/"}`},
+		{"Page.loadEventFired", `{}`},
+		{"Page.javascriptDialogOpening", `{}`},
+		{"Target.detachedFromTarget", `{"sessionId":"page"}`},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -149,11 +148,17 @@ func TestBrowserInboxCoalescesPresentationEvents(t *testing.T) {
 		if !ok || got.Method != expected.method || string(got.Params) != expected.params {
 			t.Fatalf("event = %+v (open = %t), want %+v", got, ok, expected)
 		}
-		if expected.ack == 0 && got.frameACK != nil || expected.ack != 0 && (got.frameACK == nil || *got.frameACK != expected.ack) {
-			t.Fatalf("event ACK = %v, want %d", got.frameACK, expected.ack)
+	}
+	for _, data := range []string{`{"sessionId":5,"data":"other"}`, `{"sessionId":4,"data":"latest"}`} {
+		frame, ok := pipe.nextBrowserFrame(ctx)
+		if !ok || string(frame.Params) != data {
+			t.Fatalf("frame = %+v (open = %t), want %s", frame, ok, data)
 		}
 	}
-	if pipe.browser.queue.Len() != 0 || pipe.browser.bytes != 0 || len(pipe.browser.pending) != 0 {
+	if len(pipe.acks) != 3 {
+		t.Fatalf("received %d ACKs for three incoming frames", len(pipe.acks))
+	}
+	if pipe.browser.queue.Len() != 0 || pipe.browser.frames.Len() != 0 || pipe.browser.bytes != 0 || len(pipe.browser.pending) != 0 {
 		t.Fatal("drained browser inbox retained events")
 	}
 }
@@ -182,13 +187,16 @@ func TestBrowserInboxReleasesImagesBeforeOrderedEvents(t *testing.T) {
 	if !queue.offer(cdpEvent{Method: "Page.javascriptDialogOpening"}) {
 		t.Fatal("image pressure blocked a dialog event")
 	}
-	for _, session := range []string{"first", "second", "third"} {
-		event := queue.remove(queue.queue.Front())
-		if event.Session != session || event.frameACK == nil || *event.frameACK != 9 || (event.Params == nil) != (session == "first") {
-			t.Fatalf("wrong retained image or ACK for %s (session=%s, frameACK=%v, image bytes=%d)", session, event.Session, event.frameACK, len(event.Params))
+	if queue.frames.Len() != 2 {
+		t.Fatalf("retained %d frames after exceeding the byte limit", queue.frames.Len())
+	}
+	for _, session := range []string{"second", "third"} {
+		event := queue.remove(&queue.frames, queue.frames.Front())
+		if event.Session != session || !bytes.Equal(event.Params, image) {
+			t.Fatalf("wrong retained image for %s (session=%s, image bytes=%d)", session, event.Session, len(event.Params))
 		}
 	}
-	if event := queue.remove(queue.queue.Front()); event.Method != "Page.javascriptDialogOpening" {
+	if event := queue.remove(&queue.queue, queue.queue.Front()); event.Method != "Page.javascriptDialogOpening" {
 		t.Fatalf("ordered event = %s", event.Method)
 	}
 	if queue.bytes != 0 {
@@ -308,7 +316,8 @@ func TestCDPAdmissionReturnsBeforePipeWrite(t *testing.T) {
 func TestCDPReservesScreencastACKAdmission(t *testing.T) {
 	pipe := &cdpPipe{
 		done: make(chan struct{}), pending: make(map[uint64]chan cdpMessage),
-		commands: make(chan cdpCommand, maxCDPCommands+1),
+		commands: make(chan cdpCommand, maxCDPCommands), acks: make(chan []byte, maxScreencastACKs),
+		browser: newBrowserEvents(),
 	}
 	for i := range maxCDPCommands {
 		command := cdpCommand{ctx: context.Background(), packet: []byte("input"), id: uint64(i + 1)}
@@ -320,12 +329,11 @@ func TestCDPReservesScreencastACKAdmission(t *testing.T) {
 	if err := pipe.admit(command, make(chan cdpMessage, 1)); !errors.Is(err, errCDPBusy) {
 		t.Fatalf("input unexpectedly used reserved ACK capacity: %v", err)
 	}
-	ack := cdpCommand{ctx: context.Background(), packet: []byte("ack"), id: maxCDPCommands + 2, ack: true}
-	if err := pipe.admit(ack, make(chan cdpMessage, 1)); err != nil {
-		t.Fatalf("input blocked a screencast ACK: %v", err)
+	if !pipe.deliver(cdpMessage{cdpEvent: cdpEvent{Session: "page", Method: "Page.screencastFrame", Params: []byte(`{"sessionId":9}`)}}) {
+		t.Fatal("input blocked a screencast ACK")
 	}
-	if queued := len(pipe.commands); queued != maxCDPCommands+1 {
-		t.Fatalf("queued commands = %d", queued)
+	if queued, acked := len(pipe.commands), len(pipe.acks); queued != maxCDPCommands || acked != 1 {
+		t.Fatalf("queued commands = %d, ACKs = %d", queued, acked)
 	}
 }
 
@@ -442,5 +450,76 @@ func TestCDPCancelsBlockedWriteWithoutBreakingPipe(t *testing.T) {
 	packet, err := packets.ReadString(0)
 	if err != nil || packet != "fresh\x00" {
 		t.Fatalf("next packet = %q, %v", packet, err)
+	}
+}
+
+func TestCDPAcknowledgesFramesWithPendingLifecycle(t *testing.T) {
+	commandReader, commandWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer commandReader.Close()
+	defer commandWriter.Close()
+	eventReader, eventWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eventReader.Close()
+	defer eventWriter.Close()
+	pipe := newCDPPipe(commandWriter, eventReader)
+	defer pipe.close()
+
+	// The manager hasn't processed lifecycle traffic yet. The screencast
+	// window must still advance as the shared CDP pipe receives new images.
+	for _, event := range []string{
+		`{"method":"Target.attachedToTarget","params":{"sessionId":"attaching"}}`,
+		`{"method":"Page.screencastFrame","sessionId":"page","params":{"sessionId":7,"data":"first"}}`,
+		`{"method":"Page.screencastFrame","sessionId":"page","params":{"sessionId":7,"data":"latest"}}`,
+	} {
+		if _, err := fmt.Fprint(eventWriter, event, "\x00"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := commandReader.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(commandReader)
+	for range 2 {
+		packet, err := reader.ReadBytes(0)
+		if err != nil {
+			t.Fatalf("screencast window did not receive its ACK: %v", err)
+		}
+		var command cdpMessage
+		if err := json.Unmarshal(packet[:len(packet)-1], &command); err != nil {
+			t.Fatal(err)
+		}
+		if command.Method != "Page.screencastFrameAck" || command.Session != "page" || string(command.Params) != `{"sessionId":7}` {
+			t.Fatalf("unexpected screencast ACK: %+v", command)
+		}
+		// Chromium's reply to the first ACK is intentionally pending until
+		// after the second one is written.
+	}
+}
+
+func TestBrowserFramesKeepTheirTurnWhenReplaced(t *testing.T) {
+	queue := newBrowserEvents()
+	for _, event := range []struct{ session, image string }{
+		{"first", "first"},
+		{"second", "superseded"},
+		{"third", "third"},
+		{"second", "second"},
+	} {
+		if !queue.offer(cdpEvent{Session: event.session, Method: "Page.screencastFrame", Params: []byte(event.image)}) {
+			t.Fatal("visual inbox rejected a frame")
+		}
+	}
+	for _, session := range []string{"first", "second", "third"} {
+		event := queue.remove(&queue.frames, queue.frames.Front())
+		if event.Session != session || string(event.Params) != session {
+			t.Fatalf("next frame = %s/%s, want %s", event.Session, event.Params, session)
+		}
+	}
+	if queue.bytes != 0 || len(queue.pending) != 0 {
+		t.Fatal("visual inbox retained budget after draining")
 	}
 }

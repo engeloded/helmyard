@@ -18,7 +18,7 @@ class Stream {
   readonly readyState = Stream.OPEN
   readonly close = vi.fn()
   readonly send = vi.fn<(message: string) => void>()
-  onmessage: ((event: { data: string }) => void) | null = null
+  onmessage: ((event: { data: string | Blob }) => void) | null = null
   onclose: (() => void) | null = null
 
   constructor(readonly url: string) {
@@ -32,6 +32,10 @@ class Stream {
 
   state(state = {}) {
     this.tell({ kind: 'state', control: true, view: 'view-1', ...state })
+  }
+
+  frame(data: Blob) {
+    act(() => this.onmessage?.({ data }))
   }
 
   commands() {
@@ -61,9 +65,46 @@ beforeEach(() => {
   remove.mockReset()
   runtime()
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('Browser viewer', () => {
+  it('keeps wheel coordinates valid while decoding the latest frame and discards obsolete targets', async () => {
+    const decoders: ((image: ImageBitmap) => void)[] = []
+    const decode = vi.fn((_blob: Blob) => new Promise<ImageBitmap>((resolve) => decoders.push(resolve)))
+    vi.stubGlobal('createImageBitmap', decode)
+    const drawImage = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    const { container } = render(<BrowserPage />)
+    const stream = Stream.latest
+    stream.state({ target: 1 })
+    const canvas = container.querySelector('canvas')!
+    const first = new Blob(['first'])
+    const latest = new Blob(['latest'])
+    stream.frame(first)
+    stream.frame(new Blob(['superseded']))
+    stream.frame(latest)
+    expect(decode.mock.calls).toEqual([[first]])
+    const displayed = { width: 1200, height: 590, close: vi.fn() }
+    await act(async () => decoders[0](displayed))
+    expect(drawImage).toHaveBeenCalledWith(displayed, 0, 0)
+    expect(displayed.close).toHaveBeenCalledOnce()
+    expect(decode.mock.calls).toEqual([[first], [latest]])
+
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 295))
+    fireEvent.wheel(canvas, { clientX: 300, clientY: 100, deltaY: 24 })
+    expect(stream.commands().at(-1)).toMatchObject({ type: 'mouseWheel', x: 600, y: 200, deltaY: 24 })
+
+    stream.state({ target: 2 })
+    const stale = { width: 1200, height: 590, close: vi.fn() }
+    await act(async () => decoders[1](stale))
+    expect(stale.close).toHaveBeenCalledOnce()
+    expect(drawImage).toHaveBeenCalledOnce()
+    expect(canvas.width).toBe(0)
+  })
+
   it('uses the pane location, gates commands by ownership, and removes DevTools on ownership loss', () => {
     const { unmount } = render(<BrowserPage />)
     const stream = Stream.latest

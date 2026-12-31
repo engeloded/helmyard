@@ -373,3 +373,100 @@ func TestCanceledScopeChangeKeepsUsablePane(t *testing.T) {
 		})
 	}
 }
+
+func TestWheelAdmissionDoesNotWaitForEarlierReply(t *testing.T) {
+	manager := New(t.TempDir())
+	t.Cleanup(manager.Close)
+	commandRead, commandWrite := graphicsTestPipe(t)
+	responseRead, _ := graphicsTestPipe(t)
+	pipe := newCDPPipe(commandWrite, responseRead)
+	defer pipe.close()
+	view := managerFixtureView(manager, "wheel", &chromium{pipe: pipe})
+	defer func() {
+		manager.mu.Lock()
+		view.p.child = nil
+		manager.mu.Unlock()
+	}()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	guard := view.CommandGuard()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, delta := range []float64{30, -20} {
+			view.SendGuarded(ctx, guard, Command{Kind: "mouse", Type: "mouseWheel", X: 80, Y: 60, DeltaY: delta})
+		}
+	}()
+	defer func() { cancel(); <-done }()
+	if err := commandRead.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(commandRead)
+	for _, delta := range []float64{30, -20} {
+		command := readManagerCommand(t, reader, "Input.dispatchMouseEvent", view.ID)
+		var params struct{ DeltaY float64 }
+		if err := json.Unmarshal(command.Params, &params); err != nil {
+			t.Fatal(err)
+		}
+		if params.DeltaY != delta {
+			t.Fatalf("wheel delta = %v, want %v", params.DeltaY, delta)
+		}
+	}
+}
+
+func TestSharedProcessRetainsCapacityWhenMotionRepliesStall(t *testing.T) {
+	manager := New(t.TempDir())
+	t.Cleanup(manager.cancel)
+	commandRead, commandWrite := graphicsTestPipe(t)
+	responseRead, _ := graphicsTestPipe(t)
+	pipe := newCDPPipe(commandWrite, responseRead)
+	defer pipe.close()
+	child := &chromium{pipe: pipe}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	const budget = 32
+	if err := commandRead.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(commandRead)
+	wheel := Command{Kind: "mouse", Type: "mouseWheel", X: 80, Y: 60, DeltaY: 30}
+	var first uint64
+	for paneIndex := range budget / maxPendingMotion {
+		view := managerFixtureView(manager, fmt.Sprintf("wheel-%d", paneIndex), child)
+		guard := view.CommandGuard()
+		for range maxPendingMotion {
+			view.SendGuarded(ctx, guard, wheel)
+			command := readManagerCommand(t, reader, "Input.dispatchMouseEvent", view.ID)
+			if first == 0 {
+				first = command.ID
+			}
+		}
+	}
+	waiting := managerFixtureView(manager, "waiting", child)
+	admitted, started := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(admitted)
+		close(started)
+		waiting.SendGuarded(ctx, waiting.CommandGuard(), wheel)
+	}()
+	defer func() { cancel(); <-admitted }()
+	<-started
+	select {
+	case <-admitted:
+		t.Fatal("another pane exceeded the Chromium motion budget")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	response, err := pipe.send(ctx, "iframe", "Page.enable", nil)
+	if err != nil {
+		t.Fatalf("could not prepare iframe with saturated motion: %v", err)
+	}
+	control := readManagerCommand(t, reader, "Page.enable", "iframe")
+	pipe.deliver(cdpMessage{ID: control.ID})
+	if err := response(nil); err != nil {
+		t.Fatal(err)
+	}
+	pipe.deliver(cdpMessage{ID: first})
+	readManagerCommand(t, reader, "Input.dispatchMouseEvent", waiting.ID)
+	<-admitted
+}

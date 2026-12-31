@@ -18,12 +18,13 @@ import (
 )
 
 type chromium struct {
-	pipe      *cdpPipe
-	proxy     *childProxy
-	cmd       *exec.Cmd
-	done      chan struct{}
-	closeOnce sync.Once
-	root      *pageTarget
+	pipe        *cdpPipe
+	proxy       *childProxy
+	cmd         *exec.Cmd
+	done        chan struct{}
+	closeOnce   sync.Once
+	motionSlots chan struct{} // guarded by Manager.mu
+	root        *pageTarget
 }
 
 type pageTarget struct {

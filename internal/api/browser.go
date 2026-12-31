@@ -185,6 +185,7 @@ func (s *Server) closeBrowserPane(w http.ResponseWriter, r *http.Request) {
 func writeBrowserView(ctx context.Context, conn *websocket.Conn, view *nativebrowser.View) {
 	ping := time.NewTicker(pingEvery)
 	defer ping.Stop()
+	var sentState nativebrowser.State
 	for {
 		select {
 		case <-ctx.Done():
@@ -197,8 +198,11 @@ func writeBrowserView(ctx context.Context, conn *websocket.Conn, view *nativebro
 			}
 		case <-view.Updates():
 			state, image, prompt, clipboard := view.Snapshot()
-			if !browserWriteJSON(conn, state) {
-				return
+			if state != sentState {
+				if !browserWriteJSON(conn, state) {
+					return
+				}
+				sentState = state
 			}
 			if prompt != nil && !browserWriteJSON(conn, prompt) {
 				return

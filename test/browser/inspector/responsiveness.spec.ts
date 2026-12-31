@@ -1,20 +1,25 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { expect, test, type FrameLocator, type Locator, type Page, type TestInfo } from '../../../web/node_modules/@playwright/test/index.mjs'
+import { chromium, expect, test, type Browser, type BrowserContext, type FrameLocator, type Locator, type Page, type TestInfo } from '../../../web/node_modules/@playwright/test/index.mjs'
 import { config, makeRun } from '../../../web/e2e/setup'
-import { pick } from '../../../web/e2e/tabs'
+import { picker } from '../../../web/e2e/tabs'
 import { prepareRuntime } from './fixture'
+import { measureMotion, motionSettleBudgetMs } from './scroll-motion'
 import { checkMobileBrowser, observeBrowserSockets } from './lifecycle'
 
 const pane = (page: Page, index: number) =>
   page.locator('[data-pane][aria-label="Browser"]:visible').nth(index).frameLocator('iframe')
-const address = (pane: FrameLocator) => pane.getByRole('textbox', { name: 'URL', exact: true })
-const picture = (pane: FrameLocator) => pane.locator('img[src^="blob:"]')
+const address = (pane: FrameLocator | Page) => pane.getByRole('textbox', { name: 'URL', exact: true })
+const picture = (pane: FrameLocator | Page) => pane.locator('canvas[width]:not([width="0"])')
 const bandHeight = 96
 const bandCount = 40
 const initialGreen = 57
 const finalGreen = 104
+const scenarios = ['ordinary', 'iframe-burst', 'iframe-churn'] as const
+type MotionScenario = typeof scenarios[number]
 
 test('keeps split Browser panes responsive through scrolling, iframe churn, and slow navigation', async ({ browser }, info) => {
   const fixture = await startScrollSite()
@@ -27,6 +32,7 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
         await prepareRuntime(context.request, baseURL, env.HELMYARD_DATA_DIR)
         await checkMobileBrowser(browser, run.storage, baseURL, true)
         const page = await context.newPage()
+        await page.bringToFront()
         const sockets = observeBrowserSockets(page)
         await page.goto(baseURL + '/')
         const first = await openBrowser(page, 0, fixture.origin + '/scroll?frames=180')
@@ -69,32 +75,408 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
   }
 })
 
+test('compares sustained visible scrolling through Helmyard with direct Chromium', { tag: '@browser-motion' }, async ({ browser }, info) => {
+  const fixture = await startScrollSite()
+  try {
+    const coverage = process.env.HELMYARD_BROWSER_COVER_DIR
+    const run = await makeRun(() => config(), coverage ? { GOCOVERDIR: coverage } : {})
+    try {
+      const { baseURL, env } = run.state
+      const setup = await browser.newContext({ storageState: run.storage })
+      try {
+        await prepareRuntime(setup.request, baseURL, env.HELMYARD_DATA_DIR)
+      } finally {
+        await setup.close()
+      }
+      const runtime = join(env.HELMYARD_DATA_DIR, 'browser', 'runtime', 'active')
+      const executablePath = join(runtime, process.platform === 'darwin' ? 'Chromium.app/Contents/MacOS/Chromium' : 'chrome')
+      const launch = (args: string[] = []) => chromium.launch({ executablePath, args: ['--window-size=1520,964', ...args], env: {
+        HOME: env.HOME, TMPDIR: env.TMPDIR, PATH: env.PATH, LANG: env.LANG,
+      } })
+      const viewer = await launch()
+      const gpuParity = process.platform === 'linux' && process.env.HELMYARD_INSPECTOR_DIRECT_VULKAN === '1'
+      const directBrowser = await launch(gpuParity ? ['--enable-gpu', '--use-angle=vulkan'] : [])
+      try {
+        const graphics = { direct: await browserGraphics(directBrowser), viewer: await browserGraphics(viewer) }
+        const context = await viewer.newContext({ storageState: run.storage, viewport: { width: 1520, height: 864 } })
+        for (const scenario of scenarios) {
+          const runs = scenario === 'iframe-burst' ? 1 : 3
+          const trials: MotionTrial[] = []
+          const failures: { trial: number; error: string }[] = []
+          for (let trial = 1; trial <= runs; trial++) {
+            try {
+              const result = await measureTrial(context, directBrowser, fixture, baseURL, scenario, trial, info)
+              trials.push(result)
+              console.log(scenario, trial, JSON.stringify({ direct: result.direct.metrics, streamed: result.streamed.metrics }))
+              checkTrial(scenario, trial, result.direct.metrics, result.streamed.metrics)
+            } catch (error) {
+              failures.push({ trial, error: error instanceof Error ? error.message : String(error) })
+            }
+          }
+          const complete = trials.length === runs
+          const summary = trials.length ? summarizeTrials(trials) : undefined
+          const name = scenario + '-scroll-motion.json'
+          const path = info.outputPath(name)
+          await writeFile(path, JSON.stringify({ graphics, plannedTrials: runs, complete, trials, failures, summary }, null, 2))
+          await info.attach(name, { path, contentType: 'application/json' })
+          expect.soft(failures, scenario + ' all fixed paired trials completed').toEqual([])
+          if (summary) {
+            console.log(scenario, 'medians and worst', JSON.stringify(summary))
+            if (complete) compareMotion(scenario, summary.median)
+          }
+        }
+      } finally {
+        await Promise.all([viewer.close(), directBrowser.close()])
+      }
+    } finally {
+      await run.teardown()
+    }
+  } finally {
+    await fixture.close()
+  }
+})
+
+type MotionTrial = Awaited<ReturnType<typeof measureTrial>>
+
+async function measureTrial(
+  context: BrowserContext, directBrowser: Browser, fixture: Awaited<ReturnType<typeof startScrollSite>>,
+  baseURL: string, scenario: MotionScenario, trial: number, info: TestInfo,
+) {
+  const page = await context.newPage()
+  const sockets = observeBrowserSockets(page)
+  let directContext: BrowserContext | undefined
+  try {
+    await page.bringToFront()
+    const split = scenario !== 'ordinary'
+    const url = fixture.origin + '/measure?workload=' + scenario + '&'
+    fixture.resetViewport('streamed')
+    fixture.resetScrollEnds()
+    fixture.resetChurn()
+    const { first, second } = await openMotionViews(page, baseURL, fixture.origin, url + 'view=streamed', split)
+    await expect.poll(() => sockets.length).toBe(second ? 2 : 1)
+    const transport = observeMotionTransport(sockets[0])
+    const image = picture(first)
+    const { raster, viewport } = await getContentDimensions(image, fixture)
+    directContext = await directBrowser.newContext({ viewport })
+    const direct = await directContext.newPage()
+    if (second) {
+      const other = await directContext.newPage()
+      void other.goto(fixture.origin + '/slow', { waitUntil: 'commit' }).catch(() => {})
+      await expect.poll(fixture.waiting).toBe(true)
+    }
+    await direct.goto(url + 'view=direct')
+    await expect.poll(() => direct.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual(viewport)
+    const control = await measureMotion(direct, { x: 0, y: 0, ...viewport }, viewport.width)
+    let directChurn: Record<string, string> | undefined
+    if (second) {
+      await expect.poll(fixture.churned).toBe(true)
+      directChurn = fixture.churnReport()
+      fixture.finishNavigation()
+      fixture.resetChurn()
+      await navigate(second, fixture.origin + '/slow', false)
+      await expect.poll(fixture.waiting).toBe(true)
+    }
+    expect(fixture.viewport('streamed'), 'matched content viewport at stream start').toEqual(viewport)
+    expect(await rasterSize(image), 'stable output raster at stream start').toEqual(raster)
+    const rect = (await image.boundingBox())!
+    const streamed = await measureMotion(page, rect, viewport.width, image).catch(async (error) => {
+      await capture(page, info, scenario + '-trial-' + trial + '-scroll-capture-failure')
+      throw error
+    })
+    expect(fixture.viewport('streamed'), 'matched content viewport at stream end').toEqual(viewport)
+    const finalRaster = await rasterSize(image)
+    if (second) {
+      expect(fixture.waiting()).toBe(true)
+      await expect.poll(fixture.churned).toBe(true)
+      assertFrameWorkload(scenario, directChurn, control.inputTimes[0])
+      assertFrameWorkload(scenario, fixture.churnReport(), streamed.inputTimes[0])
+    }
+    return {
+      trial, viewport, raster: { start: raster, end: finalRaster }, direct: control, streamed,
+      transport: transport.sample(streamed.inputTimes),
+      nativeScrollEnd: { direct: fixture.scrollEnd('direct'), streamed: fixture.scrollEnd('streamed') },
+      churn: second ? { direct: directChurn, streamed: fixture.churnReport() } : undefined,
+    }
+  } finally {
+    fixture.finishNavigation()
+    try {
+      await closeMotionPanes(context, baseURL, sockets)
+    } finally {
+      await Promise.all([directContext?.close(), page.close()])
+    }
+  }
+}
+
+async function closeMotionPanes(context: BrowserContext, baseURL: string, sockets: ReturnType<typeof observeBrowserSockets>) {
+  const streamPanes = new Set<string>()
+  for (const socket of sockets) {
+    const url = new URL(socket.url())
+    const pane = url.searchParams.get('pane')
+    if (pane && url.pathname.endsWith('/browser/stream')) streamPanes.add(pane)
+  }
+  // Closing a viewer alone leaves its native pane idle between trials.
+  for (const pane of streamPanes) {
+    const url = new URL('/api/browser/pane/close', baseURL)
+    url.searchParams.set('pane', pane)
+    const result = await context.request.post(url.href, { headers: { Origin: baseURL } })
+    expect(result.ok(), 'release the native Browser pane before the next trial').toBe(true)
+  }
+}
+
+async function getContentDimensions(image: Locator, fixture: Awaited<ReturnType<typeof startScrollSite>>) {
+  await expect(image).toBeInViewport()
+  // Discard frames from the previous layout until the stage resize makes
+  // its way to Chromium and back to the viewer.
+  await expect.poll(async () => {
+    const geometry = await image.evaluate((canvas: HTMLCanvasElement) => ({
+      width: canvas.width, height: canvas.height,
+      stageWidth: canvas.parentElement!.clientWidth, stageHeight: canvas.parentElement!.clientHeight,
+    }))
+    if (geometry.width >= 480 && geometry.height >= 480 &&
+        geometry.width <= geometry.stageWidth + 2 && geometry.height <= geometry.stageHeight + 2) return 'ready'
+    return geometry
+  }).toBe('ready')
+  await expect.poll(() => fixture.viewport('streamed')).toBeDefined()
+  return { raster: await rasterSize(image), viewport: fixture.viewport('streamed')! }
+}
+
+async function browserGraphics(browser: Browser) {
+  const session = await browser.newBrowserCDPSession()
+  try {
+    const { gpu } = await session.send('SystemInfo.getInfo')
+    const compositing = String(gpu.featureStatus?.gpu_compositing ?? '')
+    const renderer = String(gpu.auxAttributes?.glRenderer ?? '')
+    const implementation = String(gpu.auxAttributes?.glImplementationParts ?? '') + ' ' + renderer
+    return {
+      compositing: compositing.startsWith('enabled') ? 'enabled'
+        : compositing.startsWith('disabled') ? 'disabled' : 'unknown',
+      acceleration: /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(renderer) ? 'software'
+        : renderer ? 'hardware' : 'unknown',
+      backend: /vulkan/i.test(implementation) ? 'vulkan'
+        : /metal/i.test(implementation) ? 'metal'
+          : /opengl/i.test(implementation) ? 'opengl' : 'unknown',
+    }
+  } finally {
+    await session.detach()
+  }
+}
+
+async function openMotionViews(page: Page, baseURL: string, origin: string, url: string, split: boolean) {
+  if (!split) {
+    await page.goto(baseURL + '/browser')
+    await approveAddress(page, url)
+    return { first: page }
+  }
+  await page.goto(baseURL + '/')
+  const first = await openBrowser(page, 0, url, false)
+  const second = await openBrowser(page, 1, origin + '/scroll', true, 'right')
+  const overview = page.locator('[data-pane][aria-label="Overview"]:visible').frameLocator('iframe')
+  await overview.getByRole('button', { name: 'Close this pane' }).click()
+  await expect(page.locator('[data-pane][aria-label="Overview"]:visible')).toHaveCount(0)
+  return { first, second }
+}
+
+function observeMotionTransport(socket: ReturnType<typeof observeBrowserSockets>[number]) {
+  const frames: { time: number; bytes: number }[] = []
+  const wheel: { time: number; deltaY: number }[] = []
+  const states: number[] = []
+  socket.on('framereceived', ({ payload }) => {
+    const time = performance.timeOrigin + performance.now()
+    if (Buffer.isBuffer(payload)) frames.push({ time, bytes: payload.length })
+    else if (JSON.parse(payload).kind === 'state') states.push(time)
+  })
+  socket.on('framesent', ({ payload }) => {
+    if (typeof payload !== 'string') return
+    const message = JSON.parse(payload)
+    if (message.type === 'mouseWheel') wheel.push({
+      time: performance.timeOrigin + performance.now(), deltaY: message.deltaY,
+    })
+  })
+  return {
+    sample(inputTimes: number[]) {
+      const duringInput = (time: number) => time >= inputTimes[0] && time <= inputTimes.at(-1)!
+      return {
+        frames, wheel,
+        framePackets: frames.filter(({ time }) => duringInput(time)).length,
+        statePackets: states.filter(duringInput).length,
+      }
+    },
+  }
+}
+
+function rasterSize(image: Locator) {
+  return image.evaluate((canvas: HTMLCanvasElement) => ({ width: canvas.width, height: canvas.height }))
+}
+
+async function navigate(view: FrameLocator | Page, url: string, waitForCommit = true) {
+  const box = address(view)
+  await box.fill(url)
+  await box.press('Enter')
+  if (waitForCommit) await expect(box).toHaveValue(url)
+}
+
+function assertFrameWorkload(scenario: MotionScenario, report: Record<string, string> | undefined, inputStart: number) {
+  expect(Number(report?.frames), scenario + ' frame documents appended').toBe(180)
+  expect(Number(report?.batches), scenario + ' number of animation batches').toBe(scenario === 'iframe-churn' ? 45 : 1)
+  if (scenario === 'iframe-churn') {
+    const overlap = Math.min(Number(report?.finished), inputStart + 1000) -
+      Math.max(Number(report?.onset), inputStart)
+    expect(overlap, 'churn overlaps at least 350 ms of the down gesture').toBeGreaterThanOrEqual(350)
+  }
+}
+
+type MotionMetrics = Awaited<ReturnType<typeof measureMotion>>['metrics']
+
+// Ordinary and animation-paced churn guard interactive motion. The synchronous
+// burst deliberately blocks the renderer and uses separate recovery limits.
+const motionLimits = {
+  ordinary: {
+    direct: { first: 75, turn: 75, lag: 95, down: 45, gap: 45, stall: 75 },
+    streamed: { first: 110, turn: 110, lag: 125, down: 40, gap: 55, stall: 105 },
+    added: { first: 50, turn: 55, lag: 50, gap: 34, stall: 50, jump: 48 },
+    cadence: .75,
+  },
+  'iframe-churn': {
+    direct: { first: 75, turn: 80, lag: 120, down: 38, gap: 55, stall: 90 },
+    streamed: { first: 125, turn: 125, lag: 210, down: 32, gap: 70, stall: 125 },
+    added: { first: 75, turn: 75, lag: 120, gap: 35, stall: 65, jump: 48 },
+    cadence: .70,
+  },
+  'iframe-burst': {
+    direct: { first: 95, turn: 95, lag: 400, down: 12, gap: 300, stall: 325 },
+    streamed: { first: 145, turn: 145, lag: 500, down: 12, gap: 400, stall: 425 },
+    added: { first: 105, turn: 105, lag: 180, gap: 190, stall: 240, jump: 144 },
+    cadence: .65,
+  },
+} satisfies Record<MotionScenario, unknown>
+
+function checkTrial(scenario: MotionScenario, trial: number, direct: MotionMetrics, streamed: MotionMetrics) {
+  const limits = motionLimits[scenario]
+  const subject = scenario + ' trial ' + trial
+  checkMotionPath(subject + ' direct', direct, limits.direct)
+  checkMotionPath(subject + ' streamed', streamed, limits.streamed, scenario === 'iframe-burst')
+  expect.soft(streamed.downJumpPx, subject + ' added largest visible downward jump (px)')
+    .toBeLessThanOrEqual(direct.downJumpPx + limits.added.jump)
+}
+
+function summarizeTrials(trials: MotionTrial[]) {
+  const direct = trials.map((trial) => trial.direct.metrics)
+  const streamed = trials.map((trial) => trial.streamed.metrics)
+  const paired = trials.map(({ direct: { metrics: d }, streamed: { metrics: s } }) => ({
+    firstMs: s.firstMs - d.firstMs,
+    turnMs: s.turnMs - d.turnMs,
+    landmarkP95Ms: s.landmarkP95Ms - d.landmarkP95Ms,
+    downP95GapMs: s.downP95GapMs - d.downP95GapMs,
+    upP95GapMs: s.upP95GapMs - d.upP95GapMs,
+    upActiveP95GapMs: s.upActiveP95GapMs - d.upActiveP95GapMs,
+    downMaxGapMs: s.downMaxGapMs - d.downMaxGapMs,
+    downJumpPx: s.downJumpPx - d.downJumpPx,
+    downCadenceRatio: s.downFrames / Math.max(1, d.downFrames),
+    upCadenceRatio: s.upFrames / Math.max(1, d.upFrames),
+    upActiveCadenceRatio: s.upActiveHz / Math.max(1, d.upActiveHz),
+  }))
+  function combine<T extends Record<string, number>>(records: T[], choose: (values: number[], key: string) => number): T {
+    return Object.fromEntries(Object.keys(records[0]).map((key) => [key, choose(records.map((record) => record[key]), key)])) as T
+  }
+  const median = (values: number[]) => {
+    const sorted = [...values].sort((a, b) => a - b)
+    return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2
+  }
+  return {
+    median: { direct: combine(direct, median), streamed: combine(streamed, median), paired: combine(paired, median) },
+    worst: { direct: combine(direct, worstValue), streamed: combine(streamed, worstValue), paired: combine(paired, worstValue) },
+  }
+}
+
+function worstValue(values: number[], key: string) {
+  if (['compositorSamplesPerSecond', 'downFrames', 'upFrames', 'upActiveFrames', 'upActiveHz',
+    'downCadenceRatio', 'upCadenceRatio', 'upActiveCadenceRatio'].includes(key)) return Math.min(...values)
+  const target = ({ peakPx: 1440, finalPx: 720, turnPauseMs: 120 } as Record<string, number | undefined>)[key]
+  if (target !== undefined) return values.reduce((worst, value) => Math.abs(value - target) > Math.abs(worst - target) ? value : worst)
+  return Math.max(...values)
+}
+
+function compareMotion(scenario: MotionScenario, median: ReturnType<typeof summarizeTrials>['median']) {
+  const limits = motionLimits[scenario]
+  const { streamed, paired } = median
+  const subject = scenario + ' median streamed'
+  expect.soft(streamed.landmarkP95Ms, subject + ' sustained input-to-visible latency (ms)').toBeLessThanOrEqual(limits.streamed.lag)
+  expect.soft(streamed.downFrames, subject + ' downward visual positions').toBeGreaterThanOrEqual(limits.streamed.down)
+  expect.soft(streamed.downP95GapMs, subject + ' down p95 motion gap (ms)').toBeLessThanOrEqual(limits.streamed.gap)
+  const added = scenario + ' median paired added '
+  expect.soft(paired.firstMs, added + 'first visible input latency (ms)').toBeLessThanOrEqual(limits.added.first)
+  expect.soft(paired.turnMs, added + 'first visible reverse input latency (ms)').toBeLessThanOrEqual(limits.added.turn)
+  expect.soft(paired.downCadenceRatio, scenario + ' median paired down cadence ratio').toBeGreaterThanOrEqual(limits.cadence)
+  if (scenario === 'ordinary') {
+    expect.soft(streamed.upActiveHz, subject + ' active reverse rate (Hz)').toBeGreaterThanOrEqual(32)
+    expect.soft(streamed.upActiveP95GapMs, subject + ' active reverse p95 gap (ms)').toBeLessThanOrEqual(55)
+    expect.soft(paired.upActiveCadenceRatio, scenario + ' median paired active reverse cadence ratio').toBeGreaterThanOrEqual(.75)
+    expect.soft(paired.upActiveP95GapMs, added + 'active reverse p95 gap (ms)').toBeLessThanOrEqual(34)
+  } else {
+    expect.soft(streamed.upFrames, subject + ' upward visual positions').toBeGreaterThanOrEqual(17)
+    expect.soft(streamed.upP95GapMs, subject + ' up p95 motion gap (ms)').toBeLessThanOrEqual(55)
+    expect.soft(paired.upCadenceRatio, scenario + ' median paired up cadence ratio').toBeGreaterThanOrEqual(.75)
+    expect.soft(paired.upP95GapMs, added + 'p95 upward motion gap (ms)').toBeLessThanOrEqual(34)
+  }
+  expect.soft(paired.landmarkP95Ms, added + 'p95 sustained input-to-visible latency (ms)').toBeLessThanOrEqual(limits.added.lag)
+  expect.soft(paired.downP95GapMs, added + 'p95 downward motion gap (ms)').toBeLessThanOrEqual(limits.added.gap)
+  expect.soft(paired.downMaxGapMs, added + 'worst downward motion gap (ms)').toBeLessThanOrEqual(limits.added.stall)
+}
+
+function checkMotionPath(subject: string, metrics: MotionMetrics, limit: typeof motionLimits.ordinary.direct, checkCadence = true) {
+  expect.soft(metrics.firstMs, subject + ' first visible motion (ms)').toBeLessThanOrEqual(limit.first)
+  expect.soft(metrics.turnMs, subject + ' first visible reverse cannot precede the reverse input').toBeGreaterThanOrEqual(0)
+  expect.soft(metrics.turnMs, subject + ' first visible reverse (ms)').toBeLessThanOrEqual(limit.turn)
+  if (checkCadence) {
+    expect.soft(metrics.landmarkP95Ms, subject + ' sustained input-to-visible latency (ms)').toBeLessThanOrEqual(limit.lag)
+    expect.soft(metrics.downFrames, subject + ' downward visual positions').toBeGreaterThanOrEqual(limit.down)
+    expect.soft(metrics.upFrames, subject + ' upward visual positions').toBeGreaterThanOrEqual(17)
+    expect.soft(metrics.downP95GapMs, subject + ' down p95 motion gap (ms)').toBeLessThanOrEqual(limit.gap)
+    expect.soft(metrics.upP95GapMs, subject + ' up p95 motion gap (ms)').toBeLessThanOrEqual(55)
+  }
+  expect.soft(metrics.downMaxGapMs, subject + ' worst down motion gap (ms)').toBeLessThanOrEqual(limit.stall)
+  expect.soft(metrics.upMaxGapMs, subject + ' worst up motion gap (ms)').toBeLessThanOrEqual(120)
+  expect.soft(metrics.downWrongWay, subject + ' forward direction').toBe(0)
+  expect.soft(metrics.upWrongWay, subject + ' reverse direction').toBe(0)
+  expect.soft(metrics.peakPx, subject + ' down distance at the turn (px)').toBe(1440)
+  expect.soft(metrics.finalPx, subject + ' net distance after the reverse gesture (px)').toBe(720)
+  expect.soft(metrics.settleMs, subject + ' final visible position after last input (ms)').toBeLessThanOrEqual(motionSettleBudgetMs)
+  expect.soft(metrics.inputSpanMs, subject + ' paced input span (ms)').toBeLessThanOrEqual(1600)
+  expect.soft(metrics.inputP95GapMs, subject + ' p95 input timer gap (ms)').toBeLessThanOrEqual(24)
+  expect.soft(metrics.inputMaxGapMs, subject + ' maximum input timer gap (ms)').toBeLessThanOrEqual(42)
+}
+
 async function capture(page: Page, info: TestInfo, name: string) {
   const path = info.outputPath(name + '.png')
   await page.screenshot({ path })
   await info.attach(name, { path, contentType: 'image/png' })
 }
 
-async function openBrowser(page: Page, index: number, url: string) {
+async function openBrowser(page: Page, index: number, url: string, checkBand = true, direction: 'down' | 'right' = 'down') {
   if (index === 0) {
     await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Split this view' }).click()
     await page.getByRole('menuitem', { name: 'Split right' }).click()
   } else {
     const first = pane(page, 0)
     await first.getByRole('button', { name: 'Split', exact: true }).click()
-    await first.getByRole('menuitemradio', { name: 'Below' }).click()
+    if (direction === 'down') await first.getByRole('menuitemradio', { name: 'Below' }).click()
     await first.getByRole('menuitem', { name: 'Choose what goes there…' }).click()
   }
-  await pick(page, 'Browser')
+  await picker(page).fill('Browser')
+  await page.getByRole('option', { name: 'Browser', exact: true }).click()
   const view = pane(page, index)
+  await approveAddress(view, url)
+  if (checkBand) await expect.poll(() => bandAtTop(picture(view))).toBe(0)
+  return view
+}
+
+async function approveAddress(view: FrameLocator | Page, url: string) {
   const box = address(view)
   await expect(box).toBeEditable()
   await box.fill(url)
   await box.press('Enter')
   await view.getByRole('button', { name: 'Allow and open' }).click()
   await expect(box).toHaveValue(url)
-  await expect.poll(() => bandAtTop(picture(view))).toBe(0)
-  return view
 }
 
 async function scrollOnScreen(page: Page, image: Locator, green = initialGreen) {
@@ -115,9 +497,9 @@ async function scrollOnScreen(page: Page, image: Locator, green = initialGreen) 
 }
 
 function bandAtTop(image: Locator, expectedGreen = initialGreen) {
-  return image.evaluate(async (frame: HTMLImageElement, expected) => {
+  return image.evaluate(async (frame: HTMLCanvasElement, expected) => {
     await new Promise((paint) => requestAnimationFrame(paint))
-    if (!frame.complete || frame.naturalWidth < 120) return -1
+    if (frame.width < 120) return -1
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 1
     const ctx = canvas.getContext('2d')!
@@ -130,7 +512,9 @@ function bandAtTop(image: Locator, expectedGreen = initialGreen) {
 }
 
 async function startScrollSite() {
-  let churned = false
+  let churnReport: Record<string, string> | undefined
+  const viewports = new Map<string, { width: number; height: number }>()
+  const scrollEnds = new Map<string, { position: number; count: number; time: number }>()
   let delayed: (() => void) | undefined
   const finishNavigation = () => {
     delayed?.()
@@ -138,26 +522,35 @@ async function startScrollSite() {
   }
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost')
+    if (url.pathname === '/viewport') {
+      viewports.set(url.searchParams.get('view') ?? '', {
+        width: Number(url.searchParams.get('width')),
+        height: Number(url.searchParams.get('height')),
+      })
+      return response.writeHead(204).end()
+    }
+    if (url.pathname === '/scroll-end') {
+      scrollEnds.set(url.searchParams.get('view') ?? '', {
+        position: Number(url.searchParams.get('position')),
+        count: Number(url.searchParams.get('count')),
+        time: Number(url.searchParams.get('time')),
+      })
+      return response.writeHead(204).end()
+    }
     if (url.pathname === '/churned') {
-      churned = true
+      churnReport = Object.fromEntries(url.searchParams)
       return response.writeHead(204).end()
     }
     const green = url.pathname === '/final' ? finalGreen : initialGreen
-    const churn = url.searchParams.get('frames') === '180'
+    const burst = url.searchParams.get('frames') === '180' || url.searchParams.get('workload') === 'iframe-burst'
+    const batched = url.searchParams.get('workload') === 'iframe-churn'
     const bands = Array.from({ length: bandCount }, (_, i) =>
       `<div style="height:${bandHeight}px;background:rgb(${24 + i * 5},${green},180)">Band ${i}</div>`).join('')
     response.setHeader('Content-Type', 'text/html')
-    const script = churn ? `<script>
-        addEventListener('scroll', () => {
-          for (let i = 0; i < 180; i++) {
-            const frame = document.createElement('iframe');
-            frame.srcdoc = '<p>Frame fixture</p>';
-            document.body.append(frame);
-          }
-          fetch('/churned');
-        }, { once: true });
-      </script>` : ''
-    const body = `<!doctype html><title>Scroll fixture</title><body style="margin:0">${bands}${script}`
+    const script = burst || batched ? frameWorkload(batched ? 4 : 180) : ''
+    const view = url.searchParams.get('view') === 'streamed' ? 'streamed' : 'direct'
+    const content = url.pathname === '/measure' ? scrollArticle() + viewportReporter(view) : bands
+    const body = `<!doctype html><title>Scroll fixture</title><body style="margin:0">${content}${script}`
     if (url.pathname === '/slow') delayed = () => { response.end(body) }
     else response.end(body)
   })
@@ -166,7 +559,13 @@ async function startScrollSite() {
   const { port } = server.address() as AddressInfo
   return {
     origin: `http://127.0.0.1:${port}`,
-    churned: () => churned,
+    viewport: (view: string) => viewports.get(view),
+    scrollEnd: (view: string) => scrollEnds.get(view),
+    resetScrollEnds: () => { scrollEnds.clear() },
+    resetViewport: (view: string) => { viewports.delete(view) },
+    churned: () => churnReport !== undefined,
+    churnReport: () => churnReport,
+    resetChurn: () => { churnReport = undefined },
     waiting: () => !!delayed,
     finishNavigation,
     close: () => {
@@ -174,4 +573,97 @@ async function startScrollSite() {
       return new Promise<void>((done, reject) => server.close((error) => error ? reject(error) : done()))
     },
   }
+}
+
+// Each row identifies its vertical position through dark and light cells. The same
+// pattern is read from the compositor output in direct and Helmyard measurements.
+function scrollRuler() {
+  return Array.from({ length: 384 }, (_, index) => {
+    const bits = Array.from({ length: 10 }, (_, bit) =>
+      `<i style="width:16px;background:${(index + 512) & (1 << bit) ? '#eee' : '#111'}"></i>`).join('')
+    return `<div style="display:flex;height:12px">${bits}</div>`
+  }).join('')
+}
+
+function scrollArticle() {
+  const subjects = ['First observations', 'Sketching a route', 'Reading the map', 'Checking the landmarks']
+  const cards = Array.from({ length: 24 }, (_, i) => `
+    <article>
+      <div class="illustration" style="--hue:${i * 53 % 360}"></div>
+      <section><h2>${subjects[i % subjects.length]}</h2>
+        <p>The field notes follow paths near the shore, with junctions marked on the printed guide.
+        The route starts beside the old station and turns inland beyond the footbridge.</p></section>
+    </article>`).join('')
+  return `<style>
+    body { color:#183146; background:#eff4f6; font:15px system-ui,sans-serif }
+    aside { position:absolute; inset:0 auto auto 0; width:160px }
+    main { margin-left:177px; padding:16px 12px 16px 0 }
+    h1 { font-size:26px; margin:0 0 16px }
+    h2 { font-size:17px; margin:0 }
+    p { line-height:1.45; margin:8px 0 0 }
+    article { display:grid; grid-template-columns:minmax(70px, 28%) auto; gap:12px; margin-bottom:12px;
+      padding:11px; background:white; border:1px solid #d9e4e9; border-radius:8px; }
+    .illustration { border-radius:5px; background:
+      repeating-linear-gradient(115deg, transparent 0 7px, #ffffff30 8px 9px),
+      radial-gradient(circle at 28% 35%, hsl(var(--hue) 82% 76%) 0 16%, transparent 18%),
+      linear-gradient(145deg, hsl(var(--hue) 62% 31%), hsl(var(--hue) 58% 63%) 65%, #eaffe9); }
+    </style><aside aria-hidden="true">${scrollRuler()}</aside><main><h1>Notes from the coastal route</h1>${cards}</main>`
+}
+
+function frameWorkload(batchSize: number) {
+  return `<script>
+    addEventListener('scroll', () => {
+      const start = performance.now();
+      const onset = performance.timeOrigin + start;
+      const visibility = document.visibilityState;
+      const focused = document.hasFocus();
+      let frames = 0;
+      let batches = 0;
+      let appendMs = 0;
+      const appendBatch = () => {
+        const batchStart = performance.now();
+        const end = Math.min(frames + ${batchSize}, 180);
+        for (; frames < end; frames++) {
+          const frame = document.createElement('iframe');
+          frame.srcdoc = '<p>Frame fixture</p>';
+          document.body.append(frame);
+        }
+        appendMs += performance.now() - batchStart;
+        batches++;
+        if (frames < 180) {
+          requestAnimationFrame(appendBatch);
+          return;
+        }
+        const finished = performance.timeOrigin + performance.now();
+        requestAnimationFrame(() => {
+          const report = new URLSearchParams({
+            onset, finished, frames, batches, appendMs, nextFrameMs: performance.now() - start, visibility, focused,
+            width: innerWidth, height: innerHeight,
+          });
+          fetch('/churned?' + report);
+        });
+      };
+      appendBatch();
+    }, { once: true });
+  </script>`
+}
+
+function viewportReporter(view: 'streamed' | 'direct') {
+  return `<script>
+    const reportViewport = () => fetch('/viewport?' + new URLSearchParams({
+      view: '${view}', width: innerWidth, height: innerHeight,
+    }));
+    addEventListener('resize', reportViewport);
+    reportViewport();
+    let scrollEndCount = 0;
+    let sendScrollEnd;
+    addEventListener('scrollend', () => {
+      const report = new URLSearchParams({
+        view: '${view}', position: scrollY, count: ++scrollEndCount,
+        time: performance.timeOrigin + performance.now(),
+      });
+      clearTimeout(sendScrollEnd);
+      sendScrollEnd = setTimeout(() => fetch('/scroll-end?' + report), 40);
+    });
+  </script>`
 }

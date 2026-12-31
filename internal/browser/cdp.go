@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	maxCDPMessage        = 16 << 20
-	maxCDPCommands       = 128
-	screencastACKReserve = 4 << 10
+	maxCDPMessage            = 16 << 20
+	maxCDPCommands           = 128
+	screencastFramesInFlight = 3
+	maxScreencastACKs        = 2 * maxPanes * screencastFramesInFlight
 )
 
 var (
@@ -24,10 +25,11 @@ var (
 )
 
 type cdpEvent struct {
-	Session  string          `json:"sessionId"`
-	Method   string          `json:"method"`
-	Params   json.RawMessage `json:"params"`
-	frameACK *int
+	Session       string          `json:"sessionId"`
+	Method        string          `json:"method"`
+	Params        json.RawMessage `json:"params"`
+	frameSequence uint64
+	capture       compositorCapture
 }
 
 type cdpMessage struct {
@@ -84,7 +86,13 @@ type cdpCommand struct {
 	packet   []byte
 	id       uint64
 	optional bool
-	ack      bool
+}
+
+type cdpRequest struct {
+	ID      uint64 `json:"id"`
+	Session string `json:"sessionId,omitempty"`
+	Method  string `json:"method"`
+	Params  any    `json:"params,omitempty"`
 }
 
 type cdpPipe struct {
@@ -96,6 +104,7 @@ type cdpPipe struct {
 	browser      *browserEvents
 	done         chan struct{}
 	commands     chan cdpCommand
+	acks         chan []byte
 	commandBytes int
 }
 
@@ -103,7 +112,7 @@ func newCDPPipe(in, out *os.File) *cdpPipe {
 	p := &cdpPipe{
 		in: in, out: out, pending: make(map[uint64]chan cdpMessage),
 		events: make(map[*cdpSubscription]struct{}), browser: newBrowserEvents(), done: make(chan struct{}),
-		commands: make(chan cdpCommand, maxCDPCommands+1),
+		commands: make(chan cdpCommand, maxCDPCommands), acks: make(chan []byte, maxScreencastACKs),
 	}
 	go p.read()
 	go p.writeCommands()
@@ -125,8 +134,12 @@ func (p *cdpPipe) close() {
 	close(p.commands)
 	for range p.commands {
 	}
+	close(p.acks)
+	for range p.acks {
+	}
 	if p.browser != nil {
 		p.browser.queue.Init()
+		p.browser.frames.Init()
 		clear(p.browser.pending)
 		p.browser.bytes = 0
 	}
@@ -203,7 +216,24 @@ func (p *cdpPipe) deliver(msg cdpMessage) bool {
 			delete(p.events, listener)
 		}
 	}
-	return p.browser == nil || p.browser.offer(msg.cdpEvent)
+	if p.browser == nil {
+		return true
+	}
+	if msg.Method == "Page.screencastFrame" {
+		var frame struct {
+			ID       *int              `json:"sessionId"`
+			Metadata compositorCapture `json:"metadata"`
+		}
+		if json.Unmarshal(msg.Params, &frame) != nil || frame.ID == nil {
+			return true
+		}
+		msg.capture = frame.Metadata
+		msg.capture.received = time.Now()
+		if !p.admitACK(msg.Session, *frame.ID) {
+			return false
+		}
+	}
+	return p.browser.offer(msg.cdpEvent)
 }
 
 func (p *cdpPipe) call(ctx context.Context, session, method string, params, out any) error {
@@ -234,12 +264,7 @@ func (p *cdpPipe) send(ctx context.Context, session, method string, params any) 
 		delete(p.pending, id)
 		p.mu.Unlock()
 	}
-	packet, err := json.Marshal(struct {
-		ID      uint64 `json:"id"`
-		Session string `json:"sessionId,omitempty"`
-		Method  string `json:"method"`
-		Params  any    `json:"params,omitempty"`
-	}{ID: id, Session: session, Method: method, Params: params})
+	packet, err := json.Marshal(cdpRequest{ID: id, Session: session, Method: method, Params: params})
 	if err != nil {
 		cancel()
 		return nil, err
@@ -247,7 +272,6 @@ func (p *cdpPipe) send(ctx context.Context, session, method string, params any) 
 	ch := make(chan cdpMessage, 1)
 	if err := p.admit(cdpCommand{
 		ctx: ctx, packet: append(packet, 0), id: id, optional: method == "SystemInfo.getInfo",
-		ack: method == "Page.screencastFrameAck",
 	}, ch); err != nil {
 		cancel()
 		return nil, err
@@ -285,13 +309,7 @@ func (p *cdpPipe) admit(command cdpCommand, answer chan cdpMessage) error {
 	if err := command.ctx.Err(); err != nil {
 		return err
 	}
-	// Input can fill the ordinary queue, but the watcher's ACK still needs
-	// admission to keep Chromium producing frames after that input drains.
-	countLimit, byteLimit := maxCDPCommands, maxCDPMessage-screencastACKReserve
-	if command.ack {
-		countLimit, byteLimit = maxCDPCommands+1, maxCDPMessage
-	}
-	if len(p.pending) >= countLimit || len(p.commands) >= countLimit || p.commandBytes+len(command.packet) > byteLimit {
+	if len(p.pending) >= maxCDPCommands || p.commandBytes+len(command.packet) > maxCDPMessage {
 		return errCDPBusy
 	}
 	select {
@@ -304,19 +322,84 @@ func (p *cdpPipe) admit(command cdpCommand, answer chan cdpMessage) error {
 	}
 }
 
+// The reader ACKs every received image without waiting for the visual or
+// lifecycle consumers. Chromium can produce at most three unacknowledged
+// frames for each active target. ACK replies have no output to collect.
+func (p *cdpPipe) admitACK(session string, captureID int) bool {
+	packet, err := json.Marshal(cdpRequest{
+		ID: p.next.Add(1), Session: session, Method: "Page.screencastFrameAck",
+		Params: struct {
+			ID int `json:"sessionId"`
+		}{ID: captureID},
+	})
+	if err != nil {
+		return false
+	}
+	select {
+	case p.acks <- append(packet, 0):
+		return true
+	default:
+		return false
+	}
+}
+
 func (p *cdpPipe) writeCommands() {
-	for command := range p.commands {
-		p.mu.Lock()
-		p.commandBytes -= len(command.packet)
-		p.mu.Unlock()
+	for {
+		// Give ACKs the first opportunity, then service ordinary commands
+		// even if multiple panes are continually producing new frames.
+		select {
+		case packet, ok := <-p.acks:
+			if !ok {
+				return
+			}
+			p.writeACK(packet)
+		default:
+		}
+		select {
+		case command, ok := <-p.commands:
+			if !ok {
+				return
+			}
+			p.writeCommand(command)
+			continue
+		default:
+		}
 		select {
 		case <-p.done:
 			return
-		default:
+		case packet, ok := <-p.acks:
+			if !ok {
+				return
+			}
+			p.writeACK(packet)
+		case command, ok := <-p.commands:
+			if !ok {
+				return
+			}
+			p.writeCommand(command)
 		}
-		if err := p.write(command.ctx, command.packet, command.optional); err != nil {
-			p.deliver(cdpMessage{ID: command.id, writeErr: err})
-		}
+	}
+}
+
+func (p *cdpPipe) writeACK(packet []byte) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := p.write(ctx, packet, false); err != nil {
+		p.close()
+	}
+}
+
+func (p *cdpPipe) writeCommand(command cdpCommand) {
+	p.mu.Lock()
+	p.commandBytes -= len(command.packet)
+	p.mu.Unlock()
+	select {
+	case <-p.done:
+		return
+	default:
+	}
+	if err := p.write(command.ctx, command.packet, command.optional); err != nil {
+		p.deliver(cdpMessage{ID: command.id, writeErr: err})
 	}
 }
 

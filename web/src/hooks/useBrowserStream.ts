@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openBrowserStream, readBrowserMessage, type BrowserApproval, type BrowserCommand, type BrowserState } from '@/api/browser'
+import { browserFrames } from '@/lib/browserFrames'
 import { browserPaneID } from '@/lib/workspace/browserPane'
 
 export function useBrowserStream() {
@@ -9,7 +10,7 @@ export function useBrowserStream() {
   const [disconnected, setDisconnected] = useState(false)
   const [connectionError, setConnectionError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const image = useRef<HTMLImageElement>(null)
+  const image = useRef<HTMLCanvasElement>(null)
   const socket = useRef<WebSocket | null>(null)
   const requested = useRef('')
 
@@ -39,26 +40,13 @@ export function useBrowserStream() {
   }
 
   useEffect(() => {
-    const picture = image.current
+    const frames = browserFrames(image.current)
     const stream = openBrowserStream(browserPaneID())
-    stream.binaryType = 'arraybuffer'
+    stream.binaryType = 'blob'
     socket.current = stream
-    let frame = ''
-    let previousFrame = ''
     let target = 0
     let previousState = ''
     let initialError = ''
-    const releasePrevious = () => {
-      if (previousFrame) URL.revokeObjectURL(previousFrame)
-      previousFrame = ''
-    }
-    picture?.addEventListener('load', releasePrevious)
-    const clearImage = () => {
-      releasePrevious()
-      picture?.removeAttribute('src')
-      if (frame) URL.revokeObjectURL(frame)
-      frame = ''
-    }
 
     stream.onmessage = ({ data }: MessageEvent<unknown>) => {
       if (typeof data === 'string') {
@@ -69,7 +57,7 @@ export function useBrowserStream() {
           initialError = !message.view ? message.error ?? '' : ''
           if (message.target !== undefined && message.target !== target) {
             target = message.target
-            clearImage()
+            frames.clear()
           }
           setState(message)
           if (!message.control) {
@@ -82,12 +70,8 @@ export function useBrowserStream() {
         } else if (message?.url && message.url === requested.current) {
           setApproval(message)
         }
-      } else if ((data instanceof ArrayBuffer || data instanceof Blob) && picture) {
-        const next = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }))
-        releasePrevious()
-        previousFrame = frame
-        frame = next
-        picture.src = next
+      } else if (data instanceof ArrayBuffer || data instanceof Blob) {
+        frames.push(data)
       }
     }
     stream.onclose = () => {
@@ -97,15 +81,14 @@ export function useBrowserStream() {
       setApproval(undefined)
       setSelection(undefined)
       requested.current = ''
-      clearImage()
+      frames.clear()
     }
     return () => {
       socket.current = null
       stream.onmessage = null
       stream.onclose = null
       stream.close()
-      picture?.removeEventListener('load', releasePrevious)
-      clearImage()
+      frames.clear()
     }
   }, [attempt])
 

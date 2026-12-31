@@ -9,16 +9,18 @@ import (
 const (
 	maxBrowserEvents = 128
 	maxBrowserBytes  = 32 << 20
+	maxBrowserFrames = 2 * maxPanes
 )
 
 // The CDP reader never waits for the manager. Lifecycle and protection events
 // retain their ordering. History events just ask the manager to read live
 // state, so repeated requests can share a single pending entry.
 type browserEvents struct {
-	ready   chan struct{}
-	queue   list.List
-	pending map[browserEventKey]*list.Element
-	bytes   int64
+	ready, framesReady chan struct{}
+	queue, frames      list.List
+	pending            map[browserEventKey]*list.Element
+	bytes              int64
+	frameSequence      uint64
 }
 
 type browserEventKey struct {
@@ -27,7 +29,10 @@ type browserEventKey struct {
 }
 
 func newBrowserEvents() *browserEvents {
-	return &browserEvents{ready: make(chan struct{}, 1), pending: make(map[browserEventKey]*list.Element)}
+	return &browserEvents{
+		ready: make(chan struct{}, 1), framesReady: make(chan struct{}, 1),
+		pending: make(map[browserEventKey]*list.Element),
+	}
 }
 
 func (q *browserEvents) offer(event cdpEvent) bool {
@@ -35,60 +40,78 @@ func (q *browserEvents) offer(event cdpEvent) bool {
 		return true
 	}
 	key := browserEventKey{event.Session, event.Method}
+	if event.Method == "Page.screencastFrame" {
+		q.offerFrame(key, event)
+		return true
+	}
+	replaceable := false
 	switch event.Method {
-	case "Page.screencastFrame":
-		var frame struct {
-			ID *int `json:"sessionId"`
-		}
-		if json.Unmarshal(event.Params, &frame) != nil || frame.ID == nil {
-			return true
-		}
-		event.frameACK = frame.ID
-		if previous := q.pending[key]; previous != nil {
-			// Chromium counts acknowledgments even for images we supersede.
-			// Keep the ACK in wire order and release the old image immediately.
-			q.releaseImage(previous)
-		}
 	case "Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired":
+		replaceable = true
 		if previous := q.pending[key]; previous != nil {
-			q.remove(previous)
+			q.remove(&q.queue, previous)
 		}
 	}
-	// Leave room for lifecycle traffic even when the page sends large images.
-	// ACKs stay queued when their image cannot fit within the memory budget.
-	for element := q.queue.Front(); element != nil && q.bytes+event.size() > maxBrowserBytes; element = element.Next() {
-		if element.Value.(cdpEvent).frameACK != nil {
-			q.releaseImage(element)
-		}
-	}
-	if event.frameACK != nil && q.bytes+event.size() > maxBrowserBytes {
-		event.Params = nil
-	}
+	q.trimFrames(event.size(), nil)
 	if q.queue.Len() >= maxBrowserEvents || q.bytes+event.size() > maxBrowserBytes {
 		return false
 	}
 	element := q.queue.PushBack(event)
 	q.bytes += event.size()
-	switch event.Method {
-	case "Page.screencastFrame", "Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired":
+	if replaceable {
 		q.pending[key] = element
 	}
-	select {
-	case q.ready <- struct{}{}:
-	default:
-	}
+	signalBrowserInbox(q.ready)
 	return true
 }
 
-func (q *browserEvents) releaseImage(element *list.Element) {
-	event := element.Value.(cdpEvent)
-	q.bytes -= int64(len(event.Params))
-	event.Params = nil
-	element.Value = event
+func (q *browserEvents) offerFrame(key browserEventKey, event cdpEvent) {
+	// A pending session keeps its place even when a newer image arrives.
+	// Otherwise two busy panes can continually pass one another in the queue.
+	element := q.pending[key]
+	if element != nil && event.capture.precedes(element.Value.(cdpEvent).capture) {
+		return
+	}
+	q.frameSequence++
+	event.frameSequence = q.frameSequence
+	if element != nil {
+		q.bytes -= element.Value.(cdpEvent).size()
+		element.Value = event
+	} else {
+		if q.frames.Len() == maxBrowserFrames {
+			q.remove(&q.frames, q.frames.Front())
+		}
+		element = q.frames.PushBack(event)
+		q.pending[key] = element
+	}
+	q.bytes += event.size()
+	q.trimFrames(0, element)
+	if q.bytes > maxBrowserBytes {
+		q.remove(&q.frames, element)
+		return
+	}
+	signalBrowserInbox(q.framesReady)
 }
 
-func (q *browserEvents) remove(element *list.Element) cdpEvent {
-	event := q.queue.Remove(element).(cdpEvent)
+func (q *browserEvents) trimFrames(required int64, keep *list.Element) {
+	for frame := q.frames.Front(); frame != nil && q.bytes+required > maxBrowserBytes; {
+		next := frame.Next()
+		if frame != keep {
+			q.remove(&q.frames, frame)
+		}
+		frame = next
+	}
+}
+
+func signalBrowserInbox(ready chan<- struct{}) {
+	select {
+	case ready <- struct{}{}:
+	default:
+	}
+}
+
+func (q *browserEvents) remove(inbox *list.List, element *list.Element) cdpEvent {
+	event := inbox.Remove(element).(cdpEvent)
 	q.bytes -= event.size()
 	key := browserEventKey{event.Session, event.Method}
 	if q.pending[key] == element {
@@ -97,7 +120,25 @@ func (q *browserEvents) remove(element *list.Element) cdpEvent {
 	return event
 }
 
+func (p *cdpPipe) discardBrowserFrame(session string) uint64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	key := browserEventKey{session, "Page.screencastFrame"}
+	if element := p.browser.pending[key]; element != nil {
+		p.browser.remove(&p.browser.frames, element)
+	}
+	return p.browser.frameSequence
+}
+
 func (p *cdpPipe) nextBrowserEvent(ctx context.Context) (cdpEvent, bool) {
+	return p.nextBrowserMessage(ctx, &p.browser.queue, p.browser.ready)
+}
+
+func (p *cdpPipe) nextBrowserFrame(ctx context.Context) (cdpEvent, bool) {
+	return p.nextBrowserMessage(ctx, &p.browser.frames, p.browser.framesReady)
+}
+
+func (p *cdpPipe) nextBrowserMessage(ctx context.Context, inbox *list.List, ready <-chan struct{}) (cdpEvent, bool) {
 	for {
 		if ctx.Err() != nil {
 			return cdpEvent{}, false
@@ -109,8 +150,8 @@ func (p *cdpPipe) nextBrowserEvent(ctx context.Context) (cdpEvent, bool) {
 			return cdpEvent{}, false
 		default:
 		}
-		if element := p.browser.queue.Front(); element != nil {
-			event := p.browser.remove(element)
+		if element := inbox.Front(); element != nil {
+			event := p.browser.remove(inbox, element)
 			p.mu.Unlock()
 			return event, true
 		}
@@ -120,7 +161,7 @@ func (p *cdpPipe) nextBrowserEvent(ctx context.Context) (cdpEvent, bool) {
 			return cdpEvent{}, false
 		case <-p.done:
 			return cdpEvent{}, false
-		case <-p.browser.ready:
+		case <-ready:
 		}
 	}
 }
