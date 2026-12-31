@@ -68,9 +68,10 @@ If setup reports a missing dependency or an unavailable sandbox, fix the reporte
 
 On Debian and Ubuntu with a supported AMD or Intel render device, Settings and the setup wizard report if Chromium
 needs a Mesa Vulkan driver or access to the render device. Chromium can still work in software. If you want hardware
-acceleration, run `helmyard browser setup` in a terminal on the daemon host. It shows the package and account changes
-and waits for you to approve them. If the account was added to the `render` group, reboot when convenient so the user
-service starts with the new membership.
+acceleration, run `helmyard browser setup` in a terminal on the daemon host. This command also works as a terminal-only
+install. It installs Chromium if needed and checks how it renders. If supported host graphics prerequisites are missing,
+it shows the package and account changes and waits for approval. When the account already belongs to `render` but the
+service still lacks that group, Settings and the setup wizard advise a reboot when convenient.
 
 When a Helmyard upgrade brings a newer Chromium, the desktop app offers to update the installed runtime after reload.
 Choose **Update Chromium** or **Later**. You can still update from Settings later. Removing Chromium from Settings ends

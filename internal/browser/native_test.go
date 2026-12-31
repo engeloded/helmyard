@@ -30,6 +30,13 @@ func TestNativeChromium(t *testing.T) {
 	t.Run("independent panes", func(t *testing.T) { nativePanes(t, data) })
 	t.Run("strict TLS", func(t *testing.T) { nativeTLS(t, pair) })
 	t.Run("slow hostname redirect", func(t *testing.T) { nativeHostnameRedirect(t, pair) })
+	t.Run("installed runtime graphics", func(t *testing.T) {
+		hardware, err := RuntimeGraphics(t.Context(), data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("Chromium reports hardware compositing: %t", hardware)
+	})
 	if runtime.GOOS == "linux" {
 		t.Run("Chromium sandbox", func(t *testing.T) {
 			child := nativeChild(t, pair, scope{})

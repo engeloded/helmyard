@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { RemoteLeftover } from '@/api/remote'
 import type { ToastFn } from '@/routes/shellContext'
-import { CopyCommand } from './CopyCommand'
+import { CopyCommand } from '@/components/ui/copy-command'
 
 /** The leftovers of one way, under what is said of them. */
 export function LeftoverList({ leftovers, toast, children }: { leftovers: RemoteLeftover[]; toast: ToastFn; children: ReactNode }) {

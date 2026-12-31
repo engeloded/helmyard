@@ -1,5 +1,5 @@
 import type { ToastFn } from '@/routes/shellContext'
-import { CopyCommand } from './CopyCommand'
+import { CopyCommand } from '@/components/ui/copy-command'
 
 const DASHBOARD = 'https://one.dash.cloudflare.com'
 

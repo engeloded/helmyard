@@ -84,6 +84,9 @@ func (h *Host) setupBrowserGPU(ctx context.Context, device hostgraphics.Device, 
 		return err
 	}
 	for _, step := range steps {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := h.Interactive(ctx, "/usr/bin/sudo", step...); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Base(step[0]), err)
 		}

@@ -51,7 +51,7 @@ const usageText = `usage:
                                            approve has Codex approve these hooks, and no others
       [--claude-settings FILE] [--codex-hooks FILE]
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
-  helmyard browser setup                   prepare optional host graphics support for Chromium
+  helmyard browser setup                   install Chromium and offer optional GPU setup
   helmyard login                           a code and links that log a browser in
   helmyard network                         how to open Helmyard from another computer: directly at one address
                                            of this machine, over plain HTTP, or through SSH

@@ -1,5 +1,5 @@
 import type { ToastFn } from '@/routes/shellContext'
-import { CopyCommand } from './CopyCommand'
+import { CopyCommand } from '@/components/ui/copy-command'
 
 interface Props {
   step: { do?: string; command?: string; link?: string }

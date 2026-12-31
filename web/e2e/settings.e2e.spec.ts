@@ -81,6 +81,24 @@ async function restarted(page: Page, ask: () => Promise<void>) {
   await expect(page.getByText('The new settings are in force', { exact: true })).toBeVisible({ timeout: 20_000 })
 }
 
+test('shows the shared GPU setup command and replaces it when a reboot is needed', async ({ page, isMobile }) => {
+  let graphicsSetup = 'driver_and_access'
+  await page.route('**/api/browser/runtime', (route) => route.fulfill({
+    json: { supported: true, installed: true, usable: true, version: '1.0', offered: '1.0', graphics: 'software', graphicsSetup },
+  }))
+  await open(page, isMobile)
+  await go(page, 'General')
+  const card = page.getByRole('region', { name: 'Chromium for Browser' })
+  await expect(card.locator('code')).toHaveText('helmyard browser setup')
+  await expect(card.getByRole('button', { name: 'Copy the command' })).toBeVisible()
+  expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+  graphicsSetup = 'restart_required'
+  await expect(card.getByText('GPU setup is complete')).toBeVisible()
+  await expect(card.getByText(/Reboot the Helmyard host when convenient/)).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Copy the command' })).toHaveCount(0)
+})
+
 test('Save and apply changes the palette of the open page, without a reload', async ({ page, isMobile }) => {
   fs.writeFileSync(file(), first())
   // The daemon may still run with what the test before wrote.
