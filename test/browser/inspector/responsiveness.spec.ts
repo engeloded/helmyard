@@ -443,8 +443,19 @@ function checkTrial(scenario: MotionScenario, trial: number, direct: MotionMetri
   const limits = motionLimits[scenario]
   const subject = scenario + ' trial ' + trial
   const durationScale = scenario === 'ordinary' ? 2 : 1
+  const burst = scenario === 'iframe-burst'
   checkMotionPath(subject + ' direct', direct, limits.direct, durationScale)
-  checkMotionPath(subject + ' streamed', streamed, limits.streamed, durationScale, scenario === 'iframe-burst')
+  checkMotionPath(subject + ' streamed', streamed, limits.streamed, durationScale, burst)
+  if (burst) {
+    if (direct.downFrames < limits.direct.down) {
+      const description = 'Direct Chromium displayed ' + direct.downFrames + ' downward burst positions, below the reference target of ' + limits.direct.down + '.'
+      test.info().annotations.push({ type: 'burst reference cadence', description })
+      console.warn(description)
+    }
+    expect.soft(streamed.downFrames, subject + ' streamed downward visual positions').toBeGreaterThanOrEqual(limits.streamed.down)
+  } else {
+    expect.soft(direct.downFrames, subject + ' direct downward visual positions').toBeGreaterThanOrEqual(limits.direct.down)
+  }
   expect.soft(streamed.downJumpPx, subject + ' added largest visible downward jump (px)')
     .toBeLessThanOrEqual(direct.downJumpPx + limits.added.jump)
 }
@@ -499,7 +510,11 @@ function compareMotion(scenario: MotionScenario, median: ReturnType<typeof summa
   const added = scenario + ' median paired added '
   expect.soft(paired.firstMs, added + 'first visible input latency (ms)').toBeLessThanOrEqual(limits.added.first)
   expect.soft(paired.turnMs, added + 'first visible reverse input latency (ms)').toBeLessThanOrEqual(limits.added.turn)
-  expect.soft(paired.downCadenceRatio, scenario + ' median paired down cadence ratio').toBeGreaterThanOrEqual(limits.cadence)
+  // A sparse reference must not lower the product's minimum paired cadence.
+  const downCadenceRatio = scenario === 'iframe-burst'
+    ? Math.min(paired.downCadenceRatio, streamed.downFrames / limits.direct.down)
+    : paired.downCadenceRatio
+  expect.soft(downCadenceRatio, scenario + ' median paired down cadence ratio').toBeGreaterThanOrEqual(limits.cadence)
   if (scenario === 'ordinary') {
     expect.soft(streamed.upActiveHz, subject + ' active reverse rate (Hz)').toBeGreaterThanOrEqual(32)
     expect.soft(streamed.upActiveP95GapMs, subject + ' active reverse p95 gap (ms)').toBeLessThanOrEqual(55)
@@ -526,7 +541,6 @@ function checkMotionPath(subject: string, metrics: MotionMetrics, limit: typeof 
   expect.soft(metrics.turnMs, subject + ' first visible reverse (ms)').toBeLessThanOrEqual(limit.turn)
   if (checkCadence) {
     expect.soft(metrics.landmarkP95Ms, subject + ' sustained input-to-visible latency (ms)').toBeLessThanOrEqual(limit.lag)
-    expect.soft(metrics.downFrames, subject + ' downward visual positions').toBeGreaterThanOrEqual(limit.down)
     expect.soft(metrics.upFrames, subject + ' upward visual positions').toBeGreaterThanOrEqual(limit.up * durationScale)
     expect.soft(metrics.downP95GapMs, subject + ' down p95 motion gap (ms)').toBeLessThanOrEqual(limit.gap)
     expect.soft(metrics.upP95GapMs, subject + ' up p95 motion gap (ms)').toBeLessThanOrEqual(limit.upGap)

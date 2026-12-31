@@ -36,7 +36,10 @@ Each trial pauses briefly at the turning point before sending the reverse gestur
   synchronously stalls the renderer. The gate checks early motion, visible progress during the input window, and
   recovery at 14 Hz or better during active reverse motion. The stream has a 1,000 ms absolute and 650 ms added
   maximum downward gap limit, with p95 landmark limits of 1,000 ms absolute and 520 ms added. Hosted measurements
-  reached 717–900 ms gaps in the streamed path and 300–389 ms directly. Use these burst limits as recovery limits.
+  reached 600–900 ms gaps in the streamed path and 242–406 ms directly. Use these burst limits as recovery limits.
+  The burst reports direct Chromium's observed fixed-window cadence and warns below ten positions. The paired cadence
+  gate uses at least ten reference positions in its denominator, and the stream's fixed-window floor still applies.
+  The direct path still must meet the other burst timing, geometry, direction, and exact position checks.
 
 Both iframe scenarios scroll down for one second and up for half a second. Every scenario requires ordered motion
 around the observed turn and exact positions on the 12 px ruler. The expected peak and net displacement are
