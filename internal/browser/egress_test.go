@@ -149,17 +149,22 @@ func TestBrowserDNSRetry(t *testing.T) {
 
 func TestEnteredAddressAllowsResolverRetry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		page := &pane{policy: scope{lookup: func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+		manager := New(t.TempDir())
+		page := manager.newPane(randomSecret(), "login")
+		page.policy.lookup = func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
 			select {
 			case <-time.After(5100 * time.Millisecond):
 				return []netip.Addr{netip.MustParseAddr("192.168.10.2")}, nil
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			}
-		}}}
-		view := &View{}
-		if err := page.enteredLocked(t.Context(), view, Command{URL: "https://app.test"}); err != nil || view.prompt == nil {
-			t.Fatalf("expected approval after delayed resolution, got %v, %v", view.prompt, err)
+		}
+		page.child, page.root = &chromium{}, &pageTarget{}
+		view := &View{ID: "view", p: page}
+		page.views[view.ID], page.owner = view, view.ID
+		view.Send(t.Context(), Command{Kind: "navigate", URL: "https://app.test"})
+		if _, _, prompt, _ := view.Snapshot(); prompt == nil {
+			t.Fatal("expected approval after delayed resolution")
 		}
 	})
 }

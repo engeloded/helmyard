@@ -19,8 +19,8 @@ const idlePeriod = 10 * time.Minute
 const maxPanes = 16
 const maxViews = 16
 
-// Manager owns Chromium processes and login-bound panes. Its mutex also protects
-// pane and process state, so a target cannot change owners during a command.
+// Manager owns Chromium processes and login-bound panes. Its mutex protects
+// pane state and admission of commands under the active target and input lease.
 type Manager struct {
 	store        *browserruntime.Store
 	assetsMu     sync.Mutex
@@ -36,35 +36,51 @@ type Manager struct {
 	denied       Denied
 	panes        map[string]*pane
 	processes    map[*chromium]*browserProcess
+	profileJobs  map[string]chan struct{}
+	jobs         sync.WaitGroup
 	failure      string
 	hostGraphics hostGraphicsCheck
 }
 
 type pane struct {
 	*Manager
-	id, login                string
-	inspector                *Inspector
-	child                    *chromium
-	root, secondary          *pageTarget
-	frames                   map[string]string // iframe session -> owning root or popup session
-	policy                   scope
-	profile                  string
-	lastURL                  string
-	views                    map[string]*View
-	owner                    string
-	idle                     *time.Timer
-	state                    State
-	frame                    []byte
-	sequence                 uint64
-	targetEpoch              uint64
-	width, height            int
-	pixelScaleX, pixelScaleY float64
+	id, login                                string
+	inspector                                *Inspector
+	inspectorEpoch                           uint64
+	child                                    *chromium
+	root, secondary                          *pageTarget
+	frames                                   map[string]string // iframe session -> owning root or popup session
+	policy                                   scope
+	profile                                  string
+	lastURL                                  string
+	views                                    map[string]*View
+	owner                                    string
+	ownerEpoch, navigationEpoch              uint64
+	commandLease                             context.Context
+	cancelCommands                           context.CancelFunc
+	starting                                 *paneStart
+	cancelNavigation                         context.CancelFunc
+	motionSlots                              chan struct{}
+	idle                                     *time.Timer
+	state                                    State
+	frame                                    []byte
+	frameCutoff                              frameCutoff
+	captureRevision                          uint64
+	frameViewportWidth, frameViewportHeight  float64
+	resizeRefresh                            *resizeRefresh
+	resizeEpoch, documentEpoch               uint64
+	resizing                                 bool
+	sequence                                 uint64
+	targetEpoch                              uint64
+	refreshing, refreshHistory, refreshPaint bool
+	width, height                            int
+	pixelScaleX, pixelScaleY                 float64
 }
 
 func New(dataDir string) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{store: browserruntime.New(dataDir), dir: filepath.Join(dataDir, "browser"),
-		work: ctx, cancel: cancel, panes: make(map[string]*pane), processes: make(map[*chromium]*browserProcess)}
+		work: ctx, cancel: cancel, panes: make(map[string]*pane), processes: make(map[*chromium]*browserProcess), profileJobs: make(map[string]chan struct{})}
 }
 
 func (m *Manager) newPane(id, login string) *pane {
@@ -146,6 +162,8 @@ func (v *View) Close() error {
 		close(v.done)
 		if m.owner == v.ID {
 			m.owner = ""
+			m.ownerEpoch++
+			m.invalidateCommandsLocked()
 			m.endInspectorLocked()
 			for id := range m.views {
 				m.owner = id
@@ -166,6 +184,8 @@ func (m *pane) disconnectLocked() {
 		delete(m.views, id)
 	}
 	m.owner = ""
+	m.ownerEpoch++
+	m.invalidateCommandsLocked()
 	m.endInspectorLocked()
 }
 
@@ -208,9 +228,10 @@ func (p *pane) removeLocked() {
 func (m *Manager) Close() {
 	m.cancel()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.closed = true
 	m.resetPanesLocked()
+	m.mu.Unlock()
+	m.jobs.Wait()
 }
 
 func (m *Manager) resetPanesLocked() {
@@ -256,16 +277,31 @@ func (m *Manager) Attach(ctx context.Context, login, id string, denied Denied) (
 			return nil, errors.New("Too many Browser panes are open")
 		}
 		p = m.newPane(id, login)
+		m.panes[id] = p
 	}
 	if len(p.views) >= maxViews {
 		return nil, errors.New("Too many Browser views are open")
 	}
-	if p.child == nil {
+	if p.child == nil || p.starting != nil {
 		if err := p.startLocked(ctx); err != nil {
+			if m.panes[id] == p && p.starting == nil && p.child == nil && len(p.views) == 0 && p.idle == nil {
+				p.removeLocked()
+			}
 			return nil, err
 		}
 	}
-	m.panes[id] = p
+	if m.panes[id] != p || p.child == nil {
+		return nil, ErrPane
+	}
+	if err := ctx.Err(); err != nil {
+		if len(p.views) == 0 {
+			p.setIdleLocked()
+		}
+		return nil, err
+	}
+	if len(p.views) >= maxViews {
+		return nil, errors.New("Too many Browser views are open")
+	}
 	p.clearIdleLocked()
 	view := &View{ID: randomSecret(), Login: login, p: p, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	p.views[view.ID] = view

@@ -46,7 +46,7 @@ export function BrowserPage() {
 
 function BrowserViewer() {
   const stream = useBrowserStream()
-  const { approval, disconnected, connectionError, image, send, state } = stream
+  const { approval, disconnected, connectionError, image, imageHost, send, state } = stream
   const control = state?.control === true
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -133,7 +133,7 @@ function BrowserViewer() {
         {error && control && <p id={errorId} role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
         {state?.error && <p role="alert" className="break-words px-3 py-2 text-sm text-destructive">{state.error}</p>}
         <p id={description} className="sr-only">{state?.title && `${state.title}. `}Press F6 to move focus out of the webpage.</p>
-        <BrowserScreen control={control} target={state?.target} image={image} send={send} focusAddress={focusAddress} copySelection={() => clipboard.current?.click()} description={description} />
+        <BrowserScreen control={control} target={state?.target} image={image} imageHost={imageHost} send={send} focusAddress={focusAddress} copySelection={() => clipboard.current?.click()} description={description} />
         {toolsOpen && (
           <iframe
             key={state?.target}

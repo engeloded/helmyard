@@ -149,9 +149,15 @@ func nativeHostnameRedirect(t *testing.T, pair browserruntime.Pair) {
 		policy.approved[endpoint] = ips
 	}
 	child := nativeChild(t, pair, policy)
-	page := &pane{child: child, root: child.root}
-	if _, err := page.navigateLocked(t.Context(), start); err != nil {
-		t.Fatal(err)
+	manager := New(t.TempDir())
+	t.Cleanup(manager.Close)
+	page := manager.newPane(randomSecret(), "fixture")
+	page.child, page.root, page.policy = child, child.root, policy
+	view := &View{ID: "native-redirect", p: page, done: make(chan struct{})}
+	page.views[view.ID], page.owner = view, view.ID
+	view.Send(t.Context(), Command{Kind: "navigate", URL: start})
+	if state, _, _, _ := view.Snapshot(); state.Error != "" {
+		t.Fatal(state.Error)
 	}
 	waitValue(t, child, child.root.Session, "document.title", "Redirect destination")
 }

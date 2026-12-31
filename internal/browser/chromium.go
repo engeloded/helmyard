@@ -18,13 +18,13 @@ import (
 )
 
 type chromium struct {
-	pipe      *cdpPipe
-	proxy     *childProxy
-	cmd       *exec.Cmd
-	done      chan struct{}
-	closeOnce sync.Once
-	events    <-chan cdpEvent
-	root      *pageTarget
+	pipe        *cdpPipe
+	proxy       *childProxy
+	cmd         *exec.Cmd
+	done        chan struct{}
+	closeOnce   sync.Once
+	motionSlots chan struct{} // guarded by Manager.mu
+	root        *pageTarget
 }
 
 type pageTarget struct {
@@ -82,7 +82,6 @@ func startChromium(executable, profile, scratch string, proxy *childProxy) (*chr
 		return nil, errors.New("Could not start the installed Chromium")
 	}
 	child := &chromium{pipe: newCDPPipe(writeCommand, readEvent), proxy: proxy, cmd: cmd, done: make(chan struct{})}
-	child.events, _ = child.pipe.listenFor(browserEvent)
 	go func() {
 		_ = cmd.Wait()
 		child.pipe.close()
@@ -195,26 +194,25 @@ func (c *chromium) initialize(ctx context.Context, pair browserruntime.Pair) err
 		return err
 	}
 	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case event, ok := <-c.events:
-			if !ok {
-				return errCDPClosed
-			}
-			if event.Method != "Target.attachedToTarget" || event.Session != "" {
-				continue
-			}
-			var a attachment
-			if json.Unmarshal(event.Params, &a) != nil || a.Info.Type != "page" {
-				continue
-			}
-			if err := c.prepareTarget(ctx, a); err != nil {
+		event, ok := c.pipe.nextBrowserEvent(ctx)
+		if !ok {
+			if err := ctx.Err(); err != nil {
 				return err
 			}
-			c.root = &pageTarget{ID: a.Info.TargetID, Session: a.Session}
-			return nil
+			return errCDPClosed
 		}
+		if event.Method != "Target.attachedToTarget" || event.Session != "" {
+			continue
+		}
+		var a attachment
+		if json.Unmarshal(event.Params, &a) != nil || a.Info.Type != "page" {
+			continue
+		}
+		if err := c.prepareTarget(ctx, a); err != nil {
+			return err
+		}
+		c.root = &pageTarget{ID: a.Info.TargetID, Session: a.Session}
+		return nil
 	}
 }
 

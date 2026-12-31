@@ -48,8 +48,8 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
   await page.getByRole('button', { name: 'Allow and open' }).click()
   await expect(input).toHaveValue('http://localhost:5173/content')
 
-  const frame = page.locator('img[src^="blob:"]')
-  await expect.poll(() => frame.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640)
+  const frame = page.locator('canvas[width]:not([width="0"])')
+  await expect(frame).toHaveAttribute('width', '640')
   await frame.click({ position: { x: 100, y: 150 } })
   await expect(page.getByRole('textbox', { name: 'Chromium page input' })).toBeFocused()
   await page.keyboard.press('A')

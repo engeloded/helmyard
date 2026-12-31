@@ -1,4 +1,4 @@
-import { expect, test, type FrameLocator, type Page } from '../../../web/node_modules/@playwright/test/index.mjs'
+import { expect, test, type FrameLocator, type Locator, type Page } from '../../../web/node_modules/@playwright/test/index.mjs'
 import { config, makeRun } from '../../../web/e2e/setup'
 import { prepareRuntime, startFixture } from './fixture'
 import { checkMobileBrowser, checkRuntimeRemoval, observeBrowserSockets } from './lifecycle'
@@ -104,9 +104,9 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
   await address.press('Enter')
   await page.getByRole('button', { name: 'Allow and open' }).click()
   await expect(address).toHaveValue(origin + '/')
-  const pixels = page.locator('img[src^="blob:"]')
+  const pixels = page.locator(':is(canvas[width]:not([width="0"]), img[data-browser-frame])')
   try {
-    await expect.poll(() => pixels.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+    await expectPainted(pixels)
   } catch (error) {
     console.log((await page.locator('body').ariaSnapshot()).slice(-5000))
     throw error
@@ -149,7 +149,7 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
   await expect(page.getByTitle('Chromium DevTools')).toHaveCount(0)
   await toggle.click()
   await consoleCommand(page, inspector, 'document.title + "-after-reconnect"', 'Second fixture-after-reconnect')
-  await expect.poll(() => pixels.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  await expectPainted(pixels)
   console.log('Same-page navigation and DevTools reconnect with live capture')
 
   await consoleCommand(page, inspector, 'window.startFixtureWorker(); "worker started"', 'worker started')
@@ -271,4 +271,16 @@ async function checkEmulation(page: Page, inspector: FrameLocator) {
   await device.press('Enter')
   await consoleCommand(page, inspector, '"restored-" + (innerWidth !== 375)', 'restored-true')
   console.log('Responsive viewport applied and restored')
+}
+
+async function expectPainted(pixels: Locator) {
+  await expect.poll(() => pixels.evaluate((frame: HTMLCanvasElement | HTMLImageElement) => {
+    const width = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width
+    const height = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height
+    const sample = document.createElement('canvas')
+    sample.width = sample.height = 1
+    const ctx = sample.getContext('2d')!
+    ctx.drawImage(frame, Math.floor(width / 2), Math.floor(height / 2), 1, 1, 0, 0, 1, 1)
+    return ctx.getImageData(0, 0, 1, 1).data[3]
+  })).toBeGreaterThan(0)
 }
