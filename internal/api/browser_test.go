@@ -1,10 +1,95 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
+
+	nativebrowser "github.com/engeloded/helmyard/internal/browser"
 )
+
+func TestBrowserNavigationCanSupersedeWhileInputIsWaiting(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	input := make(chan nativebrowser.Command)
+	navigation := make(chan nativebrowser.Command)
+	inputFinished := make(chan struct{})
+	send := startBrowserCommands(ctx, func(commandCtx context.Context, _ nativebrowser.CommandGuard, cmd nativebrowser.Command) {
+		if cmd.Kind == "mouse" || cmd.Kind == "key" {
+			select {
+			case input <- cmd:
+			case <-commandCtx.Done():
+				return
+			}
+			select {
+			case <-inputFinished:
+			case <-commandCtx.Done():
+			}
+			return
+		}
+		select {
+		case navigation <- cmd:
+		case <-commandCtx.Done():
+			return
+		}
+		<-commandCtx.Done()
+	})
+	var guard nativebrowser.CommandGuard
+	offer := func(cmd nativebrowser.Command) {
+		t.Helper()
+		if !send(guard, cmd) {
+			t.Fatalf("command was not accepted: %+v", cmd)
+		}
+	}
+	offer(nativebrowser.Command{Kind: "mouse", Type: "mousePressed"})
+	if got := nextBrowserCommand(t, ctx, input); got.Type != "mousePressed" {
+		t.Fatalf("first input = %+v", got)
+	}
+	// A trackpad can produce more wheel input than Chromium can answer while
+	// its renderer is busy. Navigation must still reach the socket reader.
+	const wheels = 128
+	const step = 96
+	for range wheels {
+		offer(nativebrowser.Command{Kind: "mouse", Type: "mouseWheel", X: 100, Y: 100, DeltaY: step})
+	}
+	offer(nativebrowser.Command{Kind: "key", Type: "keyUp"})
+	offer(nativebrowser.Command{Kind: "navigate", URL: "https://first.example/"})
+	if got := nextBrowserCommand(t, ctx, navigation); got.URL != "https://first.example/" {
+		t.Fatalf("first navigation = %+v", got)
+	}
+	offer(nativebrowser.Command{Kind: "navigate", URL: "https://second.example/"})
+	if got := nextBrowserCommand(t, ctx, navigation); got.URL != "https://second.example/" {
+		t.Fatalf("second navigation = %+v", got)
+	}
+	close(inputFinished)
+	var delta float64
+	for {
+		got := nextBrowserCommand(t, ctx, input)
+		if got.Type == "keyUp" {
+			break
+		}
+		if got.Type != "mouseWheel" || got.DeltaY <= 0 || got.DeltaY > 8192 {
+			t.Fatalf("remaining input = %+v", got)
+		}
+		delta += got.DeltaY
+	}
+	if delta != wheels*step {
+		t.Fatalf("wheel delta before key release = %g, want %d", delta, wheels*step)
+	}
+}
+
+func nextBrowserCommand(t *testing.T, ctx context.Context, started <-chan nativebrowser.Command) nativebrowser.Command {
+	t.Helper()
+	select {
+	case cmd := <-started:
+		return cmd
+	case <-ctx.Done():
+		t.Fatal("browser command did not start")
+		return nativebrowser.Command{}
+	}
+}
 
 func TestBrowserRequiresDesktopLoginAndOwnOrigin(t *testing.T) {
 	r := newRig(t)

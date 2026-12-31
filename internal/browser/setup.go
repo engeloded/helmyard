@@ -68,6 +68,7 @@ func (m *Manager) finishRuntimeJob(action, version string, ctx context.Context) 
 		m.mu.Lock()
 		m.suspendPanesLocked()
 		m.mu.Unlock()
+		m.jobs.Wait()
 		err = m.store.Remove()
 	} else {
 		err = m.installCandidate(ctx, version)
@@ -97,6 +98,7 @@ func (m *Manager) installCandidate(ctx context.Context, version string) error {
 		m.switching = true
 		m.suspendPanesLocked()
 		m.mu.Unlock()
+		m.jobs.Wait()
 		profiles := filepath.Join(m.dir, "profiles")
 		if err := markProfilesActive(profiles, previous); err != nil {
 			return errors.New("Could not preserve the active Browser profiles")

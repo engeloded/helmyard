@@ -155,13 +155,13 @@ func (s *Server) streamBrowser(w http.ResponseWriter, r *http.Request) {
 	}
 	defer view.Close()
 	defer s.hold(r, view)()
+	send := startBrowserCommands(ctx, view.SendGuarded)
 	go readBrowserSocket(ctx, conn, cancel, 32<<10, func(data []byte) bool {
 		var input nativebrowser.Command
 		if json.Unmarshal(data, &input) != nil {
 			return false
 		}
-		view.Send(ctx, input)
-		return true
+		return send(view.CommandGuard(), input)
 	})
 	writeBrowserView(ctx, conn, view)
 }

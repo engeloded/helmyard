@@ -10,6 +10,7 @@ export default defineConfig({
   use: { viewport: { width: 1720, height: 900 }, actionTimeout: 8_000 },
   projects: ['chromium', 'firefox', 'webkit'].map((browserName) => ({
     name: browserName,
+    testIgnore: browserName === 'chromium' ? [] : ['**/responsiveness.spec.ts'],
     use: { browserName: browserName as 'chromium' | 'firefox' | 'webkit' },
   })),
 })

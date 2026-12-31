@@ -12,14 +12,22 @@ import (
 	"time"
 )
 
-const maxCDPMessage = 16 << 20
+const (
+	maxCDPMessage        = 16 << 20
+	maxCDPCommands       = 128
+	screencastACKReserve = 4 << 10
+)
 
-var errCDPClosed = errors.New("The Chromium session ended")
+var (
+	errCDPClosed = errors.New("The Chromium session ended")
+	errCDPBusy   = errors.New("Chromium is still processing Browser commands")
+)
 
 type cdpEvent struct {
-	Session string          `json:"sessionId"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params"`
+	Session  string          `json:"sessionId"`
+	Method   string          `json:"method"`
+	Params   json.RawMessage `json:"params"`
+	frameACK *int
 }
 
 type cdpMessage struct {
@@ -29,6 +37,7 @@ type cdpMessage struct {
 	Error  *struct {
 		Message string `json:"message"`
 	} `json:"error"`
+	writeErr error
 }
 
 type cdpSubscription struct {
@@ -70,19 +79,34 @@ func (s *cdpSubscription) next(ctx context.Context) (cdpEvent, bool) {
 	}
 }
 
+type cdpCommand struct {
+	ctx      context.Context
+	packet   []byte
+	id       uint64
+	optional bool
+	ack      bool
+}
+
 type cdpPipe struct {
-	in, out *os.File
-	writeMu sync.Mutex
-	mu      sync.Mutex
-	next    uint64
-	pending map[uint64]chan cdpMessage
-	events  map[*cdpSubscription]struct{}
-	done    chan struct{}
+	in, out      *os.File
+	mu           sync.Mutex
+	next         atomic.Uint64
+	pending      map[uint64]chan cdpMessage
+	events       map[*cdpSubscription]struct{}
+	browser      *browserEvents
+	done         chan struct{}
+	commands     chan cdpCommand
+	commandBytes int
 }
 
 func newCDPPipe(in, out *os.File) *cdpPipe {
-	p := &cdpPipe{in: in, out: out, pending: make(map[uint64]chan cdpMessage), events: make(map[*cdpSubscription]struct{}), done: make(chan struct{})}
+	p := &cdpPipe{
+		in: in, out: out, pending: make(map[uint64]chan cdpMessage),
+		events: make(map[*cdpSubscription]struct{}), browser: newBrowserEvents(), done: make(chan struct{}),
+		commands: make(chan cdpCommand, maxCDPCommands+1),
+	}
 	go p.read()
+	go p.writeCommands()
 	return p
 }
 
@@ -97,6 +121,15 @@ func (p *cdpPipe) close() {
 	}
 	_ = p.in.Close()
 	_ = p.out.Close()
+	clear(p.pending)
+	close(p.commands)
+	for range p.commands {
+	}
+	if p.browser != nil {
+		p.browser.queue.Init()
+		clear(p.browser.pending)
+		p.browser.bytes = 0
+	}
 	for listener := range p.events {
 		close(listener.events)
 		delete(p.events, listener)
@@ -143,19 +176,26 @@ func (p *cdpPipe) read() {
 		if json.Unmarshal(scanner.Bytes(), &msg) != nil {
 			return
 		}
-		p.deliver(msg)
+		if !p.deliver(msg) {
+			return
+		}
 	}
 }
 
-func (p *cdpPipe) deliver(msg cdpMessage) {
+func (p *cdpPipe) deliver(msg cdpMessage) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	select {
+	case <-p.done:
+		return false
+	default:
+	}
 	if msg.ID != 0 {
 		if ch := p.pending[msg.ID]; ch != nil {
 			ch <- msg
 			delete(p.pending, msg.ID)
 		}
-		return
+		return true
 	}
 	for listener := range p.events {
 		if !listener.offer(msg.cdpEvent) {
@@ -163,6 +203,7 @@ func (p *cdpPipe) deliver(msg cdpMessage) {
 			delete(p.events, listener)
 		}
 	}
+	return p.browser == nil || p.browser.offer(msg.cdpEvent)
 }
 
 func (p *cdpPipe) call(ctx context.Context, session, method string, params, out any) error {
@@ -173,7 +214,7 @@ func (p *cdpPipe) call(ctx context.Context, session, method string, params, out 
 	return response(out)
 }
 
-// send writes the command in order and returns a function to await its reply.
+// send admits a command without waiting for Chromium and returns a function to await its reply.
 // The caller must collect the reply even if it no longer needs the result.
 func (p *cdpPipe) send(ctx context.Context, session, method string, params any) (func(any) error, error) {
 	limit := 5 * time.Second
@@ -186,12 +227,7 @@ func (p *cdpPipe) send(ctx context.Context, session, method string, params any) 
 		limit = 15 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
-	ch := make(chan cdpMessage, 1)
-	p.mu.Lock()
-	p.next++
-	id := p.next
-	p.pending[id] = ch
-	p.mu.Unlock()
+	id := p.next.Add(1)
 	cleanup := func() {
 		cancel()
 		p.mu.Lock()
@@ -205,11 +241,15 @@ func (p *cdpPipe) send(ctx context.Context, session, method string, params any) 
 		Params  any    `json:"params,omitempty"`
 	}{ID: id, Session: session, Method: method, Params: params})
 	if err != nil {
-		cleanup()
+		cancel()
 		return nil, err
 	}
-	if err := p.write(ctx, append(packet, 0), method == "SystemInfo.getInfo"); err != nil {
-		cleanup()
+	ch := make(chan cdpMessage, 1)
+	if err := p.admit(cdpCommand{
+		ctx: ctx, packet: append(packet, 0), id: id, optional: method == "SystemInfo.getInfo",
+		ack: method == "Page.screencastFrameAck",
+	}, ch); err != nil {
+		cancel()
 		return nil, err
 	}
 	return func(out any) error {
@@ -220,6 +260,9 @@ func (p *cdpPipe) send(ctx context.Context, session, method string, params any) 
 		case <-p.done:
 			return errCDPClosed
 		case answer := <-ch:
+			if answer.writeErr != nil {
+				return answer.writeErr
+			}
 			if answer.Error != nil {
 				return errors.New(answer.Error.Message)
 			}
@@ -231,21 +274,83 @@ func (p *cdpPipe) send(ctx context.Context, session, method string, params any) 
 	}, nil
 }
 
+func (p *cdpPipe) admit(command cdpCommand, answer chan cdpMessage) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	select {
+	case <-p.done:
+		return errCDPClosed
+	default:
+	}
+	if err := command.ctx.Err(); err != nil {
+		return err
+	}
+	// Input can fill the ordinary queue, but the watcher's ACK still needs
+	// admission to keep Chromium producing frames after that input drains.
+	countLimit, byteLimit := maxCDPCommands, maxCDPMessage-screencastACKReserve
+	if command.ack {
+		countLimit, byteLimit = maxCDPCommands+1, maxCDPMessage
+	}
+	if len(p.pending) >= countLimit || len(p.commands) >= countLimit || p.commandBytes+len(command.packet) > byteLimit {
+		return errCDPBusy
+	}
+	select {
+	case p.commands <- command:
+		p.commandBytes += len(command.packet)
+		p.pending[command.id] = answer
+		return nil
+	default:
+		return errCDPBusy
+	}
+}
+
+func (p *cdpPipe) writeCommands() {
+	for command := range p.commands {
+		p.mu.Lock()
+		p.commandBytes -= len(command.packet)
+		p.mu.Unlock()
+		select {
+		case <-p.done:
+			return
+		default:
+		}
+		if err := p.write(command.ctx, command.packet, command.optional); err != nil {
+			p.deliver(cdpMessage{ID: command.id, writeErr: err})
+		}
+	}
+}
+
 func (p *cdpPipe) write(ctx context.Context, packet []byte, optional bool) error {
-	p.writeMu.Lock()
-	defer p.writeMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	deadline, _ := ctx.Deadline()
-	_ = p.in.SetWriteDeadline(deadline)
-	if written, err := p.in.Write(packet); err != nil {
-		// A diagnostic can time out before sending any bytes without disrupting Chromium.
-		if optional && written == 0 && errors.Is(err, os.ErrDeadlineExceeded) {
-			return err
-		}
+	if err := p.in.SetWriteDeadline(deadline); err != nil {
 		p.close()
 		return errCDPClosed
 	}
-	return nil
+	interrupted := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		_ = p.in.SetWriteDeadline(time.Now())
+		close(interrupted)
+	})
+	written, err := p.in.Write(packet)
+	// A cancellation callback must finish before the next write sets its deadline.
+	if !stop() {
+		<-interrupted
+	}
+	if err == nil {
+		return nil
+	}
+	if written == 0 && errors.Is(err, os.ErrDeadlineExceeded) {
+		if canceled := ctx.Err(); canceled != nil {
+			return canceled
+		}
+		if optional {
+			return err
+		}
+	}
+	// A partial packet leaves Chromium's NUL-framed stream out of sync.
+	p.close()
+	return errCDPClosed
 }

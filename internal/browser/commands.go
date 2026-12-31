@@ -32,112 +32,251 @@ type Command struct {
 	Modifiers  int     `json:"modifiers"`
 }
 
+// CommandGuard binds queued input to the view's current lease and target.
+type CommandGuard struct {
+	owner, target uint64
+	view          *View
+}
+
+func (v *View) CommandGuard() CommandGuard {
+	p := v.p
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.views[v.ID] != v || p.owner != v.ID {
+		return CommandGuard{}
+	}
+	return CommandGuard{owner: p.ownerEpoch, target: p.targetEpoch, view: v}
+}
+
 func (v *View) Send(ctx context.Context, cmd Command) {
-	m := v.p
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.views[v.ID] != v || ctx.Err() != nil {
+	v.send(ctx, nil, cmd)
+}
+
+func (v *View) SendGuarded(ctx context.Context, guard CommandGuard, cmd Command) {
+	v.send(ctx, &guard, cmd)
+}
+
+func (v *View) send(ctx context.Context, guard *CommandGuard, cmd Command) {
+	p := v.p
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.views[v.ID] != v || ctx.Err() != nil {
 		return
 	}
 	if cmd.Kind == "take" {
-		if m.owner != v.ID {
-			if owner := m.views[m.owner]; owner != nil {
+		if p.owner != v.ID {
+			if owner := p.views[p.owner]; owner != nil {
 				owner.clipboard = nil
 			}
-			m.endInspectorLocked()
+			p.endInspectorLocked()
+			p.ownerEpoch++
+			p.invalidateCommandsLocked()
+			p.owner = v.ID
 		}
-		m.owner = v.ID
-		m.notifyLocked()
+		p.notifyLocked()
 		return
 	}
-	if m.owner != v.ID {
+	entered := cmd.Kind == "navigate" && !cmd.Approve
+	if !v.canSendLocked(guard, entered) {
 		return
 	}
-	if m.child == nil {
-		m.state.Error = "Reopen Browser to connect to Chromium."
-		m.notifyLocked()
+	if p.child == nil {
+		p.state.Error = "Reopen Browser to connect to Chromium."
+		p.notifyLocked()
 		return
 	}
-	var err error
+	c := paneCommand{v: v, request: ctx, child: p.child, target: p.activeTargetLocked(), owner: p.ownerEpoch, epoch: p.targetEpoch}
 	switch cmd.Kind {
-	case "mouse", "key", "text":
-		child, epoch := m.child, m.targetEpoch
-		var response func(any) error
-		response, err = m.sendInputLocked(ctx, m.activeTargetLocked().Session, cmd)
-		if response != nil {
-			// Target and dialog events can be needed to finish a trusted click.
-			// The input is already written under the current view's lease.
-			m.mu.Unlock()
-			err = response(nil)
-			m.mu.Lock()
-			if m.views[v.ID] != v || m.owner != v.ID || m.child != child || m.targetEpoch != epoch {
-				return
-			}
+	case "navigate", "reload", "back", "return":
+		if p.cancelNavigation != nil {
+			p.cancelNavigation()
 		}
-	default:
-		err = m.commandLocked(ctx, v, cmd)
+		p.navigationEpoch++
+		c.navigation = p.navigationEpoch
 	}
-	if err != nil {
-		m.state.Error = err.Error()
+	c.bindLocked()
+	defer func() {
+		c.cancel()
+		if c.navigation != 0 && p.navigationEpoch == c.navigation {
+			p.cancelNavigation = nil
+		}
+	}()
+	err := c.runLocked(cmd)
+	if c.currentLocked() && ctx.Err() == nil {
+		if err != nil {
+			p.state.Error = err.Error()
+		}
+		p.notifyLocked()
 	}
-	m.notifyLocked()
 }
 
-func (m *pane) commandLocked(ctx context.Context, v *View, cmd Command) error {
-	session := m.activeTargetLocked().Session
+func (v *View) canSendLocked(guard *CommandGuard, entered bool) bool {
+	p := v.p
+	return p.views[v.ID] == v && p.owner == v.ID &&
+		(guard == nil || guard.view == v && guard.owner == p.ownerEpoch && (entered || guard.target == p.targetEpoch))
+}
+
+// A command can release the state lock while waiting for Chromium or DNS.
+// Recheck its lease, target and navigation intent before using the result.
+type paneCommand struct {
+	v                        *View
+	ctx, request             context.Context
+	cancel                   context.CancelFunc
+	child                    *chromium
+	target                   *pageTarget
+	owner, epoch, navigation uint64
+}
+
+// Pending CDP writes share this context. Transfer or target replacement
+// cancels them synchronously before admitting commands for the new lease.
+func (p *pane) invalidateCommandsLocked() {
+	if p.cancelCommands != nil {
+		p.cancelCommands()
+		p.commandLease, p.cancelCommands = nil, nil
+	}
+}
+
+func (c *paneCommand) bindLocked() {
+	p := c.v.p
+	if p.commandLease == nil {
+		p.commandLease, p.cancelCommands = context.WithCancel(p.work)
+	}
+	c.ctx, c.cancel = commandContext(p.commandLease, c.request)
+	if c.navigation != 0 {
+		p.cancelNavigation = c.cancel
+	}
+}
+
+func commandContext(lease, request context.Context) (context.Context, context.CancelFunc) {
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if deadline, ok := request.Deadline(); ok {
+		ctx, cancel = context.WithDeadline(lease, deadline)
+	} else {
+		ctx, cancel = context.WithCancel(lease)
+	}
+	stop := context.AfterFunc(request, cancel)
+	if request.Err() != nil {
+		cancel()
+	}
+	return ctx, func() {
+		stop()
+		cancel()
+	}
+}
+
+func (c *paneCommand) currentLocked() bool {
+	p := c.v.p
+	return p.views[c.v.ID] == c.v && p.owner == c.v.ID && p.ownerEpoch == c.owner &&
+		p.child == c.child && p.targetEpoch == c.epoch && (c.navigation == 0 || p.navigationEpoch == c.navigation)
+}
+
+func (c *paneCommand) callLocked(session, method string, params, out any) error {
+	if !c.currentLocked() || c.ctx.Err() != nil || c.request.Err() != nil {
+		return context.Canceled
+	}
+	response, err := c.child.pipe.send(c.ctx, session, method, params)
+	if err != nil {
+		return err
+	}
+	return c.waitLocked(response, out)
+}
+
+func (c *paneCommand) waitLocked(response func(any) error, out any) error {
+	p := c.v.p
+	p.mu.Unlock()
+	err := response(out)
+	p.mu.Lock()
+	if !c.currentLocked() || c.ctx.Err() != nil || c.request.Err() != nil {
+		return context.Canceled
+	}
+	return err
+}
+
+func (c *paneCommand) runLocked(cmd Command) error {
+	p := c.v.p
+	session := c.target.Session
 	switch cmd.Kind {
 	case "navigate":
-		return m.enteredLocked(ctx, v, cmd)
+		return c.enteredLocked(cmd)
 	case "back":
-		h, err := m.historyLocked(ctx)
+		var h history
+		err := c.callLocked(session, "Page.getNavigationHistory", nil, &h)
 		if err != nil || h.CurrentIndex <= 0 || h.CurrentIndex >= len(h.Entries) {
 			return err
 		}
-		m.state.Error = ""
-		return m.child.pipe.call(ctx, session, "Page.navigateToHistoryEntry", map[string]int{"entryId": h.Entries[h.CurrentIndex-1].ID}, nil)
+		p.state.Error = ""
+		return c.callLocked(session, "Page.navigateToHistoryEntry", map[string]int{"entryId": h.Entries[h.CurrentIndex-1].ID}, nil)
 	case "reload":
-		m.state.Error = ""
-		return m.child.pipe.call(ctx, session, "Page.reload", nil, nil)
+		p.state.Error = ""
+		return c.callLocked(session, "Page.reload", nil, nil)
 	case "return":
-		return m.returnLocked(ctx)
-	case "resize":
-		return m.resizeLocked(ctx, cmd.Width, cmd.Height)
-	case "copy":
-		v.clipboard = m.copySelection(ctx, session)
+		if p.secondary == nil {
+			return nil
+		}
+		var result struct{ Success bool }
+		if err := c.callLocked("", "Target.closeTarget", map[string]string{"targetId": c.target.ID}, &result); err != nil {
+			return err
+		}
+		if !result.Success {
+			return errors.New("Chromium could not close this page")
+		}
+		// Returning replaces the command lease. Resume streaming under
+		// the manager lifetime after the replacement cancels this command.
+		captureCtx, cancel := context.WithTimeout(p.work, 3*time.Second)
+		defer cancel()
+		p.showPrimaryLocked(captureCtx)
 		return nil
+	case "resize":
+		return c.resizeLocked(cmd.Width, cmd.Height)
+	case "copy":
+		clipboard := copySelection(session, c.callLocked)
+		if c.currentLocked() && c.ctx.Err() == nil {
+			c.v.clipboard = clipboard
+		}
+		return nil
+	case "mouse", "key", "text":
+		response, err := p.sendInputLocked(c.ctx, session, cmd)
+		if response != nil {
+			err = c.waitLocked(response, nil)
+		}
+		return err
 	default:
 		return errors.New("Unknown Browser command")
 	}
 }
 
-func (m *pane) enteredLocked(ctx context.Context, v *View, cmd Command) error {
+func (c *paneCommand) enteredLocked(cmd Command) error {
+	m, v := c.v.p, c.v
 	ep, err := parseAddress(cmd.URL)
 	if err != nil {
 		return err
 	}
 	if cmd.Approve {
-		return m.approveLocked(ctx, v, cmd.URL, ep, cmd.Add)
+		return c.approveLocked(cmd.URL, ep, cmd.Add)
 	}
 	v.approval, v.prompt = nil, nil
 	if len(m.policy.approved[ep]) != 0 {
-		_, err := m.navigateLocked(ctx, cmd.URL)
-		return err
+		return c.navigateLocked(cmd.URL)
 	}
 	// Leave room for the system resolver to retry after a five-second stall.
-	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	checkCtx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
 	defer cancel()
-	dev, ips, err := m.policy.classify(checkCtx, ep)
+	policy := m.policy
+	m.mu.Unlock()
+	dev, ips, err := policy.classify(checkCtx, ep)
+	m.mu.Lock()
+	if !c.currentLocked() || c.ctx.Err() != nil || c.request.Err() != nil {
+		return context.Canceled
+	}
 	if err != nil {
 		return err
 	}
 	if !dev {
 		if m.policy.approved != nil {
-			if err := m.changeScopeLocked(ctx, nil, "public"); err != nil {
-				return err
-			}
+			return c.changeScopeLocked(nil, "public", cmd.URL)
 		}
-		_, err := m.navigateLocked(ctx, cmd.URL)
-		return err
+		return c.navigateLocked(cmd.URL)
 	}
 	v.approval = &pendingApproval{url: cmd.URL, address: ep, ips: ips, expires: time.Now().Add(2 * time.Minute)}
 	v.prompt = &Approval{Kind: "approve", URL: cmd.URL, Origin: ep.origin(), CanAdd: m.policy.approved != nil && m.lastURL != "" && len(m.policy.approved) < 8}
@@ -147,7 +286,8 @@ func (m *pane) enteredLocked(ctx context.Context, v *View, cmd Command) error {
 	return nil
 }
 
-func (m *pane) approveLocked(ctx context.Context, v *View, raw string, ep endpoint, add bool) error {
+func (c *paneCommand) approveLocked(raw string, ep endpoint, add bool) error {
+	m, v := c.v.p, c.v
 	approval := v.approval
 	v.approval, v.prompt = nil, nil
 	if approval == nil || approval.url != raw || approval.address != ep || time.Now().After(approval.expires) {
@@ -162,32 +302,87 @@ func (m *pane) approveLocked(ctx context.Context, v *View, raw string, ep endpoi
 		maps.Copy(allowed, m.policy.approved)
 		profile, address = m.profile, m.lastURL
 	}
-	if err := m.changeScopeLocked(ctx, allowed, profile); err != nil {
-		return err
-	}
-	_, err := m.navigateLocked(ctx, address)
-	return err
+	return c.changeScopeLocked(allowed, profile, address)
 }
 
-func (m *pane) changeScopeLocked(ctx context.Context, allowed map[endpoint][]netip.Addr, profile string) error {
-	previousScope, previousProfile, previousURL := m.policy.approved, m.profile, m.lastURL
-	m.lastURL = ""
-	m.stopLocked()
-	m.policy.approved, m.profile = allowed, profile
-	for _, view := range m.views {
+func (c *paneCommand) changeScopeLocked(allowed map[endpoint][]netip.Addr, profile, address string) error {
+	p := c.v.p
+	policy := p.policy
+	policy.approved = allowed
+	ctx, cancel := context.WithTimeout(c.ctx, 35*time.Second)
+	defer cancel()
+	p.jobs.Add(1)
+	defer p.jobs.Done()
+	process, target, err := p.prepareScopeLocked(ctx, profile, policy)
+	if err != nil {
+		return err
+	}
+	if !c.currentLocked() || ctx.Err() != nil || c.request.Err() != nil {
+		p.discardScopeLocked(process, target)
+		return context.Canceled
+	}
+	// Admit the initial navigation before taking down the working page. The
+	// replacement gets its own lease so retiring the old target cannot cancel it.
+	nextLease, cancelLease := context.WithCancel(p.work)
+	nextCtx, cancelNext := commandContext(nextLease, c.request)
+	response, err := process.child.pipe.send(nextCtx, target.Session, "Page.navigate", map[string]string{"url": address})
+	if err != nil {
+		cancelNext()
+		cancelLease()
+		p.discardScopeLocked(process, target)
+		return navigationCommandError(err)
+	}
+	p.lastURL = ""
+	p.stopLocked()
+	p.policy, p.profile = policy, profile
+	p.child, p.root = process.child, target
+	process.panes[p] = struct{}{}
+	delete(process.prepared, target.ID)
+	p.failure = ""
+	for _, view := range p.views {
 		view.approval, view.prompt = nil, nil
 	}
-	if err := m.startLocked(ctx); err != nil {
-		m.policy.approved, m.profile, m.lastURL = previousScope, previousProfile, previousURL
-		m.state = State{URL: previousURL}
-		m.disconnectLocked()
-		m.setIdleLocked()
-		return err
+	c.child, c.target, c.epoch = p.child, target, p.targetEpoch
+	c.cancel()
+	p.commandLease, p.cancelCommands = nextLease, cancelLease
+	c.ctx, c.cancel = nextCtx, cancelNext
+	p.cancelNavigation = cancelNext
+	return c.awaitNavigationLocked(response, nil)
+}
+
+func (c *paneCommand) navigateLocked(raw string) error {
+	if !c.currentLocked() || c.ctx.Err() != nil || c.request.Err() != nil {
+		return context.Canceled
+	}
+	response, err := c.child.pipe.send(c.ctx, c.target.Session, "Page.navigate", map[string]string{"url": raw})
+	return c.awaitNavigationLocked(response, err)
+}
+
+func (c *paneCommand) awaitNavigationLocked(response func(any) error, err error) error {
+	p := c.v.p
+	p.state.Loading = true
+	p.state.Error = ""
+	p.notifyLocked()
+	var result struct{ ErrorText string }
+	if err == nil {
+		err = c.waitLocked(response, &result)
+	}
+	if !c.currentLocked() {
+		return context.Canceled
+	}
+	switch {
+	case err != nil:
+		p.state.Loading = false
+		return navigationCommandError(err)
+	case result.ErrorText != "" && result.ErrorText != "net::ERR_ABORTED":
+		p.state.Loading = false
+		return navigationError(result.ErrorText)
 	}
 	return nil
 }
 
-func (m *pane) resizeLocked(ctx context.Context, width, height int) error {
+func (c *paneCommand) resizeLocked(width, height int) error {
+	m := c.v.p
 	if width < 100 || height < 100 || width > 3840 || height > 2160 || width == m.width && height == m.height {
 		return nil
 	}
@@ -195,10 +390,10 @@ func (m *pane) resizeLocked(ctx context.Context, width, height int) error {
 	var window struct {
 		WindowID int `json:"windowId"`
 	}
-	if err := m.child.pipe.call(ctx, "", "Browser.getWindowForTarget", map[string]string{"targetId": m.activeTargetLocked().ID}, &window); err != nil {
+	if err := c.callLocked("", "Browser.getWindowForTarget", map[string]string{"targetId": c.target.ID}, &window); err != nil {
 		return err
 	}
-	err := m.child.pipe.call(ctx, "", "Browser.setWindowBounds", map[string]any{
+	err := c.callLocked("", "Browser.setWindowBounds", map[string]any{
 		"windowId": window.WindowID, "bounds": map[string]int{"width": width, "height": height},
 	}, nil)
 	if err == nil {

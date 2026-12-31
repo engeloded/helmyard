@@ -9,24 +9,34 @@ var ErrControl = errors.New("Take control of Browser to use DevTools")
 
 func (m *Manager) Inspect(ctx context.Context, viewID, login string) (*Inspector, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	p := m.controlledPaneLocked(viewID, login)
-	if p == nil {
+	if p == nil || p.starting != nil {
+		m.mu.Unlock()
 		return nil, ErrControl
 	}
 	target := *p.activeTargetLocked()
 	child := p.child
 	p.endInspectorLocked()
+	epoch := p.inspectorEpoch
+	m.mu.Unlock()
 	inspector, err := newInspector(ctx, child.pipe, target.ID, func(ctx context.Context) error {
 		return child.pipe.call(ctx, target.Session, "Page.reload", nil, nil)
 	})
-	if err == nil {
-		p.inspector = inspector
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err != nil {
+		return nil, err
 	}
-	return inspector, err
+	if p.inspectorEpoch != epoch || ctx.Err() != nil {
+		inspector.Close()
+		return nil, ErrControl
+	}
+	p.inspector = inspector
+	return inspector, nil
 }
 
 func (p *pane) endInspectorLocked() {
+	p.inspectorEpoch++
 	if p.inspector != nil {
 		p.inspector.Close()
 		p.inspector = nil
