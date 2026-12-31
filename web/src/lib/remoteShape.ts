@@ -59,13 +59,13 @@ const live = shape({
   helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
   latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
   paused: maybe(shape({ rate: maybe(flag), window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
-  activity: maybe(oneOf(...WORDS.activity)),
+  activity: maybe(oneOf(...WORDS.activity)), seen_end_key: maybe(text),
   quota: maybe(list(shape({ window: maybe(oneOf(...WORDS.window)), used_percent: number, until: maybe(time) }))),
 })
 
 const wait = shape({
   key: text, name: text, ledger_id: maybe(id), session_id: text, cwd: text, ticket_key: maybe(text), group_key: maybe(text),
-  asks: oneOf(...WORDS.asks), prompt: maybe(text), message: text, since: time, outside: flag, in_terminal: maybe(flag),
+  turn_key: maybe(text), asks: oneOf(...WORDS.asks), prompt: maybe(text), message: text, since: time, outside: flag, in_terminal: maybe(flag),
 })
 
 const group = shape({

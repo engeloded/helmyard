@@ -51,6 +51,8 @@ type Wait struct {
 	InTerminal bool `json:"in_terminal,omitempty"`
 	// TurnEnd is when the turn ended that a Message tells of.
 	TurnEnd time.Time `json:"-"`
+	// TurnKey stays the same when the agent rewrites its finished marker.
+	TurnKey string `json:"turn_key,omitempty"`
 }
 
 // Event is one alert.
@@ -147,6 +149,11 @@ func Key(ask watcher.Ask) string {
 	return ask.Conversation + "|" + string(ask.Asks) + "|" + ask.ID
 }
 
+// TurnKey identifies a completed turn independently of its marker.
+func TurnKey(ask watcher.Ask) string {
+	return ask.Conversation + "|" + ask.TurnEnd.UTC().Format(time.RFC3339Nano)
+}
+
 // describe makes the wait and the alert of one ask.
 func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 	row, known := rows[ask.SessionID]
@@ -160,6 +167,7 @@ func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 		w.LedgerID, w.Name, w.TicketKey = row.ID, overview.Name(row), row.TicketKey
 	}
 	if ask.Asks == marker.Message {
+		w.TurnKey = TurnKey(ask)
 		if w.Prompt = ending(ask.Prompt); w.Prompt != "" {
 			w.Message = "Finished"
 		}
@@ -217,7 +225,7 @@ func (n *Notifier) Observe(snap watcher.Snapshot, sessions []store.Session) []Wa
 		waits = append(waits, w)
 		one := item{event: ev, alerts: true}
 		if ask.Asks == marker.Message {
-			one.settle, one.alerts = settle, !helper(ask.SessionID, rows, snap.Ended)
+			one.settle, one.alerts = settle, !ask.ReadAgain && !helper(ask.SessionID, rows, snap.Ended)
 		}
 		open = append(open, one)
 	}
