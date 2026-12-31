@@ -104,7 +104,7 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
   await address.press('Enter')
   await page.getByRole('button', { name: 'Allow and open' }).click()
   await expect(address).toHaveValue(origin + '/')
-  const pixels = page.locator('canvas[width]:not([width="0"])')
+  const pixels = page.locator(':is(canvas[width]:not([width="0"]), img[data-browser-frame])')
   try {
     await expectPainted(pixels)
   } catch (error) {
@@ -274,11 +274,13 @@ async function checkEmulation(page: Page, inspector: FrameLocator) {
 }
 
 async function expectPainted(pixels: Locator) {
-  await expect.poll(() => pixels.evaluate((frame: HTMLCanvasElement) => {
+  await expect.poll(() => pixels.evaluate((frame: HTMLCanvasElement | HTMLImageElement) => {
+    const width = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width
+    const height = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height
     const sample = document.createElement('canvas')
     sample.width = sample.height = 1
     const ctx = sample.getContext('2d')!
-    ctx.drawImage(frame, Math.floor(frame.width / 2), Math.floor(frame.height / 2), 1, 1, 0, 0, 1, 1)
+    ctx.drawImage(frame, Math.floor(width / 2), Math.floor(height / 2), 1, 1, 0, 0, 1, 1)
     return ctx.getImageData(0, 0, 1, 1).data[3]
   })).toBeGreaterThan(0)
 }

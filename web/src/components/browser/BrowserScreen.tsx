@@ -1,5 +1,6 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import type { BrowserCommand, MouseButton } from '@/api/browser'
+import { browserFrameClass } from '@/lib/browserFrames'
 
 type Send = (command: BrowserCommand) => boolean
 
@@ -9,16 +10,20 @@ function modifiers(event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean;
   return Number(event.altKey) | (Number(event.ctrlKey) << 1) | (Number(event.metaKey) << 2) | (Number(event.shiftKey) << 3)
 }
 
-function framePoint(image: HTMLCanvasElement | null, event: { clientX: number; clientY: number }, clamp = false) {
-  if (!image?.width || !image.height) return
+function framePoint(image: HTMLCanvasElement | HTMLImageElement | null, event: { clientX: number; clientY: number }, clamp = false) {
+  if (!image) return
+  const native = image instanceof HTMLImageElement
+  const width = native ? image.naturalWidth : image.width
+  const height = native ? image.naturalHeight : image.height
+  if (!width || !height) return
   const rect = image.getBoundingClientRect()
   if (!rect.width || !rect.height) return
-  const x = (event.clientX - rect.left) * image.width / rect.width
-  const y = (event.clientY - rect.top) * image.height / rect.height
-  if (!clamp && (x < 0 || y < 0 || x >= image.width || y >= image.height)) return
+  const x = (event.clientX - rect.left) * width / rect.width
+  const y = (event.clientY - rect.top) * height / rect.height
+  if (!clamp && (x < 0 || y < 0 || x >= width || y >= height)) return
   return {
-    x: Math.max(0, Math.min(image.width - 1, x)),
-    y: Math.max(0, Math.min(image.height - 1, y)),
+    x: Math.max(0, Math.min(width - 1, x)),
+    y: Math.max(0, Math.min(height - 1, y)),
   }
 }
 
@@ -39,10 +44,11 @@ function useScreenSize(stage: RefObject<HTMLDivElement | null>, control: boolean
   }, [control, send, stage, target])
 }
 
-export function BrowserScreen({ control, target, image, send, focusAddress, copySelection, description }: {
+export function BrowserScreen({ control, target, image, imageHost, send, focusAddress, copySelection, description }: {
   control: boolean
   target?: number
   image: RefObject<HTMLCanvasElement | null>
+  imageHost?: RefObject<HTMLDivElement | null>
   send: Send
   focusAddress: () => void
   copySelection: () => void
@@ -51,13 +57,14 @@ export function BrowserScreen({ control, target, image, send, focusAddress, copy
   const stage = useRef<HTMLDivElement>(null)
   const keys = useRef<HTMLTextAreaElement>(null)
   const lastClick = useRef({ x: 0, y: 0, time: -Infinity, button: '', count: 0 })
+  const currentFrame = useCallback(() => image.current ?? imageHost?.current?.querySelector('img') ?? null, [image, imageHost])
   useScreenSize(stage, control, send, target)
 
   useEffect(() => {
     const surface = stage.current
     if (!control || !surface) return
     const wheel = (event: WheelEvent) => {
-      const point = framePoint(image.current, event)
+      const point = framePoint(currentFrame(), event)
       if (!point) return
       event.preventDefault()
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? surface.clientHeight : 1
@@ -68,13 +75,13 @@ export function BrowserScreen({ control, target, image, send, focusAddress, copy
     }
     surface.addEventListener('wheel', wheel, { passive: false })
     return () => surface.removeEventListener('wheel', wheel)
-  }, [control, image, send])
+  }, [control, currentFrame, send])
 
   const pointer = (type: 'mousePressed' | 'mouseReleased' | 'mouseMoved', event: PointerEvent<HTMLDivElement>) => {
     if (!control || event.pointerType === 'touch') return
     const surface = event.currentTarget
     const captured = surface.hasPointerCapture(event.pointerId)
-    const point = framePoint(image.current, event, captured)
+    const point = framePoint(currentFrame(), event, captured)
     if (!point) return
     const button = buttons[event.button] ?? 'none'
     if (type === 'mousePressed') {
@@ -129,7 +136,8 @@ export function BrowserScreen({ control, target, image, send, focusAddress, copy
       onPointerMove={(event) => pointer('mouseMoved', event)}
       onContextMenu={(event) => { if (control) event.preventDefault() }}
     >
-      <canvas ref={image} width={0} height={0} aria-hidden="true" className="block h-auto max-h-full w-auto max-w-full select-none" />
+      {imageHost ? <div ref={imageHost} aria-hidden="true" className="contents" />
+        : <canvas data-browser-frame ref={image} width={0} height={0} aria-hidden="true" className={browserFrameClass} />}
       {control && (
         <textarea
           ref={keys}

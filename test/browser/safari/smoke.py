@@ -19,7 +19,7 @@ from fixture import daemon, free_port, process, site, until, wait_for_listener, 
 
 SAFARIDRIVER = "/usr/bin/safaridriver"
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
-IMAGE = 'canvas[width]:not([width="0"])'
+IMAGE = 'img[data-browser-frame][src^="blob:"]'
 
 
 class Safari:
@@ -159,7 +159,7 @@ def wait_for_pixels(driver, expected):
         nonlocal last, sample
         point = driver.script("""
             const image = document.querySelector(arguments[0]);
-            if (!image?.width || !image.height) return null;
+            if (!image?.complete || !image.naturalWidth || !image.naturalHeight) return null;
             const rect = image.getBoundingClientRect();
             if (!rect.width || !rect.height) return null;
             return [(rect.left + rect.width / 2) / innerWidth, (rect.top + rect.height / 2) / innerHeight];
@@ -193,19 +193,24 @@ def pixel_diagnostics(driver, sample):
     try:
         diagnostics["pageAtFailure"] = driver.script("""
             const [selector, lastPoint] = arguments;
-            const canvas = document.querySelector(selector) ?? document.querySelector('canvas[aria-hidden="true"]');
-            const rect = canvas?.getBoundingClientRect();
+            const frame = document.querySelector(selector) ?? document.querySelector('canvas[aria-hidden="true"]');
+            const rect = frame?.getBoundingClientRect();
             const viewport = visualViewport;
             const hitAt = (x, y) => {
                 const element = document.elementFromPoint(x, y);
-                return element && {tag: element.localName, canvas: element === canvas, stage: element === canvas?.parentElement};
+                return element && {tag: element.localName, frame: element === frame};
             };
+            const width = frame instanceof HTMLImageElement ? frame.naturalWidth : frame?.width;
+            const height = frame instanceof HTMLImageElement ? frame.naturalHeight : frame?.height;
             let backingCenter = null;
-            if (canvas?.width && canvas.height) {
+            if (width && height) {
                 try {
-                    const context = canvas.getContext('2d');
+                    const sample = document.createElement('canvas');
+                    sample.width = sample.height = 1;
+                    const context = sample.getContext('2d');
                     if (context) {
-                        backingCenter = Array.from(context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data);
+                        context.drawImage(frame, width >> 1, height >> 1, 1, 1, 0, 0, 1, 1);
+                        backingCenter = Array.from(context.getImageData(0, 0, 1, 1).data);
                     }
                 } catch {
                     backingCenter = 'unreadable';
@@ -215,8 +220,9 @@ def pixel_diagnostics(driver, sample):
                 innerViewport: [innerWidth, innerHeight],
                 visualViewport: viewport && [viewport.offsetLeft, viewport.offsetTop, viewport.width, viewport.height, viewport.scale],
                 devicePixelRatio,
-                canvas: rect && {
-                    raster: [canvas.width, canvas.height],
+                frame: rect && {
+                    tag: frame.localName,
+                    raster: [width, height],
                     rect: [rect.left, rect.top, rect.width, rect.height],
                     backingCenter,
                     centerHit: hitAt(rect.left + rect.width / 2, rect.top + rect.height / 2),

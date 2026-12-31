@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openBrowserStream, readBrowserMessage, type BrowserApproval, type BrowserCommand, type BrowserState } from '@/api/browser'
-import { browserFrames } from '@/lib/browserFrames'
+import { browserFrames, browserImageFrames } from '@/lib/browserFrames'
 import { browserPaneID } from '@/lib/workspace/browserPane'
 
 export function useBrowserStream() {
@@ -11,8 +11,13 @@ export function useBrowserStream() {
   const [connectionError, setConnectionError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const image = useRef<HTMLCanvasElement>(null)
+  const imageHost = useRef<HTMLDivElement>(null)
   const socket = useRef<WebSocket | null>(null)
   const requested = useRef('')
+  // Safari's native images keep displaying JPEGs where its canvas can stay blank.
+  const { userAgent, maxTouchPoints } = navigator
+  const nativeImage = /Macintosh/.test(userAgent) && /Safari\//.test(userAgent) &&
+    !/Chrome|Chromium|Edg|Firefox/.test(userAgent) && !(maxTouchPoints > 1)
 
   const send = useCallback((command: BrowserCommand) => {
     const stream = socket.current
@@ -40,7 +45,7 @@ export function useBrowserStream() {
   }
 
   useEffect(() => {
-    const frames = browserFrames(image.current)
+    const frames = nativeImage ? browserImageFrames(imageHost.current) : browserFrames(image.current)
     const stream = openBrowserStream(browserPaneID())
     stream.binaryType = 'blob'
     socket.current = stream
@@ -90,10 +95,11 @@ export function useBrowserStream() {
       stream.close()
       frames.clear()
     }
-  }, [attempt])
+  }, [attempt, nativeImage])
 
   return {
-    state, approval, selection, disconnected, connectionError, image, send, navigate, approve, dismiss,
+    state, approval, selection, disconnected, connectionError, image, imageHost: nativeImage ? imageHost : undefined,
+    send, navigate, approve, dismiss,
     reconnect: () => {
       setDisconnected(false)
       setConnectionError('')

@@ -70,8 +70,36 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function stubSafariImages() {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/27.2 Safari/605.1.15')
+  let urls = 0
+  const createURL = vi.fn((_data: Blob) => `blob:browser-frame-${++urls}`)
+  const revokeURL = vi.fn()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = createURL
+    static revokeObjectURL = revokeURL
+  })
+  const loads: { image: HTMLImageElement; decoded: () => void; failed: () => void }[] = []
+  vi.stubGlobal('Image', function () {
+    const image = document.createElement('img')
+    image.decode = () => new Promise<void>((resolve, reject) => {
+      loads.push({
+        image,
+        decoded: () => {
+          Object.defineProperties(image, { naturalWidth: { value: 1200 }, naturalHeight: { value: 590 } })
+          resolve()
+        },
+        failed: () => reject(new DOMException('Invalid JPEG', 'EncodingError')),
+      })
+    })
+    return image
+  })
+  return { loads, createURL, revokeURL }
+}
+
 describe('Browser viewer', () => {
   it('keeps wheel coordinates valid while decoding the latest frame and discards obsolete targets', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/159.0 Safari/537.36')
     const decoders: ((image: ImageBitmap) => void)[] = []
     const decode = vi.fn((_blob: Blob) => new Promise<ImageBitmap>((resolve) => decoders.push(resolve)))
     vi.stubGlobal('createImageBitmap', decode)
@@ -103,6 +131,68 @@ describe('Browser viewer', () => {
     expect(stale.close).toHaveBeenCalledOnce()
     expect(drawImage).toHaveBeenCalledOnce()
     expect(canvas.width).toBe(0)
+  })
+
+  it('keeps the loaded native Safari frame and its wheel geometry while decoding the latest JPEG', async () => {
+    const { loads, createURL, revokeURL } = stubSafariImages()
+    const { container } = render(<BrowserPage />)
+    const stream = Stream.latest
+    const displayed = () => container.querySelector('img[data-browser-frame]')
+    stream.state({ target: 1 })
+    stream.frame(new Blob(['first']))
+    expect(container.querySelector('canvas')).toBeNull()
+    expect(displayed()).toBeNull()
+    expect(createURL.mock.calls[0][0].type).toBe('image/jpeg')
+    await act(async () => loads[0].decoded())
+    const original = loads[0].image
+    expect(displayed()).toBe(original)
+    expect(original).toHaveAttribute('alt', '')
+    expect(original.draggable).toBe(false)
+
+    stream.frame(new Blob(['invalid']))
+    stream.frame(new Blob(['superseded']))
+    const latest = new Blob(['latest'], { type: 'image/jpeg' })
+    stream.frame(latest)
+    expect(loads).toHaveLength(2)
+    expect(displayed()).toBe(original)
+    vi.spyOn(original, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 600, 295))
+    fireEvent.wheel(original, { clientX: 310, clientY: 120, deltaY: 24 })
+    expect(stream.commands().at(-1)).toMatchObject({ type: 'mouseWheel', x: 600, y: 200, deltaY: 24 })
+
+    await act(async () => loads[1].failed())
+    expect(displayed()).toBe(original)
+    expect(revokeURL.mock.calls).toEqual([['blob:browser-frame-2']])
+    expect(createURL.mock.calls[2][0]).toBe(latest)
+    await act(async () => loads[2].decoded())
+    expect(displayed()).toBe(loads[2].image)
+    expect(revokeURL.mock.calls).toEqual([['blob:browser-frame-2'], ['blob:browser-frame-1']])
+  })
+
+  it('revokes and clears Safari frames when the target or connection changes', async () => {
+    const { loads, revokeURL } = stubSafariImages()
+    const { container } = render(<BrowserPage />)
+    const stream = Stream.latest
+    stream.state({ target: 1 })
+    stream.frame(new Blob(['first']))
+    await act(async () => loads[0].decoded())
+    stream.frame(new Blob(['old target']))
+    stream.state({ target: 2 })
+    expect(container.querySelector('img[data-browser-frame]')).toBeNull()
+    expect(revokeURL).toHaveBeenCalledWith('blob:browser-frame-1')
+    expect(revokeURL).toHaveBeenCalledWith('blob:browser-frame-2')
+    await act(async () => loads[1].decoded())
+    expect(container.querySelector('img[data-browser-frame]')).toBeNull()
+
+    stream.frame(new Blob(['closed connection']))
+    act(() => stream.onclose?.())
+    await act(async () => loads[2].decoded())
+    expect(container.querySelector('img[data-browser-frame]')).toBeNull()
+    expect(revokeURL).toHaveBeenCalledTimes(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
+    Stream.latest.state({ target: 1 })
+    Stream.latest.frame(new Blob(['new connection']))
+    await act(async () => loads[3].decoded())
+    expect(container.querySelector('img[data-browser-frame]')).toBe(loads[3].image)
   })
 
   it('uses the pane location, gates commands by ownership, and removes DevTools on ownership loss', () => {
