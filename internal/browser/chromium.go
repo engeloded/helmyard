@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -106,9 +105,6 @@ func chromiumArgs(profile, extension, proxy string) []string {
 		"--disable-component-update", "--disable-sync", "--no-pings",
 		"--disable-features=MediaRouter,OptimizationHints,AutofillServerCommunication,Prerender2",
 		"--window-size=1000,700", "--disable-blink-features=FileSystemAccessLocal,DocumentPictureInPictureAPI",
-	}
-	if runtime.GOOS == "darwin" {
-		args = append(args, "--disable-gpu", "--disable-gpu-vsync")
 	}
 	return append(args, "about:blank")
 }

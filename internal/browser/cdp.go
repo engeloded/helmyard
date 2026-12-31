@@ -139,8 +139,13 @@ func (p *cdpPipe) call(ctx context.Context, session, method string, params, out 
 // The caller must collect the reply even if it no longer needs the result.
 func (p *cdpPipe) send(ctx context.Context, session, method string, params any) (func(any) error, error) {
 	limit := 5 * time.Second
-	if method == "Browser.getVersion" {
+	switch method {
+	case "Browser.getVersion":
 		limit = 35 * time.Second
+	case "Page.navigate":
+		// A navigation waits for a response across proxy lookups, connects,
+		// and redirects. The proxy alone allows ten seconds for a connect.
+		limit = 15 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	ch := make(chan cdpMessage, 1)
