@@ -16,7 +16,6 @@ export const motionSettleBudgetMs = 260
 export async function measureMotion(page: Page, box: Box, screenWidth: number, canvas?: Locator, durationScale = 1) {
   const turnAt = 60 * durationScale
   await page.bringToFront()
-  await page.setViewportSize(page.viewportSize()!)
   const cursor = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
   await page.mouse.move(cursor.x, cursor.y)
   if (canvas) await startCanvasProbe(canvas, box)
@@ -61,22 +60,23 @@ type ObservedCanvas = HTMLCanvasElement & { motionProbe?: CanvasProbe }
 async function startCanvasProbe(canvas: Locator, box: Box) {
   await canvas.evaluate((frame: ObservedCanvas, box) => {
     const stage = frame.parentElement!
-    const start = frame.getBoundingClientRect()
-    const shift = { x: box.x - start.x, y: box.y - start.y }
+    let rect = frame.getBoundingClientRect()
+    const shift = { x: box.x - rect.x, y: box.y - rect.y }
     const now = () => performance.timeOrigin + performance.now()
     const geometry: Geometry[] = [{ ...box, time: now() }]
     const wheel: WheelProbe[] = []
     const onWheel = (event: WheelEvent) => {
-      const rect = frame.getBoundingClientRect()
+      const time = now()
       wheel.push({
-        time: now(), deltaY: event.deltaY,
+        time, deltaY: event.deltaY,
         width: frame.width, height: frame.height,
         inside: event.clientX >= rect.left && event.clientX < rect.right &&
           event.clientY >= rect.top && event.clientY < rect.bottom,
       })
     }
     const observer = new ResizeObserver(() => {
-      const { x, y, width, height } = frame.getBoundingClientRect()
+      rect = frame.getBoundingClientRect()
+      const { x, y, width, height } = rect
       if (width > 0 && height > 0) geometry.push({ x: x + shift.x, y: y + shift.y, width, height, time: now() })
     })
     observer.observe(frame)

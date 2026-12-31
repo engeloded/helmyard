@@ -65,6 +65,7 @@ type pane struct {
 	state                                    State
 	frame                                    []byte
 	frameCutoff                              frameCutoff
+	captureRevision                          uint64
 	sequence                                 uint64
 	targetEpoch                              uint64
 	refreshing, refreshHistory, refreshPaint bool

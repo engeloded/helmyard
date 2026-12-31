@@ -244,7 +244,7 @@ func (p *cdpPipe) deliver(msg cdpMessage) bool {
 
 type screencastParams struct {
 	ID       *int   `json:"sessionId"`
-	Data     []byte `json:"data"`
+	Data     string `json:"data"`
 	Metadata struct {
 		compositorCapture
 		DeviceWidth, DeviceHeight float64
@@ -252,7 +252,7 @@ type screencastParams struct {
 }
 
 type screencastImage struct {
-	data          []byte
+	data          string
 	width, height float64
 }
 
@@ -271,8 +271,8 @@ func decodeScreencast(params json.RawMessage) screencastParams {
 		return screencastParams{ID: ack.ID}
 	}
 	frame.Metadata.received = received
-	if len(frame.Data) > maxJPEGBytes {
-		frame.Data = nil
+	if len(frame.Data) > maxEncodedJPEGBytes {
+		frame.Data = ""
 	}
 	return frame
 }

@@ -170,9 +170,15 @@ async function measureTrial(
     const control = await measureMotion(direct, { x: 0, y: 0, ...viewport }, viewport.width, undefined, durationScale)
     let directChurn: Record<string, string> | undefined
     if (second) {
+      expect(fixture.waiting()).toBe(true)
       await expect.poll(fixture.churned).toBe(true)
       directChurn = fixture.churnReport()
       fixture.finishNavigation()
+    }
+    const directScrollEnd = fixture.scrollEnd('direct')
+    await directContext.close()
+    directContext = undefined
+    if (second) {
       fixture.resetChurn()
       await navigate(second, fixture.origin + '/slow', false)
       await expect.poll(fixture.waiting).toBe(true)
@@ -195,7 +201,7 @@ async function measureTrial(
     return {
       trial, viewport, raster: { start: raster, end: finalRaster }, direct: control, streamed,
       transport: transport.sample(streamed.inputTimes),
-      nativeScrollEnd: { direct: fixture.scrollEnd('direct'), streamed: fixture.scrollEnd('streamed') },
+      nativeScrollEnd: { direct: directScrollEnd, streamed: fixture.scrollEnd('streamed') },
       churn: second ? { direct: directChurn, streamed: fixture.churnReport() } : undefined,
     }
   } finally {

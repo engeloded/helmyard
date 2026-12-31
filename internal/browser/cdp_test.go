@@ -149,9 +149,9 @@ func TestBrowserInboxCoalescesPresentationEvents(t *testing.T) {
 			t.Fatalf("event = %+v (open = %t), want %+v", got, ok, expected)
 		}
 	}
-	for _, data := range []string{"other", "latest"} {
+	for _, data := range []string{"b3RoZXI=", "bGF0ZXN0"} {
 		frame, ok := pipe.nextBrowserFrame(ctx)
-		if !ok || string(frame.image.data) != data || frame.Params != nil {
+		if !ok || frame.image.data != data || frame.Params != nil {
 			t.Fatalf("frame = %+v (open = %t), want %s", frame, ok, data)
 		}
 	}
@@ -529,7 +529,6 @@ func TestCDPAcknowledgesInvalidScreencastPayloads(t *testing.T) {
 		browser: newBrowserEvents(), done: make(chan struct{}), acks: make(chan []byte, maxScreencastACKs),
 	}
 	for _, params := range []string{
-		`{"data":"invalid base64","sessionId":7}`,
 		`{"data":{"unexpected":"image"},"sessionId":7}`,
 		`{"data":"AA==","metadata":{"deviceWidth":"invalid"},"sessionId":7}`,
 	} {
@@ -538,7 +537,7 @@ func TestCDPAcknowledgesInvalidScreencastPayloads(t *testing.T) {
 			t.Fatal("invalid image interrupted CDP delivery")
 		}
 	}
-	if len(pipe.acks) != 3 || pipe.browser.frames.Len() != 0 {
+	if len(pipe.acks) != 2 || pipe.browser.frames.Len() != 0 {
 		t.Fatalf("invalid images queued %d ACKs and %d visual frames", len(pipe.acks), pipe.browser.frames.Len())
 	}
 }

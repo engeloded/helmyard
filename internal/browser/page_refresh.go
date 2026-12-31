@@ -28,7 +28,7 @@ func (p *pane) refreshPage() {
 
 func (p *pane) refreshDocumentLocked() {
 	child, session := p.child, p.activeTargetLocked().Session
-	epoch, sequence := p.targetEpoch, p.sequence
+	epoch, capture := p.targetEpoch, p.captureRevision
 	paint := p.refreshPaint
 	p.refreshHistory, p.refreshPaint = false, false
 	ctx, cancel := context.WithTimeout(p.work, 3*time.Second)
@@ -44,13 +44,13 @@ func (p *pane) refreshDocumentLocked() {
 		p.keepHistoryLocked(h)
 		p.notifyLocked()
 	}
-	if !paint || p.sequence != sequence {
+	if !paint || p.captureRevision != capture {
 		return
 	}
 	p.mu.Unlock()
 	data, width, height := readStill(ctx, child, session)
 	p.mu.Lock()
-	if data != "" && p.child == child && p.targetEpoch == epoch && p.sequence == sequence {
+	if data != "" && p.child == child && p.targetEpoch == epoch && p.captureRevision == capture {
 		p.keepFrameLocked(data, width, height)
 		p.notifyLocked()
 	}

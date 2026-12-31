@@ -126,17 +126,27 @@ func TestScreencastIgnoresDequeuedFrameFromPreviousCapture(t *testing.T) {
 
 func frameTestJPEG(t *testing.T) ([]byte, []byte) {
 	t.Helper()
-	var jpegBytes bytes.Buffer
-	if err := jpeg.Encode(&jpegBytes, image.NewRGBA(image.Rect(0, 0, 2, 2)), nil); err != nil {
-		t.Fatal(err)
-	}
+	jpegBytes := frameTestImage(t, 0)
 	frame, err := json.Marshal(map[string]any{
-		"sessionId": 8, "data": jpegBytes.Bytes(), "metadata": map[string]float64{"deviceWidth": 2, "deviceHeight": 2},
+		"sessionId": 8, "data": jpegBytes, "metadata": map[string]float64{"deviceWidth": 2, "deviceHeight": 2},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return jpegBytes.Bytes(), frame
+	return jpegBytes, frame
+}
+
+func frameTestImage(t *testing.T, shade uint8) []byte {
+	t.Helper()
+	picture := image.NewGray(image.Rect(0, 0, 2, 2))
+	for i := range picture.Pix {
+		picture.Pix[i] = shade
+	}
+	var jpegBytes bytes.Buffer
+	if err := jpeg.Encode(&jpegBytes, picture, nil); err != nil {
+		t.Fatal(err)
+	}
+	return jpegBytes.Bytes()
 }
 
 func frameTestPipe(t *testing.T) (*os.File, *os.File) {
@@ -259,7 +269,11 @@ func frameTimestampTestPane(t *testing.T) (*Manager, *chromium, *pane, context.C
 
 func offerTimestampTestFrame(t *testing.T, child *chromium, pane *pane, wall time.Time, monotonic float64) {
 	t.Helper()
-	image, _ := frameTestJPEG(t)
+	offerScreencastTestFrame(t, child, pane, frameTestImage(t, uint8(monotonic*7)), wall, monotonic)
+}
+
+func offerScreencastTestFrame(t *testing.T, child *chromium, pane *pane, image []byte, wall time.Time, monotonic float64) {
+	t.Helper()
 	metadata := map[string]float64{}
 	if !wall.IsZero() {
 		metadata["timestamp"] = float64(wall.UnixNano()) / float64(time.Second)
@@ -272,5 +286,51 @@ func offerTimestampTestFrame(t *testing.T, child *chromium, pane *pane, wall tim
 	event := cdpEvent{Session: pane.root.Session, Method: "Page.screencastFrame", Params: params}
 	if !child.pipe.deliver(cdpMessage{cdpEvent: event}) {
 		t.Fatal("lost frame transport")
+	}
+}
+
+func TestScreencastSuppressesIdenticalImages(t *testing.T) {
+	m, child, pane, ctx := frameTimestampTestPane(t)
+	view := &View{ID: "viewer", p: pane, wake: make(chan struct{}, 1)}
+	pane.views[view.ID] = view
+	image := frameTestImage(t, 0)
+	for i, stamp := range []float64{20, 21} {
+		offerScreencastTestFrame(t, child, pane, image, time.Now(), stamp)
+		frame, ok := child.pipe.nextBrowserFrame(ctx)
+		if !ok {
+			t.Fatal("frame missing from visual inbox")
+		}
+		frame.image.width, frame.image.height = float64(2+i*2), 2
+		m.presentFrame(child, frame)
+		select {
+		case <-view.Updates():
+			if i > 0 {
+				t.Fatal("duplicate image woke the viewer")
+			}
+		default:
+			if i == 0 {
+				t.Fatal("initial image did not wake the viewer")
+			}
+		}
+	}
+	if pane.sequence != 1 || pane.pixelScaleX != 2 || pane.frameCutoff.latest.Monotonic != 21 || len(child.pipe.acks) != 2 {
+		t.Fatal("duplicate image did not preserve display sequence while applying scale, cutoff and ACK")
+	}
+}
+
+func TestScreencastDefersInvalidBase64ToVisualWorker(t *testing.T) {
+	m, child, pane, ctx := frameTimestampTestPane(t)
+	params := []byte(`{"data":"invalid base64","sessionId":7}`)
+	event := cdpEvent{Session: pane.root.Session, Method: "Page.screencastFrame", Params: params}
+	if !child.pipe.deliver(cdpMessage{cdpEvent: event}) || len(child.pipe.acks) != 1 {
+		t.Fatal("invalid image failed to receive an ACK")
+	}
+	frame, ok := child.pipe.nextBrowserFrame(ctx)
+	if !ok || frame.image.data != "invalid base64" {
+		t.Fatal("reader decoded the image instead of deferring to the visual worker")
+	}
+	m.presentFrame(child, frame)
+	if pane.sequence != 0 {
+		t.Fatal("invalid image was displayed")
 	}
 }

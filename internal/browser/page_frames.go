@@ -86,7 +86,11 @@ func (m *Manager) presentFrame(child *chromium, event cdpEvent) {
 	epoch := p.targetEpoch
 	m.mu.Unlock()
 
-	config, ok := frameConfig(event.image.data)
+	data, err := base64.StdEncoding.DecodeString(event.image.data)
+	if err != nil {
+		return
+	}
+	config, ok := frameConfig(data)
 	if !ok {
 		return
 	}
@@ -94,8 +98,10 @@ func (m *Manager) presentFrame(child *chromium, event cdpEvent) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if p.child == child && p.targetEpoch == epoch && p.frameCutoff.accept(epoch, event.capture) {
-		p.keepImageLocked(event.image.data, config.Width, config.Height, event.image.width, event.image.height)
-		p.notifyLocked()
+		p.captureRevision++
+		if p.keepImageLocked(data, config.Width, config.Height, event.image.width, event.image.height) {
+			p.notifyLocked()
+		}
 	}
 }
 
@@ -123,12 +129,16 @@ func (p *pane) keepFrameLocked(encoded string, width, height float64) {
 	}
 }
 
-func (p *pane) keepImageLocked(data []byte, imageWidth, imageHeight int, width, height float64) {
+func (p *pane) keepImageLocked(data []byte, imageWidth, imageHeight int, width, height float64) bool {
 	p.pixelScaleX, p.pixelScaleY = 1, 1
 	if width > 0 && height > 0 {
 		p.pixelScaleX = width / float64(imageWidth)
 		p.pixelScaleY = height / float64(imageHeight)
 	}
+	if bytes.Equal(p.frame, data) {
+		return false
+	}
 	p.frame = data
 	p.sequence++
+	return true
 }
