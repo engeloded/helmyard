@@ -4,8 +4,10 @@ import { getEditorFolder, setEditorTheme } from '@/api/client'
 import { useTheme } from '@/components/ui/theme-provider'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { editorUrl } from '@/lib/editor'
+import { useSidebarLayout } from '@/lib/view'
 import { errorMessage } from '@/lib/errorMessage'
 import { hearEditor } from '@/lib/workspace/ask'
+import { BackButton } from '../BackButton'
 import { useShell } from '../shellContext'
 import { NotFound } from './NotFound'
 
@@ -19,6 +21,7 @@ export function EditorPage() {
   const navigate = useNavigate()
   const { healthz, toast } = useShell()
   const { mode } = useTheme()
+  const hasSidebar = useSidebarLayout()
   usePageTitle('Editor')
 
   // The editor opens once its theme is set, so that it does not show another one first. A theme that
@@ -68,9 +71,14 @@ export function EditorPage() {
   }
   const url = editorUrl(folder)
   return (
-    <div data-fill-page className="h-full">
+    <div data-fill-page className="flex h-full">
       <h1 className="sr-only">Editor</h1>
-      {ready && !session && <iframe key={url} src={url} title="VS Code" onLoad={(event) => hearEditor(event.currentTarget)} className="block h-full w-full" />}
+      {hasSidebar && (
+        <div className="shrink-0 border-r border-border bg-background p-1 empty:hidden">
+          <BackButton iconOnly />
+        </div>
+      )}
+      {ready && !session && <iframe key={url} src={url} title="VS Code" onLoad={(event) => hearEditor(event.currentTarget)} className="block h-full min-w-0 flex-1" />}
     </div>
   )
 }

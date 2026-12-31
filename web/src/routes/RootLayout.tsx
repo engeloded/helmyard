@@ -149,8 +149,8 @@ function Shell() {
   const routeId = useRouterState({ select: (s) => s.matches.at(-1)?.routeId })
   const isSession = routeId === '/sessions/$sessionId'
   const isBrowser = routeId === '/browser'
-  const fillsPage = isSession || pathname === '/editor' || isBrowser
-  const editorOpen = pathname === '/editor' && !!healthz?.editor?.running
+  const fillsPage = isSession || routeId === '/editor' || isBrowser
+  const editorOpen = routeId === '/editor' && !!healthz?.editor?.running
   const showHeader = !hasSidebar && !(showMobileShell && editorOpen)
 
   // Shared PWA install-prompt state. Called ONCE here so the desktop inline
@@ -340,7 +340,7 @@ function Shell() {
             {(workspace.isActive || (workspace.canSplit && !showMobileShell)) && <TabBar desk={workspace.desk} />}
             {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
             {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {hasSidebar && !isSession && !isBrowser && <PaneBar back={<BackButton iconOnly />} />}
+              {hasSidebar && !isSession && !isBrowser && !editorOpen && <PaneBar back={<BackButton iconOnly />} />}
               <main
                 id="main-content"
                 tabIndex={-1}
