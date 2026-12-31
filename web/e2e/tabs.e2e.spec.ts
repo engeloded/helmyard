@@ -80,7 +80,8 @@ test('Overview in a single-pane tab can go back to the session it replaced', asy
 
   await sidebar(page).getByRole('link', { name: 'Overview' }).click()
   await expect(page).toHaveURL(loadState().baseURL + '/')
-  await page.locator('[data-pane][data-focused]').frameLocator('iframe').getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0)
+  await page.locator('[data-pane][data-focused]').frameLocator('iframe').locator('[data-pane-bar]').getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/sessions/${lantern.id}(?:\\?|$)`))
   await expect(inPane(page, LANTERN).locator('.xterm')).toBeVisible()
   await expect(tabs(page)).toHaveCount(2)

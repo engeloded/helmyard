@@ -20,7 +20,6 @@ import { SHORT_SCROLL, SidebarSheet } from './SidebarSheet'
 import { WaitNews } from './WaitNews'
 
 interface SidebarProps {
-  back?: ReactNode
   bell: ReactNode
   install: InstallPromptState
   phone?: boolean
@@ -30,7 +29,7 @@ interface SidebarProps {
 
 /** Sidebar keeps the sessions, navigation and app controls beside the page.
  *  It collapses to a column of tiles, and in a narrow window it opens over the page. */
-export function Sidebar({ back, bell, install, onNew, phone }: SidebarProps) {
+export function Sidebar({ bell, install, onNew, phone }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
   const { hasTabs } = useShell()
   const [isOver, setOver] = useState(false)
@@ -50,7 +49,6 @@ export function Sidebar({ back, bell, install, onNew, phone }: SidebarProps) {
       className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? cn('w-[16.5rem] xl:w-72', SHORT_SCROLL) : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
     >
       <WaitNews />
-      {back && <div className="flex shrink-0 px-2 empty:hidden">{back}</div>}
       {isOpen ? (
         <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
       ) : (

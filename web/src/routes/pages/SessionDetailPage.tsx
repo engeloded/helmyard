@@ -292,7 +292,7 @@ export function SessionDetailPage() {
   }
   const isWide = useWideScreen()
   const hasSidebar = useSidebarLayout()
-  const backButton = (IN_PANE || !hasSidebar) && <BackButton iconOnly />
+  const backButton = <BackButton iconOnly />
   const sessionsButton = !IN_PANE && !hasSidebar && <ToList from={sessionId} />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
@@ -448,7 +448,6 @@ export function SessionDetailPage() {
       <SessionMetadata key={currentSession.id} session={currentSession} />
     </div>
   )
-  // Give model and quota their own row when the viewport has room for it.
   const compactSetup = oneLine && currentSession && (
     <div className={cn('flex h-4 gap-2 text-xs leading-4 text-muted-foreground', !IN_PANE && 'px-2 [@media(max-height:320px)]:sr-only')}>
       <p data-session-setup className="flex h-4 min-w-0 flex-wrap overflow-hidden">
@@ -506,6 +505,7 @@ export function SessionDetailPage() {
       {!titleHidden && (
         <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && hasSidebar && 'pt-3')}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {hasSidebar && backButton}
             <div className="min-w-0 flex-1 basis-60">{heading(true)}</div>
             {gitButton}
             {inChat && currentSession && <ChatTextSize />}

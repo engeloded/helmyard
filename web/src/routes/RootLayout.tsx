@@ -24,6 +24,7 @@ import { PhoneSessions } from '@/components/simple/PhoneSessions'
 import { WaitNews } from '@/components/simple/WaitNews'
 import { ToastProvider } from '@/components/ui/toast'
 import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
+import { PaneBar } from '@/components/workspace/PaneBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { Toaster } from '@/components/Toaster'
@@ -210,7 +211,7 @@ function Shell() {
           style={shellStyle}
         >
           <Canopy />
-          {hasSidebar && <Sidebar back={workspace.isActive ? undefined : <BackButton iconOnly />} bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
+          {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
           {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             {showMobileShell && editorOpen && (
@@ -337,6 +338,7 @@ function Shell() {
             {(workspace.isActive || (workspace.canSplit && !showMobileShell)) && <TabBar desk={workspace.desk} />}
             {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
             {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {hasSidebar && !isSession && <PaneBar back={<BackButton iconOnly />} />}
               <main
                 id="main-content"
                 tabIndex={-1}
