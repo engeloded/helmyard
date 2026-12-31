@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -56,26 +55,13 @@ func nativeHardwareCompositor(t *testing.T, pair browserruntime.Pair) {
 	child := nativeChild(t, pair, scope{})
 	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
-	var info struct {
-		GPU struct {
-			FeatureStatus map[string]string
-			AuxAttributes struct{ GLRenderer string }
-		}
-	}
-	if err := child.pipe.call(ctx, "", "SystemInfo.getInfo", nil, &info); err != nil {
+	mode, err := child.probeGraphics(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	status, renderer := info.GPU.FeatureStatus["gpu_compositing"], info.GPU.AuxAttributes.GLRenderer
-	if status != "enabled" || renderer == "" {
-		t.Fatalf("expected GPU compositing, got status %q with renderer %q", status, renderer)
+	if mode != graphicsHardware {
+		t.Fatalf("expected hardware compositing, got %q", mode)
 	}
-	normalizedRenderer := strings.ToLower(renderer)
-	for _, software := range []string{"swiftshader", "llvmpipe", "softpipe", "lavapipe", "software"} {
-		if strings.Contains(normalizedRenderer, software) {
-			t.Fatalf("GPU compositing uses software renderer %q", renderer)
-		}
-	}
-	t.Logf("GPU compositing enabled with renderer %q", renderer)
 }
 
 func nativePair(t *testing.T, data string) browserruntime.Pair {

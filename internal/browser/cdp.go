@@ -208,7 +208,7 @@ func (p *cdpPipe) send(ctx context.Context, session, method string, params any) 
 		cleanup()
 		return nil, err
 	}
-	if err := p.write(ctx, append(packet, 0)); err != nil {
+	if err := p.write(ctx, append(packet, 0), method == "SystemInfo.getInfo"); err != nil {
 		cleanup()
 		return nil, err
 	}
@@ -231,7 +231,7 @@ func (p *cdpPipe) send(ctx context.Context, session, method string, params any) 
 	}, nil
 }
 
-func (p *cdpPipe) write(ctx context.Context, packet []byte) error {
+func (p *cdpPipe) write(ctx context.Context, packet []byte, optional bool) error {
 	p.writeMu.Lock()
 	defer p.writeMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -239,7 +239,11 @@ func (p *cdpPipe) write(ctx context.Context, packet []byte) error {
 	}
 	deadline, _ := ctx.Deadline()
 	_ = p.in.SetWriteDeadline(deadline)
-	if _, err := p.in.Write(packet); err != nil {
+	if written, err := p.in.Write(packet); err != nil {
+		// A diagnostic can time out before sending any bytes without disrupting Chromium.
+		if optional && written == 0 && errors.Is(err, os.ErrDeadlineExceeded) {
+			return err
+		}
 		p.close()
 		return errCDPClosed
 	}

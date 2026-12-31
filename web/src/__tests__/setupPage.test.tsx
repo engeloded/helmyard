@@ -132,6 +132,14 @@ describe('The hooks on the Settings page', () => {
 })
 
 describe('SetupPage', () => {
+  it('installs Chromium from the wizard on a prepared host', async () => {
+    const install = vi.fn()
+    shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0', hostOS: 'linux' }, install }
+    await openAt(5)
+    press('Install Chromium 1.0')
+    expect(install).toHaveBeenCalledWith('1.0')
+  })
+
   it('offers the Chromium runtime alongside the hooks and lets setup continue without installing it', async () => {
     const install = vi.fn()
     shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0' }, install }

@@ -7,6 +7,8 @@ export interface BrowserRuntime {
   version?: string
   offered?: string
   reason?: string
+  graphics?: 'hardware' | 'software' | 'mixed' | 'unknown'
+  hostOS?: string
   job?: { running: boolean; action: string; error?: string }
 }
 
