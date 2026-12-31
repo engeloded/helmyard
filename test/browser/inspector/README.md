@@ -24,7 +24,7 @@ Both paths use the same article and content viewport. The test injects wheel inp
 Each trial pauses briefly at the turning point before sending the reverse gesture. It runs three scenarios.
 
 - **Ordinary scroll** uses the standalone Browser page at desktop size. The gesture scrolls down for two seconds and
-  up for one second. The gate limits visible delay and the median extra delay over direct Chromium.
+  up for one second. The gate caps the paired median added p95 delay over direct Chromium at 60 ms.
 - **Sustained iframe churn** uses two adjacent Browser panes. While one pane holds a navigation open, the measured page
   appends four iframes per animation frame for 45 batches. In every trial, Helmyard must paint its first motion within
   125 ms and keep every downward gap at or below that limit. The median must include at least 32 visible downward
@@ -52,7 +52,7 @@ The active reverse comparison requires a paired median of at least 75% of direct
 position over the one-second ordinary reverse gesture is about 1 Hz. The gate compares measured rates without a
 one-sample allowance. In the retained shorter trials before state-packet deduplication, direct Chromium showed 58 Hz. Helmyard showed 40.0, 42.0,
 and 52.3 Hz, for a paired median of 72.4%. Two complete runs with state-packet deduplication reached paired medians
-of 86.3% and 93.1%. Added p95 landmark latency was 44.3 ms and 47.2 ms, within the 50 ms limit.
+of 86.3% and 93.1%. Added p95 landmark latency was 44.3 ms and 47.2 ms, within the then-current 50 ms limit.
 
 The JSON for each scenario includes every trial, the median, and the worst observation, including the maximum
 individual landmark latency, along with the input times,

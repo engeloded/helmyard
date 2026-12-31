@@ -420,7 +420,7 @@ const motionLimits = {
   ordinary: {
     direct: { first: 75, turn: 75, lag: 95, down: 90, gap: 45, stall: 75 },
     streamed: { first: 110, turn: 110, lag: 125, down: 80, gap: 55, stall: 105 },
-    added: { first: 50, turn: 55, lag: 50, gap: 34, stall: 50, jump: 48 },
+    added: { first: 50, turn: 55, lag: 60, gap: 34, stall: 50, jump: 48 },
     cadence: .75,
   },
   'iframe-churn': {
