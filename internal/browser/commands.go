@@ -33,7 +33,7 @@ type Command struct {
 }
 
 func (v *View) Send(ctx context.Context, cmd Command) {
-	m := v.m
+	m := v.p
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.views[v.ID] != v || ctx.Err() != nil {
@@ -83,7 +83,7 @@ func (v *View) Send(ctx context.Context, cmd Command) {
 	m.notifyLocked()
 }
 
-func (m *Manager) commandLocked(ctx context.Context, v *View, cmd Command) error {
+func (m *pane) commandLocked(ctx context.Context, v *View, cmd Command) error {
 	session := m.activeTargetLocked().Session
 	switch cmd.Kind {
 	case "navigate":
@@ -110,7 +110,7 @@ func (m *Manager) commandLocked(ctx context.Context, v *View, cmd Command) error
 	}
 }
 
-func (m *Manager) enteredLocked(ctx context.Context, v *View, cmd Command) error {
+func (m *pane) enteredLocked(ctx context.Context, v *View, cmd Command) error {
 	ep, err := parseAddress(cmd.URL)
 	if err != nil {
 		return err
@@ -146,7 +146,7 @@ func (m *Manager) enteredLocked(ctx context.Context, v *View, cmd Command) error
 	return nil
 }
 
-func (m *Manager) approveLocked(ctx context.Context, v *View, raw string, ep endpoint, add bool) error {
+func (m *pane) approveLocked(ctx context.Context, v *View, raw string, ep endpoint, add bool) error {
 	approval := v.approval
 	v.approval, v.prompt = nil, nil
 	if approval == nil || approval.url != raw || approval.address != ep || time.Now().After(approval.expires) {
@@ -168,7 +168,7 @@ func (m *Manager) approveLocked(ctx context.Context, v *View, raw string, ep end
 	return err
 }
 
-func (m *Manager) changeScopeLocked(ctx context.Context, allowed map[endpoint][]netip.Addr, profile string) error {
+func (m *pane) changeScopeLocked(ctx context.Context, allowed map[endpoint][]netip.Addr, profile string) error {
 	previousScope, previousProfile, previousURL := m.policy.approved, m.profile, m.lastURL
 	m.lastURL = ""
 	m.stopLocked()
@@ -180,12 +180,13 @@ func (m *Manager) changeScopeLocked(ctx context.Context, allowed map[endpoint][]
 		m.policy.approved, m.profile, m.lastURL = previousScope, previousProfile, previousURL
 		m.state = State{URL: previousURL}
 		m.disconnectLocked()
+		m.setIdleLocked()
 		return err
 	}
 	return nil
 }
 
-func (m *Manager) resizeLocked(ctx context.Context, width, height int) error {
+func (m *pane) resizeLocked(ctx context.Context, width, height int) error {
 	if width < 100 || height < 100 || width > 3840 || height > 2160 || width == m.width && height == m.height {
 		return nil
 	}
@@ -205,7 +206,7 @@ func (m *Manager) resizeLocked(ctx context.Context, width, height int) error {
 	return err
 }
 
-func (m *Manager) sendInputLocked(ctx context.Context, session string, cmd Command) (func(any) error, error) {
+func (m *pane) sendInputLocked(ctx context.Context, session string, cmd Command) (func(any) error, error) {
 	if cmd.Modifiers < 0 || cmd.Modifiers > 15 || len(cmd.Text) > 16384 {
 		return nil, nil
 	}

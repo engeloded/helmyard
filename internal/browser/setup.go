@@ -62,8 +62,7 @@ func (m *Manager) finishRuntimeJob(action, version string, ctx context.Context) 
 	var err error
 	if action == "remove" {
 		m.mu.Lock()
-		m.disconnectLocked()
-		m.stopLocked()
+		m.suspendPanesLocked()
 		m.mu.Unlock()
 		err = m.store.Remove()
 	} else {
@@ -75,8 +74,7 @@ func (m *Manager) finishRuntimeJob(action, version string, ctx context.Context) 
 		m.job.Error = err.Error()
 	} else {
 		m.failure = ""
-		m.disconnectLocked()
-		m.stopLocked()
+		m.suspendPanesLocked()
 		m.assetsMu.Lock()
 		m.assetsDir, m.assets = "", nil
 		m.assetsMu.Unlock()
@@ -93,8 +91,7 @@ func (m *Manager) installCandidate(ctx context.Context, version string) error {
 		}
 		m.mu.Lock()
 		m.switching = true
-		m.disconnectLocked()
-		m.stopLocked()
+		m.suspendPanesLocked()
 		m.mu.Unlock()
 		profiles := filepath.Join(m.dir, "profiles")
 		if err := markProfilesActive(profiles, previous); err != nil {

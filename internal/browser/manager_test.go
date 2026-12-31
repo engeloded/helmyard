@@ -9,10 +9,12 @@ import (
 )
 
 func TestInputLeaseMovesBetweenViews(t *testing.T) {
-	m := New(t.TempDir())
-	t.Cleanup(m.Close)
-	first := &View{ID: "first", m: m, done: make(chan struct{})}
-	second := &View{ID: "second", m: m, done: make(chan struct{})}
+	manager := New(t.TempDir())
+	t.Cleanup(manager.Close)
+	m := manager.newPane(randomSecret(), "login")
+	manager.panes[m.id] = m
+	first := &View{ID: "first", p: m, done: make(chan struct{})}
+	second := &View{ID: "second", p: m, done: make(chan struct{})}
 	m.views[first.ID], m.views[second.ID], m.owner = first, second, first.ID
 
 	second.Send(t.Context(), Command{Kind: "reload"})
@@ -42,8 +44,10 @@ func TestInputLeaseMovesBetweenViews(t *testing.T) {
 
 func TestLaunchFailureKeepsBrowserAvailableForReconnect(t *testing.T) {
 	data := t.TempDir()
-	m := New(data)
-	t.Cleanup(m.Close)
+	manager := New(data)
+	t.Cleanup(manager.Close)
+	m := manager.newPane(randomSecret(), "login")
+	manager.panes[m.id] = m
 	status := m.Status()
 	if !status.Supported {
 		t.Skip("runtime catalog has no entry for this host")
@@ -67,7 +71,7 @@ func TestLaunchFailureKeepsBrowserAvailableForReconnect(t *testing.T) {
 	if err := os.Symlink(name, filepath.Join(store, "active")); err != nil {
 		t.Fatal(err)
 	}
-	first := &View{ID: "first", m: m, done: make(chan struct{})}
+	first := &View{ID: "first", p: m, done: make(chan struct{})}
 	m.views[first.ID], m.owner = first, first.ID
 	m.profile, m.lastURL = "public", "https://example.invalid/"
 	ep, err := parseAddress("http://127.0.0.1:5173/")
@@ -87,5 +91,25 @@ func TestLaunchFailureKeepsBrowserAvailableForReconnect(t *testing.T) {
 	case <-first.Done():
 	default:
 		t.Fatal("the disconnected view never received the reconnect signal")
+	}
+}
+
+func TestPaneCloseAndLogoutOwnership(t *testing.T) {
+	m := New(t.TempDir())
+	t.Cleanup(m.Close)
+	a, b := m.newPane(randomSecret(), "login-a"), m.newPane(randomSecret(), "login-b")
+	m.panes[a.id], m.panes[b.id] = a, b
+	view := &View{ID: "fixture", Login: a.login, p: a, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	a.views[view.ID], a.owner = view, view.ID
+	if err := m.ClosePane(b.login, a.id); err == nil || m.panes[a.id] != a {
+		t.Fatal("another login closed the pane")
+	}
+	_ = view.Close()
+	if a.idle == nil {
+		t.Fatal("disconnect did not start the pane's idle timer")
+	}
+	m.CloseLogins(a.login)
+	if m.panes[a.id] != nil || a.idle != nil || m.panes[b.id] != b {
+		t.Fatal("logout did not release only the ended login's pane")
 	}
 }

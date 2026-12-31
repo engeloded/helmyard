@@ -24,6 +24,7 @@ func (s *Server) browserTable() map[string]http.HandlerFunc {
 		"POST /api/browser/runtime/install":    s.installBrowserRuntime,
 		"POST /api/browser/runtime/remove":     s.removeBrowserRuntime,
 		"GET /api/browser/stream":              s.streamBrowser,
+		"POST /api/browser/pane/close":         s.closeBrowserPane,
 		"GET /api/browser/inspect":             s.inspectBrowser,
 		"GET /api/browser/devtools/{asset...}": s.browserDevTools,
 	}
@@ -147,7 +148,7 @@ func (s *Server) streamBrowser(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	defer s.hold(r, conn)()
 	defer s.hold(r, &canceler{cancel})()
-	view, err := s.browser.Attach(ctx, loginOf(r), s.browserDenied(r))
+	view, err := s.browser.Attach(ctx, loginOf(r), r.URL.Query().Get("pane"), s.browserDenied(r))
 	if err != nil {
 		_ = browserWriteJSON(conn, nativebrowser.State{Kind: "state", Error: err.Error()})
 		return
@@ -163,6 +164,22 @@ func (s *Server) streamBrowser(w http.ResponseWriter, r *http.Request) {
 		return true
 	})
 	writeBrowserView(ctx, conn, view)
+}
+
+func (s *Server) closeBrowserPane(w http.ResponseWriter, r *http.Request) {
+	if !s.browserLogin(w, r, true) || !browserSameOrigin(w, r) {
+		return
+	}
+	done, ok := s.begin(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	if err := s.browser.ClosePane(loginOf(r), r.URL.Query().Get("pane")); err != nil {
+		writeJSON(w, http.StatusBadRequest, apiError{Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
 }
 
 func writeBrowserView(ctx context.Context, conn *websocket.Conn, view *nativebrowser.View) {

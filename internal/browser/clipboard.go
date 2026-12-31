@@ -7,7 +7,7 @@ type Clipboard struct {
 	Text string `json:"text"`
 }
 
-func (m *Manager) copySelection(ctx context.Context, session string) *Clipboard {
+func (m *pane) copySelection(ctx context.Context, session string) *Clipboard {
 	result := &Clipboard{Kind: "clipboard"}
 	var tree struct {
 		FrameTree struct{ Frame struct{ ID string } }

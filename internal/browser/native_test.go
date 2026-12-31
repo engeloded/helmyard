@@ -22,10 +22,12 @@ import (
 )
 
 func TestNativeChromium(t *testing.T) {
-	pair := nativePair(t)
+	data := t.TempDir()
+	pair := nativePair(t, data)
 	t.Logf("Chromium %s %s, DevTools %s", pair.Version, pair.Revision, frontendRevision)
 	t.Run("popup and service worker", func(t *testing.T) { nativePages(t, pair) })
 	t.Run("local development reload", func(t *testing.T) { nativeReload(t, pair) })
+	t.Run("independent panes", func(t *testing.T) { nativePanes(t, data) })
 	t.Run("strict TLS", func(t *testing.T) { nativeTLS(t, pair) })
 	t.Run("slow hostname redirect", func(t *testing.T) { nativeHostnameRedirect(t, pair) })
 	if runtime.GOOS == "linux" {
@@ -44,27 +46,27 @@ func TestNativeChromium(t *testing.T) {
 	}
 }
 
-func nativePair(t *testing.T) browserruntime.Pair {
+func nativePair(t *testing.T, data string) browserruntime.Pair {
 	t.Helper()
-	dir := t.TempDir()
 	executable := os.Getenv("HELMYARD_NATIVE_TEST_CHROMIUM")
 	if executable == "" {
-		if err := InstallRuntime(t.Context(), dir); err != nil {
+		if err := InstallRuntime(t.Context(), data); err != nil {
 			t.Fatal(err)
 		}
-		pair, err := browserruntime.New(dir).Active()
+		pair, err := browserruntime.New(data).Active()
 		if err != nil {
 			t.Fatal(err)
 		}
 		return pair
 	}
-	pair := browserruntime.Pair{Dir: dir, Executable: executable, Version: "159.0.8154.112", Revision: "@320e043c27115e490236803d38a3bac84239eff5"}
+	pair := browserruntime.Pair{Dir: t.TempDir(), Executable: executable, Version: "159.0.8154.112", Revision: "@320e043c27115e490236803d38a3bac84239eff5"}
 	if err := stageFrontend(pair); err != nil {
 		t.Fatal(err)
 	}
 	if err := probeRuntime(t.Context(), pair); err != nil {
 		t.Fatal(err)
 	}
+	stageNativePair(t, data, pair)
 	return pair
 }
 
@@ -140,8 +142,13 @@ func nativePages(t *testing.T, pair browserruntime.Pair) {
 	defer site.Close()
 	policy := authorizeFixture(t, site.URL)
 	child := nativeChild(t, pair, policy)
-	store := &Manager{child: child, views: make(map[string]*View), work: t.Context(), pixelScaleX: 1, pixelScaleY: 1}
-	view := &View{ID: "native-fixture", m: store, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	manager := New(t.TempDir())
+	store := manager.newPane(randomSecret(), "fixture")
+	store.child, store.root = child, child.root
+	manager.panes[store.id] = store
+	manager.processes[child] = &browserProcess{child: child, panes: map[*pane]struct{}{store: {}}}
+	t.Cleanup(manager.Close)
+	view := &View{ID: "native-fixture", p: store, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	store.views[view.ID], store.owner = view, view.ID
 	go store.watch(child)
 	root := child.root.Session

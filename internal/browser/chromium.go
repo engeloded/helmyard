@@ -236,3 +236,58 @@ func (c *chromium) prepareTarget(ctx context.Context, a attachment) error {
 	}
 	return nil
 }
+
+// createPage uses a separate window so resizing and input focus stay local to
+// the page. The process-wide auto-attach pauses it until protections are enabled.
+func (c *chromium) createPage(ctx context.Context) (*pageTarget, error) {
+	events, stop := c.pipe.listenFor(func(e cdpEvent) bool {
+		return e.Method == "Target.attachedToTarget" && e.Session == ""
+	})
+	defer stop()
+	var result struct {
+		ID string `json:"targetId"`
+	}
+	err := c.pipe.call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank", "newWindow": true}, &result)
+	if err != nil {
+		return nil, err
+	}
+	target, err := c.awaitPage(ctx, events, result.ID)
+	if err != nil {
+		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = c.closeTarget(cleanup, result.ID)
+	}
+	return target, err
+}
+
+func (c *chromium) awaitPage(ctx context.Context, events <-chan cdpEvent, id string) (*pageTarget, error) {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case event, ok := <-events:
+			if !ok {
+				return nil, errCDPClosed
+			}
+			var a attachment
+			if json.Unmarshal(event.Params, &a) != nil || a.Info.TargetID != id {
+				continue
+			}
+			if err := c.prepareTarget(ctx, a); err != nil {
+				return nil, err
+			}
+			return &pageTarget{ID: a.Info.TargetID, Session: a.Session}, nil
+		}
+	}
+}
+
+func (c *chromium) closeTarget(ctx context.Context, id string) error {
+	var result struct{ Success bool }
+	if err := c.pipe.call(ctx, "", "Target.closeTarget", map[string]string{"targetId": id}, &result); err != nil {
+		return err
+	}
+	if !result.Success {
+		return errors.New("Chromium could not close this page")
+	}
+	return nil
+}
