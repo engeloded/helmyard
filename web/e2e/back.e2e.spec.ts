@@ -38,6 +38,31 @@ for (const [device, use] of [
       await kill(session.id)
     })
 
+    test('returns from Overview directly to the session', async ({ page }) => {
+      const session = await launch('shell', 'back from overview')
+      try {
+        await inTerminal(page, session)
+        await authenticate(page)
+        await page.goto(loadState().baseURL + `/sessions/${session.id}`)
+        await expect(page.locator('.xterm')).toBeVisible()
+        if (device === 'phone') {
+          await page.getByRole('button', { name: 'Session actions', exact: true }).tap()
+          await page.getByRole('navigation', { name: 'Leave this session' }).getByRole('link', { name: 'Overview' }).tap()
+        } else {
+          await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Overview' }).click()
+        }
+        await expect.poll(() => path(page)).toBe('/')
+        await back(page).click()
+        await expect.poll(() => path(page)).toBe(`/sessions/${session.id}`)
+        await expect(page.locator('.xterm')).toBeVisible()
+        await expect(back(page)).toBeInViewport({ ratio: 1 })
+        await back(page).click()
+        await expect.poll(() => path(page)).toBe('/')
+      } finally {
+        await kill(session.id)
+      }
+    })
+
     test('retraces a visit of several pages', async ({ page }) => {
       const first = await launch('shell', 'back first')
       const second = await launch('shell', 'back second')
@@ -74,7 +99,7 @@ for (const [device, use] of [
       } else {
         await back(page).click()
         await expect.poll(() => path(page)).toBe('/')
-        await page.goBack()
+        await back(page).click()
         await expect.poll(() => path(page)).toBe(`/sessions/${first.id}`)
         await back(page).click()
         await expect.poll(() => path(page)).toBe('/')

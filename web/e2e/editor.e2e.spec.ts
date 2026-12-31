@@ -223,18 +223,23 @@ test.describe('with VS Code', () => {
     }
   })
 
-  test('on a phone it ends above the dock', async ({ browser }) => {
+  test('on a phone it fits between Back and the dock', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true })
     await context.addCookies(run.cookies)
     const page = await context.newPage()
     await page.goto(loadState().baseURL + '/editor')
     await expect(frame(page).locator('#socket')).toHaveText('open')
-    await expect(page.getByRole('banner')).toHaveCount(0)
+    const header = page.getByRole('banner')
+    const back = header.getByRole('button', { name: 'Back', exact: true })
+    await expect(back).toBeInViewport({ ratio: 1 })
     const editor = (await page.locator('iframe[title="VS Code"]').boundingBox())!
     const dock = (await page.getByRole('navigation', { name: 'Mobile primary' }).boundingBox())!
-    expect(editor.y).toBe(0)
+    const top = (await header.boundingBox())!
+    expect(editor.y).toBe(top.y + top.height)
     expect(editor.y + editor.height).toBeLessThanOrEqual(dock.y)
     expect(dock.y - editor.y - editor.height).toBeLessThan(24)
+    await back.tap()
+    await expect(page).toHaveURL(loadState().baseURL + '/')
     await context.close()
   })
 

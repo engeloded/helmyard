@@ -292,7 +292,8 @@ export function SessionDetailPage() {
   }
   const isWide = useWideScreen()
   const hasSidebar = useSidebarLayout()
-  const backButton = IN_PANE ? <BackButton /> : hasSidebar ? null : <ToList from={sessionId} />
+  const backButton = (IN_PANE || !hasSidebar) && <BackButton iconOnly />
+  const sessionsButton = !IN_PANE && !hasSidebar && <ToList from={sessionId} />
   const [changed, setChanged] = useState<{ id: string; files: number } | null>(null)
   const onCount = useCallback((files: number) => setChanged({ id: sessionId, files }), [sessionId])
   const stamp = currentSession ? `${currentSession.state} ${currentSession.updated_at} ${currentSession.agent_exited} ${wait?.key ?? ''}` : ''
@@ -455,6 +456,7 @@ export function SessionDetailPage() {
       {oneLine && (
         <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0', IN_PANE && 'h-[2.625rem] pl-3 pr-1.5')}>
           {backButton}
+          {sessionsButton}
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
               {stands && <StateDot tone={LOOKS[stands].tone} label={currentSession?.agent_exited && stands === 'ended' ? 'agent ended' : LOOKS[stands].label} />}
@@ -483,9 +485,9 @@ export function SessionDetailPage() {
         </div>
       )}
       {titleHidden && !oneLine && (
-        // The line is lower than a finger needs, for the terminal's sake.
-        <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
-          <h1 className="min-w-[4ch] flex-1 truncate text-sm font-semibold">{title}</h1>
+        <div className={cn('flex shrink-0 items-center gap-2 px-2', !hasSidebar && 'h-11', hasSidebar && (aroundTerminal === 'name' ? 'h-7' : 'sr-only'))}>
+          {backButton}
+          <h1 className={cn('min-w-[4ch] flex-1 truncate text-sm font-semibold', aroundTerminal === 'nothing' && 'sr-only')}>{title}</h1>
           {aroundTerminal === 'name' && <QuotaUsed quota={isAway ? undefined : liveRow?.quota} short className="shrink-0 whitespace-nowrap text-xs font-normal text-muted-foreground" />}
           <ServerLabel of={sessionId} className="max-w-28 overflow-hidden" />
           {currentSession && !isAway && <SessionBadge compact view={stands} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
@@ -642,7 +644,7 @@ export function SessionDetailPage() {
                     titleHidden && !IN_PANE && (
                       <>
                         {sheetButton('word')}
-                        {backButton}
+                        {sessionsButton}
                       </>
                     )
                   }
