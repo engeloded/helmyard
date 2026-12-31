@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,18 +31,57 @@ type cdpMessage struct {
 	} `json:"error"`
 }
 
+type cdpSubscription struct {
+	events      chan cdpEvent
+	accept      func(cdpEvent) bool
+	byteLimit   int64
+	queuedBytes atomic.Int64
+}
+
+func (event cdpEvent) size() int64 {
+	return int64(len(event.Session) + len(event.Method) + len(event.Params))
+}
+
+// offer runs on the shared CDP reader and must never wait for a subscriber.
+func (s *cdpSubscription) offer(event cdpEvent) bool {
+	if s.accept != nil && !s.accept(event) {
+		return true
+	}
+	if s.byteLimit > 0 && s.queuedBytes.Add(event.size()) > s.byteLimit {
+		return false
+	}
+	select {
+	case s.events <- event:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *cdpSubscription) next(ctx context.Context) (cdpEvent, bool) {
+	select {
+	case <-ctx.Done():
+		return cdpEvent{}, false
+	case event, ok := <-s.events:
+		if ok && s.byteLimit > 0 {
+			s.queuedBytes.Add(-event.size())
+		}
+		return event, ok
+	}
+}
+
 type cdpPipe struct {
 	in, out *os.File
 	writeMu sync.Mutex
 	mu      sync.Mutex
 	next    uint64
 	pending map[uint64]chan cdpMessage
-	events  map[chan cdpEvent]func(cdpEvent) bool
+	events  map[*cdpSubscription]struct{}
 	done    chan struct{}
 }
 
 func newCDPPipe(in, out *os.File) *cdpPipe {
-	p := &cdpPipe{in: in, out: out, pending: make(map[uint64]chan cdpMessage), events: make(map[chan cdpEvent]func(cdpEvent) bool), done: make(chan struct{})}
+	p := &cdpPipe{in: in, out: out, pending: make(map[uint64]chan cdpMessage), events: make(map[*cdpSubscription]struct{}), done: make(chan struct{})}
 	go p.read()
 	return p
 }
@@ -58,29 +98,32 @@ func (p *cdpPipe) close() {
 	_ = p.in.Close()
 	_ = p.out.Close()
 	for listener := range p.events {
-		close(listener)
+		close(listener.events)
 		delete(p.events, listener)
 	}
 }
 
-func (p *cdpPipe) listen() (<-chan cdpEvent, func()) { return p.listenFor(nil) }
-
 func (p *cdpPipe) listenFor(accept func(cdpEvent) bool) (<-chan cdpEvent, func()) {
-	ch := make(chan cdpEvent, 128)
+	subscription, unsubscribe := p.subscribe(128, 0, accept)
+	return subscription.events, unsubscribe
+}
+
+func (p *cdpPipe) subscribe(capacity int, byteLimit int64, accept func(cdpEvent) bool) (*cdpSubscription, func()) {
+	s := &cdpSubscription{events: make(chan cdpEvent, capacity), accept: accept, byteLimit: byteLimit}
 	p.mu.Lock()
 	select {
 	case <-p.done:
-		close(ch)
+		close(s.events)
 	default:
-		p.events[ch] = accept
+		p.events[s] = struct{}{}
 	}
 	p.mu.Unlock()
-	return ch, func() {
+	return s, func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		if _, ok := p.events[ch]; ok {
-			delete(p.events, ch)
-			close(ch)
+		if _, ok := p.events[s]; ok {
+			delete(p.events, s)
+			close(s.events)
 		}
 	}
 }
@@ -114,15 +157,10 @@ func (p *cdpPipe) deliver(msg cdpMessage) {
 		}
 		return
 	}
-	for ch, accept := range p.events {
-		if accept != nil && !accept(msg.cdpEvent) {
-			continue
-		}
-		select {
-		case ch <- msg.cdpEvent:
-		default:
-			close(ch)
-			delete(p.events, ch)
+	for listener := range p.events {
+		if !listener.offer(msg.cdpEvent) {
+			close(listener.events)
+			delete(p.events, listener)
 		}
 	}
 }

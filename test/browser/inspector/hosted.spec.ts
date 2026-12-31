@@ -53,8 +53,11 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
   const workerContexts = new Set<string>()
   const committedURLs = new Set<string>()
   const documentResponses = new Set<string>()
+  const burstResponses = new Set<string>()
+  let inspectorClosed = false
   page.on('websocket', (socket) => {
     if (!new URL(socket.url()).pathname.endsWith('/browser/inspect')) return
+    socket.on('close', () => { inspectorClosed = true })
     const sent = new Map<number, string>()
     if (process.env.HELMYARD_INSPECTOR_TRACE) {
       socket.on('framesent', ({ payload }) => {
@@ -73,6 +76,10 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
       }
       if (message.method === 'Network.responseReceived' && message.params.type === 'Document') {
         documentResponses.add(message.params.response.url)
+      }
+      if (message.method === 'Network.responseReceived' && message.params.response.status === 200 &&
+        message.params.response.url.startsWith(origin + '/response?burst=')) {
+        burstResponses.add(message.params.response.url)
       }
       if (message.sessionId && message.method === 'Runtime.executionContextCreated') {
         workerContexts.add(message.sessionId)
@@ -109,6 +116,8 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
   await toggle.click()
   const inspector = page.frameLocator('iframe[title="Chromium DevTools"]')
   await expect(inspector.getByRole('tab', { name: 'Elements', exact: true })).toBeVisible()
+  expect(page.context().pages()).toEqual([page])
+  await expect(pixels).toBeVisible()
   const screencast = inspector.getByRole('button', { name: 'Toggle screencast' })
   if (await screencast.count() && await screencast.getAttribute('aria-pressed') === 'true') await screencast.click()
   await selectTab(inspector, 'Elements')
@@ -120,6 +129,12 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
   console.log('Elements CSS mutation, Console evaluation and same-origin frame')
 
   await checkNetwork(page, inspector)
+  const burstSize = 600
+  await consoleCommand(page, inspector,
+    `void Promise.all(Array.from({ length: ${burstSize} }, (_, index) => fetch('/response?burst=' + index))); 'burst started'`,
+    'burst started')
+  await expect.poll(() => inspectorClosed ? 'DevTools disconnected' : burstResponses.size).toBe(burstSize)
+  await consoleCommand(page, inspector, 'document.title + "-after-burst"', 'Hosted fixture-after-burst')
   await checkSources(page, inspector)
   await checkApplication(inspector, browserName === 'firefox')
   await checkEmulation(page, inspector)
