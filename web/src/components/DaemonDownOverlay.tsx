@@ -21,7 +21,7 @@ export function DaemonDownOverlay({ lastContactAgo }: Props) {
           </p>
         </div>
         <p className="text-muted-foreground text-sm">
-          The Helmyard daemon is not responding.
+          The SessionBay daemon is not responding.
           <br />
           Start the daemon and this page will automatically reconnect.
         </p>

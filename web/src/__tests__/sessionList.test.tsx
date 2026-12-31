@@ -400,7 +400,7 @@ describe('with a connected server, as the shell tells of it', () => {
   it('says how many sessions are of a kind that is not known here', async () => {
     world.servers = [server({ left_out: 1 })]
     await show()
-    expect(screen.getByText(/attic has 1 session of a kind that this Helmyard does not know/)).toBeInTheDocument()
+    expect(screen.getByText(/attic has 1 session of a kind that this SessionBay does not know/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Try attic/ })).toBeNull()
   })
 })

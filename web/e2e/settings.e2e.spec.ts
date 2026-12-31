@@ -95,7 +95,7 @@ test('shows the shared GPU setup command and replaces it when a reboot is needed
 
   graphicsSetup = 'restart_required'
   await expect(card.getByText('GPU setup is complete')).toBeVisible()
-  await expect(card.getByText(/Reboot the Helmyard host when convenient/)).toBeVisible()
+  await expect(card.getByText(/Reboot the SessionBay host when convenient/)).toBeVisible()
   await expect(card.getByRole('button', { name: 'Copy the command' })).toHaveCount(0)
 })
 
@@ -106,7 +106,7 @@ test('Save and apply changes the palette of the open page, without a reload', as
   await startDaemon(run.state, new URL(run.state.apiURL).host)
   await open(page, isMobile)
   const colour = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor + getComputedStyle(document.documentElement).getPropertyValue('--background'))
-  await expect(page.locator('html')).toHaveAttribute('data-palette', 'fern')
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'bay')
   const before = await colour()
   await page.evaluate(() => Object.assign(window, { notReloaded: true }))
   await go(page, 'General')

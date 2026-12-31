@@ -117,9 +117,9 @@ type Config struct {
 	// Version and Commit are the program's.
 	Version string
 	Commit  string
-	// ServerID is what other Helmyards know this one by, and ServerName what they call it at first.
+	// ServerID is what other SessionBays know this one by, and ServerName what they call it at first.
 	ServerID, ServerName string
-	// Servers are the other Helmyards that this one reaches; nil has none.
+	// Servers are the other SessionBays that this one reaches; nil has none.
 	Servers Servers
 	// Remote is the record of the remote access that was there at the start, nil without one.
 	Remote *remote.Record

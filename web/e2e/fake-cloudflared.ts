@@ -6,7 +6,7 @@ import * as path from 'node:path'
 
 const ID = '11111111-2222-4333-8444-555555555555'
 
-/** It keeps what Cloudflare would in its own folder, and ends with an error at every command that Helmyard
+/** It keeps what Cloudflare would in its own folder, and ends with an error at every command that SessionBay
  *  has no need of. */
 const CLOUDFLARED = `#!/bin/sh
 here=$(dirname "$0")

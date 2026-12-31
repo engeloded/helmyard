@@ -15,7 +15,7 @@ export function openServerEnrollment(server: ServerEnrollment, onEvent: (event: 
       if (!['prompt', 'notice', 'review', 'added', 'error'].includes(event.type)) throw new Error()
     } catch {
       close()
-      onEvent({ type: 'error', error: 'Helmyard sent an unexpected SSH setup response' })
+      onEvent({ type: 'error', error: 'SessionBay sent an unexpected SSH setup response' })
       return
     }
     onEvent(event)

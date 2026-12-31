@@ -36,13 +36,13 @@ function Result({ outcome, look, way }: { outcome: Outcome; look: string; way: R
       return (
         <p role="status" data-restarting className="flex items-center gap-2 font-medium">
           <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
-          Helmyard restarts. This page goes on by itself. The sessions keep running.
+          SessionBay restarts. This page goes on by itself. The sessions keep running.
         </p>
       )
     case 'moved':
       return (
         <p role="status" data-restarting>
-          <strong className="font-semibold">Saved. Helmyard moves to port {outcome.port}, so this page ends here.</strong> Run {command('helmyard login')} on the machine and open the link it prints.{then}
+          <strong className="font-semibold">Saved. SessionBay moves to port {outcome.port}, so this page ends here.</strong> Run {command('helmyard login')} on the machine and open the link it prints.{then}
         </p>
       )
     case 'by-hand':
@@ -54,7 +54,7 @@ function Result({ outcome, look, way }: { outcome: Outcome; look: string; way: R
     case 'late':
       return (
         <p role="alert">
-          <strong className="font-semibold">Helmyard has not come back.</strong> Look at it on the machine: {command(look)}. The old configuration is kept beside the new one.
+          <strong className="font-semibold">SessionBay has not come back.</strong> Look at it on the machine: {command(look)}. The old configuration is kept beside the new one.
         </p>
       )
   }
@@ -125,7 +125,7 @@ export function SetupPage() {
         <div className="space-y-5">
           {!hooks.items && !hooks.failure && <p className="animate-pulse text-muted-foreground">Looking at the hooks…</p>}
           <AgentHooks hooks={hooks} />
-          {hooksDone && <p>The hooks are in place, so Helmyard can tell when an agent needs you.</p>}
+          {hooksDone && <p>The hooks are in place, so SessionBay can tell when an agent needs you.</p>}
           {hasEditor && <EditorSetup editor={editor} />}
           <BrowserRuntimeCard />
         </div>
@@ -147,7 +147,7 @@ export function SetupPage() {
           {changes.length > 0 && (
             <>
               <p className="break-words">
-                This is written to <code className="break-all font-mono text-[13px]">{file.path}</code>, and Helmyard restarts. The sessions keep running.
+                This is written to <code className="break-all font-mono text-[13px]">{file.path}</code>, and SessionBay restarts. The sessions keep running.
               </p>
               <ul className="space-y-2">
                 {changes.map(({ what, is }) => (
@@ -229,7 +229,7 @@ export function SetupPage() {
           )}
         </div>
       )}
-      {!outcome && isLast && editorBusy && <p className="px-1.5 text-sm text-muted-foreground">You can finish once VS Code is done, since Helmyard may restart then.</p>}
+      {!outcome && isLast && editorBusy && <p className="px-1.5 text-sm text-muted-foreground">You can finish once VS Code is done, since SessionBay may restart then.</p>}
     </div>
   )
 }

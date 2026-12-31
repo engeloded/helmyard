@@ -5,7 +5,7 @@ export interface UpdateStatus {
   check: boolean
   /** A newer release, and the page with its notes. */
   offer?: { version: string; notes: string }
-  /** What to do where Helmyard cannot update itself. */
+  /** What to do where SessionBay cannot update itself. */
   by_hand?: string
   checked_at?: string
   error?: string

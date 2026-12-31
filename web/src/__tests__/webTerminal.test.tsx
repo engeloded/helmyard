@@ -599,11 +599,11 @@ describe('WebTerminal — day and night', () => {
   it('recolours the open terminal when the mode changes, and does not open another', () => {
     open()
     const term = lastTerm.current!
-    expect(term.options).toMatchObject({ theme: { background: '#070b09' }, minimumContrastRatio: 1 })
+    expect(term.options).toMatchObject({ theme: { background: '#080e16' }, minimumContrastRatio: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'mode' }))
     expect(term.options).toMatchObject({ theme: { background: '#ffffff' }, minimumContrastRatio: 4.5 })
     fireEvent.click(screen.getByRole('button', { name: 'mode' }))
-    expect(term.options).toMatchObject({ theme: { background: '#070b09' }, minimumContrastRatio: 1 })
+    expect(term.options).toMatchObject({ theme: { background: '#080e16' }, minimumContrastRatio: 1 })
     expect(lastTerm.current).toBe(term)
   })
 })

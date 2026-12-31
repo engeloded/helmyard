@@ -32,7 +32,7 @@ func (s *Server) browserTable() map[string]http.HandlerFunc {
 
 func (s *Server) browserLogin(w http.ResponseWriter, r *http.Request, desktop bool) bool {
 	if loginOf(r) == "" {
-		writeJSON(w, http.StatusForbidden, apiError{Error: "Open Browser from a logged-in Helmyard page"})
+		writeJSON(w, http.StatusForbidden, apiError{Error: "Open Browser from a logged-in SessionBay page"})
 		return false
 	}
 	agent := strings.ToLower(r.UserAgent())
@@ -50,7 +50,7 @@ func (s *Server) browserLogin(w http.ResponseWriter, r *http.Request, desktop bo
 
 func browserSameOrigin(w http.ResponseWriter, r *http.Request) bool {
 	if len(r.Header.Values("Origin")) != 1 || !enrollmentOrigin(r) {
-		writeJSON(w, http.StatusForbidden, apiError{Error: "Open Browser from this Helmyard's own page"})
+		writeJSON(w, http.StatusForbidden, apiError{Error: "Open Browser from this SessionBay's own page"})
 		return false
 	}
 	return true
@@ -88,7 +88,7 @@ func (s *Server) browserJob(w http.ResponseWriter, r *http.Request, action, vers
 	defer s.updateMu.Unlock()
 	if s.appUpdateRunning() {
 		done()
-		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard is updating: try again when it is done", Reason: "update_busy"})
+		writeJSON(w, http.StatusConflict, apiError{Error: "SessionBay is updating: try again when it is done", Reason: "update_busy"})
 		return
 	}
 	if err := s.browser.StartRuntimeJob(action, version, done); err != nil {

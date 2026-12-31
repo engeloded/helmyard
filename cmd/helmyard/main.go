@@ -53,7 +53,7 @@ const usageText = `usage:
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   helmyard browser setup                   install Chromium and offer optional GPU setup
   helmyard login                           a code and links that log a browser in
-  helmyard network                         how to open Helmyard from another computer: directly at one address
+  helmyard network                         how to open SessionBay from another computer: directly at one address
                                            of this machine, over plain HTTP, or through SSH
       [--listen ADDRESS [--public]]        does it without asking; --public is for an address that may be
                                            reached from the internet, and 127.0.0.1 closes the network again
@@ -73,7 +73,7 @@ const usageText = `usage:
                                            a session goes on with what it had, or with these
   helmyard resume [--agent NAME] [--search WORDS] [--model M] [--effort E] [--permissions P]
                                            choose one of an agent's past conversations on this machine,
-                                           also one that Helmyard never started; without a terminal it
+                                           also one that SessionBay never started; without a terminal it
                                            only lists them
   helmyard resume --agent NAME ID [--model M] [--effort E] [--permissions P]
                                            goes on with the conversation of that id
@@ -95,15 +95,15 @@ const usageText = `usage:
   helmyard message status ID | wait ID [--timeout 10m] | cancel ID | list [--session ID]
                                            "delivered" means that the session started a turn on it, not
                                            that the work is done. After "unclear", look before you resend.
-  helmyard servers [list]                  the other Helmyards that this one reaches
+  helmyard servers [list]                  the other SessionBays that this one reaches
   helmyard servers add ADDRESS [--name N] [--use-my-ssh]
                                            ADDRESS is what you give to ssh: my-server, me@my-server, or
                                            ssh://me@my-server:2222 for another port. It shows what it
                                            would change there and asks first; --use-my-ssh changes nothing
                                            there, and needs an SSH setup that works without typing
   helmyard servers remove NAME
-  helmyard peers [list] | remove NAME      the other Helmyards that may use this one
-  helmyard bridge [--peer NAME]            what another Helmyard starts here over SSH; not for typing
+  helmyard peers [list] | remove NAME      the other SessionBays that may use this one
+  helmyard bridge [--peer NAME]            what another SessionBay starts here over SSH; not for typing
   login, logout, remote and the session commands take --json.
 `
 

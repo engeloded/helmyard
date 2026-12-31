@@ -31,7 +31,7 @@ export function useWaitingMail(sessionId: string, live: SessionMessage[] | undef
 }
 
 const senderOf = (m: Pick<SessionMessage, 'kind' | 'from' | 'from_name'>) =>
-  m.kind === 'notice' ? 'Helmyard' : m.from ? (m.from_name ?? m.from) : 'a program'
+  m.kind === 'notice' ? 'SessionBay' : m.from ? (m.from_name ?? m.from) : 'a program'
 
 /** WaitingMail is a button that says how many messages of other sessions wait to be typed into this
  *  one. The list opens over the page, so that it never changes the terminal's size. */

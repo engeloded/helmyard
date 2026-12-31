@@ -33,13 +33,13 @@ export function useUpdatePrompt(update: UpdateStatus | undefined, toast: ToastFn
         const begun = (await startUpdate(version)).job
         if (begun) following.current = Date.parse(begun.started_at)
       } catch (error) {
-        toast({ key: HELMYARD_UPDATE_PROGRESS, title: 'Helmyard was not updated', description: errorMessage(error), variant: 'destructive' })
+        toast({ key: HELMYARD_UPDATE_PROGRESS, title: 'SessionBay was not updated', description: errorMessage(error), variant: 'destructive' })
       }
     }
     toast({
       key: HELMYARD_UPDATE_OFFER,
-      title: `Helmyard ${version} is available`,
-      description: byHand ? `You have ${current}. Helmyard cannot update itself here: ${byHand}` : `You have ${current}. ${RESTARTS}`,
+      title: `SessionBay ${version} is available`,
+      description: byHand ? `You have ${current}. SessionBay cannot update itself here: ${byHand}` : `You have ${current}. ${RESTARTS}`,
       link: notes ? { label: 'Release notes', href: notes } : undefined,
       action: byHand ? undefined : { label: 'Update', onClick: () => void start() },
       decline: 'Later',

@@ -22,7 +22,7 @@ const (
 	editorHint = "helmyard editor status"
 
 	editorLogin = `<!DOCTYPE html>
-<html lang="en"><meta charset="utf-8"><title>Helmyard</title>
+<html lang="en"><meta charset="utf-8"><title>SessionBay</title>
 <p>Not logged in. <a href="/login" target="_top">Log in</a>, then open this page again.</p>
 </html>
 `

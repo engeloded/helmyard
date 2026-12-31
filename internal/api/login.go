@@ -155,7 +155,7 @@ func (s *Server) StripCookie(r *http.Request) {
 	r.Header["Cookie"] = kept
 }
 
-// commandLine refuses a browser and another Helmyard what only the holder of the token may do.
+// commandLine refuses a browser and another SessionBay what only the holder of the token may do.
 func commandLine(w http.ResponseWriter, r *http.Request) bool {
 	if loginOf(r) == "" && !isPeer(r) {
 		return true
@@ -188,7 +188,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 	}
 	s.firstLook(r.Context())
 	if origin != "" && !slices.Contains(remote.HTTPS(s.origins()), origin) {
-		writeError(w, r, invalidRequest("Helmyard is not reached at this address over https"))
+		writeError(w, r, invalidRequest("SessionBay is not reached at this address over https"))
 		return
 	}
 	_, done, ok := s.act(w, r)

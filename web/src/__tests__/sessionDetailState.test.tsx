@@ -166,7 +166,7 @@ describe('SessionDetailPage — state and actions', () => {
   it('names the page after the session', async () => {
     mockSession = makeSession({ name: 'my session' })
     renderDetail()
-    await waitFor(() => expect(document.title).toBe('my session · Helmyard'))
+    await waitFor(() => expect(document.title).toBe('my session · SessionBay'))
   })
 
   it.each([

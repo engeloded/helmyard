@@ -28,7 +28,7 @@ const (
 	csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-src 'self'; frame-ancestors 'self'"
 
 	missing = `<!DOCTYPE html>
-<html lang="en"><meta charset="utf-8"><title>Helmyard</title>
+<html lang="en"><meta charset="utf-8"><title>SessionBay</title>
 <p>This program was built without its web pages. Run <code>make build</code> in the source folder and start it again.</p>
 </html>
 `

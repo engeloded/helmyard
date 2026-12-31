@@ -17,7 +17,7 @@ export function DeviceLogin({ status, toast }: { status: RemoteStatus; toast: To
         {!origin ? (
           <p className="text-muted-foreground">
             {status.way !== '' && !status.in_force ? (
-              'A QR code is there once Helmyard has restarted with the address.'
+              'A QR code is there once SessionBay has restarted with the address.'
             ) : isClosed(status) ? (
               'There is no QR code while the address is closed.'
             ) : (
@@ -35,7 +35,7 @@ export function DeviceLogin({ status, toast }: { status: RemoteStatus; toast: To
           <>
             {origins.length > 1 ? (
               <fieldset>
-                <legend className="font-medium">The device opens Helmyard at</legend>
+                <legend className="font-medium">The device opens SessionBay at</legend>
                 {origins.map((one) => (
                   <label key={one} className="min-tap-44 flex min-h-9 items-center gap-2 break-all">
                     <input type="radio" name="login-origin" className="h-4 w-4 shrink-0 accent-primary" checked={one === origin} onChange={() => setChosen(one)} />

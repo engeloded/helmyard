@@ -25,7 +25,7 @@ export const serverPath = (server: string, path: string): string => (server ? `/
 
 /** What another server sent is taken only when it has the shape that the pages rely on. */
 export function checked<T>(value: T, fits: (value: unknown) => boolean): T {
-  if (!fits(value)) throw new Error('The other server gave an answer that this Helmyard does not understand.')
+  if (!fits(value)) throw new Error('The other server gave an answer that this SessionBay does not understand.')
   return value
 }
 

@@ -58,7 +58,7 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted, way,
     onRestarted: (to, saved) => {
       setEditing(false)
       const done = to ? 'The new address is in force' : 'The address was removed'
-      toast({ title: saved ? done : 'Helmyard restarted. Look whether the address is the one you want' })
+      toast({ title: saved ? done : 'SessionBay restarted. Look whether the address is the one you want' })
       onRestarted()
     },
     onRefused: reload,
@@ -85,7 +85,7 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted, way,
                   The address that was set up is not used: {status.problem}.
                 </p>
                 {status.newer ? (
-                  <p>Update Helmyard, or go back to the version that made it.</p>
+                  <p>Update SessionBay, or go back to the version that made it.</p>
                 ) : (
                   <Button variant="outline" className="min-tap-44" disabled={busy} onClick={() => setRemoving(true)}>
                     Remove
@@ -94,7 +94,7 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted, way,
               </div>
             )}
             {status.way === '' && !status.in_force && !status.problem && (
-              <p className="[overflow-wrap:anywhere]">The former address stays in force until Helmyard restarts.{status.restart.how ? ` ${sentence(status.restart.how)}` : ''}</p>
+              <p className="[overflow-wrap:anywhere]">The former address stays in force until SessionBay restarts.{status.restart.how ? ` ${sentence(status.restart.how)}` : ''}</p>
             )}
             <AddressWarning status={status} toast={toast} reload={reload} />
             {status.way !== '' && !editing && <AddressNow

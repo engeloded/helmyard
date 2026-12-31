@@ -308,7 +308,7 @@ interface DialogUse {
    *  without a connection this can last much longer than the daemon needs. */
   sending: boolean
   onMenuGone: () => void
-  /** Gets every look at the screen of a session that Helmyard can write to. */
+  /** Gets every look at the screen of a session that SessionBay can write to. */
   onScreen?: (screen: AgentScreen) => void
 }
 

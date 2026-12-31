@@ -95,7 +95,7 @@ describe('open in a new window', () => {
     header(true)
     // The icon alone.
     expect(screen.getByRole('button', { name: 'New window' }).textContent).toBe('')
-    pick('Helmyard')
+    pick('SessionBay')
     expect(open).toHaveBeenLastCalledWith('/', '_blank', 'noopener')
     pick('Editor')
     expect(open).toHaveBeenLastCalledWith('/editor?folder=%2Fhome%2Fme', '_blank', 'noopener')
@@ -105,7 +105,7 @@ describe('open in a new window', () => {
     media('display-mode: standalone')
     header(false)
     fireEvent.keyDown(screen.getByRole('button', { name: 'New window' }), { key: 'Enter' })
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Helmyard'])
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['SessionBay'])
   })
 
   it.each(['browser', 'standalone', 'fullscreen'])('has the control in the header of a window whose display mode is %s', (mode) => {

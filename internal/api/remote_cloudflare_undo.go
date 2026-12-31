@@ -11,7 +11,7 @@ import (
 	"github.com/engeloded/helmyard/internal/remote"
 )
 
-// spareTunnel is the tunnel that Helmyard made and the record does not name, nil for none.
+// spareTunnel is the tunnel that SessionBay made and the record does not name, nil for none.
 func (s *Server) spareTunnel() (*cloudflared.Tunnel, error) {
 	made, err := remote.MadeTunnel(s.cfg.DataDir)
 	if err != nil || made == nil {
@@ -65,7 +65,7 @@ func (s *Server) forgetTunnel(ctx context.Context) error {
 	return remote.ForgetTunnel(s.cfg.DataDir)
 }
 
-// staleNames are those that the DNS may still lead to a tunnel of Helmyard, and that no address uses. None while
+// staleNames are those that the DNS may still lead to a tunnel of SessionBay, and that no address uses. None while
 // a tunnel for them is left: the next try goes on with it.
 func (s *Server) staleNames() []string {
 	names, err := remote.Names(s.cfg.DataDir)
@@ -93,7 +93,7 @@ func (s *Server) usesName() func(remote.Name) bool {
 	return func(one remote.Name) bool { return slices.Contains(used, one.Host) }
 }
 
-// forgetNames is for the user who has deleted at Cloudflare what Helmyard cannot.
+// forgetNames is for the user who has deleted at Cloudflare what SessionBay cannot.
 func (s *Server) forgetNames(w http.ResponseWriter, r *http.Request) {
 	_, done, ok := s.act(w, r)
 	if !ok {

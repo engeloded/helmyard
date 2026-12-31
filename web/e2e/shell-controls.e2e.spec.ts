@@ -85,7 +85,7 @@ function openings({ isRich, mode, isTouch }: Setup, width: number): Opening[] {
   if (width >= (isTouch ? 1024 : PHONE_BELOW)) {
     const items = [
       ...(width < SIDEBAR_OPEN_FROM ? ['Overview', 'History', ...(isRich ? ['Tasks', 'Editor'] : []), 'Settings', /^Switch to (light|dark) mode$/] : []),
-      'New Helmyard window',
+      'New SessionBay window',
       ...(isRich ? ['New editor window'] : []),
       ...(hasInstall(mode) ? ['Install app'] : []),
       'Log out',
@@ -302,7 +302,7 @@ test('the sidebar can open another window in a tab, the app and full screen', as
       await page.goto(baseURL)
       await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'More', exact: true }).click()
       await expect(page.getByRole('menuitem', { name: 'New editor window' })).toBeVisible()
-      const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'New Helmyard window' }).click()])
+      const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('menuitem', { name: 'New SessionBay window' }).click()])
       await expect(other).toHaveURL(baseURL + '/')
       await page.unrouteAll({ behavior: 'ignoreErrors' })
       await context.close()

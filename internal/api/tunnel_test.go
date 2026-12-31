@@ -132,20 +132,20 @@ func TestWhatElseIsRefusedInTheTunnel(t *testing.T) {
 		"another site's":      {with("Sec-Fetch-Site", "cross-site"), 401},
 		"the command line":    {func(q *http.Request) { q.Header.Del("Cookie"); q.Header.Set(tokenHeader, testToken) }, 401},
 		"an empty one":        {func(q *http.Request) { q.Header.Del("Cookie"); q.Header.Set(tokenHeader, "") }, 401},
-		"another Helmyard":    {with(peer.SecretHeader, "x"), 401},
+		"another SessionBay":    {with(peer.SecretHeader, "x"), 401},
 		"a change, no origin": {func(q *http.Request) { q.Method = "POST" }, 401},
 	} {
 		if status, body := r.call("GET", "/api/sessions", "", r.through(team, cookied(cookie), c.change)); status != c.want {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
 	}
-	// A real connection of another Helmyard, a real hook of an agent and what only the command line may.
+	// A real connection of another SessionBay, a real hook of an agent and what only the command line may.
 	tunnel := r.http.Config.Handler
 	r.http.Config.Handler = r.server.Handler()
 	registration, _ := r.connectPeer()
 	r.http.Config.Handler = tunnel
 	if status, _ := r.call("GET", "/api/sessions", "", r.through(team, with(peer.SecretHeader, registration.Secret))); status != 401 {
-		t.Errorf("another Helmyard: %d", status)
+		t.Errorf("another SessionBay: %d", status)
 	}
 	if status, _ := r.call("POST", chat.DraftPath("a"), "{}", r.through(team, with(chat.DraftHeader, testDraftKey.Secret("a")))); status != 401 {
 		t.Errorf("a hook: %d", status)

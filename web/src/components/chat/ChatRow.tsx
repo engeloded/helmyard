@@ -98,7 +98,7 @@ function UserMessage({ entry, conversation }: { entry: ChatEntry; conversation: 
   )
 }
 
-/** OthersMessage is what another session or Helmyard wrote to the agent. It must not look like the
+/** OthersMessage is what another session or SessionBay wrote to the agent. It must not look like the
  *  user's own words, so it says who wrote it and stands on the other side. */
 function OthersMessage({ entry, conversation }: { entry: ChatEntry; conversation: string }) {
   return (

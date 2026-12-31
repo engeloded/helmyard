@@ -164,7 +164,7 @@ describe('setting up', () => {
     ['something_else', 'something else answers', 'tailscale serve status'],
     ['host_changed', 'changes the name of the host', 'helmyard doctor'],
     ['check_runs', 'being changed already', 'Wait some seconds'],
-    ['newer_record', 'made by a newer version', 'Update Helmyard'],
+    ['newer_record', 'made by a newer version', 'Update SessionBay'],
     ['broken_record', 'the record is broken', 'Remove the record'],
     ['invalid_config', 'the file is not valid', 'Settings, under File'],
     ['editor_busy', 'VS Code is being installed', 'when that is done'],
@@ -215,11 +215,11 @@ describe('setting up', () => {
     api.set.mockResolvedValue({ restarting: true, started_at: 't1' })
     await ready()
     press('Set up')
-    expect(await screen.findByText(/Helmyard restarts/)).toBeInTheDocument()
+    expect(await screen.findByText(/SessionBay restarts/)).toBeInTheDocument()
     api.get.mockResolvedValue(tailnetSetUp({ started_at: 't2' }))
     await waitFor(() => expect(api.restarted).toHaveBeenCalled(), { timeout: 5000 })
     expect(await screen.findByRole('button', { name: 'Show a login code' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Address' })).toHaveTextContent('Tailscale leads it to this Helmyard')
+    expect(screen.getByRole('region', { name: 'Address' })).toHaveTextContent('Tailscale leads it to this SessionBay')
   }, 10_000)
 })
 
@@ -264,7 +264,7 @@ describe('set up through Tailscale', () => {
   })
 
   it('says that a public address is closed until that is undone', async () => {
-    const warning = 'Tailscale Funnel opens port 7443 to the whole internet, so Helmyard has closed this address: turn Funnel off for it'
+    const warning = 'Tailscale Funnel opens port 7443 to the whole internet, so SessionBay has closed this address: turn Funnel off for it'
     api.get.mockResolvedValue(tailnetSetUp({ warning, origins: [] }))
     const panel = await show()
     const alert = screen.getByRole('alert')

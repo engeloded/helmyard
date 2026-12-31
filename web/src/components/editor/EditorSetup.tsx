@@ -73,16 +73,16 @@ export function EditorSetup({ editor, showUpdates = false }: { editor: ReturnTyp
           )}
         </p>
       ) : (
-        <p className="text-muted-foreground">Edit the files of this machine in a page of Helmyard, in its colours. It is VS Code {offered}, a download from Microsoft, and runs as a service of its own.</p>
+        <p className="text-muted-foreground">Edit the files of this machine in a page of SessionBay, in its colours. It is VS Code {offered}, a download from Microsoft, and runs as a service of its own.</p>
       )}
       {showUpdates && installed && setup.updates && (
         <EditorUpdates status={setup.updates} license={license} busy={busy} check={editor.check} update={editor.update} />
       )}
       {!isWell && !repairCurrent && !setup.accepted && (
         <div className="space-y-2">
-          {installed && version !== offered && <p>This Helmyard comes with VS Code {offered}, whose license is asked for again.</p>}
+          {installed && version !== offered && <p>This SessionBay comes with VS Code {offered}, whose license is asked for again.</p>}
           <p className="text-muted-foreground">
-            VS Code Server is Microsoft’s program and no part of Helmyard. It may send data to Microsoft. Its license is for you alone: do not host it for others or share it with them.{' '}
+            VS Code Server is Microsoft’s program and no part of SessionBay. It may send data to Microsoft. Its license is for you alone: do not host it for others or share it with them.{' '}
             <a href={license} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-2">
               Read Microsoft’s license
             </a>

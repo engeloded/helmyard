@@ -25,7 +25,7 @@ const (
 // messages are the app's own texts: nothing of what gh or GitHub say is passed on.
 var messages = map[Reason]string{
 	ReasonNoProgram:   "The program gh is not on this machine.",
-	ReasonAuth:        `gh is not logged in, or GitHub refused the login. Run "gh auth login" on the machine that runs Helmyard.`,
+	ReasonAuth:        `gh is not logged in, or GitHub refused the login. Run "gh auth login" on the machine that runs SessionBay.`,
 	ReasonForbidden:   "GitHub does not allow this login to read pull requests.",
 	ReasonRateLimited: "GitHub asks to wait: too many requests.",
 	ReasonUnreachable: "GitHub cannot be reached.",

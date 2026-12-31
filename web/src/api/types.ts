@@ -94,7 +94,7 @@ export interface Progress {
   updated_at: string
 }
 
-/** A message from one session to another, or a notice of Helmyard about one. */
+/** A message from one session to another, or a notice of SessionBay about one. */
 export interface SessionMessage {
   id: string
   kind: 'message' | 'notice'
@@ -260,7 +260,7 @@ export interface Healthz {
   clock?: boolean
   /** VS Code, which the daemon serves at /vscode/ to a browser that is logged in. */
   editor?: { installed: boolean; running: boolean }
-  /** The version of Helmyard itself. */
+  /** The version of SessionBay itself. */
   version?: string
   /** Newer releases; absent for a build from the source. */
   update?: UpdateStatus
@@ -806,7 +806,7 @@ export interface ChatEntry {
   /** Where to resume paging in either direction around a skipped record. */
   older?: string
   newer?: string
-  /** Who wrote it, for what is of kind "user" and not the user's: another session, or Helmyard. */
+  /** Who wrote it, for what is of kind "user" and not the user's: another session, or SessionBay. */
   from?: string
   /** A message that is a shell line of the user, "! …". */
   shell?: boolean
@@ -961,7 +961,7 @@ export interface ChatSent {
   outcome: 'delivered' | 'unconfirmed' | 'refused' | 'waiting'
   /** Why nothing was typed. */
   reason?: ChatRefusal
-  /** An error the agent displayed while Helmyard was composing the message. */
+  /** An error the agent displayed while SessionBay was composing the message. */
   detail?: string
   /** The command waits in the terminal for a choice. */
   opened_menu?: boolean
@@ -1085,7 +1085,7 @@ export interface AgentScreen {
   startup_options?: { first: number; end: number; cancel: boolean; caption?: string } | null
   /** A part of the question is not here: only Terminal can have all of it. */
   cut?: boolean
-  /** The agent asks something that Helmyard does not recognise. */
+  /** The agent asks something that SessionBay does not recognise. */
   unread?: boolean
   /** What the text says of the agent's MCP servers, when it is about them. */
   servers?: ServersPage | null
@@ -1210,7 +1210,7 @@ export interface Folders {
   truncated: boolean
 }
 
-/** One program of Claude Code or Codex, and the newest version of it that Helmyard was tested with. */
+/** One program of Claude Code or Codex, and the newest version of it that SessionBay was tested with. */
 export interface AgentVersion {
   harness: Harness
   program: string

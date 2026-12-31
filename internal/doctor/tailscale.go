@@ -14,8 +14,8 @@ import (
 // tailscaleWait bounds all that doctor asks of tailscale, which can hang when its service does.
 const tailscaleWait = 8 * time.Second
 
-// tailscaleEntry looks at what Tailscale serves for this Helmyard now. It needs no daemon, and asks nothing
-// of the program when Helmyard never had it serve anything.
+// tailscaleEntry looks at what Tailscale serves for this SessionBay now. It needs no daemon, and asks nothing
+// of the program when SessionBay never had it serve anything.
 func (h *Host) tailscaleEntry(ctx context.Context) []Check {
 	if h.Tailscale == nil {
 		return nil
@@ -72,7 +72,7 @@ func (h *Host) lookAt(ctx context.Context, at tailscale.Place) []Check {
 	case entry == tailscale.Foreign:
 		return warn("Tailscale serves something else at "+at.Origin()+" now", "helmyard remote, and take another port")
 	case entry == tailscale.Public:
-		return []Check{{remoteArea, Fail, "Tailscale Funnel opens " + at.Origin() + " to the whole internet, so Helmyard closes it",
+		return []Check{{remoteArea, Fail, "Tailscale Funnel opens " + at.Origin() + " to the whole internet, so SessionBay closes it",
 			fmt.Sprintf("turn Funnel off for port %d; tailscale funnel status shows it", at.Port)}}
 	}
 	return nil
@@ -104,7 +104,7 @@ func (h *Host) leftover(ctx context.Context, at tailscale.Place) []Check {
 	case view.Entry == tailscale.Ours || view.Entry == tailscale.Public:
 		return []Check{{remoteArea, Warn, at.Origin() + " is still served for an address that is gone", at.OffCommand()}}
 	case view.LeadsHere:
-		return []Check{{remoteArea, Warn, at.Origin() + " is of an address that is gone. You changed what Tailscale serves there, and it still leads to Helmyard", at.OffCommand()}}
+		return []Check{{remoteArea, Warn, at.Origin() + " is of an address that is gone. You changed what Tailscale serves there, and it still leads to SessionBay", at.OffCommand()}}
 	}
 	return nil
 }

@@ -4,7 +4,7 @@ import type { PullList } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/errorMessage'
 
-export const ASKS_GITHUB = 'Shows your open pull requests and which failed or can be merged. Helmyard asks GitHub through gh, with the login it has on this machine, and stores no token.'
+export const ASKS_GITHUB = 'Shows your open pull requests and which failed or can be merged. SessionBay asks GitHub through gh, with the login it has on this machine, and stores no token.'
 
 /** Turns the reading of GitHub on or off, and hands the daemon's answer to whoever shows the list. */
 export function GitHubButton({ on, take }: { on: boolean; take: (read: () => Promise<PullList>) => Promise<void> }) {

@@ -50,18 +50,18 @@ interface PushPayload {
 self.addEventListener('push', (event: PushEvent) => {
   let payload: PushPayload
   try {
-    payload = event.data ? (event.data.json() as PushPayload) : { title: 'Helmyard', body: '' }
+    payload = event.data ? (event.data.json() as PushPayload) : { title: 'SessionBay', body: '' }
   } catch {
     // The daemon always sends JSON; a non-JSON body is a protocol drift — fall
     // back to a bare title so the push is still visible (rather than dropped).
-    payload = { title: 'Helmyard', body: event.data ? event.data.text() : '' }
+    payload = { title: 'SessionBay', body: event.data ? event.data.text() : '' }
   }
-  const title = payload.title || 'Helmyard'
+  const title = payload.title || 'SessionBay'
   // The tag deduplicates per session: a new question for the same session replaces
   // the original needs-you ping rather than stacking beside it. Falls back to
   // the edge when no session identity is present (so different edges still
   // render separately). A tag of the daemon's goes first: two new devices are two.
-  const tag = payload.tag || payload.ledger_id || payload.session_id || payload.edge || 'Helmyard'
+  const tag = payload.tag || payload.ledger_id || payload.session_id || payload.edge || 'SessionBay'
   // The standard TS DOM lib's NotificationOptions type omits a few Web
   // Notification properties the SW uses (renotify is part of the Web
   // Notifications spec — the tag + renotify pair is how a new question replaces

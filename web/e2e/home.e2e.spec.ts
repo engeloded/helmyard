@@ -193,7 +193,7 @@ test('first use keeps welcome first with the clock off and opens the launch dial
     await page.context().addCookies(run.cookies)
     await authenticate(page)
     const main = page.getByRole('main')
-    await expect(main.getByText('Welcome to Helmyard.')).toBeVisible()
+    await expect(main.getByText('Welcome to SessionBay.')).toBeVisible()
     await expect(main.locator('time[data-clock]')).toHaveCount(0)
     await expect(main.getByText('Nothing needs your attention.')).toBeVisible()
     await main.getByRole('button', { name: 'Choose the folder, the model and the first message' }).click()

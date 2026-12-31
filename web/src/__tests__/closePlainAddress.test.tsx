@@ -57,8 +57,8 @@ describe('Close the plain address: the card', () => {
 
   it('says what closing does, shortly', async () => {
     await show()
-    expect(card()).toHaveTextContent('Others on the network can still open Helmyard over plain http at port 7171.')
-    expect(card()).toHaveTextContent(`Then only ${ORIGIN} and the computer that runs Helmyard lead here. Sessions keep running.`)
+    expect(card()).toHaveTextContent('Others on the network can still open SessionBay over plain http at port 7171.')
+    expect(card()).toHaveTextContent(`Then only ${ORIGIN} and the computer that runs SessionBay lead here. Sessions keep running.`)
     expect(card()).not.toHaveTextContent('0.0.0.0')
     expect(card()).not.toHaveTextContent('another computer')
     expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()
@@ -66,7 +66,7 @@ describe('Close the plain address: the card', () => {
 
   it('names every address that goes on working, and which of them may not', async () => {
     await show(setUp({ open_listen: '0.0.0.0:7171', origins: ['https://a.example.com', ORIGIN, 'https://b.example.com'] }))
-    expect(card()).toHaveTextContent(`Then only https://a.example.com, ${ORIGIN}, https://b.example.com and the computer that runs Helmyard lead here.`)
+    expect(card()).toHaveTextContent(`Then only https://a.example.com, ${ORIGIN}, https://b.example.com and the computer that runs SessionBay lead here.`)
     expect(card()).toHaveTextContent('If the proxy of https://a.example.com or https://b.example.com runs on another computer, that address stops working.')
   })
 })
@@ -78,7 +78,7 @@ describe('Close the plain address: the click', () => {
     api.getConfig.mockResolvedValueOnce(file()).mockRejectedValueOnce(new Error('away')).mockResolvedValue(saved({ started_at: 't2', restart: { needed: false, available: true } }))
     await press()
     expect(api.saveConfig).toHaveBeenCalledWith(CLOSED, 'r1')
-    expect(card()).toHaveTextContent('Helmyard restarts')
+    expect(card()).toHaveTextContent('SessionBay restarts')
     await tick(1000)
     await tick(1000)
     expect(api.closed).toHaveBeenCalled()
@@ -195,7 +195,7 @@ describe('Close the plain address: the click', () => {
     expect(api.applyConfig).toHaveBeenCalled()
   })
 
-  it('says how to restart where Helmyard cannot do it', async () => {
+  it('says how to restart where SessionBay cannot do it', async () => {
     api.saveConfig.mockResolvedValue(saved({ restart: { needed: true, available: false, how: 'end helmyard serve and start it again' } }))
     await show()
     await press()
@@ -244,7 +244,7 @@ describe('Close the plain address: the click', () => {
     expect(api.applyConfig).toHaveBeenCalledTimes(1)
   })
 
-  it('says that Helmyard did not restart when no answer came and it stays', async () => {
+  it('says that SessionBay did not restart when no answer came and it stays', async () => {
     vi.useFakeTimers()
     api.applyConfig.mockRejectedValue(new TypeError('network'))
     await show()
@@ -255,13 +255,13 @@ describe('Close the plain address: the click', () => {
     expect(api.closed).not.toHaveBeenCalled()
   })
 
-  it('says that Helmyard has not come back', async () => {
+  it('says that SessionBay has not come back', async () => {
     vi.useFakeTimers()
     await show()
     api.getConfig.mockResolvedValueOnce(file()).mockRejectedValue(new Error('away'))
     await press()
     for (let i = 0; i < 95; i++) await tick(1000)
-    expect(card()).toHaveTextContent('Helmyard has not come back')
+    expect(card()).toHaveTextContent('SessionBay has not come back')
   })
 })
 
@@ -324,7 +324,7 @@ describe('Close the plain address: after the daemon started anew', () => {
     api.getConfig.mockResolvedValueOnce(file()).mockRejectedValue(new Error('away'))
     await press()
     await change(later)
-    expect(card()).toHaveTextContent('Helmyard restarts')
+    expect(card()).toHaveTextContent('SessionBay restarts')
     for (let i = 0; i < 95; i++) await tick(1000)
     expect(card()).toBeNull()
   })

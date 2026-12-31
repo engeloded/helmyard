@@ -165,11 +165,11 @@ describe('SetupPage', () => {
     const address = '10.8.0.20:7171'
     for (const by of ['', '--addr']) {
       const shown = render(<ListenStep info={{ ...info(by), listen: { address, by, waits_for: address, network: [] } }} listen={readListen(address)} onChange={() => {}} />)
-      expect(screen.getByText(/Helmyard waits for/)).toBeInTheDocument()
+      expect(screen.getByText(/SessionBay waits for/)).toBeInTheDocument()
       shown.unmount()
     }
     render(<ListenStep info={info()} listen={readListen(address)} onChange={() => {}} />)
-    expect(screen.queryByText(/Helmyard waits for/)).toBeNull()
+    expect(screen.queryByText(/SessionBay waits for/)).toBeNull()
   })
 
   it('writes only what changed, warns of plain HTTP, and says where a new port leads', async () => {
@@ -270,7 +270,7 @@ describe('SetupPage', () => {
   })
 
   it('shows why the daemon refuses, and keeps what was entered', async () => {
-    api.saveConfig.mockRejectedValue(new APIError('Helmyard could not start at 192.0.2.7:7171: taken', 409, { reason: 'listen_not_free' }))
+    api.saveConfig.mockRejectedValue(new APIError('SessionBay could not start at 192.0.2.7:7171: taken', 409, { reason: 'listen_not_free' }))
     await openAt(6)
     fireEvent.click(screen.getByRole('radio', { name: /One address/ }))
     expect(screen.getByLabelText('Address to listen at')).toHaveValue('192.0.2.7')
@@ -329,7 +329,7 @@ describe('SetupPage', () => {
   it('names the version of an agent, and warns of one that is newer than tested', async () => {
     api.getAgentVersions.mockResolvedValue([{ harness: 'claude', program: '/bin/claude', version: '9.0.0', tested: '2.1.0', newer: true, agents: ['claude'] }])
     await openAt(0)
-    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this Helmyard: Chat may misread it.')).toBeInTheDocument()
+    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this SessionBay: Chat may misread it.')).toBeInTheDocument()
   })
 
   it('does not go on with a command of which a quote is not closed', async () => {

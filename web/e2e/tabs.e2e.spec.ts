@@ -345,7 +345,7 @@ for (const width of [1200, 900]) {
     const more = open.getByRole('button', { name: 'More', exact: true })
     await expect(more).toBeInViewport({ ratio: 1 })
     await more.click()
-    await expect(page.getByRole('menuitem', { name: 'New Helmyard window' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'New SessionBay window' })).toBeVisible()
   })
 }
 

@@ -242,7 +242,7 @@ func TestAnotherHelmyardHearsOfNoDevice(t *testing.T) {
 	for name, c := range map[string]struct {
 		change func(*http.Request)
 		sees   bool
-	}{"the browser": {browser(cookie), true}, "the command line": {func(*http.Request) {}, true}, "another Helmyard": {asPeer(registration.Secret), false}} {
+	}{"the browser": {browser(cookie), true}, "the command line": {func(*http.Request) {}, true}, "another SessionBay": {asPeer(registration.Secret), false}} {
 		for _, path := range []string{"/api/notifications", "/api/notifications?limit=1"} {
 			_, raw := r.call("GET", path, "", c.change)
 			if strings.Contains(raw, "Safari on iPhone") != c.sees || strings.Contains(raw, "new_device") != c.sees {

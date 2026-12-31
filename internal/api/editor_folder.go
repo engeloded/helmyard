@@ -103,7 +103,7 @@ func (s *Server) editorFolderOf(w http.ResponseWriter, r *http.Request) {
 }
 
 // chooseEditorFolder keeps the worktree that the user wants the editor to open. "" leaves it to
-// Helmyard again. No other folder is taken than those that git lists.
+// SessionBay again. No other folder is taken than those that git lists.
 func (s *Server) chooseEditorFolder(w http.ResponseWriter, r *http.Request) {
 	row, err := s.cfg.Store.GetSession(r.PathValue("id"))
 	if err != nil {

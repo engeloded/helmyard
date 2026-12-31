@@ -52,7 +52,7 @@ export function SessionPullPart({ sessionId }: { sessionId: string }) {
           <>
             <p className="break-words font-mono text-xs">{target.repo} #{target.number}</p>
             <div className="flex flex-wrap items-center gap-1">
-              <a href={detail} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-tap-44' })}>Open in Helmyard</a>
+              <a href={detail} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-tap-44' })}>Open in SessionBay</a>
               {canSplit && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

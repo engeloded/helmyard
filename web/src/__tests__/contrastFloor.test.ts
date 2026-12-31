@@ -18,7 +18,7 @@ import {
 } from '../../scripts/contrast-floor-lint.mjs'
 import { PALETTES } from '../lib/palette'
 
-// contrast-floor-lint is the WCAG-AA guardrail for Helmyard's design tokens. These
+// contrast-floor-lint is the WCAG-AA guardrail for SessionBay's design tokens. These
 // tests pin its PURE detection core: the real index.css MUST clear the floor in BOTH
 // scopes (light + dark parity), a deliberately sub-floor token MUST fail (the ratchet
 // — a green-only lint that cannot fail is not a guardrail), and the opacity-variant

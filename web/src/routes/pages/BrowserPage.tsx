@@ -155,7 +155,7 @@ function BrowserViewer({ back }: { back: ReactNode }) {
             <AlertDialogHeader>
               <AlertDialogTitle>Allow access to this private address?</AlertDialogTitle>
               <AlertDialogDescription className="break-all">
-                Chromium wants to open {approval.origin} at {approval.addresses.join(', ')} from the Helmyard machine.
+                Chromium wants to open {approval.origin} at {approval.addresses.join(', ')} from the SessionBay machine.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

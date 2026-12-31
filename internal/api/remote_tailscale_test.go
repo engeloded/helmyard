@@ -119,7 +119,7 @@ func TestTailscaleIsSetUpChangedAndRemoved(t *testing.T) {
 	}
 	r.nothingLeft("another port", fake, "7443")
 	r.restarted()
-	// The same again changes nothing, and Helmyard still knows that it made the entry.
+	// The same again changes nothing, and SessionBay still knows that it made the entry.
 	if status, raw := r.change("PUT", "/api/remote", `{"way":"tailscale","port":443}`); status != 200 {
 		t.Fatalf("%d %s", status, raw)
 	}
@@ -226,7 +226,7 @@ func TestTailscaleWaitsForTheCertificate(t *testing.T) {
 	}
 }
 
-// What the user had before Helmyard is never taken away.
+// What the user had before SessionBay is never taken away.
 func TestAnEntryOfTheUserStays(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	fake.Write("at-7443", target)
@@ -434,7 +434,7 @@ func TestNothingStaysOpenAtAClosedAddress(t *testing.T) {
 	}
 }
 
-// What Helmyard made for the port that it had before leads to whoever has that port now.
+// What SessionBay made for the port that it had before leads to whoever has that port now.
 func TestAnotherPortOfTheDaemon(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.change("PUT", "/api/remote", putTail)
@@ -488,7 +488,7 @@ func TestAnotherPortOfTheDaemon(t *testing.T) {
 	}
 }
 
-// A setup that was stopped after it was served goes on with an entry that is still Helmyard's.
+// A setup that was stopped after it was served goes on with an entry that is still SessionBay's.
 func TestASetupThatWasStoppedGoesOn(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.check(remote.SaveUndo(r.dir, []tailscale.Place{{Name: "example.com", Port: 7443, To: testPort}}))
@@ -878,7 +878,7 @@ func TestAChangeWaitsForALook(t *testing.T) {
 	<-ended
 }
 
-// A Funnel that the user made for another address is theirs, unless something of Helmyard's is in Tailscale.
+// A Funnel that the user made for another address is theirs, unless something of SessionBay's is in Tailscale.
 func TestFunnelIsTheUsersOwnBusinessWithoutUs(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.server.cfg.Config.AllowedOrigins = []string{yard}
@@ -953,7 +953,7 @@ func TestTheLookGivesWayToAChange(t *testing.T) {
 	}
 }
 
-// The user serves the port in the moment before Helmyard does. Then the entry is theirs and stays.
+// The user serves the port in the moment before SessionBay does. Then the entry is theirs and stays.
 func TestTheUserWasFaster(t *testing.T) {
 	r, fake := tailscaleRig(t)
 	r.service.asked = func() { fake.Write("at-7443", target) } // after the look at the port

@@ -53,7 +53,7 @@ func (c claudeFiles) now(ctx context.Context) claudeNow {
 	out.MCPPath = realPath(c.state)
 	var err error
 	if out.raw, out.mode, out.doc, err = hooks.ReadJSON(path); err != nil {
-		out.Problem = "The file cannot be read as a plain JSON file. Repair it on the machine that runs Helmyard."
+		out.Problem = "The file cannot be read as a plain JSON file. Repair it on the machine that runs SessionBay."
 		return out
 	}
 	out.Models = c.models(ctx, out.doc)

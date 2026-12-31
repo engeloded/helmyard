@@ -142,7 +142,7 @@ it('never offers to run one again when nobody knows whether it ran', async () =>
   write('!ls')
   await press('Run')
   const card = screen.getByRole('region', { name: 'A command may not have run' })
-  expect(card).toHaveTextContent('Helmyard does not run it again')
+  expect(card).toHaveTextContent('SessionBay does not run it again')
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   await pass(120_000)
   expect(api.sendChatMessage).toHaveBeenCalledOnce()

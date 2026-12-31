@@ -1,6 +1,7 @@
 /** The palettes of theme.palette in the configuration, each with its background by night and by day.
  *  The browser's own bars take that colour, and they cannot read the tokens of index.css. */
 export const PALETTES = {
+  bay: { dark: '#070d13', light: '#e2ebf3' },
   fern: { dark: '#07130b', light: '#e2f3e8' },
   lichen: { dark: '#0c1307', light: '#eaf3e2' },
   lagoon: { dark: '#071311', light: '#e2f3f1' },
@@ -10,6 +11,8 @@ export const PALETTES = {
 } as const
 
 export type Palette = keyof typeof PALETTES
+
+export const DEFAULT_PALETTE: Palette = 'bay'
 
 const STORAGE_KEY = 'helmyard-palette'
 const isPalette = (name: unknown): name is Palette => typeof name === 'string' && Object.hasOwn(PALETTES, name)
@@ -25,7 +28,7 @@ export function onPalette(listener: () => void) {
 /** The palette of the page now. */
 export function currentPalette(): Palette {
   const name = document.documentElement.dataset.palette
-  return isPalette(name) ? name : 'fern'
+  return isPalette(name) ? name : DEFAULT_PALETTE
 }
 
 /** The browser's bars take the background of the page. */

@@ -42,8 +42,8 @@ const DAY: TerminalLook = {
   minimumContrastRatio: 4.5,
 };
 
-/** A neutral palette has no green in its night, as --terminal-night of index.css says. */
-const NIGHT_BACKGROUND: Partial<Record<Palette, string>> = { paper: "#0a0a0a", graphite: "#121212" };
+/** The Bay and neutral palettes have their own night backgrounds in index.css. */
+const NIGHT_BACKGROUND: Partial<Record<Palette, string>> = { bay: "#080e16", paper: "#0a0a0a", graphite: "#121212" };
 
 /** The colours of the terminal, and so of tmux in it, in the app's day or night mode. */
 export function terminalLook(isDay: boolean, palette: Palette): TerminalLook {

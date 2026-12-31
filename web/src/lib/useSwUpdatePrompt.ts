@@ -33,7 +33,7 @@ export function useSwUpdatePrompt(toast: ToastFn, reconnects: number): void {
         // The registration tells of one new version twice, and a later deploy tells again.
         key: SW_UPDATE_OFFER,
         title: 'Reload for the new version',
-        description: 'A new version of Helmyard is ready.',
+        description: 'A new version of SessionBay is ready.',
         // sticky: the user might not notice a 5s toast the moment it appears —
         // the update stays available (the waiting worker doesn't go away) so
         // the prompt should too, until the user acts or dismisses it.

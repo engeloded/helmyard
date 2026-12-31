@@ -43,7 +43,7 @@ const open = (page: Page) => page.goto(`${run.state.baseURL}/settings/remote`)
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 const choose = (page: Page) => panel(page).getByRole('radio', { name: /^Cloudflare/ }).check()
 const field = (page: Page, name: keyof typeof GIVEN) =>
-  panel(page).getByRole('textbox', { name: { origin: /address of this Helmyard/, team: /^Team name/, audience: /AUD/, email: /e-mail/ }[name] })
+  panel(page).getByRole('textbox', { name: { origin: /address of this SessionBay/, team: /^Team name/, audience: /AUD/, email: /e-mail/ }[name] })
 const names = Object.keys(GIVEN) as (keyof typeof GIVEN)[]
 async function fill(page: Page, given = GIVEN) {
   for (const name of names) await field(page, name).fill(given[name])
@@ -148,7 +148,7 @@ test('a tunnel that is set up, one that is left, and removal', async ({ page }) 
   await page.route('**/api/remote/cloudflare', (route) => route.fulfill({ json: { state: 'ready', origin: GIVEN.origin, rule } }))
 
   await open(page)
-  await expect(panel(page)).toContainText('A tunnel of Cloudflare leads it to this Helmyard')
+  await expect(panel(page)).toContainText('A tunnel of Cloudflare leads it to this SessionBay')
   await panel(page).getByRole('button', { name: 'Change' }).click()
   await expect(panel(page).getByRole('button', { name: 'Change who comes through' })).toBeEnabled()
   await kept(page)

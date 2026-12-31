@@ -123,7 +123,7 @@ func refuseTailscale(w http.ResponseWriter, err error) {
 	case errors.Is(err, tailscale.ErrMissing):
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonTailscale, Error: err.Error()})
 	case errors.Is(err, tailscale.ErrChanged):
-		writeJSON(w, http.StatusConflict, apiError{Reason: reasonLeftover, Error: err.Error() + ": take it away yourself, and have Helmyard forget it"})
+		writeJSON(w, http.StatusConflict, apiError{Reason: reasonLeftover, Error: err.Error() + ": take it away yourself, and have SessionBay forget it"})
 	default:
 		log.Printf("api: %v", err)
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonTailscale, Error: "Tailscale did not do it, or not in time. See what it says to: tailscale status"})
@@ -175,7 +175,7 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 		refuseTailscale(w, err)
 		return
 	case len(open) > 0:
-		writeJSON(w, http.StatusConflict, apiError{Reason: reasonFunnel, Error: fmt.Sprintf("Tailscale Funnel opens Helmyard to the whole internet at port %d: turn it off there first", open[0])})
+		writeJSON(w, http.StatusConflict, apiError{Reason: reasonFunnel, Error: fmt.Sprintf("Tailscale Funnel opens SessionBay to the whole internet at port %d: turn it off there first", open[0])})
 		return
 	case entry == tailscale.Public:
 		writeJSON(w, http.StatusConflict, apiError{Reason: reasonFunnel, Error: "Tailscale Funnel opens this port to the whole internet: turn it off there, or take another port"})
@@ -218,10 +218,10 @@ func (s *Server) setTailscale(w http.ResponseWriter, r *http.Request, port int, 
 	})
 }
 
-// madeBefore reports that the entry there is one that Helmyard made earlier.
+// madeBefore reports that the entry there is one that SessionBay made earlier.
 func (s *Server) madeBefore(at tailscale.Place) bool { return slices.Contains(s.made(), at) }
 
-// made are the entries that Helmyard made, or was about to make: that of the record, and those of the list,
+// made are the entries that SessionBay made, or was about to make: that of the record, and those of the list,
 // where a setup that was stopped half way left its own.
 func (s *Server) made() []tailscale.Place {
 	places, _ := remote.ToUndo(s.cfg.DataDir) // one that cannot be read refuses the change later
@@ -231,7 +231,7 @@ func (s *Server) made() []tailscale.Place {
 	return places
 }
 
-// takeOldPortAway makes room where an entry of ours leads to a port that Helmyard had before.
+// takeOldPortAway makes room where an entry of ours leads to a port that SessionBay had before.
 func (s *Server) takeOldPortAway(ctx context.Context, at tailscale.Place) error {
 	for _, old := range s.made() {
 		if old.Name != at.Name || old.Port != at.Port || old.To == at.To {
@@ -289,7 +289,7 @@ func (s *Server) checkTailscale(ctx context.Context, machine tailscale.Machine, 
 	}
 }
 
-// replaceRemote runs a change of the record. Before it, everything that Helmyard made or will make for the old
+// replaceRemote runs a change of the record. Before it, everything that SessionBay made or will make for the old
 // and the new address goes on a list. After it, all of that which the record does not name is taken away: so
 // it does not matter where a change stops.
 func (s *Server) replaceRemote(w http.ResponseWriter, r *http.Request, next *remote.Record, change func() bool) bool {
@@ -330,7 +330,7 @@ func (s *Server) replaceRemote(w http.ResponseWriter, r *http.Request, next *rem
 	return changed
 }
 
-// takeAway undoes everything that Helmyard made and the record does not name. The caller holds remoteMu.
+// takeAway undoes everything that SessionBay made and the record does not name. The caller holds remoteMu.
 func (s *Server) takeAway(ctx context.Context) error {
 	return errors.Join(s.takeEntriesAway(ctx), s.takeTunnelAway(ctx))
 }
@@ -371,7 +371,7 @@ func (s *Server) takeEntriesAway(ctx context.Context) error {
 	return errors.Join(failed, remote.SaveUndo(s.cfg.DataDir, left))
 }
 
-// RemoteLeftover is an entry of Tailscale or a tunnel of Cloudflare that Helmyard did not take away.
+// RemoteLeftover is an entry of Tailscale or a tunnel of Cloudflare that SessionBay did not take away.
 type RemoteLeftover struct {
 	Way    remote.Way `json:"way"`
 	Origin string     `json:"origin"`
@@ -404,7 +404,7 @@ func (s *Server) leftovers() []RemoteLeftover {
 	return out
 }
 
-// clearLeftovers tries again to take away what is left. With forget the user has seen to it, and Helmyard only
+// clearLeftovers tries again to take away what is left. With forget the user has seen to it, and SessionBay only
 // drops its list.
 func (s *Server) clearLeftovers(w http.ResponseWriter, r *http.Request) {
 	ctx, done, ok := s.act(w, r)

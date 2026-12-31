@@ -21,7 +21,7 @@ export function InstallAppButton({ available, onInstall, variant = 'button' }: I
   if (!available) return null
 
   const button = (
-    <Tip label="Install Helmyard on this device">
+    <Tip label="Install SessionBay on this device">
       <Button
         variant="ghost"
         size="sm"

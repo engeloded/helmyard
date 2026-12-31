@@ -117,7 +117,7 @@ func TestNoConfig(t *testing.T) {
 		}
 		if len(c.Agents) != 2 || c.DefaultAgent != "claude" || c.Agents[1].Harness != store.HarnessCodex ||
 			c.Tasks.Mode != TasksOff || !c.TicketPattern.MatchString("AB-1") || c.Recovery.Default != store.RecoveryResume ||
-			c.Theme.Palette != "fern" {
+			c.Theme.Palette != "bay" {
 			t.Errorf("%s: %+v", name, c)
 		}
 	}
@@ -191,7 +191,7 @@ func TestBadFiles(t *testing.T) {
 		{"pattern matches nothing", "ticket_pattern: \"a*\"\n", "config.yaml:1: ticket_pattern: must not match empty text"},
 		{"permissions", "permissions: all\n", "config.yaml:1: permissions: \"all\" is not one of"},
 		{"helpers", "recovery: {helpers: x}\n", "config.yaml:1: recovery.helpers: \"x\" is not one of"},
-		{"palette", "theme: {palette: green}\n", "config.yaml:1: theme.palette: \"green\" is not one of fern, lichen, lagoon, iris, paper, graphite"},
+		{"palette", "theme: {palette: green}\n", "config.yaml:1: theme.palette: \"green\" is not one of bay, fern, lichen, lagoon, iris, paper, graphite"},
 		{"theme key", "theme: {colour: fern}\n", "config.yaml:1: theme.colour: unknown key"},
 		{"theme is a word", "theme: fern\n", "config.yaml:1: theme: needs a mapping"},
 		{"clock", "theme: {clock: maybe}\n", "config.yaml:1: theme.clock: needs true or false"},

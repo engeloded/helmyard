@@ -79,7 +79,7 @@ const (
 
 const (
 	defaultOn = "on"
-	launched  = "Sessions started from Helmyard use the permission mode chosen there instead."
+	launched  = "Sessions started from SessionBay use the permission mode chosen there instead."
 )
 
 var fields = []Field{

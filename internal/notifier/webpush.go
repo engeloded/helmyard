@@ -177,7 +177,7 @@ func (w *WebPush) Test(ctx context.Context, endpoint string) error {
 	// The words are ours, so there is nothing to hide.
 	plain := *w
 	plain.cfg.HideTitles = false
-	if err := plain.push(ctx, subs[i], Event{Title: "Helmyard", Message: "Push works on this device."}); err != nil {
+	if err := plain.push(ctx, subs[i], Event{Title: "SessionBay", Message: "Push works on this device."}); err != nil {
 		return err
 	}
 	// The service says that a device is gone by dropping it, which push does not report.

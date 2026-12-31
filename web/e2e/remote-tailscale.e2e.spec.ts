@@ -113,7 +113,7 @@ test('setup, the address in force, and closed while it is public', async ({ page
 
   await restart()
   await open(page)
-  await expect(panel(page)).toContainText('Tailscale leads it to this Helmyard')
+  await expect(panel(page)).toContainText('Tailscale leads it to this SessionBay')
   await devices(page).getByRole('button', { name: 'Show a login code' }).click()
   await expect(devices(page).getByRole('img', { name: 'QR code that logs a device in' })).toBeVisible()
   expect(await fits(page)).toBe(true)

@@ -22,8 +22,16 @@ it('takes the palette of the daemon, colours the bars and remembers it for the n
 
 it('stays as it is for a name that it does not know', () => {
   for (const name of [undefined, null, '', 'green', 'toString']) setPalette(name)
-  expect(currentPalette()).toBe('fern')
+  expect(currentPalette()).toBe('bay')
   expect(window.localStorage).toHaveLength(0)
+})
+
+it('keeps an explicitly selected Fern palette on reload', () => {
+  setPalette('fern')
+  delete document.documentElement.dataset.palette
+  recallPalette()
+  expect(currentPalette()).toBe('fern')
+  expect(bars()).toBe(PALETTES.fern.dark)
 })
 
 it('tells whoever draws its own colours', () => {

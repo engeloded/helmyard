@@ -19,7 +19,7 @@ import (
 // diagnoseTimeout bounds the reads of keys or of Jira for one request.
 const diagnoseTimeout = 45 * time.Second
 
-// tokenOnly refuses a logged-in browser and another Helmyard: what follows is for the command line.
+// tokenOnly refuses a logged-in browser and another SessionBay: what follows is for the command line.
 func tokenOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if loginOf(r) != "" || isPeer(r) {

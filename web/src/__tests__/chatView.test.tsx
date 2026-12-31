@@ -77,7 +77,7 @@ describe('reading', () => {
     expect(container.querySelector('details, summary')).toBeNull()
   })
 
-  it('leads to the terminal where Helmyard cannot type', async () => {
+  it('leads to the terminal where SessionBay cannot type', async () => {
     api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' })])).mockImplementation(async () => nothing())
     await show()
     expect(screen.queryByRole('textbox')).toBeNull()

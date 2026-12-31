@@ -311,7 +311,7 @@ describe('how far this machine is with cloudflared', () => {
   })
 })
 
-describe('a sign-in in front of Helmyard that has ended', () => {
+describe('a sign-in in front of SessionBay that has ended', () => {
   it('is led to by a page load, and is not taken for the end of the login', async () => {
     fetchMock.mockResolvedValue(new Response('<html>', { status: 401 }))
     await expect(checkLogin()).rejects.toMatchObject({ status: 511 })

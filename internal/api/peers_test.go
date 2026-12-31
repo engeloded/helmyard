@@ -41,7 +41,7 @@ func asPeer(secret string) func(*http.Request) {
 	return func(q *http.Request) { q.Header.Del(tokenHeader); q.Header.Set(peer.SecretHeader, secret) }
 }
 
-// Every route is asked as another Helmyard. What is open is the list and nothing else.
+// Every route is asked as another SessionBay. What is open is the list and nothing else.
 func TestWhatIsOpenToAnotherHelmyard(t *testing.T) {
 	r := newRig(t)
 	r.add("a")
@@ -61,11 +61,11 @@ func TestWhatIsOpenToAnotherHelmyard(t *testing.T) {
 		}
 	}
 	if len(open) != 68 {
-		t.Errorf("%d routes are open to other Helmyards: is each meant to be, and does peer.APILevel have to go up?", len(open))
+		t.Errorf("%d routes are open to other SessionBays: is each meant to be, and does peer.APILevel have to go up?", len(open))
 	}
 }
 
-// What this one heard from a third Helmyard is for its own pages. Else two that are connected to each
+// What this one heard from a third SessionBay is for its own pages. Else two that are connected to each
 // other would tell each other their own alerts.
 func TestAPeerHearsOnlyOfThisHelmyard(t *testing.T) {
 	r := newRig(t)

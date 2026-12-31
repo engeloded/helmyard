@@ -21,7 +21,7 @@ export function CloudflareFields({ values, named, busy, toast, onChange }: Props
   return (
     <>
       <Field
-        label="The https address of this Helmyard"
+        label="The https address of this SessionBay"
         type="url"
         inputMode="url"
         placeholder="https://helmyard.example.com"

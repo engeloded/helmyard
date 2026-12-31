@@ -87,7 +87,7 @@ func (s *Server) refuseListen(w http.ResponseWriter, r *http.Request, check conf
 		return false
 	}
 	if err := s.cfg.CanListen(next); err != nil {
-		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard could not start at " + next + ": " + err.Error(), Reason: "listen_not_free"})
+		writeJSON(w, http.StatusConflict, apiError{Error: "SessionBay could not start at " + next + ": " + err.Error(), Reason: "listen_not_free"})
 		return true
 	}
 	return false

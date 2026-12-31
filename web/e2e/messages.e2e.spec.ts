@@ -60,7 +60,7 @@ for (const [device, options] of DEVICES) {
         // The sender is told by a message, and nobody is told of that one.
         await page.goto(sessionURL(from.id))
         await page.getByRole('button', { name: 'Chat', exact: true }).click()
-        await expect(log(page).locator('[data-others-message]')).toContainText('Message from Helmyard', DELIVERY)
+        await expect(log(page).locator('[data-others-message]')).toContainText('Message from SessionBay', DELIVERY)
         await expect(log(page).locator('[data-others-message]')).toContainText(id)
       } finally {
         await kill(from.id)

@@ -93,7 +93,7 @@ test('Chromium offers to install, and the app has its own button for it', async 
     await page.goto(baseURL + '/')
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     await expect.poll(async () => (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors).toEqual([])
-    const nudge = page.getByRole('complementary', { name: 'Install Helmyard' })
+    const nudge = page.getByRole('complementary', { name: 'Install SessionBay' })
     await expect(nudge.getByRole('button', { name: 'Install' })).toBeVisible({ timeout: 20_000 })
   } finally {
     await context.close()
@@ -141,7 +141,7 @@ test('a new version is told of once, also when a later one follows', async ({ co
     const pages = [await context.newPage(), await context.newPage()]
     // The first tab starts without a controller, then stays open across upgrades.
     const [page, other] = pages
-    const helmyardOffer = page.getByText('Helmyard 9.1.0 is available', { exact: true })
+    const helmyardOffer = page.getByText('SessionBay 9.1.0 is available', { exact: true })
     const editorOffer = page.getByText('VS Code 9.1.0 is available', { exact: true })
     if (!isMobile) {
       await page.route('**/api/healthz', async (route) => {
@@ -157,7 +157,7 @@ test('a new version is told of once, also when a later one follows', async ({ co
       await page.goto(url)
       await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
     }
-    const told = (page: Page) => page.getByText('A new version of Helmyard is ready.', { exact: true })
+    const told = (page: Page) => page.getByText('A new version of SessionBay is ready.', { exact: true })
     for (deploy of [1, 2]) {
       await pages[0].evaluate(async () => {
         const registration = (await navigator.serviceWorker.getRegistration())!

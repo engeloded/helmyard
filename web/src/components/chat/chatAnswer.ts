@@ -24,7 +24,7 @@ export interface AnswerState {
 }
 
 const REFUSALS: Partial<Record<ChatRefusal, string>> = {
-  'not-found': 'Helmyard cannot type into this session. Answer in Terminal.',
+  'not-found': 'SessionBay cannot type into this session. Answer in Terminal.',
   dead: 'The session has ended.',
   busy: 'Somebody types in Terminal, or something else is on its way to this session, so nothing was sent. Try again in a moment.',
   question: 'This question is not on the agent’s screen now, so nothing was sent. Look in Terminal.',

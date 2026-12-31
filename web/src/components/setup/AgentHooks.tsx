@@ -38,7 +38,7 @@ export function AgentHooks({ hooks }: { hooks: ReturnType<typeof useAgentHooks> 
       {missing.length > 0 && (
         <div className="space-y-3">
           <p>
-            Without hooks, Helmyard cannot tell when {missing.map((item) => agentName(item.harness)).join(' or ')} needs you. Each agent would run these commands by itself. Other hooks in the files stay as they are, and a
+            Without hooks, SessionBay cannot tell when {missing.map((item) => agentName(item.harness)).join(' or ')} needs you. Each agent would run these commands by itself. Other hooks in the files stay as they are, and a
             copy of each file is kept beside it.
           </p>
           <Plan items={missing} />
@@ -49,7 +49,7 @@ export function AgentHooks({ hooks }: { hooks: ReturnType<typeof useAgentHooks> 
       )}
       {unapproved.length > 0 && (
         <div className="space-y-3">
-          <p>Codex runs a hook only after you approve it. This approves the hooks of Helmyard, and no others.</p>
+          <p>Codex runs a hook only after you approve it. This approves the hooks of SessionBay, and no others.</p>
           <Plan items={unapproved} />
           <Button onClick={() => void approve()} disabled={busy}>
             {busy ? 'Working…' : 'Approve in Codex'}
@@ -59,13 +59,13 @@ export function AgentHooks({ hooks }: { hooks: ReturnType<typeof useAgentHooks> 
       {byHand.map((item) => (
         <div key={item.harness} className="space-y-1.5">
           <p className="break-words">
-            {item.state === 'off' && 'The hooks of Helmyard are turned off in Codex.'}
+            {item.state === 'off' && 'The hooks of SessionBay are turned off in Codex.'}
             {item.state === 'unknown' && 'The hooks are installed, but it is not known whether Codex approved them.'}
             {item.state === 'broken' && `The hooks of ${agentName(item.harness)} cannot be installed from here.`}
             {item.why && item.state !== 'off' && <span className="text-muted-foreground"> {item.why}</span>}
           </p>
           <p className="break-words text-muted-foreground">
-            {item.state === 'broken' ? 'Repair the file on the machine that runs Helmyard, then come back: ' : 'On the machine that runs Helmyard, start Codex and type '}
+            {item.state === 'broken' ? 'Repair the file on the machine that runs SessionBay, then come back: ' : 'On the machine that runs SessionBay, start Codex and type '}
             <code className="break-all font-mono text-foreground">{item.state === 'broken' ? item.path : '/hooks'}</code>.
           </p>
         </div>

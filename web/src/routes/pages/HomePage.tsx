@@ -71,7 +71,7 @@ export function HomePage() {
     </Section>
   )
   return (
-    <div data-plain className="@container mx-auto max-w-[75rem] space-y-4 sm:space-y-5">
+    <div data-overview className="@container mx-auto max-w-[75rem] space-y-4 sm:space-y-5">
       <OverviewWelcome
         snapshot={snapshot}
         questions={questions}
@@ -159,7 +159,7 @@ export function HomePage() {
       {unreadable > 0 && (
         <p className="px-1.5 text-sm text-muted-foreground">
           {plural(unreadable, 'record')} of your agents could not be read, so a session may wait without a sign here. Run{' '}
-          <code className="font-mono text-foreground">helmyard doctor</code> on the machine that runs Helmyard.
+          <code className="font-mono text-foreground">helmyard doctor</code> on the machine that runs SessionBay.
         </p>
       )}
 

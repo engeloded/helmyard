@@ -56,7 +56,7 @@ test('a session is split from its header, and the new pane asks what goes there'
   expect(Math.abs(right.width - left.width)).toBeLessThan(2)
   // The address and the title are those of the pane in use.
   await expect(page).toHaveURL(`${address(bakery)}?view=terminal`)
-  await expect(page).toHaveTitle('Bakery orders · Helmyard')
+  await expect(page).toHaveTitle('Bakery orders · SessionBay')
   await page.keyboard.type('echo typed-$((20+3))')
   await page.keyboard.press('Enter')
   await expect.poll(() => tmux('capture-pane', '-p', '-t', bakery.tmux_session)).toContain('typed-23')
@@ -64,7 +64,7 @@ test('a session is split from its header, and the new pane asks what goes there'
   await inPane(page, 'Harbour lights').locator('.xterm-screen').click()
   await expectFocused(page, 'Harbour lights')
   await expect(page).toHaveURL(new RegExp(harbour.id))
-  await expect(page).toHaveTitle('Harbour lights · Helmyard')
+  await expect(page).toHaveTitle('Harbour lights · SessionBay')
   expect(viewers(harbour.tmux_session).split('\n')).toHaveLength(1)
   expect(errors).toEqual([])
 })

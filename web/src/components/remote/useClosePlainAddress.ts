@@ -59,7 +59,7 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
   /** Says how it went, by the configuration as it was read last. */
   const judge = (now: ConfigFile, listen: string) => {
     if (runsIt(now, listen)) return closed()
-    setStep({ phase: 'idle', error: `Helmyard does not run with listen: ${listen}. Look at the Settings.` })
+    setStep({ phase: 'idle', error: `SessionBay does not run with listen: ${listen}. Look at the Settings.` })
   }
 
   const restart = async (before: string, listen: string) => {
@@ -83,7 +83,7 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     const now = await awaitRestart(before, getConfig, () => gone.current, answered ? undefined : STAYS_MS)
     if (gone.current) return
     if (!now) return setStep({ phase: 'late' })
-    if (now.started_at === before) return setStep({ phase: 'saved', error: 'No answer came, and Helmyard did not restart.' })
+    if (now.started_at === before) return setStep({ phase: 'saved', error: 'No answer came, and SessionBay did not restart.' })
     judge(now, listen)
   }
 
@@ -128,7 +128,7 @@ export function useClosePlainAddress({ onChanged, onClosed }: Done) {
     const file = await getConfig()
     if (gone.current) return
     if (runsIt(file, listen)) return closed()
-    if (file.settings?.listen === listen) return setStep({ phase: 'saved', error: warning || 'Helmyard cannot check the remote address right now' })
+    if (file.settings?.listen === listen) return setStep({ phase: 'saved', error: warning || 'SessionBay cannot check the remote address right now' })
     setStep({ phase: 'unavailable', warning })
   }
 

@@ -30,7 +30,7 @@ alerts:
   seen_within_minutes: 5          # see below; 0: a visible page is enough
   ntfy: { enabled: true, topic: a-long-random-name }
 
-theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on Home
+theme: { palette: bay, clock: true } # bay | fern | lichen | lagoon | iris | paper | graphite; clock: on Home
 ```
 
 An agent can have its own `command`, which is how you put a wrapper in front of it. Keys and tokens are never written in the

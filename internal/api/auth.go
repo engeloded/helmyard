@@ -149,7 +149,7 @@ func withPeer(r *http.Request, peer string) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), peerKey{}, peer))
 }
 
-// isPeer reports that another Helmyard asks. It has no login, as the command line has none, but is
+// isPeer reports that another SessionBay asks. It has no login, as the command line has none, but is
 // not the command line.
 func isPeer(r *http.Request) bool { return r.Context().Value(peerKey{}) != nil }
 
@@ -223,11 +223,11 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, apiError{Error: remote.RefusedHost})
 		return
 	}
-	// Who says to be another Helmyard is that or nobody, whatever else the request brings.
+	// Who says to be another SessionBay is that or nobody, whatever else the request brings.
 	if secret := r.Header.Get(peer.SecretHeader); secret != "" {
 		name, ok := g.peers.who(secret)
 		if !ok || !isAPI {
-			writeJSON(w, http.StatusUnauthorized, apiError{Error: "not a connected Helmyard"})
+			writeJSON(w, http.StatusUnauthorized, apiError{Error: "not a connected SessionBay"})
 			return
 		}
 		next.ServeHTTP(w, withPeer(r, name))

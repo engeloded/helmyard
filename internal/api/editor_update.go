@@ -81,9 +81,9 @@ func (s *Server) restoreEditorAttempt() {
 		attempt.Finished = true
 		switch {
 		case editor.Switching(s.cfg.DataDir):
-			attempt.Error = "Helmyard stopped during the update and VS Code still needs repair"
+			attempt.Error = "SessionBay stopped during the update and VS Code still needs repair"
 		case state.Version != attempt.To || state.Commit != attempt.Commit:
-			attempt.Error = "Helmyard stopped during the update. VS Code " + state.Version + " remains installed"
+			attempt.Error = "SessionBay stopped during the update. VS Code " + state.Version + " remains installed"
 		}
 		s.saveEditorAttempt(*attempt)
 	}

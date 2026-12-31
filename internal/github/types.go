@@ -78,7 +78,7 @@ type Pull struct {
 	Reason    string   `json:"reason,omitempty"`
 	Notes     []string `json:"notes,omitempty"`
 	Checks    *Checks  `json:"checks,omitempty"`
-	// Since is when it got to what it is, absent when that was before Helmyard looked.
+	// Since is when it got to what it is, absent when that was before SessionBay looked.
 	Since     *time.Time `json:"since,omitempty"`
 	UpdatedAt time.Time  `json:"updated_at"`
 }

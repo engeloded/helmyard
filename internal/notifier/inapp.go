@@ -34,7 +34,7 @@ type Bell struct {
 	Prompt     string      `json:"prompt,omitempty"`
 	Message    string      `json:"message"`
 	InTerminal bool        `json:"in_terminal,omitempty"`
-	// Server is the key of the Helmyard where it rang, absent for this one. The key of the wait has it
+	// Server is the key of the SessionBay where it rang, absent for this one. The key of the wait has it
 	// in front, and the ids belong to that server.
 	Server string `json:"server,omitempty"`
 	// Page is the path that it leads to, absent for one of a session.

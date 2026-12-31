@@ -30,7 +30,7 @@ const (
 )
 
 // Palettes are the colours the pages can have. The first is the default.
-var Palettes = []string{"fern", "lichen", "lagoon", "iris", "paper", "graphite"}
+var Palettes = []string{"bay", "fern", "lichen", "lagoon", "iris", "paper", "graphite"}
 
 // DefaultListen is reached from this machine only.
 const DefaultListen = "127.0.0.1:7171"

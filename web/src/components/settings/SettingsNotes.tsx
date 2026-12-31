@@ -106,7 +106,7 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
       <Pane role="status">
         <p data-restarting className="flex items-center gap-2 font-medium">
           <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
-          Helmyard restarts. This page goes on by itself. The sessions keep running.
+          SessionBay restarts. This page goes on by itself. The sessions keep running.
         </p>
       </Pane>
     )
@@ -114,7 +114,7 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
   if (restart === 'late') {
     return (
       <Pane role="alert">
-        <p className="font-semibold">Helmyard has not come back with the new settings.</p>
+        <p className="font-semibold">SessionBay has not come back with the new settings.</p>
         <p className="text-muted-foreground">
           Look at it on the machine itself: <code className="break-all font-mono text-foreground">{file.restart.look ?? 'helmyard doctor'}</code>. The sessions keep running, and the old file is kept beside the new one.
         </p>
@@ -129,7 +129,7 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
     <Pane role="status" className="sticky top-0 z-20 border border-primary/50">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 basis-64">
-          <strong className="font-semibold">Saved, not applied yet.</strong> Helmyard still runs with other settings for{' '}
+          <strong className="font-semibold">Saved, not applied yet.</strong> SessionBay still runs with other settings for{' '}
           <span className="font-mono text-[13px]">{file.changed.join(', ')}</span>.
           {file.restart.available ? ' A restart takes a few seconds, and the sessions keep running.' : ''}
         </p>
@@ -147,7 +147,7 @@ export function PowerDialog({ powers, saveLabel, saving, onSave, onClose }: { po
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Save what may run?</DialogTitle>
-          <DialogDescription>This changes what Helmyard runs as you, or who can reach it. After the next restart:</DialogDescription>
+          <DialogDescription>This changes what SessionBay runs as you, or who can reach it. After the next restart:</DialogDescription>
         </DialogHeader>
         <ul className="max-h-[50vh] space-y-2 overflow-y-auto text-sm">
           {powers.map(({ what, is }) => (

@@ -87,11 +87,11 @@ export function PullsPage() {
           {list?.status === 'missing' && (
             <Invite title="This needs the program gh">
               <p>
-                Helmyard reads your pull requests with GitHub’s own program. Install{' '}
+                SessionBay reads your pull requests with GitHub’s own program. Install{' '}
                 <a href="https://cli.github.com" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
                   gh
                 </a>{' '}
-                on the machine that runs Helmyard and log in with <code className="font-mono text-foreground">gh auth login</code>.
+                on the machine that runs SessionBay and log in with <code className="font-mono text-foreground">gh auth login</code>.
               </p>
             </Invite>
           )}

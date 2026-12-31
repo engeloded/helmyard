@@ -6,7 +6,7 @@ import { serverOf } from '@/lib/serverRef'
 import { waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 
-/** A Helmyard whose sessions are in the list. */
+/** A SessionBay whose sessions are in the list. */
 export interface ListServer {
   key: string
   name: string

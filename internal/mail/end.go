@@ -66,7 +66,7 @@ func (r *Room) end(ctx context.Context, batch []store.Mail, from, to store.MailS
 			// What became of the message counts more than telling of it.
 			log.Printf("mail: the sender of message %s is not told: %v", m.ID, err)
 		case reachable:
-			notices = append(notices, store.Mail{ID: uuid.NewString(), Kind: store.MailNotice, Recipient: m.Sender, SenderName: "Helmyard",
+			notices = append(notices, store.Mail{ID: uuid.NewString(), Kind: store.MailNotice, Recipient: m.Sender, SenderName: "SessionBay",
 				Body: fmt.Sprintf("Your message %s to %q (%s): %s", m.ID, name, m.Recipient, says), ExpiresAt: r.cfg.Now().Add(DefaultLife)})
 		case to != store.MailDelivered && to != store.MailCancelled:
 			failures = append(failures, Failure{Mail: m, To: name, Says: says})

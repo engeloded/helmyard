@@ -57,7 +57,7 @@ func (s *Server) startWatch() {
 	s.weighFunnel()
 }
 
-// weighFunnel decides whether what comes by Funnel is refused: as long as anything that Helmyard made in Tailscale
+// weighFunnel decides whether what comes by Funnel is refused: as long as anything that SessionBay made in Tailscale
 // is there or may be. Without that a Funnel is the user's own business.
 func (s *Server) weighFunnel() {
 	record, unread := remote.Load(s.cfg.DataDir)
@@ -113,7 +113,7 @@ func (s *Server) look(ctx context.Context, asked bool) error {
 		return nil
 	}
 	s.leaveOldPort(ctx, served)
-	// What counts is the port that Helmyard has now, whichever it had when the address was set up.
+	// What counts is the port that SessionBay has now, whichever it had when the address was set up.
 	at := served.Place
 	at.To = s.cfg.Port
 	view, err := s.cfg.Tailscale.View(ctx, at)
@@ -146,7 +146,7 @@ func (s *Server) look(ctx context.Context, asked bool) error {
 	}
 	switch {
 	case isPublic(view) && !wasPublic:
-		log.Printf("api: Tailscale Funnel opens Helmyard to the internet, so the address of the remote access is closed")
+		log.Printf("api: Tailscale Funnel opens SessionBay to the internet, so the address of the remote access is closed")
 		if s.cfg.Tell != nil {
 			s.cfg.Tell(notifier.AddressEvent("Your remote address was public, so it is closed",
 				fmt.Sprintf("Tailscale Funnel is on for port %d. Turn it off to use the address again.", publicPort(view, served.Port))))
@@ -172,7 +172,7 @@ func (s *Server) nameNow(ctx context.Context) (name string, said bool, err error
 	return s.remoteWatch.name, false, nil
 }
 
-// leaveOldPort takes our entry away when it leads to a port that Helmyard had before. Whoever has that port now
+// leaveOldPort takes our entry away when it leads to a port that SessionBay had before. Whoever has that port now
 // would get what the devices send, the login's cookie too. It is done once: what is there later is not ours.
 func (s *Server) leaveOldPort(ctx context.Context, served *remote.Served) {
 	watch := &s.remoteWatch
@@ -267,7 +267,7 @@ func (s *Server) opensAgain() bool {
 // isShut reports that a request comes by the closed address, or from a page of it. Whether allowed_origins has
 // it as well does not matter.
 func (s *Server) isShut(r *http.Request) bool {
-	// With Helmyard's way through Tailscale nothing comes by Funnel, whatever address it names.
+	// With SessionBay's way through Tailscale nothing comes by Funnel, whatever address it names.
 	if s.noFunnel.Load() && len(r.Header.Values(funnelHeader)) > 0 {
 		return true
 	}
@@ -315,23 +315,23 @@ func (s *Server) remoteWarning() string {
 	entry := view.Entry
 	switch {
 	case shut && entry == "":
-		return "Tailscale does not answer, so Helmyard does not know whether this address is private and keeps it closed: look at tailscale status"
+		return "Tailscale does not answer, so SessionBay does not know whether this address is private and keeps it closed: look at tailscale status"
 	// Before Funnel, which Tailscale does not turn off for a name that is not the machine's now.
 	case name != "" && !strings.EqualFold(name, served.Name):
-		return "this machine is " + name + " in Tailscale now, so Helmyard has closed the address with the old name: set it up again, at another port. If another machine can have taken the old name, log your devices out"
+		return "this machine is " + name + " in Tailscale now, so SessionBay has closed the address with the old name: set it up again, at another port. If another machine can have taken the old name, log your devices out"
 	case isPublic(view):
-		return fmt.Sprintf("Tailscale Funnel opens port %d to the whole internet, so Helmyard has closed this address: turn Funnel off for it", publicPort(view, served.Port))
+		return fmt.Sprintf("Tailscale Funnel opens port %d to the whole internet, so SessionBay has closed this address: turn Funnel off for it", publicPort(view, served.Port))
 	case !view.Reaches && left:
-		return fmt.Sprintf("Helmyard has port %s now, and could not take away its entry of Tailscale that leads to port %s. Take it away with: %s. Then set the address up again. ",
+		return fmt.Sprintf("SessionBay has port %s now, and could not take away its entry of Tailscale that leads to port %s. Take it away with: %s. Then set the address up again. ",
 			s.cfg.Port, served.To, served.OffCommand()) + oldPort
 	case !view.Reaches && served.To != s.cfg.Port && entry != tailscale.None:
-		return fmt.Sprintf("your own entry of Tailscale at this address does not lead to port %s, which Helmyard has now, so it has closed this address: change the entry, or set up another port here. ", s.cfg.Port) + oldPort
+		return fmt.Sprintf("your own entry of Tailscale at this address does not lead to port %s, which SessionBay has now, so it has closed this address: change the entry, or set up another port here. ", s.cfg.Port) + oldPort
 	case !view.Reaches && served.To != s.cfg.Port:
-		return "Helmyard has another port now, so this address does not lead to it any more: set it up again. " + oldPort
+		return "SessionBay has another port now, so this address does not lead to it any more: set it up again. " + oldPort
 	case entry == tailscale.None:
 		return "Tailscale does not serve this address any more: set it up again"
 	case !view.Reaches:
-		return "Tailscale serves something else at this address now, so Helmyard has closed it: set it up again with another port"
+		return "Tailscale serves something else at this address now, so SessionBay has closed it: set it up again with another port"
 	case failed >= failedLooks:
 		return "Tailscale has not said for some minutes whether this address is still private: look at tailscale status"
 	}
@@ -352,7 +352,7 @@ func (s *Server) refuseOtherPort(ctx context.Context, w http.ResponseWriter, che
 		return true
 	}
 	if next != nil && next.Tailscale != nil {
-		return refuse("the configuration has another port than Helmyard runs at, %s instead of %s: apply it first, or put listen back", port, s.cfg.Port)
+		return refuse("the configuration has another port than SessionBay runs at, %s instead of %s: apply it first, or put listen back", port, s.cfg.Port)
 	}
 	first := fmt.Sprintf("give listen the port %s and remove the address of the remote access. Then change the port", s.cfg.Port)
 	record, err := remote.Load(s.cfg.DataDir)
@@ -369,9 +369,9 @@ func (s *Server) refuseOtherPort(ctx context.Context, w http.ResponseWriter, che
 	at, err := s.cfg.Tailscale.LeadingTo(ctx, s.cfg.Port)
 	switch {
 	case errors.Is(err, tailscale.ErrMissing) || err != nil && !s.noFunnel.Load():
-		return false // nothing of Helmyard's is there
+		return false // nothing of SessionBay's is there
 	case err != nil:
-		return refuse("something that Helmyard made in Tailscale may still lead your devices to port %s, and Tailscale does not answer. See helmyard remote status, and take it away or have Helmyard forget it", s.cfg.Port)
+		return refuse("something that SessionBay made in Tailscale may still lead your devices to port %s, and Tailscale does not answer. See helmyard remote status, and take it away or have SessionBay forget it", s.cfg.Port)
 	case len(at) == 0:
 		return false
 	}

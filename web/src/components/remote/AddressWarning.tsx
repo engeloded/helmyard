@@ -15,7 +15,7 @@ export function AddressWarning({ status, toast, reload }: { status: RemoteStatus
     try {
       await lookAtRemote()
     } catch (error) {
-      toast({ title: 'Helmyard could not look again', description: errorMessage(error), variant: 'destructive' })
+      toast({ title: 'SessionBay could not look again', description: errorMessage(error), variant: 'destructive' })
     }
     setLooking(false)
     reload()

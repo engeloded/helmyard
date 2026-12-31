@@ -39,12 +39,12 @@
 @custom-variant dark (&:is(.dark *));
 @custom-variant hover (&:hover);
 
-/* Canopy: glass panes in light that falls through leaves. A palette is one hue and the strength of
-   its leaves, or neutral surfaces with an accent. Amber is not part of a palette: it always marks what needs the user, and nothing else.
+/* Each palette sets the light behind the glass panes, or neutral surfaces with an accent. Amber is not part of a palette: it always marks what needs the user, and nothing else.
    scripts/contrast-floor-lint.mjs checks the text on every surface, in each palette and mode. */
 @layer base {
     :root {
-        --hue: 142;
+        --hue: 209;
+        --leaves: none;
         --leaf-strength: 62%;
         /* How light the lit parts are at night. */
         --lit: 72%;
@@ -127,7 +127,7 @@
         --glow-strength: 0.45;
 
         /* Behind a terminal at night (terminalTheme.ts). */
-        --terminal-night: #070b09;
+        --terminal-night: #080e16;
     }
 
     .dark {
@@ -200,19 +200,30 @@
         --glow-strength: 0.65;
     }
 
-    /* The other values of theme.palette in the configuration. "fern" is what stands above. */
+    /* Bay is the default. The original palettes keep their own atmosphere. */
+    :root[data-palette='fern'] {
+        --hue: 142;
+        --leaves: block;
+    }
+    :root.dark:is([data-palette='fern'], [data-palette='lichen'], [data-palette='lagoon'], [data-palette='iris']) {
+        --terminal-night: #070b09;
+    }
+
     :root[data-palette='lichen'] {
         --hue: 92;
+        --leaves: block;
         --leaf-strength: 48%;
     }
 
     :root[data-palette='lagoon'] {
         --hue: 172;
+        --leaves: block;
         --leaf-strength: 66%;
     }
 
     :root[data-palette='iris'] {
         --hue: 262;
+        --leaves: block;
         --leaf-strength: 46%;
         --lit: 82%;
     }
@@ -497,10 +508,32 @@
         radial-gradient(55rem 32rem at 82% 108%, hsl(var(--leaf-1) / var(--shaft)), transparent 70%);
 }
 
+/* The Bay palette uses quiet shoreline contours and reflected light. The amber layer
+   remains above the water when something needs attention. */
+:root:is(:not([data-palette]), [data-palette='bay']) .atmosphere {
+    --bay-water:
+        repeating-radial-gradient(ellipse at 102% 110%,
+            transparent 0 3.8rem, hsl(var(--primary) / 0.05) 3.85rem 3.92rem, transparent 4rem 5.2rem),
+        radial-gradient(ellipse at 100% 100%, hsl(var(--primary) / 0.10), transparent 60%),
+        radial-gradient(ellipse at 68% 0%, hsl(var(--primary) / 0.08), transparent 60%);
+}
+
+:root:is(:not([data-palette]), [data-palette='bay']) .atmosphere::before {
+    background-image: var(--bay-water);
+}
+
+:root:is(:not([data-palette]), [data-palette='bay']) .atmosphere[data-needs-you]::before {
+    background-image:
+        radial-gradient(min(52rem, 120vw) 26rem at 22% -8%, hsl(var(--signal) / var(--amber-shaft)), transparent 72%),
+        var(--bay-water);
+}
+
 /* Nothing moves or shines behind words that are read: a chat and a phone's list of sessions lie on the
-   plain background. */
+   plain background. Overview allows Bay's static contours and keeps a plain surface in the
+   original palettes. */
 .atmosphere:has([data-chat], [data-plain])::before,
-.atmosphere:has([data-chat], [data-plain]) .canopy-leaves {
+.atmosphere:has([data-chat], [data-plain], [data-overview]) .canopy-leaves,
+:root[data-palette]:not([data-palette='bay']) .atmosphere:has([data-overview])::before {
     display: none;
 }
 

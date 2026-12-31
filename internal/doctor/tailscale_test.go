@@ -59,7 +59,7 @@ func TestTheEntryOfTailscale(t *testing.T) {
 		{name: "left over", left: []tailscale.Place{place}, before: served, level: doctor.Warn, said: "still served", fix: place.OffCommand()},
 		{name: "left and changed", left: []tailscale.Place{place}, before: func(f *tailscaletest.Fake) {
 			f.Write("serve", `{"TCP":{"7443":{"TCPForward":"127.0.0.1:7171"}}}`)
-		}, level: doctor.Warn, said: "still leads to Helmyard", fix: place.OffCommand()},
+		}, level: doctor.Warn, said: "still leads to SessionBay", fix: place.OffCommand()},
 		{name: "left, but gone", left: []tailscale.Place{place}},
 		{name: "left and not to be seen", left: []tailscale.Place{place}, missing: true, level: doctor.Warn, said: "may still", fix: place.OffCommand()},
 		{name: "on the list and in the record", record: record, left: []tailscale.Place{place}, before: served},

@@ -126,7 +126,7 @@ func (n *Ntfy) Background() {}
 
 // Test publishes a test message and reports whether the server took it.
 func (n *Ntfy) Test(ctx context.Context) error {
-	return n.publish(ctx, linked(ntfyMessage{Topic: n.cfg.Topic, Title: "Helmyard", Message: "Test: alerts through ntfy work", Priority: n.priority(marker.Question)}, n.base()))
+	return n.publish(ctx, linked(ntfyMessage{Topic: n.cfg.Topic, Title: "SessionBay", Message: "Test: alerts through ntfy work", Priority: n.priority(marker.Question)}, n.base()))
 }
 
 // publish posts the message. No error holds the server, the topic or the token.

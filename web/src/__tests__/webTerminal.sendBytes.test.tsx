@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebTerminal } from "../components/advanced/WebTerminal";
 
-// G3 sendBytes: the adapted-mode byte->PTY path for Helmyard's vendored terminal.
+// G3 sendBytes: the adapted-mode byte->PTY path for SessionBay's vendored terminal.
 // The vendored WebTerminal is NOT forwardRef — it exposes sendBytes via the
 // window.__helmyardSendBytes testability hook (set alongside __helmyardXterm),
 // and renders MobileTerminalChrome itself when useCoarsePointer() is true. These

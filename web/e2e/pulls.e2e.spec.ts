@@ -185,7 +185,7 @@ test('pull request details open from rows, direct links and alerts', async ({ pa
   const uncached = 'https://github.com/acme/shop/pull/100'
   await page.goto(run.state.baseURL + '/pulls?pr=' + encodeURIComponent(uncached))
   await expect(detail.getByRole('heading', { name: 'acme/shop #100' })).toBeVisible()
-  await expect(detail).toContainText('Helmyard has no cached details')
+  await expect(detail).toContainText('SessionBay has no cached details')
   const github = detail.getByRole('link', { name: 'Open on GitHub' })
   await context.route(uncached, (route) => route.fulfill({ body: 'GitHub fixture' }))
   const [popup] = await Promise.all([page.waitForEvent('popup'), github.click()])

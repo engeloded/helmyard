@@ -52,7 +52,7 @@ func Read(text string) (from, body string, ok bool) {
 		if strings.TrimSpace(after) != "" {
 			return "", "", false
 		}
-		return "Helmyard", strings.TrimSpace(written), true
+		return "SessionBay", strings.TrimSpace(written), true
 	}
 	var bodies []string
 	for strings.TrimSpace(text) != "" {

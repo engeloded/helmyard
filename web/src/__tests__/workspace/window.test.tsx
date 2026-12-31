@@ -163,7 +163,7 @@ describe('a window with tabs and panes', () => {
     const router = await split()
     expect(router.state.location.href).toBe('/sessions/b')
     await say(frames()[1], { kind: 'title', title: 'Boat house' })
-    await waitFor(() => expect(document.title).toBe('Boat house · Helmyard'))
+    await waitFor(() => expect(document.title).toBe('Boat house · SessionBay'))
     const post = vi.spyOn(frames()[1].contentWindow!, 'postMessage')
     await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'History' })))
     expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'go', href: '/history', replace: false }, window.location.origin)

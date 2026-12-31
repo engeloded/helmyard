@@ -61,7 +61,7 @@ type Event struct {
 	LedgerID, SessionID, TicketKey         string
 	Asks                                   marker.Kind
 	InTerminal                             bool
-	// Server is the key of the Helmyard where it waits, "" for this one, and ServerName what the user
+	// Server is the key of the SessionBay where it waits, "" for this one, and ServerName what the user
 	// calls it.
 	Server, ServerName string
 	// Page is the path that the alert leads to, "" for its session's. About names what it tells of,

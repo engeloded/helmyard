@@ -2,7 +2,7 @@ import type { About, AgentModel, Agents, ConversationList, Folders, History, Ses
 
 // What another server sends is looked at before any page uses it: an object where a text belongs, or
 // an id that no address can hold, would take down the whole page and not only its own rows. Fields
-// that are not known here are fine, since a newer Helmyard can have more.
+// that are not known here are fine, since a newer SessionBay can have more.
 
 type Check = (value: unknown) => boolean
 
@@ -23,7 +23,7 @@ const shape = (fields: Record<string, Check>): Check => {
 
 const OUTCOMES = ['finished', 'crashed', 'stopped', 'lost', 'rebooted', 'not_started']
 
-/** The words that this Helmyard knows for each thing. */
+/** The words that this SessionBay knows for each thing. */
 export const WORDS = {
   activity: ['needs_you', 'finished', 'working', 'idle'],
   harness: ['claude', 'codex', 'shell'],

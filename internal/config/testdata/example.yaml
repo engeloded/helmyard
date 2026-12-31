@@ -64,7 +64,7 @@ alerts:
     priority: { needs_you: high, finished: high, limit: high }   # min | low | default | high | urgent
 updates: { check: true,             # ask GitHub for new releases now and then; never installs by itself
            codex: false }           # true: keep Codex's own update check in the sessions Helmyard starts
-theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on the home page
+theme: { palette: bay, clock: true } # bay | fern | lichen | lagoon | iris | paper | graphite; clock: on the home page
 
 hook_folders: [~/code]               # sessions started outside the app; its own always count
 listen: 127.0.0.1:7171               # an IP address and a port; 0.0.0.0 is every address, over plain HTTP

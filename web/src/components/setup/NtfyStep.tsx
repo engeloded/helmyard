@@ -47,7 +47,7 @@ export function NtfyStep({ draft, onChange, origins, remote, listen, text }: Pro
             {check('Include what the agent said', ntfy.includeText, (includeText) => set({ includeText }))}
             <p className="text-muted-foreground">This text goes to the ntfy server. The session’s name is sent even with this off.</p>
           </div>
-          {field('Public URL', 'Where you open Helmyard from your phone. You can leave this empty.', draft.publicUrl, (publicUrl) => onChange({ ...draft, publicUrl }), 'https://helmyard.example.com')}
+          {field('Public URL', 'Where you open SessionBay from your phone. You can leave this empty.', draft.publicUrl, (publicUrl) => onChange({ ...draft, publicUrl }), 'https://helmyard.example.com')}
           <LinkNote publicUrl={draft.publicUrl} origins={origins} remote={remote} listen={listen} />
           <NtfyTest text={text} />
         </>

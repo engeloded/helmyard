@@ -26,7 +26,7 @@ const (
 // entry is what was seen of one pull request.
 type entry struct {
 	Head string `json:"head,omitempty"`
-	// HeadSince is when the head was first seen, zero for one that was there before Helmyard looked.
+	// HeadSince is when the head was first seen, zero for one that was there before SessionBay looked.
 	HeadSince time.Time `json:"head_since,omitzero"`
 	Outcome   string    `json:"outcome,omitempty"`
 	// Since is when the outcome, or the head of a failed or green one, changed.
@@ -53,7 +53,7 @@ type Alert struct {
 	Repo    string
 	Title   string
 	Message string
-	// Old marks what was there before Helmyard looked. It does not ring.
+	// Old marks what was there before SessionBay looked. It does not ring.
 	Old bool
 }
 

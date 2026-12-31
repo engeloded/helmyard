@@ -89,7 +89,7 @@ func TestPullRoutesWithoutThem(t *testing.T) {
 	}
 }
 
-// A pull request's bell is of no session: it is no activity of one on Home, and no other Helmyard
+// A pull request's bell is of no session: it is no activity of one on Home, and no other SessionBay
 // hears of it.
 func TestPullBellsStayHere(t *testing.T) {
 	r := newRig(t)

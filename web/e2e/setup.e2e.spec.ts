@@ -269,7 +269,7 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
     const card = page.getByRole('region', { name: 'Plain address' })
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     await expect(card).toContainText(`plain http at port ${port}.`)
-    await expect(card).toContainText(`https://${NAME} and the computer that runs Helmyard lead here`)
+    await expect(card).toContainText(`https://${NAME} and the computer that runs SessionBay lead here`)
     expect(await fits()).toBe(true)
     await shot(page, 'close-home')
     await page.goto(`https://${NAME}/settings/remote`)
@@ -281,7 +281,7 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
     expect((await fetch(`http://${ip}:${port}/api/healthz`)).ok).toBe(true)
 
     await card.getByRole('button', { name: 'Close the plain address' }).click()
-    await expect(card).toContainText('Helmyard restarts')
+    await expect(card).toContainText('SessionBay restarts')
     await shot(page, `close-restarting${where && '-settings'}`)
     await restarted(async () => {}, '')
     await expect(page.getByText('The plain address is closed', { exact: true })).toBeVisible({ timeout: 20_000 })

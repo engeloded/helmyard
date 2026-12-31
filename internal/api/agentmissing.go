@@ -13,7 +13,7 @@ import (
 )
 
 // restartToUse is said of an agent that the file has and the daemon has not loaded.
-const restartToUse = "restart Helmyard to use it"
+const restartToUse = "restart SessionBay to use it"
 
 // unavailableAgent is a configured agent that cannot be started now, and why.
 type unavailableAgent struct {

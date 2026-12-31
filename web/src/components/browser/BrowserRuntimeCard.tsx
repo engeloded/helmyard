@@ -13,8 +13,8 @@ const graphicsLabels: Record<NonNullable<BrowserRuntime['graphics']>, string> = 
 
 const graphicsSetupMessages: Record<Exclude<BrowserRuntime['graphicsSetup'], undefined | 'restart_required'>, string> = {
   driver: 'The host is missing the Mesa Vulkan driver.',
-  access: 'The Helmyard service cannot access the host GPU.',
-  driver_and_access: 'The host is missing the Mesa Vulkan driver and the Helmyard service cannot access the GPU.',
+  access: 'The SessionBay service cannot access the host GPU.',
+  driver_and_access: 'The host is missing the Mesa Vulkan driver and the SessionBay service cannot access the GPU.',
 }
 
 export function BrowserRuntimeCard() {
@@ -35,7 +35,7 @@ export function BrowserRuntimeCard() {
       </h3>
       <div className="glass space-y-3 rounded-[1.375rem] p-4 text-sm">
         <p className="text-muted-foreground">
-          Opens websites from this Helmyard machine in the desktop Browser pane.
+          Opens websites from this SessionBay machine in the desktop Browser pane.
           {installed && version && <> Installed version {version}.</>}
         </p>
         {installed && runtime.usable && <p className="text-muted-foreground">Graphics: {graphicsLabels[graphics]}.</p>}
@@ -46,7 +46,7 @@ export function BrowserRuntimeCard() {
           <div className="space-y-2 rounded-xl border border-input bg-background/40 p-3">
             <p className="font-medium">GPU setup is complete</p>
             <p className="text-muted-foreground">
-              Reboot the Helmyard host when convenient to apply GPU access. Chromium can use software rendering until then.
+              Reboot the SessionBay host when convenient to apply GPU access. Chromium can use software rendering until then.
             </p>
           </div>
         )}
@@ -54,7 +54,7 @@ export function BrowserRuntimeCard() {
           <div className="space-y-2 rounded-xl border border-input bg-background/40 p-3">
             <p className="font-medium">Optional GPU setup</p>
             <p className="text-muted-foreground">{graphicsSetupMessages[runtime.graphicsSetup]} Chromium can browse using software rendering.</p>
-            <p className="text-muted-foreground">Run this on the Helmyard host to review the setup changes:</p>
+            <p className="text-muted-foreground">Run this on the SessionBay host to review the setup changes:</p>
             <CopyCommand command="helmyard browser setup" toast={toast} />
           </div>
         )}

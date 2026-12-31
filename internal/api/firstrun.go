@@ -109,7 +109,7 @@ func (s *Server) setupDone(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// missingHooks are the agents here without the app's hooks, as another Helmyard is told. nil is
+// missingHooks are the agents here without the app's hooks, as another SessionBay is told. nil is
 // that nobody knows.
 func (s *Server) missingHooks() []string {
 	if s.cfg.HookSetup == nil {

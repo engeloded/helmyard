@@ -34,7 +34,7 @@ func (s *Server) listBells(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// rangFor reports whether a bell is for who asks. Another Helmyard gets those of this one alone, and not what
+// rangFor reports whether a bell is for who asks. Another SessionBay gets those of this one alone, and not what
 // this one heard from a third. What is about this one's own devices is not for it either: its user has a list of
 // their own, and the link would lead to that one. Nor is a pull request, which it asks GitHub of itself.
 func rangFor(r *http.Request, bell notifier.Bell) bool {

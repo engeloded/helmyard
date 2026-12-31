@@ -11,7 +11,7 @@ export const SIGNED_OUT = JSON.stringify({ BackendState: 'NeedsLogin' })
 export const SIGNED_IN = JSON.stringify({ BackendState: 'Running', Self: { DNSName: `${TAILNET_NAME}.`, TailscaleIPs: [] }, CertDomains: [TAILNET_NAME] })
 
 /** It keeps what the real one would in its own folder, and ends with an error at every command that
- *  Helmyard has no need of. */
+ *  SessionBay has no need of. */
 const SCRIPT = `#!/bin/sh
 cd "$(dirname "$0")" || exit 9
 echo "$*" >>calls

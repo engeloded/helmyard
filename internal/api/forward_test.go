@@ -293,7 +293,7 @@ func TestAddingAServerIsForTheCommandLine(t *testing.T) {
 	}
 }
 
-// A connected Helmyard can give up its own right to connect, and no other's.
+// A connected SessionBay can give up its own right to connect, and no other's.
 func TestAPeerLeaves(t *testing.T) {
 	r := newRig(t)
 	r.server.cfg.Home = t.TempDir()

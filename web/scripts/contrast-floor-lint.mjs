@@ -69,7 +69,7 @@ export const TOKEN_PAIRS = Object.freeze([
 ]);
 
 /** The palette without a rule of its own: what :root and .dark say by themselves. */
-export const DEFAULT_PALETTE = "fern";
+export const DEFAULT_PALETTE = "bay";
 
 /** Every `--name: value` of the css, by the rule it stands in. Comments are no declarations. */
 function declarations(css) {

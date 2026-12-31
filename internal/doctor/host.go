@@ -110,7 +110,7 @@ func (h *Host) systemd(ctx context.Context) []Check {
 	}
 	linger := Check{Area: "linger", Level: OK, Message: "on: the daemon starts at boot"}
 	if !(service.Manager{Run: h.Run}).Linger(ctx, h.UID) {
-		linger = Check{"linger", Warn, "off: Helmyard and its sessions stop when you log out of this machine, and nothing starts at boot",
+		linger = Check{"linger", Warn, "off: SessionBay and its sessions stop when you log out of this machine, and nothing starts at boot",
 			"sudo loginctl enable-linger " + cmp.Or(h.User, `"$USER"`)}
 	}
 	return []Check{check, linger}

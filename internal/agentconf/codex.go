@@ -47,7 +47,7 @@ func (c codexFiles) now(ctx context.Context) codexNow {
 		return err
 	})
 	if err != nil {
-		out.Problem = "Codex cannot read this file" + lineIn(err) + ", or this version cannot tell its configuration. Start codex on the machine that runs Helmyard to see more."
+		out.Problem = "Codex cannot read this file" + lineIn(err) + ", or this version cannot tell its configuration. Start codex on the machine that runs SessionBay to see more."
 		return out
 	}
 	out.Models = modelsOf(ctx, c.catalog, store.HarnessCodex)

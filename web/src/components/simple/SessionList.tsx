@@ -136,7 +136,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         data-session-list
         role="navigation"
         aria-label="Sessions"
-        // While Helmyard is away this is the last that is known.
+        // While SessionBay is away this is the last that is known.
         className={cn(scrolls ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2' : '-mx-1', daemonStatus === 'down' && 'opacity-60')}
         {...keys}
         {...holds}

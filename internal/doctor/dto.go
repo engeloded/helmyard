@@ -22,7 +22,7 @@ type Diagnostics struct {
 }
 
 // AgentVersion is one program of Claude Code or Codex, and the newest version of it that
-// Helmyard was tested with.
+// SessionBay was tested with.
 type AgentVersion struct {
 	Harness store.Harness `json:"harness"`
 	Program string        `json:"program"`

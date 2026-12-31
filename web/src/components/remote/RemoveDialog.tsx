@@ -11,7 +11,7 @@ interface Props {
   /** It also stands in allowed_origins, so it stays. */
   alsoAllowed: boolean
   after: RefObject<HTMLHeadingElement | null>
-  /** The entry of Tailscale that Helmyard cannot take away now. */
+  /** The entry of Tailscale that SessionBay cannot take away now. */
   outOfReach?: RemoteLeftover
   onRemove: () => void
   onClose: () => void
@@ -31,10 +31,10 @@ export function RemoveDialog({ origin, way, alsoAllowed, after, outOfReach, onRe
           <DialogTitle>Remove the address?</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
             {alsoAllowed && way !== 'cloudflare'
-              ? `${origin} also stands under Network, so devices keep reaching Helmyard there.`
+              ? `${origin} also stands under Network, so devices keep reaching SessionBay there.`
               : `Devices that use ${origin || 'that address'} lose their connection. ${way === 'other' || way === '' ? 'Your proxy or tunnel is not changed.' : ''}`}
-            {way === 'tailscale' && !outOfReach && ' Helmyard takes away the Tailscale entry that it made. The rest of Tailscale stays as it is.'}
-            {way === 'cloudflare' && ' Helmyard takes away the tunnel that it made.'}
+            {way === 'tailscale' && !outOfReach && ' SessionBay takes away the Tailscale entry that it made. The rest of Tailscale stays as it is.'}
+            {way === 'cloudflare' && ' SessionBay takes away the tunnel that it made.'}
           </DialogDescription>
           {outOfReach && (
             <p className="text-sm [overflow-wrap:anywhere]">

@@ -29,7 +29,7 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const choose = () => fireEvent.click(screen.getByRole('radio', { name: /^Cloudflare/ }))
 const box = (name: RegExp) => screen.getByRole('textbox', { name })
 const type = (name: RegExp, value: string) => fireEvent.change(box(name), { target: { value } })
-const LABELS = { address: /address of this Helmyard/i, team: /^Team name/, audience: /AUD/, email: /e-mail/i }
+const LABELS = { address: /address of this SessionBay/i, team: /^Team name/, audience: /AUD/, email: /e-mail/i }
 function fill(origin = ORIGIN) {
   type(LABELS.address, origin)
   type(LABELS.team, RULE.team)
@@ -168,14 +168,14 @@ describe('refusals', () => {
     ['cloudflare_not_ready', 'cloudflared or its service did not do it', 'do what it says'],
     ['team_unknown', 'Cloudflare gave no keys for the team', 'Zero Trust'],
     ['tunnel_exists', 'there is a tunnel already: remove that address first', 'remove that address'],
-    ['restart_first', 'restart Helmyard first', 'restart Helmyard'],
+    ['restart_first', 'restart SessionBay first', 'restart SessionBay'],
     ['name_taken', 'the DNS has a record for this name already: take another name', 'take another name'],
     ['other_domain', 'this name is not in the domain: take a name in your domain', 'in your domain'],
     ['no_access_rule', 'Cloudflare Access does not guard this address', 'Access application'],
     ['something_else', 'something else than the sign-in of your team answers', 'team name'],
     ['leftover', 'the list cannot be read', 'helmyard doctor'],
-    ['half_done', 'Helmyard could not restart, and could not put back', 'could not put back'],
-    ['no_restart', 'Helmyard could not restart, so everything stays', 'stays'],
+    ['half_done', 'SessionBay could not restart, and could not put back', 'could not put back'],
+    ['no_restart', 'SessionBay could not restart, so everything stays', 'stays'],
   ])('says for %s what happened, offers no "anyway", and looks again', async (reason, says, next) => {
     api.set.mockRejectedValue(refused(reason, says))
     const panel = await ready()
@@ -259,13 +259,13 @@ describe('success', () => {
     await ready()
     fill()
     press('Set up')
-    expect(await screen.findByText(/Helmyard restarts/)).toBeInTheDocument()
+    expect(await screen.findByText(/SessionBay restarts/)).toBeInTheDocument()
     api.get.mockResolvedValue(tunnelSetUp({ started_at: 't2' }))
     await waitFor(() => expect(api.restarted).toHaveBeenCalled(), { timeout: 5000 })
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Address' })).toHaveTextContent('A tunnel of Cloudflare leads it to this Helmyard'))
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Address' })).toHaveTextContent('A tunnel of Cloudflare leads it to this SessionBay'))
   }, 10_000)
 
-  it('says what to do where Helmyard cannot restart itself', async () => {
+  it('says what to do where SessionBay cannot restart itself', async () => {
     api.set.mockResolvedValue({ ...saved, how: 'start helmyard serve again' })
     await ready()
     fill()
@@ -393,7 +393,7 @@ describe('the names that only the user can delete', () => {
     expect(region()).not.toHaveTextContent('cert.pem')
   })
 
-  it('stay when Helmyard could not note it', async () => {
+  it('stay when SessionBay could not note it', async () => {
     api.get.mockResolvedValue(statusOf({ ways: [...WAYS], names: ['old.example.com'] }))
     api.names.mockRejectedValue(refused('check_runs', 'being changed already'))
     await show()
