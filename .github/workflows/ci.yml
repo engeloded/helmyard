@@ -568,41 +568,10 @@ jobs:
         id: browser-motion-deps
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends tmux
+          sudo apt-get install -qy --no-install-recommends tmux gcc libx11-dev xauth xvfb
           web/node_modules/.bin/playwright install-deps chromium
-      - name: Compare displayed scroll motion with direct Chromium
-        env:
-          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
-          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-results
-        run: |
-          web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
-            --project chromium --grep @browser-motion
-          for scenario in ordinary iframe-churn iframe-burst; do
-            test -n "$(find "$HELMYARD_INSPECTOR_RESULTS" -name "$scenario-scroll-motion.json" -print -quit)"
-          done
-      - name: Upload Browser scroll measurements
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: browser-scroll-motion
-          path: ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
-          if-no-files-found: warn
-      - name: Install the private display observer
-        id: browser-display-deps
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.browser-motion-deps.outcome == 'success' }}
-        continue-on-error: true
-        timeout-minutes: 3
-        run: sudo apt-get install -qy --no-install-recommends gcc libx11-dev xauth xvfb
-      - name: Diagnose scroll motion on a private X11 display
-        if: ${{ !cancelled() && steps.browser-display-deps.outcome == 'success' }}
-        continue-on-error: true
-        timeout-minutes: 6
-        env:
-          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
-          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-display-motion
-        run: bash test/browser/inspector/run-display.sh
       - name: Diagnose one native Chromium raster worker
-        if: ${{ !cancelled() && steps.browser-display-deps.outcome == 'success' }}
+        if: ${{ github.event_name == 'pull_request' }}
         continue-on-error: true
         timeout-minutes: 7
         env:
@@ -630,18 +599,52 @@ jobs:
           path.write_text(code.replace(default, override))
           PYCODE
           (cd "$source_dir" && go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/helmyard-one-raster" ./cmd/helmyard)
-          HELMYARD_E2E_BIN="$RUNNER_TEMP/helmyard-one-raster" bash test/browser/inspector/run-display.sh
-      - name: Upload the private display and raster diagnostics
-        if: ${{ !cancelled() && steps.browser-display-deps.outcome == 'success' }}
+          # Leave teardown time before the workflow step deadline.
+          HELMYARD_E2E_BIN="$RUNNER_TEMP/helmyard-one-raster" bash test/browser/inspector/run-display.sh \
+            --timeout 240000 --global-timeout 300000
+      - name: Compare displayed scroll motion with direct Chromium
+        env:
+          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-results
+        run: |
+          bash test/browser/inspector/run-display.sh
+          for scenario in ordinary iframe-churn iframe-burst; do
+            test -n "$(find "$HELMYARD_INSPECTOR_RESULTS" -name "$scenario-scroll-motion.json" -print -quit)"
+          done
+      - name: Upload Browser scroll measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-scroll-motion
+          path: |
+            ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
+            ${{ runner.temp }}/helmyard-scroll-motion-results/display-result.txt
+          if-no-files-found: warn
+      - name: Measure the headless Chromium compositor for comparison
+        if: ${{ !cancelled() && steps.browser-motion-deps.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-headless
+        run: |
+          result=0
+          web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
+            --project chromium --grep @browser-motion || result=$?
+          mkdir -p "$HELMYARD_INSPECTOR_RESULTS"
+          printf 'playwright_exit_code=%s\n' "$result" > "$HELMYARD_INSPECTOR_RESULTS/display-result.txt"
+          exit "$result"
+      - name: Upload companion headless and raster measurements
+        if: ${{ !cancelled() && steps.browser-motion-deps.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-display-motion-diagnostics
+          name: browser-motion-companion-measurements
           path: |
-            ${{ runner.temp }}/helmyard-display-motion/**/attachments/*-scroll-motion-*.json
+            ${{ runner.temp }}/helmyard-scroll-motion-headless/**/attachments/*-scroll-motion-*.json
             ${{ runner.temp }}/helmyard-display-motion-one-raster/**/attachments/*-scroll-motion-*.json
-            ${{ runner.temp }}/helmyard-display-motion/display-result.txt
+            ${{ runner.temp }}/helmyard-scroll-motion-headless/display-result.txt
             ${{ runner.temp }}/helmyard-display-motion-one-raster/display-result.txt
           if-no-files-found: warn
 

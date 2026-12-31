@@ -57,18 +57,20 @@ of 86.3% and 93.1%. Added p95 landmark latency was 44.3 ms and 47.2 ms, within t
 The JSON for each scenario includes every trial, the median, and the worst observation, including the maximum
 individual landmark latency, along with the input times,
 rendered positions, WebSocket frame arrivals, counts of frame and state packets during input, and the native
-document's last reported scroll end. Motion is scored from a pixel ruler in the headless viewer compositor. The
-results cover loopback, the tested viewports, and synthetic wheel input, within the compositor's capture cadence.
+document's last reported scroll end. The required comparison scores a pixel ruler sampled from a private Linux
+display. Its results cover loopback, the tested viewports, and synthetic wheel input.
 
 The JSON reports sanitized graphics modes for the measurement browsers. On Linux, set
 `HELMYARD_INSPECTOR_DIRECT_VULKAN=1` for a diagnostic comparison that launches direct Chromium with the native
 runtime's Vulkan flags. The standard comparison uses the direct browser's default graphics mode.
 
-The required `Browser / visible scroll motion` CI job runs `--project chromium --grep @browser-motion` against the
-normal `make build` binary. The hosted functional job uses a coverage-instrumented build. The motion job requires
-all three measurement reports and uploads them as the `browser-scroll-motion` artifact.
+The required `Browser / visible scroll motion` CI job runs `run-display.sh` against the normal `make build` binary
+and applies the same motion and control thresholds to all three scenarios. It uploads the required reports as
+`browser-scroll-motion`. A companion runs the same gesture and checks with Chromium's headless screencast
+observer, which adds another capture and JPEG encode while the gesture is active. CI records the companion
+exit code and reports as diagnostic data. The hosted functional job still uses a coverage-instrumented build.
 
-For an independent Linux display measurement, install Xvfb, a C compiler and the X11 headers
+To repeat the required Linux display measurement, install Xvfb, a C compiler and the X11 headers
 (`xvfb`, `gcc` and `libx11-dev` on Ubuntu), then run `test/browser/inspector/run-display.sh`.
 It starts an authenticated private Xvfb display with TCP disabled and launches both pinned Chromium viewers
 headful. A temporary marker locates the foreground page before timing. An external X11 client then reads the
