@@ -1,28 +1,45 @@
 import { writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { chromium, expect, test, type Browser, type BrowserContext, type FrameLocator, type Locator, type Page, type TestInfo } from '../../../web/node_modules/@playwright/test/index.mjs'
 import { config, makeRun } from '../../../web/e2e/setup'
 import { picker } from '../../../web/e2e/tabs'
 import { prepareRuntime } from './fixture'
 import { measureMotion, motionSettleBudgetMs, readWireRuler } from './scroll-motion'
 import { checkMobileBrowser, observeBrowserSockets } from './lifecycle'
+import { bandHeight, finalGreen, initialGreen, startScrollSite, type FunctionalView } from './scroll-site'
 
 const pane = (page: Page, index: number) =>
   page.locator('[data-pane][aria-label="Browser"]:visible').nth(index).frameLocator('iframe')
 const address = (pane: FrameLocator | Page) => pane.getByRole('textbox', { name: 'URL', exact: true })
 const picture = (pane: FrameLocator | Page) => pane.locator('canvas[width]:not([width="0"])')
-const bandHeight = 96
-const bandCount = 40
-const initialGreen = 57
-const finalGreen = 104
 type WireImage = { time: number; payload: Buffer }
 const scenarios = ['ordinary', 'iframe-burst', 'iframe-churn'] as const
 type MotionScenario = typeof scenarios[number]
-const functionalViews = ['first', 'second', 'final'] as const
-type FunctionalView = typeof functionalViews[number]
+
+test('keeps native viewport reports ordered by document and revision', async ({ request }) => {
+  const fixture = await startScrollSite()
+  try {
+    const report = async (documentStartedAt: number, revision: number, height: number) => {
+      const url = new URL('/viewport', fixture.origin)
+      url.search = new URLSearchParams({
+        view: 'streamed', document: String(documentStartedAt), revision: String(revision),
+        width: '1200', height: String(height),
+      }).toString()
+      expect((await request.get(url.href)).status()).toBe(204)
+    }
+    await report(100, 2, 590)
+    await report(100, 1, 557)
+    expect(fixture.viewport('streamed')).toEqual({ width: 1200, height: 590 })
+    fixture.resetViewport('streamed')
+    await report(100, 3, 557)
+    expect(fixture.viewport('streamed')).toBeUndefined()
+    await report(101, 1, 590)
+    await report(100, 4, 557)
+    expect(fixture.viewport('streamed')).toEqual({ width: 1200, height: 590 })
+  } finally {
+    await fixture.close()
+  }
+})
 
 test('keeps split Browser panes responsive through scrolling, iframe churn, and slow navigation', async ({ browser }, info) => {
   const fixture = await startScrollSite()
@@ -704,169 +721,4 @@ async function bandAtTop(image: Locator, expectedGreen = initialGreen) {
     return Array.from(ctx.getImageData(0, 0, 1, 1).data)
   })
   return bandFromPixel(pixel, expectedGreen)
-}
-
-async function startScrollSite() {
-  let churnReport: Record<string, string> | undefined
-  const viewports = new Map<string, { width: number; height: number }>()
-  const scrollEnds = new Map<string, { position: number; count: number; time: number }>()
-  let delayed: (() => void) | undefined
-  const finishNavigation = () => {
-    delayed?.()
-    delayed = undefined
-  }
-  const server = createServer((request, response) => {
-    const url = new URL(request.url ?? '/', 'http://localhost')
-    if (url.pathname === '/viewport') {
-      viewports.set(url.searchParams.get('view') ?? '', {
-        width: Number(url.searchParams.get('width')),
-        height: Number(url.searchParams.get('height')),
-      })
-      return response.writeHead(204).end()
-    }
-    if (url.pathname === '/scroll-end') {
-      scrollEnds.set(url.searchParams.get('view') ?? '', {
-        position: Number(url.searchParams.get('position')),
-        count: Number(url.searchParams.get('count')),
-        time: Number(url.searchParams.get('time')),
-      })
-      return response.writeHead(204).end()
-    }
-    if (url.pathname === '/churned') {
-      churnReport = Object.fromEntries(url.searchParams)
-      return response.writeHead(204).end()
-    }
-    const green = url.pathname === '/final' ? finalGreen : initialGreen
-    const burst = url.searchParams.get('frames') === '180' || url.searchParams.get('workload') === 'iframe-burst'
-    const batched = url.searchParams.get('workload') === 'iframe-churn'
-    const bands = Array.from({ length: bandCount }, (_, i) =>
-      `<div style="height:${bandHeight}px;background:rgb(${24 + i * 5},${green},180)">Band ${i}</div>`).join('')
-    response.setHeader('Content-Type', 'text/html')
-    const script = burst || batched ? frameWorkload(batched ? 4 : 180) : ''
-    const view = url.searchParams.get('view') === 'streamed' ? 'streamed' : 'direct'
-    const functionalView = functionalViews.find((view) => view === url.searchParams.get('view'))
-    const content = url.pathname === '/measure'
-      ? scrollArticle(url.searchParams.get('workload') === 'ordinary' ? 48 : 24) + viewportReporter(view)
-      : bands + (functionalView ? viewportReporter(functionalView) : '')
-    const body = `<!doctype html><title>Scroll fixture</title><body style="margin:0">${content}${script}`
-    if (url.pathname === '/slow') delayed = () => { response.end(body) }
-    else response.end(body)
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const { port } = server.address() as AddressInfo
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    viewport: (view: string) => viewports.get(view),
-    scrollEnd: (view: string) => scrollEnds.get(view),
-    resetScrollEnds: () => { scrollEnds.clear() },
-    resetViewport: (view: string) => { viewports.delete(view) },
-    churned: () => churnReport !== undefined,
-    churnReport: () => churnReport,
-    resetChurn: () => { churnReport = undefined },
-    waiting: () => !!delayed,
-    finishNavigation,
-    close: () => {
-      finishNavigation()
-      return new Promise<void>((done, reject) => server.close((error) => error ? reject(error) : done()))
-    },
-  }
-}
-
-// Each row identifies its vertical position through dark and light cells. The same
-// pattern is read from the compositor output in direct and Helmyard measurements.
-function scrollRuler() {
-  return Array.from({ length: 384 }, (_, index) => {
-    const bits = Array.from({ length: 10 }, (_, bit) =>
-      `<i style="width:16px;background:${(index + 512) & (1 << bit) ? '#eee' : '#111'}"></i>`).join('')
-    return `<div style="display:flex;height:12px">${bits}</div>`
-  }).join('')
-}
-
-function scrollArticle(cardCount: number) {
-  const subjects = ['First observations', 'Sketching a route', 'Reading the map', 'Checking the landmarks']
-  const cards = Array.from({ length: cardCount }, (_, i) => `
-    <article>
-      <div class="illustration" style="--hue:${i * 53 % 360}"></div>
-      <section><h2>${subjects[i % subjects.length]}</h2>
-        <p>The field notes follow paths near the shore, with junctions marked on the printed guide.
-        The route starts beside the old station and turns inland beyond the footbridge.</p></section>
-    </article>`).join('')
-  return `<style>
-    body { color:#183146; background:#eff4f6; font:15px system-ui,sans-serif }
-    aside { position:absolute; inset:0 auto auto 0; width:160px }
-    main { margin-left:177px; padding:16px 12px 16px 0 }
-    h1 { font-size:26px; margin:0 0 16px }
-    h2 { font-size:17px; margin:0 }
-    p { line-height:1.45; margin:8px 0 0 }
-    article { display:grid; grid-template-columns:minmax(70px, 28%) auto; gap:12px; margin-bottom:12px;
-      padding:11px; background:white; border:1px solid #d9e4e9; border-radius:8px; }
-    .illustration { border-radius:5px; background:
-      repeating-linear-gradient(115deg, transparent 0 7px, #ffffff30 8px 9px),
-      radial-gradient(circle at 28% 35%, hsl(var(--hue) 82% 76%) 0 16%, transparent 18%),
-      linear-gradient(145deg, hsl(var(--hue) 62% 31%), hsl(var(--hue) 58% 63%) 65%, #eaffe9); }
-    </style><aside aria-hidden="true">${scrollRuler()}</aside><main><h1>Notes from the coastal route</h1>${cards}</main>`
-}
-
-function frameWorkload(batchSize: number) {
-  return `<script>
-    addEventListener('scroll', () => {
-      const start = performance.now();
-      const onset = performance.timeOrigin + start;
-      const visibility = document.visibilityState;
-      const focused = document.hasFocus();
-      let frames = 0;
-      let batches = 0;
-      let appendMs = 0;
-      const appendBatch = () => {
-        const batchStart = performance.now();
-        const end = Math.min(frames + ${batchSize}, 180);
-        for (; frames < end; frames++) {
-          const frame = document.createElement('iframe');
-          frame.srcdoc = '<p>Frame fixture</p>';
-          document.body.append(frame);
-        }
-        appendMs += performance.now() - batchStart;
-        batches++;
-        if (frames < 180) {
-          requestAnimationFrame(appendBatch);
-          return;
-        }
-        const finished = performance.timeOrigin + performance.now();
-        requestAnimationFrame(() => {
-          const report = new URLSearchParams({
-            onset, finished, frames, batches, appendMs, nextFrameMs: performance.now() - start, visibility, focused,
-            width: innerWidth, height: innerHeight,
-          });
-          fetch('/churned?' + report);
-        });
-      };
-      appendBatch();
-    }, { once: true });
-  </script>`
-}
-
-function viewportReporter(view: 'streamed' | 'direct' | FunctionalView) {
-  return `<script>
-    const reportViewport = () => fetch('/viewport?' + new URLSearchParams({
-      view: '${view}', width: innerWidth, height: innerHeight,
-    }));
-    addEventListener('resize', reportViewport);
-    reportViewport();
-  </script>${scrollEndReporter(view)}`
-}
-
-function scrollEndReporter(view: 'streamed' | 'direct' | FunctionalView) {
-  return `<script>
-    let scrollEndCount = 0;
-    let sendScrollEnd;
-    addEventListener('scrollend', () => {
-      const report = new URLSearchParams({
-        view: '${view}', position: scrollY, count: ++scrollEndCount,
-        time: performance.timeOrigin + performance.now(),
-      });
-      clearTimeout(sendScrollEnd);
-      sendScrollEnd = setTimeout(() => fetch('/scroll-end?' + report), 40);
-    });
-  </script>`
 }

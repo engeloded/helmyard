@@ -68,6 +68,9 @@ rendered positions, WebSocket frame arrivals, counts of frame and state packets 
 document's last reported scroll end. The required comparison scores a pixel ruler sampled from a private Linux
 display. Its results cover loopback, the tested viewports, and synthetic wheel input.
 
+Native viewport reports carry the document start time and resize revision. The fixture rejects stale deliveries
+so the displayed raster must match the latest accepted native size.
+
 The JSON reports sanitized graphics modes for the measurement browsers. On Linux, set
 `HELMYARD_INSPECTOR_DIRECT_VULKAN=1` for a diagnostic comparison that launches direct Chromium with the native
 runtime's Vulkan flags. The standard comparison uses the direct browser's default graphics mode.
