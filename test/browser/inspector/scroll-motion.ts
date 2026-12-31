@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { availableParallelism } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { expect, type CDPSession, type Locator, type Page } from '../../../web/node_modules/@playwright/test/index.mjs'
 
@@ -40,18 +42,38 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
       format: 'jpeg', quality: 80, maxWidth: 1100, maxHeight: 850, everyNthFrame: 1,
     })
     await Promise.race([ready, delay(2_000).then(() => { throw new Error('No initial compositor frame') })])
-    const inputTimes = await sendGesture(cdp, cursor, turnAt)
+    const pressureBefore = await readCPUPressure()
+    const { inputTimes, inputStart } = await sendGesture(cdp, cursor, turnAt)
     // Keep observing through the settling budget after the last input.
     await delay(motionSettleBudgetMs)
     await cdp.send('Page.stopScreencast')
+    const pressureAfter = await readCPUPressure()
     const probe = canvas ? await stopCanvasProbe(canvas) : undefined
     const samples = await readPixels(page, frames, box, screenWidth, probe?.geometry)
     samples.push(initial!)
     samples.sort((a, b) => a.time - b.time)
-    return { metrics: summarize(samples, inputTimes, turnAt), samples, inputTimes, wheel: probe?.wheel, geometry: probe?.geometry }
+    return {
+      metrics: summarize(samples, inputTimes, turnAt), samples, inputTimes, wheel: probe?.wheel, geometry: probe?.geometry,
+      host: {
+        availableParallelism: availableParallelism(),
+        cpuPressureDeltaUs: pressureBefore === undefined || pressureAfter === undefined ? null : pressureAfter - pressureBefore,
+        inputScheduleDelayMs: inputTimes.map((time, i) => time - inputStart - inputOffset(i, turnAt)),
+      },
+    }
   } finally {
     await cdp.detach()
   }
+}
+
+async function readCPUPressure() {
+  // Linux host-wide CPU time in which at least one runnable task was delayed.
+  const result = await readFile('/proc/pressure/cpu', 'utf8').catch(() => '')
+  const match = result.match(/^some .* total=(\d+)$/m)
+  return match ? Number(match[1]) : undefined
+}
+
+function inputOffset(index: number, turnAt: number) {
+  return index * tickMs + (index < turnAt ? 0 : turnPauseMs)
 }
 
 type CanvasProbe = { geometry: Geometry[]; wheel: WheelProbe[]; close: () => void }
@@ -106,7 +128,7 @@ async function sendGesture(cdp: CDPSession, cursor: { x: number; y: number }, tu
   const start = performance.now()
   for (const [i, deltaY] of inputs.entries()) {
     // Allow the turning point to appear on screen before sending opposite input.
-    const offset = i * tickMs + (i < turnAt ? 0 : turnPauseMs)
+    const offset = inputOffset(i, turnAt)
     const wait = start + offset - performance.now()
     if (wait > 0) await delay(wait)
     const timestamp = performance.timeOrigin + performance.now()
@@ -117,11 +139,17 @@ async function sendGesture(cdp: CDPSession, cursor: { x: number; y: number }, tu
   }
   const failure = (await Promise.all(messages)).find((result) => result !== undefined)
   if (failure) throw failure.error
-  return times
+  return { inputTimes: times, inputStart: performance.timeOrigin + start }
 }
 
-async function readPixels(page: Page, frames: Frame[], box: Box, screenWidth: number, geometry: Geometry[] = []): Promise<Sample[]> {
-  return page.evaluate(async ({ frames, box, screenWidth, geometry }) => {
+export async function readWireRuler(page: Page, frames: Frame[], viewport: { width: number; height: number }) {
+  return readPixels(page, frames, { x: 0, y: 0, ...viewport }, viewport.width, [], viewport.width)
+}
+
+async function readPixels(
+  page: Page, frames: Frame[], box: Box, screenWidth: number, geometry: Geometry[] = [], nativeWidth?: number,
+): Promise<Sample[]> {
+  return page.evaluate(async ({ frames, box, screenWidth, geometry, nativeWidth }) => {
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!
     const samples = []
@@ -130,7 +158,7 @@ async function readPixels(page: Page, frames: Frame[], box: Box, screenWidth: nu
       image.src = 'data:image/jpeg;base64,' + frame.data
       await image.decode()
       const positioned = geometry.filter((point) => point.time <= frame.time).at(-1) ?? box
-      const frameScale = image.width / window.innerWidth
+      const frameScale = image.width / (nativeWidth ?? window.innerWidth)
       const rulerScale = positioned.width / screenWidth * frameScale
       const width = Math.round(160 * rulerScale)
       canvas.width = width
@@ -145,7 +173,7 @@ async function readPixels(page: Page, frames: Frame[], box: Box, screenWidth: nu
       samples.push({ time: frame.time, position: row * 12 })
     }
     return samples
-  }, { frames, box, screenWidth, geometry })
+  }, { frames, box, screenWidth, geometry, nativeWidth })
 }
 
 function summarize(samples: Sample[], inputsAt: number[], turnAt: number) {

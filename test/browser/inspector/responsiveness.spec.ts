@@ -7,7 +7,7 @@ import { chromium, expect, test, type Browser, type BrowserContext, type FrameLo
 import { config, makeRun } from '../../../web/e2e/setup'
 import { picker } from '../../../web/e2e/tabs'
 import { prepareRuntime } from './fixture'
-import { measureMotion, motionSettleBudgetMs } from './scroll-motion'
+import { measureMotion, motionSettleBudgetMs, readWireRuler } from './scroll-motion'
 import { checkMobileBrowser, observeBrowserSockets } from './lifecycle'
 
 const pane = (page: Page, index: number) =>
@@ -29,7 +29,8 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
     const run = await makeRun(() => config())
     try {
       const { baseURL, env } = run.state
-      const context = await browser.newContext({ storageState: run.storage, viewport: { width: 1720, height: 900 } })
+      const workspaceViewport = { width: 1720, height: 900 }
+      const context = await browser.newContext({ storageState: run.storage, viewport: workspaceViewport })
       try {
         await prepareRuntime(context.request, baseURL, env.HELMYARD_DATA_DIR)
         await checkMobileBrowser(browser, run.storage, baseURL, true)
@@ -41,6 +42,18 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
         const second = await openBrowser(page, 1, fixture.origin + '/scroll?view=second')
         await expect(picture(first)).toBeInViewport()
         await expect(picture(second)).toBeInViewport()
+        // A stationary page must be painted at its new native size without a wheel
+        // event or a test-script repaint.
+        const beforeResize = await waitForDisplayedViewport(picture(first), fixture, 'first')
+        await page.setViewportSize({ width: 1600, height: 840 })
+        await expect.poll(() => fixture.viewport('first')).not.toEqual(beforeResize)
+        const afterResize = await waitForDisplayedViewport(picture(first), fixture, 'first')
+        expect(afterResize).not.toEqual(beforeResize)
+        await expect.poll(() => bandAtTop(picture(first))).toBe(0)
+        await page.setViewportSize(workspaceViewport)
+        await expect.poll(() => fixture.viewport('first')).toEqual(beforeResize)
+        expect(await waitForDisplayedViewport(picture(first), fixture, 'first')).toEqual(beforeResize)
+        expect(fixture.churned()).toBe(false)
         const streams = sockets.filter((socket) => new URL(socket.url()).pathname === '/api/browser/stream')
         expect(streams).toHaveLength(2)
         const [firstTransport, secondTransport] = streams.map(observeMotionTransport)
@@ -202,22 +215,28 @@ async function measureTrial(
     expect(fixture.viewport('streamed'), 'matched content viewport at stream start').toEqual(viewport)
     expect(await rasterSize(image), 'stable output raster at stream start').toEqual(raster)
     const rect = (await image.boundingBox())!
+    const stopCollectingWireFrames = transport.collectImages()
     const streamed = await measureMotion(page, rect, viewport.width, image, durationScale).catch(async (error) => {
       await capture(page, info, scenario + '-trial-' + trial + '-scroll-capture-failure')
       throw error
     })
+    const wireFrames = stopCollectingWireFrames()
     expect(fixture.viewport('streamed'), 'matched content viewport at stream end').toEqual(viewport)
     const finalRaster = await rasterSize(image)
+    const streamedScrollEnd = fixture.scrollEnd('streamed')
+    expect.soft(finalRaster, 'stable output raster at stream end').toEqual(raster)
     if (second) {
       expect(fixture.waiting()).toBe(true)
       await expect.poll(fixture.churned).toBe(true)
       assertFrameWorkload(scenario, directChurn, control.inputTimes[0])
       assertFrameWorkload(scenario, fixture.churnReport(), streamed.inputTimes[0])
     }
+    // Decode diagnostic copies only after measured input and presentation.
+    const wireRuler = await readWireRuler(page, wireFrames, viewport).catch(() => null)
     return {
       trial, viewport, raster: { start: raster, end: finalRaster }, direct: control, streamed,
-      transport: transport.sample(streamed.inputTimes),
-      nativeScrollEnd: { direct: directScrollEnd, streamed: fixture.scrollEnd('streamed') },
+      transport: { ...transport.sample(streamed.inputTimes), wireRuler },
+      nativeScrollEnd: { direct: directScrollEnd, streamed: streamedScrollEnd },
       churn: second ? { direct: directChurn, streamed: fixture.churnReport() } : undefined,
     }
   } finally {
@@ -247,20 +266,33 @@ async function closeMotionPanes(context: BrowserContext, baseURL: string, socket
 }
 
 async function getContentDimensions(image: Locator, fixture: Awaited<ReturnType<typeof startScrollSite>>) {
+  const viewport = await waitForDisplayedViewport(image, fixture, 'streamed')
+  const stage = await image.evaluate((canvas: HTMLCanvasElement) => ({
+    width: canvas.parentElement!.clientWidth, height: canvas.parentElement!.clientHeight,
+  }))
+  expect(viewport.width).toBeGreaterThanOrEqual(480)
+  expect(viewport.height).toBeGreaterThanOrEqual(480)
+  expect(viewport.width).toBeLessThanOrEqual(stage.width + 2)
+  expect(viewport.height).toBeLessThanOrEqual(stage.height + 2)
+  return { raster: viewport, viewport }
+}
+
+async function waitForDisplayedViewport(image: Locator, fixture: Awaited<ReturnType<typeof startScrollSite>>, view: 'first' | 'streamed') {
   await expect(image).toBeInViewport()
-  // Discard frames from the previous layout until the stage resize makes
-  // its way to Chromium and back to the viewer.
+  let matched: ReturnType<typeof fixture.viewport>
+  // Chromium can report the new dimensions before the corresponding frame is painted.
   await expect.poll(async () => {
-    const geometry = await image.evaluate((canvas: HTMLCanvasElement) => ({
-      width: canvas.width, height: canvas.height,
-      stageWidth: canvas.parentElement!.clientWidth, stageHeight: canvas.parentElement!.clientHeight,
-    }))
-    if (geometry.width >= 480 && geometry.height >= 480 &&
-        geometry.width <= geometry.stageWidth + 2 && geometry.height <= geometry.stageHeight + 2) return 'ready'
-    return geometry
-  }).toBe('ready')
-  await expect.poll(() => fixture.viewport('streamed')).toBeDefined()
-  return { raster: await rasterSize(image), viewport: fixture.viewport('streamed')! }
+    const raster = await rasterSize(image)
+    const viewport = fixture.viewport(view)
+    if (viewport && raster.width === viewport.width && raster.height === viewport.height) {
+      matched = viewport
+      return undefined
+    }
+    return { viewport, raster }
+  }, {
+    message: 'wait for a decoded frame matching the native viewport',
+  }).toBeUndefined()
+  return matched!
 }
 
 async function browserGraphics(browser: Browser) {
@@ -303,10 +335,13 @@ function observeMotionTransport(socket: ReturnType<typeof observeBrowserSockets>
   const frames: { time: number; bytes: number }[] = []
   const wheel: { time: number; deltaY: number }[] = []
   const states: number[] = []
+  let images: { time: number; payload: Buffer }[] | undefined
   socket.on('framereceived', ({ payload }) => {
     const time = performance.timeOrigin + performance.now()
-    if (Buffer.isBuffer(payload)) frames.push({ time, bytes: payload.length })
-    else if (JSON.parse(payload).kind === 'state') states.push(time)
+    if (Buffer.isBuffer(payload)) {
+      frames.push({ time, bytes: payload.length })
+      images?.push({ time, payload })
+    } else if (JSON.parse(payload).kind === 'state') states.push(time)
   })
   socket.on('framesent', ({ payload }) => {
     if (typeof payload !== 'string') return
@@ -316,6 +351,14 @@ function observeMotionTransport(socket: ReturnType<typeof observeBrowserSockets>
     })
   })
   return {
+    collectImages() {
+      const captured: { time: number; payload: Buffer }[] = []
+      images = captured
+      return () => {
+        images = undefined
+        return captured.map(({ time, payload }) => ({ time, data: payload.toString('base64') }))
+      }
+    },
     sample(inputTimes: number[]) {
       const duringInput = (time: number) => time >= inputTimes[0] && time <= inputTimes.at(-1)!
       return {
@@ -600,7 +643,7 @@ async function startScrollSite() {
     const functionalView = functionalViews.find((view) => view === url.searchParams.get('view'))
     const content = url.pathname === '/measure'
       ? scrollArticle(url.searchParams.get('workload') === 'ordinary' ? 48 : 24) + viewportReporter(view)
-      : bands + (functionalView ? scrollEndReporter(functionalView) : '')
+      : bands + (functionalView ? viewportReporter(functionalView) : '')
     const body = `<!doctype html><title>Scroll fixture</title><body style="margin:0">${content}${script}`
     if (url.pathname === '/slow') delayed = () => { response.end(body) }
     else response.end(body)
@@ -699,7 +742,7 @@ function frameWorkload(batchSize: number) {
   </script>`
 }
 
-function viewportReporter(view: 'streamed' | 'direct') {
+function viewportReporter(view: 'streamed' | 'direct' | FunctionalView) {
   return `<script>
     const reportViewport = () => fetch('/viewport?' + new URLSearchParams({
       view: '${view}', width: innerWidth, height: innerHeight,
