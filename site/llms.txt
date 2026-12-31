@@ -6,8 +6,12 @@ Each agent runs in tmux as your own user, with your own Claude or Codex login. T
 
 ## Pages
 
-- [Guide](https://engeloded.github.io/helmyard/guide.html): install, log in, first session, answers, diffs, resume, Overview, the Sessions sidebar and drawer, tabs and split panes, GitHub pull requests and check alerts, connected servers, updates, problems
+- [Guide](https://engeloded.github.io/helmyard/guide.html): install, log in, first session, answers, diffs, resume, Overview, the Sessions sidebar and drawer, tabs and split panes, optional VS Code and worktree selection, desktop Chromium Browser, opt-in Progress reports and token costs, GitHub pull requests and check alerts, connected servers, updates, problems
 - [On your phone](https://engeloded.github.io/helmyard/phone.html): guided remote setup, Tailscale, Cloudflare Access, SSH tunneling, app, alerts and the Sessions drawer
+
+Progress reports appear in Overview when an agent or script calls `helmyard progress`. Agents need explicit instructions to report, and their reporting uses additional model tokens. A script can post updates without calling a model.
+
+The stable installer serves v0.5.4. Chromium Browser, native pull request details and session links, and VS Code update offers are covered as development-build features.
 
 ## Reference
 

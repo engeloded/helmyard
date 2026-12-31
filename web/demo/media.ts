@@ -3,8 +3,9 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import { startDaemon, stopDaemon } from '../e2e/daemon'
 import { showTerminal } from '../e2e/helpers'
-import { panes, tabBar, tabs } from '../e2e/tabs'
+import { inPane, panes, pick, tabBar, tabs } from '../e2e/tabs'
 import { code, makeFarWorld, makeWorld } from './world'
+import { hasChromium, prepareChromium, startBakeryPreview, startDemoEditor } from './runtimes'
 
 const OUT = '/out'
 // The clip is 390 by 760 points; the start page shows it in the frame of a phone.
@@ -73,6 +74,7 @@ async function part(browser: Browser, kind: Kind, caption: string) {
   const dir = `${OUT}/frames/${kind}/${String(++parts).padStart(2, '0')}`
   fs.mkdirSync(dir, { recursive: true })
   const { width, height, font } = CAPTIONS[kind]
+  fs.writeFileSync(`${dir}/caption.txt`, caption.replace(/<br>/g, '\n'))
   const card = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: kind === 'phone' ? 2 : 1 })
   await card.setContent(`<body style="margin:0;height:${height}px;display:flex;align-items:center;justify-content:center;background:#e9f5ee;color:#08130e;font:700 ${font}px/1.25 sans-serif;text-align:center">${caption}</body>`)
   await card.screenshot({ path: `${dir}/caption.png` })
@@ -104,14 +106,6 @@ async function record(browser: Browser, kind: Kind, page: Page, caption: string)
     const end = Date.now()
     listFrames(dir, frames.map((f, n) => ({ file: f.file, seconds: ((frames[n + 1]?.at ?? end) - f.at) / 1000 })))
   }
-}
-
-const click = async (page: Page, target: ReturnType<Page['locator']>) => {
-  await target.scrollIntoViewIfNeeded()
-  const box = (await target.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 })
-  await pause(250)
-  await target.click()
 }
 
 const planCard = (page: Page) => page.getByRole('region', { name: 'The agent wants your approval for its plan' })
@@ -201,8 +195,8 @@ test('stills', async () => {
       await attempt(`${kind}-chat`, async () => { await chat(bakery.id); await expect(page.getByText('The page now says').first()).toBeVisible(); await still(page, `${kind}-chat`) })
       await attempt(`${kind}-diff`, async () => {
         // Beside the chat on a computer, in a sheet above it on a phone. The chat names the file too.
-        await page.getByRole('button', { name: /^Changes(?:,|$)/ }).click()
-        const side = kind === 'phone' ? page.getByRole('dialog') : page.getByRole('complementary')
+        await page.getByRole('button', { name: /^Git(?:,|$)/ }).click()
+        const side = kind === 'phone' ? page.getByRole('dialog') : page.getByRole('complementary', { name: 'Files and timeline' })
         await side.getByRole('button', { name: /hours\.py/ }).first().click()
         await pause(1000)
         await still(page, `${kind}-diff`)
@@ -416,62 +410,91 @@ test('phone clip', async () => {
     await stop()
   })
 })
-
 test('desktop clip', async () => {
-  await inWorld(async (world, browser, { bakery }) => {
+  test.skip(!hasChromium(), 'mount the pinned Chromium distribution with DEMO_CHROMIUM')
+  await inWorld(async (world, browser, { bakery, bikes, trails }) => {
+    prepareChromium(world.state)
+    const closeEditor = await startDemoEditor(world.state, code('bakery-orders'))
+    const preview = await startBakeryPreview()
+    const { context, page } = await visitor(browser, world, FILMED)
     const url = world.state.baseURL
-    const desk = await visitor(browser, world, FILMED)
-    await showPointer(desk.context, false)
-    const page = desk.page
-    await page.goto(url + '/')
-    await expect(page.getByText('Plan to approve').first()).toBeVisible()
-    await pause(1500)
-    let stop = await record(browser, 'desk', page, 'Overview shows what needs you first')
-    await page.mouse.move(900, 560)
-    await pause(3500)
-    await click(page, page.getByRole('link', { name: /Stop double refunds/ }).first())
-    await stop()
+    const scene = async (caption: string, action?: () => Promise<void>, view = page) => {
+      await pause(1100)
+      const stop = await record(browser, 'desk', view, caption)
+      try {
+        await pause(2600)
+        await action?.()
+        await pause(action ? 2100 : 1200)
+      } finally {
+        await stop()
+      }
+    }
+    try {
+      await showPointer(context, false)
+      await page.reload()
+      await expect(page.getByText('Plan to approve').first()).toBeVisible()
+      await scene('Overview shows which agents need you')
+      await page.goto(`${url}/sessions/${bikes.id}?view=chat`)
+      await expect(planCard(page)).toBeVisible()
+      await scene('Read a plan and answer in Chat')
+      const report = (...args: string[]) => cp.execFileSync(world.state.bin, ['progress', '--session', trails.id, ...args], { env: world.state.env })
+      report('--title', 'Offline map tiles', '--step', 'Choose a cache format', '--step', 'Store tiles on device',
+        '--step', 'Try a trail without Wi-Fi', '--current', '2', '--status', 'Saving a test route')
+      await page.goto(url + '/')
+      const progress = page.getByRole('group', { name: 'Progress: Offline map tiles' })
+      await expect(progress).toContainText('Saving a test route')
+      await progress.scrollIntoViewIfNeeded()
+      await scene('Ask the agent to report milestones to Progress', async () => {
+        report('--current', '3', '--status', 'Checking a saved route in airplane mode')
+        await expect(progress).toContainText('Checking a saved route')
+      })
+      await still(page, 'desk-progress')
+      const phone = await visitor(browser, world, PHONE)
+      const phoneReport = phone.page.getByRole('group', { name: 'Progress: Offline map tiles' })
+      await expect(phoneReport).toContainText('Checking a saved route')
+      await phoneReport.scrollIntoViewIfNeeded()
+      await still(phone.page, 'phone-progress')
+      await phone.context.close()
+      await page.goto(`${url}/sessions/${bakery.id}?view=chat`)
+      await expect(page.getByText('The page now says').first()).toBeVisible()
+      await page.keyboard.press('Alt+Shift+KeyD')
+      await pick(page, 'Browser')
+      const pane = inPane(page, 'Browser')
+      const address = pane.getByRole('textbox', { name: 'URL', exact: true })
+      await expect(address).not.toHaveAttribute('readonly')
+      await address.fill(preview.url)
+      await address.press('Enter')
+      await pane.getByRole('button', { name: 'Allow and open' }).click()
+      await expect(address).toHaveValue(preview.url)
+      await expect(pane.locator('canvas[width]:not([width="0"])')).toBeVisible()
+      await scene('Preview the host’s development site in a Browser pane')
+      await still(page, 'desk-browser')
 
-    await expect(planCard(page).getByRole('heading', { name: 'Pay each refund only once' })).toBeVisible()
-    await pause(1500)
-    stop = await record(browser, 'desk', page, 'An agent asks you to approve its plan')
-    await pause(5500)
-    await stop()
-
-    await page.goto(`${url}/sessions/${bakery.id}`)
-    await showTerminal(page)
-    await page.getByRole('button', { name: 'Files and timeline' }).click()
-    await pause(2000)
-    stop = await record(browser, 'desk', page, 'The agent\u2019s own terminal, beside the files it changed')
-    await pause(5500)
-    await stop()
-
-    await page.goto(url + '/')
-    await page.getByRole('button', { name: 'New session' }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Folder').fill(code('recipe-box'))
-    await dialog.getByLabel('Name').fill('Scale recipes')
-    await pause(800)
-    stop = await record(browser, 'desk', page, 'Start an agent in any folder')
-    await dialog.getByLabel('Prompt').pressSequentially('Let people scale a recipe for more guests.', { delay: 35 })
-    await pause(500)
-    await click(page, dialog.getByRole('button', { name: 'Launch' }))
-    await stop()
-
-    await expect(question(page)).toBeVisible({ timeout: 30_000 })
-    await pause(1500)
-    stop = await record(browser, 'desk', page, 'Answer its question in Chat')
-    await pause(2000)
-    await click(page, question(page).getByText('Round to what you can measure'))
-    await pause(500)
-    await click(page, question(page).getByRole('button', { name: 'Send answer' }))
-    await pause(1000)
-    await stop()
-
-    await expect(page.getByText('Change the number of guests')).toBeVisible({ timeout: 30_000 })
-    await pause(1500)
-    stop = await record(browser, 'desk', page, 'It carries on and tells you what it did')
-    await pause(4800)
-    await stop()
-  })
+      const editorView = (await visitor(browser, world, FILMED)).page
+      await editorView.goto(`${url}/sessions/${bakery.id}?view=chat`)
+      await editorView.getByRole('button', { name: 'Split', exact: true }).click()
+      await editorView.getByRole('menuitem', { name: 'Editor in this folder' }).click()
+      const editor = inPane(editorView, 'bakery-orders · editor').frameLocator('iframe[title="VS Code"]')
+      await expect(editor.getByRole('heading', { name: 'site/hours.py' })).toBeVisible()
+      await scene('Open the session’s folder in VS Code (editor stand-in)', undefined, editorView)
+      await still(editorView, 'desk-editor')
+      const pullsView = (await visitor(browser, world, FILMED)).page
+      await pullsView.goto(url + '/pulls')
+      await pullsView.getByRole('button', { name: 'Turn on', exact: true }).click()
+      await pullsView.getByRole('region', { name: 'Failed' }).getByText('Show holiday opening hours', { exact: true }).click()
+      const detail = pullsView.getByRole('region', { name: 'Pull request details' })
+      await expect(detail).toContainText('phone checks')
+      await scene('Review GitHub status and failed checks in Helmyard', undefined, pullsView)
+      await still(pullsView, 'desk-pull-detail')
+      const phonePull = await visitor(browser, world, PHONE)
+      await phonePull.page.goto(pullsView.url())
+      await expect(phonePull.page.getByRole('region', { name: 'Pull request details' })).toContainText('phone checks')
+      await still(phonePull.page, 'phone-pull-detail')
+      await phonePull.context.close()
+    } finally {
+      await context.close()
+      preview.close()
+      closeEditor()
+    }
+  }, { withPulls: true })
 })
