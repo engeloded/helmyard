@@ -6,14 +6,16 @@ const shell = vi.hoisted(() => ({ useShell: vi.fn() }))
 vi.mock('@/routes/shellContext', () => shell)
 
 it.each([
-  ['hardware', 'linux', 'Hardware acceleration', false],
-  ['software', 'linux', 'Software rendering', true],
-  ['mixed', 'linux', 'Hardware and software rendering', true],
-  ['unknown', 'linux', 'Unknown', true],
-  ['software', 'darwin', 'Software rendering', false],
-])('shows %s graphics on %s', (graphics, hostOS, label, setup) => {
-  shell.useShell.mockReturnValue({ browser: { runtime: { supported: true, installed: true, usable: true, graphics, hostOS } } })
+  ['hardware', undefined, 'Hardware acceleration', undefined],
+  ['software', 'access', 'Software rendering', 'The Helmyard service cannot access the host GPU.'],
+  ['software', undefined, 'Software rendering', undefined],
+  ['unknown', 'driver', 'Unknown', 'The host is missing the Mesa Vulkan driver.'],
+  ['unknown', 'driver_and_access', 'Unknown', 'The host is missing the Mesa Vulkan driver and the Helmyard service cannot access the GPU.'],
+  ['unknown', undefined, 'Unknown', undefined],
+])('shows %s graphics with setup state %s', (graphics, graphicsSetup, label, reason) => {
+  shell.useShell.mockReturnValue({ browser: { runtime: { supported: true, installed: true, usable: true, graphics, graphicsSetup } } })
   render(<BrowserRuntimeCard />)
   expect(screen.getByText(`Graphics: ${label}.`)).toBeInTheDocument()
-  expect(screen.queryByText('helmyard browser setup') !== null).toBe(setup)
+  expect(screen.queryByText('helmyard browser setup') !== null).toBe(!!reason)
+  if (reason) expect(screen.getByText(`${reason} Chromium can browse using software rendering.`)).toBeVisible()
 })

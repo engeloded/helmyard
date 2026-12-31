@@ -92,3 +92,15 @@ func graphicsTestPipe(t *testing.T) (*os.File, *os.File) {
 	t.Cleanup(func() { _ = read.Close(); _ = write.Close() })
 	return read, write
 }
+
+func TestCachedGraphicsSetup(t *testing.T) {
+	m := New(t.TempDir())
+	t.Cleanup(m.Close)
+	m.hostGraphics = hostGraphicsCheck{setup: "access", next: time.Now().Add(time.Minute)}
+	if got := m.Status().GraphicsSetup; got != "access" {
+		t.Fatalf("graphics setup hint = %q, want access", got)
+	}
+	if got := m.graphicsSetupLocked(graphicsHardware); got != "" {
+		t.Fatalf("hardware rendering unexpectedly shows setup hint %q", got)
+	}
+}

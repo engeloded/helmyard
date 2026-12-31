@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"runtime"
 	"testing"
 )
 
@@ -48,10 +47,9 @@ func TestBrowserRuntimeGraphicsWithoutRunningChromium(t *testing.T) {
 			})
 			var got struct {
 				Graphics string
-				HostOS   string
 			}
 			if status != http.StatusOK || json.Unmarshal([]byte(body), &got) != nil ||
-				got.Graphics != "unknown" || got.HostOS != runtime.GOOS {
+				got.Graphics != "unknown" {
 				t.Fatalf("unexpected Browser runtime response: %d %s", status, body)
 			}
 		})

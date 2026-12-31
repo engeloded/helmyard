@@ -5,20 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
-)
 
-type browserRenderDevice struct {
-	accessible  bool
-	renderGroup bool
-}
+	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
+)
 
 func gpuPackage(name string) []string {
 	return []string{"/usr/bin/apt-get", "--no-remove", "--no-upgrade", "--no-install-recommends", "install", name}
@@ -39,64 +34,29 @@ func (h *Host) SetupBrowserGraphics(ctx context.Context) error {
 		h.say("Chromium uses the system graphics driver on this platform.")
 		return nil
 	}
-	devices, err := filepath.Glob("/dev/dri/renderD*")
-	if err != nil {
-		return err
-	}
-	var groupDevice browserRenderDevice
-	for _, path := range devices {
-		driver, err := filepath.EvalSymlinks(filepath.Join("/sys/class/drm", filepath.Base(path), "device/driver"))
-		if err != nil || !slices.Contains([]string{"amdgpu", "i915", "xe"}, filepath.Base(driver)) {
-			continue
-		}
-		info, err := os.Stat(path)
-		if err != nil || info.Mode()&os.ModeCharDevice == 0 {
-			continue
-		}
-		// Use the normal device access rules. Never change ownership or mode.
-		device := browserRenderDevice{}
-		if file, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK, 0); err == nil {
-			device.accessible = true
-			_ = file.Close()
-		}
-		if group, err := h.Run(ctx, "/usr/bin/stat", "-c", "%G", "--", path); err == nil {
-			device.renderGroup = strings.TrimSpace(group) == "render"
-		}
-		if device.accessible {
-			return h.setupBrowserGPU(ctx, device)
-		}
-		if device.renderGroup {
-			groupDevice = device
-		}
-	}
-	if groupDevice.renderGroup {
-		return h.setupBrowserGPU(ctx, groupDevice)
+	device, ok := hostgraphics.FindDevice(ctx, h.Run)
+	if ok {
+		return h.setupBrowserGPU(ctx, device)
 	}
 	h.say("No supported, accessible AMD or Intel render device found. Chromium can use software rendering.")
 	return nil
 }
 
-func (h *Host) setupBrowserGPU(ctx context.Context, device browserRenderDevice) error {
-	name := mesaPackage(h.OSRelease)
-	if name == "" || !device.accessible && !device.renderGroup {
+func (h *Host) setupBrowserGPU(ctx context.Context, device hostgraphics.Device) error {
+	name := hostgraphics.MesaPackage(h.OSRelease)
+	if name == "" || !device.Accessible && !device.RenderGroup {
 		h.say("Automatic graphics setup is unavailable for this system. Chromium uses the available system drivers.")
 		return nil
 	}
-	pkg, err := h.Run(ctx, "/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status}", name)
+	installed, err := hostgraphics.PackageInstalled(ctx, h.Run, name)
 	if err != nil {
-		status, ok := errors.AsType[interface {
-			error
-			ExitCode() int
-		}](err)
-		if !ok || status.ExitCode() != 1 {
-			return fmt.Errorf("check the installed Vulkan driver: %w", err)
-		}
+		return err
 	}
 	var steps [][]string
-	if strings.TrimSpace(pkg) != "installed" {
+	if !installed {
 		steps = append(steps, gpuPackage(name))
 	}
-	if !device.accessible {
+	if !device.Accessible {
 		needsGroup, err := h.needsRenderGroup(ctx)
 		if err != nil {
 			return err
@@ -106,7 +66,7 @@ func (h *Host) setupBrowserGPU(ctx context.Context, device browserRenderDevice) 
 		}
 	}
 	if len(steps) == 0 {
-		if !device.accessible {
+		if !device.Accessible {
 			h.say("This process still lacks render access. Start a fresh login and user service session, or reboot when convenient.")
 		}
 		return nil
@@ -128,7 +88,7 @@ func (h *Host) setupBrowserGPU(ctx context.Context, device browserRenderDevice) 
 			return fmt.Errorf("%s: %w", filepath.Base(step[0]), err)
 		}
 	}
-	if !device.accessible {
+	if !device.Accessible {
 		h.say("GPU access takes effect when the user service starts with refreshed group membership. Reboot when convenient.")
 	}
 	return nil
@@ -147,20 +107,4 @@ func (h *Host) needsRenderGroup(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("check Helmyard account groups: %w", err)
 	}
 	return !slices.Contains(strings.Fields(groups), "render"), nil
-}
-
-func mesaPackage(release string) string {
-	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
-		return ""
-	}
-	for line := range strings.Lines(release) {
-		if id, ok := strings.CutPrefix(line, "ID="); ok {
-			switch strings.Trim(strings.TrimSpace(id), `"'`) {
-			case "debian", "ubuntu":
-				return "mesa-vulkan-drivers:" + runtime.GOARCH
-			}
-			return ""
-		}
-	}
-	return ""
 }

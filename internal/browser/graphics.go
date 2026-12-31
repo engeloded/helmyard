@@ -4,6 +4,9 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
+	"github.com/engeloded/helmyard/internal/service"
 )
 
 type graphicsMode string
@@ -98,4 +101,31 @@ func (m *Manager) probeProcessGraphics(process *browserProcess) {
 	process.graphics = mode
 	process.graphicsProbing = false
 	process.graphicsNext = time.Now().Add(30 * time.Second)
+}
+
+type hostGraphicsCheck struct {
+	setup   hostgraphics.Setup
+	next    time.Time
+	running bool
+}
+
+func (m *Manager) graphicsSetupLocked(graphics graphicsMode) hostgraphics.Setup {
+	if m.closed || graphics == graphicsHardware || graphics == graphicsMixed {
+		return ""
+	}
+	check := &m.hostGraphics
+	if !check.running && !time.Now().Before(check.next) {
+		check.running = true
+		go m.checkHostGraphics()
+	}
+	return check.setup
+}
+
+func (m *Manager) checkHostGraphics() {
+	ctx, cancel := context.WithTimeout(m.work, 2*time.Second)
+	defer cancel()
+	setup := hostgraphics.Check(ctx, service.Run)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.hostGraphics = hostGraphicsCheck{setup: setup, next: time.Now().Add(30 * time.Second)}
 }

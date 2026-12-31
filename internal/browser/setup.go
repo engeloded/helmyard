@@ -10,9 +10,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"runtime"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
 	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
 )
 
@@ -25,9 +25,9 @@ type RuntimeJob struct {
 
 type RuntimeStatus struct {
 	browserruntime.Status
-	Job      RuntimeJob   `json:"job"`
-	Graphics graphicsMode `json:"graphics"`
-	HostOS   string       `json:"hostOS"`
+	Job           RuntimeJob         `json:"job"`
+	Graphics      graphicsMode       `json:"graphics"`
+	GraphicsSetup hostgraphics.Setup `json:"graphicsSetup,omitempty"`
 }
 
 func (m *Manager) Status() RuntimeStatus {
@@ -37,7 +37,8 @@ func (m *Manager) Status() RuntimeStatus {
 	if status.Usable && m.failure != "" {
 		status.Reason = m.failure
 	}
-	return RuntimeStatus{Status: status, Job: m.job, Graphics: m.graphicsLocked(), HostOS: runtime.GOOS}
+	graphics := m.graphicsLocked()
+	return RuntimeStatus{Status: status, Job: m.job, Graphics: graphics, GraphicsSetup: m.graphicsSetupLocked(graphics)}
 }
 
 var ErrRuntimeBusy = errors.New("A Browser runtime operation is already running")

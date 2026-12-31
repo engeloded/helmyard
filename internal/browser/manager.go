@@ -22,21 +22,22 @@ const maxViews = 16
 // Manager owns Chromium processes and login-bound panes. Its mutex also protects
 // pane and process state, so a target cannot change owners during a command.
 type Manager struct {
-	store     *browserruntime.Store
-	assetsMu  sync.Mutex
-	assetsDir string
-	assets    map[string][]byte
-	dir       string
-	mu        sync.Mutex
-	closed    bool
-	switching bool
-	job       RuntimeJob
-	work      context.Context
-	cancel    context.CancelFunc
-	denied    Denied
-	panes     map[string]*pane
-	processes map[*chromium]*browserProcess
-	failure   string
+	store        *browserruntime.Store
+	assetsMu     sync.Mutex
+	assetsDir    string
+	assets       map[string][]byte
+	dir          string
+	mu           sync.Mutex
+	closed       bool
+	switching    bool
+	job          RuntimeJob
+	work         context.Context
+	cancel       context.CancelFunc
+	denied       Denied
+	panes        map[string]*pane
+	processes    map[*chromium]*browserProcess
+	failure      string
+	hostGraphics hostGraphicsCheck
 }
 
 type pane struct {

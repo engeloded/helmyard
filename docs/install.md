@@ -66,12 +66,11 @@ Setup and **Settings → General → Browser** can install the pinned Chromium r
 installer also accepts `--browser` or `--no-browser`. Chromium uses the host's native sandbox and system libraries.
 If setup reports a missing dependency or an unavailable sandbox, fix the reported host prerequisite and retry from Settings.
 
-On Debian and Ubuntu with a supported AMD or Intel render device, the interactive installer offers to prepare hardware
-acceleration during initial setup, including when you plan to install Chromium later from Settings or the setup wizard.
-It shows the exact package and account commands before asking. If your host still needs graphics setup, run `helmyard browser setup` in a terminal on the daemon host for the same setup. This installs
-Mesa's Vulkan driver if missing and adds the Helmyard account to the existing `render` group if needed. Non-interactive
-installs leave host package and group settings alone. If the group changed, reboot when convenient so the user service
-starts with the new membership. Hosts without usable GPU support can still browse in software.
+On Debian and Ubuntu with a supported AMD or Intel render device, Settings and the setup wizard report if Chromium
+needs a Mesa Vulkan driver or access to the render device. Chromium can still work in software. If you want hardware
+acceleration, run `helmyard browser setup` in a terminal on the daemon host. It shows the package and account changes
+and waits for you to approve them. If the account was added to the `render` group, reboot when convenient so the user
+service starts with the new membership.
 
 When a Helmyard upgrade brings a newer Chromium, the desktop app offers to update the installed runtime after reload.
 Choose **Update Chromium** or **Later**. You can still update from Settings later. Removing Chromium from Settings ends

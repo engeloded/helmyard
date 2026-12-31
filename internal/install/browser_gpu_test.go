@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
 )
 
 func TestBrowserGPUSetup(t *testing.T) {
@@ -16,21 +18,21 @@ func TestBrowserGPUSetup(t *testing.T) {
 	for _, tc := range []struct {
 		name, release, input                     string
 		wrongUID, queryFailed                    bool
-		device                                   browserRenderDevice
+		device                                   hostgraphics.Device
 		installed, member, terminal, failPackage bool
 		want                                     [][]string
 	}{
-		{name: "Debian setup", release: "ID=debian", input: "y\n", terminal: true, device: browserRenderDevice{renderGroup: true}, want: [][]string{pkg, group}},
-		{name: "Ubuntu driver only", release: "ID=ubuntu", input: "y\n", terminal: true, device: browserRenderDevice{accessible: true, renderGroup: true}, want: [][]string{pkg}},
-		{name: "declined", release: "ID=debian", input: "n\n", terminal: true, device: browserRenderDevice{renderGroup: true}},
-		{name: "unattended", release: "ID=debian", input: "y\n", device: browserRenderDevice{renderGroup: true}},
-		{name: "already configured", release: "ID=debian", terminal: true, installed: true, member: true, device: browserRenderDevice{accessible: true, renderGroup: true}},
-		{name: "stale group credentials", release: "ID=debian", terminal: true, installed: true, member: true, device: browserRenderDevice{renderGroup: true}},
-		{name: "custom device permissions", release: "ID=debian", terminal: true, device: browserRenderDevice{}},
-		{name: "distro without package recipe", release: "ID=fedora", terminal: true, device: browserRenderDevice{renderGroup: true}},
-		{name: "mismatched account is rejected", release: "ID=debian", wrongUID: true, input: "y\n", terminal: true, device: browserRenderDevice{renderGroup: true}},
-		{name: "package database failure is rejected", release: "ID=debian", queryFailed: true, input: "y\n", terminal: true, device: browserRenderDevice{renderGroup: true}},
-		{name: "failed package leaves group alone", release: "ID=debian", input: "y\n", terminal: true, failPackage: true, device: browserRenderDevice{renderGroup: true}, want: [][]string{pkg}},
+		{name: "Debian setup", release: "ID=debian", input: "y\n", terminal: true, device: hostgraphics.Device{RenderGroup: true}, want: [][]string{pkg, group}},
+		{name: "Ubuntu driver only", release: "ID=ubuntu", input: "y\n", terminal: true, device: hostgraphics.Device{Accessible: true, RenderGroup: true}, want: [][]string{pkg}},
+		{name: "declined", release: "ID=debian", input: "n\n", terminal: true, device: hostgraphics.Device{RenderGroup: true}},
+		{name: "unattended", release: "ID=debian", input: "y\n", device: hostgraphics.Device{RenderGroup: true}},
+		{name: "already configured", release: "ID=debian", terminal: true, installed: true, member: true, device: hostgraphics.Device{Accessible: true, RenderGroup: true}},
+		{name: "stale group credentials", release: "ID=debian", terminal: true, installed: true, member: true, device: hostgraphics.Device{RenderGroup: true}},
+		{name: "custom device permissions", release: "ID=debian", terminal: true, device: hostgraphics.Device{}},
+		{name: "distro without package recipe", release: "ID=fedora", terminal: true, device: hostgraphics.Device{RenderGroup: true}},
+		{name: "mismatched account is rejected", release: "ID=debian", wrongUID: true, input: "y\n", terminal: true, device: hostgraphics.Device{RenderGroup: true}},
+		{name: "package database failure is rejected", release: "ID=debian", queryFailed: true, input: "y\n", terminal: true, device: hostgraphics.Device{RenderGroup: true}},
+		{name: "failed package leaves group alone", release: "ID=debian", input: "y\n", terminal: true, failPackage: true, device: hostgraphics.Device{RenderGroup: true}, want: [][]string{pkg}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls [][]string

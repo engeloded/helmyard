@@ -520,7 +520,6 @@ func (in *installation) finish(ctx context.Context) error {
 			in.h.say("warning: VS Code: %v\nTo try again: %s editor install", err, command)
 		}
 	}
-	in.offerBrowserGraphics(ctx)
 	in.installBrowser(ctx)
 	in.h.say("Helmyard %s is installed.\n", in.o.Version)
 	failed := in.reach(ctx, command)

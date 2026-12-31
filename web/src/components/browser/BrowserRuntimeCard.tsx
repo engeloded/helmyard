@@ -10,6 +10,12 @@ const graphicsLabels: Record<NonNullable<BrowserRuntime['graphics']>, string> = 
   unknown: 'Unknown',
 }
 
+const graphicsSetupMessages: Record<NonNullable<BrowserRuntime['graphicsSetup']>, string> = {
+  driver: 'The host is missing the Mesa Vulkan driver.',
+  access: 'The Helmyard service cannot access the host GPU.',
+  driver_and_access: 'The host is missing the Mesa Vulkan driver and the Helmyard service cannot access the GPU.',
+}
+
 export function BrowserRuntimeCard() {
   const { browser } = useShell()
   const runtime = browser?.runtime
@@ -35,8 +41,12 @@ export function BrowserRuntimeCard() {
         {installed && runtime.usable && graphics === 'unknown' && (
           <p className="text-muted-foreground">Open a Browser pane to check how Chromium is rendering.</p>
         )}
-        {runtime.hostOS === 'linux' && graphics !== 'hardware' && (
-          <p className="text-muted-foreground">To prepare this Linux host for Chromium, run <code>helmyard browser setup</code> on the host.</p>
+        {runtime.graphicsSetup && (
+          <div className="space-y-1 text-muted-foreground">
+            <p>{graphicsSetupMessages[runtime.graphicsSetup]} Chromium can browse using software rendering.</p>
+            <p>For optional hardware acceleration, run this on the Helmyard host:</p>
+            <code className="block break-words" dir="ltr">helmyard browser setup</code>
+          </div>
         )}
         {runtime.reason && <p className="break-words text-sm text-muted-foreground">{runtime.reason}</p>}
         {busy && <p role="status" className="text-sm text-muted-foreground">{job?.action === 'remove' ? 'Removing Chromium…' : 'Preparing Chromium…'}</p>}
