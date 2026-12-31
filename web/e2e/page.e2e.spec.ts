@@ -105,7 +105,7 @@ test('a new version is told of once, also when a later one follows', async ({ co
   const { baseURL, apiURL } = loadState()
   // The daemon behind a hop that makes a new service worker of each deploy.
   let deploy = 0
-  // Synthetic catalog versions. Only the runtime status is replaced in this UI test.
+  // Synthetic Chromium catalog versions.
   const installed = '158.0.9.200'
   const offered = '158.0.10.1'
   let chromiumOffer = installed
@@ -139,6 +139,20 @@ test('a new version is told of once, also when a later one follows', async ({ co
     const cookies = (JSON.parse(fs.readFileSync(process.env.HELMYARD_E2E_STORAGE!, 'utf8')) as { cookies: { name: string; value: string }[] }).cookies
     await context.addCookies(cookies.map(({ name, value }) => ({ name, value, url })))
     const pages = [await context.newPage(), await context.newPage()]
+    // The second tab starts with an active worker, so its Reload action follows the update path.
+    const [, page] = pages
+    const helmyardOffer = page.getByText('Helmyard 9.1.0 is available', { exact: true })
+    const editorOffer = page.getByText('VS Code 9.1.0 is available', { exact: true })
+    if (!isMobile) {
+      await page.route('**/api/healthz', async (route) => {
+        const answer = await route.fetch()
+        await route.fulfill({ json: {
+          ...await answer.json(),
+          update: { current: '9.0.0', offer: { version: '9.1.0' } },
+          editor_update: { current: '9.0.0', offer: { version: '9.1.0', id: 'fixture-editor-offer' } },
+        } })
+      })
+    }
     for (const page of pages) {
       await page.goto(url)
       await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
@@ -159,13 +173,14 @@ test('a new version is told of once, also when a later one follows', async ({ co
       }
     }
     if (isMobile) return
-    const [page] = pages
     const runtime = page.waitForResponse(async (answer) =>
       new URL(answer.url()).pathname === '/api/browser/runtime' && (await answer.json()).offered === offered,
     )
     chromiumOffer = offered
     await runtime
     const prompt = page.getByRole('alertdialog', { name: `Chromium ${offered} is available` })
+    await expect(helmyardOffer).toBeVisible()
+    await expect(editorOffer).toBeVisible()
     await expect(told(page)).toBeVisible()
     await expect(prompt).toHaveCount(0)
 
@@ -173,6 +188,8 @@ test('a new version is told of once, also when a later one follows', async ({ co
     await page.getByRole('button', { name: 'Reload', exact: true }).click()
     await reloaded
     await expect(page.getByRole('heading', { level: 1, name: 'Overview', includeHidden: true })).toBeVisible()
+    await expect(helmyardOffer).toBeVisible()
+    await expect(editorOffer).toBeVisible()
     await expect(prompt).toBeVisible()
     await expect(prompt.getByRole('button', { name: 'Update Chromium', exact: true })).toHaveCount(1)
   } finally {

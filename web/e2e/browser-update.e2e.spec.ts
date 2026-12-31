@@ -10,6 +10,24 @@ const next = '159.0.1.2'
 const installed = { supported: true, installed: true, usable: true, version: older, offered }
 const dialog = (page: Page) => page.getByRole('alertdialog', { name: /^Chromium .* is available$/ })
 const update = (page: Page) => dialog(page).getByRole('button', { name: 'Update Chromium', exact: true })
+const editorProgress = (page: Page) => page.getByRole('listitem').filter({ hasText: 'Updating VS Code to 2.0.0…' })
+const editorFinished = (page: Page) => page.getByRole('listitem').filter({ hasText: 'VS Code was updated to 2.0.0' })
+
+async function mockEditorUpdate(page: Page, isRunning: () => boolean) {
+  await page.route('**/api/healthz', async (route) => {
+    const response = await route.fetch()
+    const running = isRunning()
+    await route.fulfill({
+      json: {
+        ...await response.json(),
+        editor_update: {
+          current: running ? '1.0.0' : '2.0.0',
+          job: { version: '2.0.0', running, started_at: '2026-01-01T00:00:00Z', steps: ['Downloading'] },
+        },
+      },
+    })
+  })
+}
 
 test.use({ serviceWorkers: 'block' })
 
@@ -53,17 +71,29 @@ test('offers one Chromium update across the window and Settings pane, and rememb
   await expect(update(page)).toHaveCount(0)
 })
 
+test('waits for the Editor job after its progress toast is dismissed', async ({ page }) => {
+  let editorRunning = true
+  await mockEditorUpdate(page, () => editorRunning)
+  await page.route('**/api/browser/runtime', (route) => route.fulfill({ json: installed }))
+  await authenticate(page)
+  await expect(editorProgress(page)).toBeVisible()
+  await expect(sidebar(page).getByRole('link', { name: 'Browser', exact: true })).toBeVisible()
+
+  await editorProgress(page).getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(editorProgress(page)).toHaveCount(0)
+  await expect(dialog(page)).toHaveCount(0)
+
+  editorRunning = false
+  await editorFinished(page).getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(dialog(page)).toBeVisible()
+})
+
 test('defers to an update started in a Settings pane even before the window can poll', async ({ page }) => {
-  const helmyardOffer = page.getByText('Helmyard 2.0.0 is available', { exact: true })
+  let editorRunning = true
   let firstWindowStatus = true
   let releasePoll!: () => void
   const pollHeld = new Promise<void>((release) => { releasePoll = release })
-  await page.route('**/api/healthz', async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({
-      json: { ...await response.json(), update: { current: '1.0.0', offer: { version: '2.0.0' } } },
-    })
-  })
+  await mockEditorUpdate(page, () => editorRunning)
   await page.route('**/api/browser/runtime', async (route) => {
     if (route.request().frame() === page.mainFrame()) {
       if (!firstWindowStatus) {
@@ -71,7 +101,7 @@ test('defers to an update started in a Settings pane even before the window can 
         return route.abort()
       }
       firstWindowStatus = false
-      await expect(helmyardOffer).toBeVisible()
+      await expect(editorProgress(page)).toBeVisible()
     }
     return route.fulfill({ json: installed })
   })
@@ -94,10 +124,11 @@ test('defers to an update started in a Settings pane even before the window can 
     await expect(settingsUpdate).toBeDisabled()
 
     // Hold the pane's POST open and prevent any follow-up runtime poll from
-    // telling the window what changed. Dismissing the Helmyard offer commits a
-    // render before the assertion about the Chromium dialog.
-    await page.getByRole('button', { name: 'Later', exact: true }).click()
-    await expect(helmyardOffer).toHaveCount(0)
+    // telling the window what changed. Finish the Editor job and dismiss its
+    // completion toast so only the pane's pending request defers the dialog.
+    editorRunning = false
+    await editorFinished(page).getByRole('button', { name: 'Dismiss', exact: true }).click()
+    await expect(editorFinished(page)).toHaveCount(0)
     await expect(dialog(page)).toHaveCount(0)
   } finally {
     releaseRequest()

@@ -34,8 +34,8 @@ import { useFleet } from '@/hooks/useFleet'
 import { useSeen } from '@/hooks/useSeen'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
-import { EDITOR_UPDATE_OFFER, EDITOR_UPDATE_PROGRESS, useEditorUpdatePrompt } from '@/hooks/useEditorUpdatePrompt'
-import { HELMYARD_UPDATE_OFFER, HELMYARD_UPDATE_PROGRESS, useUpdatePrompt } from '@/hooks/useUpdatePrompt'
+import { EDITOR_UPDATE_PROGRESS, useEditorUpdatePrompt } from '@/hooks/useEditorUpdatePrompt'
+import { HELMYARD_UPDATE_PROGRESS, useUpdatePrompt } from '@/hooks/useUpdatePrompt'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { useBrowserRuntime } from '@/hooks/useBrowserRuntime'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
@@ -78,8 +78,9 @@ function LoggedIn() {
 /** After this long without the daemon, an update does not explain it any more: it has a minute to
  *  answer, and the older version another one. */
 const LONGEST_UPDATE_S = 240
-const OTHER_UPDATE_PROMPTS = new Set([
-  HELMYARD_UPDATE_OFFER, HELMYARD_UPDATE_PROGRESS, EDITOR_UPDATE_OFFER, EDITOR_UPDATE_PROGRESS, SW_UPDATE_OFFER,
+// Keep update progress and the service worker's Reload action ahead of the Chromium dialog.
+const CHROMIUM_BLOCKING_TOASTS = new Set([
+  HELMYARD_UPDATE_PROGRESS, EDITOR_UPDATE_PROGRESS, SW_UPDATE_OFFER,
 ])
 
 // The shell keeps the daemon's liveness and the live snapshot across pages, and draws the header
@@ -127,8 +128,9 @@ function Shell() {
   const touchShell = useCoarsePointer()
   const showMobileShell = touchShell && !hasSidebar
   const browser = useBrowserRuntime(touchShell)
-  const offerChromium = !touchShell && daemonStatus === 'up' && !isUpdating &&
-    !toasts.some(({ id }) => OTHER_UPDATE_PROMPTS.has(id))
+  const editorUpdating = healthz?.editor_update?.job?.running === true
+  const offerChromium = !touchShell && daemonStatus === 'up' && !isUpdating && !editorUpdating &&
+    !toasts.some(({ id }) => CHROMIUM_BLOCKING_TOASTS.has(id))
 
   // While the user types into the terminal with an on-screen keyboard, the shell ends above that
   // keyboard. On a touch screen the header and the tabs give their height to a live terminal or a chat; the page
