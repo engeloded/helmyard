@@ -3,13 +3,14 @@ package daemon
 import (
 	"maps"
 	"os"
-	"slices"
 	"sync"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/api"
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/watcher"
 )
@@ -85,8 +86,9 @@ type activities struct {
 	codex map[string]codexFile // by session and conversation
 	held  map[string]time.Time // since when nothing told of the session
 
-	mu   sync.Mutex
-	last map[string]watcher.Activity // never changed once it is here
+	mu       sync.Mutex
+	last     map[string]watcher.Activity // never changed once it is here
+	seenEnds map[string]api.SeenEnd
 }
 
 func newActivities(configDir func(store.Session) string, transcript func(store.Session) (string, error)) *activities {
@@ -100,6 +102,12 @@ func (a *activities) now() map[string]watcher.Activity {
 	return a.last
 }
 
+func (a *activities) readEnds() map[string]api.SeenEnd {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.seenEnds
+}
+
 // look says how each session stands and takes what the user has seen out of the snapshot. rows and
 // runs belong together.
 func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.Snapshot, seen map[string]store.SeenTurn) watcher.Snapshot {
@@ -107,24 +115,8 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	for _, row := range rows {
 		byID[row.ID] = row
 	}
-	asked, finished, unseen := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	snap.Asks = slices.DeleteFunc(slices.Clone(snap.Asks), func(ask watcher.Ask) bool {
-		if ask.SessionID == "" {
-			return false
-		}
-		if ask.Asks != marker.Message {
-			asked[ask.SessionID] = true
-			return false
-		}
-		finished[ask.SessionID] = true
-		was, ok := seen[ask.SessionID]
-		done := ask.Stopped || ok && was.ConversationID == byID[ask.SessionID].ConversationID &&
-			was.ConversationID == ask.Conversation && !ask.TurnEnd.After(was.TurnEndedAt)
-		if !done {
-			unseen[ask.SessionID] = true
-		}
-		return done
-	})
+	asked, finished, unseen, readEnds, open := finishedTurns(snap.Asks, byID, seen)
+	snap.Asks = open
 	now := map[string]watcher.Activity{}
 	codex := map[string]codexFile{}
 	held := map[string]time.Time{}
@@ -163,14 +155,50 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 		if activity := activityOf(in); activity != "" {
 			now[row.ID] = activity
 		}
+		if now[row.ID] != watcher.Idle || in.paused {
+			delete(readEnds, row.ID)
+		}
 	}
 	a.codex, a.held = codex, held
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.seenEnds = readEnds
 	if !maps.Equal(a.last, now) {
 		a.last = now
 	}
 	return snap
+}
+
+// finishedTurns hides acknowledged completions and remembers which can be reopened.
+func finishedTurns(asks []watcher.Ask, byID map[string]store.Session, seen map[string]store.SeenTurn) (
+	asked, finished, unseen map[string]bool, readEnds map[string]api.SeenEnd, open []watcher.Ask,
+) {
+	asked, finished, unseen = map[string]bool{}, map[string]bool{}, map[string]bool{}
+	readEnds = map[string]api.SeenEnd{}
+	open = make([]watcher.Ask, 0, len(asks))
+	for _, ask := range asks {
+		if ask.SessionID == "" || ask.Asks != marker.Message {
+			if ask.SessionID != "" {
+				asked[ask.SessionID] = true
+			}
+			open = append(open, ask)
+			continue
+		}
+		finished[ask.SessionID] = true
+		was, ok := seen[ask.SessionID]
+		sameConversation := ok && was.ConversationID == byID[ask.SessionID].ConversationID && was.ConversationID == ask.Conversation
+		exact := sameConversation && ask.TurnEnd.Equal(was.TurnEndedAt)
+		if ask.Stopped || sameConversation && (ask.TurnEnd.Before(was.TurnEndedAt) || exact && !was.Unread) {
+			if !ask.Stopped && exact {
+				readEnds[ask.SessionID] = api.SeenEnd{Key: notifier.TurnKey(ask), Seen: was}
+			}
+			continue
+		}
+		unseen[ask.SessionID] = true
+		ask.ReadAgain = exact && was.Unread
+		open = append(open, ask)
+	}
+	return asked, finished, unseen, readEnds, open
 }
 
 // codexSays reads whether a turn runs from the rollout, again only when it changed, and keeps it in

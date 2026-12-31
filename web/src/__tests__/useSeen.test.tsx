@@ -8,7 +8,7 @@ import { useSeen } from '../hooks/useSeen'
 import { make, snapshotOf, waitOf } from './homeWorld'
 
 const api = vi.hoisted(() => ({ markSeen: vi.fn() }))
-vi.mock('../api/client', () => api)
+vi.mock('../api/seen', () => api)
 const open = vi.hoisted(() => ({ ref: undefined as string | undefined }))
 vi.mock('../hooks/useOpenSession', () => ({ useOpenSession: () => open.ref }))
 
@@ -69,6 +69,23 @@ describe('useSeen', () => {
     await later()
     expect(result.current.needs_you).toEqual([])
     expect(api.markSeen).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves a manually reopened turn unread until re-entry, even if its marker changes', async () => {
+    const idle = snapshotOf([{ ...make({ id: 'a' }), activity: 'idle', seen_end_key: 'turn-1' }])
+    const { result, rerender } = mount(idle)
+    const reopened = live([finished({ turn_key: 'turn-1', key: 'rewritten-marker' })])
+    rerender({ snapshot: reopened })
+    await later()
+    expect(result.current.needs_you).toHaveLength(1)
+    expect(api.markSeen).not.toHaveBeenCalled()
+    open.ref = undefined
+    rerender({ snapshot: reopened })
+    open.ref = 'a'
+    rerender({ snapshot: reopened })
+    await later()
+    expect(result.current.needs_you).toEqual([])
+    expect(api.markSeen).toHaveBeenCalledWith('a', 'rewritten-marker')
   })
 
   it('waits until the page is looked at', async () => {

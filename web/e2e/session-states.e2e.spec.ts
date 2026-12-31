@@ -63,6 +63,28 @@ test('@small a finished turn shows on every device until one of them looks at it
   await leaveList(desk)
   for (const page of [desk, phone]) await expect(group(page, 'Finished')).toHaveCount(0)
   expect(await stands(talk.id)).toBe('idle')
+
+  const observer = await device(browser, DESK, `/sessions/${talk.id}`)
+  await expect(row(observer, talk.id).getByText('idle', { exact: true })).toBeAttached()
+
+  // Mark it from the desktop sidebar while its page is still open.
+  await row(desk, talk.id).click({ button: 'right' })
+  await desk.getByRole('menuitem', { name: 'Mark unread' }).click()
+  await leaveList(desk)
+  await expect.poll(() => stands(talk.id)).toBe('finished message')
+  for (const page of [desk, phone, observer]) await expect(group(page, 'Finished').locator(`[data-item="${talk.id}"]`)).toBeVisible()
+  await observer.context().close()
+
+  // Opening it again reads it. The phone can also put it back in Finished.
+  await row(phone, talk.id).tap()
+  await expect.poll(() => stands(talk.id)).toBe('idle')
+  await phone.goto(loadState().baseURL + '/sessions')
+  const phoneRow = row(phone, talk.id)
+  const name = await phoneRow.getAttribute('data-name')
+  await phone.getByRole('button', { name: `Actions for ${name}`, exact: true }).tap()
+  await phone.getByRole('menuitem', { name: 'Mark unread' }).tap()
+  await expect.poll(() => stands(talk.id)).toBe('finished message')
+  await expect(group(phone, 'Finished').locator(`[data-item="${talk.id}"]`)).toBeVisible()
   await desk.context().close()
   await phone.context().close()
 })
