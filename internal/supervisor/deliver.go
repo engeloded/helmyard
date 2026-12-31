@@ -318,6 +318,8 @@ type recipient struct {
 	above string
 	// screenChoice uses the complete, structurally recognized dialog, including its opening rule.
 	screenChoice bool
+	// resumeStarted is set only when this run explicitly resumed its only transcript.
+	resumeStarted time.Time
 }
 
 // recipientOf finds the pane of a live session's agent. It names why there is none to type

@@ -84,6 +84,11 @@ var startQuestions = []struct {
 	{logIn, all(`selectloginmethod|signinwith(chatgpt|devicecode)`)},
 }
 
+// TerminalStartupWait describes a startup prompt that needs the live terminal.
+func TerminalStartupWait() StartWait {
+	return StartWait{"other", "a question at its start. Answer in its terminal"}
+}
+
 // A confirmation footer alone can signal a wait, but it does not establish what Enter would do.
 var otherStart = regexp.MustCompile(`(?i)enter(to)?(confirm|continue)\b`)
 
@@ -131,7 +136,7 @@ func ReadStart(v Screen) StartScreen {
 		return StartScreen{Wait: StartWait{StartupChoiceKind, "choose how the agent continues"}}
 	}
 	if otherStart.MatchString(text) {
-		return StartScreen{Wait: StartWait{"other", "a question at its start. Answer in its terminal"}}
+		return StartScreen{Wait: TerminalStartupWait()}
 	}
 	return StartScreen{}
 }

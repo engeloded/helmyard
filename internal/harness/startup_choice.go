@@ -28,6 +28,7 @@ type StartupOptions struct {
 	End            int    `json:"end"`
 	Cancel         bool   `json:"cancel"`
 	Caption        string `json:"caption,omitempty"`
+	StartupOnly    bool   `json:"-"`
 	cursor, column int
 	footerEnd      int
 }
@@ -181,19 +182,31 @@ func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOpt
 	if !ok || !framed && startupEdgeCut(v, rows) {
 		return nil, StartupOptions{}, false, false
 	}
-	cursor := start + options.cursor
 	hiddenInDialog := v.CursorHidden && !plainFrame && (atStart || framed)
-	cursorOnOption := (!v.CursorHidden || plainFrame) && v.CursorY == cursor && v.CursorX <= options.column
-	if !hiddenInDialog && !cursorOnOption {
-		styled := strings.Split(v.Styled, "\n")
-		if cursor >= len(styled) || !startHighlight.MatchString(styled[cursor]) {
-			return nil, StartupOptions{}, false, false
+	if !hiddenInDialog && !choiceCursorShown(v, start+options.cursor, options.column, plainFrame) {
+		// A standalone startup prompt can draw a selection marker while leaving its
+		// hidden terminal cursor at the footer. A rule above earlier output can
+		// have the same shape, so only accept the complete startup screen here.
+		if atStart && v.CursorHidden && plainFrame && start == 0 && !startupEdgeCut(v, rows) &&
+			Bare(strings.Join(rows[options.footerEnd:], "\n")) == "" {
+			options.StartupOnly = true
+			return rows, options, false, true
 		}
+		return nil, StartupOptions{}, false, false
 	}
 	if framed {
 		return rows[start : start+options.footerEnd], options, true, true
 	}
 	return rows[start:], options, false, true
+}
+
+// choiceCursorShown checks for the terminal cursor or inverse styling on the marked option.
+func choiceCursorShown(v Screen, row, column int, plainFrame bool) bool {
+	if (!v.CursorHidden || plainFrame) && v.CursorY == row && v.CursorX <= column {
+		return true
+	}
+	styled := strings.Split(v.Styled, "\n")
+	return row < len(styled) && startHighlight.MatchString(styled[row])
 }
 
 // Scrollback can be left by a redraw even when the new frame fits. A screen with scrollback

@@ -49,6 +49,11 @@ The tests use their own folders, their own tmux server and fake agents. They do 
 call a model. If you run your own build beside an installed one, give it other folders and another port through
 `HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.
 
+CI balances desktop Playwright spec files using job timings. Add each new desktop spec to one group in
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml). The merged report checks that every listed test ran exactly
+once. Go splits the supervisor package by top-level test and balances the remaining packages across runners. The
+Go coverage job combines the Linux and native browser profiles before applying the existing floor.
+
 The pictures and the clips of the [website](site) are made by `web/demo/make-media.sh`, after `make build`. It needs Linux
 with bubblewrap and ffmpeg. Run it again when a change shows in them, and look at every picture before you commit it: all they
 show is made up. The clip of the README is made too, but is uploaded to GitHub by hand.
