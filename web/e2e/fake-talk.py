@@ -194,6 +194,9 @@ def asks(kind, variant):
         caption = " Continue using the current setti… ▔" if variant == "short-caption" else "▔▔▔ Continue using the current settings ▔"
         question += f"{caption}\n  What should happen next?\n\n@\n\n  enter to confirm · esc to cancel\n"
         lines = ["Wait", "Return to the report", "Change settings"]
+    elif variant == "inline":
+        question = "\n❯ Read the report\n  Earlier output was shortened…\n\n#\n  What should happen next?\n\n@\n\n  enter to confirm · esc to cancel\nA helper is still working in the background\n"
+        lines = ["Wait", "Return to the report", "Change settings"]
     elif variant == "unframed":
         question = "\n  What should happen next?\n\n@\n\n  enter to confirm\n"
         lines = ["Wait", "Return to the report", "Change settings"]
@@ -201,7 +204,7 @@ def asks(kind, variant):
 
     def draw(*_):
         marker = "❯" if kind == "claude" else "›"
-        rows = [f" {marker if n == at else ' '} {line if kind == 'claude' and variant not in ('framed', 'short-caption') else f'{n + 1}. {line}'}" for n, line in enumerate(lines)]
+        rows = [f" {marker if n == at else ' '} {line if kind == 'claude' and variant not in ('framed', 'short-caption', 'inline') else f'{n + 1}. {line}'}" for n, line in enumerate(lines)]
         if variant == "limit":
             rows.insert(1, "      until the current limit resets")
         if variant == "unframed":
@@ -209,7 +212,12 @@ def asks(kind, variant):
             rows[at] = "\x1b[7m" + rows[at] + "\x1b[27m"
         screen = question.replace("@", "\n".join(rows))
         hide_cursor = "\x1b[?25l" if variant else ""
-        os.write(1, (hide_cursor + "\x1b[H\x1b[2J" + screen.replace("\n", "\r\n")).encode())
+        position = ""
+        if variant == "inline":
+            screen = screen.replace("#", "─" * os.get_terminal_size(1).columns)
+            screen = screen.replace("background", f"background ({at})")
+            position = f"\x1b[{8 + at};3H"
+        os.write(1, (hide_cursor + "\x1b[H\x1b[2J" + screen.replace("\n", "\r\n") + position).encode())
 
     tty.setraw(0)
     signal.signal(signal.SIGWINCH, draw)
@@ -238,7 +246,7 @@ def main():
         os.execv(sys.executable, beside("fake-model.py", "ask", kind))
     if args[:1] == ["asks"]:
         answers = os.path.expanduser("~/start-answers")
-        answer = asks(kind, args[1] if args[1:2] in (["repository"], ["limit"], ["framed"]) else "")
+        answer = asks(kind, args[1] if args[1:2] in (["repository"], ["limit"], ["framed"], ["inline"]) else "")
         os.write(1, b"\x1b[?25h")
         with open(answers, "a") as file:
             file.write(f"{kind} {answer}\n")
@@ -249,7 +257,7 @@ def main():
         if line[0] == "dialog":
             subprocess.run(beside("fake-dialog.py", *line[1:]))
         elif line[0] == "choice":
-            answer = asks(kind, "short-caption" if kind == "claude" else "unframed")
+            answer = asks(kind, line[2])
             os.write(1, b"\x1b[?25h")
             with open(line[1], "w") as file:
                 file.write(answer)

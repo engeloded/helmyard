@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 const StartupChoiceKind = "choice"
@@ -11,6 +12,8 @@ const StartupChoiceKind = "choice"
 var (
 	choiceFrame    = regexp.MustCompile(`^(?:▔+ (.+)| (.+…)) ▔+ *$`)
 	startConfirm   = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?enter(?:to)?(?:confirm|continue|select|choose|accept)(?:$|[·•|])`)
+	startEscape    = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?`)
+	startHintLead  = regexp.MustCompile(`(?i)^\s*(?:(?:press\s+)?(?:enter|esc(?:ape)?)\b|[↑↓])`)
 	startCancel    = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?(?:to)?(?:cancel|exit|close|back|goback|skip)(?:$|[·•|])`)
 	startCursor    = regexp.MustCompile(`^ *[❯›] +`)
 	startNumber    = regexp.MustCompile(`^[1-9]\.\s+`)
@@ -26,6 +29,7 @@ type StartupOptions struct {
 	Cancel         bool   `json:"cancel"`
 	Caption        string `json:"caption,omitempty"`
 	cursor, column int
+	footerEnd      int
 }
 
 // ReadStartupOptions recognizes the shape of a startup choice without using the question's
@@ -38,45 +42,108 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 			caption = found[1] + found[2]
 		}
 	}
-	blank := func(row string) bool { return strings.TrimSpace(row) == "" }
-	end := len(rows)
-	for end > 0 && blank(rows[end-1]) {
-		end--
+	cursor := slices.IndexFunc(rows, startCursor.MatchString)
+	if cursor < 0 {
+		return StartupOptions{}, false
 	}
-	footer := end - 1
-	for footer >= 0 && !blank(rows[footer]) {
-		footer--
+	column := startCursor.FindStringIndex(rows[cursor])[1] - (len("❯") - 1)
+	footer, end, hints := startupFooter(rows, cursor+1, column, caption != "" || plainChoiceRule(rows[0]))
+	if footer < 0 {
+		return StartupOptions{}, false
 	}
-	hints := Bare(startHintRow.ReplaceAllString(strings.Join(rows[footer+1:end], "\n"), "·$1"))
-	// At small widths a status caption can be shortened while the full question and
-	// its choices still fit. Its visible text stays attached to every answer.
 	content := rows[:end]
 	if caption != "" {
 		content = content[1:]
 	}
-	if footer < 0 || !startConfirm.MatchString(hints) || slices.ContainsFunc(content, startClipped.MatchString) {
+	if slices.ContainsFunc(content, startClipped.MatchString) {
 		return StartupOptions{}, false
 	}
-	first := footer
-	for first > 0 && !blank(rows[first-1]) {
+	if slices.ContainsFunc(rows[cursor+1:], startCursor.MatchString) {
+		return StartupOptions{}, false
+	}
+	listEnd := footer
+	for listEnd > 0 && strings.TrimSpace(rows[listEnd-1]) == "" {
+		listEnd--
+	}
+	first := startupListStart(rows, cursor, column)
+	question := rows[:first]
+	if caption != "" && len(question) > 0 {
+		question = question[1:]
+	}
+	if !slices.ContainsFunc(question, func(row string) bool {
+		return strings.Trim(row, " ─━═▔╌") != ""
+	}) || !startupList(rows[first:listEnd], column) {
+		return StartupOptions{}, false
+	}
+	return StartupOptions{First: first, End: listEnd, Cancel: startCancel.MatchString(hints), Caption: caption, cursor: cursor, column: column, footerEnd: end}, true
+}
+
+// startupFooter looks for explicit key hints below the selected row. A framed
+// dialog can have outer status text closer to the edge than its key hints.
+func startupFooter(rows []string, start, column int, framed bool) (first, end int, hints string) {
+	end = len(rows)
+	for end > 0 && strings.TrimSpace(rows[end-1]) == "" {
+		end--
+	}
+	for first = start; first < end; first++ {
+		if choiceIndent(rows[first]) > column || !startHintLead.MatchString(rows[first]) {
+			continue
+		}
+		if last, hints := startupHintBlock(rows[first:end], framed); last > 0 {
+			return first, first + last, hints
+		}
+	}
+	return -1, 0, ""
+}
+
+// Keep the smallest validated footer that still contains all advertised hints.
+// The visible terminal can put its status at the same edge as those hints.
+func startupHintBlock(rows []string, framed bool) (int, string) {
+	indent := choiceIndent(rows[0])
+	var lastHint int
+	var matched string
+	for end := len(rows); end > 0; end-- {
+		hints := Bare(startHintRow.ReplaceAllString(strings.Join(rows[:end], "\n"), "·$1"))
+		if startConfirm.MatchString(hints) && (!startEscape.MatchString(hints) || startCancel.MatchString(hints)) {
+			lastHint, matched = end, hints
+		}
+		last := rows[end-1]
+		outside := strings.TrimSpace(last) == "" || choiceIndent(last) == 0 || choiceIndent(last) < indent
+		if !framed || startHintLead.MatchString(last) || !outside {
+			break
+		}
+	}
+	return lastHint, matched
+}
+
+func choiceIndent(row string) int {
+	return len(row) - len(strings.TrimLeft(row, " "))
+}
+
+// A numbered list can advertise its beginning with 1, even if its entries have
+// blank rows between them or the heading sits directly above its first entry.
+func startupListStart(rows []string, cursor, column int) int {
+	selected := rows[cursor][startCursor.FindStringIndex(rows[cursor])[1]:]
+	if startNumber.MatchString(selected) {
+		for i := cursor; i >= 0; i-- {
+			if strings.HasPrefix(unmarkChoice(rows[i], column), strings.Repeat(" ", column)+"1. ") {
+				return i
+			}
+		}
+	}
+	first := cursor
+	for first > 0 && strings.TrimSpace(rows[first-1]) != "" {
 		first--
 	}
-	question := rows[:first]
-	if caption != "" {
-		question = question[min(1, len(question)):]
-	}
-	if !slices.ContainsFunc(question, func(row string) bool { return !blank(row) && strings.Trim(row, " ─━═▔") != "" }) {
-		return StartupOptions{}, false
-	}
-	cursor := slices.IndexFunc(rows[:end], startCursor.MatchString)
-	if cursor < first || cursor >= footer || slices.ContainsFunc(rows[cursor+1:end], startCursor.MatchString) {
-		return StartupOptions{}, false
-	}
-	column := startCursor.FindStringIndex(rows[cursor])[1] - (len("❯") - 1)
-	if !startupList(rows[first:footer], column) {
-		return StartupOptions{}, false
-	}
-	return StartupOptions{First: first, End: footer, Cancel: startCancel.MatchString(hints), Caption: caption, cursor: cursor, column: column}, true
+	return first
+}
+
+func unmarkChoice(row string, column int) string {
+	return startCursor.ReplaceAllString(row, strings.Repeat(" ", column))
+}
+
+func plainChoiceRule(row string) bool {
+	return strings.Trim(row, "─━═▔╌") == "" && utf8.RuneCountInString(row) >= 20
 }
 
 // ReadScreenChoice recognizes a selector. An opening rail with a caption marks a distinct
@@ -87,9 +154,8 @@ func ReadScreenChoice(v Screen) (rows []string, options StartupOptions, framed b
 
 // ReadActiveScreenChoice needs the cursor or its highlight to identify a frameless choice
 // during a conversation, where earlier output can also contain printed cursor markers.
-func ReadActiveScreenChoice(v Screen) (rows []string, options StartupOptions, ok bool) {
-	rows, options, _, ok = readScreenChoice(v, false)
-	return rows, options, ok
+func ReadActiveScreenChoice(v Screen) (rows []string, options StartupOptions, framed bool, ok bool) {
+	return readScreenChoice(v, false)
 }
 
 func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOptions, framed bool, ok bool) {
@@ -98,26 +164,36 @@ func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOpt
 	}
 	rows = v.Rows()
 	start := 0
+	plainFrame := false
 	for i := len(rows) - 1; i >= 0; i-- {
-		if choiceFrame.MatchString(rows[i]) {
-			start, framed = i, true
+		plain := plainChoiceRule(rows[i]) && utf8.RuneCountInString(rows[i]) == v.Cols
+		if plain || choiceFrame.MatchString(rows[i]) {
+			start, framed, plainFrame = i, true, plain
 			break
 		}
 	}
 	options, ok = ReadStartupOptions(rows[start:])
+	// A rule between a standalone question and its choices is not an opening frame.
+	if !ok && plainFrame {
+		start, framed, plainFrame = 0, false, false
+		options, ok = ReadStartupOptions(rows)
+	}
 	if !ok || !framed && startupEdgeCut(v, rows) {
 		return nil, StartupOptions{}, false, false
 	}
 	cursor := start + options.cursor
-	hiddenInDialog := v.CursorHidden && (atStart || framed)
-	cursorOnOption := !v.CursorHidden && v.CursorY == cursor && v.CursorX <= options.column
+	hiddenInDialog := v.CursorHidden && !plainFrame && (atStart || framed)
+	cursorOnOption := (!v.CursorHidden || plainFrame) && v.CursorY == cursor && v.CursorX <= options.column
 	if !hiddenInDialog && !cursorOnOption {
 		styled := strings.Split(v.Styled, "\n")
 		if cursor >= len(styled) || !startHighlight.MatchString(styled[cursor]) {
 			return nil, StartupOptions{}, false, false
 		}
 	}
-	return rows[start:], options, framed, true
+	if framed {
+		return rows[start : start+options.footerEnd], options, true, true
+	}
+	return rows[start:], options, false, true
 }
 
 // Scrollback can be left by a redraw even when the new frame fits. A screen with scrollback
@@ -136,18 +212,26 @@ func startupEdgeCut(v Screen, rows []string) bool {
 
 // startupList requires aligned choices and, when numbered, an uninterrupted sequence from 1.
 func startupList(rows []string, column int) bool {
-	count, numbered := 0, false
+	count, numbered, afterBlank := 0, false, false
 	for _, row := range rows {
-		row = startCursor.ReplaceAllString(row, strings.Repeat(" ", column))
+		row = unmarkChoice(row, column)
 		text := strings.TrimLeft(row, " ")
+		if numbered && strings.TrimSpace(text) == "" {
+			afterBlank = true
+			continue
+		}
 		indent := len(row) - len(text)
+		hasNumber := startNumber.MatchString(text)
+		if afterBlank && (!hasNumber || indent != column) {
+			return false
+		}
+		afterBlank = false
 		if count > 0 && indent > column && text != "" {
 			continue // a label can continue underneath the option text
 		}
 		if text == "" || indent != column {
 			return false
 		}
-		hasNumber := startNumber.MatchString(text)
 		if count == 0 {
 			numbered = hasNumber
 		}
