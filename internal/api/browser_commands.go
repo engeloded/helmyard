@@ -91,12 +91,15 @@ func (q *browserInputQueue) enqueue(request browserCommandRequest) bool {
 	count := len(q.pending)
 	cmd := request.cmd
 	if cmd.Kind == "mouse" && (cmd.Type == "mouseMoved" || cmd.Type == "mouseWheel") {
-		if count > 0 && mergeBrowserMotion(&q.pending[count-1], request) {
+		atMotionLimit := count >= maxBrowserInput/2
+		// Keep a reversal as its own ordered event when there is room. At
+		// the motion limit, retain its net displacement in the pending wheel.
+		if count > 0 && mergeBrowserMotion(&q.pending[count-1], request, !atMotionLimit) {
 			return true
 		}
 		// Continuous motion must leave room for key and button transitions
 		// and keep the socket reader available for navigation and control.
-		if count >= maxBrowserInput/2 {
+		if atMotionLimit {
 			return true
 		}
 	}
@@ -111,13 +114,14 @@ func (q *browserInputQueue) enqueue(request browserCommandRequest) bool {
 	return true
 }
 
-func mergeBrowserMotion(previous *browserCommandRequest, next browserCommandRequest) bool {
+func mergeBrowserMotion(previous *browserCommandRequest, next browserCommandRequest, preserveReversal bool) bool {
 	a, b := previous.cmd, next.cmd
 	if previous.guard != next.guard || a.Kind != b.Kind || a.Type != b.Type || a.Button != b.Button || a.Buttons != b.Buttons || a.Modifiers != b.Modifiers {
 		return false
 	}
 	if b.Type == "mouseWheel" {
-		if a.X != b.X || a.Y != b.Y || !boundedBrowserWheel(a.DeltaX, a.DeltaY) || !boundedBrowserWheel(b.DeltaX, b.DeltaY) {
+		if a.X != b.X || a.Y != b.Y || !boundedBrowserWheel(a.DeltaX, a.DeltaY) || !boundedBrowserWheel(b.DeltaX, b.DeltaY) ||
+			preserveReversal && (reversesBrowserWheel(a.DeltaX, b.DeltaX) || reversesBrowserWheel(a.DeltaY, b.DeltaY)) {
 			return false
 		}
 		next.cmd.DeltaX += a.DeltaX
@@ -128,6 +132,10 @@ func mergeBrowserMotion(previous *browserCommandRequest, next browserCommandRequ
 	}
 	*previous = next
 	return true
+}
+
+func reversesBrowserWheel(previous, next float64) bool {
+	return previous > 0 && next < 0 || previous < 0 && next > 0
 }
 
 func boundedBrowserWheel(x, y float64) bool {

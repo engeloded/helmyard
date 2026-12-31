@@ -140,3 +140,60 @@ func TestBrowserRuntimeGraphicsWithoutRunningChromium(t *testing.T) {
 		})
 	}
 }
+
+func TestBrowserInputQueuePreservesWheelReversal(t *testing.T) {
+	q := &browserInputQueue{ready: make(chan struct{}, 1), space: make(chan struct{}, 1)}
+	for _, delta := range [][2]float64{{0, 24}, {12, 48}, {6, -72}, {-4, -24}, {-8, 0}} {
+		if !q.enqueue(browserCommandRequest{cmd: nativebrowser.Command{
+			Kind: "mouse", Type: "mouseWheel", X: 100, Y: 100, DeltaX: delta[0], DeltaY: delta[1],
+		}}) {
+			t.Fatal("wheel input was not accepted")
+		}
+	}
+	if !q.enqueue(browserCommandRequest{cmd: nativebrowser.Command{Kind: "key", Type: "keyUp"}}) {
+		t.Fatal("key release was not accepted")
+	}
+	for _, want := range [][2]float64{{12, 72}, {6, -72}, {-12, -24}} {
+		got, ok := q.pop()
+		if !ok || got.cmd.Type != "mouseWheel" || got.cmd.DeltaX != want[0] || got.cmd.DeltaY != want[1] {
+			t.Fatalf("queued wheel = %+v, want (%v, %v) before key release", got.cmd, want[0], want[1])
+		}
+	}
+	if got, ok := q.pop(); !ok || got.cmd.Type != "keyUp" {
+		t.Fatalf("queued release = %+v, want keyUp", got.cmd)
+	}
+}
+
+func TestBrowserInputQueuePreservesNetWheelAtMotionLimit(t *testing.T) {
+	q := &browserInputQueue{ready: make(chan struct{}, 1), space: make(chan struct{}, 1)}
+	for range maxBrowserInput/2 - 1 {
+		if !q.enqueue(browserCommandRequest{cmd: nativebrowser.Command{Kind: "key", Type: "keyDown"}}) {
+			t.Fatal("queued key was not accepted")
+		}
+	}
+	for _, delta := range [][2]float64{{24, 48}, {-12, -24}} {
+		if !q.enqueue(browserCommandRequest{cmd: nativebrowser.Command{
+			Kind: "mouse", Type: "mouseWheel", X: 100, Y: 100, DeltaX: delta[0], DeltaY: delta[1],
+		}}) {
+			t.Fatal("wheel input was not accepted")
+		}
+	}
+	if got := len(q.pending); got != maxBrowserInput/2 {
+		t.Fatalf("motion used reserved command slots: queue length = %d", got)
+	}
+	if !q.enqueue(browserCommandRequest{cmd: nativebrowser.Command{Kind: "key", Type: "keyUp"}}) {
+		t.Fatal("key release could not use reserved headroom")
+	}
+	for range maxBrowserInput/2 - 1 {
+		if got, ok := q.pop(); !ok || got.cmd.Type != "keyDown" {
+			t.Fatalf("command reordered before wheel: %+v", got.cmd)
+		}
+	}
+	got, ok := q.pop()
+	if !ok || got.cmd.Type != "mouseWheel" || got.cmd.DeltaX != 12 || got.cmd.DeltaY != 24 {
+		t.Fatalf("wheel displacement changed at motion limit: %+v", got.cmd)
+	}
+	if got, ok := q.pop(); !ok || got.cmd.Type != "keyUp" {
+		t.Fatalf("queued release = %+v, want keyUp", got.cmd)
+	}
+}
