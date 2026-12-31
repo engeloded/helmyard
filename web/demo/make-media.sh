@@ -6,6 +6,9 @@
 # Needs Linux with bubblewrap, tmux, git, python3, ffmpeg, a built program ("make build") and
 # Playwright's Chromium ("cd web && npx playwright install chromium").
 #
+# To record the desktop tour, set DEMO_CHROMIUM to the unpacked, pinned Linux
+# Chromium distribution. The tour uses a labeled stand-in for VS Code.
+#
 # The app runs in a sandbox of bubblewrap: a home folder /home/demo of its own, another host name and
 # no network but its own loopback. It cannot reach an installed Helmyard, your files or a model.
 set -euo pipefail
@@ -20,6 +23,11 @@ printf 'demo:x:%s:%s::/home/demo:/bin/bash\n' "$(id -u)" "$(id -g)" >"$work/etc/
 printf 'demo:x:%s:\n' "$(id -g)" >"$work/etc/group"
 printf '127.0.0.1 localhost devbox\n' >"$work/etc/hosts"
 
+runtime=()
+if [ -n "${DEMO_CHROMIUM:-}" ]; then
+  runtime=(--ro-bind "$DEMO_CHROMIUM" /opt/chromium)
+fi
+
 bwrap --unshare-all --die-with-parent --new-session --clearenv --hostname devbox \
   --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
   --proc /proc --dev /dev --tmpfs /tmp --tmpfs /home --dir /home/demo \
@@ -27,7 +35,7 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv --hostname devbox
   --ro-bind "$work/etc/hosts" /etc/hosts --ro-bind /etc/fonts /etc/fonts \
   --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/alternatives /etc/alternatives \
   --ro-bind "$repo" /opt/helmyard --ro-bind "$node" /opt/node --ro-bind "$browsers" /opt/browsers \
-  --bind "$work/out" /out --chdir /opt/helmyard/web \
+  "${runtime[@]}" --bind "$work/out" /out --chdir /opt/helmyard/web \
   --setenv DEMO_SANDBOX 1 --setenv HOME /home/demo --setenv PATH /opt/node/bin:/usr/bin:/bin --setenv LANG C.UTF-8 \
   --setenv TZ "${DEMO_TZ:-UTC}" --setenv PLAYWRIGHT_BROWSERS_PATH /opt/browsers \
   -- /opt/node/bin/node node_modules/@playwright/test/cli.js test -c demo/playwright.config.ts "$@"
@@ -48,6 +56,9 @@ done
 clip() { # the file, kind, width of a picture, its height, caption's height or nothing
   local file=$1 kind=$2 parts=$work/$2$5.txt part out at=0
   [ -d "$work/out/frames/$kind" ] || return 0
+  if [ "$kind" = desk ] && [ -z "$5" ]; then
+    printf 'WEBVTT\n' >"${file%.mp4}.vtt"
+  fi
   for part in "$work/out/frames/$kind"/*/; do
     out=$work/$kind$5-$(basename "$part").mp4
     if [ -n "$5" ]; then
@@ -57,10 +68,27 @@ clip() { # the file, kind, width of a picture, its height, caption's height or n
     else
       ffmpeg -v error -y -f concat -safe 0 -i "$part/list.txt" -vf "fps=15,scale=$3:$4:flags=lanczos,setsar=1,format=yuv420p" \
         -c:v libx264 -crf 14 -preset fast "$out"
-      # The buttons below the phone on the start page seek to these times.
-      echo "$kind: a part starts at $at seconds (data-at in site/index.html)"
-      at=$(python3 -c 'import sys; print(round(float(sys.argv[1]) + float(sys.argv[2]), 3))' "$at" \
-        "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out")")
+      local duration next
+      duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out")
+      next=$(python3 -c 'import sys; print(round(float(sys.argv[1]) + float(sys.argv[2]), 3))' "$at" "$duration")
+      if [ "$kind" = phone ]; then
+        echo "$kind: a part starts at $at seconds (data-at in site/index.html)"
+      else
+        python3 - "$at" "$next" "$part/caption.txt" >>"${file%.mp4}.vtt" <<'PYTHON'
+import sys
+from pathlib import Path
+
+def stamp(seconds):
+    minutes, milliseconds = divmod(round(float(seconds) * 1000), 60000)
+    hours, minutes = divmod(minutes, 60)
+    seconds, milliseconds = divmod(milliseconds, 1000)
+    return f"{hours:02}:{minutes:02}:{seconds:02}.{milliseconds:03}"
+
+print(f"\n{stamp(sys.argv[1])} --> {stamp(sys.argv[2])}")
+print(Path(sys.argv[3]).read_text().rstrip())
+PYTHON
+      fi
+      at=$next
     fi
     echo "file $out" >>"$parts"
   done

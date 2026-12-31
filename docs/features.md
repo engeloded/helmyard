@@ -12,6 +12,13 @@ Your projects are there too, with one click to start an agent or a shell in each
 searched. Resume lists the past conversations that Claude Code and Codex have on this machine, including ones you never
 started from Helmyard, and continues the one you pick.
 
+## Progress
+
+Overview shows the steps, current status, blockers and links that sessions or scripts report. Ask an agent to run
+[`helmyard progress`](command-line.md#reporting-progress) at the milestones you want to see. Agent reporting is optional and
+uses extra model tokens for the instructions and tool calls. Reading reports in Overview or posting from a script does not
+call a model.
+
 ## The states of a session
 
 | State | When | Its mark |

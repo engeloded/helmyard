@@ -15,7 +15,7 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 | `helmyard resume` | Pick one of your past conversations |
 | `helmyard wait ID`, `events` | Wait for a session, or read what happened |
 | `helmyard send ID FILE` | Send a message to a session |
-| `helmyard progress` | Report how far some work is |
+| [`helmyard progress`](#reporting-progress) | Report how far some work is |
 | `helmyard doctor` | Find what is wrong and how to fix it |
 | `helmyard update` | Install the newest release |
 | `helmyard servers`, `peers` | [Connect Helmyards](configuration.md#connected-servers) on several machines. `servers add ADDRESS` takes what you give to ssh, or `ssh://me@my-server:2222` for another port |
@@ -71,3 +71,20 @@ id=$(helmyard launch -- "Run the tests and list what fails" | head -n 1)
 helmyard wait "$id"
 helmyard send "$id" next-task.md
 ```
+
+## Reporting progress
+
+`helmyard progress` posts a report to Overview. A report can include steps, the current step, a status, a blocker and links.
+Ask the agent to call the command at milestones on tasks you want to track. The agent's instructions and tool calls use
+extra model tokens. Calling the CLI directly from a script does not call a model.
+
+From inside a Helmyard session:
+
+```sh
+helmyard progress --title 'Add saved searches' \
+  --step 'Implement' --step 'Verify' --current 1 --status 'Working'
+helmyard progress --current 2 --status 'Running checks'
+```
+
+The first step is 1. Calling the command with no updates shows the current report. Use `--blocker` or `--link LABEL=URL`
+to add detail and `--clear` to remove the report. Outside a session, pass `--session ID` or `--group KEY`.
