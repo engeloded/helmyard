@@ -132,7 +132,7 @@ func TestWhatElseIsRefusedInTheTunnel(t *testing.T) {
 		"another site's":      {with("Sec-Fetch-Site", "cross-site"), 401},
 		"the command line":    {func(q *http.Request) { q.Header.Del("Cookie"); q.Header.Set(tokenHeader, testToken) }, 401},
 		"an empty one":        {func(q *http.Request) { q.Header.Del("Cookie"); q.Header.Set(tokenHeader, "") }, 401},
-		"another SessionBay":    {with(peer.SecretHeader, "x"), 401},
+		"another SessionBay":  {with(peer.SecretHeader, "x"), 401},
 		"a change, no origin": {func(q *http.Request) { q.Method = "POST" }, 401},
 	} {
 		if status, body := r.call("GET", "/api/sessions", "", r.through(team, cookied(cookie), c.change)); status != c.want {
