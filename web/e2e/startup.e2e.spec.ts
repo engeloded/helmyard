@@ -34,7 +34,7 @@ for (const [device, options] of DEVICES) {
             await expect(card).not.toContainText('The report is long')
           }
           if (recipe === 'claude-asks-inline') {
-            await expect(card.getByLabel("The agent's screen")).toContainText('A helper is still working in the background')
+            await expect(card.getByLabel("The agent's screen")).not.toContainText('A helper is still working in the background')
             await expect(card).not.toContainText('Earlier output was shortened')
           }
           if (recipe === 'codex-asks-limit') await expect(card.getByRole('button', { name: /Keep waiting until the current limit resets/ })).toBeVisible()
@@ -58,7 +58,7 @@ for (const [device, options] of DEVICES) {
       ['Claude', 'short-caption', claudeTalk],
       ['Codex', 'unframed', codexTalk],
     ] as const) {
-      test(`@small answers a ${layout} ${agent} screen choice during a conversation`, async ({ page }, info) => {
+      test(`@small answers the ${layout} ${agent} screen choice during a conversation`, async ({ page }, info) => {
         const talk = await talkFor()
         talk.user('Check the report')
         talk.agent('I am checking the report.')
@@ -69,7 +69,7 @@ for (const [device, options] of DEVICES) {
         typeIn(talk.tmux, `choice ${answers} ${layout}`)
         const screen = log(page).getByRole('group', { name: "The agent's screen" })
         await expect(screen).toContainText('What should happen next?')
-        if (layout === 'inline') await expect(screen).toContainText('A helper is still working in the background')
+        if (layout === 'inline') await expect(screen).not.toContainText('A helper is still working in the background')
         if (layout === 'short-caption') await expect(screen).toContainText('Continue using the current setti…')
         await expect(screen).not.toContainText('The report is long')
         expect(await daemonApi().get<{ start: boolean }>(`/sessions/${talk.id}/chat/screen`)).toMatchObject({ start: false })

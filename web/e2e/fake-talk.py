@@ -215,6 +215,7 @@ def asks(kind, variant):
         position = ""
         if variant == "inline":
             screen = screen.replace("#", "─" * os.get_terminal_size(1).columns)
+            screen = screen.replace("background", f"background ({at})")
             position = f"\x1b[{8 + at};3H"
         os.write(1, (hide_cursor + "\x1b[H\x1b[2J" + screen.replace("\n", "\r\n") + position).encode())
 

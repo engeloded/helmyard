@@ -29,6 +29,7 @@ type StartupOptions struct {
 	Cancel         bool   `json:"cancel"`
 	Caption        string `json:"caption,omitempty"`
 	cursor, column int
+	footerEnd      int
 }
 
 // ReadStartupOptions recognizes the shape of a startup choice without using the question's
@@ -74,7 +75,7 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 	}) || !startupList(rows[first:listEnd], column) {
 		return StartupOptions{}, false
 	}
-	return StartupOptions{First: first, End: listEnd, Cancel: startCancel.MatchString(hints), Caption: caption, cursor: cursor, column: column}, true
+	return StartupOptions{First: first, End: listEnd, Cancel: startCancel.MatchString(hints), Caption: caption, cursor: cursor, column: column, footerEnd: end}, true
 }
 
 // startupFooter looks for explicit key hints below the selected row. A framed
@@ -95,21 +96,24 @@ func startupFooter(rows []string, start, column int, framed bool) (first, end in
 	return -1, 0, ""
 }
 
-// Try the complete footer before dropping edge text. A key hint can itself start at
-// the edge or wrap there, so only lines that cannot introduce a hint can be set aside.
+// Keep the smallest validated footer that still contains all advertised hints.
+// The visible terminal can put its status at the same edge as those hints.
 func startupHintBlock(rows []string, framed bool) (int, string) {
 	indent := choiceIndent(rows[0])
+	var lastHint int
+	var matched string
 	for end := len(rows); end > 0; end-- {
 		hints := Bare(startHintRow.ReplaceAllString(strings.Join(rows[:end], "\n"), "·$1"))
 		if startConfirm.MatchString(hints) && (!startEscape.MatchString(hints) || startCancel.MatchString(hints)) {
-			return end, hints
+			lastHint, matched = end, hints
 		}
 		last := rows[end-1]
-		if !framed || startHintLead.MatchString(last) || strings.TrimSpace(last) != "" && choiceIndent(last) >= indent {
+		outside := strings.TrimSpace(last) == "" || choiceIndent(last) == 0 || choiceIndent(last) < indent
+		if !framed || startHintLead.MatchString(last) || !outside {
 			break
 		}
 	}
-	return 0, ""
+	return lastHint, matched
 }
 
 func choiceIndent(row string) int {
@@ -186,7 +190,11 @@ func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOpt
 			return nil, StartupOptions{}, false, false
 		}
 	}
-	return rows[start:], options, framed, true
+	end := start + options.footerEnd
+	if !framed || !slices.ContainsFunc(rows[end:], func(row string) bool { return strings.TrimSpace(row) != "" }) {
+		end = len(rows)
+	}
+	return rows[start:end], options, framed, true
 }
 
 // Scrollback can be left by a redraw even when the new frame fits. A screen with scrollback

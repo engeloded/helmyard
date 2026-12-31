@@ -82,13 +82,15 @@ func TestInlineTerminalSelectorWithSpacedChoices(t *testing.T) {
 }
 
 func TestInlineFrameKeepsAnEscapeHintAtTheEdge(t *testing.T) {
-	view := Screen{
-		Styled: strings.Repeat("─", 40) + "\n  Choose an action\n\n  › 1. Wait\n    2. Leave\n\n  enter to confirm\nesc to cancel\nOutside status",
-		Cols:   40, CursorX: 2, CursorY: 3, CursorHidden: true,
-	}
-	_, got, _, ok := ReadScreenChoice(view)
-	if !ok || !got.Cancel {
-		t.Fatalf("Escape hint at the edge was lost: %+v ok=%t", got, ok)
+	for _, footer := range []string{"  enter to confirm\nesc to cancel", "enter to confirm · esc to cancel"} {
+		view := Screen{
+			Styled: strings.Repeat("─", 40) + "\n  Choose an action\n\n  › 1. Wait\n    2. Leave\n\n" + footer + "\nOutside status",
+			Cols:   40, CursorX: 2, CursorY: 3, CursorHidden: true,
+		}
+		rows, got, _, ok := ReadScreenChoice(view)
+		if !ok || !got.Cancel || rows[len(rows)-1] == "Outside status" {
+			t.Fatalf("Escape hint at the edge was lost or included outer status: %+v ok=%t", got, ok)
+		}
 	}
 }
 
