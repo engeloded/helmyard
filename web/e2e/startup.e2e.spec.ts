@@ -18,8 +18,9 @@ for (const [device, options] of DEVICES) {
       { recipe: 'claude-asks-repository', title: 'Trust this repository?', choice: /Yes, I trust this repository/, answer: 'claude Yes, I trust this repository' },
       { recipe: 'codex-asks-limit', title: 'Usage paused', choice: /Go back/, answer: 'codex Go back' },
       { recipe: 'claude-asks-framed', title: 'What should happen next?', choice: /Change settings/, answer: 'claude Change settings' },
+      { recipe: 'claude-asks-inline', title: 'What should happen next?', choice: /Change settings/, answer: 'claude Change settings' },
     ]) {
-      test(`@small answers ${title} in Chat`, async ({ page }) => {
+      test(`@small ${recipe} answers ${title} in Chat`, async ({ page }) => {
         const answers = path.join(loadState().home, 'start-answers')
         fs.rmSync(answers, { force: true })
         const session = await launch(recipe, title)
@@ -31,6 +32,10 @@ for (const [device, options] of DEVICES) {
           if (recipe === 'claude-asks-framed') {
             await expect(card.getByLabel("The agent's screen")).toContainText('Continue using the current settings')
             await expect(card).not.toContainText('The report is long')
+          }
+          if (recipe === 'claude-asks-inline') {
+            await expect(card.getByLabel("The agent's screen")).not.toContainText('A helper is still working in the background')
+            await expect(card).not.toContainText('Earlier output was shortened')
           }
           if (recipe === 'codex-asks-limit') await expect(card.getByRole('button', { name: /Keep waiting until the current limit resets/ })).toBeVisible()
           await expect(message(page)).toHaveCount(0)
@@ -48,8 +53,12 @@ for (const [device, options] of DEVICES) {
     }
 
     const { open } = chatOfEachTest()
-    for (const [agent, talkFor] of [['Claude', claudeTalk], ['Codex', codexTalk]] as const) {
-      test(`@small answers a ${agent} screen choice during a conversation`, async ({ page }, info) => {
+    for (const [agent, layout, talkFor] of [
+      ['Claude', 'inline', claudeTalk],
+      ['Claude', 'short-caption', claudeTalk],
+      ['Codex', 'unframed', codexTalk],
+    ] as const) {
+      test(`@small answers the ${layout} ${agent} screen choice during a conversation`, async ({ page }, info) => {
         const talk = await talkFor()
         talk.user('Check the report')
         talk.agent('I am checking the report.')
@@ -57,10 +66,11 @@ for (const [device, options] of DEVICES) {
         await expect(log(page).getByText('I am checking the report.')).toBeVisible()
         const answers = info.outputPath('answer')
         fs.mkdirSync(path.dirname(answers), { recursive: true })
-        typeIn(talk.tmux, `choice ${answers}`)
+        typeIn(talk.tmux, `choice ${answers} ${layout}`)
         const screen = log(page).getByRole('group', { name: "The agent's screen" })
         await expect(screen).toContainText('What should happen next?')
-        if (agent === 'Claude') await expect(screen).toContainText('Continue using the current setti…')
+        if (layout === 'inline') await expect(screen).not.toContainText('A helper is still working in the background')
+        if (layout === 'short-caption') await expect(screen).toContainText('Continue using the current setti…')
         await expect(screen).not.toContainText('The report is long')
         expect(await daemonApi().get<{ start: boolean }>(`/sessions/${talk.id}/chat/screen`)).toMatchObject({ start: false })
         const choice = screen.getByRole('button', { name: agent === 'Claude' ? '3. Change settings' : 'Change settings', exact: true })

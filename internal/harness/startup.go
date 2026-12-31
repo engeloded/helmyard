@@ -64,6 +64,9 @@ var held = StartWait{HeldKind, "deliver or decline a message from another Claude
 
 var logIn = StartWait{"login", "log in to the agent, in its terminal"}
 
+// Enter on the first line updates Codex, which then quits.
+var updateWait = StartWait{"update", "its update question. In its terminal choose Skip: Update now closes Codex and ends this session"}
+
 // startQuestions are the questions as Claude 2.1 and Codex 0.18 write them, and as they did
 // before. All patterns of one have to match. They are for a text without white space, since a
 // narrow terminal wraps it anywhere.
@@ -77,9 +80,7 @@ var startQuestions = []struct {
 	{StartWait{"bypass", "let it work without asking?"}, all(`runninginbypasspermissionsmode`, `yes,iaccept`)},
 	{StartWait{"hooks", "review its hooks"}, all(`hooksneedreview`)},
 	{StartWait{"setup", "finish its first setup, in its terminal"}, all(`choosethetextstyle`)},
-	// Enter on its first line updates Codex, which then quits.
-	{StartWait{"update", "its update question. In its terminal choose Skip: Update now closes Codex and ends this session"},
-		all(`updateavailable`, `skipuntilnextversion`)},
+	{updateWait, all(`updateavailable`, `skipuntilnextversion`)},
 	{logIn, all(`selectloginmethod|signinwith(chatgpt|devicecode)`)},
 }
 
@@ -111,10 +112,16 @@ func ReadStart(v Screen) StartScreen {
 		return StartScreen{Wait: held}
 	}
 	choice, _, framed, choiceOK := ReadScreenChoice(v)
-	if choiceOK && framed {
-		rows = choice
-	}
 	text := Bare(strings.Join(rows, "\n"))
+	if choiceOK && framed {
+		visible := Bare(strings.Join(choice, "\n"))
+		// A Codex update closes its session. Its heading can be above the rule, but
+		// the update's own skip option has to belong to the visible selector.
+		if keepsUpdateTitle(visible, text) {
+			return StartScreen{Wait: updateWait}
+		}
+		text = visible
+	}
 	for _, q := range startQuestions {
 		if matchesAll(q.patterns, text) {
 			return StartScreen{Wait: q.wait}
@@ -127,6 +134,11 @@ func ReadStart(v Screen) StartScreen {
 		return StartScreen{Wait: StartWait{"other", "a question at its start. Answer in its terminal"}}
 	}
 	return StartScreen{}
+}
+
+func keepsUpdateTitle(visible, screen string) bool {
+	return strings.Contains(strings.ToLower(visible), "skipuntilnextversion") &&
+		strings.Contains(strings.ToLower(screen), "updateavailable")
 }
 
 func matchesAll(patterns []*regexp.Regexp, text string) bool {
