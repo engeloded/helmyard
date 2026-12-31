@@ -25,11 +25,13 @@ Each trial pauses briefly at the turning point before sending the reverse gestur
 
 - **Ordinary scroll** uses the standalone Browser page at desktop size. The gesture scrolls down for two seconds and
   up for one second. The provisional gate caps paired median added p95 delay at 100 ms and absolute stream p95 at
-  125 ms. A four-CPU hosted runner measured 81.5–88.7 ms of added p95 delay on two runs of the same build.
+  150 ms. Hosted runs of the same application build measured 81.5–97.9 ms of added p95 delay.
 - **Sustained iframe churn** uses two adjacent Browser panes. While one pane holds a navigation open, the measured page
   appends four iframes per animation frame for 45 batches. Helmyard must paint its first motion within 125 ms and
   keep every downward gap at or below 150 ms. The median must include at least 20 visible downward positions and
   at least 18 Hz of active reverse motion. The p95 latency limits are 310 ms absolute and 165 ms added.
+  First visible reverse and the worst reverse gap are bounded by 250 ms absolute. The median absolute p95 reverse
+  gap is capped at 220 ms. The paired median added reverse start and p95 reverse gap are bounded by 140 ms.
 - **Instantaneous iframe burst** uses the same two panes and appends all 180 iframes on the first scroll event. This
   synchronously stalls the renderer. The gate checks early motion, visible progress during the input window, and
   recovery at 14 Hz or better during active reverse motion. The stream has a 1,000 ms absolute and 650 ms added

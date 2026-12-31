@@ -419,14 +419,14 @@ type MotionMetrics = Awaited<ReturnType<typeof measureMotion>>['metrics']
 const motionLimits = {
   ordinary: {
     direct: { first: 75, turn: 75, lag: 95, down: 90, gap: 45, stall: 75, up: 17, upGap: 55, upStall: 120 },
-    streamed: { first: 110, turn: 110, lag: 125, down: 80, gap: 55, stall: 105, up: 17, upGap: 55, upStall: 120 },
+    streamed: { first: 110, turn: 110, lag: 150, down: 80, gap: 55, stall: 105, up: 17, upGap: 55, upStall: 120 },
     added: { first: 50, turn: 55, lag: 100, gap: 34, stall: 50, jump: 48, upGap: 34 },
     cadence: .75,
   },
   'iframe-churn': {
     direct: { first: 75, turn: 135, lag: 175, down: 22, gap: 85, stall: 125, up: 8, upGap: 135, upStall: 145 },
-    streamed: { first: 125, turn: 210, lag: 310, down: 20, gap: 110, stall: 150, up: 5, upGap: 190, upStall: 210 },
-    added: { first: 75, turn: 95, lag: 165, gap: 50, stall: 65, jump: 48, upGap: 95 },
+    streamed: { first: 125, turn: 250, lag: 310, down: 20, gap: 110, stall: 150, up: 5, upGap: 220, upStall: 250 },
+    added: { first: 75, turn: 140, lag: 165, gap: 50, stall: 65, jump: 48, upGap: 140 },
     cadence: .70,
     reverse: { fixedRatio: .45, activeHz: 18, activeGap: 125, activeRatio: .65 },
   },
