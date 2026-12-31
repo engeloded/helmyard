@@ -80,6 +80,7 @@ function WaitCard({ wait, instead, kind, overview }: { wait: Wait; instead: Need
   return (
     <div
       data-session={id}
+      data-urgent-card={urgent || undefined}
       onContextMenu={session && session.state !== 'stopping' ? point.onContextMenu : undefined}
       className={cn('relative min-w-0', urgent ? 'flex flex-col gap-1 rounded-[0.875rem] border border-[hsl(var(--warning-border)/0.6)] bg-[hsl(var(--warning-soft)/0.35)] px-3 py-2.5 @[38rem]:min-h-[8.375rem] @[38rem]:px-4' :
         overview ? 'space-y-0.5 px-3.5 py-2.5' : cn(pane, 'rounded-[1.375rem] px-4', kind === 'finished' ? 'space-y-0.5 py-2' : 'space-y-1 py-3.5'), id && 'hover:brightness-[1.06]')}

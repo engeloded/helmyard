@@ -92,7 +92,9 @@ test.describe('the palette', () => {
     await expect(page.locator('.canopy-leaves').first()).toBeHidden()
     const atmosphere = page.locator('.atmosphere').first()
     const decoration = () => atmosphere.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
-    expect(await decoration()).toContain('repeating-radial-gradient')
+    expect(await decoration()).toBe('none')
+    expect(await atmosphere.evaluate((el) => getComputedStyle(el, '::before').display)).toBe('none')
+    await expect(page.locator('[data-overview-clock] svg')).toBeHidden()
     const bay = await background()
     await page.getByRole('link', { name: 'Settings', exact: true }).click()
     await page.route('**/api/healthz', async (route) => {

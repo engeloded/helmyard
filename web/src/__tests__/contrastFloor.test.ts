@@ -212,8 +212,8 @@ describe('contrast-floor-lint — palettes and glass', () => {
   it('fails when a pane lets through more light than its text bears', () => {
     const night = REAL_CSS.indexOf('.dark {')
     const brighter = REAL_CSS.slice(0, night) + REAL_CSS.slice(night).replace(/--glass-lit: [\d.]+;/, '--glass-lit: 0.4;')
-    expect(evaluateGlass(REAL_CSS).failures).toEqual([])
-    expect(evaluateGlass(brighter).failures.map((f) => f.name)).toContain('muted-foreground on glass')
+    expect(evaluateGlass(REAL_CSS, 'fern').failures).toEqual([])
+    expect(evaluateGlass(brighter, 'fern').failures.map((f) => f.name)).toContain('muted-foreground on glass')
   })
 
   it('fails when the leaves of one palette alone are too bright', () => {
@@ -222,7 +222,7 @@ describe('contrast-floor-lint — palettes and glass', () => {
   })
 
   it('fails when a token of the glass is missing', () => {
-    const { failures } = evaluateGlass(REAL_CSS.replace(/--shaft: [\d.]+;/, ''))
+    const { failures } = evaluateGlass(REAL_CSS.replace(/--shaft: [\d.]+;/, ''), 'fern')
     expect(failures.every((f) => f.scope === 'root' && f.unresolved === '--shaft')).toBe(true)
     expect(failures.length).toBeGreaterThan(0)
   })

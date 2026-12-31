@@ -71,7 +71,7 @@ export function HomePage() {
     </Section>
   )
   return (
-    <div data-overview className="@container mx-auto max-w-[75rem] space-y-4 sm:space-y-5">
+    <div data-plain className="@container mx-auto max-w-[75rem] space-y-4 sm:space-y-5">
       <OverviewWelcome
         snapshot={snapshot}
         questions={questions}

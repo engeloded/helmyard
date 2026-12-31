@@ -68,7 +68,7 @@ export const TOKEN_PAIRS = Object.freeze([
   { name: "news-text on news-soft (finished badge)", fg: "--news-text", bg: "--news-soft", floor: 4.5 },
 ]);
 
-/** The palette without a rule of its own: what :root and .dark say by themselves. */
+/** The palette shown on first visit. */
 export const DEFAULT_PALETTE = "bay";
 
 /** Every `--name: value` of the css, by the rule it stands in. Comments are no declarations. */
@@ -89,7 +89,7 @@ function declarations(css) {
 
 /** The palettes that the css has, the default one first. */
 export function paletteNames(css) {
-  return [DEFAULT_PALETTE, ...Object.keys(declarations(css).palettes)];
+  return [...new Set([DEFAULT_PALETTE, ...Object.keys(declarations(css).palettes)])];
 }
 
 /** Puts the values in the place of var(--x), and does the one sum that the tokens use. */

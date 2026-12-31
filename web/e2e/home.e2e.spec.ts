@@ -159,6 +159,11 @@ test('Overview follows the approved order and shows each response type and its d
     expect(secondary.y).toBe(primary.y)
   }
   await page.screenshot({ path: info.outputPath('overview.png'), animations: 'disabled' })
+  await page.evaluate(() => localStorage.setItem('helmyard-theme', 'light'))
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/\blight\b/)
+  await expect(needs.getByText('Plan to review')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('overview-light.png'), animations: 'disabled' })
   if (isMobile) await page.setViewportSize({ width: 320, height: 620 })
   expect(await main.evaluate((el) => el.scrollWidth)).toBe(await main.evaluate((el) => el.clientWidth))
 })

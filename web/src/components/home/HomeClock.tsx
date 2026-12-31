@@ -34,7 +34,7 @@ function useMinute() {
 export function HomeClock() {
   const now = new Date(useMinute())
   return (
-    <div className="flex min-w-0 items-center gap-2.5 @[40rem]:gap-4">
+    <div data-overview-clock className="flex min-w-0 items-center gap-2.5 @[40rem]:gap-4">
       <HelmDial hours={now.getHours()} minutes={now.getMinutes()} className="h-12 w-12 shrink-0 @[40rem]:h-[5.25rem] @[40rem]:w-[5.25rem]" />
       <div className="min-w-0">
         <time data-clock dateTime={now.toISOString()} className="block text-[2.125rem] font-light leading-none tracking-[-0.06em] tabular-nums @[40rem]:text-[clamp(2.5rem,5.4cqw,3.875rem)]">

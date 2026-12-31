@@ -4,7 +4,7 @@ export { FEW_PAGES, NAV_ITEMS, isActive, navItems, type NavItem } from '@/lib/na
 export function Brand() {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[15px] font-semibold tracking-tight">
-      <img src="/icons/icon-192.png" alt="" width="20" height="20" className="hidden shrink-0 min-[420px]:block" />
+      <img src="/icons/icon-192.png" alt="" width="20" height="20" className="hidden size-4 shrink-0 min-[390px]:block min-[420px]:size-5" />
       SessionBay
     </span>
   )
