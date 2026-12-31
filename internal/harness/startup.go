@@ -110,8 +110,8 @@ func ReadStart(v Screen) StartScreen {
 	if ShowsHeldMessage(v) {
 		return StartScreen{Wait: held}
 	}
-	choice, _, framed, choiceOK := ReadScreenChoice(v)
-	if choiceOK && framed {
+	choice, options, _, choiceOK := ReadScreenChoice(v)
+	if choiceOK && options.Caption != "" {
 		rows = choice
 	}
 	text := Bare(strings.Join(rows, "\n"))
