@@ -499,15 +499,21 @@ jobs:
         run: |
           command -v tmux >/dev/null || brew install tmux
           python3 -B test/browser/safari/smoke.py
+      - name: Install hosted Browser test viewers
+        id: browser-viewers
+        if: matrix.runner == 'ubuntu-22.04'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux
+          web/node_modules/.bin/playwright install --with-deps chromium firefox
       - name: Hosted Browser and DevTools on Chromium and Firefox
         if: matrix.runner == 'ubuntu-22.04'
         env:
           HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-inspector-results
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends tmux
-          web/node_modules/.bin/playwright install --with-deps chromium firefox
           mkdir "$RUNNER_TEMP/helmyard-browser-cover"
           go build -cover -covermode=atomic \
             -o "$RUNNER_TEMP/helmyard-covered" ./cmd/helmyard
@@ -518,7 +524,7 @@ jobs:
           go tool covdata textfmt -i="$RUNNER_TEMP/helmyard-browser-cover" -o="$RUNNER_TEMP/browser-hosted.cov"
           test -s "$RUNNER_TEMP/browser-hosted.cov"
       - name: Compare displayed scroll motion with direct Chromium
-        if: matrix.runner == 'ubuntu-22.04'
+        if: ${{ !cancelled() && steps.browser-viewers.outcome == 'success' }}
         env:
           HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
           HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-results
@@ -536,6 +542,13 @@ jobs:
           name: browser-scroll-motion
           path: ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
           if-no-files-found: warn
+      - name: Upload hosted Browser scroll diagnostics
+        if: failure() && steps.browser-viewers.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1
+        with:
+          name: browser-scroll-diagnostics
+          path: ${{ runner.temp }}/helmyard-inspector-results/**/attachments/*-scroll-diagnostics-*.json
+          if-no-files-found: ignore
       - name: Native Browser to a separate LAN target
         if: matrix.runner == 'ubuntu-22.04'
         env:

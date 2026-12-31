@@ -20,6 +20,8 @@ const initialGreen = 57
 const finalGreen = 104
 const scenarios = ['ordinary', 'iframe-burst', 'iframe-churn'] as const
 type MotionScenario = typeof scenarios[number]
+const functionalViews = ['first', 'second', 'final'] as const
+type FunctionalView = typeof functionalViews[number]
 
 test('keeps split Browser panes responsive through scrolling, iframe churn, and slow navigation', async ({ browser }, info) => {
   const fixture = await startScrollSite()
@@ -35,31 +37,45 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
         await page.bringToFront()
         const sockets = observeBrowserSockets(page)
         await page.goto(baseURL + '/')
-        const first = await openBrowser(page, 0, fixture.origin + '/scroll?frames=180')
-        const second = await openBrowser(page, 1, fixture.origin + '/scroll')
+        const first = await openBrowser(page, 0, fixture.origin + '/scroll?frames=180&view=first')
+        const second = await openBrowser(page, 1, fixture.origin + '/scroll?view=second')
         await expect(picture(first)).toBeInViewport()
         await expect(picture(second)).toBeInViewport()
         const streams = sockets.filter((socket) => new URL(socket.url()).pathname === '/api/browser/stream')
         expect(streams).toHaveLength(2)
+        const [firstTransport, secondTransport] = streams.map(observeMotionTransport)
+        const scroll = (image: Locator, view: FunctionalView, transport: typeof firstTransport, green = initialGreen) =>
+          scrollOnScreen(page, image, green, async (bands, start) => {
+            const { wheel, frames } = transport.sample([start, performance.timeOrigin + performance.now()])
+            const sent = wheel.filter(({ time }) => time >= start)
+            const name = `functional-${view}-scroll-diagnostics.json`
+            const path = info.outputPath(name)
+            await writeFile(path, JSON.stringify({
+              bands, nativeScrollEnd: fixture.scrollEnd(view) ?? null,
+              sent, sentDistance: sent.reduce((sum, { deltaY }) => sum + deltaY, 0),
+              frames: frames.filter(({ time }) => time >= start),
+            }))
+            await info.attach(name, { contentType: 'application/json', path })
+          })
 
         // The first wheel adds 180 child documents in the target renderer. Check the
         // decoded pixels in the displayed image, including intermediate positions.
-        await scrollOnScreen(page, picture(first))
+        await scroll(picture(first), 'first', firstTransport)
         await expect.poll(fixture.churned).toBe(true)
         await address(first).fill(fixture.origin + '/slow')
         await address(first).press('Enter')
         await expect.poll(fixture.waiting).toBe(true)
-        await scrollOnScreen(page, picture(second))
+        await scroll(picture(second), 'second', secondTransport)
         expect(fixture.waiting()).toBe(true)
         await capture(page, info, 'second-pane-during-navigation')
-        const finalURL = fixture.origin + '/final'
+        const finalURL = fixture.origin + '/final?view=final'
         await address(first).fill(finalURL)
         await address(first).press('Enter')
         await expect(address(first)).toHaveValue(finalURL)
         await expect.poll(() => bandAtTop(picture(first), finalGreen)).toBe(0)
         expect(fixture.waiting()).toBe(true)
         fixture.finishNavigation()
-        await scrollOnScreen(page, picture(first), finalGreen)
+        await scroll(picture(first), 'final', firstTransport, finalGreen)
         await expect(address(first)).toHaveValue(finalURL)
         expect(streams.every((socket) => !socket.isClosed())).toBe(true)
         expect(sockets).toEqual(streams)
@@ -490,21 +506,42 @@ async function approveAddress(view: FrameLocator | Page, url: string) {
   await expect(box).toHaveValue(url)
 }
 
-async function scrollOnScreen(page: Page, image: Locator, green = initialGreen) {
-  await expect.poll(() => bandAtTop(image, green)).toBe(0)
-  await image.hover()
-  const seen = new Set<number>()
-  for (let step = 1; step <= 8; step++) {
-    await page.mouse.wheel(0, bandHeight)
-    // Sample across paint ticks while a wheel gesture is in progress.
-    for (let tick = 0; tick < 4; tick++) {
-      seen.add(await bandAtTop(image, green))
-    }
+async function scrollOnScreen(
+  page: Page,
+  image: Locator,
+  green: number,
+  attachFailure: (bands: { time: number; band: number }[], start: number) => Promise<void>,
+) {
+  const start = performance.timeOrigin + performance.now()
+  const bands: { time: number; band: number }[] = []
+  const sample = async () => {
+    const band = await bandAtTop(image, green)
+    bands.push({ time: performance.timeOrigin + performance.now(), band })
+    return band
   }
-  await expect.poll(() => bandAtTop(image, green)).toBe(8)
-  const intermediate = [...seen].filter((band) => band > 0 && band < 8)
-  expect(intermediate, 'visible intermediate scroll positions').toEqual([...intermediate].sort((a, b) => a - b))
-  expect(intermediate.length, 'visible intermediate scroll positions').toBeGreaterThanOrEqual(3)
+  const seen = new Set<number>()
+  try {
+    await expect.poll(sample).toBe(0)
+    await image.hover()
+    for (let step = 1; step <= 8; step++) {
+      await page.mouse.wheel(0, bandHeight)
+      // Sample across paint ticks while a wheel gesture is in progress.
+      for (let tick = 0; tick < 4; tick++) {
+        seen.add(await sample())
+      }
+    }
+    await expect.poll(sample).toBe(8)
+    const intermediate = [...seen].filter((band) => band > 0 && band < 8)
+    expect(intermediate, 'visible intermediate scroll positions').toEqual([...intermediate].sort((a, b) => a - b))
+    expect(intermediate.length, 'visible intermediate scroll positions').toBeGreaterThanOrEqual(3)
+  } catch (error) {
+    try {
+      await attachFailure(bands, start)
+    } catch {
+      console.warn('Could not save functional scroll diagnostics')
+    }
+    throw error
+  }
 }
 
 function bandAtTop(image: Locator, expectedGreen = initialGreen) {
@@ -560,7 +597,10 @@ async function startScrollSite() {
     response.setHeader('Content-Type', 'text/html')
     const script = burst || batched ? frameWorkload(batched ? 4 : 180) : ''
     const view = url.searchParams.get('view') === 'streamed' ? 'streamed' : 'direct'
-    const content = url.pathname === '/measure' ? scrollArticle(url.searchParams.get('workload') === 'ordinary' ? 48 : 24) + viewportReporter(view) : bands
+    const functionalView = functionalViews.find((view) => view === url.searchParams.get('view'))
+    const content = url.pathname === '/measure'
+      ? scrollArticle(url.searchParams.get('workload') === 'ordinary' ? 48 : 24) + viewportReporter(view)
+      : bands + (functionalView ? scrollEndReporter(functionalView) : '')
     const body = `<!doctype html><title>Scroll fixture</title><body style="margin:0">${content}${script}`
     if (url.pathname === '/slow') delayed = () => { response.end(body) }
     else response.end(body)
@@ -666,6 +706,11 @@ function viewportReporter(view: 'streamed' | 'direct') {
     }));
     addEventListener('resize', reportViewport);
     reportViewport();
+  </script>${scrollEndReporter(view)}`
+}
+
+function scrollEndReporter(view: 'streamed' | 'direct' | FunctionalView) {
+  return `<script>
     let scrollEndCount = 0;
     let sendScrollEnd;
     addEventListener('scrollend', () => {
