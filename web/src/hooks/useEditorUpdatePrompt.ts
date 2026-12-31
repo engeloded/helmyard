@@ -4,8 +4,8 @@ import type { EditorUpdateStatus } from '@/api/editor'
 import type { ToastFn } from '@/routes/shellContext'
 
 const SEEN = 'helmyard-editor-update-seen'
-const OFFER = 'editor-release-offer'
-const PROGRESS = 'editor-release-progress'
+export const EDITOR_UPDATE_OFFER = 'editor-release-offer'
+export const EDITOR_UPDATE_PROGRESS = 'editor-release-progress'
 
 /** The same window-level toasts as the app updater. Approval happens in the VS Code Settings card. */
 export function useEditorUpdatePrompt(status: EditorUpdateStatus | undefined, toast: ToastFn, dismiss: (key: string) => void) {
@@ -18,11 +18,11 @@ export function useEditorUpdatePrompt(status: EditorUpdateStatus | undefined, to
 
   useEffect(() => {
     if (!version || running || (error && version === target) || window.localStorage.getItem(SEEN) === version) {
-      dismiss(OFFER)
+      dismiss(EDITOR_UPDATE_OFFER)
       return
     }
     toast({
-      key: OFFER,
+      key: EDITOR_UPDATE_OFFER,
       title: `VS Code ${version} is available`,
       description: `You have ${current}.`,
       action: {
@@ -39,12 +39,12 @@ export function useEditorUpdatePrompt(status: EditorUpdateStatus | undefined, to
     if (!target || !startedAt) return
     if (running) {
       following.current = startedAt
-      toast({ key: PROGRESS, title: `Updating VS Code to ${target}…`, description: step, sticky: true })
+      toast({ key: EDITOR_UPDATE_PROGRESS, title: `Updating VS Code to ${target}…`, description: step, sticky: true })
     } else if (following.current === startedAt) {
       following.current = undefined
       toast(error
-        ? { key: PROGRESS, title: `VS Code was not updated to ${target}`, description: error, variant: 'destructive' }
-        : { key: PROGRESS, title: `VS Code was updated to ${target}` })
+        ? { key: EDITOR_UPDATE_PROGRESS, title: `VS Code was not updated to ${target}`, description: error, variant: 'destructive' }
+        : { key: EDITOR_UPDATE_PROGRESS, title: `VS Code was updated to ${target}` })
     }
   }, [target, startedAt, running, error, step, toast])
 }

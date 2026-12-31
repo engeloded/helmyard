@@ -1,0 +1,115 @@
+import { test, expect, type Page } from '@playwright/test'
+import { authenticate, loadState } from './helpers'
+import { inPane, pick, sidebar } from './tabs'
+
+// Synthetic catalog versions exercise the UI only. The production Chromium and DevTools
+// pair is pinned by the daemon and is never downloaded or modified here.
+const older = '158.0.9.200'
+const offered = '158.0.10.1'
+const next = '159.0.1.2'
+const installed = { supported: true, installed: true, usable: true, version: older, offered }
+const dialog = (page: Page) => page.getByRole('alertdialog', { name: /^Chromium .* is available$/ })
+const update = (page: Page) => dialog(page).getByRole('button', { name: 'Update Chromium', exact: true })
+
+test.use({ serviceWorkers: 'block' })
+
+test('offers one Chromium update across the window and Settings pane, and remembers Later per version', async ({ page }) => {
+  let runtime = { ...installed, offered: older }
+  await page.route('**/api/browser/runtime', (route) => route.fulfill({ json: runtime }))
+  await authenticate(page)
+  await expect(sidebar(page).getByRole('link', { name: 'Browser', exact: true })).toBeVisible()
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await pick(page, 'Settings')
+  const settings = inPane(page, 'Settings')
+  await settings.getByRole('link', { name: 'General', exact: true }).click()
+  await expect(settings.getByRole('heading', { name: 'Chromium for Browser' })).toBeVisible()
+  runtime = installed
+
+  await expect(update(page)).toHaveCount(1)
+  await expect(settings.getByRole('button', { name: `Update Chromium ${offered}`, includeHidden: true })).toBeVisible()
+  await expect(settings.getByRole('alertdialog', { name: /^Chromium .* is available$/, includeHidden: true })).toHaveCount(0)
+  await dialog(page).getByRole('button', { name: 'Later', exact: true }).click()
+  await page.reload()
+  await expect(settings.getByRole('button', { name: `Update Chromium ${offered}` })).toBeVisible()
+  await expect(update(page)).toHaveCount(0)
+
+  runtime = { ...installed, offered: next }
+  await expect(page.getByText(`Chromium ${next} is available`, { exact: true })).toBeVisible()
+  await expect(update(page)).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await page.reload()
+  await expect(settings.getByRole('button', { name: `Update Chromium ${next}` })).toBeVisible()
+  await expect(dialog(page)).toHaveCount(0)
+
+  runtime = installed
+  await page.reload()
+  await expect(settings.getByRole('button', { name: `Update Chromium ${offered}` })).toBeVisible()
+  await expect(update(page)).toHaveCount(0)
+})
+
+for (const outcome of ['success', 'job failure', 'request failure'] as const) {
+  test(`reports Chromium update ${outcome} after explicit confirmation`, async ({ page }) => {
+    let runtime: typeof installed & { job?: { running: boolean; action: string; error?: string } } = installed
+    const posted: unknown[] = []
+    await page.route('**/api/browser/runtime', (route) => route.fulfill({ json: runtime }))
+    await page.route('**/api/browser/runtime/install', (route) => {
+      posted.push(route.request().postDataJSON())
+      if (outcome === 'request failure') {
+        return route.fulfill({ status: 409, json: { error: 'The available Chromium version changed. Check Settings again.' } })
+      }
+      runtime = { ...runtime, job: { running: true, action: 'install' } }
+      return route.fulfill({ status: 202, json: runtime })
+    })
+    await page.goto(loadState().baseURL)
+    await expect(dialog(page)).toBeVisible()
+    expect(posted).toEqual([])
+    await update(page).click()
+    if (outcome !== 'request failure') {
+      await expect(page.getByText(`Updating Chromium to ${offered}…`, { exact: true })).toBeVisible()
+      runtime = outcome === 'success'
+        ? { ...installed, version: offered, job: { running: false, action: 'install' } }
+        : { ...installed, job: { running: false, action: 'install', error: 'The fixture Chromium probe failed.' } }
+    }
+    expect(posted).toEqual([{ version: offered }])
+    if (outcome === 'success') {
+      await expect(page.getByText(`Chromium was updated to ${offered}`, { exact: true })).toBeVisible()
+    } else {
+      await expect(page.getByText(`Chromium was not updated to ${offered}`, { exact: true })).toBeVisible()
+      await expect(page.getByText(outcome === 'job failure'
+        ? 'The fixture Chromium probe failed.'
+        : 'The available Chromium version changed. Check Settings again.', { exact: true })).toBeVisible()
+      await expect(sidebar(page).getByRole('link', { name: 'Browser', exact: true })).toBeVisible()
+      await page.goto(loadState().baseURL + '/settings/general')
+      await expect(page.getByRole('button', { name: `Update Chromium ${offered}` })).toBeEnabled()
+      await expect(update(page)).toHaveCount(0)
+    }
+  })
+}
+
+const gated = [
+  ['absent', { ...installed, installed: false, usable: false, version: undefined }, `Install Chromium ${offered}`],
+  ['current pair needs repair', { ...installed, usable: false, version: offered }, `Repair Chromium ${offered}`],
+  ['newer', { ...installed, version: next }, `Update Chromium ${offered}`],
+  ['updating', { ...installed, job: { running: true, action: 'install' } }, `Update Chromium ${offered}`],
+] as const
+
+for (const [state, runtime, settingsAction] of gated) {
+  test(`leaves Chromium management in Settings when the runtime is ${state}`, async ({ page }) => {
+    await page.route('**/api/browser/runtime', (route) => route.fulfill({ json: runtime }))
+    await page.goto(loadState().baseURL + '/settings/general')
+    await expect(page.getByRole('button', { name: settingsAction })).toBeVisible()
+    await expect(update(page)).toHaveCount(0)
+  })
+}
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('keeps a newer Chromium offer in Settings', async ({ page }) => {
+    await page.route('**/api/browser/runtime', (route) => route.fulfill({ json: installed }))
+    await page.goto(loadState().baseURL + '/settings/general')
+    await expect(page.getByRole('button', { name: `Update Chromium ${offered}` })).toBeVisible()
+    await expect(update(page)).toHaveCount(0)
+  })
+})

@@ -101,12 +101,21 @@ test('Chromium offers to install, and the app has its own button for it', async 
   }
 })
 
-test('a new version is told of once, also when a later one follows', async ({ context }) => {
+test('a new version is told of once, also when a later one follows', async ({ context, isMobile }) => {
   const { baseURL, apiURL } = loadState()
   // The daemon behind a hop that makes a new service worker of each deploy.
   let deploy = 0
+  // Synthetic catalog versions. Only the runtime status is replaced in this UI test.
+  const installed = '158.0.9.200'
+  const offered = '158.0.10.1'
+  let chromiumOffer = installed
   const origin = new URL(baseURL)
   const hop = http.createServer((request, response) => {
+    if (request.url === '/api/browser/runtime' && request.method === 'GET') {
+      response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      response.end(JSON.stringify({ supported: true, installed: true, usable: true, version: installed, offered: chromiumOffer }))
+      return
+    }
     const headers: http.OutgoingHttpHeaders = { ...request.headers, host: origin.host, 'accept-encoding': 'identity' }
     if (headers.origin) headers.origin = origin.origin
     const onward = http.request(apiURL + request.url, { method: request.method, headers }, (answer) => {
@@ -149,6 +158,23 @@ test('a new version is told of once, also when a later one follows', async ({ co
         await expect(told(page)).toHaveCount(1)
       }
     }
+    if (isMobile) return
+    const [page] = pages
+    const runtime = page.waitForResponse(async (answer) =>
+      new URL(answer.url()).pathname === '/api/browser/runtime' && (await answer.json()).offered === offered,
+    )
+    chromiumOffer = offered
+    await runtime
+    const prompt = page.getByRole('alertdialog', { name: `Chromium ${offered} is available` })
+    await expect(told(page)).toBeVisible()
+    await expect(prompt).toHaveCount(0)
+
+    const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+    await page.getByRole('button', { name: 'Reload', exact: true }).click()
+    await reloaded
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview', includeHidden: true })).toBeVisible()
+    await expect(prompt).toBeVisible()
+    await expect(prompt.getByRole('button', { name: 'Update Chromium', exact: true })).toHaveCount(1)
   } finally {
     hop.closeAllConnections()
     hop.close()

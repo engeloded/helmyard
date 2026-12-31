@@ -66,8 +66,9 @@ Setup and **Settings → General → Browser** can install the pinned Chromium r
 installer also accepts `--browser` or `--no-browser`. Chromium uses the host's native sandbox and system libraries.
 If setup reports a missing dependency or an unavailable sandbox, fix the reported host prerequisite and retry from Settings.
 
-Runtime updates are offered in Settings when Helmyard ships a newer pin. Removing Chromium from Settings ends the Browser
-session and keeps its private profiles. Purging the Helmyard data directory removes the profiles too.
+When a Helmyard upgrade brings a newer Chromium, the desktop app offers to update the installed runtime after reload.
+Choose **Update Chromium** or **Later**. You can still update from Settings later. Removing Chromium from Settings ends
+the Browser session and keeps its private profiles. Purging the Helmyard data directory removes the profiles too.
 
 
 ## On a server without a screen
