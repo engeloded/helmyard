@@ -351,7 +351,6 @@ export function SessionDetailPage() {
   }
   const splitMenu = currentSession && <SplitMenu session={currentSession} view={hasChat ? view : null} editorFolder={found} />
   const viewSwitch = hasChat && <SessionViewSwitch view={view} onView={chooseView} />
-  // Not the id, which tells the user nothing while the session is read.
   const title = currentSession ? sessionLabel(currentSession) : 'Session'
   /** Where Chat has seen nothing of it, what the session was started with. */
   const runsWith = currentSession && (setup?.model || setup?.mode ? setup : { model: currentSession.model, effort: currentSession.effort, mode: currentSession.permission_mode && shownAs(currentSession.harness, currentSession.permission_mode) })
@@ -449,39 +448,41 @@ export function SessionDetailPage() {
       <SessionMetadata key={currentSession.id} session={currentSession} />
     </div>
   )
+  // On a phone the model and quota use the full width below the controls.
+  const compactSetup = oneLine && currentSession && (
+    <div className={cn('flex h-4 gap-2 text-xs leading-4 text-muted-foreground', !IN_PANE && 'px-2')}>
+      <p data-session-setup className="flex h-4 min-w-0 flex-wrap overflow-hidden">
+        <ServerLabel of={sessionId} className="mr-2" />
+        {setupParts(setup, currentSession.harness, currentSession.agent).map((part, i) => (
+          <span key={i} className={i > 0 ? 'whitespace-pre' : 'truncate'}>{i > 0 && ' · '}{part}</span>
+        ))}
+      </p>
+      <QuotaUsed quota={isAway ? undefined : liveRow?.quota} short className="shrink-0 whitespace-nowrap" />
+    </div>
+  )
 
-  // The view is what counts: it takes the height that the rows above it leave.
   return (
     <div data-fill-page className={cn('flex h-full flex-col', !titleHidden && !inChat && 'gap-1 md:gap-3')}>
       {oneLine && (
-        <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('flex h-12 shrink-0 items-center gap-1 border-b border-border bg-background px-1 max-[429px]:gap-0', IN_PANE && 'h-[2.625rem] pl-3 pr-1.5')}>
-          {backButton}
-          {sessionsButton}
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {stands && <StateDot tone={LOOKS[stands].tone} label={currentSession?.agent_exited && stands === 'ended' ? 'agent ended' : LOOKS[stands].label} />}
-              <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
-            </div>
-            {/* A part that does not fit goes to a second line, which is out of sight. The quota
-                stands beside them, so that a long model name does not push it there. */}
-            {currentSession && (
-              <div className="flex h-4 gap-2 text-xs leading-4 text-muted-foreground">
-                <p data-session-setup className="flex h-4 min-w-0 flex-wrap overflow-hidden">
-                  <ServerLabel of={sessionId} className="mr-2" />
-                  {setupParts(setup, currentSession.harness, currentSession.agent).map((part, i) => (
-                    <span key={i} className={i > 0 ? 'whitespace-pre' : 'truncate'}>{i > 0 && ' · '}{part}</span>
-                  ))}
-                </p>
-                <QuotaUsed quota={isAway ? undefined : liveRow?.quota} short className="shrink-0 whitespace-nowrap" />
+        <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('shrink-0 border-b border-border bg-background px-1', IN_PANE ? 'pl-3 pr-1.5' : 'pb-1')}>
+          <div className={cn('flex h-11 items-center gap-1 max-[429px]:gap-0', IN_PANE && 'h-[calc(2.625rem-1px)]')}>
+            {backButton}
+            {sessionsButton}
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                {stands && <StateDot tone={LOOKS[stands].tone} label={currentSession?.agent_exited && stands === 'ended' ? 'agent ended' : LOOKS[stands].label} />}
+                <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
               </div>
-            )}
+              {IN_PANE && compactSetup}
+            </div>
+            {viewSwitch}
+            {gitButton}
+            {sheetButton('icon')}
+            {IN_PANE && splitMenu}
+            {IN_PANE && <PaneControls onCommand={askCommand} closes="Close, the session keeps running" />}
+            {endButton}
           </div>
-          {viewSwitch}
-          {gitButton}
-          {sheetButton('icon')}
-          {IN_PANE && splitMenu}
-          {IN_PANE && <PaneControls onCommand={askCommand} closes="Close, the session keeps running" />}
-          {endButton}
+          {!IN_PANE && compactSetup}
         </div>
       )}
       {titleHidden && !oneLine && (
