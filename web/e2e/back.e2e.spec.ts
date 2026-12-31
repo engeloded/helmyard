@@ -52,9 +52,14 @@ for (const [device, use] of [
           await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Overview' }).click()
         }
         await expect.poll(() => path(page)).toBe('/')
+        if (device === 'desktop') {
+          await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Back', exact: true })).toHaveCount(0)
+          await expect(page.locator('[data-pane-bar]').getByRole('button', { name: 'Back', exact: true })).toBeInViewport()
+        }
         await back(page).click()
         await expect.poll(() => path(page)).toBe(`/sessions/${session.id}`)
         await expect(page.locator('.xterm')).toBeVisible()
+        if (device === 'desktop') await expect(page.locator('main').getByRole('button', { name: 'Back', exact: true })).toBeInViewport()
         await expect(back(page)).toBeInViewport({ ratio: 1 })
         await back(page).click()
         await expect.poll(() => path(page)).toBe('/')

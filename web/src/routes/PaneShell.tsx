@@ -47,8 +47,9 @@ export function PaneShell() {
   useWindowKeys()
   useSystemBack()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
-  const fillsPage = isSession || pathname === '/editor' || pathname === '/browser'
+  const routeId = useRouterState({ select: (s) => s.matches.at(-1)?.routeId })
+  const isSession = routeId === '/sessions/$sessionId'
+  const fillsPage = isSession || routeId === '/editor' || routeId === '/browser'
   const touch = useCoarsePointer()
   const browser = useBrowserRuntime(touch, /^\/(browser|setup|settings)(\/|$)/.test(pathname))
 

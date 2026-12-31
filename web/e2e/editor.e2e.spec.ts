@@ -108,6 +108,10 @@ test.describe('with VS Code', () => {
     const tabs = (await tabBar(page).boundingBox())!
     expect(tabs.y).toBe(0)
     expect(box.y).toBe(tabs.y + tabs.height)
+    const back = page.getByRole('main').getByRole('button', { name: 'Back', exact: true })
+    await expect(back).toBeInViewport()
+    const backBox = (await back.boundingBox())!
+    expect(backBox.x + backBox.width).toBeLessThanOrEqual(box.x)
     expect(box.y + box.height).toBe(page.viewportSize()!.height)
 
     await page.getByRole('button', { name: 'Switch to light mode' }).click()

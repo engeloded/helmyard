@@ -3,14 +3,16 @@ import { AlertCircle } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { IN_PANE } from '@/lib/workspace/pane'
+import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 
 /** SessionProblem stands in the place of a session's page that could not be drawn, such as after an
  *  answer of another server that makes no sense. The rest of the app stays as it is. */
 export function SessionProblem({ error }: ErrorComponentProps) {
+  const hasSidebar = useSidebarLayout()
   return (
     <>
-      {IN_PANE && <BackButton />}
+      {(IN_PANE || hasSidebar) && <BackButton iconOnly />}
       <Problem error={error} title="This session cannot be shown" after="The session itself goes on." />
     </>
   )

@@ -24,6 +24,7 @@ import { PhoneSessions } from '@/components/simple/PhoneSessions'
 import { WaitNews } from '@/components/simple/WaitNews'
 import { ToastProvider } from '@/components/ui/toast'
 import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
+import { PaneBar } from '@/components/workspace/PaneBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { Toaster } from '@/components/Toaster'
@@ -145,9 +146,11 @@ function Shell() {
   }
 
   // Full-height pages have the dock in the header. On a phone the editor also takes the header's place.
-  const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
-  const fillsPage = isSession || pathname === '/editor' || pathname === '/browser'
-  const editorOpen = pathname === '/editor' && !!healthz?.editor?.running
+  const routeId = useRouterState({ select: (s) => s.matches.at(-1)?.routeId })
+  const isSession = routeId === '/sessions/$sessionId'
+  const isBrowser = routeId === '/browser'
+  const fillsPage = isSession || routeId === '/editor' || isBrowser
+  const editorOpen = routeId === '/editor' && !!healthz?.editor?.running
   const showHeader = !hasSidebar && !(showMobileShell && editorOpen)
 
   // Shared PWA install-prompt state. Called ONCE here so the desktop inline
@@ -210,7 +213,7 @@ function Shell() {
           style={shellStyle}
         >
           <Canopy />
-          {hasSidebar && <Sidebar back={workspace.isActive ? undefined : <BackButton iconOnly />} bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
+          {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
           {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             {showMobileShell && editorOpen && (
@@ -337,6 +340,7 @@ function Shell() {
             {(workspace.isActive || (workspace.canSplit && !showMobileShell)) && <TabBar desk={workspace.desk} />}
             {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
             {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {hasSidebar && !isSession && !isBrowser && !editorOpen && <PaneBar back={<BackButton iconOnly />} />}
               <main
                 id="main-content"
                 tabIndex={-1}
