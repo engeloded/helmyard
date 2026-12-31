@@ -3,12 +3,11 @@ package hostgraphics
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -23,12 +22,19 @@ type Device struct {
 type Setup string
 
 const (
-	NeedsDriver Setup = "driver"
-	NeedsAccess Setup = "access"
-	NeedsBoth   Setup = "driver_and_access"
+	NeedsDriver  Setup = "driver"
+	NeedsAccess  Setup = "access"
+	NeedsBoth    Setup = "driver_and_access"
+	NeedsRestart Setup = "restart_required"
 )
 
-func advice(device Device, driverMissing bool) Setup {
+func advice(device Device, driverMissing, restartRequired bool) Setup {
+	if restartRequired {
+		if driverMissing {
+			return NeedsDriver
+		}
+		return NeedsRestart
+	}
 	if device.Accessible {
 		if driverMissing {
 			return NeedsDriver
@@ -59,8 +65,19 @@ func Check(ctx context.Context, run Runner) Setup {
 	if !ok {
 		return ""
 	}
-	installed, err := PackageInstalled(ctx, run, name)
-	return advice(device, err == nil && !installed)
+	installed, err := PackageInstalled(name)
+	restartRequired := err == nil && !device.Accessible && device.RenderGroup && renderCredentialsPending(ctx, run, os.Geteuid())
+	return advice(device, err == nil && !installed, restartRequired)
+}
+
+// Compare the account database with the effective groups inherited by the daemon.
+func renderCredentialsPending(ctx context.Context, run Runner, uid int) bool {
+	accountGroups, err := run(ctx, "/usr/bin/id", "-nG", "--", "+"+strconv.Itoa(uid))
+	if err != nil || !slices.Contains(strings.Fields(accountGroups), "render") {
+		return false
+	}
+	processGroups, err := run(ctx, "/usr/bin/id", "-nG")
+	return err == nil && !slices.Contains(strings.Fields(processGroups), "render")
 }
 
 func FindDevice(ctx context.Context, run Runner) (Device, bool) {
@@ -84,20 +101,6 @@ func FindDevice(ctx context.Context, run Runner) (Device, bool) {
 		}
 	}
 	return groupDevice, groupDevice.RenderGroup
-}
-
-func PackageInstalled(ctx context.Context, run Runner, name string) (bool, error) {
-	pkg, err := run(ctx, "/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status}", name)
-	if err != nil {
-		status, ok := errors.AsType[interface {
-			error
-			ExitCode() int
-		}](err)
-		if !ok || status.ExitCode() != 1 {
-			return false, fmt.Errorf("check the installed Vulkan driver: %w", err)
-		}
-	}
-	return strings.TrimSpace(pkg) == "installed", nil
 }
 
 func MesaPackage(release string) string {

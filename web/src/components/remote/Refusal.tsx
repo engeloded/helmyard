@@ -2,7 +2,7 @@ import type { RemoteWay } from '@/api/remote'
 import { refusalNext } from '@/lib/remoteRefusal'
 import type { ToastFn } from '@/routes/shellContext'
 import { cloudflareNext } from './cloudflareNext'
-import { CopyCommand } from './CopyCommand'
+import { CopyCommand } from '@/components/ui/copy-command'
 
 interface Props {
   says: string

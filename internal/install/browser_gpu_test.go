@@ -50,16 +50,8 @@ func TestBrowserGPUSetup(t *testing.T) {
 						}
 						return "fixture", nil
 					}
-					if tc.installed {
-						return "installed", nil
-					}
-					if args[len(args)-1] != "mesa-vulkan-drivers:"+runtime.GOARCH {
-						t.Fatalf("queried wrong package: %v", args)
-					}
-					if tc.queryFailed {
-						return "", errors.New("database unreadable")
-					}
-					return "", missingGPUPackage{}
+					t.Fatalf("unexpected host command %q", name)
+					return "", nil
 				},
 				Interactive: func(_ context.Context, name string, args ...string) error {
 					if name != "/usr/bin/sudo" {
@@ -72,15 +64,18 @@ func TestBrowserGPUSetup(t *testing.T) {
 					return nil
 				},
 			}
-			err := h.setupBrowserGPU(t.Context(), tc.device)
+			err := h.setupBrowserGPU(t.Context(), tc.device, func(name string) (bool, error) {
+				if name != "mesa-vulkan-drivers:"+runtime.GOARCH {
+					t.Fatalf("queried wrong package: %q", name)
+				}
+				if tc.queryFailed {
+					return false, errors.New("database unreadable")
+				}
+				return tc.installed, nil
+			})
 			if (err != nil) != (tc.failPackage || tc.wrongUID || tc.queryFailed) || !reflect.DeepEqual(calls, tc.want) {
 				t.Fatalf("commands %v, error %v, want commands %v", calls, err, tc.want)
 			}
 		})
 	}
 }
-
-type missingGPUPackage struct{}
-
-func (missingGPUPackage) Error() string { return "package absent" }
-func (missingGPUPackage) ExitCode() int { return 1 }

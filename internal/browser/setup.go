@@ -112,6 +112,9 @@ func InstallRuntime(ctx context.Context, dataDir string) error {
 	store := browserruntime.New(dataDir)
 	status := store.Status()
 	if status.Installed {
+		if !status.Usable {
+			return fmt.Errorf("Chromium needs repair in Settings → General → Browser: %s", status.Reason)
+		}
 		return nil
 	}
 	return store.Install(ctx, status.Offered, checkCandidate)
@@ -125,13 +128,6 @@ func checkCandidate(ctx context.Context, pair browserruntime.Pair) error {
 }
 
 func probeRuntime(ctx context.Context, pair browserruntime.Pair) error {
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	dir, err := newChromiumScratch()
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = w.Write([]byte("<title>Helmyard Browser readiness</title>"))
@@ -142,18 +138,52 @@ func probeRuntime(ctx context.Context, pair browserruntime.Pair) error {
 		return err
 	}
 	policy := scope{approved: map[endpoint][]netip.Addr{ep: {netip.AddrFrom4([4]byte{127, 0, 0, 1})}}}
+	return withProbeBrowser(ctx, pair, policy, func(ctx context.Context, child *chromium) error {
+		if err := probePage(ctx, child, server.URL); err != nil {
+			return err
+		}
+		if pixels, err := captureStill(ctx, child, child.root.Session); err != nil || pixels == "" {
+			return errors.New("Chromium could not render the readiness page")
+		}
+		return probeInspector(ctx, child)
+	})
+}
+
+// RuntimeGraphics checks the installed Chromium using a private profile and no approved destinations.
+func RuntimeGraphics(ctx context.Context, dataDir string) (bool, error) {
+	pair, err := browserruntime.New(dataDir).Active()
+	if err != nil {
+		return false, err
+	}
+	mode := graphicsUnknown
+	err = withProbeBrowser(ctx, pair, scope{approved: map[endpoint][]netip.Addr{}}, func(ctx context.Context, child *chromium) error {
+		var err error
+		mode, err = child.probeGraphics(ctx)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	if mode == graphicsUnknown {
+		return false, errors.New("Chromium did not report its graphics mode")
+	}
+	return mode == graphicsHardware, nil
+}
+
+func withProbeBrowser(ctx context.Context, pair browserruntime.Pair, policy scope, probe func(context.Context, *chromium) error) error {
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	dir, err := newChromiumScratch()
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
 	child, err := launchChromium(ctx, pair, filepath.Join(dir, "profile"), dir, policy)
 	if err != nil {
 		return err
 	}
 	defer child.close()
-	if err := probePage(ctx, child, server.URL); err != nil {
-		return err
-	}
-	if pixels, err := captureStill(ctx, child, child.root.Session); err != nil || pixels == "" {
-		return errors.New("Chromium could not render the readiness page")
-	}
-	return probeInspector(ctx, child)
+	return probe(ctx, child)
 }
 
 func probePage(ctx context.Context, child *chromium, address string) error {

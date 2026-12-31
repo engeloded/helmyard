@@ -1,5 +1,6 @@
 import type { BrowserRuntime } from '@/api/browser'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
+import { CopyCommand } from '@/components/ui/copy-command'
 import { Button } from '@/components/ui/button'
 import { useShell } from '@/routes/shellContext'
 
@@ -10,14 +11,14 @@ const graphicsLabels: Record<NonNullable<BrowserRuntime['graphics']>, string> = 
   unknown: 'Unknown',
 }
 
-const graphicsSetupMessages: Record<NonNullable<BrowserRuntime['graphicsSetup']>, string> = {
+const graphicsSetupMessages: Record<Exclude<BrowserRuntime['graphicsSetup'], undefined | 'restart_required'>, string> = {
   driver: 'The host is missing the Mesa Vulkan driver.',
   access: 'The Helmyard service cannot access the host GPU.',
   driver_and_access: 'The host is missing the Mesa Vulkan driver and the Helmyard service cannot access the GPU.',
 }
 
 export function BrowserRuntimeCard() {
-  const { browser } = useShell()
+  const { browser, toast } = useShell()
   const runtime = browser?.runtime
   if (!browser || !runtime || (!runtime.supported && !runtime.installed)) return null
 
@@ -41,11 +42,20 @@ export function BrowserRuntimeCard() {
         {installed && runtime.usable && graphics === 'unknown' && (
           <p className="text-muted-foreground">Open a Browser pane to check how Chromium is rendering.</p>
         )}
-        {runtime.graphicsSetup && (
-          <div className="space-y-1 text-muted-foreground">
-            <p>{graphicsSetupMessages[runtime.graphicsSetup]} Chromium can browse using software rendering.</p>
-            <p>For optional hardware acceleration, run this on the Helmyard host:</p>
-            <code className="block break-words" dir="ltr">helmyard browser setup</code>
+        {runtime.graphicsSetup === 'restart_required' && (
+          <div className="space-y-2 rounded-xl border border-input bg-background/40 p-3">
+            <p className="font-medium">GPU setup is complete</p>
+            <p className="text-muted-foreground">
+              Reboot the Helmyard host when convenient to apply GPU access. Chromium can use software rendering until then.
+            </p>
+          </div>
+        )}
+        {runtime.graphicsSetup && runtime.graphicsSetup !== 'restart_required' && (
+          <div className="space-y-2 rounded-xl border border-input bg-background/40 p-3">
+            <p className="font-medium">Optional GPU setup</p>
+            <p className="text-muted-foreground">{graphicsSetupMessages[runtime.graphicsSetup]} Chromium can browse using software rendering.</p>
+            <p className="text-muted-foreground">Run this on the Helmyard host to review the setup changes:</p>
+            <CopyCommand command="helmyard browser setup" toast={toast} />
           </div>
         )}
         {runtime.reason && <p className="break-words text-sm text-muted-foreground">{runtime.reason}</p>}

@@ -137,6 +137,7 @@ describe('SetupPage', () => {
     shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0', graphicsSetup: 'access' }, install }
     await openAt(5)
     expect(screen.getByText('helmyard browser setup')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Copy the command' })).toBeVisible()
     press('Install Chromium 1.0')
     expect(install).toHaveBeenCalledWith('1.0')
   })

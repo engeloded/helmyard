@@ -18,4 +18,15 @@ it.each([
   expect(screen.getByText(`Graphics: ${label}.`)).toBeInTheDocument()
   expect(screen.queryByText('helmyard browser setup') !== null).toBe(!!reason)
   if (reason) expect(screen.getByText(`${reason} Chromium can browse using software rendering.`)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Copy the command' }) !== null).toBe(!!reason)
+})
+
+it('asks for a reboot after GPU setup and offers no installation command', () => {
+  shell.useShell.mockReturnValue({
+    browser: { runtime: { supported: true, installed: true, usable: true, graphics: 'software', graphicsSetup: 'restart_required' } },
+  })
+  render(<BrowserRuntimeCard />)
+  expect(screen.getByText('GPU setup is complete')).toBeVisible()
+  expect(screen.getByText(/Reboot the Helmyard host/)).toBeVisible()
+  expect(screen.queryByText('helmyard browser setup')).not.toBeInTheDocument()
 })
