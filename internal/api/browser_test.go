@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 )
@@ -33,5 +34,24 @@ func TestBrowserRequiresDesktopLoginAndOwnOrigin(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s %s: got %d, want %d", tc.method, tc.path, got, tc.want)
 		}
+	}
+}
+
+func TestBrowserRuntimeGraphicsWithoutRunningChromium(t *testing.T) {
+	r := newRig(t)
+	page := browser(r.login())
+	for _, userAgent := range []string{"Desktop", "iPhone Mobile"} {
+		t.Run(userAgent, func(t *testing.T) {
+			status, body := r.call(http.MethodGet, "/api/browser/runtime", "", page, func(req *http.Request) {
+				req.Header.Set("User-Agent", userAgent)
+			})
+			var got struct {
+				Graphics string
+			}
+			if status != http.StatusOK || json.Unmarshal([]byte(body), &got) != nil ||
+				got.Graphics != "unknown" {
+				t.Fatalf("unexpected Browser runtime response: %d %s", status, body)
+			}
+		})
 	}
 }

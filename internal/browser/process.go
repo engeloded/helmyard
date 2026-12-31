@@ -15,11 +15,14 @@ import (
 )
 
 type browserProcess struct {
-	child   *chromium
-	scratch string
-	profile string
-	path    string
-	panes   map[*pane]struct{}
+	child           *chromium
+	scratch         string
+	profile         string
+	path            string
+	panes           map[*pane]struct{}
+	graphics        graphicsMode
+	graphicsProbing bool
+	graphicsNext    time.Time
 }
 
 func (p *pane) startLocked(ctx context.Context) error {

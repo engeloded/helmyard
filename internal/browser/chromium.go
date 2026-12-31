@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -96,7 +97,7 @@ func newChromiumScratch() (string, error) { return os.MkdirTemp("/tmp", "hy-chro
 
 func chromiumArgs(profile, extension, proxy string) []string {
 	args := []string{
-		"--headless", "--remote-debugging-pipe", "--user-data-dir=" + profile,
+		"--headless", "--enable-gpu", "--remote-debugging-pipe", "--user-data-dir=" + profile,
 		"--proxy-server=http://" + proxy, "--proxy-bypass-list=<-loopback>",
 		"--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
@@ -105,6 +106,10 @@ func chromiumArgs(profile, extension, proxy string) []string {
 		"--disable-component-update", "--disable-sync", "--no-pings",
 		"--disable-features=MediaRouter,OptimizationHints,AutofillServerCommunication,Prerender2",
 		"--window-size=1000,700", "--disable-blink-features=FileSystemAccessLocal,DocumentPictureInPictureAPI",
+	}
+	// The isolated Linux child has no X display for GL autodetection.
+	if runtime.GOOS == "linux" {
+		args = append(args, "--use-angle=vulkan")
 	}
 	return append(args, "about:blank")
 }

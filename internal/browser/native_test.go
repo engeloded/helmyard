@@ -37,12 +37,30 @@ func TestNativeChromium(t *testing.T) {
 			waitValue(t, child, child.root.Session, `String(document.body.innerText.includes('You are adequately sandboxed'))`, "true")
 		})
 	}
+	// GPU hosts can require hardware compositing. CI can use Chromium's software fallback.
+	if os.Getenv("HELMYARD_NATIVE_REQUIRE_GPU") == "1" {
+		t.Run("hardware compositor", func(t *testing.T) { nativeHardwareCompositor(t, pair) })
+	}
 	if address := os.Getenv("HELMYARD_NATIVE_PUBLIC_URL"); address != "" {
 		t.Run("public HTTPS", func(t *testing.T) {
 			child := nativeChild(t, pair, scope{})
 			mustNavigate(t, child, child.root.Session, address)
 			waitValue(t, child, child.root.Session, "document.title", "Example Domain")
 		})
+	}
+}
+
+func nativeHardwareCompositor(t *testing.T, pair browserruntime.Pair) {
+	t.Helper()
+	child := nativeChild(t, pair, scope{})
+	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
+	defer cancel()
+	mode, err := child.probeGraphics(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode != graphicsHardware {
+		t.Fatalf("expected hardware compositing, got %q", mode)
 	}
 }
 

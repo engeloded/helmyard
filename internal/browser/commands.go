@@ -123,7 +123,8 @@ func (m *pane) enteredLocked(ctx context.Context, v *View, cmd Command) error {
 		_, err := m.navigateLocked(ctx, cmd.URL)
 		return err
 	}
-	checkCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// Leave room for the system resolver to retry after a five-second stall.
+	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	dev, ips, err := m.policy.classify(checkCtx, ep)
 	if err != nil {
