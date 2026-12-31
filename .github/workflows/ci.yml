@@ -565,6 +565,7 @@ jobs:
       - name: Build Helmyard
         run: make build
       - name: Install Browser test dependencies
+        id: browser-motion-deps
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends tmux
@@ -586,6 +587,46 @@ jobs:
           name: browser-scroll-motion
           path: ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
           if-no-files-found: warn
+      - name: Diagnose native Chromium launch on a CPU-only host
+        if: ${{ !cancelled() && steps.browser-motion-deps.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-software-results
+        run: |
+          for device in /dev/dri/renderD* /dev/nvidia[0-9]* /dev/dxg; do
+            if [[ -c "$device" && -r "$device" && -w "$device" ]]; then
+              echo 'A GPU render device is accessible. The CPU-only diagnostic does not apply.'
+              exit 0
+            fi
+          done
+          echo 'No accessible GPU render device. Building the default Chromium graphics diagnostic.'
+          source_dir=$(mktemp -d "$RUNNER_TEMP/browser-graphics.XXXXXX")
+          git archive HEAD | tar -x -C "$source_dir"
+          cp -R internal/webui/dist/. "$source_dir/internal/webui/dist/"
+          python3 - "$source_dir/internal/browser/chromium.go" <<'PYCODE'
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          code = path.read_text()
+          headless = '"--headless", "--enable-gpu",'
+          vulkan = '\tif runtime.GOOS == "linux" {\n\t\targs = append(args, "--use-angle=vulkan")\n\t}\n'
+          runtime_import = '\t"runtime"\n'
+          assert all(code.count(part) == 1 for part in (headless, vulkan, runtime_import))
+          path.write_text(code.replace(headless, '"--headless",').replace(vulkan, '').replace(runtime_import, ''))
+          PYCODE
+          (cd "$source_dir" && go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/helmyard-graphics" ./cmd/helmyard)
+          HELMYARD_E2E_BIN="$RUNNER_TEMP/helmyard-graphics" \
+            web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
+            --project chromium --grep @browser-motion
+      - name: Upload CPU-only Browser graphics diagnostic
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-scroll-cpu-only-diagnostic
+          path: ${{ runner.temp }}/helmyard-scroll-software-results/**/attachments/*-scroll-motion-*.json
+          if-no-files-found: ignore
 
   coverage-go:
     name: Go coverage
