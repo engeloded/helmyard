@@ -13,7 +13,7 @@ var (
 	choiceFrame    = regexp.MustCompile(`^(?:▔+ (.+)| (.+…)) ▔+ *$`)
 	startConfirm   = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?enter(?:to)?(?:confirm|continue|select|choose|accept)(?:$|[·•|])`)
 	startEscape    = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?`)
-	startHintLead  = regexp.MustCompile(`(?i)^\s*(?:(?:press\s+)?enter\b|[↑↓])`)
+	startHintLead  = regexp.MustCompile(`(?i)^\s*(?:(?:press\s+)?(?:enter|esc(?:ape)?)\b|[↑↓])`)
 	startCancel    = regexp.MustCompile(`(?i)(?:^|[·•|])(?:press)?esc(?:ape)?(?:to)?(?:cancel|exit|close|back|goback|skip)(?:$|[·•|])`)
 	startCursor    = regexp.MustCompile(`^ *[❯›] +`)
 	startNumber    = regexp.MustCompile(`^[1-9]\.\s+`)
@@ -41,7 +41,12 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 			caption = found[1] + found[2]
 		}
 	}
-	footer, end, hints := startupFooter(rows, caption != "" || len(rows) > 0 && plainChoiceRule(rows[0]))
+	cursor := slices.IndexFunc(rows, startCursor.MatchString)
+	if cursor < 0 {
+		return StartupOptions{}, false
+	}
+	column := startCursor.FindStringIndex(rows[cursor])[1] - (len("❯") - 1)
+	footer, end, hints := startupFooter(rows, cursor+1, column, caption != "" || plainChoiceRule(rows[0]))
 	if footer < 0 {
 		return StartupOptions{}, false
 	}
@@ -52,11 +57,9 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 	if slices.ContainsFunc(content, startClipped.MatchString) {
 		return StartupOptions{}, false
 	}
-	cursor := slices.IndexFunc(rows[:footer], startCursor.MatchString)
-	if cursor < 0 || slices.ContainsFunc(rows[cursor+1:end], startCursor.MatchString) {
+	if slices.ContainsFunc(rows[cursor+1:], startCursor.MatchString) {
 		return StartupOptions{}, false
 	}
-	column := startCursor.FindStringIndex(rows[cursor])[1] - (len("❯") - 1)
 	listEnd := footer
 	for listEnd > 0 && strings.TrimSpace(rows[listEnd-1]) == "" {
 		listEnd--
@@ -74,29 +77,43 @@ func ReadStartupOptions(rows []string) (StartupOptions, bool) {
 	return StartupOptions{First: first, End: listEnd, Cancel: startCancel.MatchString(hints), Caption: caption, cursor: cursor, column: column}, true
 }
 
-// startupFooter finds the key hints against the bottom of the visible selector. A framed
-// dialog can also have one outer status row closer to the edge than the indented footer.
-func startupFooter(rows []string, framed bool) (first, end int, hints string) {
+// startupFooter looks for explicit key hints below the selected row. A framed
+// dialog can have outer status text closer to the edge than its key hints.
+func startupFooter(rows []string, start, column int, framed bool) (first, end int, hints string) {
 	end = len(rows)
 	for end > 0 && strings.TrimSpace(rows[end-1]) == "" {
 		end--
 	}
-	if framed && end >= 2 && rows[end-1][0] != ' ' && strings.HasPrefix(rows[end-2], " ") {
-		end--
-	}
-	first = end - 1
-	for first >= 0 && strings.TrimSpace(rows[first]) != "" {
-		first--
-	}
-	for first++; first < end; first++ {
-		if startHintLead.MatchString(rows[first]) {
-			hints = Bare(startHintRow.ReplaceAllString(strings.Join(rows[first:end], "\n"), "·$1"))
-			if startConfirm.MatchString(hints) && (!startEscape.MatchString(hints) || startCancel.MatchString(hints)) {
-				return first, end, hints
-			}
+	for first = start; first < end; first++ {
+		if choiceIndent(rows[first]) > column || !startHintLead.MatchString(rows[first]) {
+			continue
+		}
+		if last, hints := startupHintBlock(rows[first:end], framed); last > 0 {
+			return first, first + last, hints
 		}
 	}
 	return -1, 0, ""
+}
+
+// Try the complete footer before dropping edge text. A key hint can itself start at
+// the edge or wrap there, so only lines that cannot introduce a hint can be set aside.
+func startupHintBlock(rows []string, framed bool) (int, string) {
+	indent := choiceIndent(rows[0])
+	for end := len(rows); end > 0; end-- {
+		hints := Bare(startHintRow.ReplaceAllString(strings.Join(rows[:end], "\n"), "·$1"))
+		if startConfirm.MatchString(hints) && (!startEscape.MatchString(hints) || startCancel.MatchString(hints)) {
+			return end, hints
+		}
+		last := rows[end-1]
+		if !framed || startHintLead.MatchString(last) || strings.TrimSpace(last) != "" && choiceIndent(last) >= indent {
+			break
+		}
+	}
+	return 0, ""
+}
+
+func choiceIndent(row string) int {
+	return len(row) - len(strings.TrimLeft(row, " "))
 }
 
 // A numbered list can advertise its beginning with 1, even if its entries have
@@ -188,21 +205,26 @@ func startupEdgeCut(v Screen, rows []string) bool {
 
 // startupList requires aligned choices and, when numbered, an uninterrupted sequence from 1.
 func startupList(rows []string, column int) bool {
-	count, numbered := 0, false
+	count, numbered, afterBlank := 0, false, false
 	for _, row := range rows {
 		row = unmarkChoice(row, column)
 		text := strings.TrimLeft(row, " ")
 		if numbered && strings.TrimSpace(text) == "" {
+			afterBlank = true
 			continue
 		}
 		indent := len(row) - len(text)
+		hasNumber := startNumber.MatchString(text)
+		if afterBlank && (!hasNumber || indent != column) {
+			return false
+		}
+		afterBlank = false
 		if count > 0 && indent > column && text != "" {
 			continue // a label can continue underneath the option text
 		}
 		if text == "" || indent != column {
 			return false
 		}
-		hasNumber := startNumber.MatchString(text)
 		if count == 0 {
 			numbered = hasNumber
 		}

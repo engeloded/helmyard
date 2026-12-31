@@ -13,10 +13,11 @@ func TestInlineTerminalSelectorBelowFullWidthRule(t *testing.T) {
 	for name, tail := range map[string]string{
 		"at the bottom of scrollback": "\n",
 		"with an outer status line":   "\nThe helper is still working in the background\n",
+		"with wrapped outer status":   "\nThe helper is still working in the backgrou\nnd\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			view := Screen{
-				Styled: strings.Join([]string{"Recent output was shortened…", "❯ Previous request", "", rule, header, "", options, "", hints}, "\n") + tail,
+				Styled: strings.Join([]string{"Earlier output said select login method…", "❯ Previous request", "", rule, header, "", options, "", hints}, "\n") + tail,
 				Cols:   80, CursorX: 2, CursorY: 6, CursorHidden: true, History: true,
 			}
 			start := ReadStart(view)
@@ -77,5 +78,26 @@ func TestInlineTerminalSelectorWithSpacedChoices(t *testing.T) {
 	rows, choices, framed, ok := ReadScreenChoice(view)
 	if !ok || !framed || choices.First != 2 || choices.End != 6 || rows[choices.First+1] != "       that wraps" {
 		t.Fatalf("spaced choices: %+v, framed=%t ok=%t", choices, framed, ok)
+	}
+}
+
+func TestInlineFrameKeepsAnEscapeHintAtTheEdge(t *testing.T) {
+	view := Screen{
+		Styled: strings.Repeat("─", 40) + "\n  Choose an action\n\n  › 1. Wait\n    2. Leave\n\n  enter to confirm\nesc to cancel\nOutside status",
+		Cols:   40, CursorX: 2, CursorY: 3, CursorHidden: true,
+	}
+	_, got, _, ok := ReadScreenChoice(view)
+	if !ok || !got.Cancel {
+		t.Fatalf("Escape hint at the edge was lost: %+v ok=%t", got, ok)
+	}
+}
+
+func TestSpacedSelectorRejectsAmbiguousParagraph(t *testing.T) {
+	view := Screen{
+		Styled:  "Choose an action\n\n  › 1. Wait\n\n       This may be separate\n    2. Leave\n\n  enter to confirm",
+		CursorX: 2, CursorY: 2,
+	}
+	if _, _, _, ok := ReadScreenChoice(view); ok {
+		t.Fatal("selector accepted a paragraph that would split the clickable list")
 	}
 }
