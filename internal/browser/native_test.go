@@ -5,6 +5,7 @@ package browser
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -28,6 +29,7 @@ func TestNativeChromium(t *testing.T) {
 	t.Run("local development reload", func(t *testing.T) { nativeReload(t, pair) })
 	t.Run("independent panes", func(t *testing.T) { nativePanes(t, data) })
 	t.Run("strict TLS", func(t *testing.T) { nativeTLS(t, pair) })
+	t.Run("slow hostname redirect", func(t *testing.T) { nativeHostnameRedirect(t, pair) })
 	if runtime.GOOS == "linux" {
 		t.Run("Chromium sandbox", func(t *testing.T) {
 			child := nativeChild(t, pair, scope{})
@@ -92,6 +94,41 @@ func nativeChild(t *testing.T, pair browserruntime.Pair, policy scope) *chromium
 	}
 	t.Cleanup(child.close)
 	return child
+}
+
+func nativeHostnameRedirect(t *testing.T, pair browserruntime.Pair) {
+	var destination string
+	site := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/landing" {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(5500 * time.Millisecond):
+			}
+			http.Redirect(w, r, destination, http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<title>Redirect destination</title>")
+	}))
+	_, port, err := net.SplitHostPort(site.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := "http://" + net.JoinHostPort("browser-fixture.test", port)
+	destination = "http://" + net.JoinHostPort("www.browser-fixture.test", port) + "/landing"
+	site.Start()
+	defer site.Close()
+	policy := authorizeFixture(t, start)
+	for endpoint, ips := range authorizeFixture(t, destination).approved {
+		policy.approved[endpoint] = ips
+	}
+	child := nativeChild(t, pair, policy)
+	page := &pane{child: child, root: child.root}
+	if _, err := page.navigateLocked(t.Context(), start); err != nil {
+		t.Fatal(err)
+	}
+	waitValue(t, child, child.root.Session, "document.title", "Redirect destination")
 }
 
 func nativePages(t *testing.T, pair browserruntime.Pair) {

@@ -24,9 +24,10 @@ export const SECTIONS: Section[] = [
     groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
   },
   {
-    id: 'agents', title: 'Agents', about: 'What Helmyard starts, and each agent’s own settings', words: 'hooks install approve folders',
+    id: 'agents', title: 'Agents', about: 'What Helmyard starts, and each agent’s own settings', words: 'hooks install approve folders codex update check',
     groups: [
       { title: 'Agents and shell', keys: ['agents', 'default_agent', 'permissions', 'shell'] },
+      { title: 'Codex', keys: ['updates.codex'] },
       { title: HOOK_FOLDERS_CARD, keys: ['hook_folders'] },
     ],
   },
@@ -82,6 +83,8 @@ export const MOVED: Record<string, { section: SectionId; hash?: string }> = {
 
 /** The section of a key of the config file. One that no section names is under General. */
 export function sectionOfKey(path: string): SectionId {
+  const exact = SECTIONS.find(({ groups }) => groups.some(({ keys }) => keys.includes(path)))
+  if (exact) return exact.id
   const top = path.split('.')[0]
   return SECTIONS.find(({ groups }) => groups.some(({ keys }) => keys.some((key) => key.split('.')[0] === top)))?.id ?? 'general'
 }

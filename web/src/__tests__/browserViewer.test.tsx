@@ -155,6 +155,15 @@ describe('Browser viewer', () => {
 })
 
 describe('Chromium runtime card', () => {
+  it('places the heading above the glass settings card', () => {
+    runtime({ version: '2.0' })
+    render(<BrowserRuntimeCard />)
+    const heading = screen.getByRole('heading', { name: 'Chromium for Browser' })
+    const card = screen.getByRole('button', { name: 'Remove Chromium' }).closest('.glass')
+    expect(card).toBeInTheDocument()
+    expect(heading.nextElementSibling).toBe(card)
+  })
+
   it('offers repair after a launch failure even while Browser can reconnect', () => {
     runtime({ version: '2.0', reason: 'Chromium could not start.' })
     render(<BrowserRuntimeCard />)
