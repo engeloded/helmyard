@@ -1,6 +1,9 @@
+import { execFile, spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
+import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { expect, type CDPSession, type Locator, type Page } from '../../../web/node_modules/@playwright/test/index.mjs'
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -22,6 +25,14 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
   await page.mouse.move(cursor.x, cursor.y)
   if (canvas) await startCanvasProbe(canvas, box)
   const cdp = await page.context().newCDPSession(page)
+  const displayProbe = process.env.HELMYARD_X11_PROBE
+  if (displayProbe) {
+    try {
+      return await measureDisplayMotion(page, box, screenWidth, canvas, cdp, cursor, turnAt, displayProbe)
+    } finally {
+      await cdp.detach()
+    }
+  }
   const frames: Frame[] = []
   let firstFrame!: () => void
   const ready = new Promise<void>((resolve) => { firstFrame = resolve })
@@ -42,27 +53,137 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
       format: 'jpeg', quality: 80, maxWidth: 1100, maxHeight: 850, everyNthFrame: 1,
     })
     await Promise.race([ready, delay(2_000).then(() => { throw new Error('No initial compositor frame') })])
-    const pressureBefore = await readCPUPressure()
-    const { inputTimes, inputStart } = await sendGesture(cdp, cursor, turnAt)
-    // Keep observing through the settling budget after the last input.
-    await delay(motionSettleBudgetMs)
-    await cdp.send('Page.stopScreencast')
-    const pressureAfter = await readCPUPressure()
+    const { inputTimes, host } = await observeGesture(cdp, cursor, turnAt, () => cdp.send('Page.stopScreencast'))
     const probe = canvas ? await stopCanvasProbe(canvas) : undefined
     const samples = await readPixels(page, frames, box, screenWidth, probe?.geometry)
     samples.push(initial!)
     samples.sort((a, b) => a.time - b.time)
     return {
       metrics: summarize(samples, inputTimes, turnAt), samples, inputTimes, wheel: probe?.wheel, geometry: probe?.geometry,
-      host: {
-        availableParallelism: availableParallelism(),
-        cpuPressureDeltaUs: pressureBefore === undefined || pressureAfter === undefined ? null : pressureAfter - pressureBefore,
-        inputScheduleDelayMs: inputTimes.map((time, i) => time - inputStart - inputOffset(i, turnAt)),
-      },
+      host,
     }
   } finally {
     await cdp.detach()
   }
+}
+
+async function observeGesture(
+  cdp: CDPSession, cursor: { x: number; y: number }, turnAt: number, stopObservation: () => Promise<unknown>,
+) {
+  const pressureBefore = await readCPUPressure()
+  const { inputTimes, inputStart } = await sendGesture(cdp, cursor, turnAt)
+  // Keep observing through the settling budget after the last input.
+  await delay(motionSettleBudgetMs)
+  await stopObservation()
+  const pressureAfter = await readCPUPressure()
+  return {
+    inputTimes,
+    host: {
+      availableParallelism: availableParallelism(),
+      cpuPressureDeltaUs: pressureBefore === undefined || pressureAfter === undefined ? null : pressureAfter - pressureBefore,
+      inputScheduleDelayMs: inputTimes.map((time, i) => time - inputStart - inputOffset(i, turnAt)),
+    },
+  }
+}
+
+async function displayOrigin(page: Page, executable: string) {
+  const marker = await page.evaluateHandle(() => {
+    const element = document.createElement('div')
+    element.style.cssText = 'position:fixed;left:0;top:0;width:40px;height:10px;pointer-events:none;z-index:2147483647;' +
+      'background:linear-gradient(to right,#71b913 0 15px,#cb2453 15px 30px,#2161ec 30px)'
+    document.body.append(element)
+    return element
+  })
+  try {
+    let origin: number[] | undefined
+    await expect.poll(async () => {
+      const result = await promisify(execFile)(executable, [], { timeout: 1_000 }).catch(() => undefined)
+      if (!result || !/^\d+ \d+$/.test(result.stdout.trim())) return false
+      origin = result.stdout.trim().split(' ').map(Number)
+      return true
+    }, { message: 'locate the foreground page on the private X11 display' }).toBe(true)
+    return origin!
+  } finally {
+    await marker.evaluate((element) => element.remove())
+    await marker.dispose()
+  }
+}
+
+async function measureDisplayMotion(
+  page: Page, box: Box, screenWidth: number, canvas: Locator | undefined, cdp: CDPSession,
+  cursor: { x: number; y: number }, turnAt: number, executable: string,
+) {
+  expect(box.width, 'rendered ruler must be at native CSS scale').toBe(screenWidth)
+  const [left, top] = await displayOrigin(page, executable)
+  const coordinates = [Math.round(left + box.x), Math.round(top + box.y + 18), 160]
+  const child = spawn(executable, coordinates.map(String), { stdio: ['ignore', 'pipe', 'inherit'] })
+  const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+    child.once('close', (code, signal) => resolve({ code, signal }))
+  })
+  let spawnError: Error | undefined
+  child.once('error', (error) => { spawnError = error })
+  const samples: Sample[] = []
+  const polls: { time: number; readMs: number }[] = []
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const [time, position, readMs] = line.split(' ').map(Number)
+    polls.push({ time, readMs })
+    if (position >= 0) samples.push({ time, position })
+  })
+  let stopping: Promise<{ sentStop: boolean; code: number | null; signal: NodeJS.Signals | null }> | undefined
+  const stop = () => {
+    if (stopping) return stopping
+    const sentStop = child.kill('SIGTERM')
+    stopping = closed.then((exit) => ({ ...exit, sentStop }))
+    return stopping
+  }
+  try {
+    await expect.poll(() => {
+      if (spawnError) throw spawnError
+      return samples.at(-1)?.position
+    }, { message: 'stationary ruler on the private X11 display' }).toBe(12)
+    if (canvas) {
+      expect(await canvas.boundingBox(), 'calibrated canvas geometry before wheel input').toEqual(box)
+      expect(await canvas.evaluate((frame: HTMLCanvasElement) => frame.width), 'decoded native raster before wheel input').toBe(screenWidth)
+    }
+    const { inputTimes, host } = await observeGesture(cdp, cursor, turnAt, stop)
+    const exit = await stop()
+    expect.soft(exit, 'X11 sampler alive until the test ended observation').toEqual({
+      sentStop: true, code: null, signal: 'SIGTERM',
+    })
+    const probe = canvas ? await stopCanvasProbe(canvas) : undefined
+    for (const { x, y, width, height } of probe?.geometry ?? []) {
+      expect.soft({ x, y, width, height }, 'fixed canvas geometry throughout X11 sampling').toEqual(box)
+    }
+    const pollGaps = polls.slice(1).map(({ time }, i) => time - polls[i].time)
+    const pollCoverage = checkDisplayCoverage(polls, inputTimes, 'X11 polls')
+    const rulerCoverage = checkDisplayCoverage(samples, inputTimes, 'decoded X11 ruler')
+    return {
+      metrics: summarize(samples, inputTimes, turnAt), samples, inputTimes, wheel: probe?.wheel, geometry: probe?.geometry, host,
+      externalCapture: {
+        coordinates, reads: polls.length, invalid: polls.length - samples.length,
+        exit, polls, pollCoverage, rulerCoverage,
+        readP95Ms: p95(polls.map(({ readMs }) => readMs)),
+        pollMaxGapMs: Math.max(...pollGaps),
+        pollsOverTwoTicks: pollGaps.filter((gap) => gap > 2 * tickMs).length,
+      },
+    }
+  } finally {
+    await stop()
+  }
+}
+
+function checkDisplayCoverage(points: { time: number }[], inputTimes: number[], label: string) {
+  const start = inputTimes[0]
+  const end = inputTimes.at(-1)! + motionSettleBudgetMs
+  const observed = points.filter(({ time }) => time >= start - tickMs && time <= end + tickMs)
+  const startErrorMs = observed.length ? Math.abs(observed[0].time - start) : null
+  const settleErrorMs = observed.length ? Math.abs(observed.at(-1)!.time - end) : null
+  const gaps = observed.slice(1).map(({ time }, i) => time - observed[i].time)
+  const maxGapMs = gaps.length ? Math.max(...gaps) : null
+  expect.soft(startErrorMs ?? Infinity, label + ' cover the first input').toBeLessThanOrEqual(tickMs)
+  expect.soft(settleErrorMs ?? Infinity, label + ' cover the settling deadline').toBeLessThanOrEqual(tickMs)
+  expect.soft(maxGapMs ?? Infinity, label + ' active sample gap').toBeLessThanOrEqual(2 * tickMs)
+  return { startErrorMs, settleErrorMs, maxGapMs }
 }
 
 async function readCPUPressure() {

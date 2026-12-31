@@ -549,7 +549,7 @@ jobs:
   browser-motion:
     name: Browser / visible scroll motion
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -565,6 +565,7 @@ jobs:
       - name: Build Helmyard
         run: make build
       - name: Install Browser test dependencies
+        id: browser-motion-deps
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends tmux
@@ -585,6 +586,63 @@ jobs:
         with:
           name: browser-scroll-motion
           path: ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
+          if-no-files-found: warn
+      - name: Install the private display observer
+        id: browser-display-deps
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.browser-motion-deps.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: sudo apt-get install -qy --no-install-recommends gcc libx11-dev xauth xvfb
+      - name: Diagnose scroll motion on a private X11 display
+        if: ${{ !cancelled() && steps.browser-display-deps.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-display-motion
+        run: bash test/browser/inspector/run-display.sh
+      - name: Diagnose one native Chromium raster worker
+        if: ${{ !cancelled() && steps.browser-display-deps.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 7
+        env:
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-display-motion-one-raster
+        run: |
+          for device in /dev/dri/renderD* /dev/nvidia[0-9]* /dev/dxg; do
+            if [[ -c "$device" && -r "$device" && -w "$device" ]]; then
+              echo 'An accessible GPU render device is present. The CPU-only experiment does not apply.'
+              exit 0
+            fi
+          done
+          getconf _NPROCESSORS_CONF
+          source_dir=$(mktemp -d "$RUNNER_TEMP/browser-raster.XXXXXX")
+          git archive HEAD | tar -x -C "$source_dir"
+          cp -R internal/webui/dist/. "$source_dir/internal/webui/dist/"
+          python3 - "$source_dir/internal/browser/chromium.go" <<'PYCODE'
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          code = path.read_text()
+          default = 'args = append(args, "--use-angle=vulkan")'
+          override = 'args = append(args, "--use-angle=vulkan", "--num-raster-threads=1")'
+          assert code.count(default) == 1
+          path.write_text(code.replace(default, override))
+          PYCODE
+          (cd "$source_dir" && go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/helmyard-one-raster" ./cmd/helmyard)
+          HELMYARD_E2E_BIN="$RUNNER_TEMP/helmyard-one-raster" bash test/browser/inspector/run-display.sh
+      - name: Upload the private display and raster diagnostics
+        if: ${{ !cancelled() && steps.browser-display-deps.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-display-motion-diagnostics
+          path: |
+            ${{ runner.temp }}/helmyard-display-motion/**/attachments/*-scroll-motion-*.json
+            ${{ runner.temp }}/helmyard-display-motion-one-raster/**/attachments/*-scroll-motion-*.json
+            ${{ runner.temp }}/helmyard-display-motion/display-result.txt
+            ${{ runner.temp }}/helmyard-display-motion-one-raster/display-result.txt
           if-no-files-found: warn
 
   coverage-go:

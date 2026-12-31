@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -130,9 +130,18 @@ test('compares sustained visible scrolling through Helmyard with direct Chromium
       }
       const runtime = join(env.HELMYARD_DATA_DIR, 'browser', 'runtime', 'active')
       const executablePath = join(runtime, process.platform === 'darwin' ? 'Chromium.app/Contents/MacOS/Chromium' : 'chrome')
-      const launch = (args: string[] = []) => chromium.launch({ executablePath, args: ['--window-size=1520,964', ...args], env: {
-        HOME: env.HOME, TMPDIR: env.TMPDIR, PATH: env.PATH, LANG: env.LANG,
-      } })
+      const displayProbe = process.env.HELMYARD_X11_PROBE
+      const externalDisplay = !!displayProbe
+      const displayEnv = displayProbe ? { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY } : {}
+      if (displayProbe && (process.platform !== 'linux' || !/^:\d+$/.test(displayEnv.DISPLAY ?? '') ||
+          displayEnv.XAUTHORITY !== join(dirname(displayProbe), 'xauthority'))) {
+        throw new Error('Run the external display probe with test/browser/inspector/run-display.sh on Linux')
+      }
+      const launch = (args: string[] = []) => chromium.launch({
+        executablePath, headless: !externalDisplay, args: ['--window-size=1520,964', ...args], env: {
+          HOME: env.HOME, TMPDIR: env.TMPDIR, PATH: env.PATH, LANG: env.LANG, ...displayEnv,
+        },
+      })
       const viewer = await launch()
       const gpuParity = process.platform === 'linux' && process.env.HELMYARD_INSPECTOR_DIRECT_VULKAN === '1'
       const directBrowser = await launch(gpuParity ? ['--enable-gpu', '--use-angle=vulkan'] : [])
@@ -157,7 +166,8 @@ test('compares sustained visible scrolling through Helmyard with direct Chromium
           const summary = trials.length ? summarizeTrials(trials) : undefined
           const name = scenario + '-scroll-motion.json'
           const path = info.outputPath(name)
-          await writeFile(path, JSON.stringify({ graphics, plannedTrials: runs, complete, trials, failures, summary }, null, 2))
+          const observer = externalDisplay ? 'x11' : 'chromium-screencast'
+          await writeFile(path, JSON.stringify({ graphics, observer, plannedTrials: runs, complete, trials, failures, summary }, null, 2))
           await info.attach(name, { path, contentType: 'application/json' })
           expect.soft(failures, scenario + ' all fixed paired trials completed').toEqual([])
           if (summary) {

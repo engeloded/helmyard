@@ -67,3 +67,15 @@ runtime's Vulkan flags. The standard comparison uses the direct browser's defaul
 The required `Browser / visible scroll motion` CI job runs `--project chromium --grep @browser-motion` against the
 normal `make build` binary. The hosted functional job uses a coverage-instrumented build. The motion job requires
 all three measurement reports and uploads them as the `browser-scroll-motion` artifact.
+
+For an independent Linux display measurement, install Xvfb, a C compiler and the X11 headers
+(`xvfb`, `gcc` and `libx11-dev` on Ubuntu), then run `test/browser/inspector/run-display.sh`.
+It starts an authenticated private Xvfb display with TCP disabled and launches both pinned Chromium viewers
+headful. A temporary marker locates the foreground page before timing. An external X11 client then reads the
+same 160×1 pixel ruler at 240 polls per second in both paths and records only positions and timing.
+The reported sample rate is the poll rate in this mode. Cadence still counts distinct visible scroll positions.
+Each run checks that the sampler stayed live through settling, the ruler geometry stayed fixed, and
+the decoded samples cover the whole gesture without acquisition gaps over two 60 Hz display ticks.
+All existing input, workload, viewport and display thresholds apply.
+Set `HELMYARD_INSPECTOR_RESULTS` to separate its JSON reports and `display-result.txt` exit status
+from the headless results.
