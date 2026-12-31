@@ -76,7 +76,7 @@ export function planOf(fields: ConfigField[]): Record<SectionId, Card[]> {
   const isNew = (field: ConfigField) => !known.some((key) => isIn(field, key))
   const cardsOf = ({ id, groups }: (typeof SECTIONS)[number]): Card[] =>
     [
-      ...groups.map(({ title, keys }) => ({ title, parts: partsOf(keys.flatMap((key) => fields.filter((f) => isIn(f, key)))) })),
+      ...groups.map(({ title, keys }) => ({ title, parts: partsOf(keys.flatMap((key) => fields.filter((f) => isIn(f, key) && sectionOfKey(f.path) === id))) })),
       { title: 'More', parts: partsOf(fields.filter((field) => isNew(field) && sectionOfKey(field.path) === id)) },
     ].filter(({ parts }) => parts.length > 0)
   return Object.fromEntries(SECTIONS.map((section) => [section.id, cardsOf(section)])) as Record<SectionId, Card[]>
