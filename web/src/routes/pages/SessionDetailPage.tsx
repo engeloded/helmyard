@@ -486,9 +486,8 @@ export function SessionDetailPage() {
         </div>
       )}
       {titleHidden && !oneLine && (
-        <div className={cn('flex shrink-0 items-center gap-2 px-2', !hasSidebar && 'h-11', hasSidebar && (aroundTerminal === 'name' ? 'h-7' : 'sr-only'))}>
-          {backButton}
-          <h1 className={cn('min-w-[4ch] flex-1 truncate text-sm font-semibold', aroundTerminal === 'nothing' && 'sr-only')}>{title}</h1>
+        <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>
+          <h1 className="min-w-[4ch] flex-1 truncate text-sm font-semibold">{title}</h1>
           {aroundTerminal === 'name' && <QuotaUsed quota={isAway ? undefined : liveRow?.quota} short className="shrink-0 whitespace-nowrap text-xs font-normal text-muted-foreground" />}
           <ServerLabel of={sessionId} className="max-w-28 overflow-hidden" />
           {currentSession && !isAway && <SessionBadge compact view={stands} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
@@ -641,6 +640,7 @@ export function SessionDetailPage() {
                   }
                   className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
                   overlay={<ServersAwayOver of={serverKey} />}
+                  touchBack={titleHidden && !IN_PANE && backButton}
                   touchControl={
                     titleHidden && !IN_PANE && (
                       <>
