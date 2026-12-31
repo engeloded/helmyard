@@ -18,6 +18,7 @@ const bandHeight = 96
 const bandCount = 40
 const initialGreen = 57
 const finalGreen = 104
+type WireImage = { time: number; payload: Buffer }
 const scenarios = ['ordinary', 'iframe-burst', 'iframe-churn'] as const
 type MotionScenario = typeof scenarios[number]
 const functionalViews = ['first', 'second', 'final'] as const
@@ -57,19 +58,29 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
         const streams = sockets.filter((socket) => new URL(socket.url()).pathname === '/api/browser/stream')
         expect(streams).toHaveLength(2)
         const [firstTransport, secondTransport] = streams.map(observeMotionTransport)
-        const scroll = (image: Locator, view: FunctionalView, transport: typeof firstTransport, green = initialGreen) =>
-          scrollOnScreen(page, image, green, async (bands, start) => {
-            const { wheel, frames } = transport.sample([start, performance.timeOrigin + performance.now()])
-            const sent = wheel.filter(({ time }) => time >= start)
-            const name = `functional-${view}-scroll-diagnostics.json`
-            const path = info.outputPath(name)
-            await writeFile(path, JSON.stringify({
-              bands, nativeScrollEnd: fixture.scrollEnd(view) ?? null,
-              sent, sentDistance: sent.reduce((sum, { deltaY }) => sum + deltaY, 0),
-              frames: frames.filter(({ time }) => time >= start),
-            }))
-            await info.attach(name, { contentType: 'application/json', path })
-          })
+        const scroll = async (image: Locator, view: FunctionalView, transport: typeof firstTransport, green = initialGreen) => {
+          const stopCollecting = transport.collectImages()
+          try {
+            await scrollOnScreen(page, image, green, async (bands, start) => {
+              const packets = stopCollecting().filter(({ time }) => time >= start)
+              const { wheel, frames } = transport.sample([start, performance.timeOrigin + performance.now()])
+              const sent = wheel.filter(({ time }) => time >= start)
+              const received = frames.filter(({ time }) => time >= start)
+              const nativeScrollEnd = fixture.scrollEnd(view) ?? null
+              const incomingBands = await readWireBands(page, packets, green).catch(() => null)
+              const name = `functional-${view}-scroll-diagnostics.json`
+              const path = info.outputPath(name)
+              await writeFile(path, JSON.stringify({
+                bands, incomingBands, nativeScrollEnd,
+                sent, sentDistance: sent.reduce((sum, { deltaY }) => sum + deltaY, 0),
+                frames: received,
+              }))
+              await info.attach(name, { contentType: 'application/json', path })
+            })
+          } finally {
+            stopCollecting()
+          }
+        }
 
         // The first wheel adds 180 child documents in the target renderer. Check the
         // decoded pixels in the displayed image, including intermediate positions.
@@ -232,7 +243,7 @@ async function measureTrial(
       assertFrameWorkload(scenario, fixture.churnReport(), streamed.inputTimes[0])
     }
     // Decode diagnostic copies only after measured input and presentation.
-    const wireRuler = await readWireRuler(page, wireFrames, viewport).catch(() => null)
+    const wireRuler = await readWireRuler(page, encodedImages(wireFrames), viewport).catch(() => null)
     return {
       trial, viewport, raster: { start: raster, end: finalRaster }, direct: control, streamed,
       transport: { ...transport.sample(streamed.inputTimes), wireRuler },
@@ -335,7 +346,7 @@ function observeMotionTransport(socket: ReturnType<typeof observeBrowserSockets>
   const frames: { time: number; bytes: number }[] = []
   const wheel: { time: number; deltaY: number }[] = []
   const states: number[] = []
-  let images: { time: number; payload: Buffer }[] | undefined
+  let images: WireImage[] | undefined
   socket.on('framereceived', ({ payload }) => {
     const time = performance.timeOrigin + performance.now()
     if (Buffer.isBuffer(payload)) {
@@ -352,11 +363,11 @@ function observeMotionTransport(socket: ReturnType<typeof observeBrowserSockets>
   })
   return {
     collectImages() {
-      const captured: { time: number; payload: Buffer }[] = []
+      const captured: WireImage[] = []
       images = captured
       return () => {
         images = undefined
-        return captured.map(({ time, payload }) => ({ time, data: payload.toString('base64') }))
+        return captured
       }
     },
     sample(inputTimes: number[]) {
@@ -562,19 +573,22 @@ async function scrollOnScreen(
     bands.push({ time: performance.timeOrigin + performance.now(), band })
     return band
   }
-  const seen = new Set<number>()
   try {
     await expect.poll(sample).toBe(0)
     await image.hover()
+    const firstGestureSample = bands.length
     for (let step = 1; step <= 8; step++) {
       await page.mouse.wheel(0, bandHeight)
       // Sample across paint ticks while a wheel gesture is in progress.
       for (let tick = 0; tick < 4; tick++) {
-        seen.add(await sample())
+        await sample()
       }
     }
     await expect.poll(sample).toBe(8)
-    const intermediate = [...seen].filter((band) => band > 0 && band < 8)
+    // The endpoint poll also observes real displayed motion. Count intermediate
+    // bands painted before the endpoint while Chromium drains the gesture.
+    const observed = bands.slice(firstGestureSample).map(({ band }) => band)
+    const intermediate = [...new Set(observed.filter((band) => band > 0 && band < 8))]
     expect(intermediate, 'visible intermediate scroll positions').toEqual([...intermediate].sort((a, b) => a - b))
     expect(intermediate.length, 'visible intermediate scroll positions').toBeGreaterThanOrEqual(3)
   } catch (error) {
@@ -587,19 +601,50 @@ async function scrollOnScreen(
   }
 }
 
-function bandAtTop(image: Locator, expectedGreen = initialGreen) {
-  return image.evaluate(async (frame: HTMLCanvasElement, expected) => {
+function encodedImages(images: WireImage[]) {
+  return images.map(({ time, payload }) => ({ time, data: payload.toString('base64') }))
+}
+
+function bandFromPixel(pixel: number[], expectedGreen: number) {
+  const [red, green, blue] = pixel
+  // Allow JPEG loss, but reject the blank page and Chrome error pages.
+  if (pixel.length < 3 || Math.abs(green - expectedGreen) > 5 || Math.abs(blue - 180) > 5) return -1
+  return Math.max(0, Math.round((red - 24) / 5))
+}
+
+async function readWireBands(page: Page, frames: WireImage[], expectedGreen: number) {
+  const pixels = await page.evaluate(async (packets) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    const samples: { time: number; pixel: number[] }[] = []
+    for (const { time, data } of packets) {
+      const frame = new Image()
+      frame.src = 'data:image/jpeg;base64,' + data
+      const decoded = await frame.decode().then(() => true, () => false)
+      let pixel: number[] = []
+      if (decoded && frame.width >= 120 && frame.height > 20) {
+        ctx.drawImage(frame, 110, 20, 1, 1, 0, 0, 1, 1)
+        pixel = Array.from(ctx.getImageData(0, 0, 1, 1).data)
+      }
+      samples.push({ time, pixel })
+    }
+    return samples
+  }, encodedImages(frames))
+  return pixels.map(({ time, pixel }) => ({ time, band: bandFromPixel(pixel, expectedGreen) }))
+}
+
+async function bandAtTop(image: Locator, expectedGreen = initialGreen) {
+  const pixel = await image.evaluate(async (frame: HTMLCanvasElement) => {
     await new Promise((paint) => requestAnimationFrame(paint))
-    if (frame.width < 120) return -1
+    if (frame.width < 120) return []
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 1
     const ctx = canvas.getContext('2d')!
     ctx.drawImage(frame, 110, 20, 1, 1, 0, 0, 1, 1)
-    const [red, green, blue] = ctx.getImageData(0, 0, 1, 1).data
-    // Allow JPEG loss, but reject the blank page and Chrome error pages.
-    if (Math.abs(green - expected) > 5 || Math.abs(blue - 180) > 5) return -1
-    return Math.max(0, Math.round((red - 24) / 5))
-  }, expectedGreen)
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data)
+  })
+  return bandFromPixel(pixel, expectedGreen)
 }
 
 async function startScrollSite() {
