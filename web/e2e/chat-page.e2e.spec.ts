@@ -191,6 +191,7 @@ for (const [device, options] of DEVICES) {
           await reached('box', page.getByRole('textbox', { name: 'Message' }))
           await reached('send', page.getByRole('button', { name: 'Send', exact: true }))
           await reached('terminal', page.getByRole('button', { name: 'Terminal', exact: true }))
+          await reached('back', page.getByRole('button', { name: 'Back', exact: true }))
           expect(await log(page).evaluate((el) => el.clientHeight)).toBeGreaterThan(40)
           await page.screenshot({ path: info.outputPath('small.png') })
           await page.goto(new URL('/settings', page.url()).href)

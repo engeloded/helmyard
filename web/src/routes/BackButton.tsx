@@ -108,7 +108,7 @@ export function BackButton({ iconOnly = false }: { iconOnly?: boolean } = {}) {
   if (!back) return null
   return (
     <Tip label="Back">
-      <Button variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 gap-1 px-2" aria-label="Back" onClick={back}>
+      <Button type="button" variant="ghost" size="sm" className="min-tap-44 h-8 shrink-0 gap-1 px-2" aria-label="Back" onClick={back}>
         <ArrowLeft className="h-4 w-4" />
         {!IN_PANE && !iconOnly && <span className="hidden lg:inline">Back</span>}
       </Button>

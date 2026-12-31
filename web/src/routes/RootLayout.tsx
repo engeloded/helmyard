@@ -213,6 +213,14 @@ function Shell() {
           {hasSidebar && <Sidebar back={workspace.isActive ? undefined : <BackButton iconOnly />} bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
           {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+            {showMobileShell && editorOpen && (
+              <header className="shrink-0 border-b border-border bg-background px-3 pt-[env(safe-area-inset-top)]">
+                <div className="flex h-11 items-center gap-2">
+                  <BackButton iconOnly />
+                  <span className="text-sm font-semibold">Editor</span>
+                </div>
+              </header>
+            )}
             {showHeader && (
               <header
                 className={cn(
@@ -221,7 +229,7 @@ function Shell() {
                     ? 'grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-1 xl:gap-3'
                     : 'grid-cols-[1fr_auto_1fr] gap-3',
                   showMobileShell ? 'px-3' : 'px-3 xl:px-6',
-                  compact && 'group-has-[[data-terminal],[data-chat]]/shell:hidden',
+                  compact && 'group-has-[[data-terminal],[data-chat-header]]/shell:hidden',
                 )}
               >
                 <div className="group/header-start flex min-w-0 items-center gap-2">
@@ -338,7 +346,6 @@ function Shell() {
                   !editorOpen && (showMobileShell ? 'px-3 pt-2' : hasSidebar ? (fillsPage ? 'px-4 pb-4 pt-3' : 'px-6 pb-8 pt-6') : fillsPage ? 'px-4 pb-4 pt-1' : 'px-6 pb-[var(--dock-space)] pt-4'),
                   // The end of a page clears the dock, and the editor ends above it.
                   showMobileShell && pathname !== '/setup' && 'pb-[var(--dock-space)]',
-                  showMobileShell && editorOpen && 'pt-[env(safe-area-inset-top)]',
                   // A chat goes to the edges.
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
                   !showMobileShell && 'group-has-[[data-chat]]/shell:pb-0',

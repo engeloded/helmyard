@@ -2,11 +2,18 @@ import { useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { AlertCircle } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
+import { IN_PANE } from '@/lib/workspace/pane'
+import { BackButton } from '../BackButton'
 
 /** SessionProblem stands in the place of a session's page that could not be drawn, such as after an
  *  answer of another server that makes no sense. The rest of the app stays as it is. */
 export function SessionProblem({ error }: ErrorComponentProps) {
-  return <Problem error={error} title="This session cannot be shown" after="The session itself goes on." />
+  return (
+    <>
+      {IN_PANE && <BackButton />}
+      <Problem error={error} title="This session cannot be shown" after="The session itself goes on." />
+    </>
+  )
 }
 
 /** PageProblem is the same for every page that has none of its own. */
