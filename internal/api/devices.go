@@ -120,7 +120,7 @@ func (s *Server) endLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	s.gate.closeLogins(id)
+	s.closeLogins(id)
 	if id == loginOf(r) {
 		s.setCookie(w, r, "", -1)
 	}

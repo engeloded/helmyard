@@ -4,6 +4,7 @@ import { giveLayersEntries, leaveLayers } from '@/lib/backLayers'
 import { openInNewWindow } from '@/lib/newWindow'
 import type { ToastFn } from '@/routes/shellContext'
 import { pathOf, sessionOf, windowHref } from './address'
+import { releaseBrowserPane } from './browserPane'
 import { pageInView, type Desk } from './ask'
 import { hasEdits, lostIn, PAGE, setEdits } from './edits'
 import { attend, sendTo, setTyping } from './frames'
@@ -117,6 +118,9 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
     const isFirst = !now().isActive && isSplit(next)
     if (!mayLose(isFirst ? [PAGE] : now().isActive ? lostIn(next) : [])) return
     const done = () => {
+      for (const id of Object.keys(before.panes).map(Number)) {
+        if (!next.panes[id]) releaseBrowserPane(id)
+      }
       setWorkspace(next)
       then?.()
     }

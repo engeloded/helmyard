@@ -64,10 +64,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Browser viewer', () => {
-  it('uses the shared location, gates commands by ownership, and removes DevTools on ownership loss', () => {
+  it('uses the pane location, gates commands by ownership, and removes DevTools on ownership loss', () => {
     const { unmount } = render(<BrowserPage />)
     const stream = Stream.latest
-    expect(stream.url).toMatch(/^ws:\/\/.*\/api\/browser\/stream$/)
+    expect(stream.url).toMatch(/^ws:\/\/.*\/api\/browser\/stream\?pane=[\w-]{32}$/)
     const input = screen.getByRole('textbox', { name: 'URL' })
     stream.state({ control: false, url: 'https://example.test/', back: true })
     expect(input).toHaveValue('https://example.test/')

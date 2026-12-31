@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func (m *Manager) captureLocked(ctx context.Context, tgt *pageTarget) error {
+func (m *pane) captureLocked(ctx context.Context, tgt *pageTarget) error {
 	return m.child.pipe.call(ctx, tgt.Session, "Page.startScreencast", map[string]any{
 		"format": "jpeg", "quality": 75, "maxWidth": 2400, "maxHeight": 1600, "everyNthFrame": 1,
 	}, nil)
@@ -46,115 +46,183 @@ func (m *Manager) watch(child *chromium) {
 func (m *Manager) childEnded(child *chromium) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.child != child {
-		return
+	if process := m.processes[child]; process != nil {
+		for p := range process.panes {
+			p.disconnectLocked()
+			p.stopLocked()
+			p.setIdleLocked()
+		}
 	}
-	m.stopLocked()
-	m.disconnectLocked()
 }
 
 func (m *Manager) onEvent(child *chromium, event cdpEvent) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.child != child {
+	process := m.processes[child]
+	if process == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(m.work, 3*time.Second)
 	defer cancel()
-	active := m.activeTargetLocked()
 	switch event.Method {
 	case "Target.attachedToTarget":
-		m.onAttachLocked(ctx, event)
+		process.onAttachLocked(ctx, event)
 	case "Target.detachedFromTarget":
 		var value struct {
 			Session string `json:"sessionId"`
 		}
-		_ = json.Unmarshal(event.Params, &value)
-		if m.secondary != nil && m.secondary.Session == value.Session {
-			m.showPrimaryLocked(ctx)
-		} else if m.child.root.Session == value.Session {
-			m.stopLocked()
-			m.disconnectLocked()
-		}
-	case "Page.screencastFrame":
-		m.onFrameLocked(ctx, active, event)
-	case "Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired":
-		if active.Session == event.Session {
-			m.readHistoryLocked(ctx)
-			if event.Method == "Page.loadEventFired" {
-				m.state.Loading = false
-				m.firstPaintLocked(ctx, active.Session)
+		if json.Unmarshal(event.Params, &value) == nil {
+			if p := process.sessionOwner(value.Session); p != nil {
+				p.onDetachLocked(ctx, value.Session)
 			}
 		}
 	case "Browser.downloadWillBegin":
-		m.state.Error = "Downloads are disabled in Browser."
-	case "Page.fileChooserOpened":
-		m.state.Error = "File selection is disabled in Browser."
-	case "Page.javascriptDialogOpening":
-		// The streamed surface includes web content only, so native dialogs
-		// would otherwise leave the viewer stuck.
-		_ = child.pipe.call(ctx, event.Session, "Page.handleJavaScriptDialog", map[string]any{"accept": false}, nil)
+		var value struct {
+			Frame string `json:"frameId"`
+		}
+		if json.Unmarshal(event.Params, &value) == nil {
+			for p := range process.panes {
+				if p.activeTargetLocked().ID == value.Frame {
+					p.state.Error = "Downloads are disabled in Browser."
+					p.notifyLocked()
+				}
+			}
+		}
 	default:
-		return
+		if p := process.sessionOwner(event.Session); p != nil {
+			p.onPageEventLocked(ctx, event)
+		}
 	}
-	m.notifyLocked()
 }
 
-func (m *Manager) onAttachLocked(ctx context.Context, event cdpEvent) {
+func (process *browserProcess) sessionOwner(session string) *pane {
+	for p := range process.panes {
+		if p.root.Session == session || p.secondary != nil && p.secondary.Session == session || p.frames[session] != "" {
+			return p
+		}
+	}
+	return nil
+}
+
+func (process *browserProcess) onAttachLocked(ctx context.Context, event cdpEvent) {
 	var a attachment
 	if json.Unmarshal(event.Params, &a) != nil {
 		return
 	}
+	child := process.child
 	if a.Info.Type == "iframe" && event.Session != "" {
-		if err := m.child.prepareTarget(ctx, a); err != nil {
-			m.stopLocked()
-			m.disconnectLocked()
+		if p := process.sessionOwner(event.Session); p != nil {
+			if err := child.prepareTarget(ctx, a); err != nil {
+				// A frame may already have navigated away. If it's still present,
+				// leaving it paused keeps the protections in force.
+				return
+			}
+			root := p.frames[event.Session]
+			if root == "" {
+				root = event.Session
+			}
+			p.frames[a.Session] = root
 		}
 		return
 	}
-	if a.Info.Type != "page" || event.Session != "" || a.Info.TargetID == m.child.root.ID {
+	if a.Info.Type != "page" || event.Session != "" {
 		return
 	}
-	if m.secondary != nil || a.Info.OpenerID != m.child.root.ID {
-		_ = m.child.pipe.call(ctx, "", "Target.closeTarget", map[string]string{"targetId": a.Info.TargetID}, nil)
+	var opener *pane
+	for p := range process.panes {
+		if p.root.ID == a.Info.TargetID || p.secondary != nil && p.secondary.ID == a.Info.TargetID {
+			return
+		}
+		if p.root.ID == a.Info.OpenerID {
+			opener = p
+		}
+	}
+	if opener == nil || opener.secondary != nil || child.prepareTarget(ctx, a) != nil {
+		_ = child.closeTarget(ctx, a.Info.TargetID)
 		return
 	}
-	if err := m.child.prepareTarget(ctx, a); err != nil {
-		_ = m.child.pipe.call(ctx, "", "Target.closeTarget", map[string]string{"targetId": a.Info.TargetID}, nil)
-		return
-	}
-	_ = m.child.pipe.call(ctx, m.child.root.Session, "Page.stopScreencast", nil, nil)
-	m.endInspectorLocked()
-	m.targetEpoch++
-	m.secondary = &pageTarget{ID: a.Info.TargetID, Session: a.Session}
-	m.frame = nil
-	m.sequence++
-	_ = m.captureLocked(ctx, m.secondary)
-	m.readHistoryLocked(ctx)
+	opener.showPopupLocked(ctx, &pageTarget{ID: a.Info.TargetID, Session: a.Session})
 }
 
-func (m *Manager) showPrimaryLocked(ctx context.Context) {
+func (p *pane) onDetachLocked(ctx context.Context, session string) {
+	switch {
+	case p.secondary != nil && p.secondary.Session == session:
+		p.showPrimaryLocked(ctx)
+	case p.root.Session == session:
+		p.disconnectLocked()
+		p.stopLocked()
+		p.setIdleLocked()
+	default:
+		delete(p.frames, session)
+	}
+	p.notifyLocked()
+}
+
+func (p *pane) onPageEventLocked(ctx context.Context, event cdpEvent) {
+	active := p.activeTargetLocked()
+	switch event.Method {
+	case "Page.screencastFrame":
+		p.onFrameLocked(ctx, active, event)
+	case "Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired":
+		if active.Session == event.Session {
+			p.readHistoryLocked(ctx)
+			if event.Method == "Page.loadEventFired" {
+				p.state.Loading = false
+				p.firstPaintLocked(ctx, active.Session)
+			}
+		}
+	case "Page.fileChooserOpened":
+		if active.Session == event.Session || p.frames[event.Session] == active.Session {
+			p.state.Error = "File selection is disabled in Browser."
+		}
+	case "Page.javascriptDialogOpening":
+		// Native dialogs are outside the streamed surface.
+		_ = p.child.pipe.call(ctx, event.Session, "Page.handleJavaScriptDialog", map[string]any{"accept": false}, nil)
+	}
+	p.notifyLocked()
+}
+
+func (p *pane) showPopupLocked(ctx context.Context, target *pageTarget) {
+	_ = p.child.pipe.call(ctx, p.root.Session, "Page.stopScreencast", nil, nil)
+	p.endInspectorLocked()
+	p.targetEpoch++
+	p.secondary = target
+	p.width, p.height = 0, 0
+	p.frame = nil
+	p.sequence++
+	_ = p.captureLocked(ctx, target)
+	p.readHistoryLocked(ctx)
+	p.notifyLocked()
+}
+
+func (m *pane) showPrimaryLocked(ctx context.Context) {
 	m.endInspectorLocked()
+	for session, parent := range m.frames {
+		if parent == m.secondary.Session {
+			delete(m.frames, session)
+		}
+	}
 	m.secondary = nil
+	m.width, m.height = 0, 0
 	m.targetEpoch++
 	m.frame = nil
 	m.sequence++
-	_ = m.captureLocked(ctx, m.child.root)
+	_ = m.captureLocked(ctx, m.root)
 	m.readHistoryLocked(ctx)
 }
 
-func (m *Manager) returnLocked(ctx context.Context) error {
+func (m *pane) returnLocked(ctx context.Context) error {
 	if m.secondary == nil {
 		return nil
 	}
-	if err := m.child.pipe.call(ctx, "", "Target.closeTarget", map[string]string{"targetId": m.secondary.ID}, nil); err != nil {
+	if err := m.child.closeTarget(ctx, m.secondary.ID); err != nil {
 		return err
 	}
 	m.showPrimaryLocked(ctx)
 	return nil
 }
 
-func (m *Manager) onFrameLocked(ctx context.Context, active *pageTarget, event cdpEvent) {
+func (m *pane) onFrameLocked(ctx context.Context, active *pageTarget, event cdpEvent) {
 	var frame struct {
 		ID       int    `json:"sessionId"`
 		Data     string `json:"data"`
@@ -171,7 +239,7 @@ func (m *Manager) onFrameLocked(ctx context.Context, active *pageTarget, event c
 }
 
 // A navigation can complete without another screencast frame for a static page.
-func (m *Manager) firstPaintLocked(ctx context.Context, session string) {
+func (m *pane) firstPaintLocked(ctx context.Context, session string) {
 	var layout struct {
 		Viewport struct{ ClientWidth, ClientHeight float64 } `json:"cssVisualViewport"`
 	}
@@ -192,7 +260,7 @@ func captureStill(ctx context.Context, child *chromium, session string) (string,
 	return result.Data, err
 }
 
-func (m *Manager) keepFrameLocked(encoded string, width, height float64) {
+func (m *pane) keepFrameLocked(encoded string, width, height float64) {
 	if len(encoded) > 6<<20 {
 		return
 	}
@@ -222,13 +290,13 @@ type history struct {
 	} `json:"entries"`
 }
 
-func (m *Manager) historyLocked(ctx context.Context) (history, error) {
+func (m *pane) historyLocked(ctx context.Context) (history, error) {
 	var h history
 	err := m.child.pipe.call(ctx, m.activeTargetLocked().Session, "Page.getNavigationHistory", nil, &h)
 	return h, err
 }
 
-func (m *Manager) readHistoryLocked(ctx context.Context) {
+func (m *pane) readHistoryLocked(ctx context.Context) {
 	h, err := m.historyLocked(ctx)
 	if err != nil || h.CurrentIndex < 0 || h.CurrentIndex >= len(h.Entries) {
 		return
@@ -246,7 +314,7 @@ func (m *Manager) readHistoryLocked(ctx context.Context) {
 	}
 }
 
-func (m *Manager) navigateLocked(ctx context.Context, raw string) (bool, error) {
+func (m *pane) navigateLocked(ctx context.Context, raw string) (bool, error) {
 	m.state.Loading = true
 	m.state.Error = ""
 	var result struct{ ErrorText string }

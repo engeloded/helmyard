@@ -208,8 +208,8 @@ worktree in a temporary folder is taken only when you pick it. Of subagents, the
 ## Browser
 
 Install Chromium in **Settings → General → Browser** or during setup. Open **Browser** on a desktop from navigation, Search,
-or the workspace picker. You can open it here, in a new Helmyard tab, or beside a session. These views share one page and
-history on the daemon. Use **Take control** to move keyboard and pointer input to this view.
+or the workspace picker. Each Browser pane has its own page and history. Reconnecting to that pane keeps its page while it
+is still open on the daemon. Panes with the same network scope can share Chromium and its profile.
 
 Enter an address such as `example.com` or `localhost:3000`, then press Enter or **Go**. Bare public names use HTTPS and
 bare local development names use HTTP. **Back** and **Refresh** act on the page. **DevTools** opens the matching Chromium
@@ -217,7 +217,7 @@ inspector inside the pane.
 
 The page runs in Chromium on the Helmyard host. `localhost:3000` reaches port 3000 on that host, including when you open
 a pane beside a connected server's session. The address bar asks before opening a local development origin. Public browsing
-and development origins have separate Chromium profiles and network scopes. Switching scopes starts a new history. If a
+and development origins have separate Chromium profiles and network scopes. Switching scopes starts a new history in that pane. If a
 site opens a sign-in window, Browser may show it inside the same pane. **Return** brings the original page back.
 
 ## Settings and looks

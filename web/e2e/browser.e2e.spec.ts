@@ -24,7 +24,7 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
     return canvas.toDataURL('image/jpeg').split(',')[1]
   })
   const commands: object[] = []
-  await page.routeWebSocket('**/api/browser/stream', (stream) => {
+  await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, (stream) => {
     const state = (url: string) => stream.send(JSON.stringify({ kind: 'state', control: true, url, back: !!url, view: 'e2e' }))
     state('')
     stream.send(Buffer.from(jpeg, 'base64'))
@@ -73,7 +73,7 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
 
 test('offers Browser in Search and in the split picker when installed', async ({ page }) => {
   await interceptRuntime(page)
-  await page.routeWebSocket('**/api/browser/stream', (stream) => {
+  await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, (stream) => {
     stream.send(JSON.stringify({ kind: 'state', url: 'https://example.test/', control: true }))
   })
   await authenticate(page)
@@ -90,7 +90,7 @@ test('opens the stream in a restored Browser tab only when selected and only wit
   let usable = false
   await interceptRuntime(page, () => ({ ...INSTALLED, usable, reason: usable ? '' : 'Chromium needs repair.' }))
   const visits: number[] = []
-  await page.routeWebSocket('**/api/browser/stream', (stream) => {
+  await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, (stream) => {
     visits.push(1)
     stream.send(JSON.stringify({ kind: 'state', url: 'https://example.test/', control: true }))
   })
@@ -124,7 +124,7 @@ test('opens the stream in a restored Browser tab only when selected and only wit
 test('keeps Browser out of the split picker and gates the direct URL without Chromium', async ({ page }) => {
   await interceptRuntime(page, () => ({ supported: true, installed: false, usable: false, offered: '1.0' }))
   const visits: number[] = []
-  await page.routeWebSocket('**/api/browser/stream', () => { visits.push(1) })
+  await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, () => { visits.push(1) })
   const { baseURL } = await authenticate(page)
   await page.keyboard.press('Alt+Shift+KeyD')
   await expect(picker(page)).toBeFocused()
@@ -145,7 +145,7 @@ test.describe('on a phone', () => {
   test('hides Browser in Search and refuses a direct route even with Chromium installed', async ({ page }) => {
     await interceptRuntime(page)
     const visits: number[] = []
-    await page.routeWebSocket('**/api/browser/stream', () => { visits.push(1) })
+    await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, () => { visits.push(1) })
     const { baseURL } = await authenticate(page)
     await page.getByRole('button', { name: search }).tap()
     await page.getByRole('combobox', { name: search }).fill('Browser')
