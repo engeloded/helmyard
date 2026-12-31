@@ -190,11 +190,10 @@ func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOpt
 			return nil, StartupOptions{}, false, false
 		}
 	}
-	end := start + options.footerEnd
-	if !framed || !slices.ContainsFunc(rows[end:], func(row string) bool { return strings.TrimSpace(row) != "" }) {
-		end = len(rows)
+	if framed {
+		return rows[start : start+options.footerEnd], options, true, true
 	}
-	return rows[start:end], options, framed, true
+	return rows[start:], options, false, true
 }
 
 // Scrollback can be left by a redraw even when the new frame fits. A screen with scrollback
