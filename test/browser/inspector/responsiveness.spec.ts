@@ -4,7 +4,7 @@ import { chromium, expect, test, type Browser, type BrowserContext, type FrameLo
 import { config, makeRun } from '../../../web/e2e/setup'
 import { picker } from '../../../web/e2e/tabs'
 import { prepareRuntime } from './fixture'
-import { measureMotion, motionSettleBudgetMs, readWireRuler } from './scroll-motion'
+import { measureMotion, motionSettleBudgetMs, motionWheelDeltaPx, readWireRuler } from './scroll-motion'
 import { checkMobileBrowser, observeBrowserSockets } from './lifecycle'
 import { bandHeight, finalGreen, initialGreen, startScrollSite, type FunctionalView } from './scroll-site'
 
@@ -174,7 +174,7 @@ test('compares sustained visible scrolling through Helmyard with direct Chromium
               const result = await measureTrial(context, directBrowser, fixture, baseURL, scenario, trial, info)
               trials.push(result)
               console.log(scenario, trial, JSON.stringify({ direct: result.direct.metrics, streamed: result.streamed.metrics }))
-              checkTrial(scenario, trial, result.direct.metrics, result.streamed.metrics)
+              checkTrial(scenario, result)
             } catch (error) {
               failures.push({ trial, error: error instanceof Error ? error.message : String(error) })
             }
@@ -242,7 +242,9 @@ async function measureTrial(
       directChurn = fixture.churnReport()
       fixture.finishNavigation()
     }
-    const directScrollEnd = fixture.scrollEnd('direct')
+    const directScrollEnd = scenario === 'iframe-burst'
+      ? await burstScrollEnd(fixture, 'direct', control.inputTimes.at(-1)!)
+      : fixture.scrollEnd('direct')
     await directContext.close()
     directContext = undefined
     if (second) {
@@ -261,7 +263,9 @@ async function measureTrial(
     const wireFrames = stopCollectingWireFrames()
     expect(fixture.viewport('streamed'), 'matched content viewport at stream end').toEqual(viewport)
     const finalRaster = await rasterSize(image)
-    const streamedScrollEnd = fixture.scrollEnd('streamed')
+    const streamedScrollEnd = scenario === 'iframe-burst'
+      ? await burstScrollEnd(fixture, 'streamed', streamed.inputTimes.at(-1)!)
+      : fixture.scrollEnd('streamed')
     expect.soft(finalRaster, 'stable output raster at stream end').toEqual(raster)
     if (second) {
       expect(fixture.waiting()).toBe(true)
@@ -285,6 +289,13 @@ async function measureTrial(
       await Promise.all([directContext?.close(), page.close()])
     }
   }
+}
+
+async function burstScrollEnd(fixture: Awaited<ReturnType<typeof startScrollSite>>, view: 'direct' | 'streamed', lastInput: number) {
+  await expect.poll(() => fixture.scrollEnd(view)?.time ?? 0, {
+    message: view + ' native burst report covers the final wheel input',
+  }).toBeGreaterThanOrEqual(lastInput)
+  return fixture.scrollEnd(view)
 }
 
 async function closeMotionPanes(context: BrowserContext, baseURL: string, sockets: ReturnType<typeof observeBrowserSockets>) {
@@ -456,14 +467,21 @@ const motionLimits = {
   },
 } satisfies Record<MotionScenario, unknown>
 
-function checkTrial(scenario: MotionScenario, trial: number, direct: MotionMetrics, streamed: MotionMetrics) {
+function checkTrial(scenario: MotionScenario, trial: MotionTrial) {
   const limits = motionLimits[scenario]
-  const subject = scenario + ' trial ' + trial
+  const subject = scenario + ' trial ' + trial.trial
+  const { direct: { metrics: direct }, streamed: { metrics: streamed }, nativeScrollEnd } = trial
   const durationScale = scenario === 'ordinary' ? 2 : 1
   const burst = scenario === 'iframe-burst'
   checkMotionPath(subject + ' direct', direct, limits.direct, durationScale)
   checkMotionPath(subject + ' streamed', streamed, limits.streamed, durationScale, burst)
+  const peak = 1440 * durationScale
+  expect.soft(direct.peakPx, subject + ' direct visible peak (px)').toBe(peak)
   if (burst) {
+    expect.soft(nativeScrollEnd.direct, subject + ' direct native burst endpoints').toMatchObject({ peak, position: 720 })
+    expect.soft(nativeScrollEnd.streamed, subject + ' streamed native burst endpoints').toMatchObject({ peak, position: 720 })
+    expect.soft(streamed.peakPx, subject + ' visible burst peak within one wheel step (px)').toBeGreaterThanOrEqual(peak - motionWheelDeltaPx)
+    expect.soft(streamed.peakPx, subject + ' visible burst peak stays within the requested distance (px)').toBeLessThanOrEqual(peak)
     if (direct.downFrames < limits.direct.down) {
       const description = 'Direct Chromium displayed ' + direct.downFrames + ' downward burst positions, below the reference target of ' + limits.direct.down + '.'
       test.info().annotations.push({ type: 'burst reference cadence', description })
@@ -471,6 +489,7 @@ function checkTrial(scenario: MotionScenario, trial: number, direct: MotionMetri
     }
     expect.soft(streamed.downFrames, subject + ' streamed downward visual positions').toBeGreaterThanOrEqual(limits.streamed.down)
   } else {
+    expect.soft(streamed.peakPx, subject + ' streamed visible peak (px)').toBe(peak)
     expect.soft(direct.downFrames, subject + ' direct downward visual positions').toBeGreaterThanOrEqual(limits.direct.down)
   }
   expect.soft(streamed.downJumpPx, subject + ' added largest visible downward jump (px)')
@@ -566,7 +585,6 @@ function checkMotionPath(subject: string, metrics: MotionMetrics, limit: typeof 
   expect.soft(metrics.upMaxGapMs, subject + ' worst up motion gap (ms)').toBeLessThanOrEqual(limit.upStall)
   expect.soft(metrics.downWrongWay, subject + ' forward direction').toBe(0)
   expect.soft(metrics.upWrongWay, subject + ' reverse direction').toBe(0)
-  expect.soft(metrics.peakPx, subject + ' down distance at the turn (px)').toBe(1440 * durationScale)
   expect.soft(metrics.finalPx, subject + ' net distance after the reverse gesture (px)').toBe(720 * durationScale)
   expect.soft(metrics.settleMs, subject + ' final visible position after last input (ms)').toBeLessThanOrEqual(motionSettleBudgetMs)
   expect.soft(metrics.inputSpanMs, subject + ' paced input span (ms)').toBeLessThanOrEqual(1600 + (durationScale - 1) * 1500)

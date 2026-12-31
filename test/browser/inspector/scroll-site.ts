@@ -16,7 +16,7 @@ export async function startScrollSite() {
     revision: number
     size?: { width: number; height: number }
   }>()
-  const scrollEnds = new Map<string, { position: number; count: number; time: number }>()
+  const scrollEnds = new Map<string, { position: number; count: number; time: number; peak?: number }>()
   let delayed: (() => void) | undefined
   const finishNavigation = () => {
     delayed?.()
@@ -41,11 +41,16 @@ export async function startScrollSite() {
       return response.writeHead(204).end()
     }
     if (url.pathname === '/scroll-end') {
-      scrollEnds.set(url.searchParams.get('view') ?? '', {
-        position: Number(url.searchParams.get('position')),
-        count: Number(url.searchParams.get('count')),
-        time: Number(url.searchParams.get('time')),
-      })
+      const view = url.searchParams.get('view') ?? ''
+      const time = Number(url.searchParams.get('time'))
+      const peak = url.searchParams.get('peak')
+      if (time > (scrollEnds.get(view)?.time ?? 0)) {
+        scrollEnds.set(view, {
+          position: Number(url.searchParams.get('position')),
+          count: Number(url.searchParams.get('count')),
+          time, ...(peak === null ? {} : { peak: Number(peak) }),
+        })
+      }
       return response.writeHead(204).end()
     }
     if (url.pathname === '/churned') {
@@ -62,7 +67,7 @@ export async function startScrollSite() {
     const view = url.searchParams.get('view') === 'streamed' ? 'streamed' : 'direct'
     const functionalView = functionalViews.find((view) => view === url.searchParams.get('view'))
     const content = url.pathname === '/measure'
-      ? scrollArticle(url.searchParams.get('workload') === 'ordinary' ? 48 : 24) + viewportReporter(view)
+      ? scrollArticle(url.searchParams.get('workload') === 'ordinary' ? 48 : 24) + viewportReporter(view, burst)
       : bands + (functionalView ? viewportReporter(functionalView) : '')
     const body = `<!doctype html><title>Scroll fixture</title><body style="margin:0">${content}${script}`
     if (url.pathname === '/slow') delayed = () => { response.end(body) }
@@ -165,7 +170,7 @@ function frameWorkload(batchSize: number) {
   </script>`
 }
 
-function viewportReporter(view: 'streamed' | 'direct' | FunctionalView) {
+function viewportReporter(view: 'streamed' | 'direct' | FunctionalView, trackPeak = false) {
   return `<script>
     let viewportRevision = 0;
     const reportViewport = () => fetch('/viewport?' + new URLSearchParams({
@@ -174,17 +179,21 @@ function viewportReporter(view: 'streamed' | 'direct' | FunctionalView) {
     }));
     addEventListener('resize', reportViewport);
     reportViewport();
-  </script>${scrollEndReporter(view)}`
+  </script>${scrollEndReporter(view, trackPeak)}`
 }
 
-function scrollEndReporter(view: 'streamed' | 'direct' | FunctionalView) {
-  return `<script>
+function scrollEndReporter(view: 'streamed' | 'direct' | FunctionalView, trackPeak: boolean) {
+  const observePeak = trackPeak ? `
+    let peak = 0;
+    addEventListener('scroll', () => { peak = Math.max(peak, scrollY); }, { passive: true });` : ''
+  return `<script>${observePeak}
     let scrollEndCount = 0;
     let sendScrollEnd;
     addEventListener('scrollend', () => {
       const report = new URLSearchParams({
         view: '${view}', position: scrollY, count: ++scrollEndCount,
         time: performance.timeOrigin + performance.now(),
+        ${trackPeak ? 'peak: Math.max(peak, scrollY),' : ''}
       });
       clearTimeout(sendScrollEnd);
       sendScrollEnd = setTimeout(() => fetch('/scroll-end?' + report), 40);

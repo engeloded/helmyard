@@ -42,11 +42,14 @@ Each trial pauses briefly at the turning point before sending the reverse gestur
   The direct path still must meet the other burst timing, geometry, direction, and exact position checks.
 
 Both iframe scenarios scroll down for one second and up for half a second. Every scenario requires ordered motion
-around the observed turn and exact positions on the 12 px ruler. The expected peak and net displacement are
-2,880 and 1,440 px for ordinary scroll and 1,440 and 720 px for each iframe scenario. Forward frames can arrive late
-and still be in order. Time from reverse input to first visible reverse is checked against absolute and paired limits.
+around the observed turn and exact net displacement on the 12 px ruler. The expected peaks and net displacement are
+2,880 and 1,440 px for ordinary scroll and 1,440 and 720 px for each iframe scenario. The instantaneous burst requires
+the exact native peak and final position in both paths, and the exact visible peak in direct Chromium. In Helmyard's
+burst path the visible peak may fall short by at most one 24 px wheel step when capture misses the final forward
+position. The fixture reads native scroll positions passively on both paths. Forward frames can arrive late and still
+be in order. Time from reverse input to first visible reverse is checked against absolute and paired limits.
 Ordinary scrolling and sustained churn each use three fixed direct/Helmyard pairs. The instantaneous burst uses one
-pair. Every trial checks direct-browser health, input pacing, exact visible distances, direction, and hard stream
+pair. Every trial checks direct-browser health, input pacing, exact visible final positions, direction, and hard stream
 limits on start, reversal, stalls, and the final position. Cadence and p95 delay use the median of the fixed trials.
 Relative checks use the median of differences or ratios calculated inside each pair. Both iframe profiles check
 the fixed input-window reverse counts and gaps and the active reverse rate after the visible turn.

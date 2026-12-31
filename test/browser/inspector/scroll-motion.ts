@@ -14,7 +14,7 @@ type WheelProbe = {
 type Frame = { time: number; data: string }
 type Sample = { time: number; position: number }
 const tickMs = 1000 / 60
-const delta = 24
+export const motionWheelDeltaPx = 24
 const turnPauseMs = 120
 export const motionSettleBudgetMs = 260
 
@@ -243,7 +243,7 @@ function stopCanvasProbe(canvas: Locator) {
 }
 
 async function sendGesture(cdp: CDPSession, cursor: { x: number; y: number }, turnAt: number) {
-  const inputs = Array.from({ length: turnAt * 1.5 }, (_, i) => i < turnAt ? delta : -delta)
+  const inputs = Array.from({ length: turnAt * 1.5 }, (_, i) => i < turnAt ? motionWheelDeltaPx : -motionWheelDeltaPx)
   const times: number[] = []
   const messages: Promise<{ error: unknown } | undefined>[] = []
   const start = performance.now()
@@ -320,7 +320,7 @@ function summarize(samples: Sample[], inputsAt: number[], turnAt: number) {
   const target = inputsAt.map((time, i) => ({
     time,
     down: i < turnAt,
-    distance: (i < turnAt ? i + 1 : (2 * turnAt - i - 1)) * delta,
+    distance: (i < turnAt ? i + 1 : (2 * turnAt - i - 1)) * motionWheelDeltaPx,
   // Exclude the reversal and the final endpoints. Landing exactly is measured
   // separately from lag at intermediate texture positions.
   })).filter((_, i) => (i + 1) % 5 === 0 && i + 1 !== turnAt && i + 1 !== inputsAt.length)
