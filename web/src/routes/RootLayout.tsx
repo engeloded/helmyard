@@ -146,8 +146,10 @@ function Shell() {
   }
 
   // Full-height pages have the dock in the header. On a phone the editor also takes the header's place.
-  const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
-  const fillsPage = isSession || pathname === '/editor' || pathname === '/browser'
+  const routeId = useRouterState({ select: (s) => s.matches.at(-1)?.routeId })
+  const isSession = routeId === '/sessions/$sessionId'
+  const isBrowser = routeId === '/browser'
+  const fillsPage = isSession || pathname === '/editor' || isBrowser
   const editorOpen = pathname === '/editor' && !!healthz?.editor?.running
   const showHeader = !hasSidebar && !(showMobileShell && editorOpen)
 
@@ -338,7 +340,7 @@ function Shell() {
             {(workspace.isActive || (workspace.canSplit && !showMobileShell)) && <TabBar desk={workspace.desk} />}
             {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
             {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {hasSidebar && !isSession && pathname !== '/browser' && <PaneBar back={<BackButton iconOnly />} />}
+              {hasSidebar && !isSession && !isBrowser && <PaneBar back={<BackButton iconOnly />} />}
               <main
                 id="main-content"
                 tabIndex={-1}
