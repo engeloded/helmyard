@@ -64,6 +64,6 @@ The JSON reports sanitized graphics modes for the measurement browsers. On Linux
 `HELMYARD_INSPECTOR_DIRECT_VULKAN=1` for a diagnostic comparison that launches direct Chromium with the native
 runtime's Vulkan flags. The standard comparison uses the direct browser's default graphics mode.
 
-CI runs `--project chromium --grep @browser-motion` against the normal `make build` binary and keeps coverage
-instrumentation in the hosted functional tests. It requires all three measurement reports and uploads them as the
-`browser-scroll-motion` artifact.
+The required `Browser / visible scroll motion` CI job runs `--project chromium --grep @browser-motion` against the
+normal `make build` binary. The hosted functional job uses a coverage-instrumented build. The motion job requires
+all three measurement reports and uploads them as the `browser-scroll-motion` artifact.

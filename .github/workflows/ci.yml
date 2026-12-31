@@ -554,7 +554,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb56c1f91a6644d5 # v7.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -565,17 +565,14 @@ jobs:
       - name: Build Helmyard
         run: make build
       - name: Install Browser test dependencies
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends tmux
-          web/node_modules/.bin/playwright install --with-deps chromium
+          web/node_modules/.bin/playwright install-deps chromium
       - name: Compare displayed scroll motion with direct Chromium
         env:
           HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
           HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-results
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
         run: |
           web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
             --project chromium --grep @browser-motion

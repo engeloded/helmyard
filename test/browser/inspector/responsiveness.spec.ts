@@ -91,18 +91,18 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
   }
 })
 
-test('compares sustained visible scrolling through Helmyard with direct Chromium', { tag: '@browser-motion' }, async ({ browser }, info) => {
+test('compares sustained visible scrolling through Helmyard with direct Chromium', { tag: '@browser-motion' }, async ({ playwright }, info) => {
   const fixture = await startScrollSite()
   try {
     const coverage = process.env.HELMYARD_BROWSER_COVER_DIR
     const run = await makeRun(() => config(), coverage ? { GOCOVERDIR: coverage } : {})
     try {
       const { baseURL, env } = run.state
-      const setup = await browser.newContext({ storageState: run.storage })
+      const setup = await playwright.request.newContext({ storageState: run.storage })
       try {
-        await prepareRuntime(setup.request, baseURL, env.HELMYARD_DATA_DIR)
+        await prepareRuntime(setup, baseURL, env.HELMYARD_DATA_DIR)
       } finally {
-        await setup.close()
+        await setup.dispose()
       }
       const runtime = join(env.HELMYARD_DATA_DIR, 'browser', 'runtime', 'active')
       const executablePath = join(runtime, process.platform === 'darwin' ? 'Chromium.app/Contents/MacOS/Chromium' : 'chrome')
