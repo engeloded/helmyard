@@ -8,6 +8,7 @@ import { stubScreen } from './screen'
 
 const shell = vi.hoisted(() => ({ useShell: vi.fn() }))
 vi.mock('@/routes/shellContext', () => shell)
+vi.mock('@/routes/BackButton', () => ({ BackButton: () => null }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
 }))
