@@ -1,8 +1,10 @@
 package supervisor
 
 import (
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
@@ -179,5 +181,124 @@ func TestInlineUnnumberedChoiceSurvivesStatusAppearingOrDisappearing(t *testing.
 				t.Fatalf("choose line as status %s: %q, %v; pressed %q", name, why, err, k.keys)
 			}
 		})
+	}
+}
+
+func TestAccountSwitchStartupChoice(t *testing.T) {
+	t.Run("before transcript", func(t *testing.T) {
+		checkAccountSwitchStartupChoice(t, newSession(t), false)
+	})
+	t.Run("resumed with transcript", func(t *testing.T) {
+		k := newTalk(t)
+		k.endByItself(k.started(1), k.row)
+		k.reconcile()
+		if result, err := k.Resume(ctx, k.row.ID, ""); err != nil || result.AlreadyRunning {
+			t.Fatalf("resume: %+v, %v", result, err)
+		}
+		k.pid = k.started(2).PID
+		k.in(t, k.row.ConversationID, "", time.Time{})
+		checkAccountSwitchStartupChoice(t, k, true)
+	})
+	t.Run("opened from history", func(t *testing.T) {
+		k := newTalk(t)
+		history := k.foreign(store.HarnessClaude, k.work())
+		result, err := k.ResumeConversation(ctx, history, k.request("plain-claude"), store.PermissionAsk)
+		if err != nil || result.AlreadyRunning {
+			t.Fatalf("open history: %+v, %v", result, err)
+		}
+		k.row, k.pid = result.Session, k.started(2).PID
+		k.path, err = harness.Transcript(k.row.Harness, k.configDir(k.row), history)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k.in(t, history, "", time.Time{})
+		checkAccountSwitchStartupChoice(t, k, true)
+	})
+}
+
+func checkAccountSwitchStartupChoice(t *testing.T, k *talk, resumed bool) {
+	t.Helper()
+	const first = "Exit the agent"
+	const second = "Copy to another account and continue"
+	question := strings.Repeat("─", 80) + "\n  This session belongs to another account\n\n" +
+		"  Started as   API key (environment)\n  Using        API key (helper)\n\n" +
+		"  To go back, exit, switch accounts, then resume.\n\n"
+	const footer = "\n\n  enter to confirm · esc to exit\n\n"
+	k.view = harness.Screen{
+		Styled: question + "  ❯ " + first + "\n    " + second + footer,
+		Cols:   80, CursorY: 12, CursorHidden: true,
+	}
+	start, known, err := k.StartScreen(ctx, k.row.ID)
+	if err != nil || !known || start.Wait.Kind != harness.StartupChoiceKind {
+		t.Fatalf("account switch startup: %+v, known=%t, err=%v", start, known, err)
+	}
+	screen, err := k.AgentScreen(ctx, k.row.ID)
+	if err != nil || screen.StartupOptions == nil || screen.Cut {
+		t.Fatalf("account switch choice: %+v, %v", screen, err)
+	}
+	k.onKey = func(key string) error {
+		if key == "Down" {
+			k.view.Styled = question + "    " + first + "\n  ❯ " + second + footer
+		}
+		return nil
+	}
+	seen := Seen{Text: screen.Text, Reading: screen.Reading}
+	if resumed {
+		to, _, err := k.dialogRecipient(ctx, k.row.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k.steps.note(k.row.ID, to.pane.PID, strings.Split(screen.Text, "\n"))
+		held, err := k.DialogScreen(ctx, k.row.ID, k.row.ConversationID)
+		if err != nil || held != harness.HeldTaken || !k.steps.waits(k.row.ID, to.pane.PID) {
+			t.Fatalf("watcher cleared an arrow step without cursor movement: held=%v, err=%v", held, err)
+		}
+		k.steps.arrived(k.row.ID)
+		info, err := os.Stat(k.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k.write(t, claudeStarted)
+		if why, err := k.ChooseDialogLine(ctx, k.row.ID, second, seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+			t.Fatalf("answer after transcript changed: %q, %v; pressed %q", why, err, k.keys)
+		}
+		start, _, err = k.StartScreen(ctx, k.row.ID)
+		if err != nil || start.Wait.InChat() {
+			t.Fatalf("answerable after transcript changed: %+v, %v", start, err)
+		}
+		restore := func() {
+			t.Helper()
+			k.write(t, claudeFinished)
+			if err := os.Chtimes(k.path, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		restore()
+		move := k.onKey
+		k.onKey = func(key string) error {
+			if key == "Down" {
+				k.write(t, claudeStarted)
+			}
+			return move(key)
+		}
+		if why, err := k.ChooseDialogLine(ctx, k.row.ID, second, seen); why != store.RefusedQuestion || err != nil || strings.Join(k.keys, " ") != "Down" {
+			t.Fatalf("transcript changed during selection: %q, %v; pressed %q", why, err, k.keys)
+		}
+		restore()
+		// Let the supervisor see that Down arrived before moving back to the first choice.
+		if screen, err := k.AgentScreen(ctx, k.row.ID); err != nil || screen.StartupOptions == nil {
+			t.Fatalf("read after restoring startup: %+v, %v", screen, err)
+		}
+		k.onKey, k.keys = move, nil
+		k.view.Styled = question + "  ❯ " + first + "\n    " + second + footer
+		screen, err = k.AgentScreen(ctx, k.row.ID)
+		if err != nil || screen.StartupOptions == nil {
+			t.Fatalf("read first choice again: %+v, %v", screen, err)
+		}
+		seen = Seen{Text: screen.Text, Reading: screen.Reading}
+	}
+	k.closesOnEnter()
+	if why, err := k.ChooseDialogLine(ctx, k.row.ID, second, seen); why != "" || err != nil || strings.Join(k.keys, " ") != "Down Enter" {
+		t.Fatalf("account switch answer: %q, %v; pressed %q", why, err, k.keys)
 	}
 }

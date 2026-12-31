@@ -63,11 +63,19 @@ func (to recipient) readScreenChoice(shown harness.Screen) ([]string, bool) {
 		rows, _, _, ok = harness.ReadScreenChoice(shown)
 	} else {
 		var framed bool
-		rows, _, framed, ok = harness.ReadActiveScreenChoice(shown)
+		startup := false
+		if to.resumeTranscriptUnchanged() {
+			var options harness.StartupOptions
+			rows, options, framed, ok = harness.ReadScreenChoice(shown)
+			startup = ok && options.StartupOnly
+		}
+		if !startup {
+			rows, _, framed, ok = harness.ReadActiveScreenChoice(shown)
+		}
 		part := dialogPart(rows)
 		// A frameless dialog below a known boundary already has its normal keys.
 		// Use the structural path when that boundary or its key hints are missing.
-		if !framed && len(part) < len(rows) && asksThere(part) {
+		if !startup && !framed && len(part) < len(rows) && asksThere(part) {
 			ok = false
 		}
 	}

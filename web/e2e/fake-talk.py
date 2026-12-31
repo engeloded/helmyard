@@ -197,6 +197,9 @@ def asks(kind, variant):
     elif variant == "inline":
         question = "\n❯ Read the report\n  Earlier output was shortened…\n\n#\n  What should happen next?\n\n@\n\n  enter to confirm · esc to cancel\nA helper is still working in the background\n"
         lines = ["Wait", "Return to the report", "Change settings"]
+    elif variant == "account-switch":
+        question = "#\n  This session belongs to another account\n\n  Started as an environment key.\n  Using an account helper.\n\n@\n\n  enter to confirm · esc to exit\n"
+        lines = ["Exit the agent", "Copy to another account and continue"]
     elif variant == "unframed":
         question = "\n  What should happen next?\n\n@\n\n  enter to confirm\n"
         lines = ["Wait", "Return to the report", "Change settings"]
@@ -213,8 +216,9 @@ def asks(kind, variant):
         screen = question.replace("@", "\n".join(rows))
         hide_cursor = "\x1b[?25l" if variant else ""
         position = ""
-        if variant == "inline":
+        if variant in ("inline", "account-switch"):
             screen = screen.replace("#", "─" * os.get_terminal_size(1).columns)
+        if variant == "inline":
             screen = screen.replace("background", f"background ({at})")
             position = f"\x1b[{8 + at};3H"
         os.write(1, (hide_cursor + "\x1b[H\x1b[2J" + screen.replace("\n", "\r\n") + position).encode())
@@ -246,7 +250,7 @@ def main():
         os.execv(sys.executable, beside("fake-model.py", "ask", kind))
     if args[:1] == ["asks"]:
         answers = os.path.expanduser("~/start-answers")
-        answer = asks(kind, args[1] if args[1:2] in (["repository"], ["limit"], ["framed"], ["inline"]) else "")
+        answer = asks(kind, args[1] if args[1:2] in (["repository"], ["limit"], ["framed"], ["inline"], ["account-switch"]) else "")
         os.write(1, b"\x1b[?25h")
         with open(answers, "a") as file:
             file.write(f"{kind} {answer}\n")
