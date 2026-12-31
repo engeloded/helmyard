@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Code, RotateCw } from 'lucide-react'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { devToolsAddress } from '@/api/browser'
 import { BrowserClipboard } from '@/components/browser/BrowserClipboard'
 import { BrowserScreen } from '@/components/browser/BrowserScreen'
@@ -12,14 +12,18 @@ import { useBrowserStream } from '@/hooks/useBrowserStream'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePanePlace } from '@/hooks/usePane'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
+import { useSidebarLayout } from '@/lib/view'
 import { enteredWebAddress, webAddress } from '@/lib/workspace/browser'
 import { IN_PANE } from '@/lib/workspace/pane'
+import { BackButton } from '../BackButton'
 import { useShell } from '../shellContext'
 
 export function BrowserPage() {
   usePageTitle('Browser')
   const { browser } = useShell()
   const touch = useCoarsePointer()
+  const hasSidebar = useSidebarLayout()
+  const back = hasSidebar && <BackButton iconOnly />
   const { shown } = usePanePlace()
   const runtime = browser?.runtime
   const unavailable = runtime?.reason || (runtime ? 'Chromium is unavailable.'
@@ -28,9 +32,10 @@ export function BrowserPage() {
     <section data-fill-page className="flex h-full min-h-0 flex-col bg-background">
       <h1 className="sr-only">Browser</h1>
       {browser?.canBrowse && !touch
-        ? ((!IN_PANE || shown) && <BrowserViewer />)
+        ? ((!IN_PANE || shown) && <BrowserViewer back={back} />)
         : (
           <div className="space-y-2 px-4 py-5 text-sm text-muted-foreground">
+            {back}
             <p role="status">{touch ? 'Browser is available on desktop.' : unavailable}</p>
             {touch && <Link to="/" className="text-foreground underline underline-offset-4">Go to Overview</Link>}
             {!touch && runtime?.supported && (
@@ -44,7 +49,7 @@ export function BrowserPage() {
   )
 }
 
-function BrowserViewer() {
+function BrowserViewer({ back }: { back: ReactNode }) {
   const stream = useBrowserStream()
   const { approval, disconnected, connectionError, image, imageHost, send, state } = stream
   const control = state?.control === true
@@ -74,6 +79,7 @@ function BrowserViewer() {
   return (
     <>
       <form onSubmit={go} className="flex shrink-0 items-center gap-1 border-b border-border p-2">
+        {back}
         <Tip label="Page back" side="bottom">
           <Button type="button" variant="ghost" size="icon" aria-label="Page back" disabled={!control || !state.back} onClick={() => send({ kind: 'back' })}>
             <ArrowLeft aria-hidden="true" className="size-4" />

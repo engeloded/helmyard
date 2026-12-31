@@ -69,6 +69,8 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
   await page.getByRole('button', { name: 'DevTools' }).click()
   await expect(page.getByTitle('Chromium DevTools')).toHaveAttribute('src', /devtools_app\.html\?[^#]*[?&]?ws=.*view%3De2e$/)
   await expect(page).toHaveURL(/\/browser$/)
+  await input.locator('..').getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page).toHaveURL(loadState().baseURL + '/')
 })
 
 test('offers Browser in Search and in the split picker when installed', async ({ page }) => {
