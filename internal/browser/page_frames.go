@@ -116,20 +116,20 @@ func frameConfig(data []byte) (image.Config, bool) {
 	return dimensions, true
 }
 
-func (p *pane) keepFrameLocked(encoded string, width, height float64) {
+func decodeStill(encoded string) ([]byte, image.Config, bool) {
 	if len(encoded) > maxEncodedJPEGBytes {
-		return
+		return nil, image.Config{}, false
 	}
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
-		return
+		return nil, image.Config{}, false
 	}
-	if config, ok := frameConfig(data); ok {
-		p.keepImageLocked(data, config.Width, config.Height, width, height)
-	}
+	config, ok := frameConfig(data)
+	return data, config, ok
 }
 
 func (p *pane) keepImageLocked(data []byte, imageWidth, imageHeight int, width, height float64) bool {
+	p.frameViewportWidth, p.frameViewportHeight = width, height
 	p.pixelScaleX, p.pixelScaleY = 1, 1
 	if width > 0 && height > 0 {
 		p.pixelScaleX = width / float64(imageWidth)

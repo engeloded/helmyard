@@ -58,6 +58,8 @@ func TestDuplicateScreencastSupersedesInFlightStill(t *testing.T) {
 		t.Fatal(err)
 	}
 	child.pipe.deliver(cdpMessage{ID: id, Result: still})
+	id = nextCommand("Page.getLayoutMetrics")
+	child.pipe.deliver(cdpMessage{ID: id, Result: json.RawMessage(`{"cssVisualViewport":{"clientWidth":2,"clientHeight":2}}`)})
 	select {
 	case <-done:
 	case <-ctx.Done():

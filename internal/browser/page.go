@@ -192,6 +192,8 @@ func (p *pane) onPageEventLocked(ctx context.Context, event cdpEvent) {
 			paint := event.Method == "Page.loadEventFired"
 			if paint {
 				p.state.Loading = false
+			} else {
+				p.documentEpoch++
 			}
 			p.refreshPageLocked(paint)
 		}
@@ -210,6 +212,7 @@ func (p *pane) showPopupLocked(ctx context.Context, target *pageTarget) {
 	p.endInspectorLocked()
 	p.targetEpoch++
 	p.invalidateCommandsLocked()
+	p.cancelResizeRefreshLocked()
 	p.secondary = target
 	p.width, p.height = 0, 0
 	p.frame = nil
@@ -234,6 +237,7 @@ func (m *pane) showPrimaryLocked(ctx context.Context) {
 	m.width, m.height = 0, 0
 	m.targetEpoch++
 	m.invalidateCommandsLocked()
+	m.cancelResizeRefreshLocked()
 	m.frame = nil
 	m.sequence++
 	m.refreshPageLocked(false)

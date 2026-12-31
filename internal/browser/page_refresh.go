@@ -29,6 +29,7 @@ func (p *pane) refreshPage() {
 func (p *pane) refreshDocumentLocked() {
 	child, session := p.child, p.activeTargetLocked().Session
 	epoch, capture := p.targetEpoch, p.captureRevision
+	document, navigation, resize := p.documentEpoch, p.navigationEpoch, p.resizeEpoch
 	paint := p.refreshPaint
 	p.refreshHistory, p.refreshPaint = false, false
 	ctx, cancel := context.WithTimeout(p.work, 3*time.Second)
@@ -37,35 +38,57 @@ func (p *pane) refreshDocumentLocked() {
 	var h history
 	err := child.pipe.call(ctx, session, "Page.getNavigationHistory", nil, &h)
 	p.mu.Lock()
-	if p.child != child || p.targetEpoch != epoch {
+	if p.child != child || p.targetEpoch != epoch || p.documentEpoch != document {
 		return
 	}
 	if err == nil {
 		p.keepHistoryLocked(h)
 		p.notifyLocked()
 	}
-	if !paint || p.captureRevision != capture {
+	if !paint || p.captureRevision != capture || p.resizing ||
+		p.navigationEpoch != navigation || p.resizeEpoch != resize {
 		return
 	}
 	p.mu.Unlock()
-	data, width, height := readStill(ctx, child, session)
+	encoded, width, height := readStill(ctx, child, session)
+	data, config, ok := decodeStill(encoded)
 	p.mu.Lock()
-	if data != "" && p.child == child && p.targetEpoch == epoch && p.captureRevision == capture {
-		p.keepFrameLocked(data, width, height)
-		p.notifyLocked()
+	if ok && p.child == child && p.targetEpoch == epoch && p.captureRevision == capture &&
+		p.documentEpoch == document && p.navigationEpoch == navigation && p.resizeEpoch == resize && !p.resizing {
+		p.captureRevision++
+		if p.keepImageLocked(data, config.Width, config.Height, width, height) {
+			p.notifyLocked()
+		}
 	}
 }
 
-func readStill(ctx context.Context, child *chromium, session string) (string, float64, float64) {
+func readViewport(ctx context.Context, child *chromium, session string) (float64, float64, error) {
 	var layout struct {
 		Viewport struct{ ClientWidth, ClientHeight float64 } `json:"cssVisualViewport"`
 	}
-	if child.pipe.call(ctx, session, "Page.getLayoutMetrics", nil, &layout) != nil {
-		return "", 0, 0
-	}
-	data, err := captureStill(ctx, child, session)
+	err := child.pipe.call(ctx, session, "Page.getLayoutMetrics", nil, &layout)
+	return layout.Viewport.ClientWidth, layout.Viewport.ClientHeight, err
+}
+
+func readStill(ctx context.Context, child *chromium, session string) (string, float64, float64) {
+	width, height, err := readViewport(ctx, child, session)
 	if err != nil {
 		return "", 0, 0
 	}
-	return data, layout.Viewport.ClientWidth, layout.Viewport.ClientHeight
+	return captureViewportStill(ctx, child, session, width, height), width, height
+}
+
+// DevTools can override the viewport between separate layout and capture
+// commands. Compare CSS dimensions on both sides of the still, since the
+// JPEG raster may use a different device scale.
+func captureViewportStill(ctx context.Context, child *chromium, session string, width, height float64) string {
+	data, err := captureStill(ctx, child, session)
+	if err != nil {
+		return ""
+	}
+	afterWidth, afterHeight, err := readViewport(ctx, child, session)
+	if err != nil || width != afterWidth || height != afterHeight {
+		return ""
+	}
+	return data
 }

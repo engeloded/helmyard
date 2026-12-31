@@ -66,6 +66,10 @@ type pane struct {
 	frame                                    []byte
 	frameCutoff                              frameCutoff
 	captureRevision                          uint64
+	frameViewportWidth, frameViewportHeight  float64
+	resizeRefresh                            *resizeRefresh
+	resizeEpoch, documentEpoch               uint64
+	resizing                                 bool
 	sequence                                 uint64
 	targetEpoch                              uint64
 	refreshing, refreshHistory, refreshPaint bool

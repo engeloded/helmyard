@@ -386,10 +386,25 @@ func (c *paneCommand) awaitNavigationLocked(response func(any) error, err error)
 }
 
 func (c *paneCommand) resizeLocked(width, height int) error {
-	m := c.v.p
-	if width < 100 || height < 100 || width > 3840 || height > 2160 || width == m.width && height == m.height {
+	p := c.v.p
+	if width < 100 || height < 100 || width > 3840 || height > 2160 || width == p.width && height == p.height && !p.resizing {
 		return nil
 	}
+	p.resizeEpoch++
+	epoch := p.resizeEpoch
+	p.resizing = true
+	hadRefresh := p.cancelResizeRefreshLocked()
+	err := c.setWindowSizeLocked(epoch, width, height)
+	if p.resizeEpoch == epoch {
+		p.resizing = false
+		if c.currentLocked() && (err == nil || hadRefresh) {
+			p.scheduleResizeRefreshLocked()
+		}
+	}
+	return err
+}
+
+func (c *paneCommand) setWindowSizeLocked(epoch uint64, width, height int) error {
 	// Window bounds change the normal page viewport while letting DevTools override it.
 	var window struct {
 		WindowID int `json:"windowId"`
@@ -397,11 +412,15 @@ func (c *paneCommand) resizeLocked(width, height int) error {
 	if err := c.callLocked("", "Browser.getWindowForTarget", map[string]string{"targetId": c.target.ID}, &window); err != nil {
 		return err
 	}
+	p := c.v.p
+	if p.resizeEpoch != epoch {
+		return context.Canceled
+	}
 	err := c.callLocked("", "Browser.setWindowBounds", map[string]any{
 		"windowId": window.WindowID, "bounds": map[string]int{"width": width, "height": height},
 	}, nil)
-	if err == nil {
-		m.width, m.height = width, height
+	if err == nil && p.resizeEpoch == epoch {
+		p.width, p.height = width, height
 	}
 	return err
 }
