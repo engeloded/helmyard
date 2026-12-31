@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // Mock the virtual:pwa-register module before importing the wrapper. The
 // wrapper's job is to forward to registerSW with immediate:true so the SW
@@ -24,6 +24,41 @@ describe('registerServiceWorker', () => {
     vi.resetModules()
   })
 
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([true, false])('reloads after an accepted update with a controller at click = %s', async (controlled) => {
+    const workers = Object.assign(new EventTarget(), { controller: controlled ? {} : null })
+    const waiting = Object.assign(new EventTarget(), { state: 'installed' })
+    const reload = vi.fn()
+    vi.stubGlobal('navigator', { serviceWorker: workers })
+    vi.stubGlobal('window', { location: { reload } })
+    const { registerServiceWorker, onNeedRefresh } = await import('@/pwa/registerSW')
+    const listener = vi.fn<(accept: () => void) => void>()
+    onNeedRefresh(listener)
+    registerServiceWorker()
+    const { onRegisteredSW, onNeedReload } = registerSWMock.mock.calls[0][0] as {
+      onRegisteredSW: (url: string, registration: unknown) => void
+      onNeedReload: () => void
+    }
+    onRegisteredSW('/sw.js', { waiting })
+    capturedOnNeedRefresh!()
+    onNeedReload()
+    workers.dispatchEvent(new Event('controllerchange'))
+    expect(updateSWMock).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
+
+    const [accept] = listener.mock.calls[0]
+    accept()
+    expect(updateSWMock).toHaveBeenCalledOnce()
+    expect(reload).not.toHaveBeenCalled()
+    waiting.state = 'activated'
+    waiting.dispatchEvent(new Event('statechange'))
+    expect(reload).toHaveBeenCalledTimes(controlled ? 0 : 1)
+    workers.dispatchEvent(new Event('controllerchange'))
+    waiting.dispatchEvent(new Event('statechange'))
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
   it('calls registerSW with immediate:true so the SW activates on load', async () => {
     const { registerServiceWorker } = await import('@/pwa/registerSW')
     registerServiceWorker()
@@ -45,7 +80,7 @@ describe('registerServiceWorker', () => {
     // Simulate the plugin detecting a waiting worker.
     capturedOnNeedRefresh!()
     expect(listener).toHaveBeenCalledTimes(1)
-    expect(listener).toHaveBeenCalledWith(updateSWMock)
+    expect(listener).toHaveBeenCalledWith(expect.any(Function))
     // The registration wrapper must NEVER call updateSW on its own — only a
     // user's Reload click (via the listener) may activate the waiting worker.
     expect(updateSWMock).not.toHaveBeenCalled()
@@ -60,7 +95,7 @@ describe('registerServiceWorker', () => {
     const lateListener = vi.fn()
     onNeedRefresh(lateListener)
     expect(lateListener).toHaveBeenCalledTimes(1)
-    expect(lateListener).toHaveBeenCalledWith(updateSWMock)
+    expect(lateListener).toHaveBeenCalledWith(expect.any(Function))
   })
 
   it('checkForUpdate asks the registered worker, and a daemon that is away does not matter', async () => {
@@ -98,6 +133,5 @@ describe('registerServiceWorker', () => {
     stop()
     ask({ type: 'SHOWS', url: '/sessions/a' })
     expect(answer).toHaveBeenCalledTimes(2)
-    vi.unstubAllGlobals()
   })
 })

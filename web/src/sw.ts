@@ -16,7 +16,7 @@ precacheAndRoute(self.__WB_MANIFEST)
 // nothing about WHEN activation happens — that is gated entirely by the
 // SKIP_WAITING message handler below. pwaConfig.ts uses registerType:'prompt',
 // so a new worker installs and sits WAITING until the user clicks "Reload" on
-// the update Toast (src/lib/useSwUpdatePrompt.ts), which calls updateSW(true)
+// the update Toast (src/lib/useSwUpdatePrompt.ts), which calls updateSW()
 // → posts SKIP_WAITING here → self.skipWaiting() → activate → clientsClaim
 // hands it control. Never call self.skipWaiting() unconditionally at install
 // time — that would activate (and, via clientsClaim, take over) an update
