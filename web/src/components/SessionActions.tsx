@@ -2,8 +2,9 @@ import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { markUnread } from '@/api/seen'
-import type { LiveSession, Session } from '@/api/types'
+import type { Session } from '@/api/types'
 import { OpenInItems } from '@/components/workspace/OpenIn'
+import { useAway } from '@/hooks/useAway'
 import { editorPagePath } from '@/lib/editor'
 import { openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { serverOf } from '@/lib/serverRef'
@@ -64,8 +65,9 @@ function useSessionItems(session: Session, { onAttach, onEnd, onDelete, onRename
   const windows = useNewWindows()
   const { healthz, snapshot, toast } = useShell()
   const editor = healthz?.editor?.installed && !serverOf(session.id)
-  const live: LiveSession = session
-  const key = live.seen_end_key
+  const away = useAway()(session.id)
+  const live = snapshot?.sessions.find(({ id }) => id === session.id)
+  const key = live && viewOf(live, waitFor(snapshot, session.id), away) === 'idle' ? live.seen_end_key : undefined
   const unread = () => {
     if (key) void markUnread(session.id, key).catch((error: unknown) => {
       toast({ title: 'Could not mark unread', description: error instanceof Error ? error.message : undefined, variant: 'destructive' })
@@ -75,7 +77,7 @@ function useSessionItems(session: Session, { onAttach, onEnd, onDelete, onRename
   return [
     { label: 'Open editor in new window', act: () => openInNewWindow(editorPagePath(session.cwd, session.id)), shown: windows && editor },
     { label: 'Attach', act: onAttach, shown: hasLiveTerminal(session) },
-    { label: 'Mark unread', act: unread, shown: key && viewOf(live, waitFor(snapshot, session.id)) === 'idle' },
+    { label: 'Mark unread', act: unread, shown: !!key },
     { label: 'Rename', act: onRename, shown: true },
     { label: 'Restart', act: onRestart, shown: Boolean(session.restart_run_id) },
     { label: 'End session', act: onEnd, shown: !isDead },
