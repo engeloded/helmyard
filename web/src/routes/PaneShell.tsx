@@ -6,6 +6,8 @@ import { Toaster } from '@/components/Toaster'
 import { ToastProvider } from '@/components/ui/toast'
 import { PaneBar } from '@/components/workspace/PaneBar'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
+import { useBrowserRuntime } from '@/hooks/useBrowserRuntime'
+import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { useFleet } from '@/hooks/useFleet'
 import { usePane } from '@/hooks/usePane'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
@@ -47,10 +49,13 @@ export function PaneShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const isSession = pathname.startsWith('/sessions/') && pathname !== '/sessions/'
   const fillsPage = isSession || pathname === '/editor' || pathname === '/browser'
+  const touch = useCoarsePointer()
+  const browser = useBrowserRuntime(touch, /^\/(browser|setup|settings)(\/|$)/.test(pathname))
 
   const shell: ShellState = {
     daemonStatus,
     healthz,
+    browser,
     lastContactAgo,
     snapshot,
     servers,

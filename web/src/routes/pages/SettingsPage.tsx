@@ -13,6 +13,7 @@ import { CommandWarning, ConflictNote, LeaveDialog, PowerDialog, ProblemList, Re
 import { SettingsNav, type Mark } from '@/components/settings/SettingsNav'
 import { YamlEditor } from '@/components/settings/YamlEditor'
 import { EditorPanel } from '@/components/editor/EditorPanel'
+import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import { GitHubPanel } from '@/components/pulls/GitHubPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
 import { HooksPanel } from '@/components/setup/HooksPanel'
@@ -258,6 +259,7 @@ export function SettingsPage() {
                 )}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
+                {id === 'general' && <BrowserRuntimeCard />}
                 {id === 'general' && id === section && <GitHubPanel />}
                 {id === 'agents' && (
                   <OwnSettings

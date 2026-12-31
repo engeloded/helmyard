@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
 )
 
 // Removal is one uninstall.
@@ -65,6 +67,7 @@ func Uninstall(ctx context.Context, h *Host, r Removal) error {
 	}{
 		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"remote", u.undoRemote}, {"hooks", func(context.Context) error { return h.removeHooks(u.m) }},
 		{"tmux", func(ctx context.Context) error { return h.endTmux(ctx, u.p) }}, {"editor", u.removeEditor},
+		{"browser", func(context.Context) error { return browserruntime.New(u.p.data).Remove() }},
 		{"tasks", u.removeTasks},
 		{"linger", u.undoLinger}, {"peers", func(context.Context) error { u.removePeers(); return nil }}, {"data", u.deleteData}, {"program", u.removeProgram},
 	} {

@@ -20,6 +20,8 @@ export interface NavItem {
   needsGithub?: true
   /** There only when VS Code is installed. */
   needsEditor?: true
+  /** There only when Browser can open on this device. */
+  needsBrowser?: true
   /** Not in the dock of a touch screen, where there is room for a few only. */
   notInReach?: true
 }
@@ -30,15 +32,16 @@ export const NAV_ITEMS = [
   { label: 'Pull requests', short: 'PRs', to: '/pulls', match: 'exact', icon: GitPullRequest, needsGithub: true },
   { label: 'Tasks', to: '/tasks', match: 'prefix', icon: ListChecks, needsTasks: true },
   { label: 'Editor', to: '/editor', match: 'exact', icon: Code, needsEditor: true },
-  { label: 'Browser', to: '/browser', match: 'exact', icon: Globe, notInReach: true },
+  { label: 'Browser', to: '/browser', match: 'exact', icon: Globe, needsBrowser: true, notInReach: true },
   { label: 'Settings', to: '/settings', match: 'prefix', icon: SlidersHorizontal },
 ] as const satisfies readonly NavItem[]
 
 /** The destinations to show, which the daemon's configuration and what is installed decide. */
-export const navItems = (healthz: Healthz | null) =>
+export const navItems = (healthz: Healthz | null, canBrowse = false) =>
   NAV_ITEMS.filter(
     (item: NavItem) =>
-      (!item.needsTasks || healthz?.tasks === 'jira') && (!item.needsGithub || healthz?.github === 'on') && (!item.needsEditor || !!healthz?.editor?.installed),
+      (!item.needsTasks || healthz?.tasks === 'jira') && (!item.needsGithub || healthz?.github === 'on') &&
+      (!item.needsEditor || !!healthz?.editor?.installed) && (!item.needsBrowser || canBrowse),
   )
 
 /** With more pages than this a dock needs more room: a phone's has none for Resume, and beside the

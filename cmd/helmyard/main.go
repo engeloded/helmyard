@@ -37,7 +37,7 @@ const remoteUsage = `  helmyard remote                          set up an https 
 
 const usageText = `usage:
   helmyard install                         install for this user, or upgrade
-      [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license]
+      [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license] [--browser|--no-browser]
       [--no-service|--service] [--no-login] [--dry-run]
       [--listen ADDRESS [--public]]        open it to the network at once, over plain HTTP: whoever can read
                                            the traffic can run programs as you

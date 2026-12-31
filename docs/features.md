@@ -207,18 +207,18 @@ worktree in a temporary folder is taken only when you pick it. Of subagents, the
 
 ## Browser
 
-Open **Browser** from navigation or from Search on a phone. Enter a full HTTP or HTTPS URL and press Enter. On a
-desktop you can open Browser in a new Helmyard tab or in a split beside your work. Reload and **Open in external
-browser** use the last address you entered, including after you follow a link inside the embedded page.
+Install Chromium in **Settings → General → Browser** or during setup. Open **Browser** on a desktop from navigation, Search,
+or the workspace picker. You can open it here, in a new Helmyard tab, or beside a session. These views share one page and
+history on the daemon. Use **Take control** to move keyboard and pointer input to this view.
 
-For a development preview, enter the URL you can already open from the device where you opened Helmyard.
-For example, `http://localhost:3000` points to that device. The preview can use scripts, forms and same-origin
-API requests. Browser privacy settings can restrict its storage. Popups are blocked. The preview stays on the selected
-site, with browsers able to upgrade HTTP to HTTPS on the same host. Enter a new URL in the bar to switch sites.
+Enter an address such as `example.com` or `localhost:3000`, then press Enter or **Go**. Bare public names use HTTPS and
+bare local development names use HTTP. **Back** and **Refresh** act on the page. **DevTools** opens the matching Chromium
+inspector inside the pane.
 
-Some sites refuse embedding through their security headers, and an HTTPS Helmyard page may be unable to embed an
-HTTP preview. Use **Open in external browser** for an address Helmyard cannot frame, including IPv6 literals, or
-when a site needs unrestricted storage or a cross-site sign-in.
+The page runs in Chromium on the Helmyard host. `localhost:3000` reaches port 3000 on that host, including when you open
+a pane beside a connected server's session. The address bar asks before opening a local development origin. Public browsing
+and development origins have separate Chromium profiles and network scopes. Switching scopes starts a new history. If a
+site opens a sign-in window, Browser may show it inside the same pane. **Return** brings the original page back.
 
 ## Settings and looks
 

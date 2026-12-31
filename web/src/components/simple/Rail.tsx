@@ -52,7 +52,7 @@ function TileTip({ name, told, blocked }: { name: string; told: string; blocked:
 
 /** Rail is the sidebar collapsed to a column of tiles, one for each session. */
 export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
-  const { healthz, openPalette, daemonStatus, hasTabs } = useShell()
+  const { browser, healthz, openPalette, daemonStatus, hasTabs } = useShell()
   const source = useSessionSource()
   const list = useRef<HTMLDivElement>(null)
   const { isStill, holds } = useStill()
@@ -174,7 +174,7 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
       <div className="no-scrollbar grid min-h-14 auto-rows-max justify-items-center gap-1 overflow-y-auto border-t border-border pt-1.5">
         {!hasTabs && <NewTabButton sidebar side="right" />}
         {!hasTabs && <SidebarSplitMenu side="right" />}
-        <MoreMenu install={install} side="right" pages={navItems(healthz)} />
+        <MoreMenu install={install} side="right" pages={navItems(healthz, browser?.canBrowse)} />
       </div>
     </>
   )

@@ -23,7 +23,7 @@ installer inside. The program goes to `~/.local/bin/helmyard` and the service st
 installs. If tmux is missing or too old, it shows the command of brew, apt, dnf or pacman that gets it and runs it only if
 you say yes. Without a terminal it asks nothing. It never installs Homebrew.
 
-For unattended installs pass flags after `sh -s --`, such as `--hooks` or `--vscode --accept-vscode-license`. `--dry-run`
+For unattended installs pass flags after `sh -s --`, such as `--hooks`, `--vscode --accept-vscode-license`, or `--browser`. `--dry-run`
 only shows what would happen:
 
 ```sh
@@ -46,7 +46,7 @@ says why.
 
 A new install opens a short setup. It shows the agents it found, and you can add one that runs through a wrapper. Then it asks
 about permissions, your project folders, alerts, what happens to sessions after a reboot, the address to listen on, the shell
-and the colours, and whether a phone or another computer is to reach it ([Remote access](remote-access.md)). You can pass each step by. It offers VS Code in the browser, whose license you accept there. It also offers to
+and the colours, and whether a phone or another computer is to reach it ([Remote access](remote-access.md)). You can pass each step by. It offers VS Code in the browser, whose license you accept there, and the optional Chromium runtime for Browser. It also offers to
 install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
 alone.
@@ -59,6 +59,17 @@ helmyard doctor
 
 It checks tmux, the service, the agents and the configuration, and names the fix for what is wrong. It offers to run each
 agent once and to resume it, which costs a few tokens.
+
+### Chromium for Browser
+
+Setup and **Settings → General → Browser** can install the pinned Chromium runtime on the daemon host. The terminal
+installer also accepts `--browser` or `--no-browser`. Chromium uses the host's native sandbox and system libraries.
+If setup reports a missing dependency or an unavailable sandbox, fix the reported host prerequisite and retry from Settings.
+
+When a Helmyard upgrade brings a newer Chromium, the desktop app offers to update the installed runtime after reload.
+Choose **Update Chromium** or **Later**. You can still update from Settings later. Removing Chromium from Settings ends
+the Browser session and keeps its private profiles. Purging the Helmyard data directory removes the profiles too.
+
 
 ## On a server without a screen
 

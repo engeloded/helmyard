@@ -39,7 +39,7 @@ const ICON = 'h-4 w-4 shrink-0 text-muted-foreground'
 
 /** Picker asks what goes into a new pane: the sessions, those that wait first, and available pages. */
 export function Picker({ id, ws, desk, onNew, onFlash }: PickerProps) {
-  const { healthz } = useShell()
+  const { browser, healthz } = useShell()
   const source = useSessionSource()
   const [query, setQuery] = useState('')
   const [at, setAt] = useState(0)
@@ -67,7 +67,7 @@ export function Picker({ id, ws, desk, onNew, onFlash }: PickerProps) {
     }
   }
   const pages: Offer[] = [
-    ...navItems(healthz).map(({ to, label, icon: Icon }): Offer => ({
+    ...navItems(healthz, browser?.canBrowse).map(({ to, label, icon: Icon }): Offer => ({
       key: `page-${to}`,
       name: label,
       hint: to === '/editor' ? 'VS Code' : to === '/' ? 'What needs your attention' : undefined,

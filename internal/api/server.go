@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	nativebrowser "github.com/engeloded/helmyard/internal/browser"
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
@@ -188,6 +189,7 @@ type Server struct {
 	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
 	editorJob editorJob
+	browser   *nativebrowser.Manager
 	updateMu  sync.Mutex // admits Editor jobs and app update launches
 	now       func() time.Time
 	// configMu admits one writer of the configuration.
@@ -227,6 +229,7 @@ func New(cfg Config) (*Server, error) {
 	s.feed.snapshot = emptySnapshot()
 	s.codes.now = time.Now
 	if cfg.DataDir != "" {
+		s.browser = nativebrowser.New(cfg.DataDir)
 		s.results.dir = filepath.Join(cfg.DataDir, chatResultsFolder)
 		s.results.prune(time.Now().Add(-keepResults)) // they hold message text
 	}
@@ -325,6 +328,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.setupTable())
 	maps.Copy(table, s.hookTable())
 	maps.Copy(table, s.editorTable())
+	maps.Copy(table, s.browserTable())
 	maps.Copy(table, s.agentConfigTable())
 	maps.Copy(table, s.updateTable())
 	maps.Copy(table, s.peerTable())
@@ -347,7 +351,12 @@ func (s *Server) table() map[string]http.HandlerFunc {
 }
 
 // Stop refuses every further change and closes the WebSockets. Call Wait after it.
-func (s *Server) Stop() { s.gate.close() }
+func (s *Server) Stop() {
+	s.gate.close()
+	if s.browser != nil {
+		s.browser.Close()
+	}
+}
 
 // Wait returns when the changes that were under way are done and the WebSockets have ended.
 func (s *Server) Wait() { s.gate.wg.Wait() }

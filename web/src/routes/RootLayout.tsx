@@ -3,6 +3,7 @@ import { MoreHorizontal, Search } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ChromiumUpdateDialog } from '@/components/browser/ChromiumUpdateDialog'
 import { Canopy } from '@/components/Canopy'
 import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
@@ -33,15 +34,16 @@ import { useFleet } from '@/hooks/useFleet'
 import { useSeen } from '@/hooks/useSeen'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
-import { useEditorUpdatePrompt } from '@/hooks/useEditorUpdatePrompt'
-import { useUpdatePrompt } from '@/hooks/useUpdatePrompt'
+import { EDITOR_UPDATE_PROGRESS, useEditorUpdatePrompt } from '@/hooks/useEditorUpdatePrompt'
+import { HELMYARD_UPDATE_PROGRESS, useUpdatePrompt } from '@/hooks/useUpdatePrompt'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { useBrowserRuntime } from '@/hooks/useBrowserRuntime'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { TYPED_INTO, useHeightAboveKeyboard } from '@/lib/useHeightAboveKeyboard'
 import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
 import { useInstallPrompt } from '@/lib/useInstallPrompt'
 import { useSetupOffer } from '@/hooks/useSetupOffer'
-import { useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
+import { SW_UPDATE_OFFER, useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
 import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
 import { serverOf } from '@/lib/serverRef'
@@ -76,6 +78,10 @@ function LoggedIn() {
 /** After this long without the daemon, an update does not explain it any more: it has a minute to
  *  answer, and the older version another one. */
 const LONGEST_UPDATE_S = 240
+// Keep update progress and the service worker's Reload action ahead of the Chromium dialog.
+const CHROMIUM_BLOCKING_TOASTS = new Set([
+  HELMYARD_UPDATE_PROGRESS, EDITOR_UPDATE_PROGRESS, SW_UPDATE_OFFER,
+])
 
 // The shell keeps the daemon's liveness and the live snapshot across pages, and draws the header
 // and the dock around them.
@@ -121,6 +127,10 @@ function Shell() {
   const sidebar = useSidebar()
   const touchShell = useCoarsePointer()
   const showMobileShell = touchShell && !hasSidebar
+  const browser = useBrowserRuntime(touchShell)
+  const editorUpdating = healthz?.editor_update?.job?.running === true
+  const offerChromium = !touchShell && daemonStatus === 'up' && !isUpdating && !editorUpdating &&
+    !toasts.some(({ id }) => CHROMIUM_BLOCKING_TOASTS.has(id))
 
   // While the user types into the terminal with an on-screen keyboard, the shell ends above that
   // keyboard. On a touch screen the header and the tabs give their height to a live terminal or a chat; the page
@@ -158,6 +168,7 @@ function Shell() {
   const shell: ShellState = {
     daemonStatus,
     healthz,
+    browser,
     lastContactAgo,
     snapshot,
     servers,
@@ -216,7 +227,7 @@ function Shell() {
                 <div className="group/header-start flex min-w-0 items-center gap-2">
                   <BackButton />
                   {showMobileShell && <PhoneSessions onNew={(server) => launch(server, '[data-phone-sessions]')} />}
-                  <span className={cn(showMobileShell && (pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'), !showMobileShell && fillsPage && (navItems(healthz).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
+                  <span className={cn(showMobileShell && (pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'), !showMobileShell && fillsPage && (navItems(healthz, browser.canBrowse).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
                     <Brand />
                   </span>
                 </div>
@@ -363,6 +374,7 @@ function Shell() {
         {launchOn !== null && <LaunchDialog {...launchOn} onClose={() => setLaunchOn(null)} />}
         {resumeOpen && <ResumePicker onClose={() => setResumeOpen(false)} />}
 
+        <ChromiumUpdateDialog browser={browser} enabled={offerChromium} toast={toast} />
         {/* Toasts — app-global, owned by the shell */}
         <Toaster toasts={toasts} onDismiss={dismiss} />
       </ToastProvider>

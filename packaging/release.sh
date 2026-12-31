@@ -92,6 +92,8 @@ notices() {
         title "In the web pages: $(basename "$file" .txt)"
         cat "$file"
     done
+    title "Chromium DevTools frontend and dependencies, see source links in NOTICE"
+    tar -xOzf internal/browser/assets/devtools.tar.gz licenses
 }
 # Not in a pipe or a condition, where a failure would not end this script.
 notices >"$work/THIRD_PARTY_LICENSES"

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { LoaderCircle } from 'lucide-react'
 import { EditorSetup } from '@/components/editor/EditorSetup'
+import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import { AgentHooks } from '@/components/setup/AgentHooks'
 import { AgentsStep } from '@/components/setup/AgentsStep'
 import { AlertsStep } from '@/components/setup/AlertsStep'
@@ -126,6 +127,7 @@ export function SetupPage() {
           <AgentHooks hooks={hooks} />
           {hooksDone && <p>The hooks are in place, so Helmyard can tell when an agent needs you.</p>}
           {hasEditor && <EditorSetup editor={editor} />}
+          <BrowserRuntimeCard />
         </div>
       )
     } else if (name === 'This machine') {
