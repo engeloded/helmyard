@@ -577,37 +577,66 @@ async function scrollOnScreen(
   attachFailure: (bands: { time: number; band: number }[], start: number) => Promise<void>,
 ) {
   const start = performance.timeOrigin + performance.now()
-  const bands: { time: number; band: number }[] = []
-  const sample = async () => {
-    const band = await bandAtTop(image, green)
-    bands.push({ time: performance.timeOrigin + performance.now(), band })
-    return band
+  const observer = await image.evaluateHandle((frame: HTMLCanvasElement) => {
+    const pixelCanvas = document.createElement('canvas')
+    pixelCanvas.width = pixelCanvas.height = 1
+    const context = pixelCanvas.getContext('2d', { willReadFrequently: true })!
+    type Paint = { time: number; pixel: number[] }
+    const paints: Paint[] = []
+    let next: ((paint: Paint) => void) | undefined
+    let tick = requestAnimationFrame(read)
+    function read() {
+      const time = performance.timeOrigin + performance.now()
+      let pixel: number[] = []
+      if (frame.width >= 120 && frame.height > 20) {
+        context.drawImage(frame, 110, 20, 1, 1, 0, 0, 1, 1)
+        pixel = Array.from(context.getImageData(0, 0, 1, 1).data)
+      }
+      const paint = { time, pixel }
+      paints.push(paint)
+      next?.(paint)
+      next = undefined
+      tick = requestAnimationFrame(read)
+    }
+    return {
+      nextPaint: () => new Promise<Paint>((resolve) => { next = resolve }),
+      reset: () => { paints.length = 0 },
+      stop: () => {
+        cancelAnimationFrame(tick)
+        return paints
+      },
+    }
+  })
+  const sample = async () => bandFromPixel((await observer.evaluate((view) => view.nextPaint())).pixel, green)
+  const stop = async () => {
+    const paints = await observer.evaluate((view) => view.stop())
+    return paints.map(({ time, pixel }) => ({ time, band: bandFromPixel(pixel, green) }))
   }
   try {
     await expect.poll(sample).toBe(0)
     await image.hover()
-    const firstGestureSample = bands.length
+    await observer.evaluate((view) => view.reset())
     for (let step = 1; step <= 8; step++) {
       await page.mouse.wheel(0, bandHeight)
-      // Sample across paint ticks while a wheel gesture is in progress.
       for (let tick = 0; tick < 4; tick++) {
         await sample()
       }
     }
     await expect.poll(sample).toBe(8)
-    // The endpoint poll also observes real displayed motion. Count intermediate
-    // bands painted before the endpoint while Chromium drains the gesture.
-    const observed = bands.slice(firstGestureSample).map(({ band }) => band)
-    const intermediate = [...new Set(observed.filter((band) => band > 0 && band < 8))]
+    const bands = await stop()
+    const final = bands.findIndex(({ band }) => band === 8)
+    const intermediate = [...new Set(bands.slice(0, final).map(({ band }) => band).filter((band) => band > 0 && band < 8))]
     expect(intermediate, 'visible intermediate scroll positions').toEqual([...intermediate].sort((a, b) => a - b))
     expect(intermediate.length, 'visible intermediate scroll positions').toBeGreaterThanOrEqual(3)
   } catch (error) {
     try {
-      await attachFailure(bands, start)
+      await attachFailure(await stop(), start)
     } catch {
       console.warn('Could not save functional scroll diagnostics')
     }
     throw error
+  } finally {
+    await observer.dispose()
   }
 }
 
