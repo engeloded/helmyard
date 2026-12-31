@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openBrowserStream, readBrowserMessage, type BrowserApproval, type BrowserCommand, type BrowserState } from '@/api/browser'
+import { browserPaneID } from '@/lib/workspace/browserPane'
 
 export function useBrowserStream() {
   const [state, setState] = useState<BrowserState>()
@@ -39,7 +40,7 @@ export function useBrowserStream() {
 
   useEffect(() => {
     const picture = image.current
-    const stream = openBrowserStream()
+    const stream = openBrowserStream(browserPaneID())
     stream.binaryType = 'arraybuffer'
     socket.current = stream
     let frame = ''

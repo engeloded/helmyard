@@ -3,10 +3,10 @@ package browser
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -16,27 +16,39 @@ import (
 )
 
 const idlePeriod = 10 * time.Minute
+const maxPanes = 16
+const maxViews = 16
 
-// Manager owns one Chromium process, one network scope, and a set of authenticated views.
+// Manager owns Chromium processes and login-bound panes. Its mutex also protects
+// pane and process state, so a target cannot change owners during a command.
 type Manager struct {
-	store                    *browserruntime.Store
-	assetsMu                 sync.Mutex
-	assetsDir                string
-	assets                   map[string][]byte
-	dir                      string
-	mu                       sync.Mutex
-	closed                   bool
-	switching                bool
+	store     *browserruntime.Store
+	assetsMu  sync.Mutex
+	assetsDir string
+	assets    map[string][]byte
+	dir       string
+	mu        sync.Mutex
+	closed    bool
+	switching bool
+	job       RuntimeJob
+	work      context.Context
+	cancel    context.CancelFunc
+	denied    Denied
+	panes     map[string]*pane
+	processes map[*chromium]*browserProcess
+	failure   string
+}
+
+type pane struct {
+	*Manager
+	id, login                string
 	inspector                *Inspector
-	job                      RuntimeJob
-	work                     context.Context
-	cancel                   context.CancelFunc
 	child                    *chromium
-	scratch                  string
+	root, secondary          *pageTarget
+	frames                   map[string]string // iframe session -> owning root or popup session
 	policy                   scope
 	profile                  string
 	lastURL                  string
-	secondary                *pageTarget
 	views                    map[string]*View
 	owner                    string
 	idle                     *time.Timer
@@ -46,12 +58,17 @@ type Manager struct {
 	targetEpoch              uint64
 	width, height            int
 	pixelScaleX, pixelScaleY float64
-	failure                  string
 }
 
 func New(dataDir string) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Manager{store: browserruntime.New(dataDir), dir: filepath.Join(dataDir, "browser"), work: ctx, cancel: cancel, views: make(map[string]*View)}
+	return &Manager{store: browserruntime.New(dataDir), dir: filepath.Join(dataDir, "browser"),
+		work: ctx, cancel: cancel, panes: make(map[string]*pane), processes: make(map[*chromium]*browserProcess)}
+}
+
+func (m *Manager) newPane(id, login string) *pane {
+	return &pane{Manager: m, id: id, login: login, policy: scope{denied: m.denied}, profile: "public",
+		views: make(map[string]*View), frames: make(map[string]string), pixelScaleX: 1, pixelScaleY: 1}
 }
 
 // State describes the focused document. View and Control are specific to a viewer.
@@ -87,7 +104,7 @@ type pendingApproval struct {
 type View struct {
 	ID        string
 	Login     string
-	m         *Manager
+	p         *pane
 	wake      chan struct{}
 	done      chan struct{}
 	approval  *pendingApproval
@@ -100,7 +117,7 @@ func (v *View) Updates() <-chan struct{} { return v.wake }
 func (v *View) Done() <-chan struct{}    { return v.done }
 
 func (v *View) Snapshot() (State, []byte, *Approval, *Clipboard) {
-	m := v.m
+	m := v.p
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	state := m.state
@@ -120,7 +137,7 @@ func (v *View) Snapshot() (State, []byte, *Approval, *Clipboard) {
 }
 
 func (v *View) Close() error {
-	m := v.m
+	m := v.p
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.views[v.ID] == v {
@@ -129,33 +146,20 @@ func (v *View) Close() error {
 		if m.owner == v.ID {
 			m.owner = ""
 			m.endInspectorLocked()
+			for id := range m.views {
+				m.owner = id
+				break
+			}
 		}
-		if len(m.views) == 0 && m.child != nil {
-			m.idle = time.AfterFunc(idlePeriod, m.idleStop)
+		if len(m.views) == 0 {
+			m.setIdleLocked()
 		}
 		m.notifyLocked()
 	}
 	return nil
 }
 
-func (m *Manager) idleStop() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if len(m.views) == 0 {
-		m.stopLocked()
-	}
-}
-
-func (m *Manager) Close() {
-	m.cancel()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.closed = true
-	m.disconnectLocked()
-	m.stopLocked()
-}
-
-func (m *Manager) disconnectLocked() {
+func (m *pane) disconnectLocked() {
 	for id, view := range m.views {
 		close(view.done)
 		delete(m.views, id)
@@ -164,7 +168,7 @@ func (m *Manager) disconnectLocked() {
 	m.endInspectorLocked()
 }
 
-func (m *Manager) notifyLocked() {
+func (m *pane) notifyLocked() {
 	for _, view := range m.views {
 		select {
 		case view.wake <- struct{}{}:
@@ -173,95 +177,127 @@ func (m *Manager) notifyLocked() {
 	}
 }
 
-func (m *Manager) stopLocked() {
-	m.endInspectorLocked()
-	if m.idle != nil {
-		m.idle.Stop()
-		m.idle = nil
-	}
-	if m.child != nil {
-		m.child.close()
-		m.child = nil
-	}
-	if m.scratch != "" {
-		_ = os.RemoveAll(m.scratch)
-		m.scratch = ""
-	}
-	m.secondary = nil
-	m.targetEpoch++
-	m.width, m.height = 0, 0
-	m.pixelScaleX, m.pixelScaleY = 1, 1
-	m.frame = nil
-	m.sequence++
-	m.state = State{URL: m.lastURL}
+func (p *pane) setIdleLocked() {
+	p.clearIdleLocked()
+	var timer *time.Timer
+	timer = time.AfterFunc(idlePeriod, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.idle == timer && len(p.views) == 0 && p.panes[p.id] == p {
+			p.removeLocked()
+		}
+	})
+	p.idle = timer
 }
 
-func (m *Manager) startLocked(ctx context.Context) error {
-	if m.closed || m.switching || m.job.Running && m.job.Action == "remove" {
-		return errors.New("Browser is unavailable")
+func (p *pane) clearIdleLocked() {
+	if p.idle != nil {
+		p.idle.Stop()
+		p.idle = nil
 	}
-	pair, err := m.store.Active()
-	if err != nil {
-		return errors.New("Install Chromium in Settings to open Browser")
-	}
-	if err := os.MkdirAll(m.dir, 0700); err != nil {
-		return err
-	}
-	profiles := filepath.Join(m.dir, "profiles")
-	if err := markProfilesActive(profiles, pair.Version); err != nil {
-		return errors.New("Could not open the active Browser profiles")
-	}
-	scratch, err := newChromiumScratch()
-	if err != nil {
-		return err
-	}
-	if m.profile == "" {
-		m.profile = "public"
-	}
-	profile := filepath.Join(profiles, pair.Version, m.profile)
-	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
-	defer cancel()
-	child, err := launchChromium(ctx, pair, profile, scratch, m.policy)
-	if err != nil {
-		_ = os.RemoveAll(scratch)
-		m.failure = "Chromium could not start. Try reconnecting or check Browser in Settings."
-		return errors.New(m.failure)
-	}
-	m.child, m.scratch, m.failure = child, scratch, ""
-	if err := m.captureLocked(ctx, child.root); err != nil {
-		m.stopLocked()
-		return errors.New("Chromium could not start streaming")
-	}
-	if m.lastURL != "" {
-		_, _ = m.navigateLocked(ctx, m.lastURL)
-	}
-	go m.watch(child)
-	return nil
 }
 
-func (m *Manager) Attach(ctx context.Context, login string, denied Denied) (*View, error) {
+func (p *pane) removeLocked() {
+	delete(p.panes, p.id)
+	p.clearIdleLocked()
+	p.disconnectLocked()
+	p.stopLocked()
+}
+
+func (m *Manager) Close() {
+	m.cancel()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.closed = true
+	m.resetPanesLocked()
+}
+
+func (m *Manager) resetPanesLocked() {
+	for _, p := range m.panes {
+		p.removeLocked()
+	}
+}
+
+func (m *Manager) suspendPanesLocked() {
+	for _, p := range m.panes {
+		p.disconnectLocked()
+		p.stopLocked()
+		p.setIdleLocked()
+	}
+}
+
+var ErrPane = errors.New("Invalid Browser pane")
+
+func validPaneID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	_, err := base64.RawURLEncoding.DecodeString(id)
+	return err == nil
+}
+
+func (m *Manager) Attach(ctx context.Context, login, id string, denied Denied) (*View, error) {
+	if login == "" || !validPaneID(id) {
+		return nil, ErrPane
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	m.applyDeniedLocked(denied)
-	if len(m.views) >= 16 {
+	p := m.panes[id]
+	if p != nil && p.login != login {
+		return nil, ErrPane
+	}
+	if p == nil {
+		if len(m.panes) >= maxPanes {
+			return nil, errors.New("Too many Browser panes are open")
+		}
+		p = m.newPane(id, login)
+	}
+	if len(p.views) >= maxViews {
 		return nil, errors.New("Too many Browser views are open")
 	}
-	if m.child == nil {
-		if err := m.startLocked(ctx); err != nil {
+	if p.child == nil {
+		if err := p.startLocked(ctx); err != nil {
 			return nil, err
 		}
 	}
-	if m.idle != nil {
-		m.idle.Stop()
-		m.idle = nil
+	m.panes[id] = p
+	p.clearIdleLocked()
+	view := &View{ID: randomSecret(), Login: login, p: p, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	p.views[view.ID] = view
+	if p.owner == "" {
+		p.owner = view.ID
 	}
-	view := &View{ID: randomSecret(), Login: login, m: m, wake: make(chan struct{}, 1), done: make(chan struct{})}
-	m.views[view.ID] = view
-	if len(m.views) == 1 {
-		m.owner = view.ID
-	}
-	m.notifyLocked()
+	p.notifyLocked()
 	return view, nil
+}
+
+func (m *Manager) ClosePane(login, id string) error {
+	if login == "" || !validPaneID(id) {
+		return ErrPane
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p := m.panes[id]; p != nil {
+		if p.login != login {
+			return ErrPane
+		}
+		p.removeLocked()
+	}
+	return nil
+}
+
+func (m *Manager) CloseLogins(logins ...string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.panes {
+		if len(logins) == 0 || slices.Contains(logins, p.login) {
+			p.removeLocked()
+		}
+	}
 }
 
 func (m *Manager) ApplyDenied(denied Denied) {
@@ -272,7 +308,7 @@ func (m *Manager) ApplyDenied(denied Denied) {
 
 func (m *Manager) applyDeniedLocked(denied Denied) {
 	// Keep aliases observed by this daemon even when a client on another alias connects.
-	old := m.policy.denied
+	old := m.denied
 	for _, name := range denied.Hosts {
 		if name = normalizeHost(name); name != "" && !slices.Contains(old.Hosts, name) {
 			old.Hosts = append(slices.Clone(old.Hosts), name)
@@ -280,28 +316,24 @@ func (m *Manager) applyDeniedLocked(denied Denied) {
 	}
 	local := localAddresses()
 	slices.SortFunc(local, netip.Addr.Compare)
-	if slices.Equal(old.Ports, denied.Ports) && slices.Equal(old.Local, local) && slices.Equal(old.Hosts, m.policy.denied.Hosts) {
+	if slices.Equal(old.Ports, denied.Ports) && slices.Equal(old.Local, local) && slices.Equal(old.Hosts, m.denied.Hosts) {
 		return
 	}
-	m.stopLocked()
-	old.Ports, old.Local = slices.Clone(denied.Ports), local
-	m.policy.denied = old
-	m.policy.approved = nil
-	m.lastURL, m.profile, m.state = "", "public", State{}
-	m.disconnectLocked()
-	for _, view := range m.views {
-		view.approval, view.prompt = nil, nil
+	for child := range m.processes {
+		child.proxy.close()
 	}
-	m.notifyLocked()
+	m.resetPanesLocked()
+	old.Ports, old.Local = slices.Clone(denied.Ports), local
+	m.denied = old
 }
 
 func developmentProfile(origin string) string {
 	return fmt.Sprintf("dev-%x", sha256.Sum256([]byte(origin)))
 }
 
-func (m *Manager) activeTargetLocked() *pageTarget {
-	if m.secondary != nil {
-		return m.secondary
+func (p *pane) activeTargetLocked() *pageTarget {
+	if p.secondary != nil {
+		return p.secondary
 	}
-	return m.child.root
+	return p.root
 }

@@ -1,4 +1,4 @@
-import { isPage } from './address'
+import { isPage, pathOf } from './address'
 import { afterTabNumber, isSplit, type Pane, type Tab, type Workspace } from './state'
 import { clampRatio, leavesOf, type Tree } from './tree'
 
@@ -77,5 +77,7 @@ export function readWorkspace(text: string | null): Workspace | null {
 export const writeWorkspace = (ws: Workspace): string | null => {
   const { closed: _, next: __, ...rest } = ws
   const [tab] = ws.tabs
-  return isSplit(ws) || tab.name !== undefined || tab.number !== 1 || ws.nextTabNumber !== 2 ? JSON.stringify(rest) : null
+  // Preserve a Browser pane's identity when a split collapses to one page.
+  const hasBrowser = pathOf(ws.panes[tab.focused].href) === '/browser'
+  return isSplit(ws) || tab.name !== undefined || tab.number !== 1 || ws.nextTabNumber !== 2 || hasBrowser ? JSON.stringify(rest) : null
 }

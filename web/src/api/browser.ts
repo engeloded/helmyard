@@ -13,7 +13,8 @@ export interface BrowserRuntime {
 export const getBrowserRuntime = (signal: AbortSignal) => get<BrowserRuntime>('/browser/runtime', { signal })
 export const installBrowserRuntime = (version: string) => change<BrowserRuntime>('POST', '/browser/runtime/install', { version })
 export const removeBrowserRuntime = () => change<BrowserRuntime>('POST', '/browser/runtime/remove', {})
-export const openBrowserStream = () => new WebSocket(`${resolveWsBase()}/browser/stream`)
+export const openBrowserStream = (pane: string) => new WebSocket(`${resolveWsBase()}/browser/stream?pane=${pane}`)
+export const closeBrowserPane = (pane: string) => change('POST', `/browser/pane/close?pane=${pane}`)
 
 export function devToolsAddress(view: string): string {
   const socket = new URL(`${resolveWsBase()}/browser/inspect`)
