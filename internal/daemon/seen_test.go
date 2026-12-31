@@ -42,7 +42,7 @@ func TestASeenTurnWaitsNoMore(t *testing.T) {
 	if len(waits) != 1 || d.activity.now()[row.ID] != watcher.Finished {
 		t.Fatalf("before: %+v, %q", waits, d.activity.now()[row.ID])
 	}
-	r.check(d.store.SeeTurn(row.ID, row.ConversationID, time.Now()))
+	r.check(d.store.SeeTurn(row.ID, row.ConversationID, waits[0].TurnEnd))
 	stands := func(d *Daemon) {
 		t.Helper()
 		r.check(d.observe(ctx))
@@ -65,6 +65,20 @@ func TestASeenTurnWaitsNoMore(t *testing.T) {
 	r.check(d.Close())
 	d, err = Start(ctx, r.opts)
 	r.check(err)
+	stands(d)
+	end := d.activity.readEnds()[row.ID]
+	if end.Key == "" {
+		t.Fatal("the idle turn cannot be marked unread")
+	}
+	r.check(d.store.ReopenSeenTurn(row.ID, end.Seen))
+	r.check(d.Close())
+	d, err = Start(ctx, r.opts)
+	r.check(err)
+	r.check(d.observe(ctx))
+	if restored := d.Waits(); len(restored) != 1 || restored[0].TurnKey != end.Key || d.activity.now()[row.ID] != watcher.Finished {
+		t.Fatalf("reopened: %+v, %q", restored, d.activity.now()[row.ID])
+	}
+	r.check(d.store.SeeTurn(row.ID, row.ConversationID, waits[0].TurnEnd))
 	stands(d)
 	r.check(d.Close())
 }

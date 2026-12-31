@@ -27,6 +27,7 @@ var forwarded = []string{
 	"POST /api/sessions/{id}/resume",
 	"POST /api/sessions/{id}/restart",
 	"POST /api/sessions/{id}/seen",
+	"POST /api/sessions/{id}/unread",
 	"POST /api/sessions/{id}/kill",
 	"GET /api/sessions/{id}/about",
 	"GET /api/sessions/{id}/git",

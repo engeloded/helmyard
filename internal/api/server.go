@@ -89,6 +89,8 @@ type Config struct {
 	Paused func() map[string]harness.Limit
 	// Activity says how each session stands; nil knows of none.
 	Activity func() map[string]watcher.Activity
+	// SeenEnds gives the read turns still standing in idle sessions.
+	SeenEnds func() map[string]SeenEnd
 	Bell     *notifier.InApp
 	// AlertSwitches are the kinds of alert that the user wants; nil has none to choose.
 	AlertSwitches *notifier.Switches
@@ -284,6 +286,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"POST /api/sessions/{id}/resume":          s.resume,
 		"POST /api/sessions/{id}/restart":         s.restartSession,
 		"POST /api/sessions/{id}/seen":            s.seen,
+		"POST /api/sessions/{id}/unread":          s.unread,
 		"POST /api/sessions/{id}/kill":            s.kill,
 		"GET /api/sessions/{id}/terminal":         s.terminal,
 		"GET /api/sessions/{id}/terminal/check":   s.terminalCheck,

@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 // maxWaitKey bounds the key of a wait that a page names.
@@ -40,6 +42,59 @@ func (s *Server) seen(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// SeenEnd identifies a finished turn that an idle session can put back in Finished.
+type SeenEnd struct {
+	Key  string
+	Seen store.SeenTurn
+}
+
+func (s *Server) seenEnds() map[string]SeenEnd {
+	if s.cfg.SeenEnds == nil {
+		return nil
+	}
+	return s.cfg.SeenEnds()
+}
+
+func (end SeenEnd) keyFor(live Live) string {
+	if live.Activity == watcher.Idle && !live.AgentExited && live.Paused == nil && end.Seen.ConversationID == live.SessionID {
+		return end.Key
+	}
+	return ""
+}
+
+func (s *Server) unread(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Key string `json:"key"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if body.Key == "" || len(body.Key) > maxWaitKey {
+		writeError(w, r, invalidRequest("key must have 1 to 300 characters"))
+		return
+	}
+	_, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	id := r.PathValue("id")
+	if _, err := s.cfg.Store.GetSession(id); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	end := s.seenEnds()[id]
+	if end.Key != body.Key {
+		writeError(w, r, store.ErrStateChanged)
+		return
+	}
+	if err := s.cfg.Store.ReopenSeenTurn(id, end.Seen); err != nil {
+		writeError(w, r, err)
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

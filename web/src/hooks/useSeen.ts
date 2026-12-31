@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { markSeen } from '@/api/client'
+import { markSeen } from '@/api/seen'
 import type { ServerStatus } from '@/api/servers'
 import { APIError, type Snapshot } from '@/api/types'
 import { serverOf, splitRef } from '@/lib/serverRef'
@@ -51,8 +51,15 @@ export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[], min
   const looking = visible && present
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set())
   const openWait = open ? waitFor(snapshot, open) : undefined
+  const idleEnd = snapshot?.sessions.find((session) => session.id === open)?.seen_end_key
+  // A read turn put back in Finished stays there while its page is already open.
+  const [readHere, setReadHere] = useState<{ ref: string; key: string }>()
+  const alreadyOpen = readHere?.ref === open ? readHere : undefined
+  if (open && idleEnd && idleEnd !== alreadyOpen?.key) setReadHere({ ref: open, key: idleEnd })
+  else if (readHere && !alreadyOpen) setReadHere(undefined)
+  const putBack = !!alreadyOpen && openWait?.turn_key === alreadyOpen.key
   // In the same render, so that a turn that ends while the page is open never shows as finished.
-  if (looking && openWait?.asks === 'message' && !seen.has(openWait.key)) setSeen(new Set([...seen, openWait.key]))
+  if (looking && openWait?.asks === 'message' && !putBack && !seen.has(openWait.key)) setSeen(new Set([...seen, openWait.key]))
   // A key that the server no longer lists is of no more use.
   if (snapshot && seen.size > 0) {
     const listed = new Set(snapshot.needs_you.map((wait) => wait.key))

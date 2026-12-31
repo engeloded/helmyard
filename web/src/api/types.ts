@@ -49,6 +49,8 @@ export interface Session {
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
   activity?: Activity
+  /** The finished turn that can be marked unread. */
+  seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
   last_activity?: string
@@ -125,6 +127,8 @@ export type Activity = 'needs_you' | 'finished' | 'working' | 'idle'
 
 /** One thing that waits for the user. */
 export interface Wait {
+  /** Identifies a completed turn even if its marker changes. */
+  turn_key?: string
   key: string
   name: string
   ledger_id?: string
