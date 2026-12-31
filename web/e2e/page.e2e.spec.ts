@@ -139,8 +139,8 @@ test('a new version is told of once, also when a later one follows', async ({ co
     const cookies = (JSON.parse(fs.readFileSync(process.env.HELMYARD_E2E_STORAGE!, 'utf8')) as { cookies: { name: string; value: string }[] }).cookies
     await context.addCookies(cookies.map(({ name, value }) => ({ name, value, url })))
     const pages = [await context.newPage(), await context.newPage()]
-    // The second tab starts with an active worker, so its Reload action follows the update path.
-    const [, page] = pages
+    // The first tab starts without a controller, then stays open across upgrades.
+    const [page, other] = pages
     const helmyardOffer = page.getByText('Helmyard 9.1.0 is available', { exact: true })
     const editorOffer = page.getByText('VS Code 9.1.0 is available', { exact: true })
     if (!isMobile) {
@@ -172,26 +172,78 @@ test('a new version is told of once, also when a later one follows', async ({ co
         await expect(told(page)).toHaveCount(1)
       }
     }
-    if (isMobile) return
-    const runtime = page.waitForResponse(async (answer) =>
-      new URL(answer.url()).pathname === '/api/browser/runtime' && (await answer.json()).offered === offered,
-    )
-    chromiumOffer = offered
-    await runtime
     const prompt = page.getByRole('alertdialog', { name: `Chromium ${offered} is available` })
-    await expect(helmyardOffer).toBeVisible()
-    await expect(editorOffer).toBeVisible()
-    await expect(told(page)).toBeVisible()
-    await expect(prompt).toHaveCount(0)
+    if (!isMobile) {
+      const runtime = page.waitForResponse(async (answer) =>
+        new URL(answer.url()).pathname === '/api/browser/runtime' && (await answer.json()).offered === offered,
+      )
+      chromiumOffer = offered
+      await runtime
+      await expect(helmyardOffer).toBeVisible()
+      await expect(editorOffer).toBeVisible()
+      await expect(told(page)).toBeVisible()
+      await expect(prompt).toHaveCount(0)
+    }
 
+    await page.evaluate(async () => {
+      const waiting = (await navigator.serviceWorker.getRegistration())?.waiting
+      if (!waiting) throw new Error('Expected a waiting service worker before Reload')
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (navigator.serviceWorker.controller === waiting) sessionStorage.setItem('updated-before-reload', 'yes')
+      })
+    })
+    const otherLoadedAt = await other.evaluate(() => performance.timeOrigin)
     const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
     await page.getByRole('button', { name: 'Reload', exact: true }).click()
     await reloaded
-    await expect(page.getByRole('heading', { level: 1, name: 'Overview', includeHidden: true })).toBeVisible()
-    await expect(helmyardOffer).toBeVisible()
-    await expect(editorOffer).toBeVisible()
-    await expect(prompt).toBeVisible()
-    await expect(prompt.getByRole('button', { name: 'Update Chromium', exact: true })).toHaveCount(1)
+    expect(await page.evaluate(() => sessionStorage.getItem('updated-before-reload'))).toBe('yes')
+    await expect(told(page)).toHaveCount(0)
+    await expect(told(other)).toBeVisible()
+    expect(await other.evaluate(() => performance.timeOrigin)).toBe(otherLoadedAt)
+
+    // A second tab may still offer the update after the worker has activated.
+    const otherReloaded = other.waitForEvent('framenavigated', (frame) => frame === other.mainFrame())
+    await other.getByRole('button', { name: 'Reload', exact: true }).click()
+    await otherReloaded
+    await expect(told(other)).toHaveCount(0)
+
+    if (!isMobile) {
+      await expect(page.getByRole('heading', { level: 1, name: 'Overview', includeHidden: true })).toBeVisible()
+      await expect(helmyardOffer).toBeVisible()
+      await expect(editorOffer).toBeVisible()
+      await expect(prompt).toBeVisible()
+      await expect(prompt.getByRole('button', { name: 'Update Chromium', exact: true })).toHaveCount(1)
+    }
+
+    // A hard refresh bypasses the worker for this document, even after activation.
+    chromiumOffer = installed
+    await other.waitForLoadState('load')
+    const cdp = await context.newCDPSession(other)
+    await Promise.all([other.waitForEvent('load'), cdp.send('Page.reload', { ignoreCache: true })])
+    await cdp.detach()
+    expect(await other.evaluate(() => navigator.serviceWorker.controller)).toBeNull()
+    deploy = 3
+    await page.evaluate(async () => {
+      await (await navigator.serviceWorker.getRegistration())!.update()
+    })
+    await expect(told(other)).toBeVisible()
+    await other.evaluate(async () => {
+      const waiting = (await navigator.serviceWorker.getRegistration())?.waiting
+      if (!waiting) throw new Error('Expected a waiting service worker after the hard refresh')
+      const recordUpdate = () => {
+        if (waiting.state === 'activated' || navigator.serviceWorker.controller === waiting) {
+          sessionStorage.setItem('updated-after-hard-refresh', 'yes')
+        }
+      }
+      waiting.addEventListener('statechange', recordUpdate)
+      navigator.serviceWorker.addEventListener('controllerchange', recordUpdate)
+    })
+    const hardRefreshTabReloaded = other.waitForEvent('framenavigated', (frame) => frame === other.mainFrame())
+    await other.getByRole('button', { name: 'Reload', exact: true }).click()
+    await hardRefreshTabReloaded
+    expect(await other.evaluate(() => sessionStorage.getItem('updated-after-hard-refresh'))).toBe('yes')
+    await other.waitForFunction(() => navigator.serviceWorker.controller !== null)
+    await expect(told(other)).toHaveCount(0)
   } finally {
     hop.closeAllConnections()
     hop.close()
