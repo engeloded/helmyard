@@ -523,25 +523,6 @@ jobs:
               --project chromium --project firefox --grep-invert @browser-motion
           go tool covdata textfmt -i="$RUNNER_TEMP/helmyard-browser-cover" -o="$RUNNER_TEMP/browser-hosted.cov"
           test -s "$RUNNER_TEMP/browser-hosted.cov"
-      - name: Compare displayed scroll motion with direct Chromium
-        if: ${{ !cancelled() && steps.browser-viewers.outcome == 'success' }}
-        env:
-          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
-          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-results
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
-        run: |
-          web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
-            --project chromium --grep @browser-motion
-          for scenario in ordinary iframe-churn iframe-burst; do
-            test -n "$(find "$HELMYARD_INSPECTOR_RESULTS" -name "$scenario-scroll-motion.json" -print -quit)"
-          done
-      - name: Upload Browser scroll measurements
-        if: always() && matrix.runner == 'ubuntu-22.04'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1
-        with:
-          name: browser-scroll-motion
-          path: ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
-          if-no-files-found: warn
       - name: Upload hosted Browser scroll diagnostics
         if: failure() && steps.browser-viewers.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1
@@ -563,6 +544,51 @@ jobs:
             ${{ runner.temp }}/browser-native.cov
             ${{ runner.temp }}/browser-hosted.cov
           if-no-files-found: error
+
+  # Measure release-mode Browser with its own runner and no coverage process.
+  browser-motion:
+    name: Browser / visible scroll motion
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb56c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build Helmyard
+        run: make build
+      - name: Install Browser test dependencies
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux
+          web/node_modules/.bin/playwright install --with-deps chromium
+      - name: Compare displayed scroll motion with direct Chromium
+        env:
+          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-results
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: |
+          web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
+            --project chromium --grep @browser-motion
+          for scenario in ordinary iframe-churn iframe-burst; do
+            test -n "$(find "$HELMYARD_INSPECTOR_RESULTS" -name "$scenario-scroll-motion.json" -print -quit)"
+          done
+      - name: Upload Browser scroll measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-scroll-motion
+          path: ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
+          if-no-files-found: warn
 
   coverage-go:
     name: Go coverage
@@ -626,6 +652,7 @@ jobs:
       - install
       - security
       - browser-native
+      - browser-motion
       - coverage-go
     runs-on: ubuntu-24.04
     timeout-minutes: 5
