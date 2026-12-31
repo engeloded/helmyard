@@ -114,8 +114,8 @@ func TestBrowserInboxCoalescesPresentationEvents(t *testing.T) {
 			t.Fatalf("browser inbox overflow while delivering %s", method)
 		}
 	}
-	deliver("other", "Page.screencastFrame", `{"sessionId":5,"data":"other"}`)
-	deliver("page", "Page.screencastFrame", `{"sessionId":4,"data":"old"}`)
+	deliver("other", "Page.screencastFrame", `{"sessionId":5,"data":"b3RoZXI="}`)
+	deliver("page", "Page.screencastFrame", `{"sessionId":4,"data":"b2xk"}`)
 	for range 180 {
 		deliver("page", "Page.frameNavigated", `{"frame":{"id":"child","parentId":"root"}}`)
 		deliver("page", "Page.navigatedWithinDocument", `{"frameId":"root"}`)
@@ -123,7 +123,7 @@ func TestBrowserInboxCoalescesPresentationEvents(t *testing.T) {
 	deliver("", "Target.attachedToTarget", `{"sessionId":"page"}`)
 	deliver("page", "Page.navigatedWithinDocument", `{"frameId":"root","url":"https://example.test/"}`)
 	deliver("page", "Page.loadEventFired", `{}`)
-	deliver("page", "Page.screencastFrame", `{"sessionId":4,"data":"latest"}`)
+	deliver("page", "Page.screencastFrame", `{"sessionId":4,"data":"bGF0ZXN0"}`)
 	deliver("page", "Page.javascriptDialogOpening", `{}`)
 	deliver("", "Target.detachedFromTarget", `{"sessionId":"page"}`)
 	pipe.deliver(cdpMessage{ID: 7})
@@ -149,9 +149,9 @@ func TestBrowserInboxCoalescesPresentationEvents(t *testing.T) {
 			t.Fatalf("event = %+v (open = %t), want %+v", got, ok, expected)
 		}
 	}
-	for _, data := range []string{`{"sessionId":5,"data":"other"}`, `{"sessionId":4,"data":"latest"}`} {
+	for _, data := range []string{"other", "latest"} {
 		frame, ok := pipe.nextBrowserFrame(ctx)
-		if !ok || string(frame.Params) != data {
+		if !ok || string(frame.image.data) != data || frame.Params != nil {
 			t.Fatalf("frame = %+v (open = %t), want %s", frame, ok, data)
 		}
 	}
@@ -474,7 +474,7 @@ func TestCDPAcknowledgesFramesWithPendingLifecycle(t *testing.T) {
 	for _, event := range []string{
 		`{"method":"Target.attachedToTarget","params":{"sessionId":"attaching"}}`,
 		`{"method":"Page.screencastFrame","sessionId":"page","params":{"sessionId":7,"data":"first"}}`,
-		`{"method":"Page.screencastFrame","sessionId":"page","params":{"sessionId":7,"data":"latest"}}`,
+		`{"method":"Page.screencastFrame","sessionId":"page","params":{"sessionId":7,"data":"bGF0ZXN0"}}`,
 	} {
 		if _, err := fmt.Fprint(eventWriter, event, "\x00"); err != nil {
 			t.Fatal(err)
@@ -521,5 +521,24 @@ func TestBrowserFramesKeepTheirTurnWhenReplaced(t *testing.T) {
 	}
 	if queue.bytes != 0 || len(queue.pending) != 0 {
 		t.Fatal("visual inbox retained budget after draining")
+	}
+}
+
+func TestCDPAcknowledgesInvalidScreencastPayloads(t *testing.T) {
+	pipe := &cdpPipe{
+		browser: newBrowserEvents(), done: make(chan struct{}), acks: make(chan []byte, maxScreencastACKs),
+	}
+	for _, params := range []string{
+		`{"data":"invalid base64","sessionId":7}`,
+		`{"data":{"unexpected":"image"},"sessionId":7}`,
+		`{"data":"AA==","metadata":{"deviceWidth":"invalid"},"sessionId":7}`,
+	} {
+		event := cdpEvent{Session: "page", Method: "Page.screencastFrame", Params: []byte(params)}
+		if !pipe.deliver(cdpMessage{cdpEvent: event}) {
+			t.Fatal("invalid image interrupted CDP delivery")
+		}
+	}
+	if len(pipe.acks) != 3 || pipe.browser.frames.Len() != 0 {
+		t.Fatalf("invalid images queued %d ACKs and %d visual frames", len(pipe.acks), pipe.browser.frames.Len())
 	}
 }

@@ -9,13 +9,12 @@ type WheelProbe = {
 type Frame = { time: number; data: string }
 type Sample = { time: number; position: number }
 const tickMs = 1000 / 60
-const turnAt = 60
 const delta = 24
-const inputs = Array.from({ length: 90 }, (_, i) => i < turnAt ? delta : -delta)
 const turnPauseMs = 120
 export const motionSettleBudgetMs = 260
 
-export async function measureMotion(page: Page, box: Box, screenWidth: number, canvas?: Locator) {
+export async function measureMotion(page: Page, box: Box, screenWidth: number, canvas?: Locator, durationScale = 1) {
+  const turnAt = 60 * durationScale
   await page.bringToFront()
   await page.setViewportSize(page.viewportSize()!)
   const cursor = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
@@ -42,7 +41,7 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
       format: 'jpeg', quality: 80, maxWidth: 1100, maxHeight: 850, everyNthFrame: 1,
     })
     await Promise.race([ready, delay(2_000).then(() => { throw new Error('No initial compositor frame') })])
-    const inputTimes = await sendGesture(cdp, cursor)
+    const inputTimes = await sendGesture(cdp, cursor, turnAt)
     // Keep observing through the settling budget after the last input.
     await delay(motionSettleBudgetMs)
     await cdp.send('Page.stopScreencast')
@@ -50,7 +49,7 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
     const samples = await readPixels(page, frames, box, screenWidth, probe?.geometry)
     samples.push(initial!)
     samples.sort((a, b) => a.time - b.time)
-    return { metrics: summarize(samples, inputTimes), samples, inputTimes, wheel: probe?.wheel, geometry: probe?.geometry }
+    return { metrics: summarize(samples, inputTimes, turnAt), samples, inputTimes, wheel: probe?.wheel, geometry: probe?.geometry }
   } finally {
     await cdp.detach()
   }
@@ -100,7 +99,8 @@ function stopCanvasProbe(canvas: Locator) {
   })
 }
 
-async function sendGesture(cdp: CDPSession, cursor: { x: number; y: number }) {
+async function sendGesture(cdp: CDPSession, cursor: { x: number; y: number }, turnAt: number) {
+  const inputs = Array.from({ length: turnAt * 1.5 }, (_, i) => i < turnAt ? delta : -delta)
   const times: number[] = []
   const messages: Promise<{ error: unknown } | undefined>[] = []
   const start = performance.now()
@@ -148,7 +148,7 @@ async function readPixels(page: Page, frames: Frame[], box: Box, screenWidth: nu
   }, { frames, box, screenWidth, geometry })
 }
 
-function summarize(samples: Sample[], inputsAt: number[]) {
+function summarize(samples: Sample[], inputsAt: number[], turnAt: number) {
   const start = inputsAt[0]
   const endDown = inputsAt[turnAt - 1] + tickMs
   const reversal = inputsAt[turnAt]
@@ -174,7 +174,7 @@ function summarize(samples: Sample[], inputsAt: number[]) {
     distance: (i < turnAt ? i + 1 : (2 * turnAt - i - 1)) * delta,
   // Exclude the reversal and the final endpoints. Landing exactly is measured
   // separately from lag at intermediate texture positions.
-  })).filter((_, i) => (i + 1) % 5 === 0 && i + 1 !== turnAt && i + 1 !== inputs.length)
+  })).filter((_, i) => (i + 1) % 5 === 0 && i + 1 !== turnAt && i + 1 !== inputsAt.length)
   const lag = target.map(({ time, down, distance }) => {
     const position = initial!.position + distance
     const visible = (down ? rising : falling).find((frame) => frame.time >= time &&
@@ -189,6 +189,7 @@ function summarize(samples: Sample[], inputsAt: number[]) {
     compositorSamplesPerSecond: round(arrivals),
     firstMs: round((motion[0]?.time ?? last + motionSettleBudgetMs) - start),
     landmarkP95Ms: round(p95(lag)),
+    landmarkMaxMs: round(Math.max(...lag)),
     downFrames: down.length,
     upFrames: up.length,
     upActiveFrames: reverseMotion.length,

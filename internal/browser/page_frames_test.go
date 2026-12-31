@@ -88,13 +88,13 @@ func TestScreencastPaintDoesNotWaitForIframeSetup(t *testing.T) {
 func TestScreencastIgnoresDequeuedFrameFromPreviousCapture(t *testing.T) {
 	m := New(t.TempDir())
 	defer m.cancel()
-	pipe := &cdpPipe{browser: newBrowserEvents(), done: make(chan struct{})}
+	pipe := &cdpPipe{browser: newBrowserEvents(), done: make(chan struct{}), acks: make(chan []byte, maxScreencastACKs)}
 	child := &chromium{pipe: pipe}
 	returning := frameTestPane(m, child, "returning")
 	m.processes[child] = &browserProcess{child: child, panes: map[*pane]struct{}{returning: {}}}
 	jpegBytes, frame := frameTestJPEG(t)
 	event := cdpEvent{Session: returning.root.Session, Method: "Page.screencastFrame", Params: frame}
-	if !pipe.browser.offer(event) {
+	if !pipe.deliver(cdpMessage{cdpEvent: event}) {
 		t.Fatal("previous frame not accepted")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -111,7 +111,7 @@ func TestScreencastIgnoresDequeuedFrameFromPreviousCapture(t *testing.T) {
 		t.Fatal("frame from the previous capture replaced the new view")
 	}
 
-	if !pipe.browser.offer(event) {
+	if !pipe.deliver(cdpMessage{cdpEvent: event}) {
 		t.Fatal("new frame not accepted")
 	}
 	fresh, ok := pipe.nextBrowserFrame(ctx)
@@ -226,11 +226,8 @@ func TestScreencastRejectsOutOfOrderCompositorFrames(t *testing.T) {
 	if !ok {
 		t.Fatal("newer pending frame was lost")
 	}
-	var image struct {
-		Metadata struct{ MonotonicTimestamp float64 }
-	}
-	if err := json.Unmarshal(event.Params, &image); err != nil || image.Metadata.MonotonicTimestamp != 22 {
-		t.Fatalf("pending image has timestamp %v, want 22 (%v)", image.Metadata.MonotonicTimestamp, err)
+	if event.capture.Monotonic != 22 {
+		t.Fatalf("pending image has timestamp %v, want 22", event.capture.Monotonic)
 	}
 	// Metadata is optional. A stream without it must keep painting.
 	offerTimestampTestFrame(t, child, pane, time.Time{}, 0)

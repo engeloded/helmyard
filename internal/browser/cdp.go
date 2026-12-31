@@ -30,6 +30,7 @@ type cdpEvent struct {
 	Params        json.RawMessage `json:"params"`
 	frameSequence uint64
 	capture       compositorCapture
+	image         screencastImage
 }
 
 type cdpMessage struct {
@@ -50,7 +51,7 @@ type cdpSubscription struct {
 }
 
 func (event cdpEvent) size() int64 {
-	return int64(len(event.Session) + len(event.Method) + len(event.Params))
+	return int64(len(event.Session) + len(event.Method) + len(event.Params) + len(event.image.data))
 }
 
 // offer runs on the shared CDP reader and must never wait for a subscriber.
@@ -196,6 +197,11 @@ func (p *cdpPipe) read() {
 }
 
 func (p *cdpPipe) deliver(msg cdpMessage) bool {
+	isFrame := msg.ID == 0 && msg.Method == "Page.screencastFrame" && p.browser != nil
+	var frame screencastParams
+	if isFrame {
+		frame = decodeScreencast(msg.Params)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	select {
@@ -219,21 +225,56 @@ func (p *cdpPipe) deliver(msg cdpMessage) bool {
 	if p.browser == nil {
 		return true
 	}
-	if msg.Method == "Page.screencastFrame" {
-		var frame struct {
-			ID       *int              `json:"sessionId"`
-			Metadata compositorCapture `json:"metadata"`
-		}
-		if json.Unmarshal(msg.Params, &frame) != nil || frame.ID == nil {
+	if isFrame {
+		if frame.ID == nil {
 			return true
 		}
-		msg.capture = frame.Metadata
-		msg.capture.received = time.Now()
 		if !p.admitACK(msg.Session, *frame.ID) {
 			return false
 		}
+		if len(frame.Data) == 0 {
+			return true
+		}
+		msg.Params = nil
+		msg.capture = frame.Metadata.compositorCapture
+		msg.image = screencastImage{data: frame.Data, width: frame.Metadata.DeviceWidth, height: frame.Metadata.DeviceHeight}
 	}
 	return p.browser.offer(msg.cdpEvent)
+}
+
+type screencastParams struct {
+	ID       *int   `json:"sessionId"`
+	Data     []byte `json:"data"`
+	Metadata struct {
+		compositorCapture
+		DeviceWidth, DeviceHeight float64
+	} `json:"metadata"`
+}
+
+type screencastImage struct {
+	data          []byte
+	width, height float64
+}
+
+func decodeScreencast(params json.RawMessage) screencastParams {
+	received := time.Now()
+	var frame screencastParams
+	if err := json.Unmarshal(params, &frame); err != nil {
+		// A malformed image or its metadata must not use up a slot in Chromium's
+		// screencast window if its acknowledgment ID is still valid.
+		var ack struct {
+			ID *int `json:"sessionId"`
+		}
+		if json.Unmarshal(params, &ack) != nil {
+			return screencastParams{}
+		}
+		return screencastParams{ID: ack.ID}
+	}
+	frame.Metadata.received = received
+	if len(frame.Data) > maxJPEGBytes {
+		frame.Data = nil
+	}
+	return frame
 }
 
 func (p *cdpPipe) call(ctx context.Context, session, method string, params, out any) error {

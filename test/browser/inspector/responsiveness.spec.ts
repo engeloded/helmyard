@@ -148,6 +148,7 @@ async function measureTrial(
   try {
     await page.bringToFront()
     const split = scenario !== 'ordinary'
+    const durationScale = split ? 1 : 2
     const url = fixture.origin + '/measure?workload=' + scenario + '&'
     fixture.resetViewport('streamed')
     fixture.resetScrollEnds()
@@ -166,7 +167,7 @@ async function measureTrial(
     }
     await direct.goto(url + 'view=direct')
     await expect.poll(() => direct.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual(viewport)
-    const control = await measureMotion(direct, { x: 0, y: 0, ...viewport }, viewport.width)
+    const control = await measureMotion(direct, { x: 0, y: 0, ...viewport }, viewport.width, undefined, durationScale)
     let directChurn: Record<string, string> | undefined
     if (second) {
       await expect.poll(fixture.churned).toBe(true)
@@ -179,7 +180,7 @@ async function measureTrial(
     expect(fixture.viewport('streamed'), 'matched content viewport at stream start').toEqual(viewport)
     expect(await rasterSize(image), 'stable output raster at stream start').toEqual(raster)
     const rect = (await image.boundingBox())!
-    const streamed = await measureMotion(page, rect, viewport.width, image).catch(async (error) => {
+    const streamed = await measureMotion(page, rect, viewport.width, image, durationScale).catch(async (error) => {
       await capture(page, info, scenario + '-trial-' + trial + '-scroll-capture-failure')
       throw error
     })
@@ -331,8 +332,8 @@ type MotionMetrics = Awaited<ReturnType<typeof measureMotion>>['metrics']
 // burst deliberately blocks the renderer and uses separate recovery limits.
 const motionLimits = {
   ordinary: {
-    direct: { first: 75, turn: 75, lag: 95, down: 45, gap: 45, stall: 75 },
-    streamed: { first: 110, turn: 110, lag: 125, down: 40, gap: 55, stall: 105 },
+    direct: { first: 75, turn: 75, lag: 95, down: 90, gap: 45, stall: 75 },
+    streamed: { first: 110, turn: 110, lag: 125, down: 80, gap: 55, stall: 105 },
     added: { first: 50, turn: 55, lag: 50, gap: 34, stall: 50, jump: 48 },
     cadence: .75,
   },
@@ -353,8 +354,9 @@ const motionLimits = {
 function checkTrial(scenario: MotionScenario, trial: number, direct: MotionMetrics, streamed: MotionMetrics) {
   const limits = motionLimits[scenario]
   const subject = scenario + ' trial ' + trial
-  checkMotionPath(subject + ' direct', direct, limits.direct)
-  checkMotionPath(subject + ' streamed', streamed, limits.streamed, scenario === 'iframe-burst')
+  const durationScale = scenario === 'ordinary' ? 2 : 1
+  checkMotionPath(subject + ' direct', direct, limits.direct, durationScale)
+  checkMotionPath(subject + ' streamed', streamed, limits.streamed, durationScale, scenario === 'iframe-burst')
   expect.soft(streamed.downJumpPx, subject + ' added largest visible downward jump (px)')
     .toBeLessThanOrEqual(direct.downJumpPx + limits.added.jump)
 }
@@ -366,6 +368,7 @@ function summarizeTrials(trials: MotionTrial[]) {
     firstMs: s.firstMs - d.firstMs,
     turnMs: s.turnMs - d.turnMs,
     landmarkP95Ms: s.landmarkP95Ms - d.landmarkP95Ms,
+    landmarkMaxMs: s.landmarkMaxMs - d.landmarkMaxMs,
     downP95GapMs: s.downP95GapMs - d.downP95GapMs,
     upP95GapMs: s.upP95GapMs - d.upP95GapMs,
     upActiveP95GapMs: s.upActiveP95GapMs - d.upActiveP95GapMs,
@@ -382,16 +385,18 @@ function summarizeTrials(trials: MotionTrial[]) {
     const sorted = [...values].sort((a, b) => a - b)
     return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2
   }
+  const durationScale = trials[0].direct.inputTimes.length / 90
+  const worst = (values: number[], key: string) => worstValue(values, key, durationScale)
   return {
     median: { direct: combine(direct, median), streamed: combine(streamed, median), paired: combine(paired, median) },
-    worst: { direct: combine(direct, worstValue), streamed: combine(streamed, worstValue), paired: combine(paired, worstValue) },
+    worst: { direct: combine(direct, worst), streamed: combine(streamed, worst), paired: combine(paired, worst) },
   }
 }
 
-function worstValue(values: number[], key: string) {
+function worstValue(values: number[], key: string, durationScale: number) {
   if (['compositorSamplesPerSecond', 'downFrames', 'upFrames', 'upActiveFrames', 'upActiveHz',
     'downCadenceRatio', 'upCadenceRatio', 'upActiveCadenceRatio'].includes(key)) return Math.min(...values)
-  const target = ({ peakPx: 1440, finalPx: 720, turnPauseMs: 120 } as Record<string, number | undefined>)[key]
+  const target = ({ peakPx: 1440 * durationScale, finalPx: 720 * durationScale, turnPauseMs: 120 } as Record<string, number | undefined>)[key]
   if (target !== undefined) return values.reduce((worst, value) => Math.abs(value - target) > Math.abs(worst - target) ? value : worst)
   return Math.max(...values)
 }
@@ -423,14 +428,14 @@ function compareMotion(scenario: MotionScenario, median: ReturnType<typeof summa
   expect.soft(paired.downMaxGapMs, added + 'worst downward motion gap (ms)').toBeLessThanOrEqual(limits.added.stall)
 }
 
-function checkMotionPath(subject: string, metrics: MotionMetrics, limit: typeof motionLimits.ordinary.direct, checkCadence = true) {
+function checkMotionPath(subject: string, metrics: MotionMetrics, limit: typeof motionLimits.ordinary.direct, durationScale: number, checkCadence = true) {
   expect.soft(metrics.firstMs, subject + ' first visible motion (ms)').toBeLessThanOrEqual(limit.first)
   expect.soft(metrics.turnMs, subject + ' first visible reverse cannot precede the reverse input').toBeGreaterThanOrEqual(0)
   expect.soft(metrics.turnMs, subject + ' first visible reverse (ms)').toBeLessThanOrEqual(limit.turn)
   if (checkCadence) {
     expect.soft(metrics.landmarkP95Ms, subject + ' sustained input-to-visible latency (ms)').toBeLessThanOrEqual(limit.lag)
     expect.soft(metrics.downFrames, subject + ' downward visual positions').toBeGreaterThanOrEqual(limit.down)
-    expect.soft(metrics.upFrames, subject + ' upward visual positions').toBeGreaterThanOrEqual(17)
+    expect.soft(metrics.upFrames, subject + ' upward visual positions').toBeGreaterThanOrEqual(17 * durationScale)
     expect.soft(metrics.downP95GapMs, subject + ' down p95 motion gap (ms)').toBeLessThanOrEqual(limit.gap)
     expect.soft(metrics.upP95GapMs, subject + ' up p95 motion gap (ms)').toBeLessThanOrEqual(55)
   }
@@ -438,10 +443,10 @@ function checkMotionPath(subject: string, metrics: MotionMetrics, limit: typeof 
   expect.soft(metrics.upMaxGapMs, subject + ' worst up motion gap (ms)').toBeLessThanOrEqual(120)
   expect.soft(metrics.downWrongWay, subject + ' forward direction').toBe(0)
   expect.soft(metrics.upWrongWay, subject + ' reverse direction').toBe(0)
-  expect.soft(metrics.peakPx, subject + ' down distance at the turn (px)').toBe(1440)
-  expect.soft(metrics.finalPx, subject + ' net distance after the reverse gesture (px)').toBe(720)
+  expect.soft(metrics.peakPx, subject + ' down distance at the turn (px)').toBe(1440 * durationScale)
+  expect.soft(metrics.finalPx, subject + ' net distance after the reverse gesture (px)').toBe(720 * durationScale)
   expect.soft(metrics.settleMs, subject + ' final visible position after last input (ms)').toBeLessThanOrEqual(motionSettleBudgetMs)
-  expect.soft(metrics.inputSpanMs, subject + ' paced input span (ms)').toBeLessThanOrEqual(1600)
+  expect.soft(metrics.inputSpanMs, subject + ' paced input span (ms)').toBeLessThanOrEqual(1600 + (durationScale - 1) * 1500)
   expect.soft(metrics.inputP95GapMs, subject + ' p95 input timer gap (ms)').toBeLessThanOrEqual(24)
   expect.soft(metrics.inputMaxGapMs, subject + ' maximum input timer gap (ms)').toBeLessThanOrEqual(42)
 }
@@ -549,7 +554,7 @@ async function startScrollSite() {
     response.setHeader('Content-Type', 'text/html')
     const script = burst || batched ? frameWorkload(batched ? 4 : 180) : ''
     const view = url.searchParams.get('view') === 'streamed' ? 'streamed' : 'direct'
-    const content = url.pathname === '/measure' ? scrollArticle() + viewportReporter(view) : bands
+    const content = url.pathname === '/measure' ? scrollArticle(url.searchParams.get('workload') === 'ordinary' ? 48 : 24) + viewportReporter(view) : bands
     const body = `<!doctype html><title>Scroll fixture</title><body style="margin:0">${content}${script}`
     if (url.pathname === '/slow') delayed = () => { response.end(body) }
     else response.end(body)
@@ -585,9 +590,9 @@ function scrollRuler() {
   }).join('')
 }
 
-function scrollArticle() {
+function scrollArticle(cardCount: number) {
   const subjects = ['First observations', 'Sketching a route', 'Reading the map', 'Checking the landmarks']
-  const cards = Array.from({ length: 24 }, (_, i) => `
+  const cards = Array.from({ length: cardCount }, (_, i) => `
     <article>
       <div class="illustration" style="--hue:${i * 53 % 360}"></div>
       <section><h2>${subjects[i % subjects.length]}</h2>

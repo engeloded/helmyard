@@ -3,14 +3,14 @@ package browser
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/json"
 	"image"
 	"image/jpeg"
 	"math"
 	"time"
 )
 
-const maxJPEGBytes = (6 << 20) * 3 / 4
+const maxEncodedJPEGBytes = 6 << 20
+const maxJPEGBytes = maxEncodedJPEGBytes * 3 / 4
 
 // A root target can resume after showing a popup. The capture boundary also
 // excludes old frames the visual worker already removed from its inbox.
@@ -86,14 +86,7 @@ func (m *Manager) presentFrame(child *chromium, event cdpEvent) {
 	epoch := p.targetEpoch
 	m.mu.Unlock()
 
-	var frame struct {
-		Data     []byte `json:"data"`
-		Metadata struct{ DeviceWidth, DeviceHeight float64 }
-	}
-	if json.Unmarshal(event.Params, &frame) != nil {
-		return
-	}
-	config, ok := frameConfig(frame.Data)
+	config, ok := frameConfig(event.image.data)
 	if !ok {
 		return
 	}
@@ -101,7 +94,7 @@ func (m *Manager) presentFrame(child *chromium, event cdpEvent) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if p.child == child && p.targetEpoch == epoch && p.frameCutoff.accept(epoch, event.capture) {
-		p.keepImageLocked(frame.Data, config.Width, config.Height, frame.Metadata.DeviceWidth, frame.Metadata.DeviceHeight)
+		p.keepImageLocked(event.image.data, config.Width, config.Height, event.image.width, event.image.height)
 		p.notifyLocked()
 	}
 }
@@ -118,7 +111,7 @@ func frameConfig(data []byte) (image.Config, bool) {
 }
 
 func (p *pane) keepFrameLocked(encoded string, width, height float64) {
-	if len(encoded) > 6<<20 {
+	if len(encoded) > maxEncodedJPEGBytes {
 		return
 	}
 	data, err := base64.StdEncoding.DecodeString(encoded)
