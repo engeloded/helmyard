@@ -3,8 +3,6 @@ package hostgraphics
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -59,7 +57,7 @@ func Check(ctx context.Context, run Runner) Setup {
 	if !ok {
 		return ""
 	}
-	installed, err := PackageInstalled(ctx, run, name)
+	installed, err := PackageInstalled(name)
 	return advice(device, err == nil && !installed)
 }
 
@@ -84,20 +82,6 @@ func FindDevice(ctx context.Context, run Runner) (Device, bool) {
 		}
 	}
 	return groupDevice, groupDevice.RenderGroup
-}
-
-func PackageInstalled(ctx context.Context, run Runner, name string) (bool, error) {
-	pkg, err := run(ctx, "/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status}", name)
-	if err != nil {
-		status, ok := errors.AsType[interface {
-			error
-			ExitCode() int
-		}](err)
-		if !ok || status.ExitCode() != 1 {
-			return false, fmt.Errorf("check the installed Vulkan driver: %w", err)
-		}
-	}
-	return strings.TrimSpace(pkg) == "installed", nil
 }
 
 func MesaPackage(release string) string {

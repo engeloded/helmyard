@@ -36,21 +36,21 @@ func (h *Host) SetupBrowserGraphics(ctx context.Context) error {
 	}
 	device, ok := hostgraphics.FindDevice(ctx, h.Run)
 	if ok {
-		return h.setupBrowserGPU(ctx, device)
+		return h.setupBrowserGPU(ctx, device, hostgraphics.PackageInstalled)
 	}
 	h.say("No supported, accessible AMD or Intel render device found. Chromium can use software rendering.")
 	return nil
 }
 
-func (h *Host) setupBrowserGPU(ctx context.Context, device hostgraphics.Device) error {
+func (h *Host) setupBrowserGPU(ctx context.Context, device hostgraphics.Device, packageInstalled func(string) (bool, error)) error {
 	name := hostgraphics.MesaPackage(h.OSRelease)
 	if name == "" || !device.Accessible && !device.RenderGroup {
 		h.say("Automatic graphics setup is unavailable for this system. Chromium uses the available system drivers.")
 		return nil
 	}
-	installed, err := hostgraphics.PackageInstalled(ctx, h.Run, name)
+	installed, err := packageInstalled(name)
 	if err != nil {
-		return err
+		return fmt.Errorf("check the installed Vulkan driver: %w", err)
 	}
 	var steps [][]string
 	if !installed {
