@@ -112,7 +112,7 @@ async function send(path: string, options?: RequestInit): Promise<Response> {
 }
 
 /** A call that needs the login: 401 means that it is over. */
-async function call(path: string, options?: RequestInit): Promise<Response> {
+export async function call(path: string, options?: RequestInit): Promise<Response> {
   try {
     return await send(path, options)
   } catch (error) {
@@ -353,11 +353,6 @@ export async function launchSession(request: LaunchRequest, server = ''): Promis
 
 export function resumeSession(id: string, prompt?: string): Promise<ResumeResponse> {
   return ofServer(id, change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined))
-}
-
-/** Says that the user has seen the finished turn of which the page showed this wait. */
-export async function markSeen(ref: string, key: string): Promise<void> {
-  await call(`${sessionPath(ref)}/seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) })
 }
 
 export function restartSession(id: string, runID: string): Promise<SessionResponse> {

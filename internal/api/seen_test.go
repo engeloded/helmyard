@@ -7,6 +7,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/watcher"
 )
 
@@ -75,5 +76,50 @@ func TestTheListSaysHowEachStandsAndCountsQuestions(t *testing.T) {
 	_, raw := r.call("GET", "/api/sessions/derived", "")
 	if !strings.Contains(raw, `"activity":"finished"`) || strings.Contains(raw, "turn_end") {
 		t.Fatal(raw)
+	}
+}
+
+func TestUnreadReopensOnlyTheIdleTurnTheMenuShowed(t *testing.T) {
+	r := newRig(t)
+	r.add("a", func(s *store.Session) { s.State = store.StateRunning; s.ConversationID = "conversation-a" })
+	turn := store.SeenTurn{ConversationID: "conversation-a", TurnEndedAt: time.Now()}
+	r.server.cfg.SeenEnds = func() map[string]SeenEnd {
+		return map[string]SeenEnd{"a": {Key: "end", Seen: turn}}
+	}
+	r.check(r.store.SeeTurn("a", turn.ConversationID, turn.TurnEndedAt))
+	call := func(key string, want int) {
+		t.Helper()
+		if status, raw := r.call("POST", "/api/sessions/a/unread", `{"key":"`+key+`"}`); status != want {
+			t.Fatalf("%d %s, want %d", status, raw, want)
+		}
+	}
+	call("", 400)
+	call("different", 409)
+	later := turn.TurnEndedAt.Add(time.Second)
+	r.check(r.store.SeeTurn("a", turn.ConversationID, later))
+	call("end", 409)
+	seen, err := r.store.SeenTurns()
+	r.check(err)
+	if !seen["a"].TurnEndedAt.Equal(later) {
+		t.Fatalf("the later read was lost: %+v", seen)
+	}
+	turn.TurnEndedAt = later
+	call("end", 204)
+	seen, err = r.store.SeenTurns()
+	r.check(err)
+	if !seen["a"].Unread {
+		t.Fatalf("still seen: %+v", seen)
+	}
+	r.check(r.store.SeeTurn("a", turn.ConversationID, later.Add(-time.Second)))
+	seen, err = r.store.SeenTurns()
+	r.check(err)
+	if !seen["a"].Unread {
+		t.Fatalf("an older read cleared the manual unread: %+v", seen)
+	}
+	r.check(r.store.SeeTurn("a", turn.ConversationID, later))
+	seen, err = r.store.SeenTurns()
+	r.check(err)
+	if seen["a"].Unread || !seen["a"].TurnEndedAt.Equal(later) {
+		t.Fatalf("the reopened turn was not read again: %+v", seen)
 	}
 }

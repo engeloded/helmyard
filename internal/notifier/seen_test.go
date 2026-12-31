@@ -24,6 +24,20 @@ func TestASeenTurnAlertsNobody(t *testing.T) {
 	r.want(1, "a new turn")
 }
 
+func TestATurnPutBackInFinishedStaysQuiet(t *testing.T) {
+	r := newRig(t)
+	end := ask(marker.Message, "w1", "Done.")
+	r.see(time.Minute, end)
+	r.see(time.Hour)
+	end.ReadAgain = true
+	end.ID = "new-marker"
+	if waits := r.see(0, end); len(waits) != 1 {
+		t.Fatalf("the reopened turn did not return: %+v", waits)
+	}
+	r.see(3*time.Minute, end)
+	r.want(0, "manually marked unread")
+}
+
 // seesBetween is a destination at which the user looks while it takes the alert.
 type seesBetween struct {
 	fake

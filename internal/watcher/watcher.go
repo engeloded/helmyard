@@ -43,6 +43,8 @@ type Ask struct {
 	TurnEnd time.Time
 	// Stopped marks the end of a turn that the user interrupted: no news to them.
 	Stopped bool
+	// ReadAgain marks a turn the user deliberately put back in Finished.
+	ReadAgain bool
 }
 
 // Snapshot is what waits at one time, the longest wait first.
