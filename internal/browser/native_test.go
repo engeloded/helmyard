@@ -124,8 +124,8 @@ func nativeHostnameRedirect(t *testing.T, pair browserruntime.Pair) {
 		policy.approved[endpoint] = ips
 	}
 	child := nativeChild(t, pair, policy)
-	manager := &Manager{child: child}
-	if _, err := manager.navigateLocked(t.Context(), start); err != nil {
+	page := &pane{child: child, root: child.root}
+	if _, err := page.navigateLocked(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}
 	waitValue(t, child, child.root.Session, "document.title", "Redirect destination")
