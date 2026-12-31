@@ -8,7 +8,7 @@ export const SW_UPDATE_OFFER = 'sw-update'
 // automatically. Called once from RootLayout (the one place that owns both the
 // Toast primitive via useToast and the ShellContext toast fn every page reads).
 // See src/pwa/registerSW.ts for the pre-React → post-mount bridge this
-// subscribes to, and src/sw.ts for the SKIP_WAITING handler updateSW(true)
+// subscribes to, and src/sw.ts for the SKIP_WAITING handler updateSW()
 // posts to. Reusing the existing Toast/ToastAction primitives — no parallel
 // banner or registration mechanism.
 //
@@ -40,9 +40,7 @@ export function useSwUpdatePrompt(toast: ToastFn, reconnects: number): void {
         sticky: true,
         action: {
           label: 'Reload',
-          onClick: () => {
-            void updateSW(true)
-          },
+          onClick: updateSW,
         },
       })
     })

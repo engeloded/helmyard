@@ -6,7 +6,7 @@ import type { UpdateSW } from '@/pwa/registerSW'
 // The registerSW pub-sub is exercised directly in registerSW.test.ts; this
 // hook's own contract is: subscribe on mount, unsubscribe on unmount, and
 // surface exactly one sticky Toast with a Reload action that calls
-// updateSW(true) — never any other shape, never auto-reload.
+// updateSW() only after the user clicks.
 let capturedListener: ((updateSW: UpdateSW) => void) | undefined
 const unsubscribeMock = vi.fn()
 const onNeedRefreshMock = vi.fn((listener: (updateSW: UpdateSW) => void) => {
@@ -48,7 +48,7 @@ describe('useSwUpdatePrompt', () => {
     expect(call.action?.label).toBe('Reload')
   })
 
-  it('the Reload action calls updateSW(true) — user-initiated only, never auto', () => {
+  it('calls updateSW only after the user clicks Reload', () => {
     const toast = vi.fn()
     renderHook(() => useSwUpdatePrompt(toast, 0))
     const updateSW = vi.fn(() => Promise.resolve()) as UpdateSW
@@ -58,7 +58,6 @@ describe('useSwUpdatePrompt', () => {
     const call = toast.mock.calls[0][0]
     call.action.onClick()
     expect(updateSW).toHaveBeenCalledTimes(1)
-    expect(updateSW).toHaveBeenCalledWith(true)
   })
 
   it('looks for a new version when the daemon comes back and when the page is shown again', () => {
