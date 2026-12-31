@@ -1,10 +1,12 @@
 """Exercise Helmyard Browser in standard Safari on an opted-in hosted Mac."""
 
+import base64
 import http.client
 import json
 import os
 import secrets
 import signal
+import struct
 import subprocess
 import sys
 from contextlib import closing, contextmanager
@@ -151,9 +153,10 @@ def install_runtime(driver):
 
 def wait_for_pixels(driver, expected):
     last = None
+    sample = None
 
     def matches():
-        nonlocal last
+        nonlocal last, sample
         point = driver.script("""
             const image = document.querySelector(arguments[0]);
             if (!image?.width || !image.height) return null;
@@ -163,14 +166,67 @@ def wait_for_pixels(driver, expected):
         """, IMAGE)
         if point is None:
             return False
-        last = screenshot_rgb(driver.command("GET", "/screenshot"), *point)
+        screenshot = driver.command("GET", "/screenshot")
+        last = screenshot_rgb(screenshot, *point)
+        sample = (point, screenshot[:32])  # Keep only the PNG header for failure diagnostics.
         return all(abs(channel - want) <= 24 for channel, want in zip(last, expected))
 
     try:
         until(f"live Browser pixels with fixture RGB {expected}", matches)
     except RuntimeError:
         print(f"Last sampled Safari viewer RGB: {last}", flush=True)
+        pixel_diagnostics(driver, sample)
         raise
+
+
+def pixel_diagnostics(driver, sample):
+    diagnostics = {}
+    if sample is not None:
+        point, header = sample
+        width, height = struct.unpack(">II", base64.b64decode(header)[16:24])
+        x, y = point
+        diagnostics["screenshot"] = {
+            "size": [width, height],
+            "normalizedPoint": point,
+            "pixel": [min(width - 1, max(0, int(x * width))), min(height - 1, max(0, int(y * height)))],
+        }
+    try:
+        diagnostics["pageAtFailure"] = driver.script("""
+            const [selector, lastPoint] = arguments;
+            const canvas = document.querySelector(selector) ?? document.querySelector('canvas[aria-hidden="true"]');
+            const rect = canvas?.getBoundingClientRect();
+            const viewport = visualViewport;
+            const hitAt = (x, y) => {
+                const element = document.elementFromPoint(x, y);
+                return element && {tag: element.localName, canvas: element === canvas, stage: element === canvas?.parentElement};
+            };
+            let backingCenter = null;
+            if (canvas?.width && canvas.height) {
+                try {
+                    const context = canvas.getContext('2d');
+                    if (context) {
+                        backingCenter = Array.from(context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data);
+                    }
+                } catch {
+                    backingCenter = 'unreadable';
+                }
+            }
+            return {
+                innerViewport: [innerWidth, innerHeight],
+                visualViewport: viewport && [viewport.offsetLeft, viewport.offsetTop, viewport.width, viewport.height, viewport.scale],
+                devicePixelRatio,
+                canvas: rect && {
+                    raster: [canvas.width, canvas.height],
+                    rect: [rect.left, rect.top, rect.width, rect.height],
+                    backingCenter,
+                    centerHit: hitAt(rect.left + rect.width / 2, rect.top + rect.height / 2),
+                },
+                lastPointHit: lastPoint && hitAt(lastPoint[0] * innerWidth, lastPoint[1] * innerHeight),
+            };
+        """, IMAGE, sample[0] if sample is not None else None)
+    except (RuntimeError, OSError, http.client.HTTPException, ValueError, KeyError):
+        diagnostics["pageAtFailure"] = "unavailable"
+    print("Safari viewer pixel diagnostics " + json.dumps(diagnostics, sort_keys=True), flush=True)
 
 
 def check_inspector(driver, base, marker):
