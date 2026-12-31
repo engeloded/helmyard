@@ -17,12 +17,22 @@ export function placeOf(path: string | undefined, fields: ConfigField[]): Sectio
       const pattern = field.path.split('.')
       return field.type !== 'group' && pattern.length <= words.length && pattern.every((word, i) => word === '*' || word === words[i])
     })
-  return isShown ? sectionOfKey(words[0]) : 'file'
+  return isShown ? sectionOfKey(path) : 'file'
 }
 
 /** The sections with changes. What no form shows, such as a comment, is a change of the file. */
 export function changedSections(before: Group | null, after: Group | null, fields: ConfigField[]): Set<SectionId> {
   if (!before || !after) return new Set(['file'])
   const keys = [...new Set([...before.keys(), ...after.keys()])].filter((key) => !same(before.get(key), after.get(key)))
-  return new Set(keys.length === 0 ? ['file'] : keys.map((key) => (isDescribed(key, fields) ? sectionOfKey(key) : 'file')))
+  if (keys.length === 0) return new Set(['file'])
+  const changedPaths = keys.flatMap((key) => {
+    if (key !== 'updates') return [key]
+    const old = before.get(key)
+    const next = after.get(key)
+    if ((old !== undefined && !(old instanceof Map)) || (next !== undefined && !(next instanceof Map))) return [key]
+    const paths = [...new Set([...old?.keys() ?? [], ...next?.keys() ?? []])]
+    const changed = paths.filter((name) => !same(old?.get(name), next?.get(name)))
+    return changed.length ? changed.map((name) => `updates.${name}`) : [key]
+  })
+  return new Set(changedPaths.map((path) => isDescribed(path.split('.')[0], fields) ? sectionOfKey(path) : 'file'))
 }

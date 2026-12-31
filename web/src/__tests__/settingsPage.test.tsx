@@ -692,14 +692,21 @@ describe('SettingsPage: what a choice decides', () => {
     expect(area().value).toBe('alerts:\n  seen_within_minutes: 0\n')
   })
 
-  it('has a switch for the update check of Codex, off unless the file turns it on', async () => {
+  it('keeps the Codex update check under Agents and writes the same config key', async () => {
     const updates: ConfigField[] = [
       { path: 'updates', type: 'group', description: 'New releases.' },
+      { path: 'updates.check', type: 'flag', default: true, description: 'Check for Helmyard releases.' },
       { path: 'updates.codex', type: 'flag', default: false, description: 'Update Codex yourself with codex update.' },
     ]
     await start('', 'general', { fields: [...fields, ...updates] })
-    expect(screen.getByLabelText('Codex update check')).not.toBeChecked()
+    expect(at('general').queryByLabelText('Codex update check')).toBeNull()
+    expect(at('general').getByLabelText('Look for new releases')).toBeChecked()
+    await go('Agents')
+    const codex = within(screen.getByRole('region', { name: 'Codex' }))
+    expect(codex.getByLabelText('Codex update check')).not.toBeChecked()
     flip('Codex update check')
+    expect(link('Agents, Edited')).toBeInTheDocument()
+    expect(link('General')).toBeInTheDocument()
     await showFile()
     expect(area().value).toContain('codex: true')
   })
