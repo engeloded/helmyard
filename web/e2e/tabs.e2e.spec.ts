@@ -72,6 +72,20 @@ for (const view of ['full', 'simple']) {
   })
 }
 
+test('Overview in a single-pane tab can go back to the session it replaced', async ({ page }) => {
+  await home(page)
+  await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()
+  await sidebar(page).getByRole('link', { name: new RegExp(LANTERN) }).click()
+  await expect(inPane(page, LANTERN).locator('.xterm')).toBeVisible()
+
+  await sidebar(page).getByRole('link', { name: 'Overview' }).click()
+  await expect(page).toHaveURL(loadState().baseURL + '/')
+  await page.locator('[data-pane][data-focused]').frameLocator('iframe').getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/sessions/${lantern.id}(?:\\?|$)`))
+  await expect(inPane(page, LANTERN).locator('.xterm')).toBeVisible()
+  await expect(tabs(page)).toHaveCount(2)
+})
+
 test('a tab is a fresh view of the app, with a name of its own', async ({ page }) => {
   await home(page)
   await tabBar(page).getByRole('button', { name: 'New tab', exact: true }).click()

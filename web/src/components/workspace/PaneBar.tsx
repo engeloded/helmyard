@@ -6,12 +6,13 @@ import { pageOf } from '@/lib/workspace/names'
 import { PaneControls } from './PaneControls'
 import { SplitMenu } from './SplitMenu'
 
-/** PaneBar is the line over a page that has no header of its own. One that is alone in its tab needs
- *  none: the tab says what it is. */
+/** A lone pane gets a Back row when it has somewhere to go. The tab already names it. */
 export function PaneBar({ back }: { back: ReactNode }) {
   const href = useRouterState({ select: (s) => s.location.href })
   const { many } = usePanePlace()
-  if (!many) return null
+  if (!many) {
+    return <header data-pane-bar className="flex h-[2.625rem] shrink-0 items-center border-b border-border bg-background px-3 empty:hidden">{back}</header>
+  }
   const { name, icon: Icon } = pageOf(href)
   return (
     <header data-pane-bar className="relative z-10 flex h-[2.625rem] shrink-0 items-center gap-1 border-b border-border bg-background pl-3 pr-1.5">

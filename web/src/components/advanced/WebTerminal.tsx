@@ -52,6 +52,7 @@ export interface WebTerminalProps {
    *  owns the layout flip; this component just reports the intent. */
   onMaximizeToggle?: () => void;
   /** The page's own controls among the keys of a touch screen. */
+  touchBack?: ReactNode;
   touchControl?: ReactNode;
   /** What the page says over the terminal, without a change of its size. */
   overlay?: ReactNode;
@@ -70,6 +71,7 @@ export function WebTerminal({
   sendPhoto,
   onLateNotice,
   onMaximizeToggle,
+  touchBack,
   touchControl,
   overlay,
 }: WebTerminalProps) {
@@ -411,6 +413,7 @@ export function WebTerminal({
           onPaste={paste}
           onPhotos={addPhotos}
           onZoom={changeFontSize}
+          pageBack={touchBack}
           pageControl={touchControl}
           cursorKeyMode={() => xtermRef.current?.modes?.applicationCursorKeysMode ?? true}
         />

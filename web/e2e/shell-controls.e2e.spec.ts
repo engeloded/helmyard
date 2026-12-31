@@ -69,7 +69,7 @@ function expected({ isRich, isAway, isTouch }: Setup, width: number, path: strin
   if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, ...tabBar, ['button', 'More']]
 
   // An open session has the whole screen, but for the way out. One of a server that is away does not open.
-  if (isSession(path) && !(isAway && path.includes('~'))) return [['button', /^All sessions/, 'in the page']]
+  if (isSession(path) && !(isAway && path.includes('~'))) return [['button', 'Back', 'in the page'], ['button', /^All sessions/, 'in the page']]
   const pages = pagesOf(isRich).filter(([, name]) => name !== 'History')
   return [...back, ['button', 'Sessions'], SEARCH, BELL, ['button', 'More controls'], ...pages, ...only(!isRich, RESUME), NEW]
 }
