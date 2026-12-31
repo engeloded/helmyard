@@ -66,7 +66,11 @@ func newInspector(ctx context.Context, pipe *cdpPipe, target string, reload func
 	var attachment struct {
 		Session string `json:"sessionId"`
 	}
-	input, unsubscribe := pipe.listen()
+	// Network events and the debugger's initial script replay arrive in bursts.
+	// Keep a bounded backlog without queuing the viewer's JPEG frames.
+	input, unsubscribe := pipe.subscribe(4096, 16<<20, func(event cdpEvent) bool {
+		return event.Method != "Page.screencastFrame"
+	})
 	if err := pipe.call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": target, "flatten": true}, &attachment); err != nil {
 		unsubscribe()
 		return nil, err

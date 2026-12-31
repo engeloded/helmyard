@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 )
@@ -79,6 +80,7 @@ func TestInspectorFrameOwnership(t *testing.T) {
 
 func inspectorTestState() *Inspector {
 	return &Inspector{
+		lifetime:  context.Background(),
 		page:      newInspectorTarget("private-root"),
 		rootFrame: "root",
 		frames: map[string]inspectorFrame{
@@ -223,5 +225,16 @@ func TestInspectorKeepsTheProvisionalDocumentRequestAtCommit(t *testing.T) {
 	}
 	if _, ok := page.requests["old"]; ok {
 		t.Fatal("an old document's fetch grant survived navigation")
+	}
+}
+
+func TestInspectorCancelsWhenOutputIsFull(t *testing.T) {
+	i := inspectorTestState()
+	i.lifetime, i.stop = context.WithCancel(i.lifetime)
+	i.events = make(chan []byte, 1)
+	i.events <- []byte("queued")
+	i.Close()
+	if i.emit("", "Network.loadingFinished", nil) {
+		t.Fatal("closed inspector accepted another event")
 	}
 }

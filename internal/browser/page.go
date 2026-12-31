@@ -320,7 +320,7 @@ func (m *pane) navigateLocked(ctx context.Context, raw string) (bool, error) {
 	var result struct{ ErrorText string }
 	if err := m.child.pipe.call(ctx, m.activeTargetLocked().Session, "Page.navigate", map[string]string{"url": raw}, &result); err != nil {
 		m.state.Loading = false
-		return false, errors.New("Chromium could not navigate to this address")
+		return false, navigationCommandError(err)
 	}
 	if result.ErrorText != "" && result.ErrorText != "net::ERR_ABORTED" {
 		m.state.Loading = false
@@ -330,8 +330,23 @@ func (m *pane) navigateLocked(ctx context.Context, raw string) (bool, error) {
 	return true, nil
 }
 
+func navigationCommandError(err error) error {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return errors.New("Chromium timed out waiting for this address")
+	case errors.Is(err, errCDPClosed):
+		return errCDPClosed
+	default:
+		return errors.New("Chromium could not navigate to this address")
+	}
+}
+
 func navigationError(detail string) error {
 	switch {
+	case detail == "net::ERR_NAME_NOT_RESOLVED":
+		return errLookup
+	case detail == "net::ERR_TIMED_OUT", detail == "net::ERR_CONNECTION_TIMED_OUT":
+		return errors.New("Chromium timed out connecting to this address")
 	case strings.Contains(detail, "ERR_CERT"), strings.Contains(detail, "ERR_SSL"):
 		return errors.New("Chromium rejected this site's TLS connection")
 	case strings.Contains(detail, "PROXY"), strings.Contains(detail, "TUNNEL"):

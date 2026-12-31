@@ -33,7 +33,7 @@ function reply(response: ServerResponse, type: string, body: string) {
 export async function startFixture() {
   let workerReady = false
   const server = createServer((request, response) => {
-    switch (request.url) {
+    switch (request.url?.split('?', 1)[0]) {
       case '/target.js': return reply(response, 'text/javascript', script)
       case '/response': return reply(response, 'text/plain', 'synthetic-network-response')
       case '/style.css': return reply(response, 'text/css', '#sample { color: rgb(12, 34, 56); } body::after { content: ""; display: block; width: 2px; height: 2px; animation: marker 1s infinite alternate; } @keyframes marker { from { background: #222; } to { background: #ccc; } }')

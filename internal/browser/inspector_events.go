@@ -107,19 +107,15 @@ func (i *Inspector) ownsFrame(id string) bool {
 	return false
 }
 
-func (i *Inspector) readEvents(input <-chan cdpEvent, unsubscribe func()) {
+func (i *Inspector) readEvents(input *cdpSubscription, unsubscribe func()) {
 	defer i.detach(i.page.session)
 	defer unsubscribe()
 	defer i.Close()
 	defer close(i.events)
 	for {
-		select {
-		case <-i.lifetime.Done():
+		event, ok := input.next(i.lifetime)
+		if !ok || !i.handleEvent(event) {
 			return
-		case event, ok := <-input:
-			if !ok || !i.handleEvent(event) {
-				return
-			}
 		}
 	}
 }
@@ -257,7 +253,7 @@ func (i *Inspector) emit(session, method string, params any) bool {
 	select {
 	case i.events <- packet:
 		return true
-	default:
+	case <-i.lifetime.Done():
 		return false
 	}
 }
