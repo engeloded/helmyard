@@ -1,6 +1,6 @@
 ---
 name: run-isolated-app
-description: Starts a build of this repository beside the installed one, with its own data, tmux server and port, to try a change by hand, look at pages at desktop and phone size, or test with the real Claude Code or Codex. Use to run, start, screenshot or verify the app, and for live tests with real agents or a new version of them.
+description: Starts a build of this repository beside the installed one, with its own data, tmux server and port, to try a change by hand, look at pages at desktop and phone size, or test with the real Claude Code or Codex. Use after a change to a page or to how agents are started, read or typed into, to run, screenshot or verify the app, and for live tests with real agents or a new version of them.
 ---
 
 # Run the app in isolation
@@ -42,17 +42,20 @@ Take the first of these that answers the question:
    the user's login and **costs turns**: a prompt such as "Reply with only: ok", the cheapest model (`--model haiku`), few sessions.
    Ask first if you need more than a few turns.
 3. **The tests with the build tag `realagents`**, in `internal/supervisor` and `internal/daemon`. They cost turns as well; their heads
-   say how many and how to run them. Put the test program in a folder from `scripts/dev.sh tmp`.
+   say how many and how to run them. Put the test program in a folder from `scripts/dev.sh tmp`. Running once those that cover
+   your change needs no question. Ask before you repeat them or run all.
 
 Good to know:
 
+- Claude draws on the full screen or on the normal one, and things stand in other places there. Try both
+  (`CLAUDE_CODE_NO_FLICKER=1` and `0`), idle and during a turn, also at 80x24. `TestSettingsInEachState` in `test/newestagents`
+  shows how, at no cost.
 - Claude reports that it is idle only after 60 seconds. Wait longer than that before you call "finished" broken.
 - The conversations of 2 and 3 stay in the user's home, as for any use of the agents. Do not read others there.
 - Screens and files of the agents differ between versions. Write the version down (`claude --version`), and make the example for a
-  test up in the shape you saw: never copy a real conversation into the repository.
+  test up in the shape you saw.
 - After a test with a newer version that passed, raise it in `internal/harness/versions.go`.
 
 ## When you are done
 
-Stop the instance, also after a failure. `ls .dev/tmp` in the main checkout shows what is left; remove only your own. Never end
-processes by name. Say in the pull request what you tried, with which versions, and what you did not.
+Stop the instance, also after a failure. `ls .dev/tmp` in the main checkout shows what is left; remove only your own.

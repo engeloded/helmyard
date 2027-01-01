@@ -1,24 +1,24 @@
 ---
 name: fix-failing-ci
-description: Finds out why a check of this repository failed on GitHub and fixes the cause, in the change, a flaky test or the machine, without re-running until it is green. Use when ci, E2E, a macOS or Linux Go job, coverage, lint or a nightly is red, when a test is flaky or fails only in CI, and before anybody re-runs a job.
+description: Finds why a GitHub check of this repository failed and fixes the cause. Use as soon as a check of a pull request, develop or a nightly is red, when a test fails at random or only in CI, and before re-running any job. Not for a red CodeQL, and not for a test that your unfinished change breaks locally.
 ---
 
 # Fix failing CI
 
-Running it again until it is green hides bugs: some of the "flaky" tests here had found a real one.
-
 ## 1. Find the job that really failed
 
 ```sh
-gh pr checks N --json name,bucket,link --jq '.[] | select(.bucket == "fail") | [.name, .link] | @tsv'      # the newest commit of a pull request
-gh run view RUN --json jobs --jq '.jobs[] | select(.conclusion == "failure") | [.databaseId, .name] | @tsv'  # any run: develop, a nightly, an older commit
+gh pr checks N --json name,bucket,link --jq '.[] | select(.bucket == "fail" or .bucket == "cancel") | [.bucket, .name, .link] | @tsv'      # the newest commit of a pull request
+gh run view RUN --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | [.databaseId, .conclusion, .name] | @tsv'  # any run: develop, a nightly, an older commit
 ```
 
 "No checks reported" is not green: the run still waits, often behind the one before it (`gh run list --branch BRANCH`), or the pull
 request has a conflict. `gh pr checks --watch` ends at once then, so start it when the checks are there.
 
-`ci` and `E2E / Report` are red only because another job is; look at them last. `Go coverage` can be red by itself. The check
-`CodeQL` is not part of `ci`: for that one use the skill `fix-security-alerts`.
+`ci` is red only because another job is. `E2E / Report` is too, unless a test was skipped, is missing or ran twice. `Go coverage`
+can be red by itself. For `CodeQL`, or a vulnerable package in `npm audit` or `govulncheck`, use the skill `fix-security-alerts`.
+
+A single job that was cancelled ran out of time: see which of its steps took it. If all were cancelled, there was a newer push.
 
 Read the log of the **job** (JOB is the number at the end of its link). `gh run view --log-failed` has nothing until the whole run ended, and
 without the flag `gh api` may write an empty file:
@@ -29,13 +29,14 @@ gh api --allow-escape-sequences 'repos/{owner}/{repo}/actions/jobs/JOB/logs' >FO
 grep -nE -B3 -- '--- FAIL|_test\.go:[0-9]+:|npm error|##\[error\]|panic:|DATA RACE|✘|Error:' FOLDER/job.log | head -60
 ```
 
-Take the **first** failure; later ones often follow from it. For a browser test get its trace, which is kept for 3 days:
+Take the **first** failure; later ones often follow from it. A browser test has a trace:
 
 ```sh
-gh run download RUN -n e2e-blob-desktop-3-of-12-attempt-1 -D FOLDER/blob      # names: gh api 'repos/{owner}/{repo}/actions/runs/RUN/artifacts' --jq '.artifacts[].name'
-(cd web && PLAYWRIGHT_HTML_OPEN=never PLAYWRIGHT_HTML_OUTPUT_DIR=FOLDER/report npx playwright merge-reports --reporter=html FOLDER/blob)
-# the traces are the zip files in FOLDER/report/data
+gh run download RUN -n e2e-report -D FOLDER/report      # the traces are the zip files in data/
 ```
+
+If `E2E / Report` made none yet, take `e2e-blob-…` of the shard, which is kept for 3 days, and make it one with
+`npx playwright merge-reports --reporter=html` in `web/`.
 
 ## 2. Decide whose failure it is
 
@@ -46,6 +47,7 @@ gh run download RUN -n e2e-blob-desktop-3-of-12-attempt-1 -D FOLDER/blob      # 
 | The log names a download, a registry, another outside service, a lost runner or a full disk, and no test of ours | The machine or that service. The only case for `gh run rerun RUN --failed`, once. Say what you saw. If it comes back, it has a cause: find it. |
 | `skipped, and not in expected-skips.txt` | The change. Make the test run; else a line with the reason there. |
 | The coverage floor | The change. Add tests. Floors never go down. |
+| The workflow `Newest agents` | A new release of Claude Code or Codex. `CONTRIBUTING.md` says what to do. |
 | A spec is missing or ran twice in the E2E report | A new desktop spec needs a place in one group of `ci.yml`. |
 
 To look whether others have it: the open issues about flaky tests and failed nightlies, open pull requests with `flaky` in
@@ -55,8 +57,6 @@ their name (somebody may be fixing it: do not do it twice), and the last failed 
 gh issue list --search 'flaky OR nightly in:title'; gh pr list --search 'flaky in:title'
 gh run list --workflow ci.yml --status failure --limit 15 --json databaseId,headBranch,createdAt --jq '.[] | [.databaseId, .headBranch, .createdAt] | @tsv'
 ```
-
-That list has only the runs: for those that could fit, get the failed jobs and their logs as in step 1, and compare the message.
 
 "It passes on my computer" and "I did not touch it" are no proof that a test is flaky. The same failure elsewhere is.
 
@@ -74,7 +74,7 @@ fake agent, a request held back) and see the same message as in CI. Without that
 | The port is in use | The test gave its port back and asked for it again. Hand over the open listener |
 | A file vanishes while a folder is copied | `git commit` starts maintenance in the background. Turn it off in the test's git settings |
 
-Do not raise a limit without a measurement, add a retry or a sleep, or skip the test. Keep the repetitions small
+Add no retry and no sleep, and do not skip the test. Keep the repetitions small
 (`go test -run '^TestX$' -count=5 ./internal/PACKAGE`), one at a time: the computer is shared, and no stress tests. Forcing the order
 tells more than a hundred runs.
 
@@ -82,8 +82,6 @@ A flaky fix that has nothing to do with the pull request goes in a pull request 
 
 ## 4. Finish
 
-- Run the tests of what you touched, and the failed one. CI runs the rest.
-- After the push wait for the checks without a loop of your own: `gh pr checks N --watch --fail-fast`, in the background.
+- Wait for the checks without a loop of your own: `gh pr checks N --watch --fail-fast`, in the background.
 - In the pull request: the cause, how you forced it, and what is still a guess. If you could not find the cause, say so, and add
   the job, the test, the message and what you ruled out to the issue about flaky tests.
-- If another session works on `.github/`, ask it before you change a workflow.

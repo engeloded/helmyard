@@ -86,17 +86,20 @@ only what it was asked for, and starts no reviews of its own. A typo or a few wo
 
 The session that owns a pull request merges it into `develop` itself, without asking, when all of this holds:
 
-1. `ci` and `CodeQL` are green on its last commit, and that one contains the newest `develop`.
-2. Another agent reviewed it (step 6), the real findings are fixed, and no comment is open.
+1. `ci` and `CodeQL` are green on its last commit. Merge `develop` in and wait again only if there is a conflict, or `develop` has
+   since changed the same files or something that yours uses.
+2. If it needed a review (step 6), it had one and the real findings are fixed. No comment is open.
 3. It is not a draft, and nobody asked to see it first.
 
 Merge with `gh pr merge N --merge --match-head-commit SHA`, one at a time. Then watch the run of CI on `develop`. If your change
 broke it, open a pull request that reverts it, and look for the cause after that.
 
-**These wait for the maintainer**, also when everything is green. Say so in the pull request:
+**These wait for the maintainer**, also when everything is green. Tell them why in your answer. In the pull request say only
+that it waits, because a word such as "security" there would point everybody at the hole:
 
 - releases, signing, the installer and the updater
 - login, remote access and fixes of security findings
+- `site/`, which a merge publishes at once
 - `.github/`, this file, `CONTRIBUTING.md` and the skills
 - database migrations
 - a feature that goes away, and a new design that the maintainer did not choose
@@ -123,16 +126,17 @@ If you are not sure whether one of these fits, it does. Never merge the pull req
 
 ## Skills
 
-Use these instead of working it out anew. In Claude Code type `/NAME`, in Codex `$NAME`.
+When a task fits a line below, also in the middle of other work, use that skill before you start, without being asked. Claude Code
+has a tool for it; in Codex read `.agents/skills/NAME/SKILL.md`. A person types `/NAME` in Claude Code and `$NAME` in Codex.
 
 | Skill | When |
 |---|---|
-| `fix-security-alerts` | Anything about security alerts, CodeQL, Dependabot or vulnerable packages, and a regular security round |
-| `fix-failing-ci` | A check is red or a test is flaky, and before anybody runs a job again |
-| `run-isolated-app` | Trying a change by hand, screenshots, and tests with the real Claude Code or Codex |
+| `fix-security-alerts` | `CodeQL`, `npm audit` or `govulncheck` is red, or the user asks about security alerts or vulnerable packages |
+| `fix-failing-ci` | Any other check or a nightly is red, a test fails at random, or you are about to run a job again |
+| `run-isolated-app` | You changed a page or how an agent is started, read or typed into, and want to see it work; screenshots; the real Claude Code or Codex |
 
-They are in `.agents/skills/NAME/SKILL.md`, where Codex finds them. Claude Code finds them through links in `.claude/skills/`,
-which are committed too, so a clone or a worktree has them with nothing to install. After you add, rename or remove one:
+Claude Code finds them through links in `.claude/skills/`, which are committed too, so a clone or a worktree has them with
+nothing to install. After you add, rename or remove one:
 
 ```sh
 scripts/skills.sh      # makes the links and removes those of skills that are gone; leaves the skills of others alone
@@ -144,6 +148,4 @@ only for work that keeps coming back and that agents get wrong. Say there what i
 ## Before you say that it is done
 
 1. The tests of what you touched pass, and `make lint` does.
-2. If it needed a review (step 6), the real findings are fixed. Your pull request says so, and what you did not test.
-3. The checks `ci` and `CodeQL` of your pull request are green. `ci` does not include `CodeQL`.
-4. Your folders in `.dev/tmp`, your processes and your test servers are gone.
+2. Your folders in `.dev/tmp`, your processes and your test servers are gone.

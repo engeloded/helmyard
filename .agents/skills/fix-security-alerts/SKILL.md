@@ -1,6 +1,6 @@
 ---
 name: fix-security-alerts
-description: Reads the open security alerts of this repository on GitHub (CodeQL code scanning, Dependabot, secret scanning), fixes the real ones in a pull request and asks before it dismisses any. Use when the user asks about security alerts, findings, CodeQL, Dependabot or vulnerable packages, when the check "CodeQL" of a pull request is red, and for a regular security round.
+description: Reads the open security alerts of this repository on GitHub (CodeQL code scanning, Dependabot, secret scanning), fixes the real ones in a pull request and asks before it dismisses any. Use when the check "CodeQL" of a pull request is red, when npm audit or govulncheck finds a vulnerable package, and when the user asks about security alerts or for a security round.
 ---
 
 # Fix security alerts
@@ -15,9 +15,12 @@ The repository is public, but its alerts are not. They are easy to miss: the req
 2. **Dismiss only what the user said yes to**, alert by alert. With nobody there to ask, as in a scheduled run, dismiss nothing
    and list your proposals at the end.
 
+**Only `CodeQL` on your own pull request is red?** Read `code-scanning/alerts?ref=refs/pull/N/merge&state=open`, fix those in the
+same pull request, and stop. The rest is for a round over all alerts.
+
 ## 1. Read
 
-With the user's own `gh` login. `gh` fills in `{owner}/{repo}` itself. The secret itself is never asked for or shown:
+The last command leaves out the secrets themselves:
 
 ```sh
 gh api --paginate 'repos/{owner}/{repo}/code-scanning/alerts?state=open&per_page=100' \
@@ -35,8 +38,6 @@ one line and stop.
 running sessions if you can. Leave alone what another one has, and say so.
 
 ## 2. Judge each one
-
-Critical and high first. An alert is a question, not proof.
 
 - **Code scanning.** The reported line is often far from the cause, and the flow sometimes begins in a test. Read the whole flow:
 
@@ -56,13 +57,14 @@ Critical and high first. An alert is a question, not proof.
 
 **If a released version can really be attacked through it, ask the user before you push.** A pull request shows the hole to
 everybody before there is an update. They may prefer a private draft advisory (the repository's Security tab) or to have the
-release ready first.
+release ready first. With nobody there to ask, do not push, and report it.
 
 ## 3. Fix
 
-In a worktree of your own. One pull request for what belongs together; packages apart from code.
+One pull request for what belongs together; packages apart from code.
 
-- **Code:** a real check at the place where the value is used, and a test that fails without it. Do not bend code only to quiet the scanner. If that is all there is to do, leave it and propose a dismissal.
+- **Code:** a real check at the place where the value is used, and a test that fails without it. Do not bend code only to quiet
+  the scanner. If that is all there is to do, leave it and propose a dismissal.
 - **npm**, in `web/`: `npm audit` shows the way to the package. Raise what brings it in. `overrides` in `package.json` is for what
   has no other way; an entry that is there already has to be raised as well.
   Take a version that fixes all alerts of that package. Always `--ignore-scripts`. No `npm audit fix --force`.
@@ -71,8 +73,7 @@ In a worktree of your own. One pull request for what belongs together; packages 
 - **Actions** in `.github/`: pinned to a commit, with the version in a comment. Change both.
 
 **Write about the change, not the hole**, in the branch name, the commits and the pull request: "fix: one place that reads the
-settings". No alert numbers, no severity, no way to attack, and not a word about alerts that stay open. The other parts of a
-pull request are as `docs/agents.md` says.
+settings". No alert numbers, no severity, no way to attack, and not a word about alerts that stay open.
 
 ## 4. Check that the alert is gone
 
@@ -106,5 +107,5 @@ gh api -X PATCH 'repos/{owner}/{repo}/code-scanning/alerts/N' -f state=dismissed
 
 ## At the end
 
-Say how many alerts were open, which ones which pull request fixes and how you checked it, which ones you propose to dismiss, which
-ones somebody else has, and what you could not read. Delete your folder.
+Say what was open, what is fixed where and how you checked it, what you propose to dismiss, what somebody else has, and what you
+could not read.
