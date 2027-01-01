@@ -5,6 +5,7 @@ Read [README.md](README.md) for what it does, [docs/architecture.md](docs/archit
 
 ## Rules
 
+- Read [docs/design.md](docs/design.md) before you change anything that is seen.
 - The core knows no skill, ticket prefix, branch name or company. Such things belong in the configuration.
 - Nothing starts work by itself, nothing answers an agent for the user, and no feature makes the agents use more tokens.
 - Tests use a private folder, a private tmux socket and a free port. Never touch an installed SessionBay, its data or the

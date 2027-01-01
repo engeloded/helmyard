@@ -74,6 +74,7 @@ them after testing with newer ones: `sessionbay doctor` and the app warn of a ne
 - Never log a secret or the text of a conversation, and never store a secret.
 - Database migrations are numbered and only go forward. Do not edit one that was released.
 - Add tests for what you change, and check pages at desktop and phone size.
+- Read [docs/design.md](docs/design.md) before you change anything that is seen.
 
 ## Limits
 

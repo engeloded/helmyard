@@ -20,7 +20,7 @@ flowchart LR
 
 Everything ships as one Go program. The web app is React and TypeScript. It is built first and embedded in the program, so an
 install needs neither Node nor Go. The same program is the daemon, the command line, the installer and the hook that the
-agents run.
+agents run. How the web app looks, and what each colour says there, is in [design.md](design.md).
 
 **The daemon** (`sessionbay serve`) is a systemd user service on Linux and a launchd agent on macOS. It holds the API, the
 pages, and the loops that watch the sessions. After a crash it is started again within seconds. When it refuses its
