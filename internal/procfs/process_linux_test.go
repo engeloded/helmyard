@@ -21,6 +21,10 @@ func TestParseStatWithAnOddName(t *testing.T) {
 	if _, err := parseStat(42, []byte("42 (x) S 7")); err == nil {
 		t.Fatal("accepted a short record")
 	}
+	late := []byte("42 (x) S 7 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 9223372036854775808 0")
+	if _, err := parseStat(42, late); err == nil {
+		t.Fatal("accepted a start that no time holds")
+	}
 }
 
 func TestEndFindsADetachedProcessAndKillsAStubbornOne(t *testing.T) {

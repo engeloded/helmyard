@@ -93,6 +93,8 @@ func TestParseOrigin(t *testing.T) {
 		"https://yard.example:443":      "https://yard.example",
 		"https://yard.example:8443":     "https://yard.example:8443",
 		"https://192.0.2.7":             "https://192.0.2.7",
+		"https://192.168.1.5:8443":      "https://192.168.1.5:8443", // the user's own network is right
+		"https://[2001:db8:0:0::1]":     "https://[2001:db8::1]",
 		"https://a1.b2.c3":              "https://a1.b2.c3",
 		"https://[2001:DB8::1]:8443":    "https://[2001:db8::1]:8443",
 		"https://xn--bcher-kva.example": "https://xn--bcher-kva.example",
