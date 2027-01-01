@@ -411,9 +411,7 @@ func (c *Stream) Close() error {
 		}
 		c.mu.Unlock()
 		c.queue.close(os.ErrClosed)
-		// At the end of its input the client detaches, which tmux takes better than a
-		// client that is killed.
-		_ = c.stdin.Close()
+		c.leave()
 		select {
 		case <-c.done:
 		case <-time.After(streamEnd):
@@ -422,4 +420,17 @@ func (c *Stream) Close() error {
 		}
 	})
 	return nil
+}
+
+// leave lets the control client go, and does not wait. It asks tmux to detach it, which drops at
+// once what still waits for the client. The end of its input alone would do that too, but tmux up
+// to 3.8b only a moment later, and where a pane writes in between, the server itself ends with
+// "not enough data", and every session with it (tmux issue 5905).
+func (c *Stream) leave() {
+	// Not here: a tmux that does not read would hold up the caller. Once the client has ended,
+	// its input is closed, which ends a write too.
+	go func() {
+		_ = c.send("detach-client\n")
+		_ = c.stdin.Close()
+	}()
 }

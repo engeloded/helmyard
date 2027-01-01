@@ -173,7 +173,7 @@ func (c *Stream) begin(ctx context.Context, yield bool) error {
 			return fmt.Errorf("%w: %w", ErrUnreachable, ctx.Err())
 		}
 	}
-	if err := c.send("display-message -p '" + c.marks("ready") + " #{session_id}'\n"); err != nil {
+	if err := c.send(c.say("ready #{session_id}") + "\n"); err != nil {
 		return err
 	}
 	if err := wait(c.ready); err != nil {
@@ -201,7 +201,7 @@ func (c *Stream) snapshotCommand() string {
 	}
 	c.mu.Unlock()
 	target := quote(exactPane(c.session))
-	mark := func(word string) string { return "display-message -p '" + c.marks(word) + "'" }
+	mark := c.say
 	head := "#{" + strings.Join(snapshotFields, "} #{") + "}"
 	rows := "capture-pane -p -e -N -t " + target + " "
 	joined := "capture-pane -p -J -t " + target + " "
@@ -220,6 +220,9 @@ func (c *Stream) snapshotCommand() string {
 		mark("end"),
 	}, " ; ") + "\n"
 }
+
+// say is the command that has tmux answer with a mark. The words are Helmyard's own, never input.
+func (c *Stream) say(words string) string { return "display-message -p " + quote(c.marks(words)) }
 
 // send writes whole lines to tmux.
 func (c *Stream) send(lines string) error {
@@ -309,7 +312,7 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			// Where its session ended, tmux may have moved the client on to another, whose
 			// window it would size. So it leaves at once, and is read to its end.
 			quiet.Stop()
-			_ = c.stdin.Close()
+			c.leave()
 			overdue := time.AfterFunc(streamEnd, func() { _ = c.cmd.Process.Kill() })
 			defer overdue.Stop()
 			_, _ = io.Copy(io.Discard, lines)

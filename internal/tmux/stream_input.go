@@ -77,8 +77,7 @@ var errLost = errors.New("tmux: the input did not reach its pane")
 // failure of one of them is known as such.
 func (c *Stream) sendInputLocked(pane, lines string) error {
 	c.unconfirmed, c.sentTo = true, pane
-	return c.sendLocked("display-message -p '" + c.marks("input") + "'\n" + lines +
-		"display-message -p '" + c.marks("sent") + "'\n")
+	return c.sendLocked(c.say("input") + "\n" + lines + c.say("sent") + "\n")
 }
 
 // Confirm waits until tmux has run all the input sent so far. It fails where any of it did not
@@ -93,7 +92,7 @@ func (c *Stream) Confirm(ctx context.Context) error {
 	c.mu.Lock()
 	c.confirms = append(c.confirms, answer)
 	c.mu.Unlock()
-	err := c.sendLocked("display-message -p '" + c.marks("confirm") + "'\n")
+	err := c.sendLocked(c.say("confirm") + "\n")
 	c.unconfirmed = err != nil
 	c.writing.Unlock()
 	if err != nil {
