@@ -28,6 +28,10 @@ function showsPlanBeside(talk: Talk, agent: 'Claude' | 'Codex', plan: string) {
   return (text: string) => fs.writeFileSync(file, text)
 }
 
+/** Has the agent show its message box, as a real one does. Without it Chat takes the screen for a page that is
+ *  open there, once the session is 20 seconds old, and then nothing can be written. */
+const showsBox = (talk: Talk) => typeIn(talk.tmux, 'box')
+
 /** Reads the plan beside the conversation, comments on a line of it and starts it. The daemon's own tests type what is sent. */
 async function readsPlanBeside(page: Page, talk: Talk, agent: 'Claude' | 'Codex', device: 'phone' | 'desktop', shot: (name: string) => string, open: () => Promise<void>) {
   const sent: any[] = []
@@ -38,6 +42,7 @@ async function readsPlanBeside(page: Page, talk: Talk, agent: 'Claude' | 'Codex'
     return route.fulfill({ json: { outcome: 'delivered' } })
   })
   const press = (what: ReturnType<Page['locator']>) => (device === 'phone' ? what.tap() : what.click())
+  showsBox(talk)
   talk.user('Plan it')
   await open()
   const box = page.getByRole('textbox', { name: 'Message' })
@@ -164,6 +169,7 @@ function startsSubagents(talk: Talk, agent: 'Claude' | 'Codex') {
 /** Goes from the main agent to a subagent, reads along while it writes, and comes back to the same place. */
 async function readsSubagents(page: Page, talk: Talk, agent: 'Claude' | 'Codex', device: 'phone' | 'desktop', shot: (name: string) => string, open: () => Promise<void>) {
   const press = (what: ReturnType<Page['locator']>) => (device === 'phone' ? what.tap() : what.click())
+  showsBox(talk)
   talk.user('Look at it')
   talk.agent(Array.from({ length: 60 }, (_, i) => `Note ${i}.`).join('\n\n'))
   await open()
