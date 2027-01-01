@@ -75,9 +75,9 @@ for (const engine of [chromium, firefox, webkit]) {
       await walk(page, (direction) => (direction === 'up' ? up(page).click() : down(page).click()))
 
       await page.evaluate(() => (window as any).__helmyardXterm.scrollToBottom())
+      const wide = await grid(page)
       await page.setViewportSize({ width: 900, height: 700 })
-      const narrow = await grid(page)
-      await expect.poll(() => grid(page)).toBe(narrow)
+      await expect.poll(() => grid(page)).not.toBe(wide)
       await walk(page, (direction) => page.keyboard.press(`${mod}+Arrow${direction === 'up' ? 'Up' : 'Down'}`))
 
       await page.reload()

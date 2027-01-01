@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '../components/ui/theme-provider'
-import { createOwnConnection, type OwnConnectionOptions } from '../components/advanced/own/ownConnection'
+import { createOwnConnection, type OwnConnection, type OwnConnectionOptions } from '../components/advanced/own/ownConnection'
 import { useTerminalView } from '../components/advanced/own/useTerminalView'
 import { attachTerminalScroll } from '../components/advanced/terminalScroll'
 import { useTerminalConnection } from '../components/advanced/useTerminalConnection'
@@ -261,6 +261,65 @@ describe('a snapshot that ends in the middle of a sequence', () => {
     ['a charset', '\x1bc\x1b[31m\x1b(', 'Bred'],
   ])('also for %s', async (_, data, rest) => {
     expect(await replay(data, rest)).toEqual({ shown: 'red', colour: 1 })
+  })
+})
+
+describe('a reader who moves while the terminal is drawn anew', () => {
+  const lines = (count: number) => `\x1bc${Array.from({ length: count }, (_, n) => `line ${n + 1}`).join('\r\n')}`
+
+  /** A terminal that has 100 lines, is scrolled to `from`, and is drawn anew with the same text.
+   *  `move` runs at one moment of that: before the reset, or once all of the text is written. */
+  async function redrawn(from: number | null, when: 'before' | 'after', move: (term: Terminal, connection: OwnConnection) => void) {
+    const term = new Terminal({ cols: 40, rows: 10, allowProposedApi: true })
+    const connection = createOwnConnection({
+      term,
+      connectUrl: 'ws://test/terminal',
+      size: () => ({ cols: 40, rows: 10 }),
+      findRefusal: async () => null,
+      isHeld: () => false,
+      isFrozen: () => false,
+      onState: nothing, onOpen: nothing, onRefused: nothing, onInputLost: nothing, onOldView: nothing,
+      onHeld: nothing, onReplacing: nothing, onReplaced: nothing, onReading: nothing,
+    } satisfies OwnConnectionOptions)
+    connection.link.connect()
+    sockets[0].open()
+    sockets[0].snapshot(lines(100))
+    await settle()
+    if (from !== null) term.scrollToLine(from)
+    const write = term.write.bind(term)
+    term.write = (data, done) => {
+      // The reset goes first, and the end of the synchronized output after all of the text.
+      if (when === 'before' && data.length === 2) move(term, connection)
+      if (when === 'after' && data === '\x1b[?2026l') write('', () => move(term, connection))
+      write(data, done)
+    }
+    sockets[0].snapshot(lines(100))
+    await settle()
+    const top = term.buffer.active.getLine(term.buffer.active.viewportY)!.translateToString(true)
+    connection.dispose()
+    term.dispose()
+    return top
+  }
+
+  it.each(['before', 'after'] as const)('stays at the top that they scrolled to, %s the reset', async (when) => {
+    expect(await redrawn(null, when, (term) => term.scrollToLine(0))).toBe('line 1')
+  })
+
+  it('stays as far up as they scrolled from the end', async () => {
+    expect(await redrawn(null, 'after', (term) => term.scrollLines(-20))).toBe('line 71')
+  })
+
+  it('goes on from the line that they had', async () => {
+    expect(await redrawn(50, 'after', (term) => term.scrollLines(-5))).toBe('line 46')
+  })
+
+  it('has what waits for the drawing done once it is there', async () => {
+    let waited = false
+    const top = await redrawn(null, 'after', (term, connection) => {
+      waited = connection.whenDrawn(() => term.scrollToLine(30))
+    })
+    expect(waited).toBe(true)
+    expect(top).toBe('line 31')
   })
 })
 

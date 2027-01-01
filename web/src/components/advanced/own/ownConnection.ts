@@ -1,7 +1,8 @@
 // The own view of a terminal: what the stream brings goes to xterm, which then has the history,
 // scrolls, selects and searches by itself. A snapshot replaces all of it, so the reader's place
-// and the selection are found again by line. While output is held, nothing is written and nothing
-// acked, and the daemon waits.
+// and the selection are found again by line, and a scroll while it is written counts over the
+// place from before. While output is held, nothing is written and nothing acked, and the daemon
+// waits.
 
 import type { Terminal } from "@xterm/xterm";
 import { msSinceUse, PAGE_ID } from "@/lib/pageUse";
@@ -47,6 +48,9 @@ export interface OwnConnection {
   paste: TerminalStream["paste"];
   /** Asks for all of the history, once. `then` is called when it is there. */
   loadHistory: (then?: () => void) => void;
+  /** If the terminal is being drawn anew, and has only part of its text, has `then` called once
+   *  it is all there and says true. */
+  whenDrawn: (then: () => void) => boolean;
   /** Writes what was held back, once nothing holds it. */
   release: () => void;
   dispose: () => void;
@@ -58,33 +62,55 @@ interface Waiting {
   taken: () => void;
 }
 
-/** What is to be where it was after a snapshot. */
-function keepPlace(term: Terminal): () => void {
-  const buffer = term.buffer.active;
-  const reading = isReading(term);
+/** Finds the selection again after a snapshot. */
+function keepSelection(term: Terminal): () => void {
   const selection = term.getSelectionPosition();
-  if (!reading && !selection) return () => term.scrollToBottom();
-  const lines = readLines(buffer);
-  const top: Anchor | null = reading ? anchorAt(lines, { row: buffer.viewportY, col: 0 }) : null;
-  const ends = selection && {
-    text: term.getSelection(),
-    start: anchorAt(lines, { row: selection.start.y, col: selection.start.x }),
-    end: anchorAt(lines, { row: selection.end.y, col: selection.end.x }),
-  };
+  if (!selection) return () => {};
+  const lines = readLines(term.buffer.active);
+  const text = term.getSelection();
+  const from = anchorAt(lines, { row: selection.start.y, col: selection.start.x });
+  const to = anchorAt(lines, { row: selection.end.y, col: selection.end.x });
   return () => {
     const after = readLines(term.buffer.active);
     const select = (start: Position, end: Position) =>
       term.select(start.col, start.row, (end.row - start.row) * term.cols + end.col - start.col);
-    if (ends) {
-      const start = locate(after, ends.start);
-      const end = locate(after, ends.end);
-      if (start && end) select(start, end);
-      // Never another text than the one that was marked.
-      if (term.getSelection() !== ends.text) term.clearSelection();
-    }
-    const at = top && locate(after, top);
+    const start = locate(after, from);
+    const end = locate(after, to);
+    if (start && end) select(start, end);
+    // Never another text than the one that was marked.
+    if (term.getSelection() !== text) term.clearSelection();
+  };
+}
+
+/** Brings the reader back to their line after a snapshot, or to the end. */
+function keepPlace(term: Terminal): () => void {
+  const buffer = term.buffer.active;
+  const top: Anchor | null = isReading(term) ? anchorAt(readLines(buffer), { row: buffer.viewportY, col: 0 }) : null;
+  return () => {
+    const at = top && locate(readLines(term.buffer.active), top);
     if (at) term.scrollToLine(at.row);
     else term.scrollToBottom();
+  };
+}
+
+/** Notes how far the reader scrolls while a snapshot is written, from the reset on. The text
+ *  itself keeps the view at the end, and leaves one that the reader moved where it is. */
+function trackScroll(term: Terminal) {
+  let last = term.buffer.active.viewportY;
+  let moved: { rows: number; toTop: boolean } | null = null;
+  const subscription = term.onScroll(() => {
+    const { viewportY, baseY } = term.buffer.active;
+    if (viewportY === last) return;
+    last = viewportY;
+    moved = viewportY < baseY ? { rows: baseY - viewportY, toTop: viewportY === 0 } : null;
+  });
+  /** Ends the noting, and then goes that far again from where the reader is. */
+  return () => {
+    subscription.dispose();
+    return () => {
+      if (moved?.toTop) term.scrollToTop();
+      else if (moved) term.scrollLines(-moved.rows);
+    };
   };
 }
 
@@ -147,15 +173,25 @@ export function createOwnConnection(options: OwnConnectionOptions): OwnConnectio
   // A reload of the page starts with the end of the history; a reconnect wants all it had.
   let wantsAll = false;
   let afterHistory: (() => void)[] = [];
+  const afterDrawn: (() => void)[] = [];
   const newLines = trackNewLines(term, options.onReading);
 
   const apply = (snapshot: TerminalSnapshot, taken: () => void) => {
     isApplying = true;
     const restoreLines = newLines.keep();
-    const restorePlace = keepPlace(term);
+    const restoreSelection = keepSelection(term);
+    // Taken before the resize, which wraps the lines anew.
+    let restorePlace = keepPlace(term);
+    let stopTracking = () => () => {};
     options.onReplacing();
     term.options.scrollback = Math.max(MIN_SCROLLBACK, rowsOf(snapshot) + MIN_SCROLLBACK / 2);
     term.resize(snapshot.cols, snapshot.rows);
+    // Writing takes a while, and the reader may scroll before it begins and while it goes on.
+    const from = term.buffer.active.viewportY;
+    term.write("", () => {
+      if (term.buffer.active.viewportY !== from) restorePlace = keepPlace(term);
+      stopTracking = trackScroll(term);
+    });
     // The data begins with a reset. Synchronized output keeps the half-written state off screen.
     term.write(snapshot.data.subarray(0, 2));
     term.write("\x1b[?2026h");
@@ -166,7 +202,10 @@ export function createOwnConnection(options: OwnConnectionOptions): OwnConnectio
     term.write("\x1b[?2026l");
     term.write(snapshot.data.subarray(open), () => {
       if (isDisposed) return;
+      const scrollAgain = stopTracking();
+      restoreSelection();
       restorePlace();
+      scrollAgain();
       restoreLines();
       isApplying = false;
       options.onReplaced();
@@ -176,6 +215,9 @@ export function createOwnConnection(options: OwnConnectionOptions): OwnConnectio
         afterHistory = [];
         due.forEach((then) => then());
       }
+      afterDrawn.splice(0).forEach((then) => then());
+      // A scroll to the top that came during the writing asked for nothing yet.
+      loadAtTop();
       drain();
     });
   };
@@ -253,16 +295,23 @@ export function createOwnConnection(options: OwnConnectionOptions): OwnConnectio
   };
 
   // Scrolled to the top of what there is.
-  const scroll = term.onScroll(() => {
+  const loadAtTop = () => {
     const buffer = term.buffer.active;
     if (!isApplying && !hasAll && !wantsAll && buffer.type === "normal" && buffer.viewportY === 0 && buffer.baseY > 0) loadHistory();
-  });
+  };
+  const scroll = term.onScroll(loadAtTop);
+
+  const whenDrawn = (then: () => void) => {
+    if (isApplying) afterDrawn.push(then);
+    return isApplying;
+  };
 
   return {
     link: stream.link,
     resize: stream.resize,
     paste: stream.paste,
     loadHistory,
+    whenDrawn,
     release: drain,
     dispose: () => {
       isDisposed = true;

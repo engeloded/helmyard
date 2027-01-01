@@ -343,8 +343,11 @@ for (const engine of [chromium, firefox, webkit]) {
     test('a reload and a lost connection bring the history back', async () => {
       const net = network()
       const { session, page } = await openShell(browser, 7000, net.route)
+      const cols = await term<number>(page, 'term.cols')
       await page.reload()
       await page.waitForFunction(() => (window as any).__helmyardXterm)
+      // The page may first be drawn at the width from before it measured its own.
+      await expect.poll(() => term(page, 'term.cols')).toBe(cols)
       await expect.poll(() => allText(page)).toContain('\n7000\n')
       await term(page, 'term.scrollToLine(0)')
       await expect.poll(() => allText(page)).toContain('\n100\n')

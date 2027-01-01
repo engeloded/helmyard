@@ -64,10 +64,12 @@ interface Options {
   /** The conversation, for an agent's session. Without it the shell's marks count. */
   load?: LoadConversation
   loadHistory: (then: () => void) => void
+  /** If the terminal is being drawn anew, calls `then` once that is done and says true. */
+  whenDrawn: (then: () => void) => boolean
   notify: (text: string) => void
 }
 
-export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistory, notify }: Options): Jump {
+export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistory, whenDrawn, notify }: Options): Jump {
   const { list: shellMarks, changed: marksChanged } = wiring
   useFileLinks(xtermRef, terminalKey, files && ((name) => files.open(fullPath(files.folder, name.path), name.line)))
   const { messages, hasOlder, loadOlder } = useConversation(terminalKey ? load : undefined)
@@ -155,7 +157,11 @@ export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistor
 
   const go = (direction: -1 | 0 | 1): boolean => {
     const term = xtermRef.current
-    if (!term || !canGo()) return false
+    if (!term) return false
+    // Half of the text would lead to another message, or to none: the jump waits.
+    const hasSome = (isAgent && messages.length > 0) || marks.length > 0
+    if (hasSome && whenDrawn(() => goRef.current(direction))) return true
+    if (!canGo()) return false
     const all = findRef.current()
     found.current = all
     const top = term.buffer.active.viewportY
@@ -183,6 +189,9 @@ export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistor
     }
     return true
   }
+
+  const goRef = useRef(go)
+  goRef.current = go
 
   const retry = () => {
     const term = xtermRef.current

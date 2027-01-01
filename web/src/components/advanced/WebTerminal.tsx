@@ -212,7 +212,7 @@ export function WebTerminal({
     wiring: jumps, files, xtermRef, load: loadConversation,
     terminalKey: isOwn && showToolbar ? connectUrl : null,
     loadHistory: (then) => ownRef.current?.loadHistory(then),
-    notify: (text) => setNotice({ text }),
+    whenDrawn: (then) => ownRef.current?.whenDrawn(then) ?? false, notify: (text) => setNotice({ text }),
   });
 
   const phoneKeys = usePhoneKeys({ agent, send: (bytes) => sendKeys(bytes), notify: (text) => setNotice({ text }) });
