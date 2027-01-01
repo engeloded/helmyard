@@ -92,7 +92,8 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
   return (
     <>
       <div className={cn('flex h-14 shrink-0 items-center gap-0.5', onCollapse ? 'pl-3 pr-2' : 'pl-5 pr-14')}>
-        <span className="min-w-0 flex-1 truncate">
+        {/* The name is never cut: where the row is short of room, the logo makes way for it. */}
+        <span data-brand className="min-w-0 flex-1 @container [&_img]:!hidden @[7.25rem]:[&_img]:!block">
           <Brand />
         </span>
         {!hasTabs && <NewTabButton />}

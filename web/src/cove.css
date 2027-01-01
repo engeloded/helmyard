@@ -150,13 +150,19 @@
     }
 }
 
-/* Only the overview and the login show the cove in full. On other pages it stands back behind the work. */
+/* Only the overview and the login show the cove in full. On other pages it stands back behind the work: it is
+   the sky of the title, and gone where the title ends, so that nothing is drawn behind what is read. */
 :root .atmosphere:not(.cove-arrival, :has(.overview-welcome)) .cove {
+    --calm-from: 6.5rem;
+    --calm-to: 10.25rem;
     opacity: 0.5;
+    mask-image: linear-gradient(black var(--calm-from), transparent var(--calm-to));
 }
 
 @media (max-width: 47.99rem) {
     :root .atmosphere:not(.cove-arrival, :has(.overview-welcome)) .cove {
+        --calm-from: 3.5rem;
+        --calm-to: 6rem;
         opacity: 0.3;
     }
 }
@@ -177,14 +183,6 @@
     background:
         linear-gradient(155deg, hsl(var(--signal) / var(--amber-pane)), hsl(var(--signal) / 0.04) 70%),
         hsl(var(--card) / 0.88);
-}
-
-/* A list of sessions is read on a phone. The sky stays behind its heading, and the scene is gone before
-   the first name. */
-@media (max-width: 47.99rem) {
-    .atmosphere:has([data-roster]) .cove {
-        mask-image: linear-gradient(black 4rem, transparent 7.5rem);
-    }
 }
 
 /* What a scene has only by day or only by night. What stands at the shore is drawn again for its reflection

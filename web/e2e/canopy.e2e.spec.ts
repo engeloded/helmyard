@@ -123,3 +123,39 @@ test.describe('the palette', () => {
     await expect(page.locator('[data-cove]').first()).toBeHidden()
   })
 })
+
+test('the name in the sidebar is whole at every width it has', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone has no sidebar')
+  await authenticate(page)
+  for (const width of [1024, 1200, 1279, 1280, 1600]) {
+    await page.setViewportSize({ width, height: 800 })
+    const slot = page.locator('[data-sidebar] [data-brand]')
+    await expect(slot).toBeVisible()
+    // The sidebar takes a moment to take its width.
+    await expect
+      .poll(() => slot.evaluate((el) => el.firstElementChild!.getBoundingClientRect().right - el.getBoundingClientRect().right), { message: `at ${width}` })
+      .toBeLessThanOrEqual(0.5)
+  }
+})
+
+test('on a work page nothing of the scene is drawn below the title', async ({ page }) => {
+  await authenticate(page)
+  for (const route of ['/history', '/settings/general']) {
+    await page.goto(loadState().baseURL + route)
+    await expect(page.locator('[data-cove]').first()).toBeAttached()
+    const title = page.locator('main h1').first()
+    await expect(title).toBeAttached()
+    const { width, height } = page.viewportSize()!
+    const below = await page.evaluate(() => {
+      const heading = document.querySelector('main h1:not(.sr-only)')
+      return Math.ceil(heading?.getBoundingClientRect().bottom ?? 7 * 16)
+    })
+    // Only what lies behind the page counts: the page itself is taken out of the picture.
+    await page.addStyleTag({ content: 'main { visibility: hidden }' })
+    const beside = await page.locator('main').boundingBox()
+    const clip = { x: beside!.x, y: below, width: width - beside!.x, height: height - below }
+    const drawn = await page.screenshot({ clip, animations: 'disabled' })
+    await page.addStyleTag({ content: '[data-cove] { display: none !important }' })
+    expect((await page.screenshot({ clip, animations: 'disabled' })).equals(drawn), route).toBe(true)
+  }
+})
