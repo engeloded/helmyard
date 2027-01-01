@@ -24,6 +24,8 @@ Run this as yourself, not as root:
 curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/install.sh | sh
 ```
 
+Coming from Helmyard? Run this once: `curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/migrate-from-helmyard.sh | sh`
+
 Then log your browser in, and check that all is well:
 
 ```sh

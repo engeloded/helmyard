@@ -122,6 +122,11 @@ main() {
     got=$(checksum "$work/$archive")
     [ "$got" = "$want" ] || die "the checksum of $archive is $got and not $want: nothing was installed"
     tar -xzf "$work/$archive" -C "$work"
+    # Only the download was asked for: the verified release is left in that folder, and nothing is installed.
+    if [ -n "${SESSIONBAY_UNPACK_TO:-}" ]; then
+        mv "$work/$name" "$SESSIONBAY_UNPACK_TO"
+        return
+    fi
 
     # The script itself comes through the standard input, so the answers come from the terminal. Without
     # one nothing is asked.
