@@ -167,6 +167,12 @@ func serveStream(conn *websocket.Conn, handle supervisor.StreamTerminal, limits 
 	// The socket is read on while a message is applied, so that its end is known at once.
 	gone, isGone := context.WithCancel(context.Background())
 	c.gone = gone
+	// Known before the close is answered, as the answer can wait for a write that is under way.
+	reply := conn.CloseHandler()
+	conn.SetCloseHandler(func(code int, text string) error {
+		isGone()
+		return reply(code, text)
+	})
 	incoming := make(chan pageFrame, pageBacklog)
 	running.Go(func() {
 		defer close(incoming)
