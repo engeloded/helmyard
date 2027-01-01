@@ -89,7 +89,8 @@ export function adoptSnapshot(server: string, said: Snapshot): Snapshot {
     left_out: leftOut,
     sessions: snapshot.sessions.map((s) => adoptLive(server, s)),
     needs_you: snapshot.needs_you.map((wait) => adoptWait(server, wait)),
-    groups: snapshot.groups.map((group) => adoptGroup(server, group)),
+    // An older server also groups by folder, which is no group here.
+    groups: snapshot.groups.filter((group) => group.kind !== 'folder').map((group) => adoptGroup(server, group)),
     progress: snapshot.progress.map((progress) => adoptProgress(server, progress)),
   }
 }

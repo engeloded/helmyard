@@ -104,7 +104,9 @@ describe('a newer server with a word that is not known here', () => {
     for (const word of [{ harness: 'gemini' }, { state: 'dreaming' }]) {
       const got = adopt(word, { groups: [groupOf('g', ['a', 'b'], { needs_you: 2 }), groupOf('only', ['a']), groupOf('h', ['b'], { kind: 'planet' as never })], needs_you: [waitOf({ key: 'x', ledger_id: 'a', group_key: 'g' }), waitOf({ key: 'y', ledger_id: 'b', group_key: 'g', asks: 'riddle' as never }), waitOf({ key: 'z', ledger_id: undefined, outside: true })] })
       expect(got.sessions.map((s) => s.id)).toEqual(['kf3x9a~b'])
-      expect(got.groups).toMatchObject([{ key: 'kf3x9a~g', session_ids: ['kf3x9a~b'], needs_you: 1 }, { key: 'kf3x9a~h', kind: 'folder' }])
+      expect(got.groups).toMatchObject([{ key: 'kf3x9a~g', session_ids: ['kf3x9a~b'], needs_you: 1 }])
+      // A group of a kind that is not known here is no group.
+      expect(got.groups).toHaveLength(1)
       // Its question would lead to a page that cannot be opened.
       expect(got.needs_you).toMatchObject([{ key: 'kf3x9a~y', asks: 'dialog', ledger_id: 'kf3x9a~b' }, { key: 'kf3x9a~z' }])
       expect(got.left_out).toBe(1)

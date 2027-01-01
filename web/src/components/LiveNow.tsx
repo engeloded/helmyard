@@ -48,6 +48,10 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
     const session = byId.get(id)
     return session && (!session.helper_of || waiting.has(id) || finished.has(id)) ? session : []
   }
+  const grouped = new Set(snapshot.groups.flatMap((group) => group.session_ids))
+  const alone = snapshot.sessions.flatMap((s) => (grouped.has(s.id) || [shown(s.id)].flat().length === 0 ? [] : s.id))
+  // Those in no group come last, under a title of their own.
+  const parts = [...snapshot.groups, ...(alone.length > 0 ? [{ key: '', title: 'Other sessions', session_ids: alone }] : [])]
   return (
     <>
       <DropdownMenu>
@@ -61,11 +65,11 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
           </Tip>
         </DropdownMenuTrigger>
         <DropdownMenuContent side={side} sideOffset={12} align="center" className="max-h-[min(70vh,34rem)] w-80 overflow-y-auto p-2">
-          {snapshot.groups.map((group) => (
+          {parts.map((group) => (
             <div key={group.key} role="group" aria-label={group.title} className="py-1">
               <p className="flex gap-2 px-2 pb-1 text-xs text-muted-foreground">
                 <span className="min-w-0 truncate">{group.title}</span>
-                <ServerLabel of={group.key} className="ml-auto" />
+                {group.key && <ServerLabel of={group.key} className="ml-auto" />}
               </p>
               {group.session_ids.flatMap(shown).map((session) => (
                 <div key={session.id} className="flex items-center gap-0.5">

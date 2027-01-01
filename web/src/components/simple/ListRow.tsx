@@ -30,15 +30,19 @@ interface ListRowProps {
   /** Its server, where there are several. */
   server?: ListServer
   isOpen: boolean
-  /** It helps the session above it. */
-  isHelper?: boolean
+  /** It is one of a group, under its line or its lead. */
+  isIndented?: boolean
+  /** It stands with its group in a section that is not its own. */
+  isDimmed?: boolean
+  /** Folds the group that it leads. */
+  chevron?: ReactNode
   isPhone?: boolean
   tabIndex: number
   actions: SessionActionHandlers
 }
 
 /** ListRow is one session in two lines: its name and how long, and what it asks or did last. */
-export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIndex, actions }: ListRowProps) {
+export function ListRow({ item, server, isOpen, isIndented, isDimmed, chevron, isPhone = false, tabIndex, actions }: ListRowProps) {
   const { session, ref, wait, stale } = item
   const name = sessionLabel(session)
   const { tone, state, when, what } = sessionLine(item, server)
@@ -52,7 +56,8 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
   if (!hasMenu && menuOpen) setMenuOpen(false)
   const hold = useRowHold(hasMenu, () => setMenuOpen(true))
   return (
-    <div data-row data-session={ref} onContextMenu={hasMenu ? point.onContextMenu : undefined} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
+    <div data-row data-session={ref} onContextMenu={hasMenu ? point.onContextMenu : undefined} data-dimmed={isDimmed || undefined} className={cn('group/row relative mb-px', isIndented && 'ml-5', stale && 'opacity-75')}>
+      {chevron}
       <Link
         to="/sessions/$sessionId"
         params={{ sessionId: ref }}
@@ -65,6 +70,7 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
         aria-current={isOpen ? 'page' : undefined}
         className={cn(
           rowLook(isPhone),
+          chevron && 'pl-8',
           hasMenu && 'pointer-coarse:select-none [-webkit-touch-callout:none]',
           hasMenu && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'),
           !isOpen && 'hover:bg-foreground/5',
@@ -78,7 +84,7 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
             {isShell(session) && <SquareTerminal aria-hidden="true" className="-mr-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
-            <span className={cn('min-w-0 flex-1 truncate font-medium', isPhone ? 'text-base leading-[1.375rem]' : 'text-sm leading-5')} title={name}>
+            <span className={cn('min-w-0 flex-1 truncate', isDimmed ? 'text-muted-foreground' : 'font-medium', isPhone ? 'text-base leading-[1.375rem]' : 'text-sm leading-5')} title={name}>
               {name}
             </span>
             <span

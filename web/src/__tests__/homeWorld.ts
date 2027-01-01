@@ -13,7 +13,7 @@ export const snapshotOf = (sessions: LiveSession[], more: Partial<Snapshot> = {}
 })
 
 export const groupOf = (key: string, ids: string[], more: Partial<Group> = {}): Group => ({
-  key, kind: 'folder', title: key, session_ids: ids, live: ids.length, needs_you: 0, last_activity: null, ...more,
+  key, kind: 'name', title: key, session_ids: ids, live: ids.length, needs_you: 0, last_activity: null, ...more,
 })
 
 export const waitOf = (more: Partial<Wait> = {}): Wait => ({

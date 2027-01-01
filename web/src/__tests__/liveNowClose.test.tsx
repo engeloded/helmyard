@@ -11,7 +11,7 @@ vi.mock('../api/client', () => ({ killSession: (...args: unknown[]) => kill(...a
 
 const sessions = [make({ label: 'first one' }), make({ id: 's2', name: 'second one' })]
 const snapshot: Snapshot = {
-  sessions, needs_you: [], groups: [{ key: 'folder:/w', kind: 'folder', title: 'w', session_ids: ['s1', 's2'], live: 2, needs_you: 0, last_activity: null }],
+  sessions, needs_you: [], groups: [{ key: 'name:w', kind: 'name', title: 'w', session_ids: ['s1', 's2'], live: 2, needs_you: 0, last_activity: null }],
   progress: [], recovery_count: 0, unparseable_count: 0, updated_at: '',
 }
 const shell = { snapshot, servers: [], toast: vi.fn() }

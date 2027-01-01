@@ -59,11 +59,15 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
   const open = useOpenSession()
   // A tile says nothing of the session that another one helps, so helpers show only when they wait.
   // The server filter has no room here, and hides nothing.
-  const shown = { ...source, sessions: source.sessions.filter((item) => !item.helperOf || isWaiting(item) || item.ref === open) }
-  const groups = useSteadyOrder(shown, isStill, null, source.sessions)
-  const waiting = groups.filter((group) => group.waits)
-  const quiet = inOrder(groups.filter((group) => !group.waits))
-  const items = [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
+  const sections = useSteadyOrder(source, isStill, null)
+  // While the list is held, a tile that showed stays.
+  const showed = useRef<ReadonlySet<string>>(new Set())
+  const isShown = (item: ListedSession) => !item.helperOf || isWaiting(item) || item.ref === open || (isStill && showed.current.has(item.ref))
+  const shownIn = (some: typeof sections) => inOrder(some).filter(isShown)
+  const waiting = sections.filter((section) => section.waits)
+  const quiet = shownIn(sections.filter((section) => !section.waits))
+  const items = [...waiting.flatMap((section) => [...shownIn([section]).map((item) => item.ref), ...section.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
+  showed.current = new Set(items)
   const { keys, tabIndexOf } = useListKeys(list, items, open)
   useOpenInView(list, items, open, source.isWhole)
   const opens = useOpens(true)
@@ -166,7 +170,7 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
         {...keys}
         {...holds}
       >
-        {waiting.flatMap((group) => [...inOrder([group]).map(tile), ...group.outside.map(outsideTile)])}
+        {waiting.flatMap((section) => [...shownIn([section]).map(tile), ...section.outside.map(outsideTile)])}
         {waiting.length > 0 && quiet.length > 0 && <hr className="my-1 w-7 shrink-0 border-border" />}
         {quiet.map(tile)}
       </div>

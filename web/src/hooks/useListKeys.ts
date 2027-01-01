@@ -40,8 +40,12 @@ export function useListKeys(list: RefObject<HTMLElement | null>, keys: string[],
     const from = items.findIndex((item) => item === event.target || item === row?.querySelector('[data-item]'))
     if (from < 0) return
     const menu = row?.querySelector<HTMLElement>('[data-row-menu]')
+    // The chevron of a row stands left of it, and its menu right.
+    const chevron = row?.querySelector<HTMLElement>('[data-row-fold]')
+    const isOnRow = event.target === items[from]
     const next: Record<string, HTMLElement | null | undefined> = {
-      ArrowDown: items[from + 1], ArrowUp: items[from - 1], Home: items[0], End: items.at(-1), ArrowRight: menu, ArrowLeft: items[from],
+      ArrowDown: items[from + 1], ArrowUp: items[from - 1], Home: items[0], End: items.at(-1),
+      ArrowRight: event.target === chevron ? items[from] : menu, ArrowLeft: isOnRow ? (chevron ?? items[from]) : items[from],
     }
     const isKey = Object.hasOwn(next, event.key)
     // A space belongs to the word that is being typed. Without one it is the key of the page or the button.
