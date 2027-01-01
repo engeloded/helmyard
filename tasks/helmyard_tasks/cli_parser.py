@@ -99,6 +99,16 @@ def _add_projects(sub) -> None:
     _add_restore(actions)
     _add_publishing(actions)
     actions.add_parser("list", help="list all projects")
+    shown = actions.add_parser("settings", help="print the settings of a project, and what cannot be changed")
+    shown.add_argument("name")
+    change = actions.add_parser(
+        "configure", help="replace the settings of a project by those on standard input",
+        description="The whole file is checked first, and nothing is written if anything is wrong with it. An MCP "
+        "server that runs has to be started again afterwards.",
+    )
+    change.add_argument("name")
+    change.add_argument("--if-revision", required=True, metavar="REVISION", help="as project settings tells it")
+    change.add_argument("--check", action="store_true", help="only tell whether it would be taken")
     check = actions.add_parser("check", help="check one project or all")
     check.add_argument("name", nargs="?")
 
