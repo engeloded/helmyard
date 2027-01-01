@@ -232,6 +232,8 @@ func TestTemporary(t *testing.T) {
 		{"cleared", "PATCH", "/api/sessions/a", `{"temporary":false}`, false},
 		{"set", "PATCH", "/api/sessions/a", `{"temporary":true}`, true},
 		{"resumed", "POST", "/api/sessions/a/resume", `{}`, false},
+		{"set again", "PATCH", "/api/sessions/a", `{"temporary":true}`, true},
+		{"its conversation resumed", "POST", "/api/conversations/conversation-a/resume", `{}`, false},
 	} {
 		status, raw := r.call(c.method, c.path, c.body)
 		if status != 200 || strings.Contains(raw, `"temporary":true`) != c.temporary || r.sup.row("a").Temporary != c.temporary {

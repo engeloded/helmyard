@@ -396,15 +396,20 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
 		writeSessionError(w, r, result.Session, err)
 		return
 	}
-	// Someone wants the session back, so it is not stopped by itself again. Recovery after a reboot
-	// does not come through here.
-	if result.Session.Temporary {
-		if result.Session, err = s.cfg.Store.SetTemporary(r.PathValue("id"), false); err != nil {
-			writeError(w, r, err)
-			return
-		}
+	if result.Session, err = s.keepResumed(result.Session); err != nil {
+		writeError(w, r, err)
+		return
 	}
 	s.answerSession(w, r, http.StatusOK, result.Session, map[string]any{"already_running": result.AlreadyRunning})
+}
+
+// keepResumed makes a temporary session a normal one, since someone wants it back. Recovery after a
+// reboot does not come through here.
+func (s *Server) keepResumed(row store.Session) (store.Session, error) {
+	if !row.Temporary {
+		return row, nil
+	}
+	return s.cfg.Store.SetTemporary(row.ID, false)
 }
 
 func (s *Server) kill(w http.ResponseWriter, r *http.Request) {
