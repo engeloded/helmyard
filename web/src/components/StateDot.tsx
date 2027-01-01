@@ -16,7 +16,7 @@ const TONES: Record<DotTone, string> = {
 /** StateDot is the state of a session at a glance. `label` says it in words. */
 export function StateDot({ tone, label, className }: { tone: DotTone; label: string; className?: string }) {
   return (
-    <span className={cn('inline-flex shrink-0 items-center', className)} title={label}>
+    <span data-state-dot className={cn('inline-flex shrink-0 items-center', className)} title={label}>
       {/* A box of one size, so that no row moves when the shape changes. */}
       <span className="grid h-[9px] w-[9px] place-items-center">
         <span aria-hidden="true" className={TONES[tone]} />
