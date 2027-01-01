@@ -3,8 +3,11 @@ package api
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 
+	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/editor"
 )
 
@@ -67,6 +70,37 @@ func TestEditorThemeFollowsThePage(t *testing.T) {
 		}
 		if raw, _ := os.ReadFile(path); string(raw) != own {
 			t.Errorf("the user's file was changed: %s", raw)
+		}
+	}
+}
+
+// Every palette of the configuration gets the colours that were made for it, by day and by night.
+func TestEditorThemeWritesTheColoursOfEachPalette(t *testing.T) {
+	var made map[string]map[string]map[string]any
+	if err := json.Unmarshal(editorColorsJSON, &made); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "settings.json")
+	for _, palette := range config.Palettes {
+		for _, mode := range []string{"light", "dark"} {
+			if err := writeEditorTheme(path, palette, mode); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]any
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			want := made[palette][mode]
+			if len(want) == 0 || !reflect.DeepEqual(got["workbench.colorCustomizations"], want) {
+				t.Errorf("%s %s: the editor did not get its colours", palette, mode)
+			}
+		}
+		if reflect.DeepEqual(made[palette]["light"], made[palette]["dark"]) {
+			t.Errorf("%s: day and night are the same", palette)
 		}
 	}
 }

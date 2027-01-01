@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { authenticate, loadState } from './helpers'
+import { setTheme } from './chat-talk'
+import { PALETTES } from '../src/lib/palette'
 import { inPane, pick, picker, sidebar, tabs } from './tabs'
 
 const INSTALLED = { supported: true, installed: true, usable: true, version: '1.0', offered: '1.0' }
@@ -76,6 +78,47 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
   const back = page.getByRole('button', { name: 'Back', exact: true })
   await expect(back).toHaveCount(1)
   await expect(input.locator('..').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+})
+
+test('the bar wears each palette, with no scene behind it and an address that can be read', async ({ page }) => {
+  await interceptRuntime(page)
+  await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, (stream) => {
+    stream.send(JSON.stringify({ kind: 'state', url: 'https://example.test/', control: true }))
+  })
+  await authenticate(page)
+  await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'URL' })).toHaveValue('https://example.test/')
+  for (const palette of Object.keys(PALETTES)) {
+    await page.evaluate((name) => { document.documentElement.dataset.palette = name }, palette)
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(page, theme)
+      await page.waitForTimeout(400) // the colours fade
+      const seen = await page.evaluate(() => {
+        const style = (selector: string) => getComputedStyle(document.querySelector(selector)!)
+        const probe = document.body.appendChild(document.createElement('div'))
+        probe.style.backgroundImage = 'linear-gradient(90deg, var(--bar-1), var(--bar-2) 55%, var(--bar-3))'
+        const tint = getComputedStyle(probe).backgroundImage
+        probe.remove()
+        const light = (color: string) => {
+          const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map((part) => Number(part) / 255)
+            .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        const address = style('[data-browser-bar] input')
+        const [high, low] = [light(address.color), light(address.backgroundColor)].sort((a, b) => b - a)
+        const cove = document.querySelector('.cove')
+        const solid = (color: string) => color.startsWith('rgb(')
+        const bar = style('[data-browser-bar]').backgroundImage
+        return {
+          tinted: tint !== 'none' && bar === tint,
+          solid: solid(style('section[data-fill-page]').backgroundColor) && solid(address.backgroundColor) && !/rgba|transparent/.test(bar),
+          readable: (high + 0.05) / (low + 0.05) >= 4.5,
+          scene: !!cove && getComputedStyle(cove).display !== 'none',
+        }
+      })
+      expect(seen, `${palette} ${theme}`).toEqual({ tinted: true, solid: true, readable: true, scene: false })
+    }
+  }
 })
 
 test('offers Browser in Search and in the split picker when installed', async ({ page }) => {

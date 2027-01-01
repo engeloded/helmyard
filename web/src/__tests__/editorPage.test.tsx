@@ -5,6 +5,8 @@ import { ThemeProvider, useTheme } from '@/components/ui/theme-provider'
 import { getEditorFolder, setEditorTheme } from '../api/client'
 import type { Healthz } from '../api/types'
 import { parseEditorSearch } from '../lib/editor'
+import { PALETTES, setPalette } from '../lib/palette'
+import { seasonPalette } from '../lib/seasons'
 import { EditorPage } from '../routes/pages/EditorPage'
 
 const shell = { healthz: null as Healthz | null, toast: vi.fn() }
@@ -32,7 +34,31 @@ describe('the editor page', () => {
     localStorage.clear()
     shell.healthz = editor(true)
   })
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    act(() => setPalette('bay'))
+    delete document.documentElement.dataset.palette
+    vi.clearAllMocks()
+  })
+
+  it('gives the editor the palette that the page shows, also a new one and that of the season', async () => {
+    renderAt('/editor')
+    await screen.findByTitle('VS Code')
+    act(() => setPalette('lagoon'))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('dark', 'lagoon'))
+    fireEvent.click(screen.getByRole('button', { name: 'light' }))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light', 'lagoon'))
+    act(() => setPalette('seasons'))
+    expect(document.documentElement.dataset.palette).toBe(seasonPalette())
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light', seasonPalette()))
+  })
+
+  it.each(Object.keys(PALETTES))('shows the bay while it does not run, in %s only if that has a scene', async (palette) => {
+    act(() => setPalette(palette))
+    shell.healthz = editor(false)
+    renderAt('/editor')
+    await screen.findByText('sessionbay editor status')
+    expect(!!document.querySelector('[data-bay]')).toBe(palette !== 'paper' && palette !== 'graphite')
+  })
 
   it('opens on the home folder, or on the folder in the address', async () => {
     renderAt('/editor')

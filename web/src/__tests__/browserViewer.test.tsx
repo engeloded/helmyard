@@ -5,6 +5,7 @@ import { BrowserPage } from '@/routes/pages/BrowserPage'
 import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import type { BrowserRuntime } from '@/api/browser'
 import { stubScreen } from './screen'
+import { PALETTES, setPalette } from '@/lib/palette'
 
 const shell = vi.hoisted(() => ({ useShell: vi.fn() }))
 vi.mock('@/routes/shellContext', () => shell)
@@ -255,6 +256,16 @@ describe('Browser viewer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
     expect(Stream.latest).not.toBe(original)
     expect(original.close).toHaveBeenCalledOnce()
+  })
+
+  it.each(Object.keys(PALETTES))('shows the bay while Chromium is not there, in %s only if that has a scene', (palette) => {
+    setPalette(palette)
+    runtime({ usable: false, reason: 'Chromium could not start.' }, false)
+    const { container } = render(<BrowserPage />)
+    expect(screen.getByRole('status')).toHaveTextContent('Chromium could not start')
+    expect(!!container.querySelector('[data-bay]')).toBe(palette !== 'paper' && palette !== 'graphite')
+    setPalette('bay')
+    delete document.documentElement.dataset.palette
   })
 
   it('keeps a direct mobile URL out of the stream even when Chromium is installed', () => {

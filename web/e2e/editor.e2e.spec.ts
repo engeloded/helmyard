@@ -8,7 +8,8 @@ import { authenticate, inTerminal, kill, launch, loadState } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 import { expectFocused, inPane, inTerminalOf, picker, tabBar } from './tabs'
-import { claudeTalk, codexTalk, PHONE } from './chat-talk'
+import { claudeTalk, codexTalk, PHONE, setTheme } from './chat-talk'
+import { PALETTES } from '../src/lib/palette'
 
 // VS Code's place in the app against a stand-in for it (fake-editor.mjs): never Microsoft's
 // program. The daemon is one of its own, so that the other specs have none installed.
@@ -128,6 +129,29 @@ test.describe('with VS Code', () => {
       expect(all.includes(cookie.value) || all.includes(cookie.name)).toBe(false)
     }
     expect(sent.every((request) => request.headers.host === new URL(run.state.baseURL).host)).toBe(true)
+  })
+
+  test('the rail wears the side colour of each palette, with no scene behind it', async ({ page }) => {
+    await authenticate(page)
+    await page.getByRole('link', { name: 'Editor' }).click()
+    await expect(frame(page).locator('#socket')).toHaveText('open')
+    for (const palette of Object.keys(PALETTES)) {
+      await page.evaluate((name) => { document.documentElement.dataset.palette = name }, palette)
+      for (const theme of ['light', 'dark'] as const) {
+        await setTheme(page, theme)
+        await page.waitForTimeout(400) // the colours fade
+        const seen = await page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement('div'))
+          probe.style.backgroundColor = 'var(--side-2)'
+          const side = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          const rail = getComputedStyle(document.querySelector('[data-editor-rail]')!).backgroundColor
+          const cove = document.querySelector('.cove')
+          return { side: rail === side, solid: rail.startsWith('rgb('), scene: !!cove && getComputedStyle(cove).display !== 'none' }
+        })
+        expect(seen, `${palette} ${theme}`).toEqual({ side: true, solid: true, scene: false })
+      }
+    }
   })
 
   test("it opens on a session's folder", async ({ page }) => {
