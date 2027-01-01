@@ -516,8 +516,9 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             path: change for path in {*contents, *plan.deletes}
             if (change := Change(path.read_bytes() if path.exists() else None, contents.get(path))).old != change.new
         }
+        commits = self.in_checkout  # asked before, as an error after the write would leave it half done
         write(place, changes)
-        if not self.in_checkout:
+        if not commits:
             return
         try:
             self._git_commit(message, set(changes))

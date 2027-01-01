@@ -188,7 +188,8 @@ nothing, in files and in a database. The plan is JSON, and its operations run in
 - **Old ids stay.** A merged or split ticket is closed as `Rejected` and gets the field `Replaced By`, a row of its table and the
   key `replaced_by`, both only where there is something. It always names where the work is now, also after the next restructuring.
   No new dependency on such a ticket is taken.
-- **Work in progress** is touched only if `active` names the ticket. The look lists those that are missing.
+- **Work in progress** is touched only if `active` names the ticket. The look lists those that are missing. A new order touches
+  the Epic and the tickets that are moved, and not the other ones in its list.
 - **Text stays letter for letter** except for what the plan changes, and nothing is written that `project import` or the way back
   would refuse.
 

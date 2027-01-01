@@ -14,7 +14,7 @@ from helmyard_tasks.export import Stored
 from helmyard_tasks.history import DIR_NAME as HISTORY_DIR
 from helmyard_tasks.migration import Plan
 from helmyard_tasks.restructure_result import Board, Result
-from helmyard_tasks.ticket_file import file_name
+from helmyard_tasks.ticket_file import STATUS_DIRS, file_name
 
 if TYPE_CHECKING:
     from helmyard_tasks.files_backend import FilesBackend
@@ -41,7 +41,7 @@ def read_board(files: FilesBackend, folder: Path) -> FilesBoard:
         *(problem for problem in whole.problems if not problem.startswith(f"{HISTORY_DIR}/")),
         *(f"{ticket_id} is the id of several files: {', '.join(names)}" for ticket_id, names in twice.items() if len(names) > 1),
         *files.unread_files(whole.tickets), *files.tickets_out_of_sight(),
-        *(files.compared_with_commit().hidden if files.in_checkout else ()),
+        *(files.compared_with_commit().hidden if files.in_checkout else ()), *_hidden_by_another_name(files, folder),
     ]
     index = folder / index_file.FILE_NAME
     return FilesBoard(
@@ -58,6 +58,19 @@ def read_board(files: FilesBackend, folder: Path) -> FilesBoard:
             epic: chunk_sidecar.path_for(folder, epic).read_text(encoding="utf-8") for epic in whole.members
         },
     )
+
+
+def _hidden_by_another_name(files: FilesBackend, folder: Path) -> list[str]:
+    """Markdown files in the status folders that only the commit has, and that no reader takes
+    for a ticket by their name. On the disk ``unread_files`` finds them."""
+    if not files.in_checkout:
+        return []
+    return [
+        f"{name}: is in the commit and not in the folder, and may hold a ticket. Get it back with: git sparse-checkout disable"
+        for name in git.committed(files.project.root, folder)
+        if name.endswith(".md") and name.partition("/")[0] in STATUS_DIRS
+        and not files.project.ids.file_name_any_width.match(Path(name).name) and not (folder / name).exists()
+    ]
 
 
 def cannot_hold(files: FilesBackend, result: Result) -> list[str]:
@@ -104,6 +117,7 @@ def files_of(files: FilesBackend, folder: Path, result: Result) -> Plan:
 
 def _index(files: FilesBackend, result: Result) -> str:
     text = result.board.index
-    for ticket in result.tickets.values():
-        text = index_file.with_row(files.project.ids, text, ticket)
+    for ticket_id, ticket in result.tickets.items():
+        before = result.board.stored.get(ticket_id)
+        text = index_file.with_row(files.project.ids, text, ticket, before.ticket if before is not None else None)
     return text

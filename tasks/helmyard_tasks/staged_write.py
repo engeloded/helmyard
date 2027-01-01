@@ -51,6 +51,11 @@ class Change:
 
 def write(place: Place, changes: Mapping[Path, Change]) -> None:
     """Replace all the files, or none: after an error they are the old ones again."""
+    if there := sorted(str(_temporary(path)) for path in changes if _temporary(path).exists()):
+        raise BoardError(
+            f"these files are in the way, and may be left from a write that was cut off: {', '.join(there)}. "
+            "Nothing was changed. Look at them and remove them"
+        )
     try:
         _stage(place, changes, READY)
         finish(place)

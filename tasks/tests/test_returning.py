@@ -162,5 +162,7 @@ def test_import_and_way_back_still_take_what_they_took(full):
     full.commit()
     full.moved()
     full.run("create", "--title", "x", *NEW, "--depends-on", "TASK-001 (a note)")
+    full.run("create", "--title", "long", *NEW, "--body", "x" * 13_000)
     assert full.move("--undo", "--write", "--apply")["applied"]
     assert full.run("read", "1006")["depends_on"] == ["TASK-001 (a note)"]
+    assert "x" * 13_000 in full.run("read", "1007")["body"]

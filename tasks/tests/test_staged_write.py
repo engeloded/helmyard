@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from helmyard_tasks import git as engine_git, staged_write
-from helmyard_tasks.errors import BoardError, CommitError, DirtyTreeError, MergeInProgressError, WrongBranchError
+from helmyard_tasks.errors import BoardError, CommitError, DirtyTreeError, MergeInProgressError, TaskCoreError, WrongBranchError
 from helmyard_tasks.files_backend import FilesBackend
 from helmyard_tasks.settings import FilesSettings
 from tests.stores import STORES, TODAY
@@ -108,7 +108,7 @@ def test_a_list_of_members_keeps_its_further_keys_and_is_not_lost_with_them(file
 
 
 def test_an_index_that_would_be_wrong_refuses(files, monkeypatch):
-    monkeypatch.setattr("helmyard_tasks.index_file.with_row", lambda _ids, text, _ticket: text)
+    monkeypatch.setattr("helmyard_tasks.index_file.with_row", lambda _ids, text, _ticket, _before: text)
     assert "INDEX.md lists archived ticket DEMO-007" in refused(files, merge(7, into=5))
 
 
@@ -482,3 +482,50 @@ def test_further_plans_on_files(files):
     do(files, split(7, "epic", "One", "Two"), active=(7,))
     assert holds(files, 7) == names(21, 22) and waits(files, 8) == names(7)
     assert set(everything(files)) >= set(names(21, 22))
+
+
+def test_an_example_and_another_table_in_the_index_stay(files):
+    index = files.project.tasks_dir / "INDEX.md"
+    link = "[DEMO-001](todo/DEMO-001-P2-ticket-1.md)"
+    own = f"\n## Notes\n\n| Ticket | Note |\n|---|---|\n| {link} | ask first |\n\n```\n| {link} | Task | P2 |\n```\n"
+    index.write_text(index.read_text() + own)
+    git(files.project.root, "commit", "-qam", "words")
+    do(files, change(1, set={"priority": "P0"}))
+    after = index.read_text()
+    assert after.endswith(own) and "| [DEMO-001](todo/DEMO-001-P0-ticket-1.md) | Task | P0 |" in after
+
+
+def test_a_file_in_the_way_is_not_written_over(files):
+    (files.project.root / ".git/info/exclude").write_text("*.taskctl-tmp\n")
+    own = files.project.tasks_dir / "todo/.DEMO-001-P2-ticket-1.md.taskctl-tmp"
+    own.write_text("mine")
+    before = tree(files)
+    with pytest.raises(TaskCoreError, match="in the way"):
+        do(files, change(1, set={"priority": "P0"}))
+    assert own.read_text() == "mine" and tree(files) == before and left_over(files) == []
+
+
+def test_git_is_asked_for_the_checkout_before_the_files_move(files, monkeypatch):
+    from helmyard_tasks import staged_write
+
+    write = staged_write.write
+
+    def then_git_fails(*args):
+        write(*args)
+        monkeypatch.setattr(engine_git, "worktree_root", lambda _path: pytest.fail("asked after the write"))
+
+    commit_as_it_is = files._git_commit
+    monkeypatch.setattr(staged_write, "write", then_git_fails)
+    monkeypatch.setattr(files, "_git_commit", lambda *args: (monkeypatch.undo(), commit_as_it_is(*args)))
+    do(files, change(1, set={"priority": "P0"}))
+
+
+def test_a_hidden_file_with_another_name_is_found(files):
+    """A ticket of old that waits for one that would go, and that a sparse checkout hides."""
+    other = files.project.tasks_dir / "todo/second-task.md"
+    other.write_text("# DEMO-090: Second\n\n**Depends On:** DEMO-001\n")
+    git(files.project.root, "add", "-A")
+    git(files.project.root, "commit", "-qm", "another")
+    git(files.project.root, "update-index", "--skip-worktree", "docs/tasks/todo/second-task.md")
+    other.unlink()
+    assert "todo/second-task.md: is in the commit and not in the folder" in refused(files, change(1, set={"priority": "P0"}))

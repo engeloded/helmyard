@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from helmyard_tasks.model import Classification, Effort, Priority, TicketStatus, TicketType
+from helmyard_tasks.ticket_file import split_list
 
 CLOSE, KEEP, EPIC = "close", "keep", "epic"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
@@ -123,7 +124,7 @@ def _part(where: str, given: object) -> Part:
     return Part(
         title=_text(f"{where}: title", found["title"]), name=name,
         body=_text(f"{where}: body", found["body"]) if "body" in found else None,
-        depends_on=_texts(f"{where}: depends_on", found.get("depends_on", []), empty=True),
+        depends_on=_entries(f"{where}: depends_on", found.get("depends_on", []), empty=True),
         members=_texts(f"{where}: members", found["members"]) if "members" in found else None,
         fields={key: _FIELDS[key](f"{where}: {key}", found[key]) for key in _OF_A_PART if key in found},
     )
@@ -153,7 +154,7 @@ def _change(where: str, given: object) -> Change:
         if not inner:
             raise ValueError(f"{where}: {key} is empty")
         for name, value in inner.items():
-            read = _FIELDS[name] if key == "set" else _texts
+            read = _FIELDS[name] if key == "set" else _entries
             values[key][name] = read(f"{where}: {key}: {name}", value)
     if twice := sorted(set(values["set"]) & (set(values["add"]) | set(values["remove"]))):
         raise ValueError(f"{where}: {twice[0]} is in set, so it cannot be in add or remove")
@@ -202,6 +203,17 @@ def _texts(where: str, value: object, *, empty: bool = False) -> tuple[str, ...]
     return found
 
 
+def _entries(where: str, value: object, *, empty: bool = False) -> tuple[str, ...]:
+    """The entries of a list that a cell of the ticket's table holds, with commas between them."""
+    found = _texts(where, value, empty=empty)
+    for entry in found:
+        if split_list(entry) != (entry,) or len(entry.splitlines()) != 1:
+            raise ValueError(
+                f"{where}: {entry!r} is not one entry. Give each on its own, without commas, line breaks and blanks around it"
+            )
+    return found
+
+
 def _one_of(where: str, value: object, known: tuple[str, ...]) -> str:
     if not isinstance(value, str) or value not in known:
         raise ValueError(f"{where}: has to be one of {', '.join(known)}")
@@ -217,7 +229,7 @@ _FIELDS: dict[str, Callable[[str, object], Any]] = {
     "status": _word(TicketStatus), "priority": _word(Priority), "type": _word(TicketType),
     "effort": _word(Effort), "classification": _word(Classification),
     "component": _text, "related": _text, "title": _text, "body": _text,
-    **{name: lambda where, value: _texts(where, value, empty=True) for name in LISTS},
+    **{name: lambda where, value: _entries(where, value, empty=True) for name in LISTS},
 }
 
 

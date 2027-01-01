@@ -171,3 +171,17 @@ def test_boards_have_codes_of_their_own(tmp_path):
         add(board, 1)
     operation = change(1, set={"priority": "P0"})
     assert look(first, operation)["expect"] != look(second, operation)["expect"]
+
+
+@pytest.mark.parametrize("entry", ["own, release:v2", " own", "None", "own\nmore", "own,"])
+@pytest.mark.parametrize("name", ["labels", "allowed_models"])
+def test_an_entry_that_would_be_read_as_others_is_refused(board, name, entry):
+    """Else two labels in one would pass the rule for labels, and be two once they are written."""
+    add(board, 1, labels=("release:v1",))
+    before = everything(board)
+    for operation in (
+        change(1, add={name: [entry]}), change(1, set={name: [entry]}), split(1, "keep", {"title": "A", name: [entry]}),
+    ):
+        with pytest.raises(ValueError, match="is not one entry"):
+            board.restructure(plan(operation))
+    assert everything(board) == before

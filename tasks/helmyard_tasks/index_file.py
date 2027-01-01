@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Sequence
 
 from helmyard_tasks.ids import TicketIds
+from helmyard_tasks.markdown_fences import fenced_line_flags
 from helmyard_tasks.model import TERMINAL_STATUSES, Ticket, TicketStatus
 from helmyard_tasks.ticket_file import escape_cell, file_name
 
@@ -51,15 +52,22 @@ def build_row(ticket: Ticket, link: str | None = None) -> str:
     return " | ".join([f"| [{ticket.id}]({link})", *(escape_cell(cell) for cell in cells)]) + " |"
 
 
-def with_row(ids: TicketIds, text: str, ticket: Ticket) -> str:
-    """The index with the ticket's row as it is now. Only rows change: another line that links
-    to the ticket stays, and a row that fits stays at its place."""
+def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -> str:
+    """The index with the ticket's row as it is now. Only its row changes, and one that fits
+    stays at its place. Another line that links to the ticket stays too: an example in a code
+    block, and, if the row is there as it was written for the ticket *before*, every other row."""
     row = build_row(ticket)
     lines = text.splitlines(keepends=True)
-    mine = [line for line in lines if (found := ids.index_row.match(line)) and found.group(1) == ticket.id]
-    if [line.rstrip("\r\n") for line in mine] == [row]:
+    mine = [
+        at for at, (line, fenced) in enumerate(fenced_line_flags(lines))
+        if not fenced and (found := ids.index_row.match(line)) and found.group(1) == ticket.id
+    ]
+    if before is not None:
+        written = build_row(before)
+        mine = [at for at in mine if lines[at].rstrip("\r\n") == written] or mine
+    if [lines[at].rstrip("\r\n") for at in mine] == [row]:
         return text
-    return insert_row(ids, "".join(line for line in lines if line not in mine), row, ticket.status)
+    return insert_row(ids, "".join(line for at, line in enumerate(lines) if at not in mine), row, ticket.status)
 
 
 def remove_row(ids: TicketIds, text: str, ticket_id: str) -> str:
