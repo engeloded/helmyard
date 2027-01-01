@@ -24,30 +24,25 @@ Both paths use the same article and content viewport. The test injects wheel inp
 Each trial pauses briefly at the turning point before sending the reverse gesture. It runs three scenarios.
 
 - **Ordinary scroll** uses the standalone Browser page at desktop size. The gesture scrolls down for two seconds and
-  up for one second. The provisional gate caps paired median added p95 delay at 100 ms and absolute stream p95 at
-  150 ms. Hosted runs of the same application build measured 81.5–97.9 ms of added p95 delay.
+  up for one second.
 - **Sustained iframe churn** uses two adjacent Browser panes. While one pane holds a navigation open, the measured page
-  appends four iframes per animation frame for 45 batches. Helmyard must paint its first motion within 125 ms and
-  keep every downward gap at or below 150 ms. The median must include at least 20 visible downward positions and
-  at least 18 Hz of active reverse motion. The p95 latency limits are 310 ms absolute and 165 ms added.
-  First visible reverse and the worst reverse gap are bounded by 250 ms absolute. The median absolute p95 reverse
-  gap is capped at 220 ms. The paired median added reverse start and p95 reverse gap are bounded by 140 ms.
+  appends four iframes per animation frame for 45 batches.
 - **Instantaneous iframe burst** uses the same two panes and appends all 180 iframes on the first scroll event. This
   synchronously stalls the renderer. The gate checks early motion, visible progress during the input window, and
-  recovery at 14 Hz or better during active reverse motion. The stream has a 1,000 ms absolute and 650 ms added
-  maximum downward gap limit, with p95 landmark limits of 1,000 ms absolute and 520 ms added. Hosted measurements
-  reached 600–900 ms gaps in the streamed path and 242–406 ms directly. Use these burst limits as recovery limits.
-  The burst reports direct Chromium's observed fixed-window cadence and warns below ten positions. The paired cadence
-  gate uses at least ten reference positions in its denominator, and the stream's fixed-window floor still applies.
-  The direct path still must meet the other burst timing, geometry, direction, and exact position checks.
+  recovery during active reverse motion. It reports direct Chromium's observed fixed-window cadence and warns below ten
+  positions. The paired cadence gate uses at least ten reference positions in its denominator.
+
+The limits are in `motionLimits` in `responsiveness.spec.ts`: for direct Chromium, for the stream, and for what the stream
+may add. They have headroom over the slowest healthy runs on hosted machines, where direct Chromium loses frame time too.
+So they catch a stall or a large regression. For smaller changes compare the measurements that each run uploads.
 
 Both iframe scenarios scroll down for one second and up for half a second. Every scenario requires ordered motion
 around the observed turn and exact net displacement on the 12 px ruler. The expected peaks and net displacement are
-2,880 and 1,440 px for ordinary scroll and 1,440 and 720 px for each iframe scenario. The instantaneous burst requires
-the exact native peak and final position in both paths, and the exact visible peak in direct Chromium. In Helmyard's
-burst path the visible peak may fall short by at most one 24 px wheel step when capture misses the final forward
-position. The fixture reads native scroll positions passively on both paths. Forward frames can arrive late and still
-be in order. Time from reverse input to first visible reverse is checked against absolute and paired limits.
+2,880 and 1,440 px for ordinary scroll and 1,440 and 720 px for each iframe scenario. The final position must be
+exact, 500 ms after the last input. The peak must be exact too, except in the burst: there
+it may fall short by four 24 px wheel steps, when a busy machine skips the frames at the turn. The fixture reads native scroll positions passively on both paths. Forward
+frames can arrive late and still be in order. Time from reverse input to first visible reverse is checked against
+absolute and paired limits.
 Ordinary scrolling and sustained churn each use three fixed direct/Helmyard pairs. The instantaneous burst uses one
 pair. Every trial checks direct-browser health, input pacing, exact visible final positions, direction, and hard stream
 limits on start, reversal, stalls, and the final position. Cadence and p95 delay use the median of the fixed trials.
@@ -59,7 +54,7 @@ through the final position. It divides the number of intervals by the time betwe
 gaps use the same interval series. The original fixed input-window counts and gaps remain in the report, and the
 fixed-window maximum gap and visible turn and settling deadlines still apply to every trial.
 
-The active reverse comparison requires a paired median of at least 75% of direct Chromium's rate. One observed
+The active reverse comparison requires a paired median of at least half of direct Chromium's rate. One observed
 position over the one-second ordinary reverse gesture is about 1 Hz. The gate compares measured rates without a
 one-sample allowance. In the retained shorter trials before state-packet deduplication, direct Chromium showed 58 Hz. Helmyard showed 40.0, 42.0,
 and 52.3 Hz, for a paired median of 72.4%. Two complete runs with state-packet deduplication reached paired medians

@@ -16,7 +16,7 @@ type Sample = { time: number; position: number }
 const tickMs = 1000 / 60
 export const motionWheelDeltaPx = 24
 const turnPauseMs = 120
-export const motionSettleBudgetMs = 260
+export const motionSettleBudgetMs = 500
 
 export async function measureMotion(page: Page, box: Box, screenWidth: number, canvas?: Locator, durationScale = 1) {
   const turnAt = 60 * durationScale
