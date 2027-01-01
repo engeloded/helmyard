@@ -30,11 +30,13 @@ alerts:
   seen_within_minutes: 5          # see below; 0: a visible page is enough
   ntfy: { enabled: true, topic: a-long-random-name }
 
-theme: { palette: bay, clock: true } # bay | fern | lichen | lagoon | iris | paper | graphite; clock: on Home
+theme: { palette: bay, clock: true } # seasons | bay | fern | lichen | lagoon | iris | paper | graphite; clock: on Home
 ```
 
 Every palette but two draws the same cove, each in its season: `bay` at dusk, `fern` in spring, `lagoon` in summer, `lichen` in
 autumn and `iris` in winter. `paper` and `graphite` are plain, with no scene. One boat lies in the cove for each open session.
+`seasons` follows the year of the browser: `iris` from 1 December, `fern` from 1 March, `lagoon` from 1 June and `lichen` from
+1 September, the other way round where its time zone is south of the equator.
 The Overview and the login show the whole scene. Elsewhere a small lighthouse stands beside the sidebar's menu, and a chat has
 the bay around its message box. How strong that bay is, is `--cove-session-strength` in `web/src/regions.css`.
 

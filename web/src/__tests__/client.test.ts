@@ -73,15 +73,15 @@ describe('the API client', () => {
   it('sends quick changes of the editor\'s theme one after the other, also after a failure', async () => {
     let failFirst = (_: Error) => {}
     fetchMock.mockReturnValueOnce(new Promise((_, reject) => { failFirst = reject })).mockResolvedValue(answer(200, { mode: 'dark' }))
-    const light = setEditorTheme('light')
-    const dark = setEditorTheme('dark')
+    const light = setEditorTheme('light', 'bay')
+    const dark = setEditorTheme('dark', 'bay')
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(fetchMock).toHaveBeenCalledTimes(1)
     failFirst(new Error('gone'))
     await expect(light).rejects.toThrow('gone')
     await dark
     expect(asked().path).toBe('/api/editor/theme')
-    expect(fetchMock.mock.calls.map(([, init]) => init?.body)).toEqual(['{"mode":"light"}', '{"mode":"dark"}'])
+    expect(fetchMock.mock.calls.map(([, init]) => init?.body)).toEqual(['{"mode":"light","palette":"bay"}', '{"mode":"dark","palette":"bay"}'])
   })
 
   it('builds the query of a list', async () => {

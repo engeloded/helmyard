@@ -11,6 +11,22 @@ const SIGNS: Record<string, React.ReactNode> = {
   iris: <><path d="M68 9L74 20H71L76 30H60L65 20H62Z" /><circle cx="20" cy="8" r="1.5" /><circle cx="38" cy="15" r="1.2" /><circle cx="52" cy="6" r="1.6" /><circle cx="12" cy="20" r="1" /></>,
 }
 
+/** The four seasons side by side. */
+function Seasons() {
+  return (
+    <svg viewBox="0 0 88 48" className="block h-full w-full">
+      {['iris', 'fern', 'lagoon', 'lichen'].map((name, i) => (
+        <g key={name} data-thumb={name}>
+          <rect x={i * 22} width="22" height="30" fill="var(--thumb-sky)" />
+          <rect x={i * 22} y="30" width="22" height="18" fill="var(--thumb-water)" />
+          <path d={`M${i * 22} 30v-8q11 -6 22 2v6Z`} fill="var(--thumb-land)" />
+          <circle cx={i * 22 + 11} cy="14" r="4" fill="var(--thumb-sign)" />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
 function Thumb({ name }: { name: string }) {
   const sign = SIGNS[name]
   return (
@@ -43,7 +59,7 @@ export function PaletteThumbs({ choices, chosen, onPick }: { choices: string[]; 
           onClick={() => onPick(choice)}
           className={cn('aspect-[88/48] cursor-pointer overflow-hidden rounded-lg border-2', choice === chosen ? 'border-primary' : 'border-border')}
         >
-          <Thumb name={choice} />
+          {choice === 'seasons' ? <Seasons /> : <Thumb name={choice} />}
         </div>
       ))}
     </div>

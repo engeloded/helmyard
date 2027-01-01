@@ -17,6 +17,7 @@ const WORDS: Record<string, string> = {
 /** Each palette with its season, or as one with no scene. The file keeps the name alone. */
 const PALETTE_WORDS: Record<string, string> = {
   bay: 'Bay, dusk',
+  seasons: 'Follow the seasons',
   fern: 'Fern, spring',
   lagoon: 'Lagoon, summer',
   lichen: 'Lichen, autumn',

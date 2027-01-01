@@ -158,10 +158,12 @@ function ChoiceControl(props: ControlProps) {
   const say = choices ? (name: string) => name : (name: string) => wordOf(name, field.path)
   const select = (
     <select id={id} aria-describedby={describedBy} className={inputClass} value={now} onChange={(e) => onSet(e.target.value || undefined)}>
+      {/* The choice that follows the seasons stands first, before the default. */}
+      {field.path === 'theme.palette' && options.includes('seasons') && <option value="seasons">{say('seasons')}</option>}
       {!required && <option value="">{byDefault ? `${say(byDefault)} (default)` : field.path === 'default_agent' ? 'The first one' : 'Default'}</option>}
       {!options.includes(now) && now !== '' && <option value={now}>{now}</option>}
       {options
-        .filter((choice) => choice !== byDefault || choice === now)
+        .filter((choice) => (choice !== byDefault || choice === now) && !(field.path === 'theme.palette' && choice === 'seasons'))
         .map((choice) => (
           <option key={choice} value={choice}>
             {say(choice)}

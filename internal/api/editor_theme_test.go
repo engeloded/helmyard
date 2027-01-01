@@ -70,3 +70,27 @@ func TestEditorThemeFollowsThePage(t *testing.T) {
 		}
 	}
 }
+
+// With a theme that follows the seasons only the page knows which palette it is.
+func TestEditorThemeTakesThePaletteOfThePage(t *testing.T) {
+	r := newRig(t)
+	cookie := r.login()
+	r.installEditor("/unused.sock")
+	r.server.cfg.Config.Theme.Palette = "seasons"
+	background := func(body string) any {
+		t.Helper()
+		if status, _ := r.call("POST", "/api/editor/theme", body, browser(cookie, with("Origin", r.page))); status != 200 {
+			t.Fatalf("%s: %d", body, status)
+		}
+		raw, err := os.ReadFile(editor.SettingsFile(r.dir))
+		r.check(err)
+		var got map[string]any
+		r.check(json.Unmarshal(raw, &got))
+		return got["workbench.colorCustomizations"].(map[string]any)["activityBar.background"]
+	}
+	unnamed, bay := background(`{"mode":"dark"}`), background(`{"mode":"dark","palette":"bay"}`)
+	iris := background(`{"mode":"dark","palette":"iris"}`)
+	if unnamed == nil || unnamed != bay || iris == nil || iris == bay || background(`{"mode":"dark","palette":"pink"}`) != bay {
+		t.Errorf("unnamed %v, bay %v, iris %v", unnamed, bay, iris)
+	}
+}

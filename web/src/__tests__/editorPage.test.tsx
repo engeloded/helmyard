@@ -71,9 +71,9 @@ describe('the editor page', () => {
   it("follows the app's day and night mode while it stays open", async () => {
     renderAt('/editor')
     const frame = await screen.findByTitle('VS Code')
-    expect(vi.mocked(setEditorTheme).mock.calls).toEqual([['dark']])
+    expect(vi.mocked(setEditorTheme).mock.calls).toEqual([['dark', 'bay']])
     fireEvent.click(screen.getByRole('button', { name: 'light' }))
-    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light'))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light', 'bay'))
     expect(screen.getByTitle('VS Code')).toBe(frame)
   })
 
@@ -84,11 +84,11 @@ describe('the editor page', () => {
     renderAt('/editor')
     await screen.findByTitle('VS Code')
     fireEvent.click(screen.getByRole('button', { name: 'system' }))
-    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light'))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light', 'bay'))
     expect(document.documentElement).toHaveClass('light')
     isDark = true
     act(() => listeners.forEach((changed) => changed()))
-    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('dark'))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('dark', 'bay'))
     expect(document.documentElement).toHaveClass('dark')
     expect(document.documentElement).not.toHaveClass('light')
     vi.unstubAllGlobals()

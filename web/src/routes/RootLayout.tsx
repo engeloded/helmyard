@@ -50,6 +50,7 @@ import { useSidebarLayout } from '@/lib/view'
 import { cn } from '@/lib/utils'
 import { SHORTCUT } from '@/lib/shortcut'
 import { followHashLink } from '@/lib/hashLink'
+import { SeasonNote } from '@/components/SeasonNote'
 import { setPalette } from '@/lib/palette'
 import { IN_PANE } from '@/lib/workspace/pane'
 import { BackButton, useSystemBack } from './BackButton'
@@ -388,6 +389,7 @@ function Shell() {
         <ChromiumUpdateDialog browser={browser} enabled={offerChromium} toast={toast} />
         {/* Toasts — app-global, owned by the shell */}
         <Toaster toasts={toasts} onDismiss={dismiss} />
+        <SeasonNote />
       </ToastProvider>
     </ShellContext.Provider>
   )

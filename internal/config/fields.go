@@ -74,7 +74,7 @@ var fields = []Field{
 	{Path: "alerts.ntfy.priority.finished", Type: "choice", Choices: NtfyPriorities, Description: "When an agent has finished its turn."},
 	{Path: "alerts.ntfy.priority.limit", Type: "choice", Choices: NtfyPriorities, Description: "When a usage or rate limit stops a session."},
 	{Path: "theme", Type: "group", Description: "How the pages look."},
-	{Path: "theme.palette", Type: "choice", Choices: Palettes, Description: "The colours, by day and by night."},
+	{Path: "theme.palette", Type: "choice", Choices: PaletteChoices, Description: "The colours, by day and by night."},
 	{Path: "theme.clock", Type: "flag", Description: "Shows the time and the date at the top of the home page."},
 	{Path: "updates", Type: "group", Description: "New releases."},
 	{Path: "updates.check", Type: "flag", Description: "Asks GitHub every few hours for a new release and tells you. It sends nothing about you or this machine, and installs nothing until you say so."},

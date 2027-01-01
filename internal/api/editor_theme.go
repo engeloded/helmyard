@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 
+	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/editor"
 )
 
@@ -32,6 +34,8 @@ var errOwnSettings = errors.New("the editor's settings file has comments or is n
 func (s *Server) editorTheme(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Mode string `json:"mode"`
+		// Palette is the one the page shows: only the page knows the season.
+		Palette string `json:"palette"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -51,7 +55,13 @@ func (s *Server) editorTheme(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	s.themeMu.Lock()
 	defer s.themeMu.Unlock()
-	err := writeEditorTheme(editor.SettingsFile(s.cfg.DataDir), s.cfg.Config.Theme.Palette, body.Mode)
+	palette := config.Palettes[0]
+	for _, named := range []string{s.cfg.Config.Theme.Palette, body.Palette} {
+		if slices.Contains(config.Palettes, named) {
+			palette = named
+		}
+	}
+	err := writeEditorTheme(editor.SettingsFile(s.cfg.DataDir), palette, body.Mode)
 	switch {
 	case errors.Is(err, errOwnSettings):
 		writeJSON(w, http.StatusConflict, apiError{Error: err.Error(), Reason: "own_settings"})

@@ -32,6 +32,9 @@ const (
 // Palettes are the colours the pages can have. The first is the default.
 var Palettes = []string{"bay", "fern", "lichen", "lagoon", "iris", "paper", "graphite"}
 
+// PaletteChoices are the palettes, and the choice that has the pages take the one of the season.
+var PaletteChoices = append([]string{"seasons"}, Palettes...)
+
 // DefaultListen is reached from this machine only.
 const DefaultListen = "127.0.0.1:7171"
 

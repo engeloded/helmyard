@@ -533,8 +533,8 @@ let lastEditorTheme: Promise<unknown> = Promise.resolve()
 
 /** Makes the editor look like this app in the given mode. Each call waits for the one before, so
  *  that the last mode asked for is the one that stays. */
-export function setEditorTheme(mode: 'light' | 'dark'): Promise<unknown> {
-  const done = lastEditorTheme.then(() => change('POST', '/editor/theme', { mode }))
+export function setEditorTheme(mode: 'light' | 'dark', palette: string): Promise<unknown> {
+  const done = lastEditorTheme.then(() => change('POST', '/editor/theme', { mode, palette }))
   lastEditorTheme = done.catch(() => {})
   return done
 }

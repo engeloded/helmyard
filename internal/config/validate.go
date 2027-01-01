@@ -58,7 +58,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 				"ntfy":                func(n *yaml.Node, f field) { r.ntfy(n, f, &c.Alerts.Ntfy) }})
 		},
 		"theme": func(n *yaml.Node, f field) {
-			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, Palettes...), "clock": r.flag(&c.Theme.Clock)})
+			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, PaletteChoices...), "clock": r.flag(&c.Theme.Clock)})
 		},
 		"updates": func(n *yaml.Node, f field) {
 			r.mapping(n, f, keys{"check": r.flag(&c.Updates.Check), "codex": r.flag(&c.Updates.Codex)})

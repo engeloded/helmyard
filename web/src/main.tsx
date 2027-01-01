@@ -8,7 +8,7 @@ import App from './App'
 import { ThemeProvider } from '@/components/ui/theme-provider'
 import { onAlertOpened, registerServiceWorker } from '@/pwa/registerSW'
 import { clearFrontSignIn } from '@/lib/frontSignIn'
-import { recallPalette } from '@/lib/palette'
+import { recallPalette, watchSeasons } from '@/lib/palette'
 import { panWhenZoomed } from '@/lib/zoomPan'
 import { recallChatTextSize } from '@/components/chat/textSizeChoice'
 import { IN_PANE } from '@/lib/workspace/pane'
@@ -17,6 +17,7 @@ import './index.css'
 
 clearFrontSignIn()
 recallPalette()
+watchSeasons()
 recallChatTextSize()
 panWhenZoomed()
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { getEditorFolder, setEditorTheme } from '@/api/client'
 import { BayShore } from '@/components/scene/BayShore'
+import { usePalette } from '@/components/scene/season'
 import { useTheme } from '@/components/ui/theme-provider'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { editorUrl } from '@/lib/editor'
@@ -22,6 +23,7 @@ export function EditorPage() {
   const navigate = useNavigate()
   const { healthz, toast } = useShell()
   const { mode } = useTheme()
+  const palette = usePalette()
   const hasSidebar = useSidebarLayout()
   usePageTitle('Editor')
 
@@ -31,12 +33,12 @@ export function EditorPage() {
   const running = !!healthz?.editor?.running
   useEffect(() => {
     if (!running) return
-    setEditorTheme(mode)
+    setEditorTheme(mode, palette)
       .catch((e) => toast({ title: 'The editor keeps its old theme', description: errorMessage(e), variant: 'warning' }))
       .finally(() => setReady(true))
     // `toast` is another function on every render of the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, healthz?.palette, running])
+  }, [mode, palette, running])
 
   // An address that names a session is replaced by that of its folder before the editor opens.
   useEffect(() => {
