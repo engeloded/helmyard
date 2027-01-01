@@ -19,6 +19,7 @@ const (
 	engineTimeout = time.Minute
 	maxAnswer     = 64 << 20
 	exitNotFound  = 2
+	maxReason     = 1000 // a reason can name a command to run
 )
 
 // Engine runs the ticket engine.
@@ -70,6 +71,10 @@ func (e *Engine) ask(ctx context.Context, project string, input []byte, into any
 		OK    bool            `json:"ok"`
 		Data  json.RawMessage `json:"data"`
 		Error string          `json:"error"`
+		// These are there when settings are refused.
+		Code   string `json:"code"`
+		Key    string `json:"key"`
+		Reason string `json:"reason"`
 	}
 	var exit *exec.ExitError
 	switch {
@@ -83,6 +88,9 @@ func (e *Engine) ask(ctx context.Context, project string, input []byte, into any
 		return tracker.Fail(tracker.Broken, "The answer of Helmyard Tasks cannot be read.")
 	case errors.As(ran, &exit) && exit.ExitCode() == exitNotFound:
 		return tracker.Fail(tracker.NotFound, "This board has no such ticket.")
+	}
+	if answer.Code != "" {
+		return &tracker.SettingsError{Code: answer.Code, SettingsFault: tracker.SettingsFault{Key: tracker.Clean(answer.Key, tracker.MaxTitle), Message: tracker.Clean(answer.Reason, maxReason)}}
 	}
 	return tracker.Fail(tracker.Invalid, tracker.Clean(answer.Error, tracker.MaxTitle))
 }

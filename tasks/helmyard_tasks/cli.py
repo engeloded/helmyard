@@ -26,7 +26,6 @@ from helmyard_tasks.errors import (
     BoardError,
     DefaultMappingMissingError,
     ProjectChoiceError,
-    SettingsError,
     SettingsRefused,
     TaskCoreError,
     TicketNotFound,
@@ -662,9 +661,8 @@ def _told(use_json: bool, work: Callable[[], int]) -> int:
     """The exit code of *work*. What is wrong is told and not raised."""
     try:
         return work()
-    except (SettingsError, SettingsRefused) as exc:
-        code = exc.code if isinstance(exc, SettingsRefused) else "invalid"
-        return _fail(str(exc), EXIT_ERROR, use_json, code=code, key=exc.key, reason=exc.reason)
+    except SettingsRefused as exc:
+        return _fail(str(exc), EXIT_ERROR, use_json, code=exc.code, key=exc.key, reason=exc.reason)
     except TaskCoreError as exc:
         return _fail(str(exc), EXIT_NOT_FOUND if isinstance(exc, TicketNotFound) else EXIT_ERROR, use_json)
     except (KeyError, ValueError, TypeError) as exc:

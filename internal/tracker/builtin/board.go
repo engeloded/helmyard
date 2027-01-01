@@ -239,8 +239,10 @@ func stampFolder(folder string, note func(string, fs.FileInfo)) {
 		return
 	}
 	for _, entry := range entries {
-		if info, err := entry.Info(); err == nil && !entry.IsDir() {
-			note(filepath.Join(folder, entry.Name()), info)
+		// A settings file can be a link, and then its target is what changes.
+		path := filepath.Join(folder, entry.Name())
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			note(path, info)
 		}
 	}
 }

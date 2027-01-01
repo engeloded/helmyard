@@ -110,7 +110,7 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	}
 	out := []tracker.Board{}
 	for _, p := range projects {
-		b := tracker.Board{ID: p.Name, Name: p.Name, Parent: "Epic", Statuses: statuses, WhyNot: p.whyNot(),
+		b := tracker.Board{ID: p.Name, Name: p.Name, Parent: "Epic", Statuses: statuses, WhyNot: p.whyNot(), Settings: true,
 			Can: tracker.Can{Closed: true, Search: true}}
 		if p.Error != nil {
 			b.Problem = tracker.Clean(*p.Error, tracker.MaxTitle)
@@ -144,6 +144,7 @@ func (s *Source) look(ctx context.Context, p project, fresh bool) (*snapshot, *k
 	defer k.asking.Unlock()
 	stamp := p.stamp() // before the read, so that a change during it is seen the next time
 	s.mu.Lock()
+	stamp += " " + s.stamped // the settings say how labels and components are read
 	board, same := k.board, k.stamp == stamp && k.problem == nil
 	s.mu.Unlock()
 	if board != nil && same && !fresh {

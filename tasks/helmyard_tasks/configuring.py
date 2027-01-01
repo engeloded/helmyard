@@ -86,6 +86,24 @@ def read(places: Places, name: str) -> dict[str, Any]:
 def configure(places: Places, name: str, data: bytes, revision: str, *, check: bool) -> dict[str, Any]:
     """Replace the file by *data*, if it still has that *revision*. With *check* only tell
     whether it could be."""
+    with _told_as_refused():
+        return _configure(places, name, data, revision, check=check)
+
+
+@contextlib.contextmanager
+def _told_as_refused() -> Iterator[None]:
+    """Whatever is wrong is one kind of error here, with its key where there is one."""
+    try:
+        yield
+    except SettingsRefused:
+        raise
+    except SettingsError as exc:
+        raise SettingsRefused("invalid", exc.key, exc.reason) from exc
+    except TaskCoreError as exc:
+        raise SettingsRefused("invalid", "", str(exc)) from exc
+
+
+def _configure(places: Places, name: str, data: bytes, revision: str, *, check: bool) -> dict[str, Any]:
     projects.require_name(name)
     text = _text(data)
     with _not_sending(places, name, text, check=check), projects.registering(places):
