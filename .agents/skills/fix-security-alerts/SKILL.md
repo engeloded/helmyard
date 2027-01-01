@@ -41,13 +41,14 @@ Critical and high first. An alert is a question, not proof.
 - **Code scanning.** The reported line is often far from the cause, and the flow sometimes begins in a test. Read the whole flow:
 
   ```sh
-  dir=$(scripts/dev.sh tmp security)
-  gh api 'repos/{owner}/{repo}/code-scanning/analyses?ref=refs/heads/develop&per_page=20' --jq '.[] | [.id, .category, .created_at] | @tsv'
-  gh api -H 'Accept: application/sarif+json' 'repos/{owner}/{repo}/code-scanning/analyses/ID' >"$dir/flow.sarif"
-  # .runs[].results[]: .properties["github/alertNumber"] is the alert, .codeFlows the way to it
+  scripts/dev.sh tmp security      # prints a folder, FOLDER below
+  gh api 'repos/{owner}/{repo}/code-scanning/analyses?ref=refs/heads/develop&per_page=20' --jq '.[] | [.id, .category, .commit_sha[0:8], .created_at] | @tsv'
+  # ID: the newest one of the language of the alert
+  gh api -H 'Accept: application/sarif+json' 'repos/{owner}/{repo}/code-scanning/analyses/ID' >FOLDER/flow.sarif
+  jq -r --argjson alert N '.runs[].results[] | select(.properties["github/alertNumber"] == $alert) | .codeFlows[]?.threadFlows[].locations[].location.physicalLocation | [.artifactLocation.uri, .region.startLine] | @tsv' FOLDER/flow.sarif
   ```
 
-  Then read the checks that are there and their tests. `SECURITY.md` says what a login may do by design.
+  An alert of a simple pattern has no flow. Then read the checks that are there and their tests. `SECURITY.md` says what a login may do by design.
 - **Dependabot.** Is the package in what ships, or only in what builds and tests it (`scope`)? Does our code reach the
   vulnerable part? Update it in both cases when there is a fix.
 - **Secret scanning.** If the secret is real, **stop and tell the user at once** that it has to be revoked where it was made. Only
@@ -63,8 +64,9 @@ In a worktree of your own. One pull request for what belongs together; packages 
 
 - **Code:** a real check where the value is used (before the conversion, the allocation, the path, the address), and a test that
   fails without it. Do not bend code only to quiet the scanner. If that is all there is to do, leave it and propose a dismissal.
-- **npm**, in `web/`: `npm audit` shows the way to the package. Raise what brings it in; use `overrides` in `package.json` only when
-  that has no fixed version. Always `--ignore-scripts`. No `npm audit fix --force`.
+- **npm**, in `web/`: `npm audit` shows the way to the package. Raise what brings it in. Where `overrides` in
+  `package.json` already names the package, raise it there; add a new override only when what brings it in has no fixed version.
+  Take a version that fixes all alerts of that package. Always `--ignore-scripts`. No `npm audit fix --force`.
 - **Go:** `go get MODULE@VERSION && go mod tidy`. For the standard library raise the Go version in `go.mod`. Then `govulncheck ./...`.
 - **Python**, in `tasks/`: the requirements have fixed versions with checksums. Change both.
 - **Actions** in `.github/`: pinned to a commit, with the version in a comment. Change both.
@@ -85,7 +87,7 @@ pull request are as `docs/agents.md` says.
   gh api --paginate 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/heads/BRANCH&state=open&per_page=100' --jq '.[].number'
   ```
 
-  First see that `code-scanning/analyses?ref=refs/heads/BRANCH` has an analysis of your last commit for the language.
+  First see that the list of analyses from step 2, with `ref=refs/heads/BRANCH`, has your last commit for that language.
 - Alerts close by themselves after the merge, once `develop` was scanned. Until then they are "fixed in a pull request", not
   closed. Do not close them by hand.
 

@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 RECORD = "instance.json"
 SYSTEM_PATH = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
 # Commands that change the services, the agents' settings or the network of the user.
-REFUSED = "install|uninstall|update|hooks|remote|network"
+REFUSED = "install|uninstall|update|hooks|editor|remote|network"
 START_SECONDS = 20
 STOP_SECONDS = 15
 
@@ -82,24 +82,34 @@ def serve(program, env, folder):
     with open(folder / "daemon.log", "w") as log:
         daemon = subprocess.Popen([program, "serve", "--addr", "127.0.0.1:0"], env=env, cwd=folder, stdin=subprocess.DEVNULL,
                                   stdout=log, stderr=log, start_new_session=True)
-    (folder / RECORD).write_text(json.dumps({"pid": daemon.pid}))
-    for _ in range(START_SECONDS * 10):
-        try:
-            return json.loads((folder / "data" / "daemon.json").read_text())["address"]
-        except (OSError, ValueError, KeyError):
-            if daemon.poll() is not None:
-                break
-        time.sleep(0.1)
-    if daemon.poll() is None:
+    try:
+        (folder / RECORD).write_text(json.dumps({"pid": daemon.pid}))
+        for _ in range(START_SECONDS * 10):
+            try:
+                return json.loads((folder / "data" / "daemon.json").read_text())["address"]
+            except (OSError, ValueError, KeyError):
+                if daemon.poll() is not None:
+                    break
+            time.sleep(0.1)
+        sys.exit("instance.py: the program did not start:\n" + (folder / "daemon.log").read_text())
+    except BaseException:
+        # It has a session of its own, so nobody else ends it.
         daemon.terminate()
-        daemon.wait(STOP_SECONDS)
-    sys.exit("instance.py: the program did not start:\n" + (folder / "daemon.log").read_text())
+        try:
+            daemon.wait(STOP_SECONDS)
+        except subprocess.TimeoutExpired:
+            daemon.kill()
+            daemon.wait()
+        raise
 
 
 def start(program, real):
     program = Path(program).resolve()
     if not os.access(program, os.X_OK):
         sys.exit(f"instance.py: no program at {program}: run \"make build\" first")
+    # The names of its variables come from its name. With a wrong one it would use the user's own folders.
+    if not (REPO / "cmd" / program.name).is_dir():
+        sys.exit(f"instance.py: {program.name} is not a program of this repository: there is no cmd/{program.name}")
     made = subprocess.run([REPO / "scripts" / "dev.sh", "tmp", "instance"], cwd=REPO, check=True, capture_output=True, text=True)
     folder = Path(made.stdout.strip())
     try:
@@ -118,7 +128,7 @@ def start(program, real):
         (folder / "app").chmod(0o700)
         address = serve(copy, env, folder)
     except BaseException:
-        shutil.rmtree(folder, ignore_errors=True)
+        clear(folder)
         raise
     print(f"{folder}\nIt listens at {address}. A link for a browser: {folder}/app login\n"
           f"Folder for sessions: {folder}/work. When done: scripts/instance.py stop {folder}")
@@ -126,8 +136,22 @@ def start(program, real):
 
 def runs(pid, folder):
     """Whether the process is the daemon of this folder, and not another one with its number."""
-    shown = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+    # -ww: else ps cuts the line at the width of a terminal.
+    shown = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
     return f"{folder}/" in shown
+
+
+def clear(folder):
+    """Ends the tmux server of an instance and deletes its folder. Says whether that is gone."""
+    socket = folder / "run" / "tmux.sock"
+    if socket.exists():
+        subprocess.run(["tmux", "-S", socket, "kill-server"], capture_output=True)
+    for _ in range(20):  # the last shells write their files as they end
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            return True
+        time.sleep(0.1)
+    return False
 
 
 def stop(folder):
@@ -144,15 +168,8 @@ def stop(folder):
             time.sleep(0.1)
         else:
             sys.exit(f"instance.py: process {pid} does not end. Its folder was left: {folder}")
-    socket = folder / "run" / "tmux.sock"
-    if socket.exists():
-        subprocess.run(["tmux", "-S", socket, "kill-server"], capture_output=True)
-    for _ in range(20):  # the last shells write their files as they end
-        shutil.rmtree(folder, ignore_errors=True)
-        if not folder.exists():
-            return
-        time.sleep(0.1)
-    sys.exit(f"instance.py: {folder} could not be removed")
+    if not clear(folder):
+        sys.exit(f"instance.py: {folder} could not be removed")
 
 
 def main():
@@ -163,6 +180,9 @@ def main():
     starting.add_argument("--real", choices=("claude", "codex"))
     commands.add_parser("stop").add_argument("folder")
     given = parser.parse_args()
+    # As with Ctrl-C: what was started is ended first.
+    for end in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(end, lambda number, _frame: sys.exit(128 + number))
     if given.command == "start":
         start(given.program, given.real)
     else:

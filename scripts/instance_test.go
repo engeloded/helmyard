@@ -2,7 +2,9 @@ package scripts_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -36,6 +38,7 @@ func newInstanceRig(t *testing.T, program string) skillsRig {
 			t.Fatal(err)
 		}
 	}
+	r.put("cmd/bay/main.go", "package main")
 	r.put("bin/bay", program)
 	if err := os.Chmod(r.path("bin/bay"), 0o700); err != nil {
 		t.Fatal(err)
@@ -82,13 +85,14 @@ func TestAnInstanceIsPrivateAndGoesAway(t *testing.T) {
 		t.Errorf("app: %q", got)
 	}
 	// These change the user's own services, settings or network.
-	for _, command := range []string{"install", "uninstall", "update", "hooks", "remote", "network"} {
+	for _, command := range []string{"install", "uninstall", "update", "hooks", "editor", "remote", "network"} {
 		if out, err := r.run(r.main, app, command); err == nil || !strings.Contains(out, "not in an instance") {
 			t.Errorf("%s: %v, %q", command, err, out)
 		}
 	}
 	pid := r.pid(dir)
-	r.must(r.main, r.path("scripts/instance.py"), "stop", dir)
+	// A narrow terminal must not hide from ps whose process it is.
+	r.must(r.main, "env", "COLUMNS=20", r.path("scripts/instance.py"), "stop", dir)
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("the folder is still there: %v", err)
 	}
@@ -139,13 +143,64 @@ func TestStopTouchesOnlyAnInstance(t *testing.T) {
 	}
 }
 
+func (r skillsRig) nothingLeft() {
+	r.t.Helper()
+	if left, _ := filepath.Glob(r.path(".dev/tmp/*")); len(left) > 0 {
+		r.t.Errorf("left %v", left)
+	}
+}
+
+// As when the time of an agent's tool is up. The daemon has a session of its own and is not told.
+func TestAStartThatIsEndedLeavesNothing(t *testing.T) {
+	r := newInstanceRig(t, "#!/bin/sh\necho $$ > \"$BAY_DATA_DIR/../../pid\"\nwhile :; do sleep 0.05; done\n")
+	cmd := exec.Command(r.path("scripts/instance.py"), "start", "bin/bay")
+	cmd.Dir = r.main
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := 0
+	for deadline := time.Now().Add(20 * time.Second); pid == 0; time.Sleep(20 * time.Millisecond) {
+		raw, _ := os.ReadFile(r.path(".dev/tmp/pid"))
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(raw)))
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			t.Fatal("the program was not started")
+		}
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err == nil {
+		t.Error("it says that it started")
+	}
+	if syscall.Kill(pid, 0) == nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Error("the program still runs")
+	}
+	if err := os.Remove(r.path(".dev/tmp/pid")); err != nil {
+		t.Fatal(err)
+	}
+	r.nothingLeft()
+}
+
+// The names of the variables come from the name of the program. With a wrong one it would use the
+// user's own folders.
+func TestOnlyAProgramOfTheRepositoryIsStarted(t *testing.T) {
+	r := newInstanceRig(t, standIn)
+	if err := os.Rename(r.path("bin/bay"), r.path("bin/bay-new")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := r.run(r.main, r.path("scripts/instance.py"), "start", "bin/bay-new"); err == nil || !strings.Contains(out, "cmd/bay-new") {
+		t.Errorf("%v, %q", err, out)
+	}
+	r.nothingLeft()
+}
+
 func TestAProgramThatDoesNotStartLeavesNothing(t *testing.T) {
 	r := newInstanceRig(t, "#!/bin/sh\necho broken >&2\nexit 1\n")
 	out, err := r.run(r.main, r.path("scripts/instance.py"), "start", "bin/bay")
 	if err == nil || !strings.Contains(out, "broken") {
 		t.Errorf("%v, %q; want what the program said", err, out)
 	}
-	if left, _ := filepath.Glob(r.path(".dev/tmp/*")); len(left) > 0 {
-		t.Errorf("left %v", left)
-	}
+	r.nothingLeft()
 }

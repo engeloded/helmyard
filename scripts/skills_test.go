@@ -2,6 +2,7 @@ package scripts_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -123,21 +124,25 @@ func TestSkillsOfOthersAreLeftAlone(t *testing.T) {
 }
 
 func TestTheLinkOfARemovedSkillGoes(t *testing.T) {
-	r := newSkillsRig(t, "stays", "goes")
+	r := newSkillsRig(t, "stays", "goes", "emptied")
 	if out, err := r.skills(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	if err := os.RemoveAll(r.path(".agents/skills/goes")); err != nil {
+	// The folder can stay behind with a file that git ignores.
+	r.put(".agents/skills/emptied/notes.log", "left over")
+	if err := errors.Join(os.RemoveAll(r.path(".agents/skills/goes")), os.Remove(r.path(".agents/skills/emptied/SKILL.md"))); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := r.skills("--check"); err == nil || !strings.Contains(out, "goes") {
+	if out, err := r.skills("--check"); err == nil || !strings.Contains(out, "goes") || !strings.Contains(out, "emptied") {
 		t.Errorf("the check: %v, %q", err, out)
 	}
 	if out, err := r.skills(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	if _, err := os.Lstat(r.path(".claude/skills/goes")); !os.IsNotExist(err) {
-		t.Errorf("the link is still there: %v", err)
+	for _, name := range []string{"goes", "emptied"} {
+		if _, err := os.Lstat(r.path(".claude/skills/" + name)); !os.IsNotExist(err) {
+			t.Errorf("the link of %s is still there: %v", name, err)
+		}
 	}
 	r.reads(".claude/skills/stays/SKILL.md", "the text of stays")
 }
@@ -152,6 +157,17 @@ func TestALinkedSkillsFolderIsNotWrittenTo(t *testing.T) {
 	if _, err := os.Lstat(r.path("home/skills/one")); !os.IsNotExist(err) {
 		t.Errorf("wrote through the link: %v", err)
 	}
+}
+
+func TestSkillsStaysInItsRepositoryWithCDPATH(t *testing.T) {
+	r := newSkillsRig(t, "one")
+	r.put("other/scripts/file", "")
+	r.put("other/.agents/skills/wrong/SKILL.md", "wrong")
+	r.must(r.main, "env", "CDPATH="+r.path("other"), "scripts/skills.sh")
+	if _, err := os.Lstat(r.path("other/.claude")); !os.IsNotExist(err) {
+		t.Errorf("made links in another folder: %v", err)
+	}
+	r.reads(".claude/skills/one/SKILL.md", "the text of one")
 }
 
 func TestSkillsRefusesWhatItDoesNotKnow(t *testing.T) {

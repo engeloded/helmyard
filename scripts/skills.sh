@@ -15,6 +15,7 @@ case "$#:${1:-}" in
     ;;
 esac
 
+unset CDPATH # it could lead to another folder
 cd "$(dirname -- "$0")/.."
 source=.agents/skills
 links=.claude/skills
@@ -52,7 +53,7 @@ done
 
 # Only links that this script made, to skills that are gone.
 for link in "$links"/*; do
-    [[ -L $link && ! -e $link && $(readlink "$link") == "../../$source/$(basename "$link")" ]] || continue
+    [[ -L $link && ! -e $link/SKILL.md && $(readlink "$link") == "../../$source/$(basename "$link")" ]] || continue
     if $check; then
         problem "$link leads to a skill that is gone"
     else
