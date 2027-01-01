@@ -42,7 +42,7 @@ actions:                             # order matters: first match is the main bu
     label: Open a chat               # no "for": every ticket
     prompt: "Read {key} and wait for my instructions."
 
-group_by: [epic, ticket, parent_session, folder]   # first that applies
+group_by: [epic, ticket, parent_session]   # first that applies
 ticket_pattern: "[A-Z][A-Z0-9]+-[0-9]+"
 
 permissions: ask                     # ask | accept_edits | plan | auto | yolo

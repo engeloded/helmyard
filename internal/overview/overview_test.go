@@ -33,7 +33,7 @@ func view(by []string, rows ...store.Session) *View {
 	return New(rows, Rules{GroupBy: by, Pattern: pattern, Site: "https://tracker.example/"})
 }
 
-var all = []string{"epic", "ticket", "parent_session", "folder"}
+var all = []string{"epic", "ticket", "parent_session"}
 
 func TestTicketOfASession(t *testing.T) {
 	v := view(all)
@@ -73,11 +73,10 @@ func TestGroups(t *testing.T) {
 	}{
 		{all, map[string]string{
 			"top": "parent_session:top", "helper": "parent_session:top", "deep": "parent_session:top",
-			"own": "ticket:AB-1", "named": "name:release", "alone": "folder:/w/alone", "keyed": "ticket:AB-1",
-			"under": "ticket:AB-1", "gone": "parent_session:gone", "orphan": "parent_session:gone", "deleted": "folder:/w/deleted",
+			"own": "ticket:AB-1", "named": "name:release", "alone": "", "keyed": "ticket:AB-1",
+			"under": "ticket:AB-1", "gone": "parent_session:gone", "orphan": "parent_session:gone", "deleted": "",
 		}},
 		{[]string{"ticket"}, map[string]string{"top": "", "own": "ticket:AB-1", "named": "name:release", "under": ""}},
-		{[]string{"folder"}, map[string]string{"own": "folder:/w/own", "helper": "folder:/w/helper", "named": "name:release"}},
 		{[]string{"parent_session"}, map[string]string{"own": "parent_session:top", "named": "name:release", "alone": ""}},
 		{[]string{"epic"}, map[string]string{"alone": "", "named": "name:release"}},
 	} {
@@ -117,10 +116,10 @@ func TestGroupsCountAndOrder(t *testing.T) {
 	for _, g := range got {
 		keys = append(keys, g.Key)
 	}
-	if !slices.Equal(keys, []string{"folder:/w/c", "ticket:AB-1", "folder:/w/d"}) {
+	if !slices.Equal(keys, []string{"ticket:AB-1"}) {
 		t.Fatalf("order: %v", keys)
 	}
-	g := got[1]
+	g := got[0]
 	if g.Live != 1 || g.NeedsYou != 2 || !slices.Equal(g.Sessions, []string{"a", "b"}) || !g.LastActivity.Equal(early) ||
 		g.URL != "https://tracker.example/browse/AB-1" || g.Kind != KindTicket {
 		t.Errorf("%+v", g)

@@ -58,7 +58,7 @@ func make301() []byte {
 
 func TestTheListSaysHowEachStandsAndCountsQuestions(t *testing.T) {
 	r := newRig(t)
-	r.add("a")
+	r.add("a", func(s *store.Session) { s.TicketKey = "AB-1" })
 	r.activity = map[string]watcher.Activity{"a": watcher.Finished}
 	r.waits = []notifier.Wait{
 		{Key: "end", LedgerID: "a", Asks: marker.Message, TurnEnd: time.Now()},

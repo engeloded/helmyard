@@ -5,7 +5,7 @@ What SessionBay does, part by part. The [guide](https://engeloded.github.io/sess
 ## Home
 
 The home page starts with what's waiting for you, then what has finished. Below that is the progress that sessions report, if any,
-and then the other live sessions, each with the latest line its agent wrote, grouped by parent session or folder. A session that an agent started stands under the one that started it.
+and then the other live sessions, each with the latest line its agent wrote, grouped by epic, ticket, chosen name or parent session. A session in no group stands on its own, and one that an agent started stands with the one that started it.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be

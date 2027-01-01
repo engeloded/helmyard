@@ -50,10 +50,12 @@ func (s *Server) progressOf(snapshot Snapshot, view *overview.View) ([]Progress,
 	for _, session := range snapshot.Sessions {
 		shown[session.GroupKey], live[session.ID] = true, true
 	}
+	// A session in no group has no others to show its report beside.
+	delete(shown, "")
 	out := []Progress{}
 	for _, p := range all {
 		one := toProgress(p, view)
-		if !shown[one.GroupKey] {
+		if !shown[one.GroupKey] && !live[one.Session] {
 			continue
 		}
 		if one.Session != "" && !live[one.Session] {

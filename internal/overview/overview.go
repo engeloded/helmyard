@@ -23,7 +23,6 @@ const (
 	KindTicket Kind = "ticket"
 	KindName   Kind = "name"
 	KindParent Kind = "parent_session"
-	KindFolder Kind = "folder"
 )
 
 // The values of group_by.
@@ -32,7 +31,6 @@ const (
 	byTicket = "ticket"
 	byName   = "name"
 	byParent = "parent_session"
-	byFolder = "folder"
 )
 
 // Rules are the parts of the configuration that decide how sessions are arranged.
@@ -97,13 +95,10 @@ func New(rows []store.Session, rules Rules) *View {
 }
 
 // groupOrder puts a group's own name, which the user or a skill chose, before the grouping
-// by parent, else before the folder, else last.
+// by parent, else last.
 func groupOrder(by []string) []string {
 	order := slices.DeleteFunc(slices.Clone(by), func(s string) bool { return s == byName })
 	at := slices.Index(order, byParent)
-	if at < 0 {
-		at = slices.Index(order, byFolder)
-	}
 	if at < 0 {
 		at = len(order)
 	}
@@ -236,8 +231,6 @@ func (v *View) GroupOf(id string) Group {
 			if v.helped[id] {
 				return Group{Key: "parent_session:" + id, Kind: KindParent, Title: Name(row)}
 			}
-		case byFolder:
-			return Group{Key: "folder:" + row.Cwd, Kind: KindFolder, Title: filepath.Base(row.Cwd)}
 		}
 	}
 	return Group{}
