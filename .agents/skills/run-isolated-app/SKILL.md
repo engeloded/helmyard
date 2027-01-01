@@ -16,12 +16,13 @@ scripts/instance.py start bin/PROGRAM      # the first line of the answer is its
 FOLDER/app login                           # a link that logs one browser in, once; --json for scripts
 FOLDER/app launch --agent claude --cwd FOLDER/work -- hello
 FOLDER/app list                            # every other command works too
+scripts/instance.py restart FOLDER         # reads FOLDER/config.yaml again; the sessions go on
 scripts/instance.py stop FOLDER            # ends its sessions and deletes the folder
 ```
 
 - It is a copy of your build: after a change, build, stop and start again.
 - The agents `claude` and `codex` are made up. They cost nothing and do what a typed line says: see the head of
-  `web/e2e/fake-talk.py`. Write another one into `FOLDER/config.yaml` for what they cannot do.
+  `web/e2e/fake-talk.py`. For what they cannot do, write another one into `FOLDER/config.yaml` and restart.
 - `FOLDER/app` refuses the commands that change the user's services, settings or network. Do not do the same through the
   Settings page.
 - The log is `FOLDER/daemon.log`. The tmux server is `tmux -S FOLDER/run/tmux.sock`; never use `tmux` without `-S`.

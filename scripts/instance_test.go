@@ -19,7 +19,17 @@ serve)
     echo "{\"pid\": $$, \"address\": \"127.0.0.1:4321\"}" > "$BAY_DATA_DIR/daemon.json"
     while :; do sleep 0.05; done ;;
 hooks)
-    echo '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "'"$0"' hook"}]}]}}' | tee "$4" > "$6" ;;
+    # As the real one: an installed program is preferred.
+    program="$HOME/.local/bin/bay"
+    [ -e "$program" ] || program="$0"
+    echo '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "'"$program"' hook"}]}]}}' | tee "$4" > "$6" ;;
+stop)
+    grep -q stubborn "$BAY_DATA_DIR/sessions" && { echo "stopping, not done yet: busy"; exit 0; }
+    kill -0 "$(sed 's/[^0-9]//g' "$BAY_DATA_DIR/../instance.json")" && echo "$2" >> "$BAY_DATA_DIR/../../stopped"
+    echo stopped ;;
+"list")
+    [ "$2" = --json ] || { echo "$BAY_DATA_DIR $*"; exit 0; }
+    cat "$BAY_DATA_DIR/sessions" 2>/dev/null || echo '{"items": [], "total": 0}' ;;
 fails) exit 3 ;;
 *) echo "$BAY_DATA_DIR $*" ;;
 esac
@@ -85,7 +95,7 @@ func TestAnInstanceIsPrivateAndGoesAway(t *testing.T) {
 		t.Errorf("app: %q", got)
 	}
 	// These change the user's own services, settings or network.
-	for _, command := range []string{"install", "uninstall", "update", "hooks", "editor", "remote", "network"} {
+	for _, command := range []string{"install", "uninstall", "update", "hooks", "editor", "browser", "remote", "network"} {
 		if out, err := r.run(r.main, app, command); err == nil || !strings.Contains(out, "not in an instance") {
 			t.Errorf("%s: %v, %q", command, err, out)
 		}
@@ -105,6 +115,14 @@ func TestAnInstanceIsPrivateAndGoesAway(t *testing.T) {
 
 func TestAnInstanceWithARealAgent(t *testing.T) {
 	r := newInstanceRig(t, standIn)
+	// The user has the program installed. The hooks have to run this build all the same.
+	installed := filepath.Join(filepath.Dir(r.main), ".local", "bin", "bay")
+	if err := os.MkdirAll(filepath.Dir(installed), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(installed, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, agent := range []string{"claude", "codex"} {
 		dir := r.start("--real", agent)
 		env, err := os.ReadFile(filepath.Join(dir, "data", "env"))
@@ -118,6 +136,10 @@ func TestAnInstanceWithARealAgent(t *testing.T) {
 		config, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
 		if err != nil || !strings.Contains(string(config), `"`+agent+`"`) || !strings.Contains(string(config), dir) {
 			t.Errorf("%s: %v\n%s", agent, err, config)
+		}
+		hooks, err := os.ReadFile(filepath.Join(dir, agent+"-hooks.json"))
+		if err != nil || !strings.Contains(string(hooks), dir+"/bay hook") {
+			t.Errorf("%s: the hooks run another program: %v\n%s", agent, err, hooks)
 		}
 	}
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(r.main), ".c*")); len(left) > 0 {
@@ -203,4 +225,42 @@ func TestAProgramThatDoesNotStartLeavesNothing(t *testing.T) {
 		t.Errorf("%v, %q; want what the program said", err, out)
 	}
 	r.nothingLeft()
+}
+
+// An agent can outlive its terminal, so the daemon has to end the sessions while it still runs.
+func TestStopEndsTheSessionsFirst(t *testing.T) {
+	r := newInstanceRig(t, standIn)
+	dir := r.start()
+	sessions := strings.TrimPrefix(dir, r.main+"/") + "/data/sessions"
+	r.put(sessions, `{"items": [{"id": "stubborn"}], "total": 1}`)
+	if out, err := r.run(r.main, r.path("scripts/instance.py"), "stop", dir); err == nil || !strings.Contains(out, "stubborn") {
+		t.Errorf("a session that does not end: %v, %q", err, out)
+	}
+	if syscall.Kill(r.pid(dir), 0) != nil {
+		t.Error("the daemon is gone and a session is not")
+	}
+	r.put(sessions, `{"items": [{"id": "a1"}, {"id": "b2"}], "total": 2}`)
+	r.must(r.main, r.path("scripts/instance.py"), "stop", dir)
+	r.reads(".dev/tmp/stopped", "a1\nb2\n")
+}
+
+func TestARestartReadsTheConfigurationAgain(t *testing.T) {
+	r := newInstanceRig(t, standIn)
+	dir := r.start()
+	before := r.pid(dir)
+	r.put(strings.TrimPrefix(dir, r.main+"/")+"/config.yaml", "changed")
+	if out := r.must(r.main, r.path("scripts/instance.py"), "restart", dir); !strings.Contains(out, "127.0.0.1:4321") {
+		t.Errorf("it does not say where it listens: %q", out)
+	}
+	if syscall.Kill(before, 0) == nil {
+		t.Error("the one before still runs")
+	}
+	if after := r.pid(dir); after == before || syscall.Kill(after, 0) != nil {
+		t.Errorf("process %d after %d", after, before)
+	}
+	r.reads(strings.TrimPrefix(dir, r.main+"/")+"/config.yaml", "changed")
+	env, err := os.ReadFile(filepath.Join(dir, "data", "env"))
+	if err != nil || !strings.Contains(string(env), "HOME="+dir+"/home\n") || strings.Contains(string(env), "GIT_AUTHOR_NAME") {
+		t.Errorf("another environment: %v\n%s", err, env)
+	}
 }

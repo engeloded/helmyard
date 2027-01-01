@@ -62,17 +62,16 @@ release ready first.
 
 In a worktree of your own. One pull request for what belongs together; packages apart from code.
 
-- **Code:** a real check where the value is used (before the conversion, the allocation, the path, the address), and a test that
-  fails without it. Do not bend code only to quiet the scanner. If that is all there is to do, leave it and propose a dismissal.
-- **npm**, in `web/`: `npm audit` shows the way to the package. Raise what brings it in. Where `overrides` in
-  `package.json` already names the package, raise it there; add a new override only when what brings it in has no fixed version.
+- **Code:** a real check at the place where the value is used, and a test that fails without it. Do not bend code only to quiet the scanner. If that is all there is to do, leave it and propose a dismissal.
+- **npm**, in `web/`: `npm audit` shows the way to the package. Raise what brings it in. `overrides` in `package.json` is for what
+  has no other way; an entry that is there already has to be raised as well.
   Take a version that fixes all alerts of that package. Always `--ignore-scripts`. No `npm audit fix --force`.
 - **Go:** `go get MODULE@VERSION && go mod tidy`. For the standard library raise the Go version in `go.mod`. Then `govulncheck ./...`.
 - **Python**, in `tasks/`: the requirements have fixed versions with checksums. Change both.
 - **Actions** in `.github/`: pinned to a commit, with the version in a comment. Change both.
 
-**Write about the change, not the hole**, in the branch name, the commits and the pull request: "fix: check the size before it is
-converted". No alert numbers, no severity, no way to attack, and not a word about alerts that stay open. The other parts of a
+**Write about the change, not the hole**, in the branch name, the commits and the pull request: "fix: one place that reads the
+settings". No alert numbers, no severity, no way to attack, and not a word about alerts that stay open. The other parts of a
 pull request are as `docs/agents.md` says.
 
 ## 4. Check that the alert is gone

@@ -58,10 +58,55 @@ scripts/dev.sh rm fix-chat-scroll      # removes a worktree without changes; its
   folder outside a repository would find this one. The tests use the system's temporary folder and clean up after themselves.
 - If a test run is killed, delete the folders that it left in `/tmp`, and only those.
 
+## How a change is made
+
+This holds for every change, also when the request does not repeat it. It is for the session that has the task. A subagent does
+only what it was asked for, and starts no reviews of its own. A typo or a few words in a document need no plan and no review.
+
+1. **Understand it.** For a bug, find the cause before you change code, and look for the same cause in other places. Fix the
+   cause for all cases, not the one in the report. If only a workaround is possible, say so before you build it.
+2. **Plan what is large.** If a change touches several parts, write a short plan first, and have the strongest model make it.
+3. **Show what is visible.** For a new page, a new look or a new way to use something, show a few cheap mocks and wait for the
+   choice. Do not write the code before. A fix of what is there needs no mock.
+4. **Keep it cheap.** Give long searches, and work that stands on its own, to subagents that answer in a few lines. Use a
+   cheaper model for clear work, and the strongest for plans, hard bugs and reviews.
+5. **Test it** as described under Workflow. CI runs the whole suites, so do not repeat them here. Run what CI cannot, such as
+   tests with the real agents, when you touched what they cover.
+6. **Get it reviewed** by an agent that did not write it, before the pull request is ready:
+   - Claude Code: the skill `code-review`, in a fresh subagent.
+   - Codex: a fresh subagent with the message `$review-agent Review the diff of this branch to origin/develop.` Codex does not
+     use this skill unless it is named.
+
+   Check each finding, fix the real ones, and have the fixes reviewed too if they are more than a few lines.
+7. **Finish it.** Keep related work in one pull request and push when it is ready, not after each step: every push starts a whole
+   run of CI. Stay with it until `ci` and `CodeQL` are green, and merge it if the next section lets you. Then say in plain
+   words what changes for the user, what was not tested, and whether it is merged or waits for the maintainer.
+
+### Who merges
+
+The session that owns a pull request merges it into `develop` itself, without asking, when all of this holds:
+
+1. `ci` and `CodeQL` are green on its last commit, and that one contains the newest `develop`.
+2. Another agent reviewed it (step 6), the real findings are fixed, and no comment is open.
+3. It is not a draft, and nobody asked to see it first.
+
+Merge with `gh pr merge N --merge --match-head-commit SHA`, one at a time. Then watch the run of CI on `develop`. If your change
+broke it, open a pull request that reverts it, and look for the cause after that.
+
+**These wait for the maintainer**, also when everything is green. Say so in the pull request:
+
+- releases, signing, the installer and the updater
+- login, remote access and fixes of security findings
+- `.github/`, this file, `CONTRIBUTING.md` and the skills
+- database migrations
+- a feature that goes away, and a new design that the maintainer did not choose
+
+If you are not sure whether one of these fits, it does. Never merge the pull request of another session, and never push to
+`develop` directly.
+
 ## Workflow
 
-- `develop` is the default branch. Open a pull request against it. The maintainer merges: never merge, push to `develop` or
-  turn on auto-merge unless the user asks for that pull request.
+- `develop` is the default branch. Open a pull request against it. "Who merges" above says when you may merge it.
 - Commit messages start with a type: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf` or `ci`.
 - Commit with the GitHub `noreply` address of the author, as the history does. GitHub refuses a push with a private one.
 - A pull request has one topic, and says what changes for the user, how it was tested and what was not tested. Open it as a
@@ -70,7 +115,7 @@ scripts/dev.sh rm fix-chat-scroll      # removes a worktree without changes; its
 - Add tests for what you change, and for a bug one that fails without the fix. Check pages at desktop and phone size.
 - While you work, run only the tests of the parts you touched, such as `go test ./internal/chat` or
   `cd web && npx vitest run <file>`. The computer is shared: do not run the whole suites side by side.
-- A pull request can be merged when the check `ci` is green. A new skipped test needs a reason in
+- A new skipped test needs a reason in
   `.github/expected-skips.txt`, and coverage floors only go up.
 - When a test fails at random, find out why. Do not run it until it passes, and do not raise its limit without a measurement.
 - A tag `vX.Y.Z` on `develop` makes the draft of a release. Only the maintainer pushes one, and signs the draft on their own
@@ -99,6 +144,6 @@ only for work that keeps coming back and that agents get wrong. Say there what i
 ## Before you say that it is done
 
 1. The tests of what you touched pass, and `make lint` does.
-2. Your pull request says what you did not test.
-3. The check `CodeQL` of your pull request is green. `ci` does not include it, so a new security alert does not stop a merge.
+2. If it needed a review (step 6), the real findings are fixed. Your pull request says so, and what you did not test.
+3. The checks `ci` and `CodeQL` of your pull request are green. `ci` does not include `CodeQL`.
 4. Your folders in `.dev/tmp`, your processes and your test servers are gone.

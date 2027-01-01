@@ -2,11 +2,13 @@
 """Runs a build of this repository beside an installed one, with nothing in common:
 
   scripts/instance.py start bin/PROGRAM [--real claude|codex]
+  scripts/instance.py restart FOLDER
   scripts/instance.py stop FOLDER
 
 start prints the folder of the instance. FOLDER/app is the program with the settings of the instance:
 "FOLDER/app login" gives a link for a browser, "FOLDER/app launch --agent NAME" starts a session. The
-agents "claude" and "codex" are made-up ones of the browser tests, which cost nothing.
+agents "claude" and "codex" are made-up ones of the browser tests, which cost nothing. restart reads
+FOLDER/config.yaml again and leaves the sessions alone.
 
 With --real the agent "real" is the installed program. It needs the user's login, so it runs in the
 user's home and COSTS MODEL TURNS. Its hooks are given for the run only: no settings of the user change.
@@ -26,7 +28,7 @@ REPO = Path(__file__).resolve().parent.parent
 RECORD = "instance.json"
 SYSTEM_PATH = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
 # Commands that change the services, the agents' settings or the network of the user.
-REFUSED = "install|uninstall|update|hooks|editor|remote|network"
+REFUSED = "install|uninstall|update|hooks|editor|browser|remote|network"
 START_SECONDS = 20
 STOP_SECONDS = 15
 
@@ -51,8 +53,9 @@ def environment(folder, prefix, real):
 def real_command(agent, program, env, folder):
     """The installed agent, with the hooks of this build and none of the user's settings."""
     files = {"claude": folder / "claude-hooks.json", "codex": folder / "codex-hooks.json"}
+    # With the user's home the hooks would run the installed program and not this build.
     subprocess.run([program, "hooks", "install", "--claude-settings", files["claude"], "--codex-hooks", files["codex"]],
-                   env=env, check=True, stdout=subprocess.DEVNULL)
+                   env=env | {"HOME": str(folder / "home")}, check=True, stdout=subprocess.DEVNULL)
     if agent == "claude":
         return ["claude", "--setting-sources", "project,local", "--strict-mcp-config", "--settings", str(files["claude"])]
     command = ["codex", "--dangerously-bypass-hook-trust", "--disable", "memories", "-c", "check_for_update_on_startup=false",
@@ -154,20 +157,53 @@ def clear(folder):
     return False
 
 
-def stop(folder):
-    folder = Path(folder).resolve()
+def daemon_of(folder):
     try:
-        pid = int(json.loads((folder / RECORD).read_text())["pid"])
+        return int(json.loads((folder / RECORD).read_text())["pid"])
     except (OSError, ValueError, KeyError):
         sys.exit(f"instance.py: no instance in {folder}")
+
+
+def end_sessions(folder):
+    """Lets the daemon end its sessions: an agent can outlive its terminal, and only the daemon finds it then."""
+    def app(*words):
+        done = subprocess.run([folder / "app", *words], capture_output=True, text=True)
+        if done.returncode != 0:
+            sys.exit(f"instance.py: \"app {' '.join(words)}\" failed. The instance was left: {folder}\n{done.stderr}")
+        return done.stdout
+
+    for session in json.loads(app("list", "--json"))["items"]:
+        said = app("stop", session["id"])
+        if said.strip() != "stopped":
+            sys.exit(f"instance.py: session {session['id']} does not end. The instance was left: {folder}\n{said}")
+
+
+def end_daemon(pid, folder):
+    os.kill(pid, signal.SIGTERM)
+    for _ in range(STOP_SECONDS * 10):
+        if not runs(pid, folder):
+            return
+        time.sleep(0.1)
+    sys.exit(f"instance.py: process {pid} does not end. Its folder was left: {folder}")
+
+
+def restart(folder):
+    folder = Path(folder).resolve()
+    pid = daemon_of(folder)
     if runs(pid, folder):
-        os.kill(pid, signal.SIGTERM)
-        for _ in range(STOP_SECONDS * 10):
-            if not runs(pid, folder):
-                break
-            time.sleep(0.1)
-        else:
-            sys.exit(f"instance.py: process {pid} does not end. Its folder was left: {folder}")
+        end_daemon(pid, folder)
+    # Else the address of the one before would be taken for the new one's.
+    (folder / "data" / "daemon.json").unlink(missing_ok=True)
+    # The app sets the whole environment of the instance itself.
+    print(f"It listens at {serve(folder / 'app', {'PATH': SYSTEM_PATH}, folder)}")
+
+
+def stop(folder):
+    folder = Path(folder).resolve()
+    pid = daemon_of(folder)
+    if runs(pid, folder):
+        end_sessions(folder)
+        end_daemon(pid, folder)
     if not clear(folder):
         sys.exit(f"instance.py: {folder} could not be removed")
 
@@ -178,13 +214,16 @@ def main():
     starting = commands.add_parser("start")
     starting.add_argument("program")
     starting.add_argument("--real", choices=("claude", "codex"))
-    commands.add_parser("stop").add_argument("folder")
+    for name in ("restart", "stop"):
+        commands.add_parser(name).add_argument("folder")
     given = parser.parse_args()
     # As with Ctrl-C: what was started is ended first.
     for end in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(end, lambda number, _frame: sys.exit(128 + number))
     if given.command == "start":
         start(given.program, given.real)
+    elif given.command == "restart":
+        restart(given.folder)
     else:
         stop(given.folder)
 
