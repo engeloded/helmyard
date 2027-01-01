@@ -45,7 +45,6 @@ const MOST_CLOSED = 10
 
 export const afterTabNumber = (number: number): number => number === Number.MAX_SAFE_INTEGER ? 1 : number + 1
 
-export const PICKER: Pane = { href: '' }
 
 export const startWith = (href: string): Workspace => ({
   next: 3, nextTabNumber: 2, current: 1, tabs: [{ id: 1, number: 1, tree: 2, focused: 2, enlarged: false }], panes: { 2: { href } }, closed: [],

@@ -44,8 +44,7 @@ export const navItems = (healthz: Healthz | null, canBrowse = false) =>
       (!item.needsEditor || !!healthz?.editor?.installed) && (!item.needsBrowser || canBrowse),
   )
 
-/** With more pages than this a dock needs more room: a phone's has none for Resume, and beside the
- *  controls of a header its words need a wider window. */
+/** With more pages than this the dock has no room for Resume. */
 export const FEW_PAGES = 3
 
 // Exact for '/', a prefix that ends with a segment otherwise.

@@ -1,12 +1,14 @@
 name: CI
 
-# Every pull request, every push to develop, and (called by release.yml) every release. The job "ci"
-# at the end is the one that branch protection asks for. No job uses a secret, so a pull request
-# from a fork runs all of them.
+# Every pull request, every push to develop, every night on develop, and (called by release.yml)
+# every release. The job "ci" at the end is the one that branch protection asks for. No job uses a
+# secret, so a pull request from a fork runs all of them.
 on:
   pull_request:
   push:
     branches: [develop]
+  schedule:
+    - cron: '37 0 * * *' # the nightly of develop, with the security checks
   workflow_dispatch:
   workflow_call:
 
@@ -14,8 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  # A new push to a pull request ends the run of the one before. On develop each run finishes.
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # A new push to a pull request ends the run of the one before. On develop each run finishes. The
+  # nightly has a group of its own: in that of the pushes, a newer one would take its place in the queue.
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
