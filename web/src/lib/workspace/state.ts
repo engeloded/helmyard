@@ -86,6 +86,12 @@ export const toggleEnlarged = (ws: Workspace, id: number): Workspace => {
 
 export const setRatio = (ws: Workspace, tab: number, path: Path, ratio: number): Workspace => withTab(ws, tab, (was) => ({ ...was, tree: withRatio(was.tree, path, ratio) }))
 
+/** Goes to the tab after or before the one in view, and from the last to the first. */
+export function stepTab(ws: Workspace, to: 'next' | 'previous'): Workspace {
+  const { length } = ws.tabs
+  return selectTab(ws, ws.tabs[(ws.tabs.indexOf(currentTab(ws)) + (to === 'next' ? 1 : length - 1)) % length].id)
+}
+
 /** Goes to the pane on that side, or to the next or the previous one of the tab. */
 export function stepPane(ws: Workspace, to: Side | 'next' | 'previous'): Workspace {
   const { tree, focused } = currentTab(ws)
