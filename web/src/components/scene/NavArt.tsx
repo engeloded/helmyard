@@ -58,7 +58,7 @@ export const NavArt = memo(function NavArt({ lit }: { lit: boolean }) {
           </g>
           <g transform="translate(-456 -103) scale(1 0.96)">
             <Lighthouse />
-            <g className="cove-lit"><Lamp halo={`${id}-halo`} radius={34} /></g>
+            <g className="cove-lit"><Lamp halo={`${id}-halo`} radius={23} /></g>
           </g>
         </g>
       </svg>
