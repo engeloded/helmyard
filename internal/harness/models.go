@@ -52,6 +52,8 @@ type Setup struct {
 	Effort string `json:"effort,omitempty"`
 	// Mode is in plain words what the agent may do without asking.
 	Mode string `json:"mode,omitempty"`
+	// Permissions is Mode without the plan that Codex can make within any, "" for another agent.
+	Permissions string `json:"-"`
 }
 
 // SetupShown is what an agent's screen tells of its setup.

@@ -221,10 +221,11 @@ func (c codexSetting) setup() Setup {
 		return Setup{}
 	}
 	mode := runtime.CodexMode(c.sandbox(), c.Approval, c.Reviewer)
+	permissions := mode
 	if c.Collaboration.Mode == "plan" {
 		mode = "plan mode"
 	}
-	return Setup{Setup: runtime.Setup{Model: runtime.ModelName(c.Model), ModelID: c.Model, Effort: cmp.Or(c.Effort, c.Reasons), Mode: mode}, window: windowUnsaid}
+	return Setup{Setup: runtime.Setup{Permissions: permissions, Model: runtime.ModelName(c.Model), ModelID: c.Model, Effort: cmp.Or(c.Effort, c.Reasons), Mode: mode}, window: windowUnsaid}
 }
 
 // sandbox is the policy that a turn names, or the one that the permissions come to.

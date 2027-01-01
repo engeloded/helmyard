@@ -52,7 +52,7 @@ func (s *Setup) fill(earlier Setup, stale bool) {
 		s.Model, s.ModelID, s.Effort = earlier.Model, earlier.ModelID, cmp.Or(effort, earlier.Effort)
 	}
 	if s.Mode == "" && !stale {
-		s.Mode = earlier.Mode
+		s.Mode, s.Permissions = earlier.Mode, earlier.Permissions
 	}
 	if s.Context == nil && earlier.Context != nil {
 		context := *earlier.Context

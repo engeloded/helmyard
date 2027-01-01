@@ -199,21 +199,58 @@ func (s *Store) setField(id, column string, value any) (Session, error) {
 	return out, nil
 }
 
-// SetModel sets the model and the effort that the next run starts with, "" for the agent's own.
-func (s *Store) SetModel(id, model, effort string) (Session, error) {
+// SetSettings sets what the next run starts with.
+func (s *Store) SetSettings(id string, set Settings) (Session, error) {
+	return s.setSettings(id, set, "", time.Time{})
+}
+
+// NoteSettings is SetSettings for what the run was seen to have at that time. Only what its
+// conversation says later can be newer.
+func (s *Store) NoteSettings(id, runID string, set Settings, at time.Time) (Session, error) {
+	if runID == "" || at.IsZero() {
+		return Session{}, errors.New("store: settings of no run or time")
+	}
+	return s.setSettings(id, set, runID, at)
+}
+
+func (s *Store) setSettings(id string, set Settings, runID string, at time.Time) (Session, error) {
 	var out Session
 	err := s.write(func(tx *sql.Tx, now string) error {
-		res, err := tx.Exec(`UPDATE sessions SET model=?, effort=?, updated_at=? WHERE id=?`, model, effort, now, id)
+		res, err := tx.Exec(`UPDATE sessions SET model=?, effort=?, permission_mode=?, updated_at=? WHERE id=?`, set.Model, set.Effort, set.PermissionMode, now, id)
 		if err := changedOne(res, err, ErrNotFound); err != nil {
 			return err
+		}
+		if runID != "" {
+			if _, err := tx.Exec(`INSERT INTO lifecycle_events(id,session_id,run_id,kind,created_at) VALUES(?,?,?,?,?)
+				ON CONFLICT(id) DO UPDATE SET created_at=excluded.created_at`,
+				EventID(id, EventSettings, runID), id, runID, EventSettings, formatTime(at)); err != nil {
+				return err
+			}
 		}
 		out, err = sessionTx(tx, id)
 		return err
 	})
 	if err != nil {
-		return Session{}, fmt.Errorf("store: set the model: %w", err)
+		return Session{}, fmt.Errorf("store: set the settings: %w", err)
 	}
 	return out, nil
+}
+
+// SettingsNoted is when NoteSettings was last told of the run, zero for never.
+func (s *Store) SettingsNoted(id, runID string) (time.Time, error) {
+	var raw string
+	err := s.db.QueryRow(`SELECT created_at FROM lifecycle_events WHERE id=?`, EventID(id, EventSettings, runID)).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("store: settings of a run: %w", err)
+	}
+	at, err := time.Parse(timeFormat, raw)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("store: settings of a run: %w", err)
+	}
+	return at, nil
 }
 
 // SetGroup puts the session in a group; an empty name takes it out.

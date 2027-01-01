@@ -83,7 +83,7 @@ func (s *Supervisor) modesOf(id string) (store.Session, harness.Modes, error) {
 	return row, harness.ModesOf(row.Harness, run.Argv), nil
 }
 
-// ChooseMode changes what the session's agent may do without asking, until it is started again. It
+// ChooseMode changes what the session's agent may do without asking, now and when it is resumed. It
 // presses only what the agent itself has for that, each key after a look at the screen, and says
 // what the screen showed afterwards. sure says that the user confirmed a mode that asks less.
 func (s *Supervisor) ChooseMode(ctx context.Context, id string, want store.PermissionMode, sure bool) (ModeResult, error) {
@@ -112,10 +112,18 @@ func (s *Supervisor) changeMode(ctx context.Context, id string, modes harness.Mo
 	s.choosing.Store(id, true)
 	defer s.choosing.Delete(id)
 	s.said.forget(id)
+	change := c.byKey
 	if modes.Command != "" {
-		return c.byMenu(ctx), nil
+		change = c.byMenu
 	}
-	return c.byKey(ctx), nil
+	result := change(ctx)
+	if result.Mode != "" { // also of a change that went wrong: it is what the agent has
+		s.noteSettings(ctx, c.to.row, func(set store.Settings) store.Settings {
+			set.PermissionMode = result.Mode
+			return set
+		})
+	}
+	return result, nil
 }
 
 // modeChange is one change of the mode of one session.

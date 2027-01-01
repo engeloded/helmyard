@@ -397,10 +397,17 @@ var claudeModes = map[string]string{
 func ClaudeMode(mode string) string { return claudeModes[mode] }
 
 var (
-	claudeModelSet  = regexp.MustCompile("^Set model to `?(.+?)`?(?: \\(default\\)`?)?(?: for this session only| and saved .*?|$)(?: with `?(\\w+)`? effort)?")
+	claudeModelSet  = regexp.MustCompile("^Set model to `?(.+?)`?( \\(default\\)`?)?(?: for this session only| and saved .*?|$)(?: with `?(\\w+)`? effort)?")
 	claudeModelKept = regexp.MustCompile("^Kept model as `?(.+?)`?(?: \\(default\\)`?)?$")
 	claudeEffortSet = regexp.MustCompile(`^Set effort level to (\w+)`)
 )
+
+// ClaudeChoseUsual reports that the user went back to no model in particular, whose name Claude tells
+// all the same.
+func ClaudeChoseUsual(output string) bool {
+	m := claudeModelSet.FindStringSubmatch(output)
+	return m != nil && m[2] != ""
+}
 
 // ClaudeCommandSetup reads what Claude answers when the user chose a model or an effort.
 func ClaudeCommandSetup(output string) Setup {
@@ -412,7 +419,7 @@ func ClaudeCommandSetup(output string) Setup {
 		return Setup{}
 	}
 	set := claudeNamed(m[1])
-	set.Effort = m[2]
+	set.Effort = m[3]
 	return set
 }
 
