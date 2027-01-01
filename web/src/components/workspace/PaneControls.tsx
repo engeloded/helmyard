@@ -1,4 +1,5 @@
-import { Maximize2, Minimize2, X } from 'lucide-react'
+import type { ComponentProps } from 'react'
+import { Maximize2, Minimize2, PanelTop, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import { usePanePlace } from '@/hooks/usePane'
@@ -20,13 +21,20 @@ export function PaneButtons({ isEnlarged, canEnlarge = true, onCommand, closes =
   const Icon = isEnlarged ? Minimize2 : Maximize2
   const look = 'h-8 w-8 shrink-0 p-0 text-muted-foreground'
   return (
-    <span className="flex shrink-0 items-center">
+    <span data-pane-buttons className="flex shrink-0 items-center">
       {canEnlarge && (
-        <Tip label={`${enlarge} (${keysOf('Enter')})`}>
-          <Button variant="ghost" size="sm" className={look} aria-label={enlarge} aria-pressed={isEnlarged} onClick={() => onCommand('enlarge')}>
-            <Icon aria-hidden="true" className="h-4 w-4" />
-          </Button>
-        </Tip>
+        <>
+          <Tip label="Move to a new tab">
+            <Button variant="ghost" size="sm" className={look} aria-label="Move to a new tab" onClick={() => onCommand('to a new tab')}>
+              <PanelTop aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          </Tip>
+          <Tip label={`${enlarge} (${keysOf('Enter')})`}>
+            <Button variant="ghost" size="sm" className={look} aria-label={enlarge} aria-pressed={isEnlarged} onClick={() => onCommand('enlarge')}>
+              <Icon aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          </Tip>
+        </>
       )}
       <Tip label={`${closes} (${keysOf('W')})`}>
         <Button variant="ghost" size="sm" className={look} aria-label="Close this pane" onClick={() => onCommand('close')}>
@@ -35,6 +43,17 @@ export function PaneButtons({ isEnlarged, canEnlarge = true, onCommand, closes =
       </Tip>
     </span>
   )
+}
+
+/** What makes the header of a pane the handle to drag it by, while it has others beside it. */
+export function usePaneDrag() {
+  const { many } = usePanePlace()
+  return many ? { draggable: true, 'data-drag-pane': '' } : {}
+}
+
+/** A header of a pane that is a div. */
+export function PaneHandle(props: ComponentProps<'div'>) {
+  return <div {...props} {...usePaneDrag()} />
 }
 
 /** The same in the pane itself, while it has others beside it. */

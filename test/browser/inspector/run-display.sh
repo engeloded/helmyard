@@ -32,13 +32,14 @@ writeFileSync(process.argv[2], Buffer.concat(content), { flag: 'wx', mode: 0o600
 JS
 Xvfb -screen 0 1800x1100x24 -nolisten tcp -auth "$XAUTHORITY" -displayfd 3 3>"$display_dir/display" &
 display_pid=$!
-for ((attempt=0; attempt<40; attempt++)); do
+# A busy machine can take several seconds to start it.
+for ((attempt=0; attempt<600; attempt++)); do
   if [[ -s "$display_dir/display" ]]; then break; fi
   kill -0 "$display_pid"
   sleep 0.05
 done
 display_number="$(cat "$display_dir/display")"
-[[ "$display_number" =~ ^[0-9]+$ ]]
+[[ "$display_number" =~ ^[0-9]+$ ]] || { echo 'The private X11 display did not start' >&2; exit 1; }
 export DISPLAY=":$display_number"
 
 cd -- "$repo_dir"

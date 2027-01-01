@@ -2,20 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>SessionBay guide: Claude Code and Codex in your browser</title>
-<meta name="claude:search" content="Install SessionBay, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
+<title>Helmyard guide: Claude Code and Codex in your browser</title>
+<meta name="claude:search" content="Install Helmyard, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Install SessionBay, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
-<link rel="canonical" href="https://engeloded.github.io/sessionbay/guide.html">
+<meta name="description" content="Install Helmyard, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
+<link rel="canonical" href="https://engeloded.github.io/helmyard/guide.html">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="SessionBay">
-<meta property="og:title" content="SessionBay guide: Claude Code and Codex in your browser">
-<meta property="og:description" content="Install SessionBay, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
-<meta property="og:url" content="https://engeloded.github.io/sessionbay/guide.html">
-<meta property="og:image" content="https://engeloded.github.io/sessionbay/img/share.png">
+<meta property="og:site_name" content="Helmyard">
+<meta property="og:title" content="Helmyard guide: Claude Code and Codex in your browser">
+<meta property="og:description" content="Install Helmyard, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
+<meta property="og:url" content="https://engeloded.github.io/helmyard/guide.html">
+<meta property="og:image" content="https://engeloded.github.io/helmyard/img/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="SessionBay showing Chat and a local browser preview on desktop, with Progress on a phone">
+<meta property="og:image:alt" content="Helmyard showing Chat and a local browser preview on desktop, with Progress on a phone">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#dcf3e4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#07130b" media="(prefers-color-scheme: dark)">
@@ -30,14 +30,14 @@
  "@graph": [
   {
    "@type": "TechArticle",
-   "headline": "Get started with SessionBay",
-   "description": "Install SessionBay, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.",
-   "url": "https://engeloded.github.io/sessionbay/guide.html",
-   "image": "https://engeloded.github.io/sessionbay/img/share.png",
+   "headline": "Get started with Helmyard",
+   "description": "Install Helmyard, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.",
+   "url": "https://engeloded.github.io/helmyard/guide.html",
+   "image": "https://engeloded.github.io/helmyard/img/share.png",
    "inLanguage": "en",
    "about": {
     "@type": "SoftwareApplication",
-    "name": "SessionBay"
+    "name": "Helmyard"
    }
   }
  ]
@@ -47,28 +47,28 @@
 <body>
 <a class="skip" href="#main">Skip to the text</a>
 <header class="top"><div class="wrap">
-<a class="logo" href="index.html" aria-label="SessionBay, start page"><svg class="helm" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="d" r="37"/><g class="h"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g class="r" stroke-width="1.3"><path d="M0-6V-37" transform="rotate(0)"/><path d="M0-6V-37" transform="rotate(30)"/><path d="M0-6V-37" transform="rotate(60)"/><path d="M0-6V-37" transform="rotate(90)"/><path d="M0-6V-37" transform="rotate(120)"/><path d="M0-6V-37" transform="rotate(150)"/><path d="M0-6V-37" transform="rotate(180)"/><path d="M0-6V-37" transform="rotate(210)"/><path d="M0-6V-37" transform="rotate(240)"/><path d="M0-6V-37" transform="rotate(270)"/><path d="M0-6V-37" transform="rotate(300)"/><path d="M0-6V-37" transform="rotate(330)"/></g><circle class="r" r="37" stroke-width="1.8"/><circle class="r" r="30" stroke-width="1.2"/><circle class="h" r="6"/></svg>SessionBay</a>
-<nav aria-label="Site"><a href="guide.html" aria-current="page">Guide</a><a href="phone.html">Phone</a><a class="wide" href="https://github.com/engeloded/sessionbay">GitHub</a><a class="button" href="#install">Install</a></nav>
+<a class="logo" href="index.html" aria-label="Helmyard, start page"><svg class="helm" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="d" r="37"/><g class="h"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g class="r" stroke-width="1.3"><path d="M0-6V-37" transform="rotate(0)"/><path d="M0-6V-37" transform="rotate(30)"/><path d="M0-6V-37" transform="rotate(60)"/><path d="M0-6V-37" transform="rotate(90)"/><path d="M0-6V-37" transform="rotate(120)"/><path d="M0-6V-37" transform="rotate(150)"/><path d="M0-6V-37" transform="rotate(180)"/><path d="M0-6V-37" transform="rotate(210)"/><path d="M0-6V-37" transform="rotate(240)"/><path d="M0-6V-37" transform="rotate(270)"/><path d="M0-6V-37" transform="rotate(300)"/><path d="M0-6V-37" transform="rotate(330)"/></g><circle class="r" r="37" stroke-width="1.8"/><circle class="r" r="30" stroke-width="1.2"/><circle class="h" r="6"/></svg>Helmyard</a>
+<nav aria-label="Site"><a href="guide.html" aria-current="page">Guide</a><a href="phone.html">Phone</a><a class="wide" href="https://github.com/engeloded/helmyard">GitHub</a><a class="button" href="#install">Install</a></nav>
 </div></header>
 <main id="main">
-<section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Get started with SessionBay</h1>
+<section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Get started with Helmyard</h1>
 <p class="lead">From the install to the first agent that works for you, then the daily things. To reach it from a phone, go on to <a href="phone.html">the phone guide</a> afterwards.</p></div></section>
 <div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#install">Install</a></li><li><a href="#login">Log in</a></li><li><a href="#setup">First setup</a></li><li><a href="#session">Start a session</a></li><li><a href="#answer">Answer the agent</a></li><li><a href="#chat">Work in Chat</a></li><li><a href="#changes">See what changed</a></li><li><a href="#terminal">Use the terminal</a></li><li><a href="#resume">Find and resume</a></li><li><a href="#sessions">Switch between sessions</a></li><li><a href="#workspace">Tabs and split panes</a></li><li><a href="#editor">Use the editor</a></li><li><a href="#browser">Preview in Browser</a></li><li><a href="#progress">Report progress</a></li><li><a href="#pulls">Track pull requests</a></li><li><a href="#alerts">Get alerts</a></li><li><a href="#servers">Connect another server</a></li><li><a href="#reboot">After a reboot</a></li><li><a href="#scripts">Use it from scripts</a></li><li><a href="#update">Update or remove</a></li><li><a href="#trouble">Fix a problem</a></li></ol></nav><article>
 <section id="install"><h2>Install</h2>
-<p>You need Linux on x86_64 with a systemd user session, or a Mac. You also need tmux 3.2 or later, bash and curl, and Claude Code, Codex or both, installed and logged in. With git, SessionBay can show what the agents changed.</p>
+<p>You need Linux on x86_64 with a systemd user session, or a Mac. You also need tmux 3.2 or later, bash and curl, and Claude Code, Codex or both, installed and logged in. With git, Helmyard can show what the agents changed.</p>
 <p>Run this as yourself. It refuses to run as root.</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>sessionbay/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
-<p>The script downloads the newest release and verifies it. The program goes to <code>~/.local/bin/sessionbay</code>, and the service starts now and at every boot. On a Mac it starts when you log in. If tmux is missing or too old, the script shows the command that gets it, and runs it only if you say yes.</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>helmyard/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
+<p>The script downloads the newest release and verifies it. The program goes to <code>~/.local/bin/helmyard</code>, and the service starts now and at every boot. On a Mac it starts when you log in. If tmux is missing or too old, the script shows the command that gets it, and runs it only if you say yes.</p>
 <p>To see first what would happen:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>sessionbay/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh -s -- --dry-run</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>helmyard/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh -s -- --dry-run</code></pre><button class="copy" type="button">Copy</button></div>
 </section>
 
 <section id="login"><h2>Log in</h2>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>sessionbay login</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard login</code></pre><button class="copy" type="button">Copy</button></div>
 <p>It prints a link with a code that is good for one browser, for 10 minutes. Open the link and press Log in.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-login.webp" width="780" height="1520"><img class="shot" src="img/desk-login.webp" width="1600" height="1000" alt="The login page with a code filled in and the button Log in" loading="lazy"></picture><figcaption>The link fills in the code for you.</figcaption></figure>
-<p>The link has a strange name in it that belongs to your install. Plain <code>localhost</code> will not log you in. A login ends 90 days after its last use, and <code>sessionbay logout</code> ends all of them at once.</p>
-<div class="note"><p><strong>Treat a login like an SSH key.</strong> Whoever is logged in to SessionBay can run programs as you.</p></div>
+<p>The link has a strange name in it that belongs to your install. Plain <code>localhost</code> will not log you in. A login ends 90 days after its last use, and <code>helmyard logout</code> ends all of them at once.</p>
+<div class="note"><p><strong>Treat a login like an SSH key.</strong> Whoever is logged in to Helmyard can run programs as you.</p></div>
 </section>
 
 <section id="setup"><h2>First setup</h2>
@@ -76,10 +76,10 @@
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-setup-agents.webp" width="780" height="1520"><img class="shot" src="img/desk-setup-agents.webp" width="1600" height="1000" alt="The first step of the setup lists Claude Code and Codex as found" loading="lazy"></picture><figcaption>It shows the agents it found. One that runs through a wrapper can be added.</figcaption></figure>
 <p>The next steps ask about permissions, your project folders, alerts and what happens after a reboot.</p>
 <h3>Take the hooks</h3>
-<p>The hooks are how Claude Code and Codex tell SessionBay that they finished or need an answer. You see every line before it is written, and hooks of other tools are left alone.</p>
+<p>The hooks are how Claude Code and Codex tell Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left alone.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-setup-hooks.webp" width="780" height="1520"><img class="shot" src="img/desk-setup-hooks.webp" width="1600" height="1000" alt="The setup shows each hook it would add, above the button Install hooks" loading="lazy"></picture><figcaption>Press Install hooks. For Codex you may be asked to approve them.</figcaption></figure>
 <p>Then check the whole thing:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>sessionbay doctor</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard doctor</code></pre><button class="copy" type="button">Copy</button></div>
 <p>It names the fix for what is wrong. It also offers to run each agent once, which costs a few tokens.</p>
 </section>
 
@@ -88,7 +88,7 @@
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-new.webp" width="780" height="1520"><img class="shot" src="img/desk-new.webp" width="1600" height="1000" alt="The form for a new session, with agent, model, permission mode, folder, name and prompt" loading="lazy"></picture><figcaption>Model and effort can stay as they are. Then the agent’s own settings count.</figcaption></figure>
 <p>The permission mode says what the agent may do without asking. Manual asks before it changes a file or runs most commands. Bypass permissions, called <code>yolo</code> in the configuration, never asks.</p>
 <p>From a terminal it is one line:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>sessionbay launch -- "Fix the failing test"</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard launch -- "Fix the failing test"</code></pre><button class="copy" type="button">Copy</button></div>
 </section>
 
 <section id="answer"><h2>Answer the agent</h2>
@@ -119,7 +119,7 @@
 
 <section id="changes"><h2>See what changed</h2>
 <p>Open <strong>Git</strong> to see the branch, the changed files and the last commits. On a phone this opens over the session. Press a file to see its diff. Branch compares with the point where the branch left the main one.</p>
-<figure><picture><source media="(max-width:560px)" srcset="img/phone-diff.webp" width="780" height="1520"><img class="shot" src="img/desk-diff.webp" width="1600" height="1000" alt="The diff of a file changed during the conversation" loading="lazy"></picture><figcaption>SessionBay only reads git here. It commits nothing.</figcaption></figure>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-diff.webp" width="780" height="1520"><img class="shot" src="img/desk-diff.webp" width="1600" height="1000" alt="The diff of a file changed during the conversation" loading="lazy"></picture><figcaption>Helmyard only reads git here. It commits nothing.</figcaption></figure>
 </section>
 
 <section id="terminal"><h2>Use the terminal</h2>
@@ -144,92 +144,92 @@
 </section>
 
 <section id="workspace"><h2>Tabs and split panes</h2>
-<p>On a wide screen, choose <strong>New tab</strong> to open another view of SessionBay. Double-click a tab or press <kbd>F2</kbd> to name it. Use <strong>Split</strong> to work side by side or stack panes. A session can put its own Chat and Terminal next to each other. Its menu also offers <strong>Open in new window</strong>.</p>
+<p>On a wide screen, choose <strong>New tab</strong> to open another view of Helmyard. Double-click a tab or press <kbd>F2</kbd> to name it. Use <strong>Split</strong> to work side by side or stack panes. A session can put its own Chat and Terminal next to each other. Its menu also offers <strong>Open in new window</strong>.</p>
 <figure><img class="shot" src="img/desk-workspace.webp" width="1600" height="1000" alt="The desktop workspace showing several tabs and side-by-side panes" loading="lazy"><figcaption>Keep a pair of views open together and use tabs for other work.</figcaption></figure>
 <p>Drag the divider to resize the panes, or double-click the divider to make them equal. Closing a pane or tab leaves the session running. Reloading brings the tabs and panes back.</p>
-<p>See the <a href="https://github.com/engeloded/sessionbay/blob/develop/docs/features.md#tabs-and-split-panes">workspace shortcuts</a> to switch tabs and panes from the keyboard, including in the terminal.</p>
+<p>See the <a href="https://github.com/engeloded/helmyard/blob/develop/docs/features.md#tabs-and-split-panes">workspace shortcuts</a> to switch tabs and panes from the keyboard, including in the terminal.</p>
 </section>
 
 <section id="editor"><h2>Open a session in VS Code</h2>
 <p>In <strong>Settings → General → VS Code in the browser</strong>, install the optional editor and accept Microsoft’s license. Open <strong>Editor</strong> from navigation or open a local session in the editor. On desktop, use <strong>Split</strong> to put the editor beside the session.</p>
-<p>The editor opens the Git worktree SessionBay detects from the agent’s recent activity, or falls back to the session folder. Use the arrow beside the editor controls to pick a worktree yourself, or select <strong>Automatic</strong> to restore detection.</p>
-<p>In the <a href="https://github.com/engeloded/sessionbay/tree/develop">development build</a>, <strong>Check for updates</strong> in the editor settings looks for a stable VS Code release. Confirm the version and license to install it. Updating restarts VS Code and ends its editor terminals. Your project files, editor settings, extensions and agent sessions are kept.</p>
+<p>The editor opens the Git worktree Helmyard detects from the agent’s recent activity, or falls back to the session folder. Use the arrow beside the editor controls to pick a worktree yourself, or select <strong>Automatic</strong> to restore detection.</p>
+<p>In the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>, <strong>Check for updates</strong> in the editor settings looks for a stable VS Code release. Confirm the version and license to install it. Updating restarts VS Code and ends its editor terminals. Your project files, editor settings, extensions and agent sessions are kept.</p>
 </section>
 
 <section id="browser"><h2>Preview an app in Browser</h2>
-<p>Browser is available on desktop in the <a href="https://github.com/engeloded/sessionbay/tree/develop">development build</a>. Install the optional Chromium runtime during setup or in <strong>Settings → General → Browser</strong>. Then open <strong>Browser</strong> from navigation, Search or the workspace picker.</p>
+<p>Browser is available on desktop in the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>. Install the optional Chromium runtime during setup or in <strong>Settings → General → Browser</strong>. Then open <strong>Browser</strong> from navigation, Search or the workspace picker.</p>
 <ol>
 <li>Enter an address such as <code>localhost:3000</code> and press Enter or <strong>Go</strong>. Confirm the local development origin when asked.</li>
 <li>Use <strong>DevTools</strong> to inspect the page from the pane.</li>
 </ol>
-<p>Chromium runs on the SessionBay host, so <code>localhost</code> points to that host even beside a connected server’s session. Each pane keeps its own page and history. Public browsing and local development use separate profiles and network scopes. Switching scope starts a new history in that pane.</p>
-<p><a href="https://github.com/engeloded/sessionbay/blob/develop/docs/install.md#chromium-for-browser">Chromium setup and host requirements</a></p>
+<p>Chromium runs on the Helmyard host, so <code>localhost</code> points to that host even beside a connected server’s session. Each pane keeps its own page and history. Public browsing and local development use separate profiles and network scopes. Switching scope starts a new history in that pane.</p>
+<p><a href="https://github.com/engeloded/helmyard/blob/develop/docs/install.md#chromium-for-browser">Chromium setup and host requirements</a></p>
 </section>
 
 <section id="progress"><h2>Report progress to Overview</h2>
 <p>A report can show ordered steps, the current step, a short status, a blocker and links. For a task you want to track, give the agent this instruction in your prompt or add it to your project’s agent instructions.</p>
-<div class="command"><pre tabindex="0" aria-label="Example prompt"><code>Report progress in SessionBay with sessionbay progress. At the start, set a title and ordered steps. Update the current step and status at major milestones, report blockers when they appear, and leave a final status when done. Run sessionbay progress --help for the options.</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="command"><pre tabindex="0" aria-label="Example prompt"><code>Report progress in Helmyard with helmyard progress. At the start, set a title and ordered steps. Update the current step and status at major milestones, report blockers when they appear, and leave a final status when done. Run helmyard progress --help for the options.</code></pre><button class="copy" type="button">Copy</button></div>
 <p>The agent needs to be told to report. Its instructions and reporting tool calls use extra model tokens. Reading a report or running the CLI directly from a script does not call a model.</p>
-<p>From inside a SessionBay session, these commands create a report and advance it to step two. <code>--current</code> starts at 1.</p>
-<div class="command"><pre tabindex="0" aria-label="Progress command examples"><code>sessionbay progress --title 'Add saved searches' \
+<p>From inside a Helmyard session, these commands create a report and advance it to step two. <code>--current</code> starts at 1.</p>
+<div class="command"><pre tabindex="0" aria-label="Progress command examples"><code>helmyard progress --title 'Add saved searches' \
   --step 'Implement' --step 'Verify' --current 1 --status 'Working'
-sessionbay progress --current 2 --status 'Running checks'</code></pre><button class="copy" type="button">Copy</button></div>
+helmyard progress --current 2 --status 'Running checks'</code></pre><button class="copy" type="button">Copy</button></div>
 <p>Use <code>--blocker</code> to say what’s holding up the work and <code>--link LABEL=URL</code> to add a link. Use <code>--clear</code> or the report’s remove button to clear it. From outside a session, pass <code>--session ID</code> or <code>--group KEY</code>.</p>
 </section>
 
 <section id="pulls"><h2>Track pull requests</h2>
-<p>Install the <a href="https://cli.github.com/">GitHub CLI</a> on the machine running SessionBay and sign in with <code>gh auth login</code>. Open <strong>Settings → General</strong> and turn on <strong>GitHub pull requests</strong>. You can then open <strong>Pull requests</strong> from the sidebar or search.</p>
+<p>Install the <a href="https://cli.github.com/">GitHub CLI</a> on the machine running Helmyard and sign in with <code>gh auth login</code>. Open <strong>Settings → General</strong> and turn on <strong>GitHub pull requests</strong>. You can then open <strong>Pull requests</strong> from the sidebar or search.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-pulls.webp" width="780" height="1520"><img class="shot" src="img/desk-pulls.webp" width="1600" height="1000" alt="The Pull requests page with GitHub check and review status" loading="lazy"></picture><figcaption>See what failed, what is still running and what’s ready for review or merge.</figcaption></figure>
 <p>The page groups your open pull requests by status, including <strong>Failed</strong>, <strong>Running</strong>, <strong>Ready to merge</strong>, and <strong>Waiting</strong>. <strong>For your review</strong> shows requests from other people.</p>
-<p>In the <a href="https://github.com/engeloded/sessionbay/tree/develop">development build</a>, select a row or an alert to open the PR’s details and checks in SessionBay. Open <strong>Git</strong> in a session header and look under <strong>Pull request</strong> for <strong>Open in SessionBay</strong> and <strong>Open on GitHub</strong>. SessionBay can link a PR automatically when the conversation records one confirmed creation URL. Use <strong>Attach PR</strong> to link one manually, or <strong>Replace PR</strong> to change the link.</p>
-<figure><picture><source media="(max-width:560px)" srcset="img/phone-pull-detail.webp" width="780" height="1520"><img class="shot" src="img/desk-pull-detail.webp" width="1600" height="1000" alt="Pull request details with check results and a link to GitHub" loading="lazy"></picture><figcaption>See a PR’s check results in SessionBay and follow the links to GitHub or your CI provider.</figcaption></figure>
-<p>The PR view uses the GitHub CLI on the machine you’re logged into. To see a connected server’s PR list, open SessionBay on that server. Use GitHub to approve, rerun checks or merge.</p>
+<p>In the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>, select a row or an alert to open the PR’s details and checks in Helmyard. Open <strong>Git</strong> in a session header and look under <strong>Pull request</strong> for <strong>Open in Helmyard</strong> and <strong>Open on GitHub</strong>. Helmyard can link a PR automatically when the conversation records one confirmed creation URL. Use <strong>Attach PR</strong> to link one manually, or <strong>Replace PR</strong> to change the link.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-pull-detail.webp" width="780" height="1520"><img class="shot" src="img/desk-pull-detail.webp" width="1600" height="1000" alt="Pull request details with check results and a link to GitHub" loading="lazy"></picture><figcaption>See a PR’s check results in Helmyard and follow the links to GitHub or your CI provider.</figcaption></figure>
+<p>The PR view uses the GitHub CLI on the machine you’re logged into. To see a connected server’s PR list, open Helmyard on that server. Use GitHub to approve, rerun checks or merge.</p>
 <p>Under <strong>Settings → Notifications</strong>, choose whether failed checks, pull requests ready to merge, or review requests should ring the bell. The first check is silent.</p>
 </section>
 
 <section id="alerts"><h2>Get alerts</h2>
-<p>SessionBay can tell you when an agent asks something, when it has finished and when a usage limit has paused it. Choose which events you hear about under Settings, Notifications, and send a test from there.</p>
+<p>Helmyard can tell you when an agent asks something, when it has finished and when a usage limit has paused it. Choose which events you hear about under Settings, Notifications, and send a test from there.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-settings-notifications.webp" width="780" height="1520"><img class="shot" src="img/desk-settings-notifications.webp" width="1600" height="1000" alt="The settings for notifications: in the open page, web push and ntfy" loading="lazy"></picture><figcaption>Alerts in the open page are on from the start. Web push is off until you turn it on, and needs HTTPS, or localhost on the machine itself.</figcaption></figure>
 <p>For your phone, see <a href="phone.html#alerts">alerts on the phone</a>.</p>
 </section>
 
 <section id="servers"><h2>Connect another server</h2>
-<p>Install SessionBay on both machines. Your browser connects to the hub, and the hub connects to the other machine over SSH. Set up <a href="phone.html#choose">access from your phone or laptop</a> to the hub if you use it away from your desk.</p>
-<p>Under <strong>Settings → Servers</strong>, choose <strong>Add server</strong>. Enter an SSH alias, <code>user@host</code>, or an SSH URL for a custom port. Press <strong>Connect over SSH</strong>. Use HTTPS or open SessionBay on the hub itself to answer SSH prompts. Verify an unfamiliar host’s fingerprint before trusting it.</p>
+<p>Install Helmyard on both machines. Your browser connects to the hub, and the hub connects to the other machine over SSH. Set up <a href="phone.html#choose">access from your phone or laptop</a> to the hub if you use it away from your desk.</p>
+<p>Under <strong>Settings → Servers</strong>, choose <strong>Add server</strong>. Enter an SSH alias, <code>user@host</code>, or an SSH URL for a custom port. Press <strong>Connect over SSH</strong>. Use HTTPS or open Helmyard on the hub itself to answer SSH prompts. Verify an unfamiliar host’s fingerprint before trusting it.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-add-server.webp" width="780" height="1520"><img class="shot" src="img/desk-add-server.webp" width="1600" height="1000" alt="Add server form with an SSH address and a Connect over SSH button" loading="lazy"></picture><figcaption>Enter the SSH address as you would use it on the hub.</figcaption></figure>
 <p>Review the restricted key before choosing <strong>Install key and add server</strong>. If you choose <strong>Use existing SSH setup</strong>, the hub must be able to reconnect without prompts.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="Sessions from two servers, with server names and a filter" loading="lazy"></picture><figcaption>Each session names its server, and the filter shows those of one. You can also start new ones there.</figcaption></figure>
-<div class="note"><p><strong>Whoever is logged in to the first SessionBay can run programs on the connected machines too.</strong></p></div>
+<div class="note"><p><strong>Whoever is logged in to the first Helmyard can run programs on the connected machines too.</strong></p></div>
 <p>Questions of a connected server come to the same bell. While the first machine sleeps or is off, it sends nothing.</p>
 <p>Settings, Servers shows how each connection stands. Press Remove there to end a connection.</p>
-<p><a href="https://github.com/engeloded/sessionbay/blob/develop/docs/configuration.md#connected-servers">Connected servers</a> has the details, such as jump hosts and your own SSH keys.</p>
+<p><a href="https://github.com/engeloded/helmyard/blob/develop/docs/configuration.md#connected-servers">Connected servers</a> has the details, such as jump hosts and your own SSH keys.</p>
 </section>
 
 <section id="reboot"><h2>After a reboot</h2>
-<p>SessionBay opens the sessions that were open, each in the same conversation. You choose what happens then, for everything or for one session:</p>
+<p>Helmyard opens the sessions that were open, each in the same conversation. You choose what happens then, for everything or for one session:</p>
 <div class="scroll"><table><thead><tr><th>Choice</th><th>What happens</th></tr></thead><tbody>
 <tr><td>Resume</td><td>Sessions open and wait for you. This is the default.</td></tr>
 <tr><td>Resume and go on</td><td>Each agent is told to carry on, which costs a model turn for each session.</td></tr>
-<tr><td>Ask</td><td>Sessions stay closed, and SessionBay offers to open each one.</td></tr>
+<tr><td>Ask</td><td>Sessions stay closed, and Helmyard offers to open each one.</td></tr>
 <tr><td>Off</td><td>Sessions stay closed.</td></tr></tbody></table></div>
 <p>An agent that crashed is listed with a Resume button and is never restarted by itself.</p>
 </section>
 
 <section id="scripts"><h2>Use it from scripts</h2>
 <p>Scripts and agents can use the same command. This starts a session, waits for it and sends it the next message:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>id=$(sessionbay launch -- "Run the tests and list what fails" | head -n 1)
-sessionbay wait "$id"
-sessionbay send "$id" next-task.md</code></pre><button class="copy" type="button">Copy</button></div>
-<p>A message is typed only when the other agent is idle, and it says that it came from a session and not from you. Run <code>sessionbay</code> alone to see every option.</p>
-<p>SessionBay also includes <a href="https://github.com/engeloded/sessionbay/blob/develop/docs/tasks-design.md">experimental ticket tooling</a> for the command line and MCP. It’s off by default.</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>id=$(helmyard launch -- "Run the tests and list what fails" | head -n 1)
+helmyard wait "$id"
+helmyard send "$id" next-task.md</code></pre><button class="copy" type="button">Copy</button></div>
+<p>A message is typed only when the other agent is idle, and it says that it came from a session and not from you. Run <code>helmyard</code> alone to see every option.</p>
+<p>Helmyard also includes <a href="https://github.com/engeloded/helmyard/blob/develop/docs/tasks-design.md">experimental ticket tooling</a> for the command line and MCP. It’s off by default.</p>
 </section>
 
 <section id="update"><h2>Update or remove</h2>
-<p>SessionBay asks GitHub every six hours whether there is a new release. Nothing is installed until you press Update or run this:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>sessionbay update</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Helmyard asks GitHub every six hours whether there is a new release. Nothing is installed until you press Update or run this:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard update</code></pre><button class="copy" type="button">Copy</button></div>
 <p>Your sessions keep running through it. If the new version does not start, the old one is put back.</p>
-<p>To remove SessionBay:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>sessionbay uninstall</code></pre><button class="copy" type="button">Copy</button></div>
+<p>To remove Helmyard:</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard uninstall</code></pre><button class="copy" type="button">Copy</button></div>
 <p>This stops all open sessions, so it asks first. It keeps your configuration and data unless you add <code>--purge</code>.</p>
 </section>
 
@@ -237,29 +237,29 @@ sessionbay send "$id" next-task.md</code></pre><button class="copy" type="button
 <h3>The app offers to reload</h3>
 <p>Choose <strong>Reload</strong> to apply a web app update. Your agent sessions keep running.</p>
 <h3>Something does not work</h3>
-<p>Start with <code>sessionbay doctor</code>. It checks tmux, the service, the agents and the configuration.</p>
+<p>Start with <code>helmyard doctor</code>. It checks tmux, the service, the agents and the configuration.</p>
 <h3>Chat looks wrong</h3>
 <p>Switch to Terminal, which always shows what the agent shows.</p>
 <h3>The login link does not work</h3>
-<p>The code is good for one browser and 10 minutes. Run <code>sessionbay login</code> again.</p>
+<p>The code is good for one browser and 10 minutes. Run <code>helmyard login</code> again.</p>
 <h3>No session ever says that it needs me</h3>
 <p>Open Settings, then Agents, and check the Agent hooks section.</p>
 <h3>Restart the service</h3>
 <p>Your sessions keep running. On Linux:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>systemctl --user restart sessionbay</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>systemctl --user restart helmyard</code></pre><button class="copy" type="button">Copy</button></div>
 <p>On a Mac:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>launchctl kickstart -k gui/$(id -u)/local.sessionbay</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>launchctl kickstart -k gui/$(id -u)/local.helmyard</code></pre><button class="copy" type="button">Copy</button></div>
 <h3>Report a bug</h3>
-<p><a href="https://github.com/engeloded/sessionbay/blob/develop/docs/reporting-bugs.md">How to report a bug</a> says what helps and what to take out first, because the <a href="https://github.com/engeloded/sessionbay/issues">issues</a> are public.</p>
+<p><a href="https://github.com/engeloded/helmyard/blob/develop/docs/reporting-bugs.md">How to report a bug</a> says what helps and what to take out first, because the <a href="https://github.com/engeloded/helmyard/issues">issues</a> are public.</p>
 </section>
 </article></div>
-<section class="night"><div class="wrap split"><h2>Now take it with you</h2><p class="next"><a class="button" href="phone.html">Set up your phone</a><a href="https://github.com/engeloded/sessionbay/blob/develop/docs/configuration.md">All of the configuration</a></p></div></section>
+<section class="night"><div class="wrap split"><h2>Now take it with you</h2><p class="next"><a class="button" href="phone.html">Set up your phone</a><a href="https://github.com/engeloded/helmyard/blob/develop/docs/configuration.md">All of the configuration</a></p></div></section>
 </main>
 <footer class="night"><div class="wrap">
-<div class="about"><p>SessionBay is free software under the <a href="https://github.com/engeloded/sessionbay/blob/develop/LICENSE">GNU AGPL v3.0</a>. It is an independent project, not affiliated with Anthropic, OpenAI or Microsoft.</p>
+<div class="about"><p>Helmyard is free software under the <a href="https://github.com/engeloded/helmyard/blob/develop/LICENSE">GNU AGPL v3.0</a>. It is an independent project, not affiliated with Anthropic, OpenAI or Microsoft.</p>
 <p>The pictures and clips here show made-up projects and stand-in agents. No model was used for them.</p></div>
 <ul><li><a href="guide.html">Guide</a></li><li><a href="phone.html">On your phone</a></li><li><a href="index.html#questions">Questions</a></li></ul>
-<ul><li><a href="https://github.com/engeloded/sessionbay">Source on GitHub</a></li><li><a href="https://github.com/engeloded/sessionbay/releases">Releases</a></li><li><a href="https://github.com/engeloded/sessionbay/issues">Issues</a></li><li><a href="https://github.com/engeloded/sessionbay/blob/develop/SECURITY.md">Security</a></li></ul>
+<ul><li><a href="https://github.com/engeloded/helmyard">Source on GitHub</a></li><li><a href="https://github.com/engeloded/helmyard/releases">Releases</a></li><li><a href="https://github.com/engeloded/helmyard/issues">Issues</a></li><li><a href="https://github.com/engeloded/helmyard/blob/develop/SECURITY.md">Security</a></li></ul>
 </div></footer>
 <script src="js/site.js"></script>
 </body>

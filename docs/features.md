@@ -59,6 +59,9 @@ One window can hold several sessions, on a computer and in any window at least 7
 - A tab is a fresh view of SessionBay. The + opens one, a double-click or `F2` renames it, and a dot says that a session in it needs you.
 - A tab splits into panes, beside or below each other, as often as there is room. Drag the line between two of them, or use the
   arrow keys on it. A double-click gives both the same size.
+- Drag a session or a page onto a side of a pane to split it, or onto its middle to open it there. A pane is dragged by its header,
+  to a side, onto another pane to swap them, or to the tabs. Tabs are dragged to reorder them, or into a pane to join them;
+  their menu moves them too. The button Move to a new tab in a pane's header does that at once.
 - Split in the header of a session puts another session next to it, its editor, or its Chat beside its terminal. From there it
   also moves to a tab or a window of its own.
 - The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
