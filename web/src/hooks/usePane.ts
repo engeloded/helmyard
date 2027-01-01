@@ -4,6 +4,7 @@ import { focusSession } from '@/lib/focusSession'
 import { sessionIsTaken, sessionOf } from '@/lib/workspace/address'
 import { askWindow, hearKeys, openPageAt } from '@/lib/workspace/ask'
 import { hearClicks } from '@/lib/workspace/clicks'
+import { hearDrags } from '@/lib/workspace/drag'
 import { TYPED_INTO } from '@/lib/useHeightAboveKeyboard'
 import { hearWindow, onPanePlace, panePlace, tell } from '@/lib/workspace/pane'
 import { watchPaneHistory } from '@/lib/workspace/paneHistory'
@@ -32,6 +33,7 @@ export function usePane() {
       watchPaneHistory(history),
       hearKeys(window),
       hearClicks(false),
+      hearDrags((what) => tell({ kind: 'drag', what: what?.kind === 'page' ? { href: what.href } : what && 'pane' })),
       history.block({
         enableBeforeUnload: false,
         blockerFn: ({ currentLocation, nextLocation, action }) => {

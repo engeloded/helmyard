@@ -133,6 +133,32 @@ export function placePane(ws: Workspace, id: number, place: Place, target: numbe
 export const addPane = (ws: Workspace, href: string, place: Place, target: number): Workspace =>
   placePane({ ...ws, next: ws.next + 1, panes: { ...ws.panes, [ws.next]: { href } } }, ws.next, place, target)
 
+/** Has two panes change places, also between tabs, and goes to the first. */
+export function swapPanes(ws: Workspace, id: number, other: number): Workspace {
+  if (id === other || !tabOf(ws, id) || !tabOf(ws, other)) return ws
+  const swapped = (pane: number) => (pane === id ? other : pane === other ? id : pane)
+  const swap = (tree: Tree): Tree => (typeof tree === 'number' ? swapped(tree) : { ...tree, a: swap(tree.a), b: swap(tree.b) })
+  return focusPane({ ...ws, tabs: ws.tabs.map((tab) => ({ ...tab, tree: swap(tab.tree), focused: swapped(tab.focused) })) }, id)
+}
+
+/** Puts all the panes of a tab, as they stand, on one side of a pane of another one. */
+export function graftTab(ws: Workspace, id: number, side: Side, target: number): Workspace {
+  const from = ws.tabs.find((tab) => tab.id === id)
+  const goal = tabOf(ws, target)
+  if (!from || !goal || goal === from) return ws
+  const rest = { ...ws, tabs: ws.tabs.filter((tab) => tab !== from), current: goal.id }
+  return withTab(rest, goal.id, (tab) => ({ ...tab, focused: from.focused, enlarged: false, tree: splitLeaf(tab.tree, target, from.tree, side) }))
+}
+
+/** Puts a tab before the one that is at `to` now, or at the end. */
+export function moveTab(ws: Workspace, id: number, to: number): Workspace {
+  const from = ws.tabs.findIndex((tab) => tab.id === id)
+  const at = to > from ? to - 1 : to
+  if (from < 0 || at === from) return ws
+  const rest = ws.tabs.filter((tab) => tab.id !== id)
+  return { ...ws, tabs: [...rest.slice(0, at), ws.tabs[from], ...rest.slice(at)] }
+}
+
 /** Takes a pane out of the window for good, for one that goes on elsewhere. The last one stays. */
 export function removePane(ws: Workspace, id: number): Workspace {
   if (!isSplit(ws) || !ws.panes[id]) return ws

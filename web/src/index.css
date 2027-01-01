@@ -742,3 +742,33 @@ html[data-zoomed] [data-zoom-held='bar'] {
 [data-tip]:disabled {
   pointer-events: auto;
 }
+
+/* The header of a pane is what it is dragged by. */
+[data-drag-pane] {
+    cursor: grab;
+    user-select: none;
+}
+
+/* In a narrow pane the header of a session takes two lines: its name and the buttons of the pane, then
+   the rest. */
+@media (max-width: 429px) {
+    [data-drag-pane] > div:first-child {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        height: auto;
+    }
+
+    [data-drag-pane] > div:first-child > * {
+        order: 2;
+    }
+
+    [data-drag-pane] > div:first-child > :is(:first-child, [data-pane-title], [data-pane-buttons]),
+    [data-drag-pane] > div:first-child::after {
+        order: 1;
+    }
+
+    [data-drag-pane] > div:first-child::after {
+        content: '';
+        flex-basis: 100%;
+    }
+}
