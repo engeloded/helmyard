@@ -81,6 +81,7 @@ def test_another_store_is_a_move_and_no_setting(home, shop, board, change, tmp_p
         "backend": "sqlite", "sqlite": {"path": str(tmp_path / "new.db")}}
     code, answer = change("shop", {**now, **other})
     assert (code, answer["key"]) == (1, "backend") and "project import shop" in answer["reason"]
+    assert ("--undo" in answer["reason"]) == (now.get("backend") == "sqlite")
     assert board.read_bytes() == before
 
 

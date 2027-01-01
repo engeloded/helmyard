@@ -6,12 +6,13 @@ const MIN_LINES = 12
 
 /** YamlEditor is the text of the file with the numbers of its lines. It is as high as the text, so
  *  that only the page scrolls. `goTo` puts the caret on a line. */
-export function YamlEditor({ text, problems, goTo, onChange, readOnly }: {
+export function YamlEditor({ text, problems, goTo, onChange, readOnly, label = 'Text of the configuration file' }: {
   text: string
   problems: ConfigProblem[]
   goTo?: { line: number }
   onChange?: (text: string) => void
   readOnly?: boolean
+  label?: string
 }) {
   const area = useRef<HTMLTextAreaElement>(null)
   const numbers = useRef<HTMLOListElement>(null)
@@ -39,7 +40,7 @@ export function YamlEditor({ text, problems, goTo, onChange, readOnly }: {
       </ol>
       <textarea
         ref={area}
-        aria-label="Text of the configuration file"
+        aria-label={label}
         aria-invalid={problems.length > 0}
         className="min-w-0 flex-1 resize-none overflow-x-auto overflow-y-hidden bg-transparent px-3 pb-6 pt-3 text-foreground outline-none"
         rows={count}

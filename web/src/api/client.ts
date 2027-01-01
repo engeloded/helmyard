@@ -5,7 +5,7 @@ import { PAGE_ID } from '@/lib/pageUse'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
-import type { TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskMade, TaskOutcome, TaskQuery } from './tasks'
+import type { BoardSettings, StartedMove, TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskMade, TaskOutcome, TaskQuery } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -410,6 +410,24 @@ export async function changeTasks(id: string, changes: TaskChange[], confirmed: 
 
 export async function commentTask(id: string, key: string, text: string): Promise<void> {
   await change('POST', '/tasks/comment', { board: id, key, text })
+}
+
+/** Tells that a session was started from the ticket, which a setting then moves. */
+export function startedTask(id: string, key: string): Promise<StartedMove> {
+  return change('POST', '/tasks/started', { board: id, key })
+}
+
+export function getTaskSettings(id: string): Promise<BoardSettings> {
+  return get(`/tasks/settings?${board(id)}`)
+}
+
+/** Rejects with what is wrong, and writes nothing. */
+export async function checkTaskSettings(id: string, text: string, revision: string): Promise<void> {
+  await change('POST', '/tasks/settings/check', { board: id, text, revision })
+}
+
+export async function saveTaskSettings(id: string, text: string, revision: string): Promise<void> {
+  await change('PUT', '/tasks/settings', { board: id, text, revision })
 }
 
 export function getActionPrompt(action: string, ticket: { key: string; board: string }, agent?: string): Promise<ActionPrompt> {

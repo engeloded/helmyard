@@ -141,13 +141,13 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
 }
 
 /** Before a save that changes what may run, it says what that is. */
-export function PowerDialog({ powers, saveLabel, saving, onSave, onClose }: { powers: Power[]; saveLabel: string; saving: boolean; onSave: () => void; onClose: () => void }) {
+export function PowerDialog({ powers, about = 'This changes what Helmyard runs as you, or who can reach it. After the next restart:', saveLabel, saving, onSave, onClose }: { powers: Power[]; about?: string; saveLabel: string; saving: boolean; onSave: () => void; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Save what may run?</DialogTitle>
-          <DialogDescription>This changes what Helmyard runs as you, or who can reach it. After the next restart:</DialogDescription>
+          <DialogDescription>{about}</DialogDescription>
         </DialogHeader>
         <ul className="max-h-[50vh] space-y-2 overflow-y-auto text-sm">
           {powers.map(({ what, is }) => (

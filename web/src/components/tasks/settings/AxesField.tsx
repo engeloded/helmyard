@@ -1,0 +1,111 @@
+import { useId, useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { Tip } from '@/components/ui/tip'
+import { inputClass } from '@/components/settings/inputClass'
+import { isObject, withSetting, type Json, type JsonObject } from '@/lib/tasks/boardSettings'
+import { LinesInput, plainInput } from './inputs'
+
+const words = (value: Json | undefined) => (typeof value === 'string' ? value : '')
+
+function Axis({ axis, at, onSet, onRemove }: { axis: JsonObject; at: number; onSet: (next: JsonObject) => void; onRemove: () => void }) {
+  const id = useId()
+  const name = words(axis.name)
+  const set = (key: string, value: Json | undefined) => onSet(withSetting(axis, key, value))
+  const title = name || `Axis ${at + 1}`
+  return (
+    <li className="space-y-3 rounded-xl border border-border p-3" aria-label={title}>
+      <div className="flex items-end gap-2">
+        <div className="min-w-0 flex-1 space-y-1">
+          <label htmlFor={`${id} name`} className="text-xs text-muted-foreground">
+            Name
+          </label>
+          {/* Empty text stays, so that the daemon says what is missing. */}
+          <input id={`${id} name`} className={inputClass} value={name} onChange={(event) => set('name', event.target.value)} {...plainInput} />
+        </div>
+        <Tip label={`Remove ${title}`}>
+          <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 p-0" aria-label={`Remove ${title}`} onClick={onRemove}>
+            <Trash2 aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`${id} values`} className="text-xs text-muted-foreground">
+          Values, one on each line
+        </label>
+        <LinesInput id={`${id} values`} value={axis.values} onSet={(next) => set('values', next)} />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`${id} key`} className="text-xs text-muted-foreground">
+          Or the name of a list in the file with values
+        </label>
+        <input id={`${id} key`} className={inputClass} value={words(axis.contract_key)} onChange={(event) => set('contract_key', event.target.value || undefined)} {...plainInput} />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={`${id} required`} className="text-sm">
+          Every new ticket needs one
+        </label>
+        <Switch id={`${id} required`} checked={axis.required === true} onChange={(next) => onSet(next ? { ...axis, required: true } : withSetting(withSetting(axis, 'required', undefined), 'fallback', undefined))} />
+      </div>
+      {(axis.required === true || axis.fallback !== undefined) && (
+        <div className="space-y-1">
+          <label htmlFor={`${id} fallback`} className="text-xs text-muted-foreground">
+            Value for old tickets without one
+          </label>
+          <input id={`${id} fallback`} className={inputClass} value={words(axis.fallback)} onChange={(event) => set('fallback', event.target.value || undefined)} {...plainInput} />
+        </div>
+      )}
+    </li>
+  )
+}
+
+/** The axes of the labels, each with its values. */
+export function AxesField({ id, value, onSet }: { id: string; value: Json | undefined; onSet: (next: Json | undefined) => void }) {
+  const axes = Array.isArray(value) ? value : []
+  // A name of its own for each row, so that removing one leaves what was typed in the others.
+  const [keys, setKeys] = useState<number[]>([])
+  const [next, setNext] = useState(0)
+  const rows = axes.map((_, at) => keys[at] ?? -1 - at)
+  const put = (list: Json[], named: number[]) => {
+    setKeys(named)
+    onSet(list.length > 0 ? list : undefined)
+  }
+  return (
+    <div className="space-y-2">
+      {axes.length > 0 && (
+        <ul className="space-y-2">
+          {axes.map((axis, at) =>
+            isObject(axis) ? (
+              <Axis
+                key={rows[at]}
+                axis={axis}
+                at={at}
+                onSet={(changed) => put(axes.map((one, i) => (i === at ? changed : one)), rows)}
+                onRemove={() => put(axes.filter((_, i) => i !== at), rows.filter((_, i) => i !== at))}
+              />
+            ) : (
+              <li key={rows[at]} className="text-sm text-muted-foreground">
+                This one has to be corrected in the text below.
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      <Button
+        id={id}
+        aria-label="Add an axis"
+        variant="outline"
+        size="sm"
+        className="min-tap-44 gap-1.5"
+        onClick={() => {
+          put([...axes, { name: '', values: [] }], [...rows, next])
+          setNext(next + 1)
+        }}
+      >
+        <Plus aria-hidden="true" className="h-4 w-4" />
+        Add an axis
+      </Button>
+    </div>
+  )
+}

@@ -25,11 +25,10 @@ from helmyard_tasks.settings import FILES, SQLITE, Project, parse_project, setti
 
 MAX_BYTES = 256 * 1024
 #: Never changed here, and how it is done instead.
-_MOVES = "helmyard taskctl project import {name}"
 _ADOPTS = "change it in the settings file, and then run: helmyard taskctl project init {name} --adopt"
 ALWAYS_FIXED = {
     "root": f"the board belongs to its folder. If the folder has moved, {_ADOPTS}",
-    "backend": f"only a move takes the tickets along: {_MOVES}",
+    "backend": "only a move takes the tickets along: helmyard taskctl project import {name}{back}",
     "sqlite.path": "the tickets are in that file. If you moved it, change it in the settings file",
 }
 #: Changed only while a board of files has no ticket.
@@ -165,7 +164,8 @@ def _file(places: Places, name: str) -> _File:
 def _fixed(project: Project | None, name: str) -> dict[str, str]:
     """The keys that cannot be changed now, with the reason. Of a file that is refused, all."""
     fixed = ALWAYS_FIXED if project is not None and _is_empty(project) else ALWAYS_FIXED | FIXED_WITH_TICKETS
-    return {key: why.format(name=name) for key, why in fixed.items()}
+    back = " --undo" if project is not None and project.backend == SQLITE else ""
+    return {key: why.format(name=name, back=back) for key, why in fixed.items()}
 
 
 def _is_empty(project: Project) -> bool:
