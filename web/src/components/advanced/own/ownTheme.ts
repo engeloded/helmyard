@@ -86,7 +86,7 @@ export function searchColours(): SearchColours {
   return {
     matchBackground: night ? "#4a3a0c" : "#ffe39a",
     matchOverviewRuler: "#e0a100",
-    activeMatchBackground: night ? "#8f6500" : "#ffb92e",
+    activeMatchBackground: night ? "#855e00" : "#ffb92e",
     activeMatchColorOverviewRuler: "#ff8a00",
   };
 }

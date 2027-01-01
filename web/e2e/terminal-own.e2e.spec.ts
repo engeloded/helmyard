@@ -180,6 +180,8 @@ for (const engine of [chromium, firefox, webkit]) {
       await page.keyboard.press('Meta+c')
       await expect.poll(() => copies(page)).toEqual([text])
       await expect.poll(() => selected(page)).toBe('')
+      await page.keyboard.press('Meta+f')
+      await expect(searchBox(page)).toBeFocused()
     })
 
     test('paste of several lines arrives as one paste', async () => {
@@ -312,6 +314,32 @@ for (const engine of [chromium, firefox, webkit]) {
       expect(await viewportY(page)).toBeGreaterThan(1500)
     })
 
+    test('a selection stays while the rest of the history is loaded', async () => {
+      const { page } = await openShell(browser, 7000)
+      await drag(page, [0, 0], [10, 2])
+      const marked = await selected(page)
+      expect(marked).not.toBe('')
+      await term(page, 'term.scrollToLine(0)')
+      await expect.poll(() => allText(page)).toContain('\n100\n')
+      expect(await selected(page)).toBe(marked)
+    })
+
+    test('a web address is a link', async () => {
+      const { session, page } = await openShell(browser, 20, (context) =>
+        context.addInitScript(() => {
+          ;(window as any).__opened = []
+          window.open = (url) => ((window as any).__opened.push(String(url)), null)
+        }))
+      send(session, "clear; printf '\\033[3J'; echo https://example.com/docs")
+      await expect.poll(() => row(page, 0)).toBe('https://example.com/docs')
+      const at = await cell(page, 5, 0)
+      await page.mouse.move(at.x - 20, at.y)
+      await page.mouse.move(at.x, at.y)
+      await expect(page.locator('.xterm-screen.xterm-cursor-pointer, .xterm.xterm-cursor-pointer')).not.toHaveCount(0)
+      await page.mouse.click(at.x, at.y)
+      await expect.poll(() => page.evaluate(() => (window as any).__opened)).toEqual(['https://example.com/docs'])
+    })
+
     test('a reload and a lost connection bring the history back', async () => {
       const net = network()
       const { session, page } = await openShell(browser, 7000, net.route)
@@ -379,6 +407,36 @@ for (const engine of [chromium, firefox, webkit]) {
         }
       }
       expect(seen.size).toBe(12)
+    })
+
+    test('text stays readable on a selection and on the marks of a search, in every palette', async () => {
+      const { page } = await openShell(browser, 50)
+      for (const mode of ['light', 'dark']) {
+        for (const palette of ['fern', 'lichen', 'lagoon', 'iris', 'paper', 'graphite']) {
+          await page.evaluate(([mode, palette]) => {
+            document.documentElement.classList.remove('light', 'dark')
+            document.documentElement.classList.add(mode)
+            document.documentElement.dataset.palette = palette
+          }, [mode, palette])
+          await searchBox(page).fill('')
+          await page.evaluate(() => new Promise(requestAnimationFrame))
+          const theme = await term<Record<string, string>>(page, 'term.options.theme')
+          const ink = hexToRgb(theme.foreground)
+          const under = hexToRgb(theme.background)
+          // The selection lets the background through.
+          const alpha = parseInt(theme.selectionBackground.slice(7), 16) / 255
+          const selection = hexToRgb(theme.selectionBackground).map((channel, i) => channel * alpha + under[i] * (1 - alpha))
+          expect(contrast(ink, selection), `${palette} ${mode} selection`).toBeGreaterThanOrEqual(4.5)
+          await searchBox(page).fill('4')
+          await expect(bar(page).locator('output')).toHaveText(/ of /)
+          const marks = await term<string[]>(page, '[...term._core._decorationService.decorations].map((each) => each.options.backgroundColor)')
+          const active = (await term<Record<string, string>>(page, 'term.options.theme')).selectionBackground
+          expect(marks.length, `${palette} ${mode} marks`).toBeGreaterThan(0)
+          for (const mark of new Set([...marks.filter(Boolean), active])) {
+            expect(contrast(ink, hexToRgb(mark)), `${palette} ${mode} mark ${mark}`).toBeGreaterThanOrEqual(4.5)
+          }
+        }
+      }
     })
   })
 }
