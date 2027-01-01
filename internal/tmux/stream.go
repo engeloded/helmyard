@@ -68,6 +68,7 @@ type Stream struct {
 	session string
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
+	stdout  io.Closer // our end of what the client says
 	queue   *frameQueue
 	marks   func(word string) string // the lines by which the stream knows its answers
 
@@ -127,7 +128,7 @@ func (s *Server) Stream(ctx context.Context, name string, o StreamOptions) (*Str
 		return nil, fmt.Errorf("tmux: stream: %w", err)
 	}
 	c := &Stream{
-		server: s, session: name, cmd: cmd, stdin: stdin,
+		server: s, session: name, cmd: cmd, stdin: stdin, stdout: stdout,
 		cols: o.Cols, rows: o.Rows,
 		ready: make(chan struct{}), drawn: make(chan struct{}), done: make(chan struct{}),
 	}
@@ -329,7 +330,7 @@ func (c *Stream) read(stdout io.ReadCloser, reader *control) {
 			// window it would size. So it leaves at once, and is read to its end.
 			quiet.Stop()
 			c.leave()
-			overdue := time.AfterFunc(streamEnd, func() { _ = c.cmd.Process.Kill() })
+			overdue := time.AfterFunc(streamEnd, c.abandon)
 			defer overdue.Stop()
 			_, _ = io.Copy(io.Discard, lines)
 			return

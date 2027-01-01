@@ -88,10 +88,44 @@ func (r *recorded) Close() error {
 	return nil
 }
 
+// A server that stalls holds the client's output open, also once the client is killed.
+func TestStreamClosesWhileTheServerStalls(t *testing.T) {
+	r := newStreamRig(t, 80, 24)
+	s, err := r.Stream(context.Background(), "a", StreamOptions{Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(r.run("display-message", "-p", "#{pid}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.Kill(pid, syscall.SIGCONT) }()
+	closed := make(chan struct{})
+	go func() {
+		_ = s.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(streamEnd + 10*time.Second):
+		t.Fatal("Close waits for a server that stalls")
+	}
+}
+
 // A client detaches before its input ends: the other way round can end tmux, see above.
 func TestStreamDetachesBeforeItsInputEnds(t *testing.T) {
 	in := &recorded{closed: make(chan struct{})}
-	(&Stream{stdin: in}).leave()
+	done := make(chan struct{})
+	(&Stream{stdin: in, done: done}).leave()
+	select {
+	case <-in.closed:
+		t.Fatal("the input ended while the client was still there")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(done)
 	<-in.closed
 	if got := in.String(); got != "detach-client\n" {
 		t.Fatalf("the client was told %q", got)

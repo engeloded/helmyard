@@ -415,7 +415,7 @@ func (c *Stream) Close() error {
 		select {
 		case <-c.done:
 		case <-time.After(streamEnd):
-			_ = c.cmd.Process.Kill()
+			c.abandon()
 			<-c.done
 		}
 	})
@@ -425,12 +425,24 @@ func (c *Stream) Close() error {
 // leave lets the control client go, and does not wait. It asks tmux to detach it, which drops at
 // once what still waits for the client. The end of its input alone would do that too, but tmux up
 // to 3.8b only a moment later, and where a pane writes in between, the server itself ends with
-// "not enough data", and every session with it (tmux issue 5905).
+// "not enough data", and every session with it (tmux issue 5905). A detach can wait its turn in
+// tmux, so the input ends only once the client has, or has had streamEnd to do so.
 func (c *Stream) leave() {
-	// Not here: a tmux that does not read would hold up the caller. Once the client has ended,
-	// its input is closed, which ends a write too.
+	// Not here: a tmux that does not read would hold up the caller. abandon closes the input,
+	// which ends a write too.
 	go func() {
 		_ = c.send("detach-client\n")
+		select {
+		case <-c.done:
+		case <-time.After(streamEnd):
+		}
 		_ = c.stdin.Close()
 	}()
+}
+
+// abandon kills a client that did not leave in time, and closes the daemon's ends of its pipes.
+// A server that stalls holds the other ends as well, so that no end of output would come.
+func (c *Stream) abandon() {
+	_ = c.cmd.Process.Kill()
+	_, _ = c.stdin.Close(), c.stdout.Close()
 }
