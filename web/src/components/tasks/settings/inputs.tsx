@@ -46,6 +46,8 @@ export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & 
   const [draft, setDraft] = useState<string | null>(null)
   const typed = draft === null ? null : splitCommand(draft)
   const isBroken = typed?.open === true
+  // A text field would make another line break of it.
+  const hasReturn = words.some((word) => word.includes('\r'))
   const text = draft !== null && (isBroken || same(typed?.words, words)) ? draft : joinCommand(words)
   useEffect(() => () => onBroken(false), []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -54,6 +56,7 @@ export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & 
         className={mono}
         rows={Math.max(2, text.split('\n').length)}
         value={text}
+        readOnly={hasReturn}
         onChange={(event) => {
           const next = splitCommand(event.target.value)
           setDraft(event.target.value)
@@ -64,6 +67,7 @@ export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & 
         {...props}
         aria-invalid={isBroken || props['aria-invalid']}
       />
+      {hasReturn && <p className="text-xs text-muted-foreground">An argument has a Windows line break, so change the command in the text below.</p>}
       {isBroken && <p className="text-xs text-destructive-text">A quote is not closed yet.</p>}
     </div>
   )

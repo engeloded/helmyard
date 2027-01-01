@@ -15,7 +15,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from helmyard_tasks import index_file, projects, publish_process
+from helmyard_tasks import git, projects, publish_process
 from helmyard_tasks.contract import load_contract, load_mapping
 from helmyard_tasks.errors import SettingsError, SettingsRefused, TaskCoreError
 from helmyard_tasks.files_backend import FilesBackend
@@ -40,7 +40,7 @@ FIXED_WITH_TICKETS = {
 #: A password in an address, or any login in one of the web.
 _LOGIN = re.compile(r"[a-z][a-z0-9+.-]*://[^/\s\"@]*:[^/\s\"@]*@|https?://[^/\s\"@]+@", re.IGNORECASE)
 #: What Git takes in no name of a branch.
-_NO_BRANCH = re.compile(r"\.\.|@\{|//|/\.|[\x00-\x20\x7f~^:?*\[\\]|^[/.-]|[/.]$|\.lock(/|$)|^@$")
+_NO_BRANCH = re.compile(r"\.\.|@\{|//|/\.|[\x00-\x20\x7f~^:?*\[\\]|^[/.-]|[/.]$|\.lock(/|$)|^(@|HEAD)$")
 _WITHHELD = "the file has an address with a login in it, so it is not shown. Take the login out on the machine itself"
 
 
@@ -126,16 +126,15 @@ def _configure(places: Places, name: str, data: bytes, revision: str, *, check: 
         before = _file(places, name)
         if before.revision != revision:
             raise SettingsRefused("changed", "", "the settings were changed since you read them. Nothing was saved")
-        if data == before.data and before.error is None:
-            return {"name": name, "revision": revision, "saved": False}
         changed = parse_project(name, text, file=str(before.path))
         with _no_first_ticket(before.project, changed):
             _refuse_moves(before, changed, places)
             _refuse_new_address(before, changed)
             _refuse_unusable(changed, places)
-            if not check:
+            saved = not check and data != before.data
+            if saved:
                 projects.replace_settings(places, name, text)
-    return {"name": name, "revision": settings_digest(name, data), "saved": not check}
+    return {"name": name, "revision": settings_digest(name, data), "saved": saved}
 
 
 def _text(data: bytes) -> str:
@@ -194,6 +193,8 @@ def _no_first_ticket(before: Project | None, changed: Project) -> contextlib.Abs
     """Hold an empty board while its ids or its folder change, so that it stays empty."""
     if before is None or before.backend != FILES or (before.ids, before.tasks_dir) == (changed.ids, changed.tasks_dir):
         return contextlib.nullcontext()
+    if git.unfinished_write(before.root):  # its lock would finish it, and a check writes nothing
+        raise SettingsRefused("busy", "", "a ticket is being written, or that was cut off. Open the board, and then try again")
     return FilesBackend(before.tasks_dir, before).held(for_write=True)
 
 
@@ -206,8 +207,9 @@ def _refuse_moves(before: _File, changed: Project, places: Places) -> None:
     if any(was[key] != now[key] for key in FIXED_WITH_TICKETS):
         if not changed.tasks_dir.is_dir():
             raise SettingsRefused("invalid", "files.folder", "there is no such folder in the project")
-        if was["files.folder"] != now["files.folder"] and not (changed.tasks_dir / index_file.FILE_NAME).is_file():
-            raise SettingsRefused("invalid", "files.folder", "there is no board in that folder. Move the whole folder there first")
+        if was["files.folder"] != now["files.folder"]:
+            with _named("files.folder"):
+                FilesBackend(changed.tasks_dir, changed).require_readable_names()
         projects.check_new_board(changed, places)
 
 

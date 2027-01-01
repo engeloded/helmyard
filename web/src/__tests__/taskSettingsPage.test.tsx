@@ -219,4 +219,19 @@ describe('the settings of a board', () => {
     await screen.findByRole('textbox', { name: 'Settings as text' })
     expect(history.location.search).toBe('?board=shop')
   })
+
+  it('names the error of the switch of an axis', async () => {
+    api.check.mockRejectedValue(refusal('settings_invalid', 'labels.axes[0].required', 'must be true or false'))
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: 'Add an axis' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('switch', { name: 'Every new ticket needs one' })).toHaveAccessibleDescription(/must be true or false/)
+  })
+
+  it('leaves a command alone that a field would change', async () => {
+    api.read.mockResolvedValue(fileOf({ ...START, test_labels: { command: ['./names', 'a\r\nb'] } }))
+    await open()
+    expect(screen.getByRole('textbox', { name: 'Command that knows them' })).toHaveAttribute('readonly')
+    expect(screen.getByText(/change the command in the text below/)).toBeInTheDocument()
+  })
 })
