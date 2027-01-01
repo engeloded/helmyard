@@ -106,6 +106,7 @@ func (s *Supervisor) changeMode(ctx context.Context, id string, modes harness.Mo
 	}
 	defer release()
 	c := modeChange{s: s, modes: modes, id: id, want: want, sure: sure, errand: settingsErrand(modes.Command)}
+	c.errand.overDraft = modes.Command == "" // the key types nothing
 	if refusal := c.ready(ctx); refusal != "" {
 		return ModeResult{Outcome: ModelRefused, Reason: refusal}, nil
 	}
@@ -137,7 +138,7 @@ type modeChange struct {
 	errand errand
 }
 
-// ready finds the agent at its empty message box, or says why nothing can be pressed.
+// ready finds the agent at its message box, or says why nothing can be pressed.
 func (c *modeChange) ready(ctx context.Context) store.MessageRefusal {
 	to, refusal, err := c.s.idleRecipient(ctx, c.id, c.errand)
 	if err != nil {
@@ -238,7 +239,7 @@ func (c *modeChange) checkModeKey(ctx context.Context, start, now store.Permissi
 		return true, ModeResult{Outcome: ModeAfterTurn, Mode: now}
 	}
 	shown, err := c.s.input.View(ctx, c.to.pane)
-	if err != nil || harness.ReadComposer(shown) != harness.ComposerEmpty || c.modes.Now(shown.Rows()) != now {
+	if err != nil || !boxTakesKeys(shown, c.errand.overDraft) || c.modes.Now(shown.Rows()) != now {
 		return true, c.halfway(start, now, false)
 	}
 	return true, ModeResult{}
@@ -270,7 +271,7 @@ func (c *modeChange) shownMode(ctx context.Context, before store.PermissionMode)
 			return ""
 		}
 		now := store.PermissionMode("")
-		if harness.ReadComposer(shown) == harness.ComposerEmpty {
+		if boxTakesKeys(shown, c.errand.overDraft) {
 			now = c.modes.Now(shown.Rows())
 		}
 		if now != "" && now != before && now == last {
@@ -285,8 +286,8 @@ func (c *modeChange) shownMode(ctx context.Context, before store.PermissionMode)
 func (c *modeChange) byMenu(ctx context.Context) ModeResult {
 	outcome, before := c.openMenu(ctx, true)
 	switch {
-	case outcome == ModelOpen:
-		return ModeResult{Outcome: ModelOpen}
+	case outcome == ModelOpen, outcome == ModelUnopened, outcome == ModelTyped:
+		return ModeResult{Outcome: outcome}
 	case outcome == ModelKept && before == c.want:
 		return ModeResult{Outcome: ModelChanged, Mode: before}
 	case outcome == ModelKept && before != "" && c.unsure(before):
