@@ -231,7 +231,7 @@ for (const source of [jira(), gitHub(), builtin()]) {
     })
 
     test('works by keyboard alone', async ({ page, isMobile }) => {
-      test.skip(isMobile, 'a phone has no keys')
+      test.skip(isMobile, 'a phone has no such keys')
       await open(page)
       await page.locator('#main-content').focus()
       await page.keyboard.press('j')
