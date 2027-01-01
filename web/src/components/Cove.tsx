@@ -37,7 +37,7 @@ type Mooring = { at: [number, number]; size: number; flip?: boolean }
 const MOORINGS: Mooring[] = [
   { at: [356, 297], size: 0.95 },
   { at: [470, 278], size: 0.58, flip: true },
-  { at: [695, 293], size: 0.72 },
+  { at: [654, 289], size: 0.6 },
   { at: [250, 272], size: 0.46, flip: true },
   { at: [535, 315], size: 0.5 },
   { at: [196, 309], size: 0.62 },
@@ -90,8 +90,8 @@ function Snow({ ridges, trees, shore }: { ridges: string; trees: number[][]; sho
   return (
     <g className="cove-detail-iris">
       <g fill="none" stroke={ink('detail')} strokeLinecap="round">
-        <path d={ridges} strokeWidth="3.5" opacity="0.75" />
-        <path d={shore} strokeWidth="4" opacity="0.85" />
+        <path d={ridges} strokeWidth="5" opacity="0.65" />
+        <path d={shore} strokeWidth="3" opacity="0.6" />
       </g>
       <path d={trees.map(([x, y, h]) => tip(x, y, h)).join('')} fill={ink('detail')} />
     </g>
@@ -106,8 +106,8 @@ function Spring({ meadow, flies }: { meadow: string; flies: number[][] }) {
       <g className="cove-by-night" fill={ink('detail')}>
         {flies.map(([x, y]) => (
           <g key={x}>
-            <circle cx={x} cy={y} r="5" opacity="0.18" />
-            <circle cx={x} cy={y} r="1.7" opacity="0.85" />
+            <circle cx={x} cy={y} r="7" opacity="0.2" />
+            <circle cx={x} cy={y} r="2.3" opacity="0.9" />
           </g>
         ))}
       </g>
@@ -122,9 +122,9 @@ const SUN_PATH = [[266, 13], [274, 24], [285, 17], [297, 30], [311, 21], [327, 3
 function Summer() {
   return (
     <g className="cove-detail-lagoon" fill={ink('detail')}>
-      <circle cx="702" cy="72" r="38" opacity="0.14" />
-      <circle cx="702" cy="72" r="19" />
-      {SUN_PATH.map(([y, half], i) => <ellipse key={y} cx={702 + (i % 2 ? 7 : -6)} cy={y} rx={half} ry="1.6" opacity={0.85 - i * 0.07} />)}
+      <circle cx="715" cy="72" r="38" opacity="0.14" />
+      <circle cx="715" cy="72" r="19" />
+      {SUN_PATH.map(([y, half], i) => <ellipse key={y} cx={715 + (i % 2 ? 5 : -4)} cy={y} rx={half * 0.8} ry="1.6" opacity={0.85 - i * 0.07} />)}
     </g>
   )
 }
@@ -246,7 +246,7 @@ export const Cove = memo(function Cove({ boats, running }: Fleet) {
         </pattern>
         <rect width="100%" height="100%" fill="url(#cove-sky)" />
       </svg>
-      <div className="cove-aurora cove-detail-iris cove-by-night" />
+      <div className="cove-aurora cove-detail-iris" />
       <LeftShore />
       <RightShore boats={boats} running={running} />
       <svg className="cove-glints">
@@ -268,12 +268,12 @@ export function CoveFoot() {
   return (
     <div aria-hidden="true" data-cove-foot className="cove-foot">
       <div>
-        <svg viewBox="466 104 200 176" preserveAspectRatio="xMidYMax slice">
-          <path d="M440 260C480 244 540 250 590 231C630 226 660 214 700 196V260Z" fill={ink('near')} />
+        <svg viewBox="442 112 316 172" preserveAspectRatio="xMidYMax slice">
+          <path d="M440 260C480 244 540 250 590 231C640 228 690 212 760 188V260Z" fill={ink('near')} />
           <Lighthouse />
           <g className="cove-lit" fill="hsl(var(--signal))">
-            <circle cx="600" cy="144.5" r="34" opacity="0.14" />
-            <circle cx="600" cy="144.5" r="16" opacity="0.28" />
+            <circle cx="600" cy="144.5" r="28" opacity="0.18" />
+            <circle cx="600" cy="144.5" r="15" opacity="0.38" />
             <rect x="595.5" y="139.5" width="9" height="10.5" rx="1.5" />
             <ellipse cx="601" cy="266" rx="11" ry="1.4" opacity="0.6" />
             <ellipse cx="598" cy="274" rx="15" ry="1.4" opacity="0.35" />

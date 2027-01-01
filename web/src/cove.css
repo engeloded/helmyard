@@ -82,7 +82,7 @@
     :root:not([data-palette='paper'], [data-palette='graphite']) .cove {
         --cove-horizon: 13.75rem;
         --cove-scale: 0.66;
-        --cove-right: -5.5rem;
+        --cove-right: -6.5rem;
     }
 
     :root .cove-arrival .cove {
@@ -131,24 +131,54 @@
     }
 }
 
-/* The detail of each season, and nothing of it elsewhere. */
-.cove [class*='cove-detail-'] {
-    display: none;
+/* The detail of each season, and nothing of it elsewhere. What stands at the shore is drawn again for its
+   reflection (use), where a selector does not see what is outside: so variables say what shows. */
+.cove-detail-fern {
+    display: var(--detail-fern, none);
 }
 
-:root[data-palette='fern'] .cove .cove-detail-fern,
-:root[data-palette='lagoon'] .cove .cove-detail-lagoon,
-:root[data-palette='iris'] .cove .cove-detail-iris {
-    display: inline;
+.cove-detail-lagoon {
+    display: var(--detail-lagoon, none);
 }
 
-:root[data-palette='lichen'] .cove .cove-detail-lichen,
-:root[data-palette='iris'] .cove .cove-aurora {
-    display: block;
+.cove-detail-lichen {
+    display: var(--detail-lichen, none);
 }
 
-:root.dark .cove .cove-by-day,
-:root:not(.dark) .cove .cove-by-night {
+.cove-detail-iris {
+    display: var(--detail-iris, none);
+}
+
+:root[data-palette='fern'] {
+    --detail-fern: inline;
+}
+
+:root[data-palette='lagoon'] {
+    --detail-lagoon: inline;
+}
+
+:root[data-palette='lichen'] {
+    --detail-lichen: block;
+}
+
+:root[data-palette='iris'] {
+    --detail-iris: inline;
+}
+
+.cove-by-day {
+    display: var(--by-day, inline);
+}
+
+.cove-by-night {
+    display: var(--by-night, none);
+}
+
+:root.dark {
+    --by-day: none;
+    --by-night: inline;
+}
+
+:root:not(.dark) .cove-aurora {
     display: none;
 }
 
@@ -158,9 +188,9 @@
     inset: calc(var(--cove-horizon) - 3rem) 0 auto;
     height: 9rem;
     background:
-        radial-gradient(34rem 0.7rem at 78% 34%, hsl(var(--cove-detail) / 0.26), hsl(var(--cove-detail) / 0.18) 45%, transparent 72%),
-        radial-gradient(30rem 0.55rem at 30% 52%, hsl(var(--cove-detail) / 0.24), hsl(var(--cove-detail) / 0.15) 45%, transparent 72%),
-        radial-gradient(44rem 0.9rem at 60% 74%, hsl(var(--cove-detail) / 0.2), hsl(var(--cove-detail) / 0.12) 45%, transparent 72%);
+        radial-gradient(34rem 0.7rem at 78% 34%, hsl(var(--cove-detail) / 0.55), hsl(var(--cove-detail) / 0.4) 45%, transparent 72%),
+        radial-gradient(30rem 0.55rem at 30% 52%, hsl(var(--cove-detail) / 0.5), hsl(var(--cove-detail) / 0.36) 45%, transparent 72%),
+        radial-gradient(44rem 0.9rem at 60% 74%, hsl(var(--cove-detail) / 0.45), hsl(var(--cove-detail) / 0.3) 45%, transparent 72%);
 }
 
 /* Winter's aurora: still bands of violet and teal, high in the night sky. */
@@ -197,8 +227,8 @@
     inset: auto 0 0;
     height: 9rem;
     background: linear-gradient(transparent 20%, hsl(var(--cove-glow) / 0.5) 82%, hsl(var(--cove-shallow) / 0.5));
-    opacity: 0.65;
-    mask-image: linear-gradient(transparent, black 55%);
+    opacity: 0.75;
+    mask-image: linear-gradient(transparent, black 18%);
 }
 
 .cove-foot svg {

@@ -458,7 +458,7 @@
         --card-foreground: 80 50% 12%;
         --popover: 80 44% 98%;
         --popover-foreground: 80 50% 12%;
-        --primary: 80 56% 18%;
+        --primary: 80 58% 16.5%;
         --primary-foreground: 0 0% 100%;
         --secondary: 80 30% 86%;
         --secondary-foreground: 80 50% 12%;
@@ -468,10 +468,10 @@
         --accent-foreground: 80 58% 13%;
         --border: 80 22% 76%;
         --input: 80 18% 48%;
-        --ring: 80 56% 18%;
+        --ring: 80 58% 16.5%;
         --destructive-text: 0 78% 26%;
         --warning-foreground: 22 95% 18%;
-        --telemetry: 80 56% 18%;
+        --telemetry: 80 58% 16.5%;
         --telemetry-soft: 80 40% 85%;
         --telemetry-border: 80 30% 56%;
         --success: 152 84% 16%;
@@ -484,7 +484,7 @@
         --rim: 0 0% 100% / 0.9;
         --hairline: 80 36% 28% / 0.15;
         --pane-shadow: 0 18px 36px -22px hsl(80 44% 22% / 0.4);
-        --glow: 80 56% 18%;
+        --glow: 80 58% 16.5%;
         --glow-strength: 0.35;
         --cove-sky: 92 12% 80%;
         --cove-dusk: 74 16% 86%;
@@ -493,8 +493,8 @@
         --cove-star: 0 0% 100%;
         --cove-stars: 0;
         --cove-far: 40 14% 79%;
-        --cove-mid: 22 24% 75%;
-        --cove-near: 16 26% 71%;
+        --cove-mid: 28 24% 73%;
+        --cove-near: 22 30% 67.5%;
         --cove-tower: 50 24% 97%;
         --cove-tower-shade: 50 10% 85%;
         --cove-band: 82 26% 31%;

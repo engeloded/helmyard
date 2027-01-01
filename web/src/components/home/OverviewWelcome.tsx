@@ -29,7 +29,7 @@ export function OverviewWelcome({ snapshot, questions, finished, recover, unavai
   const words = (
     <div className="min-w-0">
       <h1 className="sr-only">Overview</h1>
-      <p className="overview-welcome-title font-display text-[2.25rem] leading-[1.05] tracking-[-0.02em] @[40rem]:text-[clamp(2.25rem,5.4cqw,3.75rem)]">{isNew ? 'Welcome to SessionBay.' : 'Welcome back.'}</p>
+      <p className="overview-welcome-title font-display text-[2rem] leading-[1.05] tracking-[-0.02em] @[40rem]:text-[clamp(2.25rem,5.4cqw,3.75rem)]">{isNew ? 'Welcome to SessionBay.' : 'Welcome back.'}</p>
       {snapshot && <p className="mt-1.5 text-[13px] text-muted-foreground @[40rem]:text-sm">{isNew ? 'No sessions yet.' : summary || fallback}</p>}
     </div>
   )
