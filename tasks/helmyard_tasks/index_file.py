@@ -21,6 +21,8 @@ _FUTURE = "## Future (Parked)"
 _ARCHIVED = "## Recently Archived"
 _SEPARATOR_RE = re.compile(r"^\s*\|\s*:?-{2,}.*\|\s*$")
 
+_CELL_END_RE = re.compile(r"(?<!\\)\|")
+
 _ACTIVE_HEAD = (
     "| Ticket | Type | Pri | Component | Title | Effort | Depends On |\n"
     "|--------|------|-----|-----------|-------|--------|------------|\n"
@@ -59,7 +61,8 @@ class UnclearRow(ValueError):
 def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -> str:
     """The index with the ticket's row as it is now. Only its row changes, and one that fits
     stays at its place. Another line that links to the ticket stays too: an example in a code
-    block, and every other row beside the one that was written for the ticket *before*."""
+    block, and a row of a table with other columns beside the one that was written for the
+    ticket *before*. Of several rows that could be its own none is taken."""
     row = build_row(ticket)
     lines = text.splitlines(keepends=True)
     mine = [
@@ -68,11 +71,12 @@ def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -
     ]
     if before is not None:
         written = build_row(before)
-        exact = [at for at in mine if lines[at].rstrip("\r\n") == written]
-        if len(mine) > 1 and not exact:
+        own = [at for at in mine if len(_CELL_END_RE.findall(lines[at])) == len(_CELL_END_RE.findall(written))]
+        exact = [at for at in own if lines[at].rstrip("\r\n") == written]
+        if len(mine) > 1 and not len(own) == len(exact) == 1:
             raise UnclearRow(
-                f"{FILE_NAME} has {len(mine)} rows with a link to {ticket.id}, and none is the one that belongs there. "
-                f"Write its own row like this first: {written}"
+                f"{FILE_NAME} has {len(mine)} rows with a link to {ticket.id}, and it is not clear which is its own. Keep "
+                f"this one, and take the link out of the others: {written}"
             )
         mine = exact or mine
     if [lines[at].rstrip("\r\n") for at in mine] == [row]:

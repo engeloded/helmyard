@@ -524,7 +524,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             self._git_commit(message, set(changes))
         except Exception as exc:
             try:
-                committed = git.head(self._checkout) != place.commit
+                committed = git.head(self._checkout) not in (None, place.commit)
                 if not committed:
                     self._restore_update_index(set(changes))
                     undo(place, changes)

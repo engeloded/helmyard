@@ -185,7 +185,7 @@ nothing, in files and in a database. The plan is JSON, and its operations run in
 - **change** sets fields of many tickets, and adds to and removes from `labels`, `allowed_models` and `depends_on`.
 - **Who waits goes on waiting for the same work.** A dependency on a ticket that goes becomes one on all that takes its place. A new
   cycle is refused. So is a dependency with a note, like `TASK-007 (a note)`, on a ticket that goes: set it right first.
-- **Old ids stay.** A merged or split ticket is closed as `Rejected` and gets the field `Replaced By`, a row of its table and the
+- **Old ids stay.** A ticket that is merged, or split with `close`, is closed as `Rejected` and gets the field `Replaced By`, a row of its table and the
   key `replaced_by`, both only where there is something. It always names where the work is now, also after the next restructuring.
   No new dependency on such a ticket is taken.
 - **Work in progress** is touched only if `active` names the ticket. The look lists those that are missing. A new order touches
