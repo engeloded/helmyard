@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Cpu } from 'lucide-react'
-import { chooseChatModel, getChatModels } from '@/api/client'
-import type { AgentModel, AgentSetup, ChatRefusal, ModelChosen } from '@/api/types'
+import { answerChatModel, chooseChatModel, getChatModels } from '@/api/client'
+import type { AgentModel, AgentSetup, ChatRefusal, ModelChosen, ModelQuestion } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -28,6 +28,7 @@ const refusalOf = (reason: ChatRefusal | undefined) => (reason && REFUSALS[reaso
 /** What the user has to know when the agent does not run with the choice. */
 function problemOf({ outcome, reason }: ModelChosen): string {
   if (outcome === 'refused') return refusalOf(reason)
+  if (outcome === 'gone') return 'The question of the agent is no longer there, so nothing was answered. See which model the agent has.'
   if (outcome === 'kept') return 'The menu of the agent was not as expected, or Terminal is too small for it, so nothing was changed. Change the model in Terminal.'
   if (outcome === 'open') return 'A menu of the agent may still be open in Terminal. Close it there, and see which model the agent has.'
   return 'It is not known whether the model was changed. Look in Terminal.'
@@ -93,6 +94,10 @@ interface ChatModelsProps {
   /** Why nothing can be changed now, null when it can. */
   blocked: string | null
   restartBlocked: boolean
+  /** What the agent asks about a choice, null when nothing. Each look at its screen sets it too, so
+   *  it does not stay when someone answered in Terminal. */
+  question: ModelQuestion | null
+  onQuestion: (question: ModelQuestion | null) => void
   onModel: (model: string, effort?: string) => void
   onNotice: (notice: Notice | null) => void
   /** Gets the permission mode that the agent showed after a change, in the words of the daemon. */
@@ -102,13 +107,14 @@ interface ChatModelsProps {
 /** ChatModels is the button for the model of a session, with the list that its agent offers: a
  *  sheet under a finger, a menu elsewhere. It stays open after a choice, for the next one. The
  *  agent's own menu opens only for a choice. */
-export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlocked, onNotice, onMode, onModel }: ChatModelsProps) {
+export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlocked, question, onQuestion: setQuestion, onNotice, onMode, onModel }: ChatModelsProps) {
   const touch = useCoarsePointer()
   const [models, setModels] = useState<AgentModel[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [choosing, setChoosing] = useState<{ id: string; effort?: string } | null>(null)
   /** A model for which the agent has to be started again, until the user has confirmed that. */
   const [asked, setAsked] = useState<{ model: AgentModel; effort?: string } | null>(null)
+  const [goingBack, setGoingBack] = useState(false)
   const [changingMode, setChangingMode] = useState(false)
   const [applied, setApplied] = useState(false)
   /** The choice that the agent took, until the conversation tells what it runs with. */
@@ -139,25 +145,32 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
   }, [open, sessionId])
 
   /** Nothing can be chosen: not now, or one choice is on its way. */
-  const off = Boolean(blocked || choosing || changingMode)
+  const off = Boolean(blocked || choosing || changingMode || question)
   /** A notice of a choice, also said here: the list is over the conversation. */
   const notice = (next: Notice | null) => {
     setApplied(Boolean(next?.calm))
     onNotice(next)
   }
 
-  const choose = async (model: AgentModel, effort?: string, sure = false) => {
-    if (off || (model.restart && restartBlocked)) return
-    if (model.restart && !sure) return setAsked({ model, effort })
-    setChoosing({ id: model.id, effort })
+  /** What came of a choice, or of the answer yes to a question about it. */
+  const settle = async (model: AgentModel, effort: string | undefined, sure: boolean, answering: boolean, request: () => Promise<ModelChosen>) => {
     setProblem(null)
     notice(null) // of the choice before
     let failed: string | null
     let has = effort
     try {
-      const result = await (sure ? chooseChatModel(sessionId, model.id, effort, true) : chooseChatModel(sessionId, model.id, effort))
+      const result = await request()
+      if (result.outcome === 'asks' && result.question) {
+        setQuestion({ ...result.question, model: model.id, effort })
+        setChoosing(null)
+        // The user chose, and the agent waits: the list comes back if it was closed meanwhile.
+        if (!isOpen.current) onOpen(true)
+        return
+      }
       failed = result.outcome === 'changed' ? null : problemOf(result)
       has = result.effort ?? effort
+      // A refused answer leaves the question where it is.
+      if (answering && result.outcome !== 'refused') setQuestion(null)
     } catch (error) {
       failed = error instanceof TypeError ? 'The connection was lost, so it is not known whether the model was changed.' : errorMessage(error)
     }
@@ -170,6 +183,47 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
     } else if (isOpen.current) setProblem(failed)
     else onNotice({ text: failed })
   }
+
+  const choose = async (model: AgentModel, effort?: string, sure = false) => {
+    if (off || (model.restart && restartBlocked)) return
+    if (model.restart && !sure) return setAsked({ model, effort })
+    setChoosing({ id: model.id, effort })
+    await settle(model, effort, sure, false, () => (sure ? chooseChatModel(sessionId, model.id, effort, true) : chooseChatModel(sessionId, model.id, effort)))
+  }
+
+  /** The model that the question is about. */
+  const askedFor = question && (models?.find((m) => m.id === question.model) ?? { id: question.model, name: question.model, runs: question.model })
+
+  // Not held back by blocked: it is this question that the agent waits with.
+  const answer = async (yes: boolean) => {
+    if (!question || !askedFor || choosing || goingBack) return
+    const { model, effort } = question
+    if (yes) {
+      setChoosing({ id: model, effort })
+      return settle(askedFor, effort, false, true, () => answerChatModel(sessionId, model, effort, 'yes'))
+    }
+    setGoingBack(true)
+    setProblem(null)
+    let failed: string | null = null
+    try {
+      const result = await answerChatModel(sessionId, model, effort, 'no')
+      if (result.outcome !== 'refused') setQuestion(null)
+      if (result.outcome !== 'kept') failed = problemOf(result)
+    } catch {
+      failed = 'The connection was lost. The question of the agent may still be open.'
+    }
+    setGoingBack(false)
+    if (failed && isOpen.current) setProblem(failed)
+    else if (failed) onNotice({ text: failed })
+  }
+
+  /** Closing the list is no answer: the agent goes on asking, and the list shows it again. */
+  const openList = (next: boolean) => {
+    // The menu closes by itself when the window loses the focus. The question stays in sight.
+    if (next || !question || document.hasFocus()) onOpen(next)
+  }
+  /** A stray tap beside the list does not close it while the agent asks. */
+  const holdOpen = question ? (e: Event) => e.preventDefault() : undefined
 
   const running = currentOf(models ?? [], setup.model, setup.model_id)
   // The list can have been read again since the choice.
@@ -187,8 +241,9 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
         size="sm"
         className="min-tap-44 h-9 w-9 shrink-0 gap-1.5 p-0 text-[13px] font-medium md:w-auto md:px-2"
         aria-label={setup.model ? `Model: ${setup.model}` : 'Model'}
+        data-asks={question ? true : undefined}
       >
-        <Cpu className="h-4 w-4" />
+        <Cpu className={cn('h-4 w-4', question && 'text-warning-foreground')} />
         <span className="hidden max-w-36 truncate md:inline">{name}</span>
       </Button>
     </Tip>
@@ -201,7 +256,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
   )
   const list = (Item: typeof SheetItem) => (
     <>
-      {(blocked || problem || applied) && (
+      {((blocked && !question) || problem || applied) && (
         <p role="status" className={cn('px-2 py-1.5 text-sm', problem ? 'text-warning-foreground' : 'text-muted-foreground')}>
           {problem ?? blocked ?? 'Applied.'}
         </p>
@@ -221,7 +276,23 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
           </div>
         </div>
       )}
-      {!asked && models && models.length > 0 && (
+      {question && askedFor && (
+        <div className="shrink-0 px-2 py-1.5">
+          <div role="alert" className="pb-2 text-sm">
+            <p className="font-medium">{question.title}</p>
+            {question.text.map((paragraph) => (
+              <p key={paragraph} className="pt-1.5 text-warning-foreground">{paragraph}</p>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Item chip checked={false} disabled={Boolean(choosing) || goingBack} onChoose={() => void answer(false)}>No, go back</Item>
+            <Item chip checked={false} disabled={Boolean(choosing) || goingBack} onChoose={() => void answer(true)}>
+              {choosing ? 'Changing…' : `Yes, switch to ${askedFor.runs}`}
+            </Item>
+          </div>
+        </div>
+      )}
+      {!asked && !question && models && models.length > 0 && (
         // The efforts below stay in sight. Where that leaves less than two models, all of it scrolls.
         <div ref={inSight} data-models className={cn('scroll-hint overflow-y-auto', models.length > 2 ? 'min-h-[6.5rem]' : 'shrink-0')}>
           {models.map((m) => (
@@ -236,7 +307,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
           ))}
         </div>
       )}
-      {!asked && current && hasEfforts && (
+      {!asked && !question && current && hasEfforts && (
         <div role="group" aria-label={`Effort of ${current.runs}`} className="shrink-0 border-t border-border px-2 pb-1 pt-2">
           <p className="pb-1.5 text-[13px] text-muted-foreground" aria-hidden="true">Effort of {current.runs}</p>
           <div className="flex flex-wrap gap-1.5">
@@ -257,9 +328,9 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
 
   if (touch) {
     return (
-      <Sheet open={open} onOpenChange={onOpen}>
+      <Sheet open={open} onOpenChange={openList}>
         <SheetTrigger asChild>{button}</SheetTrigger>
-        <SheetContent side="bottom" className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl px-2 pt-4">
+        <SheetContent onInteractOutside={holdOpen} side="bottom" className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl px-2 pt-4">
           {/* It stays, and Close beside it: only what is below scrolls. */}
           <div className="shrink-0 px-2 pb-1 pr-12">
             <SheetTitle className="text-base">Model</SheetTitle>
@@ -274,9 +345,9 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
     )
   }
   return (
-    <DropdownMenu open={open} onOpenChange={onOpen}>
+    <DropdownMenu open={open} onOpenChange={openList}>
       <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" aria-label="Model" className="max-h-[min(34rem,var(--radix-dropdown-menu-content-available-height))] scroll-hint flex w-80 flex-col overflow-y-auto">
+      <DropdownMenuContent onInteractOutside={holdOpen} side="top" align="start" aria-label="Model" className="max-h-[min(34rem,var(--radix-dropdown-menu-content-available-height))] scroll-hint flex w-80 flex-col overflow-y-auto">
         <div className="sticky -top-1 z-10 -mx-1 -mt-1 shrink-0 border-b border-border bg-popover px-3 py-2">{nowLine}</div>
         <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{hint}</p>
         {list(MenuItem)}

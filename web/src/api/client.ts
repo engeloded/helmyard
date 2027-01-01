@@ -743,6 +743,11 @@ export function chooseChatModel(id: string, model: string, effort = '', restart 
   return change('POST', chatPath(id, '/model'), { model, effort, ...(restart && { restart }) }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
 }
 
+/** answerChatModel answers what the agent asks about that choice, on the question that it has open. */
+export function answerChatModel(id: string, model: string, effort = '', answer: 'yes' | 'no'): Promise<ModelChosen> {
+  return change('POST', chatPath(id, '/model'), { model, effort, answer }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
+}
+
 /** getChatModes are the permission modes that the session can change to while it runs. */
 export function getChatModes(id: string): Promise<ChatModesOffered> {
   return get(chatPath(id, '/modes'), chatRead())

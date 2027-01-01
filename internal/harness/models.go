@@ -79,6 +79,15 @@ type ModelChoice struct {
 	Model Model
 	// Effort is "" for the one that the agent's menu proposes.
 	Effort string
+	// Confirmed says that the person answered yes to what the agent asks before the choice.
+	Confirmed bool
+}
+
+// ModelQuestion is what an agent asks before it takes a choice, in its own words.
+type ModelQuestion struct {
+	Title string `json:"title"`
+	// Text are the paragraphs below the title.
+	Text []string `json:"text"`
 }
 
 // Models is how an agent's program tells its models and changes the one of a session. It is zero
@@ -100,6 +109,10 @@ type Models struct {
 	// It looks at the rows of the screen, and is "" when they do not prove what a key would do.
 	// chooses says that this key makes the choice.
 	NextKey func(rows []string, want ModelChoice) (key string, chooses bool)
+	// Asked is what the agent asks about a choice before it takes it, nil when the screen does not
+	// have that question. It is nil itself for an agent that never asks. NextKey answers it with yes,
+	// which only a person may decide.
+	Asked func(rows []string) *ModelQuestion
 	// MenuShown reports that the menu, or what it asks after a choice, is on the screen.
 	MenuShown func(rows []string) bool
 	// MenuEffort is the effort that a choice of the model at the cursor takes along, "" when the menu

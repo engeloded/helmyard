@@ -326,6 +326,6 @@ func (c *modeChange) openMenu(ctx context.Context, choose bool) (outcome ModelOu
 	if outcome := c.s.openSettings(ctx, c.to, c.errand); outcome != "" {
 		return outcome, ""
 	}
-	outcome, _ = menu.walk(ctx)
+	outcome, _, _ = menu.walk(ctx)
 	return outcome, now
 }
