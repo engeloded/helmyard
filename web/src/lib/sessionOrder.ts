@@ -40,7 +40,7 @@ export interface ListSection {
 
 export const ARRIVALS = 'new sessions'
 
-const rosterView = ({ session, wait, stale }: ListedSession) => viewOf(session, session.state === 'dead' || session.agent_exited ? undefined : wait, stale)
+export const rosterView = ({ session, wait, stale }: ListedSession) => viewOf(session, session.state === 'dead' || session.agent_exited ? undefined : wait, stale)
 export const sectionOf = (item: ListedSession): SectionKey => SECTION_OF[rosterView(item)]
 
 const urgency = (key: SectionKey) => SECTIONS.findIndex((section) => section.key === key)

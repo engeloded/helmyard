@@ -7,6 +7,7 @@ What SessionBay does, part by part. The [guide](https://engeloded.github.io/sess
 The home page starts with what's waiting for you, then what has finished. Below that is the progress that sessions report, if any,
 and then the other live sessions, each with the latest line its agent wrote, grouped by epic, ticket, chosen name or parent session. A session in no group stands on its own, and one that an agent started stands with the one that started it.
 You can choose the group yourself, when you start a session or with **Move to group** in its menu: a group that is there, a new name, or none. What you choose goes before the epic and the ticket.
+The menu of a group also starts a session in it, and **End sessions** ends several at once, after you have seen and ticked which. The idle ones of the list can be ended the same way.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be

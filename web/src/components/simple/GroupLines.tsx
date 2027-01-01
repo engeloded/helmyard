@@ -48,20 +48,27 @@ function Marks({ items, className }: { items: ListedSession[]; className?: strin
 }
 
 /** The title of a section, which folds it. */
-export function SectionHeading({ section, isFolded, isPhone, tabIndex, onToggle }: {
+export function SectionHeading({ section, isFolded, isPhone, tabIndex, onToggle, onEnd }: {
   section: ListSection
+  /** Opens the question of which of its sessions to end. */
+  onEnd?: () => void
   isFolded: boolean
   isPhone: boolean
   tabIndex: number
   onToggle: () => void
 }) {
   return (
-    <h2 className={cn('pt-2 font-medium', isPhone ? 'text-[13px]' : 'text-xs', section.key === 'needs you' ? 'text-warning-foreground' : section.key === 'finished' ? 'text-news-text' : 'text-muted-foreground')}>
-      <button type="button" data-item={`section ${section.key}`} data-name={section.title} tabIndex={tabIndex} aria-expanded={!isFolded} onClick={onToggle} className={cn('min-tap-44 flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-left', FOCUS)}>
+    <h2 data-row={onEnd ? true : undefined} className={cn(onEnd && 'group/row relative', 'pt-2 font-medium', isPhone ? 'text-[13px]' : 'text-xs', section.key === 'needs you' ? 'text-warning-foreground' : section.key === 'finished' ? 'text-news-text' : 'text-muted-foreground')}>
+      <button type="button" data-item={`section ${section.key}`} data-name={section.title} tabIndex={tabIndex} aria-expanded={!isFolded} onClick={onToggle} className={cn('min-tap-44 flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-left', onEnd && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'), FOCUS)}>
         <Chevron isOpen={!isFolded} />
         <span className="min-w-0 truncate" title={section.title}>{section.title}</span>
-        <span className="ml-auto pr-1.5 tabular-nums">{countOf(section)}</span>
+        <span className={cn('ml-auto pr-1.5 tabular-nums', onEnd && !isPhone && HIDES)}>{countOf(section)}</span>
       </button>
+      {onEnd && (
+        <RowMenu name={section.title} isPhone={isPhone} className={isPhone ? 'top-2' : 'top-2 pointer-coarse:top-2'}>
+          <GroupMenuItems onEnd={onEnd} />
+        </RowMenu>
+      )}
     </h2>
   )
 }

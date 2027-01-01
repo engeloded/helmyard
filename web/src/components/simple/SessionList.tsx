@@ -1,5 +1,6 @@
 import { Play } from 'lucide-react'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { EndSessionsDialog, type EndAsk } from '@/components/EndSessionsDialog'
 import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
 import { Button } from '@/components/ui/button'
 import { useFolds } from '@/hooks/useFolds'
@@ -12,7 +13,7 @@ import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { splitRef } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
-import { isDimmed, onServer, type Block, type ListSection } from '@/lib/sessionOrder'
+import { isDimmed, onServer, sectionOf as stateOf, type Block, type ListSection } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { FoldedLead, GroupHeading, LeadChevron, SectionHeading } from './GroupLines'
@@ -41,7 +42,8 @@ export function SessionList(props: SessionListProps) {
 
 /** The rows take their actions from the shell or page that owns the dialogs. */
 export function SessionListContent({ isPhone = false, inDrawer = false, pageFilter, heading, onNew, actionsOf }: SessionListProps & { actionsOf: ActionsOf }) {
-  const { snapshot, daemonStatus } = useShell()
+  const { snapshot, daemonStatus, toast } = useShell()
+  const [ending, setEnding] = useState<EndAsk | null>(null)
   const source = useSessionSource()
   const { servers } = source
   const saved = useServerFilter(servers)
@@ -93,8 +95,13 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     const isShut = isFolded(fold)
     const head = members.find(({ ref }) => ref === lead)
     const member = (item: ListedSession) => rowOf(item, { isIndented: true, isDimmed: isDimmed(item, section.key) })
+    const title = head ? sessionLabel(head.session) : group.title
     // Nothing starts or ends on a server that does not answer.
-    const actions = members.every(({ stale }) => stale) ? undefined : { title: head ? sessionLabel(head.session) : group.title, onNew: () => onNew(members[0].server, splitRef(group.key).id) }
+    const actions = members.every(({ stale }) => stale) ? undefined : {
+      title,
+      onNew: () => onNew(members[0].server, splitRef(group.key).id),
+      onEnd: () => setEnding({ from: 'group', title, refs: members.map(({ ref }) => ref) }),
+    }
     const line = { items: members, isFolded: isShut, open, isPhone, server: serverOf(members[0].server), actions }
     if (!head) {
       return (
@@ -119,9 +126,10 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
   const sectionOf = (section: ListSection) => {
     const fold = `section ${section.key}`
     const isShut = isFolded(fold)
+    const idle = section.key === 'idle' ? section.blocks.flatMap((block) => block.items).filter((item) => stateOf(item) === 'idle') : []
     return (
       <section key={section.key} aria-label={section.title}>
-        <SectionHeading section={section} isFolded={isShut} isPhone={isPhone} tabIndex={tabIndexOf(fold)} onToggle={() => toggle(fold)} />
+        <SectionHeading section={section} isFolded={isShut} isPhone={isPhone} tabIndex={tabIndexOf(fold)} onToggle={() => toggle(fold)} onEnd={idle.length > 0 ? () => setEnding({ from: 'idle', refs: idle.map(({ ref }) => ref) }) : undefined} />
         {!isShut && section.blocks.map((block) => blockOf(block, section))}
         {!isShut && section.outside.map((wait) => (
           <OutsideRow key={wait.wait.key} {...wait} from={serverOf(wait.server)} isPhone={isPhone} isAmber={section.key === 'needs you'} />
@@ -174,6 +182,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         )}
         {!snapshot && <p className="animate-pulse px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
       </div>
+      {ending && <EndSessionsDialog {...ending} sessions={source.sessions} serverOf={serverOf} onClose={() => setEnding(null)} onToast={toast} />}
     </div>
   )
 }

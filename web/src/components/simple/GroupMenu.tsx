@@ -9,12 +9,14 @@ import { cn } from '@/lib/utils'
 export interface GroupActions {
   title: string
   onNew?: () => void
+  onEnd?: () => void
 }
 
-export function GroupMenuItems({ onNew }: GroupActions) {
+export function GroupMenuItems({ onNew, onEnd }: Omit<GroupActions, 'title'>) {
   return (
     <>
       {onNew && <DropdownMenuItem className="min-tap-44" onSelect={onNew}>New session here</DropdownMenuItem>}
+      {onEnd && <DropdownMenuItem className="min-tap-44" onSelect={onEnd}>End sessions...</DropdownMenuItem>}
     </>
   )
 }
