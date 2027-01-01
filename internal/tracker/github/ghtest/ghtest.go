@@ -75,7 +75,8 @@ type World struct {
 	// Hidden are the keys of issues that the login may not see: they are counted in lists, and null.
 	Hidden []string `json:"hidden"`
 	// Next is what happens to the next write only: other (another blocker goes, and the wanted one is hidden), drop, silence, cut (only a part of a comment
-	// arrives), no_labels (it is done, and the answer has none) or hole:NAME (the answer has that Hole).
+	// arrives), no_labels (it is done, and the answer has none), hole:NAME (the answer has that Hole)
+	// or mode:NAME (it is done, and all after it meet that Mode).
 	Next     string `json:"next"`
 	Requests int    `json:"requests"`
 	Writes   int    `json:"writes"`
@@ -263,6 +264,9 @@ func (w *World) run(kind string, of []field) (data any, failed string, silent bo
 		if name, ok := strings.CutPrefix(next, "hole:"); ok {
 			w.Hole = name
 		}
+		if name, ok := strings.CutPrefix(next, "mode:"); ok {
+			w.Mode = name
+		}
 		if next == "other" {
 			mutations = w.mutations(true, false)
 			input := of[0].args["input"].(map[string]any)
@@ -387,7 +391,7 @@ func (w *World) repo(r *Repo) object {
 			return nil
 		}),
 		"issue": resolver(func(args map[string]any) any {
-			if i := w.Issue(r.Name + "#" + fmt.Sprint(args["number"])); i != nil {
+			if i := w.Issue(r.Name + "#" + fmt.Sprint(args["number"])); i != nil && !slices.Contains(w.Hidden, i.Key()) {
 				return w.issue(i)
 			}
 			return nil

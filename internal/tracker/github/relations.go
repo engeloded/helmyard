@@ -45,6 +45,11 @@ func related(home, text string) (issueKey, error) {
 	return k, nil
 }
 
+// near says whether the issue is in home or in one of the boards' repositories.
+func (s *Source) near(home string, k issueKey) bool {
+	return slices.ContainsFunc(append([]string{home}, s.Repos...), func(repo string) bool { return strings.EqualFold(repo, k.repo()) })
+}
+
 // other looks up the issue at the other end of a new relation. It is in one of the boards' repositories
 // or in home, that of the issue itself, where #12 is enough. Any other is refused before GitHub is asked.
 func (s *Source) other(ctx context.Context, home, text string) (*issue, error) {
@@ -52,7 +57,7 @@ func (s *Source) other(ctx context.Context, home, text string) (*issue, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(append([]string{home}, s.Repos...), func(repo string) bool { return strings.EqualFold(repo, k.repo()) }) {
+	if !s.near(home, k) {
 		return nil, tracker.Fail(tracker.Invalid, fmt.Sprintf(messageElsewhere, k.repo()))
 	}
 	i := &issue{}
@@ -162,8 +167,16 @@ func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) e
 		if err != nil {
 			return err
 		}
-		if target = before.find(k.key()); target == nil && before.whole() {
-			return nil
+		if target = before.find(k.key()); target == nil {
+			if before.whole() {
+				return nil
+			}
+			if s.near(i.Repository.Name, k) {
+				// It can be gone already, which the list does not say.
+				if gone, err := s.parted(ctx, k, i.key(), c.Field); gone || stops(err) {
+					return err
+				}
+			}
 		}
 	}
 	if target == nil {
@@ -182,30 +195,39 @@ func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) e
 		return nil
 	case !there && !now.whole():
 		// It can be among those that are not shown: what it says itself counts.
-		return s.parted(ctx, target.key(), i.key(), c)
+		k, err := parseKey(target.key())
+		if err != nil || c.Remove == "" {
+			return unconfirmed()
+		}
+		switch gone, err := s.parted(ctx, k, i.key(), c.Field); {
+		case gone:
+			return nil
+		case stops(err):
+			// The reason is told, and the change may have happened all the same.
+			out := *tracker.As(err)
+			out.Unsure = true
+			return &out
+		}
+		return unconfirmed()
 	}
 	return tracker.NotConfirmed(value(after, c.Field))
 }
 
-// parted asks the other issue whether the relation to this one is gone, as a change wanted that
-// takes one away. Anything but a clear answer leaves it open.
-func (s *Source) parted(ctx context.Context, other, this string, c tracker.Change) error {
-	k, err := parseKey(other)
-	if err != nil || c.Remove == "" {
-		return unconfirmed()
-	}
+// stops says whether the error is one that the next request would meet too.
+func stops(err error) bool {
+	return err != nil && slices.Contains([]tracker.Reason{tracker.Login, tracker.Limited, tracker.NotSetUp, tracker.Unreachable, tracker.Timeout}, tracker.As(err).Reason)
+}
+
+// parted asks the other issue whether it has no such relation to this one. Only a clear answer counts.
+func (s *Source) parted(ctx context.Context, other issueKey, this, field string) (bool, error) {
 	o := &issue{}
-	if err := s.issue(ctx, k, refFields+` parent{`+refFields+`} blocking(first:100){totalCount nodes{`+refFields+`}}`, o); err != nil {
-		return unconfirmed()
+	if err := s.issue(ctx, other, refFields+` parent{`+refFields+`} blocking(first:100){totalCount nodes{`+refFields+`}}`, o); err != nil {
+		return false, err
 	}
-	gone := o.Blocking.whole() && o.Blocking.find(this) == nil
-	if c.Field == tracker.FieldMembers {
-		gone = !unread(o, tracker.FieldParent) && (o.Parent.value == nil || o.held() != "" && !strings.EqualFold(o.held(), this))
+	if field == tracker.FieldMembers {
+		return !unread(o, tracker.FieldParent) && (o.Parent.value == nil || o.held() != "" && !strings.EqualFold(o.held(), this)), nil
 	}
-	if !gone {
-		return unconfirmed()
-	}
-	return nil
+	return o.Blocking.whole() && o.Blocking.find(this) == nil, nil
 }
 
 func heldAlready(i *issue) string {

@@ -171,6 +171,47 @@ func TestBlockersThatAreHidden(t *testing.T) {
 	}
 }
 
+// Where not all is shown, the other issue tells whether a relation is gone, for both kinds.
+func TestRemovalsBesideHiddenIssues(t *testing.T) {
+	for _, c := range []tracker.Change{
+		{Key: key("4"), Field: tracker.FieldDepends, Remove: key("2")},
+		{Key: key("1"), Field: tracker.FieldMembers, Remove: key("2")},
+	} {
+		world := func(next string) *world {
+			w := newWorld(t)
+			w.update(func(g *ghtest.World) {
+				g.Hidden, g.Next = []string{key("5")}, next
+				g.Issue(key("2")).Parent, g.Issue(key("5")).Parent = key("1"), key("1")
+				g.Issue(key("4")).BlockedBy = []string{key("5"), key("2")}
+			})
+			return w
+		}
+		w := world("")
+		s := w.source(true, repo)
+		if o := one(t, s, c); !o.Done {
+			t.Errorf("%s: %+v", c.Field, o)
+		}
+		_, before := w.count()
+		if o := one(t, s, c); !o.Done {
+			t.Errorf("%s, gone already: %+v", c.Field, o)
+		}
+		if _, writes := w.count(); writes != before {
+			t.Errorf("%s: written for one that is gone", c.Field)
+		}
+		if o := one(t, world("drop").source(true, repo), c); o.Done || !strings.Contains(o.Error, "could not be confirmed") {
+			t.Errorf("%s, dropped: %+v", c.Field, o)
+		}
+		// The reason that the look afterwards failed for is told, and ends the others.
+		out, err := world("mode:limited").source(true, repo).Change(context.Background(), repo, []tracker.Change{c, c}, nil)
+		if err != nil || len(out) != 2 {
+			t.Fatalf("%s: %+v %v", c.Field, out, err)
+		}
+		if out[0].Done || !out[0].Unsure || !strings.Contains(out[0].Error, "2 minutes") || !strings.HasPrefix(out[1].Error, "Not tried.") {
+			t.Errorf("%s, limited: %+v", c.Field, out)
+		}
+	}
+}
+
 func TestMilestonesOfManyRepositories(t *testing.T) {
 	w := newWorld(t)
 	s := tracker.Guard{Source: w.source(true, repo)}
