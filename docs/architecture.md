@@ -90,8 +90,9 @@ looks for the message in the session file. When it cannot tell whether a message
 message again by itself.
 
 A receipt is the same text with the same number of photos, written down after the typing began. An agent can write it late, so
-for ten minutes, or until something else is typed into that session, the daemon looks again whenever a page asks about a
-message in doubt. The page does not compare texts itself: a newer message in the conversation only makes it ask. Claude wraps
+until another message is typed into that session the daemon looks again whenever a page asks about a message in doubt, and
+counts what was written within half an hour of the typing. Where an equal message was still queued or in doubt, a later line
+is not counted: neither late, nor for a message whose Enter was not pressed. The page does not compare texts itself: a newer message in the conversation only makes it ask. Claude wraps
 long pastes in tags in its records, and `internal/transcript` alone takes them off.
 
 An answer to a dialog is sent only while the screen still shows the dialog that the user saw.

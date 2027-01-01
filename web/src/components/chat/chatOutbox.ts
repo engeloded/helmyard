@@ -624,8 +624,9 @@ export class Outbox {
   /** The agent is done with a shell line, whatever came of it. */
   readonly shellEnded = () => this.set({ shell: null })
 
-  /** The newest message of the conversation that the daemon was asked about, for the one in doubt. */
-  private looked: { id: string; at: number } | null = null
+  /** The newest message of the conversation that came after the one in doubt. */
+  private newest = { id: '', at: 0 }
+  private looking: string | null = null
 
   /** The conversation holds a message of the user of that time. */
   readonly seen = (text: string, at: number) => {
@@ -635,18 +636,30 @@ export class Outbox {
     // A shell line shows as it was typed. Whether any other message is the one, the daemon knows.
     if (outgoing.shell) {
       if (outgoing.after !== undefined && bare(outgoing.text) === bare(text)) this.forget()
-    } else if (!outgoing.edit && (this.looked?.id !== outgoing.id || at > this.looked.at)) {
-      this.looked = { id: outgoing.id, at }
+    } else if (!outgoing.edit && (this.newest.id !== outgoing.id || at > this.newest.at)) {
+      this.newest = { id: outgoing.id, at }
       void this.lookAgain(outgoing.id)
     }
   }
 
+  /** Asks the daemon, one request at a time, until it has been asked about the newest. */
   private async lookAgain(id: string) {
+    if (this.looking === id) return
+    this.looking = id
     try {
-      const found = await getChatMessage(this.sessionId, id)
-      if (found.outcome === 'delivered') this.settle(id, found)
+      await Promise.resolve() // the rest of what was read is told first
+      for (let asked = 0; this.state.outgoing?.id === id && this.newest.id === id && this.newest.at > asked; ) {
+        asked = this.newest.at
+        const found = await getChatMessage(this.sessionId, id)
+        if (found.outcome !== 'delivered' || this.state.outgoing?.id !== id) continue
+        this.set({ notice: null }) // what the agent reported about this send
+        this.settle(id, found)
+      }
     } catch (error) {
-      console.debug('The message was not looked up again:', error) // it stays in doubt
+      if (this.newest.id === id) this.newest = { id: '', at: 0 } // the next reading of the conversation asks again
+      console.debug('The message was not looked up again:', error)
+    } finally {
+      if (this.looking === id) this.looking = null
     }
   }
 

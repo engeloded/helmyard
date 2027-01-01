@@ -278,6 +278,21 @@ describe('a message nobody could confirm', () => {
     box.seen('go on', 2000)
     await pass(0)
     expect(box.get().outgoing?.state).toBe('unsure')
+    api.getChatMessage.mockResolvedValue(sent('delivered'))
+    box.seen('go on', 2000)
+    await pass(0)
+    expect(box.get().outgoing).toBeUndefined()
+  })
+
+  it('takes the reported error away with the doubt, and asks once for all that was read', async () => {
+    api.sendChatMessage.mockResolvedValue(sent('unconfirmed', { detail: 'The input could not be read.' }))
+    const box = written('hello')
+    await box.send()
+    api.getChatMessage.mockResolvedValue(sent('delivered'))
+    for (const at of [1000, 2000, 3000]) box.seen('hello', at)
+    await pass(0)
+    expect(api.getChatMessage).toHaveBeenCalledOnce()
+    expect(box.get()).toMatchObject({ outgoing: undefined, notice: null })
   })
 })
 

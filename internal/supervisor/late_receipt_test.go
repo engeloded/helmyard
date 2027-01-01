@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ func TestLateReceipt(t *testing.T) {
 	unseen := func(t *testing.T) Sent {
 		t.Helper()
 		k.fresh(t)
+		k.doubts.bySession = nil // the session is the same in every case here
 		k.write(t, claudeFinished)
 		sent := k.send(t, UserMessage{Text: "hello"})
 		if sent.Outcome != store.MessageUnconfirmed {
@@ -52,18 +54,6 @@ func TestLateReceipt(t *testing.T) {
 			t.Errorf("on record: %+v, %v", m, err)
 		}
 	})
-	t.Run("the next one is typed", func(t *testing.T) {
-		first := unseen(t)
-		k.view = claudeEmpty // the user has cleared the box
-		second := k.send(t, UserMessage{Text: "hello"})
-		k.write(t, claudeFinished+claudeStarted)
-		if got := outcome(t, first.ID); got != store.MessageUnconfirmed {
-			t.Errorf("the words of the second confirmed the first: %s", got)
-		}
-		if got := outcome(t, second.ID); got != store.MessageDelivered {
-			t.Errorf("the second: %s", got)
-		}
-	})
 	t.Run("seen just before the next one is typed", func(t *testing.T) {
 		first := unseen(t)
 		k.write(t, claudeFinished+claudeStarted+claudeInterrupted)
@@ -73,16 +63,67 @@ func TestLateReceipt(t *testing.T) {
 			t.Errorf("the first: %s", got)
 		}
 	})
-	t.Run("too late", func(t *testing.T) {
-		shorten(t, map[*time.Duration]time.Duration{&lateWait: time.Nanosecond})
+	t.Run("looked at long after", func(t *testing.T) {
 		sent := unseen(t)
-		k.write(t, claudeFinished+claudeStarted)
+		k.write(t, claudeFinished+string(writtenAt(claudeStarted, time.Now())))
+		shorten(t, map[*time.Duration]time.Duration{&lateWait: time.Minute})
+		if got := outcome(t, sent.ID); got != store.MessageDelivered {
+			t.Errorf("outcome %s", got)
+		}
+	})
+	t.Run("written too long after", func(t *testing.T) {
+		sent := unseen(t)
+		k.write(t, claudeFinished+string(writtenAt(claudeStarted, time.Now().Add(2*lateWait))))
 		if got := outcome(t, sent.ID); got != store.MessageUnconfirmed {
 			t.Errorf("outcome %s", got)
 		}
 	})
+	t.Run("the same words again", func(t *testing.T) {
+		first := unseen(t)
+		k.view = claudeEmpty // the user has cleared the box
+		second := k.send(t, UserMessage{Text: "hello"})
+		k.view = claudeEmpty
+		third := k.send(t, UserMessage{Text: "hello"})
+		// The line can be that of any of them.
+		k.write(t, claudeFinished+claudeStarted)
+		for _, sent := range []Sent{first, second, third} {
+			if got := outcome(t, sent.ID); got != store.MessageUnconfirmed {
+				t.Errorf("a line of an earlier one confirmed a later one: %s", got)
+			}
+		}
+	})
+	t.Run("a failed key for the same words again", func(t *testing.T) {
+		unseen(t)
+		k.view = claudeEmpty
+		k.onSubmit = func() error {
+			k.write(t, claudeFinished+claudeStarted) // can be the line of the first
+			return errors.New("tmux timed out")
+		}
+		if sent := k.send(t, UserMessage{Text: "hello"}); sent.Outcome != store.MessageUnconfirmed {
+			t.Errorf("sent = %+v", sent)
+		}
+	})
+	t.Run("an equal message in the queue", func(t *testing.T) {
+		k.fresh(t)
+		k.doubts.bySession = nil
+		k.write(t, claudeWorking+`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-05-01T11:00:00Z","content":"hello"}`+"\n")
+		to, refusal, err := k.recipientOf(ctx, k.row.ID)
+		if refusal != "" || err != nil {
+			t.Fatal(refusal, err)
+		}
+		for text, want := range map[string]bool{"hello ": true, "other ": false} {
+			if got := k.endDoubt(ctx, to, errand{text: text}); got != want {
+				t.Errorf("%q: twin = %v", text, got)
+			}
+		}
+		to.talks[0].path += ".gone"
+		if !k.endDoubt(ctx, to, errand{text: "other "}) {
+			t.Error("a queue that cannot be read holds nothing")
+		}
+	})
 	t.Run("the key failed after it went through", func(t *testing.T) {
 		k.fresh(t)
+		k.doubts.bySession = nil
 		k.write(t, claudeFinished)
 		k.onSubmit = func() error {
 			k.write(t, claudeFinished+claudeStarted)
@@ -107,6 +148,10 @@ func TestLateReceipt(t *testing.T) {
 
 // writtenNow is a transcript as an agent writes it now: a new conversation counts only what was
 // written after the typing.
-func writtenNow(lines string) []byte {
-	return []byte(strings.ReplaceAll(lines, "2026-05-01T", time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02T")))
+func writtenNow(lines string) []byte { return writtenAt(lines, time.Now().Add(time.Second)) }
+
+// writtenAt is a transcript whose lines the agent stamped with that time.
+func writtenAt(lines string, at time.Time) []byte {
+	stamp := regexp.MustCompile(`"timestamp":"[^"]*"`)
+	return []byte(stamp.ReplaceAllString(lines, `"timestamp":"`+at.UTC().Format(time.RFC3339Nano)+`"`))
 }

@@ -18,7 +18,8 @@ func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand, s
 	boxSeen, taken := time.Now(), false
 	for deadline := time.Now().Add(turnStartWait); ; time.Sleep(turnStartPoll) {
 		talks := s.withNewTalks(to)
-		if received(talks, e.text, len(e.photos)) {
+		// Where an equal message was on its way and our key was not pressed, a line is not ours to claim.
+		if (submitKeyPressed || !to.twin) && received(talks, e.text, len(e.photos)) {
 			return delivery{outcome: store.MessageDelivered}
 		}
 		if submitKeyPressed && e.byUser && s.keeps(ctx, to, e) {
@@ -100,7 +101,7 @@ func (s *Supervisor) keeps(ctx context.Context, to recipient, e errand) bool {
 func (s *Supervisor) withNewTalks(to recipient) []conversation {
 	now, err := s.conversationsOf(to.row, to.pane.PID)
 	if err != nil {
-		return to.talks
+		return slices.Clone(to.talks) // a caller may mark them
 	}
 	began := slices.DeleteFunc(now, func(c conversation) bool {
 		return slices.ContainsFunc(to.talks, func(known conversation) bool { return known.path == c.path })

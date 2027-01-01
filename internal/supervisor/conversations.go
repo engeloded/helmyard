@@ -27,6 +27,8 @@ type conversation struct {
 	// since, unless zero, is set for a conversation that was first seen after a message was typed.
 	// It is read from its start, so only what was written after this counts as that message.
 	since time.Time
+	// until, unless zero, is the latest that a receipt can be written, for a late look.
+	until time.Time
 }
 
 // Conversation finds the transcript of the conversation a session is in: of a live one what its
@@ -356,6 +358,9 @@ func received(talks []conversation, text string, photos int) bool {
 		return err == nil && slices.ContainsFunc(input, func(wrote harness.Input) bool {
 			if !c.since.IsZero() && wrote.At.Before(c.since) {
 				return false // as in an old conversation that was resumed
+			}
+			if !c.until.IsZero() && wrote.At.After(c.until) {
+				return false
 			}
 			in := wrote.Text
 			if photos > 0 {
