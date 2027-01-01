@@ -299,7 +299,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
             </p>
           )}
           {/* Always in sight, however long the form is. */}
-          <div data-launch-bar className="sticky bottom-0 -mx-6 space-y-3 bg-card px-6 pb-[max(env(safe-area-inset-bottom,0px),0.5rem)] pt-3 md:-mx-7 md:px-7">
+          <div data-launch-bar className="sticky -bottom-[max(env(safe-area-inset-bottom,0px),2rem)] -mx-6 -mb-[max(env(safe-area-inset-bottom,0px),2rem)] space-y-3 bg-card px-6 pb-[max(env(safe-area-inset-bottom,0px),1rem)] pt-3 md:-bottom-7 md:-mx-7 md:-mb-7 md:px-7 md:pb-5">
             <DialogError title="Launch failed" error={error} />
             {leftBehind && (
               <Link

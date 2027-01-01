@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { lookAtRemote } from '@/api/client'
 import type { RemoteStatus, RemoteWay } from '@/api/remote'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { isHttps, sentence } from '@/lib/remote'
 import type { ToastFn } from '@/routes/shellContext'
@@ -80,18 +81,16 @@ export function AddressPanel({ status, allowed, toast, reload, onRestarted, way,
         {!waits && (
           <>
             {status.problem && (
-              <div className="space-y-2">
-                <p role="alert" className="break-words text-destructive-text">
-                  The address that was set up is not used: {status.problem}.
-                </p>
+              <Alert className="space-y-2">
+                <p>The address that was set up is not used: {status.problem}.</p>
                 {status.newer ? (
-                  <p>Update SessionBay, or go back to the version that made it.</p>
+                  <p className="text-foreground">Update SessionBay, or go back to the version that made it.</p>
                 ) : (
-                  <Button variant="outline" className="min-tap-44" disabled={busy} onClick={() => setRemoving(true)}>
+                  <Button variant="outline" className="min-tap-44 text-foreground" disabled={busy} onClick={() => setRemoving(true)}>
                     Remove
                   </Button>
                 )}
-              </div>
+              </Alert>
             )}
             {status.way === '' && !status.in_force && !status.problem && (
               <p className="[overflow-wrap:anywhere]">The former address stays in force until SessionBay restarts.{status.restart.how ? ` ${sentence(status.restart.how)}` : ''}</p>
