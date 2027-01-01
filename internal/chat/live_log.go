@@ -80,7 +80,7 @@ func readCodexLog(line string) (logEvent, string, time.Time) {
 		case '0':
 			return "\x00"
 		case 'u':
-			code, err := strconv.ParseUint(escape[3:len(escape)-1], 16, 32)
+			code, err := strconv.ParseUint(escape[3:len(escape)-1], 16, 31)
 			isKnown = isKnown && err == nil && utf8.ValidRune(rune(code))
 			return string(rune(code))
 		}

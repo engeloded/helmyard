@@ -194,6 +194,27 @@ var hostName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0
 // or 0x7f.1, and so reads as another address than the one that was typed.
 var oldNumber = regexp.MustCompile(`(^|\.)([0-9]+|0x[0-9a-f]*)$`)
 
+// checkHost gives the host as it stands in an address, or says why it is none that others can reach. It lets
+// through nothing but the numbers of an IP address and the plain name of a host. Those of the user's own
+// network are right: the address is the user's choice.
+func checkHost(name string) (string, error) {
+	ip := net.ParseIP(name)
+	switch {
+	case name == "localhost" || strings.HasSuffix(name, ".localhost") || ip != nil && (ip.IsLoopback() || ip.IsUnspecified()):
+		return "", errors.New("this name means the device itself on every device: give the one that others reach")
+	case ip == nil && oldNumber.MatchString(name), ip != nil && ip.To4() != nil && strings.Contains(name, ":"):
+		return "", errors.New("write an IPv4 address as four numbers, such as https://192.0.2.7")
+	case ip != nil && ip.To4() == nil:
+		return "[" + ip.String() + "]", nil
+	case ip != nil:
+		return ip.String(), nil
+	}
+	if len(name) > 253 || !hostName.MatchString(name) {
+		return "", errors.New("this is no full name of a host. Write one with other letters in its xn-- form")
+	}
+	return name, nil
+}
+
 // ParseOrigin makes the address that a user typed what a browser sends as Origin, or says what is wrong
 // with it.
 func ParseOrigin(typed string) (string, error) {
@@ -204,20 +225,9 @@ func ParseOrigin(typed string) (string, error) {
 	if u.User != nil || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.ForceQuery || strings.Contains(typed, "#") {
 		return "", errors.New("the address is a name only, with nothing behind it")
 	}
-	host := strings.ToLower(u.Hostname())
-	ip := net.ParseIP(host)
-	switch {
-	case host == "localhost" || strings.HasSuffix(host, ".localhost") || ip != nil && (ip.IsLoopback() || ip.IsUnspecified()):
-		return "", errors.New("this name means the device itself on every device: give the one that others reach")
-	case ip == nil && oldNumber.MatchString(host), ip != nil && ip.To4() != nil && strings.Contains(host, ":"):
-		return "", errors.New("write an IPv4 address as four numbers, such as https://192.0.2.7")
-	case ip == nil && (len(host) > 253 || !hostName.MatchString(host)):
-		return "", errors.New("this is no full name of a host. Write one with other letters in its xn-- form")
-	case ip != nil:
-		host = ip.String()
-	}
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
+	host, err := checkHost(strings.ToLower(u.Hostname()))
+	if err != nil {
+		return "", err
 	}
 	if text := u.Port(); text != "" {
 		port, err := strconv.Atoi(text)

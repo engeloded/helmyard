@@ -49,7 +49,7 @@ type modelCommand struct {
 }
 
 // lastLimits let a long run be searched for a choice that was made at its start.
-var lastLimits = limits{read: 256 << 20, chunk: 256 << 10}
+var lastLimits = limits{read: maxOneRead, chunk: 256 << 10}
 
 // ReadLastSetup reads what the agent had last since file.Started. With onlyMode it stops at the
 // permission mode.
