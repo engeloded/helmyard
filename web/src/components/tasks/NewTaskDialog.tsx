@@ -69,8 +69,8 @@ function NewField({ field, values, offers, onValues }: { field: TaskField; value
         <textarea id={id} rows={6} required={field.required} className={fieldLook} value={value} onChange={(event) => set(event.target.value)} />
       ) : (
         <>
-          <input id={id} required={field.required} list={`${id} values`} className={fieldLook} value={value} onChange={(event) => set(event.target.value)} />
-          <Offers id={`${id} values`} values={offers} />
+          <input id={id} required={field.required} list={`${id}-values`} className={fieldLook} value={value} onChange={(event) => set(event.target.value)} />
+          <Offers id={`${id}-values`} values={offers} />
         </>
       )}
     </div>

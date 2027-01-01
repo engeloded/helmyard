@@ -281,12 +281,12 @@ export function FieldEdit({ offers, draw, lines, ...props }: EditProps & { lines
   if (!canEdit && !shownValue(task, field.id)) return null
   if (field.kind === 'choice') return <ChoiceField {...props} options={field.id === 'status' ? task.moves.map((move) => move.name) : field.values} />
   return (
-    <Row label={field.name}>
+    <Row label={field.name} wide={field.id === 'parent'}>
       <LineEdit
         {...props}
         lines={lines}
         offers={offers}
-        shown={(value) => <div className="break-words py-1 text-sm">{value ? (draw?.(value, value) ?? value) : <span className="text-muted-foreground">None</span>}</div>}
+        shown={(value) => <div className="min-tap-44 flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 break-words text-sm">{value ? (draw?.(value, value) ?? value) : <span className="text-muted-foreground">None</span>}</div>}
       />
     </Row>
   )
