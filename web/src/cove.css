@@ -168,7 +168,7 @@
 }
 
 /* What is read for long has still water behind it. */
-:root .atmosphere:has([data-chat], [data-terminal]) .cove {
+:root .atmosphere:has([data-chat], [data-terminal], [data-browser-bar], [data-editor-rail], iframe[title='VS Code']) .cove {
     display: none;
 }
 
@@ -332,8 +332,18 @@
 
 /* The bar above a session, in its own tint over the page's colour. */
 :root[data-palette] [data-chat-header],
-:root[data-palette] [data-session-bar] {
+:root[data-palette] [data-session-bar],
+:root[data-palette] [data-browser-bar] {
     background-image: linear-gradient(90deg, var(--bar-1), var(--bar-2) 55%, var(--bar-3));
+}
+
+:root[data-palette] [data-browser-bar] input {
+    background-color: hsl(var(--card));
+}
+
+/* Beside the editor, in the colour of its side bars. */
+:root[data-palette] [data-editor-rail] {
+    background-color: var(--side-2);
 }
 
 :root[data-palette] [data-user-message] {
@@ -366,7 +376,8 @@
     :root[data-palette] [data-sidebar],
     :root[data-palette] [data-sidebar-sheet],
     :root[data-palette] [data-chat-header],
-    :root[data-palette] [data-session-bar] {
+    :root[data-palette] [data-session-bar],
+    :root[data-palette] [data-browser-bar] {
         background-image: none;
     }
 
