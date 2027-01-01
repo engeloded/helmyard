@@ -41,18 +41,6 @@ export function SidebarSplitMenu({ side }: { side?: 'right' | 'bottom' }) {
   )
 }
 
-/** NewTabButton opens another tab, including when the workspace has yet to open. */
-export function NewTabButton({ sidebar = false, side }: { sidebar?: boolean; side?: 'right' }) {
-  if (!useCanSplit()) return null
-  return (
-    <Tip label={`New tab (${keysOf('T')})`} side={side}>
-      <Button variant={sidebar ? 'outline' : 'ghost'} size="icon" className="min-tap-44 shrink-0 text-muted-foreground" aria-label="New tab" onClick={() => askCommand('new tab')}>
-        <Plus aria-hidden="true" className="h-5 w-5" />
-      </Button>
-    </Tip>
-  )
-}
-
 /** The page of a session has a Split menu of its own. */
 export function HeaderSplitMenu() {
   if (!useCanSplit()) return null

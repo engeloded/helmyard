@@ -14,7 +14,7 @@ import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
 import { Brand, isActive, navItems, type NavItem } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
-import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
+import { SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 import { Rail } from './Rail'
 import { SessionList } from './SessionList'
@@ -95,7 +95,6 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
         <span className="min-w-0 flex-1 truncate">
           <Brand />
         </span>
-        {!hasTabs && <NewTabButton />}
         <Tip label={`Search or start anything (${SHORTCUT})`}>
           <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Search or start anything" onClick={openPalette}>
             <Search aria-hidden="true" className="h-4 w-4" />
