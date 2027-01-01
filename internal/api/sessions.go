@@ -129,7 +129,9 @@ type launchBody struct {
 	Group          string               `json:"group"`
 	Action         string               `json:"action"`
 	Recovery       store.Recovery       `json:"recovery"`
-	ParentID       string               `json:"parent_id"`
+	// Temporary asks that the session be stopped by itself once its work is finished.
+	Temporary bool   `json:"temporary"`
+	ParentID  string `json:"parent_id"`
 	// ByUser is what the app says when a person starts the session there.
 	ByUser bool `json:"by_user"`
 }
@@ -182,6 +184,7 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 	req := supervisor.LaunchRequest{
 		Effort: body.Effort, PermissionMode: body.PermissionMode, Cwd: body.Cwd, Prompt: cleanPrompt(body.Prompt), Label: body.Label, TicketKey: body.TicketKey,
 		ParentSessionID: body.ParentID, Action: body.Action, Recovery: body.Recovery, ByUser: body.ByUser,
+		Temporary: body.Temporary,
 	}
 	var err error
 	if req.GroupName, err = cleanGroup(body.Group); err != nil {
@@ -219,8 +222,8 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		return req, invalidRequest("cwd is required")
 	}
 	if body.Shell {
-		if body.Agent != "" || body.Model != "" || body.Effort != "" || body.PermissionMode != "" || body.Prompt != "" || body.Action != "" {
-			return req, invalidRequest("a shell takes no agent, model, effort, permission_mode, prompt or action")
+		if body.Agent != "" || body.Model != "" || body.Effort != "" || body.PermissionMode != "" || body.Prompt != "" || body.Action != "" || body.Temporary {
+			return req, invalidRequest("a shell takes no agent, model, effort, permission_mode, prompt, action or temporary")
 		}
 		req.Agent = cfg.ShellSpec()
 		return req, nil
@@ -310,9 +313,10 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 // patchSession changes what is given; an empty text clears it.
 func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Label    *string         `json:"label"`
-		Group    *string         `json:"group"`
-		Recovery *store.Recovery `json:"recovery"`
+		Label     *string         `json:"label"`
+		Group     *string         `json:"group"`
+		Recovery  *store.Recovery `json:"recovery"`
+		Temporary *bool           `json:"temporary"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -332,6 +336,9 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	if err == nil && body.Recovery != nil && !body.Recovery.Valid() {
 		err = invalidRequest("unknown recovery setting")
 	}
+	if err == nil && body.Temporary != nil && *body.Temporary && row.Harness.IsShell() {
+		err = invalidRequest("a shell cannot be temporary")
+	}
 	if err == nil && body.Label != nil {
 		row, err = s.cfg.Supervisor.SetLabel(ctx, id, *body.Label)
 	}
@@ -340,6 +347,9 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && body.Recovery != nil {
 		row, err = s.cfg.Store.SetRecovery(id, *body.Recovery)
+	}
+	if err == nil && body.Temporary != nil {
+		row, err = s.cfg.Store.SetTemporary(id, *body.Temporary)
 	}
 	if err != nil {
 		writeError(w, r, err)
@@ -386,7 +396,20 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
 		writeSessionError(w, r, result.Session, err)
 		return
 	}
+	if result.Session, err = s.keepResumed(result.Session); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	s.answerSession(w, r, http.StatusOK, result.Session, map[string]any{"already_running": result.AlreadyRunning})
+}
+
+// keepResumed makes a temporary session a normal one, since someone wants it back. Recovery after a
+// reboot does not come through here.
+func (s *Server) keepResumed(row store.Session) (store.Session, error) {
+	if !row.Temporary {
+		return row, nil
+	}
+	return s.cfg.Store.SetTemporary(row.ID, false)
 }
 
 func (s *Server) kill(w http.ResponseWriter, r *http.Request) {

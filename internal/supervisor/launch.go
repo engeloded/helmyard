@@ -54,6 +54,8 @@ type LaunchRequest struct {
 	ParentSessionID string
 	Action          string
 	Recovery        store.Recovery
+	// Temporary asks that the session be stopped by itself once its work is finished.
+	Temporary bool
 	// ByUser says that a person started it in the app, and not another session or a script.
 	ByUser bool
 
@@ -145,6 +147,9 @@ func checkRequest(req LaunchRequest) (label string, err error) {
 	if req.Agent.Harness.IsShell() && (req.Prompt != "" || req.Model != "" || req.Effort != "" || req.PermissionMode != "") {
 		return "", errors.New("supervisor: a shell takes no prompt, model, effort or permission mode")
 	}
+	if req.Agent.Harness.IsShell() && req.Temporary {
+		return "", errors.New("supervisor: a shell cannot be temporary")
+	}
 	return label, checkFolder(req.Cwd)
 }
 
@@ -170,6 +175,7 @@ func newRow(req LaunchRequest) (store.Session, error) {
 		Agent: req.Agent.Name, Harness: req.Agent.Harness, Model: req.Model, Effort: req.Effort, PermissionMode: harness.ModeFor(req.Agent.Harness, req.PermissionMode),
 		Cwd: cwd, Label: label, TicketKey: req.TicketKey, GroupName: req.GroupName,
 		ParentSessionID: req.ParentSessionID, Action: req.Action, Recovery: req.Recovery,
+		Temporary: req.Temporary,
 	}
 	if row.Harness.IsShell() {
 		return row, nil
@@ -467,6 +473,7 @@ func (s *Supervisor) learnConversation(ctx context.Context, row store.Session, r
 		s.wakeNames() // it may have a name to get
 		return learned, nil
 	}
+	s.followSettings(ctx, row, runID)
 	if _, err := s.cfg.Store.FollowConversation(row.ID, runID, row.ConversationID, id); err != nil {
 		return row, err
 	}

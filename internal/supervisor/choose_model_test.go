@@ -21,7 +21,11 @@ type modelMenuShown struct {
 	said string
 	// noSession leaves out the hint for this session only, and strange shows another menu.
 	noSession, strange bool
-	keepsDefault       bool // whether a key made something the default
+	// quiet takes a choice without asking anything about it.
+	quiet bool
+	// atNo is the cursor of the question, moved to no.
+	atNo         bool
+	keepsDefault bool // whether a key made something the default
 	// unclear is the page from which on a small screen shows neither the title nor a choice, and
 	// stuck a menu that takes no Escape.
 	unclear string
@@ -57,7 +61,7 @@ func (m *modelMenuShown) view() harness.Screen {
 	case m.strange:
 		rows = append(rows, "  Select model", "", "  ❯ 1. Something else", "", "  esc to cancel")
 	case m.asks:
-		rows = append(rows, "  Switch model?", "", "  ❯ 1. Yes, switch to "+m.names()[m.at], "    2. No, go back", "", "  enter to confirm · esc to cancel")
+		rows = append(rows, "  Switch model?", "  "+m.names()[m.at]+" reads the history again", "", "  "+mark(!m.atNo)+" 1. Yes, switch to "+m.names()[m.at], "  "+mark(m.atNo)+" 2. No, go back", "", "  enter to confirm · esc to cancel")
 	default:
 		rows = append(rows, "  Select model", "")
 		for i, name := range m.names() {
@@ -82,6 +86,8 @@ func (m *modelMenuShown) view() harness.Screen {
 func (m *modelMenuShown) press(key string) {
 	unfolds := !m.extra && m.at == 3
 	switch {
+	case m.asks && key == "Up":
+		m.atNo = false
 	case key == "Escape" && m.stuck:
 	case key == "Escape" && m.asks:
 		m.asks = false
@@ -99,6 +105,8 @@ func (m *modelMenuShown) press(key string) {
 		m.effort++
 	case key == "Enter" && unfolds:
 		m.extra = true
+	case key == "s" && !m.noSession && m.quiet:
+		m.open, m.said = false, "Set model to "+m.names()[m.at]+" for this session only with "+menuEfforts[m.effort]+" effort"
 	case key == "s" && !m.noSession:
 		m.asks = true
 	default:
@@ -126,6 +134,15 @@ func choosingFixture(t *testing.T, menu *modelMenuShown) (*Supervisor, *tap, sto
 	return sup, tap, row
 }
 
+// chooseYes chooses as a person does who says yes to what the agent asks.
+func chooseYes(sup *Supervisor, id, model, effort string) (ModelResult, error) {
+	got, err := sup.ChooseModel(ctx, id, model, effort)
+	if err != nil || got.Outcome != ModelAsks {
+		return got, err
+	}
+	return sup.AnswerModelQuestion(ctx, id, model, effort, true)
+}
+
 func TestChooseModel(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -145,7 +162,7 @@ func TestChooseModel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			menu := tc.menu
 			sup, tap, row := choosingFixture(t, &menu)
-			got, err := sup.ChooseModel(ctx, row.ID, tc.model, tc.effort)
+			got, err := chooseYes(sup, row.ID, tc.model, tc.effort)
 			if err != nil || got.Outcome != tc.want || (tc.want != ModelOpen && menu.open) || menu.keepsDefault {
 				t.Fatalf("%+v, %v; pressed %q; %+v", got, err, tap.keys, menu)
 			}
@@ -156,12 +173,137 @@ func TestChooseModel(t *testing.T) {
 	}
 }
 
+// What the agent asks is answered by the user, never by helmyard on its own, on the question that
+// it asked: choosing a second time would have it note more in the conversation.
+func TestChooseModelLeavesTheQuestionToTheUser(t *testing.T) {
+	for _, tc := range []struct {
+		yes  bool
+		want ModelResult
+		keys []string
+	}{
+		{true, ModelResult{Outcome: ModelChanged, Effort: "medium"}, []string{"s", "Enter"}},
+		{false, ModelResult{Outcome: ModelKept}, []string{"s", "Escape", "Escape"}},
+	} {
+		menu := modelMenuShown{at: 2, effort: 1}
+		sup, tap, row := choosingFixture(t, &menu)
+		got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+		if err != nil || got.Outcome != ModelAsks || got.Question == nil || got.Question.Title != "Switch model?" {
+			t.Fatalf("%+v, %v", got, err)
+		}
+		if !menu.open || !menu.asks || !slices.Equal(tap.keys, []string{"s"}) {
+			t.Fatalf("the question does not stay: %q; %+v", tap.keys, menu)
+		}
+		got, err = sup.AnswerModelQuestion(ctx, row.ID, "haiku 5.5", "", tc.yes)
+		if err != nil || got != tc.want || menu.open || menu.keepsDefault || !slices.Equal(tap.keys, tc.keys) || len(tap.submitted) != 1 {
+			t.Errorf("%t: %+v, %v; typed %q, pressed %q", tc.yes, got, err, tap.submitted, tap.keys)
+		}
+		if got, err = sup.AnswerModelQuestion(ctx, row.ID, "haiku 5.5", "", true); err != nil || got.Outcome != ModelGone {
+			t.Errorf("answered twice: %+v, %v", got, err)
+		}
+	}
+}
+
+// The question is shown with the models, never as a dialog that a key could go to.
+func TestModelQuestionIsNoDialog(t *testing.T) {
+	menu := modelMenuShown{at: 2}
+	sup, tap, row := choosingFixture(t, &menu)
+	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelAsks {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for range 2 {
+		got, err := sup.AgentScreen(ctx, row.ID)
+		if err != nil || got.Hold != HoldNone || got.Text != "" || got.Reading != "" || got.ModelQuestion == nil ||
+			got.ModelQuestion.Model != "haiku 5.5" || got.ModelQuestion.Title != "Switch model?" {
+			t.Fatalf("%+v, %v", got, err)
+		}
+	}
+	// Answered in Terminal.
+	menu.open, menu.asks = false, false
+	tap.view = menu.view()
+	if got, err := sup.AgentScreen(ctx, row.ID); err != nil || got.ModelQuestion != nil {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if got, err := sup.AnswerModelQuestion(ctx, row.ID, "haiku 5.5", "", true); err != nil || got.Outcome != ModelGone || len(tap.keys) != 1 {
+		t.Errorf("%+v, %v; pressed %q", got, err, tap.keys)
+	}
+}
+
+// Someone can answer in Terminal, and the agent can ask something else by then.
+func TestAnswerToAQuestionThatIsGone(t *testing.T) {
+	for name, change := range map[string]func(*modelMenuShown){
+		"answered there":   func(m *modelMenuShown) { m.open, m.asks = false, false },
+		"back in the menu": func(m *modelMenuShown) { m.asks = false },
+		"of another model": func(m *modelMenuShown) { m.at = 1 },
+	} {
+		menu := modelMenuShown{at: 2}
+		sup, tap, row := choosingFixture(t, &menu)
+		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelAsks {
+			t.Fatalf("%+v, %v", got, err)
+		}
+		change(&menu)
+		tap.view = menu.view()
+		got, err := sup.AnswerModelQuestion(ctx, row.ID, "haiku 5.5", "", true)
+		if err != nil || got.Outcome != ModelGone || len(tap.keys) != 1 {
+			t.Errorf("%s: %+v, %v; pressed %q", name, got, err, tap.keys)
+		}
+	}
+}
+
+// What someone does in Terminal without answering does not take the question from Chat.
+func TestAnswerAfterTheTerminalWasTouched(t *testing.T) {
+	for name, tc := range map[string]struct {
+		atNo, scrolled bool
+		keys           []string
+	}{
+		"the cursor moved to no": {true, false, []string{"s", "Up", "Enter"}},
+		"scrolled up":            {false, true, []string{"s", "Enter"}},
+	} {
+		menu := modelMenuShown{at: 2}
+		sup, tap, row := choosingFixture(t, &menu)
+		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelAsks {
+			t.Fatalf("%+v, %v", got, err)
+		}
+		menu.atNo = tc.atNo
+		tap.view = menu.view()
+		tap.view.Scrolled = tc.scrolled
+		if got, err := sup.AgentScreen(ctx, row.ID); err != nil || got.ModelQuestion == nil || got.Hold != HoldNone {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+		got, err := sup.AnswerModelQuestion(ctx, row.ID, "haiku 5.5", "", true)
+		if err != nil || got.Outcome != ModelChanged || !slices.Equal(tap.keys, tc.keys) || tap.view.Scrolled {
+			t.Errorf("%s: %+v, %v; pressed %q", name, got, err, tap.keys)
+		}
+	}
+}
+
+func TestAnswerAboutAnotherChoice(t *testing.T) {
+	menu := modelMenuShown{at: 2}
+	sup, tap, row := choosingFixture(t, &menu)
+	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelAsks {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for _, choice := range [][2]string{{"opus 5.6", ""}, {"haiku 5.5", "low"}} {
+		if got, err := sup.AnswerModelQuestion(ctx, row.ID, choice[0], choice[1], true); err != nil || got.Outcome != ModelGone || len(tap.keys) != 1 {
+			t.Errorf("%q: %+v, %v; pressed %q", choice, got, err, tap.keys)
+		}
+	}
+}
+
+func TestChooseModelThatAsksNothing(t *testing.T) {
+	menu := modelMenuShown{at: 2, quiet: true}
+	sup, tap, row := choosingFixture(t, &menu)
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+	if err != nil || got.Outcome != ModelChanged || got.Question != nil || !slices.Equal(tap.keys, []string{"s"}) {
+		t.Errorf("%+v, %v; pressed %q", got, err, tap.keys)
+	}
+}
+
 // Claude's answer to the choice can leave the effort out, which its menu has.
 func TestChooseModelTellsEffort(t *testing.T) {
 	for _, tc := range []struct{ effort, want string }{{"", "high"}, {"low", "low"}} {
 		menu := modelMenuShown{at: 2, effort: 2}
 		sup, _, row := choosingFixture(t, &menu)
-		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", tc.effort); err != nil || got != (ModelResult{Outcome: ModelChanged, Effort: tc.want}) {
+		if got, err := chooseYes(sup, row.ID, "haiku 5.5", tc.effort); err != nil || got != (ModelResult{Outcome: ModelChanged, Effort: tc.want}) {
 			t.Errorf("%q: %+v, %v", tc.effort, got, err)
 		}
 	}
@@ -183,7 +325,7 @@ func TestOldModelNoticeDoesNotConfirmLiveEffort(t *testing.T) {
 		}
 		return press(key)
 	}
-	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "high")
+	got, err := chooseYes(sup, row.ID, "haiku 5.5", "high")
 	if err != nil || got != (ModelResult{Outcome: ModelUnconfirmed}) {
 		t.Errorf("old notice confirmed the new effort: %+v, %v", got, err)
 	}
@@ -202,7 +344,7 @@ func TestNoDialogWhileChoosing(t *testing.T) {
 		looks++
 		return press(key)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelChanged || looks == 0 {
+	if got, err := chooseYes(sup, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelChanged || looks == 0 {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	got, err := sup.AgentScreen(ctx, row.ID)
@@ -231,7 +373,7 @@ func TestChooseModelNotNow(t *testing.T) {
 				t.Fatal(err)
 			}
 			tap.view = tc.view
-			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+			got, err := chooseYes(sup, row.ID, "haiku 5.5", "")
 			if err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: tc.want}) || len(tap.submitted)+len(tap.keys) > 0 {
 				t.Errorf("%+v, %v; typed %q, pressed %q", got, err, tap.submitted, tap.keys)
 			}
@@ -266,7 +408,7 @@ func TestChooseModelWhileWorking(t *testing.T) {
 			if !tc.listed {
 				tap.onKey = func(string) error { tap.view = claudeEmpty; return nil } // clear the pasted command
 			}
-			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+			got, err := chooseYes(sup, row.ID, "haiku 5.5", "")
 			if err != nil || got.Outcome != tc.want || (tap.submitKey == "Enter") != tc.listed {
 				t.Fatalf("%+v, %v; submitted with %q", got, err, tap.submitKey)
 			}
@@ -284,7 +426,7 @@ func TestFailedSettingsSubmitLeavesNewDialogAlone(t *testing.T) {
 	}
 	tap.pasted = harness.Screen{Styled: "────\n❯ /model\n────", CursorX: 8, CursorY: 1}
 	tap.onKey = func(string) error { tap.view = permissionShown; return nil }
-	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+	got, err := chooseYes(sup, row.ID, "haiku 5.5", "")
 	if err != nil || got.Outcome != ModelUnconfirmed || tap.submitKey != "" || !slices.Equal(tap.keys, []string{"C-u"}) {
 		t.Errorf("%+v, %v; submitted with %q; pressed %q", got, err, tap.submitKey, tap.keys)
 	}
@@ -338,7 +480,7 @@ func TestMenuThatCanStillBeOpen(t *testing.T) {
 		"it stays, and is not seen": {at: 2, unclear: "menu", stuck: true},
 	} {
 		sup, tap, row := choosingFixture(t, &menu)
-		got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+		got, err := chooseYes(sup, row.ID, "haiku 5.5", "")
 		wantKeys := maxMenuEscapes
 		if menu.unclear != "" {
 			wantKeys = 0
@@ -351,7 +493,7 @@ func TestMenuThatCanStillBeOpen(t *testing.T) {
 	// Escape would answer what the agent asks.
 	sup, tap, row := choosingFixture(t, &modelMenuShown{})
 	tap.onSubmit = func() error { tap.view = permissionShown; return nil }
-	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelOpen || len(tap.keys) > 0 {
+	if got, err := chooseYes(sup, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelOpen || len(tap.keys) > 0 {
 		t.Errorf("another dialog: %+v, %v; pressed %q", got, err, tap.keys)
 	}
 }
@@ -362,12 +504,12 @@ func TestChooseModelFromTwoDevices(t *testing.T) {
 	press, others := tap.onKey, 0
 	tap.onKey = func(key string) error {
 		others++
-		if got, err := sup.ChooseModel(ctx, row.ID, "opus 5.6", ""); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) {
+		if got, err := chooseYes(sup, row.ID, "opus 5.6", ""); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) {
 			t.Errorf("the other: %+v, %v", got, err)
 		}
 		return press(key)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelChanged || others == 0 {
+	if got, err := chooseYes(sup, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelChanged || others == 0 {
 		t.Errorf("%+v, %v", got, err)
 	}
 }
@@ -380,7 +522,7 @@ func TestMenuLeftOpenByADaemonThatEnded(t *testing.T) {
 	if got, err := sup.AgentScreen(ctx, row.ID); err != nil || got.Hold == HoldNone || !strings.Contains(got.Text, "Select model") {
 		t.Errorf("shown: %+v, %v", got, err)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelRefused || len(tap.submitted)+len(tap.keys) > 0 {
+	if got, err := chooseYes(sup, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelRefused || len(tap.submitted)+len(tap.keys) > 0 {
 		t.Errorf("%+v, %v; typed %q, pressed %q", got, err, tap.submitted, tap.keys)
 	}
 }

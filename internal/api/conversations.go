@@ -136,5 +136,9 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		writeSessionError(w, r, result.Session, err)
 		return
 	}
+	if result.Session, err = s.keepResumed(result.Session); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	s.answerSession(w, r, http.StatusOK, result.Session, map[string]any{"already_running": result.AlreadyRunning})
 }

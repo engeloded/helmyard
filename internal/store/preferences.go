@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -27,13 +28,36 @@ func (s *Store) Preferences(prefix string) (map[string]string, error) {
 	return out, rows.Err()
 }
 
+const setPreference = `INSERT INTO preferences(name,value,updated_at) VALUES(?,?,?)
+	ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`
+
 // SetPreference keeps one choice.
 func (s *Store) SetPreference(name, value string) error {
 	return s.write(func(tx *sql.Tx, now string) error {
-		if _, err := tx.Exec(`INSERT INTO preferences(name,value,updated_at) VALUES(?,?,?)
-			ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, name, value, now); err != nil {
+		if _, err := tx.Exec(setPreference, name, value, now); err != nil {
 			return fmt.Errorf("store: set preference: %w", err)
 		}
 		return nil
 	})
+}
+
+// ChangePreference makes a new value from the one that is kept, "" for none, and returns it. No other
+// change comes in between. Nothing is written when change fails.
+func (s *Store) ChangePreference(name string, change func(old string) (string, error)) (string, error) {
+	var value string
+	err := s.write(func(tx *sql.Tx, now string) error {
+		var old string
+		if err := tx.QueryRow(`SELECT value FROM preferences WHERE name=?`, name).Scan(&old); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("store: change preference: %w", err)
+		}
+		var err error
+		if value, err = change(old); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(setPreference, name, value, now); err != nil {
+			return fmt.Errorf("store: change preference: %w", err)
+		}
+		return nil
+	})
+	return value, err
 }

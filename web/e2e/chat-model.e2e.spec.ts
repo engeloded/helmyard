@@ -117,6 +117,25 @@ for (const engine of ['webkit', 'chromium'] as const) {
           // A choice, below what the menu shows at first.
           await press(modelButton(page, first))
           await press(choice(new RegExp(`^${hidden ?? second}`)))
+          if (agent === 'claude') {
+            // What the agent asks is the user's to answer. Going back changes nothing.
+            const asked = page.getByRole('alert').filter({ hasText: 'Switch model?' })
+            await expect(asked).toContainText('slower and use more tokens')
+            await expect(asked).toContainText('the full history gets re-read')
+            await expect(choice(`Yes, switch to ${hidden ?? second}`)).toBeInViewport({ ratio: 1 })
+            // It stays in the list over several looks at the screen, which keeps it meanwhile.
+            await page.waitForTimeout(6000)
+            await expect(asked).toBeVisible()
+            await expect(page.locator('[data-anchor="dialog"]')).toHaveCount(0)
+            await expect(page.locator('textarea[aria-label="Message"]')).toHaveCount(1)
+            await shot('asks')
+            expect(onScreen(talk)).toContain('Switch model?')
+            await press(choice('No, go back'))
+            await expect(asked).toHaveCount(0)
+            await expect(choice(new RegExp(`^${first}`)).first()).toHaveAttribute('aria-checked', 'true')
+            await press(choice(new RegExp(`^${hidden ?? second}`)))
+            await press(choice(`Yes, switch to ${hidden ?? second}`))
+          }
           // It stays open for the next choice. Escape closes it.
           await expect(page.getByText('Applied.')).toBeVisible()
           await expect(choice(new RegExp(`^${hidden ?? second}`)).first()).toHaveAttribute('aria-checked', 'true')
@@ -125,6 +144,11 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await expect(line(page)).toContainText(hidden ?? second)
           // Of another model than the last answer was with, the limit is not known yet.
           await expect(context(page)).toHaveText('84K')
+
+          // The page reads the switch from the conversation too. Loaded again it has done so, which the
+          // choice of an effort goes by: without that, it would not tell a later answer of another model.
+          await page.reload()
+          await expect(line(page)).toContainText(hidden ?? second)
 
           // /model opens the same list. An effort goes with the model that runs.
           await box(page).fill('/model')
@@ -218,6 +242,7 @@ for (const agent of ['claude', 'codex'] as const) {
       await modelButton(page, first).click()
       const choice = (name: string | RegExp) => page.getByRole(phone ? 'radio' : 'menuitemradio', { name })
       await choice(new RegExp(`^${second}`)).click()
+      if (agent === 'claude') await choice(`Yes, switch to ${second}`).click()
       await expect(choice(new RegExp(`^${second}`)).first()).toHaveAttribute('aria-checked', 'true')
       await choice('high').click()
       await expect(choice('high')).toHaveAttribute('aria-checked', 'true')

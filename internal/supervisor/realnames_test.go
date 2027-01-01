@@ -4,7 +4,7 @@ package supervisor
 // itself: no login, no model and no token. They are skipped unless the programs are named:
 //
 //	HELMYARD_REAL_CLAUDE=$(command -v claude) HELMYARD_REAL_CODEX=$(command -v codex) \
-//	  go test ./internal/supervisor -run TestReal.*Names -v
+//	  go test ./internal/supervisor -run 'TestReal.*(Names|Settings)' -v
 //
 // Everything is in a folder of the test's own, with a home, a tmux server and settings of its own.
 // They notice when an agent changes how it names conversations or where it writes that.
@@ -80,8 +80,12 @@ func (s *standIn) serve(w http.ResponseWriter, req *http.Request) {
 			"input_tokens": 1, "output_tokens": 1, "total_tokens": 2, "input_tokens_details": nil, "output_tokens_details": nil}}})
 		return
 	}
+	var request struct {
+		Model string `json:"model"`
+	}
+	_ = json.Unmarshal(body, &request)
 	event("message_start", m{"type": "message_start", "message": m{"id": "msg_1", "type": "message", "role": "assistant",
-		"model": "claude-haiku-4-5", "content": []any{}, "stop_reason": nil, "stop_sequence": nil, "usage": m{"input_tokens": 1, "output_tokens": 1}}})
+		"model": request.Model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil, "usage": m{"input_tokens": 1, "output_tokens": 1}}})
 	event("content_block_start", m{"type": "content_block_start", "index": 0, "content_block": m{"type": "text", "text": ""}})
 	event("content_block_delta", m{"type": "content_block_delta", "index": 0, "delta": m{"type": "text_delta", "text": "ok"}})
 	event("content_block_stop", m{"type": "content_block_stop", "index": 0})
@@ -160,7 +164,7 @@ screen_reader_detection_done = true
 	return r
 }
 
-func (r *realAgent) put(path, content string) {
+func (r *rig) put(path, content string) {
 	r.t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		r.t.Fatal(err)

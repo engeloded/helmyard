@@ -372,6 +372,11 @@ export async function updateSessionLabel(id: string, label: string): Promise<Ses
   return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { label }))).session
 }
 
+/** A temporary session stays from now on. */
+export async function keepSession(id: string): Promise<Session> {
+  return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { temporary: false }))).session
+}
+
 // --- The conversations that the agents keep ---
 
 export async function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal, server = ''): Promise<ConversationList> {
@@ -738,6 +743,11 @@ export function chooseChatModel(id: string, model: string, effort = '', restart 
   return change('POST', chatPath(id, '/model'), { model, effort, ...(restart && { restart }) }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
 }
 
+/** answerChatModel answers what the agent asks about that choice, on the question that it has open. */
+export function answerChatModel(id: string, model: string, effort = '', answer: 'yes' | 'no'): Promise<ModelChosen> {
+  return change('POST', chatPath(id, '/model'), { model, effort, answer }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
+}
+
 /** getChatModes are the permission modes that the session can change to while it runs. */
 export function getChatModes(id: string): Promise<ChatModesOffered> {
   return get(chatPath(id, '/modes'), chatRead())
@@ -826,6 +836,14 @@ export async function getAlertSwitches(): Promise<AlertSwitch[]> {
 export async function setAlertSwitch(kind: AlertKind, on: boolean): Promise<AlertSwitch[]> {
   return (await change<{ items: AlertSwitch[] }>('PATCH', '/notifications/kinds', { kind, on })).items
 }
+
+/** The keys that the user gave to commands, for each kind of keyboard, as they are kept. */
+export const getShortcuts = (): Promise<unknown> => get('/shortcuts')
+
+/** Gives commands other keys, null for the ones they have by default; or resets a whole keyboard. Returns
+ *  what is kept then. */
+export const changeShortcuts = (keyboard: 'mac' | 'other', changes: Record<string, readonly string[] | null> | null): Promise<unknown> =>
+  change('PATCH', '/shortcuts', changes ? { keyboard, changes } : { keyboard, reset: true })
 
 export function getPushKey(): Promise<{ public_key: string }> {
   return get('/push/key')

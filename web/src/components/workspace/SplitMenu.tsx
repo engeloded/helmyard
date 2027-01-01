@@ -10,6 +10,7 @@ import { usePanePlace } from '@/hooks/usePane'
 import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
 import { serverOf } from '@/lib/serverRef'
 import { sessionHref } from '@/lib/workspace/address'
+import { useShownKeys } from '@/lib/keys/store'
 import { askCommand, openPageAt } from '@/lib/workspace/ask'
 import { useCanSplit } from '@/lib/workspace/useCanSplit'
 import { cn } from '@/lib/utils'
@@ -21,6 +22,12 @@ const ICON = 'h-4 w-4 shrink-0 text-muted-foreground'
 type Where = 'right' | 'down'
 
 export const MenuHeading = ({ children }: { children: ReactNode }) => <Menu.Label className="px-2.5 pb-1 pt-1.5 text-xs text-muted-foreground">{children}</Menu.Label>
+
+const Keys = ({ of }: { of: string }) => (
+  <span aria-hidden="true" className="ml-auto pl-4 text-xs text-muted-foreground">
+    {of}
+  </span>
+)
 
 /** On which side the next pane goes. The menu stays open for what goes there. */
 function SideChoice({ side, onSide }: { side: Where; onSide: (side: Where) => void }) {
@@ -60,6 +67,7 @@ export function SplitMenu({ session, view, editorFolder, className }: SplitMenuP
   const { many } = usePanePlace()
   const [side, setSide] = useState<Where>('right')
   const movesToTab = useRef(false)
+  const shown = useShownKeys()
   if (!useCanSplit()) return null
   const hasEditor = session && healthz?.editor?.installed && !serverOf(session.id)
   const target = session && editorTarget(session, editorFolder)
@@ -111,11 +119,13 @@ export function SplitMenu({ session, view, editorFolder, className }: SplitMenuP
           <DropdownMenuItem className={ITEM} onSelect={() => (movesToTab.current = true)}>
             <PanelTop aria-hidden="true" className={ICON} />
             To a new tab
+            <Keys of={shown('to a new tab')} />
           </DropdownMenuItem>
         )}
         <DropdownMenuItem className={ITEM} onSelect={() => askCommand('to a new window')}>
           <AppWindow aria-hidden="true" className={ICON} />
           To a new window
+          <Keys of={shown('to a new window')} />
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

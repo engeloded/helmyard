@@ -10,10 +10,14 @@ function isIdle(ws: Workspace, pane: number, command: Command): boolean {
       return ws.closed.length === 0
     case 'close':
       return !isSplit(ws)
-    case 'enlarge': {
+    case 'enlarge':
+    case 'to a new tab': {
       const own = tabOf(ws, pane)
       return !own || !hasMany(own)
     }
+    case 'next tab':
+    case 'previous tab':
+      return ws.tabs.length < 2
     case 'left':
     case 'right':
     case 'up':

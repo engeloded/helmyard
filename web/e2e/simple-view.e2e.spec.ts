@@ -217,7 +217,8 @@ test.describe('on a wide touchscreen', () => {
       // The roster can reorder as the fixture sessions settle.
       const ref = await links.last().getAttribute('data-item')
       const link = roster.locator(`a[data-item="${ref}"]`)
-      await link.scrollIntoViewIfNeeded()
+      // It does not retry by itself when the row moves to another group just then.
+      await expect(() => link.scrollIntoViewIfNeeded()).toPass()
       const trigger = link.locator('..').locator('[data-row-menu]')
       await expect(trigger).toBeVisible()
       const anchor = (await trigger.boundingBox())!
@@ -238,7 +239,7 @@ test.describe('on a wide touchscreen', () => {
       await pick(page, paneName)
       await expect(panes(page)).toHaveCount(2)
       await expectFocused(page, paneName)
-      await link.scrollIntoViewIfNeeded()
+      await expect(() => link.scrollIntoViewIfNeeded()).toPass()
       await start(await pointOf(link))
       await page.clock.runFor(600)
       await expect(menu).toBeVisible()

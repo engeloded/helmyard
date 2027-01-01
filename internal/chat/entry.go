@@ -216,6 +216,7 @@ type parsed struct {
 	cwd             string // where the agent was, "" when the line does not say
 	at              *time.Time
 	setup           Setup // what it says about how the agent runs
+	command         modelCommand
 	codexPhotos     *codexPhotoEntry
 	codexToolOutput bool
 }
