@@ -300,7 +300,7 @@ func TestMigration(t *testing.T) {
 		sent, sending := filepath.Join(o.data, "tasks", "boards", "sent"), filepath.Join(o.data, "tasks", "engine", "1", "taskctl.py")
 		write(t, sent, "no", 0o600)
 		write(t, sending, "import os, sys, time\nwhile not os.path.exists(sys.argv[-1]): time.sleep(0.1)\ntime.sleep(3)\nopen(sys.argv[-2], 'w').write('yes')\n", 0o600)
-		publisher := exec.Command("python3", "-I", sending, "publish", "--background", sent, o.path(".local", "share", "sessionbay", "ledger.db"))
+		publisher := exec.Command("python3", "-I", sending, "publish", "--background", sent, o.path(".local", "share", "sessionbay"))
 		check(t, publisher.Start())
 		t.Cleanup(func() { _ = publisher.Process.Kill() })
 		go func() { _ = publisher.Wait() }()
@@ -332,8 +332,8 @@ func TestMigration(t *testing.T) {
 			check(t, err)
 			return string(raw)
 		}
-		if got := read(".local", "share", "sessionbay", "tasks", "boards", "sent"); got != "yes" {
-			t.Error("the board was copied while it was published")
+		if got := read(".local", "share", "sessionbay", "tasks", "boards", "sent"); got != "yes" || !strings.Contains(out, "Waiting until a ticket board is published") {
+			t.Errorf("the board was copied while it was published: %q", got)
 		}
 		settings := read(".config", "sessionbay", "config.yaml")
 		for _, want := range []string{o.data[:len(o.data)-len("helmyard")] + "sessionbay/notes", "~/.config/sessionbay,", o.data + "-mine"} {

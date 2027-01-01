@@ -336,20 +336,19 @@ path_script() {
     } >"$work/paths.sed"
 }
 
-# publishing tells whether a process of the old ticket engine sends a board to its repository. It is no part
-# of the service, so it goes on when that has stopped.
-publishing() {
-    ps -A -ww -o command= | ENGINE="$old_data/tasks/engine/" REAL="$(cd "$old_data" && pwd -P)/tasks/engine/" awk '
-        (index($0, ENVIRON["ENGINE"]) || index($0, ENVIRON["REAL"])) && / publish --background/ { found = 1 } END { exit !found }'
-}
-
-# wait_published waits until the boards are still: a copy made while one is sent would not know what was sent.
+# wait_published waits until no process of the old ticket engine sends a board to its repository: a copy made
+# meanwhile would not know what was sent. Such a process is no part of the service, so it goes on when that has
+# stopped, and ends itself after 31 minutes.
 wait_published() {
     tries=0
-    while publishing; do
-        [ "$tries" != 0 ] || say "Waiting until a ticket board is published ..."
+    while :; do
+        processes=$(ps -A -ww -o command=) || { say "The processes cannot be listed, so a ticket board may be in use." >&2; return 1; }
+        printf '%s\n' "$processes" | ENGINE="$old_data/tasks/engine/" REAL="$(cd "$old_data" && pwd -P)/tasks/engine/" awk '
+            (index($0, ENVIRON["ENGINE"]) || index($0, ENVIRON["REAL"])) && / publish --background/ { found = 1 }
+            END { exit !found }' || return 0
+        [ "$tries" != 0 ] || say "Waiting until a ticket board is published. This can take as long as its push does ..."
         tries=$((tries + 1))
-        [ "$tries" -lt 300 ] || { say "A ticket board is still being published after 5 minutes." >&2; return 1; }
+        [ "$tries" -lt 1920 ] || { say "A ticket board is still being published." >&2; return 1; }
         sleep 1
     done
 }
@@ -357,6 +356,7 @@ wait_published() {
 # copy_data takes the data to the new folder, in place of what is there under the same names. With "trial"
 # it leaves out the ledger, which has the sessions.
 copy_data() {
+    wait_published
     for entry in "$old_data"/* "$old_data"/.[!.]*; do
         name=${entry##*/}
         case $name in
@@ -463,7 +463,6 @@ take_sessions() {
         fi
     done
     rm -f "${new_data:?}"/ledger.db*
-    wait_published
     copy_data all
     correct_paths
     for unit in $running_new; do start_unit "$unit"; done
