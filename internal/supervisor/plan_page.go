@@ -58,7 +58,8 @@ var (
 // readPlanPage reads the dialog of either agent. It reports false for any other screen. In a window
 // of few rows Claude leaves out choices, which clipped tells; without all of Codex's it is no dialog.
 func readPlanPage(v harness.Screen) (planPage, bool) {
-	rows := v.Rows()
+	// Without the line with a session's name: below the dialog there is nothing else.
+	rows := harness.AboveClosingRule(v.Rows())
 	for i := len(rows) - 1; i >= 0; i-- {
 		read := claudePlanPage
 		switch strings.TrimSpace(rows[i]) {
@@ -91,12 +92,9 @@ func claudePlanPage(above, below []string) (planPage, bool) {
 	}
 	// The cursor can stand where the arrow would. The line for the user's words is always the last.
 	p.clipped = p.clipped || p.own == 0
-	// Below the dialog there is nothing but the line with a session's name.
-	if end := slices.IndexFunc(footer, func(row string) bool { return strings.HasPrefix(row, harness.Rule) }); end >= 0 {
-		if plain(strings.Join(footer[end+1:], "")) != "" {
-			return planPage{}, false
-		}
-		footer = footer[:end]
+	// A rule below it is one of the message box: then the dialog is gone.
+	if slices.ContainsFunc(footer, func(row string) bool { return strings.HasPrefix(row, harness.Rule) }) {
+		return planPage{}, false
 	}
 	if !strings.HasPrefix(plain(strings.Join(footer, "")), "ctrl+gtoedit") {
 		return planPage{}, false

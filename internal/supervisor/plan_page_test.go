@@ -115,6 +115,16 @@ func TestReadPlanPageKnowsNothingElse(t *testing.T) {
 	if _, ok := readPlanPage(harness.Screen{Styled: good + "\n──────── the name ─\n"}); !ok {
 		t.Error("not with a name below it")
 	}
+	// Without its top the dialog is known by how it ends, also above a name that is cut off.
+	asks := slices.IndexFunc(rows, func(row string) bool { return strings.TrimSpace(row) == claudePlanAsks })
+	rule := asks
+	for !strings.HasPrefix(strings.TrimSpace(rows[rule]), harness.Rule) {
+		rule--
+	}
+	noTop := strings.Join(rows[rule:], "\n")
+	if _, ok := readPlanPage(harness.Screen{Styled: noTop + "\n a-name-too-long-for-the-screen… ─\n"}); !ok {
+		t.Error("not with a cut name below it")
+	}
 	for name, screen := range map[string]string{
 		"something below it":     good + "\n────────\n❯ \n────────",
 		"a choice out of sight":  strings.Replace(good, "1. Yes", "Yes", 1),

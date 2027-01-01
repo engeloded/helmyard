@@ -69,6 +69,12 @@ func sourceCopy(t *testing.T) string {
 	}
 	dir := t.TempDir()
 	for _, name := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
+		// A link stays one: it can lead to a folder.
+		if target, err := os.Readlink(filepath.Join("..", name)); err == nil {
+			check(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700))
+			check(t, os.Symlink(target, filepath.Join(dir, name)))
+			continue
+		}
 		raw, err := os.ReadFile(filepath.Join("..", name))
 		if os.IsNotExist(err) {
 			continue
