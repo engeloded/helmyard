@@ -136,7 +136,7 @@ export const TAILWIND_PALETTES = Object.freeze([
 
 // The color-bearing Tailwind utility prefixes this guard covers: fill states
 // (bg), text, border/ring accents, and SVG fill/stroke (graph/chart surfaces).
-const COLOR_UTILITY_PREFIXES = "bg|text|border|ring|fill|stroke";
+const COLOR_UTILITY_PREFIXES = "bg|text|border|ring|fill|stroke|from|via|to|shadow|outline|decoration|divide|accent|caret";
 const SHADES = "(?:50|100|200|300|400|500|600|700|800|900|950)";
 const PALETTE_ALT = TAILWIND_PALETTES.join("|");
 

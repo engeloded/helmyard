@@ -17,7 +17,7 @@
     "icons": "node scripts/icons.mjs",
     "editor-theme": "node scripts/editor-theme.mjs",
     "design-system:contrast": "node scripts/contrast-floor-lint.mjs",
-    "design-system:offtoken": "node scripts/offtoken-color-lint.mjs"
+    "design-system:offtoken": "node scripts/offtoken-color-lint.mjs && node scripts/status-box-lint.mjs"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "1.2.1",

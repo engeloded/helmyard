@@ -25,7 +25,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { STATUS_PAIRS } from "./status-tokens.mjs";
+import { STATUS_PAIRS, unsoundStatus } from "./status-tokens.mjs";
 
 const WEB_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -546,6 +546,10 @@ export function lintOpacityVariants(cssText, sourceFiles) {
 
 function main() {
   const css = readFileSync(INDEX_CSS, "utf8");
+  for (const what of unsoundStatus(css, paletteNames(css), parseScopedTokens, hslToRgb)) {
+    console.error(`[contrast-floor] FAIL ${what} (docs/design.md)`);
+    process.exitCode = 1;
+  }
   const { results, failures } = lintContrastFloor(css);
   for (const r of results) {
     const tag = r.pass ? "ok  " : "FAIL";

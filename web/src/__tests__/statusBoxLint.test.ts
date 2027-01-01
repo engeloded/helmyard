@@ -1,0 +1,50 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { findInSource, isStatusBox, lintStatusBoxes } from '../../scripts/status-box-lint.mjs'
+
+// The guard against a banner or a chip made by hand, and against a state that looks its own way on one
+// surface (docs/design.md).
+
+const boxes = (tsx: string) => findInSource('Example.tsx', tsx).boxes.map((box) => box.classes)
+
+describe('status-box-lint', () => {
+  it('the sources have none', () => {
+    expect(lintStatusBoxes('src')).toEqual([])
+  })
+
+  it.each([
+    ['a banner', '<p className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2">No</p>'],
+    ['a tint with room', "<div className={cn('px-4', bad && 'bg-warning-soft')} />"],
+    ['a constant that an element names', "const NOTE = 'px-2 py-1'\nconst x = <p className={cn(NOTE, 'bg-success-soft')} />"],
+    ['a map of looks', "const MARKS = { error: 'border-destructive-border text-destructive-text' }"],
+    ['an edge from a variable', '<span className="border border-[hsl(var(--news-border)/0.6)]" />'],
+  ])('fails on %s', (_, tsx) => {
+    expect(boxes(tsx)).toHaveLength(1)
+  })
+
+  it.each([
+    ['a progress segment', '<div className="h-full rounded-full bg-success" />'],
+    ['a row of a diff', "<span data-line={1} className={cn('pr-3', added && 'bg-success-soft')} />"],
+    ['a card that waits', '<section data-asks><h2 className="border-b bg-warning-soft px-4">Waiting</h2></section>'],
+    ['a control', '<Link to="/" className="border-warning-border bg-warning-soft px-2" />'],
+    ['words in a status colour', '<p className="px-2 text-warning-foreground">Careful</p>'],
+  ])('lets %s be', (_, tsx) => {
+    expect(boxes(tsx)).toEqual([])
+  })
+
+  it('names what to use instead', () => {
+    expect(isStatusBox('bg-news-soft px-2')).toBe(true)
+    const dir = mkdtempSync(path.join(tmpdir(), 'boxes-'))
+    writeFileSync(path.join(dir, 'Bad.tsx'), '<p className="bg-news-soft px-2">New</p>')
+    const [message] = lintStatusBoxes(dir)
+    rmSync(dir, { recursive: true })
+    expect(message).toMatch(/Bad\.tsx:1 .*Alert or Badge .*docs\/design\.md/)
+  })
+
+  it('fails on a state that looks its own way', () => {
+    const { looks } = findInSource('Example.tsx', '<><StateDot tone="live" label="" /><Badge variant="news">finished</Badge></>')
+    expect(looks).toHaveLength(2)
+  })
+})

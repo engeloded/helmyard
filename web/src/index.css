@@ -922,6 +922,16 @@
         --rim: 0 0% 0% / 0.04;
         --hairline: 0 0% 0% / 0.13;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.28);
+        --success: 152 50% 21%;
+        --success-soft: 150 28% 88%;
+        --success-border: 150 24% 52%;
+        --warning-soft: 40 55% 86%;
+        --warning-border: 38 60% 38%;
+        --destructive: 0 60% 42%;
+        --destructive-text: 0 65% 30%;
+        --destructive-soft: 0 48% 93%;
+        --destructive-border: 0 40% 60%;
+        --success-foreground: 0 0% 100%;
     }
 
     :root.dark[data-palette='paper'] {
@@ -952,6 +962,16 @@
         --hairline: 0 0% 100% / 0.11;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.95);
         --terminal-night: #0a0a0a;
+        --success: 150 38% 70%;
+        --success-soft: 150 20% 17%;
+        --success-border: 150 24% 40%;
+        --warning-soft: 36 32% 18%;
+        --warning-border: 38 45% 48%;
+        --destructive: 0 55% 40%;
+        --destructive-text: 0 85% 86%;
+        --destructive-soft: 0 30% 19%;
+        --destructive-border: 0 34% 46%;
+        --success-foreground: 150 60% 7%;
     }
 
     :root[data-palette='graphite'] {
@@ -982,6 +1002,16 @@
         --rim: 0 0% 0% / 0.04;
         --hairline: 0 0% 0% / 0.14;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.3);
+        --success: 152 50% 21%;
+        --success-soft: 150 28% 88%;
+        --success-border: 150 24% 52%;
+        --warning-soft: 40 55% 86%;
+        --warning-border: 38 60% 38%;
+        --destructive: 0 60% 42%;
+        --destructive-text: 0 65% 30%;
+        --destructive-soft: 0 48% 93%;
+        --destructive-border: 0 40% 60%;
+        --success-foreground: 0 0% 100%;
     }
 
     :root.dark[data-palette='graphite'] {
@@ -1012,6 +1042,16 @@
         --hairline: 0 0% 100% / 0.11;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.95);
         --terminal-night: #121212;
+        --success: 150 38% 70%;
+        --success-soft: 150 20% 17%;
+        --success-border: 150 24% 40%;
+        --warning-soft: 36 32% 18%;
+        --warning-border: 38 45% 48%;
+        --destructive: 0 55% 40%;
+        --destructive-text: 0 85% 86%;
+        --destructive-soft: 0 30% 19%;
+        --destructive-border: 0 34% 46%;
+        --success-foreground: 150 60% 7%;
     }
 }
 
