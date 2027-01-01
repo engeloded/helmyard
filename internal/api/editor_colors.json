@@ -248,7 +248,7 @@
       "terminal.ansiBrightMagenta": "#6a2277",
       "terminal.ansiCyan": "#016072",
       "terminal.ansiBrightCyan": "#004f61",
-      "terminal.ansiWhite": "#57616f",
+      "terminal.ansiWhite": "#dae2ed",
       "terminal.ansiBrightWhite": "#2e3c4d"
     },
     "dark": {
@@ -485,7 +485,7 @@
       "terminal.selectionBackground": "#00405cff",
       "terminalCursor.foreground": "#6bd8ff",
       "terminalCursor.background": "#06182e",
-      "terminal.ansiBlack": "#a3acb8",
+      "terminal.ansiBlack": "#242f3d",
       "terminal.ansiBrightBlack": "#a5b2c4",
       "terminal.ansiRed": "#ff96a1",
       "terminal.ansiBrightRed": "#ffa6b1",
@@ -752,7 +752,7 @@
       "terminal.ansiBrightMagenta": "#6a2277",
       "terminal.ansiCyan": "#00635e",
       "terminal.ansiBrightCyan": "#00524e",
-      "terminal.ansiWhite": "#55655b",
+      "terminal.ansiWhite": "#d8e5dd",
       "terminal.ansiBrightWhite": "#2b4034"
     },
     "dark": {
@@ -989,7 +989,7 @@
       "terminal.selectionBackground": "#184525ff",
       "terminalCursor.foreground": "#89e29d",
       "terminalCursor.background": "#081d12",
-      "terminal.ansiBlack": "#a1afa6",
+      "terminal.ansiBlack": "#213328",
       "terminal.ansiBrightBlack": "#a2b7aa",
       "terminal.ansiRed": "#ff9988",
       "terminal.ansiBrightRed": "#ffa998",
@@ -1256,7 +1256,7 @@
       "terminal.ansiBrightMagenta": "#7d1454",
       "terminal.ansiCyan": "#00635e",
       "terminal.ansiBrightCyan": "#00524e",
-      "terminal.ansiWhite": "#636151",
+      "terminal.ansiWhite": "#e4e2d4",
       "terminal.ansiBrightWhite": "#3f3b26"
     },
     "dark": {
@@ -1493,7 +1493,7 @@
       "terminal.selectionBackground": "#373f08ff",
       "terminalCursor.foreground": "#c3d670",
       "terminalCursor.background": "#1a180b",
-      "terminal.ansiBlack": "#adab9d",
+      "terminal.ansiBlack": "#312e1d",
       "terminal.ansiBrightBlack": "#b5b29c",
       "terminal.ansiRed": "#ff9988",
       "terminal.ansiBrightRed": "#ffa998",
@@ -1760,7 +1760,7 @@
       "terminal.ansiBrightMagenta": "#6a2277",
       "terminal.ansiCyan": "#006071",
       "terminal.ansiBrightCyan": "#004f60",
-      "terminal.ansiWhite": "#516469",
+      "terminal.ansiWhite": "#d5e5e9",
       "terminal.ansiBrightWhite": "#243f46"
     },
     "dark": {
@@ -1997,7 +1997,7 @@
       "terminal.selectionBackground": "#00464aff",
       "terminalCursor.foreground": "#3fe4ec",
       "terminalCursor.background": "#001c23",
-      "terminal.ansiBlack": "#9daeb3",
+      "terminal.ansiBlack": "#1b3237",
       "terminal.ansiBrightBlack": "#9cb6bd",
       "terminal.ansiRed": "#ff96a1",
       "terminal.ansiBrightRed": "#ffa6b1",
@@ -2264,7 +2264,7 @@
       "terminal.ansiBrightMagenta": "#6a2277",
       "terminal.ansiCyan": "#016072",
       "terminal.ansiBrightCyan": "#004f61",
-      "terminal.ansiWhite": "#605e6e",
+      "terminal.ansiWhite": "#e1dfed",
       "terminal.ansiBrightWhite": "#3b374c"
     },
     "dark": {
@@ -2501,7 +2501,7 @@
       "terminal.selectionBackground": "#3e325dff",
       "terminalCursor.foreground": "#d1b9ff",
       "terminalCursor.background": "#191130",
-      "terminal.ansiBlack": "#aba9b7",
+      "terminal.ansiBlack": "#2e2b3c",
       "terminal.ansiBrightBlack": "#b1aec3",
       "terminal.ansiRed": "#ff96a1",
       "terminal.ansiBrightRed": "#ffa6b1",
@@ -2768,7 +2768,7 @@
       "terminal.ansiBrightMagenta": "#741b67",
       "terminal.ansiCyan": "#006269",
       "terminal.ansiBrightCyan": "#005158",
-      "terminal.ansiWhite": "#606060",
+      "terminal.ansiWhite": "#e1e1e1",
       "terminal.ansiBrightWhite": "#3a3a3a"
     },
     "dark": {
@@ -3005,7 +3005,7 @@
       "terminal.selectionBackground": "#2f3f32ff",
       "terminalCursor.foreground": "#89e29d",
       "terminalCursor.background": "#0c0c0c",
-      "terminal.ansiBlack": "#ababab",
+      "terminal.ansiBlack": "#2e2e2e",
       "terminal.ansiBrightBlack": "#b1b1b1",
       "terminal.ansiRed": "#ff9795",
       "terminal.ansiBrightRed": "#ffa7a4",
@@ -3272,7 +3272,7 @@
       "terminal.ansiBrightMagenta": "#741b67",
       "terminal.ansiCyan": "#006269",
       "terminal.ansiBrightCyan": "#005158",
-      "terminal.ansiWhite": "#606060",
+      "terminal.ansiWhite": "#e1e1e1",
       "terminal.ansiBrightWhite": "#3a3a3a"
     },
     "dark": {
@@ -3509,7 +3509,7 @@
       "terminal.selectionBackground": "#323b4aff",
       "terminalCursor.foreground": "#9ccaff",
       "terminalCursor.background": "#171717",
-      "terminal.ansiBlack": "#ababab",
+      "terminal.ansiBlack": "#2e2e2e",
       "terminal.ansiBrightBlack": "#b1b1b1",
       "terminal.ansiRed": "#ff9795",
       "terminal.ansiBrightRed": "#ffa7a4",

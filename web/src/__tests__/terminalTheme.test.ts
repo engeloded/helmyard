@@ -32,7 +32,11 @@ it.each(EVERY)('is comfortable to read in $palette, $mode', ({ palette, mode }) 
   const { band } = colours(palette, mode)
   expect(minimumContrastRatio).toBe(4.5)
   const grounds = { background: theme.background!, selection: theme.selectionBackground!, band }
-  for (const name of ['foreground', ...ANSI] as const) {
+  // Programs paint with this one. As text it is lifted by the ratio above.
+  const paint = mode === 'dark' ? 'black' : 'white'
+  expect(contrast(theme[paint]!, theme.background!)).toBeLessThan(1.6)
+  expect(contrast(theme.foreground!, theme[paint]!)).toBeGreaterThanOrEqual(7)
+  for (const name of ['foreground', ...ANSI.filter((each) => each !== paint)] as const) {
     const ink = theme[name as keyof typeof theme] as string
     expect(ink, name).toMatch(/^#[0-9a-f]{6}$/)
     for (const [ground, under] of Object.entries(grounds)) expect(contrast(ink, under), `${name} on ${ground}`).toBeGreaterThanOrEqual(4.5)

@@ -91,10 +91,11 @@ export function colours(name, mode) {
     scrollbarSliderHoverBackground: thumb(0.08),
     scrollbarSliderActiveBackground: thumb(0.14),
     overviewRulerBorder: '#00000000',
-    // Black and white are grounds to programs, and text to others: both can be read as text.
-    black: night ? oklch(0.74, tint(0.02), hue) : oklch(0.22, tint(0.03), hue),
+    // Programs paint with black by night and white by day, so these are grounds near the terminal's own.
+    // As text, xterm's minimumContrastRatio lifts them.
+    black: night ? oklch(0.3, tint(0.03), hue) : oklch(0.22, tint(0.03), hue),
     brightBlack: dim,
-    white: night ? oklch(0.87, tint(0.015), hue) : oklch(0.49, tint(0.025), hue),
+    white: night ? oklch(0.87, tint(0.015), hue) : oklch(0.91, tint(0.018), hue),
     brightWhite: night ? oklch(0.97, tint(0.008), hue) : oklch(0.35, tint(0.035), hue),
     ...inks,
   }
