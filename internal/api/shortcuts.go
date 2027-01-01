@@ -27,6 +27,16 @@ var (
 		`Slash|Backslash|IntlBackslash|Comma|Period|Semicolon|Quote|Backquote|Minus|Equal)\z`)
 )
 
+// preferenceTable has what the user chose and the server keeps: the kinds of alert and the keys of commands.
+func (s *Server) preferenceTable() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/notifications/kinds":   s.listAlertKinds,
+		"PATCH /api/notifications/kinds": s.setAlertKind,
+		"GET /api/shortcuts":             s.listShortcuts,
+		"PATCH /api/shortcuts":           s.changeShortcuts,
+	}
+}
+
 // shortcuts are the keys of each command that has other ones than by default.
 type shortcuts map[string][]string
 

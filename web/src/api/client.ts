@@ -827,6 +827,14 @@ export async function setAlertSwitch(kind: AlertKind, on: boolean): Promise<Aler
   return (await change<{ items: AlertSwitch[] }>('PATCH', '/notifications/kinds', { kind, on })).items
 }
 
+/** The keys that the user gave to commands, for each kind of keyboard, as they are kept. */
+export const getShortcuts = (): Promise<unknown> => get('/shortcuts')
+
+/** Gives commands other keys, null for the ones they have by default; or resets a whole keyboard. Returns
+ *  what is kept then. */
+export const changeShortcuts = (keyboard: 'mac' | 'other', changes: Record<string, readonly string[] | null> | null): Promise<unknown> =>
+  change('PATCH', '/shortcuts', changes ? { keyboard, changes } : { keyboard, reset: true })
+
 export function getPushKey(): Promise<{ public_key: string }> {
   return get('/push/key')
 }
