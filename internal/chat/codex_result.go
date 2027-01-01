@@ -30,11 +30,32 @@ func (e *exitCode) UnmarshalJSON(raw []byte) error {
 // cannot be shown.
 func codexMCP(item codexItem) []Entry {
 	text, photos, lost := codexMCPResult(item.Result)
-	e := Entry{Kind: KindTool, Tool: newTool(item.ID, VerbOther, item.Server+": "+item.Tool), Result: codexOutput(item, text), photos: photos}
+	r := codexOutput(item, text)
+	if r.Status == StatusFailed && (len(item.Result) == 0 || string(item.Result) == "null") {
+		reason := codexError(item.Error)
+		if reason == "" {
+			lost = []Entry{unknownEntry(UnknownShape)}
+		}
+		r = codexOutput(item, reason)
+	}
+	e := Entry{Kind: KindTool, Tool: newTool(item.ID, VerbOther, item.Server+": "+item.Tool), Result: r, photos: photos}
 	if item.Server == "" || item.Tool == "" { // half a name
 		lost = append(lost, unknownEntry(UnknownShape))
 	}
 	return append([]Entry{e}, lost...)
+}
+
+// codexError is why a call failed: a text, or a message, "" for neither.
+func codexError(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var failure struct {
+		Message string `json:"message"`
+	}
+	decode(raw, &failure)
+	return failure.Message
 }
 
 // codexMCPResult reads what a server gave back: a text, or blocks of content.

@@ -57,7 +57,7 @@ export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: C
 export const ChatEdit = createContext<((entry: ChatEntry) => void) | null>(null)
 
 /** Editing replaces text only. A command is no message. */
-const isEditable = ({ text, photos }: ChatEntry) => Boolean(text) && !photos && !/^[/!]/.test(text!)
+const isEditable = ({ text, photos, beside }: ChatEntry) => Boolean(text) && !photos && !beside && !/^[/!]/.test(text!)
 
 /** The time stands beside a text that leaves room for it, and else below: it never makes the text
  *  narrower, which would break its words. */
