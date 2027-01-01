@@ -155,6 +155,7 @@ type Supervisor struct {
 	said     commandAnswers
 	menus    openedMenus // that commands from Chat opened
 	lines    heldLines   // that wait until the agent is free
+	doubts   doubts      // messages that may still turn out to have arrived
 	// inServers has a serversOpen for each session whose menu of MCP servers may be open.
 	inServers sync.Map
 	// markKey is for pageMark.

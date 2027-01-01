@@ -304,7 +304,6 @@ func isClaudesOwn(b claudeBlock) bool {
 
 var (
 	reminder    = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
-	pastedMark  = regexp.MustCompile(`</?pasted_content\b[^>]*>\n?`)
 	commandName = regexp.MustCompile(`(?s)<command-name>(.*?)</command-name>`)
 	shellLine   = regexp.MustCompile(`(?s)^<bash-input>(.*)</bash-input>\s*$`)
 	commandArgs = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
@@ -379,7 +378,7 @@ func claudeMessage(blocks []claudeBlock) parsed {
 				texts = append(texts, strings.TrimSpace(text))
 			}
 		default:
-			text := pastedMark.ReplaceAllString(reminder.ReplaceAllString(b.Text, ""), "")
+			text := transcript.WithoutPastes(reminder.ReplaceAllString(b.Text, ""))
 			if text = strings.TrimSpace(text); text != "" {
 				texts = append(texts, text)
 			}
