@@ -199,7 +199,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await expect(page.getByText(agent === 'claude' ? 'Applied.' : /holds text that was not sent/)).toBeVisible()
           await shot('not-now')
           expect(onScreen(talk)).toContain('half a word')
-          await page.keyboard.press('Escape')
+          await close()
           if (agent === 'claude') {
             // The key leaves no note in the conversation: loaded again, the page goes by the screen.
             await page.reload()
