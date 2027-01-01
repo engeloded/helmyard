@@ -21,10 +21,10 @@ from helmyard_tasks.graph import canonical_root
 from helmyard_tasks.ids import TicketIds
 from helmyard_tasks.model import TERMINAL_STATUSES, VALID_TRANSITIONS, Ticket, TicketStatus, TicketType
 from helmyard_tasks.restructure_plan import CLOSE, EPIC, KEEP, LISTS, Change, Merge, Move, Operation, Part, Request, Split
-from helmyard_tasks.restructure_result import ROWS, Board, Result, loops
+from helmyard_tasks.restructure_result import ROWS, Board, Result, Stale, loops
 from helmyard_tasks.settings import Project
 from helmyard_tasks.ticket_check import ALL_KINDS, as_file, findings
-from helmyard_tasks.ticket_file import REPLACED_BY, fields_of, parse_meta, render
+from helmyard_tasks.ticket_file import REPLACED_BY, author_text, fields_of, parse_meta, render
 
 
 class _Refused(ValueError):
@@ -59,6 +59,7 @@ class _State:
     touched: frozenset[str] = frozenset()
     named: frozenset[str] = frozenset()
     notes: tuple[str, ...] = ()
+    stale: tuple[Stale, ...] = ()
 
     @property
     def ids(self) -> TicketIds:
@@ -68,6 +69,7 @@ class _State:
         self, *, tickets: Mapping[str, Ticket] | None = None, members: Mapping[str, tuple[str, ...]] | None = None,
         made: Mapping[str, str | None] | None = None, texts: Mapping[str, _Text] | None = None,
         changed: Iterable[str] = (), touched: Iterable[str] = (), named: Iterable[str] = (), notes: Iterable[str] = (),
+        stale: Iterable[Stale] = (),
     ) -> _State:
         return dataclasses.replace(
             self, tickets={**self.tickets, **(tickets or {})},
@@ -75,6 +77,7 @@ class _State:
             made={**self.made, **(made or {})}, texts={**self.texts, **(texts or {})},
             changed=self.changed | set(changed), touched=self.touched | set(touched),
             named=self.named | set(named), notes=(*self.notes, *notes),
+            stale=(*self.stale, *stale),
         )
 
     def id_of(self, given: str) -> str:
@@ -318,14 +321,47 @@ def _change(state: _State, asked: Change) -> _State:
         texts = {tickets[0]: _Text(asked.set["body"])}
     return state.plus(
         tickets={one: _changed(state, state.tickets[one], asked) for one in tickets}, texts=texts,
-        changed=tickets, touched=tickets,
+        changed=tickets, touched=tickets, stale=_stale(state, tickets, asked),
+    )
+
+
+def _stale(state: _State, tickets: Iterable[str], asked: Change) -> Iterator[Stale]:
+    """The fields that somebody else changed since the caller looked. One that has the wanted
+    value already is none."""
+    for name, was in asked.was.items():
+        for ticket_id in tickets:
+            now = _shown(state, state.tickets[ticket_id], name)
+            wanted = asked.set[name]
+            if name == "component":
+                wanted = state.project.components.normalize(wanted)
+            if _compared(now) not in (_compared(was), _compared(getattr(wanted, "value", wanted))):
+                yield Stale(ticket_id, name, now)
+
+
+def _shown(state: _State, ticket: Ticket, name: str) -> str:
+    """A field as ``read`` tells it, and of the text what the author wrote."""
+    if name == "body":
+        given = state.texts.get(ticket.id, _Text()).given
+        return given if given is not None else author_text(state.ids, ticket)[0]
+    value = getattr(ticket, name)
+    return state.project.components.normalize(value) if name == "component" else getattr(value, "value", value)
+
+
+def _compared(text: str) -> str:
+    return document_edit.plain_line_ends(text).strip()
+
+
+def _can_go(ticket: Ticket, status: TicketStatus) -> bool:
+    """The steps that ``update``, ``archive``, ``reject`` and ``reopen`` take."""
+    return status in VALID_TRANSITIONS.get(ticket.status, set()) or (
+        ticket.status is TicketStatus.DONE and status is TicketStatus.IN_PROGRESS
     )
 
 
 def _changed(state: _State, ticket: Ticket, asked: Change) -> Ticket:
     values = {name: value for name, value in asked.set.items() if name not in ("body", *LISTS)}
     status = values.get("status", ticket.status)
-    if status is not ticket.status and status not in VALID_TRANSITIONS.get(ticket.status, set()):
+    if status is not ticket.status and not _can_go(ticket, status):
         raise _Refused(f"{ticket.id} cannot go from {ticket.status.value} to {status.value}")
     if values.get("type", TicketType.EPIC) is not TicketType.EPIC and ticket.id in state.members:
         raise _Refused(f"{ticket.id} has members, so it has to stay an Epic")
@@ -506,6 +542,7 @@ def _finished(state: _State, request: Request, active: Collection[str]) -> Resul
         ticket_id for ticket_id in sorted(touched & set(stored))
         if stored[ticket_id].ticket.status is TicketStatus.IN_PROGRESS and ticket_id not in active
     )
+    problems += [f"{one.id}: its {one.field} was changed meanwhile" for one in state.stale]
     if missing:
         problems.append(f"in progress, and not named in active: {', '.join(missing)}")
     after = {**{key: one.ticket for key, one in stored.items()}, **tickets}
@@ -520,7 +557,7 @@ def _finished(state: _State, request: Request, active: Collection[str]) -> Resul
         problems.append("the plan changes nothing")
     return Result(
         state.project, state.board, request, tickets, members, state.made, frozenset(touched), state.named,
-        frozenset(dated), missing, tuple(notes), tuple(problems),
+        frozenset(dated), missing, tuple(notes), tuple(problems), state.stale,
     )
 
 

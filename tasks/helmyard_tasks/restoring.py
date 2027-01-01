@@ -16,8 +16,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from helmyard_tasks import backups, database, export, history, projects, publication_check
+from helmyard_tasks import backups, change_log, database, export, history, projects, publication_check
 from helmyard_tasks import publication_state as state
+from helmyard_tasks.change_log import Log
 from helmyard_tasks.database import Busy, Database, Transaction
 from helmyard_tasks.errors import BoardError, ProjectChoiceError
 from helmyard_tasks.export import Stored
@@ -62,6 +63,8 @@ class _Source:
     settings: dict[str, Any] = field(default_factory=dict)
     #: Those of a commit, to compare the new board with.
     files: dict[str, bytes | None] | None = None
+    #: What was noted of the changes. A repository has none of it.
+    log: Log | None = None
 
 
 @dataclass(frozen=True)
@@ -151,7 +154,7 @@ def _from_backup(path: Path, scratch: Path) -> _Source:
         settings = json.loads(known.settings)[1] if known.settings else "{}"
         return _Source(
             f"the backup {path}", owner, project.ids, SqliteBackend(copy, project).stored(tx), known.changes,
-            json.loads(settings),
+            json.loads(settings), log=change_log.whole(tx),
         )
 
 
@@ -293,6 +296,7 @@ def _make(path: Path, target: Project, source: _Source) -> None:
                 {ticket_id: one.members for ticket_id, one in by_id.items() if one.members},
                 {ticket_id: one.detail for ticket_id, one in by_id.items() if one.detail is not None},
                 revisions={ticket_id: one.revision for ticket_id, one in by_id.items()}, changes=source.changes,
+                log=source.log,
             )
         except (ValueError, TypeError) as exc:
             raise BoardError(f"{source.what} cannot be made a board: {exc}") from exc
@@ -302,6 +306,8 @@ def _make(path: Path, target: Project, source: _Source) -> None:
                 wrong += publication_check.check_restored(tx, target.portable, source.files)
             if backend.stored(tx) != source.stored:
                 wrong.append("the new board holds something else than its source")
+            if source.log is not None and change_log.whole(tx) != source.log:
+                wrong.append("the new board has another log of changes than its source")
         if wrong:
             more = f", and {len(wrong) - 10} more" if len(wrong) > 10 else ""
             raise BoardError(f"{source.what} was not restored, as it is not sound: {'; '.join(wrong[:10])}{more}")

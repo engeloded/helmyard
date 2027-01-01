@@ -178,6 +178,13 @@ def _add_writes(sub, project: Project) -> None:
     create.add_argument("--labels", default="", help=labels_help)
     create.add_argument("--allowed-models", default="", help=models_help)
     _no_commit(create)
+    create_from = sub.add_parser("create-from", help="create a new ticket whose fields are JSON, for long texts")
+    create_from.add_argument(
+        "file", metavar="FILE",
+        help="the file, or - for standard input: title, type, priority, component and effort, and any of status, body, "
+        "related, classification, and the lists depends_on, labels and allowed_models",
+    )
+    _no_commit(create_from)
 
     chunk = sub.add_parser("chunk-create", help="create an Epic that bundles tickets into one feature")
     chunk.add_argument("--members", required=True, help=ids)
@@ -214,7 +221,7 @@ def _add_writes(sub, project: Project) -> None:
         "restructure", help="merge, split, move and change tickets in one step: look first, then do it",
         description="The plan is JSON: {\"operations\": [...], \"active\": [ids]}. The operations are "
         "merge {tickets, into}, split {ticket, original: close|keep|epic, parts}, move {tickets, to, from, before} and "
-        "change {tickets, set, add, remove}. Without --apply nothing is changed: it tells what would happen and "
+        "change {tickets, set, add, remove, was}. Without --apply nothing is changed: it tells what would happen and "
         "gives the code for --expect. Tickets in progress have to be named in active. There is no undo.",
     )
     restructure.add_argument("plan", metavar="FILE", help="the file with the plan, or - for standard input")
@@ -268,6 +275,7 @@ def _add_reads(sub, project: Project) -> None:
         ("test-labels", "show what to give the project's test runner for a ticket's test labels"),
         ("chunk-members", "show the tickets that an Epic bundles"),
         ("history", "print the long text of a ticket that was shortened"),
+        ("log", "show what changed in a ticket, the newest first (databases only)"),
         ("is-blocked", "show whether a ticket waits for one that is not Done; a rejected one blocks too"),
     ):
         sub.add_parser(name, help=text).add_argument("ticket_id")
