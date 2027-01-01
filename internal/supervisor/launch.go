@@ -422,7 +422,7 @@ func (s *Supervisor) withLease(ctx context.Context, renew func() error, do func(
 	return err
 }
 
-// awaitConversation gives a new Codex conversation a moment to show its id. Reconcile looks
+// awaitConversation gives a new Codex conversation a moment to show its id. LearnConversations looks
 // again later, so nothing is wrong when it does not.
 func (s *Supervisor) awaitConversation(ctx context.Context, row store.Session, runID string) store.Session {
 	for range captureTries {

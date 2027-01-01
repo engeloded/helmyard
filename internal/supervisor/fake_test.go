@@ -61,6 +61,7 @@ const (
 	childEnv    = "FAKE_CHILDREN" // the agent starts commands that leave its process tree
 	deafEnv     = "FAKE_DEAF"     // the agent takes a message and begins no turn
 	secretEnv   = "FAKE_SECRET"
+	untilEnv    = "FAKE_UNTIL" // Codex begins its conversation once this file is there
 )
 
 // agentStart is what an agent logs when it starts.
@@ -248,6 +249,11 @@ var codexHeld *os.File
 func fakeCodex(args []string) string {
 	dir := filepath.Join(fakeDir(store.HarnessCodex), "sessions", "2026", "01", "02")
 	must(os.MkdirAll(dir, 0o700))
+	for begins := os.Getenv(untilEnv); begins != ""; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(begins); err == nil {
+			break
+		}
+	}
 	id := after(args, "resume")
 	fresh := id == ""
 	if fresh {
