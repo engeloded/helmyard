@@ -306,6 +306,7 @@ func TestOnlyNewLinesAreRead(t *testing.T) {
 	// A shorter file is another one.
 	r.file("t.jsonl", asked(-time.Second, "q1"))
 	r.one()
+	r.sessions = nil
 	r.mark(marker.Marker{Transcript: path})
 	r.asks()
 	if len(r.w.cache) != 0 {

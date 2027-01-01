@@ -1,6 +1,8 @@
 package watcher
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -82,6 +84,62 @@ func TestBackgroundWorkIsTold(t *testing.T) {
 	r.file("t.jsonl", said(-time.Second, "done"))
 	if snap = r.w.Refresh(r.sessions); snap.Background["row"] {
 		t.Fatalf("snapshot = %+v", snap)
+	}
+}
+
+// Claude's Stop hook says at once that the turn is over, and only a minute later a notice that it waits.
+func TestBackgroundWorkIsToldFromTheEndOfTheTurn(t *testing.T) {
+	r := newRig(t)
+	started := `{"type":"user","timestamp":"` + at(-time.Minute) + `","toolUseResult":{"backgroundTaskId":"b1"}}`
+	told := func(when string, want bool) {
+		t.Helper()
+		if snap := r.w.Refresh(r.sessions); snap.Background["row"] != want || len(snap.Asks) != 0 {
+			t.Fatalf("%s: %+v", when, snap)
+		}
+	}
+	path := r.file("t.jsonl", started, said(-time.Second, "waiting for it"))
+	r.mark(marker.Marker{Transcript: path})
+	told("after Stop", true)
+
+	later := r.file("later.jsonl", started, said(time.Second, "the user typed /model"))
+	r.mark(marker.Marker{Transcript: later, Asks: marker.Message})
+	told("after a line that is newer than the marker", true)
+
+	r.mark(marker.Marker{Transcript: path})
+	r.sessions[0].RunStarted = t0.Add(-time.Second)
+	told("what an earlier run started is gone with it", false)
+
+	r.sessions[0].RunStarted = t0.Add(-time.Hour)
+	r.mark(marker.Marker{Transcript: r.file("done.jsonl", said(-time.Second, "done"))})
+	told("nothing runs", false)
+}
+
+// A subagent that ended is called again by the work it left running, and then calls the session.
+func TestBackgroundWorkOfASubagentIsTold(t *testing.T) {
+	r := newRig(t)
+	path := r.file("t.jsonl", said(-time.Second, "the subagent still waits"))
+	if err := os.MkdirAll(filepath.Join(r.dir, "t", "subagents"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	started := `{"type":"user","isSidechain":true,"timestamp":"` + at(-time.Minute) + `","toolUseResult":{"backgroundTaskId":"b1"}}`
+	helper := filepath.Join("t", "subagents", "agent-a1.jsonl")
+	r.file(helper, started)
+	r.recent(helper)
+	r.mark(marker.Marker{Transcript: path, Asks: marker.Message})
+	if snap := r.w.Refresh(r.sessions); !snap.Background["row"] || len(snap.Asks) != 0 {
+		t.Fatalf("while it runs: %+v", snap)
+	}
+	r.file(helper, started, `{"type":"user","isSidechain":true,"timestamp":"`+at(-time.Second)+`","message":{"role":"user","content":"<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>"}}`)
+	r.recent(helper)
+	if snap := r.w.Refresh(r.sessions); snap.Background["row"] || len(snap.Asks) != 1 {
+		t.Fatalf("once it ended: %+v", snap)
+	}
+}
+
+// recent dates a file by the clock of the rig.
+func (r *rig) recent(name string) {
+	if err := os.Chtimes(filepath.Join(r.dir, name), now, now); err != nil {
+		r.t.Fatal(err)
 	}
 }
 
