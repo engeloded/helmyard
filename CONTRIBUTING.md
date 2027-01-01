@@ -104,7 +104,8 @@ Branch off `develop`, the default branch, and open the pull request against it. 
 changes for the user, how you tested it and what you did not test. Commit messages start with a type, such as
 `fix: Chat keeps its place when a photo loads`.
 
-A pull request can be merged when the check `ci` is green. It stands for all the others, which also run every night on
+A pull request can be merged when the checks `ci` and `CodeQL` are green. `CodeQL` is what code scanning says about
+the change. `ci` stands for all the others, which also run every night on
 `develop`:
 
 | Jobs | What they do |
