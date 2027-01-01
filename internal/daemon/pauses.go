@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/store"
@@ -33,7 +34,8 @@ func (p *pauses) look(transcript func(store.Session) (string, error), rows []sto
 			continue
 		}
 		key := row.ID + "|" + row.ConversationID
-		file := p.files[key].read(transcript, row)
+		var file limitFile // as one that cannot be read, after a panic
+		_ = guard.Do("looking for a limit", func() error { file = p.files[key].read(transcript, row); return nil })
 		if file.path == "" {
 			continue
 		}

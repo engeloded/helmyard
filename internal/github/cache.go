@@ -283,11 +283,15 @@ func (c *Cache) Step(ctx context.Context) {
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	c.running, c.forced, c.last, c.cancel = true, false, now, cancel
 	gen := c.gen
 	c.mu.Unlock()
-
+	defer func() { // also after a panic
+		cancel()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.running, c.cancel = false, nil
+	}()
 	found, failed := c.client.read(ctx)
 
 	c.applying.Lock()
@@ -416,13 +420,14 @@ func (c *Cache) take(found answer) {
 	moved := c.problem != nil || c.data.FetchedAt.IsZero() || next.Login != c.data.Login || next.Truncated != c.data.Truncated ||
 		next.Partial != c.data.Partial || !reflect.DeepEqual(next.Items, c.data.Items)
 
-	c.mu.Unlock()
-	if err := save(c.file, cacheFile{next, kept, left}); err != nil {
-		log.Printf("github: the list of pull requests is not saved: %v", err)
-	}
-	c.alerts(alerts)
-	c.mu.Lock()
-
+	func() {
+		c.mu.Unlock()
+		defer c.mu.Lock() // also after a panic, since Step lets go of it
+		if err := save(c.file, cacheFile{next, kept, left}); err != nil {
+			log.Printf("github: the list of pull requests is not saved: %v", err)
+		}
+		c.alerts(alerts)
+	}()
 	c.data, c.memory, c.gaps, c.every = next, kept, left, every
 	c.problem, c.waits, c.failures, c.logged = nil, false, 0, ""
 	if moved {
