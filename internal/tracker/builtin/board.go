@@ -143,7 +143,7 @@ func (s *snapshot) values(of func(*wireTicket) []string) []string {
 	seen := map[string]bool{}
 	for i := range s.Tickets {
 		for _, value := range of(&s.Tickets[i]) {
-			if value = tracker.Clean(value, tracker.MaxWord); value != "" && !seen[value] {
+			if value != "" && !seen[value] && tracker.Clean(value, tracker.MaxWord) == value {
 				seen[value] = true
 				out = append(out, value)
 			}

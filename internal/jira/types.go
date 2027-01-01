@@ -37,10 +37,13 @@ type Issue struct {
 	Status         string   `json:"status,omitempty"`
 	StatusCategory string   `json:"status_category,omitempty"`
 	Labels         []string `json:"labels,omitempty"`
-	Parent         string   `json:"parent,omitempty"`
-	Priority       string   `json:"priority,omitempty"`
-	Assignee       string   `json:"assignee,omitempty"`
-	Updated        string   `json:"updated,omitempty"`
+	// LabelNames and MoreLabels are what tracker.Entries says of them.
+	LabelNames map[string]string `json:"label_names,omitempty"`
+	MoreLabels bool              `json:"more_labels,omitempty"`
+	Parent     string            `json:"parent,omitempty"`
+	Priority   string            `json:"priority,omitempty"`
+	Assignee   string            `json:"assignee,omitempty"`
+	Updated    string            `json:"updated,omitempty"`
 	// Seen stands for the exact title where Title is not all of it. See tracker.Seen.
 	Seen string `json:"seen,omitempty"`
 	// Links are the tickets that it blocks or that block it.
@@ -141,10 +144,8 @@ func issues(wire []wireIssue) []Issue {
 		if ValidKey(f.Parent.Key) && f.Parent.Key != w.Key {
 			i.Parent = f.Parent.Key
 		}
-		for _, label := range f.Labels[:min(len(f.Labels), maxLabels)] {
-			if label = Clean(label, maxText); label != "" {
-				i.Labels = append(i.Labels, label)
-			}
+		if len(f.Labels) > 0 {
+			i.Labels, i.LabelNames, i.MoreLabels = tracker.Entries(f.Labels)
 		}
 		i.Updated = Clean(f.Updated, maxText)
 		if seen := tracker.Seen(f.Summary, i.Title); seen != i.Title {

@@ -166,16 +166,16 @@ func (c *Client) Make(ctx context.Context, login Login, fields map[string]any) (
 }
 
 // Say adds a comment, whose text is in Atlassian's document format. Jira answers with the comment
-// as it is stored; without it nobody knows whether it is.
-func (c *Client) Say(ctx context.Context, login Login, key string, body any) error {
+// as it is stored, which is returned; without it nobody knows whether it is.
+func (c *Client) Say(ctx context.Context, login Login, key string, body any) (json.RawMessage, error) {
 	var made wireNote
 	if err := c.send(ctx, login, http.MethodPost, issuePath(key, "comment"), map[string]any{"body": body}, &made); err != nil {
-		return err
+		return nil, err
 	}
 	if made.ID == "" || len(made.Body) == 0 || string(made.Body) == "null" {
-		return failed(ReasonBadAnswer)
+		return nil, failed(ReasonBadAnswer)
 	}
-	return nil
+	return made.Body, nil
 }
 
 // send is do for what changes something. A nil *Error does not become an error that is not nil.

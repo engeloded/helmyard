@@ -53,6 +53,15 @@ describe('fields', () => {
     expect(bulkChanges([a, b], labels, 'remove', 'red')).toEqual([{ key: 'A-1', field: 'labels', remove: 'red' }])
   })
 
+  it('tells a label that only looks the same apart, and asks where not all are shown', () => {
+    const [a, b, c] = [taskOf('A-1', { labels: ['stop'], names: { labels: { stop: 'stop!' } } }), taskOf('A-2', { labels: ['x'], more: ['labels'] }), taskOf('A-3')]
+    const labels = field('labels', 'list')
+    expect(bulkChanges([a, b, c], labels, 'remove', 'stop')).toEqual([{ key: 'A-1', field: 'labels', remove: 'stop!' }, { key: 'A-2', field: 'labels', remove: 'stop' }])
+    expect(bulkChanges([a], labels, 'add', 'stop')).toEqual([{ key: 'A-1', field: 'labels', add: 'stop' }])
+    expect(offersOf(boardOf(), 'labels', [a])).toEqual(['red', 'blue'])
+    expect(offersOf(boardOf(), 'labels', [a], 'remove')).toEqual(['stop'])
+  })
+
   it('shows the fields that only one source has', () => {
     const task = detailOf(taskOf('A-1', { extra: { effort: ['M'] }, type: 'Bug', priority: { name: 'P1', rank: 1 } }), { depends_on: [{ key: 'A-2', entry: 'A-2 (first)' }, { key: '', entry: 'a review' }] })
     expect(['effort', 'type', 'priority', 'none'].map((id) => shownValue(task, id))).toEqual(['M', 'Bug', 'P1', ''])

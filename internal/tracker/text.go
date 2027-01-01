@@ -51,13 +51,35 @@ func Clean(text string, limit int) string {
 
 // Words cleans a list of short texts and leaves out the empty and the repeated.
 func Words(words []string) []string {
-	out := []string{}
-	for _, word := range words {
-		if word = Clean(word, MaxWord); word != "" && !slices.Contains(out, word) && len(out) < MaxWords {
-			out = append(out, word)
+	shown, _, _ := Entries(words)
+	return shown
+}
+
+// Entries is Words, and also says what the shown words stand for. names holds, by the word shown,
+// the exact entry where that is another one. more says that an entry is not shown: there are too
+// many, or two look the same.
+func Entries(exact []string) (shown []string, names map[string]string, more bool) {
+	shown = []string{}
+	for _, one := range exact {
+		word := Clean(one, MaxWord)
+		if word == "" || slices.Contains(shown, word) || len(shown) >= MaxWords {
+			more = true
+			continue
+		}
+		shown = append(shown, word)
+		if word != one {
+			if names == nil {
+				names = map[string]string{}
+			}
+			names[word] = one
 		}
 	}
-	return out
+	return shown, names, more
+}
+
+// Plain are the words that are shown as they are, and so can be offered to be added.
+func Plain(words []string) []string {
+	return slices.DeleteFunc(slices.Clone(words), func(word string) bool { return Clean(word, MaxWord) != word })
 }
 
 // Prose makes Markdown of others safe to hand on: line ends become \n, and control and bidi

@@ -273,3 +273,9 @@ func document(text string) any {
 	}
 	return m{"type": "doc", "version": 1, "content": content}
 }
+
+// same reports that Jira has a document as it was sent.
+func same(stored json.RawMessage, sent any) bool {
+	raw, err := json.Marshal(sent)
+	return err == nil && markdown(stored) == markdown(raw)
+}

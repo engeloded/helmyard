@@ -88,12 +88,16 @@ type names struct {
 	Nodes []label `json:"nodes"`
 }
 
-func (n names) list() []string {
+// unread says that GitHub gave no answer to this part of the question, which is not an empty list.
+func (n names) unread() bool { return n.Nodes == nil }
+
+// raw are the labels exactly as GitHub has them.
+func (n names) raw() []string {
 	var out []string
 	for _, one := range n.Nodes {
 		out = append(out, one.Name)
 	}
-	return tracker.Words(out)
+	return out
 }
 
 type reference struct {
@@ -188,17 +192,17 @@ type issue struct {
 
 const refFields = `number title url state stateReason repository{nameWithOwner}`
 
-const listFields = refFields + ` updatedAt issueType{name} parent{` + refFields + `}
+const listFields = refFields + ` updatedAt issueType{name} parent{` + refFields + `} viewerCanClose viewerCanReopen
  labels(first:100){nodes{name}} assignees(first:20){nodes{login}} subIssuesSummary{total}
  blockedBy(first:20){nodes{` + refFields + `}}`
 
 // writtenFields show what a change did.
-const writtenFields = refFields + ` body labels(first:100){nodes{name}} assignees(first:20){nodes{login}}`
+const writtenFields = refFields + ` body viewerCanClose viewerCanReopen labels(first:100){nodes{name}} assignees(first:20){nodes{login}}`
 
 // labelIDs are asked for beside the names, to remove the very label that is there.
 const labelIDs = ` labels(first:100){nodes{id name}}`
 
-const detailFields = listFields + labelIDs + ` id body locked repository{nameWithOwner viewerPermission isArchived} viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanClose viewerCanReopen
+const detailFields = listFields + labelIDs + ` id body locked repository{nameWithOwner viewerPermission isArchived} viewerCanUpdate viewerCanLabel viewerCanAssign
  blocking(first:50){nodes{` + refFields + `}} subIssues(first:100){nodes{` + refFields + `}} duplicateOf{` + refFields + `}
  comments(last:50){totalCount nodes{id author{login} createdAt body}}`
 
@@ -206,12 +210,14 @@ func (i *issue) ticket() tracker.Ticket {
 	status := statusOf(i.State, i.StateReason)
 	t := tracker.Ticket{
 		Key: i.key(), URL: link(i.URL), Title: tracker.Clean(i.Title, tracker.MaxTitle), IsEpic: i.SubIssuesSummary.Total > 0,
-		Status: status.Name, State: status.State, Labels: i.Labels.list(), People: []string{}, Parent: i.Parent.key(), BlockedBy: []string{}, Updated: i.UpdatedAt,
+		Status: status.Name, State: status.State, CanGo: []string{}, People: []string{}, Parent: i.Parent.key(), BlockedBy: []string{}, Updated: i.UpdatedAt,
 	}
-	// A duplicate needs the other issue, which is chosen on GitHub.
-	t.CanGo = []string{open}
-	if i.State != "CLOSED" {
-		t.CanGo = []string{completed, notPlanned}
+	t.Labelled(i.Labels.raw())
+	if i.Labels.unread() {
+		t.More = append(t.More, tracker.FieldLabels)
+	}
+	for _, to := range moves(i) {
+		t.CanGo = append(t.CanGo, to.Name)
 	}
 	if seen := tracker.Seen(i.Title, t.Title); seen != t.Title {
 		t.Seen = map[string]string{tracker.FieldTitle: seen}

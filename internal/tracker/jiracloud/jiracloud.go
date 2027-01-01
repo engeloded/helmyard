@@ -4,6 +4,7 @@ package jiracloud
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -300,7 +301,16 @@ func (s *Source) url(key string) string { return strings.TrimRight(s.Site, "/") 
 func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 	t := tracker.Ticket{
 		Key: i.Key, URL: s.url(i.Key), Title: i.Title, Type: i.Type, IsEpic: i.Level >= epicLevel, Status: i.Status, State: stateOf(i.StatusCategory),
-		Labels: tracker.Words(i.Labels), People: []string{}, Parent: i.Parent, BlockedBy: []string{}, Updated: when(i.Updated),
+		Labels: []string{}, People: []string{}, Parent: i.Parent, BlockedBy: []string{}, Updated: when(i.Updated),
+	}
+	if i.Labels != nil {
+		t.Labels = i.Labels
+	}
+	if i.LabelNames != nil {
+		t.Names = map[string]map[string]string{tracker.FieldLabels: i.LabelNames}
+	}
+	if i.MoreLabels {
+		t.More = append(t.More, tracker.FieldLabels)
 	}
 	if i.Seen != "" {
 		t.Seen = map[string]string{tracker.FieldTitle: i.Seen}
@@ -606,7 +616,9 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 		}
 		step := map[string]string{"add": c.Add}
 		if c.Remove != "" {
-			c.Remove = tracker.Entry(full.AllLabels, c.Remove)
+			if !slices.Contains(full.AllLabels, c.Remove) {
+				return nil, nil // somebody else took it away, and what looks like it is another one
+			}
 			step = map[string]string{"remove": c.Remove}
 		}
 		err = client.Edit(ctx, login, c.Key, nil, map[string]any{"labels": []any{step}})
@@ -708,7 +720,7 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 	out := tracker.Made{Ticket: s.ticket(full.Issue), Lost: []string{}}
 	for name, lost := range map[string]bool{
 		"Title":       strings.TrimSpace(full.Summary) != strings.TrimSpace(one(tracker.FieldTitle)),
-		"Description": fields["description"] != nil && strings.TrimSpace(markdown(full.Description)) == "",
+		"Description": fields["description"] != nil && !same(full.Description, fields["description"]),
 		"Type":        full.Type != one(tracker.FieldType),
 		"Priority":    fields["priority"] != nil && full.Priority != one(tracker.FieldPriority),
 		"Labels":      slices.ContainsFunc(n.Fields[tracker.FieldLabels], func(label string) bool { return !slices.Contains(full.AllLabels, label) }),
@@ -726,7 +738,16 @@ func (s *Source) Comment(ctx context.Context, board, key, text string) error {
 	if err := on(board, key); err != nil {
 		return err
 	}
-	return sent(s.Cache.With(ctx, func(c *jira.Client, login jira.Login) error { return c.Say(ctx, login, key, document(text)) }))
+	body := document(text)
+	var stored json.RawMessage
+	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
+		stored, err = c.Say(ctx, login, key, body)
+		return err
+	})
+	if err == nil && !same(stored, body) {
+		return &tracker.Error{Reason: tracker.Broken, Message: "Jira has the comment, but not as it was written.", Unsure: true}
+	}
+	return sent(err)
 }
 
 // History is Jira's changelog.

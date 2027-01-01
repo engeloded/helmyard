@@ -270,6 +270,20 @@ describe('on a phone', () => {
     expect(await screen.findByRole('region', { name: 'Ticket PROJ-3' })).toBeInTheDocument()
   })
 
+  it('keeps a filter that was typed right before a ticket was opened', async () => {
+    openPage()
+    await screen.findByRole('link', { name: 'Loose end' })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'loose' } })
+    fireEvent.click(screen.getByRole('link', { name: 'Loose end' }))
+    const panel = await screen.findByRole('region', { name: 'Ticket PROJ-3' })
+    // Longer than the page waits for the end of the typing.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Tickets' }))
+    await screen.findByRole('heading', { name: 'Tasks' })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.getByRole('searchbox', { name: 'Filter tickets' })).toHaveValue('loose')
+  })
+
   it('has the ticket in place of the list, and leads back to it', async () => {
     openPage()
     fireEvent.click(await screen.findByRole('link', { name: 'Loose end' }))

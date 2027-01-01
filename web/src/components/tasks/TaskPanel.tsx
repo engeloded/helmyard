@@ -7,9 +7,10 @@ import { Tip } from '@/components/ui/tip'
 import type { Task, TaskBoard, TaskDetail, TaskRef } from '@/api/tasks'
 import type { SaveTask } from '@/hooks/useTaskChanges'
 import { offersOf } from '@/lib/tasks/fields'
+import type { LineStore } from '@/lib/tasks/lines'
 import { isClosed } from '@/lib/tasks/groups'
 import { cn } from '@/lib/utils'
-import { FieldEdit, LineEdit, type LineDraft, type LineKeeper } from './TaskFields'
+import { FieldEdit, LineEdit } from './TaskFields'
 import { LoseTextDialog } from './TaskQuestions'
 import { StateMark, TaskActions, TaskSessions, type TaskContext } from './TaskRow'
 import { TaskTalk, useComment } from './TaskTalk'
@@ -32,7 +33,7 @@ interface Props extends TaskContext {
   alone: boolean
   wish: PanelWish | null
   /** The lines that are not saved, of all tickets. */
-  lines: Map<string, LineDraft>
+  lines: LineStore
   save: SaveTask
   onReread: () => Promise<unknown>
   onClose: () => void
@@ -88,13 +89,7 @@ function Refs({ title, refs }: { title: string; refs: TaskRef[] }) {
 function Body({ board, task, tasks, wish, lines: allLines, save, onReread, ...context }: Omit<Props, 'task' | 'error' | 'alone' | 'taskKey' | 'onClose'> & { task: TaskDetail }) {
   const [draft, setDraft] = useState<TextDraft | null>(null)
   const comment = useComment(board.id, task.key, onReread)
-  const lines = useMemo<LineKeeper>(() => {
-    const at = (field: string) => JSON.stringify([board.id, task.key, field])
-    return {
-      get: (field) => allLines.get(at(field)),
-      set: (field, next) => void (next ? allLines.set(at(field), next) : allLines.delete(at(field))),
-    }
-  }, [allLines, board.id, task.key])
+  const lines = useMemo(() => allLines.of(board.id, task.key), [allLines, board.id, task.key])
   const isDirty = (draft !== null && draft.text !== draft.first) || comment.text.trim() !== ''
   const leaving = useBlocker({
     shouldBlockFn: ({ current, next }) => {

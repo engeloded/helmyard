@@ -16,10 +16,12 @@ import (
 // The tickets that a World has on its board. Titles and texts are the same in all.
 const (
 	PlainTitle = "Fix the login page"
-	// NastyTitle has two spaces and a character that turns the writing direction.
-	NastyTitle = "Two  spaces and\u202e a turn"
-	NastyShown = "Two spaces and a turn"
-	PlainText  = "## Steps\n\n1. Open it\n\n<script>alert(1)</script>"
+	// NastyTitle has two spaces and a character that is not seen.
+	NastyTitle = "Two  spaces and \u26a0\ufe0f a sign"
+	NastyShown = "Two spaces and \u26a0 a sign"
+	// TurnedTitle has a character that turns the writing direction, in a field of one line too.
+	TurnedTitle = "Two  spaces and\u202e a turn"
+	PlainText   = "## Steps\n\n1. Open it\n\n<script>alert(1)</script>"
 )
 
 // Keys are the World's tickets.
@@ -327,6 +329,10 @@ func (s *suite) exact(t *testing.T) {
 	}
 	if o := s.do(t, c)[0]; !o.Done || s.Has(t, s.Keys.Nasty, tracker.FieldTitle) != "Mine" {
 		t.Errorf("after the user has seen the other title: %+v", o)
+	}
+	s.Set(t, s.Keys.Nasty, tracker.FieldTitle, TurnedTitle)
+	if d := s.detail(t, s.Keys.Nasty); slices.Contains(d.Editable, tracker.FieldTitle) {
+		t.Errorf("%q would turn what is typed behind it", d.Exact[tracker.FieldTitle])
 	}
 }
 

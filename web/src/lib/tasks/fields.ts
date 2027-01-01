@@ -3,9 +3,6 @@ import type { Task, TaskBoard, TaskChange, TaskDetail, TaskField } from '@/api/t
 /** How many tickets one request can change. */
 export const MAX_CHANGES = 100
 
-/** A list shows so many entries of a ticket. One with as many can have more. */
-const ENTRIES_SHOWN = 50
-
 export const isListed = (field: TaskField) => field.kind === 'list' || field.kind === 'tickets'
 
 /** What a ticket shows in a field that has one value. */
@@ -24,10 +21,11 @@ export function shownValue(task: Task | TaskDetail, field: string): string {
   return task.extra?.[field]?.join(', ') ?? ''
 }
 
+/** The entries of a field: what is shown, and what a change gives to remove it. */
 export function shownValues(task: Task | TaskDetail, field: string): { entry: string; label: string }[] {
   if (field === 'depends_on') return 'depends_on' in task ? task.depends_on.map((ref) => ({ entry: ref.entry ?? ref.key, label: ref.key || (ref.entry ?? '') })) : []
   const values = field === 'labels' ? task.labels : field === 'people' ? task.people : (task.extra?.[field] ?? [])
-  return values.map((value) => ({ entry: value, label: value }))
+  return values.map((value) => ({ entry: task.names?.[field]?.[value] ?? value, label: value }))
 }
 
 /** A change of a field with one value, from what the user sees. */
@@ -44,17 +42,18 @@ export const isBarred = (task: Task, field: string, value: string) => field === 
 /** The changes that a bulk edit makes. A ticket that has it already needs none. */
 export function bulkChanges(tasks: Task[], field: TaskField, how: 'set' | 'add' | 'remove', value: string): TaskChange[] {
   if (!isListed(field)) return tasks.filter((task) => shownValue(task, field.id) !== value).map((task) => setTo(task, field.id, value))
-  const needs = (task: Task) => {
-    const values = shownValues(task, field.id)
-    const has = values.some(({ entry }) => entry === value)
-    return has === (how === 'remove') || (!has && values.length >= ENTRIES_SHOWN)
-  }
-  return tasks.filter(needs).map((task) => ({ key: task.key, field: field.id, [how]: value }))
+  if (how !== 'remove') return tasks.filter((task) => shownValues(task, field.id).every(({ entry }) => entry !== value)).map((task) => ({ key: task.key, field: field.id, add: value }))
+  return tasks.flatMap((task) => {
+    const there = shownValues(task, field.id).find(({ label }) => label === value)
+    // Among the entries that are not shown only the source can look.
+    return there || task.more?.includes(field.id) ? [{ key: task.key, field: field.id, remove: there?.entry ?? value }] : []
+  })
 }
 
-/** What the user can choose from: the values that the board knows, and those that its tickets have. */
-export function offersOf(board: TaskBoard, field: string, tasks: Task[]): string[] {
-  const known = board.fields.find((f) => f.id === field)?.values ?? []
-  const used = field === 'labels' || field === 'people' ? tasks.flatMap((task) => (field === 'labels' ? task.labels : task.people)) : tasks.flatMap((task) => task.extra?.[field] ?? [])
+/** What the user can choose from: the values that the board knows, and those that its tickets have.
+ *  One that is not shown as it is cannot be added by what is shown. */
+export function offersOf(board: TaskBoard, field: string, tasks: Task[], how: 'add' | 'remove' = 'add'): string[] {
+  const known = how === 'add' ? (board.fields.find((f) => f.id === field)?.values ?? []) : []
+  const used = tasks.flatMap((task) => shownValues(task, field).filter(({ entry, label }) => how === 'remove' || entry === label)).map(({ label }) => label)
   return [...new Set([...known, ...used.sort((a, b) => a.localeCompare(b))])]
 }

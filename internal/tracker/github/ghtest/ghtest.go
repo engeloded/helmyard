@@ -65,7 +65,10 @@ type World struct {
 	// Mode is "", or how all requests fail: logged_out, refused, limited, limited_body, forbidden, broken, html,
 	// offline, slow. null answers with an error and no data, and holes with one beside the data of the first.
 	Mode string `json:"mode"`
-	// Next is what happens to the next write only: drop or silence.
+	// NoLabels fails for the labels of an issue alone: they are null, with an error beside the data.
+	NoLabels bool `json:"no_labels"`
+	// Next is what happens to the next write only: drop, silence, cut (only a part of a comment
+	// arrives) or no_labels (it is done, and the answer has none).
 	Next     string `json:"next"`
 	Requests int    `json:"requests"`
 	Writes   int    `json:"writes"`
@@ -201,6 +204,9 @@ func (w *World) serve(in io.Reader, out io.Writer) int {
 		}
 		failed = "SERVICE_UNAVAILABLE"
 	}
+	if w.NoLabels {
+		failed = "SERVICE_UNAVAILABLE"
+	}
 	if failed != "" {
 		body["errors"], code = []any{map[string]any{"type": failed}}, 1
 	}
@@ -227,7 +233,11 @@ func (w *World) run(kind string, of []field) (data any, failed string, silent bo
 		w.Writes++
 		next := w.Next
 		w.Next = ""
-		mutations := w.mutations(next == "drop")
+		mutations := w.mutations(next == "drop", next == "cut")
+		if before := w.NoLabels; next == "no_labels" {
+			w.NoLabels = true
+			defer func() { w.NoLabels = before }()
+		}
 		data = answer(mutations, of)
 		return data, "", next == "silence"
 	}
@@ -416,6 +426,9 @@ func (w *World) issue(i *Issue) object {
 		}),
 		"userContentEdits": connection([]object{}),
 	}
+	if w.NoLabels {
+		o["labels"] = resolver(func(map[string]any) any { return nil })
+	}
 	if i.Type != "" {
 		o["issueType"] = object{"__typename": "IssueType", "name": i.Type}
 	}
@@ -423,7 +436,7 @@ func (w *World) issue(i *Issue) object {
 }
 
 // mutations are the changes that the fake knows. With drop they say what was, and do nothing.
-func (w *World) mutations(drop bool) object {
+func (w *World) mutations(drop, cut bool) object {
 	of := func(input map[string]any, id string, right string) *Issue {
 		i := w.Issue(strings.TrimPrefix(input[id].(string), "I_"))
 		if i == nil {
@@ -519,6 +532,9 @@ func (w *World) mutations(drop bool) object {
 		"addComment": resolver(func(args map[string]any) any {
 			input := args["input"].(map[string]any)
 			i, text := of(input, "subjectId", "READ"), take(input, "body")
+			if cut {
+				text = text[:len(text)/2]
+			}
 			if drop {
 				return object{"__typename": "Payload", "subject": w.issue(i), "commentEdge": nil}
 			}

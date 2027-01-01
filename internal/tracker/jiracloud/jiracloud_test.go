@@ -3,6 +3,7 @@ package jiracloud
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -192,6 +193,41 @@ func TestANewTicketThatCannotBeReadBack(t *testing.T) {
 	}
 }
 
+// What arrives in part is not taken for the whole.
+func TestATextThatArrivesInPart(t *testing.T) {
+	fake := newFake(t)
+	s := newSource(t, fake, true)
+	n := tracker.New{Fields: map[string][]string{"title": {"Fresh"}, "type": {"Task"}, "text": {"Steps\nto take\n\nExpected *result*"}}}
+	if made, err := s.Create(context.Background(), "SHOP", n); err != nil || len(made.Lost) != 0 {
+		t.Errorf("%+v, %v", made, err)
+	}
+	fake.NextWrite("cut")
+	if made, err := s.Create(context.Background(), "SHOP", n); err != nil || !slices.Equal(made.Lost, []string{"Description"}) {
+		t.Errorf("%+v, %v", made, err)
+	}
+	fake.NextWrite("cut")
+	if err := s.Comment(context.Background(), "SHOP", "SHOP-2", "Ship it\n\nafter review"); err == nil || !tracker.As(err).Unsure {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestMoreLabelsThanAreShown(t *testing.T) {
+	fake := newFake(t)
+	many := []string{"\u26a0", "\u26a0\ufe0f"}
+	for i := range 48 {
+		many = append(many, fmt.Sprint("l", i))
+	}
+	fake.Edit("SHOP-2", func(ticket *jiratest.Ticket) { ticket.Labels = append(many, "bug") })
+	l, err := newSource(t, fake, true).List(context.Background(), "SHOP", tracker.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(l.Items, func(one tracker.Ticket) bool { return one.Key == "SHOP-2" })
+	if one := l.Items[i]; !slices.Contains(one.More, tracker.FieldLabels) {
+		t.Errorf("%d labels, more %q", len(one.Labels), one.More)
+	}
+}
+
 // What is removed is the label that is there, and not the shorter one that is shown.
 func TestALabelThatIsNotShownAsItIs(t *testing.T) {
 	fake := newFake(t)
@@ -201,7 +237,12 @@ func TestALabelThatIsNotShownAsItIs(t *testing.T) {
 	if err != nil || d.Labels[0] != "\u26a0" {
 		t.Fatalf("%q, %v", d.Labels, err)
 	}
-	out, _ := s.Change(context.Background(), "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldLabels, Remove: d.Labels[0]}}, nil)
+	// By now it is another one that looks the same: that one was never shown.
+	out, _ := s.Change(context.Background(), "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldLabels, Remove: "\u26a0"}}, nil)
+	if got := fake.Ticket("SHOP-2").Labels; !out[0].Done || len(got) != 2 || fake.Writes() != 0 {
+		t.Errorf("%+v, %q", out[0], got)
+	}
+	out, _ = s.Change(context.Background(), "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldLabels, Remove: d.Names[tracker.FieldLabels]["\u26a0"]}}, nil)
 	if got := fake.Ticket("SHOP-2").Labels; !out[0].Done || !slices.Equal(got, []string{"web"}) {
 		t.Errorf("%+v, %q", out[0], got)
 	}

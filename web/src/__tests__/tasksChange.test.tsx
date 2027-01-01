@@ -173,9 +173,52 @@ describe('changing one ticket', () => {
 
   it('takes an answer that is not from the daemon for an open end', async () => {
     const panel = await openTicket()
-    taskApi.change.mockRejectedValueOnce(new APIError('HTTP 504', 504))
-    fireEvent.change(within(panel).getByRole('combobox', { name: 'Status' }), { target: { value: 'Doing' } })
-    expect(await within(panel).findByRole('alert')).toHaveTextContent('it may have happened or not')
+    for (const [body, isOpen] of [[{}, true], [{ error: 'upstream timeout' }, true], [{ error: 'Too slow.', reason: 'timeout' }, false]] as const) {
+      taskApi.change.mockRejectedValueOnce(new APIError('HTTP 504', 504, body))
+      await waitFor(() => expect(within(panel).getByRole('combobox', { name: 'Status' })).toBeEnabled())
+      fireEvent.change(within(panel).getByRole('combobox', { name: 'Status' }), { target: { value: 'Doing' } })
+      await waitFor(() => expect(Boolean(within(panel).queryByRole('alert')?.textContent?.includes('it may have happened or not'))).toBe(isOpen))
+    }
+    await waitFor(() => expect(within(panel).getByRole('alert')).toHaveTextContent(/^HTTP 504$/))
+  })
+
+  it('removes the very label that was shown', async () => {
+    serve([{ ...one, labels: ['stop'], names: { labels: { stop: 'stop\ufe0f' } } }, two])
+    const panel = await openTicket()
+    answers([done('A-1')])
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove stop from labels' }))
+    await waitFor(() => expect(taskApi.change).toHaveBeenLastCalledWith('b', [{ key: 'A-1', field: 'labels', remove: 'stop\ufe0f' }], []))
+  })
+
+  it('shows a title that is still being saved as such when the ticket is opened again', async () => {
+    const panel = await openTicket()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    const input = within(panel).getByRole('textbox', { name: 'Title' })
+    fireEvent.change(input, { target: { value: 'Better' } })
+    let arrive = (_: TaskOutcome[]) => {}
+    taskApi.change.mockReturnValueOnce(new Promise<TaskOutcome[]>((resolve) => (arrive = resolve)))
+    fireEvent.blur(input)
+    fireEvent.click(screen.getByRole('link', { name: 'Second' }))
+    await screen.findByRole('region', { name: 'Ticket A-2' })
+    fireEvent.click(screen.getByRole('link', { name: 'First' }))
+    const again = await within(await screen.findByRole('region', { name: 'Ticket A-1' })).findByRole('textbox', { name: 'Title' })
+    expect(again).toHaveValue('Better')
+    expect(again).toHaveAttribute('readonly')
+    fireEvent.keyDown(again, { key: 'Enter' })
+    fireEvent.keyDown(again, { key: 'Escape' })
+    expect(taskApi.change).toHaveBeenCalledTimes(1)
+    await act(async () => arrive([{ key: 'A-1', done: false, error: 'No.' }]))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No. Press Enter')
+    expect(screen.getByRole('textbox', { name: 'Title' })).not.toHaveAttribute('readonly')
+  })
+
+  it('keeps no line that was only looked at', async () => {
+    const panel = await openTicket()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Second' }))
+    await screen.findByRole('region', { name: 'Ticket A-2' })
+    fireEvent.click(screen.getByRole('link', { name: 'First' }))
+    expect(await within(await screen.findByRole('region', { name: 'Ticket A-1' })).findByRole('heading', { name: 'First' })).toBeInTheDocument()
   })
 
   it('asks before it changes a ticket that somebody works on', async () => {
@@ -294,7 +337,7 @@ describe('changing many', () => {
     expect(dialog).toHaveTextContent('2 tickets will be tried. 1 is that way already. Those that cannot go there are named afterwards.')
     answers([done('A-1'), { key: 'A-2', done: false, conflict: { field: 'status', from: 'Open', now: 'Doing', to: 'Shut', seen: 'Doing' } }])
     fireEvent.click(within(dialog).getByRole('button', { name: 'Change 2' }))
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('1 ticket not changed'))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('1 of 2 tickets changed'))
     expect(screen.getByRole('dialog')).toHaveTextContent('A-2 Somebody else changed it to "Doing".')
     expect(taskApi.change).toHaveBeenCalledWith('b', [
       { key: 'A-1', field: 'status', from: 'Open', to: 'Shut' }, { key: 'A-2', field: 'status', from: 'digest', to: 'Shut' },
@@ -317,6 +360,8 @@ describe('changing many', () => {
     answers([done('A-1')])
     fireEvent.click(within(dialog).getByRole('button', { name: 'Change 1' }))
     await waitFor(() => expect(taskApi.change).toHaveBeenCalledWith('b', [expect.objectContaining({ key: 'A-1' })]))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('1 of 2 tickets changed'))
+    expect(screen.getByRole('dialog')).toHaveTextContent('1 cannot go there. These are still selected:A-2 It cannot go to Shut.')
   })
 
   it('says of each that nobody knows when the answer is lost', async () => {
@@ -329,7 +374,7 @@ describe('changing many', () => {
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Labels' }), { target: { value: 'blue' } })
     taskApi.change.mockRejectedValueOnce(new TypeError('The line broke.'))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Change 2' }))
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('2 tickets not changed'))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('0 of 2 tickets changed2 may have changed.'))
     expect(screen.getByRole('dialog')).toHaveTextContent(/A-2 The line broke\. No answer came, so it may have happened or not/)
   })
 

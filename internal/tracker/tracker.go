@@ -53,9 +53,27 @@ type Ticket struct {
 	// Seen holds, by field, what an Edit gives as From where that is not the value shown here:
 	// one that was cleaned or cut. See Seen.
 	Seen map[string]string `json:"seen,omitempty"`
+	// Names holds, by field and by the entry as it is shown, the exact entry where that is another
+	// one. A Change that removes an entry gives the exact one. See Entries.
+	Names map[string]map[string]string `json:"names,omitempty"`
+	// More are the ids of the fields that have entries which are not shown, or may have.
+	More []string `json:"more,omitempty"`
 	// CanGo are the statuses that it can go to, where the source knows them without being asked
 	// about the ticket. Without them a change of many finds out.
-	CanGo []string `json:"can_go,omitempty"`
+	// An empty list says that it can go nowhere.
+	CanGo []string `json:"can_go,omitzero"`
+}
+
+// Labelled puts the source's exact labels on the ticket.
+func (t *Ticket) Labelled(exact []string) {
+	shown, names, more := Entries(exact)
+	t.Labels = shown
+	if names != nil {
+		t.Names = map[string]map[string]string{FieldLabels: names}
+	}
+	if more {
+		t.More = append(t.More, FieldLabels)
+	}
 }
 
 // Ref is another ticket as one names it.
@@ -258,6 +276,7 @@ type Change struct {
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
 	// A List or Tickets field gets one entry or loses one, so that two people's changes do not collide.
+	// What is removed is named exactly: see Ticket.Names.
 	Add    string `json:"add,omitempty"`
 	Remove string `json:"remove,omitempty"`
 }

@@ -25,7 +25,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
   const [picked, setPicked] = useState(false)
   // The selection shrinks to the failures afterwards; the dialog goes on about what it was opened for.
   const [chosen] = useState(tasks)
-  const [told, setTold] = useState<TaskOutcome[] | null>(null)
+  const [told, setTold] = useState<{ outcomes: TaskOutcome[]; cannot: string[] } | null>(null)
   const { pending, error, run, clearError, onOpenChange } = useDialogAction(onClose)
   const listed = isListed(field)
   const together = board.can.bulk === 'together'
@@ -44,20 +44,27 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
   }
 
   if (told) {
-    const failed = told.filter((outcome) => !outcome.done)
-    const done = told.length - failed.length
+    const { outcomes, cannot } = told
+    const open = outcomes.filter((outcome) => !outcome.done)
+    const count = { done: outcomes.length - open.length, unsure: open.filter((outcome) => outcome.unsure).length, skipped: cannot.length }
+    const refused = open.length - count.unsure
+    const rest = [
+      count.unsure > 0 && `${count.unsure} may have changed`,
+      refused > 0 && `${refused} ${refused === 1 ? 'was' : 'were'} not changed`,
+      count.skipped > 0 && `${count.skipped} cannot go there`,
+    ].filter(Boolean)
     return (
       <Dialog open onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{failed.length === 0 ? `${plural(done, 'ticket')} changed` : `${plural(failed.length, 'ticket')} not changed`}</DialogTitle>
-            <DialogDescription>{failed.length === 0 ? 'All of them have the new value.' : `${done} of ${told.length} changed. These are still selected:`}</DialogDescription>
+            <DialogTitle>{rest.length === 0 ? `${plural(count.done, 'ticket')} changed` : `${count.done} of ${plural(outcomes.length + cannot.length, 'ticket')} changed`}</DialogTitle>
+            <DialogDescription>{rest.length === 0 ? 'All of them have the new value.' : `${rest.join(', ')}. These are still selected:`}</DialogDescription>
           </DialogHeader>
-          {failed.length > 0 && (
+          {rest.length > 0 && (
             <ul className="max-h-[50vh] space-y-2 overflow-y-auto text-sm">
-              {failed.map((outcome) => (
-                <li key={outcome.key} className="break-words">
-                  <span className="font-mono text-xs">{outcome.key}</span> {outcomeText(outcome)}
+              {[...open.map((outcome) => ({ key: outcome.key, why: outcomeText(outcome) })), ...cannot.map((key) => ({ key, why: `It cannot go to ${value}.` }))].map(({ key, why }) => (
+                <li key={key} className="break-words">
+                  <span className="font-mono text-xs">{key}</span> {why}
                 </li>
               ))}
             </ul>
@@ -87,7 +94,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
             event.preventDefault()
             void run(async () => {
               const outcomes = await saveMany(changes, together)
-              setTold(outcomes)
+              setTold({ outcomes, cannot })
               onDone([...cannot, ...outcomes.filter((outcome) => !outcome.done).map((outcome) => outcome.key)])
             })
           }}
@@ -108,7 +115,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
             <>
               <input aria-label={field.name} list="bulk-values" className={fieldLook} value={value} readOnly={pending} onChange={(event) => pick(event.target.value)} />
               <datalist id="bulk-values">
-                {offersOf(board, field.id, how === 'remove' ? chosen : all).map((one) => (
+                {(how === 'remove' ? offersOf(board, field.id, chosen, 'remove') : offersOf(board, field.id, all)).map((one) => (
                   <option key={one} value={one} />
                 ))}
               </datalist>

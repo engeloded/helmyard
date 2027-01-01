@@ -70,6 +70,8 @@ type Ticket struct {
 	Assignee string   `json:"assignee"`
 	// Text is the description, of which each line is a paragraph.
 	Text string `json:"text"`
+	// Doc is the description as it was sent, in place of Text.
+	Doc map[string]any `json:"doc"`
 	// BlockedBy are the keys of tickets that this one waits for.
 	BlockedBy []string  `json:"blocked_by"`
 	Comments  []Comment `json:"comments"`

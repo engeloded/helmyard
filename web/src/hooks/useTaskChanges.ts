@@ -17,9 +17,13 @@ export type Saved = { done: true } | { done: false; kept: true } | { done: false
 
 export const UNSURE = 'No answer came, so it may have happened or not. Look at it before you try again.'
 
+/** The reasons that the daemon gives with an error of a source. */
+const REASONS = ['not_set_up', 'login', 'forbidden', 'not_found', 'invalid', 'unsupported', 'rate_limited', 'unreachable', 'timeout', 'broken']
+
 /** Whether the daemon itself said no. Anything else, such as a proxy that gave up, leaves open
  *  whether the change was made. */
-export const isRefusal = (failure: unknown): boolean => failure instanceof APIError && Boolean(failure.body.error) && !failure.body.unsure
+export const isRefusal = (failure: unknown): boolean =>
+  failure instanceof APIError && Boolean(failure.body.error) && !failure.body.unsure && (failure.status < 500 || REASONS.includes(failure.body.reason ?? ''))
 
 /** Why it failed, and that nobody knows where that is so. */
 export const failureText = (failure: unknown): string => (isRefusal(failure) ? errorMessage(failure) : `${errorMessage(failure)} ${UNSURE}`)

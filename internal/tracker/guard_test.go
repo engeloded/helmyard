@@ -2,6 +2,9 @@ package tracker
 
 import (
 	"context"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -219,21 +222,35 @@ func TestTheShelf(t *testing.T) {
 }
 
 func TestExactValues(t *testing.T) {
-	for exact, want := range map[string]bool{"Two  spaces \u26a0\ufe0f": true, "": true, "a\nb": false, "a\x00": false, strings.Repeat("x", MaxTitle+1): false} {
+	for exact, want := range map[string]bool{"Two  spaces \u26a0\ufe0f": true, "": true, "a\nb": false, "a\x00": false, "a\u202eb": false, "a\u2067b": false, "\u05d0\u200f!": true, strings.Repeat("x", MaxTitle+1): false} {
 		if Editable(exact) != want {
 			t.Errorf("Editable(%q) is not %v", exact, want)
 		}
 	}
 	long := strings.Repeat("x", MaxWord)
 	for _, c := range []struct {
-		exact       []string
-		shown, want string
+		exact, shown []string
+		names        map[string]string
+		more         bool
 	}{
-		{[]string{"a", "\u26a0\ufe0f stop"}, "\u26a0 stop", "\u26a0\ufe0f stop"}, {[]string{"a", "a\u200b"}, "a", "a"}, {[]string{"b"}, "a", "a"},
-		{[]string{long + "1", long + "2"}, long, long}, {[]string{long + "1"}, long, long + "1"},
+		{nil, []string{}, nil, false}, {[]string{"a", "b"}, []string{"a", "b"}, nil, false},
+		{[]string{"a", "\u26a0\ufe0f stop"}, []string{"a", "\u26a0 stop"}, map[string]string{"\u26a0 stop": "\u26a0\ufe0f stop"}, false},
+		{[]string{long + "1", long + "2"}, []string{long}, map[string]string{long: long + "1"}, true},
+		{[]string{"a", "a\u200b"}, []string{"a"}, nil, true}, {[]string{"\u200b"}, []string{}, nil, true},
 	} {
-		if got := Entry(c.exact, c.shown); got != c.want {
-			t.Errorf("Entry(%q, %q) = %q", c.exact, c.shown, got)
+		if shown, names, more := Entries(c.exact); !slices.Equal(shown, c.shown) || !maps.Equal(names, c.names) || more != c.more {
+			t.Errorf("Entries(%q) = %q, %q, %v", c.exact, shown, names, more)
 		}
+	}
+	// Two that look the same make one less, and the list is cut all the same.
+	many := []string{"\u26a0", "\u26a0\ufe0f"}
+	for i := range 50 {
+		many = append(many, fmt.Sprint(i))
+	}
+	if shown, _, more := Entries(many[:51]); len(shown) != 50 || !more {
+		t.Errorf("%d, %v", len(shown), more)
+	}
+	if got := Plain([]string{"a", long + "1", "\u26a0\ufe0f"}); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("offered: %q", got)
 	}
 }

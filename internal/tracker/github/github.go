@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/engeloded/helmyard/internal/tracker"
 )
@@ -185,7 +184,7 @@ func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out 
 			people = append(people, who.name())
 		}
 		may := slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE", "TRIAGE"}, r.Permission)
-		b := s.board(repo, repo, r.Labels.list(), people, !r.Archived, may && !r.Archived)
+		b := s.board(repo, repo, tracker.Plain(r.Labels.raw()), people, !r.Archived, may && !r.Archived)
 		switch {
 		case !r.HasIssues:
 			b.Problem = "Issues are turned off in this repository."
@@ -396,19 +395,22 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 	if !slices.Contains(editable(i), c.Field) {
 		return nil, tracker.Fail(tracker.Forbidden, "Your login may not change this on this issue.")
 	}
+	if unread(i, c.Field) {
+		return nil, broken()
+	}
 	var after *issue
 	switch c.Field {
 	case tracker.FieldTitle:
 		if conflict := tracker.Differs(c, i.Title, i.ticket().Title); conflict != nil || c.To == i.Title {
 			return conflict, nil
 		}
-		after, err = s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", "", map[string]any{"id": i.ID, "title": c.To})
+		after, err = s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", map[string]any{"id": i.ID, "title": c.To})
 	case tracker.FieldText:
 		now := tracker.Prose(i.Body)
 		if conflict := tracker.Differs(c, now, now); conflict != nil || c.To == now {
 			return conflict, nil
 		}
-		after, err = s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", "", map[string]any{"id": i.ID, "body": c.To})
+		after, err = s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", map[string]any{"id": i.ID, "body": c.To})
 	case tracker.FieldStatus:
 		now := i.ticket().Status
 		if conflict := tracker.Differs(c, now, now); conflict != nil || c.To == now {
@@ -418,15 +420,14 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 			return nil, tracker.Fail(tracker.Invalid, fmt.Sprintf("It cannot go from %s to %s.", now, tracker.Clean(c.To, tracker.MaxWord)))
 		}
 		if c.To == open {
-			after, err = s.Client.mutate(ctx, "reopenIssue", "ReopenIssueInput", "issue", "", map[string]any{"issueId": i.ID})
+			after, err = s.Client.mutate(ctx, "reopenIssue", "ReopenIssueInput", "issue", map[string]any{"issueId": i.ID})
 		} else {
 			reason := map[string]string{completed: "COMPLETED", notPlanned: "NOT_PLANNED"}[c.To]
-			after, err = s.Client.mutate(ctx, "closeIssue", "CloseIssueInput", "issue", "", map[string]any{"issueId": i.ID, "stateReason": reason})
+			after, err = s.Client.mutate(ctx, "closeIssue", "CloseIssueInput", "issue", map[string]any{"issueId": i.ID, "stateReason": reason})
 		}
 	case tracker.FieldLabels:
 		call, input := "addLabelsToLabelable", "AddLabelsToLabelableInput"
 		if c.Remove != "" {
-			c.Remove = tracker.Entry(raw(i.Labels), c.Remove)
 			at := slices.IndexFunc(i.Labels.Nodes, func(l label) bool { return strings.EqualFold(l.Name, c.Remove) })
 			if at < 0 {
 				return nil, nil // GitHub gives an issue no more labels than are read here
@@ -434,20 +435,29 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 			id = i.Labels.Nodes[at].ID
 			call, input = "removeLabelsFromLabelable", "RemoveLabelsFromLabelableInput"
 		}
-		after, err = s.Client.mutate(ctx, call, input, "labelable", "", map[string]any{"labelableId": i.ID, "labelIds": []string{id}})
+		after, err = s.Client.mutate(ctx, call, input, "labelable", map[string]any{"labelableId": i.ID, "labelIds": []string{id}})
 	case tracker.FieldPeople:
 		call, input := "addAssigneesToAssignable", "AddAssigneesToAssignableInput"
 		if c.Remove != "" {
 			call, input = "removeAssigneesFromAssignable", "RemoveAssigneesFromAssignableInput"
 		}
-		after, err = s.Client.mutate(ctx, call, input, "assignable", "", map[string]any{"assignableId": i.ID, "assigneeIds": []string{id}})
+		after, err = s.Client.mutate(ctx, call, input, "assignable", map[string]any{"assignableId": i.ID, "assigneeIds": []string{id}})
 	default:
 		return nil, tracker.Fail(tracker.Unsupported, "This cannot be changed here.")
 	}
-	if err == nil && !took(after, c) {
+	switch {
+	case err != nil:
+	case unread(after, c.Field):
+		err = &tracker.Error{Reason: tracker.Broken, Message: messageBroken, Unsure: true}
+	case !took(after, c):
 		err = tracker.NotConfirmed(value(after, c.Field))
 	}
 	return nil, err
+}
+
+// unread says that GitHub left the field out of its answer, so that nobody knows what is in it.
+func unread(i *issue, field string) bool {
+	return field == tracker.FieldLabels && i.Labels.unread() || field == tracker.FieldPeople && i.Assignees.Nodes == nil
 }
 
 // value is what the issue has in a field, in words.
@@ -458,18 +468,15 @@ func value(i *issue, field string) string {
 	case tracker.FieldText:
 		return i.Body
 	case tracker.FieldLabels:
-		return strings.Join(raw(i.Labels), ", ")
+		return strings.Join(i.Labels.raw(), ", ")
 	case tracker.FieldPeople:
 		return strings.Join(logins(i), ", ")
 	}
 	return statusOf(i.State, i.StateReason).Name
 }
 
-// ends leaves out the empty lines around a text. The spaces that begin its first line count in
-// Markdown.
-func ends(text string) string {
-	return strings.TrimLeft(strings.TrimRightFunc(tracker.Prose(text), unicode.IsSpace), "\n")
-}
+// ends leaves out the line ends around a text. Its other spaces count in Markdown.
+func ends(text string) string { return strings.Trim(tracker.Prose(text), "\n") }
 
 func pick(yes bool, name string) []string {
 	if yes {
@@ -491,18 +498,9 @@ func took(i *issue, c tracker.Change) bool {
 	case tracker.FieldStatus:
 		return statusOf(i.State, i.StateReason).Name == c.To
 	case tracker.FieldLabels:
-		return has(raw(i.Labels), c.Add+c.Remove) == (c.Add != "")
+		return has(i.Labels.raw(), c.Add+c.Remove) == (c.Add != "")
 	}
 	return has(logins(i), c.Add+c.Remove) == (c.Add != "")
-}
-
-// raw are the labels exactly as GitHub has them.
-func raw(n names) []string {
-	var out []string
-	for _, one := range n.Nodes {
-		out = append(out, one.Name)
-	}
-	return out
 }
 
 func logins(i *issue) []string {
@@ -590,7 +588,7 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 		input["assigneeIds"] = ids.people
 	}
 	defer s.shelf.Outdate()
-	i, err := s.Client.mutate(ctx, "createIssue", "CreateIssueInput", "issue", "", input)
+	i, err := s.Client.mutate(ctx, "createIssue", "CreateIssueInput", "issue", input)
 	if err != nil {
 		return tracker.Made{}, err
 	}
@@ -626,8 +624,7 @@ func (s *Source) Comment(ctx context.Context, board, key, text string) error {
 	if err := s.issue(ctx, k, "id", i); err != nil {
 		return err
 	}
-	_, err = s.Client.mutate(ctx, "addComment", "AddCommentInput", "subject", " commentEdge{node{id body}}", map[string]any{"subjectId": i.ID, "body": text})
-	return err
+	return s.Client.say(ctx, i.ID, text)
 }
 
 // Home is what is known of a session's issue. One that is not known is asked for soon. A key is

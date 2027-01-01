@@ -116,13 +116,59 @@ func (c *Client) ask(ctx context.Context, query string, variables map[string]any
 	return answer.Errors, nil
 }
 
+// unsure makes of an error one that says that the change may have happened all the same.
+func unsure(err error) error {
+	var e *tracker.Error
+	if errors.As(err, &e) && (e.Reason == tracker.Timeout || e.Reason == tracker.Unreachable || e.Reason == tracker.Broken) {
+		out := *e
+		out.Unsure = true
+		return &out
+	}
+	return err
+}
+
+// refusal is the error for a change that gave nothing.
+func refusal(errs []gqlError) error {
+	if len(errs) == 0 {
+		return unsure(broken())
+	}
+	switch errs[0].Type {
+	case "FORBIDDEN", "INSUFFICIENT_SCOPES":
+		return tracker.Fail(tracker.Forbidden, messageForbidden)
+	case "NOT_FOUND":
+		return tracker.Fail(tracker.NotFound, messageNotFound)
+	case "":
+		return unsure(tracker.Fail(tracker.Broken, messageOwn))
+	}
+	return tracker.Fail(tracker.Invalid, messageInvalid)
+}
+
 // mutate makes one change and returns the issue as it is after it. call is the mutation, and node
-// what its answer calls the issue; more is what else to ask of it. An error with Unsure says that it may have happened all the same.
-func (c *Client) mutate(ctx context.Context, call, inputType, node, more string, input map[string]any) (*issue, error) {
-	query := "mutation($i:" + inputType + "!){r:" + call + "(input:$i){n:" + node + "{... on Issue{" + writtenFields + "}}" + more + "}}"
+// what its answer calls the issue. An error with Unsure says that it may have happened all the same.
+func (c *Client) mutate(ctx context.Context, call, inputType, node string, input map[string]any) (*issue, error) {
+	query := "mutation($i:" + inputType + "!){r:" + call + "(input:$i){n:" + node + "{... on Issue{" + writtenFields + "}}}}"
 	var answer struct {
 		R *struct {
-			N    *issue `json:"n"`
+			N *issue `json:"n"`
+		} `json:"r"`
+	}
+	errs, err := c.ask(ctx, query, map[string]any{"i": input}, &answer)
+	switch {
+	case err != nil:
+		return nil, unsure(err)
+	case answer.R == nil:
+		return nil, refusal(errs)
+	// An error can stand beside an issue that was written: what it shows then counts.
+	case answer.R.N == nil || answer.R.N.key() == "":
+		return nil, unsure(broken())
+	}
+	return answer.R.N, nil
+}
+
+// say adds a comment to the issue of that id.
+func (c *Client) say(ctx context.Context, id, text string) error {
+	var answer struct {
+		R *struct {
 			Edge *struct {
 				Node *struct {
 					ID   string `json:"id"`
@@ -131,35 +177,18 @@ func (c *Client) mutate(ctx context.Context, call, inputType, node, more string,
 			} `json:"commentEdge"`
 		} `json:"r"`
 	}
-	refused, err := c.ask(ctx, query, map[string]any{"i": input}, &answer)
-	if err != nil {
-		var e *tracker.Error
-		if errors.As(err, &e) && (e.Reason == tracker.Timeout || e.Reason == tracker.Unreachable || e.Reason == tracker.Broken) {
-			unsure := *e
-			unsure.Unsure = true
-			return nil, &unsure
-		}
-		return nil, err
+	errs, err := c.ask(ctx, `mutation($i:AddCommentInput!){r:addComment(input:$i){commentEdge{node{id body}}}}`, map[string]any{"i": map[string]any{"subjectId": id, "body": text}}, &answer)
+	switch {
+	case err != nil:
+		return unsure(err)
+	case answer.R == nil:
+		return refusal(errs)
+	case answer.R.Edge == nil || answer.R.Edge.Node == nil || answer.R.Edge.Node.ID == "":
+		return unsure(broken())
+	case ends(answer.R.Edge.Node.Body) != ends(text):
+		return &tracker.Error{Reason: tracker.Broken, Message: "GitHub has the comment, but not as it was written.", Unsure: true}
 	}
-	// An error can stand beside an issue that was written: what it shows then counts.
-	if answer.R != nil && answer.R.N != nil && answer.R.N.key() != "" {
-		if e := answer.R.Edge; more != "" && (e == nil || e.Node == nil || e.Node.ID == "" || e.Node.Body == "") {
-			return nil, &tracker.Error{Reason: tracker.Broken, Message: messageBroken, Unsure: true}
-		}
-		return answer.R.N, nil
-	}
-	if len(refused) > 0 && answer.R == nil {
-		switch refused[0].Type {
-		case "FORBIDDEN", "INSUFFICIENT_SCOPES":
-			return nil, tracker.Fail(tracker.Forbidden, messageForbidden)
-		case "NOT_FOUND":
-			return nil, tracker.Fail(tracker.NotFound, messageNotFound)
-		case "":
-			return nil, &tracker.Error{Reason: tracker.Broken, Message: messageOwn, Unsure: true}
-		}
-		return nil, tracker.Fail(tracker.Invalid, messageInvalid)
-	}
-	return nil, &tracker.Error{Reason: tracker.Broken, Message: messageBroken, Unsure: true}
+	return nil
 }
 
 // bounded keeps the first bytes of what a program prints. The buffer is not embedded: io.Copy

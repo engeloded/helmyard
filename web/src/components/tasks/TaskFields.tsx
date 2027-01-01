@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Pencil, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
-import type { SaveTask } from '@/hooks/useTaskChanges'
+import type { Saved, SaveTask } from '@/hooks/useTaskChanges'
 import { editedValue, setTo, shownValue, shownValues } from '@/lib/tasks/fields'
+import type { LineKeeper } from '@/lib/tasks/lines'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { cn } from '@/lib/utils'
 
@@ -15,23 +16,23 @@ interface EditProps {
   save: SaveTask
 }
 
+/** Why it failed, "" when the field is done with. What the user decided not to write needs no
+ *  field any more. */
+const failureOf = (saved: Saved) => (saved.done || saved.kept ? '' : saved.error)
+
 /** Runs one change of a field and keeps why it failed. */
-export function useFieldSave(save: SaveTask, before = '') {
+export function useFieldSave(save: SaveTask) {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(before)
-  /** Says why it failed, "" when the field is done with. */
-  const attempt = async (change: TaskChange) => {
+  const [error, setError] = useState('')
+  const run = async (change: TaskChange) => {
     setBusy(true)
     setError('')
-    const saved = await save(change)
+    const failed = failureOf(await save(change))
     setBusy(false)
-    // What the user decided not to write needs no field any more.
-    const failed = saved.done || saved.kept ? '' : saved.error
     setError(failed)
-    return failed
+    return failed === ''
   }
-  const run = async (change: TaskChange) => (await attempt(change)) === ''
-  return { busy, attempt, error, run, clear: () => setError('') }
+  return { busy, error, run, clear: () => setError('') }
 }
 
 const Problem = ({ text }: { text: string }) =>
@@ -75,19 +76,6 @@ function ChoiceField({ task, field, canEdit, save, options }: EditProps & { opti
   )
 }
 
-/** A line being written: the change as it stood when that began, and why it was not saved. */
-export interface LineDraft {
-  change: TaskChange
-  text: string
-  error: string
-}
-
-/** Keeps the lines of one ticket by field, also while another ticket is open. */
-export interface LineKeeper {
-  get: (field: string) => LineDraft | undefined
-  set: (field: string, draft: LineDraft | null) => void
-}
-
 interface LineProps extends EditProps {
   lines: LineKeeper
   /** How it looks while it is only read. */
@@ -99,42 +87,38 @@ interface LineProps extends EditProps {
 /** A line that turns into a field. Enter or leaving it saves, Escape takes it back. After a failure
  *  only Enter saves: it can have happened, or fail again in the same way. */
 export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0 }: LineProps) {
-  const [kept] = useState(() => lines.get(field.id))
-  const { busy, error, attempt, clear } = useFieldSave(save, kept?.error)
-  // The change as it stood when the editing began: only so is it noticed if somebody else was faster.
-  const [begun, setBegun] = useState<TaskChange | null>(kept?.change ?? null)
-  const [text, setText] = useState(kept?.text ?? '')
-  const saving = useRef(false)
+  const draft = useSyncExternalStore(lines.subscribe, () => lines.get(field.id))
+  const [wasThere] = useState(draft !== undefined)
   const values = useId()
   const begin = () => {
-    if (begun) return
-    clear()
-    setText(editedValue(task, field.id))
-    setBegun(setTo(task, field.id, ''))
+    // The change as it stands now: only so is it noticed if somebody else is faster.
+    if (!lines.get(field.id)) lines.set(field.id, { change: setTo(task, field.id, ''), text: editedValue(task, field.id), error: '' })
   }
-  const beginRef = useRef(begin)
-  beginRef.current = begin
+  const end = () => lines.set(field.id, null)
+  const isSame = (text: string) => text.trim() === editedValue(task, field.id).trim()
+  const now = useRef({ begin, isSame })
+  now.current = { begin, isSame }
   useEffect(() => {
-    if (asked > 0 && canEdit) beginRef.current()
+    if (asked > 0 && canEdit) now.current.begin()
   }, [asked, canEdit])
+  useEffect(
+    () => () => {
+      const left = lines.get(field.id)
+      if (left && !left.busy && !left.error && now.current.isSame(left.text)) lines.set(field.id, null)
+    },
+    [lines, field.id],
+  )
 
-  const end = () => {
-    lines.set(field.id, null)
-    setBegun(null)
-    clear()
-  }
   const finish = async (isDeliberate: boolean) => {
-    if (!begun || saving.current || (error && !isDeliberate)) return
-    const to = text.trim()
-    if (to === editedValue(task, field.id).trim()) return end()
-    saving.current = true
-    // The ticket can be left meanwhile, so what became of it is kept first.
-    const failed = await attempt({ ...begun, to })
-    saving.current = false
-    if (failed) lines.set(field.id, { change: begun, text, error: failed })
-    else end()
+    const last = lines.get(field.id)
+    if (!last || last.busy || (last.error && !isDeliberate)) return
+    if (isSame(last.text)) return end()
+    // The ticket can be left meanwhile. Opened again, it shows that this is on its way.
+    lines.set(field.id, { ...last, error: '', busy: true })
+    const error = failureOf(await save({ ...last.change, to: last.text.trim() }))
+    lines.set(field.id, error ? { ...last, error } : null)
   }
-  if (!begun) {
+  if (!draft) {
     return (
       <div className="flex min-w-0 items-start gap-1">
         <div className="min-w-0 flex-1">{shown(shownValue(task, field.id))}</div>
@@ -151,27 +135,24 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0 }
   return (
     <div className="space-y-1">
       <input
-        autoFocus={!kept}
+        autoFocus={!wasThere}
         aria-label={field.name}
         className={fieldLook}
         list={field.values.length > 0 ? values : undefined}
-        value={text}
-        readOnly={busy}
-        onChange={(event) => {
-          setText(event.target.value)
-          lines.set(field.id, { change: begun, text: event.target.value, error })
-        }}
+        value={draft.text}
+        readOnly={draft.busy}
+        onChange={(event) => lines.set(field.id, { ...draft, text: event.target.value })}
         onBlur={() => void finish(false)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) void finish(true)
-          if (event.key === 'Escape' && !saving.current) {
+          if (event.key === 'Escape' && !draft.busy) {
             event.preventDefault()
             end()
           }
         }}
       />
       {field.values.length > 0 && <Offers id={values} values={field.values} />}
-      <Problem text={error && `${error} Press Enter to try again, or Escape to leave it.`} />
+      <Problem text={draft.error && `${draft.error} Press Enter to try again, or Escape to leave it.`} />
     </div>
   )
 }

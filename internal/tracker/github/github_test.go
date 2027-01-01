@@ -182,7 +182,14 @@ func TestALabelThatIsNotShownAsItIs(t *testing.T) {
 		out, _ := s.Change(context.Background(), repo, []tracker.Change{{Key: key("2"), Field: tracker.FieldLabels, Remove: name}}, nil)
 		return out[0]
 	}
+	d, err := s.Read(context.Background(), repo, key("2"))
+	if err != nil || !slices.Equal(d.Labels, []string{"\u26a0", "web"}) {
+		t.Fatalf("%q, %v", d.Labels, err)
+	}
 	if o := remove("\u26a0"); !o.Done {
+		t.Errorf("one that only looks like it: %+v", o)
+	}
+	if o := remove(d.Names[tracker.FieldLabels]["\u26a0"]); !o.Done {
 		t.Errorf("%+v", o)
 	}
 	if o := remove("never there"); !o.Done {
@@ -202,6 +209,47 @@ func TestSpacesAtTheStartOfAText(t *testing.T) {
 	out, _ := w.source(true, repo).Change(context.Background(), repo, []tracker.Change{{Key: key("2"), Field: tracker.FieldText, From: "example", To: "    example"}}, nil)
 	if out[0].Done || !strings.Contains(out[0].Error, "could not be confirmed") {
 		t.Errorf("%+v", out[0])
+	}
+}
+
+// An end of a line that another system writes is no difference, and a tab is one.
+func TestEndsOfATextAreCompared(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{{"a\r\nb\r\n", "a\nb", true}, {"    a\tb\t", "    a\tb", false}, {"a  ", "a", false}, {"    a", "a", false}} {
+		if (ends(c.a) == ends(c.b)) != c.same {
+			t.Errorf("%q and %q", c.a, c.b)
+		}
+	}
+}
+
+// Labels that did not come are not labels that are gone.
+func TestLabelsThatCannotBeRead(t *testing.T) {
+	w := newWorld(t)
+	s := w.source(true, repo)
+	for _, c := range []tracker.Change{{Key: key("2"), Field: tracker.FieldLabels, Remove: "web"}, {Key: key("2"), Field: tracker.FieldLabels, Add: "bug"}} {
+		w.update(func(g *ghtest.World) { g.NoLabels, g.Writes = true, 0 })
+		if out, _ := s.Change(context.Background(), repo, []tracker.Change{c}, nil); out[0].Done || out[0].Unsure || out[0].Error == "" {
+			t.Errorf("before the change: %+v", out[0])
+		}
+		w.update(func(g *ghtest.World) {
+			if g.Writes != 0 {
+				t.Errorf("%d writes", g.Writes)
+			}
+			g.NoLabels, g.Next = false, "no_labels"
+		})
+		if out, _ := s.Change(context.Background(), repo, []tracker.Change{c}, nil); out[0].Done || !out[0].Unsure {
+			t.Errorf("after the change: %+v", out[0])
+		}
+	}
+}
+
+func TestACommentThatArrivesInPart(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) { g.Next = "cut" })
+	if err := w.source(true, repo).Comment(context.Background(), repo, key("2"), "Ship only after review"); err == nil || !tracker.As(err).Unsure {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -255,6 +303,9 @@ func TestOthersRepository(t *testing.T) {
 	}
 	if !d.CanComment {
 		t.Error("anybody may comment there")
+	}
+	if l, err := s.List(context.Background(), mine, tracker.Query{}); err != nil || l.Items[1].Key != "demo/other#1" || l.Items[1].CanGo == nil || len(l.Items[1].CanGo) != 0 || len(l.Items[0].CanGo) != 2 {
+		t.Errorf("where they can go: %+v, %v", l.Items, err)
 	}
 	w.update(func(g *ghtest.World) { g.Issue("demo/other#1").Locked = true })
 	if d, _ := s.Read(context.Background(), mine, "demo/other#1"); d.CanComment {

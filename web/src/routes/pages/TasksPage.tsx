@@ -8,7 +8,6 @@ import { NewTaskDialog, type NewTask } from '@/components/tasks/NewTaskDialog'
 import { TaskGroups } from '@/components/tasks/TaskGroups'
 import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
-import type { LineDraft } from '@/components/tasks/TaskFields'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
 import { TaskQuestions } from '@/components/tasks/TaskQuestions'
 import type { TaskMade } from '@/api/tasks'
@@ -19,6 +18,7 @@ import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
 import { formatRelative } from '@/lib/relativeTime'
 import { groupTasks } from '@/lib/tasks/groups'
+import { LineStore } from '@/lib/tasks/lines'
 import { parseTasksSearch, type TasksSearch } from '@/lib/tasks/search'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
@@ -52,7 +52,7 @@ export function TasksPage() {
   const openNow = useRef(open)
   openNow.current = open
   /** The lines that are being written or were not saved. They outlive the panel. */
-  const [lines] = useState(() => new Map<string, LineDraft>())
+  const [lines] = useState(() => new LineStore())
   /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
   const saveOne: typeof save = async (change) => {
     const saved = await save(change)
@@ -110,6 +110,14 @@ export function TasksPage() {
     setWords(search.filter ?? '')
   }, [search.filter])
 
+  /** Puts a filter that is still being typed into the address of the list, before a ticket is opened from it. */
+  const keepFilter = () => {
+    const next = words.trim()
+    if (next === filtered.current) return
+    filtered.current = next
+    void navigate({ to: '/tasks', search: (last: object) => parseTasksSearch({ ...last, filter: next }), replace: true })
+  }
+
   // Where there is no room for both, Back leads to the list as it was left.
   const place = useRef<HTMLDivElement>(null)
   const fromList = useRef<string>(undefined)
@@ -133,7 +141,11 @@ export function TasksPage() {
 
   const rows = () => rowsIn(place.current)
   const inTab = current && shown.some((one) => one.key === current) ? current : shown[0]?.key
-  const openTicket = (key: string | undefined) => key && go({ ...search, board: board?.id, ticket: key }, Boolean(open) && isWide)
+  const openTicket = (key: string | undefined) => {
+    if (!key) return
+    keepFilter()
+    go({ ...search, filter: words, board: board?.id, ticket: key }, Boolean(open) && isWide)
+  }
 
   const anchor = useRef<string>(undefined)
   const select = (key: string, range: boolean) => {
@@ -239,7 +251,10 @@ export function TasksPage() {
       </div>
       {board && !board.problem && (
         <div className={cn(open && isWide && 'grid grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] items-start gap-5')}>
-          <div ref={place} hidden={alone} className={cn('min-w-0 space-y-4', chosen.length > 0 && 'pb-20')} onClickCapture={() => (left.current = document.getElementById('main-content')?.scrollTop ?? 0)}>
+          <div ref={place} hidden={alone} className={cn('min-w-0 space-y-4', chosen.length > 0 && 'pb-20')} onClickCapture={() => {
+              left.current = document.getElementById('main-content')?.scrollTop ?? 0
+              keepFilter()
+            }}>
             {error && (
               <p role="alert" className="text-sm text-destructive-text">
                 The tickets could not be read: {error}

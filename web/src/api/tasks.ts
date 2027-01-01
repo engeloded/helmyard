@@ -34,6 +34,10 @@ export interface Task {
   extra?: Record<string, string[]>
   /** By field, what a change gives as `from` where that is not the value shown. */
   seen?: Record<string, string>
+  /** By field and by the entry as it is shown, the exact one where that is another. */
+  names?: Record<string, Record<string, string>>
+  /** The fields that have entries which are not shown, or may have. */
+  more?: string[]
   /** The statuses that it can go to, where the source knows them without being asked. */
   can_go?: string[]
   /** The sessions that have not ended. */

@@ -22,7 +22,7 @@ var Priorities = []string{"Highest", "High", "Medium", "Low"}
 const askingStatus = "Released"
 
 // NextWrite says what happens to the next write only: "drop" takes it and does nothing, and
-// "silence" does it and gives no answer.
+// "silence" does it and gives no answer. "cut" keeps only the first paragraph of a text.
 func (f *Fake) NextWrite(what string) { f.locked(func() { f.next = what }) }
 
 // ReadOnly takes the right to change anything from the login.
@@ -234,6 +234,9 @@ func (f *Fake) site(w http.ResponseWriter, r *http.Request) {
 		if text := f.tickets[parts[1]].Text; text != "" {
 			one["fields"].(map[string]any)["description"] = paragraphs(text)
 		}
+		if doc := f.tickets[parts[1]].Doc; doc != nil {
+			one["fields"].(map[string]any)["description"] = doc
+		}
 		answer(http.StatusOK, one)
 	case "GET comment":
 		all := f.tickets[parts[1]].Comments
@@ -313,6 +316,9 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 		if doc, ok := body.Body.(map[string]any); !ok || doc["type"] != "doc" {
 			f.fail("jiratest: a comment that is no document")
 		}
+		if next == "cut" {
+			body.Body = first(body.Body)
+		}
 		t.Comments = append(slices.Clone(t.Comments), Comment{Author: "Ann", At: "2026-01-02T03:04:05.000+0000", Body: body.Body})
 		status, said = http.StatusCreated, m{"id": "1", "body": body.Body}
 		if next == "drop" {
@@ -329,7 +335,10 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 		}
 		t = Ticket{Key: project + "-" + strconv.Itoa(n+1), Type: body.Fields["issuetype"].(map[string]any)["name"].(string), Status: "To Do", Category: "new"}
 		if doc, ok := body.Fields["description"].(map[string]any); ok {
-			t.Text = plain(doc)
+			if next == "cut" {
+				doc = first(doc).(map[string]any)
+			}
+			t.Text, t.Doc = plain(doc), doc
 		}
 		if labels, ok := body.Fields["labels"].([]any); ok {
 			for _, label := range labels {
@@ -350,6 +359,11 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 	}
 	f.limit = next == "limit"
 	answer(status, said)
+}
+
+// first is a document with only its first paragraph.
+func first(doc any) any {
+	return m{"type": "doc", "version": 1, "content": doc.(map[string]any)["content"].([]any)[:1]}
 }
 
 // plain is the text of a document, a line for each paragraph.
