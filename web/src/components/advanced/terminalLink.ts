@@ -36,7 +36,7 @@ interface TerminalLinkOptions {
   /** How long an answer to a ping can take now, where that is longer than usual. */
   replyTimeout?: () => number;
   onRefused: (refusal: TerminalRefusal) => void;
-  /** The connection ended before anything came back after the last typed input. */
+  /** The connection ended before the daemon had answered for all typed input. */
   onInputLost: () => void;
 }
 
@@ -56,10 +56,11 @@ export interface TerminalLink {
   isOpen: () => boolean;
   /** Tells the daemon something. Like all that is sent, it is false if there is no connection:
    *  nothing is kept to be sent later. */
-  sendControl: (message: object) => boolean;
+  sendControl: (message: object, typed?: boolean) => boolean;
   /** `typed` is input by the user, which is to be missed if the connection ends. */
   sendInput: (input: Uint8Array, typed: boolean) => boolean;
-  sendConfirmed: (input: Uint8Array, delivery: Delivery) => boolean;
+  /** Sends input, or a message that brings some, and tells what became of it. */
+  sendConfirmed: (input: Uint8Array | object, delivery: Delivery) => boolean;
   /** Ends the connection, once the answers are there that a delivery still waits for. */
   dispose: () => void;
 }
@@ -81,9 +82,12 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
   let openedAt = 0;
   // Each phase waits for one thing at most.
   let timer: number | undefined;
-  // One entry for each ping without an answer yet. The daemon answers in order.
-  let unanswered: (Delivery | null)[] = [];
-  let isTypedUnanswered = false;
+  // One entry for each ping without an answer yet. The daemon answers in order, and its answer
+  // covers the typed input sent before that ping: nothing else says that it has arrived.
+  let unanswered: { delivery: Delivery | null; covers: number }[] = [];
+  // How much typed input was sent, and how much of it is covered.
+  let typedSent = 0;
+  let typedCovered = 0;
   // A refusal stays in view while the link tries again.
   let isRefused = false;
   let isDisposed = false;
@@ -103,7 +107,7 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     old?.close();
     const lost = unanswered;
     unanswered = [];
-    for (const delivery of [...lost].reverse()) delivery?.onLost();
+    for (const { delivery } of [...lost].reverse()) delivery?.onLost();
   };
 
   const showProgress = () => {
@@ -122,7 +126,7 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
 
   const ping = (delivery: Delivery | null = null) => {
     socket?.send(PING);
-    unanswered.push(delivery);
+    unanswered.push({ delivery, covers: typedSent });
     wait(replyTimeout(), () => lose());
   };
 
@@ -147,8 +151,8 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     if (wasOpen && Date.now() - openedAt >= LASTING_MS) backoff.reset();
     release();
     if (isDisposed) return;
-    if (isTypedUnanswered) onInputLost();
-    isTypedUnanswered = false;
+    if (typedSent > typedCovered) onInputLost();
+    typedCovered = typedSent;
     if (code === CLOSE_TMUX_ENDED) return stop(TERMINAL_ENDED);
     showProgress();
     if (wasOpen || document.hidden) return waitForNextAttempt();
@@ -194,8 +198,7 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     opening.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (socket !== opening) return;
       // Without onText, the daemon's only text message is the answer to a ping.
-      if (typeof data === "string" && !onText?.(data)) unanswered.shift()?.onArrived();
-      isTypedUnanswered = false;
+      if (typeof data === "string" && !onText?.(data)) answered();
       if (isDisposed) return endOnceDelivered();
       if (typeof data !== "string") onOutput(new Uint8Array(data));
       awaitSilence();
@@ -205,9 +208,24 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     };
   };
 
+  const answered = () => {
+    const answer = unanswered.shift();
+    if (!answer) return;
+    typedCovered = Math.max(typedCovered, answer.covers);
+    answer.delivery?.onArrived();
+    if (!isDisposed) askForTyped();
+  };
+
+  /** One ping at a time asks for what was typed, so that a loss is soon known. */
+  const askForTyped = () => {
+    if (unanswered.length === 0 && typedSent > typedCovered) ping();
+  };
+
   /** After dispose, a delivery has as long as any answer. */
+  const isAwaited = () => unanswered.some(({ delivery }) => delivery);
+
   const endOnceDelivered = () => {
-    if (!isOpen() || !unanswered.some(Boolean)) release();
+    if (!isOpen() || !isAwaited()) release();
   };
 
   const connect = () => {
@@ -241,7 +259,19 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
       socket.send(input.slice(start, start + PART_BYTES));
       if (input.length > PART_BYTES) ping();
     }
-    isTypedUnanswered ||= typed;
+    if (typed) noteTyped();
+    return true;
+  };
+
+  const noteTyped = () => {
+    typedSent++;
+    askForTyped();
+  };
+
+  const sendControl = (message: object, typed = false) => {
+    if (!socket || !isOpen()) return false;
+    socket.send(JSON.stringify(message));
+    if (typed) noteTyped();
     return true;
   };
 
@@ -253,14 +283,10 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
       connect();
     },
     isOpen,
-    sendControl: (message) => {
-      if (!socket || !isOpen()) return false;
-      socket.send(JSON.stringify(message));
-      return true;
-    },
+    sendControl,
     sendInput,
     sendConfirmed: (input, delivery) => {
-      if (!sendInput(input, false)) return false;
+      if (!(input instanceof Uint8Array ? sendInput(input, false) : sendControl(input))) return false;
       ping(delivery);
       return true;
     },
@@ -271,7 +297,7 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       stopHearing();
       window.clearTimeout(timer);
-      if (unanswered.some(Boolean)) wait(REPLY_TIMEOUT_MS, release);
+      if (isAwaited()) wait(REPLY_TIMEOUT_MS, release);
       endOnceDelivered();
     },
   };

@@ -361,17 +361,21 @@ describe('terminal link', () => {
     expect(last().readyState).not.toBe(FakeSocket.OPEN)
   })
 
-  it('tells when nothing came back after typed input', () => {
+  it('tells of typed input that no answer to a ping has covered', () => {
     link.connect()
     last().open()
     link.sendInput(new Uint8Array([1]), true)
-    last().onmessage?.({ data: new ArrayBuffer(1) })
+    last().pong()
     link.sendInput(new Uint8Array([2]), false)
     last().drop()
     expect(onInputLost).not.toHaveBeenCalled()
     link.reconnect()
     last().open()
     link.sendInput(new Uint8Array([1]), true)
+    link.sendInput(new Uint8Array([2]), true)
+    // Output tells nothing of it, and the answer covers only the first.
+    last().onmessage?.({ data: new ArrayBuffer(1) })
+    last().pong()
     last().drop()
     expect(onInputLost).toHaveBeenCalledTimes(1)
   })

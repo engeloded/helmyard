@@ -101,10 +101,11 @@ func (s *Server) register(c *Stream) {
 	}
 	s.streams[c.session] = append(s.streams[c.session], c)
 	// Also for a viewer that yields: to the user's own tmux that is the same stuck window.
-	if s.pins[c.session] == nil && s.leftPinned(context.Background(), c.session) {
+	if s.pins[c.session] == nil {
+		// The window first: the session can switch to another between two questions.
 		window, err := s.ask(context.Background(), "display-message", "-p", "-t", exactPane(c.session), "#{window_id}")
-		if err == nil {
-			s.pinLocked(c.session, strings.TrimSpace(window))
+		if window = strings.TrimSpace(window); err == nil && s.leftPinned(context.Background(), window) {
+			s.pinLocked(c.session, window)
 		}
 	}
 }
@@ -183,7 +184,7 @@ func (c *Stream) takeWindowLocked() error {
 		return fmt.Errorf("tmux: size the window of %q: %w", c.session, err)
 	}
 	window, got, _ := strings.Cut(said, " ")
-	pinned := c.server.leftPinned(ctx, c.session)
+	pinned := c.server.leftPinned(ctx, window)
 	if got == size+"\n" {
 		// A pinned window has that size whoever it would follow, so it stays pinned, and
 		// watched from now.
@@ -224,10 +225,9 @@ type pin struct {
 	windows []string // their ids: the session may show another one by now
 }
 
-// leftPinned tells whether the session's window has a pinned size that no loan of rows
+// leftPinned tells whether the window has a pinned size that no loan of rows
 // explains: one that a daemon before this one left, as pins are not written down.
-func (s *Server) leftPinned(ctx context.Context, session string) bool {
-	target := exactPane(session)
+func (s *Server) leftPinned(ctx context.Context, target string) bool {
 	out, err := s.ask(ctx, "show-options", "-w", "-q", "-v", "-t", target, "window-size",
 		";", "show-options", "-w", "-q", "-v", "-t", target, borrowedOption)
 	return err == nil && out == "manual\n"

@@ -7,7 +7,6 @@ import { Terminal } from "@xterm/xterm";
 import { useTheme } from "@/components/ui/theme-provider";
 import { addressFor } from "./terminalAddress";
 import { MIN_GRID, NOT_TYPED, OWN_OPTIONS, SELECTION_BACKLOG_BYTES, START_AFRESH } from "./terminalOptions";
-import { createInputOrder, SUBMIT_AFTER_PASTE_MS } from "./inputOrder";
 import { attachCopyPaste, type TerminalCopyPaste, type TerminalNotice } from "./terminalCopyPaste";
 import type { SelectionShape } from "./selectionLayout";
 import { ESC } from "./terminalKeys";
@@ -38,7 +37,7 @@ function encodeTerminalBytes(bytes: Uint8Array | string): Uint8Array {
   return bytes;
 }
 
-export { LINE_MAYBE_LOST, NOT_SENT, SUBMIT_AFTER_PASTE_MS };
+export { LINE_MAYBE_LOST, NOT_SENT };
 
 /** Sends keys to the terminal as they are. It is not for pasted text: term.paste brackets that,
  *  and a program then does not act on Ctrl-b or Esc. */
@@ -150,8 +149,6 @@ export function useTerminalConnection({
   const onPasteRefusedRef = useRef(onPasteRefused);
   const onPhotosRef = useRef(onPhotos);
   const onTypedRef = useRef(onTyped);
-  // Counts the times that the connection was not there.
-  const gapsRef = useRef(0);
   const onShowTextRef = useRef(onShowText);
   const onNoticeRef = useRef(onNotice);
   const ownRef = useRef<OwnConnection | null>(null);
@@ -161,16 +158,12 @@ export function useTerminalConnection({
   const onMenuRef = useRef(onMenu);
   const onRedrawnRef = useRef(onRedrawn);
 
-  const [order] = useState(() =>
-    createInputOrder({ link: () => linkRef.current, gaps: () => gapsRef.current, onNotSent: () => onNoticeRef.current(NOT_SENT) }),
-  );
-
   const dropHeldOutput = () => {
     heldOutputRef.current = { chunks: [], size: 0 };
     setPausedChunkCount(0);
   };
 
-  const send = (bytes: Uint8Array | string) => order.inOrder(() => {
+  const send = (bytes: Uint8Array | string) => {
     if (!linkRef.current?.sendInput(encodeTerminalBytes(bytes), true)) {
       onNoticeRef.current(NOT_SENT);
       return;
@@ -178,7 +171,7 @@ export function useTerminalConnection({
     // These bytes bypass xterm's own input path, which returns a scrolled-up viewport to the
     // prompt on every keystroke.
     xtermRef.current?.scrollToBottom();
-  });
+  };
 
   /** Sends the keys of the touch screen's own controls. Like any input they end a selection, and
    *  in tmux's view an Escape that did so has done its work. */
@@ -190,31 +183,24 @@ export function useTerminalConnection({
 
   const sendLine: SendLine = (line, delivery) => {
     copyPasteRef.current?.endSelection();
-    const put = () => {
-      const sent = linkRef.current?.sendConfirmed(encodeTerminalBytes(`${line}\r`), delivery);
-      if (!sent) onNoticeRef.current(NOT_SENT);
-      else xtermRef.current?.scrollToBottom();
-      return Boolean(sent);
-    };
-    return order.message(put, delivery);
+    const sent = linkRef.current?.sendConfirmed(encodeTerminalBytes(`${line}\r`), delivery);
+    if (!sent) onNoticeRef.current(NOT_SENT);
+    else xtermRef.current?.scrollToBottom();
+    return Boolean(sent);
   };
 
   /** Sends a message and Enter, in the own view. Several lines go as one paste, so that their
-   *  ends send nothing early. */
+   *  ends send nothing early; the daemon presses the Enter. */
   const sendMessage: SendLine = (message, delivery) => {
     if (!message.includes("\n")) return sendLine(message, delivery);
     copyPasteRef.current?.endSelection();
-    const link = linkRef.current;
-    const put = () => {
-      if (!link?.isOpen() || !ownRef.current?.paste(pasteableText(message))) {
-        onNoticeRef.current(link?.isOpen() ? { text: "That is too much to send at once.", failed: true } : NOT_SENT);
-        return false;
-      }
-      order.enterLater(delivery);
-      xtermRef.current?.scrollToBottom();
-      return true;
-    };
-    return order.message(put, delivery);
+    const isOpen = linkRef.current?.isOpen();
+    if (!isOpen || !ownRef.current?.paste(pasteableText(message), delivery)) {
+      onNoticeRef.current(isOpen ? { text: "That is too much to send at once.", failed: true } : NOT_SENT);
+      return false;
+    }
+    xtermRef.current?.scrollToBottom();
+    return true;
   };
 
   /** Writes the output that was held back, once neither the user's pause nor a selection holds it. */
@@ -397,10 +383,10 @@ export function useTerminalConnection({
       ownsHistory: isOwn,
       own: isOwn
         ? {
-            paste: (text) => order.inOrder(() => {
+            paste: (text) => {
               if (!ownRef.current?.paste(text)) onNoticeRef.current({ text: "That is too much to paste at once.", failed: true });
               else term.scrollToBottom();
-            }),
+            },
             onMenu: (at) => onMenuRef.current(at),
           }
         : undefined,
@@ -501,10 +487,6 @@ export function useTerminalConnection({
     };
     let restoreSelection: (() => void) | undefined;
     let restoreMarks: (() => void) | undefined;
-    const onState = (state: TerminalLinkState) => {
-      if (state.phase !== "connected") gapsRef.current++;
-      setConnectionState(state);
-    };
     const own = isOwn
       ? createOwnConnection({
           term,
@@ -520,7 +502,7 @@ export function useTerminalConnection({
             if (!refusal) onViewDoubtRef.current?.();
             return refusal;
           },
-          onState,
+          onState: setConnectionState,
           onOpen,
           onRefused: ({ noTerminal }) => {
             if (noTerminal) onNoTerminalRef.current();
@@ -554,7 +536,7 @@ export function useTerminalConnection({
         return new WebSocket(addressFor(connectUrl, term.cols, term.rows), subprotocols);
       },
       findRefusal: () => findRefusal(checkTerminalRef.current),
-      onState,
+      onState: setConnectionState,
       onOpen,
       onOutput: (output) => {
         if (startsAfresh) {
@@ -577,9 +559,7 @@ export function useTerminalConnection({
     term.onData((data) => {
       const typed = !NOT_TYPED.test(data);
       if (typed && onTypedRef.current?.(data)) return;
-      order.inOrder(() => {
-        if (!link.sendInput(encodeTerminalBytes(data), typed) && typed) onNoticeRef.current(NOT_SENT);
-      });
+      if (!link.sendInput(encodeTerminalBytes(data), typed) && typed) onNoticeRef.current(NOT_SENT);
     });
     // Mouse reports of the old encoding, which are bytes and no text.
     if (isOwn) term.onBinary((data) => link.sendInput(Uint8Array.from(data, (char) => char.charCodeAt(0)), false));

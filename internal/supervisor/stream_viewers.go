@@ -12,7 +12,7 @@ import (
 type streamClient interface {
 	Next() (tmux.Frame, error)
 	Write(p []byte) (int, error)
-	Paste(ctx context.Context, text string) error
+	Paste(ctx context.Context, text string, submit bool) error
 	Confirm(ctx context.Context) error
 	SetSize(cols, rows uint16) error
 	Claim() error
@@ -45,7 +45,7 @@ type StreamTerminal interface {
 	Next() (tmux.Frame, error)
 	// Write sends one message of input. A terminal's answers to a program are dropped.
 	Write(p []byte) (int, error)
-	Paste(ctx context.Context, text string) error
+	Paste(ctx context.Context, text string, submit bool) error
 	// Confirm waits until the input so far is in the terminal, and fails where it is not.
 	Confirm(ctx context.Context) error
 	// SetSize gives the viewer's size. With claim, the window takes it from now on.
@@ -103,15 +103,15 @@ func (s *Supervisor) startStream(ctx context.Context, sessionRowID, tmuxSession 
 
 func (v *viewer) Next() (tmux.Frame, error) { return v.client.(streamClient).Next() }
 
-// Paste pastes into the shown pane, as input of this viewer.
-func (v *viewer) Paste(ctx context.Context, text string) error {
+// Paste pastes into the shown pane, and with submit presses Enter, as input of this viewer.
+func (v *viewer) Paste(ctx context.Context, text string, submit bool) error {
 	v.input.Lock()
 	defer v.input.Unlock()
 	if v.muted {
 		return errReplaced
 	}
 	v.use()
-	return v.client.(streamClient).Paste(ctx, text)
+	return v.client.(streamClient).Paste(ctx, text, submit)
 }
 
 // Confirm holds nothing up: it only asks about what was sent.

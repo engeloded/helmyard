@@ -5,7 +5,7 @@
 
 import type { Terminal } from "@xterm/xterm";
 import { msSinceUse, PAGE_ID } from "@/lib/pageUse";
-import { createTerminalStream, terminalStreamUrl, type TerminalSnapshot } from "../terminalStream";
+import { createTerminalStream, terminalStreamUrl, type TerminalSnapshot, type TerminalStream } from "../terminalStream";
 import type { TerminalLink, TerminalLinkState } from "../terminalLink";
 import type { TerminalRefusal } from "../terminalRefusal";
 import { anchorAt, locate, readLines, type Anchor, type Position } from "./bufferAnchor";
@@ -44,7 +44,7 @@ export interface OwnConnection {
   link: TerminalLink;
   /** With claim, the session's window takes this size. */
   resize: (cols: number, rows: number, claim: boolean) => boolean;
-  paste: (text: string) => boolean;
+  paste: TerminalStream["paste"];
   /** Asks for all of the history, once. `then` is called when it is there. */
   loadHistory: (then?: () => void) => void;
   /** Writes what was held back, once nothing holds it. */

@@ -408,7 +408,7 @@ func TestStreamCloseLeavesNothingBehind(t *testing.T) {
 	if _, err := p.stream.Write([]byte("x")); !errors.Is(err, os.ErrClosed) {
 		t.Fatal(err)
 	}
-	if err := p.stream.Paste(context.Background(), "x"); !errors.Is(err, os.ErrClosed) {
+	if err := p.stream.Paste(context.Background(), "x", false); !errors.Is(err, os.ErrClosed) {
 		t.Fatal(err)
 	}
 	if err := p.stream.Claim(); !errors.Is(err, os.ErrClosed) {

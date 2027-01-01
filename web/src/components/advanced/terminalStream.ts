@@ -10,7 +10,7 @@
 // begins with a snapshot again, which has the last lines of the history only.
 
 import type { TerminalView } from "@/api/types";
-import { createTerminalLink, type TerminalLink, type TerminalLinkState } from "./terminalLink";
+import { createTerminalLink, type Delivery, type TerminalLink, type TerminalLinkState } from "./terminalLink";
 import type { TerminalRefusal } from "./terminalRefusal";
 
 export type { TerminalView };
@@ -21,7 +21,8 @@ export type StreamDaemonMessage =
 
 /** The text messages of the page. Input goes as binary messages. */
 export type StreamPageMessage =
-  | { type: "paste"; text: string }
+  /** With submit, the daemon presses Enter a moment later, where it pasted. */
+  | { type: "paste"; text: string; submit?: boolean }
   | { type: "resize"; cols: number; rows: number; claim: boolean }
   | { type: "history" }
   | { type: "refresh" }
@@ -80,8 +81,9 @@ export interface TerminalStream {
   isOpen: () => boolean;
   /** `typed` is input by the user, which is to be missed if the connection ends. */
   sendInput: (input: Uint8Array, typed: boolean) => boolean;
-  /** False also for a text that is too long to send. */
-  paste: (text: string) => boolean;
+  /** With a delivery the text is a message to submit, and the delivery hears what became of
+   *  it. Without one it is input like any typed. False also for a text that is too long. */
+  paste: (text: string, delivery?: Delivery) => boolean;
   /** With claim, the session's window takes this size from now on. */
   resize: (cols: number, rows: number, claim: boolean) => boolean;
   /** Asks for a snapshot with all of the history, as all later ones of the connection have. */
@@ -180,9 +182,10 @@ export function createTerminalStream(options: TerminalStreamOptions): TerminalSt
     reconnect: link.reconnect,
     isOpen: link.isOpen,
     sendInput: link.sendInput,
-    paste: (text) => {
-      const message: StreamPageMessage = { type: "paste", text };
-      return new TextEncoder().encode(JSON.stringify(message)).length <= MAX_MESSAGE_BYTES && send(message);
+    paste: (text, delivery) => {
+      const message: StreamPageMessage = { type: "paste", text, ...(delivery && { submit: true }) };
+      if (new TextEncoder().encode(JSON.stringify(message)).length > MAX_MESSAGE_BYTES) return false;
+      return delivery ? link.sendConfirmed(message, delivery) : link.sendControl(message, true);
     },
     resize: (cols, rows, claim) => send({ type: "resize", cols, rows, claim }),
     loadHistory: () => send({ type: "history" }),

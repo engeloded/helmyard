@@ -19,6 +19,9 @@ const (
 	inputBatch = 512
 	// scrolledPane is tmux's 1 for a pane in copy mode, quoted for a command line.
 	scrolledPane = "'#{m/r:^(copy|view)-mode$,#{pane_mode}}'"
+	// submitAfterPaste is how long a program has to take a paste in before the Enter that
+	// sends it.
+	submitAfterPaste = 150 * time.Millisecond
 )
 
 // terminalAnswer matches what a viewer's terminal sends by itself when a program asks it
@@ -70,10 +73,10 @@ func inputCommands(pane string, p []byte) string {
 // errLost says that input did not reach its pane, which was closed as it was sent.
 var errLost = errors.New("tmux: the input did not reach its pane")
 
-// sendInputLocked sends the commands of input between two marks, so that a failure of one of
-// them is known as such.
-func (c *Stream) sendInputLocked(lines string) error {
-	c.unconfirmed = true
+// sendInputLocked sends the commands of input for a pane between two marks, so that a
+// failure of one of them is known as such.
+func (c *Stream) sendInputLocked(pane, lines string) error {
+	c.unconfirmed, c.sentTo = true, pane
 	return c.sendLocked("display-message -p '" + c.marks("input") + "'\n" + lines +
 		"display-message -p '" + c.marks("sent") + "'\n")
 }
@@ -109,6 +112,23 @@ func (c *Stream) Confirm(ctx context.Context) error {
 	}
 }
 
+// lockForInput locks writing and returns the pane that input goes to now. Before input goes
+// to another pane than the last, that one's is confirmed: had it not arrived, the viewer
+// would take the later input for lost too, and could send it twice.
+func (c *Stream) lockForInput(ctx context.Context) (pane string, err error) {
+	for {
+		c.writing.Lock()
+		pane = c.shown()
+		if !c.unconfirmed || pane == c.sentTo {
+			return pane, nil
+		}
+		c.writing.Unlock()
+		if err := c.Confirm(ctx); err != nil {
+			return "", err
+		}
+	}
+}
+
 // confirmed answers the oldest Confirm that waits.
 func (c *Stream) confirmed(lost bool) {
 	c.mu.Lock()
@@ -125,13 +145,17 @@ func (c *Stream) Write(p []byte) (int, error) {
 	if len(p) == 0 || isAnswer(p) {
 		return len(p), nil
 	}
-	c.writing.Lock()
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	pane, err := c.lockForInput(ctx)
+	if err != nil {
+		return 0, err
+	}
 	defer c.writing.Unlock()
-	pane := c.shown()
 	if pane == "" || c.isClosed() {
 		return 0, fmt.Errorf("tmux: write to the stream of %q: %w", c.session, os.ErrClosed)
 	}
-	if err := c.sendInputLocked(inputCommands(pane, p)); err != nil {
+	if err := c.sendInputLocked(pane, inputCommands(pane, p)); err != nil {
 		return 0, err
 	}
 	if !byItself.Match(p) {
@@ -143,14 +167,16 @@ func (c *Stream) Write(p []byte) (int, error) {
 // Paste pastes text into the shown pane as a terminal does: bracketed where the program asks
 // for that, which only tmux knows before 3.7. It goes through a buffer that is deleted at
 // once, and on standard input, so that it is in no process list. It is never logged. It returns
-// once tmux has pasted, so that nothing is sent after a paste that failed.
-func (c *Stream) Paste(ctx context.Context, text string) error {
+// once tmux has pasted, so that nothing is sent after a paste that failed. With submit, Enter
+// follows a moment later, into the same pane, whatever is shown by then.
+func (c *Stream) Paste(ctx context.Context, text string, submit bool) error {
 	text = harness.PlainText(text)
-	if text == "" {
+	if text == "" && !submit {
 		return nil
 	}
 	buffer := appName + "-paste-" + rand.Text()
-	if err := c.paste(ctx, buffer, text); err != nil {
+	pane, err := c.paste(ctx, buffer, text)
+	if err != nil {
 		return err
 	}
 	if err := c.Confirm(ctx); err != nil {
@@ -159,27 +185,48 @@ func (c *Stream) Paste(ctx context.Context, text string) error {
 		return err
 	}
 	c.noteTyped()
-	return nil
+	if !submit {
+		return nil
+	}
+	return c.submit(ctx, pane)
 }
 
-func (c *Stream) paste(ctx context.Context, buffer, text string) error {
-	c.writing.Lock()
+// paste sends the paste of text, if there is any, and returns the pane that it went to.
+func (c *Stream) paste(ctx context.Context, buffer, text string) (pane string, err error) {
+	pane, err = c.lockForInput(ctx)
+	if err != nil {
+		return "", err
+	}
 	defer c.writing.Unlock()
-	pane := c.shown()
 	if pane == "" || c.isClosed() {
-		return fmt.Errorf("tmux: paste into %q: %w", c.session, os.ErrClosed)
+		return "", fmt.Errorf("tmux: paste into %q: %w", c.session, os.ErrClosed)
+	}
+	if text == "" {
+		return pane, nil
 	}
 	if _, err := c.server.askWith(ctx, strings.NewReader(text), "load-buffer", "-b", buffer, "-"); err != nil {
-		return fmt.Errorf("tmux: paste: %w", err)
+		return "", fmt.Errorf("tmux: paste: %w", err)
 	}
 	// Pasted by the control client, so that it keeps its place among the keys.
 	lines := "if-shell -F -t " + pane + " " + scrolledPane + " 'send-keys -X -t " + pane + " cancel'\n" +
 		"paste-buffer -p -d -b " + buffer + " -t " + pane + "\n"
-	if err := c.sendInputLocked(lines); err != nil {
+	if err := c.sendInputLocked(pane, lines); err != nil {
 		_, _ = c.server.ask(context.WithoutCancel(ctx), "delete-buffer", "-b", buffer)
-		return err
+		return "", err
 	}
-	return nil
+	return pane, nil
+}
+
+// submit presses Enter in the pane that was pasted into.
+func (c *Stream) submit(ctx context.Context, pane string) error {
+	select {
+	case <-time.After(submitAfterPaste):
+	case <-ctx.Done():
+		return fmt.Errorf("tmux: submit to %q: %w", c.session, ctx.Err())
+	}
+	c.writing.Lock()
+	defer c.writing.Unlock()
+	return c.sendInputLocked(pane, inputCommands(pane, []byte("\r")))
 }
 
 func (c *Stream) noteTyped() {

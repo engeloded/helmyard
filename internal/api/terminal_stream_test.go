@@ -71,7 +71,10 @@ func (s *fakeOwnStream) done() []string {
 }
 
 func (s *fakeOwnStream) Write(p []byte) (int, error) { return len(p), s.note("write " + string(p)) }
-func (s *fakeOwnStream) Paste(_ context.Context, text string) error {
+func (s *fakeOwnStream) Paste(_ context.Context, text string, submit bool) error {
+	if submit {
+		text += " and Enter"
+	}
 	return cmp.Or(s.note("paste "+text), s.pasteFail)
 }
 func (s *fakeOwnStream) Confirm(context.Context) error { return s.lost }
@@ -192,12 +195,12 @@ func TestOwnTerminalBothWays(t *testing.T) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, []byte("typed\r")); err != nil {
 		t.Fatal(err)
 	}
-	for _, message := range []string{`{"type":"paste","text":"a\nb"}`, `{"type":"resize","cols":100,"rows":30,"claim":true}`,
+	for _, message := range []string{`{"type":"paste","text":"a\nb"}`, `{"type":"paste","text":"c","submit":true}`, `{"type":"resize","cols":100,"rows":30,"claim":true}`,
 		`{"type":"resize","cols":0,"rows":1}`, `not json`, `{"type":"history"}`, `{"type":"refresh"}`, `{"type":"ping"}`} {
 		say(t, conn, message)
 	}
 	hears(t, conn, websocket.TextMessage, `{"type":"pong"}`)
-	want := []string{"write typed\r", "paste a\nb", "size 100x30 true", "history", "refresh"}
+	want := []string{"write typed\r", "paste a\nb", "paste c and Enter", "size 100x30 true", "history", "refresh"}
 	if got := stream.done(); !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}

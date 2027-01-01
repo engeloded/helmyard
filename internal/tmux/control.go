@@ -62,6 +62,7 @@ type control struct {
 	// The open block, if any.
 	inBlock bool
 	guard   string // the time and number that %end must repeat
+	ours    bool   // it answers a command of this client, not of a key binding
 	lines   [][]byte
 
 	// The snapshot being answered, and the part that the next block belongs to.
@@ -94,7 +95,9 @@ func (c *control) line(l []byte) (event, bool) {
 	word, rest, _ := bytes.Cut(l, []byte(" "))
 	switch string(word) {
 	case "%begin":
-		c.inBlock, c.guard, c.lines = true, guardOf(rest), nil
+		// The flags are 1 for what this client asked. Keys sent to a pane in copy mode run
+		// bindings there, which answer too.
+		c.inBlock, c.guard, c.ours, c.lines = true, guardOf(rest), bytes.HasSuffix(rest, []byte(" 1")), nil
 	case "%output":
 		pane, data, _ := bytes.Cut(rest, []byte(" "))
 		return c.output(pane, data)
@@ -150,6 +153,9 @@ func (c *control) block(failed bool) (event, bool) {
 	lines := c.lines
 	c.lines = nil
 	if failed {
+		if !c.ours {
+			return event{}, false
+		}
 		if c.input {
 			c.lost = true
 			return event{}, false

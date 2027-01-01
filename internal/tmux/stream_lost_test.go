@@ -15,7 +15,7 @@ func TestStreamDoesNotConfirmInputToAClosedPane(t *testing.T) {
 		if _, err := p.stream.Write([]byte("a")); err != nil {
 			t.Fatal(err)
 		}
-		if err := p.stream.Paste(ctx, "b"); err != nil {
+		if err := p.stream.Paste(ctx, "b", false); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.stream.Confirm(ctx); err != nil {
@@ -26,7 +26,7 @@ func TestStreamDoesNotConfirmInputToAClosedPane(t *testing.T) {
 		r.run("split-window", "-d", "-t", shown, "sleep 60")
 		r.run("kill-pane", "-t", shown)
 		if paste {
-			if err := p.stream.Paste(ctx, strings.Repeat("x", 10)); err == nil {
+			if err := p.stream.Paste(ctx, strings.Repeat("x", 10), false); err == nil {
 				t.Error("a paste into a closed pane is confirmed")
 			}
 			if got := r.run("list-buffers"); got != "" {

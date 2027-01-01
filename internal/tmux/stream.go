@@ -95,8 +95,10 @@ type Stream struct {
 	// confirms are the calls of Confirm that wait, the oldest first.
 	confirms []chan bool
 
-	// unconfirmed, under writing, says that input was sent since the last Confirm.
+	// unconfirmed, under writing, says that input was sent since the last Confirm, the last of
+	// it to sentTo.
 	unconfirmed bool
+	sentTo      string
 
 	ready     chan struct{} // closed with the first answer
 	drawn     chan struct{} // closed with the first snapshot

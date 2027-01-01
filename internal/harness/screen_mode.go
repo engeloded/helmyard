@@ -175,7 +175,7 @@ func codexFileChooses(path string) bool {
 		return false
 	}
 	table := "" // with its dot, "" above the first
-	for line := range strings.Lines(string(raw)) {
+	for line := range strings.Lines(withoutMultilineStrings(string(raw))) {
 		line, _, _ = strings.Cut(line, "#")
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
@@ -198,6 +198,46 @@ func codexFileChooses(path string) bool {
 		}
 	}
 	return false
+}
+
+// withoutMultilineStrings empties the strings of several lines, whose lines are no settings.
+// Quotes in a comment or in a string of one line begin none.
+func withoutMultilineStrings(toml string) string {
+	var out strings.Builder
+	quote := "" // what ends the string or comment that is open
+	for i := 0; i < len(toml); i++ {
+		rest := toml[i:]
+		switch {
+		case quote == "":
+			switch c := toml[i]; {
+			case strings.HasPrefix(rest, `"""`), strings.HasPrefix(rest, "'''"):
+				quote = rest[:3]
+				out.WriteString(quote)
+				i += 2
+				continue
+			case c == '"' || c == '\'':
+				quote = rest[:1]
+			case c == '#':
+				quote = "\n"
+			}
+		case toml[i] == '\\' && quote[0] == '"' && i+1 < len(toml):
+			// Only a basic string has escapes.
+			if len(quote) == 1 {
+				out.WriteString(rest[:2])
+			}
+			i++
+			continue
+		case strings.HasPrefix(rest, quote):
+			out.WriteString(quote)
+			i += len(quote) - 1
+			quote = ""
+			continue
+		case len(quote) == 3:
+			continue
+		}
+		out.WriteByte(toml[i])
+	}
+	return out.String()
 }
 
 // tomlKey is a key or the name of a table without quotes and blanks.

@@ -172,13 +172,15 @@ describe('the stream', () => {
     expect(stream.refresh()).toBe(true)
     expect(socket.sent[0]).toEqual(new TextEncoder().encode('x'))
     expect(socket.said()).toEqual([
+      // Asks for an answer that covers the typed input.
+      { type: 'ping' },
       { type: 'paste', text: 'a\nb' },
       { type: 'resize', cols: 90, rows: 20, claim: true },
       { type: 'history' },
       { type: 'refresh' },
     ])
     expect(stream.paste('x'.repeat(1 << 20))).toBe(false)
-    expect(socket.said()).toHaveLength(4)
+    expect(socket.said()).toHaveLength(5)
   })
 
   it('tells of a daemon that answers with the old view, and lets go', () => {

@@ -81,11 +81,11 @@ func TestStreamPastes(t *testing.T) {
 				}
 			}
 			write("before ")
-			if err := p.stream.Paste(context.Background(), "one\ntwo\x1b[201~ #(x); 'q' 日"); err != nil {
+			if err := p.stream.Paste(context.Background(), "one\ntwo\x1b[201~ #(x); 'q' 日", false); err != nil {
 				t.Fatal(err)
 			}
 			write(" after")
-			if err := p.stream.Paste(context.Background(), ""); err != nil {
+			if err := p.stream.Paste(context.Background(), "", false); err != nil {
 				t.Fatal(err)
 			}
 			r.receives(got, "before "+step.open+"one\rtwo #(x); 'q' 日"+step.close+" after")
@@ -115,7 +115,7 @@ func TestStreamInputLeavesCopyMode(t *testing.T) {
 	}
 	r.receives(got, "typed")
 	scroll()
-	if err := p.stream.Paste(context.Background(), " and pasted"); err != nil {
+	if err := p.stream.Paste(context.Background(), " and pasted", false); err != nil {
 		t.Fatal(err)
 	}
 	r.receives(got, "typed and pasted")

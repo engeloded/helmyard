@@ -16,7 +16,8 @@ package api
 // From the page:
 //
 //	binary                                              input, one key or report whole
-//	text   {"type":"paste","text":S}                    pasted as a terminal does it
+//	text   {"type":"paste","text":S,"submit":B}         pasted as a terminal does it; with
+//	                                                    submit, Enter follows into that pane
 //	text   {"type":"resize","cols":C,"rows":R,"claim":B} with claim, take the window over
 //	text   {"type":"history"}                           a snapshot with all of the history
 //	text   {"type":"refresh"}                           a new snapshot
@@ -121,7 +122,9 @@ type pageMessage struct {
 	Rows  uint16 `json:"rows"`
 	Claim bool   `json:"claim"`
 	Text  string `json:"text"`
-	Bytes int    `json:"bytes"`
+	// Submit says of a paste that Enter follows it.
+	Submit bool `json:"submit"`
+	Bytes  int  `json:"bytes"`
 }
 
 // streamSocket is the connection of one viewer in the own view.
@@ -313,7 +316,7 @@ func (c *streamSocket) message(data []byte) (goOn bool) {
 	case "paste":
 		ctx, cancel := context.WithTimeout(context.Background(), writeStall)
 		defer cancel()
-		if err := c.handle.Paste(ctx, m.Text); err != nil {
+		if err := c.handle.Paste(ctx, m.Text, m.Submit); err != nil {
 			log.Printf("api: terminal paste: %v", err)
 			return false
 		}

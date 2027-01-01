@@ -80,6 +80,9 @@ A viewer is a tmux control client (`tmux -C attach`). The daemon sends the brows
 6. **Input** goes through `send-keys -H` in batches, in order. tmux keeps a control client's commands in its log, so Helmyard's
    own server gets `message-limit` 0. A paste goes through a tmux buffer with `paste-buffer -p`, as
    tmux tells the state of bracketed paste only from 3.7 on. Buffers are deleted at once and their text is never logged.
+   The page pings after what is typed, and only the answer says that it arrived. Input that did not reach its pane ends the
+   connection, and nothing goes to another pane before the input to the last one is known to have arrived. A message of
+   several lines is one paste with `submit`: the daemon presses its Enter, in the same pane.
 7. **Size.** `refresh-client -C`. The rules of `internal/supervisor/viewers.go` stay: the viewer used last has the window. A new
    size brings a new snapshot, because xterm.js and tmux wrap differently; several in a row bring one. The reader keeps
    their place by line and not by row. While a selection exists its text stays the same. Rows borrowed for a

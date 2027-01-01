@@ -6,7 +6,8 @@ import { ThemeProvider } from '../components/ui/theme-provider'
 import { createOwnConnection, type OwnConnectionOptions } from '../components/advanced/own/ownConnection'
 import { useTerminalView } from '../components/advanced/own/useTerminalView'
 import { attachTerminalScroll } from '../components/advanced/terminalScroll'
-import { SUBMIT_AFTER_PASTE_MS, useTerminalConnection } from '../components/advanced/useTerminalConnection'
+import { useTerminalConnection } from '../components/advanced/useTerminalConnection'
+import { KEYS_MAYBE_LOST } from '../components/advanced/terminalNotices'
 import type { TerminalView } from '../api/types'
 
 // The own view's terminal with a real xterm, and a daemon that is a fake socket.
@@ -71,8 +72,8 @@ class FakeSocket {
   input(): string[] {
     return this.sent.flatMap((data) => {
       if (typeof data !== 'string') return [new TextDecoder().decode(data)]
-      const message = JSON.parse(data) as { type: string; text?: string }
-      return message.type === 'paste' ? [`paste:${message.text}`] : []
+      const message = JSON.parse(data) as { type: string; text?: string; submit?: boolean }
+      return message.type === 'paste' ? [`${message.submit ? 'send' : 'paste'}:${message.text}`] : []
     })
   }
 }
@@ -153,47 +154,61 @@ describe('pause in the own view', () => {
 describe('a message of several lines', () => {
   const delivery = () => ({ onArrived: vi.fn(), onLost: vi.fn() })
 
-  it('has its Enter before what is typed right after it', async () => {
+  it('goes as one paste whose Enter the daemon presses, into the pane that it pasted into', async () => {
     const { hook, socket, term } = await connect()
-    vi.useFakeTimers()
+    const sent = delivery()
     act(() => {
-      hook.result.current.sendMessage('one\ntwo', delivery())
+      hook.result.current.sendMessage('one\ntwo', sent)
       hook.result.current.sendKeys('\x1b')
       term().input('x')
-      hook.result.current.sendMessage('next', delivery())
     })
-    act(() => void vi.advanceTimersByTime(SUBMIT_AFTER_PASTE_MS))
-    expect(socket.input()).toEqual(['paste:one\ntwo', '\r', '\x1b', 'x', 'next\r'])
+    expect(socket.input()).toEqual(['send:one\ntwo', '\x1b', 'x'])
+    expect(sent.onArrived).not.toHaveBeenCalled()
+    act(() => socket.text({ type: 'pong' }))
+    expect(sent.onArrived).toHaveBeenCalledOnce()
   })
 
-  it('keeps the order of a second message of several lines and of what follows it', async () => {
+  it('tells of lost messages the last one first', async () => {
     const { hook, socket } = await connect()
-    vi.useFakeTimers()
+    const lost: string[] = []
+    const named = (name: string) => ({ onArrived: vi.fn(), onLost: () => lost.push(name) })
     act(() => {
-      hook.result.current.sendMessage('a\nb', delivery())
-      hook.result.current.sendMessage('c\nd', delivery())
-      hook.result.current.sendKeys('\x1b')
-    })
-    act(() => void vi.advanceTimersByTime(SUBMIT_AFTER_PASTE_MS))
-    act(() => void vi.advanceTimersByTime(SUBMIT_AFTER_PASTE_MS))
-    expect(socket.input()).toEqual(['paste:a\nb', '\r', 'paste:c\nd', '\r', '\x1b'])
-  })
-
-  it('sends nothing that waited over another connection', async () => {
-    const { hook, socket, notices } = await connect()
-    vi.useFakeTimers()
-    const [first, second] = [delivery(), delivery()]
-    act(() => {
-      hook.result.current.sendMessage('a\nb', first)
-      hook.result.current.sendKeys('\x1b')
-      hook.result.current.sendLine('later', second)
+      hook.result.current.sendMessage('a\nb', named('first'))
+      hook.result.current.sendLine('c', named('second'))
+      hook.result.current.sendMessage('d\ne', named('third'))
       socket.fail()
     })
-    act(() => void vi.advanceTimersByTime(SUBMIT_AFTER_PASTE_MS))
-    expect(socket.input()).toEqual(['paste:a\nb'])
-    expect(first.onLost).toHaveBeenCalledOnce()
-    expect(second.onLost).toHaveBeenCalledOnce()
-    expect(notices).toHaveBeenCalled()
+    expect(lost).toEqual(['third', 'second', 'first'])
+  })
+})
+
+describe('input that may not have arrived', () => {
+  it('is warned of after a paste', async () => {
+    const { hook, socket, notices } = await connect()
+    act(() => hook.result.current.copyPasteRef.current!.paste('pasted'))
+    act(() => socket.fail())
+    expect(notices).toHaveBeenCalledWith(KEYS_MAYBE_LOST)
+  })
+
+  it('is warned of also when a snapshot came after it', async () => {
+    const { hook, socket, notices } = await connect()
+    act(() => hook.result.current.sendKeys('\r'))
+    await act(async () => socket.snapshot('\x1bc$ '))
+    act(() => socket.fail())
+    expect(notices).toHaveBeenCalledWith(KEYS_MAYBE_LOST)
+  })
+
+  it('is not warned of once the daemon has answered for it', async () => {
+    const { hook, socket, notices } = await connect()
+    act(() => {
+      hook.result.current.sendKeys('a')
+      hook.result.current.sendKeys('b')
+    })
+    // One ping for what was sent by then, and one more for what came since.
+    act(() => socket.text({ type: 'pong' }))
+    act(() => socket.text({ type: 'pong' }))
+    act(() => socket.fail())
+    expect(notices).not.toHaveBeenCalled()
   })
 })
 
@@ -284,11 +299,11 @@ describe('the own view, when a socket is refused for no reason that the daemon g
 
 describe('wheel reports', () => {
   async function wheelled(modes: string, ownsHistory: boolean, at = { x: 5, y: 5 }) {
-    const term = new Terminal({ cols: 200, rows: 10, allowProposedApi: true })
+    const term = new Terminal({ cols: 250, rows: 10, allowProposedApi: true })
     const host = document.createElement('div')
     const screen = document.createElement('div')
     screen.className = 'xterm-screen'
-    screen.getBoundingClientRect = () => new DOMRect(0, 0, 2000, 200)
+    screen.getBoundingClientRect = () => new DOMRect(0, 0, 2500, 200)
     host.append(screen)
     const typed: string[] = []
     const bytes: number[][] = []
@@ -306,6 +321,11 @@ describe('wheel reports', () => {
     const { typed, bytes } = await wheelled('\x1b[?1000h', true, { x: 1505, y: 45 })
     expect(typed).toEqual([])
     expect(bytes).toEqual([[0x1b, 0x5b, 0x4d, 32 + 65, 32 + 151, 32 + 3]])
+  })
+
+  it('are not sent past the last column that the old encoding can name', async () => {
+    expect((await wheelled('\x1b[?1000h', true, { x: 2235, y: 45 })).bytes).toEqual([])
+    expect((await wheelled('\x1b[?1000h', true, { x: 2225, y: 45 })).bytes).toHaveLength(1)
   })
 
   it('are SGR for one that did, until it is reset', async () => {

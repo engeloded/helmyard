@@ -102,8 +102,10 @@ export function attachTerminalScroll(
     const last = ownsHistory ? term.rows : Math.max(term.rows - 1, 1);
     const row = Math.min(cell(at.clientY - rect.top, rect.height, term.rows), last);
     if (sendBytes && isOldEncoding()) {
-      // A byte each, from 32 on, so the last column or row it can name is 223.
-      const report = [0x1b, 0x5b, 0x4d, 32 + button, 32 + Math.min(col, 223), 32 + Math.min(row, 223)];
+      // A byte each, from 32 on, so the last column or row it can name is 223. Past it there is
+      // no report, as xterm does.
+      if (col > 223 || row > 223) return;
+      const report = [0x1b, 0x5b, 0x4d, 32 + button, 32 + col, 32 + row];
       sendBytes(Uint8Array.from(Array.from({ length: count }, () => report).flat()));
     } else {
       term.input(`\x1b[<${button};${col};${row}M`.repeat(count));

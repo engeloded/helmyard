@@ -55,6 +55,10 @@ func TestScreenChosen(t *testing.T) {
 		{name: "a dotted key in a profile", h: codex, files: map[string]string{"config/config.toml": "[profiles.\"a.b\"]\ntui.alternate_screen = \"always\"\n"}, want: true},
 		{name: "an inline table of a profile", h: codex, files: map[string]string{"config/config.toml": "[profiles]\nwork = { tui = { alternate_screen = \"always\" } }\n"}, want: true},
 		{name: "settings too large to be any", h: claude, files: map[string]string{"work/.claude/settings.json": `{"tui":"default","x":"` + strings.Repeat("x", maxSettings) + `"}`}},
+		{name: "a multiline string", h: codex, files: map[string]string{"config/config.toml": "x = \"\"\"\n[tui]\nalternate_screen = \"never\"\n\"\"\"\n"}},
+		{name: "a multiline literal string", h: codex, files: map[string]string{"config/config.toml": "x = '''\n[tui]\nalternate_screen = \"never\"\n'''\n"}},
+		{name: "after a multiline string", h: codex, files: map[string]string{"config/config.toml": "x = \"\"\"\n\\\"\"\" # '''\n\"\"\"\n[tui]\nalternate_screen = \"never\"\n"}, want: true},
+		{name: "after quotes in a comment and in a string", h: codex, files: map[string]string{"config/config.toml": "# \"\"\"\ny = '\"\"\"'\n[tui]\nalternate_screen = \"never\"\n"}, want: true},
 		{name: "a comment", h: codex, files: map[string]string{"config/config.toml": "# alternate_screen = \"always\"\n[tui]\ntheme = \"x\" # alternate_screen\n"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -109,7 +109,7 @@ func (c *fakeStream) Write(p []byte) (int, error) {
 	return c.input.Write(p)
 }
 
-func (c *fakeStream) Paste(_ context.Context, text string) error {
+func (c *fakeStream) Paste(_ context.Context, text string, _ bool) error {
 	_, err := c.Write([]byte(text))
 	return err
 }
@@ -177,7 +177,7 @@ func TestStreamViewersTheOneUsedLastHasTheWindow(t *testing.T) {
 	if _, err := desk.Write([]byte("x")); err != nil || fake.holder() != 0 {
 		t.Fatalf("typing did not claim the window (%v)", err)
 	}
-	if err := phone.Paste(ctx, "text"); err != nil || fake.holder() != 1 {
+	if err := phone.Paste(ctx, "text", false); err != nil || fake.holder() != 1 {
 		t.Fatalf("a paste did not claim the window (%v)", err)
 	}
 	if err := desk.SetSize(120, 40, false); err != nil || fake.holder() != 1 {
@@ -207,7 +207,7 @@ func TestStreamViewersAPageTakesItsEarlierPlace(t *testing.T) {
 		t.Fatal("the successor has the place and the window")
 	}
 	for name, err := range map[string]error{
-		"write": second(old.Write([]byte("late"))), "paste": old.Paste(ctx, "late"), "size": old.SetSize(10, 10, true),
+		"write": second(old.Write([]byte("late"))), "paste": old.Paste(ctx, "late", false), "size": old.SetSize(10, 10, true),
 		"history": old.LoadHistory(), "refresh": old.Refresh(),
 	} {
 		if !errors.Is(err, os.ErrClosed) {
