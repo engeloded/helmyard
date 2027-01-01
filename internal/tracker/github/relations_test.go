@@ -280,6 +280,7 @@ func TestARemovalThatHidesTheEntry(t *testing.T) {
 	w := newWorld(t)
 	w.update(func(g *ghtest.World) {
 		g.Issue(key("4")).BlockedBy = []string{key("2"), key("3")}
+		g.Hidden = []string{key("3")} // as many are hidden before as after
 		g.Next = "other"
 	})
 	if o := one(t, w.source(true, repo), tracker.Change{Key: key("4"), Field: tracker.FieldDepends, Remove: key("2")}); o.Done || !o.Unsure {

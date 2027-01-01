@@ -178,12 +178,34 @@ func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) e
 	switch {
 	case after.key() != i.key() || unread(after, c.Field):
 		return unconfirmed()
-	case there == (c.Add != "") && (there || now.whole() || now.Total < before.Total && now.hidden() <= before.hidden()):
+	case there == (c.Add != "") && (there || now.whole()):
 		return nil
-	case !now.whole():
-		return unconfirmed() // it can be among those that are not shown
+	case !there && !now.whole():
+		// It can be among those that are not shown: what it says itself counts.
+		return s.parted(ctx, target.key(), i.key(), c)
 	}
 	return tracker.NotConfirmed(value(after, c.Field))
+}
+
+// parted asks the other issue whether the relation to this one is gone, as a change wanted that
+// takes one away. Anything but a clear answer leaves it open.
+func (s *Source) parted(ctx context.Context, other, this string, c tracker.Change) error {
+	k, err := parseKey(other)
+	if err != nil || c.Remove == "" {
+		return unconfirmed()
+	}
+	o := &issue{}
+	if err := s.issue(ctx, k, refFields+` parent{`+refFields+`} blocking(first:100){totalCount nodes{`+refFields+`}}`, o); err != nil {
+		return unconfirmed()
+	}
+	gone := o.Blocking.whole() && o.Blocking.find(this) == nil
+	if c.Field == tracker.FieldMembers {
+		gone = !unread(o, tracker.FieldParent) && (o.Parent.value == nil || o.held() != "" && !strings.EqualFold(o.held(), this))
+	}
+	if !gone {
+		return unconfirmed()
+	}
+	return nil
 }
 
 func heldAlready(i *issue) string {
@@ -210,9 +232,6 @@ func (r references) find(key string) *reference {
 	}
 	return nil
 }
-
-// hidden counts those that are there and not shown.
-func (r references) hidden() int { return r.Total - len(r.refs()) }
 
 // whole says that every one is shown.
 func (r references) whole() bool { return r.Nodes != nil && len(r.refs()) >= r.Total }
