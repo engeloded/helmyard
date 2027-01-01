@@ -22,7 +22,8 @@ const (
 	editorHint = "sessionbay editor status"
 
 	editorLogin = `<!DOCTYPE html>
-<html lang="en"><meta charset="utf-8"><title>SessionBay</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SessionBay</title>
+` + pageStyle + `
 <p>Not logged in. <a href="/login" target="_top">Log in</a>, then open this page again.</p>
 </html>
 `

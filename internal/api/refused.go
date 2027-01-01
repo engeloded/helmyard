@@ -5,6 +5,16 @@ import (
 	"net/http"
 )
 
+// pageStyle is the look of the pages that the daemon writes itself: the colours of Bay (web/src/index.css),
+// by day or by night as the browser asks.
+const pageStyle = `<style>
+:root { color-scheme: light dark; --back: hsl(210 44% 91%); --ink: hsl(217 52% 14%); --link: hsl(203 78% 24%); }
+@media (prefers-color-scheme: dark) { :root { --back: hsl(221 48% 12%); --ink: hsl(212 48% 95%); --link: hsl(163 46% 76%); } }
+body { background: var(--back); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; max-width: 34rem; margin: 15vh auto 0; padding: 0 1.25rem; }
+a { color: var(--link); }
+h1 { font-size: 1.25rem; }
+</style>`
+
 // refusedPage is for a browser at an address where SessionBay answers nobody. It is the same for
 // everybody and tells nothing of this SessionBay: whoever made a name point here can read it.
 const refusedPage = `<!DOCTYPE html>
@@ -13,11 +23,7 @@ const refusedPage = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SessionBay cannot be used at this address</title>
-<style>
-:root { color-scheme: light dark; }
-body { font: 1rem/1.5 system-ui, sans-serif; max-width: 34rem; margin: 15vh auto 0; padding: 0 1.25rem; }
-h1 { font-size: 1.25rem; }
-</style>
+` + pageStyle + `
 </head>
 <body>
 <h1>SessionBay cannot be used at this address</h1>
