@@ -92,6 +92,11 @@ type Stream struct {
 	since   time.Time // when the size that has not been looked at first changed
 	closed  bool
 	holds   bool // the window has this viewer's size
+	// confirms are the calls of Confirm that wait, the oldest first.
+	confirms []chan bool
+
+	// unconfirmed, under writing, says that input was sent since the last Confirm.
+	unconfirmed bool
 
 	ready     chan struct{} // closed with the first answer
 	drawn     chan struct{} // closed with the first snapshot
@@ -279,25 +284,11 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			quiet.Reset(heldNotice)
 			drawn.Do(func() { close(c.drawn) })
 		case eventSnapshotFailed:
-			c.mu.Lock()
-			c.paneAt.cols = 0 // so that the next look asks again
-			c.mu.Unlock()
-			c.lookLater()
+			c.lookAgain()
 		case eventPause:
-			if !validPane.MatchString(e.pane) {
-				continue
-			}
-			// Every pane is continued, or tmux keeps it paused. For the shown one, what was
-			// held back is gone: what waits is of no use, and a snapshot takes its place.
-			next := "refresh-client -A '" + e.pane + ":continue'"
-			if e.pane == c.shown() {
+			if c.resume(e.pane) {
 				tail = nil
-				c.queue.outdated()
-				next += " ; " + c.snapshotCommand()
-			} else {
-				next += "\n"
 			}
-			_ = c.send(next) // a client that cannot be written to ends by itself
 		case eventChanged:
 			c.changed(e.window, e.layout)
 		case eventLook:
@@ -308,6 +299,8 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			if !same {
 				_ = c.send(c.snapshotCommand())
 			}
+		case eventConfirm:
+			c.confirmed(e.lost)
 		case eventReady:
 			ready.Do(func() { close(c.ready) })
 		case eventEnd:
@@ -321,6 +314,32 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			return
 		}
 	}
+}
+
+// lookAgain takes another snapshot after one that failed.
+func (c *Stream) lookAgain() {
+	c.mu.Lock()
+	c.paneAt.cols = 0 // so that the next look asks again
+	c.mu.Unlock()
+	c.lookLater()
+}
+
+// resume continues a pane that tmux paused, and tells whether it is the shown one. Every pane
+// is continued, or tmux keeps it paused. For the shown one, what was held back is gone: what
+// waits is of no use, and a snapshot takes its place.
+func (c *Stream) resume(pane string) (shown bool) {
+	if !validPane.MatchString(pane) {
+		return false
+	}
+	next := "refresh-client -A '" + pane + ":continue'"
+	if shown = pane == c.shown(); shown {
+		c.queue.outdated()
+		next += " ; " + c.snapshotCommand()
+	} else {
+		next += "\n"
+	}
+	_ = c.send(next) // a client that cannot be written to ends by itself
+	return shown
 }
 
 // take hands a snapshot of the shown pane to the viewer.

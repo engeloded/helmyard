@@ -29,16 +29,20 @@ func (s *Server) keepHistory(ctx context.Context) error {
 	if s.historyLimit == 0 {
 		return nil
 	}
-	out, err := s.ask(ctx, "display-message", "-p", "#{history-limit} #{"+setOption+"} #{"+foundOption+"}")
+	// The server's own values: a format would give those of the session that tmux takes for
+	// the current one. The options are empty, and print nothing, until Helmyard has set a limit.
+	out, err := s.ask(ctx, "show-options", "-gv", "history-limit",
+		";", "display-message", "-p", "set", ";", "show-options", "-gqv", setOption,
+		";", "display-message", "-p", "found", ";", "show-options", "-gqv", foundOption)
 	if err != nil {
 		return fmt.Errorf("tmux: read the history limit: %w", err)
 	}
-	// The options are empty until Helmyard has set a limit.
-	fields := strings.SplitN(strings.TrimRight(out, "\n"), " ", 3)
-	if len(fields) != 3 {
+	current, rest, ok := strings.Cut(out, "\nset\n")
+	set, found, also := strings.Cut(rest, "found\n")
+	if !ok || !also {
 		return fmt.Errorf("tmux: unexpected history limit %q", out)
 	}
-	current, set, found := fields[0], fields[1], fields[2]
+	set, found = strings.TrimSpace(set), strings.TrimSpace(found)
 	if current != set {
 		found = current
 	}

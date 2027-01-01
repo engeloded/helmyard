@@ -118,3 +118,18 @@ func TestHistoryLimitRaisedWhileTheServerRuns(t *testing.T) {
 		}
 	}
 }
+
+// The limit that counts is the server's. A session with one of its own, which tmux takes for
+// the current one, must not lend it to the sessions that follow the server's.
+func TestHistoryLimitIsTheServersNotASessions(t *testing.T) {
+	r := newRig(t)
+	r.shell("inherits", "sleep 60")
+	r.shell("own", "sleep 60")
+	r.run("set-option", "-g", "history-limit", "50000")
+	r.run("set-option", "-t", exactPane("own"), "history-limit", "2000")
+	r.historyLimit = 60000
+	r.pane("new")
+	if got := r.option("inherits", "history-limit"); got != "50000" {
+		t.Errorf("a session that followed the server keeps %s lines", got)
+	}
+}

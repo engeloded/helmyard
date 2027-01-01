@@ -23,6 +23,8 @@ package api
 //	text   {"type":"ack","bytes":N}                     N more bytes are in the terminal
 //	text   {"type":"ping"}                              answered once all before it is done
 //
+// Input or a paste that does not reach the terminal ends the connection, with no answer.
+//
 // Backpressure: the page acks what its terminal has taken, of snapshots and output alike.
 // While terminalWindow bytes or more are not acked, nothing more is taken from the stream,
 // which then keeps a bounded queue and starts the page over with a snapshot once it takes
@@ -299,7 +301,8 @@ func (c *streamSocket) read() {
 }
 
 // message applies a text message of the page. Anything unknown is ignored. What is pasted is
-// never logged.
+// never logged. Where input did not reach the terminal the connection ends, and with it what
+// the page sent after it: the page then knows that it was not delivered.
 func (c *streamSocket) message(data []byte) (goOn bool) {
 	var m pageMessage
 	if json.Unmarshal(data, &m) != nil {
@@ -310,7 +313,10 @@ func (c *streamSocket) message(data []byte) (goOn bool) {
 	case "paste":
 		ctx, cancel := context.WithTimeout(context.Background(), writeStall)
 		defer cancel()
-		err = c.handle.Paste(ctx, m.Text)
+		if err := c.handle.Paste(ctx, m.Text); err != nil {
+			log.Printf("api: terminal paste: %v", err)
+			return false
+		}
 	case "resize":
 		if m.Cols != 0 && m.Rows != 0 {
 			err = c.handle.SetSize(m.Cols, m.Rows, m.Claim)
@@ -330,6 +336,12 @@ func (c *streamSocket) message(data []byte) (goOn bool) {
 			}
 		}
 	case "ping":
+		ctx, cancel := context.WithTimeout(context.Background(), writeStall)
+		defer cancel()
+		if err := c.handle.Confirm(ctx); err != nil {
+			log.Printf("api: terminal input: %v", err)
+			return false
+		}
 		select {
 		case c.pongs <- struct{}{}:
 		case <-c.done:

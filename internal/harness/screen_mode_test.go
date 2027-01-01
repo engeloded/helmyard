@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/store"
@@ -47,6 +48,13 @@ func TestScreenChosen(t *testing.T) {
 		{name: "Claude's managed parts", h: claude, files: map[string]string{"managed/managed-settings.d/10-screen.json": `{"tui":"default"}`}, want: true},
 		{name: "other managed parts", h: claude, files: map[string]string{"managed/managed-settings.d/10-theme.json": `{"theme":"x"}`}},
 		{name: "Codex's managed configuration", h: codex, files: map[string]string{"managed/managed_config.toml": "[tui]\nalternate_screen = \"always\"\n"}, want: true},
+		{name: "a server's variable", h: codex, files: map[string]string{"config/config.toml": "[mcp_servers.a.env]\nalternate_screen = \"1\"\n"}},
+		{name: "an inline variable", h: codex, files: map[string]string{"config/config.toml": "[mcp_servers.a]\nenv = { alternate_screen = \"1\" }\n"}},
+		{name: "another table's", h: codex, files: map[string]string{"config/config.toml": "[other]\nalternate_screen = true\n"}},
+		{name: "a table of a profile", h: codex, files: map[string]string{"config/config.toml": "[profiles.work.tui] # mine\nalternate_screen = \"always\"\n"}, want: true},
+		{name: "a dotted key in a profile", h: codex, files: map[string]string{"config/config.toml": "[profiles.\"a.b\"]\ntui.alternate_screen = \"always\"\n"}, want: true},
+		{name: "an inline table of a profile", h: codex, files: map[string]string{"config/config.toml": "[profiles]\nwork = { tui = { alternate_screen = \"always\" } }\n"}, want: true},
+		{name: "settings too large to be any", h: claude, files: map[string]string{"work/.claude/settings.json": `{"tui":"default","x":"` + strings.Repeat("x", maxSettings) + `"}`}},
 		{name: "a comment", h: codex, files: map[string]string{"config/config.toml": "# alternate_screen = \"always\"\n[tui]\ntheme = \"x\" # alternate_screen\n"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

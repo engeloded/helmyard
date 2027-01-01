@@ -3,6 +3,7 @@ package tmux
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -66,6 +67,58 @@ func inputCommands(pane string, p []byte) string {
 	return b.String()
 }
 
+// errLost says that input did not reach its pane, which was closed as it was sent.
+var errLost = errors.New("tmux: the input did not reach its pane")
+
+// sendInputLocked sends the commands of input between two marks, so that a failure of one of
+// them is known as such.
+func (c *Stream) sendInputLocked(lines string) error {
+	c.unconfirmed = true
+	return c.sendLocked("display-message -p '" + c.marks("input") + "'\n" + lines +
+		"display-message -p '" + c.marks("sent") + "'\n")
+}
+
+// Confirm waits until tmux has run all the input sent so far. It fails where any of it did not
+// reach its pane. A Write by itself does not wait, so only this tells.
+func (c *Stream) Confirm(ctx context.Context) error {
+	c.writing.Lock()
+	if !c.unconfirmed {
+		c.writing.Unlock()
+		return nil
+	}
+	answer := make(chan bool, 1)
+	c.mu.Lock()
+	c.confirms = append(c.confirms, answer)
+	c.mu.Unlock()
+	err := c.sendLocked("display-message -p '" + c.marks("confirm") + "'\n")
+	c.unconfirmed = err != nil
+	c.writing.Unlock()
+	if err != nil {
+		return err
+	}
+	select {
+	case lost := <-answer:
+		if lost {
+			return errLost
+		}
+		return nil
+	case <-c.done:
+		return fmt.Errorf("tmux: confirm input to %q: %w", c.session, os.ErrClosed)
+	case <-ctx.Done():
+		return fmt.Errorf("tmux: confirm input to %q: %w", c.session, ctx.Err())
+	}
+}
+
+// confirmed answers the oldest Confirm that waits.
+func (c *Stream) confirmed(lost bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.confirms) > 0 {
+		c.confirms[0] <- lost
+		c.confirms = c.confirms[1:]
+	}
+}
+
 // Write sends one message of the viewer's input to the shown pane: keys, or a mouse or focus
 // report. Answers of the viewer's terminal are dropped. Messages arrive in order.
 func (c *Stream) Write(p []byte) (int, error) {
@@ -78,7 +131,7 @@ func (c *Stream) Write(p []byte) (int, error) {
 	if pane == "" || c.isClosed() {
 		return 0, fmt.Errorf("tmux: write to the stream of %q: %w", c.session, os.ErrClosed)
 	}
-	if err := c.sendLocked(inputCommands(pane, p)); err != nil {
+	if err := c.sendInputLocked(inputCommands(pane, p)); err != nil {
 		return 0, err
 	}
 	if !byItself.Match(p) {
@@ -89,31 +142,43 @@ func (c *Stream) Write(p []byte) (int, error) {
 
 // Paste pastes text into the shown pane as a terminal does: bracketed where the program asks
 // for that, which only tmux knows before 3.7. It goes through a buffer that is deleted at
-// once, and on standard input, so that it is in no process list. It is never logged.
+// once, and on standard input, so that it is in no process list. It is never logged. It returns
+// once tmux has pasted, so that nothing is sent after a paste that failed.
 func (c *Stream) Paste(ctx context.Context, text string) error {
 	text = harness.PlainText(text)
 	if text == "" {
 		return nil
 	}
+	buffer := appName + "-paste-" + rand.Text()
+	if err := c.paste(ctx, buffer, text); err != nil {
+		return err
+	}
+	if err := c.Confirm(ctx); err != nil {
+		// Where the pane is gone the buffer is still there.
+		_, _ = c.server.ask(context.WithoutCancel(ctx), "delete-buffer", "-b", buffer)
+		return err
+	}
+	c.noteTyped()
+	return nil
+}
+
+func (c *Stream) paste(ctx context.Context, buffer, text string) error {
 	c.writing.Lock()
 	defer c.writing.Unlock()
 	pane := c.shown()
 	if pane == "" || c.isClosed() {
 		return fmt.Errorf("tmux: paste into %q: %w", c.session, os.ErrClosed)
 	}
-	buffer := appName + "-paste-" + rand.Text()
 	if _, err := c.server.askWith(ctx, strings.NewReader(text), "load-buffer", "-b", buffer, "-"); err != nil {
 		return fmt.Errorf("tmux: paste: %w", err)
 	}
-	// Pasted by the control client, so that it keeps its place among the keys. Where the pane
-	// is gone the buffer is still there, which the second line sees to.
+	// Pasted by the control client, so that it keeps its place among the keys.
 	lines := "if-shell -F -t " + pane + " " + scrolledPane + " 'send-keys -X -t " + pane + " cancel'\n" +
-		"paste-buffer -p -d -b " + buffer + " -t " + pane + "\ndelete-buffer -b " + buffer + "\n"
-	if err := c.sendLocked(lines); err != nil {
+		"paste-buffer -p -d -b " + buffer + " -t " + pane + "\n"
+	if err := c.sendInputLocked(lines); err != nil {
 		_, _ = c.server.ask(context.WithoutCancel(ctx), "delete-buffer", "-b", buffer)
 		return err
 	}
-	c.noteTyped()
 	return nil
 }
 

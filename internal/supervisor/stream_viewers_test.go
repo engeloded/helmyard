@@ -121,6 +121,7 @@ func (c *fakeStream) SetSize(cols, rows uint16) error {
 	return nil
 }
 
+func (c *fakeStream) Confirm(context.Context) error { return nil }
 func (c *fakeStream) LoadHistory() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

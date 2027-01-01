@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -101,7 +102,10 @@ func (s *Server) register(c *Stream) {
 	s.streams[c.session] = append(s.streams[c.session], c)
 	// Also for a viewer that yields: to the user's own tmux that is the same stuck window.
 	if s.pins[c.session] == nil && s.leftPinned(context.Background(), c.session) {
-		s.pinLocked(c.session)
+		window, err := s.ask(context.Background(), "display-message", "-p", "-t", exactPane(c.session), "#{window_id}")
+		if err == nil {
+			s.pinLocked(c.session, strings.TrimSpace(window))
+		}
 	}
 }
 
@@ -172,26 +176,29 @@ func (c *Stream) takeWindowLocked() error {
 	}
 	target := exactPane(c.session)
 	size := strconv.Itoa(cols) + "x" + strconv.Itoa(rows)
-	got, err := c.server.ask(ctx, "refresh-client", "-t", c.name(), "-f", "!"+ignoreSizeFlag,
+	said, err := c.server.ask(ctx, "refresh-client", "-t", c.name(), "-f", "!"+ignoreSizeFlag,
 		";", "refresh-client", "-t", c.name(), "-C", size,
-		";", "display-message", "-p", "-t", target, "#{window_width}x#{window_height}")
+		";", "display-message", "-p", "-t", target, "#{window_id} #{window_width}x#{window_height}")
 	if err != nil {
 		return fmt.Errorf("tmux: size the window of %q: %w", c.session, err)
 	}
-	pinned := c.server.pins[c.session] != nil || c.server.leftPinned(ctx, c.session)
+	window, got, _ := strings.Cut(said, " ")
+	pinned := c.server.leftPinned(ctx, c.session)
 	if got == size+"\n" {
 		// A pinned window has that size whoever it would follow, so it stays pinned, and
 		// watched from now.
 		if pinned {
-			c.server.pinLocked(c.session)
+			c.server.pinLocked(c.session, window)
+		} else if p := c.server.pins[c.session]; p != nil {
+			c.server.pinLocked(c.session, p.windows...)
 		}
 		return nil
 	}
 	// Another client is the latest one that tmux knows: a control client never is.
-	if _, err := c.server.ask(ctx, "resize-window", "-t", target, "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows)); err != nil {
+	if _, err := c.server.ask(ctx, "resize-window", "-t", window, "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows)); err != nil {
 		return fmt.Errorf("tmux: size the window of %q: %w", c.session, err)
 	}
-	c.server.pinLocked(c.session)
+	c.server.pinLocked(c.session, window)
 	return nil
 }
 
@@ -210,9 +217,12 @@ func (s *Server) YieldStreams(ctx context.Context, session string) {
 	s.unpinLocked(session)
 }
 
-// pin is a window's size that resize-window holds, so that a tmux of the user's own that was
-// used before the viewer does not have it.
-type pin struct{ stop chan struct{} }
+// pin is the size of a session's windows that resize-window holds, so that a tmux of the
+// user's own that was used before the viewer does not have it.
+type pin struct {
+	stop    chan struct{}
+	windows []string // their ids: the session may show another one by now
+}
 
 // leftPinned tells whether the session's window has a pinned size that no loan of rows
 // explains: one that a daemon before this one left, as pins are not written down.
@@ -223,16 +233,19 @@ func (s *Server) leftPinned(ctx context.Context, session string) bool {
 	return err == nil && out == "manual\n"
 }
 
-// pinLocked notes that the session's window is pinned from now on, and watches until someone
+// pinLocked notes that these windows of the session, with those noted before, are pinned, and watches until someone
 // uses a tmux of their own, or none is there: then the window follows the clients again.
-func (s *Server) pinLocked(session string) {
+func (s *Server) pinLocked(session string, windows ...string) {
 	if old := s.pins[session]; old != nil {
 		close(old.stop)
+		windows = append(windows, old.windows...)
 	}
+	slices.Sort(windows)
+	windows = slices.Compact(windows)
 	if s.pins == nil {
 		s.pins = map[string]*pin{}
 	}
-	p, since := &pin{stop: make(chan struct{})}, time.Now()
+	p, since := &pin{stop: make(chan struct{}), windows: windows}, time.Now()
 	s.pins[session] = p
 	go func() {
 		ticker := time.NewTicker(pinWatch)
@@ -256,7 +269,7 @@ func (s *Server) pinLocked(session string) {
 	}()
 }
 
-// unpinLocked lets the size of a pinned window follow the clients again.
+// unpinLocked lets the size of the pinned windows follow the clients again.
 func (s *Server) unpinLocked(session string) {
 	p := s.pins[session]
 	if p == nil {
@@ -264,10 +277,12 @@ func (s *Server) unpinLocked(session string) {
 	}
 	close(p.stop)
 	delete(s.pins, session)
-	_, err := s.ask(context.Background(), "set-option", "-w", "-u", "-t", exactPane(session), "window-size")
-	if err != nil {
-		if _, err = s.gone(err); err != nil {
-			log.Print(err)
+	for _, window := range p.windows {
+		_, err := s.ask(context.Background(), "set-option", "-w", "-u", "-t", window, "window-size")
+		if err != nil {
+			if _, err = s.gone(err); err != nil {
+				log.Print(err)
+			}
 		}
 	}
 }

@@ -2,10 +2,13 @@ package harness
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -88,9 +91,27 @@ func claudeScreenChosen(s ScreenSetup) bool {
 	return slices.ContainsFunc(files, claudeFileChooses)
 }
 
+// maxSettings is far more than any settings file has.
+const maxSettings = 4 << 20
+
+// readSettings reads a settings file. Part of them are a project's, which may put anything
+// there: only a regular file is read, without waiting for it, and no more than maxSettings.
+func readSettings(path string) ([]byte, bool) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, false
+	}
+	defer func() { _ = f.Close() }()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return nil, false
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxSettings+1))
+	return raw, err == nil && len(raw) <= maxSettings
+}
+
 func claudeFileChooses(path string) bool {
-	raw, err := os.ReadFile(path)
-	return err == nil && claudeSettingsChoose(raw)
+	raw, ok := readSettings(path)
+	return ok && claudeSettingsChoose(raw)
 }
 
 // claudeSettingsChoose looks for the renderer that /tui saves, and for the variables, which the
@@ -143,23 +164,45 @@ func codexProfiles(command []string) (names []string) {
 	return names
 }
 
-// codexFileChooses looks for the key in any table or profile, outside comments.
+// codexScreenKey is the setting, of all profiles or of one.
+var codexScreenKey = regexp.MustCompile(`^(?:profiles\..+\.)?tui\.alternate_screen$`)
+
+// codexFileChooses looks for the setting of the screen outside comments. A key of that name in
+// another table, as a variable of an MCP server, is not it.
 func codexFileChooses(path string) bool {
-	raw, err := os.ReadFile(path)
-	if err != nil {
+	raw, ok := readSettings(path)
+	if !ok {
 		return false
 	}
+	table := "" // with its dot, "" above the first
 	for line := range strings.Lines(string(raw)) {
 		line, _, _ = strings.Cut(line, "#")
-		if key, _, ok := strings.Cut(line, "="); ok && strings.Contains(key, "alternate_screen") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			table = tomlKey(strings.Trim(line, "[]")) + "."
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		full := table + tomlKey(key)
+		if codexScreenKey.MatchString(full) {
 			return true
 		}
 		// An inline table has it after its own name.
-		if strings.Contains(line, "{") && strings.Contains(line, "alternate_screen") {
+		profile := full == "profiles" || strings.HasPrefix(full, "profiles.")
+		if strings.Contains(value, "{") && strings.Contains(value, "alternate_screen") &&
+			(full == "tui" || profile && (strings.HasSuffix(full, ".tui") || strings.Contains(value, "tui"))) {
 			return true
 		}
 	}
 	return false
+}
+
+// tomlKey is a key or the name of a table without quotes and blanks.
+func tomlKey(s string) string {
+	return strings.NewReplacer(`"`, "", "'", "", " ", "", "\t", "").Replace(s)
 }
 
 func inFolder(dir, path string) string {

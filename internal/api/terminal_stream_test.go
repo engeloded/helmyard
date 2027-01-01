@@ -2,9 +2,12 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -33,6 +36,8 @@ type fakeOwnStream struct {
 	mu   sync.Mutex
 	did  []string
 	fail error
+	// pasteFail and lost are what Paste and Confirm answer.
+	pasteFail, lost error
 }
 
 func newFakeOwnStream() *fakeOwnStream {
@@ -67,8 +72,9 @@ func (s *fakeOwnStream) done() []string {
 
 func (s *fakeOwnStream) Write(p []byte) (int, error) { return len(p), s.note("write " + string(p)) }
 func (s *fakeOwnStream) Paste(_ context.Context, text string) error {
-	return s.note("paste " + text)
+	return cmp.Or(s.note("paste "+text), s.pasteFail)
 }
+func (s *fakeOwnStream) Confirm(context.Context) error { return s.lost }
 func (s *fakeOwnStream) SetSize(cols, rows uint16, claim bool) error {
 	return s.note("size " + strconv.Itoa(int(cols)) + "x" + strconv.Itoa(int(rows)) + " " + strconv.FormatBool(claim))
 }
@@ -291,8 +297,11 @@ func TestOwnTerminalPasteIsNotLogged(t *testing.T) {
 	conn := r.dial(ownQuery, terminalProtocol)
 	own.stream(0).fail = os.ErrClosed
 	say(t, conn, `{"type":"paste","text":"a secret"}`)
-	say(t, conn, `{"type":"ping"}`)
-	hears(t, conn, websocket.TextMessage, `{"type":"pong"}`)
+	// A paste that failed ends the connection.
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, _, err := conn.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseAbnormalClosure) {
+		t.Fatalf("%v", err)
+	}
 	if got := logged.String(); strings.Contains(got, "secret") || !strings.Contains(got, "terminal paste") {
 		t.Errorf("log: %q", got)
 	}
@@ -342,5 +351,34 @@ func TestOwnTerminalASnapshotStops(t *testing.T) {
 	}
 	if got >= total {
 		t.Fatal("the whole snapshot was sent")
+	}
+}
+
+// Where a paste or a key did not reach the terminal, the connection ends: the page then keeps
+// its draft, what follows is not run, and no answer says that it arrived.
+func TestOwnTerminalLostInputEndsTheConnection(t *testing.T) {
+	for name, lose := range map[string]func(*fakeOwnStream){
+		"a paste that fails": func(s *fakeOwnStream) { s.pasteFail = errors.New("no buffer") },
+		"a closed pane":      func(s *fakeOwnStream) { s.lost = errors.New("no pane") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, own := newOwnRig(t)
+			conn := r.dial(ownQuery, terminalProtocol)
+			lose(own.stream(0))
+			if name == "a paste that fails" {
+				say(t, conn, `{"type":"paste","text":"draft"}`)
+				_ = conn.WriteMessage(websocket.BinaryMessage, []byte("\r"))
+			}
+			_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"ping"}`))
+			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+			kind, data, err := conn.ReadMessage()
+			var timeout net.Error
+			if err == nil || errors.As(err, &timeout) && timeout.Timeout() {
+				t.Fatalf("the connection goes on: %d %q %v", kind, data, err)
+			}
+			if slices.Contains(own.stream(0).done(), "write \r") {
+				t.Errorf("Enter was run: %q", own.stream(0).done())
+			}
+		})
 	}
 }

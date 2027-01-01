@@ -26,6 +26,7 @@ const (
 	eventLook                            // the answer to a look at the shown pane
 	eventReady                           // the answer to the first question
 	eventEnd                             // the client has no session any more
+	eventConfirm                         // the answer to Confirm
 )
 
 type event struct {
@@ -37,6 +38,8 @@ type event struct {
 	// alternate is what a look says of the alternate screen.
 	alternate bool
 	parts     *snapshotParts
+	// lost says of a confirmation that input did not reach its pane.
+	lost bool
 	// window and layout are what a change of the layout says.
 	window, layout string
 }
@@ -64,6 +67,9 @@ type control struct {
 	// The snapshot being answered, and the part that the next block belongs to.
 	parts *snapshotParts
 	part  *[][]byte
+
+	// input is set between the marks around input, and lost once a command of it failed.
+	input, lost bool
 
 	pane    string // the pane whose output is passed on, "" before the first snapshot
 	session string // the id of the session the client attached to
@@ -144,6 +150,10 @@ func (c *control) block(failed bool) (event, bool) {
 	lines := c.lines
 	c.lines = nil
 	if failed {
+		if c.input {
+			c.lost = true
+			return event{}, false
+		}
 		if c.parts == nil {
 			return event{}, false
 		}
@@ -164,6 +174,14 @@ func (c *control) block(failed bool) (event, bool) {
 func (c *control) marked(said string) (event, bool) {
 	word, rest, _ := strings.Cut(said, " ")
 	switch word {
+	case "input":
+		c.input = true
+	case "sent":
+		c.input = false
+	case "confirm":
+		lost := c.lost
+		c.lost = false
+		return event{kind: eventConfirm, lost: lost}, true
 	case "ready":
 		// The session it attached to, so that a move to another is noticed.
 		if rest != "" {

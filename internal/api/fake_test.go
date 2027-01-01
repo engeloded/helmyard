@@ -237,6 +237,7 @@ type rig struct {
 	rec      *fakeRecovery
 	waits    []notifier.Wait
 	activity map[string]watcher.Activity
+	held     map[string]bool
 	bell     *notifier.InApp
 	mail     *mail.Room
 	server   *Server
@@ -333,8 +334,9 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	r.server, err = New(Config{
 		Tickets: tickets,
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
-		Activity: func() map[string]watcher.Activity { return r.activity },
-		Waits:    func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
+		Activity:     func() map[string]watcher.Activity { return r.activity },
+		ActivityHeld: func() map[string]bool { return r.held },
+		Waits:        func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },
 		ConfigPath: path, Service: r.service,
 		Port: testPort, BrowserHost: testHost, DataDir: dir,

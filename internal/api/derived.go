@@ -30,6 +30,9 @@ type Live struct {
 	Paused *harness.Limit `json:"paused,omitempty"`
 	// Activity is how the session stands, absent when nobody can tell.
 	Activity watcher.Activity `json:"activity,omitempty"`
+	// ActivityHeld says that Activity is how the session stood a moment ago and nothing tells
+	// how it stands now: what must be sure of the state takes it as unknown.
+	ActivityHeld bool `json:"activity_held,omitempty"`
 	// SeenEndKey identifies the finished turn that can be marked unread.
 	SeenEndKey string `json:"seen_end_key,omitempty"`
 	// Quota is how much of its usage limits a running Codex last wrote is used.
@@ -195,8 +198,9 @@ func (s *Server) Refresh(unparseable int) error {
 		live, sessions = append(live, row), append(sessions, session)
 		exited[row.ID] = session.AgentExited
 	}
+	held := s.activitiesHeld()
 	for i, row := range live {
-		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID]}
+		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID], ActivityHeld: held[row.ID]}
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest
@@ -222,6 +226,13 @@ func (s *Server) Refresh(unparseable int) error {
 	s.feed.transcripts = seen
 	s.feed.publish(out)
 	return nil
+}
+
+func (s *Server) activitiesHeld() map[string]bool {
+	if s.cfg.ActivityHeld == nil {
+		return nil
+	}
+	return s.cfg.ActivityHeld()
 }
 
 func (s *Server) activities() map[string]watcher.Activity {
