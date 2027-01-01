@@ -42,7 +42,8 @@ const snapshotNow = (snapshot: Snapshot) => act(() => { world.snapshot = snapsho
 const names = (list: HTMLElement) => [...list.querySelectorAll(':scope > section')].map((group) => [group.getAttribute('aria-label'), ...[...group.querySelectorAll('[data-item]')].map((row) => row.getAttribute('data-name'))])
 const row = (list: HTMLElement, name: string) => list.querySelector<HTMLElement>(`[data-name="${name}"]`)!
 
-const session = (id: string, minute: number, extra = {}) => ({ ...make({ id, name: id, created_at: `2026-06-27T12:${String(minute).padStart(2, '0')}:00Z` }), ...extra })
+// The lower the minute, the more lately it was active, so the list shows them in that order.
+const session = (id: string, minute: number, extra = {}) => ({ ...make({ id, name: id, created_at: `2026-06-27T12:${String(minute).padStart(2, '0')}:00Z` }), last_activity: `2026-06-27T13:${String(59 - minute).padStart(2, '0')}:00Z`, ...extra })
 const usual = () =>
   snapshotOf([session('alpha', 1), session('beta', 2, { latest: { verb: 'edit', text: 'queue.py' } }), session('gamma', 3), session('delta', 4, { paused: { since: '' } })], {
     groups: [groupOf('photos', ['alpha', 'beta']), groupOf('one', ['gamma']), groupOf('two', ['delta'])],
