@@ -118,11 +118,13 @@ func TestInputAfter(t *testing.T) {
 		"nothing":   {"", nil},
 		"claude":    {`{"type":"mode"}` + "\n" + claude + parts, []string{"one", "one two"}},
 		"codex":     {codex, []string{"one"}},
-		"a paste":   {`{"type":"user","message":{"role":"user","content":"\n<pasted_content id=\"a2\">\none\n</pasted_content>"}}` + "\n", []string{"\n<pasted_content id=\"a2\">\none\n</pasted_content>", "\none\n"}},
+		"a paste":   {`{"type":"user","message":{"role":"user","content":"\n<pasted_content id=\"a2\">\none\n</pasted_content>"}}` + "\n", []string{"\n<pasted_content id=\"a2\">\none\n</pasted_content>", "\none"}},
 		"a command": {`{"type":"user","message":{"role":"user","content":"<command-name>/goal</command-name>\n<command-message>goal</command-message>\n<command-args>one</command-args>"}}` + "\n", []string{"<command-name>/goal</command-name>\n<command-message>goal</command-message>\n<command-args>one</command-args>", "/goal one"}},
 		"a skill":   {`{"type":"user","message":{"role":"user","content":"<command-message>goal</command-message>\n<command-name>/goal</command-name>\n<command-args>one</command-args>"}}` + "\n", []string{"<command-message>goal</command-message>\n<command-name>/goal</command-name>\n<command-args>one</command-args>", "/goal one"}},
 		"tags in a paste": {`{"type":"user","message":{"role":"user","content":"<pasted_content id=\"a\">see <pasted_content id=\"b\">x</pasted_content></pasted_content id=\"a\">"}}` + "\n",
 			[]string{"<pasted_content id=\"a\">see <pasted_content id=\"b\">x</pasted_content></pasted_content id=\"a\">", `see <pasted_content id="b">x</pasted_content>`}},
+		"photos and a paste": {`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Image #1] \n\n<pasted_content id=\"a\">\none\n</pasted_content id=\"a\">\n"},{"type":"image"}]}}` + "\n",
+			[]string{"[Image #1] \n\n<pasted_content id=\"a\">\none\n</pasted_content id=\"a\">\n", "[Image #1] \n\none\n"}},
 		"tags in a text": {`{"type":"user","message":{"role":"user","content":"see <command-name>/goal</command-name><command-args>x</command-args> there"}}` + "\n",
 			[]string{"see <command-name>/goal</command-name><command-args>x</command-args> there"}},
 		"a like tag": {`{"type":"user","message":{"role":"user","content":"<pasted_content_example>x</pasted_content_example>"}}` + "\n",
@@ -140,7 +142,12 @@ func TestInputAfter(t *testing.T) {
 		if err := os.WriteFile(path, []byte(before+tc.added), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := InputAfter(path, int64(len(before))); !slices.Equal(got, tc.want) || err != nil {
+		input, err := InputAfter(path, int64(len(before)))
+		var got []string
+		for _, in := range input {
+			got = append(got, in.Text)
+		}
+		if !slices.Equal(got, tc.want) || err != nil {
 			t.Errorf("%s: input = %q, %v", name, got, err)
 		}
 	}
