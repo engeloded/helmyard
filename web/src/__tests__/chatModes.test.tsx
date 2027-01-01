@@ -84,6 +84,8 @@ describe('the permission modes of a session', () => {
     [{ outcome: 'unconfirmed' }, /Look in Terminal/],
     [{ outcome: 'open' }, /may still be open/],
     [{ outcome: 'kept' }, /nothing was changed/],
+    [{ outcome: 'unopened' }, /did not open, so nothing was changed/],
+    [{ outcome: 'typed' }, /may still be in the message box/],
     [{ outcome: 'refused', reason: 'busy' }, /refused: busy/],
   ])('says what became of it: %o', async (result, says) => {
     api.chooseChatMode.mockResolvedValue(result)
