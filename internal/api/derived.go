@@ -166,16 +166,7 @@ func (s *Server) Refresh(unparseable int) error {
 			out.TicketsUpdatedAt = &at
 		}
 	}
-	waits := map[string]int{}
-	for _, w := range s.cfg.Waits() {
-		if w.LedgerID != "" {
-			if w.Asks != marker.Message { // a group counts what needs an answer
-				waits[w.LedgerID]++
-			}
-			w.GroupKey = view.GroupOf(w.LedgerID).Key
-		}
-		out.NeedsYou = append(out.NeedsYou, w)
-	}
+	waits := s.needsYou(&out, view)
 	paused := map[string]harness.Limit{}
 	if s.cfg.Paused != nil {
 		paused = s.cfg.Paused()
@@ -228,6 +219,22 @@ func (s *Server) Refresh(unparseable int) error {
 	s.feed.transcripts = seen
 	s.feed.publish(out)
 	return nil
+}
+
+// needsYou adds to the snapshot what waits for the user, and returns how many of each session's
+// waits need an answer.
+func (s *Server) needsYou(out *Snapshot, view *overview.View) map[string]int {
+	waits := map[string]int{}
+	for _, w := range s.cfg.Waits() {
+		if w.LedgerID != "" {
+			if w.Asks != marker.Message { // a group counts what needs an answer
+				waits[w.LedgerID]++
+			}
+			w.GroupKey = view.GroupOf(w.LedgerID).Key
+		}
+		out.NeedsYou = append(out.NeedsYou, w)
+	}
+	return waits
 }
 
 func (s *Server) activities() map[string]watcher.Activity {
