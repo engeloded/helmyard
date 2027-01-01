@@ -31,7 +31,7 @@ import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
 import { ChangesCount } from '@/components/session/Changes'
 import { SessionSide } from '@/components/session/SessionSide'
-import { checkTerminal, getTerminalViews, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
+import { checkTerminal, getTerminalViews, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol, getChat } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
 import { useSidebarLayout } from '@/lib/view'
@@ -628,8 +628,7 @@ export function SessionDetailPage() {
                   connectUrl={terminalWire.connectUrl}
                   subprotocols={terminalWire.subprotocols}
                   checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)} agent={terminalAgent(currentSession, liveRow?.activity, wait, isAway)}
-                  onNoTerminal={rereadSession}
-                  loadText={() => getTerminalText(sessionId)}
+                  onNoTerminal={rereadSession} loadText={() => getTerminalText(sessionId)}
                   sendPhoto={(photo) => sendTerminalPhoto(sessionId, photo)}
                   onLateNotice={({ text, failed }) =>
                     toast({
@@ -639,6 +638,7 @@ export function SessionDetailPage() {
                     })
                   }
                   className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
+                  loadConversation={hasChat ? (cursor) => getChat(sessionId, cursor) : undefined} files={hasEditor && currentSession ? { folder: currentSession.cwd, open: (file, line) => void navigate({ to: '/editor', search: { folder: editorFolder?.folder, file, line } }) } : undefined}
                   overlay={<ServersAwayOver of={serverKey} />}
                   touchBack={titleHidden && !IN_PANE && backButton}
                   touchControl={

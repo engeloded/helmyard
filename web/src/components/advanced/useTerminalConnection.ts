@@ -5,7 +5,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import { useTheme } from "@/components/ui/theme-provider";
-import { msSinceUse, PAGE_ID } from "@/lib/pageUse";
+import { addressFor } from "./terminalAddress";
 import { attachCopyPaste, type TerminalCopyPaste, type TerminalNotice } from "./terminalCopyPaste";
 import type { SelectionShape } from "./selectionLayout";
 import { ESC } from "./terminalKeys";
@@ -20,6 +20,7 @@ import type { TerminalView } from "./terminalStream";
 import { dropAnswers } from "./own/answers";
 import { AT_END, type Reading } from "./own/newLines";
 import { createOwnConnection, type OwnConnection } from "./own/ownConnection";
+import type { JumpWiring } from "./own/useJump";
 import { clearSearchMarks } from "./own/searchMarks";
 import { pasteableText } from "./terminalText";
 import { KEYS_MAYBE_LOST, LINE_MAYBE_LOST, NOT_SENT } from "./terminalNotices";
@@ -49,18 +50,6 @@ const OWN_OPTIONS = {
   overviewRuler: { width: 10 },
   lineHeight: 1.2,
 };
-
-/** The bridge address for a viewer of this grid: the attach starts at the viewer's own size. The
- *  time since the last use tells the daemon whether another viewer has a better claim to the
- *  window, as when this page connects again while nobody looks at it. */
-function addressFor(connectUrl: string, cols: number, rows: number): string {
-  const url = new URL(connectUrl);
-  url.searchParams.set("cols", String(cols));
-  url.searchParams.set("rows", String(rows));
-  url.searchParams.set("viewer", PAGE_ID);
-  url.searchParams.set("idle_ms", String(msSinceUse()));
-  return url.toString();
-}
 
 /** Ends whatever sequence the last connection was cut off in, then resets the terminal. */
 const START_AFRESH = "\x18\x1bc";
@@ -116,6 +105,8 @@ interface TerminalConnectionOptions {
   onMaximizeToggle?: () => void;
   /** Null in the touch layout, which has no full screen. */
   toggleFullscreenRef: RefObject<(() => void) | null>;
+  /** The own view's ways between messages. */
+  jumps: JumpWiring;
   search: {
     queryRef: RefObject<string>;
     preferencesRef: RefObject<SearchPreferences>;
@@ -134,6 +125,7 @@ export function useTerminalConnection({
   onOldView,
   onMenu,
   onRedrawn,
+  jumps,
   terminalRef,
   connectUrl,
   subprotocols,
@@ -429,7 +421,10 @@ export function useTerminalConnection({
     // After the selection, which takes a finger that selects away from it.
     const detachScroll = attachTerminalScroll(terminalRef.current, term, { ownsHistory: isOwn });
 
+    const marks = isOwn ? jumps.attach(term) : null;
+
     const detachShortcuts = attachTerminalShortcuts({
+      onJump: jumps.onKey,
       onFind: () => {
         search.inputRef.current?.focus();
         search.inputRef.current?.select();
@@ -513,6 +508,7 @@ export function useTerminalConnection({
       if (isClaimDue || sentSize !== gridName()) sendSize(isClaimDue);
     };
     let restoreSelection: (() => void) | undefined;
+    let restoreMarks: (() => void) | undefined;
     const onState = (state: TerminalLinkState) => {
       if (state.phase !== "connected") gapsRef.current++;
       setConnectionState(state);
@@ -542,9 +538,11 @@ export function useTerminalConnection({
             // While their rows are there: xterm cannot take away the marks of rows that are gone.
             clearSearchMarks(term, searchAddon);
             restoreSelection = copyPaste.keepSelection();
+            restoreMarks = marks?.keep();
           },
           onReplaced: () => {
             restoreSelection?.();
+            restoreMarks?.();
             showCursor();
             onRedrawnRef.current();
           },
@@ -662,6 +660,7 @@ export function useTerminalConnection({
       setTouchSelection(null);
       dropHeldOutput();
       detachShortcuts();
+      marks?.dispose();
       term.dispose();
       delete (window as unknown as { __helmyardXterm?: unknown }).__helmyardXterm;
       delete (window as unknown as { __helmyardSendBytes?: unknown }).__helmyardSendBytes;

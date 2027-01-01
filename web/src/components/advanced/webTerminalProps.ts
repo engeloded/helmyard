@@ -3,6 +3,7 @@ import type { TerminalText } from "@/api/types";
 import type { TerminalNotice } from "./terminalCopyPaste";
 import type { TerminalView } from "./terminalStream";
 import type { TerminalAgent } from "./own/usePhoneKeys";
+import type { LoadConversation } from "./own/useConversation";
 
 export interface WebTerminalProps {
   className?: string;
@@ -38,8 +39,12 @@ export interface WebTerminalProps {
   overlay?: ReactNode;
   /** The views that the session's Helmyard can give. Without it there is tmux's only. */
   getViews?: () => Promise<TerminalView[]>;
-  /** What the page adds at the start of the own view's bar. */
-  barLead?: ReactNode;
+  /** Reads the session's conversation, for an agent: the own view jumps between the user's
+   *  messages. Without it, between the commands of a shell that marks them. */
+  loadConversation?: LoadConversation;
+  /** Opens a file of the session in the editor, where there is one: the own view then makes file
+   *  names links. `folder` is what relative names start at. */
+  files?: { folder: string; open: (path: string, line?: number) => void };
   /** What runs in the terminal, for the keys of a touch screen in the own view. */
   agent?: TerminalAgent;
 }

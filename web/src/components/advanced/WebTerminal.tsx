@@ -18,6 +18,8 @@ import { OwnTerminalBar } from "./own/OwnTerminalBar";
 import { searchColours } from "./own/ownTheme";
 import { clearSearchMarks } from "./own/searchMarks";
 import { TerminalMenu, type MenuPoint } from "./own/TerminalMenu";
+import { JumpBar } from "./own/JumpBar";
+import { useJump, useJumpWiring } from "./own/useJump";
 import { useTerminalView } from "./own/useTerminalView";
 import { PhoneInput } from "./own/PhoneInput";
 import { usePhoneKeys, type TerminalAgent } from "./own/usePhoneKeys";
@@ -32,6 +34,7 @@ import "@xterm/xterm/css/xterm.css";
 export type { WebTerminalSendBytes } from "./useTerminalConnection";
 
 const DEFAULT_SCROLLBACK = 5000;
+const PLAIN_SEARCH: SearchPreferences = { caseSensitive: false, regex: false, wholeWord: false };
 const UNKNOWN_AGENT: TerminalAgent = { harness: "shell", working: false, idle: false };
 
 export type { WebTerminalProps };
@@ -53,7 +56,8 @@ export function WebTerminal({
   touchControl,
   overlay,
   getViews,
-  barLead,
+  loadConversation,
+  files,
   agent = UNKNOWN_AGENT,
 }: WebTerminalProps) {
   // Adapted mode renders on a coarse-pointer (touch) surface, replacing the dense
@@ -69,21 +73,13 @@ export function WebTerminal({
   const [searchResultIndex, setSearchResultIndex] = useState(0);
   const [searchResultCount, setSearchResultCount] = useState(0);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [searchPreferences, setSearchPreferences] = useState<SearchPreferences>({
-    caseSensitive: false,
-    regex: false,
-    wholeWord: false,
-  });
+  const [searchPreferences, setSearchPreferences] = useState<SearchPreferences>(PLAIN_SEARCH);
   const { size: fontSize, adjust: changeFontSize, reset: restoreFontSize } = useTerminalFontSize();
   const terminalRef = useRef<HTMLDivElement>(null);
   const outerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const searchQueryRef = useRef("");
-  const searchPreferencesRef = useRef<SearchPreferences>({
-    caseSensitive: false,
-    regex: false,
-    wholeWord: false,
-  });
+  const searchPreferencesRef = useRef<SearchPreferences>(PLAIN_SEARCH);
 
   const runSearchWithAddon = (
     direction: "next" | "previous",
@@ -152,6 +148,7 @@ export function WebTerminal({
     setSearchResultIndex(index);
     setSearchResultCount(count);
   };
+  const jumps = useJumpWiring();
   const {
     ownRef,
     reading,
@@ -177,6 +174,7 @@ export function WebTerminal({
     onOldView: fallBack,
     onMenu: (at) => setMenu({ ...at, hasSelection: Boolean(xtermRef.current?.hasSelection()) }),
     onRedrawn: () => redrawnRef.current(),
+    jumps,
     terminalRef,
     connectUrl,
     subprotocols,
@@ -207,6 +205,13 @@ export function WebTerminal({
       inputRef: searchInputRef,
       onMatches: setSearchMatches,
     },
+  });
+
+  const jump = useJump({
+    wiring: jumps, files, xtermRef, load: loadConversation,
+    terminalKey: isOwn && showToolbar ? connectUrl : null,
+    loadHistory: (then) => ownRef.current?.loadHistory(then),
+    notify: (text) => setNotice({ text }),
   });
 
   const phoneKeys = usePhoneKeys({ agent, send: (bytes) => sendKeys(bytes), notify: (text) => setNotice({ text }) });
@@ -386,7 +391,7 @@ export function WebTerminal({
       {showToolbar && !showAdaptedMode && isOwn ? (
         <OwnTerminalBar
           {...bar}
-          lead={barLead}
+          lead={jump.isThere ? <JumpBar jump={jump} /> : null}
           notice={isInputRefused ? null : notice}
           onDismissNotice={dismissNotice}
           isOutputWaiting={isOutputWaiting}
@@ -416,6 +421,8 @@ export function WebTerminal({
           )}
         </div>
       </div>
+      {/* On a computer the bar above has it. */}
+      {showToolbar && isPhone && jump.isThere ? <JumpBar jump={jump} isPhone /> : null}
       {/* FitAddon measures the host's whole box. Keep the spacing outside that box so xterm's last
           row fits above the bottom edge. */}
       <div
