@@ -10,6 +10,7 @@ import { matches } from '@/lib/tasks/groups'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { NewTaskDialog, type NewTask } from './NewTaskDialog'
 import { TaskNotes } from './TaskNotes'
+import { LoseTextDialog } from './TaskQuestions'
 import { StateMark } from './TaskRow'
 
 /** So many tickets stand there at first, and so many more each time that somebody asks. */
@@ -36,19 +37,23 @@ interface Props {
   boards: TaskBoard[]
   /** What the session is called. */
   name: string
+  /** The ticket that it has by now. */
+  linked?: string
   onLink: (ticket: { board: string; key: string }) => Promise<void>
   onClose: () => void
 }
 
 /** Links a session to a ticket that is there, or to a new one. */
-export function LinkTicketDialog({ boards, name, onLink, onClose }: Props) {
+export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Props) {
   const [id, setId] = useState(boards[0]?.id)
   const [words, setWords] = useState('')
   const [count, setCount] = useState(SHOWN)
   const [isNew, setNew] = useState(false)
-  const [draft, setDraft] = useState<NewTask>({})
+  /** By board: each has fields and choices of its own. */
+  const [drafts, setDrafts] = useState<Record<string, NewTask>>({})
   const [made, setMade] = useState<TaskMade | null>(null)
   const [isLinked, setLinked] = useState(false)
+  const [isLeaving, setLeaving] = useState(false)
   const { pending, error, run, onOpenChange } = useDialogAction(onClose)
   const board = boards.find((one) => one.id === id)
   const { list, error: listError, refresh, asking } = useTaskList(board && { board: board.id }, '')
@@ -62,20 +67,24 @@ export function LinkTicketDialog({ boards, name, onLink, onClose }: Props) {
       setLinked(true)
       if (isWhole) onClose()
     })
+  const draft = drafts[id] ?? {}
+  const setDraft = (next: NewTask) => setDrafts((last) => ({ ...last, [id]: next }))
   const isWhole = ({ lost, unread }: TaskMade) => lost.length === 0 && !unread
   if (board && made) {
     const { ticket, lost, unread } = made
     // What the source dropped or may have dropped is nowhere else.
+    const isThere = isLinked || linked === ticket.key
     const kept = board.fields.filter(({ id, name: called }) => (unread || lost.includes(called)) && draft[id]?.length)
     return (
-      <Dialog open onOpenChange={onOpenChange}>
+      // A slip beside the dialog would lose the only copy of a text.
+      <Dialog open onOpenChange={(open) => (!open && !pending && kept.length > 0 ? setLeaving(true) : onOpenChange(open))}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{ticket.key} is created</DialogTitle>
-            <DialogDescription>{isLinked ? 'The session is linked to it.' : pending ? 'Linking the session…' : 'The session is not linked to it.'}</DialogDescription>
+            <DialogDescription>{isThere ? 'The session is linked to it.' : pending ? 'Linking the session…' : 'It could not be confirmed that the session is linked to it.'}</DialogDescription>
           </DialogHeader>
           <div className="min-w-0 space-y-3 text-sm">
-            {error && (
+            {error && !isThere && (
               <p role="alert" className="break-words text-destructive-text">
                 {error}
               </p>
@@ -94,15 +103,16 @@ export function LinkTicketDialog({ boards, name, onLink, onClose }: Props) {
             )}
           </div>
           <DialogFooter>
-            <Button variant={isLinked ? 'default' : 'outline'} className="min-tap-44" disabled={pending} onClick={onClose}>
+            <Button variant={isThere ? 'default' : 'outline'} className="min-tap-44" disabled={pending} onClick={onClose}>
               Close
             </Button>
-            {!isLinked && (
+            {!isThere && (
               <Button className="min-tap-44" disabled={pending} onClick={() => void link(ticket.key, isWhole(made))}>
                 {pending ? 'Linking…' : 'Link again'}
               </Button>
             )}
           </DialogFooter>
+          {isLeaving && <LoseTextDialog onLeave={onClose} onStay={() => setLeaving(false)} />}
         </DialogContent>
       </Dialog>
     )

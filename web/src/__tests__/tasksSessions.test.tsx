@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, fireEvent, within, waitFor } from '@testing-library/react'
 import type { About } from '../api/types'
 import { SessionTicket } from '../components/tasks/SessionTicket'
 import { make, resetWorld, snapshotOf, world } from './homeWorld'
 import { renderInRouter } from './renderInRouter'
-import { boardOf, detailOf, listOf, onScreen, serve, taskApi, taskOf } from './tasksWorld'
+import { boardOf, boardsOf, detailOf, field, listOf, onScreen, serve, taskApi, taskOf } from './tasksWorld'
 import { openPage } from './tasksHarness'
 import type { LiveSession } from '../api/types'
 
@@ -117,6 +118,11 @@ describe('the ticket of a session', () => {
     expect(dialog).toHaveTextContent('Not taken over: Text.')
     expect(dialog).toHaveTextContent('All the steps')
     expect(dialog).not.toHaveTextContent('Title, as')
+    // A slip asks first: the text is nowhere else.
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stay' })).toBeNull())
+    expect(dialog).toHaveTextContent('All the steps')
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0])
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
@@ -132,6 +138,41 @@ describe('the ticket of a session', () => {
     await waitFor(() => expect(dialog).toHaveTextContent('The session is linked to it.'))
     expect(taskApi.link).toHaveBeenLastCalledWith('s2', { board: 'b', key: 'T-9' })
     expect(taskApi.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that it is linked when only the answer was lost', async () => {
+    taskApi.create.mockResolvedValue({ ticket: taskOf('T-9'), lost: ['Text'] })
+    taskApi.link.mockRejectedValue(new Error('The line broke.'))
+    const Page = () => {
+      const [key, setKey] = useState<string>()
+      return <SessionTicket session={session} ticket={key ? { key, board: 'b' } : undefined} stamp="1" onLinked={() => setKey('T-9')} />
+    }
+    renderInRouter(Page)
+    fireEvent.click(await screen.findByRole('button', { name: 'Link a ticket' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New ticket from this session' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Create' }))
+    const dialog = await screen.findByRole('dialog', { name: 'T-9 is created' })
+    await waitFor(() => expect(dialog).toHaveTextContent('The session is linked to it.'))
+    expect(within(dialog).queryByRole('button', { name: 'Link again' })).toBeNull()
+  })
+
+  it('keeps what is written for each board apart', async () => {
+    const typeOf = (...values: string[]) => [field('title', 'line', { new: true, required: true }), field('type', 'choice', { new: true, required: true, values })]
+    taskApi.boards.mockResolvedValue(boardsOf(boardOf({ fields: typeOf('Task', 'Bug') }), boardOf({ id: 'c', name: 'Other', fields: typeOf('Chore') })))
+    taskApi.create.mockResolvedValue({ ticket: taskOf('C-1'), lost: [] })
+    show()
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'New ticket from this session' }))
+      return screen.findByLabelText('Type')
+    }
+    fireEvent.click(await screen.findByRole('button', { name: 'Link a ticket' }))
+    fireEvent.change(await open(), { target: { value: 'Bug' } })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Board' }), { target: { value: 'c' } })
+    expect(await open()).toHaveValue('Chore')
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Board' }), { target: { value: 'b' } })
+    expect(await open()).toHaveValue('Bug')
   })
 
   it('finds a key at once, shows more when asked, and says when the list is not whole', async () => {

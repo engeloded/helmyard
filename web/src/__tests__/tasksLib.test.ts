@@ -67,6 +67,7 @@ describe('the list', () => {
   it('groups by what holds the tickets, also where two have the same name', () => {
     const { see } = world([taskOf('E-1', { title: 'Shop', is_epic: true }), taskOf('E-2', { title: 'Shop', is_epic: true }), taskOf('A-1', { parent: 'E-1' }), taskOf('A-2', { parent: 'E-2' }), taskOf('A-3', { parent: 'E-2' }), taskOf('A-4', { parent: 'X-1' })])
     expect(see({ group: 'parent', sort: 'number' })).toEqual([['Shop', 'A-2 A-3'], ['Shop', 'A-1'], ['X-1', 'A-4'], ['No epic', 'E-1 E-2']])
+    expect(world([taskOf('A-1', { parent: 'X-1' }), taskOf('A-2', { parent: 'X-2' })]).see({ group: 'parent' })).toEqual([['X-1', 'A-1'], ['X-2', 'A-2']])
   })
 
   it('sorts by size only where the board has sizes', () => {

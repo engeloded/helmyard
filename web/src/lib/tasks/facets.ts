@@ -78,6 +78,8 @@ export function facetsOf(board: TaskBoard, tasks: Task[], relations: Relations):
   // Closed ones are listed only once somebody asks for them.
   const unlisted = board.can.closed ? board.statuses.filter(({ name, state }) => isClosed(state) && statuses.every(({ value }) => value !== name)) : []
   const holders = tasks.filter((task) => isHolder(relations, task)).map((task) => ({ value: task.key, label: task.title || task.key, count: partsOf(relations, task.key).length }))
+  // What holds a ticket need not be in the list: then only its key is known.
+  const away = [...new Set(tasks.flatMap(({ parent }) => (parent && !relations.known.has(parent) ? [parent] : [])))].map((key) => ({ value: key, label: key, count: partsOf(relations, key).length }))
   const extra = [...new Set([...board.fields.map(({ id }) => id), ...tasks.flatMap((task) => Object.keys(task.extra ?? {}))])].filter((id) => tasks.some((task) => task.extra?.[id]))
   const prefixes = [...new Set(tasks.flatMap((task) => task.labels.map(prefixOf).filter((prefix) => prefix !== undefined)))].sort()
   const facets: Facet[] = [
@@ -85,7 +87,7 @@ export function facetsOf(board: TaskBoard, tasks: Task[], relations: Relations):
     { id: 'status', name: nameOf('status', 'Status'), values: [...statuses, ...unlisted.map(({ name }) => ({ value: name, label: name, count: 0 }))] },
     plain('type', 'Type'),
     plain('priority', 'Priority', priorities(tasks)),
-    { id: 'parent', name: board.parent, values: holders.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)) },
+    { id: 'parent', name: board.parent, values: [...holders, ...away].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)) },
     ...extra.map((id) => plain(id, capital(id))),
     plain('people', 'Assignees'),
     plain('labels', 'Labels', []),

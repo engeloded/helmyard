@@ -99,9 +99,10 @@ export function SessionTicket({ session, ticket, stamp, onLinked, onLeave }: Pro
         <LinkTicketDialog
           boards={usable}
           name={sessionLabel(session)}
+          linked={ticket?.key}
           onLink={async (to) => {
-            await linkSession(session.id, to)
-            onLinked()
+            // Also after a failure: the answer can be lost after the link was made.
+            await linkSession(session.id, to).finally(onLinked)
           }}
           onClose={() => setLinking(false)}
         />
