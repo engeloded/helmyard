@@ -67,6 +67,8 @@ type File struct {
 	LiveProblem error
 	// Started is when its agent was started, zero when that is not known.
 	Started time.Time
+	// ByHand says that the user started it in the terminal, and not Helmyard.
+	ByHand bool
 	// Launched is what it was told then to run this conversation with.
 	Launched runtime.Setup
 	// subagent says that it is the conversation of a subagent, see SubagentFile. from is the number

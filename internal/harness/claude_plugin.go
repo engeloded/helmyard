@@ -34,6 +34,20 @@ func ClaudeTakesPlugin(ctx context.Context, command []string, dir string, env []
 // ClaudeModelEnv names a model for Claude where no option does.
 const ClaudeModelEnv = "ANTHROPIC_MODEL"
 
+// claudeModelNames are the variables that say which model a name of Claude's stands for, and those that
+// have another service than the maker's say it.
+var claudeModelNames = []string{
+	"ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
+	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+}
+
+// ClaudeHasOwnModels reports that the agent's variables, or the settings in this folder, which count
+// more, say what the names of models stand for.
+func ClaudeHasOwnModels(configDir string, env func(string) (value string, ok bool)) bool {
+	get := claudeSettings(configDir).variable(func(name string) string { value, _ := env(name); return value })
+	return slices.ContainsFunc(claudeModelNames, func(name string) bool { return get(name) != "" })
+}
+
 // ClaudeModelOption is the model that a command line of Claude names, "" for none.
 func ClaudeModelOption(argv []string) (model string) {
 	for i, arg := range argv {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"slices"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/claudemod"
@@ -91,12 +92,14 @@ func (s *Supervisor) TakeReport(ctx context.Context, id string, said claudemod.R
 	if said.Conversation != row.ConversationID && !s.isIn(ctx, row, said.Conversation) {
 		return ErrEarlyReport
 	}
-	// One that started with a named model has no other for its default, whatever that is by now.
-	if named := harness.ClaudeModelOption(run.Argv); said.Began == claudemod.TwoModels && named != "" {
+	// One that started with a named model has no other for its default, whatever that is by now. Claude
+	// itself tells of a name for two models only which one runs.
+	if named := harness.ClaudeModelOption(run.Argv); named != "" &&
+		(claudemod.IsTwoModels(said.Began) || row.Model == "" && claudemod.IsTwoModels(named)) {
 		said.Began = named
 	}
 	report := reportAfter(s.lastReport(id), said)
-	if err := s.changeSettings(ctx, id, run.ID, func(set store.Settings) store.Settings { return settingsAfter(row, run, set, said) }); err != nil {
+	if err := s.changeSettings(ctx, id, run.ID, func(seen settingsSeen) settingsSeen { return settingsAfter(row, run, seen, said) }); err != nil {
 		return err
 	}
 	return s.cfg.Store.SetReport(id, report)
@@ -123,29 +126,53 @@ func reportAfter(last store.Report, said claudemod.Report) store.Report {
 	if last.RunID == said.Run {
 		next.Usual, next.Effort = last.Usual, last.Effort
 	}
-	next.Usual = cmp.Or(said.Began, next.Usual)
+	// A Claude that starts itself again tells of a start again, which is none of the session.
+	next.Usual = cmp.Or(next.Usual, said.Began)
 	if said.Choice != nil {
 		next.Usual, next.Effort = said.Choice.Model, ""
 	}
-	next.Effort = cmp.Or(said.Effort, next.Effort)
+	if said.Effort != nil {
+		next.Effort = said.Effort.Level
+	}
 	return next
 }
 
-// settingsAfter are the session's settings after a report. Only a choice of the user changes the model.
-func settingsAfter(row store.Session, run store.Run, set store.Settings, said claudemod.Report) store.Settings {
-	mode := lastMode(row.With(set), chat.LastSetup{Mode: harness.ClaudeReported(said.Model, said.Mode, "").Mode})
+// settingsAfter are the session's settings after a report. Only a choice of the user changes the
+// model, and one that was told late does not undo what came after it.
+func settingsAfter(row store.Session, run store.Run, set settingsSeen, said claudemod.Report) settingsSeen {
+	mode := lastMode(row.With(set.Settings), chat.LastSetup{Mode: harness.ClaudeReported(said.Model, said.Mode, "").Mode})
 	// Claude has no way to its most permissive mode when it was started without it.
 	if mode != store.PermissionYolo || slices.Contains(harness.ModesOf(row.Harness, run.Argv).Offered, mode) {
 		set.PermissionMode = mode
 	}
-	if c := said.Choice; c != nil {
-		set.Model = ""
+	if e := said.Effort; e != nil && !set.modelAt.After(time.UnixMilli(e.At)) {
+		set.Effort = e.Level
+	}
+	if c := said.Choice; c != nil && !set.isNewerThan(*c) {
+		set.Model, set.modelAt = "", earlier(time.UnixMilli(c.At), time.Now())
 		if c.Asked != nil && *c.Asked != defaultModel && validModel(*c.Asked) {
 			set.Model = *c.Asked
 		}
 	}
-	set.Effort = cmp.Or(said.Effort, set.Effort)
 	return set
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+// isNewerThan reports that the user has chosen a model since. The conversation tells of the same choice
+// too, a little later and with no more than the readable name.
+func (seen settingsSeen) isNewerThan(c claudemod.Choice) bool {
+	if !seen.modelAt.After(time.UnixMilli(c.At)) {
+		return false
+	}
+	same := seen.chosen != nil && seen.chosen.Asked == "" && !seen.chosen.Usual &&
+		c.Asked != nil && *c.Asked != defaultModel && harness.ModelName(c.Model) == seen.chosen.Name
+	return !same
 }
 
 // lastReport is the newest of the session, of whichever run.
@@ -170,7 +197,7 @@ func (s *Supervisor) reportOf(id string) (store.Report, bool) {
 // hasReportedChoice says that the ledger's model is a name for the one that Claude calls this, as it
 // said when the user chose it. A choice that leads to the same model is not reported.
 func (s *Supervisor) hasReportedChoice(row store.Session, name string) bool {
-	if row.Model == "" || row.Model == claudemod.TwoModels {
+	if row.Model == "" || claudemod.IsTwoModels(row.Model) {
 		return false
 	}
 	told, ok := s.reportOf(row.ID)
@@ -187,23 +214,24 @@ func (s *Supervisor) setupReported(id string) harness.Setup {
 }
 
 // SetupReported is what the agent in this conversation has told of what it runs with, nil for nothing.
-// It is not known of one that the user started by hand.
+// It is not known of an agent that the user started by hand.
 func (s *Supervisor) SetupReported(id string, file chat.File) *harness.Setup {
-	set := s.setupReported(id)
-	if set == (harness.Setup{}) {
+	if file.Started.IsZero() || file.ByHand {
 		return nil
 	}
-	run, err := s.cfg.Store.LatestRun(id)
-	if err != nil || file.Started.Sub(run.StartedAt).Abs() > startedByUs {
+	set := s.setupReported(id)
+	if set == (harness.Setup{}) {
 		return nil
 	}
 	return &set
 }
 
 // modelToStart names the model that the agent's default stood for, where the user chose none. By now
-// the default can be another one, and the session would move to it.
+// the default can be another one, and the session would move to it. Where the configuration says which
+// models there are, it does: the one before can be gone.
 func (s *Supervisor) modelToStart(spec AgentSpec, row store.Session, last store.Run) string {
-	isConfigured := harness.ClaudeModelOption(spec.Command) != "" || spec.Env[harness.ClaudeModelEnv] != ""
+	isConfigured := spec.OtherProvider || harness.ClaudeModelOption(spec.Command) != "" || spec.Env[harness.ClaudeModelEnv] != "" ||
+		harness.ClaudeHasOwnModels(s.configDir(row), s.ownVariables(spec))
 	if row.Model != "" || row.Harness != store.HarnessClaude || isConfigured {
 		return row.Model
 	}

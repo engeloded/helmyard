@@ -29,7 +29,7 @@ func TestInstall(t *testing.T) {
 			t.Errorf("%q and %q", dir, other)
 		}
 	}
-	for _, name := range []string{".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/report.ts"} {
+	for _, name := range []string{".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/report.ts", "types/index.d.ts"} {
 		info, err := os.Stat(filepath.Join(dir, name))
 		if err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v, %v", name, info, err)
@@ -68,11 +68,11 @@ func TestInstall(t *testing.T) {
 
 func TestRead(t *testing.T) {
 	good := `{"run":"r-1","conversation":"c-1","model":"claude-opus-5-6","mode":"plan"`
-	r, err := Read([]byte(good + `,"began":"claude-sonnet-4-5[1m]","choice":{"asked":"opus[1m]","model":"claude-opus-5-6"},"effort":"high"}`))
-	if err != nil || r.Choice == nil || *r.Choice.Asked != "opus[1m]" || r.Began != "claude-sonnet-4-5[1m]" || r.Effort != "high" {
+	r, err := Read([]byte(good + `,"began":"claude-sonnet-4-5[1m]","choice":{"asked":"opus[1m]","model":"claude-opus-5-6","at":7},"effort":{"level":"high","at":8}}`))
+	if err != nil || r.Choice == nil || *r.Choice.Asked != "opus[1m]" || r.Began != "claude-sonnet-4-5[1m]" || *r.Effort != (Effort{"high", 8}) || r.Choice.At != 7 {
 		t.Errorf("%+v, %v", r, err)
 	}
-	if r, err := Read([]byte(good + `,"choice":{"asked":null,"model":"a"}}`)); err != nil || r.Choice.Asked != nil {
+	if r, err := Read([]byte(good + `,"choice":{"asked":null,"model":"","at":1}}`)); err != nil || r.Choice.Asked != nil {
 		t.Errorf("the default: %+v, %v", r, err)
 	}
 	for name, body := range map[string]string{
@@ -82,13 +82,24 @@ func TestRead(t *testing.T) {
 		"two words":       strings.Replace(good, "claude-opus-5-6", "a b", 1) + `}`,
 		"a long model":    strings.Replace(good, "claude-opus-5-6", strings.Repeat("a", 300), 1) + `}`,
 		"a mode":          strings.Replace(good, "plan", "--x", 1) + `}`,
-		"an effort":       good + `,"effort":"--high"}`,
+		"an effort":       good + `,"effort":{"level":"--high","at":1}}`,
+		"no effort":       good + `,"effort":{"level":"","at":1}}`,
+		"effort, no time": good + `,"effort":{"level":"high"}}`,
 		"a start":         good + `,"began":"-m"}`,
-		"a name":          good + `,"choice":{"asked":"","model":"a"}}`,
-		"a choice":        good + `,"choice":{"asked":"opus"}}`,
+		"a name":          good + `,"choice":{"asked":"","model":"a","at":1}}`,
+		"a choice":        good + `,"choice":{"asked":"opus","at":1}}`,
+		"choice, no time": good + `,"choice":{"asked":"opus","model":"a"}}`,
 	} {
 		if r, err := Read([]byte(body)); !errors.Is(err, ErrBadReport) || r != (Report{}) {
 			t.Errorf("%s: %+v, %v", name, r, err)
+		}
+	}
+}
+
+func TestIsTwoModels(t *testing.T) {
+	for name, want := range map[string]bool{"opusplan": true, "opusplan[1m]": true, "opus": false, "opus[1m]": false, "": false} {
+		if IsTwoModels(name) != want {
+			t.Errorf("%q", name)
 		}
 	}
 }

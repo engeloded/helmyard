@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"time"
 
 	runtime "github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/transcript"
@@ -36,6 +37,8 @@ type ChosenModel struct {
 	Window runtime.Window
 	// ID is what the provider calls it, "" when it has not answered yet.
 	ID string
+	// At is when, zero when the line does not say.
+	At time.Time
 }
 
 // modelCommand is what a line says about the command /model.
@@ -124,6 +127,9 @@ func (l *lastSearch) take(line parsed) (more bool) {
 	switch {
 	case chosen == nil && line.command.chosen != nil:
 		l.out.Chosen = line.command.chosen
+		if line.at != nil {
+			l.out.Chosen.At = *line.at
+		}
 	case chosen != nil && line.command.asks && !l.paired:
 		chosen.Asked, l.paired = line.command.asked, true
 	}

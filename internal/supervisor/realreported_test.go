@@ -12,6 +12,7 @@ import (
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/claudemod"
+	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 )
 
@@ -98,5 +99,49 @@ func TestRealClaudeReportedSettings(t *testing.T) {
 	r.until(row, "the effort of the turn", func() bool { return r.setupReported(row.ID).Effort != "" })
 	if r.api.asked("HELMYARD_REPORT") || r.api.asked("chat/reported") {
 		t.Error("the model was told of the plugin")
+	}
+}
+
+// Claude tells of a default of two models only by its name in the settings, and a resume by that name
+// has both. What Claude runs gets none of the secret that it reports with.
+func TestRealClaudeTwoModelSettings(t *testing.T) {
+	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r.takesReports()
+	settings := filepath.Join(r.dir, ".claude", "settings.json")
+	r.put(settings, `{"model":"opusplan[1m]"}`)
+	req := r.request("real")
+	req.Prompt, req.PermissionMode = "say ok", store.PermissionAsk
+	row := r.launched(req)
+	runs := func(model string) {
+		t.Helper()
+		r.until(row, model, func() bool { return strings.HasPrefix(r.setupReported(row.ID).Model, model) })
+	}
+	runs("Sonnet")
+	r.types(row, `!echo "secrets: $(env | grep -c ^HELMYARD_REPORT_SECRET)"`)
+	r.shows(row, "secrets: 0")
+
+	r.put(settings, `{"model":"haiku"}`)
+	for range 2 {
+		r.killed(row.ID)
+		row = r.resumed(row.ID)
+		if got := harness.ClaudeModelOption(r.run(row.ID).Argv); got != "opusplan[1m]" {
+			t.Fatalf("resumed with %q", got)
+		}
+		runs("Sonnet")
+	}
+
+	// The default of the menu is one model, also where new sessions start with two.
+	r.killed(row.ID)
+	r.put(settings, `{}`)
+	r.put(filepath.Join(r.work, ".claude", "settings.json"), `{"model":"opusplan"}`)
+	row = r.resumed(row.ID)
+	runs("Sonnet")
+	r.types(row, "/model default")
+	if strings.Contains(r.screen(row), "Yes, switch") {
+		r.key(row, "Enter")
+	}
+	runs("Opus")
+	if got := r.lastReport(row.ID).Usual; !strings.HasPrefix(got, "claude-opus-") || r.row(row.ID).Model != "" {
+		t.Errorf("the default stands for %q, and the ledger has %q", got, r.row(row.ID).Model)
 	}
 }

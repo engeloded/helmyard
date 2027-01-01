@@ -69,6 +69,12 @@ func TestLastSetup(t *testing.T) {
 			file := transcriptOf(t, tc.format, strings.Join(tc.lines, "\n")+"\n"+`{"type":"half`)
 			file.Started = time.Date(2026, 1, 2, 3, 5, 0, 0, time.UTC)
 			got, err := ReadLastSetup(file, false)
+			if got.Chosen != nil {
+				if got.Chosen.At.Before(file.Started) {
+					t.Errorf("chosen at %v", got.Chosen.At)
+				}
+				got.Chosen.At = time.Time{}
+			}
 			if err != nil || !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("%+v (chosen %+v), %v\nwant %+v (chosen %+v)", got, got.Chosen, err, tc.want, tc.want.Chosen)
 			}

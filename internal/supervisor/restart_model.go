@@ -6,8 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-
-	"github.com/google/uuid"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/harness"
@@ -49,6 +48,7 @@ func (s *Supervisor) RestartWithModel(ctx context.Context, id, modelID, effort s
 	if row.State != store.StateRunning {
 		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedDead}, nil
 	}
+	askedAt, known := time.Now(), s.withLastSettings(ctx, row).Settings()
 	now, ok := s.runsWith(ctx, to, row)
 	if !ok {
 		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedUnchecked}, nil
@@ -56,7 +56,7 @@ func (s *Supervisor) RestartWithModel(ctx context.Context, id, modelID, effort s
 	if effort == "" && (len(models[at].Efforts) == 0 || slices.Contains(models[at].Efforts, now.effort)) {
 		effort = now.effort
 	}
-	if _, err := s.restart(ctx, row, restartWith{model: modelID, effort: effort, mode: now.mode}); err != nil {
+	if _, err := s.restart(ctx, row, restartWith{model: modelID, effort: effort, mode: now.mode, known: known, chosenAt: askedAt}); err != nil {
 		return ModelResult{}, err
 	}
 	return ModelResult{Outcome: ModelChanged, Effort: effort}, nil
@@ -114,7 +114,10 @@ func (s *Supervisor) runsWith(ctx context.Context, to recipient, row store.Sessi
 type restartWith struct {
 	model, effort string
 	mode          store.PermissionMode
-	beforeEnd     func() error
+	// known and chosenAt are those of nextStart.
+	known     store.Settings
+	chosenAt  time.Time
+	beforeEnd func() error
 }
 
 // restart ends the run of a session and begins another in its conversation. The caller holds the
@@ -145,11 +148,17 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	if err != nil {
 		return row, err
 	}
-	next := row
-	next.Model, next.Effort, next.PermissionMode = with.model, with.effort, keptMode(row, with.mode)
-	told := next
-	told.Model = s.modelToStart(spec, next, old)
-	argv, err := s.argv(ctx, keepingBypass(build, old), spec, told, "", name)
+	next := nextStart{
+		set:   store.Settings{Model: with.model, Effort: with.effort, PermissionMode: keptMode(row, with.mode)},
+		known: with.known, chosenAt: with.chosenAt,
+	}
+	cmd, err := newCommand(next.set, func(set store.Settings) store.Settings {
+		told := row.With(set)
+		told.Model = s.modelToStart(spec, told, old)
+		return told.Settings()
+	}, func(told store.Settings) ([]string, error) {
+		return s.argv(ctx, keepingBypass(build, old), spec, row.With(told), "", name)
+	})
 	if err != nil {
 		return row, err
 	}
@@ -165,8 +174,7 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	if err := s.canReopen(row); err != nil { // someone has it open elsewhere too
 		return s.failedRestart(row, old.ID, err)
 	}
-	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunResume, Argv: argv, ConversationID: row.ConversationID}
-	claimed, err := s.beginResume(ctx, row, next.Settings(), run)
+	claimed, run, err := s.beginResume(ctx, row, old.ID, next, cmd)
 	if err != nil {
 		return s.failedRestart(row, old.ID, err)
 	}

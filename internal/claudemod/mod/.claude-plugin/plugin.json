@@ -2,5 +2,6 @@
   "name": "helmyard",
   "version": "1.0.0",
   "description": "Tells Helmyard on this computer which model, effort and permission mode the session has. It changes nothing.",
-  "license": "AGPL-3.0-only"
+  "license": "AGPL-3.0-only",
+  "types": "./types/index.d.ts"
 }

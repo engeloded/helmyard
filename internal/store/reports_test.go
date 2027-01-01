@@ -32,7 +32,7 @@ func TestTheSameSettingsDoNotTouchTheSession(t *testing.T) {
 	s, clock := newStore(t)
 	row, run := running(t, s, session("a"))
 	clock.advance(time.Hour)
-	same, err := s.NoteSettings("a", run.ID, row.Settings(), clock.at)
+	same, err := s.NoteSettings("a", run.ID, Noted{Settings: row.Settings(), At: clock.at})
 	if err != nil || !same.UpdatedAt.Equal(row.UpdatedAt) {
 		t.Errorf("%v, not %v, %v", same.UpdatedAt, row.UpdatedAt, err)
 	}
@@ -41,7 +41,7 @@ func TestTheSameSettingsDoNotTouchTheSession(t *testing.T) {
 	}
 	other := row.Settings()
 	other.Effort = "low"
-	if got, err := s.NoteSettings("a", run.ID, other, clock.at); err != nil || !got.UpdatedAt.After(row.UpdatedAt) || got.Effort != "low" {
+	if got, err := s.NoteSettings("a", run.ID, Noted{Settings: other, At: clock.at}); err != nil || !got.UpdatedAt.After(row.UpdatedAt) || got.Effort != "low" {
 		t.Errorf("%+v, %v", got, err)
 	}
 }

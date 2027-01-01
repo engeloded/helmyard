@@ -68,7 +68,7 @@ func (f *fakeChats) SetupReported(id string, _ chat.File) *harness.Setup {
 	if !ok {
 		return nil
 	}
-	set := harness.ClaudeReported(said.Model, said.Mode, said.Effort)
+	set := harness.ClaudeReported(said.Model, said.Mode, "")
 	return &set
 }
 

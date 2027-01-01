@@ -80,8 +80,13 @@ conversation or the screen and costs no tokens. What it could not deliver it say
 - The ledger takes a **choice of the user** as it was made, such as `opus[1m]` or the default. A model that Claude takes by
   itself, as in plan mode, is shown in Chat and is no choice.
 - For a session on Claude's **default**, the ledger also has the model that this stood for. A resume names it, since Claude
-  by itself can go on with a default that was changed meanwhile.
-- A report counts only for the newest run of the session, and never gives an agent a mode that it was not started to allow.
+  by itself can go on with a default that was changed meanwhile. It does not where the configuration says what Claude's names
+  for models stand for (another provider, `ANTHROPIC_DEFAULT_*_MODEL`, Bedrock and the like): the model before can be gone.
+- A report counts only for the newest run of the session, and never gives an agent a mode that it was not started to allow. Each
+  choice comes with its time, so one that is told late does not undo a later one. What is told while an agent is being replaced
+  counts for the next.
+- The plugin takes the secret that it reports with out of Claude's environment as it starts, so commands that Claude runs later
+  do not inherit it. This is no wall: see [SECURITY.md](../SECURITY.md).
 
 Before each start the daemon asks Claude to list its plugins with the same option, since Claude refuses to start with it where a
 policy forbids it. Then, with a Claude before 2.1.333, and when an HTTP proxy is set that `NO_PROXY` does not exempt the daemon

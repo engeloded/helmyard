@@ -50,6 +50,7 @@ func (s *Supervisor) Restart(ctx context.Context, id, expectedRun string) (store
 	if row.ConversationID == "" {
 		return store.Session{}, ErrNoConversation
 	}
+	known := s.withLastSettings(ctx, row).Settings()
 	to, err := s.restartTarget(ctx, row, expectedRun)
 	if err != nil {
 		return store.Session{}, err
@@ -82,7 +83,7 @@ func (s *Supervisor) Restart(ctx context.Context, id, expectedRun string) (store
 		}
 		return nil
 	}
-	return s.restart(ctx, row, restartWith{model: model, effort: effort, mode: now.mode, beforeEnd: check})
+	return s.restart(ctx, row, restartWith{model: model, effort: effort, mode: now.mode, known: known, beforeEnd: check})
 }
 
 func (s *Supervisor) restartTarget(ctx context.Context, row store.Session, expectedRun string) (recipient, error) {

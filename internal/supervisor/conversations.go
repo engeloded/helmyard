@@ -67,7 +67,7 @@ func (s *Supervisor) Conversation(ctx context.Context, id string) (chat.File, er
 	if file.IdleSince, err = idleSince(talk); err != nil {
 		return chat.File{}, err
 	}
-	file.Started = s.agentStarted(row.ID, agent, talk)
+	file.Started, file.ByHand = s.agentStarted(row.ID, agent, talk), agent.byHand()
 	file.Launched = s.launchedWith(row, file)
 	// Without it the conversation is there all the same, in complete messages.
 	file.Live, file.LiveProblem = s.liveLog(row.Harness, s.configDir(row), agent.PID, talk.path)
@@ -164,7 +164,7 @@ const startedByUs = time.Minute
 func (s *Supervisor) launchedWith(row store.Session, file chat.File) harness.Setup {
 	launched := harness.ModelsOf(row.Harness).Launched
 	run, err := s.cfg.Store.LatestRun(row.ID)
-	if launched == nil || err != nil || file.Started.Sub(run.StartedAt).Abs() > startedByUs {
+	if launched == nil || err != nil || file.ByHand || file.Started.Sub(run.StartedAt).Abs() > startedByUs {
 		return harness.Setup{}
 	}
 	return launched(run.Argv, file.ID)

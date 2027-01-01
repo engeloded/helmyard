@@ -201,7 +201,7 @@ func TestWhatWasSeenLastIsKept(t *testing.T) {
 	r.started(1)
 	waitFor(t, "its conversation", func() bool { path, err := r.TranscriptPath(row); return err == nil && path != "" })
 	r.says(row, claudePrompted("bypassPermissions"), claudeTold("model", "sonnet", "Set model to `Sonnet 4.6`"), claudeAnswered("claude-sonnet-4-6", "low"))
-	r.noteSettings(ctx, row, func(set store.Settings) store.Settings { set.PermissionMode = plans; return set })
+	r.noteSettings(ctx, row, func(seen settingsSeen) settingsSeen { seen.PermissionMode = plans; return seen })
 	if got := r.row(row.ID).Settings(); got != (store.Settings{Model: "sonnet", Effort: "low", PermissionMode: plans}) {
 		t.Errorf("noted %+v", got)
 	}
@@ -215,6 +215,22 @@ func TestWhatWasSeenLastIsKept(t *testing.T) {
 	r.killed(row.ID)
 	r.resumed(row.ID)
 	r.wantStart(3, row.ID, store.Settings{PermissionMode: auto}, true)
+}
+
+// Linux can give a file a time from just before the clock's, and what was written is newer all the same.
+func TestAFileIsALittleBehindTheClock(t *testing.T) {
+	r, row := endedTalk(t, "plain-claude", store.Settings{PermissionMode: asks})
+	noted := time.Now()
+	if _, err := r.store.NoteSettings(row.ID, r.run(row.ID).ID, store.Noted{Settings: store.Settings{PermissionMode: plans}, At: noted}); err != nil {
+		t.Fatal(err)
+	}
+	r.says(row, claudePrompted("auto"))
+	if err := os.Chtimes(r.transcriptOf(row), noted, noted.Add(-3*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.withLastSettings(ctx, r.row(row.ID)).PermissionMode; got != auto {
+		t.Errorf("in %s", got)
+	}
 }
 
 // The user begins another conversation in the same agent, which keeps its settings.

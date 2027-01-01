@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
 )
 
 // PluginOption is how Claude is told to load a plugin from a folder.
@@ -21,8 +22,8 @@ const (
 	SecretEnv = "HELMYARD_REPORT_SECRET" //nolint:gosec // the name of a variable, not what it holds
 )
 
-// TwoModels is the name of a choice that stands for one model in plan mode and another one elsewhere.
-const TwoModels = "opusplan"
+// IsTwoModels reports that this names one model for plan mode and another one for the rest.
+func IsTwoModels(name string) bool { return strings.TrimSuffix(name, "[1m]") == "opusplan" }
 
 // Report is what the plugin says of the Claude that it runs in.
 type Report struct {
@@ -32,20 +33,30 @@ type Report struct {
 	Model string `json:"model"`
 	// Mode is the permission mode as Claude calls it.
 	Mode string `json:"mode"`
-	// Began is the model that it started with, "" once that was told.
+	// Began is the model that it started with, "" once that was told, and where the configuration says
+	// what the default stands for.
 	Began string `json:"began"`
 	// Choice is set when the user has chosen a model since the last report.
 	Choice *Choice `json:"choice"`
 	// Effort is set when the last turn had another one than the turn before.
-	Effort string `json:"effort"`
+	Effort *Effort `json:"effort"`
 }
 
 // Choice is a model that the user chose.
 type Choice struct {
 	// Asked is the name it was chosen by, such as "opus[1m]", nil for Claude's default.
 	Asked *string `json:"asked"`
-	// Model is the ID of what that stands for.
+	// Model is the ID of what that stands for, "" for a default that is for the configuration to say.
 	Model string `json:"model"`
+	// At is when, in milliseconds since 1970. A report can come long after.
+	At int64 `json:"at"`
+}
+
+// Effort is the one that a turn had.
+type Effort struct {
+	Level string `json:"level"`
+	// At is when that turn ended, as in Choice.
+	At int64 `json:"at"`
 }
 
 // ErrBadReport refuses what the plugin does not send.
@@ -55,7 +66,7 @@ var (
 	idPattern     = regexp.MustCompile(`^[0-9a-zA-Z-]{1,64}$`)
 	modelPattern  = regexp.MustCompile(`^[0-9A-Za-z][!-~]{0,199}$`)
 	modePattern   = regexp.MustCompile(`^[a-zA-Z]{1,32}$`)
-	effortPattern = regexp.MustCompile(`^(?:[a-z][a-z0-9_-]{0,31})?$`)
+	effortPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
 
 // Read checks all that a report says: some of it is an option of the next start.
@@ -65,9 +76,13 @@ func Read(body []byte) (Report, error) {
 		return Report{}, ErrBadReport
 	}
 	isGood := idPattern.MatchString(r.Run) && idPattern.MatchString(r.Conversation) && modelPattern.MatchString(r.Model) &&
-		modePattern.MatchString(r.Mode) && effortPattern.MatchString(r.Effort) && (r.Began == "" || modelPattern.MatchString(r.Began))
+		modePattern.MatchString(r.Mode) && (r.Began == "" || modelPattern.MatchString(r.Began))
 	if c := r.Choice; c != nil {
-		isGood = isGood && modelPattern.MatchString(c.Model) && (c.Asked == nil || modelPattern.MatchString(*c.Asked))
+		isGood = isGood && c.At > 0 && (c.Asked == nil && c.Model == "" || modelPattern.MatchString(c.Model)) &&
+			(c.Asked == nil || modelPattern.MatchString(*c.Asked))
+	}
+	if e := r.Effort; e != nil {
+		isGood = isGood && e.At > 0 && effortPattern.MatchString(e.Level)
 	}
 	if !isGood {
 		return Report{}, ErrBadReport
