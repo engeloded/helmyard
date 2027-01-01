@@ -33,13 +33,18 @@ const GROUP_WORDS: Record<Grouping, string> = { state: 'By state', epic: 'By epi
 export function TaskHead({ boards, board, search, onSearch, words, onWords, filter, read, busy, onRefresh, onNew, onKeys }: Props) {
   const columns = search.view === 'columns'
   const { q: _, ...withoutQ } = search
-  const everywhere = () => board?.can.search && words.trim() && onSearch({ ...search, q: words.trim() })
+  // The words go to the source: as a filter they would hide what it finds in the texts.
+  const everywhere = () => {
+    if (!board?.can.search || !words.trim()) return
+    onSearch({ ...search, q: words.trim(), filter: undefined })
+    onWords('')
+  }
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
         {boards.length > 1 && (
-          <select aria-label="Board" className={chooser} value={board?.id ?? ''} onChange={(event) => onSearch({ ...withoutQ, ticket: undefined, board: event.target.value })}>
+          <select aria-label="Board" className={chooser} value={board?.id ?? ''} onChange={(event) => onSearch({ ...withoutQ, ticket: undefined, board: event.target.value, closed: boards.find((one) => one.id === event.target.value)?.can.closed ? search.closed : undefined })}>
             {boards.map((one) => (
               <option key={one.id} value={one.id}>
                 {one.name}
@@ -121,7 +126,7 @@ export function TaskHead({ boards, board, search, onSearch, words, onWords, filt
           )}
         </div>
       )}
-      {search.q && (
+      {search.q && board?.can.search && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <span className="min-w-0 break-words">Tickets with “{search.q}” anywhere in them</span>
           <Button size="sm" variant="ghost" className="min-tap-44 h-8" onClick={() => onSearch(withoutQ)}>

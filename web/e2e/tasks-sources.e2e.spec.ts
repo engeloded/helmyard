@@ -206,6 +206,12 @@ for (const source of [jira(), gitHub(), builtin()]) {
       await expect(page.locator('[data-row]').nth(1)).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(page.locator('[data-task-panel]')).toBeVisible()
+      // Beside an open ticket the keys are for the row with the focus.
+      await page.locator('[data-row]').first().focus()
+      await page.keyboard.press('s')
+      const key = await page.locator('[data-row]').first().getAttribute('data-row')
+      await expect(page.getByRole('region', { name: `Ticket ${key}` })).toBeVisible()
+      await page.locator('[data-row]').first().focus()
       await page.keyboard.press('Escape')
       await expect(page.locator('[data-task-panel]')).toHaveCount(0)
       await page.keyboard.press('/')

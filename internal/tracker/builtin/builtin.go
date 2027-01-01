@@ -313,8 +313,11 @@ func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 		return home, true
 	}
 	home.Ticket = k.board.ticket(w)
-	if home.Ticket.Parent != "" {
+	switch {
+	case home.Ticket.Parent != "":
 		home.Epic = k.board.ref(home.Ticket.Parent)
+	case home.Ticket.IsEpic:
+		home.Epic = k.board.ref(key) // it is in the group of its own tickets
 	}
 	return home, true
 }

@@ -6,13 +6,23 @@ import { errorMessage } from '@/lib/errorMessage'
 
 /** What the user has to answer before a change goes on. */
 export type Asking =
-  | { kind: 'conflict'; key: string; conflict: TaskConflict; answer: (writeMine: boolean) => void }
-  | { kind: 'active'; keys: string[]; answer: (goOn: boolean) => void }
+  | { kind: 'conflict'; n: number; key: string; conflict: TaskConflict; answer: (what: ConflictAnswer) => void }
+  | { kind: 'active'; n: number; keys: string[]; answer: (goOn: boolean) => void }
+
+/** "later" goes back to what was typed, and decides nothing. */
+export type ConflictAnswer = 'mine' | 'theirs' | 'later'
 
 /** What became of a change of one ticket. "kept" is the user's own decision not to make it. */
 export type Saved = { done: true } | { done: false; kept: true } | { done: false; kept?: false; error: string }
 
 export const UNSURE = 'No answer came, so it may have happened or not. Look at it before you try again.'
+
+/** Whether the daemon itself said no. Anything else, such as a proxy that gave up, leaves open
+ *  whether the change was made. */
+export const isRefusal = (failure: unknown): boolean => failure instanceof APIError && Boolean(failure.body.error) && !failure.body.unsure
+
+/** Why it failed, and that nobody knows where that is so. */
+export const failureText = (failure: unknown): string => (isRefusal(failure) ? errorMessage(failure) : `${errorMessage(failure)} ${UNSURE}`)
 
 const wordsOf = (outcome: TaskOutcome): string => (outcome.unsure ? [outcome.error, UNSURE].filter(Boolean).join(' ') : (outcome.error ?? 'It was not changed.'))
 
@@ -26,23 +36,25 @@ export const outcomeText = (outcome: TaskOutcome): string => {
 
 /** useTaskChanges sends changes, and asks where somebody else was faster or works on the ticket. */
 export function useTaskChanges(board: string | undefined, onChanged: () => Promise<unknown>) {
-  const [asking, setAsking] = useState<Asking | null>(null)
+  // Two fields can be saved at the same time, so there can be a question behind the first.
+  const [questions, setQuestions] = useState<Asking[]>([])
+  const asked = useRef(0)
   const changed = useRef(onChanged)
   changed.current = onChanged
 
-  const askActive = useCallback(
-    (keys: string[]) =>
-      new Promise<boolean>((resolve) =>
-        setAsking({
-          kind: 'active', keys,
-          answer: (goOn) => {
-            setAsking(null)
-            resolve(goOn)
-          },
-        }),
-      ),
-    [],
-  )
+  /** Puts a question behind those that are open, and takes it away with its answer. */
+  const ask = useCallback(<A,>(question: (n: number, answer: (what: A) => void) => Asking) => {
+    const n = ++asked.current
+    return new Promise<A>((resolve) => {
+      const answer = (what: A) => {
+        setQuestions((open) => open.filter((one) => one.n !== n))
+        resolve(what)
+      }
+      const next = question(n, answer)
+      setQuestions((open) => [...open, next])
+    })
+  }, [])
+  const askActive = useCallback((keys: string[]) => ask<boolean>((n, answer) => ({ kind: 'active', n, keys, answer })), [ask])
 
   /** Changes one ticket. The promise settles when the page shows how it is now. */
   const save = useCallback(
@@ -57,7 +69,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
             return { done: true }
           }
           if (outcome.confirm) {
-            if (!(await askActive([outcome.key]))) return { done: false, kept: true }
+            if (!(await askActive([outcome.key]))) return { done: false, error: 'Not changed: it is being worked on.' }
             confirmed = [outcome.key]
             continue
           }
@@ -66,41 +78,42 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
             return { done: false, error: wordsOf(outcome) }
           }
           const conflict = outcome.conflict
-          const writeMine = await new Promise<boolean>((resolve) =>
-            setAsking({
-              kind: 'conflict', key: outcome.key, conflict,
-              answer: (mine) => {
-                setAsking(null)
-                resolve(mine)
-              },
-            }),
-          )
-          if (!writeMine) {
+          const answer = await ask<ConflictAnswer>((n, answer) => ({ kind: 'conflict', n, key: outcome.key, conflict, answer }))
+          if (answer !== 'mine') {
             await changed.current()
-            return { done: false, kept: true }
+            return answer === 'theirs' ? { done: false, kept: true } : { done: false, error: 'Not saved: somebody else changed it.' }
           }
           change = { ...change, from: conflict.seen }
         }
       } catch (failure) {
         // The connection to the daemon can break after it began: then nobody knows either.
-        const refused = failure instanceof APIError && !failure.body.unsure
-        if (!refused) await changed.current()
-        return { done: false, error: refused ? errorMessage(failure) : `${errorMessage(failure)} ${UNSURE}` }
+        if (!isRefusal(failure)) await changed.current()
+        return { done: false, error: failureText(failure) }
       }
     },
-    [board, askActive],
+    [board, ask, askActive],
   )
 
   /** Changes many. Those that somebody works on are asked about once, all together. */
   const saveMany = useCallback(
     async (changes: TaskChange[], together: boolean): Promise<TaskOutcome[]> => {
+      // Without an answer each of them may have happened. What an earlier answer said stays.
+      const send = async (some: TaskChange[], confirmed?: string[]): Promise<TaskOutcome[]> => {
+        try {
+          return await (confirmed ? changeTasks(board!, some, confirmed) : changeTasks(board!, some))
+        } catch (failure) {
+          if (isRefusal(failure) && !confirmed) throw failure
+          const unsure = !isRefusal(failure)
+          return some.map(({ key }) => ({ key, done: false, unsure, error: errorMessage(failure) }))
+        }
+      }
       try {
-        const first = await changeTasks(board!, changes)
+        const first = await send(changes)
         const active = first.filter((outcome) => outcome.confirm).map((outcome) => outcome.key)
         if (active.length === 0 || !(await askActive(active))) return first
         // All or none: then none has happened yet, and all are sent again.
         const again = together ? changes : changes.filter((change) => active.includes(change.key))
-        const second = await changeTasks(board!, again, active)
+        const second = await send(again, active)
         return first.map((outcome) => second.find((next) => next.key === outcome.key) ?? outcome)
       } finally {
         await changed.current()
@@ -109,7 +122,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
     [board, askActive],
   )
 
-  return { asking, save, saveMany }
+  return { asking: questions.at(0) ?? null, save, saveMany }
 }
 
 export type SaveTask = ReturnType<typeof useTaskChanges>['save']

@@ -116,6 +116,7 @@ type Fake struct {
 	jql        string
 	siteTypes  []string
 	siteStates []string
+	limit      bool   // the next read is refused with a wait
 	next       string // what happens to the next write
 	writes     int
 	readOnly   bool

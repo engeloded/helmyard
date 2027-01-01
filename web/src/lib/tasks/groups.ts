@@ -49,6 +49,12 @@ function epicGroups(items: Task[], all: Task[]): TaskGroup[] {
   const known = new Map(all.map((task) => [task.key, task]))
   const groups = new Map<string, TaskGroup>()
   const none: TaskGroup = { id: 'epic', title: 'No epic', items: [] }
+  // A subtask belongs where its story does. Only an epic heads a group, so no ticket is there twice.
+  const holderOf = (task: Task) => {
+    let key = task.parent
+    for (let up = key && known.get(key), steps = 0; up && !up.is_epic && steps < 10; up = key && known.get(key), steps++) key = up.parent
+    return key
+  }
   const groupOf = (key: string) => {
     const epic = known.get(key)
     const group = groups.get(key) ?? { id: `epic ${key}`, title: epic?.title ?? key, epic, items: [] }
@@ -57,7 +63,10 @@ function epicGroups(items: Task[], all: Task[]): TaskGroup[] {
   }
   for (const task of items) {
     if (task.is_epic) groupOf(task.key)
-    else (task.parent ? groupOf(task.parent) : none).items.push(task)
+    else {
+      const holder = holderOf(task)
+      ;(holder ? groupOf(holder) : none).items.push(task)
+    }
   }
   return [...groups.values(), none]
 }

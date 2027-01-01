@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/engeloded/helmyard/internal/tracker"
 )
@@ -42,11 +43,16 @@ type Source struct {
 
 // sessionNames is what is known of the keys of sessions.
 type sessionNames struct {
-	known   map[string]tracker.Home
+	known   map[string]named
 	asked   map[string]time.Time
 	wanted  []string
 	waiting bool
 	changed time.Time
+}
+
+type named struct {
+	tracker.Home
+	at time.Time
 }
 
 // About names the source.
@@ -66,7 +72,9 @@ func (s *Source) Changed() time.Time {
 
 const readOnly = "Issues can only be read here. To change them, set tasks.write: true in the configuration."
 
-func fields(labels, people []string, change, bulk bool) []tracker.Field {
+// fields are those of a board where the login can change some issue, and where manage says that it
+// can change all of them, with their labels and people.
+func fields(labels, people []string, change, manage bool) []tracker.Field {
 	if labels == nil {
 		labels = []string{}
 	}
@@ -75,9 +83,9 @@ func fields(labels, people []string, change, bulk bool) []tracker.Field {
 	}
 	return []tracker.Field{
 		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: change, New: true, Required: true},
-		{ID: tracker.FieldStatus, Name: "Status", Kind: tracker.Choice, Values: []string{open, completed, notPlanned}, Change: change, Bulk: change && bulk},
-		{ID: tracker.FieldLabels, Name: "Labels", Kind: tracker.List, Values: labels, Change: change, Bulk: change && bulk, New: change},
-		{ID: tracker.FieldPeople, Name: "Assignees", Kind: tracker.List, Values: people, Change: change, Bulk: change && bulk, New: change},
+		{ID: tracker.FieldStatus, Name: "Status", Kind: tracker.Choice, Values: []string{open, completed, notPlanned}, Change: change, Bulk: manage},
+		{ID: tracker.FieldLabels, Name: "Labels", Kind: tracker.List, Values: labels, Change: manage, Bulk: manage, New: manage},
+		{ID: tracker.FieldPeople, Name: "Assignees", Kind: tracker.List, Values: people, Change: manage, Bulk: manage, New: manage},
 		{ID: tracker.FieldText, Name: "Description", Kind: tracker.Text, Values: []string{}, Change: change, New: true},
 	}
 }
@@ -92,15 +100,18 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	if kept != nil && fresh {
 		return kept, nil
 	}
-	out := []tracker.Board{s.board(mine, "My issues", nil, nil, true)}
+	out := []tracker.Board{s.board(mine, "My issues", nil, nil, true, true)}
+	sure := true
 	if len(s.Repos) > 0 {
-		found, err := s.repositories(ctx)
+		var found []tracker.Board
+		var err error
+		found, sure, err = s.repositories(ctx, kept)
 		if err != nil {
 			if kept != nil {
 				return kept, nil // what was true a while ago is better than no page
 			}
 			for _, repo := range s.Repos {
-				b := s.board(repo, repo, nil, nil, false)
+				b := s.board(repo, repo, nil, nil, false, false)
 				b.Problem = tracker.As(err).Message
 				out = append(out, b)
 			}
@@ -111,13 +122,17 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.boards, s.since = out, time.Now()
+	if !sure {
+		s.since = time.Time{} // the next look asks again
+	}
 	return out, nil
 }
 
-func (s *Source) board(id, name string, labels, people []string, change bool) tracker.Board {
-	b := tracker.Board{ID: id, Name: name, Statuses: statuses, Fields: fields(labels, people, s.Write && change, true),
+func (s *Source) board(id, name string, labels, people []string, change, manage bool) tracker.Board {
+	change, manage = s.Write && change, s.Write && manage
+	b := tracker.Board{ID: id, Name: name, Statuses: statuses, Fields: fields(labels, people, change, manage),
 		Can: tracker.Can{Comments: true, History: true, Closed: true, Search: true, Comment: s.Write, Create: s.Write && id != mine}}
-	if s.Write && change {
+	if manage {
 		b.Can.Bulk = tracker.Each
 	}
 	if !s.Write {
@@ -126,7 +141,9 @@ func (s *Source) board(id, name string, labels, people []string, change bool) tr
 	return b
 }
 
-func (s *Source) repositories(ctx context.Context) ([]tracker.Board, error) {
+// repositories asks for the boards. One that GitHub failed to tell of is as it was before, and sure
+// is false then.
+func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out []tracker.Board, sure bool, err error) {
 	type repository struct {
 		Name       string `json:"nameWithOwner"`
 		Permission string `json:"viewerPermission"`
@@ -141,14 +158,24 @@ func (s *Source) repositories(ctx context.Context) ([]tracker.Board, error) {
 		return `nameWithOwner viewerPermission hasIssuesEnabled isArchived labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name}} assignableUsers(first:100){nodes{login}}`
 	})
 	var found map[string]*repository
-	if err := s.Client.query(ctx, query, variables, &found); err != nil {
-		return nil, err
+	errs, err := s.Client.look(ctx, query, variables, &found)
+	if err != nil {
+		return nil, false, err
 	}
-	var out []tracker.Board
+	failed := failure(errs)
 	for i, repo := range s.Repos {
 		r := found[alias(i)]
 		if r == nil {
-			b := s.board(repo, repo, nil, nil, false)
+			if at := slices.IndexFunc(before, func(b tracker.Board) bool { return b.ID == repo }); at >= 0 && failed != nil {
+				out = append(out, before[at])
+				continue
+			}
+			b := s.board(repo, repo, nil, nil, false, false)
+			if failed != nil {
+				b.Problem = messageOwn
+				out = append(out, b)
+				continue
+			}
 			b.Problem = "GitHub has no such repository, or your login may not see it."
 			out = append(out, b)
 			continue
@@ -158,18 +185,18 @@ func (s *Source) repositories(ctx context.Context) ([]tracker.Board, error) {
 			people = append(people, who.name())
 		}
 		may := slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE", "TRIAGE"}, r.Permission)
-		b := s.board(repo, repo, r.Labels.list(), people, may && !r.Archived)
+		b := s.board(repo, repo, r.Labels.list(), people, !r.Archived, may && !r.Archived)
 		switch {
 		case !r.HasIssues:
 			b.Problem = "Issues are turned off in this repository."
 		case r.Archived:
 			b.Can.Create, b.Can.Comment, b.WhyNot = false, false, "This repository is archived."
 		case s.Write && !may:
-			b.WhyNot = "Your login may read and comment here, and not change issues."
+			b.WhyNot = "Your login may read and comment here, and change only issues of its own."
 		}
 		out = append(out, b)
 	}
-	return out, nil
+	return out, failed == nil, nil
 }
 
 func alias(i int) string { return "r" + strconv.Itoa(i) }
@@ -211,7 +238,7 @@ func (s *Source) List(ctx context.Context, board string, q tracker.Query) (track
 }
 
 func (s *Source) search(ctx context.Context, words string) ([]tracker.Ticket, bool, error) {
-	out := []tracker.Ticket{}
+	out, hidden := []tracker.Ticket{}, false
 	var after *string
 	for range maxPages {
 		var page struct {
@@ -223,20 +250,25 @@ func (s *Source) search(ctx context.Context, words string) ([]tracker.Ticket, bo
 				Nodes []*issue `json:"nodes"`
 			} `json:"search"`
 		}
-		if err := s.Client.query(ctx, searchQuery, map[string]any{"q": words, "n": pageSize, "after": after}, &page); err != nil {
+		errs, err := s.Client.look(ctx, searchQuery, map[string]any{"q": words, "n": pageSize, "after": after}, &page)
+		if err == nil {
+			err = failure(errs) // a list with holes does not replace a good one
+		}
+		if err != nil {
 			return nil, false, err
 		}
 		if page.Search == nil {
 			return nil, false, broken()
 		}
 		for _, i := range page.Search.Nodes {
+			hidden = hidden || i == nil // such as one of an organization that wants single sign-on
 			if i == nil || i.key() == "" || slices.ContainsFunc(out, func(t tracker.Ticket) bool { return t.Key == i.key() }) {
 				continue
 			}
 			out = append(out, i.ticket())
 		}
 		if !page.Search.PageInfo.More {
-			return out, false, nil
+			return out, hidden, nil
 		}
 		after = &page.Search.PageInfo.End
 	}
@@ -259,10 +291,14 @@ func (s *Source) issue(ctx context.Context, k issueKey, fields string, into any)
 		} `json:"repository"`
 	}
 	query := `query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){` + fields + `}}}`
-	if err := s.Client.query(ctx, query, map[string]any{"o": k.owner, "n": k.name, "i": k.number}, &answer); err != nil {
+	errs, err := s.Client.look(ctx, query, map[string]any{"o": k.owner, "n": k.name, "i": k.number}, &answer)
+	if err != nil {
 		return err
 	}
 	if answer.Repository == nil || answer.Repository.Issue.none() {
+		if err := failure(errs); err != nil {
+			return err
+		}
 		return tracker.Fail(tracker.NotFound, "GitHub has no such issue, or your login may not see it.")
 	}
 	return answer.Repository.Issue.read(into)
@@ -284,6 +320,7 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		return tracker.Detail{}, err
 	}
 	d := i.detail()
+	d.MarkAway(func(key string) bool { _, err := on(board, key); return err == nil })
 	if s.Write {
 		d.Moves, d.Editable = moves(i), editable(i)
 		writes := slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE"}, i.Repository.Permission)
@@ -310,7 +347,9 @@ func moves(i *issue) []tracker.Status {
 func editable(i *issue) []string {
 	out := []string{}
 	if i.CanUpdate {
-		out = append(out, tracker.FieldTitle)
+		if tracker.Editable(i.Title) {
+			out = append(out, tracker.FieldTitle)
+		}
 		if tracker.Same(i.Body) && len(i.Body) <= tracker.MaxText {
 			out = append(out, tracker.FieldText)
 		}
@@ -340,10 +379,10 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 	if err != nil {
 		return nil, err
 	}
-	// What a label or person is called by GitHub is asked first, so that nothing comes between
-	// the look at the issue and the change.
-	name, id := c.Add+c.Remove, ""
-	if name != "" {
+	// What is added is looked up first, so that nothing comes between the look at the issue and
+	// the change. What is removed is on the issue.
+	id := ""
+	if name := c.Add + c.Remove; c.Add != "" || c.Field == tracker.FieldPeople && name != "" {
 		found, err := s.ids(ctx, k.repo(), pick(c.Field == tracker.FieldLabels, name), pick(c.Field == tracker.FieldPeople, name))
 		if err != nil {
 			return nil, err
@@ -363,13 +402,13 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 		if conflict := tracker.Differs(c, i.Title, i.ticket().Title); conflict != nil || c.To == i.Title {
 			return conflict, nil
 		}
-		after, err = s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", map[string]any{"id": i.ID, "title": c.To})
+		after, err = s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", "", map[string]any{"id": i.ID, "title": c.To})
 	case tracker.FieldText:
 		now := tracker.Prose(i.Body)
 		if conflict := tracker.Differs(c, now, now); conflict != nil || c.To == now {
 			return conflict, nil
 		}
-		after, err = s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", map[string]any{"id": i.ID, "body": c.To})
+		after, err = s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", "", map[string]any{"id": i.ID, "body": c.To})
 	case tracker.FieldStatus:
 		now := i.ticket().Status
 		if conflict := tracker.Differs(c, now, now); conflict != nil || c.To == now {
@@ -379,30 +418,57 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 			return nil, tracker.Fail(tracker.Invalid, fmt.Sprintf("It cannot go from %s to %s.", now, tracker.Clean(c.To, tracker.MaxWord)))
 		}
 		if c.To == open {
-			after, err = s.Client.mutate(ctx, "reopenIssue", "ReopenIssueInput", "issue", map[string]any{"issueId": i.ID})
+			after, err = s.Client.mutate(ctx, "reopenIssue", "ReopenIssueInput", "issue", "", map[string]any{"issueId": i.ID})
 		} else {
 			reason := map[string]string{completed: "COMPLETED", notPlanned: "NOT_PLANNED"}[c.To]
-			after, err = s.Client.mutate(ctx, "closeIssue", "CloseIssueInput", "issue", map[string]any{"issueId": i.ID, "stateReason": reason})
+			after, err = s.Client.mutate(ctx, "closeIssue", "CloseIssueInput", "issue", "", map[string]any{"issueId": i.ID, "stateReason": reason})
 		}
 	case tracker.FieldLabels:
 		call, input := "addLabelsToLabelable", "AddLabelsToLabelableInput"
 		if c.Remove != "" {
+			c.Remove = tracker.Entry(raw(i.Labels), c.Remove)
+			at := slices.IndexFunc(i.Labels.Nodes, func(l label) bool { return strings.EqualFold(l.Name, c.Remove) })
+			if at < 0 {
+				return nil, nil // GitHub gives an issue no more labels than are read here
+			}
+			id = i.Labels.Nodes[at].ID
 			call, input = "removeLabelsFromLabelable", "RemoveLabelsFromLabelableInput"
 		}
-		after, err = s.Client.mutate(ctx, call, input, "labelable", map[string]any{"labelableId": i.ID, "labelIds": []string{id}})
+		after, err = s.Client.mutate(ctx, call, input, "labelable", "", map[string]any{"labelableId": i.ID, "labelIds": []string{id}})
 	case tracker.FieldPeople:
 		call, input := "addAssigneesToAssignable", "AddAssigneesToAssignableInput"
 		if c.Remove != "" {
 			call, input = "removeAssigneesFromAssignable", "RemoveAssigneesFromAssignableInput"
 		}
-		after, err = s.Client.mutate(ctx, call, input, "assignable", map[string]any{"assignableId": i.ID, "assigneeIds": []string{id}})
+		after, err = s.Client.mutate(ctx, call, input, "assignable", "", map[string]any{"assignableId": i.ID, "assigneeIds": []string{id}})
 	default:
 		return nil, tracker.Fail(tracker.Unsupported, "This cannot be changed here.")
 	}
 	if err == nil && !took(after, c) {
-		err = tracker.Fail(tracker.Broken, "GitHub took the change, and the issue shows something else. Look at it again.")
+		err = tracker.NotConfirmed(value(after, c.Field))
 	}
 	return nil, err
+}
+
+// value is what the issue has in a field, in words.
+func value(i *issue, field string) string {
+	switch field {
+	case tracker.FieldTitle:
+		return i.Title
+	case tracker.FieldText:
+		return i.Body
+	case tracker.FieldLabels:
+		return strings.Join(raw(i.Labels), ", ")
+	case tracker.FieldPeople:
+		return strings.Join(logins(i), ", ")
+	}
+	return statusOf(i.State, i.StateReason).Name
+}
+
+// ends leaves out the empty lines around a text. The spaces that begin its first line count in
+// Markdown.
+func ends(text string) string {
+	return strings.TrimLeft(strings.TrimRightFunc(tracker.Prose(text), unicode.IsSpace), "\n")
 }
 
 func pick(yes bool, name string) []string {
@@ -421,7 +487,7 @@ func took(i *issue, c tracker.Change) bool {
 	case tracker.FieldTitle:
 		return strings.TrimSpace(i.Title) == strings.TrimSpace(c.To)
 	case tracker.FieldText:
-		return strings.TrimSpace(tracker.Prose(i.Body)) == strings.TrimSpace(tracker.Prose(c.To))
+		return ends(i.Body) == ends(c.To)
 	case tracker.FieldStatus:
 		return statusOf(i.State, i.StateReason).Name == c.To
 	case tracker.FieldLabels:
@@ -524,11 +590,17 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 		input["assigneeIds"] = ids.people
 	}
 	defer s.shelf.Outdate()
-	i, err := s.Client.mutate(ctx, "createIssue", "CreateIssueInput", "issue", input)
+	i, err := s.Client.mutate(ctx, "createIssue", "CreateIssueInput", "issue", "", input)
 	if err != nil {
 		return tracker.Made{}, err
 	}
 	made := tracker.Made{Ticket: i.ticket(), Lost: []string{}}
+	if !took(i, tracker.Change{Field: tracker.FieldTitle, To: n.One(tracker.FieldTitle)}) {
+		made.Lost = append(made.Lost, "Title")
+	}
+	if !took(i, tracker.Change{Field: tracker.FieldText, To: n.One(tracker.FieldText)}) {
+		made.Lost = append(made.Lost, "Description")
+	}
 	for _, label := range labels {
 		if !took(i, tracker.Change{Field: tracker.FieldLabels, Add: label}) {
 			made.Lost = append(made.Lost, "Labels")
@@ -554,7 +626,7 @@ func (s *Source) Comment(ctx context.Context, board, key, text string) error {
 	if err := s.issue(ctx, k, "id", i); err != nil {
 		return err
 	}
-	_, err = s.Client.mutate(ctx, "addComment", "AddCommentInput", "subject", map[string]any{"subjectId": i.ID, "body": text})
+	_, err = s.Client.mutate(ctx, "addComment", "AddCommentInput", "subject", " commentEdge{node{id body}}", map[string]any{"subjectId": i.ID, "body": text})
 	return err
 }
 
@@ -571,34 +643,40 @@ func (s *Source) Home(_, key, _ string) (tracker.Home, bool) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if t, ok := s.shelf.Find(key); ok {
-		home := tracker.Home{Board: board, Ticket: t, Epic: tracker.Ref{Key: t.Parent}}
-		if known, ok := s.names.known[key]; ok && known.Epic.Key == t.Parent {
+	known, ok := s.names.known[key]
+	home, at := known.Home, known.at
+	if t, read, listed := s.shelf.Find(key); listed && read.After(at) {
+		home, at, ok = tracker.Home{Ticket: t, Epic: tracker.Ref{Key: t.Parent}}, read, true
+		switch {
+		case t.Parent != "" && known.Epic.Key == t.Parent:
 			home.Epic = known.Epic
-		}
-		return home, true
-	}
-	if at, ok := s.names.asked[key]; !ok || time.Since(at) > namesAgain {
-		if s.names.asked == nil {
-			s.names.asked = map[string]time.Time{}
-		}
-		s.names.asked[key] = time.Now()
-		if len(s.names.wanted) < namesBatch {
-			s.names.wanted = append(s.names.wanted, key)
-		} else {
-			delete(s.names.asked, key) // the next look asks for it
-		}
-		if !s.names.waiting {
-			s.names.waiting = true
-			time.AfterFunc(namesWait, s.askNames)
+		case t.Parent == "" && t.IsEpic:
+			home.Epic = tracker.Ref{Key: t.Key, Title: t.Title, URL: t.URL, Status: t.Status, State: t.State}
 		}
 	}
-	home, ok := s.names.known[key]
+	if time.Since(at) > namesAgain && time.Since(s.names.asked[key]) > namesAgain {
+		s.wantName(key)
+	}
 	home.Board = board
 	if home.Ticket.URL == "" {
 		home.Ticket.URL = k.url()
 	}
 	return home, ok
+}
+
+// wantName has the issue asked for soon, together with others. The lock is held.
+func (s *Source) wantName(key string) {
+	if len(s.names.wanted) < namesBatch { // else the next look asks for it
+		if s.names.asked == nil {
+			s.names.asked = map[string]time.Time{}
+		}
+		s.names.asked[key] = time.Now()
+		s.names.wanted = append(s.names.wanted, key)
+	}
+	if !s.names.waiting {
+		s.names.waiting = true
+		time.AfterFunc(namesWait, s.askNames)
+	}
 }
 
 // askNames reads the issues that sessions are about, all in one request.
@@ -624,24 +702,26 @@ func (s *Source) askNames() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()
-	if len(keys) == 0 || s.Client.query(ctx, query, variables, &found) != nil {
+	if len(keys) == 0 {
+		return
+	}
+	errs, err := s.Client.look(ctx, query, variables, &found)
+	if err != nil || failure(errs) != nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := maps.Clone(s.names.known)
 	if next == nil {
-		next = map[string]tracker.Home{}
+		next = map[string]named{}
 	}
+	now := time.Now().UTC()
 	for i := range keys {
 		home := tracker.Home{Missing: true}
 		if r := found[alias(i)]; r != nil && r.Issue != nil && r.Issue.key() != "" {
-			home = tracker.Home{Ticket: r.Issue.ticket()}
-			if r.Issue.Parent.key() != "" {
-				home.Epic = r.Issue.Parent.ref()
-			}
+			home = r.Issue.home()
 		}
-		next[wanted[i]] = home
+		next[wanted[i]] = named{home, now}
 	}
-	s.names.known, s.names.changed = next, time.Now().UTC()
+	s.names.known, s.names.changed = next, now
 }

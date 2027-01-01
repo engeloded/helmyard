@@ -8,6 +8,7 @@ import { NewTaskDialog, type NewTask } from '@/components/tasks/NewTaskDialog'
 import { TaskGroups } from '@/components/tasks/TaskGroups'
 import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
+import type { LineDraft } from '@/components/tasks/TaskFields'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
 import { TaskQuestions } from '@/components/tasks/TaskQuestions'
 import type { TaskMade } from '@/api/tasks'
@@ -25,6 +26,8 @@ import { useShell } from '../shellContext'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
 const NONE: ReadonlySet<string> = new Set()
+/** How long after the last key the filter goes into the address. */
+const FILTER_MS = 300
 
 /** The rows as they are drawn, without those of a closed group. */
 const rowsIn = (list: HTMLElement | null) => [...(list?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
@@ -42,21 +45,27 @@ export function TasksPage() {
   const { told, error: boardsError, again } = useTaskBoards(String(snapshot?.tickets_updated_at))
   const boards = told?.boards ?? []
   const board = search.board ? boards.find((one) => one.id === search.board) : boards[0]
-  const { list, error, refresh, asking, reread } = useTaskList(board && !board.problem ? { board: board.id, closed: search.closed, q: search.q } : undefined, stamp)
+  const { list, error, refresh, asking, reread } = useTaskList(board && !board.problem ? { board: board.id, closed: board.can.closed ? search.closed : undefined, q: board.can.search ? search.q : undefined } : undefined, stamp)
   const open = search.ticket
   const { task, error: taskError, reread: rereadTask } = useTask(board?.id, open, stamp)
   const { asking: question, save, saveMany } = useTaskChanges(board?.id, () => Promise.all([reread(), rereadTask()]))
   const openNow = useRef(open)
   openNow.current = open
+  /** The lines that are being written or were not saved. They outlive the panel. */
+  const [lines] = useState(() => new Map<string, LineDraft>())
   /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
   const saveOne: typeof save = async (change) => {
     const saved = await save(change)
-    if (!saved.done && !saved.kept && openNow.current !== change.key) toast({ title: `${change.key} was not changed`, description: saved.error, variant: 'destructive' })
+    if (!saved.done && !saved.kept && openNow.current !== change.key) {
+      const isKept = board?.fields.some((field) => field.id === change.field && field.kind === 'line')
+      toast({ title: `${change.key} was not changed`, description: `${saved.error}${isKept ? ' What you typed is still there when you open it.' : ''}`, variant: 'destructive' })
+    }
     return saved
   }
   usePageTitle(open ? `${open} · Tasks` : 'Tasks')
 
-  const [words, setWords] = useState('')
+  const [words, setWords] = useState(search.filter ?? '')
+  const [folded, setFolded] = useState<ReadonlySet<string>>(NONE)
   const [selected, setSelected] = useState<ReadonlySet<string>>(NONE)
   const [current, setCurrent] = useState<string>()
   const [wish, setWish] = useState<(PanelWish & { key: string }) | null>(null)
@@ -66,18 +75,40 @@ export function TasksPage() {
   useEffect(() => {
     setSelected(NONE)
     setCurrent(undefined)
+    setFolded(NONE)
     setDraft({})
   }, [board?.id])
 
   const items = useMemo(() => list?.items ?? [], [list])
   const groups = useMemo(() => groupTasks(items, words, search.group ?? 'state'), [items, words, search.group])
-  // An epic stands at the head of its group. Every ticket is in one group only.
-  const shown = useMemo(() => groups.flatMap((group) => [...(group.epic ? [group.epic] : []), ...group.items]), [groups])
+  // An epic stands at the head of its group. Every ticket is in one group only. What is folded away
+  // is not shown, so neither a key nor a change of many reaches it.
+  const shown = useMemo(() => groups.filter((group) => !folded.has(group.id)).flatMap((group) => [...(group.epic ? [group.epic] : []), ...group.items]), [groups, folded])
+  const fold = (id: string) => setFolded((last) => new Set(last.has(id) ? [...last].filter((one) => one !== id) : [...last, id]))
   const chosen = shown.filter((one) => selected.has(one.key))
   const canSelect = Boolean(board?.can.bulk) && Boolean(board?.fields.some((field) => field.bulk))
 
   const go = (next: TasksSearch, replace = true) => void navigate({ to: '/tasks', search: parseTasksSearch({ ...next }), replace })
-  const alone = Boolean(open) && !isWide
+  // The list makes room only for a ticket that can be shown: else nothing would lead back.
+  const alone = Boolean(open) && !isWide && Boolean(board) && !board?.problem
+
+  // The address follows the filter once the typing stops, and the filter follows Back.
+  const filtered = useRef(search.filter ?? '')
+  useEffect(() => {
+    const next = words.trim()
+    if (next === filtered.current) return
+    const timer = setTimeout(() => {
+      filtered.current = next
+      // From the address of that moment: a ticket can have been opened meanwhile.
+      void navigate({ to: '/tasks', search: (last: object) => parseTasksSearch({ ...last, filter: next }), replace: true })
+    }, FILTER_MS)
+    return () => clearTimeout(timer)
+  }, [words, navigate])
+  useEffect(() => {
+    if ((search.filter ?? '') === filtered.current) return
+    filtered.current = search.filter ?? ''
+    setWords(search.filter ?? '')
+  }, [search.filter])
 
   // Where there is no room for both, Back leads to the list as it was left.
   const place = useRef<HTMLDivElement>(null)
@@ -102,7 +133,7 @@ export function TasksPage() {
 
   const rows = () => rowsIn(place.current)
   const inTab = current && shown.some((one) => one.key === current) ? current : shown[0]?.key
-  const openTicket = (key: string | undefined) => key && go({ ...search, ticket: key }, Boolean(open) && isWide)
+  const openTicket = (key: string | undefined) => key && go({ ...search, board: board?.id, ticket: key }, Boolean(open) && isWide)
 
   const anchor = useRef<string>(undefined)
   const select = (key: string, range: boolean) => {
@@ -116,10 +147,12 @@ export function TasksPage() {
   }
 
   const wishFor = (what: PanelWish['what']) => {
-    const key = open ?? inTab
+    // In the list it is the row with the focus, also beside another open ticket.
+    const row = alone ? undefined : document.activeElement?.closest<HTMLElement>('[data-ticket]')?.dataset.ticket
+    const key = row ?? open ?? inTab
     if (!key) return
     setWish((last) => ({ what, key, n: (last?.n ?? 0) + 1 }))
-    if (!open) openTicket(key)
+    if (open !== key) openTicket(key)
   }
   const filter = useRef<HTMLInputElement>(null)
   useTaskKeys({
@@ -141,10 +174,14 @@ export function TasksPage() {
     help: () => setDialog('keys'),
   })
 
-  const made = ({ ticket, lost }: TaskMade) => {
+  const made = ({ ticket, lost, unread }: TaskMade) => {
     setDialog(null)
-    setDraft({})
-    toast(lost.length > 0 ? { title: `${ticket.key} is created`, description: `Not taken over: ${lost.join(', ')}.`, variant: 'warning', sticky: true } : { title: `${ticket.key} is created` })
+    // What the source dropped or may have dropped is not thrown away here too.
+    const isKept = unread || board?.fields.some((field) => (field.kind === 'text' || field.kind === 'line') && lost.includes(field.name))
+    if (!isKept) setDraft({})
+    const kept = isKept ? ' What you wrote is still in the form for a new ticket.' : ''
+    if (unread) toast({ title: `${ticket.key} is created`, description: `It could not be read back, so look whether all is there.${kept}`, variant: 'warning', sticky: true })
+    else toast(lost.length > 0 ? { title: `${ticket.key} is created`, description: `Not taken over: ${lost.join(', ')}.${kept}`, variant: 'warning', sticky: true } : { title: `${ticket.key} is created` })
     void reread()
     openTicket(ticket.key)
   }
@@ -168,7 +205,7 @@ export function TasksPage() {
           filter={filter}
           read={list?.fetched_at && `Read ${formatRelative(list.fetched_at)}`}
           busy={asking || Boolean(list?.loading)}
-          onRefresh={() => void refresh()}
+          onRefresh={() => void (board && !board.problem ? refresh() : again())}
           onNew={() => setDialog('new')}
           onKeys={() => setDialog('keys')}
         />
@@ -182,10 +219,20 @@ export function TasksPage() {
         )}
         {!told && !boardsError && <p className={`animate-pulse ${note}`}>Loading…</p>}
         {told && boards.length === 0 && <p className={note}>There is no board yet. {told.source.none}</p>}
-        {told && boards.length > 0 && !board && <p className={note}>There is no board of that name.</p>}
+        {told && boards.length > 0 && !board && (
+          <p className={note}>
+            There is no board of that name.{' '}
+            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => go({ board: boards[0].id })}>
+              Go to {boards[0].name}
+            </button>
+          </p>
+        )}
         {board?.problem && (
           <p role="alert" className="text-sm text-destructive-text">
-            {board.problem}
+            {board.problem}{' '}
+            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void again()}>
+              Try again
+            </button>
           </p>
         )}
         {board && !board.problem && board.why_not && <p className="text-sm text-muted-foreground">{board.why_not}</p>}
@@ -204,7 +251,10 @@ export function TasksPage() {
             {items.length > 0 && groups.length === 0 && <p className={note}>No ticket matches the filter.</p>}
             <TaskGroups
               key={`${board.id} ${search.group}`}
+              board={board.id}
               groups={groups}
+              folded={folded}
+              onFold={fold}
               columns={search.view === 'columns'}
               epics={new Map(items.filter((one) => one.is_epic).map((one) => [one.key, one.title]))}
               current={inTab}
@@ -225,6 +275,7 @@ export function TasksPage() {
               error={taskError}
               tasks={items}
               alone={alone}
+              lines={lines}
               wish={wish?.key === open ? wish : null}
               save={saveOne}
               onReread={() => Promise.all([reread(), rereadTask()])}

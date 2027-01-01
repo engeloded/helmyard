@@ -159,6 +159,77 @@ func TestARefusedLoginIsNotSentAgain(t *testing.T) {
 	}
 }
 
+// A change that Jira took is not called done when the look at it fails, and the rest waits.
+func TestAChangeThatCannotBeReadBack(t *testing.T) {
+	fake := newFake(t)
+	s := newSource(t, fake, true)
+	if _, err := s.Read(context.Background(), "SHOP", "SHOP-2"); err != nil {
+		t.Fatal(err)
+	}
+	fake.NextWrite("limit")
+	out, _ := s.Change(context.Background(), "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldLabels, Add: "bug"}, {Key: "SHOP-4", Field: tracker.FieldLabels, Add: "bug"}}, nil)
+	if out[0].Done || !out[0].Unsure || out[1].Done || out[1].Unsure || !strings.HasPrefix(out[1].Error, "Not tried") || fake.Writes() != 1 {
+		t.Errorf("%+v, %d writes", out, fake.Writes())
+	}
+	// Everybody waits now, also the refresh that the change asked for.
+	before := fake.Requests()
+	s.Cache.Step(context.Background())
+	if _, err := s.Read(context.Background(), "SHOP", "SHOP-2"); tracker.As(err).Reason != tracker.Limited || fake.Requests() != before {
+		t.Errorf("%v, %d requests", err, fake.Requests()-before)
+	}
+}
+
+func TestANewTicketThatCannotBeReadBack(t *testing.T) {
+	fake := newFake(t)
+	s := newSource(t, fake, true)
+	n := tracker.New{Fields: map[string][]string{"title": {"Fresh"}, "type": {"Task"}, "text": {"Long words"}}}
+	fake.NextWrite("drop")
+	if made, err := s.Create(context.Background(), "SHOP", n); err != nil || made.Ticket.Key != "SHOP-6" || !made.Unread {
+		t.Errorf("%+v, %v", made, err)
+	}
+	if made, err := s.Create(context.Background(), "SHOP", n); err != nil || made.Unread || len(made.Lost) != 0 {
+		t.Errorf("%+v, %v", made, err)
+	}
+}
+
+// What is removed is the label that is there, and not the shorter one that is shown.
+func TestALabelThatIsNotShownAsItIs(t *testing.T) {
+	fake := newFake(t)
+	fake.Edit("SHOP-2", func(ticket *jiratest.Ticket) { ticket.Labels = []string{"\u26a0\ufe0f", "web"} })
+	s := newSource(t, fake, true)
+	d, err := s.Read(context.Background(), "SHOP", "SHOP-2")
+	if err != nil || d.Labels[0] != "\u26a0" {
+		t.Fatalf("%q, %v", d.Labels, err)
+	}
+	out, _ := s.Change(context.Background(), "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldLabels, Remove: d.Labels[0]}}, nil)
+	if got := fake.Ticket("SHOP-2").Labels; !out[0].Done || !slices.Equal(got, []string{"web"}) {
+		t.Errorf("%+v, %q", out[0], got)
+	}
+}
+
+// A change has the tickets read again, and never sends a refused login again.
+func TestAChangeDoesNotRetryTheLogin(t *testing.T) {
+	fake := newFake(t)
+	s := newSource(t, fake, true)
+	s.Cache.Step(context.Background())
+	change := func() {
+		_, _ = s.Change(context.Background(), mine, []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldLabels, Add: "bug"}}, nil)
+	}
+	change()
+	s.Cache.Step(context.Background())
+	if got := s.Cache.State().Issues["SHOP-2"].Labels; !slices.Contains(got, "bug") {
+		t.Errorf("not read again: %q", got)
+	}
+	fake.Set(jiratest.Denied)
+	change()
+	before := fake.Requests()
+	change()
+	s.Cache.Step(context.Background())
+	if n := fake.Requests() - before; n != 0 {
+		t.Errorf("a refused login was sent %d times more", n)
+	}
+}
+
 func TestALoginThatRanOut(t *testing.T) {
 	fake := newFake(t)
 	s := newSource(t, fake, false)

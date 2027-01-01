@@ -78,6 +78,38 @@ describe('the list of tickets', () => {
     await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: undefined, q: 'nothing such' }, false))
   })
 
+  it('asks the source without hiding what it finds, and keeps the filter in the address', async () => {
+    openPage('?filter=loose')
+    await screen.findByRole('region', { name: 'To do' })
+    expect(row('PROJ-2')).toBeNull()
+    const filter = screen.getByRole('searchbox', { name: 'Filter tickets' })
+    expect(filter).toHaveValue('loose')
+    fireEvent.change(filter, { target: { value: 'only in a text' } })
+    await waitFor(() => expect(row('PROJ-3')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Search all texts' }))
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: undefined, q: 'only in a text' }, false))
+    await waitFor(() => expect(row('PROJ-3')).not.toBeNull())
+    expect(filter).toHaveValue('')
+  })
+
+  it('has a subtask with the epic of its story, and no ticket twice', async () => {
+    serve([epic, child, taskOf('PROJ-4', { title: 'Piece', parent: 'PROJ-2' })])
+    openPage('?group=epic')
+    const group = await screen.findByRole('region', { name: 'Big thing' })
+    expect(within(group).getByText('Piece')).toBeInTheDocument()
+    expect(document.querySelectorAll('[data-ticket="PROJ-2"]')).toHaveLength(1)
+  })
+
+  it('reaches nothing in a group that is folded', async () => {
+    openPage()
+    const doing = await screen.findByRole('region', { name: 'In progress' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select PROJ-3' }))
+    expect(screen.getByRole('button', { name: 'All 3 shown' })).toBeInTheDocument()
+    fireEvent.click(within(doing).getByRole('button', { name: /In progress/ }))
+    expect(screen.getByRole('button', { name: 'All 2 shown' })).toBeInTheDocument()
+    expect([...document.querySelectorAll<HTMLElement>('[data-row]')].filter((one) => one.tabIndex === 0)).toHaveLength(1)
+  })
+
   it('says why the list is old, and tries again', async () => {
     taskApi.list.mockResolvedValue(listOf([child], { problem: { reason: 'auth', message: 'The login was refused.' } }))
     openPage()
@@ -132,6 +164,20 @@ describe('the list of tickets', () => {
     expect(document.querySelectorAll('[data-row]')).toHaveLength(ROWS_DRAWN)
     fireEvent.click(screen.getByRole('button', { name: /Show 5 more/ }))
     expect(document.querySelectorAll('[data-row]')).toHaveLength(ROWS_DRAWN + 5)
+  })
+
+  it('asks a board only for what it can give', async () => {
+    const plain = boardOf({ id: 'c', name: 'Other', can: { ...boardOf().can, closed: false, search: false } })
+    taskApi.boards.mockResolvedValue(boardsOf(boardOf(), plain))
+    openPage('?closed=true')
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: true, q: undefined }, false))
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Board' }), { target: { value: 'c' } })
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'c', closed: undefined, q: undefined }, false))
+  })
+
+  it('names the board in the link to a ticket', async () => {
+    openPage()
+    expect(await screen.findByRole('link', { name: 'Loose end' })).toHaveAttribute('href', expect.stringContaining('board=b'))
   })
 
   it('changes the board, and leaves the selection behind', async () => {
@@ -198,8 +244,31 @@ describe('the keys', () => {
   })
 })
 
+describe('a key beside an open ticket', () => {
+  it('is for the row with the focus', async () => {
+    openPage('?ticket=PROJ-2')
+    await within(await screen.findByRole('region', { name: 'Ticket PROJ-2' })).findByRole('combobox', { name: 'Status' })
+    screen.getByRole('link', { name: 'Loose end' }).focus()
+    press('e')
+    const panel = await screen.findByRole('region', { name: 'Ticket PROJ-3' })
+    expect(await within(panel).findByRole('textbox', { name: 'Title' })).toHaveValue('Loose end')
+  })
+})
+
 describe('on a phone', () => {
   beforeEach(() => onScreen(false))
+
+  it('has a way back from a ticket whose board is gone or broken', async () => {
+    const first = openPage('?board=gone&ticket=PROJ-3')
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to Board' }))
+    expect(await screen.findByRole('link', { name: 'Loose end' })).toBeInTheDocument()
+    first.unmount()
+    taskApi.boards.mockResolvedValueOnce(boardsOf(boardOf({ problem: 'The board is broken.' })))
+    openPage('?ticket=PROJ-3')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The board is broken.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('region', { name: 'Ticket PROJ-3' })).toBeInTheDocument()
+  })
 
   it('has the ticket in place of the list, and leads back to it', async () => {
     openPage()

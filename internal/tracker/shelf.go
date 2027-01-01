@@ -136,18 +136,23 @@ func (s *Shelf) Changed() time.Time {
 	return s.changed
 }
 
-// Find returns the ticket from any list that has it.
-func (s *Shelf) Find(key string) (Ticket, bool) {
+// Find returns the ticket from the newest list that has it, and when that was read.
+func (s *Shelf) Find(key string) (found Ticket, at time.Time, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, list := range s.lists {
+		read := list.listing.FetchedAt
+		if read == nil || ok && !read.After(at) {
+			continue
+		}
 		for _, t := range list.listing.Items {
 			if t.Key == key {
-				return t, true
+				found, at, ok = t, *read, true
+				break
 			}
 		}
 	}
-	return Ticket{}, false
+	return found, at, ok
 }
 
 // makeRoom forgets the list that was not asked for the longest. The lock is held.

@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,7 +136,7 @@ func TestBoards(t *testing.T) {
 	if boards[0].ID != mine || boards[0].Can.Create || !slices.Equal(labels.Values, []string{"bug", "web"}) || !boards[1].Can.Create {
 		t.Errorf("mine is %+v, and the repository %+v", boards[0], boards[1])
 	}
-	if title, _ := boards[2].Field(tracker.FieldTitle); title.Change || !boards[2].Can.Create || boards[2].WhyNot == "" {
+	if title, _ := boards[2].Field(tracker.FieldTitle); !title.Change || title.Bulk || boards[2].Can.Bulk != "" || !boards[2].Can.Create || boards[2].WhyNot == "" {
 		t.Errorf("a repository of others: %+v", boards[2])
 	}
 	if boards[3].Can.Create || boards[3].Can.Comment || boards[3].WhyNot == "" {
@@ -143,6 +144,90 @@ func TestBoards(t *testing.T) {
 	}
 	if boards[4].Problem == "" || boards[5].Problem == "" {
 		t.Errorf("without issues: %q, gone: %q", boards[4].Problem, boards[5].Problem)
+	}
+}
+
+// GitHub can fail for a part of a question. What is missing then is not gone.
+func TestHalfAnAnswer(t *testing.T) {
+	for _, mode := range []string{"null", "holes"} {
+		w := newWorld(t)
+		w.update(func(g *ghtest.World) { g.Mode = mode })
+		s := w.source(true, repo, "demo/other")
+		boards, err := s.Boards(context.Background())
+		if err != nil || boards[2].Problem != messageOwn || (boards[1].Problem == "") != (mode == "holes") {
+			t.Errorf("%s: %+v, %v", mode, boards, err)
+		}
+		w.update(func(g *ghtest.World) { g.Mode = "" })
+		if boards, err = s.Boards(context.Background()); err != nil || boards[1].Problem != "" || boards[2].Problem != "" {
+			t.Errorf("%s: not asked again at once: %+v, %v", mode, boards, err)
+		}
+		if l, err := s.List(context.Background(), repo, tracker.Query{}); err != nil || len(l.Items) != 4 {
+			t.Fatalf("%+v, %v", l, err)
+		}
+		w.update(func(g *ghtest.World) { g.Mode = mode })
+		if l, err := s.List(context.Background(), repo, tracker.Query{Fresh: true}); err != nil || len(l.Items) != 4 || l.Problem == nil {
+			t.Errorf("%s: %+v, %v", mode, l, err)
+		}
+		if _, err := s.Read(context.Background(), repo, key("2")); tracker.As(err).Reason != tracker.Broken {
+			t.Errorf("%s: %v", mode, err)
+		}
+	}
+}
+
+func TestALabelThatIsNotShownAsItIs(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) { g.Issue(key("2")).Labels = []string{"\u26a0\ufe0f", "web"} })
+	s := w.source(true, repo)
+	remove := func(name string) tracker.Outcome {
+		out, _ := s.Change(context.Background(), repo, []tracker.Change{{Key: key("2"), Field: tracker.FieldLabels, Remove: name}}, nil)
+		return out[0]
+	}
+	if o := remove("\u26a0"); !o.Done {
+		t.Errorf("%+v", o)
+	}
+	if o := remove("never there"); !o.Done {
+		t.Errorf("one that is not there: %+v", o)
+	}
+	w.update(func(g *ghtest.World) {
+		if got := g.Issue(key("2")).Labels; !slices.Equal(got, []string{"web"}) || g.Writes != 1 {
+			t.Errorf("%q, %d writes", got, g.Writes)
+		}
+	})
+}
+
+// Four spaces make code of a line, so they are no slip that can be lost.
+func TestSpacesAtTheStartOfAText(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) { g.Issue(key("2")).Body, g.Next = "example", "drop" })
+	out, _ := w.source(true, repo).Change(context.Background(), repo, []tracker.Change{{Key: key("2"), Field: tracker.FieldText, From: "example", To: "    example"}}, nil)
+	if out[0].Done || !strings.Contains(out[0].Error, "could not be confirmed") {
+		t.Errorf("%+v", out[0])
+	}
+}
+
+func TestReferencesToAnotherRepository(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) {
+		g.Issues = append(g.Issues, &ghtest.Issue{Repo: "demo/other", Number: 1, Title: "Theirs"})
+		g.Issue(key("2")).BlockedBy = []string{"demo/other#1", key("3")}
+	})
+	s := w.source(false, repo)
+	if d, err := s.Read(context.Background(), repo, key("2")); err != nil || !d.DependsOn[0].Away || d.DependsOn[0].URL == "" || d.DependsOn[1].Away || d.Epic.Away {
+		t.Errorf("%+v, %v", d.DependsOn, err)
+	}
+	if d, err := s.Read(context.Background(), mine, key("2")); err != nil || d.DependsOn[0].Away {
+		t.Errorf("%+v, %v", d.DependsOn, err)
+	}
+}
+
+// exec copies with ReadFrom where a writer has one, past the bound.
+func TestTheBoundHolds(t *testing.T) {
+	out := &bounded{}
+	if _, ok := any(out).(io.ReaderFrom); ok {
+		t.Fatal("the buffer can be filled past the bound")
+	}
+	if n, err := io.Copy(out, strings.NewReader(strings.Repeat("x", maxAnswer+5))); err != nil || n != maxAnswer+5 || !out.over || out.kept.Len() > maxAnswer {
+		t.Errorf("%d, %v, %d kept", n, err, out.kept.Len())
 	}
 }
 

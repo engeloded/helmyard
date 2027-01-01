@@ -63,7 +63,7 @@ type World struct {
 	Repos  []*Repo  `json:"repos"`
 	Issues []*Issue `json:"issues"`
 	// Mode is "", or how all requests fail: logged_out, refused, limited, limited_body, forbidden, broken, html,
-	// offline, slow.
+	// offline, slow. null answers with an error and no data, and holes with one beside the data of the first.
 	Mode string `json:"mode"`
 	// Next is what happens to the next write only: drop or silence.
 	Next     string `json:"next"`
@@ -164,6 +164,9 @@ func (w *World) serve(in io.Reader, out io.Writer) int {
 	case "limited_body":
 		say("200 OK", `{"data":null,"errors":[{"type":"RATE_LIMITED"}]}`)
 		return 1
+	case "null":
+		say("200 OK", `{"data":null,"errors":[{"message":"Something went wrong"}]}`)
+		return 1
 	case "forbidden":
 		say("403 Forbidden", refusal)
 		return 1
@@ -190,6 +193,14 @@ func (w *World) serve(in io.Reader, out io.Writer) int {
 	}
 	body := map[string]any{"data": answer}
 	code := 0
+	if data, ok := answer.(map[string]any); ok && w.Mode == "holes" {
+		for name := range data {
+			if name != "r0" {
+				data[name] = nil
+			}
+		}
+		failed = "SERVICE_UNAVAILABLE"
+	}
 	if failed != "" {
 		body["errors"], code = []any{map[string]any{"type": failed}}, 1
 	}
@@ -348,7 +359,7 @@ func (w *World) refs(keys []string) (out []object) {
 func (w *World) issue(i *Issue) object {
 	labels, people, comments, events := []object{}, []object{}, []object{}, []object{}
 	for _, label := range i.Labels {
-		labels = append(labels, object{"__typename": "Label", "name": label})
+		labels = append(labels, object{"__typename": "Label", "id": "L_" + label, "name": label})
 	}
 	for _, login := range i.People {
 		people = append(people, person(login))
@@ -505,10 +516,16 @@ func (w *World) mutations(drop bool) object {
 		"removeLabelsFromLabelable":     edit("labelable", "labelableId", "labelIds", "L_", false, labels),
 		"addAssigneesToAssignable":      edit("assignable", "assignableId", "assigneeIds", "U_", true, people),
 		"removeAssigneesFromAssignable": edit("assignable", "assignableId", "assigneeIds", "U_", false, people),
-		"addComment": call("subject", func(input map[string]any) *Issue {
-			i := of(input, "subjectId", "READ")
-			i.Comments = append(i.Comments, Comment{Author: w.Login, Text: take(input, "body"), At: w.now()})
-			return i
+		"addComment": resolver(func(args map[string]any) any {
+			input := args["input"].(map[string]any)
+			i, text := of(input, "subjectId", "READ"), take(input, "body")
+			if drop {
+				return object{"__typename": "Payload", "subject": w.issue(i), "commentEdge": nil}
+			}
+			i.Comments = append(i.Comments, Comment{Author: w.Login, Text: text, At: w.now()})
+			i.Updated = w.now()
+			node := object{"__typename": "IssueComment", "id": fmt.Sprint("C_", len(i.Comments)-1), "body": text}
+			return object{"__typename": "Payload", "subject": w.issue(i), "commentEdge": object{"__typename": "Edge", "node": node}}
 		}),
 		"createIssue": call("issue", func(input map[string]any) *Issue {
 			repo := strings.TrimPrefix(take(input, "repositoryId"), "R_")

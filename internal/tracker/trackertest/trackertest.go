@@ -306,6 +306,14 @@ func (s *suite) exact(t *testing.T) {
 	if !slices.Contains(d.Editable, tracker.FieldTitle) {
 		return
 	}
+	// Editing begins with the title as it is, so a word more changes nothing else of it.
+	if d.Exact[tracker.FieldTitle] != NastyTitle {
+		t.Errorf("editing begins with %q", d.Exact[tracker.FieldTitle])
+	}
+	if o := s.do(t, tracker.Change{Key: s.Keys.Nasty, Field: tracker.FieldTitle, From: s.value(d, tracker.FieldTitle), To: NastyTitle + "!"})[0]; !o.Done || s.Has(t, s.Keys.Nasty, tracker.FieldTitle) != NastyTitle+"!" {
+		t.Errorf("one sign more: %+v", o)
+	}
+	d = s.detail(t, s.Keys.Nasty)
 	// Somebody else's title looks the same, and is another one.
 	other := strings.Replace(NastyTitle, "  ", "   ", 1)
 	s.Set(t, s.Keys.Nasty, tracker.FieldTitle, other)
@@ -449,6 +457,13 @@ func (s *suite) moves(t *testing.T) {
 	if len(d.Moves) == 0 {
 		t.Fatal("the plain ticket can go nowhere")
 	}
+	if can := s.listed(t, tracker.Query{})[s.Keys.Plain].CanGo; can != nil {
+		for _, move := range d.Moves {
+			if !slices.Contains(can, move.Name) || len(can) != len(d.Moves) {
+				t.Errorf("the list says that it can go to %q, and the ticket %+v", can, d.Moves)
+			}
+		}
+	}
 	for _, move := range d.Moves {
 		if move.Name == d.Status || move.State == "" {
 			t.Errorf("a move to %+v from %s", move, d.Status)
@@ -536,6 +551,12 @@ func (s *suite) comment(t *testing.T) {
 	last := d.Comments[len(d.Comments)-1]
 	if last.ID == "" || last.Author == "" || last.At == "" || !strings.Contains(last.Text, "First line") || !strings.Contains(last.Text, "second") {
 		t.Errorf("the comment is %+v", last)
+	}
+	if s.Drop != nil {
+		s.Drop()
+		if err := s.guard.Comment(ctx, s.Board, s.Keys.Plain, "Nobody reads this"); err == nil || !tracker.As(err).Unsure {
+			t.Errorf("a comment that the source dropped: %v", err)
+		}
 	}
 	if err := s.guard.Comment(ctx, s.Board, s.Keys.Plain, " \n"); reason(err) != tracker.Invalid {
 		t.Errorf("an empty comment: %v", err)
@@ -648,6 +669,9 @@ func (s *suite) home(t *testing.T) {
 	home, ok := s.Source.Home(s.Board, s.Keys.Plain, "")
 	if !ok || home.Ticket.Title != PlainTitle || home.Missing || home.Board == "" || home.Epic.Key != s.Keys.Epic {
 		t.Errorf("Home = %+v, %v", home, ok)
+	}
+	if epic, ok := s.Source.Home(s.Board, s.Keys.Epic, ""); !ok || epic.Epic.Key != s.Keys.Epic || epic.Epic.Title == "" {
+		t.Errorf("an epic is in the group of its own tickets: %+v, %v", epic, ok)
 	}
 	if home, ok := s.Source.Home(s.Board, "no key", ""); ok {
 		t.Errorf("no key has the home %+v", home)

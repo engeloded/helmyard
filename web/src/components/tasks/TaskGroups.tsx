@@ -48,13 +48,11 @@ function Group({ group, folded, onFold, ...context }: { group: TaskGroup; folded
 }
 
 /** The tickets in their groups, one below the other or side by side. */
-export function TaskGroups({ groups, columns, ...context }: { groups: TaskGroup[]; columns: boolean } & RowContext) {
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
-  const fold = (id: string) => setFolded(new Set(folded.has(id) ? [...folded].filter((other) => other !== id) : [...folded, id]))
+export function TaskGroups({ groups, columns, folded, onFold, ...context }: { groups: TaskGroup[]; columns: boolean; folded: ReadonlySet<string>; onFold: (id: string) => void } & RowContext) {
   return (
     <div className={columns ? 'flex snap-x items-start gap-4 overflow-x-auto pb-3 [&>section]:w-[min(20rem,85vw)] [&>section]:shrink-0 [&>section]:snap-start' : 'space-y-5'}>
       {groups.map((group) => (
-        <Group key={group.id} group={group} folded={folded.has(group.id)} onFold={() => fold(group.id)} {...context} />
+        <Group key={group.id} group={group} folded={folded.has(group.id)} onFold={() => onFold(group.id)} {...context} />
       ))}
     </div>
   )

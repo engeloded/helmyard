@@ -6,7 +6,7 @@ import type { Task, TaskBoard, TaskChange, TaskField, TaskOutcome } from '@/api/
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { outcomeText } from '@/hooks/useTaskChanges'
 import { plural } from '@/lib/plural'
-import { bulkChanges, isListed, MAX_CHANGES, offersOf } from '@/lib/tasks/fields'
+import { bulkChanges, isBarred, isListed, MAX_CHANGES, offersOf } from '@/lib/tasks/fields'
 import { fieldLook } from '@/lib/tasks/look'
 
 interface BulkProps {
@@ -29,9 +29,14 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
   const { pending, error, run, clearError, onOpenChange } = useDialogAction(onClose)
   const listed = isListed(field)
   const together = board.can.bulk === 'together'
-  const changes = picked ? bulkChanges(chosen, field, listed ? how : 'set', value.trim()) : []
+  const wanted = picked ? bulkChanges(chosen, field, listed ? how : 'set', value.trim()) : []
+  const barred = new Set(chosen.filter((task) => isBarred(task, field.id, value)).map((task) => task.key))
+  const changes = wanted.filter((change) => !barred.has(change.key))
+  const cannot = wanted.filter((change) => barred.has(change.key)).map((change) => change.key)
+  // Without can_go only the source knows, and it is asked with the change.
+  const mayRefuse = field.id === 'status' && chosen.some((task) => task.can_go === undefined)
   const tooMany = changes.length > MAX_CHANGES
-  const same = chosen.length - changes.length
+  const same = chosen.length - wanted.length
   const pick = (next: string) => {
     clearError()
     setValue(next)
@@ -83,7 +88,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
             void run(async () => {
               const outcomes = await saveMany(changes, together)
               setTold(outcomes)
-              onDone(outcomes.filter((outcome) => !outcome.done).map((outcome) => outcome.key))
+              onDone([...cannot, ...outcomes.filter((outcome) => !outcome.done).map((outcome) => outcome.key)])
             })
           }}
         >
@@ -110,10 +115,12 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
             </>
           )}
           {picked && (
-            <p aria-live="polite" className="text-sm text-muted-foreground">
+            <p aria-live="polite" className="max-h-40 overflow-y-auto break-words text-sm text-muted-foreground">
               {tooMany
                 ? `That is ${changes.length} tickets. At most ${MAX_CHANGES} can be changed at once.`
-                : `${plural(changes.length, 'ticket')} will change.${same > 0 ? ` ${same} ${same === 1 ? 'is' : 'are'} that way already.` : ''}`}
+                : `${plural(changes.length, 'ticket')} will ${mayRefuse ? 'be tried' : 'change'}.${same > 0 ? ` ${same} ${same === 1 ? 'is' : 'are'} that way already.` : ''}`}
+              {cannot.length > 0 && ` ${plural(cannot.length, 'ticket')} cannot go there: ${cannot.join(', ')}.`}
+              {mayRefuse && ' Those that cannot go there are named afterwards.'}
             </p>
           )}
           {error && (

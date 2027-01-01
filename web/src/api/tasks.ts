@@ -34,6 +34,8 @@ export interface Task {
   extra?: Record<string, string[]>
   /** By field, what a change gives as `from` where that is not the value shown. */
   seen?: Record<string, string>
+  /** The statuses that it can go to, where the source knows them without being asked. */
+  can_go?: string[]
   /** The sessions that have not ended. */
   session_ids: string[]
   /** In the configuration's order: the first is the main button. */
@@ -48,6 +50,8 @@ export interface TaskRef {
   url?: string
   /** What a change gives to remove it, where that is not the key. */
   entry?: string
+  /** It is not on this board: only its url leads to it. */
+  away?: boolean
 }
 
 export interface TaskComment {
@@ -68,6 +72,8 @@ export interface TaskDetail extends Task {
   moves: TaskStatus[]
   /** The fields that this login can change on this ticket now. */
   editable: string[]
+  /** By field, what editing begins with where that is not the value shown. */
+  exact?: Record<string, string>
   can_comment: boolean
   comments: TaskComment[]
   more_comments?: boolean
@@ -186,4 +192,6 @@ export interface TaskMade {
   ticket: Task
   /** The names of the fields that the source did not take. */
   lost: string[]
+  /** It is made and could not be read back: nobody knows what was lost. */
+  unread?: boolean
 }

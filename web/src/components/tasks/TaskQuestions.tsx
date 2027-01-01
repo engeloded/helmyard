@@ -16,7 +16,7 @@ export function TaskQuestions({ asking, board }: { asking: Asking | null; board?
   if (asking.kind === 'active') {
     const one = asking.keys.length === 1
     return (
-      <Dialog open onOpenChange={(open) => !open && asking.answer(false)}>
+      <Dialog key={asking.n} open onOpenChange={(open) => !open && asking.answer(false)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{one ? `${asking.keys[0]} is being worked on` : 'Some of these are being worked on'}</DialogTitle>
@@ -39,7 +39,7 @@ export function TaskQuestions({ asking, board }: { asking: Asking | null; board?
   const { key, conflict } = asking
   const name = board?.fields.find((field) => field.id === conflict.field)?.name ?? conflict.field
   return (
-    <Dialog open onOpenChange={(open) => !open && asking.answer(false)}>
+    <Dialog key={asking.n} open onOpenChange={(open) => !open && asking.answer('later')}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Somebody else changed this</DialogTitle>
@@ -48,15 +48,16 @@ export function TaskQuestions({ asking, board }: { asking: Asking | null; board?
           </DialogDescription>
         </DialogHeader>
         <dl className="space-y-3">
-          <Value title="You saw" text={conflict.from} />
+          {/* A digest stands for a value that cannot be shown as it is. */}
+          {!conflict.from.startsWith('sha256:') && <Value title="You saw" text={conflict.from} />}
           <Value title="There now" text={conflict.now} />
           <Value title="You wrote" text={conflict.to} />
         </dl>
         <DialogFooter>
-          <Button variant="outline" className="min-tap-44" onClick={() => asking.answer(false)}>
+          <Button variant="outline" className="min-tap-44" onClick={() => asking.answer('theirs')}>
             Keep what is there
           </Button>
-          <Button className="min-tap-44" onClick={() => asking.answer(true)}>
+          <Button className="min-tap-44" onClick={() => asking.answer('mine')}>
             Write mine
           </Button>
         </DialogFooter>

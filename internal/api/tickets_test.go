@@ -178,7 +178,9 @@ func TestTheRoutesOfTickets(t *testing.T) {
 		{"GET /api/tasks/history?board=AB&key=AB-2", "", 200, `"events":[`},
 		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"title","from":"Pay by card","to":"Pay by bank"}]}`, 200, `{"outcomes":[{"key":"AB-2","done":true}]}`},
 		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"title","from":"Pay by card","to":"Mine"}]}`, 200, `"now":"Pay by bank"`},
-		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"text","to":"x"}]}`, 409, `"reason":"unsupported"`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"title","from":"Pay by bank"}]}`, 400, `needs from and to`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"title","from":"Pay by bank","to":null}]}`, 400, `needs from and to`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"text","from":"","to":"x"}]}`, 409, `"reason":"unsupported"`},
 		{"POST /api/tasks/change", `{"board":"AB","changes":[]}`, 400, `"reason":"invalid"`},
 		{"POST /api/tasks/change", `{"board":"AB","nonsense":1}`, 400, "unknown field"},
 		{"POST /api/tasks/comment", `{"board":"AB","key":"AB-2","text":"Looks good"}`, 200, `{}`},
@@ -241,6 +243,45 @@ func TestTwoProjectsWithTheSameKeysStayApart(t *testing.T) {
 	}
 	if status, raw := r.call("POST", "/api/sessions", `{"ticket_key":"AB-1","ticket_board":"south","prompt":"x"}`); status != 201 || !strings.Contains(raw, `"cwd":"/south"`) {
 		t.Error(status, raw)
+	}
+}
+
+// lateShops know their boards only once they were asked for.
+type lateShops struct {
+	twoShops
+	known *bool
+}
+
+func (l lateShops) Boards(ctx context.Context) ([]tracker.Board, error) {
+	*l.known = true
+	return l.twoShops.Boards(ctx)
+}
+
+func (l lateShops) Home(board, key, folder string) (tracker.Home, bool) {
+	if !*l.known || board == "gone" {
+		return tracker.Home{}, false
+	}
+	return l.twoShops.Home(board, key, folder)
+}
+
+// A folder that the configuration has for the key's letters can be another project's.
+func TestTheFolderIsNeverThatOfAnotherProject(t *testing.T) {
+	known := false
+	r := newRigOf(t, func(c string) string { return c }, lateShops{known: &known})
+	for board, want := range map[string]string{"south": "/south", "gone": ""} {
+		if _, raw := r.call("POST", "/api/actions/build/prompt", `{"ticket_key":"AB-1","ticket_board":"`+board+`"}`); !strings.Contains(raw, `"cwd":"`+want+`"`) {
+			t.Errorf("%s: %s", board, raw)
+		}
+	}
+}
+
+// The prompt's title comes from the ticket itself when no list of the user's has it.
+func TestAPromptReadsATicketThatIsNotKnown(t *testing.T) {
+	r := newRigWith(t, changing)
+	r.jira.Put(jiratest.Ticket{Key: "AB-2", Title: "Pay by card", Type: "Story", Status: "To Do", Category: "new"})
+	r.load()
+	if _, raw := r.call("POST", "/api/actions/all/prompt", `{"ticket_key":"AB-2","ticket_board":"AB"}`); !strings.Contains(raw, "AB-2 Pay by card Story") || !strings.Contains(raw, `"unfilled":[]`) {
+		t.Error(raw)
 	}
 }
 

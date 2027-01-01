@@ -193,6 +193,12 @@ func (f *Fake) site(w http.ResponseWriter, r *http.Request) {
 		f.write(w, r, name, parts, answer)
 		return
 	}
+	if f.limit {
+		f.limit = false
+		w.Header().Set("Retry-After", "60")
+		answer(http.StatusTooManyRequests, nil)
+		return
+	}
 	switch name {
 	case "GET priority":
 		out := []m{}
@@ -308,7 +314,10 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 			f.fail("jiratest: a comment that is no document")
 		}
 		t.Comments = append(slices.Clone(t.Comments), Comment{Author: "Ann", At: "2026-01-02T03:04:05.000+0000", Body: body.Body})
-		status, said = http.StatusCreated, m{"id": "1"}
+		status, said = http.StatusCreated, m{"id": "1", "body": body.Body}
+		if next == "drop" {
+			said = m{"id": "1"}
+		}
 	case "POST issue":
 		project := body.Fields["project"].(map[string]any)["key"].(string)
 		n := 0
@@ -339,6 +348,7 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 	if next == "silence" {
 		panic(http.ErrAbortHandler)
 	}
+	f.limit = next == "limit"
 	answer(status, said)
 }
 

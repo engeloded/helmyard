@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
 import type { SaveTask } from '@/hooks/useTaskChanges'
-import { setTo, shownValue, shownValues } from '@/lib/tasks/fields'
+import { editedValue, setTo, shownValue, shownValues } from '@/lib/tasks/fields'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { cn } from '@/lib/utils'
 
@@ -16,19 +16,22 @@ interface EditProps {
 }
 
 /** Runs one change of a field and keeps why it failed. */
-export function useFieldSave(save: SaveTask) {
+export function useFieldSave(save: SaveTask, before = '') {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const run = async (change: TaskChange) => {
+  const [error, setError] = useState(before)
+  /** Says why it failed, "" when the field is done with. */
+  const attempt = async (change: TaskChange) => {
     setBusy(true)
     setError('')
     const saved = await save(change)
     setBusy(false)
-    if (!saved.done && !saved.kept) setError(saved.error)
     // What the user decided not to write needs no field any more.
-    return saved.done || Boolean(saved.kept)
+    const failed = saved.done || saved.kept ? '' : saved.error
+    setError(failed)
+    return failed
   }
-  return { busy, error, run, clear: () => setError('') }
+  const run = async (change: TaskChange) => (await attempt(change)) === ''
+  return { busy, attempt, error, run, clear: () => setError('') }
 }
 
 const Problem = ({ text }: { text: string }) =>
@@ -72,24 +75,41 @@ function ChoiceField({ task, field, canEdit, save, options }: EditProps & { opti
   )
 }
 
+/** A line being written: the change as it stood when that began, and why it was not saved. */
+export interface LineDraft {
+  change: TaskChange
+  text: string
+  error: string
+}
+
+/** Keeps the lines of one ticket by field, also while another ticket is open. */
+export interface LineKeeper {
+  get: (field: string) => LineDraft | undefined
+  set: (field: string, draft: LineDraft | null) => void
+}
+
 interface LineProps extends EditProps {
+  lines: LineKeeper
   /** How it looks while it is only read. */
   shown: (value: string) => ReactNode
   /** Goes up when a key asks to edit it. */
   asked?: number
 }
 
-/** A line that turns into a field. Enter or leaving it saves, Escape takes it back. */
-export function LineEdit({ task, field, canEdit, save, shown, asked = 0 }: LineProps) {
-  const { busy, error, run, clear } = useFieldSave(save)
+/** A line that turns into a field. Enter or leaving it saves, Escape takes it back. After a failure
+ *  only Enter saves: it can have happened, or fail again in the same way. */
+export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0 }: LineProps) {
+  const [kept] = useState(() => lines.get(field.id))
+  const { busy, error, attempt, clear } = useFieldSave(save, kept?.error)
   // The change as it stood when the editing began: only so is it noticed if somebody else was faster.
-  const [begun, setBegun] = useState<TaskChange | null>(null)
-  const [text, setText] = useState('')
+  const [begun, setBegun] = useState<TaskChange | null>(kept?.change ?? null)
+  const [text, setText] = useState(kept?.text ?? '')
   const saving = useRef(false)
   const values = useId()
   const begin = () => {
+    if (begun) return
     clear()
-    setText(shownValue(task, field.id))
+    setText(editedValue(task, field.id))
     setBegun(setTo(task, field.id, ''))
   }
   const beginRef = useRef(begin)
@@ -98,13 +118,21 @@ export function LineEdit({ task, field, canEdit, save, shown, asked = 0 }: LineP
     if (asked > 0 && canEdit) beginRef.current()
   }, [asked, canEdit])
 
-  const finish = async () => {
-    if (!begun || saving.current) return
+  const end = () => {
+    lines.set(field.id, null)
+    setBegun(null)
+    clear()
+  }
+  const finish = async (isDeliberate: boolean) => {
+    if (!begun || saving.current || (error && !isDeliberate)) return
     const to = text.trim()
-    if (to === shownValue(task, field.id)) return setBegun(null)
+    if (to === editedValue(task, field.id).trim()) return end()
     saving.current = true
-    if (await run({ ...begun, to })) setBegun(null)
+    // The ticket can be left meanwhile, so what became of it is kept first.
+    const failed = await attempt({ ...begun, to })
     saving.current = false
+    if (failed) lines.set(field.id, { change: begun, text, error: failed })
+    else end()
   }
   if (!begun) {
     return (
@@ -123,25 +151,27 @@ export function LineEdit({ task, field, canEdit, save, shown, asked = 0 }: LineP
   return (
     <div className="space-y-1">
       <input
-        autoFocus
+        autoFocus={!kept}
         aria-label={field.name}
         className={fieldLook}
         list={field.values.length > 0 ? values : undefined}
         value={text}
         readOnly={busy}
-        onChange={(event) => setText(event.target.value)}
-        onBlur={() => void finish()}
+        onChange={(event) => {
+          setText(event.target.value)
+          lines.set(field.id, { change: begun, text: event.target.value, error })
+        }}
+        onBlur={() => void finish(false)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) void finish()
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) void finish(true)
           if (event.key === 'Escape' && !saving.current) {
             event.preventDefault()
-            setBegun(null)
-            clear()
+            end()
           }
         }}
       />
       {field.values.length > 0 && <Offers id={values} values={field.values} />}
-      <Problem text={error} />
+      <Problem text={error && `${error} Press Enter to try again, or Escape to leave it.`} />
     </div>
   )
 }
@@ -246,7 +276,7 @@ function ListField({ task, field, canEdit, save, offers, draw }: EditProps & { o
 }
 
 /** One field of the open ticket. An empty one that cannot be changed is left out. */
-export function FieldEdit({ offers, draw, ...props }: EditProps & { offers: string[]; draw?: EntriesProps['draw'] }) {
+export function FieldEdit({ offers, draw, lines, ...props }: EditProps & { lines: LineKeeper; offers: string[]; draw?: EntriesProps['draw'] }) {
   const { task, field, canEdit } = props
   if (field.kind === 'list' || field.kind === 'tickets') {
     if (!canEdit && shownValues(task, field.id).length === 0) return null
@@ -256,7 +286,7 @@ export function FieldEdit({ offers, draw, ...props }: EditProps & { offers: stri
   if (field.kind === 'choice') return <ChoiceField {...props} options={field.id === 'status' ? task.moves.map((move) => move.name) : field.values} />
   return (
     <Row label={field.name}>
-      <LineEdit {...props} shown={(value) => <p className="break-words py-1 text-sm">{value || <span className="text-muted-foreground">None</span>}</p>} />
+      <LineEdit {...props} lines={lines} shown={(value) => <p className="break-words py-1 text-sm">{value || <span className="text-muted-foreground">None</span>}</p>} />
     </Row>
   )
 }

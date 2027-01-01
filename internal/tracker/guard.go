@@ -227,6 +227,37 @@ func Differs(c Change, exact, shown string) *Conflict {
 	return &Conflict{Field: c.Field, From: c.From, Now: shown, To: c.To, Seen: seen}
 }
 
+// Editable reports that a line can be edited: a field of one line holds it as it is.
+func Editable(exact string) bool {
+	return utf8.ValidString(exact) && !strings.ContainsFunc(exact, unicode.IsControl) && utf8.RuneCountInString(exact) <= MaxTitle
+}
+
+// NotConfirmed is the error for a write that the source took, after which it has something else.
+func NotConfirmed(now string) *Error {
+	return Fail(Broken, fmt.Sprintf("The change could not be confirmed. There now: %q. Look at the ticket again.", Clean(now, MaxWord)))
+}
+
+// Entry returns the one of a ticket's exact entries that is shown as the word, or the word itself
+// if none or several are. What is shown can be cleaned or cut.
+func Entry(exact []string, shown string) string {
+	if slices.Contains(exact, shown) {
+		return shown
+	}
+	found := ""
+	for _, one := range exact {
+		if Clean(one, MaxWord) == shown {
+			if found != "" {
+				return shown
+			}
+			found = one
+		}
+	}
+	if found == "" {
+		return shown
+	}
+	return found
+}
+
 // oneChange is the time that has to be left for one more change.
 const oneChange = 10 * time.Second
 

@@ -33,7 +33,8 @@ keys in the names of sessions, and is `owner/repo#12` by default with `github`.
 | Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
 | Many at once | not yet | one after the other | one after the other |
 
-A login that may not do something on one ticket does not get it offered there.
+A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
+at a time.
 
 ## The parts
 
@@ -46,7 +47,8 @@ A login that may not do something on one ticket does not get it offered there.
 - `errors.go`: reasons, with words made for the user. They never hold a login, a command line or a ticket's text.
 - `trackertest`: the tests that every adapter passes.
 
-The API is `GET /api/tasks`, `/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters, and `POST
+The API is `GET /api/tasks`, `/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters (`fresh=true` has the
+tickets read anew), and `POST
 /api/tasks/create`, `/change` and `/comment`. With `tasks.mode: off` there is none of it.
 
 ## Changes and conflicts
@@ -55,8 +57,10 @@ The API is `GET /api/tasks`, `/api/tasks/tickets`, `/ticket` and `/history` with
 gets one entry or loses one, by the source's own way to do that; a whole list is never written back.
 
 **`from` stands for the exact value.** Titles are shown on one line, cleaned and cut. If that is not exactly what the source has, `seen` holds a
-digest of the exact value and is what a change gives as `from`. So a change is never made against something that only looks the same. A
-text or title that cannot be shown exactly is not `editable`.
+digest of the exact value and is what a change gives as `from`. So a change is never made against something that only looks the same.
+Editing begins with `exact`, so an emoji or a second space that was cleaned away for showing is not lost when a word is added. A text that
+cannot be shown exactly is not `editable`, nor is a title with control characters. A label is removed by the name that the source has,
+also when a cleaned one is shown. Both `from` and `to` have to be sent: one that is left out is refused, and not taken for empty.
 
 The adapter reads the ticket itself right before it writes, past every cache. If the field is no longer `from`, nothing is written, and the
 outcome has the value of now. The page shows both, and the user decides. Changes of other fields do not disturb.
@@ -66,8 +70,12 @@ last look and the write is overwritten without a word. That is usually well unde
 source's own history keeps the older value.
 
 **What the source did is checked.** GitHub and Jira are read again after a write. If the value is not there, the ticket is listed as not
-changed. If no answer came, the outcome says `unsure`: it may have happened. Nothing is sent again by itself. A new ticket comes back
-with the names of the fields that the source did not take.
+changed, with what is there now. If no answer came, or the ticket could not be read again, the outcome says `unsure`: it may have
+happened. Nothing is sent again by itself. A new ticket comes back with the names of the fields that the source did not take, or with
+`unread` if it could not be looked at. The page keeps what was typed until the source has it.
+
+Where a list knows the statuses that a ticket can go to (`can_go`), a change of many names those that cannot before it is sent. Elsewhere
+the source is asked with the change, and the page says so.
 
 At most 100 tickets are changed at once. After a refused login, a request to wait or an end of the time, the others are not tried, and
 each says so.

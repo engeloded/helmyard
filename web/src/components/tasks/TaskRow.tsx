@@ -18,6 +18,8 @@ export interface TaskContext {
 }
 
 export interface RowContext extends TaskContext {
+  /** The board's id. A link names it, since the first board can be another one tomorrow. */
+  board: string
   /** The titles of the epics that the list has. */
   epics: ReadonlyMap<string, string>
   /** The one row that Tab reaches; the arrows lead to the others. */
@@ -133,7 +135,7 @@ function Facts({ task, epics }: { task: Task } & Pick<RowContext, 'epics'>) {
 
 /** One ticket of the list. The title opens it, and with it the whole row. */
 export function TaskRow({ task, as: Element = 'li', ...context }: { task: Task; as?: 'li' | 'div' } & RowContext) {
-  const { epics, current, open, replaces, selected, canSelect, onSelect, onCurrent } = context
+  const { board, epics, current, open, replaces, selected, canSelect, onSelect, onCurrent } = context
   const tabIndex = current === task.key ? 0 : -1
   const isSelected = selected.has(task.key)
   return (
@@ -156,7 +158,7 @@ export function TaskRow({ task, as: Element = 'li', ...context }: { task: Task; 
       <div className="min-w-0 flex-1">
         <Link
           to="/tasks"
-          search={(last: object) => ({ ...last, ticket: task.key })}
+          search={(last: object) => ({ ...last, board, ticket: task.key })}
           replace={replaces}
           data-row={task.key}
           tabIndex={tabIndex}

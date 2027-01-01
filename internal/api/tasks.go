@@ -161,15 +161,44 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request) {
 	changeTickets(s, w, r, func(ctx context.Context, b createBody) (any, error) { return s.cfg.Tickets.Create(ctx, b.Board, b.New) })
 }
 
+// changeIn is a change as it comes in. A single value has to say both From and To: one that is left
+// out is not an empty one, which would clear a text.
+type changeIn struct {
+	tracker.Change
+	From *string `json:"from"`
+	To   *string `json:"to"`
+}
+
+func (c changeIn) change() (tracker.Change, error) {
+	if c.Add == "" && c.Remove == "" && (c.From == nil || c.To == nil) {
+		return c.Change, tracker.Fail(tracker.Invalid, "A change needs from and to, or add or remove.")
+	}
+	if c.From != nil {
+		c.Change.From = *c.From
+	}
+	if c.To != nil {
+		c.Change.To = *c.To
+	}
+	return c.Change, nil
+}
+
 type changeBody struct {
-	Board     string           `json:"board"`
-	Changes   []tracker.Change `json:"changes"`
-	Confirmed []string         `json:"confirmed"`
+	Board     string     `json:"board"`
+	Changes   []changeIn `json:"changes"`
+	Confirmed []string   `json:"confirmed"`
 }
 
 func (s *Server) taskChange(w http.ResponseWriter, r *http.Request) {
 	changeTickets(s, w, r, func(ctx context.Context, b changeBody) (any, error) {
-		outcomes, err := s.cfg.Tickets.Change(ctx, b.Board, b.Changes, b.Confirmed)
+		changes := make([]tracker.Change, 0, len(b.Changes))
+		for _, in := range b.Changes {
+			c, err := in.change()
+			if err != nil {
+				return nil, err
+			}
+			changes = append(changes, c)
+		}
+		outcomes, err := s.cfg.Tickets.Change(ctx, b.Board, changes, b.Confirmed)
 		return map[string]any{"outcomes": outcomes}, err
 	})
 }

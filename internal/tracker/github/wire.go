@@ -79,10 +79,13 @@ func (a *actor) name() string {
 	return tracker.Clean(a.Login, tracker.MaxWord)
 }
 
+type label struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type names struct {
-	Nodes []struct {
-		Name string `json:"name"`
-	} `json:"nodes"`
+	Nodes []label `json:"nodes"`
 }
 
 func (n names) list() []string {
@@ -192,7 +195,10 @@ const listFields = refFields + ` updatedAt issueType{name} parent{` + refFields 
 // writtenFields show what a change did.
 const writtenFields = refFields + ` body labels(first:100){nodes{name}} assignees(first:20){nodes{login}}`
 
-const detailFields = listFields + ` id body locked repository{nameWithOwner viewerPermission isArchived} viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanClose viewerCanReopen
+// labelIDs are asked for beside the names, to remove the very label that is there.
+const labelIDs = ` labels(first:100){nodes{id name}}`
+
+const detailFields = listFields + labelIDs + ` id body locked repository{nameWithOwner viewerPermission isArchived} viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanClose viewerCanReopen
  blocking(first:50){nodes{` + refFields + `}} subIssues(first:100){nodes{` + refFields + `}} duplicateOf{` + refFields + `}
  comments(last:50){totalCount nodes{id author{login} createdAt body}}`
 
@@ -201,6 +207,11 @@ func (i *issue) ticket() tracker.Ticket {
 	t := tracker.Ticket{
 		Key: i.key(), URL: link(i.URL), Title: tracker.Clean(i.Title, tracker.MaxTitle), IsEpic: i.SubIssuesSummary.Total > 0,
 		Status: status.Name, State: status.State, Labels: i.Labels.list(), People: []string{}, Parent: i.Parent.key(), BlockedBy: []string{}, Updated: i.UpdatedAt,
+	}
+	// A duplicate needs the other issue, which is chosen on GitHub.
+	t.CanGo = []string{open}
+	if i.State != "CLOSED" {
+		t.CanGo = []string{completed, notPlanned}
 	}
 	if seen := tracker.Seen(i.Title, t.Title); seen != t.Title {
 		t.Seen = map[string]string{tracker.FieldTitle: seen}
@@ -224,6 +235,9 @@ func (i *issue) detail() tracker.Detail {
 		Ticket: i.ticket(), Text: tracker.Prose(i.Body), Members: i.SubIssues.refs(), DependsOn: i.BlockedBy.refs(), Blocks: i.Blocking.refs(),
 		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Editable: []string{}, Comments: []tracker.Comment{}, MoreComments: i.Comments.Total > len(i.Comments.Nodes),
 	}
+	if i.Title != d.Title {
+		d.Exact = map[string]string{tracker.FieldTitle: i.Title}
+	}
 	if i.Parent.key() != "" {
 		epic := i.Parent.ref()
 		d.Epic = &epic
@@ -235,4 +249,15 @@ func (i *issue) detail() tracker.Detail {
 		d.Comments = append(d.Comments, tracker.Comment{ID: c.ID, Author: c.Author.name(), At: c.CreatedAt, Text: tracker.Prose(c.Body)})
 	}
 	return d
+}
+
+// home is what the names of sessions show. An epic is in the group of its own issues.
+func (i *issue) home() tracker.Home {
+	out := tracker.Home{Ticket: i.ticket()}
+	if i.Parent.key() != "" {
+		out.Epic = i.Parent.ref()
+	} else if out.Ticket.IsEpic {
+		out.Epic = i.ref()
+	}
+	return out
 }

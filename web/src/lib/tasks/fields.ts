@@ -3,6 +3,9 @@ import type { Task, TaskBoard, TaskChange, TaskDetail, TaskField } from '@/api/t
 /** How many tickets one request can change. */
 export const MAX_CHANGES = 100
 
+/** A list shows so many entries of a ticket. One with as many can have more. */
+const ENTRIES_SHOWN = 50
+
 export const isListed = (field: TaskField) => field.kind === 'list' || field.kind === 'tickets'
 
 /** What a ticket shows in a field that has one value. */
@@ -32,11 +35,21 @@ export const setTo = (task: Task | TaskDetail, field: string, to: string): TaskC
   key: task.key, field, from: task.seen?.[field] ?? shownValue(task, field), to,
 })
 
+/** What an editor of a field begins with. */
+export const editedValue = (task: TaskDetail, field: string): string => task.exact?.[field] ?? shownValue(task, field)
+
+/** Whether the list already knows that the ticket cannot go to the status. */
+export const isBarred = (task: Task, field: string, value: string) => field === 'status' && task.can_go !== undefined && !task.can_go.includes(value)
+
 /** The changes that a bulk edit makes. A ticket that has it already needs none. */
 export function bulkChanges(tasks: Task[], field: TaskField, how: 'set' | 'add' | 'remove', value: string): TaskChange[] {
   if (!isListed(field)) return tasks.filter((task) => shownValue(task, field.id) !== value).map((task) => setTo(task, field.id, value))
-  const has = (task: Task) => shownValues(task, field.id).some(({ entry }) => entry === value)
-  return tasks.filter((task) => has(task) === (how === 'remove')).map((task) => ({ key: task.key, field: field.id, [how]: value }))
+  const needs = (task: Task) => {
+    const values = shownValues(task, field.id)
+    const has = values.some(({ entry }) => entry === value)
+    return has === (how === 'remove') || (!has && values.length >= ENTRIES_SHOWN)
+  }
+  return tasks.filter(needs).map((task) => ({ key: task.key, field: field.id, [how]: value }))
 }
 
 /** What the user can choose from: the values that the board knows, and those that its tickets have. */

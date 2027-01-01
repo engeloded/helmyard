@@ -58,7 +58,7 @@ func (c *Cache) Step(ctx context.Context) {
 	due, forced := c.due(now), c.forced
 	c.opened = false
 	if due {
-		c.running, c.forced, c.last, c.keyDue = true, false, now, time.Time{}
+		c.running, c.forced, c.written, c.last, c.keyDue = true, false, false, now, time.Time{}
 	}
 	c.mu.Unlock()
 	if !due {
@@ -69,13 +69,22 @@ func (c *Cache) Step(ctx context.Context) {
 		c.asked[k] = true
 	}
 	if c.take(ctx) {
-		c.refresh(ctx, keys, forced)
+		// Whoever asked before may have been told to wait.
+		if !c.mustWait() {
+			c.refresh(ctx, keys, forced)
+		}
 		c.give()
 	}
 	// Only now, so that whoever reads again after this does not see it as still under way.
 	c.mu.Lock()
 	c.running, c.state.ChangedAt = false, c.now().UTC()
 	c.mu.Unlock()
+}
+
+func (c *Cache) mustWait() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.waits && c.now().Before(c.next)
 }
 
 // due says whether to ask Jira now. The lock is held.
@@ -91,7 +100,7 @@ func (c *Cache) due(now time.Time) bool {
 		return !now.Before(c.next)
 	}
 	switch {
-	case c.last.IsZero() || now.Sub(c.last) >= refreshEvery:
+	case c.written || c.last.IsZero() || now.Sub(c.last) >= refreshEvery:
 		return true
 	case !c.keyDue.IsZero() && !now.Before(c.keyDue):
 		return true
@@ -148,7 +157,7 @@ func (c *Cache) With(ctx context.Context, ask func(*Client, Login) error) error 
 		err = ask(c.client, c.held)
 	}
 	var problem *Error
-	if errors.As(err, &problem) && !problem.known && (problem.Reason == ReasonAuth || problem.Reason == ReasonRateLimited) {
+	if errors.As(err, &problem) && !problem.known && (problem.Reason == ReasonAuth || problem.Reason == ReasonRateLimited || problem.RetryAfter > 0) {
 		c.fail(problem)
 		c.mu.Lock()
 		c.state.ChangedAt = c.now().UTC()

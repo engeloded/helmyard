@@ -31,17 +31,19 @@ type Engine struct {
 	Dir string
 }
 
+// bounded keeps what a program prints up to a size. The buffer is not embedded: io.Copy would use
+// its ReadFrom, which knows no bound.
 type bounded struct {
-	bytes.Buffer
+	kept bytes.Buffer
 	over bool
 }
 
 func (b *bounded) Write(p []byte) (int, error) {
-	if b.Len()+len(p) > maxAnswer {
+	if b.over || b.kept.Len()+len(p) > maxAnswer {
 		b.over = true
 		return len(p), nil
 	}
-	return b.Buffer.Write(p)
+	return b.kept.Write(p)
 }
 
 // ask runs one command and reads its data into into. input goes over standard input.
@@ -73,7 +75,7 @@ func (e *Engine) ask(ctx context.Context, project string, input []byte, into any
 	switch {
 	case ctx.Err() != nil:
 		return tracker.Fail(tracker.Timeout, "Helmyard Tasks did not answer in time.")
-	case out.over || json.Unmarshal(out.Bytes(), &answer) != nil:
+	case out.over || json.Unmarshal(out.kept.Bytes(), &answer) != nil:
 		return tracker.Fail(tracker.Broken, "The answer of Helmyard Tasks cannot be read.")
 	case answer.OK && json.Unmarshal(answer.Data, into) == nil:
 		return nil

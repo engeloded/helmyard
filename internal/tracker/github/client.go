@@ -48,13 +48,42 @@ type Client struct {
 
 type gqlError struct {
 	Type string `json:"type"`
+	// alone says that no data came with it.
+	alone bool
+}
+
+// whole are the types of the errors that say no to a part of the question. Any other means that
+// GitHub failed, and what is missing in the data can be there.
+var whole = []string{"NOT_FOUND", "FORBIDDEN", "INSUFFICIENT_SCOPES"}
+
+// failure is the error for the errors that came beside data, nil if GitHub only said no.
+func failure(errs []gqlError) error {
+	if slices.ContainsFunc(errs, func(e gqlError) bool { return !slices.Contains(whole, e.Type) }) {
+		return tracker.Fail(tracker.Broken, messageOwn)
+	}
+	return nil
 }
 
 // query sends one GraphQL request and reads its data into into. Parts that did not come are
 // left empty, as GitHub answers for a repository that wants single sign-on.
 func (c *Client) query(ctx context.Context, query string, variables map[string]any, into any) error {
-	_, err := c.ask(ctx, query, variables, into)
+	_, err := c.look(ctx, query, variables, into)
 	return err
+}
+
+// look is query, and also returns the errors that came beside the data.
+func (c *Client) look(ctx context.Context, query string, variables map[string]any, into any) ([]gqlError, error) {
+	errs, err := c.ask(ctx, query, variables, into)
+	if err != nil || len(errs) == 0 || !errs[0].alone {
+		return errs, err
+	}
+	if err := failure(errs); err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(errs, func(e gqlError) bool { return e.Type != "NOT_FOUND" }) {
+		return nil, tracker.Fail(tracker.Forbidden, messageForbidden)
+	}
+	return nil, tracker.Fail(tracker.NotFound, messageNotFound)
 }
 
 // ask also returns the errors that came beside the data.
@@ -76,6 +105,9 @@ func (c *Client) ask(ctx context.Context, query string, variables map[string]any
 		}
 	}
 	if len(answer.Errors) > 0 && (len(answer.Data) == 0 || string(answer.Data) == "null") {
+		for i := range answer.Errors {
+			answer.Errors[i].alone = true
+		}
 		return answer.Errors, nil
 	}
 	if json.Unmarshal(answer.Data, into) != nil {
@@ -85,12 +117,18 @@ func (c *Client) ask(ctx context.Context, query string, variables map[string]any
 }
 
 // mutate makes one change and returns the issue as it is after it. call is the mutation, and node
-// what its answer calls the issue. An error with Unsure says that it may have happened all the same.
-func (c *Client) mutate(ctx context.Context, call, inputType, node string, input map[string]any) (*issue, error) {
-	query := "mutation($i:" + inputType + "!){r:" + call + "(input:$i){n:" + node + "{... on Issue{" + writtenFields + "}}}}"
+// what its answer calls the issue; more is what else to ask of it. An error with Unsure says that it may have happened all the same.
+func (c *Client) mutate(ctx context.Context, call, inputType, node, more string, input map[string]any) (*issue, error) {
+	query := "mutation($i:" + inputType + "!){r:" + call + "(input:$i){n:" + node + "{... on Issue{" + writtenFields + "}}" + more + "}}"
 	var answer struct {
 		R *struct {
-			N *issue `json:"n"`
+			N    *issue `json:"n"`
+			Edge *struct {
+				Node *struct {
+					ID   string `json:"id"`
+					Body string `json:"body"`
+				} `json:"node"`
+			} `json:"commentEdge"`
 		} `json:"r"`
 	}
 	refused, err := c.ask(ctx, query, map[string]any{"i": input}, &answer)
@@ -103,34 +141,41 @@ func (c *Client) mutate(ctx context.Context, call, inputType, node string, input
 		}
 		return nil, err
 	}
-	if len(refused) > 0 {
+	// An error can stand beside an issue that was written: what it shows then counts.
+	if answer.R != nil && answer.R.N != nil && answer.R.N.key() != "" {
+		if e := answer.R.Edge; more != "" && (e == nil || e.Node == nil || e.Node.ID == "" || e.Node.Body == "") {
+			return nil, &tracker.Error{Reason: tracker.Broken, Message: messageBroken, Unsure: true}
+		}
+		return answer.R.N, nil
+	}
+	if len(refused) > 0 && answer.R == nil {
 		switch refused[0].Type {
 		case "FORBIDDEN", "INSUFFICIENT_SCOPES":
 			return nil, tracker.Fail(tracker.Forbidden, messageForbidden)
 		case "NOT_FOUND":
 			return nil, tracker.Fail(tracker.NotFound, messageNotFound)
+		case "":
+			return nil, &tracker.Error{Reason: tracker.Broken, Message: messageOwn, Unsure: true}
 		}
 		return nil, tracker.Fail(tracker.Invalid, messageInvalid)
 	}
-	if answer.R == nil || answer.R.N == nil {
-		return nil, &tracker.Error{Reason: tracker.Broken, Message: messageBroken, Unsure: true}
-	}
-	return answer.R.N, nil
+	return nil, &tracker.Error{Reason: tracker.Broken, Message: messageBroken, Unsure: true}
 }
 
-// bounded keeps the first bytes of what a program prints.
+// bounded keeps the first bytes of what a program prints. The buffer is not embedded: io.Copy
+// would use its ReadFrom, which knows no bound.
 type bounded struct {
-	bytes.Buffer
+	kept bytes.Buffer
 	over bool
 }
 
 func (b *bounded) Write(p []byte) (int, error) {
-	if room := maxAnswer - b.Len(); len(p) > room {
+	if room := maxAnswer - b.kept.Len(); len(p) > room {
 		b.over = true
-		b.Buffer.Write(p[:max(room, 0)])
+		b.kept.Write(p[:max(room, 0)])
 		return len(p), nil
 	}
-	return b.Buffer.Write(p)
+	return b.kept.Write(p)
 }
 
 func (c *Client) environment() []string {
@@ -170,7 +215,7 @@ func (c *Client) run(ctx context.Context, in any) ([]byte, error) {
 		return nil, broken()
 	}
 	// The answer is read first: with an error of GitHub's gh ends with 1 and still prints it.
-	code, header, body, ok := splitAnswer(out.Bytes())
+	code, header, body, ok := splitAnswer(out.kept.Bytes())
 	var exit *exec.ExitError
 	switch {
 	case ok:
@@ -215,6 +260,7 @@ const (
 	messageNotFound  = "GitHub has no such issue, or your login may not see it."
 	messageInvalid   = "GitHub refused these values."
 	messageBroken    = "GitHub's answer cannot be read."
+	messageOwn       = "GitHub has an error of its own."
 )
 
 func broken() *tracker.Error { return tracker.Fail(tracker.Broken, messageBroken) }
@@ -246,7 +292,7 @@ func statusError(code int, header http.Header, body []byte, now time.Time) error
 	case code == http.StatusUnprocessableEntity || code == http.StatusBadRequest:
 		return tracker.Fail(tracker.Invalid, messageInvalid)
 	case code >= 500:
-		return tracker.Fail(tracker.Broken, "GitHub has an error of its own.")
+		return tracker.Fail(tracker.Broken, messageOwn)
 	}
 	return broken()
 }

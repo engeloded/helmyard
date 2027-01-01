@@ -216,7 +216,7 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		req.ParentSessionID = ""
 	}
 	if req.Cwd == "" {
-		req.Cwd = cmp.Or(s.ticketFolder(body.TicketBoard, body.TicketKey), parent.Cwd)
+		req.Cwd = cmp.Or(s.ticketFolder(ctx, body.TicketBoard, body.TicketKey), parent.Cwd)
 	}
 	if req.Cwd == "" {
 		return req, invalidRequest("cwd is required")
@@ -290,9 +290,17 @@ func project(key string) string {
 }
 
 // ticketFolder is where a session about the ticket opens, "" when nothing says it.
-func (s *Server) ticketFolder(board, key string) string {
+func (s *Server) ticketFolder(ctx context.Context, board, key string) string {
 	if s.cfg.Tickets != nil && board != "" {
-		if home, _ := s.cfg.Tickets.Home(board, key, ""); home.Folder != "" {
+		home, _ := s.cfg.Tickets.Home(board, key, "")
+		if home.Board == "" {
+			// Right after a start the source may not know its boards yet.
+			if _, err := s.cfg.Tickets.Boards(ctx); err == nil {
+				home, _ = s.cfg.Tickets.Home(board, key, "")
+			}
+		}
+		// The key's letters can be those of another board, whose folder would be the wrong one.
+		if home.Folder != "" || home.Board == "" {
 			return home.Folder
 		}
 	}

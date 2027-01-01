@@ -205,7 +205,35 @@ func TestTheShelf(t *testing.T) {
 	if l := get(true); l.Problem != nil || l.Items[0].Key != "5" {
 		t.Errorf("%+v", l)
 	}
-	if found, ok := s.Find("5"); !ok || found.Key != "5" {
+	if found, at, ok := s.Find("5"); !ok || found.Key != "5" || !at.Equal(now) {
 		t.Error("not found")
+	}
+	// Another list that was read later knows the newer title, whichever the map gives first.
+	now = now.Add(time.Minute)
+	for range 5 {
+		_, err := s.Get(context.Background(), "another", true, func(context.Context) ([]Ticket, bool, error) { return []Ticket{{Key: "5", Title: "newer"}}, false, nil })
+		if found, _, _ := s.Find("5"); err != nil || found.Title != "newer" {
+			t.Errorf("%+v, %v", found, err)
+		}
+	}
+}
+
+func TestExactValues(t *testing.T) {
+	for exact, want := range map[string]bool{"Two  spaces \u26a0\ufe0f": true, "": true, "a\nb": false, "a\x00": false, strings.Repeat("x", MaxTitle+1): false} {
+		if Editable(exact) != want {
+			t.Errorf("Editable(%q) is not %v", exact, want)
+		}
+	}
+	long := strings.Repeat("x", MaxWord)
+	for _, c := range []struct {
+		exact       []string
+		shown, want string
+	}{
+		{[]string{"a", "\u26a0\ufe0f stop"}, "\u26a0 stop", "\u26a0\ufe0f stop"}, {[]string{"a", "a\u200b"}, "a", "a"}, {[]string{"b"}, "a", "a"},
+		{[]string{long + "1", long + "2"}, long, long}, {[]string{long + "1"}, long, long + "1"},
+	} {
+		if got := Entry(c.exact, c.shown); got != c.want {
+			t.Errorf("Entry(%q, %q) = %q", c.exact, c.shown, got)
+		}
 	}
 }

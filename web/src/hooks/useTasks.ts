@@ -16,16 +16,17 @@ interface Answer<T> {
  *  on its way, but never under another `of`. "" reads nothing. */
 function useAnswer<T>(of: string, stamp: string, read: (again: boolean) => Promise<T>) {
   const [answer, setAnswer] = useState<Answer<T>>({ of, error: null })
-  const latest = useRef(read)
-  latest.current = read
+  const latest = useRef({ of, read })
+  latest.current = { of, read }
   // Answers can come out of order: only the latest question counts.
   const asked = useRef(0)
   const ask = useCallback(
     async (again = false) => {
+      // Somebody can still hold this after the page went on to something else.
+      if (!of || latest.current.of !== of) return
       const mine = ++asked.current
-      if (!of) return
       try {
-        const data = await latest.current(again)
+        const data = await latest.current.read(again)
         if (mine === asked.current) setAnswer({ of, data, error: null })
       } catch (failure) {
         if (mine === asked.current) setAnswer((last) => ({ of, data: last.of === of ? last.data : undefined, error: errorMessage(failure) }))

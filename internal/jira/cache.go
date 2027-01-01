@@ -123,6 +123,7 @@ type Cache struct {
 	state   State
 	forced  bool // the user asked
 	opened  bool // the page was opened
+	written bool // something was changed through With
 	waits   bool // Jira said to wait, or limits requests: the button waits too
 	next    time.Time
 	last    time.Time // the last attempt
@@ -165,8 +166,18 @@ func (c *Cache) State() State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	state := c.state
-	state.Refreshing = c.running || c.forced
+	blocked := c.state.Problem != nil && c.state.Problem.Reason != ReasonBadQuery
+	state.Refreshing = c.running || c.forced || c.written && !blocked
 	return state
+}
+
+// Outdate has the tickets read again after a change, as soon as Jira may be asked. Unlike Retry it
+// never sends a login again that was refused.
+func (c *Cache) Outdate() {
+	c.mu.Lock()
+	c.written = true
+	c.mu.Unlock()
+	c.poke()
 }
 
 // Open says that the user looks at the tickets: old data is then asked for again.

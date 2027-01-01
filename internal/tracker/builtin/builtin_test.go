@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,6 +139,13 @@ func TestContract(t *testing.T) {
 				return trackertest.World{Source: s, ReadOnly: s, Board: "shop", Keys: theKeys}
 			})
 		})
+	}
+}
+
+// exec copies with ReadFrom where a writer has one, past the bound.
+func TestTheBoundHolds(t *testing.T) {
+	if _, ok := any(&bounded{}).(io.ReaderFrom); ok {
+		t.Error("the buffer can be filled past the bound")
 	}
 }
 

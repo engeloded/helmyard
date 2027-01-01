@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/overview"
@@ -71,6 +73,25 @@ func fill(template string, values [][2]string) filled {
 	return out
 }
 
+// promptWait is how long a prompt waits for a ticket that is not known yet.
+const promptWait = 15 * time.Second
+
+// promptTicket is what is known of the ticket. With look it is read if it is not known: a prompt
+// that wants its title would have a gap there.
+func (s *Server) promptTicket(ctx context.Context, board, key string, look bool) tracker.Ticket {
+	home, _ := s.cfg.Tickets.Home(board, key, "")
+	if home.Ticket.Title != "" || !look || board == "" {
+		return home.Ticket
+	}
+	ctx, cancel := context.WithTimeout(ctx, promptWait)
+	defer cancel()
+	detail, err := s.cfg.Tickets.Read(ctx, board, key)
+	if err != nil {
+		return home.Ticket // the dialog says what has no value
+	}
+	return detail.Ticket
+}
+
 // actionPrompt fills in an action's template for the user to edit. It starts nothing.
 func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -102,14 +123,15 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, invalidRequest("there is no such agent"))
 		return
 	}
-	home, _ := s.cfg.Tickets.Home(body.TicketBoard, key, "")
-	out := fill(action.Prompt[agent.Harness], [][2]string{
-		{"key", key}, {"url", home.Ticket.URL},
+	template := action.Prompt[agent.Harness]
+	ticket := s.promptTicket(r.Context(), body.TicketBoard, key, strings.Contains(template, "{title}") || strings.Contains(template, "{type}"))
+	out := fill(template, [][2]string{
+		{"key", key}, {"url", ticket.URL},
 		// Other people write these.
-		{"type", tracker.Clean(home.Ticket.Type, maxPromptValue)}, {"project", project(key)}, {"title", tracker.Clean(home.Ticket.Title, maxPromptValue)},
+		{"type", tracker.Clean(ticket.Type, maxPromptValue)}, {"project", project(key)}, {"title", tracker.Clean(ticket.Title, maxPromptValue)},
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"prompt": out.Prompt, "agent": name, "cwd": s.ticketFolder(body.TicketBoard, key), "uses": out.Uses, "unfilled": out.Unfilled,
+		"prompt": out.Prompt, "agent": name, "cwd": s.ticketFolder(r.Context(), body.TicketBoard, key), "uses": out.Uses, "unfilled": out.Unfilled,
 		// The proposed name of the session never holds the title: a name is passed on to other
 		// agents.
 		"label": key + " " + action.Label,

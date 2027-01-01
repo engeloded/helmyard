@@ -1,13 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChatText } from '@/components/chat/ChatText'
 import { commentTask } from '@/api/client'
 import type { TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
-import { APIError } from '@/api/types'
 import { useTaskHistory } from '@/hooks/useTasks'
-import { UNSURE } from '@/hooks/useTaskChanges'
-import { errorMessage } from '@/lib/errorMessage'
+import { failureText, isRefusal } from '@/hooks/useTaskChanges'
 import { formatRelative, formatTime } from '@/lib/relativeTime'
 import { fieldLook } from '@/lib/tasks/look'
 
@@ -19,31 +17,38 @@ const When = ({ at }: { at: string }) => (
   </time>
 )
 
-interface TalkProps {
-  board: TaskBoard
-  task: TaskDetail
-  comment: string
-  onComment: (text: string) => void
-  onSent: () => Promise<unknown>
-}
-
-function Comments({ board, task, comment, onComment, onSent }: TalkProps) {
+/** A comment being written and sent. It lives above the tabs, which drop what is in the hidden one. */
+export function useComment(board: string, key: string, onSent: () => Promise<unknown>) {
+  const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const sending = useRef(false)
   const send = async () => {
+    if (sending.current) return
+    sending.current = true
     setBusy(true)
     setError('')
     try {
-      await commentTask(board.id, task.key, comment)
-      onComment('')
+      await commentTask(board, key, text)
+      setText('')
       await onSent()
     } catch (failure) {
-      const refused = failure instanceof APIError && !failure.body.unsure
-      setError(refused ? errorMessage(failure) : `${errorMessage(failure)} ${UNSURE}`)
-      if (!refused) await onSent()
+      setError(failureText(failure))
+      if (!isRefusal(failure)) await onSent()
     }
+    sending.current = false
     setBusy(false)
   }
+  return { text, setText, busy, error, send }
+}
+
+interface TalkProps {
+  board: TaskBoard
+  task: TaskDetail
+  comment: ReturnType<typeof useComment>
+}
+
+function Comments({ task, comment: { text, setText, busy, error, send } }: TalkProps) {
   return (
     <div className="space-y-4">
       {task.more_comments && <p className={quiet}>There are more comments than are shown here.</p>}
@@ -66,14 +71,14 @@ function Comments({ board, task, comment, onComment, onSent }: TalkProps) {
             void send()
           }}
         >
-          <textarea aria-label="New comment" placeholder="Write a comment" rows={3} className={fieldLook} value={comment} readOnly={busy} onChange={(event) => onComment(event.target.value)} />
+          <textarea aria-label="New comment" placeholder="Write a comment" rows={3} className={fieldLook} value={text} readOnly={busy} onChange={(event) => setText(event.target.value)} />
           {error && (
             <p role="alert" className="break-words text-xs text-destructive-text">
               {error}
             </p>
           )}
           <div className="flex justify-end">
-            <Button type="submit" size="sm" className="min-tap-44" disabled={busy || !comment.trim()}>
+            <Button type="submit" size="sm" className="min-tap-44" disabled={busy || !text.trim()}>
               {busy ? 'Sending…' : 'Comment'}
             </Button>
           </div>

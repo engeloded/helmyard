@@ -53,6 +53,9 @@ type Ticket struct {
 	// Seen holds, by field, what an Edit gives as From where that is not the value shown here:
 	// one that was cleaned or cut. See Seen.
 	Seen map[string]string `json:"seen,omitempty"`
+	// CanGo are the statuses that it can go to, where the source knows them without being asked
+	// about the ticket. Without them a change of many finds out.
+	CanGo []string `json:"can_go,omitempty"`
 }
 
 // Ref is another ticket as one names it.
@@ -65,6 +68,8 @@ type Ref struct {
 	// Entry is what a change gives to remove it from a field, where that is not the key: a note
 	// can stand beside the key, or there is only text and no ticket.
 	Entry string `json:"entry,omitempty"`
+	// Away says that it is not on this board, so that only URL leads to it.
+	Away bool `json:"away,omitempty"`
 }
 
 // Comment is what somebody said about a ticket. Text is Markdown of others.
@@ -88,11 +93,27 @@ type Detail struct {
 	Moves      []Status `json:"moves"` // the statuses that it can go to now
 	// Editable are the ids of the fields that this login can change on this ticket now.
 	Editable []string `json:"editable"`
+	// Exact holds, by field, the value that editing begins with where it is not the one shown, so
+	// that what was cleaned away for showing is not lost by a change of something else in it.
+	Exact map[string]string `json:"exact,omitempty"`
 	// CanComment says that this login can write a comment on this ticket.
 	CanComment bool      `json:"can_comment"`
 	Comments   []Comment `json:"comments"`
 	// MoreComments says that there are older ones, which only the source shows.
 	MoreComments bool `json:"more_comments,omitempty"`
+}
+
+// MarkAway marks the tickets that are not on the board.
+func (d *Detail) MarkAway(here func(key string) bool) {
+	mark := func(r *Ref) { r.Away = r.Key != "" && !here(r.Key) }
+	if d.Epic != nil {
+		mark(d.Epic)
+	}
+	for _, refs := range [][]Ref{d.Members, d.DependsOn, d.Blocks, d.ReplacedBy} {
+		for i := range refs {
+			mark(&refs[i])
+		}
+	}
 }
 
 // Status is one of a source's, with what it means.
@@ -275,6 +296,8 @@ func (n New) One(field string) string { return strings.Join(n.Fields[field], "")
 type Made struct {
 	Ticket Ticket   `json:"ticket"`
 	Lost   []string `json:"lost"`
+	// Unread says that it is made and could not be read back, so that nobody knows what was lost.
+	Unread bool `json:"unread,omitempty"`
 }
 
 // Source is one keeper of tickets. Its methods can be called at the same time. An error is an

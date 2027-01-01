@@ -3,10 +3,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { createTask } from '@/api/client'
 import type { Task, TaskBoard, TaskField, TaskMade } from '@/api/tasks'
-import { APIError } from '@/api/types'
 import { useDialogAction } from '@/hooks/useDialogAction'
-import { UNSURE } from '@/hooks/useTaskChanges'
-import { errorMessage } from '@/lib/errorMessage'
+import { failureText } from '@/hooks/useTaskChanges'
 import { isListed, offersOf } from '@/lib/tasks/fields'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { Entries } from './TaskFields'
@@ -93,8 +91,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, onMade, onClose }:
       try {
         onMade(await createTask(board.id, Object.fromEntries(filled.filter(([, values]) => values.length > 0))))
       } catch (failure) {
-        if (failure instanceof APIError && !failure.body.unsure) throw failure
-        throw new Error(`${errorMessage(failure)} ${UNSURE}`, { cause: failure })
+        throw new Error(failureText(failure), { cause: failure })
       }
     })
   return (
@@ -105,44 +102,46 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, onMade, onClose }:
           <DialogDescription>In {board.name}.</DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-3"
           onChange={clearError}
           onSubmit={(event) => {
             event.preventDefault()
             void create()
           }}
         >
-          {fields.map((field) => (
-            <NewField
-              key={field.id}
-              field={field}
-              values={valuesOf(field)}
-              offers={field.kind === 'tickets' ? tasks.map((task) => task.key) : offersOf(board, field.id, tasks)}
-              onValues={(values) => onDraft({ ...draft, [field.id]: values })}
-            />
-          ))}
-          {error && (
-            <p role="alert" className="break-words text-sm text-destructive-text">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-tap-44"
-              disabled={pending}
-              onClick={() => {
-                onDraft({})
-                onClose()
-              }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" className="min-tap-44" disabled={pending}>
-              {pending ? 'Creating…' : 'Create'}
-            </Button>
-          </DialogFooter>
+          {/* What is typed once it is sent would be in no ticket. */}
+          <fieldset disabled={pending} className="min-w-0 space-y-3">
+            {fields.map((field) => (
+              <NewField
+                key={field.id}
+                field={field}
+                values={valuesOf(field)}
+                offers={field.kind === 'tickets' ? tasks.map((task) => task.key) : offersOf(board, field.id, tasks)}
+                onValues={(values) => onDraft({ ...draft, [field.id]: values })}
+              />
+            ))}
+            {error && (
+              <p role="alert" className="break-words text-sm text-destructive-text">
+                {error}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-tap-44"
+                disabled={pending}
+                onClick={() => {
+                  onDraft({})
+                  onClose()
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" className="min-tap-44" disabled={pending}>
+                {pending ? 'Creating…' : 'Create'}
+              </Button>
+            </DialogFooter>
+          </fieldset>
         </form>
       </DialogContent>
     </Dialog>

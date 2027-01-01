@@ -493,9 +493,12 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		}
 	}
 	for _, field := range []string{tracker.FieldTitle, tracker.FieldPriority, tracker.FieldLabels} {
-		if slices.Contains(editable, inJira[field]) {
+		if slices.Contains(editable, inJira[field]) && (field != tracker.FieldTitle || tracker.Editable(full.Summary)) {
 			d.Editable = append(d.Editable, field)
 		}
+	}
+	if full.Summary != d.Title {
+		d.Exact = map[string]string{tracker.FieldTitle: full.Summary}
 	}
 	if len(d.Moves) > 0 {
 		d.Editable = append(d.Editable, tracker.FieldStatus)
@@ -503,6 +506,7 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	for _, note := range notes {
 		d.Comments = append(d.Comments, tracker.Comment{ID: note.ID, Author: note.Author, At: when(note.Created), Text: markdown(note.Body)})
 	}
+	d.MarkAway(func(key string) bool { return on(board, key) == nil })
 	return d, nil
 }
 
@@ -521,16 +525,43 @@ func (s *Source) Change(ctx context.Context, board string, changes []tracker.Cha
 			return err
 		})
 		var told *tracker.Error
-		if !errors.As(err, &told) {
+		var late *written
+		switch {
+		case errors.As(err, &told):
+		case errors.As(err, &late):
+			err = late.told()
+		default:
 			err = problem(err)
 		}
 		return conflict, err
 	}), nil
 }
 
+// written is an error of Jira's that came once the change was on its way. The cache sees the
+// cause in it.
+type written struct {
+	cause error
+	done  bool // Jira said that it is done, and only the look at it failed
+}
+
+func (w *written) Error() string { return w.cause.Error() }
+func (w *written) Unwrap() error { return w.cause }
+
+// told is what the user reads.
+func (w *written) told() error {
+	err := sent(w.cause)
+	var e *tracker.Error
+	if w.done && errors.As(err, &e) {
+		unsure := *e
+		unsure.Unsure = true
+		return &unsure
+	}
+	return err
+}
+
 func (s *Source) outdate() {
 	s.shelf.Outdate()
-	s.Cache.Retry()
+	s.Cache.Outdate()
 }
 
 const noSpaces = "A label in Jira has no spaces."
@@ -563,6 +594,9 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 	}
 	switch c.Field {
 	case tracker.FieldTitle:
+		if !tracker.Editable(full.Summary) {
+			return nil, tracker.Fail(tracker.Unsupported, "This title cannot be shown as it is. Change it on the ticket's page in Jira.")
+		}
 		err = client.Edit(ctx, login, c.Key, map[string]any{"summary": c.To}, nil)
 	case tracker.FieldPriority:
 		err = client.Edit(ctx, login, c.Key, map[string]any{"priority": map[string]string{"name": c.To}}, nil)
@@ -572,6 +606,7 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 		}
 		step := map[string]string{"add": c.Add}
 		if c.Remove != "" {
+			c.Remove = tracker.Entry(full.AllLabels, c.Remove)
 			step = map[string]string{"remove": c.Remove}
 		}
 		err = client.Edit(ctx, login, c.Key, nil, map[string]any{"labels": []any{step}})
@@ -585,20 +620,29 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 		return nil, tracker.Fail(tracker.Unsupported, "This cannot be changed here.")
 	}
 	if err != nil {
-		var e *jira.Error
-		if errors.As(err, &e) && (e.Reason == jira.ReasonAuth || e.Reason == jira.ReasonRateLimited) {
-			return nil, err
-		}
-		return nil, sent(err)
+		return nil, &written{cause: err}
 	}
 	after, err := client.Read(ctx, login, c.Key)
 	if err != nil {
-		return nil, nil //nolint:nilerr // Jira said that it is done
+		return nil, &written{cause: err, done: true}
 	}
 	if !took(after, c) {
-		return nil, tracker.Fail(tracker.Broken, "Jira took the change, and the ticket shows something else. Look at it again.")
+		return nil, tracker.NotConfirmed(value(after, c.Field))
 	}
 	return nil, nil
+}
+
+// value is what the ticket has in a field, in words.
+func value(full jira.Full, field string) string {
+	switch field {
+	case tracker.FieldTitle:
+		return full.Title
+	case tracker.FieldPriority:
+		return full.Priority
+	case tracker.FieldLabels:
+		return strings.Join(full.Labels, ", ")
+	}
+	return full.Status
 }
 
 // took reports that the ticket has what the change wanted.
@@ -647,32 +691,33 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 		fields["labels"] = names
 	}
 	defer s.outdate()
-	var made []jira.Issue
+	var full jira.Full
 	key := ""
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
-		if key, err = c.Make(ctx, login, fields); err != nil {
-			return err
+		if key, err = c.Make(ctx, login, fields); err == nil {
+			full, err = c.Read(ctx, login, key)
 		}
-		made, _ = c.Fetch(ctx, login, []string{key}) // it is made, whether it can be read now or not
-		return nil
+		return err
 	})
-	if err != nil {
+	if key == "" {
 		return tracker.Made{}, sent(err)
 	}
-	out := tracker.Made{Ticket: s.ticket(jira.Issue{Key: key, Title: one(tracker.FieldTitle), Type: one(tracker.FieldType)}), Lost: []string{}}
-	if len(made) != 1 {
-		return out, nil
+	if err != nil { // it is made, whether it can be read now or not
+		return tracker.Made{Ticket: s.ticket(jira.Issue{Key: key, Title: one(tracker.FieldTitle), Type: one(tracker.FieldType)}), Lost: []string{}, Unread: true}, nil
 	}
-	out.Ticket = s.ticket(made[0])
-	if p := one(tracker.FieldPriority); p != "" && p != made[0].Priority {
-		out.Lost = append(out.Lost, "Priority")
-	}
-	for _, label := range n.Fields[tracker.FieldLabels] {
-		if !slices.Contains(made[0].Labels, label) {
-			out.Lost = append(out.Lost, "Labels")
-			break
+	out := tracker.Made{Ticket: s.ticket(full.Issue), Lost: []string{}}
+	for name, lost := range map[string]bool{
+		"Title":       strings.TrimSpace(full.Summary) != strings.TrimSpace(one(tracker.FieldTitle)),
+		"Description": fields["description"] != nil && strings.TrimSpace(markdown(full.Description)) == "",
+		"Type":        full.Type != one(tracker.FieldType),
+		"Priority":    fields["priority"] != nil && full.Priority != one(tracker.FieldPriority),
+		"Labels":      slices.ContainsFunc(n.Fields[tracker.FieldLabels], func(label string) bool { return !slices.Contains(full.AllLabels, label) }),
+	} {
+		if lost {
+			out.Lost = append(out.Lost, name)
 		}
 	}
+	slices.Sort(out.Lost)
 	return out, nil
 }
 
