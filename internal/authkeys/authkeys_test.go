@@ -15,7 +15,7 @@ const (
 	id    = "0123456789abcdef"
 	other = "fedcba9876543210"
 
-	program = "/home/me/.local/bin/helmyard"
+	program = "/home/me/.local/bin/sessionbay"
 )
 
 func line(t *testing.T, id, name string) string {
@@ -37,14 +37,14 @@ func read(t *testing.T, path string) string {
 }
 
 func TestLine(t *testing.T) {
-	want := `restrict,command="/home/me/.local/bin/helmyard bridge --peer ` + id + `" ` + key + " helmyard-peer " + id + " laptop"
+	want := `restrict,command="/home/me/.local/bin/sessionbay bridge --peer ` + id + `" ` + key + " sessionbay-peer " + id + " laptop"
 	if got := line(t, id, "laptop"); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	for program, want := range map[string]string{
-		"/home/a b/helmyard":  `command="'/home/a b/helmyard' bridge`,
-		"/home/a'b/helmyard":  `command="'/home/a'\"'\"'b/helmyard' bridge`,
-		"/home/$(id)/helmyar": `command="'/home/$(id)/helmyar' bridge`,
+		"/home/a b/sessionbay": `command="'/home/a b/sessionbay' bridge`,
+		"/home/a'b/sessionbay": `command="'/home/a'\"'\"'b/sessionbay' bridge`,
+		"/home/$(id)/helmyar":  `command="'/home/$(id)/helmyar' bridge`,
 	} {
 		got, err := Line(program, Entry{ID: id, Name: "x"}, key)
 		if err != nil || !strings.Contains(got, want) {
@@ -61,7 +61,7 @@ func TestLine(t *testing.T) {
 		"no key":             func() (string, error) { return Line("/x", Entry{ID: id, Name: "a"}, "nonsense") },
 		"a key with options": func() (string, error) { return Line("/x", Entry{ID: id, Name: "a"}, "no-pty "+key) },
 		"two keys":           func() (string, error) { return Line("/x", Entry{ID: id, Name: "a"}, key+"\n"+key) },
-		"a relative program": func() (string, error) { return Line("helmyard", Entry{ID: id, Name: "a"}, key) },
+		"a relative program": func() (string, error) { return Line("sessionbay", Entry{ID: id, Name: "a"}, key) },
 		"a quote":            func() (string, error) { return Line(`/a"b`, Entry{ID: id, Name: "a"}, key) },
 	} {
 		if got, err := bad(); err == nil {
@@ -71,7 +71,7 @@ func TestLine(t *testing.T) {
 }
 
 func TestAddAndRemoveTouchNothingElse(t *testing.T) {
-	before := "# mine\n\nssh-rsa AAAA not really a key\r\n" + key + " not-helmyard-peer " + id + " laptop"
+	before := "# mine\n\nssh-rsa AAAA not really a key\r\n" + key + " not-sessionbay-peer " + id + " laptop"
 	path := Path(t.TempDir())
 	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
@@ -184,29 +184,29 @@ func TestALineWithOptionsOfTheUserIsStillOurs(t *testing.T) {
 func TestALineThatAllowsMore(t *testing.T) {
 	ours := line(t, id, "laptop")
 	command := func(value string) string {
-		return `restrict,command="` + value + `" ` + key + " helmyard-peer " + id + " laptop"
+		return `restrict,command="` + value + `" ` + key + " sessionbay-peer " + id + " laptop"
 	}
 	bridge := " bridge --peer " + id
 	for name, changed := range map[string]string{
-		"no options":                   key + " helmyard-peer " + id + " laptop",
+		"no options":                   key + " sessionbay-peer " + id + " laptop",
 		"not restricted":               strings.Replace(ours, "restrict,", "", 1),
 		"only in a value":              strings.Replace(ours, "restrict,", `environment="A=restrict",`, 1),
 		"restrict with a value":        strings.Replace(ours, "restrict,", `restrict="no",`, 1),
-		"no command":                   "restrict " + key + " helmyard-peer " + id + " laptop",
+		"no command":                   "restrict " + key + " sessionbay-peer " + id + " laptop",
 		"another command":              command("/bin/sh"),
 		"the bridge of another":        strings.Replace(ours, "--peer "+id, "--peer "+other, 1),
 		"two commands":                 `command="/bin/sh",` + ours,
-		"a command before":             command("id; /bin/helmyard" + bridge),
-		"one without a space":          command("/bin/id;/bin/helmyard" + bridge),
-		"a command behind":             command("/bin/helmyard" + bridge + "; id"),
-		"an argument before":           command("/bin/sh /bin/helmyard" + bridge),
-		"a variable before":            command("A=b /bin/helmyard" + bridge),
-		"a program run for the path":   command("/bin/$(id)/helmyard" + bridge),
-		"one in double quotes":         command(`\"/bin/$(id)/helmyard\"` + bridge),
-		"two words in quotes":          command("'/bin/sh' '/bin/helmyard'" + bridge),
+		"a command before":             command("id; /bin/sessionbay" + bridge),
+		"one without a space":          command("/bin/id;/bin/sessionbay" + bridge),
+		"a command behind":             command("/bin/sessionbay" + bridge + "; id"),
+		"an argument before":           command("/bin/sh /bin/sessionbay" + bridge),
+		"a variable before":            command("A=b /bin/sessionbay" + bridge),
+		"a program run for the path":   command("/bin/$(id)/sessionbay" + bridge),
+		"one in double quotes":         command(`\"/bin/$(id)/sessionbay\"` + bridge),
+		"two words in quotes":          command("'/bin/sh' '/bin/sessionbay'" + bridge),
 		"a command between the quotes": command("'/a';id;'/b'" + bridge),
 		"a quote that stays open":      command("'/a" + bridge),
-		"a program from the PATH":      command("helmyard" + bridge),
+		"a program from the PATH":      command("sessionbay" + bridge),
 		"no program":                   command("bridge --peer " + id),
 		"a terminal":                   strings.Replace(ours, "restrict,", "restrict,pty,", 1),
 		"forwarding":                   strings.Replace(ours, "restrict,", "restrict,Port-Forwarding,", 1),
@@ -251,7 +251,7 @@ func file(t *testing.T, text string) string {
 }
 
 func TestOnlyWhatIsAskedForGoes(t *testing.T) {
-	login := key + " helmyard-peer " + id + " laptop\n"
+	login := key + " sessionbay-peer " + id + " laptop\n"
 	one, two := line(t, id, "laptop")+"\n", line(t, other, "desk")+"\r\n"
 	path := file(t, login+one+two+login)
 	removed, err := RemoveWhere(path, func(e Entry) bool { return e.Problem == "" })

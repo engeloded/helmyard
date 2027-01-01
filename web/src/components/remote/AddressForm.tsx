@@ -32,7 +32,7 @@ export function AddressForm({ status, alsoAllowed, busy, focus, onSave, onCancel
       {onCancel ? (
         <Replaces status={status} alsoAllowed={alsoAllowed} />
       ) : (
-        <p>With an https address of your own, your phone or another computer can open Helmyard. A proxy or a tunnel that you run has to lead it here.</p>
+        <p>With an https address of your own, your phone or another computer can open SessionBay. A proxy or a tunnel that you run has to lead it here.</p>
       )}
       <div className="space-y-2">
         <Label htmlFor="remote-origin">Your https address</Label>
@@ -46,7 +46,7 @@ export function AddressForm({ status, alsoAllowed, busy, focus, onSave, onCancel
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
-          placeholder="https://helmyard.example.com"
+          placeholder="https://sessionbay.example.com"
           aria-describedby="remote-origin-about"
           value={origin}
           readOnly={busy}

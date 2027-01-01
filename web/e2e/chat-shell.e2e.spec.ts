@@ -154,7 +154,7 @@ for (const agent of ['claude', 'codex'] as const) {
         const long = `!echo ${'bike '.repeat(220)}`.trim()
         await box.fill(long)
         await press(button('Run'))
-        await expect(page.getByText('Nothing ran: Helmyard could not read the whole line back')).toBeVisible({ timeout: 30_000 })
+        await expect(page.getByText('Nothing ran: SessionBay could not read the whole line back')).toBeVisible({ timeout: 30_000 })
         await expect(box).toHaveValue(long)
         await shot('too-long')
         expect(tmux('capture-pane', '-p', '-t', talk.tmux)).toMatch(/\n[❯›]\s*\n─/)

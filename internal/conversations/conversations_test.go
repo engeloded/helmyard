@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 var start = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)

@@ -39,8 +39,8 @@ def _places_of_old(package):
 
 
 def _places_of_new(package):
-    from helmyard_tasks import cli
-    from helmyard_tasks.projects import Places, Registry
+    from sessionbay_tasks import cli
+    from sessionbay_tasks.projects import Places, Registry
 
     projects = Registry.read(Places.from_environment()).projects.values()
     found = []
@@ -82,8 +82,8 @@ def main() -> int:
 
         normalize, serve = components.normalize_component, mcp_server.main
     else:
-        from helmyard_tasks import cli
-        from helmyard_tasks.projects import Places, Registry
+        from sessionbay_tasks import cli
+        from sessionbay_tasks.projects import Places, Registry
 
         project = next(iter(Registry.read(Places.from_environment()).projects.values()))
         normalize, serve = project.components.normalize, lambda: cli.main(["mcp"])

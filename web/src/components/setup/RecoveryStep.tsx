@@ -6,7 +6,7 @@ import type { Draft } from '@/lib/setupText'
 const CHOICES: { value: Recovery; about: string }[] = [
   { value: 'resume', about: 'Each session opens again with its conversation, and waits for you.' },
   { value: 'continue', about: 'Each session opens again, and its agent is told to carry on. This costs a model turn for every session that comes back.' },
-  { value: 'ask', about: 'Sessions stay closed, and Helmyard offers to reopen each one.' },
+  { value: 'ask', about: 'Sessions stay closed, and SessionBay offers to reopen each one.' },
   { value: 'off', about: 'Sessions stay closed.' },
 ]
 

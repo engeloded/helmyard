@@ -162,7 +162,7 @@ func TestABridgeCarriesWebSockets(t *testing.T) {
 	link, _ := connect(t, d, "")
 	dialer := websocket.Dialer{
 		NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return link.Dial(ctx) },
-		Subprotocols:   []string{"terminal", "helmyard-token.abc"},
+		Subprotocols:   []string{"terminal", "sessionbay-token.abc"},
 	}
 	conn, _, err := dialer.Dial("ws://server/api/sessions/a/terminal?cols=1", nil)
 	if err != nil {

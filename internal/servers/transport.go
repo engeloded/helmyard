@@ -1,4 +1,4 @@
-// Package servers reaches the other Helmyards that the user added, and keeps the connections.
+// Package servers reaches the other SessionBays that the user added, and keeps the connections.
 package servers
 
 import (
@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 // Transport opens a stream to the bridge of one server. SSH is one.
@@ -78,14 +78,14 @@ func Connect(ctx context.Context, through Transport) (*peer.Link, error) {
 	case errors.As(err, &problem):
 		return nil, problem
 	case errors.As(err, &refusal) && refusal.Reason == peer.NotRunning:
-		return nil, &Problem{Reason: ReasonNotRunning, Text: "Helmyard is not running there. Start it with: helmyard serve, or its service"}
+		return nil, &Problem{Reason: ReasonNotRunning, Text: "SessionBay is not running there. Start it with: sessionbay serve, or its service"}
 	case errors.As(err, &refusal) && refusal.Reason == peer.Revoked:
 		return nil, keyRefused()
 	case errors.As(err, &refusal) && refusal.Reason == peer.LineChanged:
 		return nil, &Problem{Reason: ReasonLineChanged, NeedsUser: true,
-			Text: "the line of this connection in ~/.ssh/authorized_keys there is not as Helmyard made it, so it is refused. " +
-				"On that machine, helmyard peers says what is wrong with it. Undo the change there, then try again. " +
-				"Or remove the line there with helmyard peers remove, remove the server here, and add it again"}
+			Text: "the line of this connection in ~/.ssh/authorized_keys there is not as SessionBay made it, so it is refused. " +
+				"On that machine, sessionbay peers says what is wrong with it. Undo the change there, then try again. " +
+				"Or remove the line there with sessionbay peers remove, remove the server here, and add it again"}
 	case errors.As(err, &refusal):
 		return nil, &Problem{Reason: ReasonFailed, Text: refusal.Error()}
 	case limited.Err() != nil:
@@ -96,5 +96,5 @@ func Connect(ctx context.Context, through Transport) (*peer.Link, error) {
 			return nil, problem
 		}
 	}
-	return nil, &Problem{Reason: ReasonFailed, Text: "no Helmyard answered there"}
+	return nil, &Problem{Reason: ReasonFailed, Text: "no SessionBay answered there"}
 }

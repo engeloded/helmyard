@@ -1,6 +1,6 @@
 name: Website
 
-# Publishes site/ as it is, to https://engeloded.github.io/helmyard/. There is nothing to build.
+# Publishes site/ as it is, to https://engeloded.github.io/sessionbay/. There is nothing to build.
 on:
   push:
     branches: [develop]

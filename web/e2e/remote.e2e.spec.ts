@@ -4,7 +4,7 @@ import { loadState } from './helpers'
 // Remote access of the Settings. A real https address is not to be had here, so what the daemon says of
 // one is played: no change reaches it, and no code is made.
 
-const ORIGIN = 'https://helmyard.example.com'
+const ORIGIN = 'https://sessionbay.example.com'
 const panel = (page: Page) => page.getByRole('region', { name: 'Address' })
 const devices = (page: Page) => page.getByRole('region', { name: 'Log in a device' })
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
@@ -25,7 +25,7 @@ test('@small with nothing set up, the daemon refuses what is no https address', 
   await ownAddress(page)
   await expect(panel(page)).toContainText('can run programs on this computer as you')
   await expect(devices(page)).toContainText('A QR code needs an https address')
-  await panel(page).getByRole('textbox', { name: 'Your https address' }).fill('http://helmyard.example.com')
+  await panel(page).getByRole('textbox', { name: 'Your https address' }).fill('http://sessionbay.example.com')
   await panel(page).getByRole('button', { name: 'Check and save' }).click()
   await expect(panel(page).getByRole('alert')).toContainText('the address begins with https://')
   expect(await fits(page)).toBe(true)
@@ -39,7 +39,7 @@ test('an address that could not be checked is saved only after a yes', async ({ 
     const body = request.postDataJSON() as { anyway: boolean }
     sent.push(body)
     if (!body.anyway) return route.fulfill({ status: 409, json: { error: 'this address could not be reached from this machine', reason: 'unreachable' } })
-    await route.fulfill({ json: { restarting: false, started_at: 't', how: 'end helmyard serve and start it again' } })
+    await route.fulfill({ json: { restarting: false, started_at: 't', how: 'end sessionbay serve and start it again' } })
   })
   await open(page)
   await ownAddress(page)

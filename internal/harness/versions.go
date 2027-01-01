@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
-// The newest versions that Helmyard was tested with. Chat reads the screens and the files of the
+// The newest versions that SessionBay was tested with. Chat reads the screens and the files of the
 // agents, which change often. Raise these after testing with a newer one.
 const (
 	testedClaude = "2.1.358"
@@ -28,7 +28,7 @@ const (
 	versionRetry = 10 * time.Minute
 )
 
-// Tested is the newest version of the agent that Helmyard was tested with, "" for no agent.
+// Tested is the newest version of the agent that SessionBay was tested with, "" for no agent.
 func Tested(h store.Harness) string {
 	switch h {
 	case store.HarnessClaude:

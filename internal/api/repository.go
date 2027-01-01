@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/gitview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/gitview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func (s *Server) sessionGitTable() map[string]http.HandlerFunc {

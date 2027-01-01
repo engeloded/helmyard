@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // codexHome is a folder with another tool's hook in front of the app's, and a configuration.
@@ -18,7 +18,7 @@ func codexHome(t *testing.T) (File, string) {
 	dir := t.TempDir()
 	f := File{Harness: store.HarnessCodex, Path: filepath.Join(dir, "hooks.json")}
 	put(t, f.Path, `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"other"}]}]}}`)
-	if _, err := Install(f, "/opt/helmyard", false); err != nil {
+	if _, err := Install(f, "/opt/sessionbay", false); err != nil {
 		t.Fatal(err)
 	}
 	config := filepath.Join(dir, "config.toml")
@@ -46,7 +46,7 @@ func approveOnlyOurs(t *testing.T, codex Codex) {
 	ctx := context.Background()
 	f, config := codexHome(t)
 	before, hooksBefore := readFile(t, config), readFile(t, f.Path)
-	if got, err := codex.Approval(ctx, f, "/opt/helmyard"); err != nil || got != Unapproved {
+	if got, err := codex.Approval(ctx, f, "/opt/sessionbay"); err != nil || got != Unapproved {
 		t.Fatal(got, err)
 	}
 	if readFile(t, config) != before {
@@ -56,7 +56,7 @@ func approveOnlyOurs(t *testing.T, codex Codex) {
 	if _, err := codex.Approve(ctx, f, "/opt/other"); err == nil || readFile(t, config) != before {
 		t.Fatal("approved for another program:", err)
 	}
-	backup, err := codex.Approve(ctx, f, "/opt/helmyard")
+	backup, err := codex.Approve(ctx, f, "/opt/sessionbay")
 	if err != nil || readFile(t, backup) != before {
 		t.Fatal(backup, err)
 	}
@@ -67,46 +67,46 @@ func approveOnlyOurs(t *testing.T, codex Codex) {
 	if readFile(t, f.Path) != hooksBefore {
 		t.Fatal("the hooks changed")
 	}
-	if got, err := codex.Approval(ctx, f, "/opt/helmyard"); err != nil || got != Approved {
+	if got, err := codex.Approval(ctx, f, "/opt/sessionbay"); err != nil || got != Approved {
 		t.Fatal(got, err)
 	}
-	if backup, err := codex.Approve(ctx, f, "/opt/helmyard"); err != nil || backup != "" || readFile(t, config) != after {
+	if backup, err := codex.Approve(ctx, f, "/opt/sessionbay"); err != nil || backup != "" || readFile(t, config) != after {
 		t.Fatal("a second approval wrote", backup, err)
 	}
 	// The user turned one off: that stays theirs, also when a new program is approved.
 	put(t, config, strings.Replace(after, "trusted_hash", "enabled = false\ntrusted_hash", 1))
-	if got, err := codex.Approval(ctx, f, "/opt/helmyard"); err != nil || got != Off {
+	if got, err := codex.Approval(ctx, f, "/opt/sessionbay"); err != nil || got != Off {
 		t.Fatal(got, err)
 	}
-	if _, err := Install(f, "/new/helmyard", false); err != nil {
+	if _, err := Install(f, "/new/sessionbay", false); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := codex.Approval(ctx, f, "/new/helmyard"); err != nil || got != Unapproved {
+	if got, err := codex.Approval(ctx, f, "/new/sessionbay"); err != nil || got != Unapproved {
 		t.Fatal(got, err)
 	}
-	if _, err := codex.Approve(ctx, f, "/new/helmyard"); err != nil || !strings.Contains(readFile(t, config), "enabled = false") {
+	if _, err := codex.Approve(ctx, f, "/new/sessionbay"); err != nil || !strings.Contains(readFile(t, config), "enabled = false") {
 		t.Fatal(err, readFile(t, config))
 	}
 	// Without a configuration it makes one.
 	if err := os.Remove(config); err != nil {
 		t.Fatal(err)
 	}
-	if backup, err := codex.Approve(ctx, f, "/new/helmyard"); err != nil || backup != "" {
+	if backup, err := codex.Approve(ctx, f, "/new/sessionbay"); err != nil || backup != "" {
 		t.Fatal(backup, err)
 	}
-	if got, err := codex.Approval(ctx, f, "/new/helmyard"); err != nil || got != Approved {
+	if got, err := codex.Approval(ctx, f, "/new/sessionbay"); err != nil || got != Approved {
 		t.Fatal(got, err)
 	}
 }
 
 func TestApproveOnlyOurs(t *testing.T) { approveOnlyOurs(t, fakeCodex(t)) }
 
-// HELMYARD_REAL_CODEX is the path of an installed Codex. It runs in a temporary home, needs no
+// SESSIONBAY_REAL_CODEX is the path of an installed Codex. It runs in a temporary home, needs no
 // login and calls no model.
 func TestApproveOnlyOursWithTheRealCodex(t *testing.T) {
-	program := os.Getenv("HELMYARD_REAL_CODEX")
+	program := os.Getenv("SESSIONBAY_REAL_CODEX")
 	if program == "" {
-		t.Skip("HELMYARD_REAL_CODEX is not set")
+		t.Skip("SESSIONBAY_REAL_CODEX is not set")
 	}
 	codex := Codex{Program: program, Env: []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir()}}
 	approveOnlyOurs(t, codex)
@@ -116,7 +116,7 @@ func TestApproveOnlyOursWithTheRealCodex(t *testing.T) {
 	if err := errors.Join(os.Rename(config, real), os.Symlink(real, config)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := codex.Approve(context.Background(), f, "/opt/helmyard"); err != nil || !strings.Contains(readFile(t, real), "trusted_hash") {
+	if _, err := codex.Approve(context.Background(), f, "/opt/sessionbay"); err != nil || !strings.Contains(readFile(t, real), "trusted_hash") {
 		t.Fatal(err)
 	}
 }
@@ -127,13 +127,13 @@ func TestAnUnsureApprovalIsAnError(t *testing.T) {
 	} {
 		f, _ := codexHome(t)
 		put(t, filepath.Join(filepath.Dir(f.Path), "fake-mode"), mode)
-		if _, err := fakeCodex(t).Approve(context.Background(), f, "/opt/helmyard"); err == nil || !strings.Contains(err.Error(), says) {
+		if _, err := fakeCodex(t).Approve(context.Background(), f, "/opt/sessionbay"); err == nil || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v", mode, err)
 		}
 	}
 	f, _ := codexHome(t)
 	for _, program := range []string{"/bin/true", "/nowhere/codex"} {
-		if _, err := (Codex{Program: program}).Approval(context.Background(), f, "/opt/helmyard"); err == nil {
+		if _, err := (Codex{Program: program}).Approval(context.Background(), f, "/opt/sessionbay"); err == nil {
 			t.Errorf("%s: accepted", program)
 		}
 	}
@@ -146,7 +146,7 @@ func TestSetup(t *testing.T) {
 	var noCodex error
 	s := &Setup{
 		Files:   []File{{store.HarnessClaude, filepath.Join(dir, "settings.json")}, {store.HarnessCodex, filepath.Join(dir, "hooks.json")}},
-		Program: "/opt/helmyard", Found: func(h store.Harness) bool { return here[h] },
+		Program: "/opt/sessionbay", Found: func(h store.Harness) bool { return here[h] },
 		Codex: func() (Codex, error) { return fakeCodex(t), noCodex },
 	}
 	states := func() (out []State, plan []string) {
@@ -178,7 +178,7 @@ func TestSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan = want(StateOK, StateUnapproved)
-	if len(plan) != 2 || !strings.Contains(plan[0], "'/opt/helmyard' hook codex") {
+	if len(plan) != 2 || !strings.Contains(plan[0], "'/opt/sessionbay' hook codex") {
 		t.Fatal(plan)
 	}
 	if err := s.Approve(ctx, nil); !errors.Is(err, ErrPlan) {

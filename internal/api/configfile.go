@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // serviceTimeout bounds a question to the service manager.
@@ -166,7 +166,7 @@ func (s *Server) configFields() []config.Field {
 }
 
 func byHand(err error) string {
-	return err.Error() + ": end helmyard serve and start it again; the sessions live on"
+	return err.Error() + ": end sessionbay serve and start it again; the sessions live on"
 }
 
 func (s *Server) supervised(ctx context.Context) error {

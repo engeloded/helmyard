@@ -20,7 +20,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 func TestOpenSSHEnrollmentPromptsForHostAndKeyboardInteractive(t *testing.T) {

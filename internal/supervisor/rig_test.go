@@ -11,15 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 var ctx = context.Background()
 
 // rigEnv marks every process of a rig, so that its cleanup finds them all.
-const rigEnv = "HELMYARD_TEST_RIG"
+const rigEnv = "SESSIONBAY_TEST_RIG"
 
 // rig is a supervisor with a ledger, a tmux server and agents of the test's own.
 type rig struct {

@@ -6,7 +6,7 @@ import * as path from 'node:path'
 
 const ID = '11111111-2222-4333-8444-555555555555'
 
-/** It keeps what Cloudflare would in its own folder, and ends with an error at every command that Helmyard
+/** It keeps what Cloudflare would in its own folder, and ends with an error at every command that SessionBay
  *  has no need of. */
 const CLOUDFLARED = `#!/bin/sh
 here=$(dirname "$0")
@@ -14,7 +14,7 @@ echo "$*" >>"$here/calls"
 [ "$1 $2 $4" = "tunnel --config --origincert" ] && [ -s "$3" ] && [ -s "$5" ] || { echo "the fake does not know: $*" >&2; exit 8; }
 shift 5
 case "$*" in
-"create --credentials-file "*" --output json helmyard-"*)
+"create --credentials-file "*" --output json sessionbay-"*)
 	[ -e "$3" ] && { echo "$3 already exists" >&2; exit 1; }
 	echo '{"TunnelSecret":"made-up"}' >"$3"
 	echo "$6" >"$here/tunnel"
@@ -23,7 +23,7 @@ case "$*" in
 	[ -e "$here/dns-$4" ] && { echo "$4 is already configured to route to your tunnel" >&2; exit 0; }
 	echo ${ID} >"$here/dns-$4"
 	echo "INF Added CNAME $4 which will route to this tunnel" >&2 ;;
-"delete -f ${ID}" | "delete -f helmyard-"*)
+"delete -f ${ID}" | "delete -f sessionbay-"*)
 	[ -e "$here/tunnel" ] || { echo "Tunnel ${ID} has already been deleted" >&2; exit 1; }
 	rm "$here/tunnel" ;;
 *) echo "the fake does not know: $*" >&2; exit 8 ;;

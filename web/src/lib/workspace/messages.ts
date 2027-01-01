@@ -57,7 +57,7 @@ export interface PanePlace {
 
 export type ToPane = ({ kind: 'place' } & PanePlace) | { kind: 'go'; href: string; replace: boolean } | { kind: 'focus' }
 
-const SENDER = 'helmyard'
+const SENDER = 'sessionbay'
 const LONGEST_TITLE = 300
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null

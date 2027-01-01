@@ -102,7 +102,7 @@ describe('Overview hierarchy', () => {
     world.home = homeOf({ sessions: 0 })
     renderHome()
     const action = await screen.findByRole('button', { name: 'Choose the folder, the model and the first message' })
-    const welcome = screen.getByText('Welcome to Helmyard.')
+    const welcome = screen.getByText('Welcome to SessionBay.')
     expect(welcome.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('link', { name: /^(Live sessions|Session list)$/ })).toBeInTheDocument()
   })
@@ -111,7 +111,7 @@ describe('Overview hierarchy', () => {
     world.home = homeOf({ sessions: 0 })
     world.snapshot = snapshotOf([], { pulls: { ready: 0, failed: 1, running: 0, waiting: 0, review: 1, updated_at: '' } })
     renderHome()
-    await screen.findByText('Welcome to Helmyard.')
+    await screen.findByText('Welcome to SessionBay.')
     expect(within(screen.getByRole('region', { name: 'Progress' })).getByRole('link', { name: /Pull requests: 1 failed/ })).toBeInTheDocument()
   })
 

@@ -85,7 +85,7 @@ def test_a_write_that_is_not_answered_as_it_is_stored(compared):
 
 def test_a_write_that_did_not_happen(compared, monkeypatch):
     assert compared("--json", "update", "DEMO-001", "--body", "one", writes=True) == []
-    from helmyard_tasks.sqlite_backend import SqliteBackend
+    from sessionbay_tasks.sqlite_backend import SqliteBackend
 
     monkeypatch.setattr(SqliteBackend, "update", lambda self, ticket_id, **_changes: self.read(ticket_id))
     (failure,) = compared("--json", "update", "DEMO-001", "--body", "two", writes=True)

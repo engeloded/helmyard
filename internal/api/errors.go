@@ -5,10 +5,10 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/mail"
-	"github.com/engeloded/helmyard/internal/servers"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/mail"
+	"github.com/engeloded/sessionbay/internal/servers"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 var errDaemonStopping = errors.New("the daemon is stopping")
@@ -74,9 +74,9 @@ func classify(err error) (int, apiError) {
 	case errors.Is(err, servers.ErrOffline):
 		return http.StatusServiceUnavailable, apiError{Error: "this server is not connected now", Reason: "server_offline"}
 	case errors.Is(err, servers.ErrVersion):
-		return http.StatusConflict, apiError{Error: "the two Helmyards do not fit each other: update the older one", Reason: "server_version"}
+		return http.StatusConflict, apiError{Error: "the two SessionBays do not fit each other: update the older one", Reason: "server_version"}
 	case errors.Is(err, servers.ErrSelf):
-		return http.StatusConflict, apiError{Error: "that is this Helmyard itself", Reason: "server_self"}
+		return http.StatusConflict, apiError{Error: "that is this SessionBay itself", Reason: "server_self"}
 	case errors.Is(err, store.ErrServerKnown):
 		return http.StatusConflict, apiError{Error: "this server or its name is there already", Reason: "server_known"}
 	case errors.Is(err, errDaemonStopping):

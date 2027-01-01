@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 func TestProposedByCodex(t *testing.T) {

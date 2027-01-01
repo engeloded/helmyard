@@ -1,5 +1,5 @@
 // Package tailscale has the installed tailscale lead an https address of the user's own network to this
-// Helmyard. It runs the program and reads what it says. It never signs in or out, never turns Funnel on, and
+// SessionBay. It runs the program and reads what it says. It never signs in or out, never turns Funnel on, and
 // changes only the one entry that it is told to.
 package tailscale
 
@@ -29,7 +29,7 @@ var (
 	// ErrDenied says that this user may not change what tailscale serves.
 	ErrDenied = errors.New("tailscale does not let this user change what it serves")
 	// ErrUnclear is an answer that this package does not understand. Nothing is changed after one.
-	ErrUnclear = errors.New("tailscale answered in a way that this version of Helmyard does not know")
+	ErrUnclear = errors.New("tailscale answered in a way that this version of SessionBay does not know")
 )
 
 // places are where the program is when it is not on the PATH, which a service often has a short one of.

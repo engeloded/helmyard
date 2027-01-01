@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs Helmyard in a throwaway Proxmox container, reboots it and checks what came back.
+# Installs SessionBay in a throwaway Proxmox container, reboots it and checks what came back.
 # Run it on a Proxmox host by a user with sudo:
 #
 #   test/lxc/run.sh STORAGE TEMPLATE OLD.tar.gz NEW.tar.gz
@@ -10,14 +10,14 @@
 # container or its disk stays all the same: it says where its notes of them are. WITHOUT_VSCODE=1 skips
 # VS Code. Otherwise you accept its license for that container:
 # https://aka.ms/vscode-server-license
-# NAME names the container otherwise than helmyard-test; suite.py, which runs this too, does that.
+# NAME names the container otherwise than sessionbay-test; suite.py, which runs this too, does that.
 # shellcheck disable=SC2032,SC2033 # "sudo pct" means the program
 set -euo pipefail
 
 [ $# = 4 ] || { sed -n '2,15s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 storage=$1 template=$2 old=$3 new=$4
 here=$(dirname -- "$(readlink -f -- "$0")")
-name=${NAME:-helmyard-test}
+name=${NAME:-sessionbay-test}
 for file in "$old" "$new"; do [ -f "$file" ] || { echo "no archive $file" >&2; exit 2; }; done
 
 # Every command for the container goes through this: its number must still have our name.
@@ -36,7 +36,7 @@ step() { echo "== $*"; in_ct python3 /opt/test/guest.py "$@"; }
 
 # lab/proxmox.py makes and destroys the container, for the suite too: it copes with a number that somebody else takes
 # at the same moment, and removes a disk only when it is sure that it is this one. Its notes say what is left after a crash.
-notes=${NOTES:-$(mktemp "/var/tmp/helmyard-lxc-run.XXXXXX")}
+notes=${NOTES:-$(mktemp "/var/tmp/sessionbay-lxc-run.XXXXXX")}
 made=
 # A signal can end a command whose output goes elsewhere: what finish says still has to be seen.
 exec 3>&1 4>&2

@@ -325,7 +325,7 @@ describe('with several servers', () => {
     expect(screen.getByRole('radio', { name: /attic.*something waits/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: 'workshop' }))
     expect(names(list)).toEqual([['Open', 'alpha', 'beta']])
-    expect(localStorage.getItem('helmyard-server-filter')).toBe('')
+    expect(localStorage.getItem('sessionbay-server-filter')).toBe('')
     expect(screen.getByText('1 more on attic')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show all servers' }))
     expect(names(list)[0]).toEqual(['Needs you', 'gamma'])
@@ -400,7 +400,7 @@ describe('with a connected server, as the shell tells of it', () => {
   it('says how many sessions are of a kind that is not known here', async () => {
     world.servers = [server({ left_out: 1 })]
     await show()
-    expect(screen.getByText(/attic has 1 session of a kind that this Helmyard does not know/)).toBeInTheDocument()
+    expect(screen.getByText(/attic has 1 session of a kind that this SessionBay does not know/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Try attic/ })).toBeNull()
   })
 })

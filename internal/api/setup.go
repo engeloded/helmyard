@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // healthz is what a caller with a credential gets; the guard answers the others.
@@ -19,7 +19,7 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 		body["hooks"] = s.cfg.Hooks()
 	}
 	if missing := s.missingHooks(); missing != nil {
-		body["missing_hooks"] = missing // for "helmyard servers" on another machine
+		body["missing_hooks"] = missing // for "sessionbay servers" on another machine
 	}
 	if s.setupPending() {
 		body["setup"] = true

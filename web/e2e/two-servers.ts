@@ -9,7 +9,7 @@ export const fixtureSSHFingerprint = 'SHA256:mock-server-key'
 /** Two daemons, of which the first is connected to the second under the name my-vm. The helpers ask
  *  the one that was made last, so what the first needs of them is done in between. */
 export async function twoServers(onFirst?: () => Promise<unknown>, connect = true, needsPassword = false) {
-  const bin = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'helmyard-ssh-'))
+  const bin = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'sessionbay-ssh-'))
   const hub = await makeRun(() => config(), { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` })
   // The VPN: when it goes off, nothing ends the connection, and nothing comes through it any more.
   const vpn = {
@@ -36,7 +36,7 @@ export async function twoServers(onFirst?: () => Promise<unknown>, connect = tru
     const there = await makeRun(() => config())
     second = there
     fs.mkdirSync(path.join(there.state.home, '.local/bin'), { recursive: true })
-    fs.symlinkSync(there.state.bin, path.join(there.state.home, '.local/bin/helmyard'))
+    fs.symlinkSync(there.state.bin, path.join(there.state.home, '.local/bin/sessionbay'))
     const env = Object.entries(there.state.env).map(([name, value]) => `'${name}=${value}'`).join(' ')
     const keys = path.join(there.state.home, '.ssh/authorized_keys')
     fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh
@@ -52,9 +52,9 @@ if [ -e '${bin}/off' ]; then
 fi
 echo $$ >> '${bin}/pids'
 command=$3
-if [ "$command" = helmyard-connection-was-revoked ]; then
+if [ "$command" = sessionbay-connection-was-revoked ]; then
   public=$(ssh-keygen -y -f "$identity") || exit 255
-  id=$(awk -v key="$public" 'BEGIN { split(key, fields, " "); key = fields[1] " " fields[2] } index($0, key " helmyard-peer ") { print $(NF-1); exit }' '${keys}')
+  id=$(awk -v key="$public" 'BEGIN { split(key, fields, " "); key = fields[1] " " fields[2] } index($0, key " sessionbay-peer ") { print $(NF-1); exit }' '${keys}')
   if [ -z "$id" ]; then echo 'Permission denied (publickey).' >&2; exit 255; fi
   exec env -i ${env} '${there.state.bin}' bridge --peer "$id"
 fi

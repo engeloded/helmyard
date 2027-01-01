@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks.cli import EXIT_ERROR, EXIT_OK, main
-from helmyard_tasks.corpus import EXPECTED_STATUS_BY_DIR
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.model import TICKET_TEMPLATE_PLACEHOLDERS, Ticket, TicketStatus
-from helmyard_tasks.release_evidence import extract_release_evidence_section
+from sessionbay_tasks.cli import EXIT_ERROR, EXIT_OK, main
+from sessionbay_tasks.corpus import EXPECTED_STATUS_BY_DIR
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.model import TICKET_TEMPLATE_PLACEHOLDERS, Ticket, TicketStatus
+from sessionbay_tasks.release_evidence import extract_release_evidence_section
 from tests.support import (
     MAPPING,
     files_backend,
@@ -2408,7 +2408,7 @@ def test_cli_release_readiness_report_unreadable_default_mapping_fails_closed(
 def test_cli_release_readiness_report_missing_default_mapping_human_mode_clean_error(
     tasks_dir: Path, checkout: Path, tmp_path: Path, monkeypatch, capsys
 ):
-    from helmyard_tasks.cli import main as cli_main
+    from sessionbay_tasks.cli import main as cli_main
 
     use_board(monkeypatch, tasks_dir, checkout)
     write_ticket_file(tasks_dir, make_ticket(number=1, labels=("release:v1", "capability:signin", "role:outcome")))

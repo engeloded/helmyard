@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // Bounds of what is read of subagents: their files can be far larger than the conversation. A

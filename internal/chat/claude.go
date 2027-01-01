@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/transcript"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/transcript"
 )
 
 // claudeLine holds what a line of a Claude transcript can say to a reader of the conversation.

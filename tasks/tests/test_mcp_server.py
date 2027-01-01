@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks.model import TicketStatus
+from sessionbay_tasks.model import TicketStatus
 from tests.support import CONTRACT, files_backend, label_command, make_ticket, write_ticket_file
 from tests.support_mcp import (
     call_tool,
@@ -546,7 +546,7 @@ def test_list_taxonomy_filter_rejects_unsupported_value(mcp_backend, mcp_release
 
 
 def test_list_filter_by_priority(mcp_backend, tasks_dir: Path):
-    from helmyard_tasks.model import Priority
+    from sessionbay_tasks.model import Priority
     write_ticket_file(tasks_dir, make_ticket(number=1, priority=Priority.P0))
     write_ticket_file(tasks_dir, make_ticket(number=2, priority=Priority.P3))
 
@@ -988,7 +988,7 @@ def test_attach_chunk_members_round_trip(mcp_backend, tasks_dir: Path):
         number=3, title="prose-bundled epic", status=TicketStatus.TODO,
     ))
     from tests.support import file_name, render_ticket
-    from helmyard_tasks.model import TicketType
+    from sessionbay_tasks.model import TicketType
     epic_ticket = dataclasses.replace(
         make_ticket(number=3, title="prose-bundled epic"), type=TicketType.EPIC,
     )
@@ -1075,7 +1075,7 @@ def test_board_empty(mcp_backend):
 
 
 def test_board_aggregates(mcp_backend, tasks_dir: Path):
-    from helmyard_tasks.model import Priority
+    from sessionbay_tasks.model import Priority
 
     write_ticket_file(tasks_dir, make_ticket(number=1, status=TicketStatus.TODO, priority=Priority.P0))
     write_ticket_file(tasks_dir, make_ticket(number=2, status=TicketStatus.IN_PROGRESS, priority=Priority.P1))

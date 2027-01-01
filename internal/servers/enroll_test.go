@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
-const enrollmentKeysEnv = "HELMYARD_TEST_ENROLL_KEYS"
+const enrollmentKeysEnv = "SESSIONBAY_TEST_ENROLL_KEYS"
 
 type enrollmentWriter struct {
 	answer io.Writer
@@ -39,7 +39,7 @@ func testAcceptOverSSH(file string) int {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(file), "lose-keep")); err == nil {
 		answer = &enrollmentWriter{answer: answer}
 	}
-	a := Acceptor{File: file, Program: os.Getenv("HELMYARD_TEST_ENROLL_BRIDGE"), Hello: func() (peer.Hello, error) {
+	a := Acceptor{File: file, Program: os.Getenv("SESSIONBAY_TEST_ENROLL_BRIDGE"), Hello: func() (peer.Hello, error) {
 		return peer.Hello{Level: peer.APILevel, ServerID: thereID, Name: "Remote"}, nil
 	}}
 	if a.Accept(os.Stdin, answer) != nil {
@@ -71,7 +71,7 @@ func testBrowserEnrollmentOverSSH(t *testing.T) {
 	t.Cleanup(daemon.Close)
 	self := must(os.Executable())
 	bridge := r.write("bridge", fmt.Sprintf("#!/bin/sh\n%s=%s exec '%s'\n", bridgeEnv, daemon.Listener.Addr(), self), 0o700)
-	accept := r.write("accept", fmt.Sprintf("#!/bin/sh\ncase \"$SSH_ORIGINAL_COMMAND\" in *' bridge;'*) exec '%s';; esac\n%s='%s' HELMYARD_TEST_ENROLL_BRIDGE='%s' exec '%s'\n", bridge, enrollmentKeysEnv, r.keys, bridge, self), 0o700)
+	accept := r.write("accept", fmt.Sprintf("#!/bin/sh\ncase \"$SSH_ORIGINAL_COMMAND\" in *' bridge;'*) exec '%s';; esac\n%s='%s' SESSIONBAY_TEST_ENROLL_BRIDGE='%s' exec '%s'\n", bridge, enrollmentKeysEnv, r.keys, bridge, self), 0o700)
 	bootstrap, public := r.key("bootstrap")
 	bootLine := fmt.Sprintf("restrict,command=\"%s\" %s\n", accept, public)
 	if err := os.MkdirAll(filepath.Dir(r.keys), 0o700); err != nil {

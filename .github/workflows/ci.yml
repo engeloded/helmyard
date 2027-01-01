@@ -87,7 +87,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: shellcheck
-        run: shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/browser/lan/*.sh test/lxc/run.sh test/lxc/guest/as test/lxc/guest/prepare.sh test/vm/*.sh .github/scripts/*.sh .github/rulesets/*.sh
+        run: shellcheck install.sh packaging/*.sh cmd/sessionbay/*.sh test/browser/lan/*.sh test/lxc/run.sh test/lxc/guest/as test/lxc/guest/prepare.sh test/vm/*.sh .github/scripts/*.sh .github/rulesets/*.sh
       - name: the container suite itself, without a container
         run: python3 -B -m unittest discover -s test/lxc -p '*_test.py'
       - name: CI shard and report tests
@@ -121,7 +121,7 @@ jobs:
       # never run here: see .github/expected-skips.txt.
       - name: go test
         env:
-          HELMYARD_TEST_NETWORK: 1 # a test daemon may open an address of this machine, which is thrown away
+          SESSIONBAY_TEST_NETWORK: 1 # a test daemon may open an address of this machine, which is thrown away
         run: python3 .github/scripts/go_shard.py test linux "${{ matrix.shard }}" "$RUNNER_TEMP"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -204,7 +204,7 @@ jobs:
       - name: pytest
         run: >-
           make test-tasks PYTEST_FLAGS="--junitxml=$RUNNER_TEMP/tasks.xml
-          --cov=helmyard_tasks --cov-report=term --cov-fail-under=95"
+          --cov=sessionbay_tasks --cov-report=term --cov-fail-under=95"
       - name: No test was skipped in silence
         run: python3 .github/scripts/test_report.py pytest "$RUNNER_TEMP/tasks.xml"
 
@@ -229,7 +229,7 @@ jobs:
       - name: The web app and the program
         run: make build
       # With its web pages: one browser test builds the program again. A tar keeps the modes.
-      - run: tar -cf build.tar bin/helmyard internal/webui/dist
+      - run: tar -cf build.tar bin/sessionbay internal/webui/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build
@@ -449,7 +449,7 @@ jobs:
       # Linux once more with stand-ins.
       - name: Install, update, go back, uninstall
         env:
-          HELMYARD_TEST_HOST_INSTALL: 'yes'
+          SESSIONBAY_TEST_HOST_INSTALL: 'yes'
         run: |
           go test -tags hostinstall -timeout 50m -json ./packaging |
               python3 .github/scripts/test_report.py go ${{ matrix.system }}
@@ -497,7 +497,7 @@ jobs:
       - name: Native Safari viewer
         if: matrix.runner == 'macos-15'
         env:
-          HELMYARD_SAFARI_HOSTED: '1'
+          SESSIONBAY_SAFARI_HOSTED: '1'
         run: |
           command -v tmux >/dev/null || brew install tmux
           python3 -B test/browser/safari/smoke.py
@@ -505,7 +505,7 @@ jobs:
         id: browser-viewers
         if: matrix.runner == 'ubuntu-22.04'
         env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/sessionbay-playwright
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends tmux
@@ -513,30 +513,30 @@ jobs:
       - name: Hosted Browser and DevTools on Chromium and Firefox
         if: matrix.runner == 'ubuntu-22.04'
         env:
-          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-inspector-results
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+          SESSIONBAY_INSPECTOR_RESULTS: ${{ runner.temp }}/sessionbay-inspector-results
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/sessionbay-playwright
         run: |
-          mkdir "$RUNNER_TEMP/helmyard-browser-cover"
+          mkdir "$RUNNER_TEMP/sessionbay-browser-cover"
           go build -cover -covermode=atomic \
-            -o "$RUNNER_TEMP/helmyard-covered" ./cmd/helmyard
-          HELMYARD_E2E_BIN="$RUNNER_TEMP/helmyard-covered" \
-            HELMYARD_BROWSER_COVER_DIR="$RUNNER_TEMP/helmyard-browser-cover" \
+            -o "$RUNNER_TEMP/sessionbay-covered" ./cmd/sessionbay
+          SESSIONBAY_E2E_BIN="$RUNNER_TEMP/sessionbay-covered" \
+            SESSIONBAY_BROWSER_COVER_DIR="$RUNNER_TEMP/sessionbay-browser-cover" \
             web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
               --project chromium --project firefox --grep-invert @browser-motion
-          go tool covdata textfmt -i="$RUNNER_TEMP/helmyard-browser-cover" -o="$RUNNER_TEMP/browser-hosted.cov"
+          go tool covdata textfmt -i="$RUNNER_TEMP/sessionbay-browser-cover" -o="$RUNNER_TEMP/browser-hosted.cov"
           test -s "$RUNNER_TEMP/browser-hosted.cov"
       - name: Upload hosted Browser scroll diagnostics
         if: failure() && steps.browser-viewers.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1
         with:
           name: browser-scroll-diagnostics
-          path: ${{ runner.temp }}/helmyard-inspector-results/**/attachments/*-scroll-diagnostics-*.json
+          path: ${{ runner.temp }}/sessionbay-inspector-results/**/attachments/*-scroll-diagnostics-*.json
           if-no-files-found: ignore
       - name: Native Browser to a separate LAN target
         if: matrix.runner == 'ubuntu-22.04'
         env:
-          HELMYARD_LAN_RESULTS: ${{ runner.temp }}/helmyard-lan-results
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+          SESSIONBAY_LAN_RESULTS: ${{ runner.temp }}/sessionbay-lan-results
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/sessionbay-playwright
         run: bash test/browser/lan/run.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.runner == 'ubuntu-22.04'
@@ -564,7 +564,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Build Helmyard
+      - name: Build SessionBay
         run: make build
       - name: Install Browser test dependencies
         id: browser-motion-deps
@@ -574,12 +574,12 @@ jobs:
           web/node_modules/.bin/playwright install-deps chromium
       - name: Compare displayed scroll motion with direct Chromium
         env:
-          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
-          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-results
+          SESSIONBAY_E2E_BIN: ${{ github.workspace }}/bin/sessionbay
+          SESSIONBAY_INSPECTOR_RESULTS: ${{ runner.temp }}/sessionbay-scroll-motion-results
         run: |
           bash test/browser/inspector/run-display.sh
           for scenario in ordinary iframe-churn iframe-burst; do
-            test -n "$(find "$HELMYARD_INSPECTOR_RESULTS" -name "$scenario-scroll-motion.json" -print -quit)"
+            test -n "$(find "$SESSIONBAY_INSPECTOR_RESULTS" -name "$scenario-scroll-motion.json" -print -quit)"
           done
       - name: Upload Browser scroll measurements
         if: ${{ !cancelled() }}
@@ -587,22 +587,22 @@ jobs:
         with:
           name: browser-scroll-motion
           path: |
-            ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
-            ${{ runner.temp }}/helmyard-scroll-motion-results/display-result.txt
+            ${{ runner.temp }}/sessionbay-scroll-motion-results/**/attachments/*-scroll-motion-*.json
+            ${{ runner.temp }}/sessionbay-scroll-motion-results/display-result.txt
           if-no-files-found: warn
       - name: Measure the headless Chromium compositor for comparison
         if: ${{ !cancelled() && steps.browser-motion-deps.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 6
         env:
-          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
-          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-headless
+          SESSIONBAY_E2E_BIN: ${{ github.workspace }}/bin/sessionbay
+          SESSIONBAY_INSPECTOR_RESULTS: ${{ runner.temp }}/sessionbay-scroll-motion-headless
         run: |
           result=0
           web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
             --project chromium --grep @browser-motion || result=$?
-          mkdir -p "$HELMYARD_INSPECTOR_RESULTS"
-          printf 'playwright_exit_code=%s\n' "$result" > "$HELMYARD_INSPECTOR_RESULTS/display-result.txt"
+          mkdir -p "$SESSIONBAY_INSPECTOR_RESULTS"
+          printf 'playwright_exit_code=%s\n' "$result" > "$SESSIONBAY_INSPECTOR_RESULTS/display-result.txt"
           exit "$result"
       - name: Upload companion headless measurements
         if: ${{ !cancelled() && steps.browser-motion-deps.outcome == 'success' }}
@@ -612,8 +612,8 @@ jobs:
         with:
           name: browser-motion-headless-companion
           path: |
-            ${{ runner.temp }}/helmyard-scroll-motion-headless/**/attachments/*-scroll-motion-*.json
-            ${{ runner.temp }}/helmyard-scroll-motion-headless/display-result.txt
+            ${{ runner.temp }}/sessionbay-scroll-motion-headless/**/attachments/*-scroll-motion-*.json
+            ${{ runner.temp }}/sessionbay-scroll-motion-headless/display-result.txt
           if-no-files-found: warn
 
   coverage-go:

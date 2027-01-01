@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/letter"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/letter"
 )
 
 // Kind says what an entry is.
@@ -42,7 +42,7 @@ type Entry struct {
 	Newer string `json:"newer,omitempty"`
 	// Why is set for a KindUnknown only.
 	Why UnknownWhy `json:"why,omitempty"`
-	// From is who wrote a KindUser that is not the user's: another session, or Helmyard.
+	// From is who wrote a KindUser that is not the user's: another session, or SessionBay.
 	From string `json:"from,omitempty"`
 	// Shell says that a message is a shell line of the user, "! …". A message can begin so too.
 	Shell bool `json:"shell,omitempty"`

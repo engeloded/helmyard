@@ -6,7 +6,7 @@ DIST := internal/webui/dist
 .PHONY: build web release lint test test-web test-tasks e2e e2e-small e2e-lxc e2e-vm
 
 build: web
-	go build -trimpath -o bin/helmyard ./cmd/helmyard
+	go build -trimpath -o bin/sessionbay ./cmd/sessionbay
 
 # The archives to install from, for Linux and both Macs, in dist/. It needs a clean tree and
 # VERSION=x.y.z.
@@ -28,7 +28,7 @@ lint: web/node_modules/.package-lock.json
 	golangci-lint run
 	GOOS=darwin golangci-lint run
 	cd web && npm run lint && npm run typecheck
-	shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh test/lxc/guest/as test/lxc/guest/prepare.sh test/vm/*.sh .github/scripts/*.sh .github/rulesets/*.sh
+	shellcheck install.sh packaging/*.sh cmd/sessionbay/*.sh test/lxc/run.sh test/lxc/guest/as test/lxc/guest/prepare.sh test/vm/*.sh .github/scripts/*.sh .github/rulesets/*.sh
 
 # Few packages at a time: they start tmux servers and the host can be shared.
 test: test-web test-tasks

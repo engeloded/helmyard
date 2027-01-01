@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 var t0 = time.Date(2026, 12, 23, 15, 0, 0, 0, time.UTC)

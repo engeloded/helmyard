@@ -15,7 +15,7 @@ func copySelection(session string, call func(string, string, any, any) error) *C
 	}
 	var world struct{ ExecutionContextID int }
 	if err := call(session, "Page.createIsolatedWorld", map[string]string{
-		"frameId": tree.FrameTree.Frame.ID, "worldName": "Helmyard selection",
+		"frameId": tree.FrameTree.Frame.ID, "worldName": "SessionBay selection",
 	}, &world); err != nil {
 		return result
 	}

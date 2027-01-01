@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/guard"
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/guard"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // limits bound one page. Tests shorten them.

@@ -157,7 +157,7 @@ for (const [device, options] of DEVICES) {
     test('the list of commands stays on a low screen, with larger text too', async ({ page }, info) => {
       const talk = await longTalk()
       await page.setViewportSize({ width: touch ? 390 : 1280, height: 300 })
-      await page.addInitScript(() => localStorage.setItem('helmyard-chat-text-size', '130'))
+      await page.addInitScript(() => localStorage.setItem('sessionbay-chat-text-size', '130'))
       await open(page, talk)
       if (!touch) await expect(tabBar(page).getByRole('button', { name: 'New tab', exact: true })).toBeVisible()
       const box = page.getByRole('textbox', { name: 'Message' })

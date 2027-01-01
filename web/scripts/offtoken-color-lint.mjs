@@ -1,4 +1,4 @@
-// Off-token color lint (G6) — Helmyard's own guard against TS/TSX rendered-code
+// Off-token color lint (G6) — SessionBay's own guard against TS/TSX rendered-code
 // that bypasses the index.css token layer with a raw hex/rgb color or a Tailwind
 // palette-literal class.
 //

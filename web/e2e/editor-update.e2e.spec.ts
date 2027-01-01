@@ -19,14 +19,14 @@ let root: string
 let run: Awaited<ReturnType<typeof makeRun>>
 let publisher: cp.ChildProcess
 const fixture = (name: string) => path.join(root, name)
-const data = (...parts: string[]) => path.join(run.state.env.HELMYARD_DATA_DIR, 'editor', ...parts)
+const data = (...parts: string[]) => path.join(run.state.env.SESSIONBAY_DATA_DIR, 'editor', ...parts)
 const inService = () => fs.readFileSync(fixture('editor.pid'), 'utf8')
 
 const systemctl = () => `#!/usr/bin/python3
 import os, re, signal, subprocess, sys
 root, args = ${JSON.stringify(root)}, sys.argv[1:]
 pidfile = os.path.join(root, "editor.pid")
-socket = os.path.join(root, "run", "helmyard-editor", "editor.sock")
+socket = os.path.join(root, "run", "sessionbay-editor", "editor.sock")
 def stop():
     try:
         pid = int(open(pidfile).read())
@@ -40,14 +40,14 @@ def stop():
             os.remove(name)
 if "is-system-running" in args:
     print("running")
-elif "helmyard-editor.service" in args and "is-active" in args:
+elif "sessionbay-editor.service" in args and "is-active" in args:
     active = os.path.isfile(pidfile)
     print("active" if active else "inactive")
     sys.exit(0 if active else 3)
-elif "helmyard-editor.service" in args and "restart" in args:
+elif "sessionbay-editor.service" in args and "restart" in args:
     stop()
     os.makedirs(os.path.dirname(socket), 0o700, exist_ok=True)
-    unit = open(os.path.join(os.environ["HOME"], ".config/systemd/user/helmyard-editor.service")).read()
+    unit = open(os.path.join(os.environ["HOME"], ".config/systemd/user/sessionbay-editor.service")).read()
     profile = re.search(r'--server-data-dir "([^"]+)"', unit).group(1)
     is_unready = "/cli/${NEXT}/code" in unit and not profile.endswith("update-trial") and os.path.exists(os.path.join(root, "fail"))
     if is_unready:
@@ -56,7 +56,7 @@ elif "helmyard-editor.service" in args and "restart" in args:
         open(os.path.join(root, "candidate-wrote-settings"), "w").close()
     child = subprocess.Popen([${JSON.stringify(process.execPath)}, ${JSON.stringify(FAKE)}, socket, "503" if is_unready else "200"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     open(pidfile, "w").write(str(child.pid))
-elif "helmyard-editor.service" in args and ("disable" in args or "stop" in args):
+elif "sessionbay-editor.service" in args and ("disable" in args or "stop" in args):
     stop()
 `
 
@@ -69,10 +69,10 @@ test.beforeAll(async () => {
   publisher = cp.spawn(fixture('publisher'), [root, NEXT, platform], { stdio: ['ignore', 'pipe', 'inherit'] })
   const [line] = await once(publisher.stdout!, 'data') as [Buffer]
   const origin = line.toString().trim()
-  const bin = fixture('helmyard')
-  cp.execFileSync('go', ['build', '-ldflags', `-X github.com/engeloded/helmyard/internal/daemon.editorPublisher=${origin}`, '-o', bin, './cmd/helmyard'], { cwd: ROOT })
-  const usual = process.env.HELMYARD_E2E_BIN
-  process.env.HELMYARD_E2E_BIN = bin
+  const bin = fixture('sessionbay')
+  cp.execFileSync('go', ['build', '-ldflags', `-X github.com/engeloded/sessionbay/internal/daemon.editorPublisher=${origin}`, '-o', bin, './cmd/sessionbay'], { cwd: ROOT })
+  const usual = process.env.SESSIONBAY_E2E_BIN
+  process.env.SESSIONBAY_E2E_BIN = bin
   try {
     run = await makeRun(() => 'updates: { check: true }\n', {
       PATH: `${root}:/usr/local/bin:/usr/bin:/bin`, XDG_RUNTIME_DIR: fixture('run'), SSL_CERT_FILE: fixture('ca.pem'),
@@ -80,8 +80,8 @@ test.beforeAll(async () => {
     fs.mkdirSync(data('cli', PIN), { recursive: true, mode: 0o700 })
     fs.writeFileSync(data('cli', PIN, 'code'), '', { mode: 0o700 })
   } finally {
-    if (usual === undefined) delete process.env.HELMYARD_E2E_BIN
-    else process.env.HELMYARD_E2E_BIN = usual
+    if (usual === undefined) delete process.env.SESSIONBAY_E2E_BIN
+    else process.env.SESSIONBAY_E2E_BIN = usual
   }
 })
 
@@ -89,7 +89,7 @@ test.afterAll(async () => {
   try {
     await run?.teardown()
     if (root && fs.existsSync(fixture('editor.pid'))) {
-      cp.execFileSync(fixture('systemctl'), ['--user', 'disable', '--now', 'helmyard-editor.service'])
+      cp.execFileSync(fixture('systemctl'), ['--user', 'disable', '--now', 'sessionbay-editor.service'])
     }
   } finally {
     publisher?.kill('SIGTERM')
@@ -157,7 +157,7 @@ test('checks in the background and on demand, then confirms, rolls back and retr
   await panel.getByRole('link', { name: 'Open the editor' }).click()
   await expect(page.frameLocator('iframe[title="VS Code"]').getByRole('heading', { name: 'Fake editor' })).toBeVisible()
 
-  cp.execFileSync(fixture('systemctl'), ['--user', 'stop', 'helmyard-editor.service'])
+  cp.execFileSync(fixture('systemctl'), ['--user', 'stop', 'sessionbay-editor.service'])
   fs.rmSync(fixture('requested'))
   await page.goto(baseURL + '/settings/general')
   await expect(panel).toContainText(`VS Code ${NEXT} is installed, but it does not run`)

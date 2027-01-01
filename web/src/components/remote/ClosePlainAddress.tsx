@@ -54,8 +54,8 @@ export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismis
         Close the plain address?
       </h2>
       <p className="text-muted-foreground">
-        Others on the network can still open Helmyard over plain http at port {readListen(address).port}. Close that? Then only{' '}
-        <span className="text-foreground">{origins.join(', ')}</span> and the computer that runs Helmyard lead here. Sessions keep running.
+        Others on the network can still open SessionBay over plain http at port {readListen(address).port}. Close that? Then only{' '}
+        <span className="text-foreground">{origins.join(', ')}</span> and the computer that runs SessionBay lead here. Sessions keep running.
       </p>
       {others.length > 0 && <p className="text-muted-foreground">If the proxy of {eitherOr(others, 'or')} runs on another computer, that address stops working.</p>}
       <State step={step} listen={`${THIS_MACHINE}:${readListen(address).port}`} />
@@ -110,7 +110,7 @@ function State({ step, listen }: { step: CloseStep; listen: string }) {
     case 'by-hand':
       return (
         <p role="status">
-          The file cannot be changed from here: {step.why.replace(/\.+$/, '')}. This click changed nothing. To close it by hand, put {code(`listen: ${listen}`)} in {code(step.path)} on that computer, and restart Helmyard.
+          The file cannot be changed from here: {step.why.replace(/\.+$/, '')}. This click changed nothing. To close it by hand, put {code(`listen: ${listen}`)} in {code(step.path)} on that computer, and restart SessionBay.
         </p>
       )
     case 'other-changes':
@@ -137,13 +137,13 @@ function State({ step, listen }: { step: CloseStep; listen: string }) {
         // data-restarting keeps the shell from saying that the daemon is down.
         <p role="status" data-restarting className="flex items-center gap-2 font-medium">
           <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-          Helmyard restarts. This page goes on by itself. The sessions keep running.
+          SessionBay restarts. This page goes on by itself. The sessions keep running.
         </p>
       )
     case 'late':
       return (
         <p role="alert" data-restarting className="font-medium">
-          Helmyard has not come back. Look at it on the machine itself with {code('helmyard doctor')}.
+          SessionBay has not come back. Look at it on the machine itself with {code('sessionbay doctor')}.
         </p>
       )
     case 'done':

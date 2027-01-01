@@ -4,9 +4,9 @@ import (
 	"net/url"
 	"path/filepath"
 
-	"github.com/engeloded/helmyard/internal/github"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/github"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
 )
 
 const pullsCacheFile = "pulls-cache.json"

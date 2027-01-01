@@ -1,6 +1,6 @@
 import { WORDS } from './remoteShape'
 
-// A newer Helmyard can use words that this one does not know, such as a new state. That is no reason
+// A newer SessionBay can use words that this one does not know, such as a new state. That is no reason
 // to drop everything it says. Where another word says enough, that one takes its place; what cannot
 // be shown without knowing the word is left out by itself. All else is as it came: whether it has
 // the right shape is looked at afterwards.

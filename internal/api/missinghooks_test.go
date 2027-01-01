@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
-func TestTheHooksThatAnotherHelmyardIsToldOf(t *testing.T) {
+func TestTheHooksThatAnotherSessionBayIsToldOf(t *testing.T) {
 	r := newRig(t)
 	r.server.cfg.HookSetup = nil
 	if got, _ := r.connectPeer(); got.Hello.MissingHooks != nil {

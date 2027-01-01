@@ -57,7 +57,7 @@ import { SessionDetailPage } from '../routes/pages/SessionDetailPage'
 const noConversation = () => new APIError('Not started yet.', 409, { reason: 'no_conversation' })
 const makeSession = (more: Partial<Session> = {}): Session => ({
   id: 's1', name: 's1', agent: 'claude', harness: 'claude', model: '', permission_mode: 'yolo', cwd: '/home/u/s1',
-  tmux_session: 'helmyard-s1', attach_command: '', session_id: 'sid-s1', state: 'running', agent_exited: false,
+  tmux_session: 'sessionbay-s1', attach_command: '', session_id: 'sid-s1', state: 'running', agent_exited: false,
   resumable: false, group_key: 'folder:/home/u/s1', created_at: '2026-06-27T12:00:00Z', updated_at: '2026-06-27T12:30:00Z', ...more,
 })
 
@@ -83,7 +83,7 @@ describe('SessionDetailPage — state and actions', () => {
   beforeEach(() => {
     mockSnapshot = null
     // Most of these are about the page beside its terminal, which this browser chose for s1.
-    localStorage.setItem('helmyard-session-views', '[["s1","terminal"]]')
+    localStorage.setItem('sessionbay-session-views', '[["s1","terminal"]]')
     mockAround = 'page'
     mockChat = () => Promise.reject(noConversation())
     mockRead = () => Promise.resolve(mockSession)
@@ -140,7 +140,7 @@ describe('SessionDetailPage — state and actions', () => {
   })
 
   it('opens Chat from an alert, whatever was chosen, and leaves the choice as it is', async () => {
-    localStorage.setItem('helmyard-session-views', '[["s1","terminal"]]')
+    localStorage.setItem('sessionbay-session-views', '[["s1","terminal"]]')
     mockChat = () => Promise.resolve({})
     mockSession = makeSession()
     const { router } = renderDetail('/sessions/s1?view=chat')
@@ -151,7 +151,7 @@ describe('SessionDetailPage — state and actions', () => {
     // The next alert, with the page still open.
     await act(async () => router.history.push('/sessions/s1?view=chat'))
     expect(await screen.findByText(/the chat/)).toBeInTheDocument()
-    expect(localStorage.getItem('helmyard-session-views')).toBe('[["s1","terminal"]]')
+    expect(localStorage.getItem('sessionbay-session-views')).toBe('[["s1","terminal"]]')
   })
 
   it('opens as Chat from the start, also without a conversation', async () => {
@@ -166,7 +166,7 @@ describe('SessionDetailPage — state and actions', () => {
   it('names the page after the session', async () => {
     mockSession = makeSession({ name: 'my session' })
     renderDetail()
-    await waitFor(() => expect(document.title).toBe('my session · Helmyard'))
+    await waitFor(() => expect(document.title).toBe('my session · SessionBay'))
   })
 
   it.each([
@@ -207,7 +207,7 @@ describe('SessionDetailPage — state and actions', () => {
 
   it('shows how the session stands in the header of the chat on a phone', async () => {
     mockAround = 'name'
-    localStorage.setItem('helmyard-session-views', '[["s1","chat"]]')
+    localStorage.setItem('sessionbay-session-views', '[["s1","chat"]]')
     mockChat = () => Promise.resolve({})
     mockSession = makeSession()
     mockSnapshot = { sessions: [{ ...makeSession(), activity: 'working' }], groups: [], needs_you: [] } as unknown as Snapshot

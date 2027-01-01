@@ -23,34 +23,34 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/agentconf"
-	"github.com/engeloded/helmyard/internal/api"
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/github"
-	"github.com/engeloded/helmyard/internal/guard"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/jira"
-	"github.com/engeloded/helmyard/internal/mail"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/photos"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/servers"
-	"github.com/engeloded/helmyard/internal/service"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tailscale"
-	"github.com/engeloded/helmyard/internal/tmux"
-	"github.com/engeloded/helmyard/internal/update"
-	"github.com/engeloded/helmyard/internal/watcher"
-	"github.com/engeloded/helmyard/internal/webui"
+	"github.com/engeloded/sessionbay/internal/agentconf"
+	"github.com/engeloded/sessionbay/internal/api"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/github"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/mail"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/photos"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/servers"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/update"
+	"github.com/engeloded/sessionbay/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/webui"
 )
 
 // DefaultAddr is where the daemon listens unless told otherwise.
@@ -252,7 +252,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		// Agents report on this computer, whatever address of the network the daemon serves too.
 		Addr: localAddr(d.listeners), DraftKey: draftKey,
 		// What an agent's own calls of this program need to find the daemon. No token.
-		Env:       map[string]string{appdir.DataEnv: d.dataDir, "HELMYARD_BIN": executable},
+		Env:       map[string]string{appdir.DataEnv: d.dataDir, "SESSIONBAY_BIN": executable},
 		Questions: d.asked.waits,
 	})
 	if err != nil {
@@ -360,7 +360,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	return err
 }
 
-// toServer is the way to another Helmyard.
+// toServer is the way to another SessionBay.
 func (d *Daemon) toServer(row store.Server) (servers.Transport, error) {
 	program, err := exec.LookPath("ssh")
 	if err != nil {
@@ -386,7 +386,7 @@ func hostName() string {
 // ownService is what restarts the daemon, nil without a way to run commands, and the command with which
 // the user looks at one that does not come back.
 func ownService(goos string, run service.Runner, dataDir string) (api.Service, string) {
-	self, look := service.Self{Manager: service.Manager{Run: run}, PID: os.Getpid()}, "systemctl --user status helmyard"
+	self, look := service.Self{Manager: service.Manager{Run: run}, PID: os.Getpid()}, "systemctl --user status sessionbay"
 	if goos == "darwin" {
 		self.Launchd = &service.Launchd{Run: run, UID: os.Getuid()}
 		look = "tail -n 50 '" + filepath.Join(dataDir, appdir.LogFile) + "'"

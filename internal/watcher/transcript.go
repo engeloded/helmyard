@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // facts is what the watcher needs from one transcript. Transcripts grow to many megabytes

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 const (
@@ -61,7 +61,7 @@ type Event struct {
 	LedgerID, SessionID, TicketKey         string
 	Asks                                   marker.Kind
 	InTerminal                             bool
-	// Server is the key of the Helmyard where it waits, "" for this one, and ServerName what the user
+	// Server is the key of the SessionBay where it waits, "" for this one, and ServerName what the user
 	// calls it.
 	Server, ServerName string
 	// Page is the path that the alert leads to, "" for its session's. About names what it tells of,

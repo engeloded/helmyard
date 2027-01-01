@@ -217,9 +217,9 @@ describe('the model button', () => {
     expect(await load('wrong', 900_000)).toBe('900K')
     expect(await load('wrong', 60_000)).toBe('60K')
     expect(await load('other', 60_000)).toBe('60K / 367K')
-    localStorage.setItem('helmyard-chat-wrong-limits', '{')
+    localStorage.setItem('sessionbay-chat-wrong-limits', '{')
     expect(await load('wrong', 60_000)).toBe('60K / 367K')
-    localStorage.removeItem('helmyard-chat-wrong-limits')
+    localStorage.removeItem('sessionbay-chat-wrong-limits')
   })
 
   it('tells no size of a conversation that /clear ended', async () => {

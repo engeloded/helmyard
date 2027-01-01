@@ -30,7 +30,7 @@ func newKey(t *testing.T) signer {
 }
 
 // sign does what sign-release.sh does to the checksums in a folder.
-func (k signer) sign(t *testing.T, dir string) { k.signAs(t, dir, "helmyard-release") }
+func (k signer) sign(t *testing.T, dir string) { k.signAs(t, dir, "sessionbay-release") }
 
 func (k signer) signAs(t *testing.T, dir, namespace string) {
 	t.Helper()
@@ -57,7 +57,7 @@ func smallRelease(t *testing.T, dir, version string) {
 	t.Helper()
 	var sums strings.Builder
 	for _, system := range []string{"darwin-amd64", "darwin-arm64", "linux-amd64"} {
-		name, script := "helmyard-"+version+"-"+system, "echo it ran\n"
+		name, script := "sessionbay-"+version+"-"+system, "echo it ran\n"
 		var packed bytes.Buffer
 		zipped := gzip.NewWriter(&packed)
 		files := tar.NewWriter(zipped)
@@ -91,7 +91,7 @@ func TestInstallTakesSignedReleasesOnly(t *testing.T) {
 	}
 	main, spare, stranger := newKey(t), newKey(t), newKey(t)
 	trusted := main.public + spare.public
-	archive := "helmyard-1.2.0-" + target + ".tar.gz"
+	archive := "sessionbay-1.2.0-" + target + ".tar.gz"
 	for name, c := range map[string]struct {
 		keys      string
 		installed string
@@ -122,10 +122,10 @@ func TestInstallTakesSignedReleasesOnly(t *testing.T) {
 			defer server.Close()
 			home := t.TempDir()
 			if c.installed != "" {
-				write(t, filepath.Join(home, ".local", "bin", "helmyard"), "#!/bin/sh\necho 'helmyard "+c.installed+" (commit x)'\n", 0o700)
+				write(t, filepath.Join(home, ".local", "bin", "sessionbay"), "#!/bin/sh\necho 'sessionbay "+c.installed+" (commit x)'\n", 0o700)
 			}
 			cmd := exec.Command("/bin/sh", installer(t, home, c.keys))
-			cmd.Env = []string{"HOME=" + home, "TMPDIR=" + home, "PATH=" + os.Getenv("PATH"), "HELMYARD_RELEASES_URL=" + server.URL}
+			cmd.Env = []string{"HOME=" + home, "TMPDIR=" + home, "PATH=" + os.Getenv("PATH"), "SESSIONBAY_RELEASES_URL=" + server.URL}
 			raw, err := cmd.CombinedOutput()
 			ran := strings.Contains(string(raw), "it ran")
 			if c.says == "" && (err != nil || !ran) || c.says != "" && (err == nil || ran || !strings.Contains(string(raw), c.says)) {
@@ -263,7 +263,7 @@ func TestSignRelease(t *testing.T) {
 		"no keys":            {"v1.2.0", "v1.1.0\n", "", "# none\n", main, "", nil, "has no key", ""},
 		"no version":         {"1.2.0", "", trusted, trusted, main, "", nil, "give the tag", ""},
 		"changed archive": {"v1.2.0", "v1.1.0\n", trusted, trusted, main, "", func(assets string) {
-			write(t, filepath.Join(assets, "helmyard-1.2.0-linux-amd64.tar.gz"), "x", 0o600)
+			write(t, filepath.Join(assets, "sessionbay-1.2.0-linux-amd64.tar.gz"), "x", 0o600)
 		}, "does not have its checksum", ""},
 		"files of another version": {"v1.2.0", "v1.1.0\n", trusted, trusted, main, "", func(assets string) {
 			check(t, os.RemoveAll(assets))

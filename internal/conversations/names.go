@@ -3,8 +3,8 @@ package conversations
 import (
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Names returns what the agent keeps of the names of these conversations, as they are now. One

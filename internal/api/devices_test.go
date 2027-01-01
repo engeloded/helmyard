@@ -15,9 +15,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/photos"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/photos"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // loginAs logs a browser in that calls itself so.
@@ -226,7 +226,7 @@ func TestANewDeviceIsTold(t *testing.T) {
 }
 
 // What is about the devices here is for the user here.
-func TestAnotherHelmyardHearsOfNoDevice(t *testing.T) {
+func TestAnotherSessionBayHearsOfNoDevice(t *testing.T) {
 	r := newRig(t)
 	registration, _ := r.connectPeer()
 	cookie := r.login()
@@ -242,7 +242,7 @@ func TestAnotherHelmyardHearsOfNoDevice(t *testing.T) {
 	for name, c := range map[string]struct {
 		change func(*http.Request)
 		sees   bool
-	}{"the browser": {browser(cookie), true}, "the command line": {func(*http.Request) {}, true}, "another Helmyard": {asPeer(registration.Secret), false}} {
+	}{"the browser": {browser(cookie), true}, "the command line": {func(*http.Request) {}, true}, "another SessionBay": {asPeer(registration.Secret), false}} {
 		for _, path := range []string{"/api/notifications", "/api/notifications?limit=1"} {
 			_, raw := r.call("GET", path, "", c.change)
 			if strings.Contains(raw, "Safari on iPhone") != c.sees || strings.Contains(raw, "new_device") != c.sees {

@@ -196,7 +196,7 @@ describe('answering a question', () => {
     expect(screen.getByPlaceholderText('Or write something else')).toBeInTheDocument()
   })
 
-  it('leads to the terminal where Helmyard cannot type', async () => {
+  it('leads to the terminal where SessionBay cannot type', async () => {
     await show([asks([shape])], { canWrite: false })
     expect(screen.getByRole('radio', { name: /Round/ })).toBeDisabled()
     expect(screen.queryByText('Something else')).toBeNull()
@@ -665,7 +665,7 @@ describe('a dialog on the agent’s screen', () => {
     expect(onTerminal).toHaveBeenCalledOnce()
   })
 
-  it('has none where Helmyard cannot type', async () => {
+  it('has none where SessionBay cannot type', async () => {
     api.getTerminalScreen.mockResolvedValue({ text: CLAUDE })
     await show([go], { wait, canWrite: false })
     expect(screen.getByRole('button', { name: /^3\. No/ })).toBeDisabled()

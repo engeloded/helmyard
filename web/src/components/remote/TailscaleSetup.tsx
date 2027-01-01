@@ -34,7 +34,7 @@ export function TailscaleSetup({ status, alsoAllowed, busy, toast, onSetUp, onCa
   return (
     <form onSubmit={submit} className="space-y-3" aria-busy={asking}>
       {onCancel && <Replaces status={status} alsoAllowed={alsoAllowed} />}
-      <p>Tailscale makes a private network of your own devices. Helmyard gets an https address that only they can open.</p>
+      <p>Tailscale makes a private network of your own devices. SessionBay gets an https address that only they can open.</p>
       {!data && !failure && <p className="animate-pulse text-muted-foreground">Asking Tailscale…</p>}
       {failure && <Refusal says={failure.says} reason={failure.reason} command={failure.command} way="tailscale" toast={toast} />}
       {data && !ready && <NextStep step={data} toast={toast} />}
@@ -45,7 +45,7 @@ export function TailscaleSetup({ status, alsoAllowed, busy, toast, onSetUp, onCa
           <Notices status={status}>
             <p>The name of this machine then stands in public lists of certificates.</p>
             {ready.ports.some((one) => !isFree(one)) && <p>Your login cookie goes to every service at this machine’s name, on any port. Set up only if you trust what else it serves.</p>}
-            {port && <p>Helmyard changes only this one entry of Tailscale. It can take about a minute, while the certificate is made.</p>}
+            {port && <p>SessionBay changes only this one entry of Tailscale. It can take about a minute, while the certificate is made.</p>}
           </Notices>
         </>
       )}

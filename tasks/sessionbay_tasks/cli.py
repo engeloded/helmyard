@@ -1,0 +1,571 @@
+"""``taskctl``, the command line. It only turns arguments into calls of the backend.
+
+With ``--json`` the answer is ``{"ok": true, "data": ...}`` or ``{"ok": false, "error": ...}``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from sessionbay_tasks import importing, projects
+from sessionbay_tasks.backend import TaskBackend
+from sessionbay_tasks.branch import check_branch
+from sessionbay_tasks.cli_parser import axis_dest, build_parser
+from sessionbay_tasks.cli_print import move_text, print_answer
+from sessionbay_tasks.errors import (
+    BackendUnsupportedError,
+    DefaultMappingMissingError,
+    ProjectChoiceError,
+    TaskCoreError,
+    TicketNotFound,
+)
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.filters import label_filter
+from sessionbay_tasks.labels import EnforcementMode, LabelFilter
+from sessionbay_tasks.model import (
+    Classification,
+    Effort,
+    Priority,
+    Ticket,
+    TicketStatus,
+    TicketType,
+)
+from sessionbay_tasks.projects import Places, Registry
+from sessionbay_tasks.release_report import ReleaseReports
+from sessionbay_tasks.settings import Project
+
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_NOT_FOUND = 2
+
+Answer = tuple[int, Any]
+
+
+def ticket_to_dict(t: Ticket) -> dict[str, Any]:
+    return {
+        "id": t.id,
+        "title": t.title,
+        "type": t.type.value,
+        "priority": t.priority.value,
+        "status": t.status.value,
+        "component": t.component,
+        "created": t.created,
+        "updated": t.updated,
+        "depends_on": list(t.depends_on),
+        "effort": t.effort.value,
+        "related": t.related,
+        "body": t.body,
+        "classification": t.classification.value,
+        "labels": list(t.labels),
+        "allowed_models": list(t.allowed_models),
+        **({"revision": t.revision} if t.revision is not None else {}),
+    }
+
+
+def _entries(text: str) -> tuple[str, ...]:
+    return tuple(entry.strip() for entry in text.split(",") if entry.strip())
+
+
+# ---------------------------------------------------------------------- writes
+
+
+def _create(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    template = Ticket(
+        id=backend.project.ids.placeholder,
+        title=args.title,
+        type=TicketType(args.type),
+        priority=Priority(args.priority),
+        status=TicketStatus(args.status),
+        component=args.component,
+        created="",
+        updated="",
+        depends_on=_entries(args.depends_on),
+        effort=Effort(args.effort),
+        related=args.related,
+        body=args.body,
+        classification=Classification(args.classification),
+        labels=_entries(args.labels),
+        allowed_models=_entries(args.allowed_models),
+    )
+    return EXIT_OK, ticket_to_dict(backend.create_next(template, commit=not args.no_commit))
+
+
+def _chunk_create(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    epic = backend.create_chunk(
+        list(_entries(args.members)),
+        args.title,
+        component=args.component,
+        priority=Priority(args.priority),
+        effort=Effort(args.effort),
+        classification=Classification(args.classification),
+        labels=_entries(args.labels),
+        allowed_models=_entries(args.allowed_models),
+        related=args.related,
+        commit=not args.no_commit,
+    )
+    return EXIT_OK, ticket_to_dict(epic)
+
+
+def _chunk_attach_members(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    epic = backend.attach_chunk_members(
+        args.epic_id, list(_entries(args.members)), commit=not args.no_commit, if_revision=args.if_revision
+    )
+    return EXIT_OK, ticket_to_dict(epic)
+
+
+def _update(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    convert: dict[str, Callable[[str], Any]] = {
+        "status": TicketStatus,
+        "priority": Priority,
+        "depends_on": _dependencies,
+        "body": str,
+        "component": str,
+        "classification": Classification,
+        "labels": _entries,
+        "allowed_models": _entries,
+    }
+    changes = {
+        field: to(value) for field, to in convert.items() if (value := getattr(args, field)) is not None
+    }
+    ticket = backend.update(
+        args.ticket_id, **changes, commit=not args.no_commit, if_revision=args.if_revision
+    )
+    return EXIT_OK, ticket_to_dict(ticket)
+
+
+def _dependencies(text: str) -> tuple[str, ...]:
+    """Only an empty text means none. An empty entry is kept, for the backend to refuse."""
+    return tuple(entry.strip() for entry in text.split(",")) if text else ()
+
+
+def _archive(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    return _moved(backend.archive, args)
+
+
+def _reopen(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    return _moved(backend.reopen, args)
+
+
+def _reject(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    return _moved(backend.reject, args)
+
+
+def _moved(move: Callable[..., Ticket], args: argparse.Namespace) -> Answer:
+    return EXIT_OK, ticket_to_dict(
+        move(args.ticket_id, commit=not args.no_commit, if_revision=args.if_revision)
+    )
+
+
+# ---------------------------------------------------------------------- reads
+
+
+def _read(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    return EXIT_OK, ticket_to_dict(backend.read(args.ticket_id))
+
+
+def _list(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    convert: dict[str, Callable[[str], Any]] = {
+        "status": TicketStatus,
+        "priority": Priority,
+        "component": str,
+        "type": TicketType,
+        "effort": Effort,
+        "depends_on": str,
+        "classification": Classification,
+        "labels": _entries,
+    }
+    wanted = {
+        field: to(value) for field, to in convert.items() if (value := getattr(args, field)) is not None
+    }
+    tickets = backend.list(
+        include_archived=args.include_archived, label_filter=_label_filter(backend, args), **wanted
+    )
+    return EXIT_OK, [ticket_to_dict(t) for t in tickets]
+
+
+def _label_filter(backend: TaskBackend, args: argparse.Namespace) -> LabelFilter:
+    axes = backend.project.labels.axes
+    return label_filter(
+        backend.project,
+        {axis.name: getattr(args, axis_dest(axis.name)) for axis in axes},
+        getattr(args, "contract", None),
+    )
+
+
+def _validate_release_filter(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    return EXIT_OK, _label_filter(backend, args).as_dict()
+
+
+def _search(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    tickets = backend.search(args.term, include_archived=not args.exclude_archived)
+    return EXIT_OK, [ticket_to_dict(t) for t in tickets]
+
+
+def _next_number(backend: TaskBackend, _args: argparse.Namespace) -> Answer:
+    return EXIT_OK, {"next_number": backend.next_number()}
+
+
+def _deps(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    found = backend.deps(args.ticket_id)
+    return EXIT_OK, {
+        key: [ticket_to_dict(t) for t in found[key]] for key in ("depends_on", "depended_on_by")
+    }
+
+
+def _test_labels(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    result = backend.resolve_test_labels(args.ticket_id)
+    return (EXIT_ERROR if result["errors"] else EXIT_OK), result
+
+
+def _graph(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    roots = args.roots
+    if roots is None and args.ticket_id is not None:
+        roots = [args.ticket_id]
+    result = backend.graph(roots=roots, direction=args.direction)
+    return EXIT_OK, {
+        "nodes": [ticket_to_dict(t) for t in result["nodes"]],
+        "edges": list(result["edges"]),
+    }
+
+
+def _chunk_members(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    return EXIT_OK, {"members": backend.chunk_members(args.ticket_id)}
+
+
+def _is_blocked(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    return EXIT_OK, backend.is_blocked(args.ticket_id)
+
+
+def _board_snapshot(backend: TaskBackend, _args: argparse.Namespace) -> Answer:
+    snapshot = backend.board_snapshot()
+    return EXIT_OK, {**snapshot, "tickets": [ticket_to_dict(t) for t in snapshot["tickets"]]}
+
+
+def _history(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    detail = backend.history(args.ticket_id)
+    if detail.text is not None and not detail.linked:
+        print(f"note: the text of {detail.ticket_id} does not name this detail text", file=sys.stderr)
+    return EXIT_OK, {"ticket_id": detail.ticket_id, "detail": detail.text}
+
+
+def _board(backend: TaskBackend, _args: argparse.Namespace) -> Answer:
+    return EXIT_OK, backend.board()
+
+
+def _release_rollup(backend: TaskBackend, _args: argparse.Namespace) -> Answer:
+    return EXIT_OK, backend.release_rollup()
+
+
+# ---------------------------------------------------------------------- maintenance
+
+
+def _files(backend: TaskBackend, command: str) -> FilesBackend:
+    if not isinstance(backend, FilesBackend):
+        raise BackendUnsupportedError(command)
+    return backend
+
+
+def _validate(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    mode = getattr(args, "release_enforcement", EnforcementMode.LEGACY_READ_NEW_WRITE)
+    result = backend.validate(enforcement_mode=EnforcementMode(mode))
+    return (EXIT_OK if result["ok"] else EXIT_ERROR), result
+
+
+def _migrate(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    files = _files(backend, "migrate")
+    ids = None
+    if args.ticket_ids is not None:
+        ids = [backend.project.ids.canonical(ticket_id) for ticket_id in args.ticket_ids]
+    return EXIT_OK, files.migrate_corpus(
+        ticket_ids=ids, dry_run=not args.apply, commit=not args.no_commit
+    )
+
+
+def _reconcile_index(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    files = _files(backend, "reconcile-index")
+    return EXIT_OK, files.reconcile_index(dry_run=not args.apply, commit=not args.no_commit)
+
+
+def _release_migrate(backend: ReleaseReports, args: argparse.Namespace) -> Answer:
+    return EXIT_OK, backend.migrate_release_labels(
+        args.mapping, dry_run=not args.apply, commit=not args.no_commit, contract_path=args.contract
+    )
+
+
+def _release_completeness(backend: ReleaseReports, args: argparse.Namespace) -> Answer:
+    result = backend.release_completeness(args.contract)
+    return (EXIT_OK if result["ok"] else EXIT_ERROR), result
+
+
+def _release_readiness_report(backend: ReleaseReports, args: argparse.Namespace) -> Answer:
+    mapping = args.mapping
+    if mapping is None:
+        mapping = backend.default_mapping_path
+        try:
+            with mapping.open("rb"):
+                pass
+        except OSError as exc:
+            raise DefaultMappingMissingError(str(mapping)) from exc
+    result = backend.release_readiness_report(
+        args.contract, mapping_path=mapping, anchors_reviewed=args.anchors_reviewed
+    )
+    return (EXIT_OK if result[backend.project.release.ready_key] else EXIT_ERROR), result
+
+
+COMMANDS: dict[str, Callable[[TaskBackend, argparse.Namespace], Answer]] = {
+    "create": _create,
+    "chunk-create": _chunk_create,
+    "chunk-attach-members": _chunk_attach_members,
+    "read": _read,
+    "update": _update,
+    "archive": _archive,
+    "reopen": _reopen,
+    "reject": _reject,
+    "list": _list,
+    "search": _search,
+    "validate-release-filter": _validate_release_filter,
+    "next-number": _next_number,
+    "deps": _deps,
+    "test-labels": _test_labels,
+    "graph": _graph,
+    "is-blocked": _is_blocked,
+    "chunk-members": _chunk_members,
+    "board-snapshot": _board_snapshot,
+    "history": _history,
+    "board": _board,
+    "status": _board,
+    "release-rollup": _release_rollup,
+    "validate": _validate,
+    "migrate": _migrate,
+    "reconcile-index": _reconcile_index,
+    "release-migrate": _release_migrate,
+    "release-completeness": _release_completeness,
+    "release-readiness-report": _release_readiness_report,
+}
+
+
+# ---------------------------------------------------------------------- without a board
+
+
+def _project_command(args: argparse.Namespace) -> int:
+    """``project ...`` works before there is any project, and with broken settings."""
+    places = Places.from_environment()
+    if args.action == "add":
+        return _add_project(args, places)
+    if args.action == "init":
+        with projects.registering(places):
+            project = Registry.read(places).choose(args.name, Path.cwd())
+            made = projects.init_board(project, places, adopt=args.adopt)
+        return _done(
+            args, {"name": project.name, "board": _place(project), "made": made.new, **_found(made)},
+            f"{'made the board' if made.new else 'the board is there already'}: {_place(project)}"
+            f"{_with_tickets(made)}",
+        )
+    if args.action == "import":
+        return _import(args, places)
+    registry = Registry.read(places)
+    if args.action == "list":
+        found = [
+            {"name": name, "root": str(project.root), "board": _place(project), "error": None}
+            if (project := registry.projects.get(name)) is not None
+            else {"name": name, "root": None, "board": None, "error": str(registry.refused[name])}
+            for name in registry.names
+        ]
+        lines = [f"  {p['name']}  {p['error'] or p['root']}" for p in found]
+        return _done(args, found, "\n".join(lines) or "(no projects)")
+    return _check_projects(args, registry)
+
+
+def _add_project(args: argparse.Namespace, places: Places) -> int:
+    given = {
+        "use_database": args.database is not None,
+        "database_path": Path(args.database) if args.database else None,
+    }
+    projects.new_settings(places, args.name, args.root, args.prefix, **given)  # before a folder is made
+    with projects.registering(places):
+        project = projects.add_project(places, args.name, args.root, args.prefix, adopt=args.adopt, **given)
+        try:
+            made = projects.init_board(project, places, adopt=args.adopt)
+        except (TaskCoreError, OSError) as exc:
+            raise ProjectChoiceError(
+                f"project {args.name} was added, but its board was not made: {exc}\n"
+                f"When that is solved: sessionbay taskctl project init {args.name}"
+            ) from exc
+    return _done(
+        args,
+        {"name": project.name, "settings": str(places.file(args.name)), "board": _place(project), **_found(made)},
+        f"added project {project.name}, with its board at {_place(project)}{_with_tickets(made)}",
+    )
+
+
+def _import(args: argparse.Namespace, places: Places) -> int:
+    if args.undo and args.database is not None:
+        raise ProjectChoiceError("--database is for the way into a database, not for --undo")
+    if args.undo:
+        answer = importing.undo(places, args.name, apply=args.apply)
+    else:
+        path = Path(args.database) if args.database is not None else None
+        answer = importing.import_board(places, args.name, path=path, apply=args.apply)
+    _done(args, answer, move_text(answer, undo=args.undo))
+    return EXIT_OK if answer["ok"] else EXIT_ERROR
+
+
+def _found(made: projects.Made) -> dict[str, int]:
+    return {} if made.tickets is None else {"tickets": made.tickets}
+
+
+def _with_tickets(made: projects.Made) -> str:
+    return "" if made.tickets is None else f", which was there with {made.tickets} ticket(s)"
+
+
+def _check_projects(args: argparse.Namespace, registry: Registry) -> int:
+    found = {
+        name: projects.problems(registry.projects[name], registry)
+        if name in registry.projects else [str(registry.refused[name])]
+        for name in projects.names_or_all(registry, args.name)
+    }
+    lines = [
+        f"  {name}  {'ok' if not problems else '; '.join(problems)}" for name, problems in found.items()
+    ]
+    _done(args, found, "\n".join(lines) or "(no projects)")
+    return EXIT_ERROR if any(found.values()) else EXIT_OK
+
+
+def _place(project: Project) -> str:
+    return str(project.sqlite_path if project.sqlite_path and project.backend != "files" else project.tasks_dir)
+
+
+def _done(args: argparse.Namespace, data: Any, text: str) -> int:
+    print(json.dumps({"ok": True, "data": data}, indent=2) if args.use_json else text)
+    return EXIT_OK
+
+
+def _check_branch(project: Project, args: argparse.Namespace) -> int:
+    """About the caller's folder, not the project's: "may I file a ticket here?" """
+    path = Path(args.path).resolve() if args.path else Path.cwd()
+    verdict = check_branch(path, project.files.branch)
+    if args.use_json:
+        print(json.dumps({"ok": True, "data": verdict}, indent=2))
+    elif verdict["on_branch"]:
+        print(f"on {verdict['branch']}")
+    else:
+        print(verdict["message"], file=sys.stderr)
+    return verdict["exit_code"]
+
+
+_INSTALL_SERVER = "run sessionbay tasks install --mcp"
+
+
+def _serve(project: Project, places: Places) -> int:
+    if os.environ.get(projects.SERVER_ENV) != "1":
+        # Another Python may have packages of the same name in other versions.
+        raise TaskCoreError(f"the MCP server's packages are not installed: {_INSTALL_SERVER}")
+    try:
+        from sessionbay_tasks.mcp_server import serve
+    except ModuleNotFoundError as exc:
+        if (exc.name or "").startswith("sessionbay_tasks"):
+            raise
+        raise TaskCoreError(
+            f"the MCP server's packages are not installed ({exc.name}): {_INSTALL_SERVER}"
+        ) from exc
+
+    def check() -> None:
+        # The tools were described from the settings, so others need another server.
+        Registry.read(places).choose(project.name, project.root)
+        if projects.settings_changed(project, places):
+            raise ProjectChoiceError(
+                f"the settings of project {project.name} have changed: start the MCP server again"
+            )
+
+    serve(project, lambda: projects.open_backend(project, places), check)
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------- main
+
+
+def _leading_options(argv: list[str]) -> tuple[str | None, bool, list[str]]:
+    """``--project`` and ``--json`` before the command, and the rest. The project is needed
+    first, as the other options depend on it."""
+    name, use_json, i = None, False, 0
+    while i < len(argv):
+        if argv[i] == "--json":
+            use_json = True
+        elif argv[i].startswith("--project="):
+            name = argv[i].partition("=")[2]
+        elif argv[i] == "--project" and i + 1 < len(argv):
+            i += 1
+            name = argv[i]
+        else:
+            break
+        i += 1
+    return name, use_json, argv[i:]
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    name, use_json, rest = _leading_options(argv)
+    try:
+        if rest and rest[0] == "project":
+            return _project_command(build_parser(None).parse_args(argv))
+        project = _choose(name, rest)
+        args = build_parser(project).parse_args(argv)
+        # The parser takes an option's short forms, which were not seen above.
+        if project is None or args.project != name:
+            raise ProjectChoiceError("give --project in full, before the command")
+        return _run(project, args)
+    except TaskCoreError as exc:
+        return _fail(str(exc), EXIT_NOT_FOUND if isinstance(exc, TicketNotFound) else EXIT_ERROR, use_json)
+    except (KeyError, ValueError, TypeError) as exc:
+        return _fail(f"invalid arguments: {exc}" if use_json else str(exc), EXIT_ERROR, use_json)
+    except OSError as exc:
+        return _fail(str(exc), EXIT_ERROR, use_json)
+
+
+def _choose(name: str | None, rest: list[str]) -> Project | None:
+    """The project, or None when the parser only has to show help or what is wrong."""
+    helping = not rest or rest[0].startswith("-") or any(arg in ("-h", "--help") for arg in rest)
+    try:
+        return Registry.read(Places.from_environment()).choose(
+            name, Path.cwd(), os.environ.get(projects.PROJECT_ENV) or None
+        )
+    except TaskCoreError:
+        if helping:
+            return None
+        raise
+
+
+def _run(project: Project, args: argparse.Namespace) -> int:
+    if args.command == "check-branch":
+        return _check_branch(project, args)
+    places = Places.from_environment()
+    if args.command == "mcp":
+        return _serve(project, places)
+    try:
+        backend = projects.open_backend(project, places)
+    except TaskCoreError as exc:
+        return _fail(f"failed to open task backend: {exc}", EXIT_ERROR, args.use_json)
+    exit_code, data = COMMANDS[args.command](backend, args)
+    if args.use_json:
+        print(json.dumps({"ok": True, "data": data}, indent=2))
+    else:
+        print_answer(project, args.command, data)
+    return exit_code
+
+
+def _fail(message: str, exit_code: int, use_json: bool) -> int:
+    if use_json:
+        print(json.dumps({"ok": False, "error": message}))
+    else:
+        print(f"error: {message}", file=sys.stderr)
+    return exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

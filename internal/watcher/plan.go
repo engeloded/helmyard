@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 // claudePlanNotice is in what Claude says when its dialog about a plan is open.

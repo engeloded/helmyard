@@ -107,7 +107,7 @@ export function OwnSettings({ agents, disabled, chosen, onChoose }: Props) {
         <h3 id={`${OWN_SETTINGS}-title`} className="text-base font-semibold tracking-[-0.01em]">
           The agents’ own settings
         </h3>
-        <p className="max-w-prose text-sm text-muted-foreground">They hold for every session on this machine, also outside Helmyard. A project’s own settings count more.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">They hold for every session on this machine, also outside SessionBay. A project’s own settings count more.</p>
       </div>
 
       {!config && !failure && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Asking the agents for their settings…</p>}

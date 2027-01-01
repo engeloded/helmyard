@@ -10,7 +10,7 @@ from test_report import MODULE
 
 class GoShardTest(unittest.TestCase):
     def test_package_bins_cover_the_inventory_in_any_input_order(self):
-        names = ["cmd/helmyard", "internal/api", "internal/new", "internal/chat"]
+        names = ["cmd/sessionbay", "internal/api", "internal/new", "internal/chat"]
         groups = balanced_packages(names)
         self.assertEqual(groups, balanced_packages(reversed(names)))
         self.assertCountEqual([package for group in groups for package in group],

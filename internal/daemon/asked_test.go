@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 func TestUnconfirmedCodexPermissionHoldsDelivery(t *testing.T) {

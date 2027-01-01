@@ -7,9 +7,9 @@ import (
 	"log"
 	"sync"
 
-	"github.com/engeloded/helmyard/internal/guard"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // Run reopens the sessions that wait for it and returns when each is settled, or when ctx

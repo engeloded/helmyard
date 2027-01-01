@@ -12,11 +12,11 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from helmyard_tasks import database
-from helmyard_tasks.backend import TaskBackend
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.sqlite_backend import SqliteBackend
-from helmyard_tasks.model import Ticket
+from sessionbay_tasks import database
+from sessionbay_tasks.backend import TaskBackend
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.sqlite_backend import SqliteBackend
+from sessionbay_tasks.model import Ticket
 from tests.support import demo_project, make_checkout, make_ticket
 
 TODAY = "2026-12-26"

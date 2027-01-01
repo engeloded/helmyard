@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // codexFiles is config.toml. Codex reads and writes it itself, through its app-server: it keeps the
@@ -47,7 +47,7 @@ func (c codexFiles) now(ctx context.Context) codexNow {
 		return err
 	})
 	if err != nil {
-		out.Problem = "Codex cannot read this file" + lineIn(err) + ", or this version cannot tell its configuration. Start codex on the machine that runs Helmyard to see more."
+		out.Problem = "Codex cannot read this file" + lineIn(err) + ", or this version cannot tell its configuration. Start codex on the machine that runs SessionBay to see more."
 		return out
 	}
 	out.Models = modelsOf(ctx, c.catalog, store.HarnessCodex)

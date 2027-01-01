@@ -9,10 +9,10 @@ import threading
 
 import pytest
 
-from helmyard_tasks.catalog import CatalogError, TestLabelRule
-from helmyard_tasks.errors import InvalidTransitionError, NotAnEpicError, TicketNotFound
-from helmyard_tasks.labels import LabelRules
-from helmyard_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
+from sessionbay_tasks.catalog import CatalogError, TestLabelRule
+from sessionbay_tasks.errors import InvalidTransitionError, NotAnEpicError, TicketNotFound
+from sessionbay_tasks.labels import LabelRules
+from sessionbay_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
 from tests.stores import TODAY, new, put
 from tests.support import AXES, label_command, make_ticket, render_ticket
 

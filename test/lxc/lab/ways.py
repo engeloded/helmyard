@@ -22,11 +22,11 @@ def nothing_there(part, server):
 
 
 def installed(part, world, server=None, answer=ENTER):
-    """A new user with Helmyard, and the question answered with Enter."""
+    """A new user with SessionBay, and the question answered with Enter."""
     server = server or world.server
     server.new_user(world.laptop)
     shown = world.laptop.install(server, (WAY, answer))
-    part.need(shown.ends(0) and server.is_up(), "Helmyard is installed and runs", shown.text)
+    part.need(shown.ends(0) and server.is_up(), "SessionBay is installed and runs", shown.text)
     return shown
 
 
@@ -36,7 +36,7 @@ def answers(server):
 
 
 def opened(part, world, server=None):
-    """A new user with Helmyard, opened at the server's address by the question."""
+    """A new user with SessionBay, opened at the server's address by the question."""
     server = server or world.server
     server.new_user(world.laptop)
     shown = world.laptop.install(server, *answers(server))
@@ -45,8 +45,8 @@ def opened(part, world, server=None):
 
 
 def through_ssh(part, laptop, server, **more):
-    """Has "helmyard network" print the ways through SSH: the lasting tunnel and the one for now."""
-    shown = laptop.ssh(server, "~/.local/bin/helmyard network", (WAY, "2" + ENTER), **more)
+    """Has "sessionbay network" print the ways through SSH: the lasting tunnel and the one for now."""
+    shown = laptop.ssh(server, "~/.local/bin/sessionbay network", (WAY, "2" + ENTER), **more)
     part.need(shown.line("ssh "), "it prints commands for ssh", shown.text)
     shown.lasting, shown.for_now = shown.line("ssh ", shown.line("ssh ").split()[-1]), shown.line("ssh -N ")
     part.need("| sh -s -- " in shown.lasting and shown.for_now, "it prints the lasting tunnel and the one for now", shown.text)
@@ -54,4 +54,4 @@ def through_ssh(part, laptop, server, **more):
 
 
 def login_link(laptop, server):
-    return laptop.ssh(server, "~/.local/bin/helmyard login").link
+    return laptop.ssh(server, "~/.local/bin/sessionbay login").link

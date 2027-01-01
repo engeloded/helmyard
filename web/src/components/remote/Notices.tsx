@@ -9,7 +9,7 @@ export function Notices({ status, id, children }: { status: RemoteStatus; id?: s
       {children}
       <p>Whoever logs in at the address can run programs on this computer as you. On a computer of an employer, you need its permission.</p>
       {servers > 0 && <p>A login here also reaches your {servers === 1 ? 'connected server' : `${servers} connected servers`}.</p>}
-      {!status.restart.available && status.restart.how && <p className="[overflow-wrap:anywhere]">Helmyard cannot restart itself here. After saving: {status.restart.how}.</p>}
+      {!status.restart.available && status.restart.how && <p className="[overflow-wrap:anywhere]">SessionBay cannot restart itself here. After saving: {status.restart.how}.</p>}
     </div>
   )
 }

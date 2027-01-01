@@ -18,12 +18,12 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
-// farBell is another Helmyard with a bell, sessions that wait, and nothing else.
+// farBell is another SessionBay with a bell, sessions that wait, and nothing else.
 type farBell struct {
 	t    *testing.T
 	http *httptest.Server
@@ -97,7 +97,7 @@ func bellOf(id uint64, key string) notifier.Bell {
 	return notifier.Bell{ID: id, Key: key, Asks: marker.Question, Title: key + " needs you", SessionID: "conv", LedgerID: "row", Timestamp: time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)}
 }
 
-// here is this Helmyard: a real ledger, bell and notifier, and a device that notes what it is sent.
+// here is this SessionBay: a real ledger, bell and notifier, and a device that notes what it is sent.
 type here struct {
 	t      *testing.T
 	far    *farBell

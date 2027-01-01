@@ -79,7 +79,7 @@ it('shows the PR in the Git panel and allows manual replacement and removal', as
   await screen.findByRole('link', { name: 'Open on GitHub' })
   expect(external()).toHaveAttribute('href', created)
   expect(external()).toHaveAttribute('target', '_blank')
-  expect(screen.getByRole('link', { name: 'Open in Helmyard' })).toHaveAttribute('href', `/pulls?pr=${encodeURIComponent(created)}`)
+  expect(screen.getByRole('link', { name: 'Open in SessionBay' })).toHaveAttribute('href', `/pulls?pr=${encodeURIComponent(created)}`)
   fireEvent.click(screen.getByRole('button', { name: 'Replace PR' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'GitHub PR URL' }), { target: { value: replaced } })
   fireEvent.click(screen.getByRole('button', { name: 'Save PR' }))

@@ -1,14 +1,14 @@
 #!/bin/sh
-# Inside the machine, as root: a proxy with https in front of Helmyard at the port $1, as a user would run one.
-# helmyard.test leads there, and two names do not as they should: hidden.test hides the name of the host, and
+# Inside the machine, as root: a proxy with https in front of SessionBay at the port $1, as a user would run one.
+# sessionbay.test leads there, and two names do not as they should: hidden.test hides the name of the host, and
 # other.test is something else.
 set -eu
-echo '127.0.0.1 helmyard.test hidden.test other.test' >>/etc/hosts
+echo '127.0.0.1 sessionbay.test hidden.test other.test' >>/etc/hosts
 cat >/etc/caddy/Caddyfile <<END
 {
 	local_certs
 }
-helmyard.test {
+sessionbay.test {
 	reverse_proxy 127.0.0.1:$1
 }
 hidden.test {

@@ -3,7 +3,7 @@ import { getBrowserRuntime, installBrowserRuntime, removeBrowserRuntime, type Br
 import { errorMessage } from '@/lib/errorMessage'
 import { IN_PANE } from '@/lib/workspace/pane'
 
-const RUNTIME_CHANGE = 'helmyard:browser-runtime-change'
+const RUNTIME_CHANGE = 'sessionbay:browser-runtime-change'
 type RuntimeChange = Promise<{ runtime?: BrowserRuntime; failure: string }>
 
 // The pane's parent is same-origin. Use its event target so a change is seen by

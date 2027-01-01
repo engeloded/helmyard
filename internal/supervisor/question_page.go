@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // ownWords is what the line for the user's own words shows before there are any.

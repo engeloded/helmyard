@@ -466,8 +466,8 @@ export function useTerminalConnection({
 
     xtermRef.current = term;
     // For the E2E tests and the browser's console: the terminal, and the sender of its touch keys.
-    (window as unknown as { __helmyardXterm?: typeof term }).__helmyardXterm = term;
-    (window as unknown as { __helmyardSendBytes?: WebTerminalSendBytes }).__helmyardSendBytes =
+    (window as unknown as { __sessionbayXterm?: typeof term }).__sessionbayXterm = term;
+    (window as unknown as { __sessionbaySendBytes?: WebTerminalSendBytes }).__sessionbaySendBytes =
       sendKeys;
 
     sendResize();
@@ -524,8 +524,8 @@ export function useTerminalConnection({
       dropHeldOutput();
       detachShortcuts();
       term.dispose();
-      delete (window as unknown as { __helmyardXterm?: unknown }).__helmyardXterm;
-      delete (window as unknown as { __helmyardSendBytes?: unknown }).__helmyardSendBytes;
+      delete (window as unknown as { __sessionbayXterm?: unknown }).__sessionbayXterm;
+      delete (window as unknown as { __sessionbaySendBytes?: unknown }).__sessionbaySendBytes;
     };
   }, [
     welcomeMessage,

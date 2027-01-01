@@ -11,13 +11,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/guard"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 const (
@@ -52,7 +52,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if tunnel := d.api.TunnelHandler(); tunnel != nil {
 		// Without it the address does not lead here, and everything else goes on.
 		if listener, err := remote.ListenTunnel(d.dataDir); err != nil {
-			log.Printf("daemon: warning: the tunnel of the remote access cannot reach Helmyard: %v", err)
+			log.Printf("daemon: warning: the tunnel of the remote access cannot reach SessionBay: %v", err)
 		} else {
 			through := &http.Server{Handler: guard.Handler(tunnel), ReadHeaderTimeout: headerTimeout}
 			servers = append(servers, through)

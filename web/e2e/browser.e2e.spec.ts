@@ -103,7 +103,7 @@ test('opens the stream in a restored Browser tab only when selected and only wit
   })
   await page.addInitScript(() => {
     if (window.parent !== window) return
-    sessionStorage.setItem('helmyard-workspace', JSON.stringify({
+    sessionStorage.setItem('sessionbay-workspace', JSON.stringify({
       current: 2, first: 1,
       tabs: [{ id: 2, number: 1, tree: 1, focused: 1 }, { id: 4, number: 2, tree: 3, focused: 3 }],
       panes: { '1': { href: '/' }, '3': { href: '/browser' } },
@@ -138,7 +138,7 @@ test('keeps Browser out of the split picker and gates the direct URL without Chr
   await picker(page).fill('Browser')
   await expect(page.getByRole('option', { name: 'Browser', exact: true })).toHaveCount(0)
 
-  await page.evaluate(() => sessionStorage.removeItem('helmyard-workspace'))
+  await page.evaluate(() => sessionStorage.removeItem('sessionbay-workspace'))
   await page.goto(baseURL + '/browser')
   await expect(page.getByRole('link', { name: 'Manage Chromium in Settings' })).toBeVisible()
   await page.getByRole('link', { name: 'Manage Chromium in Settings' }).click()

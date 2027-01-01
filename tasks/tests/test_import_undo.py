@@ -9,7 +9,7 @@ from contextlib import closing
 
 import pytest
 
-from helmyard_tasks import projects
+from sessionbay_tasks import projects
 from tests.support import git, make_checkout
 from tests.support_import import board, document, full  # noqa: F401  (fixtures)
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)

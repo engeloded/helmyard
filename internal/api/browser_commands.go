@@ -5,7 +5,7 @@ import (
 	"math"
 	"sync"
 
-	nativebrowser "github.com/engeloded/helmyard/internal/browser"
+	nativebrowser "github.com/engeloded/sessionbay/internal/browser"
 )
 
 type browserCommandRequest struct {

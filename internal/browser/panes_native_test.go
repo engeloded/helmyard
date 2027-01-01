@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 func nativePanes(t *testing.T, data string) {

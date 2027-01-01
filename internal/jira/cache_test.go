@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/jira/jiratest"
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
 )
 
 type world struct {

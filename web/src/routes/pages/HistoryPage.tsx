@@ -129,7 +129,7 @@ export function HistoryPage() {
 
       {data?.left_out ? (
         <p className="px-1.5 text-sm text-muted-foreground">
-          {plural(data.left_out, 'session')} on this page {data.left_out === 1 ? 'is' : 'are'} of a kind that this Helmyard does not know. Update this one to see{' '}
+          {plural(data.left_out, 'session')} on this page {data.left_out === 1 ? 'is' : 'are'} of a kind that this SessionBay does not know. Update this one to see{' '}
           {data.left_out === 1 ? 'it' : 'them'}.
         </p>
       ) : null}

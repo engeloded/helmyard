@@ -1,4 +1,4 @@
-// Package peer is the link between two Helmyards: the one that the user opens, the hub, and one that
+// Package peer is the link between two SessionBays: the one that the user opens, the hub, and one that
 // it reaches. The hub opens a two-way stream of bytes to a bridge on the other machine. The bridge
 // says who it is, and from then on carries the hub's requests to its own daemon, and nothing else.
 //
@@ -11,10 +11,10 @@ import (
 	"slices"
 )
 
-// APILevel is raised when a route below, or what it takes or gives, changes so that a Helmyard of
+// APILevel is raised when a route below, or what it takes or gives, changes so that a SessionBay of
 // the level before could not go along. The hub only reads from a server of another level.
 //
-// Optional routes such as seen, restart and git/pull do not raise it: an older Helmyard goes
+// Optional routes such as seen, restart and git/pull do not raise it: an older SessionBay goes
 // along without them, while a raise would cut every mixed pair down to the live list.
 const APILevel = 1
 
@@ -103,11 +103,11 @@ func Forwarded() []string { return slices.Clone(forwarded) }
 // the bridge and by the daemon behind it.
 func Routes() []string { return slices.Concat(forwarded, live) }
 
-// IsLiveList reports whether path gives what runs now. That only ever gains fields, so a Helmyard of
+// IsLiveList reports whether path gives what runs now. That only ever gains fields, so a SessionBay of
 // any level can read it.
 func IsLiveList(path string) bool { return path == "/api/ws" || path == "/api/sessions/derived" }
 
-// ForAnyLevel reports whether a Helmyard of any level can be asked for path: the live list, and the
+// ForAnyLevel reports whether a SessionBay of any level can be asked for path: the live list, and the
 // update that ends the difference. Those only ever gain fields.
 func ForAnyLevel(path string) bool {
 	return IsLiveList(path) || path == "/api/update" || path == "/api/update/check"
@@ -120,7 +120,7 @@ func Only(routes []string, next http.Handler) http.Handler {
 		mux.Handle(route, next)
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-		refuse(w, http.StatusForbidden, "not_forwarded", "this is not open to another Helmyard")
+		refuse(w, http.StatusForbidden, "not_forwarded", "this is not open to another SessionBay")
 	})
 	return mux
 }

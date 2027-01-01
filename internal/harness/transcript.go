@@ -1,6 +1,6 @@
 package harness
 
-import "github.com/engeloded/helmyard/internal/store"
+import "github.com/engeloded/sessionbay/internal/store"
 
 // TranscriptFormat names the line format of an agent's transcripts.
 type TranscriptFormat string

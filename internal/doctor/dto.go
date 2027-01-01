@@ -1,6 +1,6 @@
 package doctor
 
-import "github.com/engeloded/helmyard/internal/store"
+import "github.com/engeloded/sessionbay/internal/store"
 
 // Running is what a daemon says of itself in healthz.
 type Running struct {
@@ -22,7 +22,7 @@ type Diagnostics struct {
 }
 
 // AgentVersion is one program of Claude Code or Codex, and the newest version of it that
-// Helmyard was tested with.
+// SessionBay was tested with.
 type AgentVersion struct {
 	Harness store.Harness `json:"harness"`
 	Program string        `json:"program"`

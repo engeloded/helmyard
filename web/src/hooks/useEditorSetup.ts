@@ -35,7 +35,7 @@ export function useEditorSetup(refresh = '') {
       setSetup(await ask())
       setFailure(null)
     } catch (error) {
-      // What the page shows can be old: another page began something, or Helmyard was updated.
+      // What the page shows can be old: another page began something, or SessionBay was updated.
       await load()
       setFailure(errorMessage(error))
     } finally {

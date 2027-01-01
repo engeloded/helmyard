@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Options is what one start of an agent asks for.

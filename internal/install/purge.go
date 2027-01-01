@@ -10,16 +10,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tasks"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 var (
-	// dataEntries are all that Helmyard makes in its data folder.
+	// dataEntries are all that SessionBay makes in its data folder.
 	dataEntries = []string{
 		"ledger.db", "ledger.db-wal", "ledger.db-shm", "ledger.db-journal", "ledger.db.lock",
 		"token", "browser-host", "draft-key", "server-id", remote.RecordFile, remote.UndoFile, remote.TunnelFolder, "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "setup-open.json", "processes.json",
@@ -35,7 +35,7 @@ var (
 	configEntries = []string{"config.yaml", "jira-token"}
 )
 
-// purgeFolder is a folder of which --purge deletes what is Helmyard's.
+// purgeFolder is a folder of which --purge deletes what is SessionBay's.
 type purgeFolder struct {
 	// path is what the settings say, and real where it is once links are followed.
 	path, real string
@@ -53,7 +53,7 @@ func newPurgeFolder(path string, names, temporary []string) (purgeFolder, error)
 	return purgeFolder{path: path, real: real, names: names, temporary: temporary}, err
 }
 
-// entries are the names in the folder, those of Helmyard and the others.
+// entries are the names in the folder, those of SessionBay and the others.
 func (f purgeFolder) entries() (own, others []string, err error) {
 	entries, err := os.ReadDir(f.real)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -80,7 +80,7 @@ type purge struct {
 }
 
 // tasksFolder is the ticket engine's part of the data or the configuration, nil without one.
-// The engine and the settings of its projects are Helmyard's. A link is not followed.
+// The engine and the settings of its projects are SessionBay's. A link is not followed.
 func tasksFolder(parent string, own func(folder string) ([]string, error)) (*purgeFolder, error) {
 	path := tasks.Dir(parent) // it has the same name in both
 	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
@@ -168,7 +168,7 @@ func (h *Host) showFolder(all *purge, folder purgeFolder) error {
 	}
 	h.say("  in %s: %s", at, cmp.Or(strings.Join(own, ", "), "nothing"))
 	if len(others) > 0 {
-		h.say("    not Helmyard's, so it stays: %s", strings.Join(others, ", "))
+		h.say("    not SessionBay's, so it stays: %s", strings.Join(others, ", "))
 	}
 	for _, name := range own {
 		all.link(filepath.Join(folder.real, name))
@@ -198,7 +198,7 @@ func (d *purge) link(path string) {
 	}
 }
 
-// delete removes what is Helmyard's, except the manifest: with it an uninstall that is cut off
+// delete removes what is SessionBay's, except the manifest: with it an uninstall that is cut off
 // can be run again.
 func (d *purge) delete() error {
 	for _, folder := range d.folders {

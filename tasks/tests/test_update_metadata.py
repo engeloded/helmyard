@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-import helmyard_tasks.files_backend as files_backend_module
+import sessionbay_tasks.files_backend as files_backend_module
 
-from helmyard_tasks import git
-from helmyard_tasks.errors import CommitError, DirtyTreeError
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.model import Priority, TicketStatus
+from sessionbay_tasks import git
+from sessionbay_tasks.errors import CommitError, DirtyTreeError
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.model import Priority, TicketStatus
 from tests.support import files_backend, make_ticket, write_ticket_file
 
 

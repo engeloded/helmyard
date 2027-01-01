@@ -24,7 +24,7 @@ func webInstall(t *testing.T, address string, programs ...string) (out, calls st
 		write(t, filepath.Join(stub, name), "#!/bin/sh\necho \""+name+" $*\" >> \"$CALLS\"\nexit 1\n", 0o700)
 	}
 	cmd := exec.Command("/bin/sh", installer(t, dir, ""))
-	cmd.Env = []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=" + stub, "CALLS=" + log, "HELMYARD_RELEASES_URL=" + address}
+	cmd.Env = []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=" + stub, "CALLS=" + log, "SESSIONBAY_RELEASES_URL=" + address}
 	raw, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("it installed something: %s", raw)
@@ -64,7 +64,7 @@ func TestTheStatusOfTheInstaller(t *testing.T) {
 		releases := filepath.Join(dir, "releases")
 		check(t, os.Mkdir(releases, 0o700))
 		for _, system := range []string{"darwin-amd64", "darwin-arm64", "linux-amd64"} {
-			name := "helmyard-1.2.3-" + system
+			name := "sessionbay-1.2.3-" + system
 			check(t, os.Mkdir(filepath.Join(dir, name), 0o700))
 			write(t, filepath.Join(dir, name, "install.sh"), "exit "+status+"\n", 0o700)
 			out, err := exec.Command("tar", "-czf", filepath.Join(releases, name+".tar.gz"), "-C", dir, name).CombinedOutput()
@@ -83,7 +83,7 @@ case $3 in
 esac
 `, 0o700)
 		cmd := exec.Command("/bin/sh", installer(t, dir, ""))
-		cmd.Env = []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=" + stub + ":" + os.Getenv("PATH"), "RELEASES=" + releases, "HELMYARD_RELEASES_URL=http://127.0.0.1:8000"}
+		cmd.Env = []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=" + stub + ":" + os.Getenv("PATH"), "RELEASES=" + releases, "SESSIONBAY_RELEASES_URL=http://127.0.0.1:8000"}
 		raw, _ := cmd.CombinedOutput()
 		if got := strconv.Itoa(cmd.ProcessState.ExitCode()); got != status || strings.Contains(string(raw), "was not installed") == isInstalled {
 			t.Errorf("%s, not %s: %s", got, status, raw)

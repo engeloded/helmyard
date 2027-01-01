@@ -2,7 +2,7 @@ import type { ListServer } from './useSessionSource'
 import { browserChoice } from '@/lib/browserChoice'
 
 const ALL = '*'
-export const filterChoice = browserChoice<string>('helmyard-server-filter', ALL, () => true)
+export const filterChoice = browserChoice<string>('sessionbay-server-filter', ALL, () => true)
 
 /** useServerFilter is the server whose sessions the list shows, null for all. One that is gone hides
  *  nothing. */

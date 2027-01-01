@@ -25,7 +25,7 @@ export async function authenticate(page: Page) {
   return state
 }
 
-/** A code of "helmyard login", as the user gets it. */
+/** A code of "sessionbay login", as the user gets it. */
 export function loginCode(): { code: string; links: string[] } {
   const { bin, env } = loadState()
   return JSON.parse(cp.execFileSync(bin, ['login', '--json'], { env }).toString()) as { code: string; links: string[] }
@@ -40,11 +40,11 @@ export interface SessionRow {
 /** The daemon's API as the command line reaches it, with the token of the run. */
 export function daemonApi() {
   const { apiURL, env } = loadState()
-  const token = fs.readFileSync(path.join(env.HELMYARD_DATA_DIR, 'token'), 'utf8').trim()
+  const token = fs.readFileSync(path.join(env.SESSIONBAY_DATA_DIR, 'token'), 'utf8').trim()
   const request = async <T>(method: string, route: string, body?: unknown): Promise<T> => {
     const answer = await fetch(`${apiURL}/api${route}`, {
       method,
-      headers: { 'X-Helmyard-Token': token, 'Content-Type': 'application/json' },
+      headers: { 'X-SessionBay-Token': token, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     const text = await answer.text()
@@ -76,7 +76,7 @@ export async function showTerminal(page: Page) {
 
 /** Has the browser open these sessions as their terminal, as one does where the user chose that. */
 export const inTerminal = (page: Pick<Page, 'addInitScript'>, ...sessions: { id: string }[]) =>
-  page.addInitScript((ids) => localStorage.setItem('helmyard-session-views', JSON.stringify(ids.map((id) => [id, 'terminal']))), sessions.map((s) => s.id))
+  page.addInitScript((ids) => localStorage.setItem('sessionbay-session-views', JSON.stringify(ids.map((id) => [id, 'terminal']))), sessions.map((s) => s.id))
 
 export const kill = (id: string) => daemonApi().post(`/sessions/${id}/kill`)
 

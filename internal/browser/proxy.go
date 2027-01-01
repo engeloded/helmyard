@@ -62,7 +62,7 @@ func (p *childProxy) close() {
 func (p *childProxy) serve(forward http.Handler, w http.ResponseWriter, r *http.Request) {
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("browser:"+p.password))
 	if subtle.ConstantTimeCompare([]byte(auth), []byte(r.Header.Get("Proxy-Authorization"))) != 1 {
-		w.Header().Set("Proxy-Authenticate", `Basic realm="Helmyard Browser"`)
+		w.Header().Set("Proxy-Authenticate", `Basic realm="SessionBay Browser"`)
 		w.WriteHeader(http.StatusProxyAuthRequired)
 		return
 	}

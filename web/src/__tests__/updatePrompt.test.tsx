@@ -41,7 +41,7 @@ describe('The offer of a new release', () => {
     expect(screen.queryByText(/is available/)).toBeNull()
     rerender(<Page update={status()} />)
     rerender(<Page update={status()} />)
-    expect(screen.getAllByText('Helmyard 1.1.0 is available')).toHaveLength(1)
+    expect(screen.getAllByText('SessionBay 1.1.0 is available')).toHaveLength(1)
     const notes = screen.getByRole('link', { name: 'Release notes' })
     expect(notes).toHaveAttribute('href', NOTES)
     expect(notes).toHaveAttribute('target', '_blank')
@@ -50,15 +50,15 @@ describe('The offer of a new release', () => {
 
     await click('Update')
     expect(api.startUpdate).toHaveBeenCalledExactlyOnceWith('1.1.0')
-    expect(screen.queryByText('Helmyard 1.1.0 is available')).toBeNull()
+    expect(screen.queryByText('SessionBay 1.1.0 is available')).toBeNull()
     // Read before the click: an earlier update that failed is not this one.
     rerender(<Page update={status({ job: job('failed', { to: '1.0.9', started_at: '2029-01-01T00:00:00Z' }) })} />)
     expect(screen.getByText('Starting the update to 1.1.0…')).toBeInTheDocument()
     rerender(<Page update={status({ job: job('installing') })} />)
-    expect(screen.getByText('Installing Helmyard 1.1.0…')).toBeInTheDocument()
+    expect(screen.getByText('Installing SessionBay 1.1.0…')).toBeInTheDocument()
     rerender(<Page update={{ current: '1.1.0', check: true, job: job('done') }} />)
-    expect(screen.getByText('Helmyard was updated to 1.1.0')).toBeInTheDocument()
-    expect(screen.queryByText('Installing Helmyard 1.1.0…')).toBeNull()
+    expect(screen.getByText('SessionBay was updated to 1.1.0')).toBeInTheDocument()
+    expect(screen.queryByText('Installing SessionBay 1.1.0…')).toBeNull()
   })
 
   it.each(['Later', 'Dismiss'])('is made once for each version, after %s', async (answer) => {
@@ -70,21 +70,21 @@ describe('The offer of a new release', () => {
     const { rerender } = render(<Page update={status()} />)
     expect(screen.queryByText(/is available/)).toBeNull()
     rerender(<Page update={status({ offer: { version: '1.2.0', notes: NOTES } })} />)
-    expect(screen.getByText('Helmyard 1.2.0 is available')).toBeInTheDocument()
+    expect(screen.getByText('SessionBay 1.2.0 is available')).toBeInTheDocument()
   })
 
   it('says why an update went back, and does not offer that version again', () => {
     const { rerender } = render(<Page update={status({ job: job('going_back') })} />)
-    expect(screen.getByText('Going back to Helmyard 1.0.0…')).toBeInTheDocument()
+    expect(screen.getByText('Going back to SessionBay 1.0.0…')).toBeInTheDocument()
     rerender(<Page update={status({ job: job('went_back', { error: 'the service did not start' }) })} />)
-    expect(screen.getByText('Helmyard 1.1.0 did not work, so 1.0.0 runs again')).toBeInTheDocument()
+    expect(screen.getByText('SessionBay 1.1.0 did not work, so 1.0.0 runs again')).toBeInTheDocument()
     expect(screen.getByText('the service did not start')).toBeInTheDocument()
     expect(screen.queryByText(/is available/)).toBeNull()
   })
 
-  it('has no button where Helmyard cannot update itself, and tells a refusal', async () => {
-    const { unmount } = render(<Page update={status({ by_hand: 'run helmyard update' })} />)
-    expect(screen.getByText(/run helmyard update/)).toBeInTheDocument()
+  it('has no button where SessionBay cannot update itself, and tells a refusal', async () => {
+    const { unmount } = render(<Page update={status({ by_hand: 'run sessionbay update' })} />)
+    expect(screen.getByText(/run sessionbay update/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
     unmount()
     api.startUpdate.mockRejectedValue(new Error('another version is offered by now'))
@@ -98,14 +98,14 @@ describe('The version in the Settings', () => {
   it.each([{ version: '1.0.0' }, { version: '1.0.0', update: status() }])('links to the source and names the licence', (healthz) => {
     shell.healthz = healthz
     render(<UpdatePanel />)
-    expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://github.com/engeloded/helmyard')
+    expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://github.com/engeloded/sessionbay')
     expect(screen.getByText(/AGPL-3\.0/)).toBeInTheDocument()
   })
 
   it('has no button for a build from the source', () => {
     shell.healthz = { version: 'dev' }
     render(<UpdatePanel />)
-    expect(screen.getByText(/Helmyard dev/)).toBeInTheDocument()
+    expect(screen.getByText(/SessionBay dev/)).toBeInTheDocument()
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -113,7 +113,7 @@ describe('The version in the Settings', () => {
     const off = status({ offer: undefined, check: false })
     shell.healthz = { update: off }
     render(<UpdatePanel />)
-    expect(screen.getByText('Helmyard 1.0.0')).toBeInTheDocument()
+    expect(screen.getByText('SessionBay 1.0.0')).toBeInTheDocument()
     expect(screen.queryByText(/up to date/)).toBeNull()
     api.lookForUpdate.mockResolvedValue({ ...off, checked_at: new Date().toISOString() })
     await click('Check for updates')
@@ -142,13 +142,13 @@ describe('The version in the Settings', () => {
     expect(api.startUpdate).not.toHaveBeenCalled()
     await click('Update')
     expect(api.startUpdate).toHaveBeenCalledWith('1.1.0')
-    expect(screen.getByRole('status')).toHaveTextContent('Downloading Helmyard 1.1.0…')
+    expect(screen.getByRole('status')).toHaveTextContent('Downloading SessionBay 1.1.0…')
   })
 
   it('says why the last update failed and lets the user try again', () => {
     shell.healthz = { update: status({ job: job('failed', { error: 'offline' }) }) }
     render(<UpdatePanel />)
-    expect(screen.getByRole('alert')).toHaveTextContent('Helmyard was not updated to 1.1.0: offline')
+    expect(screen.getByRole('alert')).toHaveTextContent('SessionBay was not updated to 1.1.0: offline')
     expect(screen.getByRole('button', { name: 'Update to 1.1.0…' })).toBeEnabled()
   })
 })

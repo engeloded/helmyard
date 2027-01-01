@@ -1,7 +1,7 @@
 // Package update finds a newer release of the app, fetches it and keeps the record of an update.
 // What an update does to the machine is in package install.
 //
-// It asks one fixed place on the web, and says no more there than that some Helmyard asks. Nothing
+// It asks one fixed place on the web, and says no more there than that some SessionBay asks. Nothing
 // is installed by itself: the user approves one version, and that one is fetched.
 package update
 

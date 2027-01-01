@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 // ID is that of each tunnel that is made. Planted stands where the real program prints or keeps a secret.
@@ -22,7 +22,7 @@ const (
 	Planted = "made-up-and-never-to-be-shown"
 )
 
-// script knows the commands that Helmyard uses, and ends with an error at every other one. It answers in the
+// script knows the commands that SessionBay uses, and ends with an error at every other one. It answers in the
 // words of the real program. There is one tunnel at a time, and the first has ID.
 const script = `#!/bin/sh
 here=$(dirname "$0")
@@ -35,7 +35,7 @@ shift 5
 name=$(cat "$here/tunnel" 2>/dev/null)
 id=$(cat "$here/id" 2>/dev/null || echo ` + ID + `)
 case "$*" in
-"create --credentials-file "*" --output json helmyard-"*)
+"create --credentials-file "*" --output json sessionbay-"*)
 	[ -e "$3" ] && { echo "$3 already exists" >&2; exit 1; }
 	echo '{"TunnelSecret":"` + Planted + `"}' >"$3"
 	[ -e "$here/break" ] && { echo "no answer" >&2; exit 1; }
@@ -66,7 +66,7 @@ case "$*" in
 		echo "$id" >"$here/dns-$host"
 		echo "2030-01-02T03:04:05Z INF Added CNAME $host which will route to this tunnel tunnelID=$id" >&2
 	fi ;;
-"delete -f helmyard-"*)
+"delete -f sessionbay-"*)
 	[ "$name" = "$3" ] || { echo "there should only be 1 non-deleted Tunnel named $3" >&2; exit 1; }
 	rm "$here/tunnel" ;;
 "delete -f "*)

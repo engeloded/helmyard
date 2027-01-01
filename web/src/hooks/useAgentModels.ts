@@ -19,7 +19,7 @@ const DEFAULT = 'default'
 
 type Asked<T> = T | 'failed' | null
 
-/** The models of the agent: those that Helmyard's configuration lists, or else those that the
+/** The models of the agent: those that SessionBay's configuration lists, or else those that the
  *  installed program or the agent's gateway offers, as in the Settings. What the agent's own settings
  *  say is known of this server only. */
 export function useAgentModels(agent: Agent | undefined, server = ''): AgentModels {

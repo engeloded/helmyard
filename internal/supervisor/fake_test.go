@@ -18,11 +18,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/agentname"
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // The test program plays every other program too: the daemon's launch-exec, the agents and
@@ -89,7 +89,7 @@ func fakeAgent(converse func(args []string) string) {
 	cwd, err := syscall.Getwd() // os.Getwd would believe $PWD, which can hold a link
 	must(err)
 	start := agentStart{
-		PID: os.Getpid(), Args: os.Args[1:], Cwd: cwd, Session: os.Getenv("HELMYARD_SESSION_ID"), Run: os.Getenv("HELMYARD_RUN_ID"),
+		PID: os.Getpid(), Args: os.Args[1:], Cwd: cwd, Session: os.Getenv("SESSIONBAY_SESSION_ID"), Run: os.Getenv("SESSIONBAY_RUN_ID"),
 		Secret: os.Getenv(secretEnv), Path: os.Getenv("PATH"), Conversation: converse(os.Args[1:]),
 		ConfigDir: os.Getenv("CLAUDE_CONFIG_DIR") + os.Getenv("CODEX_HOME"),
 	}

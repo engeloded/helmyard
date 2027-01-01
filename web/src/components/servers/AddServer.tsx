@@ -56,7 +56,7 @@ function AddServerForm({ onClose }: { onClose: () => void }) {
         break
       case 'prompt':
         if (!canAnswerPrompt()) {
-          fail('Open Helmyard over HTTPS or on this machine to answer SSH prompts')
+          fail('Open SessionBay over HTTPS or on this machine to answer SSH prompts')
           break
         }
         setStep(event)
@@ -78,7 +78,7 @@ function AddServerForm({ onClose }: { onClose: () => void }) {
     try {
       connection.current = openServerEnrollment(draft, onEvent)
     } catch {
-      fail('Helmyard could not open the SSH setup connection')
+      fail('SessionBay could not open the SSH setup connection')
     }
   }
   const reply = (answer: EnrollmentReply) => {
@@ -89,7 +89,7 @@ function AddServerForm({ onClose }: { onClose: () => void }) {
     <DialogContent>
       <DialogHeader>
         <DialogTitle>Add server</DialogTitle>
-        <DialogDescription>Connect another Helmyard over SSH.</DialogDescription>
+        <DialogDescription>Connect another SessionBay over SSH.</DialogDescription>
       </DialogHeader>
       <DialogError title="Server could not be added" error={error} />
       {step === 'address' && <AddressForm server={server} onStart={start} onClose={onClose} />}
@@ -109,7 +109,7 @@ function AddServerForm({ onClose }: { onClose: () => void }) {
 function canAnswerPrompt(): boolean {
   const { protocol, hostname } = window.location
   return window.isSecureContext && (protocol === 'https:' || protocol === 'http:' &&
-    (isCommonName(hostname) || hostname.endsWith('.helmyard.localhost')))
+    (isCommonName(hostname) || hostname.endsWith('.sessionbay.localhost')))
 }
 
 function AddressForm({ server, onStart, onClose }: { server: ServerEnrollment; onStart: (server: ServerEnrollment) => void; onClose: () => void }) {
@@ -143,7 +143,7 @@ function AddressForm({ server, onStart, onClose }: { server: ServerEnrollment; o
           <span className="block text-muted-foreground">Reuse the hub’s SSH credentials for reconnects instead of creating a restricted key. Reconnects must work without prompts.</span>
         </span>
       </label>
-      {!canAnswerPrompt() && <p className="text-sm text-muted-foreground">Open Helmyard over HTTPS or on this machine to answer SSH prompts.</p>}
+      {!canAnswerPrompt() && <p className="text-sm text-muted-foreground">Open SessionBay over HTTPS or on this machine to answer SSH prompts.</p>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
         <Button type="submit">Connect over SSH</Button>
@@ -192,7 +192,7 @@ function Review({ step, onReply, onClose }: EnrollmentStepProps & { step: Enroll
       ) : (
         <>
           <p className="break-words text-sm text-muted-foreground">
-            Helmyard will {step.new_file ? 'create' : 'add one restricted key to'} <code>{step.file}</code>{step.new_file ? ' and add this restricted key' : ''}.
+            SessionBay will {step.new_file ? 'create' : 'add one restricted key to'} <code>{step.file}</code>{step.new_file ? ' and add this restricted key' : ''}.
             Remove this server in Settings to revoke the key.
           </p>
           <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-all rounded-md border p-3 text-xs">{step.line}</pre>

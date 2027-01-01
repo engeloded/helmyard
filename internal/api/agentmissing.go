@@ -8,12 +8,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // restartToUse is said of an agent that the file has and the daemon has not loaded.
-const restartToUse = "restart Helmyard to use it"
+const restartToUse = "restart SessionBay to use it"
 
 // unavailableAgent is a configured agent that cannot be started now, and why.
 type unavailableAgent struct {

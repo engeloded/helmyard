@@ -6,9 +6,9 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/agentconf"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/agentconf"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // AgentConfig shows and changes the agents' own global configuration.

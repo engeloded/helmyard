@@ -8,16 +8,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/cloudflared/cloudflaredtest"
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/cloudflared/cloudflaredtest"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
-const cloudAt = "https://helmyard.example.com"
+const cloudAt = "https://sessionbay.example.com"
 
-var ourTunnel = cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "helmyard-0a1b2c3d", Host: "helmyard.example.com"}
+var ourTunnel = cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "sessionbay-0a1b2c3d", Host: "sessionbay.example.com"}
 
 func cloudRecord() remote.Record {
 	rule := access.Rule{Team: "my-team", Audience: strings.Repeat("a", 64), Email: "me@example.com"}
@@ -54,7 +54,7 @@ func listenTunnel(t *testing.T, m *machine) {
 func TestTheTunnelOfCloudflare(t *testing.T) {
 	gone := &cloudflared.Program{Find: func() (string, error) { return "", cloudflared.ErrMissing }}
 	other := ourTunnel
-	other.Name = "helmyard-99999999"
+	other.Name = "sessionbay-99999999"
 	for _, c := range []struct {
 		name            string
 		record          bool
@@ -68,13 +68,13 @@ func TestTheTunnelOfCloudflare(t *testing.T) {
 	}{
 		{name: "all well", record: true, made: &ourTunnel, started: true, socket: true},
 		{name: "nothing set up"},
-		{name: "not installed", record: true, made: &ourTunnel, missing: true, level: doctor.Warn, said: cloudAt + " does not work", fix: "helmyard remote off"},
-		{name: "no service", record: true, made: &ourTunnel, socket: true, level: doctor.Warn, said: "does not run", fix: "helmyard remote"},
+		{name: "not installed", record: true, made: &ourTunnel, missing: true, level: doctor.Warn, said: cloudAt + " does not work", fix: "sessionbay remote off"},
+		{name: "no service", record: true, made: &ourTunnel, socket: true, level: doctor.Warn, said: "does not run", fix: "sessionbay remote"},
 		{name: "no socket", record: true, made: &ourTunnel, started: true, level: doctor.Warn, said: "socket", fix: "restart"},
 		{name: "no socket without a daemon", record: true, made: &ourTunnel, started: true, stopped: true},
-		{name: "left over", made: &ourTunnel, level: doctor.Warn, said: cloudAt + " may still be at Cloudflare", fix: "helmyard remote off"},
+		{name: "left over", made: &ourTunnel, level: doctor.Warn, said: cloudAt + " may still be at Cloudflare", fix: "sessionbay remote off"},
 		{name: "another beside the record", record: true, made: &other, started: true, socket: true, level: doctor.Warn,
-			said: "still be at Cloudflare", fix: "helmyard remote off"},
+			said: "still be at Cloudflare", fix: "sessionbay remote off"},
 		{name: "a file that cannot be read", broken: "{", level: doctor.Warn, said: "tunnel.json", fix: "cloudflared tunnel list"},
 	} {
 		m, fake := onCloudflare(t)

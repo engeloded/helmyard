@@ -8,8 +8,8 @@ import { PALETTES } from '../lib/palette'
 export const DARK_BG = PALETTES.fern.dark
 
 export const pwaManifest: Partial<ManifestOptions> = {
-  name: 'Helmyard',
-  short_name: 'Helmyard',
+  name: 'SessionBay',
+  short_name: 'SessionBay',
   description: 'Start, watch and answer the AI coding sessions on your own machine.',
   start_url: '/',
   scope: '/',

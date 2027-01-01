@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // HookSetup installs the agents' hooks. Nothing does that but the user's own click or command.
@@ -109,7 +109,7 @@ func (s *Server) setupDone(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// missingHooks are the agents here without the app's hooks, as another Helmyard is told. nil is
+// missingHooks are the agents here without the app's hooks, as another SessionBay is told. nil is
 // that nobody knows.
 func (s *Server) missingHooks() []string {
 	if s.cfg.HookSetup == nil {

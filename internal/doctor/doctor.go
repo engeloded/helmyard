@@ -15,7 +15,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/sessionbay/internal/config"
 )
 
 // Level is how a check came out.
@@ -99,7 +99,7 @@ func Run(ctx context.Context, o Options) []Check {
 	}
 	r := &run{o: o}
 	if o.ConfigError != nil {
-		r.add(Check{"configuration", Fail, o.ConfigError.Error(), "helmyard config check"})
+		r.add(Check{"configuration", Fail, o.ConfigError.Error(), "sessionbay config check"})
 	}
 	running, problem := r.daemon(ctx)
 	if o.Host != nil {
@@ -107,7 +107,7 @@ func Run(ctx context.Context, o Options) []Check {
 	}
 	if running == nil {
 		r.add(Check{"daemon", Fail, cmp.Or(problem, "no daemon is running") + "; " + r.unchecked(),
-			r.o.Host.start() + ", or helmyard serve"})
+			r.o.Host.start() + ", or sessionbay serve"})
 		if r.jiraOn() && o.Config.Tasks.Mode == config.TasksOff {
 			r.add(neverMatch(o.Config, nil)...)
 		}
@@ -134,8 +134,8 @@ func Run(ctx context.Context, o Options) []Check {
 // waits says that the address to listen at is not there.
 func (r *run) waits(address string) {
 	if address != "" {
-		r.add(Check{"network", Warn, "Helmyard waits for " + address + ", an address that this machine does not have now. Until then it is reached directly only from this machine",
-			"bring the address up, such as by starting its VPN, or choose another: helmyard network"})
+		r.add(Check{"network", Warn, "SessionBay waits for " + address + ", an address that this machine does not have now. Until then it is reached directly only from this machine",
+			"bring the address up, such as by starting its VPN, or choose another: sessionbay network"})
 	}
 }
 

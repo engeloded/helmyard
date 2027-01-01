@@ -17,7 +17,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/engeloded/helmyard/internal/access"
+	"github.com/engeloded/sessionbay/internal/access"
 )
 
 const keyID = "key-1"

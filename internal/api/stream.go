@@ -8,13 +8,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/notifier"
 )
 
 const (
 	// feedProtocol is what a browser offers before its token: it fails a WebSocket whose
 	// server picks none of what it offered.
-	feedProtocol = "helmyard"
+	feedProtocol = "sessionbay"
 	// maxMessage bounds what a viewer sends at once, a paste included.
 	maxMessage = 1 << 20
 	// writeStall is how long a reader that takes nothing is waited for.

@@ -90,7 +90,7 @@ for (const [device, options] of DEVICES) {
 
     test('a pasted Codex photo has a thumbnail that opens in Chat', async ({ page }) => {
       const talk = await codexTalk()
-      const imagePath = '/tmp/codex-clipboard-helmyard.png'
+      const imagePath = '/tmp/codex-clipboard-sessionbay.png'
       const turn = 'photo-turn'
       const harness = { provenance: { type: 'harness', hook: false } }
       const records = [

@@ -10,15 +10,15 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 const (
 	// codexProvider is the name under which a Codex agent's base URL is defined.
-	codexProvider = "helmyard"
+	codexProvider = "sessionbay"
 	// codexKeyEnv is the variable that provider takes its key from.
-	codexKeyEnv = "HELMYARD_AGENT_KEY"
+	codexKeyEnv = "SESSIONBAY_AGENT_KEY"
 	// claudeKeyEnv is the variable that Claude takes its own key from.
 	claudeKeyEnv = "ANTHROPIC_API_KEY"
 )

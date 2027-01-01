@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import { browserChoice } from './browserChoice'
 import { useMediaQuery } from './useMediaQuery'
 
-export const sidebarChoice = browserChoice<'open' | 'collapsed'>('helmyard-sidebar', 'open', (word) => word === 'open' || word === 'collapsed')
+export const sidebarChoice = browserChoice<'open' | 'collapsed'>('sessionbay-sidebar', 'open', (word) => word === 'open' || word === 'collapsed')
 
 /** Below this there is no room for an open sidebar beside the page, so opening it covers the page. */
 const FITS_OPEN = '(min-width: 1024px)'

@@ -1,4 +1,4 @@
-module github.com/engeloded/helmyard
+module github.com/engeloded/sessionbay
 
 go 1.26.0
 

@@ -11,8 +11,8 @@ from contextlib import contextmanager
 
 import pytest
 
-from helmyard_tasks import files_backend
-from helmyard_tasks.errors import TicketNotFound
+from sessionbay_tasks import files_backend
+from sessionbay_tasks.errors import TicketNotFound
 from tests.support import make_ticket, write_ticket_file
 
 

@@ -8,22 +8,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/cloudflared/cloudflaredtest"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/cloudflared/cloudflaredtest"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 const (
-	tunnelHost    = "helmyard.example.com"
+	tunnelHost    = "sessionbay.example.com"
 	deleteTunnel  = "cloudflared tunnel delete -f " + cloudflaredtest.ID
 	tunnelJSON    = "tunnel/tunnel.json"
 	tunnelDeleted = "delete -f " + cloudflaredtest.ID
 )
 
-var madeTunnel = cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "helmyard-0a1b2c3d", Host: tunnelHost}
+var madeTunnel = cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "sessionbay-0a1b2c3d", Host: tunnelHost}
 
-// withTunnel is an installed Helmyard with an address through a fake Cloudflare, whose service runs.
+// withTunnel is an installed SessionBay with an address through a fake Cloudflare, whose service runs.
 func withTunnel(t *testing.T) (*rig, *cloudflaredtest.Fake) {
 	t.Helper()
 	r := newRig(t)
@@ -69,7 +69,7 @@ func TestUninstallTakesAwayTheTunnel(t *testing.T) {
 			t.Errorf("%s is kept", name)
 		}
 	}
-	r.said("undone", "tunnel for "+tunnelHost+" was deleted", "DNS record of "+tunnelHost, "DNS record of old.example.com", "Access application", "cert.pem stays", "Helmyard is uninstalled")
+	r.said("undone", "tunnel for "+tunnelHost+" was deleted", "DNS record of "+tunnelHost, "DNS record of old.example.com", "Access application", "cert.pem stays", "SessionBay is uninstalled")
 	r.unsaid("undone", "warning", "proxy", "tailscale")
 	r.check(r.uninstall(Removal{})) // twice
 	if len(fake.Calls()) != 1 {
@@ -115,7 +115,7 @@ func TestUninstallGoesOnWhenCloudflareCannot(t *testing.T) {
 					t.Errorf("%s: what names the tunnel is gone", name)
 				}
 			}
-			r.said(name, "could not delete", deleteTunnel, "DNS record of "+tunnelHost, "Once the tunnel is deleted", "Helmyard is uninstalled")
+			r.said(name, "could not delete", deleteTunnel, "DNS record of "+tunnelHost, "Once the tunnel is deleted", "SessionBay is uninstalled")
 			r.unsaid(name, "cert.pem stays", "was deleted", cloudflaredtest.Planted)
 			if fake.Unit() != "" || fake.Active() {
 				t.Errorf("%s: the service stays", name)
@@ -149,7 +149,7 @@ func TestUninstallKeepsTheTunnelWhoseServiceItCannotStop(t *testing.T) {
 	if len(fake.Calls()) != 0 || !r.has(tunnelJSON) || !r.has(remote.RecordFile) {
 		t.Errorf("%q", fake.Calls())
 	}
-	r.said("broken", "disable --now "+cloudflared.UnitName, deleteTunnel, "Helmyard is uninstalled")
+	r.said("broken", "disable --now "+cloudflared.UnitName, deleteTunnel, "SessionBay is uninstalled")
 }
 
 // A user has one service of a tunnel. One of another data folder stays, and does not run ours.
@@ -228,7 +228,7 @@ func TestUninstallTakesAwayATunnelMadeWhileItAsked(t *testing.T) {
 	}
 }
 
-// A name that Helmyard never led anywhere is somebody else's: nobody is told to delete it.
+// A name that SessionBay never led anywhere is somebody else's: nobody is told to delete it.
 func TestUninstallNamesOnlyWhatItMade(t *testing.T) {
 	r, _ := withTunnel(t)
 	r.check(remote.Remove(r.paths().data))

@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Kind is what a session asks of the user. Empty means nothing.

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -53,7 +53,7 @@ type rig struct {
 	s    *Service
 }
 
-// newRig has both agents, faked, in a home of its own. HELMYARD_REAL_CLAUDE and HELMYARD_REAL_CODEX
+// newRig has both agents, faked, in a home of its own. SESSIONBAY_REAL_CLAUDE and SESSIONBAY_REAL_CODEX
 // name real programs to try instead, in that home too.
 func newRig(t *testing.T) rig {
 	t.Helper()
@@ -73,8 +73,8 @@ func newRig(t *testing.T) rig {
 		}
 		return path
 	}
-	claude := program("HELMYARD_REAL_CLAUDE", "testdata/fake-claude.py")
-	codex := program("HELMYARD_REAL_CODEX", "../hooks/testdata/fake-codex.py")
+	claude := program("SESSIONBAY_REAL_CLAUDE", "testdata/fake-claude.py")
+	codex := program("SESSIONBAY_REAL_CODEX", "../hooks/testdata/fake-codex.py")
 	r.s = &Service{
 		Files:       []hooks.File{{Harness: cl, Path: filepath.Join(home, ".claude", "settings.json")}, {Harness: cx, Path: filepath.Join(home, ".codex", "hooks.json")}},
 		ClaudeState: filepath.Join(home, ".claude.json"),
@@ -493,7 +493,7 @@ func TestServersThatAreRefused(t *testing.T) {
 }
 
 func TestCodexThatRefuses(t *testing.T) {
-	if os.Getenv("HELMYARD_REAL_CODEX") != "" {
+	if os.Getenv("SESSIONBAY_REAL_CODEX") != "" {
 		t.Skip("only the fake one can be told to")
 	}
 	r := newRig(t)

@@ -67,7 +67,7 @@ func NewCheck(origin string) *Check {
 
 func (c *Check) proof(host string) string {
 	mac := hmac.New(sha256.New, c.key)
-	mac.Write([]byte("helmyard remote check\n" + c.challenge + "\n" + host))
+	mac.Write([]byte("sessionbay remote check\n" + c.challenge + "\n" + host))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -136,7 +136,7 @@ func (c *Check) ask(ctx context.Context, via func(*http.Transport)) Outcome {
 	switch {
 	case res.StatusCode == http.StatusOK && hmac.Equal([]byte(strings.TrimSpace(string(body))), []byte(c.proof(c.host))):
 		return OutcomeHere
-	case isHelmyard(body):
+	case isSessionBay(body):
 		return OutcomeOther // another one: this one would have answered, or noted the host
 	// 400 is what nginx says to who comes without the certificate that it wants.
 	case res.StatusCode >= 300 && res.StatusCode < 400, res.StatusCode == http.StatusBadRequest,
@@ -146,13 +146,13 @@ func (c *Check) ask(ctx context.Context, via func(*http.Transport)) Outcome {
 	return OutcomeOther
 }
 
-// Refusals are what the guard of a Helmyard says to a stranger.
+// Refusals are what the guard of a SessionBay says to a stranger.
 const (
 	RefusedHost  = "this host or origin is not allowed"
 	RefusedLogin = "not logged in"
 )
 
-func isHelmyard(body []byte) bool {
+func isSessionBay(body []byte) bool {
 	var said struct {
 		Error string `json:"error"`
 	}

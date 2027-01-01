@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // MaxViewers bounds the browsers at one session: enough for several pages, and too few for

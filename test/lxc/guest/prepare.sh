@@ -1,6 +1,6 @@
 #!/bin/bash
-# prepare.sh laptop|server, as root in a new container: what a server that Helmyard is installed on has, and
-# for the laptop Chromium too. The port of Helmyard is closed to the network before anything can listen there.
+# prepare.sh laptop|server, as root in a new container: what a server that SessionBay is installed on has, and
+# for the laptop Chromium too. The port of SessionBay is closed to the network before anything can listen there.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 for _ in $(seq 60); do getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 1; done
@@ -40,5 +40,5 @@ DynamicUser=yes
 WantedBy=multi-user.target
 U
 systemctl enable --now e2e-releases
-echo HELMYARD_RELEASES_URL=http://127.0.0.1:8000 >>/etc/environment
+echo SESSIONBAY_RELEASES_URL=http://127.0.0.1:8000 >>/etc/environment
 apt-get clean

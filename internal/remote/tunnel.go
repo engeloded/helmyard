@@ -9,8 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
 )
 
 const (
@@ -52,7 +52,7 @@ func PrepareTunnel(dir string) error {
 	return nil
 }
 
-// MadeTunnel is the one tunnel that Helmyard made or was about to make, nil for none. It is written before
+// MadeTunnel is the one tunnel that SessionBay made or was about to make, nil for none. It is written before
 // anything is made at Cloudflare. So whatever stops a setup half way, the next one goes on with the same
 // tunnel, or takes it away.
 func MadeTunnel(dir string) (*cloudflared.Tunnel, error) {

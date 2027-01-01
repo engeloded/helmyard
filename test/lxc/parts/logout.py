@@ -29,8 +29,8 @@ def last_logout(part, server):
 def work(part, world):
     """The user logs in, starts sessions and logs out."""
     server = world.server
-    shown = world.laptop.ssh(server, *[says_status(f"~/.local/bin/helmyard launch --label {name} --agent {name} --cwd ~") for name in ("claude", "codex")],
-                             (r"[$#] $", "sleep 4" + ENTER), "~/.local/bin/helmyard list")
+    shown = world.laptop.ssh(server, *[says_status(f"~/.local/bin/sessionbay launch --label {name} --agent {name} --cwd ~") for name in ("claude", "codex")],
+                             (r"[$#] $", "sleep 4" + ENTER), "~/.local/bin/sessionbay list")
     part.need(shown.text.count("[status 0]") == 2 and shown.text.count("running") >= 2, "two sessions are started over SSH", shown.text)
 
 
@@ -38,11 +38,11 @@ def survives(part, world, what):
     server = world.server
     work(part, world)
     pid, agents = server.pid(), server.agents()
-    part.need(pid != "0" and len(agents) == 2, "Helmyard and both agents run", agents)
+    part.need(pid != "0" and len(agents) == 2, "SessionBay and both agents run", agents)
     with server.is_in(world.laptop):
         part.soon("somebody who is logged in is seen", lambda: logins(server), 20)
     last_logout(part, server)
-    part.check(server.pid() == pid and server.is_up(), f"{what}, Helmyard goes on after the last logout", server.pid())
+    part.check(server.pid() == pid and server.is_up(), f"{what}, SessionBay goes on after the last logout", server.pid())
     part.check(server.agents() == agents, "and so do both agents, the same ones", server.agents())
 
 
@@ -63,7 +63,7 @@ def refused(part, world):
     server.box.put(RULE, REFUSES)
     server.root("systemctl restart polkit; echo 'me ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/e2e; chmod 440 /etc/sudoers.d/e2e")
     try:
-        shown = laptop.install(server, (WAY, ENTER), after=[says_status("~/.local/bin/helmyard doctor --no-agents")])
+        shown = laptop.install(server, (WAY, ENTER), after=[says_status("~/.local/bin/sessionbay doctor --no-agents")])
         part.has(shown.text, "warning: linger could not be turned on", "sessions stop when you log out of this machine")
         part.check("linger" in shown.said[-2] and "off:" in shown.said[-2], "the doctor warns too", shown.said[-2])
         mend = shown.line("sudo loginctl enable-linger")
@@ -72,14 +72,14 @@ def refused(part, world):
         # Another login meanwhile keeps all of it.
         work(part, world)
         last_logout(part, server)
-        part.check(not server.is_up() and not server.listens(), "without linger Helmyard ends with the last logout, as it was said", server.listens())
+        part.check(not server.is_up() and not server.listens(), "without linger SessionBay ends with the last logout, as it was said", server.listens())
         part.check(not server.agents(), "and so do its sessions", server.agents())
-        shown = laptop.ssh(server, "sleep 8", "~/.local/bin/helmyard list --all", says_status(mend))
-        part.check("claude" in shown.text and "codex" in shown.text, "the next login starts Helmyard, which still knows the sessions", shown.text)
+        shown = laptop.ssh(server, "sleep 8", "~/.local/bin/sessionbay list --all", says_status(mend))
+        part.check("claude" in shown.text and "codex" in shown.text, "the next login starts SessionBay, which still knows the sessions", shown.text)
         part.check(shown.ends(0), "the printed command, pasted, ends well", shown.text)
         part.check(server.lingers(), "linger is on")
         for one in server.sessions().values():
-            server.told(f"~/.local/bin/helmyard stop {one['id']}")
+            server.told(f"~/.local/bin/sessionbay stop {one['id']}")
         part.soon("the sessions of before are ended", lambda: not server.agents(), 20)
         survives(part, world, "with the printed command")
     finally:

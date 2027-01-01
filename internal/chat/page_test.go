@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func said(text string) string {

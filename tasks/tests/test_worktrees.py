@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import git as engine_git
+from sessionbay_tasks import git as engine_git
 from tests.support import make_checkout
 from tests.support_projects import NEW, commits, git, home, shop  # noqa: F401  (fixtures)
 
-VARIABLE = "HELMYARD_TASKS_PROJECT"
+VARIABLE = "SESSIONBAY_TASKS_PROJECT"
 
 
 def worktree(repo: Path, path: Path, branch: str = "work") -> Path:

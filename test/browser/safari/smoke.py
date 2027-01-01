@@ -1,4 +1,4 @@
-"""Exercise Helmyard Browser in standard Safari on an opted-in hosted Mac."""
+"""Exercise SessionBay Browser in standard Safari on an opted-in hosted Mac."""
 
 import base64
 import http.client
@@ -285,14 +285,14 @@ def check_browser(driver, base, origin, marker):
 def main():
     # --enable changes the runner's Safari setting, so there is deliberately no local mode.
     hosted = {
-        "HELMYARD_SAFARI_HOSTED": "1",
+        "SESSIONBAY_SAFARI_HOSTED": "1",
         "GITHUB_ACTIONS": "true",
         "RUNNER_ENVIRONMENT": "github-hosted",
         "RUNNER_OS": "macOS",
     }
     require(sys.platform == "darwin" and all(os.getenv(k) == v for k, v in hosted.items()),
-            "Safari smoke requires HELMYARD_SAFARI_HOSTED=1 on a GitHub-hosted macOS runner")
-    binary = Path(__file__).resolve().parents[3] / "bin" / "helmyard"
+            "Safari smoke requires SESSIONBAY_SAFARI_HOSTED=1 on a GitHub-hosted macOS runner")
+    binary = Path(__file__).resolve().parents[3] / "bin" / "sessionbay"
     require(os.access(binary, os.X_OK), "Run make build in this checkout first")
     subprocess.run(["/usr/bin/sudo", "-n", SAFARIDRIVER, "--enable"], check=True, timeout=30)
     marker = "fixture-" + secrets.token_hex(6)

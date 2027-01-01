@@ -10,7 +10,7 @@ import { useShell } from '@/routes/shellContext'
 
 const STATES: Record<ServerStatus['state'], string> = { online: 'Connected', connecting: 'Connecting', offline: 'Offline', attention: 'Needs you' }
 
-/** On the Settings page: the Helmyards that this one is connected to, how each connection stands, and
+/** On the Settings page: the SessionBays that this one is connected to, how each connection stands, and
  *  how to add one. */
 export function ServersPanel() {
   const { servers, refreshServers, retryServer, toast } = useShell()
@@ -56,7 +56,7 @@ function ServerItem({ server, onRetry, onRemove }: { server: ServerStatus; onRet
           </p>
           <p className="truncate text-xs text-muted-foreground">
             <span className="font-mono">{address}</span>
-            {version && ` · Helmyard ${version}`}
+            {version && ` · SessionBay ${version}`}
           </p>
         </div>
         <div className="flex gap-2">

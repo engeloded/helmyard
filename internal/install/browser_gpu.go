@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
+	"github.com/engeloded/sessionbay/internal/browser/hostgraphics"
 )
 
 func gpuPackage(name string) []string {
@@ -28,7 +28,7 @@ func gpuGroup(account string) []string {
 // SetupBrowserGraphics offers host provisioning from a local terminal.
 func (h *Host) SetupBrowserGraphics(ctx context.Context) error {
 	if h.UID == 0 {
-		return errors.New("run Browser setup as the account that runs Helmyard")
+		return errors.New("run Browser setup as the account that runs SessionBay")
 	}
 	if cmp.Or(h.OS, runtime.GOOS) != "linux" {
 		h.say("Chromium uses the system graphics driver on this platform.")
@@ -72,10 +72,10 @@ func (h *Host) setupBrowserGPU(ctx context.Context, device hostgraphics.Device, 
 		return nil
 	}
 	if !h.Terminal || h.Interactive == nil {
-		h.say("For optional GPU setup, run helmyard browser setup from a terminal on this host.")
+		h.say("For optional GPU setup, run sessionbay browser setup from a terminal on this host.")
 		return nil
 	}
-	h.say("Helmyard can prepare this host for Chromium hardware acceleration:")
+	h.say("SessionBay can prepare this host for Chromium hardware acceleration:")
 	for _, step := range steps {
 		h.say("  sudo %s", strings.Join(step, " "))
 	}
@@ -99,15 +99,15 @@ func (h *Host) setupBrowserGPU(ctx context.Context, device hostgraphics.Device, 
 
 func (h *Host) needsRenderGroup(ctx context.Context) (bool, error) {
 	if !localAccount.MatchString(h.User) {
-		return false, errors.New("could not identify the local Helmyard account")
+		return false, errors.New("could not identify the local SessionBay account")
 	}
 	uid, err := h.Run(ctx, "/usr/bin/id", "-u", "--", h.User)
 	if err != nil || strings.TrimSpace(uid) != strconv.Itoa(h.UID) {
-		return false, errors.New("the Helmyard account name does not match the current user ID")
+		return false, errors.New("the SessionBay account name does not match the current user ID")
 	}
 	groups, err := h.Run(ctx, "/usr/bin/id", "-nG", "--", h.User)
 	if err != nil {
-		return false, fmt.Errorf("check Helmyard account groups: %w", err)
+		return false, fmt.Errorf("check SessionBay account groups: %w", err)
 	}
 	return !slices.Contains(strings.Fields(groups), "render"), nil
 }

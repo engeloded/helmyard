@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/pullurl"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/pullurl"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 type sessionPull struct {

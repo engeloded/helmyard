@@ -132,8 +132,8 @@ describe('the API client', () => {
     createNotificationsWebSocket(vi.fn())
     const origin = window.location.origin.replace(/^http/, 'ws')
     expect(sockets.map((s) => [s.url, s.protocols])).toEqual([
-      [`${origin}/api/ws`, ['helmyard']],
-      [`${origin}/api/notifications/ws`, ['helmyard']],
+      [`${origin}/api/ws`, ['sessionbay']],
+      [`${origin}/api/notifications/ws`, ['sessionbay']],
     ])
     sockets[0].onmessage?.({ data: '{"type":"derived","data":{"updated_at":"1"}}' })
     expect(data).toHaveBeenCalledWith({ updated_at: '1' })
@@ -311,7 +311,7 @@ describe('how far this machine is with cloudflared', () => {
   })
 })
 
-describe('a sign-in in front of Helmyard that has ended', () => {
+describe('a sign-in in front of SessionBay that has ended', () => {
   it('is led to by a page load, and is not taken for the end of the login', async () => {
     fetchMock.mockResolvedValue(new Response('<html>', { status: 401 }))
     await expect(checkLogin()).rejects.toMatchObject({ status: 511 })

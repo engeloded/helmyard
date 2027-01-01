@@ -23,7 +23,7 @@ export const world = {
 
 export function resetWorld() {
   // These tests are about the page beside its terminal, which this browser chose for the session.
-  window.localStorage.setItem('helmyard-session-views', '[["s1","terminal"]]')
+  window.localStorage.setItem('sessionbay-session-views', '[["s1","terminal"]]')
   Object.assign(world, { session: null, snapshot: null, healthz: null, servers: [], reads: 0, read: null, wire: null, editorFolder: null })
   world.toast.mockReset()
 }

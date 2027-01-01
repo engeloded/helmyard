@@ -1,16 +1,16 @@
 # Native Browser and hosted DevTools acceptance
 
-Build Helmyard with `make build` and install the Playwright viewers to be tested. Run the native inspector check through authenticated Browser setup with a private profile.
+Build SessionBay with `make build` and install the Playwright viewers to be tested. Run the native inspector check through authenticated Browser setup with a private profile.
 
 ```sh
-HELMYARD_INSPECTOR_RESULTS=/tmp/helmyard-inspector-results \
+SESSIONBAY_INSPECTOR_RESULTS=/tmp/sessionbay-inspector-results \
 web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
   --project chromium --project firefox
 ```
 
-The `webkit` project runs the same check with a WebKit viewer. The inspected site always runs in the native Chromium process. Set `HELMYARD_E2E_BIN` to point to a specific Helmyard build.
+The `webkit` project runs the same check with a WebKit viewer. The inspected site always runs in the native Chromium process. Set `SESSIONBAY_E2E_BIN` to point to a specific SessionBay build.
 
-To reuse already verified assets, set both `HELMYARD_INSPECTOR_RUNTIME` to the verified native runtime directory and `HELMYARD_INSPECTOR_FRONTEND` to the matching verified hosted frontend archive. Use the runtime directory layout from `internal/browser/runtime/releases.go`. This path stages copies of the supplied artifacts into the test's private data directory.
+To reuse already verified assets, set both `SESSIONBAY_INSPECTOR_RUNTIME` to the verified native runtime directory and `SESSIONBAY_INSPECTOR_FRONTEND` to the matching verified hosted frontend archive. Use the runtime directory layout from `internal/browser/runtime/releases.go`. This path stages copies of the supplied artifacts into the test's private data directory.
 
 The test uses the existing E2E daemon and login fixtures, serves a disposable loopback site, and exercises the real Browser stream and inspection routes.
 
@@ -19,7 +19,7 @@ positions from the displayed pixels, scrolls a second pane while the server hold
 navigation in the first pane. It also checks that a phone-sized touch viewer gates Browser. Pass `responsiveness.spec.ts`
 before the flags above to run this check alone.
 
-The same spec compares rendered scroll motion through Helmyard with direct use of the installed, pinned Chromium.
+The same spec compares rendered scroll motion through SessionBay with direct use of the installed, pinned Chromium.
 Both paths use the same article and content viewport. The test injects wheel input at 60 Hz and 24 px per event.
 Each trial pauses briefly at the turning point before sending the reverse gesture. It runs three scenarios.
 
@@ -43,7 +43,7 @@ exact, 500 ms after the last input. The peak must be exact too, except in the bu
 it may fall short by four 24 px wheel steps, when a busy machine skips the frames at the turn. The fixture reads native scroll positions passively on both paths. Forward
 frames can arrive late and still be in order. Time from reverse input to first visible reverse is checked against
 absolute and paired limits.
-Ordinary scrolling and sustained churn each use three fixed direct/Helmyard pairs. The instantaneous burst uses one
+Ordinary scrolling and sustained churn each use three fixed direct/SessionBay pairs. The instantaneous burst uses one
 pair. Every trial checks direct-browser health, input pacing, exact visible final positions, direction, and hard stream
 limits on start, reversal, stalls, and the final position. Cadence and p95 delay use the median of the fixed trials.
 Relative checks use the median of differences or ratios calculated inside each pair. Both iframe profiles check
@@ -56,7 +56,7 @@ fixed-window maximum gap and visible turn and settling deadlines still apply to 
 
 The active reverse comparison requires a paired median of at least half of direct Chromium's rate. One observed
 position over the one-second ordinary reverse gesture is about 1 Hz. The gate compares measured rates without a
-one-sample allowance. In the retained shorter trials before state-packet deduplication, direct Chromium showed 58 Hz. Helmyard showed 40.0, 42.0,
+one-sample allowance. In the retained shorter trials before state-packet deduplication, direct Chromium showed 58 Hz. SessionBay showed 40.0, 42.0,
 and 52.3 Hz, for a paired median of 72.4%. Two complete runs with state-packet deduplication reached paired medians
 of 86.3% and 93.1%. Added p95 landmark latency was 44.3 ms and 47.2 ms, within the then-current 50 ms limit.
 
@@ -70,7 +70,7 @@ Native viewport reports carry the document start time and resize revision. The f
 so the displayed raster must match the latest accepted native size.
 
 The JSON reports sanitized graphics modes for the measurement browsers. On Linux, set
-`HELMYARD_INSPECTOR_DIRECT_VULKAN=1` for a diagnostic comparison that launches direct Chromium with the native
+`SESSIONBAY_INSPECTOR_DIRECT_VULKAN=1` for a diagnostic comparison that launches direct Chromium with the native
 runtime's Vulkan flags. The standard comparison uses the direct browser's default graphics mode.
 
 The required `Browser / visible scroll motion` CI job runs `run-display.sh` against the normal `make build` binary
@@ -88,5 +88,5 @@ The reported sample rate is the poll rate in this mode. Cadence still counts dis
 Each run checks that the sampler stayed live through settling, the ruler geometry stayed fixed, and
 the decoded samples cover the whole gesture without acquisition gaps over two 60 Hz display ticks.
 All existing input, workload, viewport and display thresholds apply.
-Set `HELMYARD_INSPECTOR_RESULTS` to separate its JSON reports and `display-result.txt` exit status
+Set `SESSIONBAY_INSPECTOR_RESULTS` to separate its JSON reports and `display-result.txt` exit status
 from the headless results.

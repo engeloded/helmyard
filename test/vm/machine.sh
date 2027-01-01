@@ -6,7 +6,7 @@
 # internet, the user's network and what listens on 127.0.0.1 of the host. So try only a release that you trust.
 # Nothing of the host or of another guest is changed.
 
-name=helmyard-e2e
+name=sessionbay-e2e
 image_url=https://cloud.debian.org/images/cloud/trixie/latest
 image_name=debian-13-genericcloud-amd64.qcow2
 
@@ -52,7 +52,7 @@ disks_of() {
 }
 
 fetch_image() {
-    local sum cache=${XDG_CACHE_HOME:-$HOME/.cache}/helmyard-test
+    local sum cache=${XDG_CACHE_HOME:-$HOME/.cache}/sessionbay-test
     image=$cache/debian-13.qcow2
     [ -f "$image" ] && return
     mkdir -p "$cache"

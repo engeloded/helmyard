@@ -6,7 +6,7 @@ and Node toolchains and Python 3. Use a 20-minute job timeout.
 ```sh
 command -v tmux >/dev/null || brew install tmux
 make build
-HELMYARD_SAFARI_HOSTED=1 python3 -B test/browser/safari/smoke.py
+SESSIONBAY_SAFARI_HOSTED=1 python3 -B test/browser/safari/smoke.py
 ```
 
 With the opt-in and GitHub-hosted macOS environment present, the script runs

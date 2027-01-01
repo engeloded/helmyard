@@ -9,8 +9,8 @@ import (
 )
 
 // It is asked in a new install only, at a terminal of a machine without a screen, and only where nothing
-// says yet where Helmyard is to be reached.
-func TestWhenTheInstallerAsksHowToOpenHelmyard(t *testing.T) {
+// says yet where SessionBay is to be reached.
+func TestWhenTheInstallerAsksHowToOpenSessionBay(t *testing.T) {
 	off := false
 	for name, c := range map[string]struct {
 		change func(r *rig)
@@ -21,7 +21,7 @@ func TestWhenTheInstallerAsksHowToOpenHelmyard(t *testing.T) {
 		"with a screen":                  {func(r *rig) { r.options.Headless = false }, "login"},
 		"an update":                      {func(r *rig) { r.options.Login = nil }, ""},
 		"without a service":              {func(r *rig) { r.options.Service = &off }, ""},
-		"an address in the environment":  {func(r *rig) { r.host.Env["HELMYARD_ADDR"] = "127.0.0.1:7171" }, "login"},
+		"an address in the environment":  {func(r *rig) { r.host.Env["SESSIONBAY_ADDR"] = "127.0.0.1:7171" }, "login"},
 		"an address in the file":         {func(r *rig) { r.configure("listen: 127.0.0.1:7171\n") }, "login"},
 		"another file":                   {func(r *rig) { r.configure("tasks: {mode: off}\n") }, "ask"},
 		"a file that is refused":         {func(r *rig) { r.configure("nope: 1\n") }, "login"},
@@ -53,20 +53,20 @@ func TestWhenTheInstallerAsksHowToOpenHelmyard(t *testing.T) {
 // atTheUsualAddress has nothing name an address. The usual one can be taken on the machine of the test, so
 // the service counts as running there.
 func (r *rig) atTheUsualAddress() {
-	delete(r.host.Env, "HELMYARD_ADDR")
+	delete(r.host.Env, "SESSIONBAY_ADDR")
 	r.daemonRuns()
 	r.active = true
 }
 
 func (r *rig) configure(text string) {
-	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), text)
+	r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), text)
 }
 
 func TestAnAddressThatCannotBeOpened(t *testing.T) {
 	r := newRig(t)
 	r.options.Listen = "10.8.0.20"
 	r.options.Network = func(context.Context, string) error { return errors.New("no such address") }
-	if err := r.install(); err == nil || !strings.Contains(err.Error(), "HELMYARD_ADDR") {
+	if err := r.install(); err == nil || !strings.Contains(err.Error(), "SESSIONBAY_ADDR") {
 		t.Errorf("with the variable: %v", err)
 	}
 	r.atTheUsualAddress()
@@ -90,13 +90,13 @@ func TestAnAddressThatCannotBeOpened(t *testing.T) {
 	r.host.Terminal, r.options.Headless = true, true
 	r.options.Login = func(string) error { return nil }
 	r.options.Network = func(context.Context, string) error { return errors.New("no such address") }
-	if r.check(r.install()); !strings.Contains(r.out.String(), "no such address\nTo choose again: helmyard network") {
+	if r.check(r.install()); !strings.Contains(r.out.String(), "no such address\nTo choose again: sessionbay network") {
 		t.Error(r.out.String())
 	}
 }
 
 func TestWhyTheDaemonFailed(t *testing.T) {
-	for _, name := range []string{"bash", "helmyard"} {
+	for _, name := range []string{"bash", "sessionbay"} {
 		whyTheDaemonFailed(t, name)
 	}
 }
@@ -110,7 +110,7 @@ func whyTheDaemonFailed(t *testing.T, program string) {
 		h := &Host{OS: "linux", Home: t.TempDir(), Env: map[string]string{}, Run: func(_ context.Context, name string, _ ...string) (string, error) {
 			if name == "journalctl" {
 				return strings.ReplaceAll("Jan 02 09:14:00 box NAME[7]: starting\nJan 02 09:14:01 box NAME[7]: address already in use\n"+
-					"Jan 02 09:14:01 box systemd[1]: helmyard.service: Failed, see bash[7]: it.\n", "NAME", program), nil
+					"Jan 02 09:14:01 box systemd[1]: sessionbay.service: Failed, see bash[7]: it.\n", "NAME", program), nil
 			}
 			return state, nil
 		}}

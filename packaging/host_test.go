@@ -1,9 +1,9 @@
 //go:build hostinstall
 
 // TestOnThisHost installs into the account that runs it, with the real systemd or launchd. It is
-// for a machine that is thrown away, as those of CI are, and refuses one that has a Helmyard:
+// for a machine that is thrown away, as those of CI are, and refuses one that has a SessionBay:
 //
-//	HELMYARD_TEST_HOST_INSTALL=yes go test -tags hostinstall -run TestOnThisHost ./packaging
+//	SESSIONBAY_TEST_HOST_INSTALL=yes go test -tags hostinstall -run TestOnThisHost ./packaging
 //
 // The other tests of this folder do the same in a home of their own, with a stand-in for systemd.
 package packaging_test
@@ -20,26 +20,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 func TestOnThisHost(t *testing.T) {
-	if os.Getenv("HELMYARD_TEST_HOST_INSTALL") != "yes" {
-		t.Fatal("this changes the account that runs it: set HELMYARD_TEST_HOST_INSTALL=yes on a machine for tests")
+	if os.Getenv("SESSIONBAY_TEST_HOST_INSTALL") != "yes" {
+		t.Fatal("this changes the account that runs it: set SESSIONBAY_TEST_HOST_INSTALL=yes on a machine for tests")
 	}
 	home, err := os.UserHomeDir()
 	check(t, err)
-	program := filepath.Join(home, ".local", "bin", "helmyard")
-	data := filepath.Join(home, ".local", "share", "helmyard")
-	config := filepath.Join(home, ".config", "helmyard")
-	unit := filepath.Join(home, ".config", "systemd", "user", "helmyard.service")
+	program := filepath.Join(home, ".local", "bin", "sessionbay")
+	data := filepath.Join(home, ".local", "share", "sessionbay")
+	config := filepath.Join(home, ".config", "sessionbay")
+	unit := filepath.Join(home, ".config", "systemd", "user", "sessionbay.service")
 	if runtime.GOOS == "darwin" {
-		unit = filepath.Join(home, "Library", "LaunchAgents", "local.helmyard.plist")
+		unit = filepath.Join(home, "Library", "LaunchAgents", "local.sessionbay.plist")
 	}
 	places := []string{program, data, config, unit}
 	for _, path := range places {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
-			t.Fatalf("%s is there: this account has a Helmyard", path)
+			t.Fatalf("%s is there: this account has a SessionBay", path)
 		}
 	}
 
@@ -54,11 +54,11 @@ func TestOnThisHost(t *testing.T) {
 	})
 	// The service does not get the variables of the installer, so its manager has to know this one.
 	if runtime.GOOS == "darwin" {
-		s.run("launchctl", "setenv", "HELMYARD_RELEASES_URL", address)
-		t.Cleanup(func() { _ = exec.Command("launchctl", "unsetenv", "HELMYARD_RELEASES_URL").Run() })
+		s.run("launchctl", "setenv", "SESSIONBAY_RELEASES_URL", address)
+		t.Cleanup(func() { _ = exec.Command("launchctl", "unsetenv", "SESSIONBAY_RELEASES_URL").Run() })
 	} else {
-		s.run("systemctl", "--user", "set-environment", "HELMYARD_RELEASES_URL="+address)
-		t.Cleanup(func() { _ = exec.Command("systemctl", "--user", "unset-environment", "HELMYARD_RELEASES_URL").Run() })
+		s.run("systemctl", "--user", "set-environment", "SESSIONBAY_RELEASES_URL="+address)
+		t.Cleanup(func() { _ = exec.Command("systemctl", "--user", "unset-environment", "SESSIONBAY_RELEASES_URL").Run() })
 	}
 
 	installUpdateAndGoBack(t, s, web, func() {
@@ -77,9 +77,9 @@ func hostEnv(home, address string) []string {
 	bin := filepath.Join(home, ".local", "bin")
 	path := slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), func(dir string) bool { return filepath.Clean(dir) == bin })
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, "PATH=") || strings.HasPrefix(kv, "HELMYARD_") && !strings.HasPrefix(kv, "HELMYARD_ADDR=")
+		return strings.HasPrefix(kv, "PATH=") || strings.HasPrefix(kv, "SESSIONBAY_") && !strings.HasPrefix(kv, "SESSIONBAY_ADDR=")
 	})
-	return append(env, "PATH="+strings.Join(path, string(filepath.ListSeparator)), "HELMYARD_RELEASES_URL="+address)
+	return append(env, "PATH="+strings.Join(path, string(filepath.ListSeparator)), "SESSIONBAY_RELEASES_URL="+address)
 }
 
 // servicePID is the daemon's process as systemd or launchd knows it, 0 while there is none.
@@ -172,6 +172,6 @@ func serviceLog(data string) string {
 		raw, _ := os.ReadFile(filepath.Join(data, "daemon.log")) // none when it never started
 		return string(raw)
 	}
-	out, _ := exec.Command("journalctl", "--user", "--no-pager", "-n", "100", "-u", "helmyard").CombinedOutput()
+	out, _ := exec.Command("journalctl", "--user", "--no-pager", "-n", "100", "-u", "sessionbay").CombinedOutput()
 	return string(out)
 }

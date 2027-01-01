@@ -71,7 +71,7 @@ test.describe('with VS Code', () => {
     shared = process.env[STATE_ENV]
     run = await makeRun(() => config() + 'updates: { check: false }\n')
     socket = path.join(run.state.root, 'editor.sock')
-    const dir = path.join(run.state.env.HELMYARD_DATA_DIR, 'editor')
+    const dir = path.join(run.state.env.SESSIONBAY_DATA_DIR, 'editor')
     fs.mkdirSync(dir, { mode: 0o700 })
     fs.writeFileSync(path.join(dir, 'installed.json'), JSON.stringify({ version: '0.0.1', socket }), { mode: 0o600 })
     await startFake()
@@ -90,7 +90,7 @@ test.describe('with VS Code', () => {
 
   const frame = (page: Page) => page.frameLocator('iframe[title="VS Code"]')
   const settings = () => {
-    const file = path.join(loadState().env.HELMYARD_DATA_DIR, 'editor/data/data/Machine/settings.json')
+    const file = path.join(loadState().env.SESSIONBAY_DATA_DIR, 'editor/data/data/Machine/settings.json')
     return (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, string>)['workbench.colorTheme']
   }
 
@@ -220,7 +220,7 @@ test.describe('with VS Code', () => {
     try {
       const { baseURL } = await authenticate(page)
       await page.getByRole('link', { name: 'Editor' }).click()
-      await expect(page.getByText('helmyard editor status')).toBeVisible()
+      await expect(page.getByText('sessionbay editor status')).toBeVisible()
       expect((await page.goto(baseURL + '/vscode/'))?.status()).toBe(502)
     } finally {
       await startFake()

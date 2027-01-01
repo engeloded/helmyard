@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
-// UndoFile is in the data folder too. It lists what Helmyard made for an address, or was about to make, while
+// UndoFile is in the data folder too. It lists what SessionBay made for an address, or was about to make, while
 // that changes. Whatever stops a change half way, the next one still knows what to take away.
 const UndoFile = "remote-undo.json"
 

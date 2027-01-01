@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 const nextVersion = "1.2.4"

@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -68,7 +68,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 			"no token":            {none, 401},
 			"wrong token":         {wrong, 401},
 			"token in the URL":    {inQuery, 401},
-			"wrong subprotocol":   {socket("terminal, helmyard-token.nope"), 401},
+			"wrong subprotocol":   {socket("terminal, sessionbay-token.nope"), 401},
 			"foreign origin":      {origin("https://evil.example"), 403},
 			"opaque origin":       {origin("null"), 403},
 			"look-alike origin":   {origin("http://127.0.0.1.evil.example"), 403},
@@ -97,7 +97,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 	}
 	for name, change := range map[string]func(*http.Request){
 		"localhost": origin("http://localhost:5173"), "v6": origin("http://[::1]:1"), "allowed": origin("https://tunnel.example"),
-		"allowed host": host("tunnel.example"), "v6 host": host("[::1]:7171"), "own name": host("helmyard.localhost:7171"),
+		"allowed host": host("tunnel.example"), "v6 host": host("[::1]:7171"), "own name": host("sessionbay.localhost:7171"),
 	} {
 		if status, body := r.call("GET", "/api/agents", "", change); status != 200 {
 			t.Errorf("%s: %d %s", name, status, body)
@@ -125,7 +125,7 @@ func (r *rig) golden(method, path, body string, status int, want string) {
 }
 
 const sessionJSON = `{"id":"a","name":"AB-1 fix","label":"AB-1 fix","agent":"main","harness":"claude","model":"",
-	"permission_mode":"ask","cwd":"DIR","tmux_session":"helmyard-a","attach_command":"tmux attach a",
+	"permission_mode":"ask","cwd":"DIR","tmux_session":"sessionbay-a","attach_command":"tmux attach a",
 	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"restart_run_id":"run-a","ticket_key":"AB-1",
 	"group_key":"ticket:AB-1","created_at":"2030-01-02T03:04:05Z","updated_at":"2030-01-02T03:04:05Z"}`
 

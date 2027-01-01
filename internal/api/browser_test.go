@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	nativebrowser "github.com/engeloded/helmyard/internal/browser"
+	nativebrowser "github.com/engeloded/sessionbay/internal/browser"
 )
 
 func TestBrowserNavigationCanSupersedeWhileInputIsWaiting(t *testing.T) {

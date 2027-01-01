@@ -16,9 +16,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/servers"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/servers"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Servers is what the API needs of servers.Hub.
@@ -61,7 +61,7 @@ func (s *Server) listServers(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"self": s.hello(), "items": s.cfg.Servers.Status()})
 }
 
-// addServer is the last step of "helmyard servers add", which has tried the connection.
+// addServer is the last step of "sessionbay servers add", which has tried the connection.
 func (s *Server) addServer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Key        string `json:"key"`
@@ -119,7 +119,7 @@ func (s *Server) reconnectServer(w http.ResponseWriter, r *http.Request) {
 }
 
 // forward passes a request on to a server, and its answer back. The answer arrives at the address
-// of this Helmyard, whose login gives a shell. So what another machine says is data and nothing
+// of this SessionBay, whose login gives a shell. So what another machine says is data and nothing
 // else: it can set no cookie, lead nowhere, and be no page.
 func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 	prefix := serversPath + "/" + r.PathValue("server")
@@ -222,7 +222,7 @@ func onlyData(res *http.Response, socket bool) error {
 		keep(res, "Connection", "Upgrade", "Sec-Websocket-Accept", "Sec-Websocket-Protocol")
 		return nil
 	}
-	// A redirect leads elsewhere, and "not logged in" would be taken for this Helmyard's word.
+	// A redirect leads elsewhere, and "not logged in" would be taken for this SessionBay's word.
 	if res.StatusCode >= 300 && res.StatusCode < 400 || res.StatusCode == http.StatusUnauthorized {
 		return errNotData
 	}

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // StartedAgain is the agent that the user started after that time in the shell, and that gets what

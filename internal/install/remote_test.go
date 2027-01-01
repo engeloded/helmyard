@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
-	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale/tailscaletest"
 )
 
 const tailTarget = "http://127.0.0.1:7171"
@@ -18,7 +18,7 @@ func place(port int) tailscale.Place {
 	return tailscale.Place{Name: tailscaletest.Name, Port: port, To: "7171"}
 }
 
-// withTailscale is an installed Helmyard with an address through a fake Tailscale. made is that of the record.
+// withTailscale is an installed SessionBay with an address through a fake Tailscale. made is that of the record.
 func withTailscale(t *testing.T, made bool) (*rig, *tailscaletest.Fake) {
 	r := newRig(t)
 	r.check(r.install())
@@ -74,9 +74,9 @@ func TestUninstallLeavesWhatIsNotOurs(t *testing.T) {
 		before func(*tailscaletest.Fake)
 		said   string
 	}{
-		"the user had it": {false, func(*tailscaletest.Fake) {}, "before Helmyard"},
+		"the user had it": {false, func(*tailscaletest.Fake) {}, "before SessionBay"},
 		// The daemon keeps what the record names, also when a change that stopped half way listed it.
-		"the user had it, and it is on the list": {false, nil, "before Helmyard"},
+		"the user had it, and it is on the list": {false, nil, "before SessionBay"},
 		"another name now":                       {true, func(f *tailscaletest.Fake) { f.Rename("new.example.com") }, "works again. Take it away then: " + place(7443).OffCommand()},
 		"something else now":                     {true, func(f *tailscaletest.Fake) { f.Write("at-7443", "http://127.0.0.1:3000") }, "something else"},
 		"made public by user":                    {true, func(f *tailscaletest.Fake) { f.Write("serve", `{"AllowFunnel":{"`+tailscaletest.Name+`:7443":true}}`) }, "something else"},
@@ -112,11 +112,11 @@ func TestUninstallGoesOnWhenTailscaleCannot(t *testing.T) {
 			data := r.paths().data
 			if purged {
 				r.check(r.uninstallPurging())
-				r.said(name, "tailscale serve --https=7443 off", "--purge deleted Helmyard's list")
+				r.said(name, "tailscale serve --https=7443 off", "--purge deleted SessionBay's list")
 				continue
 			}
 			r.check(r.uninstall(Removal{}))
-			r.said(name, "could not", "tailscale serve --https=7443 off", "Helmyard is uninstalled")
+			r.said(name, "could not", "tailscale serve --https=7443 off", "SessionBay is uninstalled")
 			if left, err := remote.ToUndo(data); err != nil || !slices.Equal(left, []tailscale.Place{place(7443)}) {
 				t.Errorf("%s: %v %v", name, left, err)
 			}

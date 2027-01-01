@@ -6,7 +6,7 @@ import { IN_PANE } from '@/lib/workspace/pane'
 
 export type SessionView = 'chat' | 'terminal'
 
-const KEY = 'helmyard-session-views'
+const KEY = 'sessionbay-session-views'
 const MAX_REMEMBERED = 200
 
 function storedViews(): [string, SessionView][] {

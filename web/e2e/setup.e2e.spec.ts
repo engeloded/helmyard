@@ -34,7 +34,7 @@ const inHome = (...parts: string[]) => inRoot('home', ...parts)
 
 test.beforeEach(async () => {
   shared = process.env[STATE_ENV]
-  bin = fs.mkdtempSync('/tmp/helmyard-bin-')
+  bin = fs.mkdtempSync('/tmp/sessionbay-bin-')
   const PATH = `${path.join(bin, 'now')}:/usr/local/bin:/usr/bin:/bin`
   run = await makeRun((root) => {
     const own = path.join(root, 'bin')
@@ -44,7 +44,7 @@ test.beforeEach(async () => {
     fs.symlinkSync(FAKE_CODEX, path.join(own, 'codex'))
     fs.symlinkSync(own, path.join(bin, 'now'))
     return ''
-  }, { PATH, HELMYARD_SESSION_PATH: PATH, HELMYARD_CONFIG: '' })
+  }, { PATH, SESSIONBAY_SESSION_PATH: PATH, SESSIONBAY_CONFIG: '' })
 })
 
 test.afterEach(async () => {
@@ -59,7 +59,7 @@ test.afterEach(async () => {
 const step = (page: Page, name: string) => page.getByRole('region', { name })
 /** Pictures of a state in both themes, for who looks at the change. */
 async function shot(page: Page, name: string) {
-  const folder = process.env.HELMYARD_SHOTS
+  const folder = process.env.SESSIONBAY_SHOTS
   if (!folder) return
   const width = page.viewportSize()!.width
   for (const mode of ['dark', 'light']) {
@@ -104,7 +104,7 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   await page.getByRole('button', { name: 'Install hooks' }).click()
   await page.getByRole('button', { name: 'Approve in Codex' }).click()
   await expect(page.getByText('The hooks are in place')).toBeVisible()
-  expect(fs.readFileSync(inHome('.claude', 'settings.json'), 'utf8')).toContain('helmyard-hook')
+  expect(fs.readFileSync(inHome('.claude', 'settings.json'), 'utf8')).toContain('sessionbay-hook')
   expect(fs.readFileSync(inHome('.codex', 'hooks.json'), 'utf8')).toContain('[{"type": "command", "command": "other"}]')
   const trust = fs.readFileSync(inHome('.codex', 'config.toml'), 'utf8')
   expect(trust.match(/trusted_hash/g)).toHaveLength(2)
@@ -132,7 +132,7 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   // Taken once: a page that is loaded anew asks Tailscale nothing.
   await page.reload()
   await expect(address.getByRole('radio', { name: /^Tailscale/ })).not.toBeChecked()
-  const written = fs.readFileSync(inHome('.config', 'helmyard', 'config.yaml'), 'utf8')
+  const written = fs.readFileSync(inHome('.config', 'sessionbay', 'config.yaml'), 'utf8')
   expect(written).toContain('recovery:\n  default: continue\n')
   expect(written).toContain('shell: [bash, --norc]\n')
 
@@ -176,7 +176,7 @@ test('the address can be opened to the network, where a browser still has to log
   const ip = Object.values(os.networkInterfaces()).flat().find((one) => one?.family === 'IPv4' && !one.internal)?.address
   test.skip(!ip, 'this machine is on no network')
   const port = await freePort()
-  const file = inHome('.config', 'helmyard', 'config.yaml')
+  const file = inHome('.config', 'sessionbay', 'config.yaml')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, `listen: 127.0.0.1:${port}\n`)
   await stopDaemon(run.state)
@@ -213,7 +213,7 @@ test('the address can be opened to the network, where a browser still has to log
   await expect(page.getByLabel('Port', { exact: true })).toHaveValue(String(port))
 })
 
-const NAME = 'helmyard.example.com'
+const NAME = 'sessionbay.example.com'
 
 /** An https proxy on this computer, as the user's own would be: it passes the Host on unchanged. */
 async function proxyTo(port: number, folder: string) {
@@ -250,10 +250,10 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
   const ip = Object.values(os.networkInterfaces()).flat().find((one) => one?.family === 'IPv4' && !one.internal)?.address
   test.skip(!ip, 'this machine is on no network')
   const port = await freePort()
-  const file = inHome('.config', 'helmyard', 'config.yaml')
+  const file = inHome('.config', 'sessionbay', 'config.yaml')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, `# mine\nlisten: 0.0.0.0:${port}\n`)
-  fs.writeFileSync(path.join(run.state.env.HELMYARD_DATA_DIR, 'remote.json'), JSON.stringify({ version: 1, way: 'other', origin: `https://${NAME}` }))
+  fs.writeFileSync(path.join(run.state.env.SESSIONBAY_DATA_DIR, 'remote.json'), JSON.stringify({ version: 1, way: 'other', origin: `https://${NAME}` }))
   await stopDaemon(run.state)
   await startDaemon(run.state, '')
   const proxy = await proxyTo(port, inRoot())
@@ -269,7 +269,7 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
     const card = page.getByRole('region', { name: 'Plain address' })
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     await expect(card).toContainText(`plain http at port ${port}.`)
-    await expect(card).toContainText(`https://${NAME} and the computer that runs Helmyard lead here`)
+    await expect(card).toContainText(`https://${NAME} and the computer that runs SessionBay lead here`)
     expect(await fits()).toBe(true)
     await shot(page, 'close-home')
     await page.goto(`https://${NAME}/settings/remote`)
@@ -281,7 +281,7 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
     expect((await fetch(`http://${ip}:${port}/api/healthz`)).ok).toBe(true)
 
     await card.getByRole('button', { name: 'Close the plain address' }).click()
-    await expect(card).toContainText('Helmyard restarts')
+    await expect(card).toContainText('SessionBay restarts')
     await shot(page, `close-restarting${where && '-settings'}`)
     await restarted(async () => {}, '')
     await expect(page.getByText('The plain address is closed', { exact: true })).toBeVisible({ timeout: 20_000 })

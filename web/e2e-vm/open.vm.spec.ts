@@ -66,7 +66,7 @@ test('the phone types into a session over https', async ({ browser }) => {
   await page.goto(SECURE)
   const sessions = (await page.evaluate(async () => (await fetch('/api/sessions')).json())) as { items: { id: string; label: string; tmux_session: string }[] }
   const session = sessions.items.find(({ label }) => label === 'resume')!
-  await page.addInitScript((id) => localStorage.setItem('helmyard-session-views', JSON.stringify([[id, 'terminal']])), session.id)
+  await page.addInitScript((id) => localStorage.setItem('sessionbay-session-views', JSON.stringify([[id, 'terminal']])), session.id)
   await page.goto(`${SECURE}/sessions/${session.id}`)
   await expect(page.locator('.xterm')).toBeVisible()
   await page.locator('.xterm').click()
@@ -87,7 +87,7 @@ test('one click closes the plain address, and the https one goes on', async ({ b
   await page.reload()
   await expect(home(page)).toBeVisible()
   await shot(page, '4-closed')
-  expect(inMachine('cat ~/.config/helmyard/config.yaml')).toMatch(new RegExp(`^listen: "?127\\.0\\.0\\.1:${PORT}"?$`, 'm'))
+  expect(inMachine('cat ~/.config/sessionbay/config.yaml')).toMatch(new RegExp(`^listen: "?127\\.0\\.0\\.1:${PORT}"?$`, 'm'))
   await context.close()
 })
 

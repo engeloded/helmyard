@@ -25,7 +25,7 @@ const POLL_INTERVAL_MS = 30000
 const WS_BACKOFF_INITIAL_MS = 1000
 const WS_BACKOFF_MAX_MS = 30000
 /** The highest id that this browser has seen in the open bell. */
-const SEEN_KEY = 'helmyard-bell-seen'
+const SEEN_KEY = 'sessionbay-bell-seen'
 
 // A browser may refuse its storage: then what was seen is known only while the page is open.
 function storedSeen(): number | null {

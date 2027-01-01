@@ -156,7 +156,7 @@ describe('CommandPalette', () => {
     world.healthz = { ...world.healthz, status: 'ok', default_cwd: '/home/me', editor: { installed: true, running: true } }
     const { open } = await setUp()
     for (const [name, path] of [
-      ['New Helmyard window', '/'],
+      ['New SessionBay window', '/'],
       ['New editor window', '/editor?folder=%2Fhome%2Fme'],
     ]) {
       const input = await open()

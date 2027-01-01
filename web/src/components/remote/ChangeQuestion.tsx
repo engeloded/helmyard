@@ -4,16 +4,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 const WORDS = {
   unproven: { title: 'Save without the check?', more: 'If you know that the address is right, you can save it all the same.', yes: 'Save anyway' },
-  leave: { title: 'Lose this page’s address?', more: 'You would go on at another address, or on the machine that runs Helmyard.', yes: 'Go ahead' },
+  leave: { title: 'Lose this page’s address?', more: 'You would go on at another address, or on the machine that runs SessionBay.', yes: 'Go ahead' },
 }
 
-/** There the address is Helmyard's own work, and most often only the certificate is late. */
+/** There the address is SessionBay's own work, and most often only the certificate is late. */
 const TAILSCALE_UNPROVEN = 'A new certificate can take a minute: cancel and set up again, or save the address all the same.'
 
 const CLOUDFLARE = {
   unproven: { ...WORDS.unproven, more: 'It can take some minutes: cancel and set up again later, or save the address all the same.' },
   // The address may stay, and only its rule change.
-  leave: { ...WORDS.leave, title: 'This page may be cut off', more: 'If it is, go on at another address, or on the machine that runs Helmyard.' },
+  leave: { ...WORDS.leave, title: 'This page may be cut off', more: 'If it is, go on at another address, or on the machine that runs SessionBay.' },
 }
 
 /** What the daemon refused until the user says yes. */

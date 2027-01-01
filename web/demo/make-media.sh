@@ -10,7 +10,7 @@
 # Chromium distribution. The tour uses a labeled stand-in for VS Code.
 #
 # The app runs in a sandbox of bubblewrap: a home folder /home/demo of its own, another host name and
-# no network but its own loopback. It cannot reach an installed Helmyard, your files or a model.
+# no network but its own loopback. It cannot reach an installed SessionBay, your files or a model.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -34,8 +34,8 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv --hostname devbox
   --ro-bind "$work/etc/passwd" /etc/passwd --ro-bind "$work/etc/group" /etc/group \
   --ro-bind "$work/etc/hosts" /etc/hosts --ro-bind /etc/fonts /etc/fonts \
   --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/alternatives /etc/alternatives \
-  --ro-bind "$repo" /opt/helmyard --ro-bind "$node" /opt/node --ro-bind "$browsers" /opt/browsers \
-  "${runtime[@]}" --bind "$work/out" /out --chdir /opt/helmyard/web \
+  --ro-bind "$repo" /opt/sessionbay --ro-bind "$node" /opt/node --ro-bind "$browsers" /opt/browsers \
+  "${runtime[@]}" --bind "$work/out" /out --chdir /opt/sessionbay/web \
   --setenv DEMO_SANDBOX 1 --setenv HOME /home/demo --setenv PATH /opt/node/bin:/usr/bin:/bin --setenv LANG C.UTF-8 \
   --setenv TZ "${DEMO_TZ:-UTC}" --setenv PLAYWRIGHT_BROWSERS_PATH /opt/browsers \
   -- /opt/node/bin/node node_modules/@playwright/test/cli.js test -c demo/playwright.config.ts "$@"

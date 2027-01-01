@@ -21,7 +21,7 @@ type Talk = Awaited<ReturnType<typeof talking>>
 
 /** A page of its own, as of another device. */
 async function device(browser: Browser, options: BrowserContextOptions, path = '/') {
-  const context = await browser.newContext({ ...options, storageState: process.env.HELMYARD_E2E_STORAGE })
+  const context = await browser.newContext({ ...options, storageState: process.env.SESSIONBAY_E2E_STORAGE })
   const page = await context.newPage()
   await page.goto(loadState().baseURL + path)
   return page
@@ -138,7 +138,7 @@ test('a turn that ends while its page is open is never shown as finished', async
 
 test('a page in the background marks nothing until it is looked at', async ({ browser }) => {
   const talk = await talking()
-  const context = await browser.newContext({ ...DESK, storageState: process.env.HELMYARD_E2E_STORAGE })
+  const context = await browser.newContext({ ...DESK, storageState: process.env.SESSIONBAY_E2E_STORAGE })
   await context.addInitScript(() => {
     let state = 'hidden'
     Object.defineProperty(document, 'visibilityState', { get: () => state })
@@ -157,7 +157,7 @@ test('a page in the background marks nothing until it is looked at', async ({ br
 
 test('a page left alone on a desk marks nothing until somebody is there again', async ({ browser }) => {
   const talk = await talking()
-  const context = await browser.newContext({ ...DESK, storageState: process.env.HELMYARD_E2E_STORAGE })
+  const context = await browser.newContext({ ...DESK, storageState: process.env.SESSIONBAY_E2E_STORAGE })
   const page = await context.newPage()
   // The browser's time alone runs ahead, past the five minutes that are the default.
   await page.clock.install()

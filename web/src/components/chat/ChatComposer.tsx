@@ -372,7 +372,7 @@ function Unsure({ outgoing, outbox, onTerminal }: { outgoing: Outgoing; outbox: 
         {outgoing.shell ? 'It is not known whether this command ran' : 'This message may not have arrived'}
       </h2>
       <p className="line-clamp-3 whitespace-pre-wrap break-words px-4 pt-3 text-sm">{describe(outgoing)}</p>
-      <p className="px-4 pt-1 text-sm text-muted-foreground">{outgoing.shell ? 'Helmyard does not run it again. Look in Terminal what came of it.' : 'Look in Terminal before you send it again.'}</p>
+      <p className="px-4 pt-1 text-sm text-muted-foreground">{outgoing.shell ? 'SessionBay does not run it again. Look in Terminal what came of it.' : 'Look in Terminal before you send it again.'}</p>
       <div className="flex flex-wrap gap-2 px-4 pb-3 pt-2.5">
         <Button size="sm" className="min-tap-44" onClick={onTerminal}>Open Terminal</Button>
         {!outgoing.shell && <Button size="sm" variant="outline" className="min-tap-44" onClick={outbox.edit}>Edit</Button>}

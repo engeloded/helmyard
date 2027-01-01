@@ -2,7 +2,7 @@ import { hear, post, readToPane, type FromPane, type PanePlace, type ToPane } fr
 
 // The side of a pane. A pane is this app in a frame of its own, inside a window that has the tabs.
 
-const NAME = 'helmyard-pane-'
+const NAME = 'sessionbay-pane-'
 
 /** The name of the frame, which stays with it over every page it shows. */
 export const frameName = (id: number) => `${NAME}${id}`

@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // tunnelWait bounds what is asked of the service manager about the tunnel.
@@ -32,11 +32,11 @@ func (h *Host) tunnel(ctx context.Context, running *Running) []Check {
 	made, err := remote.MadeTunnel(h.DataDir)
 	switch {
 	case err != nil:
-		out = append(out, Check{remoteArea, Warn, err.Error(), "see the tunnels with cloudflared tunnel list, then run helmyard remote"})
+		out = append(out, Check{remoteArea, Warn, err.Error(), "see the tunnels with cloudflared tunnel list, then run sessionbay remote"})
 	case made == nil || newer: // a newer record may name it
 	case record == nil || record.Cloudflare == nil || record.Cloudflare.Tunnel.Name != made.Name:
 		out = append(out, Check{remoteArea, Warn, "the tunnel made for https://" + made.Host + " may still be at Cloudflare, without an address here",
-			"helmyard remote off"})
+			"sessionbay remote off"})
 	}
 	return out
 }
@@ -47,12 +47,12 @@ func (h *Host) tunnelInUse(ctx context.Context, origin string, running *Running)
 		return []Check{{remoteArea, Warn, why + ", so " + origin + " does not work", fix}}
 	}
 	if _, err := h.Cloudflared.Find(); err != nil {
-		return warn("cloudflared is not found", "install cloudflared, or helmyard remote off")
+		return warn("cloudflared is not found", "install cloudflared, or sessionbay remote off")
 	}
 	ctx, cancel := context.WithTimeout(ctx, tunnelWait)
 	defer cancel()
 	if !h.Tunnel.Active(ctx) {
-		return warn("the service of the tunnel does not run (see "+h.Tunnel.LogCommand()+")", "helmyard remote")
+		return warn("the service of the tunnel does not run (see "+h.Tunnel.LogCommand()+")", "sessionbay remote")
 	}
 	if running != nil && !h.hasTunnelSocket() {
 		return warn("the daemon has no socket for the tunnel", h.restart())

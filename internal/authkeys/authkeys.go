@@ -1,7 +1,7 @@
-// Package authkeys adds and removes Helmyard's own lines in a user's authorized_keys, and leaves
+// Package authkeys adds and removes SessionBay's own lines in a user's authorized_keys, and leaves
 // every other line of the file as it is.
 //
-// Such a line lets one other Helmyard in, for one program: it opens no shell, no terminal and no
+// Such a line lets one other SessionBay in, for one program: it opens no shell, no terminal and no
 // forwarding.
 package authkeys
 
@@ -21,7 +21,7 @@ import (
 )
 
 // mark stands in the comment of each of our lines, before the id and the name.
-const mark = "helmyard-peer"
+const mark = "sessionbay-peer"
 
 const maxFile = 4 << 20
 
@@ -105,7 +105,7 @@ func Check(path string) (exists bool, err error) {
 		isFile := one == path
 		switch {
 		case info.Mode()&fs.ModeSymlink != 0:
-			return false, fmt.Errorf("%w: %s is a link: Helmyard does not change what it leads to", ErrUnsafe, one)
+			return false, fmt.Errorf("%w: %s is a link: SessionBay does not change what it leads to", ErrUnsafe, one)
 		case isFile && !info.Mode().IsRegular(), !isFile && !info.IsDir():
 			return false, fmt.Errorf("%w: %s is not what it should be", ErrUnsafe, one)
 		case info.Mode().Perm()&0o022 != 0:
@@ -366,7 +366,7 @@ func bridgeOf(value, id string) string {
 
 // replace puts the content in the place of the file in one step.
 func replace(path string, content []byte, was fs.FileInfo) (err error) {
-	f, err := os.CreateTemp(filepath.Dir(path), ".authorized_keys-helmyard-*")
+	f, err := os.CreateTemp(filepath.Dir(path), ".authorized_keys-sessionbay-*")
 	if err != nil {
 		return fmt.Errorf("authkeys: %w", err)
 	}

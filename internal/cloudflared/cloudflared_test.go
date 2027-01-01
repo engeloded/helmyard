@@ -13,13 +13,13 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	. "github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/cloudflared/cloudflaredtest"
+	. "github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/cloudflared/cloudflaredtest"
 )
 
 const host = "yard.example.com"
 
-var fresh = Tunnel{Name: "helmyard-0123abcd", Host: host}
+var fresh = Tunnel{Name: "sessionbay-0123abcd", Host: host}
 
 func made() Tunnel { t := fresh; t.ID = cloudflaredtest.ID; return t }
 
@@ -64,8 +64,8 @@ func TestATunnelIsMadeRoutedAndDeleted(t *testing.T) {
 	}
 	check(t, p.Delete(t.Context(), folder, fresh)) // by its name
 	look, info := "list --id "+id+" --output json", "info --output json "+id
-	want := []string{"create --credentials-file --output json helmyard-0123abcd", look, info, look, info, look, info, look, info, "route dns " + id + " " + host, "route dns " + id + " " + host,
-		"delete -f " + id, "delete -f " + id, look, "delete -f helmyard-0123abcd"}
+	want := []string{"create --credentials-file --output json sessionbay-0123abcd", look, info, look, info, look, info, look, info, "route dns " + id + " " + host, "route dns " + id + " " + host,
+		"delete -f " + id, "delete -f " + id, look, "delete -f sessionbay-0123abcd"}
 	if got := fake.Calls(); !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
@@ -153,7 +153,7 @@ func other(err error) bool {
 func TestTunnelsThatAreNotOurs(t *testing.T) {
 	fake := cloudflaredtest.New(t)
 	for _, bad := range []Tunnel{
-		{}, {Name: "helmyard", Host: host}, {Name: "--config=x", Host: host}, {Name: "my-tunnel", Host: host}, {ID: "x", Name: fresh.Name, Host: host},
+		{}, {Name: "sessionbay", Host: host}, {Name: "--config=x", Host: host}, {Name: "my-tunnel", Host: host}, {ID: "x", Name: fresh.Name, Host: host},
 		{ID: "-f", Name: fresh.Name, Host: host}, {Name: fresh.Name}, {Name: fresh.Name, Host: "example"}, {Name: fresh.Name, Host: "-x.example.com"},
 		{Name: fresh.Name, Host: "*.example.com"}, {Name: fresh.Name, Host: "a.example.com\nx: y"}, {Name: fresh.Name, Host: "192.0.2.7"},
 	} {

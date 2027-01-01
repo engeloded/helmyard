@@ -103,7 +103,7 @@ it('does not expose prompt fields on an insecure page', () => {
 it('lists each server with its state, and why one is away', () => {
   show(vm, { ...vm, key: 'k2k2k2', name: 'attic', state: 'attention', problem: 'the key was refused', version: undefined })
   const [first, second] = within(screen.getByRole('region', { name: 'Connected servers' })).getAllByRole('listitem')
-  expect(first).toHaveTextContent('my-vmConnectedme@box · Helmyard 1.2.0')
+  expect(first).toHaveTextContent('my-vmConnectedme@box · SessionBay 1.2.0')
   expect(second).toHaveTextContent('Needs you')
   expect(second).toHaveTextContent('attic is not connected and needs you: the key was refused.')
   expect(within(first).queryByRole('button', { name: /again/ })).toBeNull()
@@ -112,9 +112,9 @@ it('lists each server with its state, and why one is away', () => {
 })
 
 it('explains changed SSH authorization without a CLI command', () => {
-  show({ ...vm, state: 'attention', reason: 'line_changed', problem: 'Use helmyard peers remove.' })
+  show({ ...vm, state: 'attention', reason: 'line_changed', problem: 'Use sessionbay peers remove.' })
   expect(screen.getByText(/Restore its restricted entry/)).toBeInTheDocument()
-  expect(screen.queryByText(/helmyard peers remove/)).toBeNull()
+  expect(screen.queryByText(/sessionbay peers remove/)).toBeNull()
 })
 
 it('says when the bell of a server is off', () => {
@@ -169,7 +169,7 @@ it('leaves out how an older update ended, and says how the one from here did', a
   expect(await screen.findByText(/^Update my-vm to 1\.3\.0\?/)).toBeInTheDocument()
   expect(screen.queryByText(/disk full/)).toBeNull()
   press('Update my-vm')
-  expect(await screen.findByText('Helmyard was not updated to 1.3.0: disk full')).toBeInTheDocument()
+  expect(await screen.findByText('SessionBay was not updated to 1.3.0: disk full')).toBeInTheDocument()
 })
 
 it('updates a server that is too old, after the user saw the version', async () => {
@@ -178,12 +178,12 @@ it('updates a server that is too old, after the user saw the version', async () 
   api.startUpdate.mockResolvedValue({ ...status, job: { from: '1.2.0', to: '1.3.0', phase: 'downloading', started_at: '', running: true } })
   show({ ...vm, update: 'there' })
   expect(screen.getByText('Look only')).toBeInTheDocument()
-  expect(screen.getByText(/^Helmyard on my-vm \(1\.2\.0\) is too old for this one\. Update it there/)).toBeInTheDocument()
+  expect(screen.getByText(/^SessionBay on my-vm \(1\.2\.0\) is too old for this one\. Update it there/)).toBeInTheDocument()
   press('Look for an update of my-vm…')
   expect(await screen.findByText(/^Update my-vm to 1\.3\.0\?/)).toBeInTheDocument()
   expect(api.startUpdate).not.toHaveBeenCalled()
   press('Update my-vm')
-  expect(await screen.findByText(/^Downloading Helmyard 1\.3\.0/)).toBeInTheDocument()
+  expect(await screen.findByText(/^Downloading SessionBay 1\.3\.0/)).toBeInTheDocument()
   expect(api.startUpdate).toHaveBeenCalledWith('1.3.0', 'kf3x9a')
 })
 
@@ -196,8 +196,8 @@ it('says why a server cannot be updated from here', async () => {
   }
 })
 
-it('offers no update there when this Helmyard is the older one', () => {
+it('offers no update there when this SessionBay is the older one', () => {
   show({ ...vm, update: 'here' })
-  expect(screen.getByText(/^This Helmyard is too old for the one on my-vm/)).toBeInTheDocument()
+  expect(screen.getByText(/^This SessionBay is too old for the one on my-vm/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /update/i })).toBeNull()
 })

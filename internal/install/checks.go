@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/sessionbay/internal/config"
 )
 
 // installCommands are how a distribution of this ID or ID_LIKE installs a package.
@@ -118,7 +118,7 @@ func portFree(p paths) error {
 			}
 		case errors.Is(err, syscall.EADDRNOTAVAIL), errors.Is(err, syscall.EAFNOSUPPORT):
 		default:
-			return fmt.Errorf("%s is taken: end the program there, or set HELMYARD_ADDR to another port: %w", address, err)
+			return fmt.Errorf("%s is taken: end the program there, or set SESSIONBAY_ADDR to another port: %w", address, err)
 		}
 	}
 	return nil

@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 // peerPattern is what a bridge says of who may use it.
@@ -23,7 +23,7 @@ var peerPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{0,64}$`)
 // lookAgainEvery is how long a connection can outlive a line that was deleted or changed by hand.
 const lookAgainEvery = 10 * time.Second
 
-// peers are the Helmyards that are connected to this one now. Each has a secret for as long as its
+// peers are the SessionBays that are connected to this one now. Each has a secret for as long as its
 // bridge holds the connection, which is in no file.
 type peers struct {
 	mu   sync.Mutex
@@ -91,7 +91,7 @@ func (p *peers) end(name string) (ended int) {
 	return ended
 }
 
-// peerRoutes are those that another Helmyard may use.
+// peerRoutes are those that another SessionBay may use.
 func peerRoutes() map[string]bool {
 	open := map[string]bool{}
 	for _, route := range peer.Routes() {
@@ -100,14 +100,14 @@ func peerRoutes() map[string]bool {
 	return open
 }
 
-// notForPeers closes a route to other Helmyards unless it is open to them. A new route is closed.
+// notForPeers closes a route to other SessionBays unless it is open to them. A new route is closed.
 func notForPeers(open bool, next http.HandlerFunc) http.HandlerFunc {
 	if open {
 		return next
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		if isPeer(r) {
-			writeJSON(w, http.StatusForbidden, apiError{Error: "this is not open to another Helmyard", Reason: "not_forwarded"})
+			writeJSON(w, http.StatusForbidden, apiError{Error: "this is not open to another SessionBay", Reason: "not_forwarded"})
 			return
 		}
 		next(w, r)
@@ -123,7 +123,7 @@ func (s *Server) peerTable() map[string]http.HandlerFunc {
 	}
 }
 
-// listPeers names the Helmyards that are connected now.
+// listPeers names the SessionBays that are connected now.
 func (s *Server) listPeers(w http.ResponseWriter, _ *http.Request) {
 	names, nameless := s.peers.names()
 	writeJSON(w, http.StatusOK, map[string]any{"connected": names, "own_ssh": nameless})
@@ -135,12 +135,12 @@ func (s *Server) endPeer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"ended": s.peers.end(r.PathValue("id"))})
 }
 
-// leavePeer gives up the right of the Helmyard that asks to connect, and of no other. It ends the
+// leavePeer gives up the right of the SessionBay that asks to connect, and of no other. It ends the
 // connection itself.
 func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
 	name, ok := r.Context().Value(peerKey{}).(string)
 	if !ok {
-		writeJSON(w, http.StatusForbidden, apiError{Error: "this is for a connected Helmyard"})
+		writeJSON(w, http.StatusForbidden, apiError{Error: "this is for a connected SessionBay"})
 		return
 	}
 	if name != "" {
@@ -157,7 +157,7 @@ func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if slices.ContainsFunc(left, func(e authkeys.Entry) bool { return e.ID == name }) {
-			writeJSON(w, http.StatusConflict, apiError{Error: "a line with this id was changed by hand and stays: helmyard peers there says how to remove it"})
+			writeJSON(w, http.StatusConflict, apiError{Error: "a line with this id was changed by hand and stays: sessionbay peers there says how to remove it"})
 			return
 		}
 	}
@@ -197,10 +197,10 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	// registered, so one of the two always sees the other.
 	switch err := s.allowed(name); {
 	case errors.Is(err, authkeys.ErrNone):
-		writeJSON(w, http.StatusForbidden, apiError{Error: "this Helmyard may no longer connect", Reason: peer.Revoked})
+		writeJSON(w, http.StatusForbidden, apiError{Error: "this SessionBay may no longer connect", Reason: peer.Revoked})
 		return
 	case errors.Is(err, authkeys.ErrChanged):
-		writeJSON(w, http.StatusForbidden, apiError{Error: "the line of this Helmyard in authorized_keys was changed", Reason: peer.LineChanged})
+		writeJSON(w, http.StatusForbidden, apiError{Error: "the line of this SessionBay in authorized_keys was changed", Reason: peer.LineChanged})
 		return
 	case err != nil:
 		writeError(w, r, err)
@@ -226,7 +226,7 @@ func (s *Server) connectPeer(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// hello is what this Helmyard says of itself to another.
+// hello is what this SessionBay says of itself to another.
 func (s *Server) hello() peer.Hello {
 	return peer.Hello{Level: peer.APILevel, ServerID: s.cfg.ServerID, Name: s.cfg.ServerName, Version: s.cfg.Version,
 		Alerts: s.cfg.Config.Alerts.Browser, MissingHooks: s.missingHooks()}

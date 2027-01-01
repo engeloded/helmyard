@@ -147,7 +147,7 @@ for (const [device, options] of DEVICES) {
       const external = pull.getByRole('link', { name: 'Open on GitHub' })
       await expect(external).toHaveAttribute('href', created)
       await expect(external).toHaveAttribute('target', '_blank')
-      await expect(pull.getByRole('link', { name: 'Open in Helmyard' })).toHaveAttribute('href', `/pulls?pr=${encodeURIComponent(created)}`)
+      await expect(pull.getByRole('link', { name: 'Open in SessionBay' })).toHaveAttribute('href', `/pulls?pr=${encodeURIComponent(created)}`)
       await pull.getByRole('button', { name: 'Replace PR' }).click()
       await pull.getByRole('textbox', { name: 'GitHub PR URL' }).fill(manual + '?tab=conversation#discussion')
       await pull.getByRole('button', { name: 'Save PR' }).click()
@@ -172,7 +172,7 @@ for (const [device, options] of DEVICES) {
         await page.getByRole('menuitem', { name: 'Split right' }).click()
         await expect(panes(page)).toHaveCount(2)
       } else {
-        await pull.getByRole('link', { name: 'Open in Helmyard' }).click()
+        await pull.getByRole('link', { name: 'Open in SessionBay' }).click()
       }
       const detail = destination.getByRole('region', { name: 'Pull request details' })
       await expect(detail.getByRole('heading', { name: 'example/shop #12' })).toBeVisible()

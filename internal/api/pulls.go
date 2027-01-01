@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/github"
+	"github.com/engeloded/sessionbay/internal/github"
 )
 
 // pullsStaleAfter is the age from which the list of pull requests is shown as old.

@@ -16,7 +16,7 @@ export function ListenStep({ info, listen, onChange }: { info: SetupInfo; listen
   return (
     <div className="space-y-2 text-sm">
       <ListenWaits info={info} />
-      <p>Who can open Helmyard in a browser?</p>
+      <p>Who can open SessionBay in a browser?</p>
       <ListenFields listen={listen} network={info.listen.network} port={now.port} onChange={onChange} />
     </div>
   )

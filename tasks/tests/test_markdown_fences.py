@@ -5,10 +5,10 @@ import ast
 import inspect
 import pathlib
 
-import helmyard_tasks
+import sessionbay_tasks
 
-from helmyard_tasks.markdown_fences import fenced_line_flags
-from helmyard_tasks.release_evidence import _blank_fenced_code
+from sessionbay_tasks.markdown_fences import fenced_line_flags
+from sessionbay_tasks.release_evidence import _blank_fenced_code
 from tests.support import demote_h1s, h1s_outside_code
 
 
@@ -96,7 +96,7 @@ def _code_string_constants(tree: ast.Module):
 
 
 def test_no_other_module_in_the_package_decides_what_a_fence_is():
-    package = pathlib.Path(helmyard_tasks.__file__).parent
+    package = pathlib.Path(sessionbay_tasks.__file__).parent
     offenders = {}
     for path in sorted(package.glob("*.py")):
         if path.name == "markdown_fences.py":

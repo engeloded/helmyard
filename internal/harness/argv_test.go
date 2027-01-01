@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func TestArgv(t *testing.T) {
@@ -166,16 +166,16 @@ func TestAStartWithAName(t *testing.T) {
 // Claude takes its next name with a message, from a hook that stands beside the one for its text.
 // Neither needs the other.
 func TestClaudeAsksForItsName(t *testing.T) {
-	const command = `'/opt/it'\''s/helmyard' name-hook 2>/dev/null || true`
+	const command = `'/opt/it'\''s/sessionbay' name-hook 2>/dev/null || true`
 	for _, c := range []struct {
 		options       Options
 		message, name bool
 	}{
-		{Options{DraftURL: "http://127.0.0.1:1/x", NameHook: "/opt/it's/helmyard"}, true, true},
-		{Options{NameHook: "/opt/it's/helmyard"}, false, true},
+		{Options{DraftURL: "http://127.0.0.1:1/x", NameHook: "/opt/it's/sessionbay"}, true, true},
+		{Options{NameHook: "/opt/it's/sessionbay"}, false, true},
 		{Options{DraftURL: "http://127.0.0.1:1/x"}, true, false},
 		{Options{}, false, false},
-		{Options{Command: []string{"claude", "--settings", "own.json"}, NameHook: "/opt/it's/helmyard", DraftURL: "http://127.0.0.1:1/x"}, false, false},
+		{Options{Command: []string{"claude", "--settings", "own.json"}, NameHook: "/opt/it's/sessionbay", DraftURL: "http://127.0.0.1:1/x"}, false, false},
 	} {
 		c.options.ConversationID, c.options.PermissionMode = "c", store.PermissionAsk
 		argv, err := LaunchArgv(store.HarnessClaude, c.options)

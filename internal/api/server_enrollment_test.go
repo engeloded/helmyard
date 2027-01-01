@@ -11,7 +11,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/servers"
+	"github.com/engeloded/sessionbay/internal/servers"
 )
 
 const enrollSocketPath = "/api/servers/enroll/ws"

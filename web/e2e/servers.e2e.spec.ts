@@ -8,12 +8,12 @@ for (const loggedIn of [true, false]) {
     const { baseURL } = loadState()
     const context = await browser.newContext(loggedIn ? {} : { storageState: { cookies: [], origins: [] } })
     await context.route('https://other.example/', (route) =>
-      route.fulfill({ contentType: 'text/html', body: `<a href="${baseURL}" target="_blank" rel="noopener noreferrer">Open Helmyard</a>` }),
+      route.fulfill({ contentType: 'text/html', body: `<a href="${baseURL}" target="_blank" rel="noopener noreferrer">Open SessionBay</a>` }),
     )
     const page = await context.newPage()
     await page.goto('https://other.example/')
     const opened = context.waitForEvent('page')
-    await page.getByRole('link', { name: 'Open Helmyard' }).click()
+    await page.getByRole('link', { name: 'Open SessionBay' }).click()
     const app = await opened
     if (loggedIn) await expect(app.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     else await expect(app).toHaveURL(`${baseURL}/login`)

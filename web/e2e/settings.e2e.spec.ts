@@ -29,7 +29,7 @@ const file = () => path.join(run.state.root, 'config.yaml')
 
 test.beforeAll(async () => {
   shared = process.env[STATE_ENV]
-  bin = fs.mkdtempSync('/tmp/helmyard-bin-')
+  bin = fs.mkdtempSync('/tmp/sessionbay-bin-')
   run = await makeRun((root) => {
     const own = path.join(root, 'bin')
     fs.mkdirSync(own)
@@ -65,7 +65,7 @@ async function go(page: Page, name: string) {
   await page.getByRole('navigation', { name: 'Settings', exact: true }).getByRole('link', { name: new RegExp(`^${name}(,|$)`) }).click()
   await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
 }
-const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
+const shot = (page: Page, name: string) => (process.env.SESSIONBAY_SHOTS ? page.screenshot({ path: `${process.env.SESSIONBAY_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
 const text = (page: Page) => page.getByLabel('Text of the configuration file')
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save only', exact: true })
 
@@ -89,13 +89,13 @@ test('shows the shared GPU setup command and replaces it when a reboot is needed
   await open(page, isMobile)
   await go(page, 'General')
   const card = page.getByRole('region', { name: 'Chromium for Browser' })
-  await expect(card.locator('code')).toHaveText('helmyard browser setup')
+  await expect(card.locator('code')).toHaveText('sessionbay browser setup')
   await expect(card.getByRole('button', { name: 'Copy the command' })).toBeVisible()
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 
   graphicsSetup = 'restart_required'
   await expect(card.getByText('GPU setup is complete')).toBeVisible()
-  await expect(card.getByText(/Reboot the Helmyard host when convenient/)).toBeVisible()
+  await expect(card.getByText(/Reboot the SessionBay host when convenient/)).toBeVisible()
   await expect(card.getByRole('button', { name: 'Copy the command' })).toHaveCount(0)
 })
 
@@ -171,7 +171,7 @@ test('a feature that is off shows none of its settings, and keeps what it had', 
   await expect(page.getByLabel('Topic')).toHaveCount(0)
   await shot(page, 'ntfy-off')
   await page.getByRole('switch', { name: 'Alerts through ntfy' }).click()
-  await expect(page.getByLabel('Topic')).toHaveValue(/^helmyard-/)
+  await expect(page.getByLabel('Topic')).toHaveValue(/^sessionbay-/)
   await shot(page, 'ntfy-on')
   await go(page, 'Network')
   await expect(page.getByLabel('Address to listen at')).toHaveCount(0)

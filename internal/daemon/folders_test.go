@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/agentconf"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/agentconf"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // The folder of Claude Code that the login shell names is the one that is read, and also the one that

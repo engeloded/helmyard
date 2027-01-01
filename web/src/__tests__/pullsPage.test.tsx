@@ -90,7 +90,7 @@ describe('PullsPage', () => {
     page('/pulls?pr=https%3A%2F%2Fgithub.com%2Facme%2Fshop%2Fpull%2F33')
     const detail = await screen.findByRole('region', { name: 'Pull request details' })
     expect(within(detail).getByRole('heading', { name: 'acme/shop #33' })).toBeInTheDocument()
-    expect(within(detail).getByText('Helmyard has no cached details for this pull request.')).toBeInTheDocument()
+    expect(within(detail).getByText('SessionBay has no cached details for this pull request.')).toBeInTheDocument()
     expect(within(detail).getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', 'https://github.com/acme/shop/pull/33')
     fireEvent.click(within(detail).getByRole('link', { name: 'Close details' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Pull requests' })).toHaveFocus())
@@ -99,7 +99,7 @@ describe('PullsPage', () => {
   it('reports a missing notification target without claiming it closed', async () => {
     api.get.mockResolvedValue(list())
     page('/pulls?pr=gone')
-    expect(await screen.findByText('Helmyard has no cached details for this pull request.')).toBeInTheDocument()
+    expect(await screen.findByText('SessionBay has no cached details for this pull request.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open on GitHub' })).toBeNull()
   })
 

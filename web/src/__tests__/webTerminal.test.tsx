@@ -187,16 +187,16 @@ afterEach(() => {
 })
 
 describe('G11 WebTerminal WS wiring', () => {
-  it('opens the WS with the terminal + Helmyard-token.<value> subprotocols', () => {
+  it('opens the WS with the terminal + SessionBay-token.<value> subprotocols', () => {
     render(
       <WebTerminal loadText={noText} checkTerminal={noRefusal} onNoTerminal={noNotice} sendPhoto={noPhoto} onLateNotice={noNotice}
         connectUrl="ws://localhost:7171/sessions/s1/terminal"
-        subprotocols={['terminal', 'Helmyard-token.tok-123']}
+        subprotocols={['terminal', 'SessionBay-token.tok-123']}
       />,
     )
     expect(wsConstructor).toHaveBeenCalledWith(
       expect.stringMatching(/^ws:\/\/localhost:7171\/sessions\/s1\/terminal\?cols=80&rows=24&viewer=[0-9a-f]{32}&idle_ms=\d+$/),
-      ['terminal', 'Helmyard-token.tok-123'],
+      ['terminal', 'SessionBay-token.tok-123'],
     )
   })
 

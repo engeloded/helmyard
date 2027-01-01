@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs a release of Helmyard in a throwaway virtual machine of Proxmox and opens it to other devices for real:
+# Installs a release of SessionBay in a throwaway virtual machine of Proxmox and opens it to other devices for real:
 # systemd, a reboot, a proxy with https, and browsers on this host that come over the network.
 # Run it on a Proxmox host by a user with sudo, after "npm ci" and "npx playwright install chromium" in web/:
 #
@@ -53,7 +53,7 @@ port=$(free_port)
 https_port=$(free_port)
 create_machine
 start_machine
-export HELMYARD_VM=$run HELMYARD_VM_PORT=$port HELMYARD_VM_HTTPS=$https_port
+export SESSIONBAY_VM=$run SESSIONBAY_VM_PORT=$port SESSIONBAY_VM_HTTPS=$https_port
 
 echo "== programs of Debian"
 in_vm 'sudo sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get -q update && apt-get -qy --no-install-recommends install tmux curl python3 polkitd caddy"' >"$run/apt.log" 2>&1 ||
@@ -66,7 +66,7 @@ in_vm sudo ln /opt/test/old.tar.gz /opt/test/new.tar.gz
 
 step prepare
 # As on a server whose user first opens it over the network.
-in_vm "echo 'listen: 0.0.0.0:$port' | sudo -u tester tee -a /home/tester/.config/helmyard/config.yaml" >/dev/null
+in_vm "echo 'listen: 0.0.0.0:$port' | sudo -u tester tee -a /home/tester/.config/sessionbay/config.yaml" >/dev/null
 in_vm sudo sh /opt/test/proxy.sh "$port" # before the first start, which reads whom the machine trusts
 step install old
 step doctor

@@ -16,9 +16,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/guard"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -144,7 +144,7 @@ var (
 
 func invalid(why string) error { return fmt.Errorf("%w: %s", ErrInvalid, why) }
 
-// madeUpID is an id that a sender may choose. Helmyard's own notices quote it, so it cannot hold words.
+// madeUpID is an id that a sender may choose. SessionBay's own notices quote it, so it cannot hold words.
 var madeUpID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 
 // Send accepts a message. It fails with store.ErrNotFound when there is no such recipient.

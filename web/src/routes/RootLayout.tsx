@@ -37,7 +37,7 @@ import { useSeen } from '@/hooks/useSeen'
 import { useLoginState } from '@/hooks/useLoginState'
 import { useToast } from '@/hooks/useToast'
 import { EDITOR_UPDATE_PROGRESS, useEditorUpdatePrompt } from '@/hooks/useEditorUpdatePrompt'
-import { HELMYARD_UPDATE_PROGRESS, useUpdatePrompt } from '@/hooks/useUpdatePrompt'
+import { SESSIONBAY_UPDATE_PROGRESS, useUpdatePrompt } from '@/hooks/useUpdatePrompt'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { useBrowserRuntime } from '@/hooks/useBrowserRuntime'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
@@ -82,7 +82,7 @@ function LoggedIn() {
 const LONGEST_UPDATE_S = 240
 // Keep update progress and the service worker's Reload action ahead of the Chromium dialog.
 const CHROMIUM_BLOCKING_TOASTS = new Set([
-  HELMYARD_UPDATE_PROGRESS, EDITOR_UPDATE_PROGRESS, SW_UPDATE_OFFER,
+  SESSIONBAY_UPDATE_PROGRESS, EDITOR_UPDATE_PROGRESS, SW_UPDATE_OFFER,
 ])
 
 // The shell keeps the daemon's liveness and the live snapshot across pages, and draws the header

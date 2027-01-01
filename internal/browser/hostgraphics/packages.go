@@ -10,7 +10,7 @@ import (
 )
 
 // PackageInstalled reads dpkg's public status file directly. dpkg-query also
-// loads trigger metadata, which can require permissions that Helmyard lacks.
+// loads trigger metadata, which can require permissions that SessionBay lacks.
 func PackageInstalled(name string) (bool, error) {
 	pkg, arch, ok := strings.Cut(name, ":")
 	if !ok || pkg == "" || arch == "" {

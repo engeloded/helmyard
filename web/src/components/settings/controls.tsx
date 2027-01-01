@@ -333,7 +333,7 @@ function SecretControl({ id, describedBy, field, value, onSet }: ControlProps) {
               id={common.id}
               className={cn(inputClass, 'font-mono md:text-[13px]')}
               value={textOf(here)}
-              placeholder={kind === 'env' ? 'MY_API_KEY' : '~/.config/helmyard/key'}
+              placeholder={kind === 'env' ? 'MY_API_KEY' : '~/.config/sessionbay/key'}
               onChange={(e) => put(e.target.value || undefined)}
               {...plainInput}
             />

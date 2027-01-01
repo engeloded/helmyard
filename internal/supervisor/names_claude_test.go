@@ -10,8 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/agentname"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // startedAs is the name that the current run was started with, "" for none.
@@ -90,8 +90,8 @@ exec claude "$@"
 		t.Fatal(err)
 	}
 	r.agents["old"] = AgentSpec{Name: "old", Harness: store.HarnessClaude, Command: []string{program}}
-	row := r.talking("old", "the Helmyard label")
-	r.wantLabel(row, "the Helmyard label")
+	row := r.talking("old", "the SessionBay label")
+	r.wantLabel(row, "the SessionBay label")
 	if got := r.startedAs(row); got != "" {
 		t.Errorf("older Claude started as %q", got)
 	}

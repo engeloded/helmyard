@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/helmyard-VERSION-OS-ARCH.tar.gz for Linux x86_64 and for both Macs,
+# Builds dist/sessionbay-VERSION-OS-ARCH.tar.gz for Linux x86_64 and for both Macs,
 # dist/install.sh, which downloads and installs them, and dist/SHA256SUMS, from a clean tree. The same
 # commit gives the same bytes, on Linux and on a Mac: sign-release.sh compares them before it signs.
 # It runs with GNU and BSD tools. "make release" builds the web pages first.
@@ -49,7 +49,7 @@ targets="linux-amd64 darwin-arm64 darwin-amd64"
 # module. The scanner is installed first and then told the toolchain of the build: "go run" of
 # its latest version can switch to a newer Go, and scan that library instead.
 toolchain=$(go env GOVERSION)
-scanner=${HELMYARD_GOVULNCHECK:-}
+scanner=${SESSIONBAY_GOVULNCHECK:-}
 if [ -z "$scanner" ]; then
     GOBIN=$work GOOS='' GOARCH='' GOFLAGS='' go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
     scanner=$work/govulncheck
@@ -76,12 +76,12 @@ licences() {
 
 # What the program is made of, for all the systems: Go, its modules, and what the pages bundle.
 notices() {
-    echo "Helmyard contains the following software. Its own licence is in LICENSE and NOTICE."
+    echo "SessionBay contains the following software. Its own licence is in LICENSE and NOTICE."
     title "The Go programming language, https://go.dev"
     licences "$(go env GOROOT)"
     for target in $targets; do
         CGO_ENABLED=0 GOOS=${target%-*} GOARCH=${target#*-} GOFLAGS='' go list -deps \
-            -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/helmyard
+            -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/sessionbay
     done >"$work/listed"
     LC_ALL=C sort -u "$work/listed" >"$work/modules"
     while read -r module number dir; do
@@ -103,30 +103,30 @@ sums=
 for target in $targets; do
     os=${target%-*}
     arch=${target#*-}
-    name=helmyard-$version-$target
+    name=sessionbay-$version-$target
     mkdir "$work/$name"
 
     # Go's linker signs a darwin-arm64 program ad hoc, without which a Mac does not run it.
     CGO_ENABLED=0 GOOS=$os GOARCH=$arch GOFLAGS='' go build -trimpath -buildvcs=false \
-        -ldflags "-s -w -X main.version=$version -X main.commit=$commit" -o "$work/$name/helmyard" ./cmd/helmyard
+        -ldflags "-s -w -X main.version=$version -X main.commit=$commit" -o "$work/$name/sessionbay" ./cmd/sessionbay
 
     # Each page must be part of the program.
     (cd "$pages" && find . -type f ! -name .gitkeep) | while read -r page; do
-        grep -qaF -- "dist/${page#./}" "$work/$name/helmyard" || die "the program lacks the web page ${page#./}"
+        grep -qaF -- "dist/${page#./}" "$work/$name/sessionbay" || die "the program lacks the web page ${page#./}"
     done
 
     # And each file of the ticket engine.
-    for file in tasks/taskctl.py tasks/requirements.txt tasks/requirements-macos.txt tasks/helmyard_tasks/*.py; do
-        grep -qaF -- "${file#tasks/}" "$work/$name/helmyard" || die "the program lacks $file"
+    for file in tasks/taskctl.py tasks/requirements.txt tasks/requirements-macos.txt tasks/sessionbay_tasks/*.py; do
+        grep -qaF -- "${file#tasks/}" "$work/$name/sessionbay" || die "the program lacks $file"
     done
 
     sed -e "s/^os=.*/os=$os/" -e "s/^arch=.*/arch=$arch/" packaging/install.sh >"$work/$name/install.sh"
     cp packaging/INSTALL LICENSE NOTICE "$work/THIRD_PARTY_LICENSES" "$work/$name/"
-    chmod 755 "$work/$name" "$work/$name/helmyard" "$work/$name/install.sh"
+    chmod 755 "$work/$name" "$work/$name/sessionbay" "$work/$name/install.sh"
     chmod 644 "$work/$name/INSTALL" "$work/$name/LICENSE" "$work/$name/NOTICE" "$work/$name/THIRD_PARTY_LICENSES"
 
     # The names are given in order, and the folder alone without what is in it.
-    set -- "$name" "$name/INSTALL" "$name/LICENSE" "$name/NOTICE" "$name/THIRD_PARTY_LICENSES" "$name/helmyard" "$name/install.sh"
+    set -- "$name" "$name/INSTALL" "$name/LICENSE" "$name/NOTICE" "$name/THIRD_PARTY_LICENSES" "$name/sessionbay" "$name/install.sh"
     "$work/pack" "dist/$name.tar.gz" "$stamp" "$work" "$@"
     sums="$sums $name.tar.gz"
     echo "dist/$name.tar.gz"

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 const outlineID = "11111111-2222-4333-8444-555555555555"

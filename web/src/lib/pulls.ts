@@ -11,7 +11,7 @@ export function githubPullTarget(url: string | undefined) {
   return { repo, number, url: `https://github.com/${repo}/pull/${number}` }
 }
 
-/** The native PR page to pass to Helmyard's open actions, including for uncached PRs. */
+/** The native PR page to pass to SessionBay's open actions, including for uncached PRs. */
 export function pullDetailHref(url: string): string | undefined {
   const target = githubPullTarget(url)
   return target && `/pulls?pr=${encodeURIComponent(target.url)}`

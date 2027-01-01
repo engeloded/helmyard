@@ -1,4 +1,4 @@
-/** Another Helmyard that this one is connected to. */
+/** Another SessionBay that this one is connected to. */
 export interface ServerStatus {
   /** What its sessions carry in front of their ids. */
   key: string
@@ -11,7 +11,7 @@ export interface ServerStatus {
   /** When it was last connected, absent while it is. */
   seen_at?: string
   version?: string
-  /** Whose Helmyard is too old for the other. Until it is updated, there is only a look at what runs. */
+  /** Whose SessionBay is too old for the other. Until it is updated, there is only a look at what runs. */
   update?: 'there' | 'here'
   /** Whether its bell is on. Without it nothing of it comes to the bell here. */
   alerts?: boolean
@@ -21,7 +21,7 @@ export interface ServerStatus {
   own_ssh?: boolean
   /** Its last live list made no sense and was dropped. This page finds that out, not the daemon. */
   garbled?: boolean
-  /** How many of its sessions are of a kind that this Helmyard does not know. */
+  /** How many of its sessions are of a kind that this SessionBay does not know. */
   left_out?: number
   /** Its live list has been here. */
   listed?: boolean

@@ -11,7 +11,7 @@ type upstreamRelease struct {
 }
 
 // Keep previously shipped entries when adding an offer. The active pointer may
-// refer to one after a Helmyard update, until the user confirms a runtime update.
+// refer to one after a SessionBay update, until the user confirms a runtime update.
 var chromiumCatalog = []upstreamRelease{{
 	version:        "159.0.8154.112",
 	revision:       "@320e043c27115e490236803d38a3bac84239eff5",

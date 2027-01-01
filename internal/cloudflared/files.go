@@ -29,7 +29,7 @@ func WriteConfig(folder, socket string, t Tunnel) error {
 	if !t.IsValid() || t.ID == "" {
 		return errors.New("cloudflared: no tunnel to write a configuration for")
 	}
-	text := "# Written by helmyard remote, which replaces it.\n" +
+	text := "# Written by sessionbay remote, which replaces it.\n" +
 		"tunnel: " + t.ID + "\n" +
 		"credentials-file: " + quote(filepath.Join(folder, credentialsFile)) + "\n" +
 		"no-autoupdate: true\n" +

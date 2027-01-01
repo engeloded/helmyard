@@ -92,7 +92,7 @@ async function login(state: E2EState) {
 /** A daemon of its own, in a new folder, logged in as a browser. `configure` gets that folder
  *  and returns the configuration; `extraEnv` is added to the daemon's short environment. */
 export async function makeRun(configure: (root: string) => string, extraEnv: Record<string, string> = {}) {
-  const bin = process.env.HELMYARD_E2E_BIN ?? path.resolve(E2E_DIR, '../../bin/helmyard')
+  const bin = process.env.SESSIONBAY_E2E_BIN ?? path.resolve(E2E_DIR, '../../bin/sessionbay')
   if (!fs.existsSync(bin)) throw new Error(`no program at ${bin}: run "make build" first`)
 
   // Keep the prefix short to leave room for the tmux socket under TMPDIR.
@@ -114,16 +114,16 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
     TERM: 'xterm-256color',
     HISTFILE: '/dev/null',
     TMPDIR: root,
-    HELMYARD_DATA_DIR: data,
-    HELMYARD_CONFIG: configFile,
-    HELMYARD_TMUX_DIR: dir('tmux'),
-    HELMYARD_SESSION_PATH: `${fakePrograms(root, data)}:${PATH_OF_RUN}`,
+    SESSIONBAY_DATA_DIR: data,
+    SESSIONBAY_CONFIG: configFile,
+    SESSIONBAY_TMUX_DIR: dir('tmux'),
+    SESSIONBAY_SESSION_PATH: `${fakePrograms(root, data)}:${PATH_OF_RUN}`,
     ...extraEnv,
   }
   // Also in front of a PATH that a spec gives itself.
-  const paths: ('PATH' | 'HELMYARD_SESSION_PATH')[] = ['PATH', 'HELMYARD_SESSION_PATH']
+  const paths: ('PATH' | 'SESSIONBAY_SESSION_PATH')[] = ['PATH', 'SESSIONBAY_SESSION_PATH']
   const env = withFakeCloudflared(root, withFakeTailscale(root, wanted, paths), paths)
-  const state: E2EState = { root, bin, env, home, work: dir('work'), baseURL: '', apiURL: '', socket: path.join(env.HELMYARD_TMUX_DIR, 'tmux.sock') }
+  const state: E2EState = { root, bin, env, home, work: dir('work'), baseURL: '', apiURL: '', socket: path.join(env.SESSIONBAY_TMUX_DIR, 'tmux.sock') }
   const stateFile = path.join(root, 'state.json')
   const before = process.env[STATE_ENV]
   process.env[STATE_ENV] = stateFile

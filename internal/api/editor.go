@@ -14,15 +14,15 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 const (
 	// editorHint is how the user looks after an editor that does not run.
-	editorHint = "helmyard editor status"
+	editorHint = "sessionbay editor status"
 
 	editorLogin = `<!DOCTYPE html>
-<html lang="en"><meta charset="utf-8"><title>Helmyard</title>
+<html lang="en"><meta charset="utf-8"><title>SessionBay</title>
 <p>Not logged in. <a href="/login" target="_top">Log in</a>, then open this page again.</p>
 </html>
 `
@@ -68,7 +68,7 @@ func (s *Server) editorHandler() http.Handler {
 	proxy := s.editorProxy()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.editorState().Installed {
-			http.Error(w, "VS Code is not installed. To install it: Settings, or helmyard editor install", http.StatusNotFound)
+			http.Error(w, "VS Code is not installed. To install it: Settings, or sessionbay editor install", http.StatusNotFound)
 			return
 		}
 		if editor.Switching(s.cfg.DataDir) {

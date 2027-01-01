@@ -3,7 +3,7 @@
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz234567'
 
 /** A topic that nobody guesses. crypto.randomUUID needs HTTPS, getRandomValues does not. */
-export const randomTopic = () => 'helmyard-' + Array.from(crypto.getRandomValues(new Uint8Array(26)), (byte) => LETTERS[byte % 32]).join('')
+export const randomTopic = () => 'sessionbay-' + Array.from(crypto.getRandomValues(new Uint8Array(26)), (byte) => LETTERS[byte % 32]).join('')
 
 /** The address that links in alerts open and where it is from, as the daemon takes it. */
 export function linkBase(publicUrl: string, allowedOrigins: string[], remoteOrigin: string, listen: string): { base: string; from: string } {

@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
 )
 
-// namesFile lists the names that Helmyard had the DNS lead to a tunnel. cloudflared cannot delete such a record,
+// namesFile lists the names that SessionBay had the DNS lead to a tunnel. cloudflared cannot delete such a record,
 // so the list outlives the tunnel, until the user says that the records are deleted.
 const namesFile = "names.json"
 

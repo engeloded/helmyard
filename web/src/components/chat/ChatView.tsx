@@ -66,7 +66,7 @@ interface ChatViewProps {
   ended?: string
   /** What the session waits for. */
   wait?: Wait
-  /** Helmyard can type into the session. */
+  /** SessionBay can type into the session. */
   canWrite: boolean
   /** Its server cannot be reached, so nobody knows what it asks. */
   isAway?: boolean

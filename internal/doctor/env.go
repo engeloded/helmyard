@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/sessionbay/internal/config"
 )
 
 var (

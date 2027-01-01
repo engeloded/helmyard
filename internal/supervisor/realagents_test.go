@@ -9,7 +9,7 @@
 //	go test -c -tags realagents -o /tmp/hy-real.test ./internal/supervisor
 //	env -i HOME="$HOME" PATH="$PATH" TERM=xterm-256color /tmp/hy-real.test -test.v -test.run TestRealAgents
 //
-// HELMYARD_REAL_CODEX_MODEL sets the Codex model; without it Codex uses its default. The
+// SESSIONBAY_REAL_CODEX_MODEL sets the Codex model; without it Codex uses its default. The
 // agents keep their conversations in the user's home, as they always do.
 package supervisor
 
@@ -30,11 +30,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 const (
@@ -49,7 +49,7 @@ const wrapperScript = "#!/bin/sh\n\"$@\"\nstatus=$?\nexit $status\n"
 func cleanEnvironment(t *testing.T) {
 	t.Helper()
 	// Only these may be set: anything else could point an agent at a system that is in use.
-	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "HELMYARD_REAL_CODEX_MODEL"}
+	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "SESSIONBAY_REAL_CODEX_MODEL"}
 	for _, kv := range os.Environ() {
 		if key, _, _ := strings.Cut(kv, "="); !slices.Contains(allowed, key) {
 			t.Fatalf("%s is set: run this with a clean environment, as the file's comment says", key)
@@ -100,7 +100,7 @@ func newRealRig(t *testing.T, kind store.Harness, wrapped bool) (*realRig, strin
 		command = []string{"codex", "--disable", "hooks", "--disable", "memories",
 			"-c", "check_for_update_on_startup=false", "-c", `model_reasoning_effort="low"`,
 			"-c", fmt.Sprintf(`projects={%q={trust_level="trusted"}}`, r.work)}
-		model = os.Getenv("HELMYARD_REAL_CODEX_MODEL")
+		model = os.Getenv("SESSIONBAY_REAL_CODEX_MODEL")
 	}
 	if wrapped {
 		script := filepath.Join(dir, "wrapper")
@@ -206,7 +206,7 @@ func (r *realRig) await(row store.Session, what string, ok func() bool) {
 			r.tmux("send-keys", "-t", "="+row.TmuxSession+":", "Enter")
 			answered = true
 		}
-		if time.Now().After(deadline) || strings.Contains(shown, "[helmyard] The agent ended") {
+		if time.Now().After(deadline) || strings.Contains(shown, "[sessionbay] The agent ended") {
 			r.t.Fatalf("gave up: %s\nscreen:\n%s", what, shown)
 		}
 	}

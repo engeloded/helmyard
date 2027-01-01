@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// RemoteWait is something that waits for the user at another Helmyard, which has announced it there.
+// RemoteWait is something that waits for the user at another SessionBay, which has announced it there.
 type RemoteWait struct {
 	// Event has the server's key in front of its own.
 	Event Event

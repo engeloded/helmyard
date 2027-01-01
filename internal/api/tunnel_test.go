@@ -9,12 +9,12 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/access/accesstest"
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/access/accesstest"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 const (
@@ -118,7 +118,7 @@ func TestWhatElseIsRefusedInTheTunnel(t *testing.T) {
 	}{
 		"this machine":        {host("127.0.0.1:" + testPort), 403},
 		"localhost":           {host("localhost"), 403},
-		"its known name":      {host("helmyard.localhost"), 403},
+		"its known name":      {host("sessionbay.localhost"), 403},
 		"the private name":    {host(testHost), 403},
 		"another address":     {host("tunnel.example"), 403}, // of allowed_origins
 		"a port":              {host("yard.example.com:8443"), 403},
@@ -132,20 +132,20 @@ func TestWhatElseIsRefusedInTheTunnel(t *testing.T) {
 		"another site's":      {with("Sec-Fetch-Site", "cross-site"), 401},
 		"the command line":    {func(q *http.Request) { q.Header.Del("Cookie"); q.Header.Set(tokenHeader, testToken) }, 401},
 		"an empty one":        {func(q *http.Request) { q.Header.Del("Cookie"); q.Header.Set(tokenHeader, "") }, 401},
-		"another Helmyard":    {with(peer.SecretHeader, "x"), 401},
+		"another SessionBay":  {with(peer.SecretHeader, "x"), 401},
 		"a change, no origin": {func(q *http.Request) { q.Method = "POST" }, 401},
 	} {
 		if status, body := r.call("GET", "/api/sessions", "", r.through(team, cookied(cookie), c.change)); status != c.want {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
 	}
-	// A real connection of another Helmyard, a real hook of an agent and what only the command line may.
+	// A real connection of another SessionBay, a real hook of an agent and what only the command line may.
 	tunnel := r.http.Config.Handler
 	r.http.Config.Handler = r.server.Handler()
 	registration, _ := r.connectPeer()
 	r.http.Config.Handler = tunnel
 	if status, _ := r.call("GET", "/api/sessions", "", r.through(team, with(peer.SecretHeader, registration.Secret))); status != 401 {
-		t.Errorf("another Helmyard: %d", status)
+		t.Errorf("another SessionBay: %d", status)
 	}
 	if status, _ := r.call("POST", chat.DraftPath("a"), "{}", r.through(team, with(chat.DraftHeader, testDraftKey.Secret("a")))); status != 401 {
 		t.Errorf("a hook: %d", status)

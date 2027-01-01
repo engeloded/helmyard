@@ -136,7 +136,7 @@ describe('SetupPage', () => {
     const install = vi.fn()
     shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0', graphicsSetup: 'access' }, install }
     await openAt(5)
-    expect(screen.getByText('helmyard browser setup')).toBeVisible()
+    expect(screen.getByText('sessionbay browser setup')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Copy the command' })).toBeVisible()
     press('Install Chromium 1.0')
     expect(install).toHaveBeenCalledWith('1.0')
@@ -165,11 +165,11 @@ describe('SetupPage', () => {
     const address = '10.8.0.20:7171'
     for (const by of ['', '--addr']) {
       const shown = render(<ListenStep info={{ ...info(by), listen: { address, by, waits_for: address, network: [] } }} listen={readListen(address)} onChange={() => {}} />)
-      expect(screen.getByText(/Helmyard waits for/)).toBeInTheDocument()
+      expect(screen.getByText(/SessionBay waits for/)).toBeInTheDocument()
       shown.unmount()
     }
     render(<ListenStep info={info()} listen={readListen(address)} onChange={() => {}} />)
-    expect(screen.queryByText(/Helmyard waits for/)).toBeNull()
+    expect(screen.queryByText(/SessionBay waits for/)).toBeNull()
   })
 
   it('writes only what changed, warns of plain HTTP, and says where a new port leads', async () => {
@@ -263,14 +263,14 @@ describe('SetupPage', () => {
   })
 
   it('leaves an address alone that the command line set', async () => {
-    api.getSetup.mockResolvedValue(info('HELMYARD_ADDR'))
+    api.getSetup.mockResolvedValue(info('SESSIONBAY_ADDR'))
     await openAt(6)
-    expect(screen.getByText('HELMYARD_ADDR')).toBeInTheDocument()
+    expect(screen.getByText('SESSIONBAY_ADDR')).toBeInTheDocument()
     expect(screen.queryByRole('radio')).toBeNull()
   })
 
   it('shows why the daemon refuses, and keeps what was entered', async () => {
-    api.saveConfig.mockRejectedValue(new APIError('Helmyard could not start at 192.0.2.7:7171: taken', 409, { reason: 'listen_not_free' }))
+    api.saveConfig.mockRejectedValue(new APIError('SessionBay could not start at 192.0.2.7:7171: taken', 409, { reason: 'listen_not_free' }))
     await openAt(6)
     fireEvent.click(screen.getByRole('radio', { name: /One address/ }))
     expect(screen.getByLabelText('Address to listen at')).toHaveValue('192.0.2.7')
@@ -329,7 +329,7 @@ describe('SetupPage', () => {
   it('names the version of an agent, and warns of one that is newer than tested', async () => {
     api.getAgentVersions.mockResolvedValue([{ harness: 'claude', program: '/bin/claude', version: '9.0.0', tested: '2.1.0', newer: true, agents: ['claude'] }])
     await openAt(0)
-    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this Helmyard: Chat may misread it.')).toBeInTheDocument()
+    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this SessionBay: Chat may misread it.')).toBeInTheDocument()
   })
 
   it('does not go on with a command of which a quote is not closed', async () => {
@@ -472,7 +472,7 @@ describe('Phone alerts in the setup', () => {
     expect(screen.queryByRole('button', { name: 'Send test' })).toBeNull()
     fireEvent.click(on)
     const topic = (screen.getByLabelText('Topic') as HTMLInputElement).value
-    expect(topic).toMatch(/^helmyard-/)
+    expect(topic).toMatch(/^sessionbay-/)
     expect(screen.getByRole('switch', { name: /Include what the agent said/ })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }))
     await waitFor(() => expect(api.testNtfy).toHaveBeenCalledWith(expect.stringContaining(`topic: ${topic}`)))

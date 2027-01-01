@@ -43,7 +43,7 @@ export function RemoveServerDialog({ server: { key, name, state, own_ssh: ownSSH
             ) : (
               <>
                 This ends the connection and deletes its key. Sessions on {name} keep running, and you can add it again.
-                {state === 'online' ? ' Helmyard will try to remove its authorization on the other server.' : <> While it is offline, its authorization stays in ~/.ssh/authorized_keys on the other server.</>}
+                {state === 'online' ? ' SessionBay will try to remove its authorization on the other server.' : <> While it is offline, its authorization stays in ~/.ssh/authorized_keys on the other server.</>}
               </>
             )}
           </DialogDescription>

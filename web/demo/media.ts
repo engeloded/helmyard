@@ -137,7 +137,7 @@ const FILMED = { viewport: { width: 1120, height: 700 }, deviceScaleFactor: 1.25
  *  the terminal's canvas, so this browser has them from its start. */
 async function terminalStill(world: World, id: string, name: string, window: string, scale: number, touch: boolean) {
   const sharp = await chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${window}`] })
-  const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, touch ? { 'helmyard-terminal-font-size': '12' } : {})
+  const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, touch ? { 'sessionbay-terminal-font-size': '12' } : {})
   await page.goto(`${world.state.baseURL}/sessions/${id}`)
   await showTerminal(page)
   if (!touch) await page.getByRole('button', { name: 'Files and timeline' }).click()
@@ -333,9 +333,9 @@ test('setup stills', async () => {
     const { env } = world.state
     await stopDaemon(world.state)
     cp.execFileSync(world.state.bin, ['hooks', 'uninstall'], { env, stdio: 'ignore' })
-    fs.rmSync(env.HELMYARD_CONFIG, { force: true })
-    env.HELMYARD_CONFIG = ''
-    for (const f of fs.readdirSync(env.HELMYARD_DATA_DIR)) fs.rmSync(`${env.HELMYARD_DATA_DIR}/${f}`, { recursive: true, force: true })
+    fs.rmSync(env.SESSIONBAY_CONFIG, { force: true })
+    env.SESSIONBAY_CONFIG = ''
+    for (const f of fs.readdirSync(env.SESSIONBAY_DATA_DIR)) fs.rmSync(`${env.SESSIONBAY_DATA_DIR}/${f}`, { recursive: true, force: true })
     await startDaemon(world.state, '127.0.0.1:0')
     world.state.baseURL = new URL(world.login().links[0]).origin
     for (const [kind, options] of [['desk', SCREEN], ['phone', { ...PHONE, viewport: { width: 390, height: 760 } }]] as const) {
@@ -484,7 +484,7 @@ test('desktop clip', async () => {
       await pullsView.getByRole('region', { name: 'Failed' }).getByText('Show holiday opening hours', { exact: true }).click()
       const detail = pullsView.getByRole('region', { name: 'Pull request details' })
       await expect(detail).toContainText('phone checks')
-      await scene('Review GitHub status and failed checks in Helmyard', undefined, pullsView)
+      await scene('Review GitHub status and failed checks in SessionBay', undefined, pullsView)
       await still(pullsView, 'desk-pull-detail')
       const phonePull = await visitor(browser, world, PHONE)
       await phonePull.page.goto(pullsView.url())

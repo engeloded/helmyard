@@ -13,7 +13,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func with(name, value string) func(*http.Request) {
@@ -95,7 +95,7 @@ func TestLoginCode(t *testing.T) {
 		t.Fatal(res.Status)
 	}
 	c := res.Cookies()[0]
-	if c.Name != "helmyard-7171" || len(c.Value) != 43 || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/" ||
+	if c.Name != "sessionbay-7171" || len(c.Value) != 43 || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/" ||
 		c.Domain != "" || c.Secure || c.MaxAge < int(store.LoginLifetime/time.Second) {
 		t.Errorf("%+v", c)
 	}
@@ -160,7 +160,7 @@ func TestBrowsersLogInOnlyAtThePrivateName(t *testing.T) {
 	r := newRig(t)
 	cookie := r.login()
 	port := strings.TrimPrefix(r.http.URL, "http://127.0.0.1:")
-	for _, name := range []string{"127.0.0.1", "localhost", "helmyard.localhost", "[::1]"} {
+	for _, name := range []string{"127.0.0.1", "localhost", "sessionbay.localhost", "[::1]"} {
 		at := func(q *http.Request) { q.Host = name + ":" + port }
 		if res := r.try(r.code(), "http://"+name+":"+port, at); res.StatusCode != 403 || len(res.Cookies()) > 0 {
 			t.Errorf("login at %s: %d", name, res.StatusCode)
@@ -179,7 +179,7 @@ func TestBrowsersLogInOnlyAtThePrivateName(t *testing.T) {
 	if status, _ := r.call("GET", "/api/agents", "", browser(cookie, func(q *http.Request) { q.Host = "tunnel.example" })); status != 200 {
 		t.Errorf("at an allowed origin: %d", status)
 	}
-	other := func(q *http.Request) { q.Host = strings.Repeat("0", 32) + ".helmyard.localhost:" + port }
+	other := func(q *http.Request) { q.Host = strings.Repeat("0", 32) + ".sessionbay.localhost:" + port }
 	if status, _ := r.call("GET", "/", "", other); status != 403 {
 		t.Errorf("a guessed name: %d", status)
 	}
@@ -234,12 +234,12 @@ func TestCookieRules(t *testing.T) {
 	own := with("Origin", r.page)
 	socket := func(q *http.Request) {
 		for name, value := range map[string]string{"Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13",
-			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Protocol": "helmyard"} {
+			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Protocol": "sessionbay"} {
 			q.Header.Set(name, value)
 		}
 	}
 	wrong := &http.Cookie{Name: cookie.Name, Value: strings.Repeat("A", 43)}
-	other := &http.Cookie{Name: "helmyard-7172", Value: cookie.Value}
+	other := &http.Cookie{Name: "sessionbay-7172", Value: cookie.Value}
 	for name, c := range map[string]struct {
 		route  string
 		change func(*http.Request)
@@ -390,10 +390,10 @@ func (c *closer) Close() error { c.done = true; return nil }
 func TestStripCookie(t *testing.T) {
 	r := newRig(t)
 	for _, c := range []struct{ in, want []string }{
-		{[]string{"helmyard-7171=secret"}, nil},
-		{[]string{"a=1; helmyard-7171=secret; b=\"x y\""}, []string{"a=1; b=\"x y\""}},
-		{[]string{"helmyard-7171=secret;a=1", " helmyard-7171 =secret; helmyard-7171=other", "c=3"}, []string{"a=1", "c=3"}},
-		{[]string{"helmyard-7172=x; xhelmyard-7171=y; a=helmyard-7171=z"}, []string{"helmyard-7172=x; xhelmyard-7171=y; a=helmyard-7171=z"}},
+		{[]string{"sessionbay-7171=secret"}, nil},
+		{[]string{"a=1; sessionbay-7171=secret; b=\"x y\""}, []string{"a=1; b=\"x y\""}},
+		{[]string{"sessionbay-7171=secret;a=1", " sessionbay-7171 =secret; sessionbay-7171=other", "c=3"}, []string{"a=1", "c=3"}},
+		{[]string{"sessionbay-7172=x; xsessionbay-7171=y; a=sessionbay-7171=z"}, []string{"sessionbay-7172=x; xsessionbay-7171=y; a=sessionbay-7171=z"}},
 		{nil, nil},
 	} {
 		req := &http.Request{Header: http.Header{"Accept": {"x"}}}

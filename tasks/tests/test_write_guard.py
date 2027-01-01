@@ -48,7 +48,7 @@ def places(tmp_path):
     "import subprocess; subprocess.run(['git', 'commit'], cwd='{out}')",
     "import subprocess; subprocess.run(['git', 'init', '{out}/repo'])",
     "import subprocess; subprocess.run(['git', '-C', '{in}', 'add', '-A'], env={{'GIT_DIR': '{out}/.git'}})",
-    "import subprocess; subprocess.run(['true'], env={{'HELMYARD_TASKS_SETTINGS': '{out}'}})",
+    "import subprocess; subprocess.run(['true'], env={{'SESSIONBAY_TASKS_SETTINGS': '{out}'}})",
 ])
 def test_a_write_outside_is_stopped_before_it_happens(places, code):
     inside, outside = places

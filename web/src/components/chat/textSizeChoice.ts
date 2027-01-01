@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-const STORAGE_KEY = 'helmyard-chat-text-size'
+const STORAGE_KEY = 'sessionbay-chat-text-size'
 /** In percent. */
 export const CHAT_TEXT_SIZES = [100, 115, 130] as const
 

@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // valve is a network between two ends. Shut, it passes nothing on and says nothing: every connection
@@ -106,7 +106,7 @@ func TestASilentNetworkIsNoticedAndComesBack(t *testing.T) {
 		_, _ = io.WriteString(w, "from there")
 	}))
 	t.Cleanup(daemon.Close)
-	program := r.write("helmyard", fmt.Sprintf("#!/bin/sh\n%s=%s exec %s\n", bridgeEnv, daemon.Listener.Addr(), must(os.Executable())), 0o700)
+	program := r.write("sessionbay", fmt.Sprintf("#!/bin/sh\n%s=%s exec %s\n", bridgeEnv, daemon.Listener.Addr(), must(os.Executable())), 0o700)
 	key, public := r.key("key")
 	if err := authkeys.Add(r.keys, must(authkeys.Line(program, authkeys.Entry{ID: "0123456789abcdef", Name: "laptop"}, public))); err != nil {
 		t.Fatal(err)

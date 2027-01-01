@@ -36,7 +36,7 @@ export function StillToDelete({ status, toast, reload, after }: Props) {
   return (
     <div role="group" aria-label="Still to delete" className="space-y-2 rounded-md border border-primary/50 px-3 py-2">
       <p className="font-semibold">Still to delete</p>
-      <p>Delete these at Cloudflare yourself, since Helmyard cannot. For each name, the DNS record and the Access application, if there is one:</p>
+      <p>Delete these at Cloudflare yourself, since SessionBay cannot. For each name, the DNS record and the Access application, if there is one:</p>
       <ul className="space-y-1">
         {names.map((name) => (
           <li key={name} className="break-all font-mono text-[13px]">

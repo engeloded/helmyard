@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import cli
+from sessionbay_tasks import cli
 from tests.support import files_backend, make_ticket, use_board, write_ticket_file
 from tests.support_mcp import call_tool, result_data, use_tools
 
@@ -253,7 +253,7 @@ def test_contract_validate(shared_backend, tasks_dir, checkout, capsys, monkeypa
 def test_no_logic_in_mcp_server():
     import ast
     import inspect
-    import helmyard_tasks.mcp_server as srv
+    import sessionbay_tasks.mcp_server as srv
 
     src = inspect.getsource(srv)
     tree = ast.parse(src)
@@ -280,7 +280,7 @@ def test_no_logic_in_mcp_server():
 def test_no_logic_in_cli():
     import ast
     import inspect
-    import helmyard_tasks.cli as cli_mod
+    import sessionbay_tasks.cli as cli_mod
 
     src = inspect.getsource(cli_mod)
     tree = ast.parse(src)

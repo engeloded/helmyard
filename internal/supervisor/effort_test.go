@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // setupIn is the model and the effort of a command line, "-" for none.

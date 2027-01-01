@@ -6,7 +6,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/photos"
+	"github.com/engeloded/sessionbay/internal/photos"
 )
 
 // maxPhotoBytes bounds an upload, apart from maxBody. The web client checks it first

@@ -20,7 +20,7 @@ for (const engine of [chromium, webkit]) {
     })
     const open = async (session: AgentSession, options: BrowserContextOptions, prepare?: Parameters<typeof openViewer>[3]) => {
       const page = await openViewer(browser, session, options, prepare)
-      await page.waitForFunction(() => (window as any).__helmyardXterm.modes.mouseTrackingMode !== 'none')
+      await page.waitForFunction(() => (window as any).__sessionbayXterm.modes.mouseTrackingMode !== 'none')
       return page
     }
 
@@ -71,7 +71,7 @@ for (const engine of [chromium, webkit]) {
       rigTmux(session, 'send-keys', '-t', session.tmuxName, 'clear; seq 500', 'Enter')
       const desktop = await open(session, DESKTOP)
       const width = () => rigTmux(session, 'display-message', '-p', '-t', session.tmuxName, '#{window_width}').trim()
-      const cols = await desktop.evaluate(() => String((window as any).__helmyardXterm.cols))
+      const cols = await desktop.evaluate(() => String((window as any).__sessionbayXterm.cols))
       await expect.poll(width).toBe(cols)
       const phone = await open(session, PHONE)
       await expect.poll(width).not.toBe(cols)
@@ -144,7 +144,7 @@ for (const engine of [chromium, webkit]) {
           for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => setTimeout(() => viewport.dispatchEvent(new Event('resize')), 50))
         })
       })
-      const rows = () => page.evaluate(() => (window as any).__helmyardXterm.rows as number)
+      const rows = () => page.evaluate(() => (window as any).__sessionbayXterm.rows as number)
       const input = page.getByRole('textbox', { name: 'Terminal command input' })
       const screen = page.locator('.xterm-helper-textarea')
       const all = await rows()
@@ -185,7 +185,7 @@ function copyModePosition(session: AgentSession): number {
 }
 
 function rowHeight(page: Page): Promise<number> {
-  return page.evaluate(() => document.querySelector('.xterm-screen')!.getBoundingClientRect().height / (window as any).__helmyardXterm.rows)
+  return page.evaluate(() => document.querySelector('.xterm-screen')!.getBoundingClientRect().height / (window as any).__sessionbayXterm.rows)
 }
 
 /** Puts the mouse over the terminal and tells how high a row is. */

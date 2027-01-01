@@ -21,7 +21,7 @@ import standin  # noqa: E402
 from lab import proxmox  # noqa: E402
 from lab.proxmox import Box, Broken, Done, Host  # noqa: E402
 
-NAME = "helmyard-lxc-abc123-one"
+NAME = "sessionbay-lxc-abc123-one"
 FREES = "pvesm free"
 
 
@@ -225,7 +225,7 @@ class Unfinished(WithNotes):
             host.create("one", "a-template")
         left = host.end()
         self.assertEqual((len(left), host.changes()), (1, []))
-        self.assertIn("500: making helmyard-lxc-abc123-one was not done in time", left[0])
+        self.assertIn("500: making sessionbay-lxc-abc123-one was not done in time", left[0])
 
     def test_a_container_that_is_half_made_is_told_and_left(self):
         host = Stand(self.notes, half=True)
@@ -267,7 +267,7 @@ class Leftovers(WithNotes):
         self.assertIn("disk elsewhere:subvol-500-disk-0", lines[0])
 
     def test_only_names_of_the_suite_are_listed(self):
-        for name in ("helmyard-test", "database", "helmyard-lxc-abc123-one-more", "helmyard-lxc-abcxyz-one", "xhelmyard-lxc-abc123-one"):
+        for name in ("sessionbay-test", "database", "sessionbay-lxc-abc123-one-more", "sessionbay-lxc-abcxyz-one", "xsessionbay-lxc-abc123-one"):
             lines, passed, _ = self.look(f"made 500 {name}", lxc={"500": name})
             self.assertEqual((lines, len(passed)), ([], 1), name)
         self.assertEqual(len(self.look(f"made 500 {NAME}", lxc={"500": NAME})[0]), 1)
@@ -305,7 +305,7 @@ class Ending(WithNotes):
         host = self.three(says={"pct destroy 501": [1, "", "protected"]})
         left = host.end()
         self.assertEqual((len(left), sorted(host.state["lxc"])), (1, ["501"]))
-        self.assertIn("501 helmyard-lxc-abc123-one", left[0])
+        self.assertIn("501 sessionbay-lxc-abc123-one", left[0])
 
     def test_each_disk_is_noted_before_its_container_goes(self):
         host = self.three()
@@ -319,7 +319,7 @@ class Ending(WithNotes):
         host.command = command
         with self.assertRaises(KeyboardInterrupt):
             host.end()
-        self.assertEqual(self.noted()[-1], "disk 501 helmyard-lxc-abc123-one store:subvol-501-disk-0 1002")
+        self.assertEqual(self.noted()[-1], "disk 501 sessionbay-lxc-abc123-one store:subvol-501-disk-0 1002")
         host.command = real
         with unittest.mock.patch.object(proxmox, "Host", lambda *_: host):
             self.assertEqual(len(proxmox.leftovers([self.notes])[0]), 3)
@@ -328,15 +328,15 @@ class Ending(WithNotes):
     def test_leftovers_lists_and_changes_nothing(self):
         host = self.three()
         host.state["lxc"].pop("501")  # the container went, the disk stayed
-        host.note("disk", 501, "helmyard-lxc-abc123-one", "store:subvol-501-disk-0", "1002")
+        host.note("disk", 501, "sessionbay-lxc-abc123-one", "store:subvol-501-disk-0", "1002")
         host.state["lxc"]["502"] = "somebody-elses"
-        host.note("disk", 502, "helmyard-lxc-abc123-two", "store:subvol-502-disk-0", "77")
-        host.note("making", 503, "helmyard-lxc-abc123-other1")
+        host.note("disk", 502, "sessionbay-lxc-abc123-two", "store:subvol-502-disk-0", "77")
+        host.note("making", 503, "sessionbay-lxc-abc123-other1")
         with unittest.mock.patch.object(proxmox, "Host", lambda *_: host):
             lines, _ = proxmox.leftovers([self.notes])
         self.assertEqual([line.split(" (")[0] for line in lines],
-                         ["container 500 helmyard-lxc-abc123-base", "disk store:subvol-501-disk-0 of helmyard-lxc-abc123-one",
-                          "perhaps something of number 503, helmyard-lxc-abc123-other1: the notes do not tell more"])
+                         ["container 500 sessionbay-lxc-abc123-base", "disk store:subvol-501-disk-0 of sessionbay-lxc-abc123-one",
+                          "perhaps something of number 503, sessionbay-lxc-abc123-other1: the notes do not tell more"])
         self.assertEqual(host.changes(), [])
 
     def test_a_number_that_has_another_name_by_now_is_left_alone(self):

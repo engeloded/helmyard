@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/appdir"
 )
 
 // gh puts a gh of the test's own first on the session PATH: it says whether the one check of one pull
@@ -34,7 +34,7 @@ func (r *rig) send(d *Daemon, method, path, body string) {
 	r.check(err)
 	req, err := http.NewRequest(method, "http://"+d.Addr()+path, strings.NewReader(body))
 	r.check(err)
-	req.Header.Set("X-Helmyard-Token", token)
+	req.Header.Set("X-SessionBay-Token", token)
 	res, err := http.DefaultClient.Do(req)
 	r.check(err)
 	res.Body.Close()

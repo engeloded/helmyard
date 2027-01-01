@@ -21,10 +21,10 @@ describe('messages that wait for a session', () => {
 
   it('says who sent each, why it waits and, on request, its text', async () => {
     api.getMessage.mockResolvedValue(message({ text: 'please look' }))
-    render(<WaitingMail messages={[message(), message({ id: 'm2', from: undefined, from_name: undefined }), message({ id: 'm3', kind: 'notice', from: undefined, from_name: 'Helmyard' })]} />)
+    render(<WaitingMail messages={[message(), message({ id: 'm2', from: undefined, from_name: undefined }), message({ id: 'm3', kind: 'notice', from: undefined, from_name: 'SessionBay' })]} />)
     fireEvent.click(screen.getByRole('button', { name: '3 messages wait' }))
     const rows = await screen.findAllByRole('listitem')
-    expect(rows.map((row) => row.querySelector('span')?.textContent)).toEqual(['From Planner', 'From a program', 'From Helmyard'])
+    expect(rows.map((row) => row.querySelector('span')?.textContent)).toEqual(['From Planner', 'From a program', 'From SessionBay'])
     expect(rows[0]).toHaveTextContent('waiting: a turn runs')
     fireEvent.click(screen.getAllByRole('button', { name: 'Show text' })[0])
     expect(await screen.findByText('please look')).toBeInTheDocument()

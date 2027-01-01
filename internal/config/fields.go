@@ -59,7 +59,7 @@ var fields = []Field{
 	{Path: "recovery.prompt", Type: "text", Description: "What an agent that is to go on is asked to do, after the note that the host rebooted. One line; empty means the default."},
 	{Path: "recovery.helpers", Type: "choice", Choices: []string{"with_parent", "resume"}, Description: "Helpers are sessions that an agent started. They come back with that session, or each by itself."},
 	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you, has finished or is paused."},
-	{Path: "alerts.browser", Type: "flag", Description: "While Helmyard is open in a tab."},
+	{Path: "alerts.browser", Type: "flag", Description: "While SessionBay is open in a tab."},
 	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address: one among the other addresses of Network, or that of Settings > Remote access."},
 	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, has finished or has stopped, what happened to a pull request, or that a device logged in, without names, questions, titles or folders."},
 	{Path: "alerts.seen_within_minutes", Type: "number", Description: "A finished turn counts as seen when its page is visible and you have typed, clicked, touched or scrolled there within this many minutes. With 0, a visible page is enough."},
@@ -78,11 +78,11 @@ var fields = []Field{
 	{Path: "theme.clock", Type: "flag", Description: "Shows the time and the date at the top of the home page."},
 	{Path: "updates", Type: "group", Description: "New releases."},
 	{Path: "updates.check", Type: "flag", Description: "Asks GitHub every few hours for a new release and tells you. It sends nothing about you or this machine, and installs nothing until you say so."},
-	{Path: "updates.codex", Type: "flag", Description: "Lets Codex check for its own new version at its start. Off by default, since accepting that update inside a session closes it: update with codex update. Only for sessions that Helmyard starts; nothing is written into Codex's config."},
+	{Path: "updates.codex", Type: "flag", Description: "Lets Codex check for its own new version at its start. Off by default, since accepting that update inside a session closes it: update with codex update. Only for sessions that SessionBay starts; nothing is written into Codex's config."},
 	{Path: "hook_folders", Type: "folders", Description: "Sessions that you start outside the app are reported when they are in one of these."},
 	{Path: "listen", Type: "text", Description: "The IP address and port that the app is served at."},
-	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses of Network, else the address of Settings > Remote access, else the one Helmyard is served at."},
-	{Path: "allowed_origins", Type: "list", Description: "Other web addresses that you open this app at, besides the one it is served at, such as https://helmyard.example.com from a tunnel or a proxy. Whoever logs in there can start programs as you."},
+	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses of Network, else the address of Settings > Remote access, else the one SessionBay is served at."},
+	{Path: "allowed_origins", Type: "list", Description: "Other web addresses that you open this app at, besides the one it is served at, such as https://sessionbay.example.com from a tunnel or a proxy. Whoever logs in there can start programs as you."},
 }
 
 // Fields describes every key of the file, in the order a page shows them.

@@ -48,7 +48,7 @@ test.describe('with Jira', () => {
 
   test.beforeAll(async () => {
     test.setTimeout(180_000)
-    dir = fs.mkdtempSync('/tmp/helmyard-jira-')
+    dir = fs.mkdtempSync('/tmp/sessionbay-jira-')
     const program = path.join(dir, 'fakejira')
     cp.execFileSync('go', ['build', '-p', '2', '-o', program, './web/e2e/fakejira'], { cwd: REPO, stdio: 'inherit' })
     const cert = path.join(dir, 'cert.pem')

@@ -17,7 +17,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 // fakeEditor listens as the editor's service does, and keeps what it was sent.
@@ -69,7 +69,7 @@ func (r *rig) fakeEditor() *fakeEditor {
 		w.Header().Set("Referrer-Policy", "unsafe-url")
 		w.Header().Set("X-Content-Type-Options", "other")
 		w.Header().Set("Content-Security-Policy", "the editor's")
-		w.Header().Add("Set-Cookie", "helmyard-7171=stolen; Path=/")
+		w.Header().Add("Set-Cookie", "sessionbay-7171=stolen; Path=/")
 		w.Header().Add("Set-Cookie", "vscode-x=1; Path=/")
 		if strings.HasSuffix(q.URL.Path, "/slow") {
 			w.(http.Flusher).Flush()

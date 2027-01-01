@@ -7,10 +7,10 @@ import json
 import re
 from collections.abc import Callable, Sequence
 
-from helmyard_tasks import index_file, ticket_file
-from helmyard_tasks.contract import PROOF
-from helmyard_tasks.model import Effort, Priority, Ticket, TicketStatus, TicketType
-from helmyard_tasks.settings import Project
+from sessionbay_tasks import index_file, ticket_file
+from sessionbay_tasks.contract import PROOF
+from sessionbay_tasks.model import Effort, Priority, Ticket, TicketStatus, TicketType
+from sessionbay_tasks.settings import Project
 from tests.compare_sides import Answer, Difference, Pair, Server
 
 CHANGED, REFUSED, ANSWERED = "changed", "refused", "answered"

@@ -8,7 +8,7 @@ export function ForgetDialog({ where, onForget, onClose }: { where: string; onFo
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Forget what is left?</DialogTitle>
-          <DialogDescription>Helmyard stops listing it. What you have not taken away by hand stays {where}.</DialogDescription>
+          <DialogDescription>SessionBay stops listing it. What you have not taken away by hand stays {where}.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" className="min-tap-44" onClick={onClose}>

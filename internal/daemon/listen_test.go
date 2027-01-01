@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/client"
 )
 
 func needIPv6(t *testing.T) {

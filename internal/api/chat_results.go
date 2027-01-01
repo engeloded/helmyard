@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // keepResults is how long a result waits for a page that never came back.

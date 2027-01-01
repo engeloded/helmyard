@@ -17,7 +17,7 @@ linters:
           arguments: [{max: 500}]
     staticcheck:
       # Without what is a matter of style: QF are only offers to write it otherwise, and errors may
-      # start with a name such as Helmyard (ST1005).
+      # start with a name such as SessionBay (ST1005).
       checks: [all, -ST1000, -ST1003, -ST1005, -ST1016, -ST1020, -ST1021, -ST1022, -QF*]
   exclusions:
     presets: [std-error-handling]
@@ -49,9 +49,9 @@ linters:
       - {path: '^internal/supervisor/choose_mode\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*modeChange\)\.byKey` '}
       - {path: '^internal/supervisor/plan_room\.go$', linters: [gocognit, gocyclo], text: 'complexity \d+ of func `\(\*Supervisor\)\.choicesWithRoom` '}
       - {path: '^internal/supervisor/server_dialog\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*Supervisor\)\.moveInServers` '}
-      # B8: cmd/helmyard.
-      - {path: '^cmd/helmyard/network\.go$', linters: [revive], text: 'file-length-limit'}
-      - {path: '^cmd/helmyard/servers\.go$', linters: [revive], text: 'file-length-limit'}
+      # B8: cmd/sessionbay.
+      - {path: '^cmd/sessionbay/network\.go$', linters: [revive], text: 'file-length-limit'}
+      - {path: '^cmd/sessionbay/servers\.go$', linters: [revive], text: 'file-length-limit'}
       # B12: the terminal connection.
       - {path: '^internal/api/terminal\.go$', linters: [funlen], text: 'Function ''streamTerminal'' '}
       - {path: '^internal/api/terminal\.go$', linters: [gocognit], text: 'complexity \d+ of func `streamTerminal` '}
@@ -65,7 +65,7 @@ linters:
       - {path: '^internal/harness/claude_servers\.go$', linters: [gocyclo], text: 'complexity \d+ of func `claudeServersPage` '}
       - {path: '^internal/supervisor/question_page\.go$', linters: [gocognit], text: 'complexity \d+ of func `readQuestionPage` '}
       # No phase yet: split when the function is next changed.
-      - {path: '^cmd/helmyard/remote_off\.go$', linters: [gocyclo], text: 'complexity \d+ of func `remoteOff` '}
+      - {path: '^cmd/sessionbay/remote_off\.go$', linters: [gocyclo], text: 'complexity \d+ of func `remoteOff` '}
       - {path: '^internal/agentconf/claude\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(claudeFiles\)\.set` '}
       - {path: '^internal/gitview/count\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*Repository\)\.count` '}
       - {path: '^internal/overview/overview\.go$', linters: [gocognit], text: 'complexity \d+ of func `\(\*View\)\.GroupOf` '}

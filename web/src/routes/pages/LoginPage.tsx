@@ -18,7 +18,7 @@ import { isCommonName } from '@/lib/loginAddress'
 const codeOfLink = () => new URLSearchParams(window.location.hash.slice(1)).get('code') ?? ''
 
 function refusal(error: unknown): string {
-  if (error instanceof APIError && error.status === 401) return 'That code is wrong, used or too old. Run "helmyard login" for a new one.'
+  if (error instanceof APIError && error.status === 401) return 'That code is wrong, used or too old. Run "sessionbay login" for a new one.'
   if (error instanceof APIError && error.status === 429) return 'Too many wrong codes. Wait a minute and try again.'
   return errorMessage(error)
 }
@@ -65,15 +65,15 @@ export function LoginPage() {
       <Canopy />
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-4 p-6">
-          <h1 className="text-xl font-semibold">Log in to Helmyard</h1>
+          <h1 className="text-xl font-semibold">Log in to SessionBay</h1>
           {isCommonName(window.location.hostname) ? (
             <p role="note" className="text-sm text-warning-foreground">
               A code does not work at this address, {window.location.hostname}, unless your configuration allows it. Run{' '}
-              <code className="font-mono">helmyard login</code> on the machine that runs Helmyard, and open the whole link it prints.
+              <code className="font-mono">sessionbay login</code> on the machine that runs SessionBay, and open the whole link it prints.
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Run <code className="font-mono text-foreground">helmyard login</code> on the machine that runs Helmyard. Open the
+              Run <code className="font-mono text-foreground">sessionbay login</code> on the machine that runs SessionBay. Open the
               link it prints, or type the code here. On a device that is logged in, a code can also be made in Settings, under
               Remote access.
             </p>
