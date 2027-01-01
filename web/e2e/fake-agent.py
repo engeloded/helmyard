@@ -135,6 +135,8 @@ def main():
         elif mode == "codex":
             print("codex-cli 0.180.0")
         return
+    if args[-3:] == ["plugin", "list", "--json"]:
+        return  # it can load the app's plugin
     if mode in ("claude", "codex") and ("-p" in args or args[-1:] == ["app-server"]):
         # The daemon asks for models and commands. That is no session.
         os.execv(sys.executable, [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-model.py"), "ask", mode])

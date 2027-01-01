@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
@@ -168,17 +167,17 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, last store.S
 	if spec.Harness != row.Harness {
 		return row, "", fmt.Errorf("supervisor: agent %q now runs %s, but this conversation is of %s", row.Agent, spec.Harness, row.Harness)
 	}
-	known := row.Settings()
+	next := nextStart{known: last}
+	if choice != (Choice{}) {
+		next.chosenAt = time.Now()
+	}
 	row = choice.apply(row.With(last))
 	if choice.Effort != "" {
 		if row, err = s.withLastModel(row); err != nil {
 			return row, "", err
 		}
 	}
-	told := row
-	if choice.Effort == "" {
-		told = asItWas(row)
-	}
+	next.set = row.Settings()
 	build, err := s.continuing(row)
 	if err != nil {
 		return row, "", err
@@ -187,7 +186,17 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, last store.S
 	if err != nil {
 		return row, "", err
 	}
-	argv, err := s.argv(ctx, keepingBypass(build, old), spec, told, prompt, name)
+	hasOwnModels := s.hasOwnModels(spec, row)
+	cmd, err := newCommand(next.set, func(set store.Settings) store.Settings {
+		told := row.With(set)
+		if choice.Effort == "" {
+			told = asItWas(told)
+		}
+		told.Model = s.modelToStart(spec, told, old, hasOwnModels)
+		return told.Settings()
+	}, func(told store.Settings) ([]string, error) {
+		return s.argv(ctx, keepingBypass(build, old), spec, row.With(told), prompt, name)
+	})
 	if err != nil {
 		return row, "", err
 	}
@@ -196,13 +205,7 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, last store.S
 	if err := s.endRun(ctx, row, old.ID); err != nil {
 		return row, "", err
 	}
-	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunResume, Argv: argv, ConversationID: row.ConversationID}
-	if row.Settings() != known {
-		if _, err := s.cfg.Store.SetSettings(row.ID, row.Settings()); err != nil {
-			return row, "", err
-		}
-	}
-	claimed, err := s.cfg.Store.BeginResume(row.State, run)
+	claimed, run, err := s.beginResume(ctx, row, old.ID, next, cmd)
 	if err != nil {
 		return row, "", err
 	}
