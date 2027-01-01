@@ -9,7 +9,7 @@ import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { ResumePicker } from '@/components/ResumePicker'
-import { awayServers, ServersAway } from '@/components/ServersAway'
+import { ServersAwayStatus } from '@/components/ServersAway'
 import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import { InstallNudge } from '@/components/InstallNudge'
@@ -171,7 +171,6 @@ function Shell() {
     if (!showMobileShell) setOverflowOpen(false)
   }, [showMobileShell])
 
-  const isAnyAway = awayServers(servers).length > 0
   const shell: ShellState = {
     daemonStatus,
     healthz,
@@ -329,8 +328,7 @@ function Shell() {
             )}
 
             {(pathname !== '/' || workspace.isActive) && <InstallNudge {...installPrompt} />}
-            {/* Over a terminal it lies in there instead: here it would resize the agent. */}
-            <ServersAway className={cn('group-has-[[data-terminal]]/shell:hidden', !showHeader && 'pt-[env(safe-area-inset-top)]', compact && 'group-has-[[data-chat]]/shell:pt-[env(safe-area-inset-top)]')} />
+            <ServersAwayStatus />
 
             {/* A terminal and a chat say themselves that they are not connected, and stay readable.
                 The settings page waits for a restart that it asked for. */}
@@ -359,7 +357,6 @@ function Shell() {
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
                   !showMobileShell && 'group-has-[[data-chat]]/shell:pb-0',
                   hasSidebar && !compact && 'group-has-[[data-chat]]/shell:pt-0',
-                  compact && isAnyAway && 'group-has-[[data-chat]]/shell:!pt-0',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:p-[env(safe-area-inset-top)_env(safe-area-inset-right)_0px_env(safe-area-inset-left)]',
                 )}
                 style={{ WebkitOverflowScrolling: 'touch' }}

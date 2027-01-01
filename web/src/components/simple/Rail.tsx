@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { PanelLeftOpen, Play, Search, SquareTerminal } from 'lucide-react'
+import { PanelLeftOpen, Play, Search, ServerOff, SquareTerminal } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
+import { awayServers } from '@/components/ServersAway'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
@@ -52,7 +53,8 @@ function TileTip({ name, told, blocked }: { name: string; told: string; blocked:
 
 /** Rail is the sidebar collapsed to a column of tiles, one for each session. */
 export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
-  const { browser, healthz, openPalette, daemonStatus, hasTabs } = useShell()
+  const { browser, healthz, openPalette, daemonStatus, hasTabs, servers } = useShell()
+  const away = awayServers(servers).map(({ name }) => name).join(', ')
   const source = useSessionSource()
   const list = useRef<HTMLDivElement>(null)
   const { isStill, holds } = useStill()
@@ -155,6 +157,14 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
           </Button>
         </Tip>
         {bell}
+        {/* Why, and a way to try again, are in the open sidebar. */}
+        {away && (
+          <Tip label={`Cannot be reached: ${away}`} side="right">
+            <Button variant="ghost" size="icon" className={button} aria-label={`Cannot be reached: ${away}`} onClick={onExpand}>
+              <ServerOff aria-hidden="true" className="h-5 w-5" />
+            </Button>
+          </Tip>
+        )}
       </div>
       <div
         ref={list}

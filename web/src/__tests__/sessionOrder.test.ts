@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Asks } from '../api/types'
 import type { ListedSession } from '../hooks/useSessionSource'
-import { arrange, countOf, hiddenWaits, inOrder, isDimmed, keepOrder, marksOf, marksText, sectionOf, waitCount, waitsOn } from '../lib/sessionOrder'
+import { arrange, countOf, hiddenWaits, inOrder, isDimmed, keepOrder, marksOf, marksText, sectionOf, onServer, waitCount, waitsOn } from '../lib/sessionOrder'
 import { make, waitOf } from './homeWorld'
 
 // Where the list puts each session: a group stays together, in the section of its most urgent member.
@@ -208,9 +208,10 @@ describe('what counts as waiting', () => {
 })
 
 describe('hiddenWaits', () => {
-  it('counts what waits on the servers that the filter hides', () => {
+  it('counts what waits and is not shown', () => {
     const sessions = [listed('a', 1, { server: 'x', asks: 'question' }), listed('b', 2, { server: 'y', asks: 'dialog' }), listed('b2', 2, { server: 'y', asks: 'message' }), listed('b3', 2, { server: 'y', asks: 'message' }), listed('c', 3, { server: 'y', asks: 'question', stale: true }), listed('d', 4, { server: 'y' })]
-    expect(hiddenWaits({ sessions, outside: [] }, 'x')).toEqual({ count: 1, servers: ['y'] })
-    expect(hiddenWaits({ sessions, outside: [] }, null)).toEqual({ count: 0, servers: [] })
+    const whole = { sessions, outside: [] }
+    expect(hiddenWaits(whole, onServer(whole, 'x'))).toBe(1)
+    expect(hiddenWaits(whole, whole)).toBe(0)
   })
 })

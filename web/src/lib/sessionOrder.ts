@@ -171,12 +171,8 @@ export const waitKeys = ({ sessions, outside }: Listed): string[] => [
 /** How many need an answer, those from outside the app included, but for the session that is open. */
 export const waitCount = ({ sessions, outside }: Listed, open?: string) => sessions.filter((item) => item.ref !== open && isBlocked(item)).length + outside.filter(asksOutside).length
 
-/** What needs an answer on the servers that a filter hides. */
-export function hiddenWaits({ sessions, outside }: Listed, filter: string | null): { count: number; servers: string[] } {
-  if (filter === null) return { count: 0, servers: [] }
-  const hidden = [...sessions.filter(isBlocked), ...outside.filter(asksOutside)].filter(({ server }) => server !== filter)
-  return { count: hidden.length, servers: [...new Set(hidden.map(({ server }) => server))] }
-}
+/** How many need an answer and are hidden: in the whole list, and not in what is shown of it. */
+export const hiddenWaits = (whole: Listed, shown: Listed): number => waitCount(whole) - waitCount(shown)
 
 export const onServer = <T extends Listed>(listed: T, filter: string | null): Listed =>
   filter === null ? listed : { sessions: listed.sessions.filter(({ server }) => server === filter), outside: listed.outside.filter(({ server }) => server === filter) }

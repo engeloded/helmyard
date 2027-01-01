@@ -1,0 +1,134 @@
+import { ChevronDown, ListFilter as FilterIcon, MessageCircleQuestion, Server, ServerOff, X } from 'lucide-react'
+import { ServersAwayNote } from '@/components/ServersAway'
+import { StateDot } from '@/components/StateDot'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import type { Listed, SessionSource } from '@/hooks/useSessionSource'
+import { hiddenWaits, onServer, waitsOn } from '@/lib/sessionOrder'
+import { cn } from '@/lib/utils'
+
+const ALL = '*'
+
+/** One way to narrow the list, and a part of the menu. */
+export interface FilterPart {
+  title: string
+  /** What the choice of all of them says. */
+  all: string
+  /** Null for all. */
+  value: string | null
+  options: { value: string; name: string; count: number; waits?: boolean; offline?: boolean }[]
+  onChoose: (value: string | null) => void
+}
+
+export const serverPart = (source: SessionSource, value: string | null, onChoose: FilterPart['onChoose']): FilterPart => ({
+  title: 'Server',
+  all: 'All servers',
+  value,
+  onChoose,
+  options: source.servers.map(({ key, name, online }) => ({ value: key, name, count: onServer(source, key).sessions.length, waits: waitsOn(source, key), offline: !online })),
+})
+
+/** What the button says: "All sessions", the choice, or one choice "on" the other. */
+const labelOf = (parts: FilterPart[]) =>
+  parts.flatMap(({ value, options }) => options.find((option) => option.value === value)?.name ?? []).join(' on ') || 'All sessions'
+
+/** ListFilter is one button that says whose sessions the list shows, and opens a menu to choose. */
+export function ListFilter({ parts, onClear }: { parts: FilterPart[]; onClear: () => void }) {
+  const label = labelOf(parts)
+  const isSet = parts.some(({ value }) => value !== null)
+  const isOffline = parts.some(({ options }) => options.some(({ offline }) => offline))
+  return (
+    <div className="flex gap-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" aria-label={`Filter: ${label}${isOffline ? ', a server is offline' : ''}`} className={cn('min-tap-44 min-w-0 flex-1 gap-2 bg-background', isSet && 'bg-accent')}>
+            <FilterIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-left" title={label}>{label}</span>
+            {isOffline && <ServerOff aria-hidden="true" data-offline className="h-4 w-4 shrink-0 text-muted-foreground" />}
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-h-[60vh] w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto">
+          {parts.map((part) => (
+            <Part key={part.title} {...part} />
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {isSet && (
+        <Button variant="outline" size="sm" className="min-tap-44 shrink-0 bg-background px-2.5" aria-label="Show all sessions" onClick={onClear}>
+          <X aria-hidden="true" className="h-4 w-4" />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function Part({ title, all, value, options, onChoose }: FilterPart) {
+  const row = 'min-tap-44 gap-2'
+  return (
+    <DropdownMenuRadioGroup aria-label={title} value={value ?? ALL} onValueChange={(next) => onChoose(next === ALL ? null : next)} className="border-border [&+&]:mt-1 [&+&]:border-t [&+&]:pt-1">
+      <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-xs font-semibold">{title}</DropdownMenuLabel>
+      <DropdownMenuRadioItem value={ALL} className={row}>
+        <span className="min-w-0 flex-1 truncate">{all}</span>
+      </DropdownMenuRadioItem>
+      {options.map((option) => (
+        <DropdownMenuRadioItem key={option.value} value={option.value} className={row}>
+          <span className="min-w-0 flex-1 truncate" title={option.name}>{option.name}</span>
+          <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+            {option.waits && <StateDot tone="waiting" label="something waits" />}
+            {option.offline ? (
+              <>
+                <ServerOff aria-hidden="true" className="h-3.5 w-3.5" />
+                offline
+              </>
+            ) : (
+              <span className="tabular-nums">{option.count}</span>
+            )}
+          </span>
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
+}
+
+const NOTE = 'flex items-center gap-2 rounded-xl py-1 pl-2.5 pr-1 text-[13px] leading-[1.125rem]'
+
+interface NotesProps {
+  source: SessionSource
+  /** What the filter leaves of it. */
+  shown: Listed
+  /** The chosen server, null for all. */
+  server: string | null
+  onClear: () => void
+}
+
+/** What the user would miss otherwise: why the chosen server is away, a wait that the filter hides, and
+ *  what is wrong with a server. */
+export function FilterNotes({ source, shown, server, onClear }: NotesProps) {
+  const hidden = hiddenWaits(source, shown)
+  const troubled = source.servers.filter(({ key, online, trouble }) => online && trouble && (server === null || server === key))
+  return (
+    <>
+      {server !== null && <ServersAwayNote of={server} />}
+      {hidden > 0 && (
+        <p className={cn(NOTE, 'bg-warning-soft text-warning-foreground shadow-[inset_0_0_0_1px_hsl(var(--warning-border)/0.75)]')}>
+          <MessageCircleQuestion aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">
+            {hidden} more {hidden === 1 ? 'needs' : 'need'} you
+          </span>
+          <Button variant="ghost" size="sm" className="min-tap-44 h-7 shrink-0 px-2 text-[13px] text-inherit" onClick={onClear}>
+            Show all
+          </Button>
+        </p>
+      )}
+      {troubled.map(({ key, trouble }) => (
+        <p key={key} className={cn(NOTE, 'min-h-9 bg-muted text-muted-foreground')}>
+          <Server aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="line-clamp-3 min-w-0 flex-1 break-words" title={trouble}>
+            {trouble}
+          </span>
+        </p>
+      ))}
+    </>
+  )
+}

@@ -69,6 +69,12 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
+/** Opens the menu of the filter, which is named after what it shows. */
+async function openFilter(label: string) {
+  fireEvent.keyDown(screen.getByRole('button', { name: `Filter: ${label}` }), { key: 'Enter' })
+  await screen.findByRole('menu')
+}
+
 describe('the list of sessions', () => {
   it('shows what waits on top with its question, then what rests, groups together', async () => {
     const { list } = await show('/sessions/beta')
@@ -410,12 +416,15 @@ describe('with several servers', () => {
   it('the filter is kept, and tells of a wait that it hides', async () => {
     more.source = onTwo()
     const { list } = await show()
-    expect(screen.getByRole('radio', { name: /attic.*something waits/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('radio', { name: 'workshop' }))
+    expect(screen.queryByText('Active sessions')).toBeNull()
+    await openFilter('All sessions')
+    expect(screen.getByRole('menuitemradio', { name: /attic.*something waits/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /workshop/ }))
     expect(names(list)).toEqual([['Idle', 'alpha', 'beta']])
     expect(localStorage.getItem('sessionbay-server-filter')).toBe('')
-    expect(screen.getByText('1 more on attic')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Show all servers' }))
+    expect(screen.getByText('1 more needs you')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter: workshop' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
     expect(names(list)[0]).toEqual(['Needs you', 'gamma'])
   })
 
@@ -433,15 +442,17 @@ describe('with several servers', () => {
     expect(row(list, 'gamma')).toHaveTextContent(/Last seen/)
   })
 
-  it('four of them are in a menu, and an empty one offers a start', async () => {
+  it('the button marks one that is offline, and an empty one offers a start', async () => {
     more.source = { ...onTwo(), servers: ['', 'k1', 'k2', 'k3'].map((key, i) => ({ key, name: ['workshop', 'attic', 'garage', 'boathouse'][i], online: i < 3, listed: true })) }
     const { list } = await show()
-    fireEvent.keyDown(screen.getByRole('button', { name: /All servers/ }), { key: 'Enter' })
-    expect(await screen.findByRole('menuitem', { name: /boathouse.*offline/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('menuitem', { name: /garage/ }))
+    await openFilter('All sessions, a server is offline')
+    expect(screen.getByRole('menuitemradio', { name: /boathouse.*offline/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /garage/ }))
     await waitFor(() => expect(list).toHaveTextContent('Nothing runs on garage.'))
     fireEvent.click(screen.getByRole('button', { name: 'Start one there' }))
     expect(onNew).toHaveBeenCalledWith('k2')
+    fireEvent.click(screen.getByRole('button', { name: 'Show all sessions' }))
+    expect(names(list)).toHaveLength(2)
   })
 })
 
@@ -471,10 +482,12 @@ describe('with a connected server, as the shell tells of it', () => {
 
   it('is filtered by it', async () => {
     const { list } = await show()
-    fireEvent.click(screen.getByRole('radio', { name: /attic/ }))
+    await openFilter('All sessions')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /attic/ }))
     expect(refs(list)).toEqual([`${KEY}~alpha`, `${KEY}~faraway`, `${KEY}~helper`])
-    expect(screen.getByText('1 more on workshop')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('radio', { name: /workshop/ }))
+    expect(screen.getByText('1 more needs you')).toBeInTheDocument()
+    await openFilter('attic')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /workshop/ }))
     expect(refs(list)).toEqual(['gamma', 'alpha', 'beta', 'delta'])
   })
 
@@ -482,7 +495,11 @@ describe('with a connected server, as the shell tells of it', () => {
     world.servers = [server({ state: 'offline', problem: 'the key was refused' })]
     const { list } = await show()
     expect(names(list)[0]).toEqual(['Needs you', 'gamma'])
-    expect(screen.queryByText(/refused/)).toBeNull() // the shell says it, on every page
+    expect(screen.queryByText(/refused/)).toBeNull() // not before that one is chosen
+    await openFilter('All sessions, a server is offline')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /attic/ }))
+    expect(screen.getByText(/refused/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try attic again' })).toBeInTheDocument()
   })
 
   it('says how many sessions are of a kind that is not known here', async () => {

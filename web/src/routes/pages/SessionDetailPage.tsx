@@ -52,8 +52,8 @@ import { agentEndWords } from '@/lib/agentEnd'
 import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
-import { ServersAwayOver } from '@/components/ServersAway'
-import { ServerLabel, serverTrouble } from '@/components/ServerLabel'
+import { ServersAwayOver, SessionServerNote } from '@/components/ServersAway'
+import { ServerLabel } from '@/components/ServerLabel'
 import { tellBack } from '@/lib/networkBack'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
@@ -572,7 +572,7 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
-      {server?.state === 'online' && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-border px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
+      <SessionServerNote server={server} isOverTerminal={view === 'terminal' && terminalWire !== null} isFlush={inChat} />
       {(loading || navigating) && !currentSession && (
         <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
       )}

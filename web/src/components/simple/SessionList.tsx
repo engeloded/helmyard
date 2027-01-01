@@ -20,7 +20,7 @@ import { FoldedLead, GroupHeading, LeadChevron, SectionHeading } from './GroupLi
 import type { GroupActions } from './GroupMenu'
 import { ListRow } from './ListRow'
 import { OutsideRow } from './OutsideRow'
-import { ServerFilter, ServerNotes } from './ServerFilter'
+import { FilterNotes, ListFilter, serverPart } from './ListFilter'
 
 interface SessionListProps {
   /** The rows of a phone are made for a thumb, and the page scrolls and not the list. */
@@ -139,18 +139,23 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
   }
 
   const chosen = servers.find((server) => server.key === filter)
+  const parts = servers.length > 1 ? [serverPart(source, filter, setFilter)] : []
+  const clear = () => setFilter(null)
   // The page of a phone has its own words for that, with a way to start.
   const isEmpty = snapshot !== null && sections.length === 0 && (chosen !== undefined || !isPhone || inDrawer)
   const scrolls = !isPhone || inDrawer
   return (
     <div className={cn('flex min-h-0 flex-col', scrolls && 'flex-1')}>
-      <div className={cn('shrink-0', scrolls && 'px-3 py-2')}>
-        {heading ?? <p className="text-xs font-medium text-muted-foreground">Active sessions</p>}
-      </div>
-      {servers.length > 1 && (
-        <div className={cn('shrink-0 space-y-1.5 pb-1', scrolls && 'px-3')}>
-          <ServerFilter source={source} filter={filter} onFilter={setFilter} />
-          <ServerNotes source={source} filter={filter} onFilter={setFilter} />
+      {/* With something to choose, the filter is the title of the list. */}
+      {(heading || parts.length === 0) && (
+        <div className={cn('shrink-0', scrolls && 'px-3 py-2')}>
+          {heading ?? <p className="text-xs font-medium text-muted-foreground">Active sessions</p>}
+        </div>
+      )}
+      {parts.length > 0 && (
+        <div className={cn('shrink-0 space-y-1.5 pb-1', scrolls && 'px-3', scrolls && !heading && 'pt-1')}>
+          <ListFilter parts={parts} onClear={clear} />
+          <FilterNotes source={source} shown={listed} server={filter} onClear={clear} />
         </div>
       )}
       <div
@@ -173,8 +178,8 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
                   <Play aria-hidden="true" className="h-4 w-4" />
                   Start one there
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setFilter(null)}>
-                  Show all servers
+                <Button variant="ghost" size="sm" onClick={clear}>
+                  Show all
                 </Button>
               </>
             )}
