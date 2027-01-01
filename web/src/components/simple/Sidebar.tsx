@@ -9,7 +9,7 @@ import { useSidebarKey } from '@/hooks/useSidebarKey'
 import { SHORTCUT } from '@/lib/shortcut'
 import { passFocus } from '@/lib/passFocus'
 import { isAsked } from '@/lib/isAsked'
-import { sidebarChoice, useSidebar } from '@/lib/sidebar'
+import { NARROW_PX, sidebarChoice, useSidebar, useSidebarWidth } from '@/lib/sidebar'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
 import { Brand, isActive, navItems, type NavItem } from '@/routes/Nav'
@@ -82,6 +82,7 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
   const { browser, healthz, openPalette, openResume, hasTabs, snapshot, servers } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const isNarrow = useSidebarWidth().width < NARROW_PX && onCollapse !== undefined
   const overview = useOverviewInSight(pathname)
   const pages = navItems(healthz, browser?.canBrowse)
   const link = (item: NavItem, className?: string) => {
@@ -96,7 +97,7 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
   return (
     <>
       <div className={cn('flex h-14 shrink-0 items-center gap-0.5', onCollapse ? 'pl-3 pr-2' : 'pl-5 pr-14')}>
-        <span className="min-w-0 flex-1 truncate">
+        <span className={cn('min-w-0 flex-1 truncate', isNarrow && '[&_img]:!hidden')}>
           <Brand />
         </span>
         <Tip label={`Search or start anything (${SHORTCUT})`}>
@@ -127,7 +128,7 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
       </div>
       <div className="flex shrink-0 gap-1.5 px-3 pb-2">
         <Button className="min-w-0 flex-1 gap-2" onClick={() => onNew()}>
-          <Play aria-hidden="true" className="h-4 w-4" />
+          {!isNarrow && <Play aria-hidden="true" className="h-4 w-4" />}
           New session
         </Button>
         <Tip label="Resume a past conversation">

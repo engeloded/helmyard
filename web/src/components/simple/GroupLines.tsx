@@ -36,7 +36,7 @@ function Marks({ items, className }: { items: ListedSession[]; className?: strin
     <span className={cn('ml-auto flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums', className)} title={marksText(marks)}>
       <span aria-hidden="true" className="flex items-center gap-2">
         {marks.map(({ section, count }) => (
-          <span key={section} className="flex items-center gap-1">
+          <span key={section} className={cn('flex items-center gap-1', section === 'needs you' ? 'text-warning-foreground' : 'text-muted-foreground')}>
             <StateDot tone={LOOKS[MARK_LOOKS[section]].tone} label="" />
             {count}
           </span>
@@ -62,7 +62,7 @@ export function SectionHeading({ section, isFolded, isPhone, tabIndex, onToggle,
       <button type="button" data-item={`section ${section.key}`} data-name={section.title} tabIndex={tabIndex} aria-expanded={!isFolded} onClick={onToggle} className={cn('min-tap-44 flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-left', onEnd && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'), FOCUS)}>
         <Chevron isOpen={!isFolded} />
         <span className="min-w-0 truncate" title={section.title}>{section.title}</span>
-        <span className={cn('ml-auto pr-1.5 tabular-nums', onEnd && !isPhone && HIDES)}>{countOf(section)}</span>
+        <span className={cn('ml-auto pr-1.5 tabular-nums', section.key !== 'needs you' && 'text-muted-foreground', onEnd && !isPhone && HIDES)}>{countOf(section)}</span>
       </button>
       {onEnd && (
         <RowMenu name={section.title} isPhone={isPhone} className={isPhone ? 'top-2' : 'top-2 pointer-coarse:top-2'}>
@@ -109,7 +109,7 @@ export function GroupHeading({ id, ...line }: GroupLineProps & { id: string }) {
     <div data-row className="group/row relative mb-px">
       <button type="button" data-item={`group ${id}`} data-name={title} tabIndex={tabIndex} aria-expanded={!isFolded} onClick={onToggle} className={cn(looksOf(line), FOCUS, actions && menuRoom(isPhone), actions && !isFolded && 'pointer-fine:group-hover/row:pr-10 pointer-fine:group-has-[:focus-visible]/row:pr-10')}>
         <Chevron isOpen={!isFolded} />
-        <span className="min-w-0 truncate font-semibold" title={title}>{title}</span>
+        <span className={cn('min-w-0 truncate font-semibold', !isFolded && 'text-muted-foreground')} title={title}>{title}</span>
         {isFolded && server && <ServerName server={server} className="max-w-[5.25rem] shrink-0" />}
         {isFolded && <Marks items={items} className={actions && !isPhone ? HIDES : undefined} />}
       </button>

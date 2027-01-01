@@ -92,7 +92,7 @@ describe('the edge of the sidebar', () => {
     for (let i = 0; i < 20; i++) fireEvent.keyDown(edge(), { key: 'ArrowRight' })
     expect(now()).toBe(480)
     for (let i = 0; i < 20; i++) fireEvent.keyDown(edge(), { key: 'ArrowLeft' })
-    expect(now()).toBe(220)
+    expect(now()).toBe(232)
     fireEvent.keyDown(edge(), { key: 'Home' })
     expect([now(), kept()]).toEqual([288, ''])
     fireEvent.keyDown(edge(), { key: 'ArrowLeft' })

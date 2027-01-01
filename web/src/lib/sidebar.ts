@@ -16,7 +16,9 @@ export function useSidebar() {
 /** The width that the user dragged the open sidebar to, '' for the default. */
 export const widthChoice = browserChoice<string>('sessionbay-sidebar-width', '', (word) => /^\d+$/.test(word))
 
-export const SIDEBAR_RANGE = { min: 220, max: 480 } as const
+export const SIDEBAR_RANGE = { min: 232, max: 480 } as const
+/** Below this the sidebar shows its name and its main button without their pictures, to keep the words whole. */
+export const NARROW_PX = 256
 /** What a wider sidebar leaves to the page at least. */
 const PAGE_MIN = 640
 
