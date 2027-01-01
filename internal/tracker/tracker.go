@@ -363,8 +363,10 @@ type Source interface {
 
 // Home is what the names of sessions and groups show of a ticket.
 type Home struct {
-	Board string
-	// Space is where the key is unique, "" if it is in the whole source.
+	// Project is set by Project.Home: a source does not know whose it is.
+	Project string
+	Board   string
+	// Space is where the key is unique, "" if it is in the whole source. Project.Home puts the project before it.
 	Space string
 	// Ticket has only its URL, if there is one, while the ticket is not known.
 	Ticket Ticket

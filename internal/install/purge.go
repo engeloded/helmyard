@@ -27,7 +27,7 @@ var (
 	// temporaryEntries begin the names of files that a write which was cut off leaves.
 	temporaryEntries = []string{
 		"ledger.db" + store.BackupMark, // the copies made before an upgrade, whole ones too
-		".token-", ".browser-host-", ".draft-key-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", ".setup.json-", "processes.json.tmp",
+		".token-", ".browser-host-", ".draft-key-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", "jira-cache-", ".setup.json-", "processes.json.tmp",
 		"." + manifestName + "-", "." + appdir.PointerFile + "-",
 	}
 	// configEntries are the configuration and the token that the documentation puts beside it.

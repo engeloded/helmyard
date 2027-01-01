@@ -39,7 +39,8 @@ const (
 // Rules are the parts of the configuration that decide how sessions are arranged.
 type Rules struct {
 	GroupBy []string
-	Pattern *regexp.Regexp // of a ticket's key
+	// Pattern finds the keys of tickets in the names of sessions in the folder; nil finds none.
+	Pattern func(folder string) *regexp.Regexp
 	// Ticket is what the source of the tickets knows of a key that a session in the folder is
 	// about; nil knows nothing of any.
 	Ticket func(key, folder string) tracker.Home
@@ -51,7 +52,8 @@ type Group struct {
 	Kind      Kind     `json:"kind"`
 	Title     string   `json:"title"`
 	TicketKey string   `json:"ticket_key,omitempty"`
-	Board     string   `json:"board,omitempty"` // of the ticket
+	Project   string   `json:"project,omitempty"` // of the ticket, with its board
+	Board     string   `json:"board,omitempty"`
 	URL       string   `json:"url,omitempty"`
 	Sessions  []string `json:"session_ids"`
 	Live      int      `json:"live"`
@@ -143,26 +145,32 @@ func (v *View) Ticket(row store.Session) string {
 		return ""
 	case row.TicketKey != "":
 		return row.TicketKey
-	case v.IsTicket(row.GroupName):
+	case v.isTicket(row.Cwd, row.GroupName):
 		return row.GroupName
 	}
-	return v.keyIn(row.Label)
+	return v.keyIn(row.Cwd, row.Label)
 }
 
-// IsTicket reports that the whole text is a ticket's key.
-func (v *View) IsTicket(text string) bool {
-	if v.rules.Pattern == nil || text == "" {
-		return false
+func (v *View) pattern(folder string) *regexp.Regexp {
+	if v.rules.Pattern == nil {
+		return nil
 	}
-	return v.rules.Pattern.FindString(text) == text
+	return v.rules.Pattern(folder)
+}
+
+// isTicket reports that the whole text is the key of a ticket that a session in the folder can be about.
+func (v *View) isTicket(folder, text string) bool {
+	pattern := v.pattern(folder)
+	return pattern != nil && text != "" && pattern.FindString(text) == text
 }
 
 // keyIn is the first key in the text that has no letter or digit beside it.
-func (v *View) keyIn(text string) string {
-	if v.rules.Pattern == nil {
+func (v *View) keyIn(folder, text string) string {
+	pattern := v.pattern(folder)
+	if pattern == nil {
 		return ""
 	}
-	for _, at := range v.rules.Pattern.FindAllStringIndex(text, -1) {
+	for _, at := range pattern.FindAllStringIndex(text, -1) {
 		before, _ := utf8.DecodeLastRuneInString(text[:at[0]])
 		after, _ := utf8.DecodeRuneInString(text[at[1]:])
 		if !wordRune(before) && !wordRune(after) {
@@ -222,7 +230,7 @@ func (v *View) GroupOf(id string) Group {
 				return ticketGroup(KindTicket, home, key, home.Ticket.Title, home.Ticket.URL)
 			}
 		case byName:
-			if row.GroupName != "" && !v.IsTicket(row.GroupName) {
+			if row.GroupName != "" && !v.isTicket(row.Cwd, row.GroupName) {
 				return Group{Key: "name:" + row.GroupName, Kind: KindName, Title: row.GroupName}
 			}
 		case byParent:
@@ -246,7 +254,7 @@ func ticketGroup(kind Kind, home tracker.Home, key, title, url string) Group {
 	if home.Space != "" {
 		in = home.Space + "/"
 	}
-	return Group{Key: string(kind) + ":" + in + key, Kind: kind, Title: cmp.Or(title, key), TicketKey: key, Board: home.Board, URL: url}
+	return Group{Key: string(kind) + ":" + in + key, Kind: kind, Title: cmp.Or(title, key), TicketKey: key, Project: home.Project, Board: home.Board, URL: url}
 }
 
 // Groups collects the members into their groups, the one with the latest activity first.

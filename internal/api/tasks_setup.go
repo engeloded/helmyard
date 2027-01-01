@@ -14,7 +14,7 @@ import (
 const pythonTimeout = 20 * time.Second
 
 // jiraSetup are the settings that Jira needs, which the setup asks for before tickets are turned on.
-var jiraSetup = []string{"tasks.site", "tasks.cloud_id", "tasks.email", "tasks.token"}
+var jiraSetup = []string{"projects.*.tasks.site", "projects.*.tasks.cloud_id", "projects.*.tasks.email", "projects.*.tasks.token"}
 
 func jiraFields() []config.Field {
 	out := []config.Field{}

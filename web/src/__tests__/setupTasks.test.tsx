@@ -19,7 +19,7 @@ vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: null }) }
 const field = (path: string, type: ConfigField['type'] = 'text'): ConfigField => ({ path, type, description: '' })
 const info: SetupInfo = {
   pending: true, agents: [{ harness: 'claude', program: '/bin/claude' }], listen: { address: '127.0.0.1:7171', by: '', network: [] },
-  jira_fields: [field('tasks.site'), field('tasks.cloud_id'), field('tasks.email'), field('tasks.token', 'secret')],
+  jira_fields: [field('projects.*.tasks.site'), field('projects.*.tasks.cloud_id'), field('projects.*.tasks.email'), field('projects.*.tasks.token', 'secret')],
 }
 type Tasks = Partial<ProjectTasks>
 const NONE: ProjectTasks = { mode: 'off', site: '', cloud_id: '', email: '', token: null, boards: [], write: false }
@@ -134,9 +134,9 @@ describe('The step about tasks', () => {
     fireEvent.change(screen.getByLabelText('Jira email'), { target: { value: 'a@x.example' } })
     fireEvent.change(screen.getByLabelText('Jira token'), { target: { value: 'env' } })
     fireEvent.change(screen.getByLabelText(/name of the variable/), { target: { value: 'JIRA' } })
-    api.validateConfig.mockResolvedValue({ valid: false, problems: [{ path: 'tasks.site', reason: 'needs an https URL' }] })
+    api.validateConfig.mockResolvedValue({ valid: false, problems: [{ path: 'projects.AB.tasks.site', reason: 'needs an https URL' }] })
     fireEvent.click(next())
-    expect(await screen.findByText('tasks.site: needs an https URL')).toBeInTheDocument()
+    expect(await screen.findByText('projects.AB.tasks.site: needs an https URL')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Tasks' })).toBeInTheDocument()
   })
 

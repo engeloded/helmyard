@@ -18,7 +18,6 @@ type Settings struct {
 	Agents         []AgentSettings      `json:"agents"`
 	DefaultAgent   string               `json:"default_agent"`
 	Shell          []string             `json:"shell"`
-	Tasks          TaskSettings         `json:"tasks"`
 	Projects       []ProjectSettings    `json:"projects"`
 	Actions        []ActionSettings     `json:"actions"`
 	GroupBy        []string             `json:"group_by"`
@@ -62,12 +61,15 @@ type TaskSettings struct {
 	MyTickets string          `json:"my_tickets"`
 	Boards    []string        `json:"boards"`
 	Write     bool            `json:"write"`
+	// TicketPattern is null while the project has no tickets and the file names none.
+	TicketPattern *string `json:"ticket_pattern"`
 }
 
-// ProjectSettings is one project of the tickets.
+// ProjectSettings is a folder to work in, with the source of its tickets.
 type ProjectSettings struct {
-	Name   string `json:"name"`
-	Folder string `json:"folder"`
+	Name   string       `json:"name"`
+	Folder string       `json:"folder"`
+	Tasks  TaskSettings `json:"tasks"`
 }
 
 // ActionSettings is one action.
@@ -125,12 +127,18 @@ func (s SecretRef) settings() *SecretSettings {
 	return &SecretSettings{Env: s.Env, File: s.File, Command: slices.Clone(s.Command)}
 }
 
+func (t Tasks) settings() TaskSettings {
+	out := TaskSettings{Mode: t.Mode, Site: t.Site, CloudID: t.CloudID, Email: t.Email, Token: t.Token.settings(), MyTickets: t.MyTickets, Boards: some(t.Boards), Write: t.Write}
+	if t.Pattern != nil {
+		out.TicketPattern = new(t.Pattern.String())
+	}
+	return out
+}
+
 // Settings is the configuration as a page shows it.
 func (c *Config) Settings() Settings {
 	out := Settings{
 		Agents: []AgentSettings{}, DefaultAgent: c.DefaultAgent, Shell: some(c.Shell), Projects: []ProjectSettings{}, Actions: []ActionSettings{},
-		Tasks: TaskSettings{Mode: c.Tasks.Mode, Site: c.Tasks.Site, CloudID: c.Tasks.CloudID, Email: c.Tasks.Email,
-			Token: c.Tasks.Token.settings(), MyTickets: c.Tasks.MyTickets, Boards: some(c.Tasks.Boards), Write: c.Tasks.Write},
 		GroupBy: some(c.GroupBy), TicketPattern: c.TicketPattern.String(), Permissions: c.Permissions,
 		Recovery: RecoverySettings(c.Recovery), Alerts: AlertSettings(c.Alerts), Theme: ThemeSettings(c.Theme), Updates: UpdateSettings(c.Updates),
 		HookFolders: some(c.HookFolders), Listen: c.Listen, AllowedOrigins: some(c.AllowedOrigins), PublicURL: c.PublicURL,
@@ -147,7 +155,7 @@ func (c *Config) Settings() Settings {
 		out.Agents = append(out.Agents, one)
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Projects)) {
-		out.Projects = append(out.Projects, ProjectSettings{name, c.Projects[name].Folder})
+		out.Projects = append(out.Projects, ProjectSettings{name, c.Projects[name].Folder, c.Projects[name].Tasks.settings()})
 	}
 	for _, a := range c.Actions {
 		out.Actions = append(out.Actions, ActionSettings{

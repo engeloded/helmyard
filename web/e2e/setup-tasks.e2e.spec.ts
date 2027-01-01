@@ -96,6 +96,13 @@ async function finish(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached({ timeout: 20_000 })
 }
 
+/** The project's first board has the ticket. */
+async function shows(page: Page, title: string) {
+  const ask = async (what: string) => (await page.request.get(`${run!.state.baseURL}/api/tasks${what}`)).json() as Promise<{ boards: { id: string }[]; items: { title: string }[] }>
+  const { boards } = await ask('?project=SHOP')
+  await expect.poll(async () => (await ask(`/tickets?project=SHOP&board=${encodeURIComponent(boards[0].id)}`)).items?.map((one) => one.title)).toContain(title)
+}
+
 const fits = (page: Page) => expect.poll(() => page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 const engineFolder = () => inRoot('data', 'tasks')
 
@@ -142,8 +149,7 @@ test('Helmyard Tasks is installed, and its tickets outlive another choice', asyn
   const helmyard = (...args: string[]) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'] })
   helmyard('taskctl', 'project', 'add', 'shop', '--root', state.work, '--prefix', 'SHOP', '--database')
   helmyard('taskctl', '--project', 'shop', 'create', '--title', 'Round the sum', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
-  await page.goto(state.baseURL + '/tasks')
-  await expect(page.getByText('Round the sum').first()).toBeVisible()
+  await shows(page, 'Round the sum')
 
   await openTasks(page, false)
   await choice(page).selectOption('off')
@@ -155,8 +161,7 @@ test('Helmyard Tasks is installed, and its tickets outlive another choice', asyn
   await choice(page).selectOption('builtin')
   await expect(next(page)).toBeEnabled()
   await finish(page)
-  await page.goto(state.baseURL + '/tasks')
-  await expect(page.getByText('Round the sum').first()).toBeVisible()
+  await shows(page, 'Round the sum')
 })
 
 test('a missing Python is said plainly', async ({ page }) => {
@@ -192,7 +197,7 @@ test('Jira shows its tickets, and nothing of Helmyard Tasks is installed', async
     const token = path.join(dir, 'token')
     fs.writeFileSync(token, at.token, { mode: 0o600 })
 
-    const state = await newInstall(page, { env: { SSL_CERT_FILE: cert } })
+    await newInstall(page, { env: { SSL_CERT_FILE: cert } })
     await openTasks(page)
     await choice(page).selectOption('jira')
     await expect(next(page)).toBeDisabled()
@@ -206,8 +211,7 @@ test('Jira shows its tickets, and nothing of Helmyard Tasks is installed', async
     await fits(page)
     await shot(page, 'jira')
     await finish(page)
-    await page.goto(state.baseURL + '/tasks')
-    await expect(page.getByText(ticket.title).first()).toBeVisible()
+    await shows(page, ticket.title)
     expect(fs.existsSync(engineFolder())).toBe(false)
     expect(asked.filter((one) => one.startsWith('/api/setup/tasks'))).toEqual([])
   } finally {
