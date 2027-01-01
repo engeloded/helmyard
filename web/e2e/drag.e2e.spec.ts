@@ -163,3 +163,15 @@ test('a button moves a pane to a new tab', async ({ page }) => {
   await expect(panes(page)).toHaveCount(1)
   await expect(paneOf(page, BAKERY)).toBeVisible()
 })
+
+test('a tab dropped in the gap between two others goes there', async ({ page }) => {
+  await open(page)
+  const more = page.locator('[data-tab-bar]').getByRole('button', { name: 'New tab' })
+  await more.click()
+  await expect(tabs(page)).toHaveCount(2)
+  await more.click()
+  await expect(tabs(page)).toHaveCount(3)
+  const { x, y, width, height } = (await tabs(page).nth(0).boundingBox())!
+  await drag(page, tabs(page).nth(2), { x: x + width + 1, y: y + height / 2 }, undefined, 0.3)
+  await expect(tabs(page).nth(1)).toContainText('Tab 3')
+})

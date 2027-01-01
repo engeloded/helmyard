@@ -36,9 +36,9 @@ export function useTabDrop(ws: Workspace, desk: WorkspaceDesk) {
     const item = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tab]') : null
     const id = item ? Number(item.dataset.tab) : undefined
     if (what.kind === 'tab') {
-      if (!item) return { before: ws.tabs.length }
-      const { left, width } = item.getBoundingClientRect()
-      return { before: ws.tabs.findIndex((tab) => tab.id === id) + (event.clientX > left + width / 2 ? 1 : 0) }
+      // By the middles of the tabs, for the gap between two of them to count as well.
+      const middles = [...event.currentTarget.querySelectorAll('[data-tab]')].map((tab) => tab.getBoundingClientRect()).map(({ left, width }) => left + width / 2)
+      return { before: middles.filter((middle) => event.clientX > middle).length }
     }
     if (id === undefined) return mayBeNewTab(ws, what) ? { to: 'new tab' } : null
     const to = planOnTab(ws, what, id, (pane) => roomFor(ws, pane))
