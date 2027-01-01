@@ -28,7 +28,7 @@ const RULES: Rule[] = [
   { keys: ['recovery.prompt'], root: 'recovery.default', counts: goesOn, or: { root: 'actions', counts: anyGoesOn } },
   { keys: ['tasks.site', 'tasks.cloud_id', 'tasks.email', 'tasks.token', 'tasks.my_tickets'], root: 'tasks.mode', counts: isJira },
   { keys: ['tasks.boards', 'tasks.write'], root: 'tasks.mode', counts: isElsewhere },
-  { keys: ['actions'], root: 'tasks.mode', counts: hasTickets },
+  { keys: ['actions', 'tasks.start_moves_ticket'], root: 'tasks.mode', counts: hasTickets },
   { keys: ['ticket_pattern'], root: 'group_by', counts: (by) => Array.isArray(by) && (by.includes('ticket') || by.includes('epic')), or: { root: 'tasks.mode', counts: hasTickets } },
   { keys: ['alerts.hide_titles'], root: 'alerts.phone', counts: isOn },
   {
