@@ -131,11 +131,7 @@ func (r *Recovery) Note(ctx context.Context) error {
 	}
 	var plan []store.BootRecovery
 	if last != "" {
-		since := r.cfg.Boot.StartedAt
-		if moved, ok := store.MovedAt(last); ok {
-			since = moved // the install was moved, which closed the terminals as a reboot does
-		}
-		closed, err := r.cfg.Store.ClosedByReboot(ctx, since)
+		closed, err := r.cfg.Store.ClosedByReboot(ctx, r.cfg.Boot.StartedAt)
 		if err != nil {
 			return err
 		}
@@ -144,7 +140,7 @@ func (r *Recovery) Note(ctx context.Context) error {
 	if err := r.cfg.Store.RecordBoot(ctx, r.cfg.Boot.ID, plan); err != nil {
 		return err
 	}
-	log.Printf("recovery: a new host boot or a move closed %d session(s)", len(plan))
+	log.Printf("recovery: new host boot, it closed %d session(s)", len(plan))
 	return nil
 }
 

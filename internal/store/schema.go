@@ -192,7 +192,7 @@ const schemaV8 = `ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '
 // it, so it is anybody's text.
 const schemaV11 = `ALTER TABLE logins ADD COLUMN name TEXT NOT NULL DEFAULT '';`
 
-// schemaV9 are the other Helmyards that this one reaches. The key is what the pages call one, and never
+// schemaV9 are the other SessionBays that this one reaches. The key is what the pages call one, and never
 // changes; server_id is what it calls itself. No secret is here: a private key is a file.
 const schemaV9 = `
 CREATE TABLE servers (

@@ -131,7 +131,7 @@ func (s *Server) newTunnel(record *remote.Record, cookie cookieCredential, api, 
 	}
 	now := func() time.Time { return s.now().Round(0) } // the clock of the wall, which goes on while the machine sleeps
 	guard := newGuard("", cookie, "", []string{record.Origin}, api, editor, pages)
-	guard.peers, guard.adopt = &peers{}, s.adoptLogin
+	guard.peers = &peers{}
 	return &door{
 		host: hostOf(record.Origin), origin: strings.ToLower(record.Origin), next: guard, now: now, bare: s.tunnelWatch.bare(s),
 		access: access.New(record.Cloudflare.Rule, s.cfg.AccessTransport, now),

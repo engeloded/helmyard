@@ -17,8 +17,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/engeloded/sessionbay/internal/legacy"
 )
 
 const (
@@ -145,9 +143,8 @@ func (b *bounded) Write(p []byte) (int, error) {
 }
 
 var (
-	idShape = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
-	// A tunnel that was made under the earlier name keeps that name at Cloudflare.
-	nameShape = regexp.MustCompile(`^(sessionbay-|` + legacy.Prefix + `)[0-9a-f]{8}$`)
+	idShape   = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+	nameShape = regexp.MustCompile(`^sessionbay-[0-9a-f]{8}$`)
 	hostShape = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 

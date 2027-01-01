@@ -402,30 +402,3 @@ var keepGroup = func(f *os.File, was fs.FileInfo) error {
 	}
 	return f.Chown(-1, int(old.Gid))
 }
-
-// Adopt gives the lines of an earlier name, which have earlierMark and run earlier, the mark of today
-// and program to run. Every other line stays as it is.
-func Adopt(path, earlierMark, earlier, program string) (err error) {
-	exists, err := Check(path)
-	if err != nil || !exists {
-		return err
-	}
-	raw, info, err := load(path)
-	if err != nil {
-		return err
-	}
-	var out []byte
-	changed := false
-	for line := range bytes.Lines(raw) {
-		_, comment, _, _, err := ssh.ParseAuthorizedKey(line)
-		if words := strings.Fields(comment); err == nil && len(words) == 3 && words[0] == earlierMark && ValidID(words[1]) {
-			next := strings.Replace(string(line), " "+earlierMark+" "+words[1], " "+mark+" "+words[1], 1)
-			line, changed = []byte(strings.Replace(next, earlier, program, 1)), true
-		}
-		out = append(out, line...)
-	}
-	if !changed {
-		return nil
-	}
-	return replace(path, out, info)
-}

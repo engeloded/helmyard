@@ -242,7 +242,7 @@ func explain(status int, said string, own bool) *Problem {
 	case status == exitNotFound && own:
 		return keyRefused()
 	case status == exitNotFound:
-		return &Problem{Reason: ReasonNotInstalled, Text: "SessionBay is not installed there, or only under an earlier name", NeedsUser: true}
+		return &Problem{Reason: ReasonNotInstalled, Text: "SessionBay is not installed there", NeedsUser: true}
 	case status != exitSSH:
 		return nil
 	case has("REMOTE HOST IDENTIFICATION HAS CHANGED"):

@@ -61,12 +61,8 @@ type Host struct {
 	Interactive func(ctx context.Context, name string, args ...string) error
 	// InEditor says that this process runs in the app's VS Code.
 	InEditor bool
-	// LegacyEnv are the names, never the values, of the variables of the earlier name that are set.
-	LegacyEnv []string
-	// OpenEarlier finds the daemon of an install under the earlier name.
-	OpenEarlier func(dataDir string) (API, error)
-	In          io.Reader
-	Out         io.Writer
+	In       io.Reader
+	Out      io.Writer
 	// Terminal says that somebody can be asked.
 	Terminal bool
 	// Open finds the daemon of the data folder.

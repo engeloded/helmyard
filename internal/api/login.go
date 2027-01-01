@@ -18,7 +18,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/sessionbay/internal/legacy"
 	"github.com/engeloded/sessionbay/internal/notifier"
 	"github.com/engeloded/sessionbay/internal/remote"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -134,25 +133,6 @@ func (s *Server) setCookie(w http.ResponseWriter, r *http.Request, value string,
 		// The daemon itself speaks http; https is a tunnel in front of it.
 		Secure: strings.HasPrefix(strings.ToLower(r.Header.Get("Origin")), "https://"),
 	})
-}
-
-// adoptLogin takes the login that a browser holds under the earlier name, once: the browser gets it
-// under today's name and loses the earlier one.
-func (s *Server) adoptLogin(w http.ResponseWriter, r *http.Request) {
-	name, earlier := s.cookieName(), legacy.CookieName(s.cfg.Port)
-	old, err := r.Cookie(earlier)
-	if err != nil {
-		return
-	}
-	http.SetCookie(w, &http.Cookie{Name: earlier, Path: "/", MaxAge: -1})
-	if _, err := r.Cookie(name); err == nil {
-		return
-	}
-	lines := r.Header["Cookie"]
-	for i := range lines {
-		lines[i] = strings.Replace(lines[i], earlier+"=", name+"=", 1)
-	}
-	s.setCookie(w, r, old.Value, int(cookieAge/time.Second))
 }
 
 // StripCookie removes the login from a request that goes on to another program, and leaves
