@@ -459,8 +459,8 @@ test('the panes end above the on-screen keyboard that types into one', async ({ 
   const whole = await end()
   await keyboard(500)
   await expect.poll(end).toBeLessThanOrEqual(500)
-  const terminal = (await inPane(page, 'Bakery orders').locator('.xterm').boundingBox())!
-  expect(terminal.y + terminal.height).toBeLessThanOrEqual(500)
+  // The own view's terminal has its new rows once the daemon has sent them.
+  await expect.poll(async () => { const { y, height } = (await inPane(page, 'Bakery orders').locator('.xterm').boundingBox())!; return y + height }).toBeLessThanOrEqual(500)
   // The search in the same pane is no terminal: the browser shows such a box by itself.
   await inPane(page, 'Bakery orders').getByRole('button', { name: 'Session actions' }).focus()
   await expect.poll(end).toBe(whole)

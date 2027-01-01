@@ -163,7 +163,8 @@ export function OwnTerminalBar(props: OwnTerminalBarProps) {
   const modifier = isMac() ? "Cmd" : "Ctrl";
   const fullscreenLabel = isFullscreen ? "Exit full screen" : "Enter full screen";
   return (
-    <div data-terminal-bar className="flex h-10 shrink-0 items-center gap-0.5 px-1 pb-1">
+    // A pane can be narrower than the row. What does not fit is reached by scrolling.
+    <div data-terminal-bar className="flex h-10 shrink-0 items-center gap-0.5 px-1 pb-1 no-scrollbar in-data-pane:overflow-x-auto">
       <div role="status" className="flex min-w-0 flex-1 items-center gap-2 pl-1.5 text-xs">
         {notice ? (
           <>
