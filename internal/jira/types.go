@@ -11,9 +11,9 @@ import (
 
 // Lengths that longer texts of Jira are cut to, in characters.
 const (
-	maxTitle  = 500
-	maxText   = 100
-	maxLabels = 50
+	maxTitle = 500
+	maxText  = 100
+	maxLinks = 50
 )
 
 // Hierarchy levels of an issue's type. They, never a type's name, say what an issue is.
@@ -43,11 +43,14 @@ type Issue struct {
 	Parent     string            `json:"parent,omitempty"`
 	Priority   string            `json:"priority,omitempty"`
 	Assignee   string            `json:"assignee,omitempty"`
+	Created    string            `json:"created,omitempty"`
 	Updated    string            `json:"updated,omitempty"`
 	// Seen stands for the exact title where Title is not all of it. See tracker.Seen.
 	Seen string `json:"seen,omitempty"`
 	// Links are the tickets that it blocks or that block it.
 	Links []Link `json:"links,omitempty"`
+	// MoreLinks says that it has others, which were not looked at.
+	MoreLinks bool `json:"more_links,omitempty"`
 }
 
 // Link is another ticket on which this one depends, or the other way round when Blocks is set.
@@ -118,6 +121,7 @@ type wireFields struct {
 	Assignee *struct {
 		Name string `json:"displayName"`
 	} `json:"assignee"`
+	Created string `json:"created"`
 	Updated string `json:"updated"`
 	Links   []struct {
 		Type struct {
@@ -147,7 +151,8 @@ func issues(wire []wireIssue) []Issue {
 		if len(f.Labels) > 0 {
 			i.Labels, i.LabelNames, i.MoreLabels = tracker.Entries(f.Labels)
 		}
-		i.Updated = Clean(f.Updated, maxText)
+		i.Created, i.Updated = Clean(f.Created, maxText), Clean(f.Updated, maxText)
+		i.MoreLinks = len(f.Links) > maxLinks
 		if seen := tracker.Seen(f.Summary, i.Title); seen != i.Title {
 			i.Seen = seen
 		}
@@ -157,7 +162,7 @@ func issues(wire []wireIssue) []Issue {
 		if f.Assignee != nil {
 			i.Assignee = Clean(f.Assignee.Name, maxText)
 		}
-		for _, link := range f.Links[:min(len(f.Links), maxLabels)] {
+		for _, link := range f.Links[:min(len(f.Links), maxLinks)] {
 			if link.Type.Name != blocksLink {
 				continue
 			}

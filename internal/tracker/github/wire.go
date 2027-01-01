@@ -138,6 +138,7 @@ func link(address string) string {
 }
 
 type references struct {
+	Total int          `json:"totalCount"`
 	Nodes []*reference `json:"nodes"`
 }
 
@@ -155,6 +156,7 @@ func (r references) refs() []tracker.Ref {
 type issue struct {
 	ID string `json:"id"`
 	reference
+	CreatedAt string `json:"createdAt"`
 	UpdatedAt string `json:"updatedAt"`
 	IssueType *struct {
 		Name string `json:"name"`
@@ -165,7 +167,8 @@ type issue struct {
 		Nodes []actor `json:"nodes"`
 	} `json:"assignees"`
 	SubIssuesSummary struct {
-		Total int `json:"total"`
+		Total     int `json:"total"`
+		Completed int `json:"completed"`
 	} `json:"subIssuesSummary"`
 	BlockedBy references `json:"blockedBy"`
 
@@ -192,9 +195,9 @@ type issue struct {
 
 const refFields = `number title url state stateReason repository{nameWithOwner}`
 
-const listFields = refFields + ` updatedAt issueType{name} parent{` + refFields + `} viewerCanClose viewerCanReopen
- labels(first:100){nodes{name}} assignees(first:20){nodes{login}} subIssuesSummary{total}
- blockedBy(first:20){nodes{` + refFields + `}}`
+const listFields = refFields + ` createdAt updatedAt issueType{name} parent{` + refFields + `} viewerCanClose viewerCanReopen
+ labels(first:100){nodes{name}} assignees(first:20){nodes{login}} subIssuesSummary{total completed}
+ blockedBy(first:20){totalCount nodes{` + refFields + `}}`
 
 // writtenFields show what a change did.
 const writtenFields = refFields + ` body viewerCanClose viewerCanReopen labels(first:100){nodes{name}} assignees(first:20){nodes{login}}`
@@ -209,8 +212,8 @@ const detailFields = listFields + labelIDs + ` id body locked repository{nameWit
 func (i *issue) ticket() tracker.Ticket {
 	status := statusOf(i.State, i.StateReason)
 	t := tracker.Ticket{
-		Key: i.key(), URL: link(i.URL), Title: tracker.Clean(i.Title, tracker.MaxTitle), IsEpic: i.SubIssuesSummary.Total > 0,
-		Status: status.Name, State: status.State, CanGo: []string{}, People: []string{}, Parent: i.Parent.key(), BlockedBy: []string{}, Updated: i.UpdatedAt,
+		Key: i.key(), URL: link(i.URL), Title: tracker.Clean(i.Title, tracker.MaxTitle), IsEpic: i.SubIssuesSummary.Total > 0 && i.Parent.key() == "",
+		Status: status.Name, State: status.State, CanGo: []string{}, People: []string{}, Parent: i.Parent.key(), BlockedBy: []tracker.Ref{}, Created: i.CreatedAt, Updated: i.UpdatedAt,
 	}
 	t.Labelled(i.Labels.raw())
 	if i.Labels.unread() {
@@ -230,8 +233,15 @@ func (i *issue) ticket() tracker.Ticket {
 	}
 	for _, other := range i.BlockedBy.refs() {
 		if !other.State.Closed() {
-			t.BlockedBy = append(t.BlockedBy, other.Key)
+			t.BlockedBy = append(t.BlockedBy, other)
 		}
+	}
+	// One that the login may not see has no name, and is there all the same.
+	if i.BlockedBy.Total > len(i.BlockedBy.refs()) {
+		t.More = append(t.More, tracker.FieldDepends)
+	}
+	if parts := i.SubIssuesSummary; parts.Total > 0 {
+		t.Parts = &tracker.Parts{Total: parts.Total, Closed: parts.Completed}
 	}
 	return t
 }

@@ -135,10 +135,12 @@ func Name(row store.Session) string {
 	return cmp.Or(row.Label, "session in "+filepath.Base(row.Cwd))
 }
 
-// Ticket is the key of the ticket the session is about: the one it was started for, else a
-// group name that is a key, else the first key in its label.
+// Ticket is the key of the ticket the session is about: the one it was started for or linked to,
+// else a group name that is a key, else the first key in its label.
 func (v *View) Ticket(row store.Session) string {
 	switch {
+	case row.TicketKey == store.NoTicket:
+		return ""
 	case row.TicketKey != "":
 		return row.TicketKey
 	case v.IsTicket(row.GroupName):

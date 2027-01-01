@@ -54,7 +54,7 @@ const (
 	states = "/rest/api/3/status"
 )
 
-var wantFields = []string{"summary", "issuetype", "status", "labels", "project", "parent", "priority", "assignee", "updated", "issuelinks"}
+var wantFields = []string{"summary", "issuetype", "status", "labels", "project", "parent", "priority", "assignee", "created", "updated", "issuelinks"}
 
 // Ticket is one of the fake's.
 type Ticket struct {
@@ -440,6 +440,7 @@ func (f *Fake) wire(keys []string) []any {
 			"status":    map[string]any{"name": t.Status, "statusCategory": map[string]any{"key": t.Category}},
 			"labels":    t.Labels,
 			"project":   map[string]any{"key": project},
+			"created":   "2026-01-01T03:04:05.000+0000",
 			"updated":   "2026-01-02T03:04:05.000+0000",
 		}
 		f.more(t, fields)

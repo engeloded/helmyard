@@ -34,12 +34,14 @@ type wireTicket struct {
 	Priority       string   `json:"priority"`
 	Status         string   `json:"status"`
 	Component      string   `json:"component"`
+	Created        string   `json:"created"`
 	Updated        string   `json:"updated"`
 	Effort         string   `json:"effort"`
 	Classification string   `json:"classification"`
 	Labels         []string `json:"labels"`
 	DependsOn      []string `json:"depends_on"`
 	Models         []string `json:"allowed_models"`
+	Related        string   `json:"related"`
 }
 
 type edge struct {
@@ -106,7 +108,7 @@ func (s *snapshot) ticket(w *wireTicket) tracker.Ticket {
 	t := tracker.Ticket{
 		Key: w.ID, Title: tracker.Clean(w.Title, tracker.MaxTitle), Type: w.Type, IsEpic: w.Type == "Epic", Status: w.Status, State: stateOf(w.Status),
 		Priority: &tracker.Priority{Name: w.Priority, Rank: max(slices.Index(priorities, w.Priority), 0)}, Labels: tracker.Words(w.Labels),
-		People: []string{}, Parent: s.parent[w.ID], BlockedBy: []string{}, Updated: w.Updated,
+		People: []string{}, Parent: s.parent[w.ID], BlockedBy: []tracker.Ref{}, Created: w.Created, Updated: w.Updated,
 		Extra: map[string][]string{fieldEffort: {w.Effort}, fieldClassification: {w.Classification}},
 	}
 	if seen := tracker.Seen(w.Title, t.Title); seen != t.Title {
@@ -118,9 +120,17 @@ func (s *snapshot) ticket(w *wireTicket) tracker.Ticket {
 	if models := tracker.Words(w.Models); len(models) > 0 {
 		t.Extra[fieldModels] = models
 	}
+	if members := s.Members[w.ID]; t.IsEpic || len(members) > 0 {
+		t.Parts = &tracker.Parts{Total: len(members)}
+		for _, key := range members {
+			if member := s.byKey[key]; member != nil && stateOf(member.Status).Closed() {
+				t.Parts.Closed++
+			}
+		}
+	}
 	if !t.State.Closed() {
 		for _, blocker := range s.BlockedBy[w.ID] {
-			t.BlockedBy = append(t.BlockedBy, blocker.ID)
+			t.BlockedBy = append(t.BlockedBy, s.ref(blocker.ID))
 		}
 	}
 	return t
@@ -132,6 +142,27 @@ func (s *snapshot) ref(key string) tracker.Ref {
 		return tracker.Ref{Key: tracker.Clean(key, tracker.MaxWord)}
 	}
 	return tracker.Ref{Key: key, Title: tracker.Clean(w.Title, tracker.MaxTitle), Status: w.Status, State: stateOf(w.Status)}
+}
+
+// related are the tickets that the field names, each with what stands beside its key.
+func (s *snapshot) related(p project, text string) []tracker.Ref {
+	var out []tracker.Ref
+	for entry := range strings.SplitSeq(text, ",") {
+		if entry = tracker.Clean(entry, tracker.MaxTitle); entry == "" {
+			continue
+		}
+		key, note, _ := strings.Cut(entry, " ")
+		if !p.has(key) {
+			out = append(out, tracker.Ref{Entry: entry})
+			continue
+		}
+		ref := s.ref(key)
+		if note != "" {
+			ref.Entry = entry
+		}
+		out = append(out, ref)
+	}
+	return out
 }
 
 // values are what the board's tickets have for a field, for the offers of a form.

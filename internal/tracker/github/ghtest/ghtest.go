@@ -32,6 +32,7 @@ type Issue struct {
 	BlockedBy []string  `json:"blocked_by"`
 	Comments  []Comment `json:"comments"`
 	Events    []Event   `json:"events"`
+	Created   string    `json:"created"`
 	Updated   string    `json:"updated"`
 	Locked    bool      `json:"locked"`
 }
@@ -392,9 +393,13 @@ func (w *World) issue(i *Issue) object {
 		events = append(events, o)
 	}
 	var subs, blocking []string
+	closed := 0
 	for _, other := range w.Issues {
 		if other.Parent == i.Key() {
 			subs = append(subs, other.Key())
+			if other.Closed != "" {
+				closed++
+			}
 		}
 		if slices.Contains(other.BlockedBy, i.Key()) {
 			blocking = append(blocking, other.Key())
@@ -410,14 +415,14 @@ func (w *World) issue(i *Issue) object {
 	}
 	o := object{
 		"__typename": "Issue", "id": "I_" + i.Key(), "number": i.Number, "title": i.Title, "url": "https://github.com/" + i.Repo + "/issues/" + strconv.Itoa(i.Number),
-		"state": state, "stateReason": reason, "locked": i.Locked, "repository": w.place(i.Repo), "updatedAt": i.Updated, "issueType": nil,
+		"state": state, "stateReason": reason, "locked": i.Locked, "repository": w.place(i.Repo), "createdAt": i.Created, "updatedAt": i.Updated, "issueType": nil,
 		"parent": resolver(func(map[string]any) any {
 			if p := w.Issue(i.Parent); p != nil {
 				return w.issue(p)
 			}
 			return nil
 		}),
-		"labels": connection(labels), "assignees": connection(people), "subIssuesSummary": object{"total": len(subs)},
+		"labels": connection(labels), "assignees": connection(people), "subIssuesSummary": object{"total": len(subs), "completed": closed},
 		"blockedBy": lazy(i.BlockedBy), "blocking": lazy(blocking), "subIssues": lazy(subs), "duplicateOf": nil, "body": i.Body, "comments": connection(comments),
 		"viewerCanUpdate": may, "viewerCanLabel": may, "viewerCanAssign": may, "viewerCanClose": may && state == "OPEN", "viewerCanReopen": may && state == "CLOSED",
 		"timelineItems": resolver(func(args map[string]any) any {

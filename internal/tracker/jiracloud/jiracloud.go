@@ -222,7 +222,7 @@ func (s *Source) board(id, name string, p jira.Project, own bool) tracker.Board 
 		name = id
 	}
 	edit, move := s.Write && (own || p.Edit), s.Write && (own || p.Move)
-	b := tracker.Board{ID: id, Name: name, Statuses: []tracker.Status{}, Can: tracker.Can{
+	b := tracker.Board{ID: id, Name: name, Parent: "Epic", Statuses: []tracker.Status{}, Can: tracker.Can{
 		Comments: true, Comment: s.Write && (own || p.Comment), History: true, Create: s.Write && p.Create && len(p.Types) > 0,
 		// The user's own query says which tickets these are, so nothing can be added to it.
 		Closed: !own, Search: !own,
@@ -301,7 +301,7 @@ func (s *Source) url(key string) string { return strings.TrimRight(s.Site, "/") 
 func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 	t := tracker.Ticket{
 		Key: i.Key, URL: s.url(i.Key), Title: i.Title, Type: i.Type, IsEpic: i.Level >= epicLevel, Status: i.Status, State: stateOf(i.StatusCategory),
-		Labels: []string{}, People: []string{}, Parent: i.Parent, BlockedBy: []string{}, Updated: when(i.Updated),
+		Labels: []string{}, People: []string{}, Parent: i.Parent, BlockedBy: []tracker.Ref{}, Created: when(i.Created), Updated: when(i.Updated),
 	}
 	if i.Labels != nil {
 		t.Labels = i.Labels
@@ -329,8 +329,11 @@ func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 	}
 	for _, link := range i.Links {
 		if !link.Blocks && !stateOf(link.StatusCategory).Closed() {
-			t.BlockedBy = append(t.BlockedBy, link.Key)
+			t.BlockedBy = append(t.BlockedBy, s.linked(link))
 		}
+	}
+	if i.MoreLinks {
+		t.More = append(t.More, tracker.FieldDepends)
 	}
 	return t
 }
@@ -366,7 +369,9 @@ func (s *Source) List(ctx context.Context, board string, q tracker.Query) (track
 			found, more, err := c.Search(ctx, login, jql)
 			truncated = more
 			for _, issue := range found {
-				out = append(out, s.ticket(issue))
+				t := s.ticket(issue)
+				t.MarkAway(func(key string) bool { return on(board, key) == nil })
+				out = append(out, t)
 			}
 			if err == nil && len(found) == 0 {
 				err = c.Myself(ctx, login) // a login that ran out gets an empty list and no error
@@ -414,8 +419,8 @@ func (s *Source) listOwn(q tracker.Query) tracker.Listing {
 	return out
 }
 
-func link(l jira.Link, url string) tracker.Ref {
-	return tracker.Ref{Key: l.Key, Title: l.Title, Status: l.Status, State: stateOf(l.StatusCategory), URL: url}
+func (s *Source) linked(l jira.Link) tracker.Ref {
+	return tracker.Ref{Key: l.Key, Title: l.Title, Status: l.Status, State: stateOf(l.StatusCategory), URL: s.url(l.Key)}
 }
 
 func (s *Source) ref(i jira.Issue) tracker.Ref {
@@ -491,9 +496,9 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	}
 	for _, l := range full.Links {
 		if l.Blocks {
-			d.Blocks = append(d.Blocks, link(l, s.url(l.Key)))
+			d.Blocks = append(d.Blocks, s.linked(l))
 		} else {
-			d.DependsOn = append(d.DependsOn, link(l, s.url(l.Key)))
+			d.DependsOn = append(d.DependsOn, s.linked(l))
 		}
 	}
 	for _, move := range moves {

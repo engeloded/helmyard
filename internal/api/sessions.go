@@ -324,12 +324,36 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	s.answerSession(w, r, http.StatusOK, row, nil)
 }
 
+// ticketLink names a ticket. Two boards can have the same key.
+type ticketLink struct {
+	Board string `json:"board"`
+	Key   string `json:"key"`
+}
+
+// linkable refuses a link that would not hold: where keys are unique only in a project, the folder
+// of the session says which project is meant.
+func (s *Server) linkable(row store.Session, to ticketLink) error {
+	if to.Key == "" {
+		return nil
+	}
+	rules := s.rules()
+	if s.cfg.Tickets == nil || !overview.New(nil, rules).IsTicket(to.Key) {
+		return invalidRequest("that is not a ticket's key")
+	}
+	if on, _ := s.cfg.Tickets.Home(to.Board, to.Key, ""); on.Space != rules.Ticket(to.Key, row.Cwd).Space {
+		return invalidRequest("the session works in the folder of another project, so this ticket is not one of its own")
+	}
+	return nil
+}
+
 // patchSession changes what is given; an empty text clears it.
 func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Label    *string         `json:"label"`
 		Group    *string         `json:"group"`
 		Recovery *store.Recovery `json:"recovery"`
+		// Ticket links the session to one; an empty key says that it is about none.
+		Ticket *ticketLink `json:"ticket"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -349,6 +373,9 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	if err == nil && body.Recovery != nil && !body.Recovery.Valid() {
 		err = invalidRequest("unknown recovery setting")
 	}
+	if err == nil && body.Ticket != nil {
+		err = s.linkable(row, *body.Ticket)
+	}
 	if err == nil && body.Label != nil {
 		row, err = s.cfg.Supervisor.SetLabel(ctx, id, *body.Label)
 	}
@@ -357,6 +384,9 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && body.Recovery != nil {
 		row, err = s.cfg.Store.SetRecovery(id, *body.Recovery)
+	}
+	if err == nil && body.Ticket != nil {
+		row, err = s.cfg.Store.SetTicket(id, body.Ticket.Key)
 	}
 	if err != nil {
 		writeError(w, r, err)

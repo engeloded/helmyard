@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -39,11 +40,11 @@ func key(n string) string { return repo + "#" + n }
 
 func issues() []*ghtest.Issue {
 	return []*ghtest.Issue{
-		{Repo: repo, Number: 1, Title: "Accounts", Updated: "2026-01-01T00:00:01Z"},
-		{Repo: repo, Number: 2, Title: trackertest.PlainTitle, Body: trackertest.PlainText, Labels: []string{"web"}, People: []string{"ann"}, Parent: key("1"), Updated: "2026-01-01T00:00:02Z"},
-		{Repo: repo, Number: 3, Title: trackertest.NastyTitle, Updated: "2026-01-01T00:00:03Z"},
-		{Repo: repo, Number: 4, Title: "Wait for it", BlockedBy: []string{key("2")}, Updated: "2026-01-01T00:00:04Z"},
-		{Repo: repo, Number: 5, Title: "Old", Closed: "COMPLETED", Updated: "2026-01-01T00:00:05Z"},
+		{Repo: repo, Number: 1, Title: "Accounts", Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:01Z"},
+		{Repo: repo, Number: 2, Title: trackertest.PlainTitle, Body: trackertest.PlainText, Labels: []string{"web"}, People: []string{"ann"}, Parent: key("1"), Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:02Z"},
+		{Repo: repo, Number: 3, Title: trackertest.NastyTitle, Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:03Z"},
+		{Repo: repo, Number: 4, Title: "Wait for it", BlockedBy: []string{key("2")}, Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:04Z"},
+		{Repo: repo, Number: 5, Title: "Old", Closed: "COMPLETED", Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:05Z"},
 	}
 }
 
@@ -399,4 +400,35 @@ func TestNamesOfSessions(t *testing.T) {
 			t.Errorf("%d requests for two names", g.Requests)
 		}
 	})
+}
+
+// An issue of the middle holds others and is no epic, and who waits for more than is told says so.
+func TestThreeLevelsAndManyBlockers(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) {
+		g.Issue(key("5")).Parent, g.Issue(key("3")).Parent = key("2"), key("2")
+		g.Issues = append(g.Issues, &ghtest.Issue{Repo: "demo/other", Number: 1, Title: "Theirs"})
+		blockers := []string{"demo/other#1"}
+		for n := 100; n < 121; n++ {
+			g.Issues = append(g.Issues, &ghtest.Issue{Repo: repo, Number: n, Title: "One of many"})
+			blockers = append(blockers, key(strconv.Itoa(n)))
+		}
+		g.Issue(key("4")).BlockedBy = blockers
+	})
+	l, err := w.source(false, repo).List(context.Background(), repo, tracker.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := func(k string) tracker.Ticket {
+		return l.Items[slices.IndexFunc(l.Items, func(one tracker.Ticket) bool { return one.Key == k })]
+	}
+	if top := of(key("1")); !top.IsEpic || *top.Parts != (tracker.Parts{Total: 1}) {
+		t.Errorf("%+v, %+v", top, top.Parts)
+	}
+	if middle := of(key("2")); middle.IsEpic || *middle.Parts != (tracker.Parts{Total: 2, Closed: 1}) || len(middle.More) != 0 {
+		t.Errorf("%+v, %+v", middle, middle.Parts)
+	}
+	if waits := of(key("4")); len(waits.BlockedBy) != 20 || !waits.BlockedBy[0].Away || waits.BlockedBy[1].Away || !slices.Equal(waits.More, []string{tracker.FieldDepends}) {
+		t.Errorf("%+v, more %q", waits.BlockedBy, waits.More)
+	}
 }

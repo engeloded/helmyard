@@ -110,7 +110,7 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	}
 	out := []tracker.Board{}
 	for _, p := range projects {
-		b := tracker.Board{ID: p.Name, Name: p.Name, Statuses: statuses, WhyNot: p.whyNot(),
+		b := tracker.Board{ID: p.Name, Name: p.Name, Parent: "Epic", Statuses: statuses, WhyNot: p.whyNot(),
 			Can: tracker.Can{Closed: true, Search: true}}
 		if p.Error != nil {
 			b.Problem = tracker.Clean(*p.Error, tracker.MaxTitle)
@@ -230,7 +230,7 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	}
 	d := tracker.Detail{
 		Ticket: snap.ticket(&full.wireTicket), Text: tracker.Prose(full.Text), Members: []tracker.Ref{}, DependsOn: []tracker.Ref{}, Blocks: []tracker.Ref{},
-		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Editable: []string{}, Comments: []tracker.Comment{},
+		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Editable: []string{}, Comments: []tracker.Comment{}, Related: snap.related(p, full.Related),
 	}
 	if d.Parent != "" {
 		epic := snap.ref(d.Parent)

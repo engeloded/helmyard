@@ -24,7 +24,7 @@ const (
 
 // fields are all that is asked of a ticket in a list, and all that is kept on the disk.
 // Descriptions and comments are asked for only by Read.
-var fields = []string{"summary", "issuetype", "status", "labels", "project", "parent", "priority", "assignee", "updated", "issuelinks"}
+var fields = []string{"summary", "issuetype", "status", "labels", "project", "parent", "priority", "assignee", "created", "updated", "issuelinks"}
 
 // Login is the email and token. They are held in a function, so that no printing of a value
 // that holds a Login, however deep, shows them.

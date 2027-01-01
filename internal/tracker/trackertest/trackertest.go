@@ -166,8 +166,17 @@ func (s *suite) list(t *testing.T) {
 	if !opened[s.Keys.Epic].IsEpic {
 		t.Errorf("the epic is %+v", opened[s.Keys.Epic])
 	}
-	if got := opened[s.Keys.Waiting].BlockedBy; !slices.Equal(got, []string{s.Keys.Plain}) {
-		t.Errorf("the waiting ticket waits for %q", got)
+	if got := opened[s.Keys.Waiting].BlockedBy; !slices.Equal(keys(got), []string{s.Keys.Plain}) || got[0].Title != PlainTitle || got[0].State.Closed() || got[0].Away {
+		t.Errorf("the waiting ticket waits for %+v", got)
+	}
+	if plain.Created == "" || plain.Updated == "" || plain.Created > plain.Updated {
+		t.Errorf("the plain ticket was made %q and changed %q", plain.Created, plain.Updated)
+	}
+	if parts := opened[s.Keys.Epic].Parts; parts != nil && (parts.Total != 1 || parts.Closed != 0) {
+		t.Errorf("the epic holds %+v", parts)
+	}
+	if s.board.Parent == "" {
+		t.Error("the board has no word for what holds others")
 	}
 	if _, ok := opened[s.Keys.Closed]; ok {
 		t.Error("a closed ticket is among the open ones")

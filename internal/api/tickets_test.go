@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -99,11 +100,11 @@ func TestTicketsShape(t *testing.T) {
 	at := r.now().Format(time.RFC3339Nano)
 	r.golden("GET", "/api/tasks/tickets?board=mine", "", 200, fmt.Sprintf(`{"truncated":false,"loading":false,"fetched_at":%q,"items":[
 		{"key":"AB-2","url":"https://tracker.example/browse/AB-2","title":"Pay by card","type":"Story","is_epic":false,"status":"To Do","state":"todo",
-			"labels":["web"],"people":[],"parent":"AB-1","blocked_by":[],"updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[%s,%s]},
+			"labels":["web"],"people":[],"parent":"AB-1","blocked_by":[],"created":"2026-01-01T03:04:05Z","updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[%s,%s]},
 		{"key":"A_B-1","url":"https://tracker.example/browse/A_B-1","title":"No pattern","type":"Bug","is_epic":false,"status":"","state":"todo",
-			"labels":[],"people":[],"blocked_by":[],"updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[]},
+			"labels":[],"people":[],"blocked_by":[],"created":"2026-01-01T03:04:05Z","updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[]},
 		{"key":"AB-1","url":"https://tracker.example/browse/AB-1","title":"Checkout","type":"Epic","is_epic":true,"status":"Doing","state":"doing",
-			"labels":[],"people":[],"blocked_by":[],"updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[%s,%s]}
+			"labels":[],"people":[],"blocked_by":[],"created":"2026-01-01T03:04:05Z","updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[%s,%s]}
 	]}`, at, build, chatWith, build, chatWith))
 }
 
@@ -243,6 +244,36 @@ func TestTwoProjectsWithTheSameKeysStayApart(t *testing.T) {
 	}
 	if status, raw := r.call("POST", "/api/sessions", `{"ticket_key":"AB-1","ticket_board":"south","prompt":"x"}`); status != 201 || !strings.Contains(raw, `"cwd":"/south"`) {
 		t.Error(status, raw)
+	}
+}
+
+// A person links a session and takes the link away, also one that only its name made.
+func TestLinkingASession(t *testing.T) {
+	r := newRigOf(t, func(c string) string { return c }, twoShops{})
+	r.add("n", func(s *store.Session) { s.Cwd, s.Label = "/north", "AB-1 fix" })
+	patch := func(body string, want int) Session {
+		t.Helper()
+		status, raw := r.call("PATCH", "/api/sessions/n", body)
+		var out struct{ Session Session }
+		if status != want || json.Unmarshal([]byte(raw), &out) != nil {
+			t.Fatalf("%s: %d %s", body, status, raw)
+		}
+		return out.Session
+	}
+	if s := patch(`{"ticket":{"key":""}}`, 200); s.TicketKey != "" || len(r.list("board=north")["AB-1"].Sessions) != 0 {
+		t.Errorf("still about %q", s.TicketKey)
+	}
+	if s := patch(`{"label":"AB-1 again"}`, 200); s.TicketKey != "" {
+		t.Errorf("its name linked it to %q again", s.TicketKey)
+	}
+	if s := patch(`{"label":"plain","ticket":{"board":"north","key":"AB-1"}}`, 200); s.TicketKey != "AB-1" || len(r.list("board=north")["AB-1"].Sessions) != 1 {
+		t.Errorf("not linked: %+v", s)
+	}
+	for _, body := range []string{`{"label":"x","ticket":{"board":"south","key":"AB-1"}}`, `{"label":"x","ticket":{"board":"north","key":"no key"}}`, `{"ticket":{"key":"-"}}`} {
+		patch(body, 400)
+	}
+	if row := r.sup.row("n"); row.TicketKey != "AB-1" || row.Label != "plain" {
+		t.Errorf("a refused link changed it: %+v", row)
 	}
 }
 

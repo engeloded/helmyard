@@ -129,7 +129,7 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 
 func (s *Source) board(id, name string, labels, people []string, change, manage bool) tracker.Board {
 	change, manage = s.Write && change, s.Write && manage
-	b := tracker.Board{ID: id, Name: name, Statuses: statuses, Fields: fields(labels, people, change, manage),
+	b := tracker.Board{ID: id, Name: name, Parent: "Parent issue", Statuses: statuses, Fields: fields(labels, people, change, manage),
 		Can: tracker.Can{Comments: true, History: true, Closed: true, Search: true, Comment: s.Write, Create: s.Write && id != mine}}
 	if manage {
 		b.Can.Bulk = tracker.Each
@@ -232,11 +232,11 @@ func (s *Source) List(ctx context.Context, board string, q tracker.Query) (track
 	}
 	words = append(words, "sort:updated-desc")
 	return s.shelf.Get(ctx, strings.Join(words, " "), q.Fresh, func(ctx context.Context) ([]tracker.Ticket, bool, error) {
-		return s.search(ctx, strings.Join(words, " "))
+		return s.search(ctx, board, strings.Join(words, " "))
 	})
 }
 
-func (s *Source) search(ctx context.Context, words string) ([]tracker.Ticket, bool, error) {
+func (s *Source) search(ctx context.Context, board, words string) ([]tracker.Ticket, bool, error) {
 	out, hidden := []tracker.Ticket{}, false
 	var after *string
 	for range maxPages {
@@ -264,7 +264,9 @@ func (s *Source) search(ctx context.Context, words string) ([]tracker.Ticket, bo
 			if i == nil || i.key() == "" || slices.ContainsFunc(out, func(t tracker.Ticket) bool { return t.Key == i.key() }) {
 				continue
 			}
-			out = append(out, i.ticket())
+			t := i.ticket()
+			t.MarkAway(func(key string) bool { _, err := on(board, key); return err == nil })
+			out = append(out, t)
 		}
 		if !page.Search.PageInfo.More {
 			return out, hidden, nil

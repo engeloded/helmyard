@@ -44,9 +44,14 @@ type Ticket struct {
 	Labels   []string  `json:"labels"`
 	People   []string  `json:"people"`
 	Parent   string    `json:"parent,omitempty"` // the epic, or what else holds it
-	// BlockedBy are the tickets that it waits for and that are not done.
-	BlockedBy []string `json:"blocked_by"`
-	// Updated is a date, or a date and time where the source knows it.
+	// Parts counts the tickets that it holds, nil where the source does not say without being asked
+	// about this one. An epic can be empty, and a ticket that is no epic can hold others.
+	Parts *Parts `json:"parts,omitempty"`
+	// BlockedBy are the tickets that it waits for and that are not done. They can be on another
+	// board. With FieldDepends in More there are others, which the source did not name.
+	BlockedBy []Ref `json:"blocked_by"`
+	// Created and Updated are each a date, or a date and time where the source knows it.
+	Created string `json:"created,omitempty"`
 	Updated string `json:"updated,omitempty"`
 	// Extra are the values of further fields of the source, by the id of the board's Field.
 	Extra map[string][]string `json:"extra,omitempty"`
@@ -76,6 +81,21 @@ func (t *Ticket) Labelled(exact []string) {
 	}
 }
 
+// Parts says how many tickets another one holds, and how many of them are closed.
+type Parts struct {
+	Total  int `json:"total"`
+	Closed int `json:"closed"`
+}
+
+// MarkAway marks the blockers that are not on the board.
+func (t *Ticket) MarkAway(here func(key string) bool) { markAway(t.BlockedBy, here) }
+
+func markAway(refs []Ref, here func(key string) bool) {
+	for i := range refs {
+		refs[i].Away = refs[i].Key != "" && !here(refs[i].Key)
+	}
+}
+
 // Ref is another ticket as one names it.
 type Ref struct {
 	Key    string `json:"key"`
@@ -102,13 +122,15 @@ type Comment struct {
 type Detail struct {
 	Ticket
 	// Text is Markdown that others can have written.
-	Text       string   `json:"text"`
-	Epic       *Ref     `json:"epic,omitempty"`
-	Members    []Ref    `json:"members"`
-	DependsOn  []Ref    `json:"depends_on"`
-	Blocks     []Ref    `json:"blocks"`
-	ReplacedBy []Ref    `json:"replaced_by"`
-	Moves      []Status `json:"moves"` // the statuses that it can go to now
+	Text       string `json:"text"`
+	Epic       *Ref   `json:"epic,omitempty"`
+	Members    []Ref  `json:"members"`
+	DependsOn  []Ref  `json:"depends_on"`
+	Blocks     []Ref  `json:"blocks"`
+	ReplacedBy []Ref  `json:"replaced_by"`
+	// Related are others that have to do with it, where the source notes that.
+	Related []Ref    `json:"related,omitempty"`
+	Moves   []Status `json:"moves"` // the statuses that it can go to now
 	// Editable are the ids of the fields that this login can change on this ticket now.
 	Editable []string `json:"editable"`
 	// Exact holds, by field, the value that editing begins with where it is not the one shown, so
@@ -123,14 +145,11 @@ type Detail struct {
 
 // MarkAway marks the tickets that are not on the board.
 func (d *Detail) MarkAway(here func(key string) bool) {
-	mark := func(r *Ref) { r.Away = r.Key != "" && !here(r.Key) }
 	if d.Epic != nil {
-		mark(d.Epic)
+		d.Epic.Away = !here(d.Epic.Key)
 	}
-	for _, refs := range [][]Ref{d.Members, d.DependsOn, d.Blocks, d.ReplacedBy} {
-		for i := range refs {
-			mark(&refs[i])
-		}
+	for _, refs := range [][]Ref{d.Members, d.DependsOn, d.Blocks, d.ReplacedBy, d.Related, d.BlockedBy} {
+		markAway(refs, here)
 	}
 }
 
@@ -202,8 +221,10 @@ type Can struct {
 
 // Board is a set of tickets that are looked at together.
 type Board struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Parent is the source's word for a ticket that holds others, such as "Epic".
+	Parent   string   `json:"parent"`
 	Statuses []Status `json:"statuses"` // those known without a ticket, in the source's order
 	Fields   []Field  `json:"fields"`
 	Can      Can      `json:"can"`
