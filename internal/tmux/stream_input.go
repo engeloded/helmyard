@@ -112,21 +112,22 @@ func (c *Stream) Confirm(ctx context.Context) error {
 	}
 }
 
-// lockForInput locks writing and returns the pane that input goes to now. Before input goes
-// to another pane than the last, that one's is confirmed: had it not arrived, the viewer
-// would take the later input for lost too, and could send it twice.
+// lockForInput locks writing and returns the pane that is shown now, which is where the input
+// goes, whatever is shown later. Before input goes to another pane than the last, that one's
+// is confirmed: had it not arrived, the viewer would take the later input for lost too, and
+// could send it twice.
 func (c *Stream) lockForInput(ctx context.Context) (pane string, err error) {
-	for {
-		c.writing.Lock()
-		pane = c.shown()
-		if !c.unconfirmed || pane == c.sentTo {
-			return pane, nil
-		}
-		c.writing.Unlock()
-		if err := c.Confirm(ctx); err != nil {
-			return "", err
-		}
+	c.writing.Lock()
+	pane = c.shown()
+	if !c.unconfirmed || pane == c.sentTo {
+		return pane, nil
 	}
+	c.writing.Unlock()
+	if err := c.Confirm(ctx); err != nil {
+		return "", err
+	}
+	c.writing.Lock()
+	return pane, nil
 }
 
 // confirmed answers the oldest Confirm that waits.
@@ -226,6 +227,10 @@ func (c *Stream) submit(ctx context.Context, pane string) error {
 	}
 	c.writing.Lock()
 	defer c.writing.Unlock()
+	// Both may have been ready.
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("tmux: submit to %q: %w", c.session, err)
+	}
 	return c.sendInputLocked(pane, inputCommands(pane, []byte("\r")))
 }
 

@@ -108,6 +108,10 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     const lost = unanswered;
     unanswered = [];
     for (const { delivery } of [...lost].reverse()) delivery?.onLost();
+    // Here, as no later connection can answer for what this one was given.
+    const isTypedLost = typedSent > typedCovered;
+    typedCovered = typedSent;
+    if (isTypedLost && !isDisposed) onInputLost();
   };
 
   const showProgress = () => {
@@ -151,8 +155,6 @@ export function createTerminalLink(options: TerminalLinkOptions): TerminalLink {
     if (wasOpen && Date.now() - openedAt >= LASTING_MS) backoff.reset();
     release();
     if (isDisposed) return;
-    if (typedSent > typedCovered) onInputLost();
-    typedCovered = typedSent;
     if (code === CLOSE_TMUX_ENDED) return stop(TERMINAL_ENDED);
     showProgress();
     if (wasOpen || document.hidden) return waitForNextAttempt();

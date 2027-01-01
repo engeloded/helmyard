@@ -56,6 +56,8 @@ const (
 	// snapshotPart is how much of a snapshot one message has, so that a slow network shows
 	// that it gets on, and answers to pings come through.
 	snapshotPart = 64 << 10
+	// pageBacklog is how many messages of the page wait while one is applied.
+	pageBacklog = 16
 )
 
 // streamer is a Supervisor that can give the own view.
@@ -137,6 +139,9 @@ type streamSocket struct {
 	pongs chan struct{} // one for each ping of the page
 	taken chan struct{} // the page has acked something
 
+	// gone is done once nothing more can be read from the page.
+	gone context.Context
+
 	mu      sync.Mutex
 	unacked int
 }
@@ -159,9 +164,18 @@ func serveStream(conn *websocket.Conn, handle supervisor.StreamTerminal, limits 
 	stop := func() { once.Do(func() { close(c.done) }) }
 	defer stop()
 
+	// The socket is read on while a message is applied, so that its end is known at once.
+	gone, isGone := context.WithCancel(context.Background())
+	c.gone = gone
+	incoming := make(chan pageFrame, pageBacklog)
+	running.Go(func() {
+		defer close(incoming)
+		defer isGone()
+		c.receive(incoming)
+	})
 	running.Go(func() {
 		defer stop()
-		c.read()
+		c.apply(incoming)
 	})
 	// Next is asked only when the page has room, so that what waits stays in the stream.
 	running.Go(func() {
@@ -279,24 +293,41 @@ func (c *streamSocket) waiting() int {
 	return c.unacked
 }
 
-// read takes what the page sends until the connection or the stream refuses.
-func (c *streamSocket) read() {
+// pageFrame is one message of the page as it came.
+type pageFrame struct {
+	kind int
+	data []byte
+}
+
+// receive reads what the page sends until the connection ends.
+func (c *streamSocket) receive(incoming chan<- pageFrame) {
 	heard := func() { _ = c.conn.SetReadDeadline(time.Now().Add(c.limits.peerTimeout)) }
 	c.conn.SetPongHandler(func(string) error { heard(); return nil })
 	for {
-		// The time the terminal took for the last message does not count against the viewer.
+		// The time the terminal took for the messages before does not count against the viewer.
 		heard()
 		kind, data, err := c.conn.ReadMessage()
 		if err != nil {
 			return
 		}
-		switch kind {
+		select {
+		case incoming <- pageFrame{kind, data}:
+		case <-c.done:
+			return
+		}
+	}
+}
+
+// apply applies the messages in order until they end or the stream refuses one.
+func (c *streamSocket) apply(incoming <-chan pageFrame) {
+	for f := range incoming {
+		switch f.kind {
 		case websocket.BinaryMessage:
-			if _, err := c.handle.Write(data); err != nil {
+			if _, err := c.handle.Write(f.data); err != nil {
 				return
 			}
 		case websocket.TextMessage:
-			if !c.message(data) {
+			if !c.message(f.data) {
 				return
 			}
 		}
@@ -314,7 +345,12 @@ func (c *streamSocket) message(data []byte) (goOn bool) {
 	var err error
 	switch m.Type {
 	case "paste":
-		ctx, cancel := context.WithTimeout(context.Background(), writeStall)
+		// A message to submit is given up with its socket: the page puts it back then.
+		parent := context.Background()
+		if m.Submit {
+			parent = c.gone
+		}
+		ctx, cancel := context.WithTimeout(parent, writeStall)
 		defer cancel()
 		if err := c.handle.Paste(ctx, m.Text, m.Submit); err != nil {
 			log.Printf("api: terminal paste: %v", err)

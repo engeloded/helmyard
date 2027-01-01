@@ -38,6 +38,8 @@ type fakeOwnStream struct {
 	fail error
 	// pasteFail and lost are what Paste and Confirm answer.
 	pasteFail, lost error
+	// pause, if there, takes how the wait for the Enter of a paste ended.
+	pause chan error
 }
 
 func newFakeOwnStream() *fakeOwnStream {
@@ -71,7 +73,18 @@ func (s *fakeOwnStream) done() []string {
 }
 
 func (s *fakeOwnStream) Write(p []byte) (int, error) { return len(p), s.note("write " + string(p)) }
-func (s *fakeOwnStream) Paste(_ context.Context, text string, submit bool) error {
+func (s *fakeOwnStream) Paste(ctx context.Context, text string, submit bool) error {
+	s.mu.Lock()
+	pause := s.pause
+	s.mu.Unlock()
+	if submit && pause != nil {
+		select {
+		case <-ctx.Done():
+			pause <- ctx.Err()
+		case <-time.After(5 * time.Second):
+			pause <- nil
+		}
+	}
 	if submit {
 		text += " and Enter"
 	}
@@ -400,5 +413,24 @@ func TestOwnTerminalLostInputEndsTheConnection(t *testing.T) {
 				t.Errorf("Enter was run: %q", own.stream(0).done())
 			}
 		})
+	}
+}
+
+// A socket that drops while a message waits for its Enter takes the Enter with it: the page
+// has put the message back by then.
+func TestOwnTerminalPressesNoEnterForADroppedSocket(t *testing.T) {
+	r, own := newOwnRig(t)
+	conn := r.dial(ownQuery, terminalProtocol)
+	stream, pause := own.stream(0), make(chan error, 1)
+	stream.mu.Lock()
+	stream.pause = pause
+	stream.mu.Unlock()
+	say(t, conn, `{"type":"paste","text":"draft","submit":true}`)
+	say(t, conn, `{"type":"ping"}`)
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pause; !errors.Is(err, context.Canceled) {
+		t.Errorf("the pause ended with %v", err)
 	}
 }

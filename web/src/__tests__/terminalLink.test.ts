@@ -380,6 +380,19 @@ describe('terminal link', () => {
     expect(onInputLost).toHaveBeenCalledTimes(1)
   })
 
+  it('tells of typed input also when the user reconnects before the socket has failed', () => {
+    link.connect()
+    last().open()
+    link.sendControl({ type: 'paste' }, true)
+    link.reconnect()
+    expect(onInputLost).toHaveBeenCalledTimes(1)
+    last().open()
+    link.sendInput(new Uint8Array([1]), true)
+    last().pong()
+    last().drop()
+    expect(onInputLost).toHaveBeenCalledTimes(1)
+  })
+
   it('does not take a large paste on a slow network for a dead connection', async () => {
     link.connect()
     last().open()

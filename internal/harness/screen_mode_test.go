@@ -59,6 +59,10 @@ func TestScreenChosen(t *testing.T) {
 		{name: "a multiline literal string", h: codex, files: map[string]string{"config/config.toml": "x = '''\n[tui]\nalternate_screen = \"never\"\n'''\n"}},
 		{name: "after a multiline string", h: codex, files: map[string]string{"config/config.toml": "x = \"\"\"\n\\\"\"\" # '''\n\"\"\"\n[tui]\nalternate_screen = \"never\"\n"}, want: true},
 		{name: "after quotes in a comment and in a string", h: codex, files: map[string]string{"config/config.toml": "# \"\"\"\ny = '\"\"\"'\n[tui]\nalternate_screen = \"never\"\n"}, want: true},
+		{name: "a multiline string that ends in 4 double quotes", h: codex, files: map[string]string{"config/config.toml": "x = \"\"\"a\"\"\"\"\ny = \"\"\"\n[tui]\nalternate_screen = \"never\"\n\"\"\"\n"}},
+		{name: "a multiline string that ends in 5 double quotes", h: codex, files: map[string]string{"config/config.toml": "x = \"\"\"a\"\"\"\"\"\ny = \"\"\"\n[tui]\nalternate_screen = \"never\"\n\"\"\"\n"}},
+		{name: "a multiline string that ends in 4 single quotes", h: codex, files: map[string]string{"config/config.toml": "x = '''a''''\ny = '''\n[tui]\nalternate_screen = \"never\"\n'''\n"}},
+		{name: "a multiline string that ends in 5 single quotes", h: codex, files: map[string]string{"config/config.toml": "x = '''a'''''\ny = '''\n[tui]\nalternate_screen = \"never\"\n'''\n"}},
 		{name: "a comment", h: codex, files: map[string]string{"config/config.toml": "# alternate_screen = \"always\"\n[tui]\ntheme = \"x\" # alternate_screen\n"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

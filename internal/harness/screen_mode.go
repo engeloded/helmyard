@@ -227,7 +227,8 @@ func withoutMultilineStrings(toml string) string {
 			}
 			i++
 			continue
-		case strings.HasPrefix(rest, quote):
+		// A string of several lines can end in up to two quotes of its own before the three.
+		case strings.HasPrefix(rest, quote) && (len(quote) != 3 || len(rest) == 3 || rest[3] != quote[0]):
 			out.WriteString(quote)
 			i += len(quote) - 1
 			quote = ""
