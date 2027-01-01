@@ -250,3 +250,13 @@ def test_a_published_board_is_repaired_with_its_address(published, change):  # n
     on = json.loads(published.file.read_text())
     published.file.write_text(json.dumps({**on, "backup": {"keep": -1}}))
     assert change("shop", {**on, "backup": {"keep": 2}})[0] == 0
+
+
+def test_a_refused_board_is_listed_with_its_folder(home, shop, board):  # noqa: F811
+    good = json.loads(board.read_text())
+    for settings, root in [({**good, "nonsense": 1}, str(shop)), ({**good, "root": "shop"}, None), ({**good, "root": 1}, None), ([], None)]:
+        board.write_text(json.dumps(settings))
+        [told] = home.data_of("project", "list")
+        assert told["error"] and told["root"] == root
+    board.write_text("{")
+    assert home.data_of("project", "list")[0]["root"] is None

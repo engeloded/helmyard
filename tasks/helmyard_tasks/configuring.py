@@ -73,6 +73,16 @@ def without_login(said: str) -> str:
     return "the settings are refused, and the file has an address with a login in it" if holds_login(said) else said
 
 
+def root_of_refused(places: Places, name: str) -> str | None:
+    """The folder that a refused file names, if it says so once and in full, so that the board is
+    still told with its project and can be corrected there."""
+    try:
+        root = json.loads(places.file(name).read_bytes(), object_pairs_hook=_once)["root"]
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return None
+    return root if isinstance(root, str) and Path(root).is_absolute() and not holds_login(root) else None
+
+
 def read(places: Places, name: str) -> dict[str, Any]:
     """The file's text, its revision, what is wrong with it, and which keys are fixed."""
     found = _file(places, name)
