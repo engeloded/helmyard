@@ -104,7 +104,8 @@ Branch off `develop`, the default branch, and open the pull request against it. 
 changes for the user, how you tested it and what you did not test. Commit messages start with a type, such as
 `fix: Chat keeps its place when a photo loads`.
 
-A pull request can be merged when the check `ci` is green. It stands for all the others:
+A pull request can be merged when the check `ci` is green. It stands for all the others, which also run every night on
+`develop`:
 
 | Jobs | What they do |
 |---|---|
@@ -112,14 +113,14 @@ A pull request can be merged when the check `ci` is green. It stands for all the
 | Test | Go on Linux and macOS, the web app, the ticket board on the oldest and the newest Python |
 | Build, E2E | The program, the archives of a release, and the browser tests at desktop and phone size, in 8 parts |
 | Install | Install, update, going back from a broken release and uninstall, with the real systemd and launchd |
-| Security | govulncheck, npm audit, a secret scan of the whole history, CodeQL; also once a week |
+| Security | govulncheck, npm audit, a secret scan of the whole history, CodeQL; also every night |
 
 - **Coverage** has a floor for each language: `.github/scripts/go_coverage.sh`, `web/vite.config.ts` and, for the ticket
   board, `.github/workflows/ci.yml`. Raise it when the number grows, and do not lower it.
 - **A skipped test fails CI** unless `.github/expected-skips.txt` has it with a reason. That file also says how to run the
   tests that need a real Claude Code or Codex, which CI does not have.
 
-**Once a week**, and by hand, `.github/workflows/newest-agents.yml` tries the newest Claude Code and Codex. It is no part of
+**Every night**, and by hand, `.github/workflows/newest-agents.yml` tries the newest Claude Code and Codex. It is no part of
 `ci`, since a release of theirs must not hold up a pull request. It needs no login and no key: a made-up model on the same
 machine answers them. It compares the options that Helmyard passes with `--help`, starts each agent in each permission mode,
 and fails for anything in their conversations that Chat does not know, or does not show. When it fails, make up lines of the
