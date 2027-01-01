@@ -95,7 +95,7 @@ func TestWhatTheUserSaidBesideAResultShows(t *testing.T) {
 	}
 	const done = `{"id":"","kind":"tool","result":{"for":"t1","status":"done","output":"ok","lines":1}}`
 	checkLines(t, runtime.TranscriptFormatClaude, []lineCase{
-		{"words", line(`{"type":"text","text":"Also this"}`), done + `{"id":"","kind":"user","text":"Also this"}`, TurnRunning},
+		{"words", line(`{"type":"text","text":"Also this"}`), done + `{"id":"","kind":"user","text":"Also this","beside":true}`, TurnRunning},
 		{"a reminder for Claude", line(`{"type":"text","text":"<system-reminder>x</system-reminder>"}`), done, TurnRunning},
 		{"a stop", line(`{"type":"text","text":"[Request interrupted by user for tool use]"}`), done + `{"id":"","kind":"interrupted"}`, TurnEnded},
 		{"a block that is not known", line(`{"type":"hologram"}`), done + lostBlock, TurnRunning},
@@ -158,5 +158,56 @@ func TestALineOfASubagentWithoutItsPlaceIsSaidToBeThere(t *testing.T) {
 	}
 	if p := parse([]byte(`{"type":"session_meta","payload":{}}`)); len(p.entries) != 0 {
 		t.Errorf("a line with nothing to show: %+v", p.entries)
+	}
+}
+
+func TestWhyAnMCPCallFailedShows(t *testing.T) {
+	call := func(rest string) string {
+		return codexItemLine(`{"type":"McpToolCall","id":"m","server":"board","tool":"read","status":"failed","result":null` + rest + `}`)
+	}
+	row := func(rest string) string {
+		return `{"id":"","kind":"tool","tool":{"id":"m","verb":"other","target":"board: read"},"result":{"for":"m","status":"failed"` + rest + `}}`
+	}
+	const words = `,"output":"no board","lines":1`
+	checkLines(t, runtime.TranscriptFormatCodex, []lineCase{
+		{"a message", call(`,"error":{"message":"no board"}`), row(words), TurnRunning},
+		{"a plain text", call(`,"error":"no board"`), row(words), TurnRunning},
+		{"another shape", call(`,"error":{"reason":"no board"}`), row("") + lostShape, TurnRunning},
+		{"no reason", call(``), row("") + lostShape, TurnRunning},
+	})
+}
+
+func TestAWebSearchWithoutAQueryForAnotherActionIsNotLost(t *testing.T) {
+	search := func(action string) string {
+		return codexItemLine(`{"type":"Extension","kind":"web.search","id":"w","query":"","action":` + action + `}`)
+	}
+	const row = `{"id":"","kind":"tool","tool":{"id":"w","verb":"search","target":""},"result":{"for":"w","status":"done"}}`
+	checkLines(t, runtime.TranscriptFormatCodex, []lineCase{
+		{"another action", search(`{"type":"other"}`), row, TurnRunning},
+		{"a search", search(`{"type":"search"}`), row + lostShape, TurnRunning},
+	})
+}
+
+func TestWhatClaudeSaysBesideAResultIsNotATask(t *testing.T) {
+	line := func(text string) []byte {
+		return []byte(`{"type":"user","isSidechain":true,"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"},{"type":"text","text":"` + text + `"}]}}`)
+	}
+	for _, text := range []string{`<fork-boilerplate>\nYou are a fork.\n</fork-boilerplate>\nLook`, `Tool loaded.`} {
+		for _, parse := range []parser{parseClaude, parseClaudeSubagent} {
+			for _, e := range parse(line(text)).entries {
+				if e.Kind != KindTool {
+					t.Errorf("%q: shows %s %q", text, e.Kind, e.Text)
+				}
+			}
+		}
+	}
+}
+
+func TestAnEndOfARawResponseIsForCodexItself(t *testing.T) {
+	got := whatIsLogged(t, func() {
+		parseCodex([]byte(`{"type":"event_msg","payload":{"type":"raw_response_completed"}}`))
+	})
+	if strings.Contains(got, "raw_response_completed") {
+		t.Error(got)
 	}
 }

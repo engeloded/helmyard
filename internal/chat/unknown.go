@@ -46,7 +46,7 @@ var (
 		agent_reasoning_raw_content agent_reasoning_section_break collab_agent_interaction_end
 		collab_agent_spawn_end collab_close_end collab_resume_end collab_waiting_end context_compacted
 		entered_review_mode exec_command_end exited_review_mode image_generation_end mcp_tool_call_end
-		patch_apply_end sub_agent_activity thread_goal_updated thread_name_updated thread_queue_changed
+		patch_apply_end raw_response_completed sub_agent_activity thread_goal_updated thread_name_updated thread_queue_changed
 		thread_rolled_back thread_settings_applied token_count turn_diff undo_completed user_message
 		view_image_tool_call web_search_end`)
 )

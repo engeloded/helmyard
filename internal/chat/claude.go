@@ -271,13 +271,15 @@ func claudeInput(l claudeLine) parsed {
 	var beside []claudeBlock
 	for _, b := range blocks {
 		if b.Type != "tool_result" {
-			beside = append(beside, b)
+			if !isClaudesOwn(b) {
+				beside = append(beside, b)
+			}
 			continue
 		}
 		out.turn = TurnRunning
 		out.entries = append(out.entries, claudeResult(b, l)...)
 		if said := claudeInstead(b); said != "" {
-			out.entries = append(out.entries, Entry{Kind: KindUser, Text: said})
+			out.entries = append(out.entries, Entry{Kind: KindUser, Text: said, Beside: true})
 		}
 	}
 	if out.turn == "" {
@@ -285,10 +287,19 @@ func claudeInput(l claudeLine) parsed {
 	}
 	if len(beside) > 0 { // what else the line has stands after the results
 		said := claudeMessage(beside)
+		for i := range said.entries {
+			said.entries[i].Beside = said.entries[i].Kind == KindUser
+		}
 		out.turn = cmp.Or(said.turn, out.turn)
 		out.entries = append(out.entries, said.entries...)
 	}
 	return out
+}
+
+// isClaudesOwn says that a text beside the result of a call is one that Claude wrote for itself,
+// as a fork begins or a tool that it looked up is there.
+func isClaudesOwn(b claudeBlock) bool {
+	return b.Type == "text" && (strings.HasPrefix(b.Text, "<fork-boilerplate>") || strings.TrimSpace(b.Text) == "Tool loaded.")
 }
 
 var (

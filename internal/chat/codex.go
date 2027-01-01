@@ -95,9 +95,11 @@ type codexItem struct {
 	Path   string `json:"path"`
 	Query  string `json:"query"`
 	Action struct {
-		URL string `json:"url"`
+		Type string `json:"type"`
+		URL  string `json:"url"`
 	} `json:"action"`
 	Result json.RawMessage `json:"result"`
+	Error  json.RawMessage `json:"error"` // of an MCP call that has no result
 
 	Kind          string                     `json:"kind"`
 	Prompt        string                     `json:"prompt"`
@@ -151,7 +153,7 @@ func parseCodex(raw []byte) parsed {
 		case "turn_aborted":
 			out = parsed{turn: TurnEnded, entries: []Entry{{Kind: KindInterrupted}}}
 		case "item_completed":
-			out.entries = withTargets(codexEntries(l.Payload.Item))
+			out.entries = codexItemEntries(l.Payload.Item)
 			if l.Payload.Item.Type == "UserMessage" && l.Payload.TurnID != "" &&
 				slices.ContainsFunc(l.Payload.Item.Content, func(c codexContent) bool { return c.Type == "local_image" }) {
 				out.codexPhotos = &codexPhotoEntry{turn: l.Payload.TurnID, item: l.Payload.Item}
@@ -290,6 +292,20 @@ func codexEntries(item codexItem) []Entry {
 		return nil
 	}
 	return []Entry{unknownBlock(codexName, item.Type)}
+}
+
+// isWithoutTarget says that the item has nothing to work on by its nature: Codex writes a web
+// action that it has no name for with an empty query.
+func (item codexItem) isWithoutTarget() bool {
+	return item.Type == "Extension" && item.Kind == "web.search" && item.Query == "" && item.Action.Type == "other"
+}
+
+// codexItemEntries are those of an item, and says where one lacks what it works on.
+func codexItemEntries(item codexItem) []Entry {
+	if item.isWithoutTarget() {
+		return codexEntries(item)
+	}
+	return withTargets(codexEntries(item))
 }
 
 // withLost adds to a command that its output or its exit code is there but cannot be read.
