@@ -32,7 +32,7 @@ func parseStat(pid int, raw []byte) (Stat, error) {
 	}
 	parent, parentErr := strconv.Atoi(fields[1])
 	terminal, terminalErr := strconv.ParseInt(fields[4], 10, 32)
-	start, startErr := strconv.ParseUint(fields[19], 10, 64)
+	start, startErr := strconv.ParseUint(fields[19], 10, 63) // 63 bits: also a time.Duration
 	if err := errors.Join(parentErr, terminalErr, startErr); err != nil {
 		return Stat{}, fmt.Errorf("process %d: unreadable stat: %w", pid, err)
 	}

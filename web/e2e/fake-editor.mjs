@@ -8,9 +8,15 @@ const html = (url) => `<!DOCTYPE html><html><meta charset="utf-8"><title>fake ed
 <h1>Fake editor</h1><p id="url">${url.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</p><p id="socket">connecting</p>
 <script>
 const say = (text) => { document.getElementById('socket').textContent = text }
-const socket = new WebSocket(location.origin.replace('http', 'ws') + '/vscode/ws')
-socket.onopen = () => say('open')
-socket.onclose = () => say('closed')
+// Chromium can drop a socket that a frame opens in its first moments, before any request leaves
+// it. VS Code connects again then, so the stand-in does too.
+const connect = (left) => {
+  const socket = new WebSocket(location.origin.replace('http', 'ws') + '/vscode/ws')
+  let opened = false
+  socket.onopen = () => { opened = true; say('open') }
+  socket.onclose = () => opened || !left ? say('closed') : setTimeout(connect, 100, left - 1)
+}
+connect(5)
 </script></html>`
 
 const note = (request) => console.log(JSON.stringify({ method: request.method, url: request.url, headers: request.headers }))

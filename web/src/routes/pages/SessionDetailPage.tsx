@@ -33,12 +33,12 @@ import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
 import { ChangesCount } from '@/components/session/Changes'
 import { SessionSide } from '@/components/session/SessionSide'
-import { checkTerminal, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
+import { checkTerminal, getTerminalViews, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol, getChat } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
 import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
-import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
+import { LOOKS, terminalAgent, viewOf, waitFor } from '@/lib/sessionState'
 import { PaneControls, PaneHandle } from '@/components/workspace/PaneControls'
 import { SplitMenu } from '@/components/workspace/SplitMenu'
 import { askCommand, showsView } from '@/lib/workspace/ask'
@@ -624,9 +624,8 @@ export function SessionDetailPage() {
                   key={`${sessionId}:${terminalGeneration}`}
                   connectUrl={terminalWire.connectUrl}
                   subprotocols={terminalWire.subprotocols}
-                  checkTerminal={() => checkTerminal(sessionId)}
-                  onNoTerminal={rereadSession}
-                  loadText={() => getTerminalText(sessionId)}
+                  checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)} agent={terminalAgent(currentSession, liveRow?.activity, wait, isAway, liveRow?.activity_held)}
+                  onNoTerminal={rereadSession} loadText={() => getTerminalText(sessionId)}
                   sendPhoto={(photo) => sendTerminalPhoto(sessionId, photo)}
                   onLateNotice={({ text, failed }) =>
                     toast({
@@ -636,6 +635,7 @@ export function SessionDetailPage() {
                     })
                   }
                   className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
+                  loadConversation={hasChat ? (cursor) => getChat(sessionId, cursor) : undefined} files={hasEditor && currentSession ? { folder: currentSession.cwd, open: (file, line) => void navigate({ to: '/editor', search: { folder: editorFolder?.folder, file, line } }) } : undefined}
                   overlay={<ServersAwayOver of={serverKey} />}
                   touchBack={titleHidden && !IN_PANE && backButton}
                   touchControl={

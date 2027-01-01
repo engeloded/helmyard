@@ -3,6 +3,8 @@ import type { EditorUpdateStatus } from './editor'
 
 import type { UpdateStatus } from './update'
 import type { ModelChosen, ModelQuestion } from './modelChoice'
+import type { QuotaWindow, UsageLimit } from './limits'
+export type { QuotaWindow, UsageLimit }
 
 export type { ModelChosen, ModelQuestion }
 
@@ -54,6 +56,8 @@ export interface Session {
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
   activity?: Activity
+  /** `activity` is how the session stood a moment ago, and nothing tells how it stands now. */
+  activity_held?: boolean
   /** The finished turn that can be marked unread. */
   seen_end_key?: string
   /** The live session that looks after this one. */
@@ -68,22 +72,6 @@ export interface LiveSession extends Session {
   quota?: QuotaWindow[]
   /** What waits to be typed into it, in order. */
   mail?: SessionMessage[]
-}
-
-export interface QuotaWindow {
-  window?: 'five_hour' | 'weekly'
-  used_percent: number
-  /** When it starts anew, absent when the agent did not say. */
-  until?: string
-}
-
-export interface UsageLimit {
-  /** It is a rate limit: requests were refused, and nothing tells when that ends. */
-  rate?: boolean
-  window?: 'five_hour' | 'weekly'
-  /** When it resets, absent when the agent did not say. */
-  until?: string
-  since: string
 }
 
 /** What a session or a tool reports of its work. It is shown and means nothing to the app. */
@@ -692,7 +680,7 @@ export interface ConfigProblem {
 /** One key of the file. A * in the path stands for a name that the user chooses. */
 export interface ConfigField {
   path: string
-  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'group'
+  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
   choices?: string[]
   /** What holds without the key; absent where that depends on others. */
   default?: string | number | boolean | string[]
@@ -1228,3 +1216,6 @@ export interface AgentVersion {
   /** The configured agents that run it. */
   agents: string[]
 }
+
+/** A view of a session's terminal: SessionBay's own, or tmux's. */
+export type TerminalView = 'own' | 'tmux'

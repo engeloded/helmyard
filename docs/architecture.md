@@ -35,6 +35,22 @@ should happen after a reboot. It does not hold the conversations.
 The switches of the kinds of alert are in the ledger and not in the configuration file, since a change of that file needs a
 restart and a switch counts at once.
 
+## The terminal
+
+A viewer in the browser is a tmux control client (`tmux -C attach`), and not a client that draws. The daemon sends the page a
+snapshot of the pane (history, screen and the modes that tmux tells), and after it the bytes that the program writes, unchanged.
+xterm.js in the page draws them and keeps the history, so it scrolls, selects and searches by itself.
+
+- A viewer that does not keep up loses output and gets a new snapshot. It never holds up the agent, the daemon or another
+  viewer.
+- A new size, and leaving the alternate screen, bring a new snapshot, as only tmux knows how the lines then stand.
+- Keys go back with `send-keys -H` and a paste through a tmux buffer. Their text is never logged.
+- A window with several panes shows the active one.
+
+The protocol is written down at the head of `internal/api/terminal_stream.go`, the stream is in `internal/tmux`, and the page's
+side in `web/src/components/advanced`. The view of a tmux client in a pseudo-terminal remains, as `terminal.view: tmux`.
+[terminal-design.md](terminal-design.md) has the reasons.
+
 ## Starting a session
 
 1. The ledger records the session and a new run before anything starts. A crash at any later moment leaves a row that says

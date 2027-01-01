@@ -141,6 +141,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The tests of the terminal's stream run the page's own emulator, xterm.js, under Node.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: web
       - name: Install tmux, lsof and an SSH server for the tests
         run: |
           sudo apt-get update -q
@@ -175,6 +183,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The tests of the terminal's stream run the page's own emulator, xterm.js, under Node.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: web
       - name: Install tmux
         run: .github/scripts/mac_tmux.sh
       - name: go test
@@ -331,11 +347,11 @@ jobs:
         # Desktop groups balance measured spec durations. Keep the names disjoint and
         # add every new desktop spec to one group. The report checks the full inventory.
         include:
-          - { project: desktop, shard: 1, shards: 12, specs: "agent-settings chat-shell terminal-photos" }
+          - { project: desktop, shard: 1, shards: 12, specs: "agent-settings chat-shell terminal-photos terminal-own" }
           - { project: desktop, shard: 2, shards: 12, specs: "canopy chat-commands home hostile" }
-          - { project: desktop, shard: 3, shards: 12, specs: "back chat-servers remote shells simple-view" }
+          - { project: desktop, shard: 3, shards: 12, specs: "back chat-servers remote shells simple-view terminal-jump" }
           - { project: desktop, shard: 4, shards: 12, specs: "chat-agent-photos chat-touch pulls signals splits" }
-          - { project: desktop, shard: 5, shards: 12, specs: "chat connected editor push session-states" }
+          - { project: desktop, shard: 5, shards: 12, specs: "chat connected editor push session-states terminal-phone" }
           - { project: desktop, shard: 6, shards: 12, specs: "alert-switches chat-plan chat-write drag label remote-tailscale sessions" }
           - { project: desktop, shard: 7, shards: 12, specs: "chat-running editor-setup login shell-controls tabs terminal-scroll" }
           - { project: desktop, shard: 8, shards: 12, specs: "chat-changes chat-servers-codex devices page terminal-copy terminal-reconnect" }

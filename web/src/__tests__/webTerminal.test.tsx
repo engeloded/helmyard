@@ -37,6 +37,7 @@ const { StubTerminal, StubFitAddon, StubSearchAddon, StubWebLinksAddon, lastTerm
     }
     scrollToBottom() {}
     onCursorMove() {}
+    onRender() {}
     onData(cb: (data: string) => void) {
       this._onData = cb
     }
@@ -310,6 +311,7 @@ describe('G11 WebTerminal WS wiring', () => {
       wsInstance!.open()
       lastTerm.current!._onData!('y')
       wsInstance!.deliver(bytes('y'))
+      wsInstance!.deliver(JSON.stringify({ type: 'pong' }))
       lastTerm.current!._onData!('\x1b[I')
       wsInstance!.drop()
     })

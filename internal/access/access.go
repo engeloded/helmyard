@@ -53,10 +53,12 @@ const teamDomain = ".cloudflareaccess.com"
 func ParseRule(team, audience, email string) (Rule, error) {
 	team = strings.ToLower(strings.TrimSpace(team))
 	team = strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(team, "https://"), "/"), teamDomain)
+	// Before the rule is made: the team becomes the host that the keys are asked for at.
+	if !teamName.MatchString(team) {
+		return Rule{}, errors.New("the team is a name such as my-team, from my-team" + teamDomain)
+	}
 	rule := Rule{team, strings.ToLower(strings.TrimSpace(audience)), strings.ToLower(strings.TrimSpace(email))}
 	switch {
-	case !teamName.MatchString(rule.Team):
-		return Rule{}, errors.New("the team is a name such as my-team, from my-team" + teamDomain)
 	case !audienceTag.MatchString(rule.Audience):
 		return Rule{}, errors.New("the Application Audience (AUD) Tag has 64 digits and letters from a to f")
 	case len(rule.Email) > 254 || !emailShape.MatchString(rule.Email):

@@ -60,6 +60,7 @@ func TestTheListSaysHowEachStandsAndCountsQuestions(t *testing.T) {
 	r := newRig(t)
 	r.add("a", func(s *store.Session) { s.TicketKey = "AB-1" })
 	r.activity = map[string]watcher.Activity{"a": watcher.Finished}
+	r.held = map[string]bool{"a": true}
 	r.waits = []notifier.Wait{
 		{Key: "end", LedgerID: "a", Asks: marker.Message, TurnEnd: time.Now()},
 		{Key: "ask", LedgerID: "a", Asks: marker.Question},
@@ -74,7 +75,7 @@ func TestTheListSaysHowEachStandsAndCountsQuestions(t *testing.T) {
 		t.Fatalf("groups: %+v", got.Groups)
 	}
 	_, raw := r.call("GET", "/api/sessions/derived", "")
-	if !strings.Contains(raw, `"activity":"finished"`) || strings.Contains(raw, "turn_end") {
+	if !strings.Contains(raw, `"activity":"finished","activity_held":true`) || strings.Contains(raw, "turn_end") {
 		t.Fatal(raw)
 	}
 }

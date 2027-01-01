@@ -9,8 +9,8 @@ import (
 // user chooses.
 type Field struct {
 	Path string `json:"path"`
-	// Type is text, number, choice, flag, list, folder, folders, command, pattern, secret or prompt.
-	// A group holds other fields.
+	// Type is text, number, choice, flag, list, folder, folders, command, pattern, secret, prompt,
+	// servers, or group, which only holds others.
 	Type    string   `json:"type"`
 	Choices []string `json:"choices,omitempty"`
 	// Default is what holds without the key; it is left out where that depends on others, and
@@ -76,6 +76,10 @@ var fields = []Field{
 	{Path: "theme", Type: "group", Description: "How the pages look."},
 	{Path: "theme.palette", Type: "choice", Choices: PaletteChoices, Description: "The colours, by day and by night."},
 	{Path: "theme.clock", Type: "flag", Description: "Shows the time and the date at the top of the home page."},
+	{Path: "terminal", Type: "group", Description: "The terminals of the sessions."},
+	{Path: "terminal.view", Type: "choice", Choices: []string{string(TerminalViewOwn), string(TerminalViewTmux)}, Description: "SessionBay's own terminal keeps the history in the browser, to scroll, select and search. Tmux shows what a tmux client draws, as before."},
+	{Path: "terminal.history_limit", Type: "number", Description: "The lines of history that each session keeps, from 2000 to 1000000. A higher limit of your own tmux.conf stays. Counts for new sessions only: one that runs keeps its old limit."},
+	{Path: "terminal.agent_screen", Type: "choice", Choices: []string{string(AgentScreenNormal), string(AgentScreenAgent)}, Description: "Normal starts Claude Code and Codex on the normal screen, so that the terminal can scroll, select and search what they wrote. Agent leaves that to them. Counts for agents started from then on: one that runs keeps its screen. What you set for an agent yourself wins."},
 	{Path: "updates", Type: "group", Description: "New releases."},
 	{Path: "updates.check", Type: "flag", Description: "Asks GitHub every few hours for a new release and tells you. It sends nothing about you or this machine, and installs nothing until you say so."},
 	{Path: "updates.codex", Type: "flag", Description: "Lets Codex check for its own new version at its start. Off by default, since accepting that update inside a session closes it: update with codex update. Only for sessions that SessionBay starts; nothing is written into Codex's config."},

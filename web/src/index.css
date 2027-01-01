@@ -147,6 +147,9 @@
 
         /* Behind a terminal at night (terminalTheme.ts). */
         --terminal-night: #070b09;
+        /* Behind the own view of a terminal (own/ownTheme.ts), which takes its colours from
+           the tokens. */
+        --term: var(--hue) 45% 99%;
     }
 
     .dark {
@@ -219,6 +222,7 @@
 
         --glow: var(--hue) 90% 62%;
         --glow-strength: 0.65;
+        --term: var(--hue) 38% 4%;
     }
 
     /* Bay is a sheltered cove: misty by day, the blue hour by night. The --cove tokens are the scene behind
@@ -922,6 +926,7 @@
         --rim: 0 0% 0% / 0.04;
         --hairline: 0 0% 0% / 0.13;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.28);
+        --term: 0 0% 100%;
         --success: 152 50% 21%;
         --success-soft: 150 28% 88%;
         --success-border: 150 24% 52%;
@@ -962,6 +967,7 @@
         --hairline: 0 0% 100% / 0.11;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.95);
         --terminal-night: #0a0a0a;
+        --term: 0 0% 4%;
         --success: 150 38% 70%;
         --success-soft: 150 20% 17%;
         --success-border: 150 24% 40%;
@@ -1002,6 +1008,7 @@
         --rim: 0 0% 0% / 0.04;
         --hairline: 0 0% 0% / 0.14;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.3);
+        --term: 0 0% 99%;
         --success: 152 50% 21%;
         --success-soft: 150 28% 88%;
         --success-border: 150 24% 52%;
@@ -1042,6 +1049,7 @@
         --hairline: 0 0% 100% / 0.11;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.95);
         --terminal-night: #121212;
+        --term: 0 0% 7%;
         --success: 150 38% 70%;
         --success-soft: 150 20% 17%;
         --success-border: 150 24% 40%;
@@ -1338,6 +1346,15 @@
 html[data-zoomed],
 html[data-zoomed] * {
     overscroll-behavior: auto !important;
+}
+
+/* The own view: the terminal's own background up to the rim of its pane. */
+.terminal-own {
+    background: hsl(var(--term));
+}
+
+.terminal-own .xterm .xterm-viewport {
+    background: transparent !important;
 }
 
 html[data-zoomed] .terminal-shell {
