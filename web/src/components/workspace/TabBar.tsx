@@ -9,11 +9,12 @@ import { useSessionSource } from '@/hooks/useSessionSource'
 import { attendToNone } from '@/lib/workspace/frames'
 import { pageOf, tabWaits } from '@/lib/workspace/names'
 import { keysOf } from '@/lib/workspace/shortcuts'
-import { renameTab, type Tab } from '@/lib/workspace/state'
+import { moveTab, renameTab, type Tab } from '@/lib/workspace/state'
 import { getWorkspace, setWorkspace, useWorkspaceState } from '@/lib/workspace/store'
 import { leavesOf } from '@/lib/workspace/tree'
 import { cn } from '@/lib/utils'
 import { usePointMenu } from './OpenIn'
+import { useTabDrop } from './useTabDrop'
 
 const LONGEST_NAME = 60
 
@@ -55,9 +56,14 @@ interface TabItemProps {
   /** The last tab stays. */
   canClose: boolean
   desk: WorkspaceDesk
+  /** Its place, and how many there are. */
+  at: number
+  of: number
+  /** What something dragged over the bar would do here. */
+  mark?: 'before' | 'after' | 'onto'
 }
 
-function TabItem({ tab, name, href, waits, isCurrent, canClose, desk }: TabItemProps) {
+function TabItem({ tab, name, href, waits, isCurrent, canClose, desk, at, of, mark }: TabItemProps) {
   const [isNaming, setNaming] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   /** Whoever named it by the keys is at the tab again. */
@@ -80,6 +86,16 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk }: TabItemP
           F2
         </span>
       </DropdownMenuItem>
+      {at > 0 && (
+        <DropdownMenuItem className="min-tap-44" onSelect={() => setWorkspace(moveTab(getWorkspace(), tab.id, at - 1))}>
+          Move left
+        </DropdownMenuItem>
+      )}
+      {at < of - 1 && (
+        <DropdownMenuItem className="min-tap-44" onSelect={() => setWorkspace(moveTab(getWorkspace(), tab.id, at + 2))}>
+          Move right
+        </DropdownMenuItem>
+      )}
       {canClose && (
         <DropdownMenuItem className="min-tap-44" onSelect={() => desk.closeTab(tab.id)}>
           Close
@@ -98,8 +114,14 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk }: TabItemP
   return (
     <li
       data-tab={tab.id}
+      data-drag-tab={isNaming ? undefined : tab.id}
+      draggable={!isNaming}
+      data-mark={mark}
       className={cn(
-        'group/tab flex h-9 w-52 min-w-24 items-center rounded-xl border',
+        mark === 'before' && 'before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:bg-primary',
+        mark === 'after' && 'after:absolute after:inset-y-1 after:right-0 after:w-0.5 after:bg-primary',
+        mark === 'onto' && '!border-primary bg-primary/15',
+        'group/tab relative flex h-9 w-52 min-w-24 items-center rounded-xl border',
         isCurrent ? 'border-border bg-card text-foreground' : 'border-transparent text-muted-foreground hover:bg-foreground/5',
       )}
       // The middle button closes, as on the tabs of a browser.
@@ -156,17 +178,18 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk }: TabItemP
 export function TabBar({ desk }: { desk: WorkspaceDesk }) {
   const ws = useWorkspaceState()
   const { sessions } = useSessionSource()
+  const drop = useTabDrop(ws, desk)
   return (
-    <div data-tab-bar className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2 md:[@media(max-height:360px)_and_(pointer:fine)]:h-9">
+    <div data-tab-bar {...drop.handlers} className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2 md:[@media(max-height:360px)_and_(pointer:fine)]:h-9">
       <ul aria-label="Tabs" className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
-        {ws.tabs.map((tab) => {
+        {ws.tabs.map((tab, index) => {
           const { href } = ws.panes[tab.focused]
           const name = tab.name ?? `Tab ${tab.number}`
-          return <TabItem key={tab.id} tab={tab} name={name} href={href} waits={tabWaits(ws, tab, sessions)} isCurrent={tab.id === ws.current} canClose={ws.tabs.length > 1} desk={desk} />
+          return <TabItem key={tab.id} tab={tab} name={name} href={href} waits={tabWaits(ws, tab, sessions)} isCurrent={tab.id === ws.current} canClose={ws.tabs.length > 1} desk={desk} at={index} of={ws.tabs.length} mark={drop.markOf(index)} />
         })}
       </ul>
       <Tip label={`New tab (${keysOf('T')})`}>
-        <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground" aria-label="New tab" onClick={() => desk.command('new tab')}>
+        <Button variant="ghost" size="sm" className={cn('min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground', drop.isNew && 'border border-primary bg-primary/15')} aria-label="New tab" onClick={() => desk.command('new tab')}>
           <Plus aria-hidden="true" className="h-4 w-4" />
         </Button>
       </Tip>

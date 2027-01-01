@@ -56,10 +56,10 @@ export function withoutLeaf(tree: Tree, id: number): Tree | null {
   return b === null ? a : { ...tree, a, b }
 }
 
-/** Splits the place of the pane `at` in halves, and puts `id` on that side of it. */
-export function splitLeaf(tree: Tree, at: number, id: number, side: Side): Tree {
+/** Splits the place of the pane `at` in halves, and puts a pane or a whole tree on that side of it. */
+export function splitLeaf(tree: Tree, at: number, by: Tree, side: Side): Tree {
   const isFirst = side === 'left' || side === 'up'
-  return replaceLeaf(tree, at, { dir: side === 'left' || side === 'right' ? 'row' : 'col', ratio: HALF, a: isFirst ? id : at, b: isFirst ? at : id })
+  return replaceLeaf(tree, at, { dir: side === 'left' || side === 'right' ? 'row' : 'col', ratio: HALF, a: isFirst ? by : at, b: isFirst ? at : by })
 }
 
 /** Moves the line of the split at `path`. */

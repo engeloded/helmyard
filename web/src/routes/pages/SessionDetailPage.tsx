@@ -37,7 +37,7 @@ import { ToList } from '@/components/simple/ToList'
 import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
 import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
-import { PaneControls } from '@/components/workspace/PaneControls'
+import { PaneControls, PaneHandle } from '@/components/workspace/PaneControls'
 import { SplitMenu } from '@/components/workspace/SplitMenu'
 import { askCommand, showsView } from '@/lib/workspace/ask'
 import { IN_PANE } from '@/lib/workspace/pane'
@@ -463,11 +463,11 @@ export function SessionDetailPage() {
   return (
     <div data-fill-page className={cn('flex h-full flex-col', !titleHidden && !inChat && 'gap-1 md:gap-3')}>
       {oneLine && (
-        <div data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('shrink-0 border-b border-border bg-background px-1', IN_PANE ? 'pl-3 pr-1.5' : 'pb-1 [@media(max-height:320px)]:pb-0')}>
+        <PaneHandle data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('shrink-0 border-b border-border bg-background px-1', IN_PANE ? 'pl-3 pr-1.5' : 'pb-1 [@media(max-height:320px)]:pb-0')}>
           <div className={cn('flex h-11 items-center gap-1 max-[429px]:gap-0', IN_PANE && 'h-[calc(2.625rem-1px)]')}>
             {backButton}
             {sessionsButton}
-            <div className="min-w-0 flex-1">
+            <div data-pane-title className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
                 {stands && <StateDot tone={LOOKS[stands].tone} label={currentSession?.agent_exited && stands === 'ended' ? 'agent ended' : LOOKS[stands].label} />}
                 <h1 className="truncate text-sm font-semibold leading-tight">{title}</h1>
@@ -482,7 +482,7 @@ export function SessionDetailPage() {
             {endButton}
           </div>
           {!IN_PANE && compactSetup}
-        </div>
+        </PaneHandle>
       )}
       {titleHidden && !oneLine && (
         <div className={aroundTerminal === 'name' ? 'flex h-7 shrink-0 items-center gap-2 px-2' : 'sr-only'}>

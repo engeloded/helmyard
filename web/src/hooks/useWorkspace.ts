@@ -5,6 +5,7 @@ import { giveLayersEntries } from '@/lib/backLayers'
 import { windowHref } from '@/lib/workspace/address'
 import { hearKeys, pageInView, takeDesk } from '@/lib/workspace/ask'
 import { hearClicks } from '@/lib/workspace/clicks'
+import { hearDrags, setDragged } from '@/lib/workspace/drag'
 import { makeDesk, withPage, type Shell, type WorkspaceDesk } from '@/lib/workspace/desk'
 import { useHasEdits } from '@/lib/workspace/edits'
 import { paneShowing } from '@/lib/workspace/open'
@@ -88,7 +89,7 @@ export function useWorkspace(shell: Shell): { canSplit: boolean; isActive: boole
 
   useEffect(() => {
     if (!canSplit && !isActive) return
-    const stops = [takeDesk(desk), hearKeys(window), hearClicks(isActive)]
+    const stops = [takeDesk(desk), hearKeys(window), hearClicks(isActive), ...(canSplit ? [hearDrags(setDragged)] : [])]
     return () => stops.forEach((stop) => stop())
   }, [canSplit, isActive, desk])
 

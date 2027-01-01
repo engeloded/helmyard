@@ -22,6 +22,9 @@ export interface OpenRequest {
   opened?: boolean
 }
 
+/** What is dragged out of a pane: a link to a page, the pane itself, or nothing any more. */
+export type DraggedInPane = { href: string } | 'pane' | null
+
 export type FromPane =
   /** The page of the pane has loaded, and listens. */
   | { kind: 'ready'; href: string }
@@ -34,6 +37,7 @@ export type FromPane =
   /** Somebody types into its terminal or its chat, which an on-screen keyboard may not cover. */
   | { kind: 'typing'; typing: boolean }
   | { kind: 'command'; command: Command }
+  | { kind: 'drag'; what: DraggedInPane }
   | { kind: 'action'; action: WindowAction }
   | ({ kind: 'open' } & OpenRequest)
 
@@ -60,6 +64,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isOneOf = <T extends string>(all: readonly T[], value: unknown): value is T => all.includes(value as T)
 const open = (raw: unknown): Record<string, unknown> | null => (isRecord(raw) && raw.from === SENDER ? raw : null)
 
+function readDrag(what: unknown): FromPane | null {
+  if (what === null || what === 'pane') return { kind: 'drag', what }
+  return isRecord(what) && isPage(what.href) ? { kind: 'drag', what: { href: what.href } } : null
+}
+
 export function readFromPane(raw: unknown): FromPane | null {
   const message = open(raw)
   switch (message?.kind) {
@@ -75,6 +84,8 @@ export function readFromPane(raw: unknown): FromPane | null {
       return message.within === null || isPage(message.within) ? { kind: 'edits', within: message.within } : null
     case 'typing':
       return { kind: 'typing', typing: message.typing === true }
+    case 'drag':
+      return readDrag(message.what)
     case 'command':
       return isOneOf(COMMANDS, message.command) ? { kind: 'command', command: message.command } : null
     case 'action':

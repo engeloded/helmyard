@@ -8,20 +8,18 @@ import { releaseBrowserPane } from './browserPane'
 import { pageInView, type Desk } from './ask'
 import { hasEdits, lostIn, PAGE, setEdits } from './edits'
 import { attend, sendTo, setTyping } from './frames'
+import { draggedFrom, setDragged, type Dragged } from './drag'
+import { dropInto, type Target } from './drop'
 import { idleCommands } from './idle'
 import type { FromPane, OpenRequest, WindowAction } from './messages'
-import { openPage, paneShowing, type Opened, type Room } from './open'
+import { openPage, paneShowing, type Opened } from './open'
+import { ANYWHERE, roomFor } from './room'
 import type { Command } from './shortcuts'
 import { closePane, closeTab, focusedPane, focusPane, isSplit, placePane, removePane, reopen, selectTab, setHref, stepPane, tabOf, toggleEnlarged, type Workspace } from './state'
 import { getWorkspace, setWorkspace } from './store'
-import { layOut, type Side } from './tree'
-
-/** A pane has to be this large to be split, so that both halves are still of use. */
-const LEAST_WIDTH_PX = 560
-const LEAST_HEIGHT_PX = 360
+import type { Side } from './tree'
 
 const TOAST = 'workspace'
-const ANYWHERE: Room = { beside: true, below: true }
 
 /** What a window does for its panes, beside those that `Desk` has for any page. */
 export interface WorkspaceDesk extends Desk {
@@ -35,15 +33,7 @@ export interface WorkspaceDesk extends Desk {
   /** Whether such a step has to wait for an answer of the user. */
   asksToStep: (href: string) => boolean
   selectTab: (tab: number) => void
-}
-
-/** How a pane may be split where it is. */
-function roomFor(ws: Workspace, pane: number): Room {
-  const stage = document.querySelector('[data-stage]') ?? document.getElementById('main-content')
-  const tab = tabOf(ws, pane)
-  const box = tab && layOut(tab.tree).panes.find(({ id }) => id === pane)
-  if (!stage || !box) return ANYWHERE
-  return { beside: (stage.clientWidth * box.w) / 100 >= LEAST_WIDTH_PX, below: (stage.clientHeight * box.h) / 100 >= LEAST_HEIGHT_PX }
+  drop: (what: Dragged, to: Target) => void
 }
 
 /** Whether an address leads to what a pane shows. A session without a view fits either.
@@ -291,6 +281,7 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
     },
     closeTab: shut,
     selectTab: select,
+    drop: act((what: Dragged, to: Target) => dropInto(layout(), what, to, open, goTo)),
     hear: (pane, message) => {
       if (!getWorkspace().panes[pane]) return
       if (message.kind === 'at') arrive(pane, message.href, message.stepped)
@@ -300,6 +291,7 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
       if (message.kind === 'command') command(message.command, pane)
       if (message.kind === 'action') action(message.action)
       if (message.kind === 'open') open(message, pane)
+      if (message.kind === 'drag') setDragged(draggedFrom(pane, message.what))
     },
   }
 }

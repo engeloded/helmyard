@@ -94,7 +94,7 @@ export function Stage({ ws, desk, nameOf, onNew }: StageProps) {
           >
             {href === '' ? (
               <div className="flex h-full flex-col" onPointerDown={() => setWorkspace(focusPane(getWorkspace(), id))} onFocus={() => setWorkspace(focusPane(getWorkspace(), id))}>
-                <header className="flex h-[2.625rem] shrink-0 items-center gap-2 border-b border-border pl-3 pr-1.5">
+                <header draggable={many} data-drag-pane={many ? id : undefined} className="flex h-[2.625rem] shrink-0 items-center gap-2 border-b border-border pl-3 pr-1.5">
                   <Columns2 aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold">New pane</span>
                   {isSplit(ws) && <PaneButtons canEnlarge={many} isEnlarged={own.enlarged} onCommand={(command) => desk.command(command, id)} />}
