@@ -1,6 +1,7 @@
 # A terminal of Helmyard's own
 
-Status: planned. It replaces the browser's view of a tmux client. tmux stays underneath, out of sight.
+Status: built. It replaces the browser's view of a tmux client, which stays as `terminal.view: tmux`. tmux stays underneath,
+out of sight. "Why" tells how it was before.
 
 ## Why
 
@@ -31,7 +32,8 @@ as before, and 500,000 lines took 1.2 s instead of 0.6 s.
 - **Ctrl+F or Cmd+F searches** all of the history, with match case and regular expressions, and marks on the scrollbar.
 - **Jump between messages.** The bar over the terminal says which of the user's messages the visible text belongs to, with
   buttons and Ctrl/Cmd+Up and Down.
-- **File names are links** to the editor, where there is one. Web addresses are links as before.
+- **File names are links** to the editor, where there is one. Web addresses are links as before. A name is not checked for a
+  file.
 - **A reload, another device or a lost connection** brings the whole history back.
 
 ### On a phone
@@ -98,7 +100,8 @@ the top, or opening the search, loads the rest and keeps the place and the selec
 
 Claude Code and Codex can draw full screen, on the alternate screen, with a history of their own that no terminal can scroll,
 select or search. Helmyard starts them in their normal mode: `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` for Claude, and
-`--no-alt-screen` for Codex. A setting leaves that to the agent. What the user set for the agent themselves wins, in its
+`-c tui.alternate_screen="never"` for Codex, which old versions ignore where they would refuse `--no-alt-screen`. A setting leaves that to the agent. In the normal mode neither agent offers its side pane, so what Helmyard
+reads from it applies only with `agent_screen: agent`. What the user set for the agent themselves wins, in its
 configuration, the environment or the agent's `command` in Helmyard. Everything that reads the screen (dialogs, the message box,
 queue, side pane, models) must be proven in both modes. A full-screen agent still works as today: the wheel reaches it.
 
@@ -136,8 +139,9 @@ E, F and G.
 | G | Jump between messages, links to files | right after a wrap, a resize and a reload; nothing is matched by a look-alike line |
 | H | Docs, settings page, and removing code that nothing uses any more | `features.md`, `configuration.md` and `architecture.md` are true |
 
-For G, the messages come from the conversation file that Chat reads already, not from a sign in the text. For a shell, the marks
-of OSC 133 are used where the shell sends them, else there is no bar.
+For G, the messages come from the conversation file that Chat reads already, not from a sign in the text. Where each stands is
+found by its text after the agent's prompt sign at the start of a line. For a shell, the marks of OSC 133 are used where the
+shell sends them, else there is no bar. A snapshot cannot tell them, so a reload loses those of before.
 
 ## Tests
 

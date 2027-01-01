@@ -20,8 +20,8 @@ export const HOOK_FOLDERS_CARD = 'Hook folders'
 
 export const SECTIONS: Section[] = [
   {
-    id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette theme sidebar editor vs code vscode update version release github pull requests gh prs',
-    groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
+    id: 'general', title: 'General', about: 'Look, terminal, grouping, reboots and updates', words: 'terminal tmux history scrollback screen palette theme sidebar editor vs code vscode update version release github pull requests gh prs',
+    groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Terminal', keys: ['terminal'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
   },
   {
     id: 'agents', title: 'Agents', about: 'What Helmyard starts, and each agent’s own settings', words: 'hooks install approve folders codex update check',

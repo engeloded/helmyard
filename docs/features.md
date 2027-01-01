@@ -102,9 +102,48 @@ Underneath it is still the real Claude Code or Codex in a terminal. You can swit
 
 ## Terminal
 
-A full terminal in the browser with search, copy and paste, photo upload and full screen. On a phone it gets a command line
-and a row of the keys that phones lack, such as Esc, Tab, Ctrl and the arrows. You can also attach from your own terminal:
-the session's menu gives you the tmux command. A session can be a plain shell, without an agent.
+The agent's own screen, in a terminal of Helmyard's own. tmux runs underneath and stays out of sight. The terminal has the
+colours of your palette, by day and by night, and no status line or copy mode of tmux. A session can be a plain shell, without an
+agent. You can also attach from your own terminal: the session's menu gives you the tmux command.
+
+On a computer:
+
+- It scrolls as any page does, with the wheel, the trackpad or the scrollbar. New output does not move you while you read
+  further up: a button says how many lines are new and goes to the end. A program that draws full screen, such as `vim` or
+  `less`, gets the wheel itself.
+- The history is all there after a reload, on another device or after a lost connection. It starts with the last 5,000 lines, and
+  the rest is loaded when you scroll to the top, open the search or select all. How much a session keeps is a
+  [setting](configuration.md#terminal), 50,000 lines by default.
+- Selecting only selects, and a drag past the edge scrolls on. `Ctrl+C` or `Cmd+C` copies and ends the selection. Without one,
+  `Ctrl+C` interrupts as usual. `Ctrl+V` or `Cmd+V` pastes, photos too, and you can drop a photo on the terminal. A right click
+  opens a menu with Copy, Paste and Select all.
+- `Ctrl+F` or `Cmd+F` searches the history, with match case, whole words and regular expressions, and marks on the scrollbar.
+  `Enter` goes up, `Shift+Enter` down.
+- The row over the terminal shows which of your messages the text belongs to. Its buttons, or `Ctrl`/`Cmd` with `Up` and `Down`,
+  go from one message to the next. A click on the message goes to its start. The messages come from the conversation that Chat
+  reads. In a shell the same works for commands, if the shell marks them with OSC 133: those marks do not survive a reload.
+- File names are links to [VS Code](#vs-code-in-the-browser), where it is installed. Web addresses are links too. The name is
+  not checked: a link can point at a file that is not there.
+- `F11` or `Ctrl`/`Cmd+Shift+Enter` is full screen. The menu has the text size, reconnect, pause, download and clear.
+
+On a phone, a message box and one row of keys stand under the terminal:
+
+- The box grows with your text, and you can add a photo. The round button says **Send** with text in the box, **Stop** (`Escape`)
+  while the agent works and the box is empty, and **Enter** otherwise, which confirms a dialog.
+- The row has `Esc`, `⇧Tab`, `Tab`, `Ctrl`, the up and down arrows and `⋯`, which opens left and right, `Home`, `End`, the page
+  keys, `Alt`, `Esc Esc` and the text size. Arrows and page keys repeat while held.
+- `Ctrl` and `Alt` hold on. One tap arms the next key from the phone's keyboard, a held finger keeps it down for several, and two
+  quick taps lock it. While `Ctrl` is armed, the row offers the usual keys by name, such as `C` to interrupt.
+- Codex quits at `Ctrl+C` or `Ctrl+D` with an empty prompt, so while it is idle these ask for a second tap.
+- A swipe scrolls and glides. A long press selects a word, dragging on extends it, and two handles correct it. Copy, Select all
+  and Cancel stand next to the selection.
+
+The terminal can differ from what tmux itself draws in a few rare cases, such as a scroll region that does not start at the
+top, until the screen is next taken anew, for instance after a resize.
+
+The browser's view of a tmux client, as Helmyard had before, is still there: set **Terminal in the browser** to tmux in the
+Settings. It is also used with a tmux older than 3.2 and with a [connected server](configuration.md#connected-servers) that
+runs an older Helmyard.
 
 ## Names
 

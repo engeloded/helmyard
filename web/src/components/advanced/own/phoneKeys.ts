@@ -1,6 +1,6 @@
 // The keys of the phone's input: what Ctrl and Alt make of the next key, and their bytes.
 
-import { CTRL_C, CTRL_D, ESC, composeWithLatch, resolveKeyBytes, type TerminalKey } from '../terminalKeys'
+import { CTRL_C, CTRL_D, ESC, composeWithLatch } from '../terminalKeys'
 
 /** Two taps within this lock a modifier. */
 export const DOUBLE_TAP_MS = 400
@@ -63,9 +63,6 @@ export function withModifiers(bytes: string, { ctrl, alt }: Held): string {
   if (ctrl) out = out === ' ' ? '\0' : composeWithLatch('ctrl', out)!
   return alt ? ESC + out : out
 }
-
-export const keyBytes = (key: TerminalKey, applicationCursorKeys: boolean, held: Held) =>
-  withModifiers(resolveKeyBytes(key, applicationCursorKeys), held)
 
 /** Whether these bytes could make the program quit, so that they take a second tap. */
 export const isGuarded = (bytes: string, quitsOn: readonly string[], isIdle: boolean) => isIdle && quitsOn.includes(bytes)

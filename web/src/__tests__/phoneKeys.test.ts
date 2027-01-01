@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { HARNESS_KEYS } from '@/lib/harnessKeys'
 import { terminalAgent } from '@/lib/sessionState'
-import { DOUBLE_TAP_MS, OFF, cancel, consume, findInsertedChar, isActive, isGuarded, keyBytes, press, release, withModifiers, type Modifier } from '@/components/advanced/own/phoneKeys'
-import { SPECIAL_KEYS } from '@/components/advanced/terminalKeys'
+import { DOUBLE_TAP_MS, OFF, cancel, consume, findInsertedChar, isActive, isGuarded, press, release, withModifiers, type Modifier } from '@/components/advanced/own/phoneKeys'
+import { SPECIAL_KEYS, resolveKeyBytes } from '@/components/advanced/terminalKeys'
 import type { Session } from '@/api/types'
 
 const tap = (mod: Modifier, at: number) => release(press(mod), at)
@@ -46,15 +46,15 @@ describe('Ctrl and Alt', () => {
 
 describe('the bytes of a key', () => {
   it('follows the cursor key mode', () => {
-    expect(keyBytes(key('arrow-up'), true, none)).toBe('\x1bOA')
-    expect(keyBytes(key('arrow-up'), false, none)).toBe('\x1b[A')
-    expect(keyBytes(key('page-down'), false, none)).toBe('\x1b[6~')
+    expect(withModifiers(resolveKeyBytes(key('arrow-up'), true), none)).toBe('\x1bOA')
+    expect(withModifiers(resolveKeyBytes(key('arrow-up'), false), none)).toBe('\x1b[A')
+    expect(withModifiers(resolveKeyBytes(key('page-down'), false), none)).toBe('\x1b[6~')
   })
 
   it('tells modifiers of an arrow and a page key in the sequence', () => {
-    expect(keyBytes(key('arrow-left'), true, ctrl)).toBe('\x1b[1;5D')
-    expect(keyBytes(key('end'), false, alt)).toBe('\x1b[1;3F')
-    expect(keyBytes(key('page-up'), false, { ctrl: true, alt: true })).toBe('\x1b[5;7~')
+    expect(withModifiers(resolveKeyBytes(key('arrow-left'), true), ctrl)).toBe('\x1b[1;5D')
+    expect(withModifiers(resolveKeyBytes(key('end'), false), alt)).toBe('\x1b[1;3F')
+    expect(withModifiers(resolveKeyBytes(key('page-up'), false), { ctrl: true, alt: true })).toBe('\x1b[5;7~')
   })
 
   it('makes control bytes of letters, and an escape prefix with Alt', () => {
