@@ -107,6 +107,26 @@ func TestTheDaemonServesWhenReadingPullRequestsPanics(t *testing.T) {
 	}
 }
 
+func TestTheDaemonServesWhenTheLoopOfPullRequestsPanics(t *testing.T) {
+	r := newRig(t)
+	d, err := Start(t.Context(), r.opts)
+	r.check(err)
+	d.pulls = nil // the loop panics at once
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- d.Run(ctx) }()
+	time.Sleep(200 * time.Millisecond)
+	res, err := http.Get("http://" + d.Addr() + "/api/healthz")
+	r.check(err)
+	r.check(res.Body.Close())
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("status %d", res.StatusCode)
+	}
+	cancel()
+	r.check(<-done)
+}
+
 // One session that breaks each look keeps nothing from the others.
 func TestASessionThatBreaksALookLeavesTheOthers(t *testing.T) {
 	at := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)

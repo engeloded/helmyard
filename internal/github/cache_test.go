@@ -352,34 +352,35 @@ func TestReviewsAfterAPartialFirstRead(t *testing.T) {
 	}
 }
 
-// The locks are held again after the alerts: letting go of one that is free ends the program, guard or not.
-func TestAPanicInTheAlertsLeavesTheCacheUsable(t *testing.T) {
-	r := newRig(t, true)
-	r.serve(t, "someone", 4000, pullJSON(opts{}, bad("test")))
-	alerts := r.Cache.alerts
-	r.Cache.alerts = func([]Alert) { panic("the title of a pull request") }
-	if err := guard.Do("a test", func() error { r.after(0); return nil }); !guard.IsCrash(err) {
-		t.Fatal(err)
-	}
-	r.Cache.alerts = alerts
-	if r.State().Refreshing {
-		t.Error("it still says that it reads")
-	}
-	r.asksAfter(t, refreshEvery)
-	if len(r.State().Items) != 1 || len(r.alerts) != 1 {
-		t.Errorf("%+v, alerts %+v", r.State(), r.alerts)
-	}
-}
-
-func TestAPanicWhileReadingIsNoReadThatRuns(t *testing.T) {
-	r := newRig(t, true)
-	program := r.client.Program
-	r.client.Program = func() (string, error) { panic("the title of a pull request") }
-	if err := guard.Do("a test", func() error { r.Step(context.Background()); return nil }); !guard.IsCrash(err) {
-		t.Fatal(err)
-	}
-	r.client.Program = program
-	if r.State().Refreshing {
-		t.Error("it still says that it reads")
+// What panics is a read that failed: the page says so, and it is tried again.
+func TestAPanicIsAReadThatFailed(t *testing.T) {
+	for name, breaks := range map[string]func(*rig) (mend func()){
+		"reading": func(r *rig) func() {
+			program := r.client.Program
+			r.client.Program = func() (string, error) { panic("the title of a pull request") }
+			return func() { r.client.Program = program }
+		},
+		"the alerts": func(r *rig) func() {
+			alerts := r.Cache.alerts
+			r.Cache.alerts = func([]Alert) { panic("the title of a pull request") }
+			return func() { r.Cache.alerts = alerts }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, true)
+			r.serve(t, "someone", 4000, pullJSON(opts{}, bad("test")))
+			mend := breaks(r)
+			if err := guard.Do("a test", func() error { r.Step(context.Background()); return nil }); err != nil {
+				t.Error(err)
+			}
+			mend()
+			if s := r.State(); s.Refreshing || s.Problem == nil || s.Problem.Reason != ReasonBadAnswer {
+				t.Fatalf("%+v", s)
+			}
+			r.asksAfter(t, firstBackoff)
+			if s := r.State(); s.Problem != nil || len(s.Items) != 1 || len(r.alerts) != 1 {
+				t.Errorf("%+v, alerts %+v", s, r.alerts)
+			}
+		})
 	}
 }
