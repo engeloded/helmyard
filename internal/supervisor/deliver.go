@@ -78,6 +78,8 @@ type errand struct {
 	shell bool
 	// begin, unless nil, has to succeed before the first key.
 	begin func(recipient) error
+	// messageID is that of the user's message, "" for anything else.
+	messageID string
 	// wanted, unless nil, is asked right before the Enter of a shell line.
 	wanted func() bool
 }
@@ -100,6 +102,10 @@ type delivery struct {
 	menu bool
 	// queued says that the agent keeps the message until it reads it.
 	queued bool
+	// to is the recipient of one that may have been typed, and saw what its message box held when
+	// no receipt came.
+	to  recipient
+	saw string
 	// err says why a check failed or why the outcome is not known. It never holds the text.
 	err error
 }
@@ -123,7 +129,13 @@ func (s *Supervisor) deliver(ctx context.Context, id string, e errand) delivery 
 }
 
 // deliverHeld is deliver for one who holds the keys. typed is called once nothing more is typed.
-func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed func()) delivery {
+func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed func()) (d delivery) {
+	// Before the session is free again, so that whatever is typed next knows of this one.
+	defer func() {
+		if d.outcome == store.MessageUnconfirmed && e.messageID != "" {
+			s.doubt(id, e, d)
+		}
+	}()
 	room := &boxRoom{s: s}
 	defer room.close()
 	to, refusal, detail, err := s.typeAndRelease(ctx, id, room, e, typed)
@@ -133,22 +145,25 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 	if refusal != "" {
 		return delivery{outcome: store.MessageRefused, why: refusal, detail: detail, err: err}
 	}
-	// If another user may have submitted, require a real receipt. An empty composer alone
-	// cannot establish that they ran a command.
-	checkReceiptOnly := e.byUser && !e.shell && errors.Is(err, tmux.ErrNotSubmitted)
-	if err != nil && !checkReceiptOnly {
+	// After a failure a person's message may still be sent: the key can have gone through, or
+	// they press it in the terminal. Then only a real receipt counts, since an empty composer
+	// alone cannot establish that a command ran.
+	receiptOnly := err != nil && e.byUser && !e.shell
+	if err != nil && !receiptOnly {
 		return delivery{outcome: store.MessageUnconfirmed, err: err}
 	}
-	var d delivery
 	if err := guard.Do("the look for what became of a message", func() error {
 		if e.shell {
 			d = s.awaitShellLine(ctx, to)
 		} else {
-			d = s.awaitReceipt(ctx, to, e, !checkReceiptOnly)
+			d = s.awaitReceipt(ctx, to, e, !receiptOnly)
 		}
 		return nil
 	}); err != nil {
-		return delivery{outcome: store.MessageUnconfirmed, err: err}
+		return delivery{outcome: store.MessageUnconfirmed, to: to, err: err}
+	}
+	if d.outcome == store.MessageUnconfirmed {
+		d.to, d.err = to, err
 	}
 	return d
 }
@@ -215,6 +230,7 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, room *boxRoom, 
 			return recipient{}, store.RefusedWithdrawn, err
 		}
 	}
+	to.twin = s.endDoubt(ctx, to, e)
 	room.to = to
 	if e.shell {
 		err := guard.Do("typing a shell line", func() (err error) {
@@ -314,6 +330,9 @@ type recipient struct {
 	boxLabel    string
 	beforeInput harness.Screen
 	inputSince  time.Time
+	// twin says that an equal message was still on its way when this one was typed, so a line with
+	// these words can be either one.
+	twin bool
 	// above is what a menu that Chat opened has above it, see openedMenus.
 	above string
 	// screenChoice uses the complete, structurally recognized dialog, including its opening rule.

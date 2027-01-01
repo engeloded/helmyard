@@ -57,7 +57,7 @@ func TestDeliverToAnIdleAgent(t *testing.T) {
 				waitFor(t, "the end of the turn", func() bool { _, ended, err := harness.TurnEnd(transcript); return err == nil && ended })
 			}
 			got, err := harness.InputAfter(transcript, 0)
-			if err != nil || len(got) != 3 || got[0] != "first message" || got[2] != "third part" {
+			if err != nil || len(got) != 3 || got[0].Text != "first message" || got[2].Text != "third part" {
 				t.Fatalf("%q %v", got, err)
 			}
 		})
@@ -148,7 +148,7 @@ func TestDeliverAsksRightBeforeTheFirstKey(t *testing.T) {
 	}
 	k.view = claudeEmpty
 	k.write(t, "") // no turn ran yet
-	k.onSubmit = func() error { k.write(t, claudeStarted); return nil }
+	k.onSubmit = func() error { k.write(t, string(writtenNow(claudeStarted))); return nil }
 	if got, why, err := k.Deliver(ctx, k.row.ID, "hello", nil); got != store.MessageDelivered {
 		t.Errorf("the first message: %s %s %v", got, why, err)
 	}
@@ -209,6 +209,42 @@ func TestReceived(t *testing.T) {
 		}
 		if got := received([]conversation{{path: path, size: int64(len(claudeFinished))}}, tc.text, 0); got != tc.want {
 			t.Errorf("%q in %s = %v", tc.text, tc.line, got)
+		}
+	}
+}
+
+func TestReceivedWithPhotos(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	line := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Image #1] \n\n<pasted_content id=\"a\">\none\ntwo\n</pasted_content id=\"a\">\n"},{"type":"image"}]}}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		text   string
+		photos int
+		want   bool
+	}{{"one\ntwo ", 1, true}, {"one\ntwo ", 2, false}, {"one\ntwo ", 0, false}, {"one ", 1, false}} {
+		if got := received([]conversation{{path: path}}, tc.text, tc.photos); got != tc.want {
+			t.Errorf("%q with %d photos = %v", tc.text, tc.photos, got)
+		}
+	}
+}
+
+// A conversation that was opened after the typing can be an old one that holds the same words.
+func TestReceivedInAnotherConversation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	typed := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for stamp, want := range map[string]bool{
+		`"timestamp":"2026-01-02T03:04:04Z",`: false,
+		`"timestamp":"2026-01-02T03:04:06Z",`: true,
+		"":                                    false,
+	} {
+		line := `{"type":"user",` + stamp + `"message":{"role":"user","content":"go on"}}` + "\n"
+		if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := received([]conversation{{path: path, since: typed}}, "go on", 0); got != want {
+			t.Errorf("%s = %v", stamp, got)
 		}
 	}
 }
