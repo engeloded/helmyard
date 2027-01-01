@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
 import type { Saved, SaveTask } from '@/hooks/useTaskChanges'
-import { editedValue, setTo, shownValue, shownValues } from '@/lib/tasks/fields'
+import { editedValue, setTo, shownValue, shownValues, type Offer } from '@/lib/tasks/fields'
 import type { LineKeeper } from '@/lib/tasks/lines'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { cn } from '@/lib/utils'
@@ -42,9 +42,9 @@ const Problem = ({ text }: { text: string }) =>
     </p>
   ) : null
 
-const Row = ({ label, id, children }: { label: string; id?: string; children: ReactNode }) => (
-  <div className="min-w-0 space-y-1">
-    {id ? (
+const Row = ({ label, id, wide, children }: { label?: string; id?: string; wide?: boolean; children: ReactNode }) => (
+  <div className={cn('min-w-0 space-y-1', wide && 'sm:col-span-2')}>
+    {!label ? null : id ? (
       <label htmlFor={id} className={labelLook}>
         {label}
       </label>
@@ -82,11 +82,13 @@ interface LineProps extends EditProps {
   shown: (value: string) => ReactNode
   /** Goes up when a key asks to edit it. */
   asked?: number
+  /** What can be chosen, where that is more than the field's values. */
+  offers?: Offer[]
 }
 
 /** A line that turns into a field. Enter or leaving it saves, Escape takes it back. After a failure
  *  only Enter saves: it can have happened, or fail again in the same way. */
-export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0 }: LineProps) {
+export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, offers = field.values }: LineProps) {
   const draft = useSyncExternalStore(lines.subscribe, () => lines.get(field.id))
   const [wasThere] = useState(draft !== undefined)
   const values = useId()
@@ -138,7 +140,7 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0 }
         autoFocus={!wasThere}
         aria-label={field.name}
         className={fieldLook}
-        list={field.values.length > 0 ? values : undefined}
+        list={offers.length > 0 ? values : undefined}
         value={draft.text}
         readOnly={draft.busy}
         onChange={(event) => lines.set(field.id, { ...draft, text: event.target.value })}
@@ -151,26 +153,29 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0 }
           }
         }}
       />
-      {field.values.length > 0 && <Offers id={values} values={field.values} />}
+      {offers.length > 0 && <Offers id={values} values={offers} />}
       <Problem text={draft.error && `${draft.error} Press Enter to try again, or Escape to leave it.`} />
     </div>
   )
 }
 
-const Offers = ({ id, values }: { id: string; values: string[] }) => (
+export const Offers = ({ id, values }: { id: string; values: Offer[] }) => (
   <datalist id={id}>
-    {values.map((value) => (
-      <option key={value} value={value} />
-    ))}
+    {values.map((offer) => {
+      const { value, label } = typeof offer === 'string' ? { value: offer, label: undefined } : offer
+      return <option key={value} value={value} label={label} />
+    })}
   </datalist>
 )
 
 interface EntriesProps {
   name: string
   entries: { entry: string; label: string }[]
-  offers: string[]
+  offers: Offer[]
   canEdit: boolean
   busy?: boolean
+  /** One below the other, for entries that are more than a word. */
+  stacked?: boolean
   onAdd: (value: string) => Promise<boolean> | boolean
   onRemove: (entry: string) => void
   /** Draws an entry as more than its name, such as a link. */
@@ -178,7 +183,7 @@ interface EntriesProps {
 }
 
 /** Entries to add and take away one by one. */
-export function Entries({ name, entries, offers, canEdit, busy, onAdd, onRemove, draw }: EntriesProps) {
+export function Entries({ name, entries, offers, canEdit, busy, stacked, onAdd, onRemove, draw }: EntriesProps) {
   const [text, setText] = useState('')
   const id = useId()
   const add = async () => {
@@ -188,10 +193,10 @@ export function Entries({ name, entries, offers, canEdit, busy, onAdd, onRemove,
   return (
     <div className="space-y-1.5">
       {entries.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5">
+        <ul className={stacked ? 'space-y-0.5 text-sm' : 'flex flex-wrap gap-1.5'}>
           {entries.map(({ entry, label }) => (
-            <li key={entry} className="inline-flex min-w-0 max-w-full items-center rounded-full bg-muted pl-2.5 text-xs">
-              <span className={cn('min-w-0 break-words py-1', !canEdit && 'pr-2.5')}>{draw?.(entry, label) ?? label}</span>
+            <li key={entry} className={cn('min-w-0 items-center', stacked ? 'flex gap-1' : 'inline-flex max-w-full rounded-full bg-muted pl-2.5 text-xs')}>
+              <span className={cn('min-w-0 break-words', stacked ? 'flex flex-1 flex-wrap items-center gap-x-2' : cn('py-1', !canEdit && 'pr-2.5'))}>{draw?.(entry, label) ?? label}</span>
               {canEdit && (
                 <Tip label="Remove">
                   <button
@@ -225,7 +230,7 @@ export function Entries({ name, entries, offers, canEdit, busy, onAdd, onRemove,
               void add()
             }}
           />
-          <Offers id={id} values={offers.filter((offer) => !entries.some(({ entry }) => entry === offer))} />
+          <Offers id={id} values={offers.filter((offer) => !entries.some(({ entry }) => entry === (typeof offer === 'string' ? offer : offer.value)))} />
           <Tip label="Add">
             <Button type="button" variant="outline" className="min-tap-44 h-auto shrink-0 px-3" disabled={busy || !text.trim()} aria-label={`Add to ${name.toLowerCase()} now`} onClick={() => void add()}>
               <Plus aria-hidden="true" className="h-4 w-4" />
@@ -237,11 +242,21 @@ export function Entries({ name, entries, offers, canEdit, busy, onAdd, onRemove,
   )
 }
 
-function ListField({ task, field, canEdit, save, offers, draw }: EditProps & { offers: string[]; draw?: EntriesProps['draw'] }) {
+type ListProps = EditProps & {
+  offers: Offer[]
+  draw?: EntriesProps['draw']
+  /** Something else says what it is. */
+  bare?: boolean
+}
+
+/** A field of several, changed one entry at a time. Tickets stand one below the other. */
+export function ListField({ task, field, canEdit, save, offers, draw, bare }: ListProps) {
   const { busy, error, run } = useFieldSave(save)
+  const isTickets = field.kind === 'tickets'
   return (
-    <Row label={field.name}>
+    <Row label={bare ? undefined : field.name} wide={isTickets}>
       <Entries
+        stacked={isTickets}
         name={field.name}
         entries={shownValues(task, field.id)}
         offers={offers}
@@ -257,7 +272,7 @@ function ListField({ task, field, canEdit, save, offers, draw }: EditProps & { o
 }
 
 /** One field of the open ticket. An empty one that cannot be changed is left out. */
-export function FieldEdit({ offers, draw, lines, ...props }: EditProps & { lines: LineKeeper; offers: string[]; draw?: EntriesProps['draw'] }) {
+export function FieldEdit({ offers, draw, lines, ...props }: EditProps & { lines: LineKeeper; offers: Offer[]; draw?: EntriesProps['draw'] }) {
   const { task, field, canEdit } = props
   if (field.kind === 'list' || field.kind === 'tickets') {
     if (!canEdit && shownValues(task, field.id).length === 0) return null
@@ -267,7 +282,12 @@ export function FieldEdit({ offers, draw, lines, ...props }: EditProps & { lines
   if (field.kind === 'choice') return <ChoiceField {...props} options={field.id === 'status' ? task.moves.map((move) => move.name) : field.values} />
   return (
     <Row label={field.name}>
-      <LineEdit {...props} lines={lines} shown={(value) => <p className="break-words py-1 text-sm">{value || <span className="text-muted-foreground">None</span>}</p>} />
+      <LineEdit
+        {...props}
+        lines={lines}
+        offers={offers}
+        shown={(value) => <div className="break-words py-1 text-sm">{value ? (draw?.(value, value) ?? value) : <span className="text-muted-foreground">None</span>}</div>}
+      />
     </Row>
   )
 }

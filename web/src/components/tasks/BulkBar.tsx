@@ -108,7 +108,8 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
               <option value={'\u0000'} disabled>
                 Choose…
               </option>
-              {field.values.map((one) => (
+              {/* As on one ticket: what is not required can be taken away. */}
+              {[...field.values, ...(field.required || field.id === 'status' || field.values.includes('') ? [] : [''])].map((one) => (
                 <option key={one} value={one}>
                   {one || 'None'}
                 </option>
