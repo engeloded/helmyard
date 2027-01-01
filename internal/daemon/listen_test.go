@@ -63,12 +63,12 @@ func TestBothLoopbacksAreServedAndClosed(t *testing.T) {
 	}
 }
 
-// takenOnly listens on a port of the taken loopback that is free on the other one. A port
-// that is free on one loopback need not be free on the other.
-func takenOnly(t *testing.T, taken, free string) (net.Listener, string) {
+// bothTaken listens on the same port of both loopbacks. A port that is free on one need not be free on
+// the other.
+func bothTaken(t *testing.T, one, other string) (net.Listener, net.Listener) {
 	t.Helper()
 	for range 50 {
-		l, err := net.Listen("tcp", net.JoinHostPort(taken, "0"))
+		l, err := net.Listen("tcp", net.JoinHostPort(one, "0"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,17 +76,13 @@ func takenOnly(t *testing.T, taken, free string) (net.Listener, string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		probe, err := net.Listen("tcp", net.JoinHostPort(free, port))
-		if err == nil {
-			if err := probe.Close(); err != nil {
-				t.Fatal(err)
-			}
-			return l, port
+		if second, err := net.Listen("tcp", net.JoinHostPort(other, port)); err == nil {
+			return l, second
 		}
 		_ = l.Close()
 	}
-	t.Fatalf("no port is free on %s while taken on %s", free, taken)
-	return nil, ""
+	t.Fatalf("no port is free on both %s and %s", one, other)
+	return nil, nil
 }
 
 // A tunnel, a program beside it and the command line go on over the loopbacks, whichever one address of
@@ -137,9 +133,17 @@ func TestATakenOtherLoopbackStopsTheStart(t *testing.T) {
 	for host, other := range map[string]string{"127.0.0.1": "::1", "::1": "127.0.0.1"} {
 		t.Run(host, func(t *testing.T) {
 			r := newRig(t)
-			foreign, port := takenOnly(t, other, host)
+			// The daemon is given a listener that is there already. Between a look for a free port and the
+			// start, and again after it, any program could take the port.
+			foreign, first := bothTaken(t, other, host)
 			defer foreign.Close()
-			r.opts.Addr = net.JoinHostPort(host, port)
+			r.opts.Addr = first.Addr().String()
+			r.opts.Listen = func(network, address string) (net.Listener, error) {
+				if address == r.opts.Addr {
+					return first, nil
+				}
+				return net.Listen(network, address)
+			}
 			d, err := Start(context.Background(), r.opts)
 			if err == nil {
 				r.check(d.Close())
@@ -149,9 +153,9 @@ func TestATakenOtherLoopbackStopsTheStart(t *testing.T) {
 				t.Errorf("%v", err)
 			}
 			// What failed gave the first address back.
-			first, err := net.Listen("tcp", r.opts.Addr)
-			r.check(err)
-			r.check(first.Close())
+			if err := first.Close(); !errors.Is(err, net.ErrClosed) {
+				t.Errorf("the first address was kept: %v", err)
+			}
 		})
 	}
 }
@@ -190,8 +194,10 @@ func TestWhereARestartedDaemonCanListen(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = closeAll(mine) }()
-	foreign, port := takenOnly(t, "127.0.0.1", "::1")
+	foreign, free := bothTaken(t, "127.0.0.1", "::1")
 	defer foreign.Close()
+	_ = free.Close()
+	_, port, _ := net.SplitHostPort(foreign.Addr().String())
 	current := mine[0].Addr().String()
 	_, own, _ := net.SplitHostPort(current)
 	for next, ok := range map[string]bool{

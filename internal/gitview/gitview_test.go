@@ -34,6 +34,10 @@ func newRepo(t *testing.T) repo {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
+	// Else a commit leaves git tidying up in the background, where files come and go under the test.
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[maintenance]\n\tauto = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	r := repo{t, filepath.Join(home, "a repo")}
 	if err := os.Mkdir(r.dir, 0o700); err != nil {
 		t.Fatal(err)
