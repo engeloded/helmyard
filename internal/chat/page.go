@@ -611,7 +611,8 @@ func MessagesFrom(file File, conversation, id string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if first.Kind != KindUser || first.From != "" {
+	// Only the first entry of a line is a message of its own, not words beside the result of a call.
+	if first.Kind != KindUser || first.From != "" || !strings.HasSuffix(id, ".0") {
 		return nil, ErrNoEntry
 	}
 	r, err := open(file, pageLimits)

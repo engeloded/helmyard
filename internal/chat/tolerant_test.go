@@ -2,6 +2,7 @@ package chat
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -42,7 +43,7 @@ func TestAFieldOfAnotherTypeKeepsTheRestOfAClaudeLine(t *testing.T) {
 		{"a new type that is hidden", `{"type":"hologram","isMeta":true,"message":{"content":"x"}}`, "", ""},
 		{"half a line", `{"type":"assistant","mess`, lostJSON, ""},
 		{"an output that is a number", result(`{"stdout":5}`, `,"content":"ok"`), `{"id":"","kind":"tool","result":{"for":"t1","status":"done","output":"ok","lines":1}}`, TurnRunning},
-		{"background work beside it", result(`{"stdout":"","stderr":5,"backgroundTaskId":"b1"}`, ``), `{"id":"","kind":"tool","result":{"for":"t1","task":"b1","status":"running"}}`, TurnRunning},
+		{"background work beside it", result(`{"stdout":"","stderr":5,"backgroundTaskId":"b1"}`, ``), `{"id":"","kind":"tool","result":{"for":"t1","task":"b1","status":"running"}}` + lostShape, TurnRunning},
 		{"half a diff", result(`{"filePath":"/w/a","structuredPatch":[{"oldStart":"4","lines":["-y"]}]}`, `,"content":"Updated"`), `{"id":"","kind":"tool","result":{"for":"t1","status":"done","output":"Updated","lines":1}}`, TurnRunning},
 		{"a result that cannot be read", result(`"x"`, `,"content":{"parts":[]}`), `{"id":"","kind":"tool","result":{"for":"t1","status":"done"}}` + lostShape, TurnRunning},
 	})
@@ -144,48 +145,105 @@ func jsonType(v any) string {
 	return "number"
 }
 
-// One change to a line that shows something leaves something to see, whatever the change is.
+// kept is a line with what must stay to be seen of it.
+type kept struct {
+	line string
+	must []string
+}
+
+// One change to a line that shows something leaves what it showed, or says that something is there
+// that cannot be shown. A row without its words is no better than none.
 func TestNoSingleChangeLosesALineQuietly(t *testing.T) {
-	claude := func(rest string) string {
-		return `{"timestamp":"2026-01-01T10:00:00Z","cwd":"/w","uuid":"u","isSidechain":false,` + rest + `}`
+	claude := func(side bool, rest string) string {
+		return fmt.Sprintf(`{"timestamp":"2026-01-01T10:00:00Z","cwd":"/w","uuid":"u","isSidechain":%t,`, side) + rest + `}`
 	}
-	item := func(body string) string {
-		return `{"timestamp":"2026-01-01T10:00:00Z","type":"event_msg","payload":{"type":"item_completed","item":{"id":"1",` + body + `}}}`
+	claudeLines := func(side bool) map[string]kept {
+		line := func(rest string, must ...string) kept { return kept{claude(side, rest), must} }
+		return map[string]kept{
+			"an answer":   line(`"type":"assistant","effort":"high","message":{"model":"m","stop_reason":"end_turn","usage":{"input_tokens":5},"content":[{"type":"text","text":"Done."}]}`, "Done."),
+			"a call":      line(`"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}`, `"target":"ls"`),
+			"a message":   line(`"type":"user","permissionMode":"plan","message":{"role":"user","content":"Fix it"}`, "Fix it"),
+			"with blocks": line(`"type":"user","message":{"content":[{"type":"text","text":"Fix it"}]}`, "Fix it"),
+			"a result":    line(`"type":"user","toolUseResult":{"stdout":"out","stderr":"err"},"message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":false,"content":"out\\nerr"}]}`, "out", "err"),
+			"told":        line(`"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"out"}]}]}`, "out"),
+			"beside":      line(`"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"out"},{"type":"text","text":"Fix it"}]}`, "out", "Fix it"),
+			"queued":      line(`"type":"attachment","attachment":{"type":"queued_command","humanTurn":true,"origin":{"kind":"human"},"prompt":"And this"}`, "And this"),
+			"a command":   line(`"type":"system","subtype":"local_command","content":"<command-name>/context</command-name>"`, "/context"),
+		}
 	}
-	lines := map[runtime.TranscriptFormat]map[string]string{
-		runtime.TranscriptFormatClaude: {
-			"an answer":   claude(`"type":"assistant","effort":"high","message":{"model":"m","stop_reason":"end_turn","usage":{"input_tokens":5},"content":[{"type":"text","text":"Done."}]}`),
-			"a call":      claude(`"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}`),
-			"a message":   claude(`"type":"user","permissionMode":"plan","message":{"role":"user","content":"Fix it"}`),
-			"with blocks": claude(`"type":"user","message":{"content":[{"type":"text","text":"Fix it"}]}`),
-			"a result":    claude(`"type":"user","toolUseResult":{"stdout":"a","stderr":""},"message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":false,"content":"a"}]}`),
-			"queued":      claude(`"type":"attachment","attachment":{"type":"queued_command","humanTurn":true,"origin":{"kind":"human"},"prompt":"And this"}`),
-			"a command":   claude(`"type":"system","subtype":"local_command","content":"<command-name>/context</command-name>"`),
-		},
-		runtime.TranscriptFormatCodex: {
-			"an answer": item(`"type":"AgentMessage","content":[{"type":"Text","text":"Done."}]`),
-			"a message": item(`"type":"UserMessage","content":[{"type":"text","text":"Fix it"}]`),
-			"a command": item(`"type":"CommandExecution","status":"completed","command":["bash","-lc","ls"],"cwd":"/w","parsed_cmd":[{"type":"unknown","cmd":"ls"}],"aggregated_output":"a","exit_code":0,"duration":{"secs":1,"nanos":0}`),
-			"an edit":   item(`"type":"FileChange","status":"completed","changes":{"/w/a":{"type":"add","content":"x"}}`),
-			"a plan":    item(`"type":"Plan","text":"Do it"`),
-			"an MCP":    item(`"type":"McpToolCall","server":"board","tool":"read","arguments":{},"result":{"content":[{"text":"x"}]}`),
-			"a search":  item(`"type":"Extension","kind":"web.search","query":"go","action":{"url":""}`),
-		},
+	codexLines := func(ordinal string) map[string]kept {
+		item := func(body string, must ...string) kept {
+			return kept{`{"timestamp":"2026-01-01T10:00:00Z",` + ordinal + `"type":"event_msg","payload":{"type":"item_completed","item":{"id":"1",` + body + `}}}`, must}
+		}
+		return map[string]kept{
+			"an answer":  item(`"type":"AgentMessage","content":[{"type":"Text","text":"Done."}]`, "Done."),
+			"a message":  item(`"type":"UserMessage","content":[{"type":"text","text":"Fix it"}]`, "Fix it"),
+			"a command":  item(`"type":"CommandExecution","status":"completed","command":["bash","-lc","ls"],"cwd":"/w","parsed_cmd":[{"type":"unknown","cmd":"ls"}],"aggregated_output":"out","exit_code":0,"duration":{"secs":1,"nanos":0}`, "ls", "out"),
+			"a failure":  item(`"type":"CommandExecution","command":["ls"],"aggregated_output":"out","exit_code":1`, "out", "failed"),
+			"an edit":    item(`"type":"FileChange","status":"completed","changes":{"/w/a":{"type":"add","content":"x"}}`, "/w/a", "+x"),
+			"a plan":     item(`"type":"Plan","text":"Do it"`, "Do it"),
+			"an MCP":     item(`"type":"McpToolCall","server":"board","tool":"read","arguments":{},"result":{"content":[{"type":"text","text":"out"}]}`, "board: read", `"output":"out"`),
+			"a search":   item(`"type":"Extension","kind":"web.search","query":"go","action":{"url":""}`, `"target":"go"`),
+			"an agent":   item(`"type":"CollabAgentToolCall","tool":"spawn_agent","prompt":"Look","receiver_thread_ids":["th"]`, "Look", `"task":"th"`),
+			"a subagent": item(`"type":"SubAgentActivity","kind":"started","agent_thread_id":"th","agent_path":"look"`, "look", `"task":"th"`),
+		}
 	}
-	// This one says that the line is of another agent.
-	leftOut := []string{".isSidechain as bool"}
-	for format, cases := range lines {
-		for name, line := range cases {
-			if got, _ := show(t, format, line); got == "" || strings.Contains(got, `"unknown"`) {
-				t.Fatalf("%s, %s: shows %q before any change", format, name, got)
+	// A field under another name is like one that is not there, which nothing here tells from a call
+	// that never had it. The row stays, without these words.
+	unnoticed := map[string][]string{
+		"a result":  {".toolUseResult.stderr renamed"},
+		"told":      {".message.content[].content renamed"},
+		"beside":    {".message.content[].content renamed"},
+		"a command": {".payload.item.aggregated_output renamed"},
+		"a failure": {".payload.item.aggregated_output renamed", ".payload.item.exit_code renamed"},
+		"an MCP":    {".payload.item.result renamed"},
+	}
+	// Both agents also write some content as a plain text, which shows as what it says.
+	asText := []string{".message.content as text", ".payload.item.result as text", ".payload.item.result.content as text"}
+	for name, of := range map[string]struct {
+		parse parser
+		lines map[string]kept
+		// as is the mark by which the line is of another agent than the one it is read for.
+		as string
+	}{
+		"Claude":            {parseClaude, claudeLines(false), ".isSidechain as bool"},
+		"Claude's subagent": {parseClaudeSubagent, claudeLines(true), ".isSidechain as bool"},
+		"Codex":             {parseCodex, codexLines(""), ""},
+		"Codex's subagent":  {parseCodexFrom(3), codexLines(`"ordinal":5,`), ""},
+	} {
+		for what, k := range of.lines {
+			got := shown(t, of.parse, k.line)
+			if strings.Contains(got, `"unknown"`) || !holdsAll(got, k.must) {
+				t.Fatalf("%s, %s: shows %q before any change", name, what, got)
 			}
-			for what, line := range changed(t, line) {
-				if got, _ := show(t, format, line); got == "" && !slices.Contains(leftOut, what) {
-					t.Errorf("%s, %s: %s leaves nothing to see", format, name, what)
+			for change, line := range changed(t, k.line) {
+				got := shown(t, of.parse, line)
+				if strings.Contains(got, `"unknown"`) || holdsAll(got, k.must) ||
+					change == of.as || slices.Contains(unnoticed[what], change) || slices.Contains(asText, change) {
+					continue
 				}
+				t.Errorf("%s, %s: %s leaves only %q", name, what, change, got)
 			}
 		}
 	}
+}
+
+func shown(t *testing.T, parse parser, line string) string {
+	t.Helper()
+	out := ""
+	for _, e := range parse([]byte(line)).entries {
+		e.At = nil
+		b, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out += string(b)
+	}
+	return out
+}
+
+func holdsAll(s string, words []string) bool {
+	return !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(s, word) })
 }
 
 func TestTheNameOfANewBlockIsNotedWithoutItsWords(t *testing.T) {
