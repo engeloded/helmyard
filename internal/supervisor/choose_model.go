@@ -95,7 +95,7 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	if outcome != ModelChanged {
 		return ModelResult{Outcome: outcome}, nil
 	}
-	s.keepChoice(to.row, models[at].ID, effort)
+	s.keepChoice(ctx, to.row, models[at].ID, cmp.Or(effort, taken))
 	return ModelResult{Outcome: outcome, Effort: cmp.Or(effort, taken)}, nil
 }
 
@@ -142,18 +142,15 @@ func (s *Supervisor) discardSettingsCommand(ctx context.Context, to recipient, c
 // defaultModel is what Claude calls no choice of a model.
 const defaultModel = "default"
 
-// keepChoice has a session that was started with a model or an effort resume with this one instead.
-// Of another session the agent keeps what it keeps.
-func (s *Supervisor) keepChoice(row store.Session, model, effort string) {
-	if row.Model == "" && row.Effort == "" {
-		return
-	}
+// keepChoice has the session resume with this model and effort.
+func (s *Supervisor) keepChoice(ctx context.Context, row store.Session, model, effort string) {
 	if model == defaultModel {
 		model = ""
 	}
-	if _, err := s.cfg.Store.SetModel(row.ID, model, effort); err != nil {
-		log.Printf("choose model: session=%s: a resume will not have it: %v", row.ID, err)
-	}
+	s.noteSettings(ctx, row, func(set store.Settings) store.Settings {
+		set.Model, set.Effort = model, effort
+		return set
+	})
 }
 
 // modelMenu is the way through the menu of one agent.

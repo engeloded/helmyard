@@ -20,7 +20,7 @@ var ErrNotRestarted = errors.New("supervisor: the agent did not start again")
 // RestartWithModel has the session go on with a model that the menu of its agent is without: the
 // agent is ended and started again in the same conversation. It is for an idle agent only, which
 // keeps its permission mode and, without another one, its effort. The user has confirmed it, since
-// commands that the agent left running end too. The session keeps the model when it is resumed later,
+// commands that the agent left running end too. The session keeps all that when it is resumed later,
 // and no other session gets it.
 func (s *Supervisor) RestartWithModel(ctx context.Context, id, modelID, effort string) (ModelResult, error) {
 	// Someone who hangs up must not leave the session without an agent.
@@ -143,12 +143,8 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 		return row, err
 	}
 	next := row
-	next.Model, next.PermissionMode = with.model, with.mode
-	argv, err := s.argv(ctx, func(h store.Harness, o harness.Options) ([]string, error) {
-		o.Effort = with.effort
-		o.MayBypass = slices.Contains(harness.ModesOf(h, old.Argv).Offered, store.PermissionYolo)
-		return build(h, o)
-	}, spec, next, "", name)
+	next.Model, next.Effort, next.PermissionMode = with.model, with.effort, keptMode(row, with.mode)
+	argv, err := s.argv(ctx, keepingBypass(build, old), spec, next, "", name)
 	if err != nil {
 		return row, err
 	}
@@ -164,7 +160,7 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	if err := s.canReopen(row); err != nil { // someone has it open elsewhere too
 		return s.failedRestart(row, old.ID, err)
 	}
-	if _, err := s.cfg.Store.SetModel(row.ID, with.model, with.effort); err != nil {
+	if _, err := s.cfg.Store.SetSettings(row.ID, next.Settings()); err != nil {
 		return s.failedRestart(row, old.ID, err)
 	}
 	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunResume, Argv: argv, ConversationID: row.ConversationID}

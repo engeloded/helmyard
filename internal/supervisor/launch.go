@@ -467,6 +467,7 @@ func (s *Supervisor) learnConversation(ctx context.Context, row store.Session, r
 		s.wakeNames() // it may have a name to get
 		return learned, nil
 	}
+	s.followSettings(ctx, row, runID)
 	if _, err := s.cfg.Store.FollowConversation(row.ID, runID, row.ConversationID, id); err != nil {
 		return row, err
 	}

@@ -29,6 +29,15 @@ func setupIn(args []string) string {
 	return model + " " + effort
 }
 
+// setModel has the ledger name another model and effort.
+func setModel(ledger *store.Store, id, model, effort string) error {
+	row, err := ledger.GetSession(id)
+	if err == nil {
+		_, err = ledger.SetSettings(id, store.Settings{Model: model, Effort: effort, PermissionMode: row.PermissionMode})
+	}
+	return err
+}
+
 func TestAnEffortIsKept(t *testing.T) {
 	r := newRig(t)
 	row, err := r.Launch(ctx, LaunchRequest{Agent: r.agents["plain-claude"], Cwd: r.work(), Model: "opus", Effort: "high"})
@@ -91,7 +100,7 @@ func TestAnEffortDoesNotChangeTheModelOfCodex(t *testing.T) {
 		t.Errorf("a new session: %s", said)
 	}
 	r.killed(got.Session.ID)
-	if _, err := r.store.SetModel(got.Session.ID, "", "low"); err != nil { // as one launched without a model
+	if err := setModel(r.store, got.Session.ID, "", "low"); err != nil { // as one launched without a model
 		t.Fatal(err)
 	}
 	for i, c := range []struct{ effort, want string }{{"", "- -"}, {"max", "sol max"}, {"", "sol max"}} {
@@ -109,16 +118,13 @@ func TestAChoiceInChatIsWhatAResumeHas(t *testing.T) {
 	for _, before := range []string{"", "max"} {
 		menu := modelMenuShown{at: 2}
 		sup, _, row := choosingFixture(t, &menu)
-		if _, err := sup.cfg.Store.SetModel(row.ID, "", before); err != nil {
+		if err := setModel(sup.cfg.Store, row.ID, "", before); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "low"); err != nil || got.Outcome != ModelChanged {
 			t.Fatalf("%+v %v", got, err)
 		}
-		want := []string{"", ""}
-		if before != "" {
-			want = []string{"haiku 5.5", "low"}
-		}
+		want := []string{"haiku 5.5", "low"}
 		if now, err := sup.cfg.Store.GetSession(row.ID); err != nil || !slices.Equal([]string{now.Model, now.Effort}, want) {
 			t.Errorf("launched with effort %q: %q %q", before, now.Model, now.Effort)
 		}
