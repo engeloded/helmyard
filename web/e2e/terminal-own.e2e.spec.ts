@@ -385,11 +385,11 @@ for (const engine of [chromium, firefox, webkit]) {
       await expect.poll(async () => (await row(page, 0)).slice(0, 8)).toBe(top)
     })
 
-    test('day, night and all six palettes, with good contrast', async () => {
+    test('day, night and all seven palettes, with good contrast', async () => {
       const { page } = await openShell(browser, 50)
       const seen = new Set<string>()
       for (const mode of ['light', 'dark']) {
-        for (const palette of ['fern', 'lichen', 'lagoon', 'iris', 'paper', 'graphite']) {
+        for (const palette of ['bay', 'fern', 'lichen', 'lagoon', 'iris', 'paper', 'graphite']) {
           await page.evaluate(([mode, palette]) => {
             document.documentElement.classList.remove('light', 'dark')
             document.documentElement.classList.add(mode)
@@ -399,7 +399,11 @@ for (const engine of [chromium, firefox, webkit]) {
           const colours = await term<Record<string, string>>(page, 'term.options.theme')
           const pane = await page.locator('.terminal-own').evaluate((el) => getComputedStyle(el).backgroundColor)
           expect(rgb(pane), `${palette} ${mode}: the pane has the terminal's background`).toEqual(hexToRgb(colours.background))
-          for (const name of ['foreground', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'cursor']) {
+          // Programs paint with black by night and white by day: text stands on these, and is lifted where it is one.
+          expect(await term<number>(page, 'term.options.minimumContrastRatio')).toBe(4.5)
+          const paint = colours[mode === 'dark' ? 'black' : 'white']
+          expect(contrast(hexToRgb(colours.foreground), hexToRgb(paint)), `${palette} ${mode} on its paint`).toBeGreaterThanOrEqual(7)
+          for (const name of ['foreground', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', mode === 'dark' ? 'white' : 'black', 'brightBlack', 'cursor']) {
             expect(contrast(hexToRgb(colours[name]), hexToRgb(colours.background)), `${palette} ${mode} ${name}`).toBeGreaterThanOrEqual(4.5)
           }
           const [red, green, yellow] = ['red', 'green', 'yellow'].map((name) => hexToRgb(colours[name]))
@@ -409,7 +413,7 @@ for (const engine of [chromium, firefox, webkit]) {
           seen.add(`${colours.background} ${colours.cursor}`)
         }
       }
-      expect(seen.size).toBe(12)
+      expect(seen.size).toBe(14)
     })
 
     test('text stays readable on a selection and on the marks of a search, in every palette', async () => {
