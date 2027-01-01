@@ -58,8 +58,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 		work.Go(func() { d.updates.Run(ctx) })
 	}
 	// A loop of its own: nothing of the sessions waits for Jira.
-	if d.jira != nil {
-		work.Go(func() { d.jira.Run(ctx) })
+	for _, cache := range d.jira {
+		work.Go(func() { cache.Run(ctx) })
 	}
 
 	// Boards of tickets that are published. What waited while no daemon ran goes first.

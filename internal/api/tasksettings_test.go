@@ -39,16 +39,16 @@ func (k *keeps) SaveSettings(_ context.Context, _, text, _ string, check bool) (
 func TestTheSettingsOfABoard(t *testing.T) {
 	source := &keeps{text: `{"root":"/shop"}`, revision: "1"}
 	r := newRigOf(t, func(c string) string { return c }, source)
-	r.golden("GET", "/api/tasks/settings?board=shop", "", 200,
+	r.golden("GET", "/api/tasks/settings?project=AB&board=shop", "", 200,
 		`{"file":"/made/up/shop.json","text":"{\"root\":\"/shop\"}","withheld":null,"revision":"1","error":null,"fixed":{"root":"why"}}`)
-	r.golden("GET", "/api/tasks/settings?board=other", "", 404, `{"error":"none","reason":"settings_missing"}`)
-	const body = `{"board":"shop","text":"{marker-text}","revision":"1"}`
+	r.golden("GET", "/api/tasks/settings?project=AB&board=other", "", 404, `{"error":"none","reason":"settings_missing"}`)
+	const body = `{"project":"AB","board":"shop","text":"{marker-text}","revision":"1"}`
 	r.golden("POST", "/api/tasks/settings/check", body, 200, `{"valid":true}`)
 	if source.checked != 1 || source.saved != 0 {
 		t.Errorf("%+v", source)
 	}
 	r.golden("PUT", "/api/tasks/settings", body, 200, `{"revision":"1+"}`)
-	for _, one := range []string{`{"board":"shop","text":"x"}`, `{"board":"shop","revision":"1"}`} {
+	for _, one := range []string{`{"project":"AB","board":"shop","text":"x"}`, `{"project":"AB","board":"shop","revision":"1"}`} {
 		if status, raw := r.call("PUT", "/api/tasks/settings", one); status != 400 {
 			t.Error(one, status, raw)
 		}
@@ -65,9 +65,16 @@ func TestTheSettingsOfABoard(t *testing.T) {
 	}
 }
 
-func TestOnlyASourceWithSettingsHasTheirRoutes(t *testing.T) {
+func TestASourceWithoutSettingsHasNone(t *testing.T) {
 	r := newRig(t)
-	if status, _ := r.call("GET", "/api/tasks/settings?board=mine", ""); status != 404 {
+	r.golden("GET", "/api/tasks/settings?project=AB&board=mine", "", 404, `{"error":"The boards of this project have no settings of their own.","reason":"not_found"}`)
+	if status, _ := r.call("GET", "/api/tasks/settings?project=none&board=mine", ""); status != 404 {
 		t.Error(status)
+	}
+	for _, route := range []string{"PUT /api/tasks/settings", "POST /api/tasks/settings/check"} {
+		method, path, _ := strings.Cut(route, " ")
+		if status, _ := r.call(method, path, `{"project":"none","board":"shop","text":"x","revision":"1"}`); status != 404 {
+			t.Error(route, status)
+		}
 	}
 }

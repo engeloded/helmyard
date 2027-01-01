@@ -15,10 +15,11 @@ import (
 // readTimeout bounds a look at tickets. The page asks again.
 const readTimeout = 50 * time.Second
 
-// tasksTable are the routes of the tickets. A key can hold a slash and a number sign, so board and
-// key are parameters. A page of docs/tasks-contract.md describes the types.
+// tasksTable are the routes of the tickets. A key can hold a slash and a number sign, so project, board
+// and key are parameters. A page of docs/tasks-contract.md describes the types.
 func (s *Server) tasksTable() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
+		"GET /api/tasks/projects": s.taskProjects,
 		"GET /api/tasks":          s.taskBoards,
 		"GET /api/tasks/tickets":  s.taskList,
 		"GET /api/tasks/ticket":   s.taskRead,
@@ -85,10 +86,36 @@ func answer[T any](w http.ResponseWriter, r *http.Request, look func(context.Con
 	writeJSON(w, http.StatusOK, out)
 }
 
+type taskProject struct {
+	Name   string        `json:"name"`
+	Folder string        `json:"folder"`
+	Source tracker.About `json:"source"`
+}
+
+// taskProjects are the projects with tickets. No source is asked.
+func (s *Server) taskProjects(w http.ResponseWriter, _ *http.Request) {
+	out := []taskProject{}
+	for _, p := range s.cfg.Tickets.WithTickets() {
+		out = append(out, taskProject{p.Name, p.Folder, p.Source.About()})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
+}
+
+// look answers with what was found in the project that the request names.
+func look[T any](s *Server, w http.ResponseWriter, r *http.Request, find func(context.Context, tracker.Project) (T, error)) {
+	answer(w, r, func(ctx context.Context) (out T, err error) {
+		p, err := s.cfg.Tickets.Named(r.URL.Query().Get("project"))
+		if err != nil {
+			return out, err
+		}
+		return find(ctx, p)
+	})
+}
+
 func (s *Server) taskBoards(w http.ResponseWriter, r *http.Request) {
-	answer(w, r, func(ctx context.Context) (any, error) {
-		boards, err := s.cfg.Tickets.Boards(ctx)
-		return map[string]any{"source": s.cfg.Tickets.About(), "boards": boards}, err
+	look(s, w, r, func(ctx context.Context, p tracker.Project) (any, error) {
+		boards, err := p.Tickets().Boards(ctx)
+		return map[string]any{"source": p.Source.About(), "boards": boards}, err
 	})
 }
 
@@ -96,12 +123,12 @@ func (s *Server) taskList(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	board := query.Get("board")
 	q := tracker.Query{Closed: query.Get("closed") == "true", Text: query.Get("q"), Fresh: query.Get("fresh") == "true"}
-	answer(w, r, func(ctx context.Context) (listing, error) {
-		found, err := s.cfg.Tickets.List(ctx, board, q)
+	look(s, w, r, func(ctx context.Context, p tracker.Project) (listing, error) {
+		found, err := p.Tickets().List(ctx, board, q)
 		if err != nil {
 			return listing{}, err
 		}
-		here, err := s.sessionsOn(board)
+		here, err := s.sessionsOn(p, board)
 		if err != nil {
 			return listing{}, err
 		}
@@ -110,7 +137,7 @@ func (s *Server) taskList(w http.ResponseWriter, r *http.Request) {
 		}
 		out := listing{Listing: found, Items: make([]listed, 0, len(found.Items))}
 		for _, t := range found.Items {
-			out.Items = append(out.Items, listed{t, here.of(t.Key), s.actionsFor(board, t)})
+			out.Items = append(out.Items, listed{t, here.of(t.Key), s.actionsFor(p, board, t)})
 		}
 		return out, nil
 	})
@@ -118,24 +145,32 @@ func (s *Server) taskList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) taskRead(w http.ResponseWriter, r *http.Request) {
 	board, key := r.URL.Query().Get("board"), r.URL.Query().Get("key")
-	answer(w, r, func(ctx context.Context) (opened, error) {
-		detail, err := s.cfg.Tickets.Read(ctx, board, key)
+	look(s, w, r, func(ctx context.Context, p tracker.Project) (opened, error) {
+		detail, err := p.Tickets().Read(ctx, board, key)
 		if err != nil {
 			return opened{}, err
 		}
-		here, err := s.sessionsOn(board)
-		return opened{detail, here.of(detail.Key), s.actionsFor(board, detail.Ticket)}, err
+		here, err := s.sessionsOn(p, board)
+		return opened{detail, here.of(detail.Key), s.actionsFor(p, board, detail.Ticket)}, err
 	})
 }
 
 func (s *Server) taskHistory(w http.ResponseWriter, r *http.Request) {
-	answer(w, r, func(ctx context.Context) (tracker.History, error) {
-		return s.cfg.Tickets.History(ctx, r.URL.Query().Get("board"), r.URL.Query().Get("key"))
+	look(s, w, r, func(ctx context.Context, p tracker.Project) (tracker.History, error) {
+		return p.Tickets().History(ctx, r.URL.Query().Get("board"), r.URL.Query().Get("key"))
 	})
 }
 
-// changeTickets reads the body, lets do change something, and answers with what it says.
-func changeTickets[B any](s *Server, w http.ResponseWriter, r *http.Request, do func(context.Context, B) (any, error)) {
+// inProject is the part of a body that says whose tickets are meant.
+type inProject struct {
+	Project string `json:"project"`
+}
+
+func (b inProject) project() string { return b.Project }
+
+// changeTickets reads the body, lets do change something in the project that it names, and answers
+// with what it says.
+func changeTickets[B interface{ project() string }](s *Server, w http.ResponseWriter, r *http.Request, do func(context.Context, tracker.Project, B) (any, error)) {
 	var body B
 	if !readBody(w, r, &body) {
 		return
@@ -145,7 +180,11 @@ func changeTickets[B any](s *Server, w http.ResponseWriter, r *http.Request, do 
 		return
 	}
 	defer done()
-	out, err := do(ctx, body)
+	var out any
+	p, err := s.cfg.Tickets.Named(body.project())
+	if err == nil {
+		out, err = do(ctx, p, body)
+	}
 	if err != nil {
 		writeTrackerError(w, r, err)
 		return
@@ -154,12 +193,15 @@ func changeTickets[B any](s *Server, w http.ResponseWriter, r *http.Request, do 
 }
 
 type createBody struct {
+	inProject
 	Board string `json:"board"`
 	tracker.New
 }
 
 func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request) {
-	changeTickets(s, w, r, func(ctx context.Context, b createBody) (any, error) { return s.cfg.Tickets.Create(ctx, b.Board, b.New) })
+	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b createBody) (any, error) {
+		return p.Tickets().Create(ctx, b.Board, b.New)
+	})
 }
 
 // changeIn is a change as it comes in. A single value has to say both From and To: one that is left
@@ -184,13 +226,14 @@ func (c changeIn) change() (tracker.Change, error) {
 }
 
 type changeBody struct {
+	inProject
 	Board     string     `json:"board"`
 	Changes   []changeIn `json:"changes"`
 	Confirmed []string   `json:"confirmed"`
 }
 
 func (s *Server) taskChange(w http.ResponseWriter, r *http.Request) {
-	changeTickets(s, w, r, func(ctx context.Context, b changeBody) (any, error) {
+	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b changeBody) (any, error) {
 		changes := make([]tracker.Change, 0, len(b.Changes))
 		for _, in := range b.Changes {
 			c, err := in.change()
@@ -199,30 +242,31 @@ func (s *Server) taskChange(w http.ResponseWriter, r *http.Request) {
 			}
 			changes = append(changes, c)
 		}
-		outcomes, err := s.cfg.Tickets.Change(ctx, b.Board, changes, b.Confirmed)
+		outcomes, err := p.Tickets().Change(ctx, b.Board, changes, b.Confirmed)
 		return map[string]any{"outcomes": outcomes}, err
 	})
 }
 
 type commentBody struct {
+	inProject
 	Board string `json:"board"`
 	Key   string `json:"key"`
 	Text  string `json:"text"`
 }
 
 func (s *Server) taskComment(w http.ResponseWriter, r *http.Request) {
-	changeTickets(s, w, r, func(ctx context.Context, b commentBody) (any, error) {
-		return map[string]any{}, s.cfg.Tickets.Comment(ctx, b.Board, b.Key, b.Text)
+	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b commentBody) (any, error) {
+		return map[string]any{}, p.Tickets().Comment(ctx, b.Board, b.Key, b.Text)
 	})
 }
 
-// actionsFor are the actions for the ticket. The prompt of one takes only what ticket_pattern
-// finds, so other keys have none.
-func (s *Server) actionsFor(board string, t tracker.Ticket) []actionChoice {
-	if pattern := s.cfg.Config.TicketPattern; pattern == nil || pattern.FindString(t.Key) != t.Key {
+// actionsFor are the actions for the ticket. The prompt of one takes only what the project's
+// pattern finds, so other keys have none.
+func (s *Server) actionsFor(p tracker.Project, board string, t tracker.Ticket) []actionChoice {
+	if !p.IsKey(t.Key) {
 		return []actionChoice{}
 	}
-	return choices(s.cfg.Config.Actions, board, t.Key, &t)
+	return choices(s.cfg.Config.Actions, []string{p.Name, board}, t.Key, &t)
 }
 
 // onBoard are the sessions that have not ended, by the ticket of one board that each is about.
@@ -251,19 +295,24 @@ func (o onBoard) withTheirs(items []tracker.Ticket) []tracker.Ticket {
 	return items
 }
 
-func (s *Server) sessionsOn(board string) (onBoard, error) {
+func (s *Server) sessionsOn(p tracker.Project, board string) (onBoard, error) {
 	out := onBoard{ids: map[string][]string{}}
 	rows, view, err := s.view()
 	if err != nil {
 		return out, err
 	}
+	find := s.cfg.Tickets.Finder()
 	for _, row := range rows {
+		// No source hears of a key of another project.
+		if of, _ := find(row.Cwd); row.State == store.StateDead || of.Name != p.Name {
+			continue
+		}
 		key, home := view.About(row)
-		if row.State == store.StateDead || key == "" {
+		if key == "" {
 			continue
 		}
 		// Where all boards share one space, the ticket is on whichever shows it.
-		if on, _ := s.cfg.Tickets.Home(board, key, ""); on.Space != home.Space {
+		if on, _ := p.Home(board, key, ""); on.Space != home.Space {
 			continue
 		}
 		out.ids[key] = append(out.ids[key], row.ID)
@@ -272,7 +321,7 @@ func (s *Server) sessionsOn(board string) (onBoard, error) {
 		}
 		out.theirs = append(out.theirs, home.Ticket)
 		if epic := home.Epic.Key; epic != "" {
-			if above, _ := s.cfg.Tickets.Home(board, epic, ""); above.Ticket.Key != "" {
+			if above, _ := p.Home(board, epic, ""); above.Ticket.Key != "" {
 				out.theirs = append(out.theirs, above.Ticket)
 			}
 		}

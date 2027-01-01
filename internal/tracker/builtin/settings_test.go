@@ -58,8 +58,8 @@ func TestSettingsAreReadAndSaved(t *testing.T) {
 		"a board that moves": {"shop", with(t, next, "root", "/"), revision, tracker.SettingsInvalid, "root"},
 		"an old revision":    {"shop", next, was.Revision, tracker.SettingsChanged, ""},
 		"no such board":      {"other", next, revision, tracker.SettingsMissing, ""},
-		"a path":             {"../shop", next, revision, tracker.SettingsInvalid, ""},
-		"an option":          {"--help", next, revision, tracker.SettingsInvalid, ""},
+		"a path":             {"../shop", next, revision, tracker.SettingsMissing, ""},
+		"an option":          {"--help", next, revision, tracker.SettingsMissing, ""},
 	} {
 		var refused *tracker.SettingsError
 		if _, err := s.SaveSettings(ctx, one.board, one.text, one.revision, false); !errors.As(err, &refused) || refused.Code != one.code || refused.Key != one.key || refused.Message == "" {
@@ -120,5 +120,34 @@ func TestRefusedSettingsCanStillBeRead(t *testing.T) {
 	}
 	if found, err := s.ReadSettings(ctx, "shop"); err != nil || found.Error == nil || found.Error.Key != "typo" {
 		t.Errorf("%+v %v", found, err)
+	}
+}
+
+func TestTheSettingsOfAnotherProjectsBoardAreNotThere(t *testing.T) {
+	t.Parallel()
+	ctx, b := context.Background(), newBoards(t)
+	mine, _ := b.add("shop", true), b.add("office", true)
+	all := b.source()
+	theirs, err := all.ReadSettings(ctx, "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := b.source()
+	s.Owns = func(root string) bool { return root == mine }
+	if _, err := s.ReadSettings(ctx, "shop"); err != nil {
+		t.Error(err)
+	}
+	var refused *tracker.SettingsError
+	if _, err := s.ReadSettings(ctx, "office"); !errors.As(err, &refused) || refused.Code != tracker.SettingsMissing {
+		t.Error(err)
+	}
+	next := with(t, *theirs.Text, "backup", map[string]any{"keep": 2})
+	for _, check := range []bool{true, false} {
+		if _, err := s.SaveSettings(ctx, "office", next, theirs.Revision, check); !errors.As(err, &refused) || refused.Code != tracker.SettingsMissing {
+			t.Error(err)
+		}
+	}
+	if now, _ := all.ReadSettings(ctx, "office"); now.Revision != theirs.Revision {
+		t.Error("the settings of another project were changed")
 	}
 }

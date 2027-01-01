@@ -48,7 +48,9 @@ type Config struct {
 	DefaultAgent string
 	// Shell is what a session without an agent runs.
 	Shell []string
-	Tasks Tasks
+	// OldTasks is the block that once named one source for the whole app. It does nothing; its token
+	// is still kept from the sessions.
+	OldTasks Tasks
 	// Experimental turns on what is not tested enough to be offered.
 	Experimental Experimental
 	Projects     map[string]Project
@@ -78,7 +80,7 @@ type Config struct {
 	Given []string
 }
 
-// Tasks says where tickets come from.
+// Tasks says where the tickets of a project come from.
 type Tasks struct {
 	Mode string
 	Site string // an https origin
@@ -90,6 +92,11 @@ type Tasks struct {
 	// Boards are the projects of Jira or the repositories of GitHub that the page offers beside
 	// the user's own tickets.
 	Boards []string
+	// OnlyBoards says that no ticket outside Boards is one of the project. Without it the user asked for others
+	// too, by a query or by naming no board.
+	OnlyBoards bool
+	// Pattern finds the keys of the project's tickets in the names of its sessions.
+	Pattern *regexp.Regexp
 	// Write lets the pages change tickets in Jira and on GitHub.
 	Write bool
 	// StartMoves moves a ticket to In Progress when the user starts a session from it.
@@ -98,13 +105,13 @@ type Tasks struct {
 
 // Experimental holds the features that are off unless the file turns them on.
 type Experimental struct {
-	// Jira allows tasks.mode jira, and GitHub tasks.mode github.
+	// Jira allows a project's tasks.mode jira, and GitHub github.
 	Jira, GitHub bool
-	// Tasks allows the ticket board: helmyard tasks, helmyard taskctl and tasks.mode builtin.
+	// Tasks allows the ticket board: helmyard tasks, helmyard taskctl and a project's tasks.mode builtin.
 	Tasks bool
 }
 
-// Modes are the values of tasks.mode that are switched on, beside off. Without any, nothing of
+// Modes are the values of a project's tasks.mode that are switched on, beside off. Without any, nothing of
 // tickets and their actions is there.
 func (e Experimental) Modes() (modes []string) {
 	for _, one := range e.switches() {
@@ -126,8 +133,21 @@ func (e Experimental) switches() []modeSwitch {
 	}
 }
 
-// Project says where a ticket's session opens.
-type Project struct{ Folder string }
+// Project is a folder to work in, and where its tickets come from, if it has any.
+type Project struct {
+	Folder string
+	Tasks  Tasks
+}
+
+// HasTasks reports that some project has a source of tickets.
+func (c *Config) HasTasks() bool {
+	for _, p := range c.Projects {
+		if p.Tasks.Mode != TasksOff {
+			return true
+		}
+	}
+	return false
+}
 
 // Recovery holds what happens after a reboot.
 type Recovery struct {
@@ -158,7 +178,6 @@ func defaults() *Config {
 		Agents:        []Agent{{Name: "claude", Harness: store.HarnessClaude}, {Name: "codex", Harness: store.HarnessCodex}},
 		DefaultAgent:  "claude",
 		Shell:         defaultShell(),
-		Tasks:         Tasks{Mode: TasksOff, MyTickets: defaultMyTickets},
 		GroupBy:       []string{"epic", "ticket", "parent_session", "folder"},
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,

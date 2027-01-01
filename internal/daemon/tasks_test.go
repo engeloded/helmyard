@@ -28,13 +28,13 @@ func TestGitHubThroughTheDaemon(t *testing.T) {
 		*w = ghtest.World{Login: "ann", Users: []string{"ann"}, Repos: []*ghtest.Repo{{Name: "demo/shop", Permission: "WRITE"}},
 			Issues: []*ghtest.Issue{{Repo: "demo/shop", Number: 4, Title: "marker-title", People: []string{"ann"}, Updated: "2026-01-01T00:00:04Z"}}}
 	}))
-	r.tasks("experimental: {github: true}\ntasks: {mode: github, boards: [demo/shop]}\n")
+	r.tasks("experimental: {github: true}\nprojects: {shop: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: github, boards: [demo/shop]}}}\n")
 	d, stop := r.serve()
 	defer stop()
-	if _, raw := r.get(d, "/api/tasks"); !strings.Contains(raw, `"id":"demo/shop"`) || strings.Contains(raw, `"problem"`) {
+	if _, raw := r.get(d, "/api/tasks?project=shop"); !strings.Contains(raw, `"id":"demo/shop"`) || strings.Contains(raw, `"problem"`) {
 		t.Error(raw)
 	}
-	if _, raw := r.get(d, "/api/tasks/tickets?board=demo/shop"); !strings.Contains(raw, "marker-title") {
+	if _, raw := r.get(d, "/api/tasks/tickets?project=shop&board=demo/shop"); !strings.Contains(raw, "marker-title") {
 		t.Error(raw)
 	}
 	r.check(ghtest.Update(world, func(w *ghtest.World) {
@@ -67,19 +67,19 @@ func TestHelmyardTasksThroughTheDaemon(t *testing.T) {
 			t.Fatalf("%q: %v %s", args, err, out)
 		}
 	}
-	r.tasks("experimental: {tasks: true}\ntasks: {mode: builtin}\n")
+	r.tasks("experimental: {tasks: true}\nprojects: {store: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: builtin}}}\n")
 	d, stop := r.serve()
 	defer stop()
 	_, err = d.Store().CreateLaunch(store.Session{ID: "a", Agent: "wrapped", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk,
 		Cwd: work, TmuxSession: "helmyard-a", ConversationID: "c", TicketKey: "SHOP-001"},
 		store.Run{ID: "run", SessionID: "a", Kind: store.RunLaunch, Argv: []string{"claude"}, ConversationID: "c"})
 	r.check(err)
-	_, raw := r.get(d, "/api/tasks/tickets?board=shop")
+	_, raw := r.get(d, "/api/tasks/tickets?project=store&board=shop")
 	if !strings.Contains(raw, "marker-title") || !strings.Contains(raw, `"session_ids":["a"]`) {
 		t.Error(raw)
 	}
 	r.waitFor("the ticket's title on its group", func() bool {
 		_, raw := r.get(d, "/api/sessions/derived")
-		return strings.Contains(raw, `"key":"ticket:shop/SHOP-001"`) && strings.Contains(raw, `"title":"marker-title"`)
+		return strings.Contains(raw, `"key":"ticket:store/shop/SHOP-001"`) && strings.Contains(raw, `"title":"marker-title"`)
 	})
 }

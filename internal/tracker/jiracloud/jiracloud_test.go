@@ -347,3 +347,27 @@ func TestMarkdown(t *testing.T) {
 		t.Errorf("a very deep text: %q", got)
 	}
 }
+
+// With only the named projects of Jira, a ticket of another one is not there, also by the key that it had before.
+func TestOnlyTheTicketsOfTheProject(t *testing.T) {
+	fake := newFake(t)
+	fake.Put(jiratest.Ticket{Key: "OTHER-1", Title: "Theirs", Type: "Task"}, jiratest.Ticket{Key: "SHOP-90", Title: "Goes away", Type: "Task"})
+	fake.Move("SHOP-90", "OTHER-90")
+	s := newSource(t, fake, true)
+	s.Only = true
+	ctx := context.Background()
+	if home, ok := s.Home("", "OTHER-1", ""); ok || home.Board != "" {
+		t.Errorf("%+v", home)
+	}
+	for _, key := range []string{"OTHER-1", "SHOP-90"} {
+		if d, err := s.Read(ctx, mine, key); err == nil {
+			t.Errorf("%s: read %+v", key, d)
+		}
+		if out, err := s.Change(ctx, mine, []tracker.Change{{Key: key, Field: tracker.FieldTitle, From: "Goes away", To: "Mine"}}, nil); err != nil || out[0].Done || out[0].Error == "" {
+			t.Errorf("%s: %+v, %v", key, out, err)
+		}
+		if err := s.Comment(ctx, mine, key, "x"); err == nil {
+			t.Errorf("%s: commented", key)
+		}
+	}
+}

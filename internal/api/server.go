@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -107,8 +108,8 @@ type Config struct {
 	Push Push
 	// Photos keeps the pictures put into terminals.
 	Photos PhotoStore
-	// Tickets is what keeps the tickets, nil when tasks are off.
-	Tickets tracker.Source
+	// Tickets are the projects with what keeps the tickets of each, nil when none has any.
+	Tickets *tracker.Projects
 	// Mail holds the messages between sessions.
 	Mail Mail
 	// Programs finds a program as a session would; nil leaves that unchecked.
@@ -132,7 +133,6 @@ type Config struct {
 // Server is the API.
 type Server struct {
 	cfg         Config
-	keeper      tracker.SettingsKeeper // nil where the boards have no settings here
 	handler     http.Handler
 	gate        gate
 	feed        feed
@@ -165,14 +165,10 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Config == nil || cfg.Store == nil || cfg.Supervisor == nil || cfg.Recovery == nil || cfg.Waits == nil || cfg.Bell == nil || cfg.Mail == nil || cfg.BrowserHost == "" || cfg.ConfigPath == "" {
 		return nil, errors.New("api: incomplete configuration")
 	}
-	if (cfg.Config.Tasks.Mode == config.TasksOff) != (cfg.Tickets == nil) {
-		return nil, errors.New("api: tickets are needed exactly when tasks are on")
+	if cfg.Config.HasTasks() != (len(cfg.Tickets.WithTickets()) > 0) {
+		return nil, errors.New("api: tickets are needed exactly when a project has tasks")
 	}
-	keeper, _ := cfg.Tickets.(tracker.SettingsKeeper) // the guard would hide it
-	if cfg.Tickets != nil {
-		cfg.Tickets = tracker.Guard{Source: cfg.Tickets}
-	}
-	s := &Server{cfg: cfg, keeper: keeper, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
+	s := &Server{cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
 	s.feed.snapshot = emptySnapshot()
 	s.codes.now = time.Now
 	if cfg.DataDir != "" {
@@ -263,8 +259,8 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	}
 	table["GET /api/sessions/{id}/transcript"] = tokenOnly(s.transcript)
 	table["GET /api/sessions/{id}/screen"] = tokenOnly(s.screen)
-	// With tasks off these do not exist.
-	if s.cfg.Tickets != nil {
+	// Without tickets in any project these do not exist.
+	if s.cfg.Config.HasTasks() {
 		table["GET /api/actions"] = s.actions
 		table["POST /api/actions/{name}/prompt"] = s.actionPrompt
 		maps.Copy(table, s.tasksTable())
@@ -396,17 +392,22 @@ func (s *Server) view() ([]store.Session, *overview.View, error) {
 
 func (s *Server) rules() overview.Rules {
 	c := s.cfg.Config
-	rules := overview.Rules{GroupBy: c.GroupBy, Pattern: c.TicketPattern}
-	if s.cfg.Tickets == nil {
-		return rules
-	}
+	find := s.cfg.Tickets.Finder()
+	rules := overview.Rules{GroupBy: c.GroupBy, Pattern: func(folder string) *regexp.Regexp {
+		if p, ok := find(folder); ok {
+			return p.Pattern
+		}
+		return c.TicketPattern
+	}}
 	// One view asks for the same key again and again, and each is used by one request only.
 	known := map[[2]string]tracker.Home{}
 	rules.Ticket = func(key, folder string) tracker.Home {
 		at := [2]string{key, folder}
 		home, ok := known[at]
 		if !ok {
-			home, _ = s.cfg.Tickets.Home("", key, folder)
+			if p, ok := find(folder); ok {
+				home, _ = p.Home("", key, folder)
+			}
 			known[at] = home
 		}
 		return home

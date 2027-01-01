@@ -21,7 +21,7 @@ tasks:
 `helmyard tasks install` and a project (`helmyard taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` finds the
 keys in the names of sessions, and is `owner/repo#12` by default with `github`.
 
-**Starting a session can move the ticket.** With `tasks.start_moves_ticket: true`, off by default, a ticket that waits goes to In Progress once
+**Starting a session can move the ticket.** With `start_moves_ticket: true` in the `tasks` of a project, off by default, a ticket that waits goes to In Progress once
 you have started a session from it on the page. It goes to the status of that name, else to the only one that means work under way; with several
 it stays. One that is under way or closed stays too. Off, the source is not even asked. Jira needs `write` as well. GitHub issues have no such
 status, and a board that can only be read here is not changed: the page says so. As with every change in Jira, somebody else can be faster in
@@ -61,7 +61,7 @@ tickets read anew), and `POST
 /api/tasks/create`, `/change` and `/comment`. With `tasks.mode: off` there is none of it.
 
 A source whose boards have settings of their own is also a `SettingsKeeper` (`settings.go`). Then there are `GET` and `PUT /api/tasks/settings` and
-`POST /api/tasks/settings/check`, and the board says `settings`. `POST /api/tasks/started` is what the page tells after a start.
+`POST /api/tasks/settings/check`, and the board says `settings`. `POST /api/tasks/started` is what the page tells after a start. All of them name the project too, and the board of another project is not found.
 
 ## Changes and conflicts
 

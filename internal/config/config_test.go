@@ -62,8 +62,8 @@ func TestExample(t *testing.T) {
 	if other.APIKey == nil || other.APIKey.Env != "OTHER_API_KEY" || other.BaseURL != "https://example.com/anthropic" {
 		t.Errorf("other %+v", other)
 	}
-	if c.DefaultAgent != "claude-work" || c.Tasks.Mode != TasksJira || c.Tasks.Token.File != "/home/someone/.config/helmyard/jira-token" {
-		t.Errorf("default %q tasks %+v", c.DefaultAgent, c.Tasks)
+	if c.DefaultAgent != "claude-work" || c.Projects["PROJ"].Tasks.Mode != TasksJira || c.Projects["PROJ"].Tasks.Token.File != "/home/someone/.config/helmyard/jira-token" {
+		t.Errorf("default %q tasks %+v", c.DefaultAgent, c.Projects)
 	}
 	if c.Projects["PROJ"].Folder != "/home/someone/code/main-app" || !slices.Equal(c.HookFolders, []string{"/home/someone/code"}) || !slices.Equal(c.ProjectOrder, []string{"PROJ"}) {
 		t.Errorf("folders %v %v", c.Projects, c.HookFolders)
@@ -116,7 +116,7 @@ func TestNoConfig(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		if len(c.Agents) != 2 || c.DefaultAgent != "claude" || c.Agents[1].Harness != store.HarnessCodex ||
-			c.Tasks.Mode != TasksOff || !c.TicketPattern.MatchString("AB-1") || c.Recovery.Default != store.RecoveryResume ||
+			c.HasTasks() || !c.TicketPattern.MatchString("AB-1") || c.Recovery.Default != store.RecoveryResume ||
 			c.Theme.Palette != "fern" {
 			t.Errorf("%s: %+v", name, c)
 		}
@@ -175,12 +175,12 @@ func TestBadFiles(t *testing.T) {
 		{"secret file relative", agent + "    api_key: {file: k}\n", "config.yaml:4: agents.a.api_key.file: needs an absolute path or ~/"},
 		{"secret command", agent + "    api_key: {command: []}\n", "config.yaml:4: agents.a.api_key.command: is empty"},
 		{"secret env name", agent + "    api_key: {env: a-b}\n", "config.yaml:4: agents.a.api_key.env: is not the name of a variable"},
-		{"a board that is no project", "experimental: {jira: true}\ntasks: {mode: jira, site: \"https://x.example\", email: a@b.example, token: {env: T}, boards: [AB, \"a b\"]}\n", "config.yaml:2: tasks.boards: \"a b\" is not the key of a project, such as AB"},
-		{"a board that is no repository", "experimental: {github: true}\ntasks: {mode: github, boards: [shop]}\n", "config.yaml:2: tasks.boards: \"shop\" is not a repository, such as owner/repo"},
-		{"a board twice", "experimental: {github: true}\ntasks: {mode: github, boards: [a/b, a/b]}\n", "config.yaml:2: tasks.boards: \"a/b\" is there twice"},
-		{"mode", "tasks: {mode: x}\n", "config.yaml:1: tasks.mode: \"x\" is not one of off, jira"},
-		{"jira needs", "tasks: {mode: jira}\nexperimental: {jira: true}\n", "config.yaml:1: tasks.site: jira needs it"},
-		{"jira http", "tasks: {mode: jira, site: \"http://x\", email: a@b, token: {env: T}}\nexperimental: {jira: true}\n", "config.yaml:1: tasks.site: needs an https URL"},
+		{"a board that is no project", "experimental: {jira: true}\nprojects: {p: {folder: /w/p, tasks: {mode: jira, site: \"https://x.example\", email: a@b.example, token: {env: T}, boards: [AB, \"a b\"]}}}\n", "config.yaml:2: projects.p.tasks.boards: \"a b\" is not the key of a project, such as AB"},
+		{"a board that is no repository", "experimental: {github: true}\nprojects: {p: {folder: /w/p, tasks: {mode: github, boards: [shop]}}}\n", "config.yaml:2: projects.p.tasks.boards: \"shop\" is not a repository, such as owner/repo"},
+		{"a board twice", "experimental: {github: true}\nprojects: {p: {folder: /w/p, tasks: {mode: github, boards: [a/b, a/b]}}}\n", "config.yaml:2: projects.p.tasks.boards: \"a/b\" is there twice"},
+		{"mode", "projects: {p: {folder: /w/p, tasks: {mode: x}}}\n", "config.yaml:1: projects.p.tasks.mode: \"x\" is not one of off, jira"},
+		{"jira needs", "projects: {p: {folder: /w/p, tasks: {mode: jira}}}\nexperimental: {jira: true}\n", "config.yaml:1: projects.p.tasks.site: jira needs it"},
+		{"jira http", "projects: {p: {folder: /w/p, tasks: {mode: jira, site: \"http://x\", email: a@b, token: {env: T}}}}\nexperimental: {jira: true}\n", "config.yaml:1: projects.p.tasks.site: needs an https URL"},
 		{"project folder", "projects: {P: {folder: code}}\n", "config.yaml:1: projects.P.folder: needs an absolute path or ~/"},
 		{"action agent", "actions:\n  a: {agent: nobody}\n", "config.yaml:2: actions.a.agent: no agent \"nobody\""},
 		{"placeholder", "actions:\n  a: {prompt: \"{summary}\"}\n", "config.yaml:2: actions.a.prompt: unknown placeholder {summary}"},

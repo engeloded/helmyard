@@ -14,6 +14,7 @@ import (
 const inProgress = "In Progress"
 
 type startedBody struct {
+	inProject
 	Board string `json:"board"`
 	Key   string `json:"key"`
 }
@@ -29,13 +30,13 @@ type startedMove struct {
 }
 
 // taskStarted moves a ticket to In Progress, once the page has started a session from it. With
-// tasks.start_moves_ticket off it does not even ask the source.
+// start_moves_ticket off in the project it does not even ask the source.
 func (s *Server) taskStarted(w http.ResponseWriter, r *http.Request) {
-	changeTickets(s, w, r, func(ctx context.Context, b startedBody) (any, error) {
-		if !s.cfg.Config.Tasks.StartMoves {
+	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b startedBody) (any, error) {
+		if !s.cfg.Config.Projects[p.Name].Tasks.StartMoves {
 			return startedMove{}, nil
 		}
-		return moveToDoing(ctx, s.cfg.Tickets, b.Board, b.Key)
+		return moveToDoing(ctx, p.Tickets(), b.Board, b.Key)
 	})
 }
 

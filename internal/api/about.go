@@ -48,8 +48,10 @@ type Related struct {
 type ticketHead struct {
 	Key   string `json:"key"`
 	Title string `json:"title,omitempty"`
-	Board string `json:"board,omitempty"`
-	URL   string `json:"url,omitempty"`
+	// Project and Board say where it is.
+	Project string `json:"project,omitempty"`
+	Board   string `json:"board,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 func (s *Server) about(w http.ResponseWriter, r *http.Request) {
@@ -181,5 +183,5 @@ func (s *Server) ticketOf(row store.Session) *ticketHead {
 	if key == "" {
 		return nil
 	}
-	return &ticketHead{Key: key, Title: home.Ticket.Title, Board: home.Board, URL: home.Ticket.URL}
+	return &ticketHead{Key: key, Title: home.Ticket.Title, Project: home.Project, Board: home.Board, URL: home.Ticket.URL}
 }

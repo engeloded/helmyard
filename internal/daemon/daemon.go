@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -95,7 +96,7 @@ type Daemon struct {
 	bell       *notifier.InApp
 	mail       *mail.Room
 	rules      overview.Rules
-	jira       *jira.Cache // nil unless the tickets are in Jira
+	jira       []*jira.Cache // one for each project with its tickets in Jira
 	api        *api.Server
 	updates    *update.Watcher  // nil for a build from the source
 	publisher  *tasks.Publisher // nil without the ticket engine, or when it is off
@@ -248,7 +249,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	d.notifier = notifier.New(notifier.Config{
 		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"),
 	})
-	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
+	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: func(string) *regexp.Regexp { return opts.Config.TicketPattern }}
 	tickets, err := d.tasks(opts)
 	if err != nil {
 		return err

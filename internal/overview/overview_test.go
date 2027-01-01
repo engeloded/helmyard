@@ -30,7 +30,7 @@ func ticket(k string) func(*store.Session) {
 func dead(s *store.Session) { s.State = store.StateDead }
 
 func view(by []string, rows ...store.Session) *View {
-	return New(rows, Rules{GroupBy: by, Pattern: pattern})
+	return New(rows, Rules{GroupBy: by, Pattern: everywhere})
 }
 
 var all = []string{"epic", "ticket", "parent_session", "folder"}
@@ -126,3 +126,5 @@ func TestGroupsCountAndOrder(t *testing.T) {
 		t.Errorf("%+v", g)
 	}
 }
+
+func everywhere(string) *regexp.Regexp { return pattern }
