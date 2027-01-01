@@ -111,7 +111,7 @@ export function OwnSettings({ agents, disabled, chosen, onChoose }: Props) {
         <p className="max-w-prose text-sm text-muted-foreground">They hold for every session on this machine, also outside SessionBay. A project’s own settings count more.</p>
       </div>
 
-      {!config && !failure && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Asking the agents for their settings…</p>}
+      {!config && !failure && <p className="py-10 text-center text-sm text-muted-foreground">Asking the agents for their settings…</p>}
       {failure && (
         <Alert className="space-y-2">
           <p>{failure}</p>

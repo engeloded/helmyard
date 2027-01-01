@@ -92,7 +92,7 @@ export function SetupPage() {
   usePageTitle('Setup')
   const { info, file, settings, draft, setDraft, failure, saving, outcome } = setup
 
-  let body: ReactNode = <p className="animate-pulse py-10 text-center text-muted-foreground">Looking around…</p>
+  let body: ReactNode = <p className="py-10 text-center text-muted-foreground">Looking around…</p>
   let wrong = ''
   if (file && !settings) {
     body = <p className="break-words">The configuration cannot be changed from here: {file.withheld ?? 'it is not valid'}. Its file is {file.path}. The Settings say more.</p>
@@ -124,7 +124,7 @@ export function SetupPage() {
     } else if (name.startsWith('Hooks')) {
       body = (
         <div className="space-y-5">
-          {!hooks.items && !hooks.failure && <p className="animate-pulse text-muted-foreground">Looking at the hooks…</p>}
+          {!hooks.items && !hooks.failure && <p className="text-muted-foreground">Looking at the hooks…</p>}
           <AgentHooks hooks={hooks} />
           {hooksDone && <p>The hooks are in place, so SessionBay can tell when an agent needs you.</p>}
           {hasEditor && <EditorSetup editor={editor} />}

@@ -43,6 +43,14 @@ describe('status-box-lint', () => {
     expect(message).toMatch(/Bad\.tsx:1 .*Alert or Badge .*docs\/design\.md/)
   })
 
+  it('fails on something that pulses', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'pulse-'))
+    writeFileSync(path.join(dir, 'Bad.tsx'), '<p className="animate-pulse">Loading</p>')
+    const [message] = lintStatusBoxes(dir)
+    rmSync(dir, { recursive: true })
+    expect(message).toMatch(/Bad\.tsx:1 pulses/)
+  })
+
   it('fails on a state that looks its own way', () => {
     const { looks } = findInSource('Example.tsx', '<><StateDot tone="live" label="" /><Badge variant="news">finished</Badge></>')
     expect(looks).toHaveLength(2)

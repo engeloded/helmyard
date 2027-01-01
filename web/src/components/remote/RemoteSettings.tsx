@@ -40,7 +40,7 @@ export function RemoteSettings({ allowed = [], toast, onRestarted, way, onWayUse
               The address could not be read: {error}
             </p>
           ) : (
-            <p className="animate-pulse text-muted-foreground">Loading the address…</p>
+            <p className="text-muted-foreground">Loading the address…</p>
           )}
         </Pane>
       </Panel>

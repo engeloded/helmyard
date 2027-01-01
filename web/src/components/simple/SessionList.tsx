@@ -158,7 +158,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
             )}
           </div>
         )}
-        {!snapshot && <p className="animate-pulse px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
+        {!snapshot && <p className="px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
       </div>
     </div>
   )

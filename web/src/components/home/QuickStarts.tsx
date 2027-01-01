@@ -21,7 +21,7 @@ export function QuickStarts({ starters, folder, place, quick, large }: { starter
             disabled={quick.busy !== ''}
             onClick={() => void quick.start(starter, folder)}
           >
-            <Icon aria-hidden="true" className={cn('h-3.5 w-3.5', starting && 'animate-pulse')} />
+            <Icon aria-hidden="true" className={cn('h-3.5 w-3.5', starting && 'opacity-50')} />
             {starting ? 'Starting…' : starter.label}
           </Button>
         )

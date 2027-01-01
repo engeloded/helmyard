@@ -78,7 +78,7 @@ export function PullsPage() {
               The pull requests could not be read: {error}
             </Alert>
           )}
-          {!list && !error && <Quiet className="animate-pulse">Loading…</Quiet>}
+          {!list && !error && <Quiet>Loading…</Quiet>}
           {list?.status === 'off' && (
             <Invite title="Your pull requests, at a glance">
               <p>{ASKS_GITHUB}</p>
@@ -113,7 +113,7 @@ export function PullsPage() {
                   />
                 </div>
               )}
-              {isFirst && <Quiet className="animate-pulse">Reading your pull requests…</Quiet>}
+              {isFirst && <Quiet>Reading your pull requests…</Quiet>}
               {!isFirst && list.fetched_at && list.items.length === 0 && <Invite title="All clear">You have no open pull requests.</Invite>}
               {list.items.length > 0 && sections.length === 0 && <Quiet>No pull request matches the filter.</Quiet>}
               {sections.map(({ key, title, pulls }) => (

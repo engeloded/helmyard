@@ -231,7 +231,7 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
       <CardContent className="px-3 py-2.5 space-y-1">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            {finished ? <StateDot {...LOOKS.finished} /> : <Icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', isPull ? pullTone : tone, !isPull && 'animate-pulse')} />}
+            {finished ? <StateDot {...LOOKS.finished} /> : <Icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', isPull ? pullTone : tone)} />}
             <span className={cn('truncate text-xs font-semibold', loud)}>{item.title || (finished ? 'Finished' : 'Needs you')}</span>
           </div>
           <Tip label="Dismiss notification">

@@ -98,16 +98,28 @@ const sources = (dir) =>
     return /\.tsx?$/.test(entry) && !/\.test\.tsx?$/.test(entry) ? [full] : [];
   });
 
-/** Every hand-made box and look under src, as the messages the check prints. */
+/** What moves to say that something is busy: nothing pulses (docs/design.md). A spinner is the one exception. */
+export const PULSES = /\banimate-(pulse|ping|bounce)\b/;
+
+const pulses = (dir) =>
+  readdirSync(dir).flatMap((entry) => {
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) return entry === "__tests__" ? [] : pulses(full);
+    if (!/\.tsx?$/.test(entry)) return [];
+    return readFileSync(full, "utf8").split("\n").flatMap((line, i) => (PULSES.test(line) ? [{ file: full, line: i + 1 }] : []));
+  });
+
+/** Every hand-made box, look and pulse under src, as the messages the check prints. */
 export function lintStatusBoxes(src) {
-  return sources(src).flatMap((file) => {
+  const moving = pulses(src).map((hit) => `${path.relative(src, hit.file)}:${hit.line} pulses: nothing moves but a small spinner while something is waited for (docs/design.md)`);
+  return moving.concat(sources(src).flatMap((file) => {
     const { boxes, looks } = findInSource(file, readFileSync(file, "utf8"));
     const at = (hit) => `${path.relative(src, file)}:${hit.line}`;
     return [
       ...boxes.map((hit) => `${at(hit)} makes a status box by hand: use Alert or Badge from components/ui (docs/design.md): ${hit.classes}`),
       ...looks.map((hit) => `${at(hit)} says the look of a state itself: take it from LOOKS in lib/sessionState.ts (docs/design.md): ${hit.classes}`),
     ];
-  });
+  }));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

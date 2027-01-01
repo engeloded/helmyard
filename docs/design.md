@@ -12,7 +12,8 @@ water. The scene gives the mood. Everything in front of it is calm, readable and
    it there.
 3. **Every theme, day and night.** Nothing is done before it was seen in a light and a dark theme, on desktop and phone.
 4. **Colour is never alone.** A state also has a word, an icon or a shape of its own.
-5. **Still.** Nothing moves by itself. Motion only answers what the user does, and respects reduced motion.
+5. **Still.** Nothing moves by itself, and nothing pulses **(checked)**. Motion only answers what the user does, and respects
+   reduced motion. The one exception is a small spinner while something is really being waited for.
 
 ## What colours mean
 
@@ -57,6 +58,7 @@ not in each page **(checked)**.
   user and a row of a diff are not banners. Say what happened, then what to do. At most one button that stands out.
 - **Toast**: the result of what the user just did. What needs a decision is an Alert or a dialog, not a toast.
 - **Button**: one `primary` in a view. Its words say what happens: "Delete session", not "OK".
+- **Loading**: plain words in `muted-foreground`, or a small spinner. No skeleton or text that pulses.
 - **Counts** are plain `muted` numbers. Only a count of what needs the user is amber.
 - **Empty states**: one line that says what will be here, and one thing to do. A full page may show `BayShore` behind it.
 - **Groups and lists**: a group heading is small `muted-foreground` text. Groups are told apart by room and a heading, not by
@@ -82,6 +84,8 @@ not in each page **(checked)**.
 - Never behind a conversation, a terminal, the Browser, the editor, a question or an approval.
 - It takes only room that is empty. It never moves a control, adds a scroll bar or makes a list shorter.
 - Words on it stand on a surface or in a place that the scene leaves free.
+- On a work page it stands back: it is the sky of the title and is gone below it, so that nothing is drawn behind what is
+  read.
 - Paper and Graphite have no scene, and nothing may depend on it.
 - It carries two facts: boats are open sessions, and the lamp is lit while something needs the user. Add no third.
 

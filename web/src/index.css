@@ -310,10 +310,10 @@
         --input: 217 24% 44%;
         --ring: 163 46% 76%;
         --destructive-text: 356 95% 87%;
-        --success: 163 46% 76%;
-        --success-foreground: 163 60% 7%;
-        --success-soft: 186 36% 20%;
-        --success-border: 186 26% 40%;
+        --success: 128 40% 74%;
+        --success-foreground: 128 60% 7%;
+        --success-soft: 140 28% 20%;
+        --success-border: 140 26% 40%;
         --warning-soft: 32 34% 20%;
         --warning-border: 32 45% 48%;
         --destructive: 356 63% 40%;
@@ -516,7 +516,7 @@
         --success-foreground: 0 0% 100%;
         --success-soft: 100 36% 84%;
         --success-border: 100 28% 56%;
-        --warning-soft: 40 68% 82%;
+        --warning-soft: 42 90% 87%;
         --warning-border: 40 62% 38%;
         --destructive: 12 72% 42%;
         --destructive-soft: 12 70% 92%;

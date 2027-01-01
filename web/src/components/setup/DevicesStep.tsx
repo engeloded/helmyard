@@ -13,7 +13,7 @@ interface Props {
  *  restarts the daemon, so the guided steps of the Settings do that after the setup. */
 export function DevicesStep({ status, failure, way, onChange }: Props) {
   if (failure) return <p className="break-words">The remote access could not be read: {failure.replace(/\.+$/, '')}. Go on, and set it up later under Settings &gt; Remote access.</p>
-  if (!status) return <p className="animate-pulse text-muted-foreground">Looking at the remote access…</p>
+  if (!status) return <p className="text-muted-foreground">Looking at the remote access…</p>
   if (status.way !== '') {
     return (
       <p className="break-words">

@@ -574,7 +574,7 @@ export function SessionDetailPage() {
       </Sheet>
       {server?.state === 'online' && serverTrouble(server) && <Alert variant="warning" size="compact" role="status" className="shrink-0 rounded-none border-x-0 border-t-0 py-1.5 text-xs">{serverTrouble(server)}</Alert>}
       {(loading || navigating) && !currentSession && (
-        <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
+        <div className="text-sm text-muted-foreground">Loading session…</div>
       )}
       {error && !navigating && (
         <div className="flex items-center gap-2 text-sm text-destructive-text">

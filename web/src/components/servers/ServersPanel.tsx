@@ -22,7 +22,7 @@ export function ServersPanel() {
           <h3 className="text-sm font-semibold">Connected servers</h3>
           <AddServer />
         </div>
-        {servers === undefined && <p className="animate-pulse px-1.5 py-4 text-sm text-muted-foreground">Loading…</p>}
+        {servers === undefined && <p className="px-1.5 py-4 text-sm text-muted-foreground">Loading…</p>}
         {servers?.length === 0 && (
           <p className="glass rounded-[1.375rem] p-4 text-sm text-muted-foreground">No servers yet. Add one to see its sessions here.</p>
         )}

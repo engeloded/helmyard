@@ -158,7 +158,7 @@ export function DevicesPanel({ toast }: { toast: ToastFn }) {
             The devices could not be read: {error}
           </p>
         )}
-        {!data && !error && <p className="animate-pulse py-3 text-sm text-muted-foreground">Loading the devices…</p>}
+        {!data && !error && <p className="py-3 text-sm text-muted-foreground">Loading the devices…</p>}
         {data && (
           <ul aria-label="Devices" className="divide-y divide-border">
             {sortLogins(data).map((login) => (

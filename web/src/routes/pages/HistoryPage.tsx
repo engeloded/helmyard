@@ -125,7 +125,7 @@ export function HistoryPage() {
           {error}
         </Alert>
       )}
-      {!data && !error && <Quiet className="animate-pulse">Loading…</Quiet>}
+      {!data && !error && <Quiet>Loading…</Quiet>}
       {data?.total === 0 && <Quiet>{filtered ? 'No session matches.' : 'There are no sessions yet.'}</Quiet>}
 
       {data?.left_out ? (

@@ -56,7 +56,7 @@ const SETS = [
 
 // Where the palette's own colour is a green, what the agent does and what went well share it. The words on
 // the badge tell them apart there.
-const GREEN = ["fern light", "fern dark", "lagoon light", "lagoon dark", "lichen light", "lichen dark", "bay dark"];
+const GREEN = ["fern light", "fern dark", "lagoon light", "lagoon dark", "lichen light", "lichen dark"];
 
 /** The least distance in OKLab between two status colours; about 0.02 is the least that is seen at all. */
 const APART = 0.04;

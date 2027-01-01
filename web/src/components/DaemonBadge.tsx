@@ -5,7 +5,7 @@ import { Tip } from '@/components/ui/tip'
 
 const LOOK = {
   up: { text: 'daemon up', className: 'text-success' },
-  checking: { text: 'checking the daemon', className: 'text-muted-foreground animate-pulse' },
+  checking: { text: 'checking the daemon', className: 'text-muted-foreground' },
   down: { text: 'daemon down', className: 'text-destructive-text' },
 } as const satisfies Record<DaemonStatus, unknown>
 

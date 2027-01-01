@@ -35,7 +35,7 @@ export function TailscaleSetup({ status, alsoAllowed, busy, toast, onSetUp, onCa
     <form onSubmit={submit} className="space-y-3" aria-busy={asking}>
       {onCancel && <Replaces status={status} alsoAllowed={alsoAllowed} />}
       <p>Tailscale makes a private network of your own devices. SessionBay gets an https address that only they can open.</p>
-      {!data && !failure && <p className="animate-pulse text-muted-foreground">Asking Tailscale…</p>}
+      {!data && !failure && <p className="text-muted-foreground">Asking Tailscale…</p>}
       {failure && <Refusal says={failure.says} reason={failure.reason} command={failure.command} way="tailscale" toast={toast} />}
       {data && !ready && <NextStep step={data} toast={toast} />}
       {ready && (

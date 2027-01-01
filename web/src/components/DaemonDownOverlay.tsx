@@ -26,7 +26,7 @@ export function DaemonDownOverlay({ lastContactAgo }: Props) {
           Start the daemon and this page will automatically reconnect.
         </p>
         <div className="flex gap-2 items-center text-muted-foreground text-xs">
-          <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground animate-pulse" />
+          <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground" />
           checking every 5s
         </div>
       </div>

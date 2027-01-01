@@ -51,7 +51,7 @@ export function TasksPage() {
           The tickets could not be read: {error}
         </Alert>
       )}
-      {(list ? firstLoad(list) : !error) && <p className={`animate-pulse ${note}`}>Loading tickets…</p>}
+      {(list ? firstLoad(list) : !error) && <p className={note}>Loading tickets…</p>}
       {list && (
         <>
           <TicketsStatus list={list} asking={asking} onTryAgain={() => void tryAgain()} />
