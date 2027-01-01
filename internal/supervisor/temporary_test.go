@@ -61,6 +61,9 @@ func TestATemporarySessionGoesOn(t *testing.T) {
 				r.t.Fatal(err)
 			}
 		},
+		"a message is queued in it": func(_ *rig, _, transcript string) {
+			sayTo(transcript, `{"type":"queue-operation","operation":"enqueue","timestamp":"2099-01-01T11:00:00Z","content":"next"}`)
+		},
 		"something is typed in its box": func(r *rig, id, _ string) {
 			r.tmux("send-keys", "-t", "="+r.row(id).TmuxSession+":", "half a thought")
 			waitFor(r.t, "the draft", func() bool {

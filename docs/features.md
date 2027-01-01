@@ -118,6 +118,7 @@ as diffs. You can:
   because the next answer would cost more, Chat shows its question and changes nothing without your yes.
   A text that was typed in Terminal and not sent stays there with Claude, which then changes the model without that
   question. With Codex, send or delete the text first
+- see the model and permission mode that the agent has now, also when you changed them in the terminal during a turn
 - use the agent's own slash commands, skills and MCP server menu
 - follow its subagents and the commands it has running
 - edit an earlier message and go on from there
@@ -210,7 +211,8 @@ your machine from the phone first. [Remote access](remote-access.md) says how.
 ## Recovery
 
 After a reboot, Helmyard reopens the sessions that were open, each in the same conversation and with the model, effort and
-permission mode that it had last, also when you changed them in the terminal. By default they wait for you.
+permission mode that it had last, also when you changed them in the terminal. A Claude session on the default model stays on that
+model when the default changes. By default they wait for you.
 You can also have them told to go on (the words are yours to edit in the Settings or as `recovery.prompt`), be asked for
 each one, or leave them closed. This can be set for everything or for one session. An agent that crashed is listed with a
 Resume button and is never restarted behind your back.

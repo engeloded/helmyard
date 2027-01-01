@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -19,6 +20,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/engeloded/helmyard/internal/agentname"
+	"github.com/engeloded/helmyard/internal/claudemod"
 	"github.com/engeloded/helmyard/internal/envelope"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/procfs"
@@ -43,6 +45,12 @@ func TestMain(m *testing.M) {
 			// A version probe has no agent work to finish during the race runtime's exit delay.
 			must(syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", "2.1.358 (Claude Code)"}, os.Environ()))
 		}
+		if len(os.Args) > 3 && os.Args[3] == "plugin" {
+			if os.Getenv(noPluginsEnv) != "" {
+				must(errors.New("plugins are disabled by your organization"))
+			}
+			must(syscall.Exec("/bin/sh", []string{"sh", "-c", ":"}, os.Environ()))
+		}
 		fakeAgent(fakeClaude)
 	case "codex":
 		if len(os.Args) > 1 && os.Args[1] == "app-server" {
@@ -61,6 +69,8 @@ const (
 	childEnv    = "FAKE_CHILDREN" // the agent starts commands that leave its process tree
 	deafEnv     = "FAKE_DEAF"     // the agent takes a message and begins no turn
 	secretEnv   = "FAKE_SECRET"
+	// noPluginsEnv has a policy forbid the option for plugins.
+	noPluginsEnv = "FAKE_NO_PLUGINS"
 )
 
 // agentStart is what an agent logs when it starts.
@@ -73,6 +83,8 @@ type agentStart struct {
 	Path         string
 	Conversation string
 	ConfigDir    string
+	// ReportURL and ReportSecret are for the plugin.
+	ReportURL, ReportSecret string
 }
 
 func must(err error) {
@@ -92,6 +104,7 @@ func fakeAgent(converse func(args []string) string) {
 		PID: os.Getpid(), Args: os.Args[1:], Cwd: cwd, Session: os.Getenv("HELMYARD_SESSION_ID"), Run: os.Getenv("HELMYARD_RUN_ID"),
 		Secret: os.Getenv(secretEnv), Path: os.Getenv("PATH"), Conversation: converse(os.Args[1:]),
 		ConfigDir: os.Getenv("CLAUDE_CONFIG_DIR") + os.Getenv("CODEX_HOME"),
+		ReportURL: os.Getenv(claudemod.URLEnv), ReportSecret: os.Getenv(claudemod.SecretEnv),
 	}
 	if os.Getenv(childEnv) != "" {
 		must(detached("sleep", "3001"))

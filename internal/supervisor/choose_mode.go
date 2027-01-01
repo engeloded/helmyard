@@ -119,9 +119,9 @@ func (s *Supervisor) changeMode(ctx context.Context, id string, modes harness.Mo
 	}
 	result := change(ctx)
 	if result.Mode != "" { // also of a change that went wrong: it is what the agent has
-		s.noteSettings(ctx, c.to.row, func(set store.Settings) store.Settings {
-			set.PermissionMode = result.Mode
-			return set
+		s.noteSettings(ctx, c.to.row, func(seen settingsSeen) settingsSeen {
+			seen.PermissionMode = result.Mode
+			return seen
 		})
 	}
 	return result, nil
