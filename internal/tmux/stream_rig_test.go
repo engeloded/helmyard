@@ -193,7 +193,9 @@ func (r *streamRig) open(o StreamOptions) *page {
 	r.t.Helper()
 	s, err := r.Stream(context.Background(), "a", o)
 	if err != nil {
-		r.t.Fatal(err)
+		// A server that died and a session that ended read the same in the error.
+		left, lerr := r.ask(context.Background(), "list-sessions", "-F", "#{session_name} of server #{pid}")
+		r.t.Fatalf("%v; tmux then lists %q (%v)", err, left, lerr)
 	}
 	p := &page{r: r, id: r.e.open(int(o.Cols), int(o.Rows)), stream: s, gone: make(chan struct{})}
 	go p.follow()

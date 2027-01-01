@@ -92,6 +92,16 @@ for (const engine of [chromium, firefox, webkit]) {
       talk.agent('Yes.')
       print(talk.tmux, ['❯ The first of all', '', ...filler('long answer line', 6000)])
       const page = await viewer(browser, talk)
+      // Only when the end of the history is there and written is there a top to get to.
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const buffer = (window as any).__helmyardXterm.buffer.active
+            return Array.from({ length: buffer.length }, (_, row) => buffer.getLine(row).translateToString(true).trimEnd()).includes('  long answer line 6000')
+          }),
+        )
+        .toBe(true)
+      await page.evaluate(() => new Promise<void>((written) => (window as any).__helmyardXterm.write('', written)))
       await expect(up(page)).toBeDisabled()
       const mod = (await page.evaluate(() => /Mac/.test(navigator.platform))) ? 'Meta' : 'Control'
       // Nothing is known of it yet: the reader gets to the top, which loads the rest.
