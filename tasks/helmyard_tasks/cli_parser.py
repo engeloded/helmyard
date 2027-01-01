@@ -224,6 +224,10 @@ def _add_writes(sub, project: Project) -> None:
 def _add_reads(sub, project: Project) -> None:
     read = sub.add_parser("read", help="read a ticket by id")
     read.add_argument("ticket_id")
+    read.add_argument(
+        "--parts", action="store_true",
+        help="with --json: the author's text without heading and table, and whether it can be edited, instead of the document",
+    )
 
     listing = sub.add_parser("list", help="list tickets")
     listing.add_argument("--include-archived", action="store_true", help="include Done and Rejected tickets")
@@ -262,7 +266,8 @@ def _add_reads(sub, project: Project) -> None:
     graph.add_argument("--ticket-id", help="the same for one ticket")
     graph.add_argument("--direction", default="both", choices=DIRECTIONS)
 
-    sub.add_parser("board-snapshot", help="every ticket with its blockers and bundled tickets, in one read")
+    snapshot = sub.add_parser("board-snapshot", help="every ticket with its blockers and bundled tickets, in one read")
+    snapshot.add_argument("--no-text", action="store_true", help="with --json: without the texts, and with the dependencies")
     sub.add_parser("board", help="count tickets by status, priority, component and effort")
     sub.add_parser("status", help="the same as board")
 

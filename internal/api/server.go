@@ -28,6 +28,7 @@ import (
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tracker"
 )
 
 const (
@@ -106,8 +107,8 @@ type Config struct {
 	Push Push
 	// Photos keeps the pictures put into terminals.
 	Photos PhotoStore
-	// Tickets is nil when tasks are off.
-	Tickets Tickets
+	// Tickets is what keeps the tickets, nil when tasks are off.
+	Tickets tracker.Source
 	// Mail holds the messages between sessions.
 	Mail Mail
 	// Programs finds a program as a session would; nil leaves that unchecked.
@@ -165,6 +166,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if (cfg.Config.Tasks.Mode == config.TasksOff) != (cfg.Tickets == nil) {
 		return nil, errors.New("api: tickets are needed exactly when tasks are on")
+	}
+	if cfg.Tickets != nil {
+		cfg.Tickets = tracker.Guard{Source: cfg.Tickets}
 	}
 	s := &Server{cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
 	s.feed.snapshot = emptySnapshot()
@@ -261,8 +265,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	if s.cfg.Tickets != nil {
 		table["GET /api/actions"] = s.actions
 		table["POST /api/actions/{name}/prompt"] = s.actionPrompt
-		table["GET /api/tickets"] = s.tickets
-		table["POST /api/tickets/refresh"] = s.refreshTickets
+		maps.Copy(table, s.tasksTable())
 	}
 	return table
 }
@@ -391,8 +394,19 @@ func (s *Server) view() ([]store.Session, *overview.View, error) {
 func (s *Server) rules() overview.Rules {
 	c := s.cfg.Config
 	rules := overview.Rules{GroupBy: c.GroupBy, Pattern: c.TicketPattern}
-	if s.cfg.Tickets != nil {
-		rules.Site, rules.Ticket = c.Tasks.Site, s.cfg.Tickets.State().Describe
+	if s.cfg.Tickets == nil {
+		return rules
+	}
+	// One view asks for the same key again and again, and each is used by one request only.
+	known := map[[2]string]tracker.Home{}
+	rules.Ticket = func(key, folder string) tracker.Home {
+		at := [2]string{key, folder}
+		home, ok := known[at]
+		if !ok {
+			home, _ = s.cfg.Tickets.Home("", key, folder)
+			known[at] = home
+		}
+		return home
 	}
 	return rules
 }

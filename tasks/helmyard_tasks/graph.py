@@ -124,6 +124,15 @@ def build_graph(
     return {"nodes": nodes, "edges": edge_list}
 
 
+def direct_edges(ids: TicketIds, tickets: Iterable[Ticket]) -> list[dict[str, str]]:
+    """Each dependency on a ticket as ``{from, to, entry}``: *entry* is how the ticket has it, which
+    can carry a note. Free text is left out, and an id without a ticket is not."""
+    return [
+        {"from": ticket.id, "to": canonical_root(ids, entry), "entry": entry}
+        for ticket in tickets for entry in ticket.depends_on if ids.looks_like_id(entry)
+    ]
+
+
 def _forward_adjacency(ids: TicketIds, tickets_by_id: dict[str, Ticket]) -> dict[str, list[str]]:
     """Return ``{ticket id: [ids it depends on]}`` with canonical dep ids."""
     return {

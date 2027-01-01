@@ -219,6 +219,17 @@ func (s *Store) SetModel(id, model, effort string) (Session, error) {
 	return out, nil
 }
 
+// NoTicket stands for a ticket when the user said that the session is about none, whatever its name says.
+const NoTicket = "-"
+
+// SetTicket links the session to a ticket. An empty key says that it is about none.
+func (s *Store) SetTicket(id, key string) (Session, error) {
+	if key == "" {
+		key = NoTicket
+	}
+	return s.setField(id, "ticket_key", key)
+}
+
 // SetGroup puts the session in a group; an empty name takes it out.
 func (s *Store) SetGroup(id, group string) (Session, error) {
 	return s.setField(id, "group_name", nullable(group))

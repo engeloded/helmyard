@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/helmyard/internal/tracker"
 )
 
 // keyDigits is how long the numbers of the keys are that the pattern is tried with.
@@ -33,6 +35,28 @@ func (r *run) jira(ctx context.Context) {
 	if r.o.Config != nil {
 		r.add(neverMatch(r.o.Config, &state)...)
 	}
+}
+
+// tickets has the daemon ask the source for its boards, as the page does.
+func (r *run) tickets(ctx context.Context) {
+	var told struct {
+		Source tracker.About   `json:"source"`
+		Boards []tracker.Board `json:"boards"`
+	}
+	if err := r.call(ctx, http.MethodGet, "/api/tasks", nil, &told); err != nil {
+		r.add(Check{Area: "tickets", Level: Fail, Message: err.Error()})
+		return
+	}
+	names := []string{}
+	for _, b := range told.Boards {
+		if b.Problem != "" {
+			r.add(Check{Area: "tickets", Level: Warn, Message: b.Name + ": " + b.Problem})
+			continue
+		}
+		names = append(names, b.Name)
+	}
+	r.add(Check{Area: "tickets", Level: OK, Message: told.Source.Name + "; boards: " + cmp.Or(strings.Join(names, ", "), "none")})
+	r.add(neverMatch(r.o.Config, nil)...)
 }
 
 // neverMatch names the parts of actions that no ticket can meet. A label cannot be judged
@@ -70,7 +94,9 @@ func neverMatch(cfg *config.Config, state *JiraState) []Check {
 			judge("the site has no type", action.For.Type, among(state.Types))
 			judge("the site has no status", action.For.Status, among(state.Statuses))
 		}
-		judge("ticket_pattern matches no key of project", action.For.Project, func(project string) bool { return matchesKeys(cfg, project) })
+		if cfg.Tasks.Mode != config.TasksBuiltin { // there it can also be a project's name
+			judge("ticket_pattern matches no key of project", action.For.Project, func(project string) bool { return matchesKeys(cfg, project) })
+		}
 		area := "action " + action.Name
 		switch {
 		case len(dead) > 0:
@@ -89,9 +115,10 @@ func matchesKeys(cfg *config.Config, project string) bool {
 	}
 	for digits := 1; digits <= keyDigits; digits++ {
 		number, _ := strconv.Atoi("1234567"[:digits])
-		key := strings.ToUpper(project) + "-" + strconv.Itoa(number)
-		if cfg.TicketPattern.FindString(key) == key {
-			return true
+		for _, key := range []string{strings.ToUpper(project) + "-" + strconv.Itoa(number), project + "#" + strconv.Itoa(number)} {
+			if cfg.TicketPattern.FindString(key) == key {
+				return true
+			}
 		}
 	}
 	return false

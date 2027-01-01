@@ -19,6 +19,8 @@ import (
 
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tracker/github"
+	"github.com/engeloded/helmyard/internal/tracker/jiracloud"
 )
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -35,7 +37,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 		"default_agent": r.into(&c.DefaultAgent),
 		"shell":         func(n *yaml.Node, f field) { c.Shell = r.commandLine(n, f) },
 		"experimental": func(n *yaml.Node, f field) {
-			r.mapping(n, f, keys{"jira": r.flag(&c.Experimental.Jira), "tasks": r.flag(&c.Experimental.Tasks)})
+			r.mapping(n, f, keys{"jira": r.flag(&c.Experimental.Jira), "github": r.flag(&c.Experimental.GitHub), "tasks": r.flag(&c.Experimental.Tasks)})
 		},
 		"tasks":    func(n *yaml.Node, f field) { r.tasks(n, f, &c.Tasks) },
 		"projects": func(n *yaml.Node, f field) { c.Projects, c.ProjectOrder = r.projects(n, f) },
@@ -195,18 +197,22 @@ func isOrigin(value string) bool {
 
 func (r *reader) tasks(n *yaml.Node, f field, t *Tasks) {
 	r.mapping(n, f, keys{
-		"mode": func(n *yaml.Node, f field) {
-			if n.Value == "builtin" {
-				r.fail(n, f, `"builtin" is not in this version`)
-				return
-			}
-			oneOf(r, &t.Mode, TasksOff, TasksJira)(n, f)
-		},
+		"mode":       oneOf(r, &t.Mode, TasksOff, TasksJira, TasksGitHub, TasksBuiltin),
 		"site":       r.into(&t.Site),
 		"cloud_id":   r.into(&t.CloudID),
 		"email":      r.into(&t.Email),
 		"token":      func(n *yaml.Node, f field) { t.Token = r.secret(n, f) },
 		"my_tickets": r.into(&t.MyTickets),
+		"boards": func(n *yaml.Node, f field) {
+			r.list(n, f, func(item *yaml.Node, value string) {
+				if slices.Contains(t.Boards, value) {
+					r.fail(item, f, "%q is there twice", value)
+					return
+				}
+				t.Boards = append(t.Boards, value)
+			})
+		},
+		"write": r.flag(&t.Write),
 	})
 }
 
@@ -233,16 +239,52 @@ func (r *reader) check(c *Config) {
 			r.warnings = append(r.warnings, fmt.Sprintf("%s: agents.%s: its command runs %s, but its program is set to %s; set harness: %s", r.file, a.Name, other, a.Harness, other))
 		}
 	}
-	if !c.Experimental.Jira {
-		// The settings of Jira stay in the file and do nothing.
-		if c.Tasks.Mode == TasksJira {
-			r.warnings = append(r.warnings, r.file+": tasks.mode: jira is experimental and off; set experimental.jira: true to turn it on")
+	r.checkTasks(c)
+}
+
+// maxBoards is how many boards can be named: each one is asked about when the page opens.
+const maxBoards = 20
+
+func (r *reader) checkTasks(c *Config) {
+	modes := c.Experimental.Modes()
+	if len(modes) == 0 {
+		c.Actions = nil
+	}
+	// The settings of a mode that is not switched on stay in the file and do nothing.
+	for _, one := range c.Experimental.switches() {
+		if one.mode == c.Tasks.Mode && !one.on {
+			r.warnings = append(r.warnings, fmt.Sprintf("%s: tasks.mode: %s is experimental and off; set %s: true to turn it on", r.file, one.mode, one.path))
+			c.Tasks.Mode, c.Actions = TasksOff, nil
 		}
-		c.Tasks.Mode, c.Actions = TasksOff, nil
-	} else if c.Tasks.Mode == TasksJira {
+	}
+	valid, shape := jiracloud.ValidProject, "is not the key of a project, such as AB"
+	switch c.Tasks.Mode {
+	case TasksOff:
+		if len(c.Actions) > 0 {
+			r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and tasks.mode is off")
+		}
+		return
+	case TasksBuiltin:
+		if len(c.Tasks.Boards) > 0 {
+			r.warnings = append(r.warnings, r.file+": tasks.boards: with builtin, each project of helmyard taskctl is a board, so this does nothing")
+		}
+		return
+	case TasksJira:
 		r.checkJira(&c.Tasks)
-	} else if len(c.Actions) > 0 {
-		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and tasks.mode is off")
+	case TasksGitHub:
+		valid, shape = github.ValidRepo, "is not a repository, such as owner/repo"
+		if r.at["ticket_pattern"] == nil {
+			c.TicketPattern = regexp.MustCompile(github.Pattern)
+		}
+	}
+	at := r.at["tasks.boards"]
+	for _, board := range c.Tasks.Boards {
+		if !valid(board) {
+			r.fail(at, field{path: "tasks.boards"}, "%q %s", board, shape)
+		}
+	}
+	if len(c.Tasks.Boards) > maxBoards {
+		r.fail(at, field{path: "tasks.boards"}, "has more than %d", maxBoards)
 	}
 }
 

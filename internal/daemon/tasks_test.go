@@ -1,0 +1,85 @@
+package daemon
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tasks"
+	"github.com/engeloded/helmyard/internal/tracker/github/ghtest"
+	engine "github.com/engeloded/helmyard/tasks"
+)
+
+// The program gh is found and runs as the daemon calls it, and names the group of a session.
+func TestGitHubThroughTheDaemon(t *testing.T) {
+	r := newRig(t)
+	world := filepath.Join(r.dir, "world.json")
+	t.Setenv(ghtest.WorldEnv, world)
+	self, err := os.Executable()
+	r.check(err)
+	r.check(os.Symlink(self, filepath.Join(r.dir, "bin", "gh")))
+	r.check(ghtest.Update(world, func(w *ghtest.World) {
+		*w = ghtest.World{Login: "ann", Users: []string{"ann"}, Repos: []*ghtest.Repo{{Name: "demo/shop", Permission: "WRITE"}},
+			Issues: []*ghtest.Issue{{Repo: "demo/shop", Number: 4, Title: "marker-title", People: []string{"ann"}, Updated: "2026-01-01T00:00:04Z"}}}
+	}))
+	r.tasks("experimental: {github: true}\ntasks: {mode: github, boards: [demo/shop]}\n")
+	d, stop := r.serve()
+	defer stop()
+	if _, raw := r.get(d, "/api/tasks"); !strings.Contains(raw, `"id":"demo/shop"`) || strings.Contains(raw, `"problem"`) {
+		t.Error(raw)
+	}
+	if _, raw := r.get(d, "/api/tasks/tickets?board=demo/shop"); !strings.Contains(raw, "marker-title") {
+		t.Error(raw)
+	}
+	r.check(ghtest.Update(world, func(w *ghtest.World) {
+		if len(w.Wrong) > 0 || w.Writes > 0 {
+			t.Errorf("%q, %d writes", w.Wrong, w.Writes)
+		}
+	}))
+}
+
+func TestHelmyardTasksThroughTheDaemon(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip(err)
+	}
+	r := newRig(t)
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	r.opts.Tasks = &tasks.Tasks{DataDir: r.opts.DataDir, ConfigDir: filepath.Join(r.dir, "config"), Engine: engine.Files,
+		Run: service.Run, LookPath: exec.LookPath, Out: io.Discard}
+	r.check(r.opts.Tasks.Install(context.Background(), false))
+	work, err := filepath.EvalSymlinks(filepath.Join(r.dir, "work"))
+	r.check(err)
+	for _, args := range [][]string{
+		{"project", "add", "shop", "--root", work, "--prefix", "SHOP", "--database"},
+		{"--project", "shop", "create", "--title", "marker-title", "--type", "Task", "--priority", "P1", "--component", "web", "--effort", "S"},
+	} {
+		start, err := r.opts.Tasks.Start(context.Background(), args, os.Environ())
+		r.check(err)
+		cmd := exec.Command(start.Program, start.Args[1:]...)
+		cmd.Env, cmd.Dir = start.Env, r.dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%q: %v %s", args, err, out)
+		}
+	}
+	r.tasks("experimental: {tasks: true}\ntasks: {mode: builtin}\n")
+	d, stop := r.serve()
+	defer stop()
+	_, err = d.Store().CreateLaunch(store.Session{ID: "a", Agent: "wrapped", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk,
+		Cwd: work, TmuxSession: "helmyard-a", ConversationID: "c", TicketKey: "SHOP-001"},
+		store.Run{ID: "run", SessionID: "a", Kind: store.RunLaunch, Argv: []string{"claude"}, ConversationID: "c"})
+	r.check(err)
+	_, raw := r.get(d, "/api/tasks/tickets?board=shop")
+	if !strings.Contains(raw, "marker-title") || !strings.Contains(raw, `"session_ids":["a"]`) {
+		t.Error(raw)
+	}
+	r.waitFor("the ticket's title on its group", func() bool {
+		_, raw := r.get(d, "/api/sessions/derived")
+		return strings.Contains(raw, `"key":"ticket:shop/SHOP-001"`) && strings.Contains(raw, `"title":"marker-title"`)
+	})
+}

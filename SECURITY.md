@@ -72,6 +72,10 @@ What this does not cover:
 - The ticket board is experimental and off by default. `helmyard tasks install --mcp` downloads the packages of its MCP
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
   [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
+- Tickets of Jira or GitHub are experimental and off by default. Turned on, Helmyard asks your Jira site, or github.com through `gh`, with
+  your login. It changes nothing there unless `tasks.write` is on and you click. Titles and texts of tickets are other people's words:
+  they are shown without HTML, scripts and remote pictures, and a title goes into an agent's prompt only through an action's template
+  that you can read before the start. See [docs/tasks-contract.md](docs/tasks-contract.md).
 - Phone alerts, if turned on, go through your browser vendor's push service. Titles are hidden by default.
 - ntfy alerts, if turned on, go to the ntfy server you set, `ntfy.sh` by default. They include what the agent asked or said
   unless `include_text` is off, and on a public server anyone who knows the topic can read them.

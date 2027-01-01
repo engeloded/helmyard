@@ -146,7 +146,7 @@ func (s *Server) Refresh(unparseable int) error {
 	out := emptySnapshot()
 	out.UnparseableCount, out.RecoveryCount, out.UpdatedAt = unparseable, len(offered), time.Now().UTC()
 	if s.cfg.Tickets != nil {
-		if at := s.cfg.Tickets.State().ChangedAt; !at.IsZero() {
+		if at := s.cfg.Tickets.Changed(); !at.IsZero() {
 			out.TicketsUpdatedAt = &at
 		}
 	}

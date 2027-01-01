@@ -23,6 +23,7 @@ import (
 	"github.com/engeloded/helmyard/internal/procfs"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tracker/github/ghtest"
 )
 
 const (
@@ -38,6 +39,8 @@ func TestMain(m *testing.M) {
 		os.Exit(75)
 	}
 	switch filepath.Base(os.Args[0]) {
+	case "gh":
+		os.Exit(ghtest.Main(os.Args[1:], os.Stdin, os.Stdout))
 	case "claude", "codex":
 		if err := fakeAgent(filepath.Base(os.Args[0]), os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

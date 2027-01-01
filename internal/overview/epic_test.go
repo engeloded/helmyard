@@ -4,26 +4,30 @@ import (
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tracker"
 )
 
 func TestEpicGroups(t *testing.T) {
-	describe := func(key string) (string, string, string) {
+	const site = "https://tracker.example/browse/"
+	describe := func(key, _ string) tracker.Home {
+		home := tracker.Home{Board: "mine", Ticket: tracker.Ticket{URL: site + key}}
+		epic := tracker.Ref{Key: "AB-1", Title: "the epic", URL: site + "AB-1"}
 		switch key {
 		case "AB-1":
-			return "the epic", "AB-1", "the epic"
+			home.Ticket.Title, home.Epic = "the epic", epic
 		case "AB-2":
-			return "a story", "AB-1", "the epic"
+			home.Ticket.Title, home.Epic = "a story", epic
 		case "AB-3":
-			return "alone", "", ""
+			home.Ticket.Title = "alone"
 		case "AB-4":
-			return "", "AB-9", ""
+			home.Epic = tracker.Ref{Key: "AB-9", URL: site + "AB-9"}
 		}
-		return "", "", ""
+		return home
 	}
 	v := New([]store.Session{
 		row("a", ticket("AB-2")), row("b", ticket("AB-3")), row("c", ticket("AB-5")), row("d", parent("a")),
 		row("e", ticket("AB-1")), row("f", ticket("AB-4")),
-	}, Rules{GroupBy: all, Pattern: pattern, Site: "https://tracker.example", Ticket: describe})
+	}, Rules{GroupBy: all, Pattern: pattern, Ticket: describe})
 	epic := Group{Key: "epic:AB-1", Kind: KindEpic, Title: "the epic", TicketKey: "AB-1", URL: "https://tracker.example/browse/AB-1"}
 	for id, want := range map[string]Group{
 		"a": epic, "d": epic, "e": epic,
@@ -32,7 +36,25 @@ func TestEpicGroups(t *testing.T) {
 		"f": {Key: "epic:AB-9", Kind: KindEpic, Title: "AB-9", TicketKey: "AB-9", URL: "https://tracker.example/browse/AB-9"},
 	} {
 		got := v.GroupOf(id)
-		if got.Key != want.Key || got.Kind != want.Kind || got.Title != want.Title || got.TicketKey != want.TicketKey || got.URL != want.URL {
+		if got.Key != want.Key || got.Kind != want.Kind || got.Title != want.Title || got.TicketKey != want.TicketKey || got.URL != want.URL || got.Board != "mine" {
+			t.Errorf("%s: %+v", id, got)
+		}
+	}
+}
+
+// Two projects can have the same keys: what their sessions are about stays apart.
+func TestTheSameKeyInTwoSpaces(t *testing.T) {
+	describe := func(key, folder string) tracker.Home {
+		if folder == "/w/c" {
+			return tracker.Home{} // of no project
+		}
+		space := map[string]string{"/w/a": "shop", "/w/b": "office"}[folder]
+		return tracker.Home{Space: space, Board: space, Epic: tracker.Ref{Key: map[bool]string{true: "AB-1"}[key == "AB-2"]}}
+	}
+	v := New([]store.Session{row("a", ticket("AB-2")), row("b", ticket("AB-2")), row("c", ticket("AB-2")), row("d", parent("a"))},
+		Rules{GroupBy: all, Pattern: pattern, Ticket: describe})
+	for id, want := range map[string]string{"a": "epic:shop/AB-1", "b": "epic:office/AB-1", "c": "ticket:AB-2", "d": "epic:shop/AB-1"} {
+		if got := v.GroupOf(id); got.Key != want {
 			t.Errorf("%s: %+v", id, got)
 		}
 	}

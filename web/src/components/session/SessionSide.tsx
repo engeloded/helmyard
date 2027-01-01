@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorPagePath } from '@/lib/editor'
 import { Link } from '@tanstack/react-router'
@@ -13,11 +14,15 @@ import { folderName } from '@/lib/folderName'
 import { endWords } from '@/lib/happenings'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
+import { hasTasks } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { ChangesParts, Part, useChanges } from './Changes'
 import { Tip } from '@/components/ui/tip'
 
 const ABOUT_EVERY_MS = 60_000
+
+// Never read with tasks off.
+const SessionTicket = lazy(() => import('@/components/tasks/SessionTicket').then((m) => ({ default: m.SessionTicket })))
 
 interface SessionSideProps {
   session: Session
@@ -35,6 +40,8 @@ interface SessionSideProps {
  *  what happened to the session, and the sessions that belong with it. It reads only while it shows. */
 export function SessionSide({ session, stamp, onLeave, onCount, unfolds }: SessionSideProps) {
   const { id } = session
+  const { healthz, snapshot } = useShell()
+  const withTasks = hasTasks(healthz)
   const changes = useChanges(id, stamp, onCount)
   const about = usePolled(id, stamp, ABOUT_EVERY_MS, () => getAbout(id))
   return (
@@ -42,7 +49,14 @@ export function SessionSide({ session, stamp, onLeave, onCount, unfolds }: Sessi
       <FolderPart session={session} />
       <ChangesParts sessionId={id} cwd={session.cwd} changes={changes} unfolds={unfolds} />
       {about.error && !about.data && <Problem>{about.error}</Problem>}
-      {about.data && <AboutParts about={about.data} onLeave={onLeave} />}
+      {about.data && withTasks && (
+        <Part title="Ticket">
+          <Suspense fallback={null}>
+            <SessionTicket session={session} ticket={about.data.ticket} stamp={String(snapshot?.tickets_updated_at)} onLinked={about.reload} onLeave={onLeave} />
+          </Suspense>
+        </Part>
+      )}
+      {about.data && <AboutParts about={withTasks ? { ...about.data, ticket: undefined } : about.data} onLeave={onLeave} />}
     </div>
   )
 }

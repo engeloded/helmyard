@@ -22,8 +22,9 @@ const (
 	maxDetail      = 300
 )
 
-// fields are all that is asked of a ticket. Descriptions and comments are never fetched.
-var fields = []string{"summary", "issuetype", "status", "labels", "project", "parent"}
+// fields are all that is asked of a ticket in a list, and all that is kept on the disk.
+// Descriptions and comments are asked for only by Read.
+var fields = []string{"summary", "issuetype", "status", "labels", "project", "parent", "priority", "assignee", "created", "updated", "issuelinks"}
 
 // Login is the email and token. They are held in a function, so that no printing of a value
 // that holds a Login, however deep, shows them.
@@ -45,7 +46,7 @@ func (l Login) same(o Login) bool {
 	return l.header != nil && o.header != nil && l.header() == o.header()
 }
 
-// Client has only requests that read.
+// Client is one site. What it writes is in write.go.
 type Client struct {
 	base    string
 	http    *http.Client
@@ -107,6 +108,9 @@ func (c *Client) do(ctx context.Context, login Login, method, path string, in, i
 	if problem != nil {
 		problem.Detail = firstMessage(raw)
 		return problem
+	}
+	if into == nil {
+		return nil
 	}
 	if len(raw) > maxAnswer || json.Unmarshal(raw, into) != nil {
 		return failed(ReasonBadAnswer)

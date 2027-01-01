@@ -6,6 +6,7 @@ import {
   createRootRoute,
   createRouter,
   createRoute,
+  type RouterHistory,
 } from '@tanstack/react-router'
 import type { FunctionComponent, ReactNode } from 'react'
 
@@ -20,7 +21,7 @@ import type { FunctionComponent, ReactNode } from 'react'
 // shell.test.tsx pattern but skips RootLayout — the page's own data hooks are
 // mocked per-test, and the shell's daemon/derived hooks are not part of what
 // these page tests exercise. `entry` opens the page with search parameters.
-export function renderInRouter(ui: FunctionComponent, path = '/', entry = path): ReturnType<typeof render> {
+export function renderInRouter(ui: FunctionComponent, path = '/', entry = path, history: RouterHistory = createMemoryHistory({ initialEntries: [entry] })): ReturnType<typeof render> {
   const rootRoute = createRootRoute({
     component: () => <Outlet />,
   })
@@ -31,7 +32,7 @@ export function renderInRouter(ui: FunctionComponent, path = '/', entry = path):
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([indexRoute]),
-    history: createMemoryHistory({ initialEntries: [entry] }),
+    history,
     defaultPreload: false,
   })
   return render(<RouterProvider router={router} />)

@@ -11,6 +11,8 @@ const WORDS: Record<string, string> = {
   ask: 'Ask',
   default: 'Normal',
   off: 'Off',
+  github: 'GitHub Issues',
+  builtin: 'Helmyard Tasks',
   parent_session: 'Session that started it',
 }
 
