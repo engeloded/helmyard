@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/claudemod"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -16,48 +17,61 @@ import (
 // the end. The user can change them in the terminal, where only the conversation tells. What that does
 // not say, or cannot be read, stays as the ledger has it: no resume fails for it.
 func (s *Supervisor) withLastSettings(ctx context.Context, row store.Session) store.Session {
-	return s.lastSettings(ctx, row, false)
+	row, _ = s.lastSettings(ctx, row, false)
+	return row
 }
 
 // withLastMode is withLastSettings for the permission mode only, which is quick.
 func (s *Supervisor) withLastMode(ctx context.Context, row store.Session) store.Session {
-	return s.lastSettings(ctx, row, true)
+	row, _ = s.lastSettings(ctx, row, true)
+	return row
 }
 
-func (s *Supervisor) lastSettings(ctx context.Context, row store.Session, onlyMode bool) store.Session {
+// fileClockLag is how far the time of a file can be behind the clock. Linux gives a file the time of
+// its last tick, of which there are at least 100 in a second.
+const fileClockLag = 10 * time.Millisecond
+
+// wroteAfter reports that the file can have something from after that. Its lines tell for sure.
+func wroteAfter(info os.FileInfo, at time.Time) bool {
+	return !info.ModTime().Before(at.Add(-fileClockLag))
+}
+
+// lastSettings also returns the model that the user chose, as the conversation tells of it, nil for
+// none since the ledger was told last.
+func (s *Supervisor) lastSettings(ctx context.Context, row store.Session, onlyMode bool) (store.Session, *chat.ChosenModel) {
 	if row.Harness.IsShell() || row.ConversationID == "" {
-		return row
+		return row, nil
 	}
 	run, since, err := s.settingsSince(row.ID)
 	if err != nil {
 		log.Printf("session %s: its last settings: %v", row.ID, err)
-		return row
+		return row, nil
 	}
 	if since.Equal(run.StartedAt) {
 		row.PermissionMode = keptMode(row, harness.ModeBegun(row.Harness, run.Argv))
 	}
 	path, err := s.TranscriptPath(row)
 	if err != nil || path == "" {
-		return row
+		return row, nil
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.ModTime().Before(since) {
-		return row // nothing was said since
+	if err != nil || !wroteAfter(info, since) {
+		return row, nil // nothing was said since
 	}
 	said, err := chat.ReadLastSetup(chat.File{ID: row.ConversationID, Path: path, Format: harness.FormatOf(row.Harness), Started: since}, onlyMode)
 	if err != nil {
 		log.Printf("session %s: its last settings: %v", row.ID, err)
-		return row
+		return row, nil
 	}
 	row.PermissionMode = lastMode(row, said)
 	if onlyMode {
-		return row
+		return row, nil
 	}
 	row.Model = s.lastModel(ctx, row, said)
 	if said.Effort != "" && effortPattern.MatchString(said.Effort) {
 		row.Effort = said.Effort
 	}
-	return row
+	return row, said.Chosen
 }
 
 // settingsSince is the last run of a session, and since when its conversation can know better than
@@ -111,6 +125,9 @@ func (s *Supervisor) lastModel(ctx context.Context, row store.Session, said chat
 		return said.ModelID
 	}
 	chosen := said.Chosen
+	if chosen != nil && chosen.Asked == "" && !chosen.Usual && s.hasReportedChoice(row, chosen.Name) {
+		return row.Model // which has it by the name that the user chose
+	}
 	switch {
 	case chosen == nil:
 		return row.Model
@@ -134,13 +151,13 @@ func (s *Supervisor) lastModel(ctx context.Context, row store.Session, said chat
 
 // noteSettings has the ledger know what the agent of a running session was just seen to have, along
 // with what its conversation says of the rest. A change that no message follows can be lost there.
-func (s *Supervisor) noteSettings(ctx context.Context, row store.Session, change func(store.Settings) store.Settings) {
-	now := time.Now()
-	row, err := s.cfg.Store.GetSession(row.ID)
+func (s *Supervisor) noteSettings(ctx context.Context, row store.Session, change func(settingsSeen) settingsSeen) {
+	release, err := s.noting.acquire(ctx, row.ID)
 	if err == nil {
+		defer release()
 		var run store.Run
 		if run, err = s.cfg.Store.LatestRun(row.ID); err == nil {
-			_, err = s.cfg.Store.NoteSettings(row.ID, run.ID, change(s.withLastSettings(ctx, row).Settings()), now)
+			err = s.changeSettings(ctx, row.ID, run.ID, change)
 		}
 	}
 	if err != nil {
@@ -148,8 +165,68 @@ func (s *Supervisor) noteSettings(ctx context.Context, row store.Session, change
 	}
 }
 
+// changeSettings is noteSettings for a caller that holds the lock for it, and for that run only.
+func (s *Supervisor) changeSettings(ctx context.Context, id, runID string, change func(settingsSeen) settingsSeen) error {
+	now := time.Now()
+	row, err := s.cfg.Store.GetSession(id)
+	if err != nil {
+		return err
+	}
+	seen, err := s.settingsSeen(ctx, row, runID)
+	if err != nil {
+		return err
+	}
+	before := seen.ledgerAt
+	seen = change(seen)
+	if seen.modelAt.After(before) {
+		if err := s.leaveTwoModels(id, seen); err != nil {
+			return err
+		}
+	}
+	_, err = s.cfg.Store.NoteSettings(id, runID, store.Noted{Settings: seen.Settings, At: now, ModelAt: seen.modelAt})
+	return err
+}
+
+// settingsSeen is what a run has, as the ledger and its conversation tell.
+type settingsSeen struct {
+	store.Settings
+	// modelAt is when the user last chose a model, zero for never, and chosen what the conversation
+	// says of that, nil where only the ledger has it.
+	modelAt time.Time
+	chosen  *chat.ChosenModel
+	// ledgerAt is modelAt as only the ledger has it.
+	ledgerAt time.Time
+}
+
+// leaveTwoModels is for a default that the user has chosen just now. It is one model, and when that
+// runs already, as in plan mode, no report tells of it. So the two of the start are not it.
+func (s *Supervisor) leaveTwoModels(id string, seen settingsSeen) error {
+	if seen.Model != "" || !claudemod.IsTwoModels(s.lastReport(id).Usual) {
+		return nil
+	}
+	return s.cfg.Store.ForgetUsual(id)
+}
+
+func (s *Supervisor) settingsSeen(ctx context.Context, row store.Session, runID string) (settingsSeen, error) {
+	at, err := s.cfg.Store.ModelChosen(row.ID, runID)
+	if err != nil {
+		return settingsSeen{}, err
+	}
+	row, chosen := s.lastSettings(ctx, row, false)
+	seen := settingsSeen{Settings: row.Settings(), modelAt: at, ledgerAt: at}
+	if chosen != nil && chosen.At.After(at) {
+		seen.modelAt, seen.chosen = chosen.At, chosen
+	}
+	return seen, nil
+}
+
 // followSettings notes what the agent had in the conversation that it has left for another one.
 func (s *Supervisor) followSettings(ctx context.Context, left store.Session, runID string) {
+	release, err := s.noting.acquire(ctx, left.ID)
+	if err != nil {
+		return // the daemon ends
+	}
+	defer release()
 	_, since, err := s.settingsSince(left.ID)
 	if err != nil {
 		log.Printf("session %s: its last settings: %v", left.ID, err)
@@ -160,10 +237,21 @@ func (s *Supervisor) followSettings(ctx context.Context, left store.Session, run
 		return
 	}
 	info, err := os.Stat(path)
-	if err != nil || !info.ModTime().After(since) {
+	if err != nil || !wroteAfter(info, since) {
 		return
 	}
-	if _, err := s.cfg.Store.NoteSettings(left.ID, runID, s.withLastSettings(ctx, left).Settings(), info.ModTime()); err != nil {
+	seen, err := s.settingsSeen(ctx, left, runID)
+	if err == nil && seen.modelAt.After(seen.ledgerAt) {
+		err = s.leaveTwoModels(left.ID, seen)
+	}
+	if err == nil {
+		at := info.ModTime()
+		if at.Before(since) {
+			at = since
+		}
+		_, err = s.cfg.Store.NoteSettings(left.ID, runID, store.Noted{Settings: seen.Settings, At: at, ModelAt: seen.modelAt})
+	}
+	if err != nil {
 		log.Printf("session %s: its last settings: %v", left.ID, err)
 	}
 }

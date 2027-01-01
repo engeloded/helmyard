@@ -33,6 +33,39 @@ func (s *Supervisor) Reconcile(ctx context.Context) error {
 	return errors.Join(append(errs, s.sweepTerminals(ctx), s.sweepEnvelopes(), s.kin.Save())...)
 }
 
+// LearnConversations looks for the conversation of each session that has shown none yet, as a Codex
+// does until its first message. Until then nothing that it asks can be told as the session's, so it
+// is looked for more often than Reconcile comes by.
+func (s *Supervisor) LearnConversations(ctx context.Context) error {
+	rows, err := s.cfg.Store.ListSessions(store.Filter{States: []store.State{store.StateRunning}}, 0, 0)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, row := range rows {
+		if row.ConversationID != "" || row.Harness.IsShell() {
+			continue
+		}
+		if err := s.tryLocked(row.ID, func() error { return s.learnFirst(ctx, row.ID) }); err != nil {
+			errs = append(errs, fmt.Errorf("session %s: %w", row.ID, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Supervisor) learnFirst(ctx context.Context, id string) error {
+	row, err := s.cfg.Store.GetSession(id)
+	if err != nil || row.ConversationID != "" {
+		return err
+	}
+	run, err := s.cfg.Store.LatestRun(id)
+	if err != nil {
+		return err
+	}
+	_, err = s.learnConversation(ctx, row, run.ID)
+	return err
+}
+
 func (s *Supervisor) tryLocked(id string, do func() error) error {
 	release, ok := s.runs.tryAcquire(id)
 	if !ok {

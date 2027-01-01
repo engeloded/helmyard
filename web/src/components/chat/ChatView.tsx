@@ -160,7 +160,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const announced = (live || unstarted) && wait && wait.asks !== 'message' && !holds ? wait : undefined
   const canHold = state === 'running' && !holds && (live || unstarted)
   const turn = held?.entries.findLast((e) => e.kind === 'user')?.id
-  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
+  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, reported: held?.reported, follows: held?.atEnd ?? false, turn })
   useEffect(() => {
     onSetup?.(setup)
     return () => onSetup?.(null)

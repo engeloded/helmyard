@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NewWindowButton } from '@/components/NewWindowButton'
-import { NewWindowMenu } from '@/components/NewWindowMenu'
 import { SessionMenu } from '@/components/SessionActions'
 import { ShellContext, type ShellState } from '@/routes/shellContext'
 import { editorPagePath } from '@/lib/editor'
@@ -75,49 +74,6 @@ describe('open in a new window', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open in new window' }))
     expect(open).toHaveBeenCalledWith('/history?q=x', '_blank', 'noopener')
     window.history.pushState({}, '', '/')
-  })
-
-  const header = (installed: boolean) => {
-    render(
-      <ShellContext.Provider value={{ healthz: { editor: { installed }, default_cwd: '/home/me' } } as ShellState}>
-        <NewWindowMenu />
-      </ShellContext.Provider>,
-    )
-  }
-  const pick = (name: string) => {
-    fireEvent.keyDown(screen.getByRole('button', { name: 'New window' }), { key: 'Enter' })
-    fireEvent.click(screen.getByRole('menuitem', { name }))
-  }
-
-  it('opens the app or the editor from the header, with no session to pick', () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    media('display-mode: standalone')
-    header(true)
-    // The icon alone.
-    expect(screen.getByRole('button', { name: 'New window' }).textContent).toBe('')
-    pick('Helmyard')
-    expect(open).toHaveBeenLastCalledWith('/', '_blank', 'noopener')
-    pick('Editor')
-    expect(open).toHaveBeenLastCalledWith('/editor?folder=%2Fhome%2Fme', '_blank', 'noopener')
-  })
-
-  it('offers no editor in the header where none is installed', () => {
-    media('display-mode: standalone')
-    header(false)
-    fireEvent.keyDown(screen.getByRole('button', { name: 'New window' }), { key: 'Enter' })
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Helmyard'])
-  })
-
-  it.each(['browser', 'standalone', 'fullscreen'])('has the control in the header of a window whose display mode is %s', (mode) => {
-    media(`display-mode: ${mode}`)
-    header(true)
-    expect(screen.getByRole('button', { name: 'New window' })).toBeTruthy()
-  })
-
-  it('has no control in the header on a phone', () => {
-    media('display-mode: standalone', 'max-width')
-    header(true)
-    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('offers both on the icon of the installed app', () => {

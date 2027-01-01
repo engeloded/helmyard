@@ -55,23 +55,3 @@ export function NewTabButton({ sidebar = false, side }: { sidebar?: boolean; sid
     </Tip>
   )
 }
-
-/** The page of a session has a Split menu of its own. */
-export function HeaderSplitMenu() {
-  if (!useCanSplit()) return null
-  const look = 'min-tap-44 text-muted-foreground'
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Tip label="Split this view">
-          <Button variant="ghost" size="icon" className={look} aria-label="Split this view">
-            <Columns2 aria-hidden="true" className="h-5 w-5" />
-          </Button>
-        </Tip>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52">
-        <SplitItems />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}

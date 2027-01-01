@@ -23,6 +23,7 @@ import (
 
 	nativebrowser "github.com/engeloded/helmyard/internal/browser"
 	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/claudemod"
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
 	"github.com/engeloded/helmyard/internal/editor"
@@ -48,6 +49,9 @@ const (
 type Supervisor interface {
 	// Reports says in which format the agent of a session that runs reports what it writes.
 	Reports(id string) (harness.TranscriptFormat, bool)
+	// TakeReport takes what the agent of a session says that it runs with, and SetupReported has it.
+	TakeReport(ctx context.Context, id string, said claudemod.Report) error
+	SetupReported(id string, file chat.File) *harness.Setup
 	Launch(ctx context.Context, req supervisor.LaunchRequest) (store.Session, error)
 	ResumeWith(ctx context.Context, id, prompt string, choice supervisor.Choice) (supervisor.ResumeResult, error)
 	Restart(ctx context.Context, id, runID string) (store.Session, error)

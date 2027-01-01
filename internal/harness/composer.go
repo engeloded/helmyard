@@ -145,10 +145,14 @@ type composerBox struct {
 	shell bool
 }
 
+// cursorOnDim is the cursor that Claude draws itself, in inverse colors, on the first letter of its
+// suggestion. That letter was not typed either: the rest is dim, after a space at most.
+var cursorOnDim = regexp.MustCompile(`\x1b\[7m(.)\x1b\[0(?:;2m|m( ?)\x1b\[2m)`)
+
 // findComposer finds the input box the cursor is in. Claude marks its first row with ❯ and
 // Codex with ›, or » at its highest effort; dim text is the agent's own suggestion.
 func findComposer(v Screen) (box composerBox, ok bool) {
-	all, typed := splitDim(v.Styled)
+	all, typed := splitDim(cursorOnDim.ReplaceAllString(v.Styled, "\x1b[2m$1$2"))
 	if v.Scrolled || SubagentShown(v) || v.CursorY < 0 || v.CursorY >= len(all) {
 		return composerBox{}, false
 	}
@@ -194,42 +198,54 @@ func commandComposer(v Screen, command string) (composerBox, bool) {
 		v.CursorX == 2+len(command) && strings.TrimSpace(box.text) == command
 }
 
-// ComposerListsCommand checks the native command picker immediately above the
-// input: its highlighted entry has to be the command. A matching line in the
-// transcript does not count as a completion.
+// ComposerListsCommand checks the native command picker right beside the input: its highlighted
+// entry has to be the command. A matching line in the transcript does not count as a completion.
 //
-// How many rows the picker has depends on the skills and commands that the user
-// has, and on the width: names are cut short and descriptions go on in further
-// rows. So all of it is walked through, from the input up to the highlighted entry.
+// Claude draws the picker above the input on a full screen, and below it on the normal one. How many
+// rows it has depends on the skills and commands that the user has, and on the width: names are cut
+// short and descriptions go on in further rows. So all of it is walked through, from the input up or
+// down to the highlighted entry.
 func ComposerListsCommand(v Screen, command string) bool {
 	box, ok := commandComposer(v, command)
-	if !ok || box.top == 0 {
+	if !ok {
 		return false
 	}
 	rows := v.Rows()
-	picker := box.top
-	if strings.HasPrefix(rows[picker-1], Rule) {
-		picker--
+	above := box.top
+	if above > 0 && strings.HasPrefix(rows[above-1], Rule) {
+		above--
 	}
-	// Claude marks the highlighted entry with ❯, and indents all others by four.
-	selected, marker, indent := rows, "  ❯ ", "    "
-	if !strings.HasPrefix(rows[box.top], "❯") {
-		// Codex's borderless picker leaves one blank row above the input.
-		if picker == box.top && strings.TrimSpace(rows[picker-1]) == "" {
-			picker--
-		}
-		// Only the selected entry is inverse. Transcript lines use the same
-		// prompt marker, even when they are close to the input.
-		selected, marker, indent = InverseOnly(v.Styled), "› ", "  "
+	if strings.HasPrefix(rows[box.top], "❯") {
+		picker := commandPicker{rows: rows, selected: rows, marker: "  ❯ ", indent: "    "}
+		return picker.highlights(command, above-1, -1) || strings.HasPrefix(rows[box.bottom], Rule) && picker.highlights(command, box.bottom+1, 1)
 	}
-	for i := picker - 1; i >= 0; i-- {
-		if strings.HasPrefix(selected[i], marker) {
-			desc, ok := strings.CutPrefix(selected[i], marker+command+"  ")
+	// Codex's borderless picker leaves one blank row above the input.
+	if above == box.top && above > 0 && strings.TrimSpace(rows[above-1]) == "" {
+		above--
+	}
+	// Only the selected entry is inverse. Transcript lines use the same prompt marker, even when they
+	// are close to the input.
+	picker := commandPicker{rows: rows, selected: InverseOnly(v.Styled), marker: "› ", indent: "  "}
+	return picker.highlights(command, above-1, -1)
+}
+
+// commandPicker is how an agent draws its list of commands: marker begins the highlighted entry, which
+// is looked for in selected, and indent all other rows.
+type commandPicker struct {
+	rows, selected []string
+	marker, indent string
+}
+
+// highlights walks from a row on, a step at a time, to the highlighted entry.
+func (p commandPicker) highlights(command string, from, step int) bool {
+	for i := from; i >= 0 && i < len(p.rows); i += step {
+		if strings.HasPrefix(p.selected[i], p.marker) {
+			desc, ok := strings.CutPrefix(p.selected[i], p.marker+command+"  ")
 			return ok && strings.TrimSpace(desc) != ""
 		}
 		// Anything else than another row of the picker ends it.
-		if strings.TrimSpace(rows[i]) == "" || !strings.HasPrefix(rows[i], indent) {
-			break
+		if strings.TrimSpace(p.rows[i]) == "" || !strings.HasPrefix(p.rows[i], p.indent) {
+			return false
 		}
 	}
 	return false
