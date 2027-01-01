@@ -22,7 +22,7 @@ import { useTasksSetup } from '@/hooks/useTasksSetup'
 import { readConfig, valueAt } from '@/lib/config/configText'
 import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
-import { applyDraft, isJiraEmpty, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
+import { applyDraft, isJiraUntouched, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
 
 function Result({ outcome, look }: { outcome: Outcome; look: string }) {
   const command = (text: string) => <code className="break-all font-mono text-foreground">{text}</code>
@@ -82,7 +82,7 @@ export function SetupPage() {
   const name = steps[step]
   usePageTitle('Setup')
   const { info, file, settings, draft, setDraft, failure, saving, outcome } = setup
-  const engine = useTasksSetup(draft?.tasks.mode === 'builtin')
+  const engine = useTasksSetup(draft?.projects.some(({ tasks }) => tasks.mode === 'builtin') ?? false)
 
   let body: ReactNode = <p className="animate-pulse py-10 text-center text-muted-foreground">Looking around…</p>
   let wrong = ''
@@ -101,7 +101,7 @@ export function SetupPage() {
       body = <FolderStep draft={draft} onChange={setDraft} wrong={badFolders} />
     } else if (name === 'Tasks') {
       const hasCommand = valueAt(readConfig(file.text), ['experimental', 'tasks']) === true
-      body = <TasksStep fields={info.jira_fields} draft={draft} onChange={setDraft} was={settings.tasks.mode} hasCommand={hasCommand} engine={engine} />
+      body = <TasksStep fields={info.jira_fields} draft={draft} onChange={setDraft} was={settings.projects} hasCommand={hasCommand} engine={engine} />
     } else if (name === 'Alerts') {
       body = (
         <AlertsStep
@@ -157,9 +157,10 @@ export function SetupPage() {
     }
   }
 
-  const isUntouched = draft !== null && ((name === 'Agents' && isWrapperEmpty(draft)) || (name === 'Tasks' && isJiraEmpty(draft)))
+  const isUntouched = draft !== null && ((name === 'Agents' && isWrapperEmpty(draft)) || (name === 'Tasks' && isJiraUntouched(draft)))
   // Chosen but not there, it would leave a Tasks page that only fails. Who has it already can go on.
-  const needsEngine = name === 'Tasks' && draft?.tasks.mode === 'builtin' && settings?.tasks.mode !== 'builtin' && !engine.isUsable
+  const hadEngine = (project: string) => settings?.projects.some((one) => one.name === project && one.tasks?.mode === 'builtin')
+  const needsEngine = name === 'Tasks' && !engine.isUsable && (draft?.projects.some((one) => one.tasks.mode === 'builtin' && !hadEngine(one.name)) ?? false)
   const isLast = step === steps.length - 1
   // A wrapper is checked where it is typed: the daemon takes no agent whose program it cannot find.
   const next = async () => {
@@ -171,7 +172,7 @@ export function SetupPage() {
       setLooking(false)
       if (Object.keys(found).length > 0) return setBadFolders({ ...badFolders, ...found })
     }
-    const isChecked = (name === 'Agents' && draft?.wrapper) || (name === 'Tasks' && draft?.tasks.mode === 'jira')
+    const isChecked = (name === 'Agents' && draft?.wrapper) || (name === 'Tasks' && draft?.projects.some(({ tasks }) => tasks.mode !== 'off'))
     if (!isChecked || (await setup.check())) setStep(step + 1)
   }
   // Finishing restarts the daemon, which would cut the install off.

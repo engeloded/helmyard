@@ -3,8 +3,8 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import type { useTasksSetup } from '@/hooks/useTasksSetup'
 
-/** Installs the engine of Helmyard Tasks, and says plainly what it lacks. */
-export function EngineSetup({ engine }: { engine: ReturnType<typeof useTasksSetup> }) {
+/** Installs the engine of Helmyard Tasks, and says plainly what it lacks. commands make the first boards. */
+export function EngineSetup({ engine, commands }: { engine: ReturnType<typeof useTasksSetup>; commands: string[] }) {
   const { setup, failure, isWorking, busy, look, install } = engine
   const again = (
     <Button variant="outline" size="sm" className="text-foreground" disabled={busy} onClick={() => void look()}>
@@ -52,9 +52,12 @@ export function EngineSetup({ engine }: { engine: ReturnType<typeof useTasksSetu
             <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
             Helmyard Tasks is installed, with Python {python}.
           </p>
-          <p className="text-muted-foreground">
-            After the setup, make a board for a project in a terminal: <code className="break-all font-mono text-foreground">helmyard taskctl project add NAME --root FOLDER</code>
-          </p>
+          <p className="text-muted-foreground">A project that has no board yet gets one in a terminal, after the setup:</p>
+          {commands.map((command) => (
+            <code key={command} className="block break-all rounded-lg bg-muted px-3 py-2 font-mono text-[13px]">
+              {command}
+            </code>
+          ))}
         </>
       )}
       {!usable && !setup.problem && (

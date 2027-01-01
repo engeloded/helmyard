@@ -27,7 +27,7 @@ const info = (by = ''): SetupInfo => ({
   jira_fields: [field('tasks.site', 'text'), field('tasks.cloud_id', 'text'), field('tasks.email', 'text'), field('tasks.token', 'secret')],
 })
 const agent = (name: 'claude' | 'codex') => ({ name, harness: name, command: [name], base_url: '', api_key: null })
-const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], tasks: { mode: 'off', site: '', cloud_id: '', email: '', token: null, boards: [], write: false }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
+const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
   public_url: '', updates: { check: true, codex: false }, recovery: { default: 'resume', prompt: 'Go on.' }, theme: { palette: 'fern' },
   alerts: { browser: true, phone: false, hide_titles: true, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
 }

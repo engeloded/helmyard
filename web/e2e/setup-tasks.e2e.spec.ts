@@ -63,6 +63,7 @@ test.afterEach(async () => {
 })
 
 const inRoot = (...parts: string[]) => path.join(run!.state.root, ...parts)
+const choice = (page: Page) => page.getByLabel('Tasks of SHOP')
 const next = (page: Page) => page.getByRole('button', { name: 'Next' })
 const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/setup-${name}-${test.info().project.name}.png`, fullPage: true }) : undefined)
 
@@ -72,24 +73,26 @@ async function openTasks(page: Page, isNew = true) {
   await expect(page.getByRole('region', { name: 'Agents' })).toContainText('Claude Code')
   for (const name of ['Permissions', 'Projects', 'Tasks']) {
     await next(page).click()
-    await expect(page.getByRole('region', { name })).toBeVisible()
+    await expect(page.getByRole('region', { name, exact: true })).toBeVisible()
+    if (name !== 'Projects' || !isNew) continue
+    await page.getByRole('button', { name: 'Add a project' }).click()
+    await page.getByLabel('Key', { exact: true }).fill('SHOP')
+    await page.getByLabel('Folder', { exact: true }).fill(run!.state.work)
   }
 }
 
-/** Goes to the last step and finishes. Without a change there is no restart. */
-async function finish(page: Page, restarts = true) {
+/** Goes to the last step, finishes, and restarts as the service would. */
+async function finish(page: Page) {
   for (const name of ['Alerts', 'After a reboot', 'Hooks', 'This machine', 'Finish']) {
     await next(page).click()
     await expect(page.getByRole('region', { name })).toBeVisible()
   }
   await page.getByRole('button', { name: 'Finish' }).click()
-  if (restarts) {
-    const wanted = inRoot('restart-wanted')
-    await expect.poll(() => fs.existsSync(wanted)).toBe(true)
-    fs.rmSync(wanted)
-    await stopDaemon(run!.state)
-    await startDaemon(run!.state, new URL(run!.state.apiURL).host)
-  }
+  const wanted = inRoot('restart-wanted')
+  await expect.poll(() => fs.existsSync(wanted)).toBe(true)
+  fs.rmSync(wanted)
+  await stopDaemon(run!.state)
+  await startDaemon(run!.state, new URL(run!.state.apiURL).host)
   await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached({ timeout: 20_000 })
 }
 
@@ -110,10 +113,10 @@ async function hasNoTasks(page: Page) {
 test('without tasks nothing is installed, shown or asked', async ({ page }) => {
   await newInstall(page)
   await openTasks(page)
-  await expect(page.getByRole('radio', { name: /No tasks/ })).toBeChecked()
+  await expect(choice(page)).toHaveValue('off')
   await fits(page)
   await shot(page, 'none')
-  await finish(page, false)
+  await finish(page)
   await hasNoTasks(page)
   expect(fs.existsSync(engineFolder())).toBe(false)
 })
@@ -122,7 +125,7 @@ test('Helmyard Tasks is installed, and its tickets outlive another choice', asyn
   test.setTimeout(150_000)
   const state = await newInstall(page)
   await openTasks(page)
-  await page.getByRole('radio', { name: /^Helmyard Tasks/ }).check()
+  await choice(page).selectOption('builtin')
   const install = page.getByRole('button', { name: 'Install Helmyard Tasks' })
   await expect(install).toBeEnabled()
   await expect(next(page)).toBeDisabled()
@@ -143,13 +146,13 @@ test('Helmyard Tasks is installed, and its tickets outlive another choice', asyn
   await expect(page.getByText('Round the sum').first()).toBeVisible()
 
   await openTasks(page, false)
-  await page.getByRole('radio', { name: /No tasks/ }).check()
-  await expect(page.getByText(/boards and tickets stay/)).toBeVisible()
+  await choice(page).selectOption('off')
+  await expect(page.getByText(/Boards and tickets stay/)).toBeVisible()
   await finish(page)
   await hasNoTasks(page)
 
   await openTasks(page, false)
-  await page.getByRole('radio', { name: /^Helmyard Tasks/ }).check()
+  await choice(page).selectOption('builtin')
   await expect(next(page)).toBeEnabled()
   await finish(page)
   await page.goto(state.baseURL + '/tasks')
@@ -159,13 +162,13 @@ test('Helmyard Tasks is installed, and its tickets outlive another choice', asyn
 test('a missing Python is said plainly', async ({ page }) => {
   await newInstall(page, { oldPython: true })
   await openTasks(page)
-  await page.getByRole('radio', { name: /^Helmyard Tasks/ }).check()
+  await choice(page).selectOption('builtin')
   await expect(page.getByRole('alert')).toContainText('Python 3.11 or later is needed')
   await expect(page.getByRole('alert')).toContainText('is Python 3.9')
   await expect(next(page)).toBeDisabled()
   await fits(page)
   await shot(page, 'python')
-  await page.getByRole('radio', { name: /No tasks/ }).check()
+  await choice(page).selectOption('off')
   await expect(next(page)).toBeEnabled()
   expect(fs.existsSync(engineFolder())).toBe(false)
 })
@@ -191,7 +194,7 @@ test('Jira shows its tickets, and nothing of Helmyard Tasks is installed', async
 
     const state = await newInstall(page, { env: { SSL_CERT_FILE: cert } })
     await openTasks(page)
-    await page.getByRole('radio', { name: /^Jira/ }).check()
+    await choice(page).selectOption('jira')
     await expect(next(page)).toBeDisabled()
     await page.getByLabel('Jira email').fill(at.email)
     await page.getByLabel('Jira token').selectOption('file')

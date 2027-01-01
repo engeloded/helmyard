@@ -1,16 +1,17 @@
-import type { ReactNode } from 'react'
+import type { SetupSettings } from '@/api/setup'
 import type { ConfigField } from '@/api/types'
+import { inputClass } from '@/components/settings/inputClass'
 import type { useTasksSetup } from '@/hooks/useTasksSetup'
-import type { Value } from '@/lib/config/configText'
-import { isJiraEmpty, type Draft, type TasksMode } from '@/lib/setupText'
+import { isJiraEmpty, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
 import { EngineSetup } from './EngineSetup'
 import { SetupField } from './SetupField'
 
-const CHOICES: { value: TasksMode; name: string; about: string }[] = [
-  { value: 'jira', name: 'Jira', about: 'The tickets of your Jira Cloud on a Tasks page here. You need an API token.' },
-  { value: 'builtin', name: 'Helmyard Tasks', about: 'Boards on this machine, one for each project, for you and your agents.' },
-  { value: 'github', name: 'GitHub Issues', about: 'As it is set now.' },
-  { value: 'off', name: 'No tasks', about: 'There is no Tasks page, and nothing is asked or installed.' },
+const NAMES: Record<TasksMode, string> = { off: 'No tasks', jira: 'Jira', builtin: 'Helmyard Tasks', github: 'GitHub Issues' }
+
+const ABOUT: { mode: TasksMode; about: string }[] = [
+  { mode: 'jira', about: 'the tickets of your Jira Cloud, on a Tasks page here. You need an API token.' },
+  { mode: 'builtin', about: 'boards on this machine, for you and your agents.' },
+  { mode: 'off', about: 'no tickets, and nothing is asked or installed.' },
 ]
 
 interface Props {
@@ -18,55 +19,81 @@ interface Props {
   fields: ConfigField[]
   draft: Draft
   onChange: (next: Draft) => void
-  /** What is in force. */
-  was: TasksMode
+  /** The projects as they are in force. */
+  was: SetupSettings['projects']
   /** Whether the file turns on the command line of Helmyard Tasks. */
   hasCommand: boolean
   engine: ReturnType<typeof useTasksSetup>
 }
 
-/** How the user manages tasks. */
+/** The command that makes a project's board. A word that a shell could take apart is left for the user to fill in. */
+const boardCommand = ({ name, folder }: ProjectDraft) => {
+  const board = name.toLowerCase()
+  return `helmyard taskctl project add ${/^[a-z0-9][a-z0-9_-]*$/.test(board) ? board : 'NAME'} --root ${/^[\w~./-]+$/.test(folder) ? folder : 'FOLDER'}`
+}
+
+/** How the user manages the tasks of each project. */
 export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: Props) {
-  const { tasks } = draft
-  const set = (change: Partial<Draft['tasks']>) => onChange({ ...draft, tasks: { ...tasks, ...change } })
-  const text = (key: 'site' | 'email' | 'cloudId', path: string) => (
-    <SetupField fields={fields} path={path} value={tasks[key]} onSet={(next: Value | undefined) => set({ [key]: typeof next === 'string' ? next.trim() : '' })} />
-  )
-  const notes: ReactNode[] = []
-  if (was === 'builtin' && tasks.mode !== 'builtin') notes.push('Your boards and tickets stay on this machine, for when you choose Helmyard Tasks again. A change that is being sent to Git right now is still sent.')
-  if (was === 'off' && tasks.mode === 'off' && hasCommand) notes.push('The configuration turns on the command line of Helmyard Tasks. That stays as it is.')
+  const projects = draft.projects.filter(({ name, folder }) => name !== '' && folder !== '')
+  const before = (name: string) => was.find((one) => one.name === name)?.tasks?.mode ?? 'off'
+  const set = (at: ProjectDraft, change: Partial<TasksChoice>) => onChange({ ...draft, projects: draft.projects.map((one) => (one === at ? { ...one, tasks: { ...one.tasks, ...change } } : one)) })
+  const choose = (at: ProjectDraft, mode: TasksMode) => {
+    // Most people have one Jira, so what another project has of it is filled in.
+    const other = mode === 'jira' && isJiraEmpty({ ...at.tasks, mode }) ? projects.find(({ tasks }) => tasks.mode === 'jira' && tasks.site)?.tasks : undefined
+    set(at, other ? { ...other, mode } : { mode })
+  }
+  const field = (at: ProjectDraft, key: 'site' | 'email' | 'cloudId' | 'token', name: string) => {
+    const path = fields.find((one) => one.path.endsWith(`tasks.${name}`))?.path ?? ''
+    return <SetupField id={`setup-${at.name}-${name}`} fields={fields} path={path} value={at.tasks[key] ?? null} onSet={(next) => set(at, { [key]: key === 'token' ? (next ?? undefined) : typeof next === 'string' ? next.trim() : '' })} />
+  }
+  const isLeft = projects.some(({ name, tasks }) => before(name) === 'builtin' && tasks.mode !== 'builtin')
+  const own = projects.filter(({ tasks }) => tasks.mode === 'builtin')
   return (
-    <div className="space-y-4 text-sm">
-      <fieldset className="space-y-2">
-        <legend className="font-medium">How do you want to manage tasks?</legend>
-        {CHOICES.filter(({ value }) => value !== 'github' || was === 'github').map(({ value, name, about }) => (
-          <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border border-input bg-background/60 px-3.5 py-2.5 has-[:checked]:border-primary has-[:checked]:bg-accent/60">
-            <input type="radio" name="tasks" className="mt-0.5 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]" checked={tasks.mode === value} onChange={() => set({ mode: value })} />
-            <span className="min-w-0">
-              <span className="block font-medium">
-                {name}
-                {value !== 'off' && ' (experimental)'}
-              </span>
-              <span className="block text-xs text-muted-foreground">{about}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      {tasks.mode === 'jira' && (
-        <div role="group" aria-label="Jira" className="space-y-4">
-          {text('site', 'tasks.site')}
-          {text('email', 'tasks.email')}
-          <SetupField fields={fields} path="tasks.token" value={tasks.token ?? null} onSet={(token) => set({ token: token ?? undefined })} />
-          {text('cloudId', 'tasks.cloud_id')}
-          {isJiraEmpty(draft) && <p className="text-muted-foreground">Fill in the site, the email and where the token is to go on.</p>}
-        </div>
+    <div className="space-y-5 text-sm">
+      <div className="space-y-2">
+        <p className="font-medium">How do you want to manage tasks?</p>
+        <p className="text-muted-foreground">Each project has its own tickets. Jira and Helmyard Tasks are experimental.</p>
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+          {ABOUT.map(({ mode, about }) => (
+            <li key={mode}>
+              <span className="font-medium text-foreground">{NAMES[mode]}</span>: {about}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {projects.length === 0 && <p>Tickets belong to a project. To have some, go back and add a project with its folder. Without one there are no tasks.</p>}
+      {projects.map((project) => {
+        const { name, folder, tasks } = project
+        return (
+          <div key={name} role="group" aria-label={name} className="space-y-4">
+            <label className="block space-y-1">
+              <span className="font-medium">Tasks of {name}</span>
+              <span className="block break-all text-xs text-muted-foreground">{folder}</span>
+              <select className={inputClass} aria-label={`Tasks of ${name}`} value={tasks.mode} onChange={(e) => choose(project, e.target.value as TasksMode)}>
+                {(['off', 'jira', 'builtin', 'github'] as const).filter((mode) => mode !== 'github' || before(name) === 'github').map((mode) => (
+                  <option key={mode} value={mode}>
+                    {NAMES[mode]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {tasks.mode === 'jira' && (
+              <>
+                {field(project, 'site', 'site')}
+                {field(project, 'email', 'email')}
+                {field(project, 'token', 'token')}
+                {field(project, 'cloudId', 'cloud_id')}
+                {isJiraEmpty(tasks) && <p className="text-muted-foreground">Fill in the site, the email and where the token is to go on.</p>}
+              </>
+            )}
+          </div>
+        )
+      })}
+      {own.length > 0 && <EngineSetup engine={engine} commands={own.map(boardCommand)} />}
+      {isLeft && <p className="text-muted-foreground">Boards and tickets stay on this machine, for when you choose Helmyard Tasks again. A change that is being sent to Git right now is still sent.</p>}
+      {hasCommand && [...projects.map(({ tasks }) => tasks.mode), ...projects.map(({ name }) => before(name))].every((mode) => mode === 'off') && (
+        <p className="text-muted-foreground">The configuration turns on the command line of Helmyard Tasks. That stays as it is.</p>
       )}
-      {tasks.mode === 'builtin' && <EngineSetup engine={engine} />}
-      {notes.map((note, i) => (
-        <p key={i} className="text-muted-foreground">
-          {note}
-        </p>
-      ))}
       <p className="text-muted-foreground">You can change this later: the Settings lead back to this setup.</p>
     </div>
   )

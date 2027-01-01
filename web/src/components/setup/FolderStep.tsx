@@ -3,7 +3,7 @@ import { FolderField } from '@/components/FolderPicker'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
-import type { Draft } from '@/lib/setupText'
+import { NO_TASKS, type Draft } from '@/lib/setupText'
 
 /** Why a folder cannot be used, by the folder as it was typed. */
 export type WrongFolders = Record<string, string>
@@ -33,7 +33,7 @@ export function FolderStep({ draft, onChange, wrong = {} }: { draft: Draft; onCh
             )}
           </div>
         ))}
-        <Button variant="outline" size="sm" className="gap-1" onClick={() => onChange({ ...draft, projects: [...draft.projects, { name: '', folder: '' }] })}>
+        <Button variant="outline" size="sm" className="gap-1" onClick={() => onChange({ ...draft, projects: [...draft.projects, { name: '', folder: '', tasks: NO_TASKS }] })}>
           <Plus aria-hidden="true" className="h-4 w-4" />
           Add a project
         </Button>

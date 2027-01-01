@@ -39,11 +39,21 @@ export type TasksSetup =
       job: { running: boolean; steps: string[]; error?: string } | null
     }
 
+/** Where the tickets of a project come from. mode is the one in force. */
+export interface ProjectTasks {
+  mode: 'off' | 'jira' | 'github' | 'builtin'
+  site: string
+  cloud_id: string
+  email: string
+  token: ConfigSecret | null
+  boards: string[]
+  write: boolean
+}
+
 /** What the setup shows of the settings, beyond what the Settings page needs. */
-export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme' | 'tasks'> & {
+export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme'> & {
   agents: { name: string; harness: Harness; command: string[]; base_url: string; api_key: ConfigSettings['agents'][number]['api_key'] }[]
   default_agent: string
-  tasks: { mode: 'off' | 'jira' | 'github' | 'builtin'; site: string; cloud_id: string; email: string; token: ConfigSecret | null; boards: string[]; write: boolean }
   permissions: PermissionMode
   listen: string
   public_url: string
@@ -51,5 +61,5 @@ export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme' |
   theme: { palette: string }
   updates: { check: boolean; codex: boolean }
   recovery: { default: Recovery; prompt: string }
-  projects: { name: string; folder: string }[]
+  projects: { name: string; folder: string; tasks: ProjectTasks }[]
 }
