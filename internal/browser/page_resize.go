@@ -85,14 +85,7 @@ func (p *pane) captureResizedPageLocked(ctx context.Context, refresh *resizeRefr
 	if !ok {
 		return false
 	}
-	p.captureRevision++
-	if p.frameCutoff.epoch != refresh.epoch {
-		p.frameCutoff = frameCutoff{epoch: refresh.epoch}
-	}
-	p.frameCutoff.started = started
-	if p.keepImageLocked(data, config.Width, config.Height, width, height) {
-		p.notifyLocked()
-	}
+	p.keepStillLocked(started, data, config, width, height)
 	return false
 }
 

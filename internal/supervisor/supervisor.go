@@ -161,6 +161,8 @@ type Supervisor struct {
 	// boxSeen has, for each session, the PID of the pane in which its message box was, and choosing
 	// the sessions whose model menu is open for a choice from Chat.
 	boxSeen, choosing sync.Map
+	// asked has, for each session, the choice that its agent asks about.
+	asked sync.Map
 	// resized is when each session was last given room.
 	resized sync.Map
 	// plansRead has, for each session, the borrowedPlan that was last read in borrowed room.

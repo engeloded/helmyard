@@ -213,6 +213,7 @@ func (p *pane) showPopupLocked(ctx context.Context, target *pageTarget) {
 	p.targetEpoch++
 	p.invalidateCommandsLocked()
 	p.cancelResizeRefreshLocked()
+	p.cancelInputStillLocked()
 	p.secondary = target
 	p.width, p.height = 0, 0
 	p.frame = nil
@@ -238,6 +239,7 @@ func (m *pane) showPrimaryLocked(ctx context.Context) {
 	m.targetEpoch++
 	m.invalidateCommandsLocked()
 	m.cancelResizeRefreshLocked()
+	m.cancelInputStillLocked()
 	m.frame = nil
 	m.sequence++
 	m.refreshPageLocked(false)

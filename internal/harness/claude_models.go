@@ -23,6 +23,7 @@ func claudeModels() Models {
 		Launched:      claudeLaunched,
 		LimitSettings: claudeLimitSettings,
 		NextKey:       claudeModelKey,
+		Asked:         claudeAsked,
 		MenuShown:     claudeModelMenu,
 		MenuEffort:    claudeMenuEffort,
 		Chosen:        claudeChosen,
@@ -199,14 +200,50 @@ func claudeMenuEffort(rows []string, model Model) string {
 	return effort
 }
 
+// claudeToYes is the key that brings the cursor to yes in Claude's question, "" when it is there.
+// ok is false when the rows do not have that question.
+func claudeToYes(asked []string) (key string, ok bool) {
+	isYes := func(row menuRow) bool { return strings.HasPrefix(row.label, "Yes, switch to ") }
+	menu := menuRows(asked)
+	key, there := toRow(menu, isYes)
+	// Without a cursor, or with yes twice, there is no key to it.
+	return key, slices.ContainsFunc(menu, isYes) && (there || key != "") && menuSays(asked, "enter to confirm")
+}
+
+// claudeAsked is the question that Claude has when going on with another model costs more.
+func claudeAsked(rows []string) *ModelQuestion {
+	asked := below(rows, claudeSwitchTitle)
+	if _, ok := claudeToYes(asked); !ok {
+		return nil
+	}
+	question := &ModelQuestion{Title: claudeSwitchTitle, Text: []string{}}
+	paragraph := ""
+	for _, row := range asked {
+		isChoice := menuLine.MatchString(row)
+		if text := strings.TrimSpace(row); text != "" && !isChoice {
+			paragraph = strings.TrimSpace(paragraph + " " + text)
+			continue
+		}
+		if paragraph != "" {
+			question.Text, paragraph = append(question.Text, paragraph), ""
+		}
+		if isChoice {
+			break
+		}
+	}
+	return question
+}
+
 func claudeModelKey(rows []string, want ModelChoice) (key string, chooses bool) {
 	if asked := below(rows, claudeSwitchTitle); asked != nil {
-		// It costs more to go on with another model, which Chat says before the choice.
-		isYes := func(row menuRow) bool { return strings.HasPrefix(row.label, "Yes, switch to ") }
-		if _, there := toRow(menuRows(asked), isYes); there && menuSays(asked, "enter to confirm") {
+		switch key, ok := claudeToYes(asked); {
+		case !ok:
+			return "", false
+		case key == "":
 			return "Enter", false
+		default:
+			return key, false
 		}
-		return "", false
 	}
 	page := below(rows, claudeModelTitle)
 	menu := menuRows(page)
@@ -397,10 +434,17 @@ var claudeModes = map[string]string{
 func ClaudeMode(mode string) string { return claudeModes[mode] }
 
 var (
-	claudeModelSet  = regexp.MustCompile("^Set model to `?(.+?)`?(?: \\(default\\)`?)?(?: for this session only| and saved .*?|$)(?: with `?(\\w+)`? effort)?")
+	claudeModelSet  = regexp.MustCompile("^Set model to `?(.+?)`?( \\(default\\)`?)?(?: for this session only| and saved .*?|$)(?: with `?(\\w+)`? effort)?")
 	claudeModelKept = regexp.MustCompile("^Kept model as `?(.+?)`?(?: \\(default\\)`?)?$")
 	claudeEffortSet = regexp.MustCompile(`^Set effort level to (\w+)`)
 )
+
+// ClaudeChoseUsual reports that the user went back to no model in particular, whose name Claude tells
+// all the same.
+func ClaudeChoseUsual(output string) bool {
+	m := claudeModelSet.FindStringSubmatch(output)
+	return m != nil && m[2] != ""
+}
 
 // ClaudeCommandSetup reads what Claude answers when the user chose a model or an effort.
 func ClaudeCommandSetup(output string) Setup {
@@ -412,7 +456,7 @@ func ClaudeCommandSetup(output string) Setup {
 		return Setup{}
 	}
 	set := claudeNamed(m[1])
-	set.Effort = m[2]
+	set.Effort = m[3]
 	return set
 }
 

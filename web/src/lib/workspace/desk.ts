@@ -15,7 +15,7 @@ import type { FromPane, OpenRequest, WindowAction } from './messages'
 import { openPage, paneShowing, type Opened } from './open'
 import { ANYWHERE, roomFor } from './room'
 import type { Command } from './shortcuts'
-import { closePane, closeTab, focusedPane, focusPane, isSplit, placePane, removePane, reopen, selectTab, setHref, stepPane, tabOf, toggleEnlarged, type Workspace } from './state'
+import { closePane, closeTab, focusedPane, focusPane, isSplit, placePane, removePane, reopen, selectTab, setHref, stepPane, stepTab, tabOf, toggleEnlarged, type Workspace } from './state'
 import { getWorkspace, setWorkspace } from './store'
 import type { Side } from './tree'
 
@@ -215,6 +215,10 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
         return close(ws, pane)
       case 'enlarge':
         return goTo(toggleEnlarged(ws, pane), pane)
+      case 'next tab':
+        return select(stepTab(ws, 'next').current)
+      case 'previous tab':
+        return select(stepTab(ws, 'previous').current)
       case 'to a new tab':
         return goTo(placePane(ws, pane, 'tab', pane))
       case 'to a new window':

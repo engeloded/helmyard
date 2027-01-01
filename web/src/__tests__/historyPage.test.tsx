@@ -160,3 +160,13 @@ it('says of an old link that its server was removed, and leads back to this one'
   await waitFor(() => expect(router.state.location.search).toEqual({}))
   await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Server' })).toBeNull())
 })
+
+describe('a temporary session in the history', () => {
+  it('is marked while it has not ended', async () => {
+    world.history = () => historyOf([past('open', { temporary: true, state: 'running' }), past('over', { temporary: true })])
+    renderHome('/history')
+    const marks = await screen.findAllByText('Temporary')
+    expect(marks).toHaveLength(1)
+    expect(marks[0].closest('li')).toHaveAttribute('data-session', 'open')
+  })
+})

@@ -10,6 +10,7 @@ Run `helmyard` alone to see every option. These are the commands you are likely 
 | `helmyard remote devices` | See which browsers are logged in, and log one out with `remove ID` |
 | `helmyard launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--effort`, `--cwd` and `--permissions` choose the rest, and `helmyard launch --help` lists what there is |
 | `helmyard launch --shell` | Start a session that is only a shell |
+| `helmyard launch --temporary -- "..."` | Start a session that is [stopped by itself](#sessions-that-work-together) once its work is finished. `helmyard keep` makes it a normal one |
 | `helmyard list`, `show ID` | See the sessions |
 | `helmyard stop ID`, `resume ID` | Stop a session, or bring it back |
 | `helmyard resume` | Pick one of your past conversations |
@@ -67,10 +68,17 @@ message and report progress that you see on the home page. A message is typed on
 that it came from a session and not from you.
 
 ```sh
-id=$(helmyard launch -- "Run the tests and list what fails" | head -n 1)
+id=$(helmyard launch --temporary -- "Run the tests and list what fails" | head -n 1)
 helmyard wait "$id"
 helmyard send "$id" next-task.md
 ```
+
+A session launched with `--temporary` is stopped once its work is finished and it was idle for 10 minutes. It stays in
+the history and can be resumed. A new turn, a message or typing in its terminal starts the 10 minutes again. It is not
+stopped while it asks something, after a failed turn or a usage limit, while a session that it started works, or while a
+command that it left running goes on, which counts for up to an hour. Writing to it yourself in Chat, `helmyard keep`
+(`--session ID` for another one) or resuming it makes it a normal session. The parent can still `helmyard stop` it at once.
+A shell cannot be temporary.
 
 ## Reporting progress
 

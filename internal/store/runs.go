@@ -95,7 +95,7 @@ func (s *Store) insertEvent(tx *sql.Tx, e Event, requestID, now string) error {
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return err
 	}
-	return s.signalEndTx(tx, e, now)
+	return s.signalEndTx(tx, e, requestID, now)
 }
 
 // RecordEvent stores an event. A run has one event of each kind; repeating it does nothing.

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Tip } from '@/components/ui/tip'
 import { useSidebarKey } from '@/hooks/useSidebarKey'
-import { SHORTCUT } from '@/lib/shortcut'
+import { useLabel } from '@/lib/keys/store'
 import { passFocus } from '@/lib/passFocus'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
@@ -73,6 +73,7 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 /** The whole sidebar. Over the page it has the Close button of a sheet in place of Collapse, and the bell
  *  stays where it was. */
 function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
+  const label = useLabel()
   const { browser, healthz, openPalette, openResume, hasTabs } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const pages = navItems(healthz, browser?.canBrowse)
@@ -92,7 +93,7 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
           <Brand />
         </span>
         {!hasTabs && <NewTabButton />}
-        <Tip label={`Search or start anything (${SHORTCUT})`}>
+        <Tip label={label('Search or start anything', 'palette')}>
           <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Search or start anything" onClick={openPalette}>
             <Search aria-hidden="true" className="h-4 w-4" />
           </Button>
