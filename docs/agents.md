@@ -76,8 +76,29 @@ scripts/dev.sh rm fix-chat-scroll      # removes a worktree without changes; its
 - A tag `vX.Y.Z` on `develop` makes the draft of a release. Only the maintainer pushes one, and signs the draft on their own
   computer: never make, ask for or touch a private release key. See `docs/releasing.md`.
 
+## Skills
+
+Use these instead of working it out anew. In Claude Code type `/NAME`, in Codex `$NAME`.
+
+| Skill | When |
+|---|---|
+| `fix-security-alerts` | Anything about security alerts, CodeQL, Dependabot or vulnerable packages, and a regular security round |
+| `fix-failing-ci` | A check is red or a test is flaky, and before anybody runs a job again |
+| `run-isolated-app` | Trying a change by hand, screenshots, and tests with the real Claude Code or Codex |
+
+They are in `.agents/skills/NAME/SKILL.md`, where Codex finds them. Claude Code finds them through links in `.claude/skills/`,
+which are committed too, so a clone or a worktree has them with nothing to install. After you add, rename or remove one:
+
+```sh
+scripts/skills.sh      # makes the links and removes those of skills that are gone; leaves the skills of others alone
+```
+
+Codex lists only the names of skills, so a name has to say what the skill is for, and each one needs a line in this table. Add one
+only for work that keeps coming back and that agents get wrong. Say there what is not in these documents, and link to the rest.
+
 ## Before you say that it is done
 
 1. The tests of what you touched pass, and `make lint` does.
 2. Your pull request says what you did not test.
-3. Your folders in `.dev/tmp`, your processes and your test servers are gone.
+3. The check `CodeQL` of your pull request is green. `ci` does not include it, so a new security alert does not stop a merge.
+4. Your folders in `.dev/tmp`, your processes and your test servers are gone.

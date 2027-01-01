@@ -70,7 +70,10 @@ them after testing with newer ones: `helmyard doctor` and the app warn of a newe
 Local work goes in `.dev/`, which git ignores. `scripts/dev.sh new fix/my-topic` makes a worktree there with a branch off
 `develop`, `scripts/dev.sh tmp my-topic` a folder for scratch files, and `scripts/dev.sh status` lists them.
 [docs/agents.md](docs/agents.md) has the conventions. Coding agents must follow them; `AGENTS.md` and `CLAUDE.md` are links
-to that file.
+to that file. It also lists the skills for agents that the repository brings along.
+
+`scripts/instance.py start bin/helmyard` runs your build beside an installed one, with its own folders, tmux server and port, and
+`scripts/instance.py stop FOLDER` removes it again.
 
 ## Rules for the code
 
