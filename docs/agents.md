@@ -68,8 +68,8 @@ only what it was asked for, and starts no reviews of its own. A typo or a few wo
 2. **Plan what is large.** If a change touches several parts, write a short plan first, and have the strongest model make it.
 3. **Show what is visible.** For a new page, a new look or a new way to use something, show a few cheap mocks and wait for the
    choice. Do not write the code before. A fix of what is there needs no mock.
-4. **Keep it cheap.** Give long searches, and work that stands on its own, to subagents that answer in a few lines. Use a
-   cheaper model for clear work, and the strongest for plans, hard bugs and reviews.
+4. **Keep it cheap.** Give long searches, and work that stands on its own, to subagents that answer in a few lines, each with the
+   cheapest model that can do it: see "Which model" below.
 5. **Test it** as described under Workflow. CI runs the whole suites, so do not repeat them here. Run what CI cannot, such as
    tests with the real agents, when you touched what they cover.
 6. **Get it reviewed** by an agent that did not write it, before the pull request is ready:
@@ -81,6 +81,25 @@ only what it was asked for, and starts no reviews of its own. A typo or a few wo
 7. **Finish it.** Keep related work in one pull request and push when it is ready, not after each step: every push starts a whole
    run of CI. Stay with it until `ci` and `CodeQL` are green, and merge it if the next section lets you. Then say in plain
    words what changes for the user, what was not tested, and whether it is merged or waits for the maintainer.
+
+### Which model
+
+**Use the cheapest model that can do the job.** Not the size of the job decides, but what happens when the answer is wrong:
+
+| The job | Claude Code | Codex |
+|---|---|---|
+| **A mistake shows at once:** searching, reading logs, lists, renaming, mechanical edits that the compiler checks | `haiku` | `gpt-6.2-sol`, effort `low` |
+| **It is clear what to do, and the details need care:** code for a finished plan, tests, documents, pages | `sonnet` | `gpt-6.2-sol`, effort `medium` |
+| **A mistake would stay unseen or cost days:** plans, the cause of a hard bug, concurrent code, security, migrations, every review | `opus` | `gpt-6.3-astra`, effort `high` |
+
+If two lines fit, take the lower one.
+
+- Name the model each time you start a subagent, or it gets the one of your session. This file is the permission to do so: in Codex
+  set `model` and `reasoning_effort`, with `fork_turns: "none"`.
+- You cannot change your own model. If it is stronger or weaker than a job needs, give the job to a subagent if it stands on its
+  own and takes more than a few commands. A subagent does its job itself.
+- If an answer is not good enough, do not repeat it on the same line. Go one line down and pass on what is known. After the last
+  line, tell the user.
 
 ### Who merges
 

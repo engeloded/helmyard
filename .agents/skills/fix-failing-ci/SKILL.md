@@ -5,6 +5,8 @@ description: Finds why a GitHub check of this repository failed and fixes the ca
 
 # Fix failing CI
 
+If several jobs are red, give each log to a subagent with the cheapest model. The cause of a flaky test needs the strongest. See "Which model" in `docs/agents.md`.
+
 ## 1. Find the job that really failed
 
 ```sh

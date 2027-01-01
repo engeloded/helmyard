@@ -39,7 +39,7 @@ Take the first of these that answers the question:
    commands, and `test/newestagents`. CI skips the first kind, so **run those that cover your change**: names, models, settings,
    hooks, what Chat reads.
 2. **Real program and model, by hand.** `scripts/instance.py start bin/PROGRAM --real claude` (or `codex`) has one agent, `real`. It uses
-   the user's login and **costs turns**: a prompt such as "Reply with only: ok", the cheapest model (`--model haiku`), few sessions.
+   the user's login and **costs turns**: a prompt such as "Reply with only: ok", the cheapest model (`--model haiku`) unless the test is about another one, few sessions.
    Ask first if you need more than a few turns.
 3. **The tests with the build tag `realagents`**, in `internal/supervisor` and `internal/daemon`. They cost turns as well; their heads
    say how many and how to run them. Put the test program in a folder from `scripts/dev.sh tmp`. Running once those that cover

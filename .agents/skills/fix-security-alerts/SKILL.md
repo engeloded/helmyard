@@ -39,6 +39,8 @@ running sessions if you can. Leave alone what another one has, and say so.
 
 ## 2. Judge each one
 
+Judging alerts and fixing code need the strongest model; raising a package needs the middle line. See "Which model" in `docs/agents.md`.
+
 - **Code scanning.** The reported line is often far from the cause, and the flow sometimes begins in a test. Read the whole flow:
 
   ```sh
