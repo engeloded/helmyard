@@ -53,6 +53,19 @@ type realHooks struct {
 
 func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 	t.Helper()
+	r, model := realDaemon(t, kind)
+	spec, err := r.opts.Config.Resolve(context.Background(), "real")
+	r.check(err)
+	r.row, err = r.d.Supervisor().Launch(context.Background(), supervisor.LaunchRequest{
+		Agent: spec, Cwd: filepath.Join(r.dir, "work"), Model: model, Prompt: prompt, PermissionMode: store.PermissionAsk,
+	})
+	r.check(err)
+	return r
+}
+
+// realDaemon has the agent "real", and names the model to start it with.
+func realDaemon(t *testing.T, kind store.Harness) (r *realHooks, model string) {
+	t.Helper()
 	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "HELMYARD_REAL_CODEX_MODEL", rigEnv}
 	for _, kv := range os.Environ() {
 		if key, _, _ := strings.Cut(kv, "="); !slices.Contains(allowed, key) {
@@ -67,7 +80,7 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &realHooks{rig: &rig{t: t, dir: dir}, payloads: filepath.Join(dir, "payloads")}
+	r = &realHooks{rig: &rig{t: t, dir: dir}, payloads: filepath.Join(dir, "payloads")}
 	t.Cleanup(r.clean)
 	t.Setenv(rigEnv, dir)
 	work := filepath.Join(dir, "work")
@@ -81,7 +94,8 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 	raw, err := os.ReadFile(file.Path)
 	r.check(err)
 	var settings struct {
-		Hooks map[string][]map[string]any `json:"hooks"`
+		Hooks       map[string][]map[string]any `json:"hooks"`
+		Permissions map[string][]string         `json:"permissions,omitempty"`
 	}
 	r.check(json.Unmarshal(raw, &settings))
 	// Only the names of the app's variables are recorded, never a value of the environment.
@@ -92,7 +106,8 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 		})
 	}
 
-	model := "haiku"
+	settings.Permissions = map[string][]string{"allow": {"Bash(./" + slowScript + ":*)"}}
+	model = "haiku"
 	command := []string{"claude", "--setting-sources", "project,local", "--strict-mcp-config", "--settings", file.Path}
 	if kind == store.HarnessCodex {
 		model = cmp.Or(os.Getenv("HELMYARD_REAL_CODEX_MODEL"), "gpt-6.2-sol")
@@ -125,13 +140,7 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 		HostStopping: func(context.Context) (bool, error) { return false, nil },
 	}
 	r.d, _ = r.serve()
-	spec, err := cfg.Resolve(context.Background(), "real")
-	r.check(err)
-	r.row, err = r.d.Supervisor().Launch(context.Background(), supervisor.LaunchRequest{
-		Agent: spec, Cwd: work, Model: model, Prompt: prompt, PermissionMode: store.PermissionAsk,
-	})
-	r.check(err)
-	return r
+	return r, model
 }
 
 func (r *realHooks) tmux(args ...string) string {
