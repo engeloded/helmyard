@@ -93,13 +93,24 @@ describe('the project filter', () => {
     world.snapshot = two()
     const { list } = await show()
     await openFilter('All sessions')
-    expect(screen.getByRole('menuitemradio', { name: /site.*something waits/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitemradio', { name: /^site\s*1\s*1\s*needs you$/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitemradio', { name: /shop/ }))
     expect(names(list)).toEqual([['Idle', 'alpha', 'beta']])
     expect(localStorage.getItem('sessionbay-project-filter')).toBe('shop')
     expect(screen.getByText('1 more needs you')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
     expect(names(list)).toEqual([['Needs you', 'gamma'], ['Idle', 'alpha', 'beta', 'delta']])
+  })
+
+  it('shows the total muted, and beside it how many of them need the user', async () => {
+    world.snapshot = two({ needs_you: [waitOf({ ledger_id: 'alpha' })] })
+    await show()
+    await openFilter('All sessions')
+    const option = screen.getByRole('menuitemradio', { name: /^shop/ })
+    expect(within(option).getByText('2').closest('.text-muted-foreground')).not.toBeNull()
+    expect(within(option).getByText('1').closest('.text-warning-foreground')).not.toBeNull()
+    // A project with nothing that waits has no mark.
+    expect(screen.getByRole('menuitemradio', { name: /^site/ }).querySelector('.text-warning-foreground')).toBeNull()
   })
 
   it('a remembered project that is gone means all', async () => {
@@ -510,7 +521,7 @@ describe('with several servers', () => {
     const { list } = await show()
     expect(screen.queryByText('Active sessions')).toBeNull()
     await openFilter('All sessions')
-    expect(screen.getByRole('menuitemradio', { name: /attic.*something waits/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitemradio', { name: /attic.*1\s*needs you/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitemradio', { name: /workshop/ }))
     expect(names(list)).toEqual([['Idle', 'alpha', 'beta']])
     expect(localStorage.getItem('sessionbay-server-filter')).toBe('')

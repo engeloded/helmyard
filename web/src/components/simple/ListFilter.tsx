@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import type { Listed, SessionSource } from '@/hooks/useSessionSource'
-import { hiddenWaits, isBlocked, onProject, onServer, waitsOn } from '@/lib/sessionOrder'
+import { hiddenWaits, isBlocked, onProject, onServer, waitCount } from '@/lib/sessionOrder'
 import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 
@@ -19,7 +19,7 @@ export interface FilterPart {
   all: string
   /** Null for all. */
   value: string | null
-  options: { value: string; name: string; count: number; waits?: boolean; offline?: boolean }[]
+  options: { value: string; name: string; count: number; waits?: number; offline?: boolean }[]
   onChoose: (value: string | null) => void
 }
 
@@ -28,7 +28,7 @@ export const serverPart = (source: SessionSource, value: string | null, onChoose
   all: 'All servers',
   value,
   onChoose,
-  options: source.servers.map(({ key, name, online }) => ({ value: key, name, count: onServer(source, key).sessions.length, waits: waitsOn(source, key), offline: !online })),
+  options: source.servers.map(({ key, name, online }) => ({ value: key, name, count: onServer(source, key).sessions.length, waits: waitCount(onServer(source, key)), offline: !online })),
 })
 
 export const projectPart = (source: SessionSource, names: string[], value: string | null, onChoose: FilterPart['onChoose']): FilterPart => ({
@@ -38,7 +38,7 @@ export const projectPart = (source: SessionSource, names: string[], value: strin
   onChoose,
   options: names.map((name) => {
     const { sessions } = onProject(source, name)
-    return { value: name, name, count: sessions.length, waits: sessions.some(isBlocked) }
+    return { value: name, name, count: sessions.length, waits: sessions.filter(isBlocked).length }
   }),
 })
 
@@ -91,7 +91,6 @@ function Part({ title, all, value, options, onChoose }: FilterPart) {
         <DropdownMenuRadioItem key={option.value} value={option.value} className={row}>
           <span className="min-w-0 flex-1 truncate" title={option.name}>{option.name}</span>
           <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-            {option.waits && <StateDot tone={LOOKS.needs_you.tone} label="something waits" />}
             {option.offline ? (
               <>
                 <ServerOff aria-hidden="true" className="h-3.5 w-3.5" />
@@ -100,6 +99,14 @@ function Part({ title, all, value, options, onChoose }: FilterPart) {
             ) : (
               <span className="tabular-nums">{option.count}</span>
             )}
+            {/* Apart from the total, with a count of its own: as a folded group says it. */}
+            {option.waits ? (
+              <span className="flex items-center gap-1 text-warning-foreground">
+                <StateDot tone={LOOKS.needs_you.tone} label="" />
+                <span className="tabular-nums">{option.waits}</span>
+                <span className="sr-only">{option.waits === 1 ? 'needs' : 'need'} you</span>
+              </span>
+            ) : null}
           </span>
         </DropdownMenuRadioItem>
       ))}
