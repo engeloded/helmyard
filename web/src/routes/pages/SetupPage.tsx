@@ -9,6 +9,7 @@ import { MachineStep } from '@/components/setup/MachineStep'
 import { SetupField } from '@/components/setup/SetupField'
 import { FolderStep, type WrongFolders } from '@/components/setup/FolderStep'
 import { NetworkWarning } from '@/components/settings/NetworkWarning'
+import { TasksStep } from '@/components/setup/TasksStep'
 import { RecoveryStep } from '@/components/setup/RecoveryStep'
 import { Button } from '@/components/ui/button'
 import { getFolders } from '@/api/client'
@@ -17,9 +18,11 @@ import { useAgentHooks } from '@/hooks/useAgentHooks'
 import { useEditorSetup } from '@/hooks/useEditorSetup'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSetup, type Outcome } from '@/hooks/useSetup'
+import { useTasksSetup } from '@/hooks/useTasksSetup'
+import { readConfig, valueAt } from '@/lib/config/configText'
 import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
-import { applyDraft, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
+import { applyDraft, isJiraEmpty, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
 
 function Result({ outcome, look }: { outcome: Outcome; look: string }) {
   const command = (text: string) => <code className="break-all font-mono text-foreground">{text}</code>
@@ -72,13 +75,14 @@ export function SetupPage() {
   const hooks = useAgentHooks()
   const editor = useEditorSetup()
   const hasEditor = editor.setup?.supported ?? false
-  const steps = ['Agents', 'Permissions', 'Projects', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Finish']
+  const steps = ['Agents', 'Permissions', 'Projects', 'Tasks', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Finish']
   const [step, setStep] = useState(0)
   const [badFolders, setBadFolders] = useState<WrongFolders>({})
   const [looking, setLooking] = useState(false)
   const name = steps[step]
   usePageTitle('Setup')
   const { info, file, settings, draft, setDraft, failure, saving, outcome } = setup
+  const engine = useTasksSetup(draft?.tasks.mode === 'builtin')
 
   let body: ReactNode = <p className="animate-pulse py-10 text-center text-muted-foreground">Looking around…</p>
   let wrong = ''
@@ -95,6 +99,9 @@ export function SetupPage() {
       body = <SetupField fields={fields} path="permissions" value={draft.permissions} onSet={(next) => setDraft({ ...draft, permissions: String(next) })} />
     } else if (name === 'Projects') {
       body = <FolderStep draft={draft} onChange={setDraft} wrong={badFolders} />
+    } else if (name === 'Tasks') {
+      const hasCommand = valueAt(readConfig(file.text), ['experimental', 'tasks']) === true
+      body = <TasksStep fields={info.jira_fields} draft={draft} onChange={setDraft} was={settings.tasks.mode} hasCommand={hasCommand} engine={engine} />
     } else if (name === 'Alerts') {
       body = (
         <AlertsStep
@@ -128,7 +135,7 @@ export function SetupPage() {
       }
       body = (
         <div className="space-y-3">
-          {changes.length === 0 && !wrong && <p>Nothing changes in the configuration.</p>}
+          {changes.length === 0 && !wrong && <p>{file.restart.needed ? 'The configuration is saved, but not in force yet. Finish restarts Helmyard.' : 'Nothing changes in the configuration.'}</p>}
           {changes.length > 0 && (
             <>
               <p className="break-words">
@@ -150,7 +157,9 @@ export function SetupPage() {
     }
   }
 
-  const isUntouched = name === 'Agents' && draft !== null && isWrapperEmpty(draft)
+  const isUntouched = draft !== null && ((name === 'Agents' && isWrapperEmpty(draft)) || (name === 'Tasks' && isJiraEmpty(draft)))
+  // Chosen but not there, it would leave a Tasks page that only fails. Who has it already can go on.
+  const needsEngine = name === 'Tasks' && draft?.tasks.mode === 'builtin' && settings?.tasks.mode !== 'builtin' && !engine.isUsable
   const isLast = step === steps.length - 1
   // A wrapper is checked where it is typed: the daemon takes no agent whose program it cannot find.
   const next = async () => {
@@ -162,7 +171,8 @@ export function SetupPage() {
       setLooking(false)
       if (Object.keys(found).length > 0) return setBadFolders({ ...badFolders, ...found })
     }
-    if (name !== 'Agents' || !draft?.wrapper || (await setup.check())) setStep(step + 1)
+    const isChecked = (name === 'Agents' && draft?.wrapper) || (name === 'Tasks' && draft?.tasks.mode === 'jira')
+    if (!isChecked || (await setup.check())) setStep(step + 1)
   }
   // Finishing restarts the daemon, which would cut the install off.
   const editorBusy = editor.setup?.supported === true && editor.setup.job?.running === true
@@ -202,17 +212,18 @@ export function SetupPage() {
             </Button>
           )}
           {isLast ? (
-            <Button onClick={() => void setup.finish()} disabled={saving || editorBusy || wrong !== '' || !draft}>
+            <Button onClick={() => void setup.finish()} disabled={saving || editorBusy || engine.isWorking || wrong !== '' || !draft}>
               {saving ? 'Saving…' : 'Finish'}
             </Button>
           ) : (
-            <Button onClick={() => void next()} disabled={saving || looking || !draft || wrong !== ''}>
+            <Button onClick={() => void next()} disabled={saving || looking || !draft || wrong !== '' || needsEngine}>
               Next
             </Button>
           )}
         </div>
       )}
       {!outcome && isLast && editorBusy && <p className="px-1.5 text-sm text-muted-foreground">You can finish once VS Code is done, since Helmyard may restart then.</p>}
+      {!outcome && isLast && engine.isWorking && <p className="px-1.5 text-sm text-muted-foreground">You can finish once Helmyard Tasks is installed, since Helmyard restarts then.</p>}
     </div>
   )
 }

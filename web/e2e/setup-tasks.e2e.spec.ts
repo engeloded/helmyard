@@ -1,0 +1,214 @@
+import { test, expect, type Page } from '@playwright/test'
+import * as cp from 'node:child_process'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import * as readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import { startDaemon, stopDaemon } from './daemon'
+import { makeRun } from './setup'
+import { STATE_ENV } from './state'
+
+// The setup's question about tasks. Each answer is given on a new install of its own, whose systemctl only
+// notes the wish for a restart. Nothing is downloaded: pip is told that there is no index.
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const FAKE_SYSTEMCTL = `#!/usr/bin/python3
+import json, os, sys
+root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+if "show" in sys.argv:
+    print(json.load(open(os.path.join(root, "data", "daemon.json")))["pid"])
+elif "restart" in sys.argv:
+    open(os.path.join(root, "restart-wanted"), "w").close()
+`
+const PYTHONS = ['python3', ...Array.from({ length: 10 }, (_, i) => `python3.${i + 11}`)]
+
+test.use({ storageState: { cookies: [], origins: [] } })
+
+let run: Awaited<ReturnType<typeof makeRun>> | undefined
+let shared: string | undefined
+let bin: string
+let asked: string[]
+
+async function newInstall(page: Page, { env = {}, oldPython = false }: { env?: Record<string, string>; oldPython?: boolean } = {}) {
+  const PATH = `${path.join(bin, 'now')}:/usr/local/bin:/usr/bin:/bin`
+  run = await makeRun((root) => {
+    const own = path.join(root, 'bin')
+    fs.mkdirSync(own)
+    const program = (name: string, text: string) => fs.writeFileSync(path.join(own, name), text, { mode: 0o755 })
+    program('systemctl', FAKE_SYSTEMCTL)
+    program('claude', '#!/bin/sh\nexit 1\n')
+    if (oldPython) PYTHONS.forEach((name) => program(name, '#!/bin/sh\necho 3 9 /usr/bin/python3\n'))
+    fs.symlinkSync(own, path.join(bin, 'now'))
+    return ''
+  }, { PATH, HELMYARD_SESSION_PATH: PATH, HELMYARD_CONFIG: '', PIP_NO_INDEX: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...env })
+  await page.context().addCookies(run.cookies)
+  return run.state
+}
+
+test.beforeEach(({ page }) => {
+  shared = process.env[STATE_ENV]
+  bin = fs.mkdtempSync('/tmp/helmyard-bin-')
+  asked = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+})
+
+test.afterEach(async () => {
+  try {
+    await run?.teardown()
+  } finally {
+    run = undefined
+    process.env[STATE_ENV] = shared
+    fs.rmSync(bin, { recursive: true, force: true })
+  }
+})
+
+const inRoot = (...parts: string[]) => path.join(run!.state.root, ...parts)
+const next = (page: Page) => page.getByRole('button', { name: 'Next' })
+const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/setup-${name}-${test.info().project.name}.png`, fullPage: true }) : undefined)
+
+/** A new install opens the setup by itself. Later the Settings lead there. */
+async function openTasks(page: Page, isNew = true) {
+  await page.goto(run!.state.baseURL + (isNew ? '/' : '/setup'))
+  await expect(page.getByRole('region', { name: 'Agents' })).toContainText('Claude Code')
+  for (const name of ['Permissions', 'Projects', 'Tasks']) {
+    await next(page).click()
+    await expect(page.getByRole('region', { name })).toBeVisible()
+  }
+}
+
+/** Goes to the last step and finishes. Without a change there is no restart. */
+async function finish(page: Page, restarts = true) {
+  for (const name of ['Alerts', 'After a reboot', 'Hooks', 'This machine', 'Finish']) {
+    await next(page).click()
+    await expect(page.getByRole('region', { name })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Finish' }).click()
+  if (restarts) {
+    const wanted = inRoot('restart-wanted')
+    await expect.poll(() => fs.existsSync(wanted)).toBe(true)
+    fs.rmSync(wanted)
+    await stopDaemon(run!.state)
+    await startDaemon(run!.state, new URL(run!.state.apiURL).host)
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached({ timeout: 20_000 })
+}
+
+const fits = (page: Page) => expect.poll(() => page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+const engineFolder = () => inRoot('data', 'tasks')
+
+async function hasNoTasks(page: Page) {
+  asked = []
+  await page.goto(run!.state.baseURL + '/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('link', { name: 'Tasks' })).toHaveCount(0)
+  await page.goto(run!.state.baseURL + '/tasks')
+  await expect(page.getByRole('heading', { name: 'Tasks' })).toHaveCount(0)
+  expect(asked.filter((one) => /^\/api\/(tasks|actions|setup\/tasks)/.test(one))).toEqual([])
+  expect((await page.request.get(run!.state.baseURL + '/api/tasks')).status()).toBe(404)
+}
+
+test('without tasks nothing is installed, shown or asked', async ({ page }) => {
+  await newInstall(page)
+  await openTasks(page)
+  await expect(page.getByRole('radio', { name: /No tasks/ })).toBeChecked()
+  await fits(page)
+  await shot(page, 'none')
+  await finish(page, false)
+  await hasNoTasks(page)
+  expect(fs.existsSync(engineFolder())).toBe(false)
+})
+
+test('Helmyard Tasks is installed, and its tickets outlive another choice', async ({ page }) => {
+  test.setTimeout(150_000)
+  const state = await newInstall(page)
+  await openTasks(page)
+  await page.getByRole('radio', { name: /^Helmyard Tasks/ }).check()
+  const install = page.getByRole('button', { name: 'Install Helmyard Tasks' })
+  await expect(install).toBeEnabled()
+  await expect(next(page)).toBeDisabled()
+  expect(fs.existsSync(engineFolder())).toBe(false)
+  await shot(page, 'install')
+  await install.click()
+  // Without a network the boards work, and the page says what does not.
+  await expect(page.getByRole('status')).toContainText('Helmyard Tasks is installed', { timeout: 60_000 })
+  await expect(page.getByRole('alert')).toContainText('agents cannot use them yet')
+  await fits(page)
+  await shot(page, 'installed')
+  await finish(page)
+
+  const helmyard = (...args: string[]) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'] })
+  helmyard('taskctl', 'project', 'add', 'shop', '--root', state.work, '--prefix', 'SHOP', '--database')
+  helmyard('taskctl', '--project', 'shop', 'create', '--title', 'Round the sum', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
+  await page.goto(state.baseURL + '/tasks')
+  await expect(page.getByText('Round the sum').first()).toBeVisible()
+
+  await openTasks(page, false)
+  await page.getByRole('radio', { name: /No tasks/ }).check()
+  await expect(page.getByText(/boards and tickets stay/)).toBeVisible()
+  await finish(page)
+  await hasNoTasks(page)
+
+  await openTasks(page, false)
+  await page.getByRole('radio', { name: /^Helmyard Tasks/ }).check()
+  await expect(next(page)).toBeEnabled()
+  await finish(page)
+  await page.goto(state.baseURL + '/tasks')
+  await expect(page.getByText('Round the sum').first()).toBeVisible()
+})
+
+test('a missing Python is said plainly', async ({ page }) => {
+  await newInstall(page, { oldPython: true })
+  await openTasks(page)
+  await page.getByRole('radio', { name: /^Helmyard Tasks/ }).check()
+  await expect(page.getByRole('alert')).toContainText('Python 3.11 or later is needed')
+  await expect(page.getByRole('alert')).toContainText('is Python 3.9')
+  await expect(next(page)).toBeDisabled()
+  await fits(page)
+  await shot(page, 'python')
+  await page.getByRole('radio', { name: /No tasks/ }).check()
+  await expect(next(page)).toBeEnabled()
+  expect(fs.existsSync(engineFolder())).toBe(false)
+})
+
+test('Jira shows its tickets, and nothing of Helmyard Tasks is installed', async ({ page }) => {
+  test.setTimeout(150_000)
+  const dir = fs.mkdtempSync('/tmp/helmyard-jira-')
+  const cert = path.join(dir, 'cert.pem')
+  const program = path.join(dir, 'fakejira')
+  cp.execFileSync('go', ['build', '-p', '2', '-o', program, './web/e2e/fakejira'], { cwd: REPO, stdio: 'inherit' })
+  const fake = cp.spawn(program, ['-cert', cert])
+  try {
+    fake.stderr.resume()
+    const line = await new Promise<string>((done, fail) => {
+      fake.once('exit', (code) => fail(new Error(`fakejira ended: ${code}`)))
+      readline.createInterface({ input: fake.stdout }).once('line', done)
+    })
+    const at = JSON.parse(line) as { site: string; control: string; email: string; token: string }
+    const ticket = { key: 'AB-3', title: 'The total is wrong', type: 'Bug', status: 'To Do', category: 'new', mine: true }
+    expect((await fetch(`${at.control}/tickets`, { method: 'POST', body: JSON.stringify({ tickets: [ticket] }) })).ok).toBe(true)
+    const token = path.join(dir, 'token')
+    fs.writeFileSync(token, at.token, { mode: 0o600 })
+
+    const state = await newInstall(page, { env: { SSL_CERT_FILE: cert } })
+    await openTasks(page)
+    await page.getByRole('radio', { name: /^Jira/ }).check()
+    await expect(next(page)).toBeDisabled()
+    await page.getByLabel('Jira email').fill(at.email)
+    await page.getByLabel('Jira token').selectOption('file')
+    await page.getByLabel('The path of the file').fill(token)
+    await page.getByLabel('Jira site').fill('http://tracker.example')
+    await next(page).click()
+    await expect(page.getByRole('alert')).toContainText('needs an https URL')
+    await page.getByLabel('Jira site').fill(at.site)
+    await fits(page)
+    await shot(page, 'jira')
+    await finish(page)
+    await page.goto(state.baseURL + '/tasks')
+    await expect(page.getByText(ticket.title).first()).toBeVisible()
+    expect(fs.existsSync(engineFolder())).toBe(false)
+    expect(asked.filter((one) => one.startsWith('/api/setup/tasks'))).toEqual([])
+  } finally {
+    fake.stdin.end()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

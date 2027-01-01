@@ -282,7 +282,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
-		Editor: editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
+		Editor:     editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
 		TaskEngine: taskEngine(opts.Tasks, os.Getuid(), d.supervisor.Program),
 		Mail:       d.mail, Programs: d.supervisor.Program, JiraTransport: opts.JiraTransport, Updates: updates,
 	})

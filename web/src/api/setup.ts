@@ -1,4 +1,4 @@
-import type { ConfigSettings, Harness, NtfySettings, PermissionMode, Recovery } from './types'
+import type { ConfigField, ConfigSecret, ConfigSettings, Harness, NtfySettings, PermissionMode, Recovery } from './types'
 
 // What the first-run setup and the hooks of the agents are about.
 
@@ -18,12 +18,32 @@ export interface SetupInfo {
   agents: { harness: Harness; program: string }[]
   /** by names what sets the address over the configuration. network has this machine's addresses. */
   listen: { address: string; by: string; network: string[] }
+  /** The settings that Jira needs. The configuration offers them only once tickets are on. */
+  jira_fields: ConfigField[]
 }
 
+/** What GET /api/setup/tasks says of the ticket engine on the daemon's machine. */
+export type TasksSetup =
+  | { supported: false }
+  | {
+      supported: true
+      installed: boolean
+      /** Whether it starts. An install whose Python is gone does not. */
+      usable: boolean
+      /** Whether agents can use it too. */
+      mcp: boolean
+      /** The version that runs it or would, "" without one. */
+      python: string
+      /** Why it cannot be installed, "" when it can. */
+      problem: string
+      job: { running: boolean; steps: string[]; error?: string } | null
+    }
+
 /** What the setup shows of the settings, beyond what the Settings page needs. */
-export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme'> & {
+export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme' | 'tasks'> & {
   agents: { name: string; harness: Harness; command: string[]; base_url: string; api_key: ConfigSettings['agents'][number]['api_key'] }[]
   default_agent: string
+  tasks: { mode: 'off' | 'jira' | 'github' | 'builtin'; site: string; cloud_id: string; email: string; token: ConfigSecret | null; boards: string[]; write: boolean }
   permissions: PermissionMode
   listen: string
   public_url: string

@@ -4,7 +4,7 @@
 import { PAGE_ID } from '@/lib/pageUse'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
-import type { HookStatus, SetupInfo } from './setup'
+import type { HookStatus, SetupInfo, TasksSetup } from './setup'
 import type { TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskMade, TaskOutcome, TaskQuery } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
@@ -324,6 +324,16 @@ export function getSetup(): Promise<SetupInfo> {
 /** The setup does not open by itself again. */
 export async function finishSetup(): Promise<void> {
   await call('/setup/done', { method: 'POST' })
+}
+
+/** Asks a Python on the daemon's machine, so only for who chose Helmyard Tasks. */
+export function getTasksSetup(): Promise<TasksSetup> {
+  return get('/setup/tasks')
+}
+
+/** Installs the ticket engine. It answers at once, and the install goes on. */
+export function installTasks(): Promise<TasksSetup> {
+  return change('POST', '/setup/tasks/install')
 }
 
 export async function getHooks(): Promise<HookStatus[]> {

@@ -30,7 +30,9 @@ func jiraFields() []config.Field {
 
 // tasksSetup says how the ticket engine is. It asks a Python for its version, so a page asks only once the user
 // chose Helmyard Tasks.
-func (s *Server) tasksSetup(w http.ResponseWriter, r *http.Request) { s.answerTasksSetup(w, r, http.StatusOK) }
+func (s *Server) tasksSetup(w http.ResponseWriter, r *http.Request) {
+	s.answerTasksSetup(w, r, http.StatusOK)
+}
 
 func (s *Server) answerTasksSetup(w http.ResponseWriter, r *http.Request, code int) {
 	if s.cfg.TaskEngine == nil {

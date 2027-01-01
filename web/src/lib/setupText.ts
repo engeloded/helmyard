@@ -1,10 +1,12 @@
 import type { SetupInfo, SetupSettings } from '@/api/setup'
-import type { ConfigField, Harness, Recovery } from '@/api/types'
+import type { ConfigField, ConfigSecret, Harness, Recovery } from '@/api/types'
 import { joinCommand } from './commandLine'
-import { readConfig, setValue, valueAt, type Value } from './config/configText'
+import { readConfig, same, setValue, valueAt, type Value } from './config/configText'
 import { labelOf, wrongName } from './config/formPlan'
 import { wordOf } from './config/words'
 import { isPort, readListen, writeListen, type Listen } from './listen'
+
+export type TasksMode = SetupSettings['tasks']['mode']
 
 /** What the user chooses in the setup. */
 export interface Draft {
@@ -22,6 +24,8 @@ export interface Draft {
   updateCheck: boolean
   palette: string
   projects: { name: string; folder: string }[]
+  /** Where tickets come from. token says where the one of Jira is, as the file does. */
+  tasks: { mode: TasksMode; site: string; cloudId: string; email: string; token: Value | undefined }
   listen: Listen
   ntfy: { enabled: boolean; server: string; topic: string; tokenEnv: string; includeText: boolean }
   publicUrl: string
@@ -54,6 +58,7 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
   updateCheck: settings.updates.check,
   palette: settings.theme.palette,
   projects: settings.projects,
+  tasks: tasksOf(settings),
   listen: readListen(settings.listen),
   ntfy: ntfyOf(settings),
   publicUrl: settings.public_url,
@@ -63,6 +68,20 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
   defaultPrompt: String(fields.find(({ path }) => path === 'recovery.prompt')?.default ?? ''),
 })
 
+/** A secret's place as the file has it. */
+const placeOf = (secret: ConfigSecret | null): Value | undefined => {
+  const [entry] = Object.entries(secret ?? {})
+  return entry && new Map<string, Value>([entry])
+}
+
+const tasksOf = ({ tasks }: SetupSettings): Draft['tasks'] => ({ mode: tasks.mode, site: tasks.site, cloudId: tasks.cloud_id, email: tasks.email, token: placeOf(tasks.token) })
+
+const inWords = (place: Value | undefined): string => {
+  const [kind, where] = place instanceof Map ? ([...place][0] ?? []) : []
+  if (kind === 'command') return `read by ${joinCommand(where as string[])}`
+  return kind === 'env' ? `in the variable ${String(where)}` : `in the file ${String(where)}`
+}
+
 const ntfyOf = ({ alerts: { ntfy } }: SetupSettings): Draft['ntfy'] => ({
   enabled: ntfy.enabled,
   server: ntfy.server,
@@ -70,6 +89,45 @@ const ntfyOf = ({ alerts: { ntfy } }: SetupSettings): Draft['ntfy'] => ({
   tokenEnv: ntfy.token_env,
   includeText: ntfy.include_text,
 })
+
+/** The flag that allows each source of tickets. */
+const FLAGS: Record<TasksMode, string | null> = { off: null, jira: 'jira', github: 'github', builtin: 'tasks' }
+/** The shape of a Jira project's key. */
+const PROJECT = /^[A-Z][A-Z0-9_]{1,99}$/
+
+/** Writes where tickets come from. Nothing that the user leaves is deleted but its flag, so that going back is easy. */
+function applyTasks(text: string, settings: SetupSettings, tasks: Draft['tasks']): { text: string; changes: Change[] } {
+  let next = text
+  const changes: Change[] = []
+  const old = tasksOf(settings)
+  const put = (key: string, what: string, value: Value | undefined, is: string) => {
+    next = setValue(next, ['tasks', key], value)
+    changes.push({ what, is })
+  }
+  const isNew = tasks.mode !== old.mode
+  if (isNew) {
+    // The flag of Helmyard Tasks alone keeps its boards published, so "No tasks" turns it off whatever was left.
+    const left = new Set([FLAGS[old.mode], tasks.mode === 'off' ? FLAGS.builtin : null])
+    for (const flag of left) {
+      if (flag && valueAt(readConfig(text), ['experimental', flag]) === true) next = setValue(next, ['experimental', flag], false)
+    }
+    const flag = FLAGS[tasks.mode]
+    if (flag) next = setValue(next, ['experimental', flag], true)
+    put('mode', labelOf('tasks.mode'), tasks.mode, tasks.mode === 'off' ? 'nowhere' : wordOf(tasks.mode))
+  }
+  if (tasks.mode !== 'jira') return { text: next, changes }
+  for (const [key, was, now] of [['site', old.site, tasks.site], ['email', old.email, tasks.email], ['cloud_id', old.cloudId, tasks.cloudId]]) {
+    if (now !== was) put(key, labelOf(`tasks.${key}`), now || undefined, now || 'none')
+  }
+  if (!same(tasks.token, old.token)) put('token', 'The Jira token is', tasks.token, inWords(tasks.token))
+  if (isNew) {
+    // Repositories of GitHub would make the file invalid.
+    const boards = settings.tasks.boards.filter((board) => PROJECT.test(board))
+    if (boards.length < settings.tasks.boards.length) put('boards', labelOf('tasks.boards'), boards.length > 0 ? boards : undefined, boards.join(', ') || 'none')
+    if (settings.tasks.write) changes.push({ what: 'Tickets can be changed in', is: wordOf('jira') })
+  }
+  return { text: next, changes }
+}
 
 export interface Change {
   what: string
@@ -96,6 +154,9 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     next = setValue(next, ['projects', name, 'folder'], folder)
     changes.push({ what: `Tickets of ${name} open in`, is: folder })
   }
+  const tickets = applyTasks(next, settings, draft.tasks)
+  next = tickets.text
+  changes.push(...tickets.changes)
   const listen = writeListen(draft.listen)
   if (info.listen.by === '' && listen !== settings.listen) {
     next = setValue(next, ['listen'], listen)
@@ -151,13 +212,17 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
 /** A wrapper was added and nothing of it is filled in yet. That is no mistake to point at. */
 export const isWrapperEmpty = ({ wrapper }: Draft) => wrapper !== null && wrapper.name === '' && wrapper.command.length === 0
 
+/** Jira was chosen and nothing of it is filled in yet, which is no mistake either. */
+export const isJiraEmpty = ({ tasks }: Draft) => tasks.mode === 'jira' && !tasks.site && !tasks.email && !tasks.token
+
 /** Why the draft cannot be used, "" when it can. The daemon checks the rest. */
-export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: string[]): string {
+export function wrongDraft({ projects, listen, ntfy, wrapper, tasks }: Draft, agents: string[]): string {
   if (wrapper) {
     const wrong = wrongName('agents', wrapper.name, agents)
     if (wrong) return `The wrapper: ${wrong}`
     if (!wrapper.command[0]) return 'The wrapper needs its command.'
   }
+  if (tasks.mode === 'jira' && !(tasks.site && tasks.email && tasks.token)) return 'Jira needs its site, your email and where the token is.'
   if (ntfy.enabled && ntfy.topic === '') return 'ntfy needs a topic.'
   if (!isPort(listen.port)) return 'The port is a number from 1 to 65535.'
   if (listen.host === '') return 'Enter the address to listen at.'
