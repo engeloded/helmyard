@@ -54,6 +54,11 @@ checks that the tag on GitHub is the one of your clone, builds that commit again
 unless its `SHA256SUMS` is equal to that of the draft. Then it asks for the passphrase, signs, uploads `SHA256SUMS.sig` and publishes. If it stops, nothing was published, and you can run it again.
 Do not publish the draft on the website: without a signature nobody can install it.
 
+**The branch `release`** is the latest release. After it has published one, the script moves the branch to its commit with your
+login of `gh`, only forward and never with force. A prerelease and a fix of an older version leave it. If GitHub refuses, the
+release is published all the same, and the script prints the `git push` that moves the branch. A `gh` that may not change
+workflow files needs `gh auth refresh -s workflow` once. A release published by hand needs that push too.
+
 **What the rebuild proves, and what not.** The draft is what the tagged commit gives, so nobody changed the files on GitHub.
 It does not prove that the commit is good, nor the npm packages and Go modules that it names: both builds take the same ones,
 with the checksums in the lock files. The build runs code of npm packages on your computer. The passphrase
