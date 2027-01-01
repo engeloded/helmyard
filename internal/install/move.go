@@ -277,8 +277,12 @@ func (v *move) look(ctx context.Context) error {
 		}
 	}
 	if len(old.busy) > 0 && !v.o.Force && !v.o.DryRun {
-		return fmt.Errorf("%d agents are in the middle of a turn or wait for an answer (%s): run this again when they are done, "+
-			"or with --force, which cuts them off. Nothing was changed", len(old.busy), strings.Join(old.busy, ", "))
+		who, done := "1 agent is in the middle of a turn or waits", "it is"
+		if len(old.busy) > 1 {
+			who, done = fmt.Sprintf("%d agents are in the middle of a turn or wait", len(old.busy)), "they are"
+		}
+		return fmt.Errorf("%s for an answer (%s): run this again when %s done, or with --force, which cuts the work off. "+
+			"Nothing was changed", who, strings.Join(old.busy, ", "), done)
 	}
 	return nil
 }

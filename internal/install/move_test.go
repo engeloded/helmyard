@@ -285,7 +285,7 @@ func TestWhatRefusesAMove(t *testing.T) {
 	}{
 		"a session of its own": {func(r *oldRig) { r.host.Env[legacy.SessionEnv] = "x" }, []string{"inside a " + legacy.Title + " session"}},
 		"its editor":           {func(r *oldRig) { r.host.InEditor = true }, []string{"VS Code"}},
-		"an agent at work":     {func(r *oldRig) { r.activity = "working" }, []string{"fix totals", "--force"}},
+		"an agent at work":     {func(r *oldRig) { r.activity = "working" }, []string{"1 agent is in the middle of a turn", "fix totals", "--force"}},
 		"no answer to give":    {func(r *oldRig) { r.options.Move = false }, []string{"give --move"}},
 		"a no": {func(r *oldRig) {
 			r.options.Move, r.host.Terminal, r.host.In = false, true, strings.NewReader("n\n")
