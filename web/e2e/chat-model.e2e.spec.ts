@@ -191,18 +191,29 @@ for (const engine of ['webkit', 'chromium'] as const) {
             expect(onScreen(talk)).toContain('auto mode on')
           }
 
-          // Text in the terminal is in the way, and the page says so.
+          // Text in the terminal is in the way of Codex's command, and the page says so. Claude has a key.
           keys(talk, '-l', 'half a word')
           await expect.poll(() => capturePane(talk.tmux)).toContain('half a word')
           await press(modelButton(page, hidden ?? second))
           await press(choice(new RegExp(`^${second}`)))
-          await expect(page.getByText(/holds text that was not sent/)).toBeVisible()
+          await expect(page.getByText(agent === 'claude' ? 'Applied.' : /holds text that was not sent/)).toBeVisible()
           await shot('not-now')
-          expect(capturePane(talk.tmux)).toContain('half a word')
+          expect(onScreen(talk)).toContain('half a word')
           await page.keyboard.press('Escape')
+          if (agent === 'claude') {
+            // The key leaves no note in the conversation: loaded again, the page goes by the screen.
+            await page.reload()
+            await expect(line(page)).toContainText(second)
+          }
           keys(talk, 'C-u')
 
           if (agent === 'claude') {
+            await expect.poll(() => onScreen(talk)).not.toContain('half a word')
+            await press(modelButton(page, second))
+            await press(choice(new RegExp(`^${hidden ?? second}`)))
+            await press(choice(`Yes, switch to ${hidden ?? second}`))
+            await expect(page.getByText('Applied.')).toBeVisible()
+            await close()
             keys(talk, 'Tab') // the mode changes in Terminal
             await expect(line(page)).toContainText('Plan')
           }

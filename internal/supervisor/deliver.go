@@ -72,6 +72,8 @@ type errand struct {
 	// settingsMenu requires the CLI's completion before Enter, which could otherwise
 	// send an ordinary message.
 	settingsMenu bool
+	// overDraft takes a message box that holds a text, for a key that leaves the text alone.
+	overDraft bool
 	// start is the plan that the text is about, "" for none: only that one, while it waits.
 	start string
 	// shell runs the text as a shell line. No other errand may.
@@ -253,39 +255,6 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, room *boxRoom, 
 	return to, "", err
 }
 
-// submit types the text and sends it, or queues it with an agent that works.
-func (s *Supervisor) submit(ctx context.Context, to recipient, e errand) error {
-	room := s.roomForBox(to)
-	defer room.close()
-	return s.submitIn(ctx, room, to, e)
-}
-
-func (s *Supervisor) submitIn(ctx context.Context, room *boxRoom, to recipient, e errand) error {
-	return s.input.Submit(ctx, to.pane, e.photos, e.text, room.whole(ctx, func() string {
-		if !s.unchanged(to, e) {
-			return ""
-		}
-		if ok, err := s.planWaits(to, e); err != nil || !ok {
-			return ""
-		}
-		key := "Enter"
-		if !e.atOnce && to.queue.AddKey != "" {
-			if over, err := turnsOver(to.talks); err == nil && !over {
-				key = to.queue.AddKey
-			}
-		}
-		// The look at the screen comes last: the key follows it at once.
-		shown, err := s.input.View(ctx, to.pane)
-		if err != nil || harness.BoxLabel(shown) != to.boxLabel || !harness.ComposerHolds(shown, e.text, len(e.photos)) {
-			return ""
-		}
-		if e.settingsMenu && !harness.ComposerListsCommand(shown, e.text) {
-			return ""
-		}
-		return key
-	}))
-}
-
 // unchanged reports that the agent is where it was found, asks nothing and, unless it is the
 // user who writes, started no turn there. Reading a long transcript takes a while, so the rest
 // is looked up after it.
@@ -327,7 +296,9 @@ type recipient struct {
 	talks []conversation
 	queue harness.Queue
 	// boxLabel is what the rule above its input box said when that was found empty.
-	boxLabel    string
+	boxLabel string
+	// hasDraft says that the box held a text, which only an errand with overDraft takes.
+	hasDraft    bool
 	beforeInput harness.Screen
 	inputSince  time.Time
 	// twin says that an equal message was still on its way when this one was typed, so a line with
@@ -441,7 +412,11 @@ func (s *Supervisor) checkIdle(ctx context.Context, to *recipient, e errand) (st
 		if harness.InShellMode(shown) {
 			return store.RefusedShellMode, nil
 		}
-		return store.RefusedDraft, nil
+		if !e.overDraft {
+			return store.RefusedDraft, nil
+		}
+		to.boxLabel, to.beforeInput, to.inputSince, to.hasDraft = harness.BoxLabel(shown), shown, time.Now(), true
+		return "", nil
 	default:
 		return e.busy(store.RefusedScreen), nil
 	}

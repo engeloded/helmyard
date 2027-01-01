@@ -22,6 +22,10 @@ const (
 	ModelChanged ModelOutcome = "changed"
 	// ModelKept means that its menu was not as expected, so it was closed without a choice.
 	ModelKept ModelOutcome = "kept"
+	// ModelUnopened means that the agent did not open its menu, and that its message box is as before.
+	ModelUnopened ModelOutcome = "unopened"
+	// ModelTyped means that the command for the menu was not sent, and can still be in the message box.
+	ModelTyped ModelOutcome = "typed"
 	// ModelUnconfirmed means that the choice was made, but the agent was not seen to confirm it.
 	ModelUnconfirmed ModelOutcome = "unconfirmed"
 	// ModelOpen means that the menu can still be there, and that the choice is not certain.
@@ -79,6 +83,15 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	}
 	defer release()
 	e := settingsErrand(harness.ModelMenuCommand)
+	row, err := s.cfg.Store.GetSession(id)
+	if err != nil {
+		return ModelResult{}, err
+	}
+	agent, menuKey := harness.ModelsOf(row.Harness), ""
+	if agent.Key != nil {
+		menuKey = agent.Key(s.configDir(row))
+	}
+	e.overDraft = menuKey != ""
 	to, refusal, err := s.idleRecipient(ctx, id, e)
 	if err != nil {
 		log.Printf("choose model: session=%s check failed: %v", id, err)
@@ -96,8 +109,12 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	s.said.forget(id)
 	s.asked.Delete(id)
 	defer s.choosing.Delete(id)
-	menu := modelMenu{s: s, to: to, before: before.Rows(), models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort}}
-	if outcome := s.openSettings(ctx, to, e); outcome != "" {
+	menu := modelMenu{s: s, to: to, key: menuKey, before: before.Rows(), models: agent, want: harness.ModelChoice{Model: models[at], Effort: effort}}
+	open := func() ModelOutcome { return s.openSettings(ctx, to, e) }
+	if to.hasDraft {
+		open = func() ModelOutcome { return s.openOverDraft(ctx, to, e, menuKey) }
+	}
+	if outcome := open(); outcome != "" {
 		return ModelResult{Outcome: outcome}, nil
 	}
 	outcome, taken, question := menu.walk(ctx)
@@ -125,12 +142,36 @@ func settingsErrand(command string) errand {
 func (s *Supervisor) openSettings(ctx context.Context, to recipient, e errand) ModelOutcome {
 	if err := s.submit(ctx, to, e); err != nil {
 		log.Printf("choose settings: session=%s: menu not opened: %v", to.row.ID, err)
-		if errors.Is(err, tmux.ErrNotSubmitted) && s.discardSettingsCommand(ctx, to, e.text) {
-			return ModelKept
+		switch {
+		case !errors.Is(err, tmux.ErrNotSubmitted):
+			return ModelUnconfirmed
+		case s.discardSettingsCommand(ctx, to, e.text):
+			return ModelUnopened
 		}
+		return ModelTyped
+	}
+	return ""
+}
+
+// openOverDraft opens the menu with a key that leaves the text in the message box alone.
+func (s *Supervisor) openOverDraft(ctx context.Context, to recipient, e errand, key string) ModelOutcome {
+	shown, err := s.input.View(ctx, to.pane)
+	if err != nil || harness.BoxLabel(shown) != to.boxLabel || !boxTakesKeys(shown, true) || !s.unchanged(to, e) {
+		log.Printf("choose settings: session=%s: menu not opened over a draft: the screen changed: %v", to.row.ID, err)
+		return ModelUnopened
+	}
+	if err := s.input.Press(ctx, to.pane, key); err != nil {
+		log.Printf("choose settings: session=%s: menu not opened over a draft: %v", to.row.ID, err)
 		return ModelUnconfirmed
 	}
 	return ""
+}
+
+// boxTakesKeys reports that the agent's own message box has the keys, and is empty unless a text in it
+// is no matter. Shell mode is another thing than a text.
+func boxTakesKeys(shown harness.Screen, overDraft bool) bool {
+	box := harness.ReadComposer(shown)
+	return box == harness.ComposerEmpty || overDraft && box == harness.ComposerDraft && !harness.InShellMode(shown)
 }
 
 // discardSettingsCommand erases only the command at the cursor. If another
@@ -179,6 +220,8 @@ type modelMenu struct {
 	models harness.Models
 	want   harness.ModelChoice
 	before []string
+	// key opens the menu without a command, "" when nothing does.
+	key string
 	// part is what the screen has of a menu that can stand over the message box, nil for a menu that
 	// takes its place.
 	part func(rows []string) []string
@@ -225,12 +268,16 @@ func (m modelMenu) walkFrom(ctx context.Context, last string, chosen bool) (outc
 	case !closed:
 		log.Printf("choose model: session=%s: the menu can still be open", m.to.row.ID)
 		return ModelOpen, "", nil
+	case !left && !chosen && last == "":
+		log.Printf("choose settings: session=%s: the agent showed no menu", m.to.row.ID)
+		return ModelUnopened, "", nil
 	case left || !chosen:
 		return ModelKept, "", nil
-	case m.confirmed(ctx):
-		return ModelChanged, effort, nil
 	}
-	return ModelUnconfirmed, "", nil
+	if outcome := m.confirmed(ctx); outcome != ModelChanged {
+		return outcome, "", nil
+	}
+	return ModelChanged, effort, nil
 }
 
 // menuPlace is what the screen shows while someone goes through the menu.
@@ -343,12 +390,41 @@ func (m modelMenu) close(ctx context.Context) (left, closed bool) {
 	return left, ok && at.place == placeBox
 }
 
-// confirmed waits until the agent says that it runs with the choice.
-func (m modelMenu) confirmed(ctx context.Context) bool {
-	for deadline := time.Now().Add(modelProofWait); time.Now().Before(deadline); time.Sleep(dialogPoll) {
+// confirmed waits until the agent says that it runs with the choice. Where that is out of sight, such as
+// behind another notice or cut off, its menu tells.
+func (m modelMenu) confirmed(ctx context.Context) ModelOutcome {
+	began, hasLooked := time.Now(), m.key == "" || m.models.MenuHas == nil
+	for deadline := began.Add(modelProofWait); time.Now().Before(deadline); time.Sleep(dialogPoll) {
 		if at, err := m.look(ctx); err == nil && at.place == placeBox && m.models.Chosen(m.before, at.rows, m.want) {
-			return true
+			return ModelChanged
+		}
+		if hasLooked || time.Since(began) < modelProofWait/4 {
+			continue
+		}
+		hasLooked = true
+		if outcome := m.lookInMenu(ctx); outcome != ModelUnconfirmed {
+			return outcome
 		}
 	}
-	return false
+	return ModelUnconfirmed
+}
+
+// lookInMenu opens the menu once more, sees whether it has the choice, and closes it.
+func (m modelMenu) lookInMenu(ctx context.Context) ModelOutcome {
+	shown, err := m.s.input.View(ctx, m.to.pane)
+	if err != nil || !boxTakesKeys(shown, true) || harness.BoxLabel(shown) != m.to.boxLabel || !m.s.unchanged(m.to, settingsErrand("")) {
+		return ModelUnconfirmed
+	}
+	if err := m.s.input.Press(ctx, m.to.pane, m.key); err != nil {
+		return ModelUnconfirmed
+	}
+	at, ok := m.settled(ctx, "")
+	_, closed := m.close(ctx)
+	switch {
+	case !closed:
+		return ModelOpen
+	case ok && at.place == placeMenu && m.models.MenuHas(at.rows, m.want):
+		return ModelChanged
+	}
+	return ModelUnconfirmed
 }
