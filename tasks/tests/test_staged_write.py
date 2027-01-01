@@ -495,14 +495,15 @@ def test_an_example_and_another_table_in_the_index_stay(files):
     assert after.endswith(own) and "| [DEMO-001](todo/DEMO-001-P0-ticket-1.md) | Task | P0 |" in after
 
 
-@pytest.mark.parametrize("words", ["", " (ours)"])
-def test_an_index_with_a_copy_of_the_row_is_refused(files, words):
+@pytest.mark.parametrize("words, end", [("", " |"), (" (ours)", " |"), (" (ours)", "")])
+def test_an_index_with_a_copy_of_the_row_is_refused(files, words, end):
     """Nothing says which is the ticket's own, also if somebody added words to one of them."""
     index = files.project.tasks_dir / "INDEX.md"
     text = index.read_text()
     (row,) = (line for line in text.splitlines() if line.startswith("| [DEMO-001]"))
     head = "| Ticket | Type | Pri | Component | Title | Effort | Depends On |\n|---|---|---|---|---|---|---|\n"
-    index.write_text(text.replace("| Ticket 1 |", f"| Ticket 1{words} |") + f"\n## References\n\n{head}{row}\n")
+    own = row.replace("| Ticket 1 |", f"| Ticket 1{words} |").removesuffix(" |") + end
+    index.write_text(text.replace(row, own) + f"\n## References\n\n{head}{row}\n")
     git(files.project.root, "commit", "-qam", "a copy")
     assert "INDEX.md has 2 rows with a link to DEMO-001" in refused(files, change(1, set={"priority": "P0"}))
 

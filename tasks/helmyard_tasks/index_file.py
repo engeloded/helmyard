@@ -21,7 +21,7 @@ _FUTURE = "## Future (Parked)"
 _ARCHIVED = "## Recently Archived"
 _SEPARATOR_RE = re.compile(r"^\s*\|\s*:?-{2,}.*\|\s*$")
 
-_CELL_END_RE = re.compile(r"(?<!\\)\|")
+_CELL_BORDER_RE = re.compile(r"(?<!\\)\|(?=.*\S)")  # the one at the end of a line may be missing
 
 _ACTIVE_HEAD = (
     "| Ticket | Type | Pri | Component | Title | Effort | Depends On |\n"
@@ -71,7 +71,7 @@ def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -
     ]
     if before is not None:
         written = build_row(before)
-        own = [at for at in mine if len(_CELL_END_RE.findall(lines[at])) == len(_CELL_END_RE.findall(written))]
+        own = [at for at in mine if len(_CELL_BORDER_RE.findall(lines[at])) == len(_CELL_BORDER_RE.findall(written))]
         exact = [at for at in own if lines[at].rstrip("\r\n") == written]
         if len(mine) > 1 and not len(own) == len(exact) == 1:
             raise UnclearRow(
