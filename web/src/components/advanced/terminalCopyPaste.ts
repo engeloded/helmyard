@@ -34,6 +34,8 @@ interface CopyPasteOptions {
   onSelecting: (selecting: boolean) => void;
   /** Where a selection made by touch is, or that there is none. */
   onTouchSelection: (shape: SelectionShape | null) => void;
+  /** The terminal has the history, which a finger's selection can go into. */
+  ownsHistory?: boolean;
   /** The own view: selecting only selects, a paste goes to the daemon, and the right click
    *  opens a menu. Without it, the end of a drag copies and the right click pastes. */
   own?: {
@@ -90,7 +92,7 @@ export const hasFiles = (data: DataTransfer) => data.types.includes("Files");
  * ask for that, so a shell does not run it line by line.
  */
 export function attachCopyPaste(host: HTMLElement, term: Terminal, options: CopyPasteOptions): TerminalCopyPaste {
-  const { isConnected, onNotice, onPasteRefused, onPhotos, onSelecting, onShowText, onTouchSelection, own } = options;
+  const { isConnected, onNotice, onPasteRefused, onPhotos, onSelecting, onShowText, onTouchSelection, ownsHistory, own } = options;
   let disposed = false;
   let pressed = false;
   // Where the user selected something. The search marks its match as a selection too, which
@@ -255,7 +257,7 @@ export function attachCopyPaste(host: HTMLElement, term: Terminal, options: Copy
     onRelease: release,
     onDismiss: endSelection,
     onShape: onTouchSelection,
-  });
+  }, { ownsHistory });
   const selectionChange = term.onSelectionChange(() => {
     if (isKept || marked === null || place() === marked) return;
     marked = null;

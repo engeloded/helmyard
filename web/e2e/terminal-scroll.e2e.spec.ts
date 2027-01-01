@@ -1,5 +1,5 @@
 import { chromium, devices, expect, test, webkit, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
-import { agentInput, launchFakeAgent, launchMouseShell, openViewer, rigTmux, type AgentSession } from './agent-terminal'
+import { agentInput, launchFakeAgent, launchMouseShell, openViewer, tmuxOnTouch, rigTmux, type AgentSession } from './agent-terminal'
 import { OWN_VIEW, waitForTerminal } from './terminal-view'
 
 // Scrolling covers the distance of the gesture, whoever scrolls: an agent that tracks the mouse,
@@ -21,7 +21,7 @@ for (const engine of [chromium, webkit]) {
       await browser.close()
     })
     const open = async (session: AgentSession, options: BrowserContextOptions, prepare?: Parameters<typeof openViewer>[3]) => {
-      const page = await openViewer(browser, session, options, prepare)
+      const page = await openViewer(browser, session, options, tmuxOnTouch(options, prepare))
       await waitForTerminal(page)
       return page
     }

@@ -1,5 +1,5 @@
 import { devices, expect, test, webkit, type Browser, type Page } from '@playwright/test'
-import { agentSizes, expectWholeScreen, keepSizes, launchFakeAgent, openViewer, rigTmux, viewerScreen, type AgentSession } from './agent-terminal'
+import { agentSizes, expectWholeScreen, keepSizes, launchFakeAgent, openViewer, tmuxOnTouch, rigTmux, viewerScreen, type AgentSession } from './agent-terminal'
 import { OWN_VIEW, useTool } from './terminal-view'
 import { loadState } from './helpers'
 
@@ -35,7 +35,7 @@ test.describe('terminal size', () => {
   let session: AgentSession
   const pages: Page[] = []
   const open = async (browser: Browser, ...how: [Parameters<typeof openViewer>[2], Parameters<typeof openViewer>[3]?]) => {
-    const page = await openViewer(browser, session, ...how)
+    const page = await openViewer(browser, session, how[0], tmuxOnTouch(how[0], how[1]))
     pages.push(page)
     return page
   }

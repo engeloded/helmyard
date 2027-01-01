@@ -52,3 +52,12 @@ export function finishedOf(snapshot: Snapshot | null | undefined): ReadonlySet<s
   const questions = questionsOf(snapshot)
   return new Set(snapshot?.needs_you.flatMap((wait) => (wait.ledger_id && !questions.has(wait.ledger_id) ? [wait.ledger_id] : [])))
 }
+
+/** What the terminal's keys on a phone need to know of a session. What nothing tells is neither
+ *  working nor idle. */
+export function terminalAgent(session: Session | null | undefined, activity?: Activity, wait?: Wait, stale?: boolean) {
+  const harness = !session || session.agent_exited ? 'shell' as const : session.harness
+  const isKnown = Boolean(session) && !stale && !isQuestion(wait)
+  const working = isKnown && activity === 'working'
+  return { harness, working, idle: isKnown && !working && (activity === 'idle' || activity === 'finished') }
+}

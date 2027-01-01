@@ -1,7 +1,7 @@
 import { devices, expect, test, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test'
 import { FreezingHop } from './freezing-hop'
 import { daemonApi, loadState } from './helpers'
-import { agentInput, agentSizes, expectWholeScreen, launchFakeAgent, openViewer, rigTmux, viewerScreen, type AgentSession } from './agent-terminal'
+import { agentInput, agentSizes, expectWholeScreen, launchFakeAgent, openViewer, tmuxOnTouch, rigTmux, viewerScreen, type AgentSession } from './agent-terminal'
 
 // A terminal that loses its connection comes back by itself, with its last screen in view until
 // then, and nothing that was typed meanwhile reaches the agent unasked.
@@ -51,7 +51,7 @@ test.describe('terminal connection', () => {
   let network: Network
   const pages: Page[] = []
   const open = async (browser: Browser, how: Parameters<typeof openViewer>[2]) => {
-    const page = await openViewer(browser, session, { ...how, serviceWorkers: 'block' }, network.route)
+    const page = await openViewer(browser, session, { ...how, serviceWorkers: 'block' }, tmuxOnTouch(how, network.route))
     pages.push(page)
     return page
   }
@@ -203,7 +203,7 @@ test.describe('terminal connection', () => {
     test.slow()
     const networks = [new Network(), new Network(), network]
     const view = async (how: Parameters<typeof openViewer>[2], its: Network) => {
-      const page = await openViewer(browser, session, { ...how, serviceWorkers: 'block' }, its.route)
+      const page = await openViewer(browser, session, { ...how, serviceWorkers: 'block' }, tmuxOnTouch(how, its.route))
       pages.push(page)
       await expectWholeScreen(page)
       return page
@@ -278,7 +278,7 @@ test.describe('terminal connection', () => {
     })
     test.afterEach(() => hop.close())
     const openOverHop = async (browser: Browser, how: Parameters<typeof openViewer>[2]) => {
-      const page = await openViewer(browser, session, { ...how, serviceWorkers: 'block' }, undefined, hopURL)
+      const page = await openViewer(browser, session, { ...how, serviceWorkers: 'block' }, tmuxOnTouch(how), hopURL)
       pages.push(page)
       await expectWholeScreen(page)
       return page

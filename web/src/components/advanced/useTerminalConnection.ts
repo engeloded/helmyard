@@ -21,6 +21,9 @@ import { dropAnswers } from "./own/answers";
 import { AT_END, type Reading } from "./own/newLines";
 import { createOwnConnection, type OwnConnection } from "./own/ownConnection";
 import { clearSearchMarks } from "./own/searchMarks";
+import { pasteableText } from "./terminalText";
+import { KEYS_MAYBE_LOST, LINE_MAYBE_LOST, NOT_SENT } from "./terminalNotices";
+import { FALLBACK_FONT_FAMILY, FONT_FAMILY, isFontArriving, loadTerminalFont } from "./terminalFont";
 import { onLookChange, ownLook } from "./own/ownTheme";
 import { isInView, mayTakeFocus, onPanePlace } from "@/lib/workspace/pane";
 
@@ -32,8 +35,8 @@ function encodeTerminalBytes(bytes: Uint8Array | string): Uint8Array {
   return bytes;
 }
 
-const FALLBACK_FONT_FAMILY = "monospace";
-const FONT_FAMILY = `'JetBrains Mono', ${FALLBACK_FONT_FAMILY}`;
+/** A program takes a paste in before the Enter that sends it. */
+export const SUBMIT_AFTER_PASTE_MS = 150;
 
 /** A smaller grid is of no use to an agent. Where less fits, the terminal keeps this size and
  *  shows the part around the cursor. With an older server the rows include tmux's status line. */
@@ -46,24 +49,6 @@ const OWN_OPTIONS = {
   overviewRuler: { width: 10 },
   lineHeight: 1.2,
 };
-
-/** Whether the web font is on its way. WebKit's check() says true of a font that another part of the
- *  page asked for a moment ago, and its cells would then be measured with the fallback. */
-function isFontArriving(): boolean {
-  return [...document.fonts].some((face) => /JetBrains Mono/.test(face.family) && (face.status === "loading" || face.status === "error"));
-}
-
-/** The font family to draw with once the web font has loaded, or the fallback without it.
- *  xterm measures its cells when the family changes, not when the font arrives. */
-async function loadTerminalFont(font: string): Promise<string> {
-  try {
-    await document.fonts.load(font);
-    return FONT_FAMILY;
-  } catch (error) {
-    console.debug("Terminal font failed to load; continuing with the fallback.", error);
-    return FALLBACK_FONT_FAMILY;
-  }
-}
 
 /** The bridge address for a viewer of this grid: the attach starts at the viewer's own size. The
  *  time since the last use tells the daemon whether another viewer has a better claim to the
@@ -84,18 +69,10 @@ const START_AFRESH = "\x18\x1bc";
 // eslint-disable-next-line no-control-regex
 const NOT_TYPED = /^\x1b(?:\[(?:[<M?>]|[IO]$)|[\]P].)/;
 
-export const NOT_SENT: TerminalNotice = { text: "Not sent: the terminal was not connected.", failed: true };
-const KEYS_MAYBE_LOST: TerminalNotice = {
-  text: "The connection was lost. Your last keys may not have arrived.",
-  failed: true,
-};
-export const LINE_MAYBE_LOST: TerminalNotice = {
-  text: "The connection was lost while sending. Your text is back in the box: look at the terminal before you send it again.",
-  failed: true,
-};
-
 /** How much output may wait for a selection to end. Beyond it the selection is given up. */
 const SELECTION_BACKLOG_BYTES = 4 * 1024 * 1024;
+
+export { LINE_MAYBE_LOST, NOT_SENT };
 
 /** Sends keys to the terminal as they are. It is not for pasted text: term.paste brackets that,
  *  and a program then does not act on Ctrl-b or Esc. */
@@ -132,6 +109,8 @@ interface TerminalConnectionOptions {
   /** The browser did not let the page read the clipboard for a paste. */
   onPasteRefused: () => void;
   onPhotos: (photos: File[]) => void;
+  /** What was typed into the terminal. True if it was taken, and is not to be sent as it is. */
+  onTyped?: (data: string) => boolean;
   onShowText: () => void;
   onNotice: (notice: TerminalNotice) => void;
   onMaximizeToggle?: () => void;
@@ -166,6 +145,7 @@ export function useTerminalConnection({
   scrollback,
   onPasteRefused,
   onPhotos,
+  onTyped,
   onShowText,
   onNotice,
   onMaximizeToggle,
@@ -197,6 +177,9 @@ export function useTerminalConnection({
   const copyPasteRef = useRef<TerminalCopyPaste | null>(null);
   const onPasteRefusedRef = useRef(onPasteRefused);
   const onPhotosRef = useRef(onPhotos);
+  const onTypedRef = useRef(onTyped);
+  // Counts the times that the connection was not there.
+  const gapsRef = useRef(0);
   const onShowTextRef = useRef(onShowText);
   const onNoticeRef = useRef(onNotice);
   const ownRef = useRef<OwnConnection | null>(null);
@@ -235,6 +218,26 @@ export function useTerminalConnection({
     return Boolean(sent);
   };
 
+  /** Sends a message and Enter, in the own view. Several lines go as one paste, so that their
+   *  ends send nothing early. */
+  const sendMessage: SendLine = (message, delivery) => {
+    if (!message.includes("\n")) return sendLine(message, delivery);
+    copyPasteRef.current?.endSelection();
+    const link = linkRef.current;
+    if (!link?.isOpen() || !ownRef.current?.paste(pasteableText(message))) {
+      onNoticeRef.current(link?.isOpen() ? { text: "That is too much to send at once.", failed: true } : NOT_SENT);
+      return false;
+    }
+    const gaps = gapsRef.current;
+    window.setTimeout(() => {
+      // Never on another connection: what it would send is not known.
+      const isSame = linkRef.current === link && gapsRef.current === gaps;
+      if (!isSame || !link.sendConfirmed(encodeTerminalBytes("\r"), delivery)) delivery.onLost();
+    }, SUBMIT_AFTER_PASTE_MS);
+    xtermRef.current?.scrollToBottom();
+    return true;
+  };
+
   /** Writes the output that was held back, once neither the user's pause nor a selection holds it. */
   const releaseOutput = () => {
     if (isOutputPausedRef.current || isSelectingRef.current) return;
@@ -271,12 +274,13 @@ export function useTerminalConnection({
     takesFocusRef.current = takesFocus;
     onPasteRefusedRef.current = onPasteRefused;
     onPhotosRef.current = onPhotos;
+    onTypedRef.current = onTyped;
     onShowTextRef.current = onShowText;
     onNoticeRef.current = onNotice;
     onOldViewRef.current = onOldView;
     onMenuRef.current = onMenu;
     onRedrawnRef.current = onRedrawn;
-  }, [checkTerminal, onNoTerminal, takesFocus, onPasteRefused, onPhotos, onShowText, onNotice, onOldView, onMenu, onRedrawn]);
+  }, [checkTerminal, onNoTerminal, takesFocus, onPasteRefused, onPhotos, onTyped, onShowText, onNotice, onOldView, onMenu, onRedrawn]);
 
   useEffect(() => {
     if (!terminalRef.current || view === null) return;
@@ -410,6 +414,7 @@ export function useTerminalConnection({
         releaseOutput();
       },
       onTouchSelection: setTouchSelection,
+      ownsHistory: isOwn,
       own: isOwn
         ? {
             paste: (text) => {
@@ -508,6 +513,10 @@ export function useTerminalConnection({
       if (isClaimDue || sentSize !== gridName()) sendSize(isClaimDue);
     };
     let restoreSelection: (() => void) | undefined;
+    const onState = (state: TerminalLinkState) => {
+      if (state.phase !== "connected") gapsRef.current++;
+      setConnectionState(state);
+    };
     const own = isOwn
       ? createOwnConnection({
           term,
@@ -519,7 +528,7 @@ export function useTerminalConnection({
             return wanted;
           },
           findRefusal: () => findRefusal(checkTerminalRef.current),
-          onState: setConnectionState,
+          onState,
           onOpen,
           onRefused: ({ noTerminal }) => {
             if (noTerminal) onNoTerminalRef.current();
@@ -551,7 +560,7 @@ export function useTerminalConnection({
         return new WebSocket(addressFor(connectUrl, term.cols, term.rows), subprotocols);
       },
       findRefusal: () => findRefusal(checkTerminalRef.current),
-      onState: setConnectionState,
+      onState,
       onOpen,
       onOutput: (output) => {
         if (startsAfresh) {
@@ -573,6 +582,7 @@ export function useTerminalConnection({
 
     term.onData((data) => {
       const typed = !NOT_TYPED.test(data);
+      if (typed && onTypedRef.current?.(data)) return;
       if (!link.sendInput(encodeTerminalBytes(data), typed) && typed) onNoticeRef.current(NOT_SENT);
     });
     // Mouse reports of the old encoding, which are bytes and no text.
@@ -693,6 +703,7 @@ export function useTerminalConnection({
     sendResizeRef,
     sendKeys,
     sendLine,
+    sendMessage,
     focusTerminalRef,
     refreshSearchSummaryRef,
     connectionState,

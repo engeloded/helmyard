@@ -1,7 +1,7 @@
 // The own view (own/) has the colours of the page's palette, by day and by night. tmux's view
 // stays dark at night and white by day: its palette is that of a console.
 import { mayTakeFocus } from "@/lib/workspace/pane";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { isMac } from "@/lib/platform";
 import { useCoarsePointer } from "@/lib/useCoarsePointer";
@@ -14,61 +14,27 @@ import { TerminalSelectionOverlay } from "./TerminalSelectionOverlay";
 import { TerminalPasteSheet } from "./TerminalPasteSheet";
 import { createPhotoQueue } from "./terminalPhotos";
 import { useFileDrop } from "./useFileDrop";
-import type { TerminalText } from "@/api/types";
 import { OwnTerminalBar } from "./own/OwnTerminalBar";
 import { searchColours } from "./own/ownTheme";
 import { clearSearchMarks } from "./own/searchMarks";
 import { TerminalMenu, type MenuPoint } from "./own/TerminalMenu";
 import { useTerminalView } from "./own/useTerminalView";
-import type { TerminalView } from "./terminalStream";
+import { PhoneInput } from "./own/PhoneInput";
+import { usePhoneKeys, type TerminalAgent } from "./own/usePhoneKeys";
 import type { SearchPreferences } from "./terminalSearch";
 import { TerminalTextSheet } from "./TerminalTextSheet";
 import { LINE_MAYBE_LOST, NOT_SENT, useTerminalConnection } from "./useTerminalConnection";
 import { useTerminalFontSize } from "./useTerminalFontSize";
 import { downloadText } from "./downloadText";
+import type { WebTerminalProps } from "./webTerminalProps";
 import "@xterm/xterm/css/xterm.css";
 
 export type { WebTerminalSendBytes } from "./useTerminalConnection";
 
 const DEFAULT_SCROLLBACK = 5000;
+const UNKNOWN_AGENT: TerminalAgent = { harness: "shell", working: false, idle: false };
 
-export interface WebTerminalProps {
-  className?: string;
-  /** Absolute ws:/wss: URL of the terminal bridge. Required — this component
-   *  never fakes a shell (the honest no-terminal state is the consumer's job,
-   *  rendered BEFORE this component mounts). */
-  connectUrl: string;
-  /** Subprotocols to send on the WS handshake: the daemon's terminal speaks "terminal". */
-  subprotocols?: string[];
-  /** Optional welcome banner written once on mount (CRLF-terminated). */
-  welcomeMessage?: string;
-  /** Asks the daemon whether it would admit a connection. Rejects with its APIError if not. */
-  checkTerminal: () => Promise<void>;
-  /** Called each time the daemon says that it has no terminal for this session. */
-  onNoTerminal: () => void;
-  /** Show the toolbar (search, font zoom, pause, download, clear, reconnect). */
-  showToolbar?: boolean;
-  /** xterm scrollback line count. Defaults to 5000. */
-  scrollback?: number;
-  /** Reads the terminal's text with its scrollback, for the view to select and copy from. */
-  loadText: () => Promise<TerminalText>;
-  /** Gives the session one photo. It must reach that session also after the user left its page. */
-  sendPhoto: (photo: Blob) => Promise<void>;
-  /** Tells how photos ended after this terminal has gone from the page. */
-  onLateNotice: (notice: TerminalNotice) => void;
-  /** Called when the maximize toggle fires (Ctrl+Shift+Enter). The consumer
-   *  owns the layout flip; this component just reports the intent. */
-  onMaximizeToggle?: () => void;
-  /** The page's own controls among the keys of a touch screen. */
-  touchBack?: ReactNode;
-  touchControl?: ReactNode;
-  /** What the page says over the terminal, without a change of its size. */
-  overlay?: ReactNode;
-  /** The views that the session's Helmyard can give. Without it there is tmux's only. */
-  getViews?: () => Promise<TerminalView[]>;
-  /** What the page adds at the start of the own view's bar. */
-  barLead?: ReactNode;
-}
+export type { WebTerminalProps };
 
 export function WebTerminal({
   className,
@@ -88,14 +54,15 @@ export function WebTerminal({
   overlay,
   getViews,
   barLead,
+  agent = UNKNOWN_AGENT,
 }: WebTerminalProps) {
   // Adapted mode renders on a coarse-pointer (touch) surface, replacing the dense
   // desktop toolbar with the mobile chrome (command + special-keys bars). Composed
   // on useIsMobile (one canonical size predicate).
   const showAdaptedMode = useCoarsePointer();
-  // The own view is for a mouse and keys so far. A touch screen keeps tmux's view.
-  const { view, fallBack } = useTerminalView({ connectUrl, getViews: showAdaptedMode ? undefined : getViews });
+  const { view, fallBack } = useTerminalView({ connectUrl, getViews });
   const isOwn = view === "own";
+  const isPhone = isOwn && showAdaptedMode;
   const [menu, setMenu] = useState<(MenuPoint & { hasSelection: boolean }) | null>(null);
   const redrawnRef = useRef<() => void>(() => {});
   const [searchQuery, setSearchQuery] = useState("");
@@ -193,6 +160,7 @@ export function WebTerminal({
     sendResizeRef,
     sendKeys,
     sendLine,
+    sendMessage,
     focusTerminalRef,
     refreshSearchSummaryRef,
     connectionState,
@@ -223,6 +191,12 @@ export function WebTerminal({
       else setNotice({ text: `The browser did not let this page read the clipboard. Press ${isMac() ? "Cmd" : "Ctrl"}+V instead.`, failed: true });
     },
     onPhotos: addPhotos,
+    onTyped: (data) => {
+      // A key of the phone's keyboard, typed into the terminal itself.
+      if (!isPhone || data.length !== 1 || !(phoneKeys.isHeld() || data === "\x03" || data === "\x04")) return false;
+      phoneKeys.key(data);
+      return true;
+    },
     onShowText: () => setIsTextOpen(true),
     onNotice: setNotice,
     onMaximizeToggle,
@@ -234,6 +208,8 @@ export function WebTerminal({
       onMatches: setSearchMatches,
     },
   });
+
+  const phoneKeys = usePhoneKeys({ agent, send: (bytes) => sendKeys(bytes), notify: (text) => setNotice({ text }) });
 
   // The own view looks from the end of the history upwards.
   const firstDirection = isOwn ? "previous" : "next";
@@ -449,17 +425,36 @@ export function WebTerminal({
           isOwn && showAdaptedMode && "rounded-none pl-2",
         )}
       >
-        <div ref={terminalRef} className="terminal-shell min-h-0 flex-1 overflow-hidden" />
-        {touchSelection && copyPasteRef.current ? (
-          <TerminalSelectionOverlay
-            shape={touchSelection}
-            selection={copyPasteRef.current.touch}
-            onCopy={() => copyPasteRef.current?.copySelection()}
-            onCancel={() => copyPasteRef.current?.endSelection()}
-          />
-        ) : null}
+        {/* The selection's handles are placed from the corner of the terminal itself, inside the padding. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={terminalRef} className="terminal-shell min-h-0 flex-1 overflow-hidden" />
+          {touchSelection && copyPasteRef.current ? (
+            <TerminalSelectionOverlay
+              shape={touchSelection}
+              selection={copyPasteRef.current.touch}
+              onCopy={() => copyPasteRef.current?.copySelection()}
+              onSelectAll={isOwn ? () => ownRef.current?.loadHistory(() => copyPasteRef.current?.touch.selectAll()) : undefined}
+              onCancel={() => copyPasteRef.current?.endSelection()}
+            />
+          ) : null}
+        </div>
       </div>
-      {showToolbar && showAdaptedMode ? (
+      {showToolbar && isPhone ? (
+        <PhoneInput
+          keys={phoneKeys}
+          agent={agent}
+          draftKey={connectUrl}
+          send={sendMessage}
+          onReturned={tellLineReturned}
+          onPhotos={addPhotos}
+          onZoom={changeFontSize}
+          cursorKeyMode={() => xtermRef.current?.modes?.applicationCursorKeysMode ?? true}
+          reading={reading}
+          onEnd={() => xtermRef.current?.scrollToBottom()}
+          pageBack={touchBack}
+          pageControl={touchControl}
+        />
+      ) : showToolbar && showAdaptedMode && view === "tmux" ? (
         <MobileTerminalChrome
           sendBytes={sendKeys}
           sendLine={sendLine}

@@ -78,6 +78,8 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal, { ownsHi
   let lastWheel: WheelMove | null = null;
   let wheelEnded = false;
 
+  /** xterm's own scrollback moves, not the program. */
+  const isLocal = () => term.modes.mouseTrackingMode === "none" && term.buffer.active.type === "normal";
   const screenRect = () => host.querySelector(".xterm-screen")?.getBoundingClientRect();
   const rowHeight = () => (screenRect()?.height ?? 0) / term.rows;
 
@@ -124,7 +126,12 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal, { ownsHi
       if (Math.abs(speed) < MIN_MOMENTUM_SPEED) speed = 0;
     }
     lastFrame = now;
-    if (now - lastBatch >= BATCH_INTERVAL_MS && Math.abs(waitingPx) >= height) {
+    // The browser's own history: no program waits for it, so the text stays under the finger.
+    if (ownsHistory && isLocal()) {
+      const rows = Math.trunc(waitingPx / height);
+      waitingPx -= rows * height;
+      if (rows !== 0) term.scrollLines(rows);
+    } else if (now - lastBatch >= BATCH_INTERVAL_MS && Math.abs(waitingPx) >= height) {
       lastBatch = now;
       sendBatch(height);
     }
@@ -135,7 +142,8 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal, { ownsHi
     frame ??= window.requestAnimationFrame(run);
   };
 
-  const bounded = (px: number, height: number) => clamp(px, (MAX_BATCH_ROWS + MAX_WAITING_ROWS) * height);
+  const bounded = (px: number, height: number) =>
+    ownsHistory && isLocal() ? px : clamp(px, (MAX_BATCH_ROWS + MAX_WAITING_ROWS) * height);
 
   const stop = () => {
     speed = 0;
@@ -166,8 +174,8 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal, { ownsHi
     }
     // xterm's own scrollback. tmux's view leaves the wheel to it. The own view, where it is the
     // history, scrolls it by the distance, at once: no program waits for it.
-    const isLocal = term.modes.mouseTrackingMode === "none" && term.buffer.active.type === "normal";
-    if (isLocal && !ownsHistory) return;
+    const local = isLocal();
+    if (local && !ownsHistory) return;
     // Also sideways: xterm would scroll by it, and the browser would go back a page.
     event.preventDefault();
     event.stopPropagation();
@@ -186,7 +194,7 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal, { ownsHi
     const px = event.deltaY * ({ [WheelEvent.DOM_DELTA_LINE]: height, [WheelEvent.DOM_DELTA_PAGE]: height * term.rows }[event.deltaMode] ?? 1);
     speed = 0;
     at = event;
-    if (isLocal) {
+    if (local) {
       waitingPx = (px * waitingPx < 0 ? 0 : waitingPx) + px;
       const rows = Math.trunc(waitingPx / height);
       waitingPx -= rows * height;

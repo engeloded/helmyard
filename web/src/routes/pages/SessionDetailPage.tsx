@@ -36,7 +36,7 @@ import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
 import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
-import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
+import { LOOKS, terminalAgent, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
 import { PaneControls } from '@/components/workspace/PaneControls'
 import { SplitMenu } from '@/components/workspace/SplitMenu'
 import { askCommand, showsView } from '@/lib/workspace/ask'
@@ -627,7 +627,7 @@ export function SessionDetailPage() {
                   key={`${sessionId}:${terminalGeneration}`}
                   connectUrl={terminalWire.connectUrl}
                   subprotocols={terminalWire.subprotocols}
-                  checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)}
+                  checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)} agent={terminalAgent(currentSession, liveRow?.activity, wait, isAway)}
                   onNoTerminal={rereadSession}
                   loadText={() => getTerminalText(sessionId)}
                   sendPhoto={(photo) => sendTerminalPhoto(sessionId, photo)}

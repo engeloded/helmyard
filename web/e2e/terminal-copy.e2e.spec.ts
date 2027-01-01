@@ -1,5 +1,5 @@
 import { devices, expect, firefox, test, webkit, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
-import { agentInput, launchFakeAgent, launchMouseShell, openViewer, rigTmux, type AgentSession } from './agent-terminal'
+import { agentInput, launchFakeAgent, launchMouseShell, openViewer, tmuxOnTouch, rigTmux, type AgentSession } from './agent-terminal'
 import { copyMarked, OWN_VIEW, useTool, waitForTerminal } from './terminal-view'
 
 // Copy and paste by what a user already tries, while tmux and a full-screen agent both track
@@ -18,7 +18,7 @@ const bracketed = (text: string) => PASTE_START + text.replace(/\n/g, '\r') + PA
 const pages: Page[] = []
 const browsers: Browser[] = []
 async function open(browser: Browser, session: AgentSession, options: BrowserContextOptions = WITH_CLIPBOARD, prepare?: Parameters<typeof openViewer>[3]) {
-  const page = await openViewer(browser, session, options, prepare)
+  const page = await openViewer(browser, session, options, tmuxOnTouch(options, prepare))
   pages.push(page)
   await waitForTerminal(page)
   return page
