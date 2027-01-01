@@ -220,6 +220,34 @@ func TestPatch(t *testing.T) {
 	}
 }
 
+func TestTemporary(t *testing.T) {
+	r := newRig(t)
+	r.add("a", func(s *store.Session) { s.Temporary = true })
+	for _, c := range []struct {
+		name, method, path, body string
+		temporary                bool
+	}{
+		{"shown", "GET", "/api/sessions/a", "", true},
+		{"another change keeps it", "PATCH", "/api/sessions/a", `{"group":"g"}`, true},
+		{"cleared", "PATCH", "/api/sessions/a", `{"temporary":false}`, false},
+		{"set", "PATCH", "/api/sessions/a", `{"temporary":true}`, true},
+		{"resumed", "POST", "/api/sessions/a/resume", `{}`, false},
+	} {
+		status, raw := r.call(c.method, c.path, c.body)
+		if status != 200 || strings.Contains(raw, `"temporary":true`) != c.temporary || r.sup.row("a").Temporary != c.temporary {
+			t.Errorf("%s: %d %s", c.name, status, raw)
+		}
+	}
+	for _, body := range []string{`{"cwd":"/w","temporary":true}`, `{"cwd":"/w"}`} {
+		if status, raw := r.call("POST", "/api/sessions", body); status != 201 {
+			t.Fatalf("%s: %d %s", body, status, raw)
+		}
+	}
+	if !r.sup.launches[0].Temporary || r.sup.launches[1].Temporary {
+		t.Errorf("%+v", r.sup.launches)
+	}
+}
+
 func TestLaunchDefaults(t *testing.T) {
 	r := newRig(t)
 	r.add("p", func(s *store.Session) { s.Cwd, s.PermissionMode = "/parent", store.PermissionYolo })

@@ -372,6 +372,11 @@ export async function updateSessionLabel(id: string, label: string): Promise<Ses
   return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { label }))).session
 }
 
+/** A temporary session stays from now on. */
+export async function keepSession(id: string): Promise<Session> {
+  return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { temporary: false }))).session
+}
+
 // --- The conversations that the agents keep ---
 
 export async function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal, server = ''): Promise<ConversationList> {

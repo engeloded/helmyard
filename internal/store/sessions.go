@@ -11,7 +11,7 @@ import (
 
 const sessionColumns = `id, agent, harness, model, permission_mode, cwd, config_dir, tmux_session, conversation_id, state, label,
 	COALESCE(ticket_key,''), COALESCE(group_name,''), COALESCE(parent_session_id,''), COALESCE(action,''), COALESCE(recovery,''),
-	own_subagents, effort, created_at, updated_at`
+	own_subagents, effort, temporary, created_at, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -20,7 +20,7 @@ func scanSession(row scanner) (Session, error) {
 	var created, updated string
 	err := row.Scan(&out.ID, &out.Agent, &out.Harness, &out.Model, &out.PermissionMode, &out.Cwd, &out.ConfigDir, &out.TmuxSession,
 		&out.ConversationID, &out.State, &out.Label, &out.TicketKey, &out.GroupName, &out.ParentSessionID, &out.Action,
-		&out.Recovery, &out.OwnSubagents, &out.Effort, &created, &updated)
+		&out.Recovery, &out.OwnSubagents, &out.Effort, &out.Temporary, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
@@ -38,11 +38,11 @@ func scanSession(row scanner) (Session, error) {
 
 func insertSession(tx *sql.Tx, in Session, now string) error {
 	_, err := tx.Exec(`INSERT INTO sessions(id, agent, harness, model, permission_mode, cwd, config_dir, tmux_session, conversation_id,
-			state, label, ticket_key, group_name, parent_session_id, action, recovery, own_subagents, effort, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			state, label, ticket_key, group_name, parent_session_id, action, recovery, own_subagents, effort, temporary, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ID, in.Agent, in.Harness, in.Model, in.PermissionMode, in.Cwd, in.ConfigDir, in.TmuxSession, in.ConversationID, in.State, in.Label,
 		nullable(in.TicketKey), nullable(in.GroupName), nullable(in.ParentSessionID), nullable(in.Action), nullable(string(in.Recovery)),
-		in.OwnSubagents, in.Effort, now, now)
+		in.OwnSubagents, in.Effort, in.Temporary, now, now)
 	if err != nil {
 		return fmt.Errorf("store: insert session: %w", err)
 	}
@@ -227,6 +227,11 @@ func (s *Store) SetRecovery(id string, r Recovery) (Session, error) {
 		return Session{}, fmt.Errorf("store: unknown recovery setting %q", r)
 	}
 	return s.setField(id, "recovery", nullable(string(r)))
+}
+
+// SetTemporary sets whether the session is stopped by itself once its work is finished.
+func (s *Store) SetTemporary(id string, on bool) (Session, error) {
+	return s.setField(id, "temporary", on)
 }
 
 // SetSessionOwner records which session launched this one. The first record stands.

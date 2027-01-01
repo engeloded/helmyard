@@ -8,7 +8,7 @@ import (
 func TestHelpListsWhatThereIs(t *testing.T) {
 	daemonIn(t)
 	for name, flags := range map[string][]string{
-		"launch": {"agent", "model", "effort", "permissions", "cwd", "label", "ticket", "action", "group", "recovery", "no-parent", "prompt-file", "shell", "json"},
+		"launch": {"agent", "model", "effort", "permissions", "cwd", "label", "ticket", "action", "group", "recovery", "no-parent", "prompt-file", "shell", "temporary", "json"},
 		"resume": {"agent", "model", "effort", "permissions", "search", "json"},
 	} {
 		code, out := command(name, "--help")
