@@ -98,6 +98,12 @@
     opacity: 0.5;
 }
 
+@media (max-width: 47.99rem) {
+    :root[data-palette='bay'] .atmosphere:not(.cove-arrival, :has(.overview-welcome)) .cove {
+        opacity: 0.3;
+    }
+}
+
 /* The bar of a page is part of the sky. In a chat and over a terminal there is no sky behind it. */
 :root[data-palette='bay'] [data-pane-bar] {
     border-color: transparent;
