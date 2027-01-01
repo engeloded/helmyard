@@ -15,6 +15,8 @@ const picture = (pane: FrameLocator | Page) => pane.locator('canvas[width]:not([
 type WireImage = { time: number; payload: Buffer }
 const scenarios = ['ordinary', 'iframe-burst', 'iframe-churn'] as const
 type MotionScenario = typeof scenarios[number]
+// ci.yml sets "skip" where it leaves the slow macOS jobs out. Anything else measures the burst too.
+const measured = scenarios.filter((scenario) => scenario !== 'iframe-burst' || process.env.HELMYARD_INSPECTOR_BURST !== 'skip')
 
 test('keeps native viewport reports ordered by document and revision', async ({ request }) => {
   const fixture = await startScrollSite()
@@ -165,7 +167,7 @@ test('compares sustained visible scrolling through Helmyard with direct Chromium
       try {
         const graphics = { direct: await browserGraphics(directBrowser), viewer: await browserGraphics(viewer) }
         const context = await viewer.newContext({ storageState: run.storage, viewport: { width: 1520, height: 864 } })
-        for (const scenario of scenarios) {
+        for (const scenario of measured) {
           const runs = scenario === 'iframe-burst' ? 1 : 3
           const trials: MotionTrial[] = []
           const failures: { trial: number; error: string }[] = []

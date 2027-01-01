@@ -66,8 +66,8 @@ protects the key file meanwhile, and the script looks for the key only after the
 asks for it.
 
 **If the files differ**, nothing is signed. Check that `node --version` says 22. If it does, take it seriously: do not publish
-the draft before you know why. The same commit gives the same bytes on Linux in any folder, and CI builds each change on
-Linux and on a Mac and fails if they differ.
+the draft before you know why. The same commit gives the same bytes on Linux in any folder, and CI builds it on Linux
+and on a Mac every night, for each release and for a change of what builds it, and fails if they differ.
 
 **Without a rebuild.** With `--no-rebuild`, or without the tools or the clone, the script needs only `gh` and `ssh-keygen`. It
 warns, and you have to type `unchecked`. Your signature then says no more than that these files were on GitHub.
@@ -131,5 +131,6 @@ matching Chromium DevTools frontend, then build its bundled `devtools_frontend_r
 `packaging/browser-devtools.sh`, verify the archive with `packaging/verify_browser_devtools.py`, and update the embedded
 archive and checksum in `internal/browser`. The archive includes the upstream license inventory.
 
-Run the native Browser matrix on Linux x64 and arm64 and macOS Intel and Apple Silicon. Confirm the normal renderer
+Run the native Browser matrix on Linux x64 and arm64 and macOS Intel and Apple Silicon: CI does that for a pull request that
+changes Browser. Confirm the normal renderer
 sandbox, platform signing checks, TLS verification, proxy restrictions, and the hosted inspector with the pinned pair.

@@ -115,6 +115,28 @@ A pull request can be merged when the check `ci` is green. It stands for all the
 | Install | Install, update, going back from a broken release and uninstall, with the real systemd and launchd |
 | Security | govulncheck, npm audit, a secret scan of the whole history, CodeQL; also every night |
 
+GitHub runs only a few macOS jobs at a time, so a pull request and a push to `develop` leave some out, when everything that
+they change is known not to need them:
+
+| Left out | When all changed files are |
+|---|---|
+| Install and Browser on an Intel Mac, and the comparison of the release with one built on a Mac | pages (below), ordinary packages of `internal/`, the ticket engine in Python, or the test of the newest agents |
+| Also Go and install on macOS, for a pull request only | pages: `web/src/`, `web/public/`, `web/e2e/`, `web/e2e-vm/`, `web/demo/`, `web/index.html`, `docs/`, `site/` and Markdown files of the root |
+
+A run that leaves jobs out also leaves the iframe burst out of "Browser / visible scroll motion". Ordinary scrolling and
+iframe churn stay, with the same limits. The burst runs whenever everything does. When it fails in a nightly, look for the
+cause and do not raise the limits.
+
+Everything runs for every other file, so also for a new package or folder until it is listed. That includes tmux and the
+terminal, starting, stopping and reconciling agents, Browser and the editor, migrations, install, update, packaging and
+signing, the command line, `.github/`, the Makefile, the modules of Go, the packages of the web app and any code for one
+system (`_darwin`, `_linux`, a build tag or `runtime.GOOS`). The lists are at the top of `.github/scripts/ci_plan.py`.
+
+Everything also runs every night, by hand and for a release, and when the changed files cannot be told. To have all of it
+for a pull request, run the workflow CI for its branch: `gh workflow run ci.yml --ref BRANCH`, or "Run workflow" on the
+Actions page. It starts at once, needs write access and a branch of this repository, and tests the branch as it is, not
+merged with `develop`. `ci` accepts a job as skipped only if the job "Plan" left it out.
+
 - **Coverage** has a floor for each language: `.github/scripts/go_coverage.sh`, `web/vite.config.ts` and, for the ticket
   board, `.github/workflows/ci.yml`. Raise it when the number grows, and do not lower it.
 - **A skipped test fails CI** unless `.github/expected-skips.txt` has it with a reason. That file also says how to run the
