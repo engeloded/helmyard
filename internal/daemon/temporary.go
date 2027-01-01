@@ -12,7 +12,7 @@ import (
 	"github.com/engeloded/helmyard/internal/watcher"
 )
 
-const (
+var (
 	temporaryEvery = 15 * time.Second
 	// temporaryIdle is how long a temporary session stays after its work, so that whoever started it
 	// can read the result and go on with it.
