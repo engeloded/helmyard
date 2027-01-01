@@ -126,6 +126,11 @@ for (const engine of ['webkit', 'chromium'] as const) {
           // Of another model than the last answer was with, the limit is not known yet.
           await expect(context(page)).toHaveText('84K')
 
+          // The page reads the switch from the conversation too. Loaded again it has done so, which the
+          // choice of an effort goes by: without that, it would not tell a later answer of another model.
+          await page.reload()
+          await expect(line(page)).toContainText(hidden ?? second)
+
           // /model opens the same list. An effort goes with the model that runs.
           await box(page).fill('/model')
           await press(page.getByRole('button', { name: 'Send', exact: true }))
