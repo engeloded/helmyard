@@ -37,8 +37,6 @@ type Options struct {
 	Login func(dataDir string) error
 	// Listen is the address of this machine at which others may reach it, "" for none that was given.
 	Listen string
-	// Move moves an install under the earlier name without asking, and Force also while agents work.
-	Move, Force bool
 	// Network opens SessionBay at the address, and asks the user how to reach it for "". It logs a browser in.
 	Network func(ctx context.Context, address string) error
 	// Headless says that the user's browser is on another computer, so that a new install asks that.
@@ -74,15 +72,6 @@ func Install(ctx context.Context, h *Host, o Options) error {
 		if err := h.OutsideEditor(); err != nil {
 			return err
 		}
-	}
-	p, err := h.resolve(h.Env)
-	if err != nil {
-		return err
-	}
-	if old, err := h.findEarlier(p); err != nil {
-		return err
-	} else if old != nil {
-		return h.move(ctx, o, old, p)
 	}
 	in := &installation{h: h, o: o}
 	if err := in.prepare(ctx); err != nil {

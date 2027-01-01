@@ -118,10 +118,13 @@ fi
 gh release download "$tag" --dir "$work/files"
 rm -f "$work/files/SHA256SUMS.sig" # of a run that did not get to the end
 archives=$(for system in darwin-amd64 darwin-arm64 linux-amd64; do echo "sessionbay-$version-$system.tar.gz"; done)
+scripts=$(cd "$(dirname -- "$0")" && ls migrate-*.sh)
 [ "$(cd "$work/files" && find . -type f | sed 's,^\./,,' | LC_ALL=C sort)" = "SHA256SUMS
 install.sh
+$scripts
 $archives" ] || die "the draft has not just the files of $version"
 [ "$(cut -c 67- "$work/files/SHA256SUMS" | LC_ALL=C sort)" = "install.sh
+$scripts
 $archives" ] || die "SHA256SUMS does not name just the files of $version"
 (cd "$work/files" && sha256 -c SHA256SUMS) || die "a file does not have its checksum: nothing was signed"
 

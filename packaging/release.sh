@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds dist/sessionbay-VERSION-OS-ARCH.tar.gz for Linux x86_64 and for both Macs,
-# dist/install.sh, which downloads and installs them, and dist/SHA256SUMS, from a clean tree. The same
+# dist/install.sh, which downloads and installs them, the migration script and dist/SHA256SUMS, from a clean tree. The same
 # commit gives the same bytes, on Linux and on a Mac: sign-release.sh compares them before it signs.
 # It runs with GNU and BSD tools. "make release" builds the web pages first.
 set -eu
@@ -140,5 +140,13 @@ done <install.sh >dist/install.sh
 if grep -q '@RELEASE_KEYS@' dist/install.sh; then die "install.sh did not get the release keys"; fi
 chmod 755 dist/install.sh
 echo dist/install.sh
-# shellcheck disable=SC2086 # one word for each archive
-(cd dist && sha256 $sums install.sh >SHA256SUMS)
+# The scripts that move an install of an earlier kind are published beside it.
+scripts=
+for script in packaging/migrate-*.sh; do
+    cp "$script" dist/
+    chmod 755 "dist/${script##*/}"
+    scripts="$scripts ${script##*/}"
+    echo "dist/${script##*/}"
+done
+# shellcheck disable=SC2086 # one word for each file
+(cd dist && sha256 $sums install.sh $scripts >SHA256SUMS)

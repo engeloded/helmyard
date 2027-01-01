@@ -170,7 +170,7 @@ jobs:
               "dist/sessionbay-$VERSION-linux-amd64.tar.gz" \
               "dist/sessionbay-$VERSION-darwin-arm64.tar.gz" \
               "dist/sessionbay-$VERSION-darwin-amd64.tar.gz" \
-              dist/SHA256SUMS dist/install.sh
+              dist/SHA256SUMS dist/install.sh dist/migrate-*.sh
           if [ "$SIGNED" = true ]; then
             echo "The draft is ready. Sign and publish it on your own machine: \`packaging/sign-release.sh $TAG\`" |
                 tee -a "$GITHUB_STEP_SUMMARY"

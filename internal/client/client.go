@@ -44,15 +44,12 @@ func (r *Refusal) Error() string {
 
 // Client talks to one daemon.
 type Client struct {
-	base, token, header string
-	http                *http.Client
+	base, token string
+	http        *http.Client
 }
 
 // Open finds the daemon of the data folder.
-func Open(dataDir string) (*Client, error) { return OpenAs(dataDir, tokenHeader) }
-
-// OpenAs is Open of a daemon that takes its token in another header, as an earlier one does.
-func OpenAs(dataDir, header string) (*Client, error) {
+func Open(dataDir string) (*Client, error) {
 	info, err := appdir.ReadInfo(dataDir)
 	if err != nil {
 		return nil, ErrNoDaemon
@@ -71,7 +68,7 @@ func OpenAs(dataDir, header string) (*Client, error) {
 		return nil, err
 	}
 	return &Client{
-		base: "http://" + info.Address, token: token, header: header,
+		base: "http://" + info.Address, token: token,
 		http: &http.Client{
 			Timeout:   timeout,
 			Transport: &http.Transport{Proxy: nil},
@@ -100,7 +97,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in any) (json.RawM
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set(c.header, c.token)
+	request.Header.Set(tokenHeader, c.token)
 	request.Header.Set("Content-Type", "application/json")
 	response, err := c.http.Do(request)
 	if err != nil {

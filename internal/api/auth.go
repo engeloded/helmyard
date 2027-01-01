@@ -172,8 +172,6 @@ type guard struct {
 	check *atomic.Pointer[remote.Check]
 	// shut reports that a request comes by an address that is closed for now, nil without such a one.
 	shut func(*http.Request) bool
-	// adopt takes over a login of the earlier name, before it is looked for.
-	adopt func(http.ResponseWriter, *http.Request)
 	// They are apart, so that what is open for the pages cannot open a route of the API or the
 	// editor.
 	api, editor, pages http.Handler
@@ -181,7 +179,6 @@ type guard struct {
 
 func newGuard(token string, cookie cookieCredential, private string, allowed []string, api, editor, pages http.Handler) *guard {
 	g := &guard{token: tokenCredential(token), cookie: cookie, private: private, origins: map[string]bool{}, hosts: map[string]bool{}, api: api, editor: editor, pages: pages}
-	g.adopt = func(http.ResponseWriter, *http.Request) {}
 	g.cookie.own = g.own
 	g.cookie.here = func(r *http.Request) bool { return g.here(r.Host) || ownIP(r) != nil }
 	for _, origin := range allowed {
@@ -194,7 +191,6 @@ func newGuard(token string, cookie cookieCredential, private string, allowed []s
 }
 
 func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	g.adopt(w, r)
 	// The request is sorted here, once, by the path that a cleaning would give.
 	clean := path.Clean("/" + r.URL.Path)
 	next := g.pages

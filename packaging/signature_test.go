@@ -71,6 +71,12 @@ func smallRelease(t *testing.T, dir, version string) {
 	}
 	write(t, filepath.Join(dir, "install.sh"), "installer", 0o600)
 	fmt.Fprintf(&sums, "%x  install.sh\n", sha256.Sum256([]byte("installer")))
+	scripts, err := filepath.Glob("migrate-*.sh")
+	check(t, err)
+	for _, script := range scripts {
+		write(t, filepath.Join(dir, script), "moves", 0o600)
+		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256([]byte("moves")), script)
+	}
 	write(t, filepath.Join(dir, "SHA256SUMS"), sums.String(), 0o600)
 }
 
@@ -160,6 +166,11 @@ func signClone(t *testing.T, tag string) (dir, commit string) {
 	script, err := os.ReadFile("sign-release.sh")
 	check(t, err)
 	write(t, filepath.Join(dir, "packaging", "sign-release.sh"), string(script), 0o700)
+	scripts, err := filepath.Glob("migrate-*.sh")
+	check(t, err)
+	for _, name := range scripts {
+		write(t, filepath.Join(dir, "packaging", name), "moves", 0o600)
+	}
 	write(t, filepath.Join(dir, "Makefile"), "release:\n\tcp -R \"$$STATE/built\" dist\n\techo $(VERSION) >\"$$STATE/version\"\n", 0o600)
 	command(t, dir, "git", "init", "-q")
 	command(t, dir, "git", "add", "-A")
