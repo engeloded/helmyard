@@ -61,6 +61,7 @@
    scripts/contrast-floor-lint.mjs checks the text on every surface, in each palette and mode. */
 @layer base {
     :root {
+        color-scheme: light;
         --hue: 209;
         /* How light the lit parts are at night. */
         --lit: 72%;
@@ -86,10 +87,12 @@
         --accent: var(--hue) 38% 84%;
         --accent-foreground: var(--hue) 50% 8%;
 
-        --destructive: 0 72% 42%;
+        --destructive: 0 60% 42%;
         --destructive-foreground: 0 0% 100%;
         /* The text of an error, which stands on the page and not on --destructive. */
-        --destructive-text: 0 78% 31%;
+        --destructive-text: 0 65% 30%;
+        --destructive-soft: 0 48% 93%;
+        --destructive-border: 0 40% 60%;
 
         --border: var(--hue) 22% 77%;
         --input: var(--hue) 18% 58%;
@@ -102,17 +105,17 @@
         --telemetry-soft: var(--hue) 45% 86%;
         --telemetry-border: var(--hue) 32% 62%;
 
-        --success: 152 80% 19%;
+        --success: 152 50% 21%;
         --success-foreground: 0 0% 100%;
-        --success-soft: 150 52% 88%;
-        --success-border: 150 45% 62%;
+        --success-soft: 150 28% 88%;
+        --success-border: 150 24% 52%;
 
         /* Amber. --signal is the light itself, --warning and --warning-foreground are for text. */
         --signal: 40 98% 62%;
         --warning: 28 90% 26%;
         --warning-foreground: 22 95% 21%;
-        --warning-soft: 42 95% 84%;
-        --warning-border: 36 80% 52%;
+        --warning-soft: 40 55% 86%;
+        --warning-border: 38 60% 38%;
 
         /* Orchid: a turn that ended and that the user has not seen. Not part of a palette, as amber. */
         --news: 322 72% 42%;
@@ -147,6 +150,7 @@
     }
 
     .dark {
+        color-scheme: dark;
         --background: var(--hue) 48% 5%;
         --foreground: var(--hue) 32% 93%;
 
@@ -168,9 +172,11 @@
         --accent: var(--hue) 28% 18%;
         --accent-foreground: var(--hue) 32% 93%;
 
-        --destructive: 0 63% 40%;
+        --destructive: 0 55% 40%;
         --destructive-foreground: 0 0% 100%;
-        --destructive-text: 0 95% 85%;
+        --destructive-text: 0 85% 86%;
+        --destructive-soft: 0 30% 19%;
+        --destructive-border: 0 34% 46%;
 
         --border: var(--hue) 22% 21%;
         --input: var(--hue) 18% 36%;
@@ -181,16 +187,16 @@
         --telemetry-soft: var(--hue) 40% 15%;
         --telemetry-border: var(--hue) 36% 34%;
 
-        --success: 150 65% 68%;
+        --success: 150 38% 70%;
         --success-foreground: 150 60% 7%;
-        --success-soft: 150 50% 13%;
-        --success-border: 150 45% 32%;
+        --success-soft: 150 20% 17%;
+        --success-border: 150 24% 40%;
 
         --signal: 40 98% 62%;
         --warning: 38 96% 64%;
         --warning-foreground: 38 100% 74%;
-        --warning-soft: 36 60% 13%;
-        --warning-border: 38 70% 42%;
+        --warning-soft: 36 32% 18%;
+        --warning-border: 38 45% 48%;
 
         --news: 322 85% 74%;
         --news-text: 322 90% 85%;
@@ -236,7 +242,16 @@
         --border: 211 26% 78%;
         --input: 212 20% 56%;
         --ring: 203 78% 28%;
-        --destructive-text: 0 78% 26%;
+        --destructive-text: 356 78% 24%;
+        --success: 176 70% 19%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 180 34% 85%;
+        --success-border: 180 28% 56%;
+        --warning-soft: 36 72% 86%;
+        --warning-border: 36 62% 38%;
+        --destructive: 356 72% 42%;
+        --destructive-soft: 356 70% 92%;
+        --destructive-border: 356 48% 60%;
         --warning-foreground: 22 95% 18%;
         --telemetry: 203 78% 24%;
         --telemetry-soft: 203 48% 86%;
@@ -294,7 +309,16 @@
         --border: 219 30% 28%;
         --input: 217 24% 44%;
         --ring: 163 46% 76%;
-        --destructive-text: 0 95% 87%;
+        --destructive-text: 356 95% 87%;
+        --success: 163 46% 76%;
+        --success-foreground: 163 60% 7%;
+        --success-soft: 186 36% 20%;
+        --success-border: 186 26% 40%;
+        --warning-soft: 32 34% 20%;
+        --warning-border: 32 45% 48%;
+        --destructive: 356 63% 40%;
+        --destructive-soft: 356 34% 20%;
+        --destructive-border: 356 40% 46%;
         --warning-foreground: 38 100% 76%;
         --telemetry: 163 46% 76%;
         --telemetry-foreground: 218 58% 13%;
@@ -355,12 +379,20 @@
         --border: 140 22% 76%;
         --input: 140 18% 48%;
         --ring: 146 72% 18%;
-        --destructive-text: 0 78% 26%;
+        --destructive-text: 8 78% 24%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 142 40% 84%;
+        --success-border: 142 28% 56%;
+        --warning-soft: 50 62% 83%;
+        --warning-border: 50 62% 38%;
+        --destructive: 8 72% 42%;
+        --destructive-soft: 8 70% 92%;
+        --destructive-border: 8 48% 60%;
         --warning-foreground: 22 95% 18%;
         --telemetry: 146 72% 18%;
         --telemetry-soft: 140 40% 85%;
         --telemetry-border: 140 30% 56%;
-        --success: 152 84% 16%;
+        --success: 146 72% 17%;
         --overlay: 140 26% 56%;
         --glass: 140 60% 99%;
         --glass-lit: 0.9;
@@ -412,8 +444,16 @@
         --border: 152 24% 26%;
         --input: 152 20% 44%;
         --ring: 150 56% 74%;
-        --destructive-text: 0 95% 87%;
-        --success: 150 65% 68%;
+        --destructive-text: 8 95% 87%;
+        --success-foreground: 150 60% 7%;
+        --success-soft: 150 32% 20%;
+        --success-border: 150 26% 40%;
+        --warning-soft: 45 32% 17%;
+        --warning-border: 45 45% 48%;
+        --destructive: 8 63% 40%;
+        --destructive-soft: 8 34% 20%;
+        --destructive-border: 8 40% 46%;
+        --success: 150 56% 74%;
         --warning-foreground: 38 100% 76%;
         --telemetry: 150 56% 74%;
         --telemetry-foreground: 152 52% 9%;
@@ -472,12 +512,20 @@
         --border: 80 22% 76%;
         --input: 80 18% 48%;
         --ring: 80 58% 16.5%;
-        --destructive-text: 0 78% 26%;
+        --destructive-text: 12 78% 24%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 100 36% 84%;
+        --success-border: 100 28% 56%;
+        --warning-soft: 40 68% 82%;
+        --warning-border: 40 62% 38%;
+        --destructive: 12 72% 42%;
+        --destructive-soft: 12 70% 92%;
+        --destructive-border: 12 48% 60%;
         --warning-foreground: 22 95% 18%;
         --telemetry: 80 58% 16.5%;
         --telemetry-soft: 80 40% 85%;
         --telemetry-border: 80 30% 56%;
-        --success: 152 84% 16%;
+        --success: 110 45% 18%;
         --overlay: 80 26% 56%;
         --glass: 80 60% 99%;
         --glass-lit: 0.9;
@@ -529,8 +577,16 @@
         --border: 88 24% 26%;
         --input: 88 20% 44%;
         --ring: 78 44% 72%;
-        --destructive-text: 0 95% 87%;
-        --success: 150 65% 68%;
+        --destructive-text: 12 95% 87%;
+        --success-foreground: 105 60% 7%;
+        --success-soft: 100 28% 20%;
+        --success-border: 100 26% 40%;
+        --warning-soft: 38 36% 17%;
+        --warning-border: 38 45% 48%;
+        --destructive: 12 63% 40%;
+        --destructive-soft: 12 34% 20%;
+        --destructive-border: 12 40% 46%;
+        --success: 105 42% 74%;
         --warning-foreground: 38 100% 76%;
         --telemetry: 78 44% 72%;
         --telemetry-foreground: 88 52% 9%;
@@ -589,12 +645,20 @@
         --border: 188 22% 76%;
         --input: 188 18% 48%;
         --ring: 186 88% 18%;
-        --destructive-text: 0 78% 26%;
+        --destructive-text: 4 78% 24%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 170 40% 84%;
+        --success-border: 170 28% 56%;
+        --warning-soft: 42 70% 84%;
+        --warning-border: 42 62% 38%;
+        --destructive: 4 72% 42%;
+        --destructive-soft: 4 70% 92%;
+        --destructive-border: 4 48% 60%;
         --warning-foreground: 22 95% 18%;
         --telemetry: 186 88% 18%;
         --telemetry-soft: 188 40% 85%;
         --telemetry-border: 188 30% 56%;
-        --success: 152 84% 16%;
+        --success: 168 80% 17%;
         --overlay: 188 26% 56%;
         --glass: 188 60% 99%;
         --glass-lit: 0.9;
@@ -646,8 +710,16 @@
         --border: 190 24% 26%;
         --input: 190 20% 44%;
         --ring: 175 72% 66%;
-        --destructive-text: 0 95% 87%;
-        --success: 150 65% 68%;
+        --destructive-text: 4 95% 87%;
+        --success-foreground: 160 60% 7%;
+        --success-soft: 170 34% 20%;
+        --success-border: 170 26% 40%;
+        --warning-soft: 38 34% 18%;
+        --warning-border: 38 45% 48%;
+        --destructive: 4 63% 40%;
+        --destructive-soft: 4 34% 20%;
+        --destructive-border: 4 40% 46%;
+        --success: 160 55% 72%;
         --warning-foreground: 38 100% 76%;
         --telemetry: 175 72% 66%;
         --telemetry-foreground: 190 52% 9%;
@@ -706,12 +778,20 @@
         --border: 262 22% 76%;
         --input: 262 18% 48%;
         --ring: 262 62% 31%;
-        --destructive-text: 0 78% 26%;
+        --destructive-text: 350 78% 24%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 205 42% 87%;
+        --success-border: 205 28% 56%;
+        --warning-soft: 28 70% 89%;
+        --warning-border: 28 62% 38%;
+        --destructive: 350 72% 42%;
+        --destructive-soft: 350 70% 92%;
+        --destructive-border: 350 48% 60%;
         --warning-foreground: 22 95% 18%;
         --telemetry: 262 62% 31%;
         --telemetry-soft: 262 40% 85%;
         --telemetry-border: 262 30% 56%;
-        --success: 152 84% 16%;
+        --success: 192 65% 21%;
         --overlay: 262 26% 56%;
         --glass: 262 60% 99%;
         --glass-lit: 0.9;
@@ -763,8 +843,16 @@
         --border: 254 24% 26%;
         --input: 254 20% 44%;
         --ring: 262 86% 82%;
-        --destructive-text: 0 95% 87%;
-        --success: 150 65% 68%;
+        --destructive-text: 350 95% 84%;
+        --success-foreground: 180 60% 7%;
+        --success-soft: 215 32% 21%;
+        --success-border: 215 26% 40%;
+        --warning-soft: 24 30% 20%;
+        --warning-border: 24 45% 48%;
+        --destructive: 350 63% 40%;
+        --destructive-soft: 350 34% 20%;
+        --destructive-border: 350 40% 46%;
+        --success: 180 42% 76%;
         --warning-foreground: 38 100% 76%;
         --telemetry: 262 86% 82%;
         --telemetry-foreground: 254 52% 9%;

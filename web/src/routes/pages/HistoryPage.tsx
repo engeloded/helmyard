@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '../shellContext'
 import { Tip } from '@/components/ui/tip'
+import { Alert } from '@/components/ui/alert'
 
 const SHOWS: Record<HistoryShow, string> = { all: 'All', live: 'Live', ended: 'Ended' }
 
@@ -119,10 +120,10 @@ export function HistoryPage() {
       </div>
 
       {error && (
-        <p role="alert" className="flex items-center gap-2 text-sm text-destructive-text">
+        <Alert className="flex items-center gap-2">
           <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
           {error}
-        </p>
+        </Alert>
       )}
       {!data && !error && <Quiet className="animate-pulse">Loading…</Quiet>}
       {data?.total === 0 && <Quiet>{filtered ? 'No session matches.' : 'There are no sessions yet.'}</Quiet>}

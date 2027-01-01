@@ -69,7 +69,7 @@ const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
 const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label' | 'restart_run_id'>) =>
   `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''} ${row.restart_run_id ?? ''}`
 
-const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'success', idle: 'muted', open: 'muted', ended: 'muted' }
+const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'running', idle: 'muted', open: 'muted', ended: 'muted' }
 
 export function SessionDetailPage() {
   // Typed by the router registration's params.parse: { sessionId: string }.
@@ -572,7 +572,7 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
-      {server?.state === 'online' && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-border px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
+      {server?.state === 'online' && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-warning-border bg-warning-soft px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
       {(loading || navigating) && !currentSession && (
         <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
       )}

@@ -29,6 +29,7 @@ import { plural } from '@/lib/plural'
 import { sessionLabel } from '@/lib/sessionName'
 import { countWords } from '@/lib/pulls'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 /** How much of the activity stands there before the user asks for all. */
 const ACTIVITY_SHOWN = 10
@@ -197,9 +198,9 @@ const OVERVIEW_LINK = 'inline-flex min-tap-44 items-center gap-1 rounded-md text
 
 function Problem({ text }: { text: string }) {
   return (
-    <p role="alert" className="flex items-center gap-2 text-sm text-destructive-text">
+    <Alert className="flex items-center gap-2">
       <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
       {text}
-    </p>
+    </Alert>
   )
 }

@@ -7,6 +7,7 @@ import { readListen, THIS_MACHINE } from '@/lib/listen'
 import { sentence } from '@/lib/remote'
 import type { ToastFn } from '@/routes/shellContext'
 import { useClosePlainAddress, type CloseStep } from './useClosePlainAddress'
+import { alertVariants } from '@/components/ui/alert'
 
 interface Props {
   status: RemoteStatus
@@ -84,7 +85,7 @@ export function ClosePlainAddress({ status, toast, onClosed, onChanged, onDismis
   )
 }
 
-const failed = 'rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-destructive-text'
+const failed = alertVariants({ size: 'compact' })
 
 function State({ step, listen }: { step: CloseStep; listen: string }) {
   const code = (text: string) => <code className="font-mono text-foreground">{text}</code>

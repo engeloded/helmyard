@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 // Each state has an icon of its own besides its colour, and its words stand next to it. Amber is not
 // among them: it marks what waits for the user in a session.
 const LOOKS: Record<PullSection, { icon: typeof Clock; tile: string; words: string }> = {
-  failed: { icon: CircleX, tile: 'bg-destructive/10 text-destructive-text', words: 'text-destructive-text' },
+  failed: { icon: CircleX, tile: 'bg-destructive-soft text-destructive-text', words: 'text-destructive-text' },
   ready: { icon: CircleCheck, tile: 'bg-success-soft text-success', words: 'text-success' },
   running: { icon: LoaderCircle, tile: 'bg-primary/10 text-primary', words: 'text-foreground' },
   waiting: { icon: Clock, tile: 'bg-muted text-muted-foreground', words: 'text-muted-foreground' },

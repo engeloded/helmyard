@@ -36,6 +36,7 @@ import { setPalette } from '@/lib/palette'
 import { cn } from '@/lib/utils'
 import { useUnsaved } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 /** These can say what runs on this machine. */
 const WITH_COMMANDS: SectionId[] = ['agents', 'projects', 'file']
@@ -210,7 +211,7 @@ export function SettingsPage() {
           {file && !isDirty && <RestartNote file={file} restart={restart} onApply={() => void settings.apply()} />}
           {theirs && <ConflictNote theirs={theirs} onTheirs={settings.useTheirs} onMine={settings.keepMine} />}
           {(failure || editError) && !failure?.problems && (
-            <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
+            <Alert className="space-y-2">
               <p>{failure ? failure.message : editError}</p>
               {failure?.reason === 'origin_not_allowed' && (
                 <Button variant="outline" size="sm" className="text-foreground" onClick={allowThisPage}>
@@ -222,7 +223,7 @@ export function SettingsPage() {
                   Try again
                 </Button>
               )}
-            </div>
+            </Alert>
           )}
           {file?.withheld && <WithheldNote file={file} mine={text} onReload={settings.reload} />}
           {file && !file.withheld && problems.length > 0 && <ProblemList problems={problems} fields={file.fields} onLine={openText} />}

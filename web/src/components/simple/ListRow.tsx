@@ -23,7 +23,7 @@ import { useRowHold } from './useRowHold'
 /** The look of a row, which one without a page has too. */
 export const rowLook = (isPhone: boolean) =>
   cn('flex w-full items-start gap-2.5 rounded-xl px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', isPhone ? 'min-h-[3.75rem] py-2' : 'min-h-[3.25rem] py-1.5')
-export const AMBER = 'bg-[hsl(var(--signal)/0.09)]'
+export const AMBER = 'bg-warning-soft'
 
 interface ListRowProps {
   item: ListedSession
@@ -69,9 +69,9 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           hasMenu && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'),
           !isOpen && 'hover:bg-foreground/5',
           blocked && AMBER,
-          blocked && !isOpen && 'hover:bg-[hsl(var(--signal)/0.15)]',
+          blocked && !isOpen && 'hover:bg-warning-soft hover:shadow-[inset_0_0_0_1px_hsl(var(--warning-border))]',
           isOpen && 'bg-accent shadow-[inset_3px_0_0_hsl(var(--primary)),inset_0_0_0_1px_hsl(var(--telemetry-border))]',
-          isOpen && blocked && 'shadow-[inset_3px_0_0_hsl(var(--primary)),inset_0_0_0_1px_hsl(var(--warning-border))]',
+          isOpen && blocked && 'bg-warning-soft shadow-[inset_3px_0_0_hsl(var(--primary)),inset_0_0_0_1px_hsl(var(--warning-border))]',
         )}
       >
         <StateDot tone={tone} label={state} className={isPhone ? 'h-[1.375rem]' : 'h-5'} />

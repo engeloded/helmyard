@@ -25,6 +25,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { STATUS_PAIRS } from "./status-tokens.mjs";
 
 const WEB_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -62,6 +63,7 @@ export const TOKEN_PAIRS = Object.freeze([
   { name: "success on background (emerald text)", fg: "--success", bg: "--background", floor: 4.5 },
   { name: "success on success-soft (success body text)", fg: "--success", bg: "--success-soft", floor: 4.5 },
   { name: "warning-foreground on warning-soft (warn text)", fg: "--warning-foreground", bg: "--warning-soft", floor: 4.5 },
+  ...STATUS_PAIRS,
   { name: "news on background (finished mark)", fg: "--news", bg: "--background", floor: 3.0 },
   { name: "news on accent (finished mark on the selected row)", fg: "--news", bg: "--accent", floor: 3.0 },
   { name: "news-text on background", fg: "--news-text", bg: "--background", floor: 4.5 },

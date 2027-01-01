@@ -44,7 +44,10 @@ const config: Config = {
                     // fill meant to carry `foreground` on top of it, sub-AA as text
                     // itself) and from `foreground` (near-white, tuned for that fill,
                     // not for the app's light surfaces). See index.css.
-                    text: 'hsl(var(--destructive-text))'
+                    text: 'hsl(var(--destructive-text))',
+                    // The tint and edge of an error banner.
+                    soft: 'hsl(var(--destructive-soft))',
+                    border: 'hsl(var(--destructive-border))'
                 },
                 // What the agent does, in the palette's own colour.
                 telemetry: {

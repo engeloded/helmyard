@@ -336,7 +336,7 @@ export function WebTerminal({
       ref={outerRef}
       data-terminal
       className={cn(
-        "flex w-full flex-col overflow-hidden rounded-md border border-border bg-white dark:border-white/10 dark:bg-[var(--terminal-night)]",
+        "flex w-full flex-col overflow-hidden rounded-md border border-border bg-white dark:bg-[var(--terminal-night)]",
         className,
         // Fullscreen overlay: over the page and its tabs, under the dialogs (z-50).
         isFullscreen && "fixed inset-0 z-[45] rounded-none border-0",

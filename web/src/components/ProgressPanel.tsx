@@ -11,6 +11,7 @@ import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
 import { Tip } from '@/components/ui/tip'
+import { alertVariants } from '@/components/ui/alert'
 
 interface ProgressPanelProps {
   progress: Progress
@@ -72,7 +73,7 @@ export function ProgressPanel({ progress, from, ended, apart, compact }: Progres
       )}
       {compact && gauge}
       {blocker && (
-        <p className="mt-2 break-words rounded-xl border border-warning bg-warning-soft px-3 py-2 text-sm text-warning-foreground">
+        <p className={cn(alertVariants({ variant: 'warning', size: 'compact' }), 'mt-2')}>
           <span className="font-medium">Blocked: </span>
           {blocker}
         </p>

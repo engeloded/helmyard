@@ -18,7 +18,7 @@ export function PullFailures({ checks }: { checks: PullChecks }) {
   )
 }
 
-const CHIP = 'relative z-10 inline-flex min-h-7 min-tap-44 max-w-full items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-3 text-xs font-medium text-destructive-text'
+const CHIP = 'relative z-10 inline-flex min-h-7 min-tap-44 max-w-full items-center gap-1.5 rounded-full border border-destructive-border bg-destructive-soft px-3 text-xs font-medium text-destructive-text'
 
 function FailedCheck({ name, url }: { name: string; url?: string }) {
   const body = (
@@ -29,7 +29,7 @@ function FailedCheck({ name, url }: { name: string; url?: string }) {
   )
   if (!url) return <span className={CHIP}>{body}</span>
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className={cn(CHIP, 'outline-none hover:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-ring')}>
+    <a href={url} target="_blank" rel="noopener noreferrer" className={cn(CHIP, 'outline-none hover:border-destructive focus-visible:ring-2 focus-visible:ring-ring')}>
       {body}
     </a>
   )

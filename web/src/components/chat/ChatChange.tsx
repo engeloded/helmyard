@@ -177,8 +177,8 @@ export function Diff({ diff, path, limit = DIFF_LINES_SHOWN, total }: DiffProps)
                 data-line={row.line}
                 className={cn(
                   'flex whitespace-pre pr-3 before:w-11 before:shrink-0 before:pr-3 before:text-right before:text-muted-foreground before:content-[attr(data-line)]',
-                  row.sign === '+' && 'bg-success/15',
-                  row.sign === '-' && 'bg-destructive/15 dark:bg-destructive/20',
+                  row.sign === '+' && 'bg-success-soft',
+                  row.sign === '-' && 'bg-destructive-soft',
                 )}
               >
                 <span className="w-4 shrink-0">{row.sign === '-' ? '−' : row.sign}</span>

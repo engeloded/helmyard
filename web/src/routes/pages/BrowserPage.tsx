@@ -138,8 +138,8 @@ function BrowserViewer({ back }: { back: ReactNode }) {
             {state.loading && <p role="status">Loading…</p>}
           </div>
         )}
-        {error && control && <p id={errorId} role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
-        {state?.error && <p role="alert" className="break-words px-3 py-2 text-sm text-destructive">{state.error}</p>}
+        {error && control && <p id={errorId} role="alert" className="px-3 py-2 text-sm text-destructive-text">{error}</p>}
+        {state?.error && <p role="alert" className="break-words px-3 py-2 text-sm text-destructive-text">{state.error}</p>}
         <p id={description} className="sr-only">{state?.title && `${state.title}. `}Press F6 to move focus out of the webpage.</p>
         <BrowserScreen control={control} target={state?.target} image={image} imageHost={imageHost} send={send} focusAddress={focusAddress} copySelection={() => clipboard.current?.click()} description={description} />
         {toolsOpen && (

@@ -10,7 +10,7 @@ const ICONS: Record<SectionId, LucideIcon> = {
 export type Mark = 'error' | 'edited' | 'todo'
 
 const MARKS: Record<Mark, { text: string; className: string }> = {
-  error: { text: 'Error', className: 'border-destructive/50 bg-destructive/10 text-destructive-text' },
+  error: { text: 'Error', className: 'border-destructive-border bg-destructive-soft text-destructive-text' },
   edited: { text: 'Edited', className: 'border-primary/50 bg-primary/10 text-foreground' },
   todo: { text: 'To do', className: 'border-warning bg-warning-soft text-warning-foreground' },
 }

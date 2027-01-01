@@ -3,7 +3,7 @@
     "light": {
       "foreground": "#111f36",
       "focusBorder": "#10547f",
-      "errorForeground": "#760f0f",
+      "errorForeground": "#6d0d14",
       "descriptionForeground": "#263650",
       "textLink.foreground": "#0d486d",
       "textLink.activeForeground": "#0d486d",
@@ -254,7 +254,7 @@
     "dark": {
       "foreground": "#ecf2f8",
       "focusBorder": "#a6dece",
-      "errorForeground": "#fdbebe",
+      "errorForeground": "#fdbec3",
       "descriptionForeground": "#c1cfe1",
       "textLink.foreground": "#a6dece",
       "textLink.activeForeground": "#a6dece",
@@ -507,7 +507,7 @@
     "light": {
       "foreground": "#0f2e1a",
       "focusBorder": "#0d4f29",
-      "errorForeground": "#760f0f",
+      "errorForeground": "#6d1a0d",
       "descriptionForeground": "#20412b",
       "textLink.foreground": "#0d4f29",
       "textLink.activeForeground": "#0d4f29",
@@ -758,7 +758,7 @@
     "dark": {
       "foreground": "#edf7f3",
       "focusBorder": "#98e2bd",
-      "errorForeground": "#fdbebe",
+      "errorForeground": "#fdc7be",
       "descriptionForeground": "#c9ded4",
       "textLink.foreground": "#98e2bd",
       "textLink.activeForeground": "#98e2bd",
@@ -1011,7 +1011,7 @@
     "light": {
       "foreground": "#242e0f",
       "focusBorder": "#324212",
-      "errorForeground": "#760f0f",
+      "errorForeground": "#6d210d",
       "descriptionForeground": "#364120",
       "textLink.foreground": "#324212",
       "textLink.activeForeground": "#324212",
@@ -1262,7 +1262,7 @@
     "dark": {
       "foreground": "#f3f7ed",
       "focusBorder": "#c4d798",
-      "errorForeground": "#fdbebe",
+      "errorForeground": "#fdcbbe",
       "descriptionForeground": "#d4dec9",
       "textLink.foreground": "#c4d798",
       "textLink.activeForeground": "#c4d798",
@@ -1515,7 +1515,7 @@
     "light": {
       "foreground": "#0f2a2e",
       "focusBorder": "#064e56",
-      "errorForeground": "#760f0f",
+      "errorForeground": "#6d140d",
       "descriptionForeground": "#203d41",
       "textLink.foreground": "#064e56",
       "textLink.activeForeground": "#064e56",
@@ -1766,7 +1766,7 @@
     "dark": {
       "foreground": "#edf5f7",
       "focusBorder": "#6ae7dc",
-      "errorForeground": "#fdbebe",
+      "errorForeground": "#fdc3be",
       "descriptionForeground": "#c9dbde",
       "textLink.foreground": "#6ae7dc",
       "textLink.activeForeground": "#6ae7dc",
@@ -2019,7 +2019,7 @@
     "light": {
       "foreground": "#1b0f2e",
       "focusBorder": "#421e80",
-      "errorForeground": "#760f0f",
+      "errorForeground": "#6d0d1d",
       "descriptionForeground": "#2c2041",
       "textLink.foreground": "#421e80",
       "textLink.activeForeground": "#421e80",
@@ -2270,7 +2270,7 @@
     "dark": {
       "foreground": "#f0edf7",
       "focusBorder": "#c7aaf9",
-      "errorForeground": "#fdbebe",
+      "errorForeground": "#fdafbc",
       "descriptionForeground": "#cec9de",
       "textLink.foreground": "#c7aaf9",
       "textLink.activeForeground": "#c7aaf9",
@@ -2523,7 +2523,7 @@
     "light": {
       "foreground": "#121212",
       "focusBorder": "#0f6733",
-      "errorForeground": "#8d1111",
+      "errorForeground": "#7e1b1b",
       "descriptionForeground": "#525252",
       "textLink.foreground": "#0f6733",
       "textLink.activeForeground": "#0f6733",
@@ -2774,7 +2774,7 @@
     "dark": {
       "foreground": "#f2f2f2",
       "focusBorder": "#66d695",
-      "errorForeground": "#fdb4b4",
+      "errorForeground": "#fabdbd",
       "descriptionForeground": "#b8b8b8",
       "textLink.foreground": "#66d695",
       "textLink.activeForeground": "#66d695",
@@ -3027,7 +3027,7 @@
     "light": {
       "foreground": "#1c1c1c",
       "focusBorder": "#124ba5",
-      "errorForeground": "#8d1111",
+      "errorForeground": "#7e1b1b",
       "descriptionForeground": "#4d4d4d",
       "textLink.foreground": "#124ba5",
       "textLink.activeForeground": "#124ba5",
@@ -3278,7 +3278,7 @@
     "dark": {
       "foreground": "#ebebeb",
       "focusBorder": "#84b0f5",
-      "errorForeground": "#fdb4b4",
+      "errorForeground": "#fabdbd",
       "descriptionForeground": "#bdbdbd",
       "textLink.foreground": "#84b0f5",
       "textLink.activeForeground": "#84b0f5",

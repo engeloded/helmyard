@@ -24,6 +24,7 @@ import { useSetup, type Outcome } from '@/hooks/useSetup'
 import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
 import { applyDraft, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
+import { Alert } from '@/components/ui/alert'
 
 const WAY_NAMES: Record<RemoteWay, string> = { tailscale: 'Tailscale', cloudflare: 'Cloudflare', other: 'your own https address' }
 
@@ -198,14 +199,14 @@ export function SetupPage() {
         {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'sessionbay doctor'} way={way} /> : body}
       </section>
       {(failure || (wrong && wrong !== 'unusable' && !isUntouched)) && !outcome && (
-        <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
+        <Alert className="space-y-2">
           <p>{failure ?? wrong}</p>
           {!file && (
             <Button variant="outline" size="sm" className="text-foreground" onClick={() => void setup.load()}>
               Try again
             </Button>
           )}
-        </div>
+        </Alert>
       )}
       {!outcome && (
         <div className="flex flex-wrap items-center gap-2">

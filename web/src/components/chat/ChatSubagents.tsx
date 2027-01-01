@@ -93,7 +93,7 @@ export function SubagentBar({ agent, asks, onBack }: { agent: Subagent; asks: bo
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{showHidden(agent.title || 'Agent')}</h2>
       </div>
       {asks && (
-        <div role="status" className="border-t border-warning/40 bg-warning/15">
+        <div role="status" className="border-t border-warning-border bg-warning-soft">
           <div className="mx-auto flex w-full max-w-[808px] items-center gap-3 py-0.5 pl-4 pr-1.5 text-sm md:pl-6 md:pr-3.5">
             <StateDot tone="waiting" label="" />
             <span className="min-w-0 flex-1">The main agent needs you</span>

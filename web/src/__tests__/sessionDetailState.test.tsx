@@ -219,6 +219,15 @@ describe('SessionDetailPage — state and actions', () => {
     expect(within(header).getByRole('heading', { level: 1 })).not.toHaveTextContent('running')
   })
 
+  it('colours the running badge as what the agent does, not as a good outcome', async () => {
+    mockSession = makeSession()
+    mockSnapshot = { sessions: [{ ...makeSession(), activity: 'working' }], groups: [], needs_you: [] } as unknown as Snapshot
+    renderDetail()
+    const badge = await screen.findByText('running')
+    expect(badge).toHaveClass('bg-telemetry-soft', 'text-telemetry')
+    expect(badge).not.toHaveClass('text-success')
+  })
+
   it('keeps the name for a screen reader where there is no room for it', async () => {
     mockAround = 'nothing'
     mockSession = makeSession()

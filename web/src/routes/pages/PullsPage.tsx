@@ -15,6 +15,7 @@ import { pullSearch, pullSections, selectedPull } from '@/lib/pulls'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 const Quiet = ({ className, children }: { className?: string; children: ReactNode }) => <p className={cn('py-10 text-center text-sm text-muted-foreground', className)}>{children}</p>
 
@@ -73,9 +74,9 @@ export function PullsPage() {
         {pr && <PullDetail pr={pr} pull={pull} loading={(!list && !error) || Boolean(isFirst)} />}
         <div ref={rows} className="min-w-0 space-y-5 @[46rem]:col-start-1 @[46rem]:row-start-1">
           {error && (
-            <p role="alert" className="text-sm text-destructive-text">
+            <Alert>
               The pull requests could not be read: {error}
-            </p>
+            </Alert>
           )}
           {!list && !error && <Quiet className="animate-pulse">Loading…</Quiet>}
           {list?.status === 'off' && (

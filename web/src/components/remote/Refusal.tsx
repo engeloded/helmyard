@@ -3,6 +3,7 @@ import { refusalNext } from '@/lib/remoteRefusal'
 import type { ToastFn } from '@/routes/shellContext'
 import { cloudflareNext } from './cloudflareNext'
 import { CopyCommand } from '@/components/ui/copy-command'
+import { Alert } from '@/components/ui/alert'
 
 interface Props {
   says: string
@@ -17,16 +18,16 @@ interface Props {
 export function Refusal({ says, reason, command, way, toast }: Props) {
   const next = way === 'cloudflare' ? cloudflareNext(reason) : refusalNext(reason, way)
   return (
-    <div
-      role="alert"
+    <Alert
+      size="compact"
       // The button that was pressed can be far below, on a phone.
       ref={(shown) => shown?.scrollIntoView?.({ block: 'nearest' })}
-      className="space-y-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 [overflow-wrap:anywhere]"
+      className="space-y-2 text-foreground"
     >
       {/* The command stands below, where it can be copied. */}
       <p className="text-destructive-text">{command ? says.replace(`: ${command}`, '.') : says}</p>
       {next && <p>{next}</p>}
       {command && <CopyCommand command={command} toast={toast} />}
-    </div>
+    </Alert>
   )
 }

@@ -15,6 +15,8 @@ import {
   SEMANTIC_TEXT_TOKENS,
   FILL_TOKENS_WITH_FOREGROUND,
   INDEX_CSS,
+  SRC_DIR,
+  listSourceFiles,
 } from '../../scripts/contrast-floor-lint.mjs'
 import { PALETTES } from '../lib/palette'
 
@@ -298,5 +300,45 @@ describe('contrast-floor-lint — group-variant self-contrast scanner', () => {
     // modeled self-contrast bug, even though selector and text token match.
     const source = `'group-[.foo]:text-foo'`
     expect(scanGroupSelfContrast(source)).toHaveLength(0)
+  })
+})
+
+// The status colours say different things, so no two of one palette may look alike. Measured as the
+// distance in OKLab, where about 0.02 is the least that is seen at all.
+describe('status colours of one palette stay apart', () => {
+  const oklab = (token: [number, number, number]) => {
+    const [r, g, b] = hslToRgb(token).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
+  }
+  const distance = (a: [number, number, number], b: [number, number, number]) => Math.hypot(...oklab(a).map((v, i) => v - oklab(b)[i]))
+  const SETS = [
+    ['--telemetry', '--success', '--warning-foreground', '--destructive-text', '--news-text'],
+    ['--telemetry', '--success', '--warning', '--destructive', '--news'],
+  ]
+  // Where the palette's own colour is a green, what the agent does and what went well share it. The
+  // words on the badge tell them apart there.
+  const GREEN = ['fern', 'lagoon', 'lichen', 'bay dark']
+
+  it.each(paletteNames(REAL_CSS).flatMap((palette) => (['root', 'dark'] as const).map((scope) => [palette, scope] as const)))('%s, %s', (palette, scope) => {
+    const tokens = parseScopedTokens(REAL_CSS, palette)[scope]
+    const green = GREEN.includes(palette) || GREEN.includes(`${palette} ${scope}`)
+    const alike = SETS.flatMap((set) => set.flatMap((a, i) => set.slice(i + 1).flatMap((b) => {
+      if (green && a === '--telemetry' && b === '--success') return []
+      const apart = distance(tokens[a]!, tokens[b]!)
+      return apart < 0.04 ? [`${a} and ${b}: ${apart.toFixed(3)}`] : []
+    })))
+    expect(alike).toEqual([])
+  })
+})
+
+describe('the banners wear the tokens of their palette', () => {
+  it('no source draws an error or a warning panel from the fill at an opacity', () => {
+    const offenders = listSourceFiles(SRC_DIR)
+      .filter((file) => !/\.test\.tsx?$/.test(file))
+      .filter((file) => /(?<!hover:)\b(bg|border)-(destructive|warning|success)\/\d/.test(readFileSync(file, 'utf8')))
+    expect(offenders).toEqual([])
   })
 })

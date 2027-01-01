@@ -12,6 +12,7 @@ import { titleOf } from '@/lib/config/sections'
 import { plural } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { YamlEditor } from './YamlEditor'
+import { Alert } from '@/components/ui/alert'
 
 const Pane = ({ children, className, ...props }: { children: ReactNode; className?: string; role?: string }) => (
   <div {...props} className={cn('glass space-y-3 rounded-[1.375rem] p-4 text-sm', className)}>
@@ -22,20 +23,20 @@ const Pane = ({ children, className, ...props }: { children: ReactNode; classNam
 /** What the user has to know where commands are set. */
 export function CommandWarning() {
   return (
-    <div role="note" className="flex gap-2.5 rounded-2xl border border-warning/60 px-4 py-2.5 text-xs">
+    <Alert role="note" variant="warning" className="flex gap-2.5 text-xs text-foreground">
       <TerminalSquare aria-hidden="true" className="h-4 w-4 shrink-0 text-warning-foreground" />
       <p>
         <strong className="font-semibold">These settings decide which commands run on this machine, as you.</strong>{' '}
         <span className="text-muted-foreground">Enter only what you trust, and never a key or a password itself.</span>
       </p>
-    </div>
+    </Alert>
   )
 }
 
 /** Each problem leads to its line of the file, and to its place in the form where it has one. */
 export function ProblemList({ problems, fields, onLine }: { problems: ConfigProblem[]; fields: ConfigField[]; onLine: (line?: number) => void }) {
   return (
-    <div role="alert" className="rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
+    <Alert>
       <p className="font-medium">{plural(problems.length, 'problem')} to solve before this can be saved</p>
       <ul className="mt-1 space-y-0.5">
         {problems.map((p, i) => {
@@ -58,7 +59,7 @@ export function ProblemList({ problems, fields, onLine }: { problems: ConfigProb
           )
         })}
       </ul>
-    </div>
+    </Alert>
   )
 }
 

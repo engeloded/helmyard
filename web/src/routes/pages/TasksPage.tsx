@@ -10,6 +10,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { useTickets } from '@/hooks/useTickets'
 import { firstLoad, ticketSections } from '@/lib/tickets'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
 
@@ -46,9 +47,9 @@ export function TasksPage() {
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-destructive-text">
+        <Alert>
           The tickets could not be read: {error}
-        </p>
+        </Alert>
       )}
       {(list ? firstLoad(list) : !error) && <p className={`animate-pulse ${note}`}>Loading tickets…</p>}
       {list && (

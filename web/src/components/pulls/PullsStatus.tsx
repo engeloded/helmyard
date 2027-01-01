@@ -3,6 +3,7 @@ import { AlertCircle } from 'lucide-react'
 import type { PullList } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { formatRelative } from '@/lib/relativeTime'
+import { Alert } from '@/components/ui/alert'
 
 /** Draws again when that time has come, since nothing else may change then. */
 function useRedrawAt(time: string | undefined) {
@@ -25,7 +26,7 @@ export function PullsStatus({ list, asking, onTryAgain }: { list: PullList; aski
   return (
     <>
       {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
+        <Alert className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 basis-56 break-words">
             {error.message.replace(/\.$/, '')}.{fetched && ` Showing what was read ${formatRelative(fetched)}.`}
@@ -36,7 +37,7 @@ export function PullsStatus({ list, asking, onTryAgain }: { list: PullList; aski
               {asking || list.refreshing ? 'Trying…' : 'Try again'}
             </Button>
           )}
-        </div>
+        </Alert>
       )}
       {list.partial && <p className="px-1.5 text-sm text-muted-foreground">Some organizations did not answer. Their pull requests can be missing.</p>}
       {list.truncated && <p className="px-1.5 text-sm text-muted-foreground">Showing the 50 that changed last.</p>}
