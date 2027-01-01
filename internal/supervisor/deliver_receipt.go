@@ -18,7 +18,8 @@ func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand, s
 	boxSeen, taken := time.Now(), false
 	for deadline := time.Now().Add(turnStartWait); ; time.Sleep(turnStartPoll) {
 		talks := s.withNewTalks(to)
-		if received(talks, e.text, len(e.photos)) {
+		// Where an equal message was on its way and our key was not pressed, a line is not ours to claim.
+		if (submitKeyPressed || !to.twin) && received(talks, e.text, len(e.photos)) {
 			return delivery{outcome: store.MessageDelivered}
 		}
 		if submitKeyPressed && e.byUser && s.keeps(ctx, to, e) {
@@ -49,13 +50,25 @@ func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand, s
 			}
 		}
 		if time.Now().After(deadline) {
-			result := delivery{outcome: store.MessageUnconfirmed}
+			result := delivery{outcome: store.MessageUnconfirmed, saw: s.boxNow(ctx, to)}
 			if e.byUser {
 				result.detail, _ = s.inputFailure(ctx, to)
 			}
 			return result
 		}
 	}
+}
+
+// boxNow names what the message box holds, for the log of a message that was not seen to arrive.
+func (s *Supervisor) boxNow(ctx context.Context, to recipient) string {
+	shown, err := s.input.View(ctx, to.pane)
+	if err != nil {
+		return "unreadable"
+	}
+	return map[harness.ComposerState]string{
+		harness.ComposerMissing: "missing", harness.ComposerDraft: "draft",
+		harness.ComposerEmpty: "empty", harness.ComposerElsewhere: "elsewhere",
+	}[harness.ReadComposer(shown)]
 }
 
 // commandComposer distinguishes a menu from a composer that cannot be read.
@@ -88,11 +101,15 @@ func (s *Supervisor) keeps(ctx context.Context, to recipient, e errand) bool {
 func (s *Supervisor) withNewTalks(to recipient) []conversation {
 	now, err := s.conversationsOf(to.row, to.pane.PID)
 	if err != nil {
-		return to.talks
+		return slices.Clone(to.talks) // a caller may mark them
 	}
-	return append(slices.Clone(to.talks), slices.DeleteFunc(now, func(c conversation) bool {
+	began := slices.DeleteFunc(now, func(c conversation) bool {
 		return slices.ContainsFunc(to.talks, func(known conversation) bool { return known.path == c.path })
-	})...)
+	})
+	for i := range began {
+		began[i].since = to.inputSince.Truncate(time.Millisecond) // as precise as transcripts are
+	}
+	return append(slices.Clone(to.talks), began...)
 }
 
 // agentLeft reports that the agent ended since it was found idle.
