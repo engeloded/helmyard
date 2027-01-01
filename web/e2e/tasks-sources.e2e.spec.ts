@@ -31,7 +31,9 @@ interface Source {
   /** Puts the tickets back as they were. */
   reset: () => Promise<void>
   /** Left out where the tickets cannot be changed from the page. */
-  write?: { status: string; label: string; typed?: Record<string, string>; byOther: () => Promise<void>; otherStatus: string }
+  write?: { status: string; label: string; typed?: Record<string, string>; filled?: Record<string, string>; byOther: () => Promise<void>; otherStatus: string; hasNoComments?: boolean }
+  /** An epic with the first and the second, where tickets can be merged, split and ordered. */
+  epic?: Ticket
   stop?: () => void
   /** One that waits for the first, where the fake has such a ticket. */
   after?: Ticket
@@ -108,11 +110,13 @@ function gitHub(): Source {
 function builtin(): Source {
   const of = (number: number, title: string) => ({ key: `SHOP-00${number}`, title })
   const all = [of(1, 'The total is wrong'), of(2, 'Round the sum'), of(3, EVIL)]
+  let helmyard = (..._args: string[]) => ''
+  let backup = ''
   return {
     name: 'Helmyard Tasks', board: 'shop', first: all[0], second: all[1], evil: all[2],
     start: async () => ({ lines: ['experimental: { tasks: true }', 'tasks: { mode: builtin }'], env: { GIT_CONFIG_GLOBAL: '/dev/null' } }),
     fill: ({ state }) => {
-      const helmyard = (...args: string[]) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'] })
+      helmyard = (...args) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
       helmyard('tasks', 'install')
       helmyard('taskctl', 'project', 'add', 'shop', '--root', state.work, '--prefix', 'SHOP', '--database')
       for (const { title } of all) {
@@ -120,9 +124,15 @@ function builtin(): Source {
       }
       helmyard('taskctl', '--project', 'shop', 'create', '--title', 'Pay back twice', '--type', 'Bug', '--priority', 'P2', '--component', 'api', '--effort', 'M', '--depends-on', 'SHOP-001', '--labels', 'area:money')
       helmyard('taskctl', '--project', 'shop', 'chunk-create', '--title', 'Right sums', '--component', 'web', '--members', 'SHOP-001,SHOP-002')
+      backup = JSON.parse(helmyard('taskctl', '--json', '--project', 'shop', 'backup')).data.file
     },
-    reset: async () => {},
+    reset: async () => void helmyard('taskctl', 'project', 'restore', 'shop', '--backup', backup, '--apply'),
+    write: {
+      status: 'In Progress', label: 'later', filled: { Component: 'web' }, otherStatus: 'Future', hasNoComments: true,
+      byOther: async () => void helmyard('taskctl', '--project', 'shop', 'update', 'SHOP-001', '--status', 'Future'),
+    },
     after: of(4, 'Pay back twice'),
+    epic: of(5, 'Right sums'),
   }
 }
 
@@ -266,7 +276,7 @@ for (const source of [jira(), gitHub(), builtin()]) {
       })
       return
     }
-    const { status, label, typed, byOther, otherStatus } = source.write
+    const { status, label, typed, filled, byOther, otherStatus, hasNoComments } = source.write
 
     test('changes the title and the status, and keeps both', async ({ page }) => {
       const ticket = await openFirst(page)
@@ -310,16 +320,78 @@ for (const source of [jira(), gitHub(), builtin()]) {
 
     test('comments, and makes a new ticket', async ({ page }) => {
       const ticket = await openFirst(page)
-      await ticket.getByRole('textbox', { name: 'New comment' }).fill('Seen it **twice**')
-      await ticket.getByRole('button', { name: 'Comment', exact: true }).click()
-      await expect(ticket.getByRole('tabpanel')).toContainText('twice')
+      if (!hasNoComments) {
+        await ticket.getByRole('textbox', { name: 'New comment' }).fill('Seen it **twice**')
+        await ticket.getByRole('button', { name: 'Comment', exact: true }).click()
+        await expect(ticket.getByRole('tabpanel')).toContainText('twice')
+      }
       await open(page)
       await page.getByRole('button', { name: 'New ticket' }).click()
       await dialog(page).getByLabel('Title').fill('Made from the page')
       for (const [name, value] of Object.entries(typed ?? {})) await dialog(page).getByLabel(name).selectOption(value)
+      for (const [name, value] of Object.entries(filled ?? {})) await dialog(page).getByLabel(name).fill(value)
       await shot(page, `${source.board.replace('/', '-')}-new`)
       await dialog(page).getByRole('button', { name: 'Create' }).click()
       await expect(page.locator('[data-task-panel]').getByRole('heading', { name: 'Made from the page' })).toBeVisible()
+    })
+
+    const { epic } = source
+    if (!epic) {
+      test('offers no merge, split or order', async ({ page }) => {
+        const ticket = await openFirst(page)
+        await ticket.getByRole('button', { name: /^More for/ }).click()
+        await expect(page.getByRole('menuitem')).toHaveText(['Copy the link'])
+      })
+      return
+    }
+
+    test('merges two, and the one that closes leads to the other', async ({ page }) => {
+      await open(page)
+      for (const one of [source.first, source.second]) await page.getByRole('checkbox', { name: `Select ${one.key}` }).click()
+      await page.getByRole('toolbar', { name: 'Selected tickets' }).getByRole('button', { name: 'Merge' }).click()
+      await expect(dialog(page)).toContainText(`${source.second.key} closes and leads to ${source.first.key}`)
+      await shot(page, 'shop-merge')
+      await dialog(page).getByRole('button', { name: 'Merge 2' }).click()
+      await expect(dialog(page)).toHaveCount(0)
+      await expect(row(page, source.second)).toHaveCount(0)
+      await page.goto(`${run.state.baseURL}/tasks?board=shop&ticket=${source.second.key}`)
+      await panel(page, source.second).getByRole('region', { name: 'Replaced by' }).getByRole('link', { name: source.first.key }).click()
+      await expect(panel(page, source.first)).toBeVisible()
+    })
+
+    test('splits one by keyboard alone', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'a phone has no such keys')
+      const ticket = await openFirst(page)
+      await ticket.getByRole('button', { name: /^More for/ }).focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('menuitem', { name: 'Split…' })).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(dialog(page).getByRole('textbox', { name: 'Title of new ticket 1' })).toBeFocused()
+      await page.keyboard.type('Count right')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      await page.keyboard.type('Show right')
+      await expect(dialog(page)).toContainText('is made: Show right')
+      await shot(page, 'shop-split')
+      await page.keyboard.press('Enter')
+      await expect(dialog(page)).toHaveCount(0)
+      await expect(ticket.getByRole('region', { name: 'Replaced by' }).getByRole('link')).toHaveCount(2)
+    })
+
+    test('orders an epic and adds to it', async ({ page }) => {
+      await page.goto(`${run.state.baseURL}/tasks?board=shop&ticket=${epic.key}`)
+      const held = panel(page, epic).getByRole('region', { name: 'Tickets in it' })
+      await held.getByRole('button', { name: `${source.second.key} earlier` }).click()
+      await shot(page, 'shop-epic')
+      await held.getByRole('button', { name: 'Save the order' }).click()
+      await expect(held.getByRole('button', { name: 'Add a ticket…' })).toBeVisible()
+      await expect(held.getByRole('link')).toHaveText([new RegExp(source.second.key), new RegExp(source.first.key)])
+      await held.getByRole('button', { name: 'Add a ticket…' }).click()
+      await dialog(page).getByRole('checkbox', { name: new RegExp(source.after!.key) }).click()
+      await dialog(page).getByRole('button', { name: 'Add 1' }).click()
+      await expect(dialog(page)).toHaveCount(0)
+      await expect(held.getByRole('link')).toHaveCount(3)
+      expect(await page.locator('#main-content').evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0)
     })
   })
 }

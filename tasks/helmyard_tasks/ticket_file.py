@@ -536,7 +536,8 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
 
     head = _head(ticket)
     if ticket.body and ticket.body.strip():
-        text = ticket.body.strip()
+        # The first line keeps its indentation, which makes it code.
+        text = re.sub(r"\A(?:[ \t]*\r?\n)+", "", ticket.body).rstrip()
         if ids.heading.match(text):
             text = text.partition("\n")[2].lstrip()
         if re.search(r"^## Description\s*$", text, re.MULTILINE):
@@ -556,7 +557,8 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
 
 def author_text(ids: TicketIds, ticket: Ticket) -> tuple[str, bool]:
     """What the author wrote, without the heading and the table of fields, and whether it can be
-    written back as the text of the ticket: only if that gives the same document again."""
+    written back as the text of the ticket: not if some of it stands above the table, where a
+    change of the text leaves it."""
     table = fields_table(ticket.body, ticket.id)
     before, _, after = ticket.body.partition(table) if table else ("", "", ticket.body)
     heading = ids.heading.match(before or after)
@@ -564,10 +566,7 @@ def author_text(ids: TicketIds, ticket: Ticket) -> tuple[str, bool]:
         line = (before or after).partition("\n")
         before, after = (line[2], after) if before else ("", line[2])
     text = "\n\n".join(part for part in (before.strip(), after.strip()) if part)
-    if not text:
-        return "", False  # an empty text would get the sections of the template
-    again = render(ids, dataclasses.replace(ticket, body=text), body_is_document=False)
-    return text, again.rstrip() == ticket.body.rstrip()
+    return text, bool(table) and not before.strip()
 
 
 def as_stored(project: Project, ticket: Ticket, *, body_is_document: bool = True) -> Ticket:

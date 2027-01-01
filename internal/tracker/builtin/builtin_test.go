@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/engeloded/helmyard/internal/tasks"
@@ -131,15 +132,76 @@ func TestContract(t *testing.T) {
 	t.Parallel() // each has its own folder, and waits for processes
 	for name, database := range map[string]bool{"database": true, "files": false} {
 		t.Run(name, func(t *testing.T) {
-			b := newBoards(t)
-			b.add("shop", database)
-			b.fill("shop")
-			trackertest.Run(t, func(*testing.T) trackertest.World { // nothing can be changed, so one board is enough
-				s := b.source()
-				return trackertest.World{Source: s, ReadOnly: s, Board: "shop", Keys: theKeys}
+			trackertest.Run(t, func(t *testing.T) trackertest.World {
+				b := newBoards(t)
+				b.add("shop", database)
+				b.fill("shop")
+				return b.world()
 			})
 		})
 	}
+}
+
+var samples = map[string]trackertest.Sample{
+	tracker.FieldTitle: {To: "Mine", By: "Theirs"}, tracker.FieldText: {To: "## Description\n\nMine", By: "## Description\n\nTheirs"}, tracker.FieldStatus: {To: "Future", By: "In Progress"},
+	tracker.FieldType: {To: "Bug", By: "Feature"}, tracker.FieldPriority: {To: "P0", By: "P2"}, fieldComponent: {To: "api", By: "docs"}, fieldEffort: {To: "M", By: "L"},
+	fieldClassification: {To: "tech_debt", By: "stability"}, fieldRelated: {To: "the old page", By: "another"},
+	tracker.FieldLabels: {Add: "urgent"}, fieldModels: {Add: "claude"}, tracker.FieldDepends: {Add: "TASK-002"},
+}
+
+func (b *boards) world() trackertest.World {
+	return trackertest.World{
+		Source: b.source(), Board: "shop", Keys: theKeys, Samples: samples,
+		New: map[string][]string{fieldComponent: {"web"}, tracker.FieldType: {"Bug"}, tracker.FieldPriority: {"P2"}, fieldEffort: {"S"}, fieldClassification: {"stability"}, tracker.FieldLabels: {"web", "two"}, tracker.FieldDepends: {"TASK-001"}},
+		Set: func(t *testing.T, key, field, value string) { b.set(key, field, value) },
+		Has: func(t *testing.T, key, field string) string { return b.has(key, field) },
+	}
+}
+
+// plan has the engine carry out operations, past the adapter.
+func (b *boards) plan(operations ...map[string]any) {
+	b.t.Helper()
+	active := []string{}
+	for _, one := range operations {
+		for _, key := range one["tickets"].([]string) {
+			if b.has(key, tracker.FieldStatus) == "In Progress" {
+				active = append(active, key)
+			}
+		}
+	}
+	text, err := json.Marshal(map[string]any{"operations": operations, "active": active})
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	file := filepath.Join(b.folder, "plan.json")
+	if err := os.WriteFile(file, text, 0o600); err != nil {
+		b.t.Fatal(err)
+	}
+	var look struct{ Expect string }
+	if err := json.Unmarshal(b.run("--project", "shop", "restructure", file), &look); err != nil {
+		b.t.Fatal(err)
+	}
+	b.run("--project", "shop", "restructure", file, "--apply", "--expect", look.Expect)
+}
+
+func (b *boards) set(key, field, value string) {
+	b.t.Helper()
+	b.plan(map[string]any{"op": "change", "tickets": []string{key}, "set": map[string]string{engineName(field): value}})
+}
+
+func (b *boards) has(key, field string) string {
+	b.t.Helper()
+	var w full
+	if err := json.Unmarshal(b.run("--project", "shop", "read", "--parts", "--", key), &w); err != nil {
+		b.t.Fatal(err)
+	}
+	if f, _ := (*snapshot)(nil).field(field); f.Kind == tracker.List || f.Kind == tracker.Tickets {
+		return strings.Join(w.list(field), ",")
+	}
+	if field == tracker.FieldText {
+		return w.Text
+	}
+	return w.exact(field)
 }
 
 // exec copies with ReadFrom where a writer has one, past the bound.
@@ -279,5 +341,87 @@ func TestATicketThatWasMergedLeadsToItsPlace(t *testing.T) {
 	d, err := b.source().Read(context.Background(), "shop", "TASK-002")
 	if err != nil || len(d.ReplacedBy) != 1 || d.ReplacedBy[0].Key != "TASK-001" || d.ReplacedBy[0].Title != trackertest.PlainTitle {
 		t.Errorf("%+v, %v", d.ReplacedBy, err)
+	}
+}
+
+func TestAnActiveTicketIsConfirmedOnce(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
+	b := newBoards(t)
+	b.add("shop", true)
+	b.fill("shop")
+	b.set("TASK-001", tracker.FieldStatus, "In Progress")
+	s, ctx := tracker.Guard{Source: b.source()}, context.Background()
+	changes := []tracker.Change{{Key: "TASK-001", Field: tracker.FieldPriority, From: "P1", To: "P0"}, {Key: "TASK-002", Field: tracker.FieldPriority, From: "P1", To: "P0"}}
+	out, err := s.Change(ctx, "shop", changes, nil)
+	if err != nil || !out[0].Confirm || out[0].Done || out[1].Done || out[1].Confirm || b.has("TASK-002", tracker.FieldPriority) != "P1" {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	if out, err = s.Change(ctx, "shop", changes, []string{"TASK-001"}); err != nil || !out[0].Done || !out[1].Done {
+		t.Errorf("%+v, %v", out, err)
+	}
+	merge := tracker.Plan{Merge: &tracker.Merge{Keys: []string{"TASK-002"}, Into: "TASK-001"}}
+	look, err := s.Look(ctx, "shop", merge)
+	if err != nil || look.Code == "" || len(look.Active) != 1 || look.Active[0].Key != "TASK-001" {
+		t.Fatalf("%+v, %v", look, err)
+	}
+	if done, err := s.Apply(ctx, "shop", merge, look.Code); err != nil || done.Done || len(done.Active) != 1 {
+		t.Errorf("without a word about the active one: %+v, %v", done, err)
+	}
+	merge.Confirmed = []string{"TASK-001"}
+	// Somebody begins with the other one after the look: the new look names both.
+	b.set("TASK-002", tracker.FieldStatus, "In Progress")
+	if look, err = s.Apply(ctx, "shop", merge, look.Code); err != nil || look.Done || len(look.Active) != 2 {
+		t.Fatalf("%+v, %v", look, err)
+	}
+	merge.Confirmed = []string{"TASK-001", "TASK-002"}
+	if done, err := s.Apply(ctx, "shop", merge, look.Code); err != nil || !done.Done {
+		t.Errorf("%+v, %v", done, err)
+	}
+}
+
+func TestAnOrderIsThatOfOneEpic(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
+	b := newBoards(t)
+	b.add("shop", true)
+	b.fill("shop")
+	b.run("--project", "shop", "chunk-attach-members", "TASK-005", "--members", "TASK-001,TASK-002")
+	b.run("--project", "shop", "chunk-create", "--title", "Other", "--members", "TASK-001", "--component", "web", "--priority", "P1", "--effort", "S")
+	b.set("TASK-001", tracker.FieldStatus, "In Progress")
+	s, ctx := tracker.Guard{Source: b.source()}, context.Background()
+	order := tracker.Plan{Move: &tracker.Move{Keys: []string{"TASK-002", "TASK-001"}, From: "TASK-005", To: "TASK-005"}}
+	look, err := s.Look(ctx, "shop", order)
+	if err != nil || len(look.Active) > 0 || len(look.Holders) != 1 || !slices.Equal(look.Holders[0].Holds, []string{"TASK-002", "TASK-001"}) {
+		t.Fatalf("%+v, %v", look, err)
+	}
+	if done, err := s.Apply(ctx, "shop", order, look.Code); err != nil || !done.Done {
+		t.Fatalf("%+v, %v", done, err)
+	}
+	if d, err := s.Read(ctx, "shop", "TASK-006"); err != nil || len(d.Members) != 1 {
+		t.Errorf("the other epic holds %+v, %v", d.Members, err)
+	}
+}
+
+func TestWhatCannotBeChanged(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
+	b := newBoards(t)
+	b.add("shop", true)
+	b.fill("shop")
+	s, ctx := tracker.Guard{Source: b.source()}, context.Background()
+	for name, c := range map[string]tracker.Change{
+		"a step that there is not": {Key: "TASK-001", Field: tracker.FieldStatus, From: "Todo", To: "Done"},
+		"an empty component":       {Key: "TASK-001", Field: fieldComponent, From: "web", To: " "},
+		"a wait for no ticket":     {Key: "TASK-001", Field: tracker.FieldDepends, Add: "TASK-099"},
+		"a wait for itself":        {Key: "TASK-001", Field: tracker.FieldDepends, Add: "TASK-001"},
+	} {
+		if out, err := s.Change(ctx, "shop", []tracker.Change{c}, nil); err == nil && (out[0].Done || out[0].Error == "") {
+			t.Errorf("%s: %+v", name, out)
+		}
+	}
+	if out, err := s.Change(ctx, "shop", []tracker.Change{{Key: "TASK-004", Field: tracker.FieldStatus, From: "Done", To: "In Progress"}}, nil); err != nil || !out[0].Done {
+		t.Errorf("a done ticket is opened again: %+v, %v", out, err)
+	}
+	fields := map[string][]string{tracker.FieldTitle: {"x"}, tracker.FieldType: {"Bug"}, tracker.FieldPriority: {"P2"}, fieldComponent: {"web"}, fieldEffort: {"S"}, fieldClassification: {"other"}, tracker.FieldDepends: {"TASK-099"}}
+	if _, err := s.Create(ctx, "shop", tracker.New{Fields: fields}); tracker.As(err).Reason != tracker.Invalid {
+		t.Errorf("a new ticket that waits for none: %v", err)
 	}
 }

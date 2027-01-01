@@ -40,12 +40,12 @@ def test_another_field_does_not_change_the_text() -> None:
     assert ticket_file.author_text(IDS, urgent) == ticket_file.author_text(IDS, ticket)
 
 
-def test_a_document_that_would_change_is_shown_and_not_editable() -> None:
+def test_text_above_the_fields_is_shown_and_not_editable() -> None:
     ticket = _document("## Description\n\nWords")
     row = dataclasses.replace(ticket, body=ticket.body.replace("\n\n## Desc", "\n| Reviewer | Ann |\n\n## Desc"))
     above = dataclasses.replace(ticket, body=ticket.body.replace("\n\n| Field", "\n\nA note\n\n| Field"))
 
-    assert ticket_file.author_text(IDS, row) == ("## Description\n\nWords", False)
+    assert ticket_file.author_text(IDS, row) == ("## Description\n\nWords", True)  # a change of the text keeps the row
     assert ticket_file.author_text(IDS, above) == ("A note\n\n## Description\n\nWords", False)
 
 
