@@ -46,7 +46,7 @@ const SESSION: Record<string, Check> = {
   id, name: text, label: maybe(text), agent: text, harness: HARNESS, model: text, effort: maybe(text),
   permission_mode: oneOf(...WORDS.mode), cwd: text, tmux_session: text, attach_command: text,
   session_id: text, state: STATE, agent_exited: flag, exit_code: maybe(number), resumable: flag, restart_run_id: maybe(id), ticket_key: maybe(text), group_name: maybe(text),
-  group_key: text, parent_id: maybe(id), action: maybe(text), recovery: maybe(text), created_at: time, updated_at: time,
+  group_key: text, parent_id: maybe(id), action: maybe(text), recovery: maybe(text), temporary: maybe(flag), created_at: time, updated_at: time,
 }
 
 const message = shape({

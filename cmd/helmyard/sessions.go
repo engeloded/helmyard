@@ -244,7 +244,7 @@ func showCommand() func([]string, io.Writer, io.Writer) int {
 		for _, line := range [][2]string{
 			{"id", s.ID}, {"name", s.Name}, {"state", stateOf(s)}, {"agent", s.Agent}, {"model", s.Model}, {"effort", s.Effort},
 			{"permissions", string(s.PermissionMode)}, {"folder", s.Cwd}, {"ticket", s.TicketKey}, {"group", s.GroupKey},
-			{"parent", s.ParentID}, {"recovery", string(s.Recovery)}, {"conversation", s.SessionID}, {"attach", s.AttachCommand},
+			{"parent", s.ParentID}, {"recovery", string(s.Recovery)}, {"temporary", yes(s.Temporary)}, {"conversation", s.SessionID}, {"attach", s.AttachCommand},
 		} {
 			if line[1] != "" {
 				fmt.Fprintf(table, "%s:\t%s\n", line[0], line[1])
@@ -252,6 +252,14 @@ func showCommand() func([]string, io.Writer, io.Writer) int {
 		}
 		return table.Flush()
 	})
+}
+
+// yes says that a thing holds, and nothing where it does not.
+func yes(on bool) string {
+	if on {
+		return "yes"
+	}
+	return ""
 }
 
 func stopCommand() func([]string, io.Writer, io.Writer) int {
@@ -275,7 +283,7 @@ func stopCommand() func([]string, io.Writer, io.Writer) int {
 
 func launchCommand() func([]string, io.Writer, io.Writer) int {
 	var agent, model, effort, permissions, cwd, label, ticket, action, group, recovery, promptFile *string
-	var noParent, shell *bool
+	var noParent, shell, temporary *bool
 	return sessionCommand("launch", func(f *flag.FlagSet) {
 		shell = f.Bool("shell", false, "only a shell, without an agent")
 		agent = f.String("agent", "", "`NAME` of a configured agent, listed below; by default that of the configuration")
@@ -289,12 +297,13 @@ func launchCommand() func([]string, io.Writer, io.Writer) int {
 		group = f.String("group", "", "`GROUP` to put it in")
 		recovery = f.String("recovery", "", "`HOW` it comes back after a reboot: resume, continue, ask or off; by default that of the configuration")
 		promptFile = f.String("prompt-file", "", "read the prompt from `FILE`, instead of after --")
+		temporary = f.Bool("temporary", false, "stop it once its work is finished and it was idle for 10 minutes; it stays in the history and can be resumed")
 		noParent = f.Bool("no-parent", false, "do not make it a helper of this session")
 	}, func(c *call) error {
 		if len(c.args) > 0 || *promptFile != "" && len(c.tail) > 0 {
 			return errUsage
 		}
-		if *shell && (*agent != "" || *model != "" || *effort != "" || *action != "" || *permissions != "" || *promptFile != "" || len(c.tail) > 0) {
+		if *shell && (*agent != "" || *model != "" || *effort != "" || *action != "" || *permissions != "" || *promptFile != "" || *temporary || len(c.tail) > 0) {
 			return errUsage
 		}
 		prompt := strings.Join(c.tail, " ")
@@ -316,11 +325,8 @@ func launchCommand() func([]string, io.Writer, io.Writer) int {
 			"agent": *agent, "model": *model, "permission_mode": *permissions, "cwd": folder, "label": *label,
 			"ticket_key": *ticket, "recovery": *recovery, "prompt": prompt,
 		}
-		if *shell {
-			body["shell"] = true
-		}
-		for key, value := range map[string]string{"effort": *effort, "action": *action, "group": *group} {
-			if value != "" {
+		for key, value := range map[string]any{"effort": *effort, "action": *action, "group": *group, "shell": *shell, "temporary": *temporary} {
+			if value != "" && value != false {
 				body[key] = value
 			}
 		}
@@ -394,5 +400,28 @@ func recoveryCommand() func([]string, io.Writer, io.Writer) int {
 			return "recovery: default"
 		}
 		return "recovery: " + string(s.Recovery)
+	})
+}
+
+// keepCommand makes a temporary session a normal one: the calling one, or the one --session names.
+func keepCommand() func([]string, io.Writer, io.Writer) int {
+	var session *string
+	return sessionCommand("keep", func(f *flag.FlagSet) { session = f.String("session", "", "another session's id") }, func(c *call) error {
+		if len(c.args)+len(c.tail) > 0 {
+			return errUsage
+		}
+		id := *session
+		if id == "" {
+			var err error
+			if id, err = own(); err != nil {
+				return err
+			}
+		}
+		var got answer
+		if err := c.do("PATCH", sessionPath(id), map[string]bool{"temporary": false}, &got); err != nil {
+			return err
+		}
+		fmt.Fprintln(c.stdout, "kept: it is not stopped by itself")
+		return nil
 	})
 }

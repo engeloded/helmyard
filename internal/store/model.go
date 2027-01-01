@@ -107,6 +107,9 @@ type Session struct {
 	ParentSessionID string
 	Action          string
 	Recovery        Recovery
+	// Temporary says that the daemon stops the session once its work is finished and it was idle for a
+	// while. Its row stays, and it can be resumed.
+	Temporary bool
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

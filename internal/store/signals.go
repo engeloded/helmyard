@@ -33,7 +33,15 @@ const (
 	reasonFailed      = "failed"
 	reasonGone        = "terminal_gone"
 	reasonStartFailed = "start_failed"
+	reasonDone        = "temporary_done"
 )
+
+// donePrefix begins the request that stops a temporary session, which tells it from one of the user's
+// also when another daemon finishes the stop.
+const donePrefix = "temporary-done:"
+
+// DoneRequest is the KillRequest.RequestID that stops a run of a temporary session once its work is done.
+func DoneRequest(runID string) string { return donePrefix + runID }
 
 // Signal is one thing that happened to a session. It holds nothing that an agent or a user wrote.
 type Signal struct {
@@ -83,7 +91,7 @@ func (s *Store) signalStartTx(tx *sql.Tx, sessionID, runID, now string) error {
 
 // signalEndTx tells how a run ended, by the first event that says so. What ends in a stop that is
 // under way is told when that is done. The rules are those of CrashedSessions.
-func (s *Store) signalEndTx(tx *sql.Tx, e Event, now string) error {
+func (s *Store) signalEndTx(tx *sql.Tx, e Event, requestID, now string) error {
 	var harness Harness
 	var state State
 	var rebooted bool
@@ -93,6 +101,8 @@ func (s *Store) signalEndTx(tx *sql.Tx, e Event, now string) error {
 	}
 	kind, reason := SignalCrashed, ""
 	switch {
+	case e.Kind == EventKilled && strings.HasPrefix(requestID, donePrefix):
+		kind, reason = SignalStopped, reasonDone
 	case e.Kind == EventKilled:
 		kind, reason = SignalStopped, reasonRequested
 	case state == StateStopping:

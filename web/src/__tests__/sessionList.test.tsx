@@ -415,3 +415,12 @@ it('leaves quota out of session rows', async () => {
   expect(row(list, 'alpha')).toHaveTextContent('Edit queue.py')
   expect(row(list, 'alpha').querySelector('[data-quota]')).toBeNull()
 })
+
+describe('a temporary session in the list', () => {
+  it('is marked, and an ended one is not', async () => {
+    world.snapshot = snapshotOf([session('alpha', 1, { temporary: true }), session('beta', 2), session('gamma', 3, { temporary: true, state: 'dead' })])
+    const { list } = await show()
+    expect(within(row(list, 'alpha')).getByText('Temporary')).toBeInTheDocument()
+    expect(within(list).getAllByText('Temporary')).toHaveLength(1)
+  })
+})

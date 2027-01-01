@@ -2,7 +2,7 @@ import { onBack } from '../lib/networkBack'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError } from '../api/types'
-import { killSession } from '../api/client'
+import { keepSession, killSession } from '../api/client'
 import { make, openDetails, renderDetail, resetWorld, world } from './detailHarness'
 import { snapshotOf } from './homeWorld'
 
@@ -30,6 +30,7 @@ vi.mock('../api/client', () => ({
   killSession: vi.fn(async () => ({ session: { name: 's1', state: 'dead' }, outcome: 'completed' })),
   deleteSession: vi.fn(async () => ({ deleted: true, id: 's1' })),
   updateSessionLabel: (...args: unknown[]) => renameMock(...args),
+  keepSession: vi.fn(),
 }))
 vi.mock('../routes/shellContext', () => ({
   useShell: () => ({ servers: world.servers, selfName: 'laptop', snapshot: world.snapshot, toast: world.toast, aroundTerminal: 'page', healthz: world.healthz }),
@@ -291,5 +292,42 @@ describe('SessionDetailPage of a session on another server', () => {
     expect(await screen.findByText('back again')).toBeInTheDocument()
     expect(woken).toHaveBeenCalledTimes(1)
     stop()
+  })
+})
+
+describe('a temporary session', () => {
+  it('says so, and Keep sends the change and reads the session again', async () => {
+    world.session = make({ temporary: true })
+    vi.mocked(keepSession).mockImplementationOnce(async () => {
+      world.session = make({ temporary: false })
+      return world.session
+    })
+    renderDetail()
+    const keep = await screen.findByRole('button', { name: 'Keep this session' })
+    expect(screen.getByText('Temporary')).toHaveAttribute('title', expect.stringContaining('Stops by itself'))
+    fireEvent.click(keep)
+    await waitFor(() => expect(screen.queryByText('Temporary')).not.toBeInTheDocument())
+    expect(keepSession).toHaveBeenCalledWith('s1')
+    expect(screen.queryByRole('button', { name: 'Keep this session' })).not.toBeInTheDocument()
+  })
+
+  it('shows why it could not be kept', async () => {
+    world.session = make({ temporary: true })
+    vi.mocked(keepSession).mockRejectedValueOnce(new APIError('It has ended.', 409))
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep this session' }))
+    await waitFor(() => expect(world.toast).toHaveBeenCalledWith({ title: 'Could not keep the session', description: 'It has ended.', variant: 'destructive' }))
+    expect(screen.getByText('Temporary')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['one that stays', make()],
+    ['an ended one', make({ temporary: true, state: 'dead' })],
+  ])('says nothing of %s', async (_, session) => {
+    world.session = session
+    renderDetail()
+    await openDetails()
+    expect(screen.queryByText('Temporary')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Keep this session' })).not.toBeInTheDocument()
   })
 })

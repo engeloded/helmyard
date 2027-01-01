@@ -3,6 +3,7 @@ import { MoreHorizontal, SquareTerminal } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
 import { StateDot } from '@/components/StateDot'
+import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
@@ -93,6 +94,7 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           </span>
           <span className={cn('flex min-w-0 items-center gap-2', isPhone ? 'text-sm' : 'text-[13px] leading-5')}>
             <span className={cn('min-w-0 flex-1 truncate', blocked ? 'text-foreground' : 'text-muted-foreground')}>{what}</span>
+            <TemporaryBadge session={session} className="shrink-0 px-1.5 py-0 text-[11px]" />
             {server && <ServerName server={server} className="max-w-[5.25rem] shrink-0" />}
           </span>
           {mailCount > 0 && (

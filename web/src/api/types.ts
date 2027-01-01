@@ -42,6 +42,8 @@ export interface Session {
   parent_id?: string
   action?: string
   recovery?: Recovery
+  /** It is stopped once its work is finished and it was idle for a while. */
+  temporary?: boolean
   created_at: string
   updated_at: string
 }
