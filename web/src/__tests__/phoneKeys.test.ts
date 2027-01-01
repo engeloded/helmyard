@@ -100,5 +100,8 @@ describe('the guard', () => {
     expect(terminalAgent(session, 'idle', undefined, true).idle).toBe(false)
     expect(terminalAgent(session, 'idle', { asks: 'dialog' } as never).idle).toBe(false)
     expect(terminalAgent({ ...session, agent_exited: true }, 'idle').harness).toBe('shell')
+    // A standing held from before tells nothing of now: every key passes. Stop stays where it was.
+    expect(terminalAgent(session, 'idle', undefined, false, true).idle).toBe(false)
+    expect(terminalAgent(session, 'working', undefined, false, true).working).toBe(true)
   })
 })

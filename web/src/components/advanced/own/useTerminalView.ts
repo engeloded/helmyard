@@ -1,7 +1,7 @@
 // Which view a session's terminal is shown in: the daemon that has the session says what it can
 // give. The own view also goes back to tmux's when what comes is not its protocol.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { onBack } from "@/lib/networkBack";
 import { createReconnectBackoff } from "../reconnectBackoff";
 import { findRefusal } from "../terminalRefusal";
@@ -49,6 +49,19 @@ export function useTerminalView({ connectUrl, getViews }: Options) {
   }, [connectUrl, decided]);
 
   const fallBack = useCallback(() => setDecided({ url: connectUrl, view: "tmux" }), [connectUrl]);
+  const getViewsRef = useRef(getViews)
+  getViewsRef.current = getViews;
+  /** For an own view that does not connect: a daemon that started again may give tmux's only. */
+  const askAgain = useCallback(() => {
+    void getViewsRef.current?.().then(
+      (views) => {
+        if (views[0] !== "own") setDecided({ url: connectUrl, view: "tmux" });
+      },
+      // It does not answer: the connection goes on trying.
+      () => {},
+    );
+  }, [connectUrl]);
+
   const view: TerminalView | null = !getViews ? "tmux" : isAsking ? null : decided!.view;
-  return { view, fallBack };
+  return { view, fallBack, askAgain };
 }

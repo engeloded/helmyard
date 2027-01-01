@@ -90,6 +90,45 @@ function keepPlace(term: Terminal): () => void {
 
 const NEWLINE = 10;
 
+const ESC = 0x1b;
+const BEL = 7;
+const CAN = 0x18;
+const SUB = 0x1a;
+/** What follows an ESC that begins a string: OSC, DCS, SOS, PM and APC. */
+const STRINGS = new Set(Array.from("]PX^_", (char) => char.charCodeAt(0)));
+
+/** Where the sequence begins that the data ends in the middle of, or its length if in none. */
+function unfinishedAt(data: Uint8Array): number {
+  let state: "ground" | "escape" | "intermediate" | "csi" | "osc" | "string" = "ground";
+  let start = 0;
+  for (let at = 0; at < data.length; at++) {
+    const byte = data[at];
+    const isString: boolean = state === "osc" || state === "string";
+    if (byte === CAN || byte === SUB) state = "ground";
+    else if (byte === ESC) {
+      // Of the two bytes that end a string, the first may be all there is yet.
+      if (isString && at === data.length - 1) break;
+      if (isString && data[at + 1] === 0x5c) {
+        state = "ground";
+        at++;
+      } else {
+        state = "escape";
+        start = at;
+      }
+    } else if (state === "escape") {
+      if (byte === 0x5b) state = "csi";
+      else if (STRINGS.has(byte)) state = byte === 0x5d ? "osc" : "string";
+      else if (byte >= 0x20 && byte <= 0x2f) state = "intermediate";
+      else if (byte >= 0x30) state = "ground";
+    } else if (state === "intermediate") {
+      if (byte >= 0x30) state = "ground";
+    } else if (state === "csi") {
+      if (byte >= 0x40 && byte <= 0x7e) state = "ground";
+    } else if (state === "osc" && byte === BEL) state = "ground";
+  }
+  return state === "ground" ? data.length : start;
+}
+
 /** As many rows as the snapshot can have, at most. */
 function rowsOf({ data, cols }: TerminalSnapshot): number {
   let lines = 0;
@@ -120,8 +159,12 @@ export function createOwnConnection(options: OwnConnectionOptions): OwnConnectio
     // The data begins with a reset. Synchronized output keeps the half-written state off screen.
     term.write(snapshot.data.subarray(0, 2));
     term.write("\x1b[?2026h");
-    term.write(snapshot.data.subarray(2));
-    term.write("\x1b[?2026l", () => {
+    // A sequence that the output after the snapshot completes is to stay open, and the ESC of
+    // the end of the synchronized output would cancel it: that end goes before it.
+    const open = unfinishedAt(snapshot.data);
+    term.write(snapshot.data.subarray(2, open));
+    term.write("\x1b[?2026l");
+    term.write(snapshot.data.subarray(open), () => {
       if (isDisposed) return;
       restorePlace();
       restoreLines();

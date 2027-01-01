@@ -627,7 +627,7 @@ export function SessionDetailPage() {
                   key={`${sessionId}:${terminalGeneration}`}
                   connectUrl={terminalWire.connectUrl}
                   subprotocols={terminalWire.subprotocols}
-                  checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)} agent={terminalAgent(currentSession, liveRow?.activity, wait, isAway)}
+                  checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)} agent={terminalAgent(currentSession, liveRow?.activity, wait, isAway, liveRow?.activity_held)}
                   onNoTerminal={rereadSession} loadText={() => getTerminalText(sessionId)}
                   sendPhoto={(photo) => sendTerminalPhoto(sessionId, photo)}
                   onLateNotice={({ text, failed }) =>

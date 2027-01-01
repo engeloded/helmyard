@@ -67,7 +67,11 @@ interface Drag {
  * daemon scrolls by that many rows: see terminal_input.go. Otherwise xterm's own scrollback
  * moves, or in a full-screen program the arrow keys do.
  */
-export function attachTerminalScroll(host: HTMLElement, term: Terminal, { ownsHistory = false } = {}): () => void {
+export function attachTerminalScroll(
+  host: HTMLElement,
+  term: Terminal,
+  { ownsHistory = false, sendBytes }: { ownsHistory?: boolean; sendBytes?: (bytes: Uint8Array) => void } = {},
+): () => void {
   let waitingPx = 0;
   let at: Point = { clientX: 0, clientY: 0 };
   let speed = 0; // px/ms, while a flick goes on
@@ -83,20 +87,33 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal, { ownsHi
   const screenRect = () => host.querySelector(".xterm-screen")?.getBoundingClientRect();
   const rowHeight = () => (screenRect()?.height ?? 0) / term.rows;
 
-  const wheelReport = (button: number) => {
+  /** Whether the program takes mouse reports in the old encoding, as it does unless it asked
+   *  for SGR. xterm has no public word for it. */
+  const isOldEncoding = () =>
+    (term as unknown as { _core?: { coreMouseService?: { activeEncoding?: string } } })._core?.coreMouseService?.activeEncoding === "DEFAULT";
+
+  /** Sends `count` wheel reports for the cell under the pointer. */
+  const reportWheel = (button: number, count: number) => {
     const rect = screenRect();
-    if (!rect) return "";
-    const cell = (offset: number, size: number, count: number) => Math.min(Math.max(Math.floor((offset / size) * count) + 1, 1), count);
+    if (!rect) return;
+    const cell = (offset: number, size: number, cells: number) => Math.min(Math.max(Math.floor((offset / size) * cells) + 1, 1), cells);
     const col = cell(at.clientX - rect.left, rect.width, term.cols);
-    // The last row can be tmux's status line (an older server), where the wheel would change the window.
-    const row = Math.min(cell(at.clientY - rect.top, rect.height, term.rows), Math.max(term.rows - 1, 1));
-    return `\x1b[<${button};${col};${row}M`;
+    // With an older server the last row of tmux's view can be its status line, where the wheel would change the window.
+    const last = ownsHistory ? term.rows : Math.max(term.rows - 1, 1);
+    const row = Math.min(cell(at.clientY - rect.top, rect.height, term.rows), last);
+    if (sendBytes && isOldEncoding()) {
+      // A byte each, from 32 on, so the last column or row it can name is 223.
+      const report = [0x1b, 0x5b, 0x4d, 32 + button, 32 + Math.min(col, 223), 32 + Math.min(row, 223)];
+      sendBytes(Uint8Array.from(Array.from({ length: count }, () => report).flat()));
+    } else {
+      term.input(`\x1b[<${button};${col};${row}M`.repeat(count));
+    }
   };
 
   const scrollRows = (rows: number) => {
     const count = Math.abs(rows);
     if (term.modes.mouseTrackingMode !== "none") {
-      term.input(wheelReport(rows < 0 ? WHEEL_UP : WHEEL_DOWN).repeat(count));
+      reportWheel(rows < 0 ? WHEEL_UP : WHEEL_DOWN, count);
     } else if (term.buffer.active.type === "normal") {
       term.scrollLines(rows);
     } else {

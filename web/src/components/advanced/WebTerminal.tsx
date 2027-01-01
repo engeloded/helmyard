@@ -64,7 +64,7 @@ export function WebTerminal({
   // desktop toolbar with the mobile chrome (command + special-keys bars). Composed
   // on useIsMobile (one canonical size predicate).
   const showAdaptedMode = useCoarsePointer();
-  const { view, fallBack } = useTerminalView({ connectUrl, getViews });
+  const { view, fallBack, askAgain } = useTerminalView({ connectUrl, getViews });
   const isOwn = view === "own";
   const isPhone = isOwn && showAdaptedMode;
   const [menu, setMenu] = useState<(MenuPoint & { hasSelection: boolean }) | null>(null);
@@ -172,6 +172,7 @@ export function WebTerminal({
     isSearching: searchQuery.trim() !== "",
     view,
     onOldView: fallBack,
+    onViewDoubt: askAgain,
     onMenu: (at) => setMenu({ ...at, hasSelection: Boolean(xtermRef.current?.hasSelection()) }),
     onRedrawn: () => redrawnRef.current(),
     jumps,

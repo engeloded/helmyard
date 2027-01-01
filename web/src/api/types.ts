@@ -49,6 +49,8 @@ export interface Session {
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
   activity?: Activity
+  /** `activity` is how the session stood a moment ago, and nothing tells how it stands now. */
+  activity_held?: boolean
   /** The finished turn that can be marked unread. */
   seen_end_key?: string
   /** The live session that looks after this one. */

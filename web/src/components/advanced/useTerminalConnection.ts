@@ -6,6 +6,8 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import { useTheme } from "@/components/ui/theme-provider";
 import { addressFor } from "./terminalAddress";
+import { MIN_GRID, NOT_TYPED, OWN_OPTIONS, SELECTION_BACKLOG_BYTES, START_AFRESH } from "./terminalOptions";
+import { createInputOrder, SUBMIT_AFTER_PASTE_MS } from "./inputOrder";
 import { attachCopyPaste, type TerminalCopyPaste, type TerminalNotice } from "./terminalCopyPaste";
 import type { SelectionShape } from "./selectionLayout";
 import { ESC } from "./terminalKeys";
@@ -36,32 +38,7 @@ function encodeTerminalBytes(bytes: Uint8Array | string): Uint8Array {
   return bytes;
 }
 
-/** A program takes a paste in before the Enter that sends it. */
-export const SUBMIT_AFTER_PASTE_MS = 150;
-
-/** A smaller grid is of no use to an agent. Where less fits, the terminal keeps this size and
- *  shows the part around the cursor. With an older server the rows include tmux's status line. */
-const MIN_GRID = { cols: 20, rows: 5 };
-
-/** The own view's terminal: it keeps the history, and reads widths and erasing as tmux does. */
-const OWN_OPTIONS = {
-  allowProposedApi: true,
-  scrollOnEraseInDisplay: true,
-  overviewRuler: { width: 10 },
-  lineHeight: 1.2,
-};
-
-/** Ends whatever sequence the last connection was cut off in, then resets the terminal. */
-const START_AFRESH = "\x18\x1bc";
-
-/** What xterm sends by itself: mouse reports, changes of the focus, and answers to programs. */
-// eslint-disable-next-line no-control-regex
-const NOT_TYPED = /^\x1b(?:\[(?:[<M?>]|[IO]$)|[\]P].)/;
-
-/** How much output may wait for a selection to end. Beyond it the selection is given up. */
-const SELECTION_BACKLOG_BYTES = 4 * 1024 * 1024;
-
-export { LINE_MAYBE_LOST, NOT_SENT };
+export { LINE_MAYBE_LOST, NOT_SENT, SUBMIT_AFTER_PASTE_MS };
 
 /** Sends keys to the terminal as they are. It is not for pasted text: term.paste brackets that,
  *  and a program then does not act on Ctrl-b or Esc. */
@@ -79,6 +56,8 @@ interface TerminalConnectionOptions {
   view: TerminalView | null;
   /** What came was not the own view: the daemon has only tmux's. */
   onOldView: () => void;
+  /** The own view did not connect, and the daemon gives no reason: it may not have that view now. */
+  onViewDoubt?: () => void;
   /** A right click in the own view. */
   onMenu: (at: { x: number; y: number }) => void;
   /** The own view has drawn all of the terminal anew. */
@@ -123,6 +102,7 @@ export function useTerminalConnection({
   isSearching,
   view,
   onOldView,
+  onViewDoubt,
   onMenu,
   onRedrawn,
   jumps,
@@ -177,15 +157,20 @@ export function useTerminalConnection({
   const ownRef = useRef<OwnConnection | null>(null);
   const [reading, setReading] = useState<Reading>(AT_END);
   const onOldViewRef = useRef(onOldView);
+  const onViewDoubtRef = useRef(onViewDoubt);
   const onMenuRef = useRef(onMenu);
   const onRedrawnRef = useRef(onRedrawn);
+
+  const [order] = useState(() =>
+    createInputOrder({ link: () => linkRef.current, gaps: () => gapsRef.current, onNotSent: () => onNoticeRef.current(NOT_SENT) }),
+  );
 
   const dropHeldOutput = () => {
     heldOutputRef.current = { chunks: [], size: 0 };
     setPausedChunkCount(0);
   };
 
-  const send = (bytes: Uint8Array | string) => {
+  const send = (bytes: Uint8Array | string) => order.inOrder(() => {
     if (!linkRef.current?.sendInput(encodeTerminalBytes(bytes), true)) {
       onNoticeRef.current(NOT_SENT);
       return;
@@ -193,21 +178,25 @@ export function useTerminalConnection({
     // These bytes bypass xterm's own input path, which returns a scrolled-up viewport to the
     // prompt on every keystroke.
     xtermRef.current?.scrollToBottom();
-  };
+  });
 
   /** Sends the keys of the touch screen's own controls. Like any input they end a selection, and
-   *  an Escape that did so has done its work. */
+   *  in tmux's view an Escape that did so has done its work. */
   const sendKeys: WebTerminalSendBytes = (bytes) => {
     const ended = copyPasteRef.current?.endSelection() ?? false;
-    if (!ended || bytes !== ESC) send(bytes);
+    // The own view's Escape and Stop always reach the agent.
+    if (ownRef.current || !ended || bytes !== ESC) send(bytes);
   };
 
   const sendLine: SendLine = (line, delivery) => {
     copyPasteRef.current?.endSelection();
-    const sent = linkRef.current?.sendConfirmed(encodeTerminalBytes(`${line}\r`), delivery);
-    if (!sent) onNoticeRef.current(NOT_SENT);
-    else xtermRef.current?.scrollToBottom();
-    return Boolean(sent);
+    const put = () => {
+      const sent = linkRef.current?.sendConfirmed(encodeTerminalBytes(`${line}\r`), delivery);
+      if (!sent) onNoticeRef.current(NOT_SENT);
+      else xtermRef.current?.scrollToBottom();
+      return Boolean(sent);
+    };
+    return order.message(put, delivery);
   };
 
   /** Sends a message and Enter, in the own view. Several lines go as one paste, so that their
@@ -216,18 +205,16 @@ export function useTerminalConnection({
     if (!message.includes("\n")) return sendLine(message, delivery);
     copyPasteRef.current?.endSelection();
     const link = linkRef.current;
-    if (!link?.isOpen() || !ownRef.current?.paste(pasteableText(message))) {
-      onNoticeRef.current(link?.isOpen() ? { text: "That is too much to send at once.", failed: true } : NOT_SENT);
-      return false;
-    }
-    const gaps = gapsRef.current;
-    window.setTimeout(() => {
-      // Never on another connection: what it would send is not known.
-      const isSame = linkRef.current === link && gapsRef.current === gaps;
-      if (!isSame || !link.sendConfirmed(encodeTerminalBytes("\r"), delivery)) delivery.onLost();
-    }, SUBMIT_AFTER_PASTE_MS);
-    xtermRef.current?.scrollToBottom();
-    return true;
+    const put = () => {
+      if (!link?.isOpen() || !ownRef.current?.paste(pasteableText(message))) {
+        onNoticeRef.current(link?.isOpen() ? { text: "That is too much to send at once.", failed: true } : NOT_SENT);
+        return false;
+      }
+      order.enterLater(delivery);
+      xtermRef.current?.scrollToBottom();
+      return true;
+    };
+    return order.message(put, delivery);
   };
 
   /** Writes the output that was held back, once neither the user's pause nor a selection holds it. */
@@ -270,9 +257,10 @@ export function useTerminalConnection({
     onShowTextRef.current = onShowText;
     onNoticeRef.current = onNotice;
     onOldViewRef.current = onOldView;
+    onViewDoubtRef.current = onViewDoubt;
     onMenuRef.current = onMenu;
     onRedrawnRef.current = onRedrawn;
-  }, [checkTerminal, onNoTerminal, takesFocus, onPasteRefused, onPhotos, onTyped, onShowText, onNotice, onOldView, onMenu, onRedrawn]);
+  }, [onViewDoubt, checkTerminal, onNoTerminal, takesFocus, onPasteRefused, onPhotos, onTyped, onShowText, onNotice, onOldView, onMenu, onRedrawn]);
 
   useEffect(() => {
     if (!terminalRef.current || view === null) return;
@@ -409,17 +397,21 @@ export function useTerminalConnection({
       ownsHistory: isOwn,
       own: isOwn
         ? {
-            paste: (text) => {
+            paste: (text) => order.inOrder(() => {
               if (!ownRef.current?.paste(text)) onNoticeRef.current({ text: "That is too much to paste at once.", failed: true });
               else term.scrollToBottom();
-            },
+            }),
             onMenu: (at) => onMenuRef.current(at),
           }
         : undefined,
     });
     copyPasteRef.current = copyPaste;
     // After the selection, which takes a finger that selects away from it.
-    const detachScroll = attachTerminalScroll(terminalRef.current, term, { ownsHistory: isOwn });
+    const detachScroll = attachTerminalScroll(terminalRef.current, term, {
+      ownsHistory: isOwn,
+      // Where a wheel report is bytes and no text. Only the own view's program can ask for that.
+      sendBytes: (bytes) => linkRef.current?.sendInput(bytes, false),
+    });
 
     const marks = isOwn ? jumps.attach(term) : null;
 
@@ -523,7 +515,11 @@ export function useTerminalConnection({
             isClaimDue = false;
             return wanted;
           },
-          findRefusal: () => findRefusal(checkTerminalRef.current),
+          findRefusal: async () => {
+            const refusal = await findRefusal(checkTerminalRef.current);
+            if (!refusal) onViewDoubtRef.current?.();
+            return refusal;
+          },
           onState,
           onOpen,
           onRefused: ({ noTerminal }) => {
@@ -581,7 +577,9 @@ export function useTerminalConnection({
     term.onData((data) => {
       const typed = !NOT_TYPED.test(data);
       if (typed && onTypedRef.current?.(data)) return;
-      if (!link.sendInput(encodeTerminalBytes(data), typed) && typed) onNoticeRef.current(NOT_SENT);
+      order.inOrder(() => {
+        if (!link.sendInput(encodeTerminalBytes(data), typed) && typed) onNoticeRef.current(NOT_SENT);
+      });
     });
     // Mouse reports of the old encoding, which are bytes and no text.
     if (isOwn) term.onBinary((data) => link.sendInput(Uint8Array.from(data, (char) => char.charCodeAt(0)), false));
@@ -677,6 +675,8 @@ export function useTerminalConnection({
     if (isOutputPaused) {
       return;
     }
+    // The own view holds its output itself, and a reader stays where they are.
+    if (ownRef.current) return releaseOutput();
     if (heldOutputRef.current.chunks.length === 0) {
       return;
     }

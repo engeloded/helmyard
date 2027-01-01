@@ -42,12 +42,14 @@ export function useConversation(load?: LoadConversation) {
         try {
           const page = await loadRef.current!(newer ? { after: newer } : undefined)
           if (isOver) return
-          const messages = userMessages(page.entries)
           if (!newer) {
             generation.current++
-            setRead({ messages, older: page.older })
-          } else if (messages.length > 0) {
-            setRead((old) => ({ ...old, messages: [...old.messages, ...messages.filter((message) => !old.messages.some(({ id }) => id === message.id))] }))
+            setRead({ messages: userMessages(page.entries), older: page.older })
+          } else {
+            setRead((old) => {
+              const messages = userMessages(page.entries, old.messages)
+              return messages === old.messages ? old : { ...old, messages }
+            })
           }
           if (page.more && page.newer !== newer) wait = 0
           newer = page.newer

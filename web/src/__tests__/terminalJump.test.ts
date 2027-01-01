@@ -60,6 +60,22 @@ describe('locateMessages', () => {
     expect(rows(buffer(`❯ ${'word '.repeat(50)}`, '  … +3 lines'), long)).toEqual([0])
   })
 
+  it('takes the line that the reply follows, not a look-alike printed later', () => {
+    const entries = [
+      { id: '1', kind: 'user', text: 'fix the bug' },
+      { id: '2', kind: 'text', text: 'I will **run** the script first, then look at it.' },
+      { id: '3', kind: 'text', text: 'Done.' },
+    ] as ChatEntry[]
+    const screen = buffer('❯ fix the bug', '', '● I will run the script first, then', '  look at it.', '', '● Bash(./say)', '❯ fix the bug', '', '● Done.')
+    expect(locateMessages(screen, -1, userMessages(entries)).map((mark) => mark.row)).toEqual([0])
+  })
+
+  it('has the reply of a message also when it comes with a later page', () => {
+    const first = userMessages([{ id: '1', kind: 'user', text: 'go' }] as ChatEntry[])
+    const next = userMessages([{ id: '2', kind: 'text', text: 'Going.' }, { id: '3', kind: 'user', text: 'on' }] as ChatEntry[], first)
+    expect(next).toEqual([{ id: '1', text: 'go', reply: 'Going.' }, { id: '3', text: 'on' }])
+  })
+
   it('counts only what the user wrote', () => {
     const entries = [
       { id: '1', kind: 'user', text: 'mine' },

@@ -54,10 +54,10 @@ export function finishedOf(snapshot: Snapshot | null | undefined): ReadonlySet<s
 }
 
 /** What the terminal's keys on a phone need to know of a session. What nothing tells is neither
- *  working nor idle. */
-export function terminalAgent(session: Session | null | undefined, activity?: Activity, wait?: Wait, stale?: boolean) {
+ *  working nor idle. With `held` the activity is that of a moment ago: it is not taken for idle. */
+export function terminalAgent(session: Session | null | undefined, activity?: Activity, wait?: Wait, stale?: boolean, held?: boolean) {
   const harness = !session || session.agent_exited ? 'shell' as const : session.harness
   const isKnown = Boolean(session) && !stale && !isQuestion(wait)
   const working = isKnown && activity === 'working'
-  return { harness, working, idle: isKnown && !working && (activity === 'idle' || activity === 'finished') }
+  return { harness, working, idle: isKnown && !held && !working && (activity === 'idle' || activity === 'finished') }
 }
