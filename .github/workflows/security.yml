@@ -1,17 +1,16 @@
 name: Security
 
-# Part of CI, and once a week by itself: new holes become known without a change here.
+# Part of CI, which also runs every night: new holes become known without a change here.
 on:
   workflow_call:
   workflow_dispatch:
-  schedule:
-    - cron: '23 5 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: security-${{ github.workflow }}-${{ github.ref }}
+  # As in ci.yml, the nightly waits in no queue with the pushes.
+  group: security-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
