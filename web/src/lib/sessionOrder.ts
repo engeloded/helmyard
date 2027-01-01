@@ -31,6 +31,13 @@ const rosterView = ({ session, wait, stale }: ListedSession) => viewOf(session, 
 const byStart = (a: ListedSession, b: ListedSession) => Date.parse(a.session.created_at) - Date.parse(b.session.created_at) || a.ref.localeCompare(b.ref)
 const byWait = (a: ListedSession, b: ListedSession) => Date.parse(a.wait!.since) - Date.parse(b.wait!.since) || a.ref.localeCompare(b.ref)
 
+/** Activity younger than this counts as now, so that agents that work side by side do not keep changing places. */
+const JUST_NOW_MS = 60_000
+
+/** When a session last did something, as far as that tells it from another. */
+const activeAt = ({ session }: ListedSession, recent: number) => Math.min(Date.parse(session.last_activity ?? session.created_at), recent)
+const blockActiveAt = ({ item, helpers }: Block, recent: number) => Math.max(...[item, ...helpers].map((one) => activeAt(one, recent)))
+
 /** The session at the top of those that look after this one. */
 function leadOf(item: ListedSession, byRef: ReadonlyMap<string, ListedSession>): ListedSession {
   const seen = new Set<string>()
@@ -44,15 +51,15 @@ function leadOf(item: ListedSession, byRef: ReadonlyMap<string, ListedSession>):
   return lead
 }
 
-/** The sessions of one group in the order of their start, a helper with its lead. */
-function blocksOf(members: ListedSession[], byRef: ReadonlyMap<string, ListedSession>, project?: Block['project']): Block[] {
+/** The sessions of one group, the last active first. A helper stands with its lead, in the order of its start. */
+function blocksOf(members: ListedSession[], byRef: ReadonlyMap<string, ListedSession>, recent: number, project?: Block['project']): Block[] {
   const here = new Set(members.map((item) => item.ref))
   const lead = (item: ListedSession) => leadOf(item, byRef)
   // The helpers of a session that has moved up stay where they were: in its place.
   const roots = members.filter((item) => lead(item) === item || !here.has(lead(item).ref))
   return roots
-    .sort((a, b) => byStart(lead(a), lead(b)) || byStart(a, b))
     .map((item) => ({ item, project, helpers: members.filter((other) => other !== item && lead(other) === item).sort(byStart) }))
+    .sort((a, b) => blockActiveAt(b, recent) - blockActiveAt(a, recent) || byStart(lead(a.item), lead(b.item)) || byStart(a.item, b.item))
 }
 
 const STATUSES: { key: string; title: string; views: SessionView[] }[] = [
@@ -66,8 +73,10 @@ const STATUSES: { key: string; title: string; views: SessionView[] }[] = [
   { key: 'exited', title: 'Agent exited', views: ['ended'] },
 ]
 
-/** Status takes priority across projects. Within a status, keep the project and start order. */
-export function arrange({ sessions, outside }: Listed): ListGroup[] {
+/** Status takes priority across projects. Within a status, the last active project and session come first,
+ *  and those without a project last. */
+export function arrange({ sessions, outside }: Listed, now = Date.now()): ListGroup[] {
+  const recent = now - JUST_NOW_MS
   const active = sessions.filter(({ session }) => session.state !== 'dead')
   const byRef = new Map(active.map((item) => [item.ref, item]))
   const waiting = (key: string, title: string, found: ListedSession[], others: OutsideWait[]): ListGroup => ({
@@ -82,18 +91,22 @@ export function arrange({ sessions, outside }: Listed): ListGroup[] {
   for (const item of [...active].sort(byStart)) if (item.group) groups.set(item.group.key, [...(groups.get(item.group.key) ?? []), item])
   const own = [...groups].filter(([, members]) => members.length > 1)
   const grouped = new Set(own.map(([key]) => key))
-  const projects = [
-    ...own.map(([, members]) => ({ members, project: members[0].group })),
-    { members: active.filter((item) => !item.group || !grouped.has(item.group.key)), project: undefined },
-  ]
+  const projects = own.map(([, members]) => ({ members, project: members[0].group }))
+  const alone = active.filter((item) => !item.group || !grouped.has(item.group.key))
 
   return [
     waiting('needs you', 'Needs you', blocked, outside.filter(asksOutside)),
     waiting('finished', 'Finished', finished, outside.filter((item) => !asksOutside(item))),
-    ...STATUSES.map(({ key, title, views: statuses }): ListGroup => ({
-      key, title, waits: false, outside: [],
-      blocks: projects.flatMap(({ members, project }) => blocksOf(members.filter((item) => statuses.includes(views.get(item)!)), byRef, project)),
-    })),
+    ...STATUSES.map(({ key, title, views: statuses }): ListGroup => {
+      const blocksIn = (members: ListedSession[], project?: Block['project']) =>
+        blocksOf(members.filter((item) => statuses.includes(views.get(item)!)), byRef, recent, project)
+      // The first block of a project is its last active one. The sort keeps ties in the order of their start.
+      const inProjects = projects
+        .map(({ members, project }) => blocksIn(members, project))
+        .filter((blocks) => blocks.length > 0)
+        .sort((a, b) => blockActiveAt(b[0], recent) - blockActiveAt(a[0], recent))
+      return { key, title, waits: false, outside: [], blocks: [...inProjects.flat(), ...blocksIn(alone)] }
+    }),
   ].filter(({ blocks, outside: others }) => blocks.length + others.length > 0)
 }
 

@@ -98,7 +98,7 @@ test.describe('on a desktop', () => {
     const talk = keep(await claudeTalk())
     await page.goto(sessionURL(talk.id))
     const aside = page.getByRole('complementary', { name: 'Files and timeline' })
-    await page.getByRole('button', { name: 'Files and timeline' }).click()
+    await page.getByRole('button', { name: /^Git/ }).click()
     await expect(aside).toBeVisible()
     await page.setViewportSize({ width: 1100, height: 800 })
     await expect(aside).toHaveCount(0)

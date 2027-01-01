@@ -170,7 +170,15 @@ func parseCodexFrom(from int64) parser {
 		var l struct {
 			Ordinal *int64 `json:"ordinal"`
 		}
-		if from > 0 && (json.Unmarshal(raw, &l) != nil || l.Ordinal == nil || *l.Ordinal < from) {
+		switch {
+		case from == 0:
+		case json.Unmarshal(raw, &l) != nil || l.Ordinal == nil:
+			// It can be a copy of the starter's, so only that something is there is told.
+			if out := parseCodex(raw); len(out.entries) > 0 {
+				return parsed{entries: []Entry{unknownEntry(UnknownShape)}, at: out.at}
+			}
+			return parsed{}
+		case *l.Ordinal < from:
 			return parsed{}
 		}
 		return parseCodex(raw)

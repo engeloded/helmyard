@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/engeloded/helmyard/internal/guard"
 )
 
 const (
@@ -288,7 +290,7 @@ func (c *Cache) Step(ctx context.Context) {
 	gen := c.gen
 	c.mu.Unlock()
 
-	found, failed := c.client.read(ctx)
+	found, failed := c.client.guardedRead(ctx)
 
 	c.applying.Lock()
 	defer c.applying.Unlock()
@@ -302,7 +304,9 @@ func (c *Cache) Step(ctx context.Context) {
 		c.fail(failed)
 		return
 	}
-	c.take(found)
+	if guard.Do("taking the pull requests", func() error { c.take(found); return nil }) != nil {
+		c.fail(failure(ReasonBadAnswer))
+	}
 }
 
 // fail notes why the list stays as it was. The lock is held.
@@ -416,13 +420,14 @@ func (c *Cache) take(found answer) {
 	moved := c.problem != nil || c.data.FetchedAt.IsZero() || next.Login != c.data.Login || next.Truncated != c.data.Truncated ||
 		next.Partial != c.data.Partial || !reflect.DeepEqual(next.Items, c.data.Items)
 
-	c.mu.Unlock()
-	if err := save(c.file, cacheFile{next, kept, left}); err != nil {
-		log.Printf("github: the list of pull requests is not saved: %v", err)
-	}
-	c.alerts(alerts)
-	c.mu.Lock()
-
+	func() {
+		c.mu.Unlock()
+		defer c.mu.Lock() // also after a panic, since Step goes on with it
+		if err := save(c.file, cacheFile{next, kept, left}); err != nil {
+			log.Printf("github: the list of pull requests is not saved: %v", err)
+		}
+		c.alerts(alerts)
+	}()
 	c.data, c.memory, c.gaps, c.every = next, kept, left, every
 	c.problem, c.waits, c.failures, c.logged = nil, false, 0, ""
 	if moved {

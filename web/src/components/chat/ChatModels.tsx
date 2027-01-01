@@ -144,8 +144,9 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
     }
   }, [open, sessionId])
 
-  /** Nothing can be chosen: not now, or one choice is on its way. */
-  const off = Boolean(blocked || choosing || changingMode || question)
+  /** Nothing can be chosen: not now, or one choice or answer is on its way. A look at the screen can
+   *  find the question gone before the answer no has arrived, and the agent is busy until then. */
+  const off = Boolean(blocked || choosing || goingBack || changingMode || question)
   /** A notice of a choice, also said here: the list is over the conversation. */
   const notice = (next: Notice | null) => {
     setApplied(Boolean(next?.calm))
