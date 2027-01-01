@@ -21,7 +21,10 @@ import (
 const (
 	mine       = "mine"
 	boardsKeep = 10 * time.Minute
-	epicLevel  = 1
+	// boardsAgain is how soon projects are asked about again that Jira did not tell of.
+	boardsAgain = 30 * time.Second
+	boardsWait  = 3 * time.Second
+	epicLevel   = 1
 )
 
 var projectShape = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,99}$`)
@@ -38,14 +41,15 @@ type Source struct {
 	Projects []string
 	// Write lets the user change tickets.
 	Write bool
-	// Shows says which keys are taken for tickets, nil for all.
-	Shows func(key string) bool
 
 	shelf      tracker.Shelf
 	mu         sync.Mutex
-	boards     []tracker.Board
+	boards     []tracker.Board // of the projects, nil before the first answer
 	priorities []string
-	since      time.Time
+	reading    chan struct{} // closed when what is asked for is there, nil if nothing is
+	complete   bool
+	tried      time.Time
+	renewed    time.Time
 }
 
 // About names the source.
@@ -56,8 +60,12 @@ func (s *Source) About() tracker.About {
 // Changed moves whenever a list may have changed.
 func (s *Source) Changed() time.Time {
 	at := s.Cache.State().ChangedAt
-	if other := s.shelf.Changed(); other.After(at) {
-		return other
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, other := range []time.Time{s.shelf.Changed(), s.renewed} {
+		if other.After(at) {
+			at = other
+		}
 	}
 	return at
 }
@@ -104,21 +112,56 @@ func sent(err error) error {
 	return err
 }
 
-// Boards are the user's own tickets and the projects of the configuration.
+// Boards are the user's own tickets and the projects of the configuration. Jira is asked about
+// the projects in the background, and waited for only a moment if nothing is known of them: the
+// user's own tickets are there without an answer.
 func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	s.mu.Lock()
-	kept, fresh := s.boards, time.Since(s.since) < boardsKeep
-	s.mu.Unlock()
-	if kept == nil || !fresh {
-		var complete bool
-		if kept, complete = s.readBoards(ctx, kept); complete {
-			s.mu.Lock()
-			s.boards, s.since = kept, time.Now()
-			s.mu.Unlock()
-		}
+	keep := boardsKeep
+	if !s.complete {
+		keep = boardsAgain
 	}
-	// What the user's own tickets have for statuses comes with the tickets.
-	return append([]tracker.Board{s.own()}, kept...), nil
+	if s.reading == nil && (s.tried.IsZero() || time.Since(s.tried) >= keep) {
+		s.reading, s.tried = make(chan struct{}), time.Now()
+		go s.renew(context.WithoutCancel(ctx), s.reading)
+	}
+	kept, reading := s.boards, s.reading
+	s.mu.Unlock()
+	if kept == nil && reading != nil && len(s.Projects) > 0 {
+		timer := time.NewTimer(boardsWait)
+		defer timer.Stop()
+		select {
+		case <-reading:
+		case <-timer.C:
+		case <-ctx.Done():
+		}
+		s.mu.Lock()
+		kept = s.boards
+		s.mu.Unlock()
+	}
+	out := []tracker.Board{s.own()}
+	if kept != nil {
+		return append(out, kept...), nil
+	}
+	for _, key := range s.Projects {
+		b := s.board(key, key, jira.Project{}, false)
+		b.Problem = "Jira has not answered yet. This is tried again."
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+func (s *Source) renew(ctx context.Context, done chan struct{}) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	s.mu.Lock()
+	before := s.boards
+	s.mu.Unlock()
+	boards, complete := s.readBoards(ctx, before)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.boards, s.complete, s.renewed, s.reading = boards, complete, time.Now().UTC(), nil
+	close(done)
 }
 
 // readBoards asks for the projects. What fails is as it was before, or says why.
@@ -233,6 +276,15 @@ func (s *Source) own() tracker.Board {
 	return b
 }
 
+// when is Jira's time in the form that every browser reads.
+func when(text string) string {
+	at, err := time.Parse("2006-01-02T15:04:05.999-0700", text)
+	if err != nil {
+		return text
+	}
+	return at.UTC().Format(time.RFC3339)
+}
+
 func stateOf(category string) tracker.State {
 	switch category {
 	case "done":
@@ -248,7 +300,7 @@ func (s *Source) url(key string) string { return strings.TrimRight(s.Site, "/") 
 func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 	t := tracker.Ticket{
 		Key: i.Key, URL: s.url(i.Key), Title: i.Title, Type: i.Type, IsEpic: i.Level >= epicLevel, Status: i.Status, State: stateOf(i.StatusCategory),
-		Labels: tracker.Words(i.Labels), People: []string{}, Parent: i.Parent, BlockedBy: []string{}, Updated: i.Updated,
+		Labels: tracker.Words(i.Labels), People: []string{}, Parent: i.Parent, BlockedBy: []string{}, Updated: when(i.Updated),
 	}
 	if i.Seen != "" {
 		t.Seen = map[string]string{tracker.FieldTitle: i.Seen}
@@ -334,7 +386,7 @@ func (s *Source) listOwn(q tracker.Query) tracker.Listing {
 	}
 	add := func(key string) {
 		issue, ok := state.Issues[key]
-		if !ok || slices.ContainsFunc(out.Items, func(t tracker.Ticket) bool { return t.Key == key }) || s.Shows != nil && !s.Shows(key) {
+		if !ok || slices.ContainsFunc(out.Items, func(t tracker.Ticket) bool { return t.Key == key }) {
 			return
 		}
 		t := s.ticket(issue)
@@ -449,7 +501,7 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		d.Editable = append(d.Editable, tracker.FieldStatus)
 	}
 	for _, note := range notes {
-		d.Comments = append(d.Comments, tracker.Comment{ID: note.ID, Author: note.Author, At: note.Created, Text: markdown(note.Body)})
+		d.Comments = append(d.Comments, tracker.Comment{ID: note.ID, Author: note.Author, At: when(note.Created), Text: markdown(note.Body)})
 	}
 	return d, nil
 }
@@ -643,7 +695,7 @@ func (s *Source) History(ctx context.Context, board, key string) (tracker.Histor
 		out.Truncated = more
 		for _, step := range slices.Backward(steps) {
 			for _, item := range step.Items {
-				e := tracker.Event{At: step.Created, Who: step.Author, What: tracker.Clean(item.Field, tracker.MaxWord)}
+				e := tracker.Event{At: when(step.Created), Who: step.Author, What: tracker.Clean(item.Field, tracker.MaxWord)}
 				if item.Field == "description" {
 					e.Quiet = true
 				} else {
@@ -665,11 +717,12 @@ func (s *Source) Home(_, key, _ string) (tracker.Home, bool) {
 	state := s.Cache.State()
 	issue, ok := state.Issues[key]
 	if !ok {
-		return tracker.Home{Board: mine, Missing: state.Missing[key]}, state.Missing[key]
+		return tracker.Home{Board: mine, Ticket: tracker.Ticket{URL: s.url(key)}, Missing: state.Missing[key]}, state.Missing[key]
 	}
 	home := tracker.Home{Board: mine, Ticket: s.ticket(issue)}
 	if epic := state.EpicOf(key); epic != "" {
 		home.Epic = s.ref(state.Issues[epic])
+		home.Epic.Key, home.Epic.URL = epic, s.url(epic) // also when nothing more is known of it
 	}
 	if i := slices.Index(s.Projects, issue.Project); i >= 0 && !slices.Contains(state.Mine, key) {
 		home.Board = s.Projects[i]

@@ -127,6 +127,7 @@ func (b *boards) source() *Source {
 var theKeys = trackertest.Keys{Plain: "TASK-001", Nasty: "TASK-002", Waiting: "TASK-003", Closed: "TASK-004", Epic: "TASK-005", Missing: "TASK-099"}
 
 func TestContract(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
 	for name, database := range map[string]bool{"database": true, "files": false} {
 		t.Run(name, func(t *testing.T) {
 			b := newBoards(t)
@@ -141,6 +142,7 @@ func TestContract(t *testing.T) {
 }
 
 func TestTheEngineRunsOnlyWhenTheBoardChanged(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
 	for name, database := range map[string]bool{"database": true, "files": false} {
 		t.Run(name, func(t *testing.T) {
 			b := newBoards(t)
@@ -173,6 +175,7 @@ func TestTheEngineRunsOnlyWhenTheBoardChanged(t *testing.T) {
 }
 
 func TestDependenciesWithNotes(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
 	b := newBoards(t)
 	b.add("shop", true)
 	b.fill("shop")
@@ -190,6 +193,7 @@ func TestDependenciesWithNotes(t *testing.T) {
 }
 
 func TestTwoProjectsWithTheSameKeys(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
 	b := newBoards(t)
 	shop, inner := b.add("shop", true), b.add("shop/office", true)
 	b.fill("shop")
@@ -221,6 +225,7 @@ func TestTwoProjectsWithTheSameKeys(t *testing.T) {
 }
 
 func TestTrouble(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
 	b := newBoards(t)
 	b.add("shop", true)
 	b.fill("shop")

@@ -133,7 +133,7 @@ func TestShapes(t *testing.T) {
 	r.add("a", func(s *store.Session) { s.Label = "AB-1 fix" })
 	r.golden("GET", "/api/sessions/a", "", 200, `{"session":`+sessionJSON+`,"attach_command":"tmux attach a"}`)
 	r.golden("GET", "/api/sessions", "", 200, `{"items":[`+sessionJSON+`],"page":1,"limit":50,"total":1,
-		"groups":{"ticket:AB-1":{"title":"AB-1","kind":"ticket","ticket_key":"AB-1","url":"https://tracker.example/browse/AB-1"}}}`)
+		"groups":{"ticket:AB-1":{"title":"AB-1","kind":"ticket","ticket_key":"AB-1","board":"mine","url":"https://tracker.example/browse/AB-1"}}}`)
 	r.golden("GET", "/api/sessions?page=2&limit=1", "", 200, `{"items":[],"page":2,"limit":1,"total":1,"groups":{}}`)
 	r.golden("GET", "/api/sessions?q=nothing", "", 200, `{"items":[],"page":1,"limit":50,"total":0,"groups":{}}`)
 	r.golden("GET", "/api/sessions?state=dead", "", 200, `{"items":[],"page":1,"limit":50,"total":0,"groups":{}}`)
@@ -143,9 +143,6 @@ func TestShapes(t *testing.T) {
 		{"name":"chat","label":"Chat","agent":"other","for":{}},{"name":"all","label":"All","for":{"project":["AB"],"status":[""]}}]}`)
 	r.golden("POST", "/api/actions/chat/prompt", `{"ticket_key":"AB-7"}`, 200, `{"agent":"other","cwd":"DIR","label":"AB-7 Chat",
 		"prompt":"open AB-7 of AB at https://tracker.example/browse/AB-7","uses":["key","url","project"],"unfilled":[]}`)
-	r.golden("GET", "/api/tickets", "", 200, `{"mode":"jira","stale":false,"refreshing":false,"truncated":false,"hidden":0,"items":[{"key":"AB-1",
-		"url":"https://tracker.example/browse/AB-1","project":"AB","labels":[],"is_epic":false,"mine":false,"missing":false,"session_ids":["a"],
-		"actions":[{"name":"chat","label":"Chat","agent":"other"}]}]}`)
 
 	*r.rec = fakeRecovery{{Session: r.sup.row("a"), Waiting: true, AfterReboot: true, Reason: "later"}}
 	r.golden("GET", "/api/recovery", "", 200, `{"items":[{"session":`+sessionJSON+`,"waiting":true,"after_reboot":true,"reason":"later"}]}`)
@@ -161,7 +158,7 @@ func TestShapes(t *testing.T) {
 	r.golden("GET", "/api/sessions/derived", "", 200, `{"sessions":[`+sessionJSON+`],"progress":[],"recovery_count":1,"unparseable_count":2,
 		"needs_you":[{"key":"k","name":"AB-1 fix","ledger_id":"a","session_id":"conversation-a","cwd":"DIR","ticket_key":"AB-1",
 			"group_key":"ticket:AB-1","asks":"question","prompt":"Go?","message":"Question: Go?","since":"0001-01-01T00:00:00Z","outside":false}],
-		"groups":[{"key":"ticket:AB-1","kind":"ticket","title":"AB-1","ticket_key":"AB-1","url":"https://tracker.example/browse/AB-1",
+		"groups":[{"key":"ticket:AB-1","kind":"ticket","title":"AB-1","ticket_key":"AB-1","board":"mine","url":"https://tracker.example/browse/AB-1",
 			"session_ids":["a"],"live":1,"needs_you":1,"last_activity":null}],"updated_at":`+updated+`}`)
 
 	_, raw = r.call("GET", "/api/healthz", "")
@@ -325,7 +322,7 @@ func TestErrorCodesAndNoSecrets(t *testing.T) {
 
 func TestBareLists(t *testing.T) {
 	r := newRig(t)
-	for _, path := range []string{"/api/sessions", "/api/recovery", "/api/notifications", "/api/tickets"} {
+	for _, path := range []string{"/api/sessions", "/api/recovery", "/api/notifications", "/api/tasks/tickets?board=mine"} {
 		if _, raw := r.call("GET", path, ""); !strings.Contains(raw, `"items":[]`) {
 			t.Errorf("%s: %s", path, raw)
 		}

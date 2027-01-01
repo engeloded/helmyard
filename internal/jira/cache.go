@@ -78,12 +78,6 @@ func (s State) EpicOf(key string) string {
 	return ""
 }
 
-// Describe is the ticket's title and its epic with that one's title, all "" when unknown.
-func (s State) Describe(key string) (title, epic, epicTitle string) {
-	epic = s.EpicOf(key)
-	return s.Issues[key].Title, epic, s.Issues[epic].Title
-}
-
 // Options is what a Cache needs.
 type Options struct {
 	Site, CloudID, Email, JQL string

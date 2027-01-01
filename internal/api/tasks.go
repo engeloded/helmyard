@@ -1,0 +1,251 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tracker"
+)
+
+// readTimeout bounds a look at tickets. The page asks again.
+const readTimeout = 50 * time.Second
+
+// tasksTable are the routes of the tickets. A key can hold a slash and a number sign, so board and
+// key are parameters. A page of docs/tasks-contract.md describes the types.
+func (s *Server) tasksTable() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/tasks":          s.taskBoards,
+		"GET /api/tasks/tickets":  s.taskList,
+		"GET /api/tasks/ticket":   s.taskRead,
+		"GET /api/tasks/history":  s.taskHistory,
+		"POST /api/tasks/create":  s.taskCreate,
+		"POST /api/tasks/change":  s.taskChange,
+		"POST /api/tasks/comment": s.taskComment,
+	}
+}
+
+// listed is a ticket with what this machine has for it.
+type listed struct {
+	tracker.Ticket
+	Sessions []string       `json:"session_ids"`
+	Actions  []actionChoice `json:"actions"`
+}
+
+type listing struct {
+	tracker.Listing
+	Items []listed `json:"items"`
+}
+
+type opened struct {
+	tracker.Detail
+	Sessions []string       `json:"session_ids"`
+	Actions  []actionChoice `json:"actions"`
+}
+
+// writeTrackerError answers with the source's own words, which are made for the user. A refused
+// login of the source is not one of Helmyard, so it is never 401.
+func writeTrackerError(w http.ResponseWriter, r *http.Request, err error) {
+	var known *tracker.Error
+	if !errors.As(err, &known) {
+		log.Printf("api: %s: %v", r.Pattern, err)
+	}
+	e := tracker.As(err)
+	status := http.StatusBadGateway
+	switch e.Reason {
+	case tracker.Invalid:
+		status = http.StatusBadRequest
+	case tracker.NotFound:
+		status = http.StatusNotFound
+	case tracker.Unsupported, tracker.Forbidden, tracker.NotSetUp:
+		status = http.StatusConflict
+	case tracker.Limited:
+		status = http.StatusTooManyRequests
+	case tracker.Timeout:
+		status = http.StatusGatewayTimeout
+	}
+	writeJSON(w, status, apiError{Error: e.Message, Reason: string(e.Reason), Unsure: e.Unsure})
+}
+
+// answer writes what a look at the tickets gave.
+func answer[T any](w http.ResponseWriter, r *http.Request, look func(context.Context) (T, error)) {
+	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	defer cancel()
+	out, err := look(ctx)
+	if err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) taskBoards(w http.ResponseWriter, r *http.Request) {
+	answer(w, r, func(ctx context.Context) (any, error) {
+		boards, err := s.cfg.Tickets.Boards(ctx)
+		return map[string]any{"source": s.cfg.Tickets.About(), "boards": boards}, err
+	})
+}
+
+func (s *Server) taskList(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	board := query.Get("board")
+	q := tracker.Query{Closed: query.Get("closed") == "true", Text: query.Get("q"), Fresh: query.Get("fresh") == "true"}
+	answer(w, r, func(ctx context.Context) (listing, error) {
+		found, err := s.cfg.Tickets.List(ctx, board, q)
+		if err != nil {
+			return listing{}, err
+		}
+		here, err := s.sessionsOn(board)
+		if err != nil {
+			return listing{}, err
+		}
+		if q.Text == "" {
+			found.Items = here.withTheirs(found.Items)
+		}
+		out := listing{Listing: found, Items: make([]listed, 0, len(found.Items))}
+		for _, t := range found.Items {
+			out.Items = append(out.Items, listed{t, here.of(t.Key), s.actionsFor(board, t)})
+		}
+		return out, nil
+	})
+}
+
+func (s *Server) taskRead(w http.ResponseWriter, r *http.Request) {
+	board, key := r.URL.Query().Get("board"), r.URL.Query().Get("key")
+	answer(w, r, func(ctx context.Context) (opened, error) {
+		detail, err := s.cfg.Tickets.Read(ctx, board, key)
+		if err != nil {
+			return opened{}, err
+		}
+		here, err := s.sessionsOn(board)
+		return opened{detail, here.of(detail.Key), s.actionsFor(board, detail.Ticket)}, err
+	})
+}
+
+func (s *Server) taskHistory(w http.ResponseWriter, r *http.Request) {
+	answer(w, r, func(ctx context.Context) (tracker.History, error) {
+		return s.cfg.Tickets.History(ctx, r.URL.Query().Get("board"), r.URL.Query().Get("key"))
+	})
+}
+
+// changeTickets reads the body, lets do change something, and answers with what it says.
+func changeTickets[B any](s *Server, w http.ResponseWriter, r *http.Request, do func(context.Context, B) (any, error)) {
+	var body B
+	if !readBody(w, r, &body) {
+		return
+	}
+	ctx, done, ok := s.act(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	out, err := do(ctx, body)
+	if err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type createBody struct {
+	Board string `json:"board"`
+	tracker.New
+}
+
+func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request) {
+	changeTickets(s, w, r, func(ctx context.Context, b createBody) (any, error) { return s.cfg.Tickets.Create(ctx, b.Board, b.New) })
+}
+
+type changeBody struct {
+	Board     string           `json:"board"`
+	Changes   []tracker.Change `json:"changes"`
+	Confirmed []string         `json:"confirmed"`
+}
+
+func (s *Server) taskChange(w http.ResponseWriter, r *http.Request) {
+	changeTickets(s, w, r, func(ctx context.Context, b changeBody) (any, error) {
+		outcomes, err := s.cfg.Tickets.Change(ctx, b.Board, b.Changes, b.Confirmed)
+		return map[string]any{"outcomes": outcomes}, err
+	})
+}
+
+type commentBody struct {
+	Board string `json:"board"`
+	Key   string `json:"key"`
+	Text  string `json:"text"`
+}
+
+func (s *Server) taskComment(w http.ResponseWriter, r *http.Request) {
+	changeTickets(s, w, r, func(ctx context.Context, b commentBody) (any, error) {
+		return map[string]any{}, s.cfg.Tickets.Comment(ctx, b.Board, b.Key, b.Text)
+	})
+}
+
+// actionsFor are the actions for the ticket. The prompt of one takes only what ticket_pattern
+// finds, so other keys have none.
+func (s *Server) actionsFor(board string, t tracker.Ticket) []actionChoice {
+	if pattern := s.cfg.Config.TicketPattern; pattern == nil || pattern.FindString(t.Key) != t.Key {
+		return []actionChoice{}
+	}
+	return choices(s.cfg.Config.Actions, board, t.Key, &t)
+}
+
+// onBoard are the sessions that have not ended, by the ticket of one board that each is about.
+type onBoard struct {
+	ids map[string][]string
+	// theirs are the tickets that have their page on this board, and the epics of those.
+	theirs []tracker.Ticket
+}
+
+func (o onBoard) of(key string) []string { return append([]string{}, o.ids[key]...) }
+
+// withTheirs adds the tickets of sessions that the list does not have, such as one that is not
+// the user's own.
+func (o onBoard) withTheirs(items []tracker.Ticket) []tracker.Ticket {
+	there := make(map[string]bool, len(items))
+	for _, t := range items {
+		there[t.Key] = true
+	}
+	items = slices.Clip(items)
+	for _, t := range o.theirs {
+		if !there[t.Key] {
+			there[t.Key] = true
+			items = append(items, t)
+		}
+	}
+	return items
+}
+
+func (s *Server) sessionsOn(board string) (onBoard, error) {
+	out := onBoard{ids: map[string][]string{}}
+	rows, view, err := s.view()
+	if err != nil {
+		return out, err
+	}
+	for _, row := range rows {
+		key, home := view.About(row)
+		if row.State == store.StateDead || key == "" {
+			continue
+		}
+		// Where all boards share one space, the ticket is on whichever shows it.
+		if on, _ := s.cfg.Tickets.Home(board, key, ""); on.Space != home.Space {
+			continue
+		}
+		out.ids[key] = append(out.ids[key], row.ID)
+		if home.Board != board || home.Ticket.Key == "" {
+			continue
+		}
+		out.theirs = append(out.theirs, home.Ticket)
+		if epic := home.Epic.Key; epic != "" {
+			if above, _ := s.cfg.Tickets.Home(board, epic, ""); above.Ticket.Key != "" {
+				out.theirs = append(out.theirs, above.Ticket)
+			}
+		}
+	}
+	return out, nil
+}

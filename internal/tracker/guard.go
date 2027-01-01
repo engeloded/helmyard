@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -226,12 +227,19 @@ func Differs(c Change, exact, shown string) *Conflict {
 	return &Conflict{Field: c.Field, From: c.From, Now: shown, To: c.To, Seen: seen}
 }
 
+// oneChange is the time that has to be left for one more change.
+const oneChange = 10 * time.Second
+
 // OneByOne makes changes for a source that cannot make them together. Once the source refuses the
 // login or asks to wait, the rest is not tried.
 func OneByOne(ctx context.Context, changes []Change, change func(context.Context, Change) (*Conflict, error)) []Outcome {
 	out := make([]Outcome, 0, len(changes))
 	var stopped *Error
 	for _, c := range changes {
+		// What is cut off in the middle would be neither done nor not.
+		if end, ok := ctx.Deadline(); ok && stopped == nil && time.Until(end) < oneChange {
+			stopped = Fail(Timeout, "The others took too long.")
+		}
 		if stopped != nil {
 			out = append(out, Outcome{Key: c.Key, Error: "Not tried. " + stopped.Message})
 			continue

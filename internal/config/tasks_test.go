@@ -53,3 +53,28 @@ func TestActionsWithoutTasksWarn(t *testing.T) {
 		t.Error("warned")
 	}
 }
+
+func TestTheOtherSources(t *testing.T) {
+	c := loaded(t, "experimental: {github: true}\ntasks: {mode: github, boards: [someone/shop], write: true}\nactions:\n  a: {}\n")
+	if c.Tasks.Mode != TasksGitHub || !c.Tasks.Write || !slices.Equal(c.Tasks.Boards, []string{"someone/shop"}) || len(c.Actions) != 1 || len(c.Warnings) != 0 {
+		t.Errorf("%+v %q", c.Tasks, c.Warnings)
+	}
+	if got := c.TicketPattern.FindString("look at someone/shop#12 now"); got != "someone/shop#12" {
+		t.Errorf("found %q", got)
+	}
+	if c := loaded(t, "experimental: {github: true}\ntasks: {mode: github}\nticket_pattern: \"X-[0-9]+\"\n"); c.TicketPattern.String() != "X-[0-9]+" {
+		t.Error("the user's own pattern is lost")
+	}
+	if c := loaded(t, "experimental: {tasks: true}\ntasks: {mode: builtin}\n"); c.Tasks.Mode != TasksBuiltin || len(c.Warnings) != 0 {
+		t.Errorf("%+v %q", c.Tasks, c.Warnings)
+	}
+	// Each needs its own switch.
+	for text, need := range map[string]string{"experimental: {jira: true}\ntasks: {mode: github}\n": "experimental.github", "tasks: {mode: builtin}\n": "experimental.tasks"} {
+		if c := loaded(t, text); c.Tasks.Mode != TasksOff || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], need) {
+			t.Errorf("%q %q", c.Tasks.Mode, c.Warnings)
+		}
+	}
+	if got := (Experimental{Jira: true, Tasks: true}).Modes(); !slices.Equal(got, []string{TasksJira, TasksBuiltin}) {
+		t.Error(got)
+	}
+}

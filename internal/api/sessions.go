@@ -93,7 +93,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		items = append(items, s.toSession(row, view))
 		if group := view.GroupOf(row.ID); group.Key != "" {
-			groups[group.Key] = groupHead{group.Title, group.Kind, group.TicketKey, group.URL}
+			groups[group.Key] = groupHead{group.Title, group.Kind, group.TicketKey, group.Board, group.URL}
 		}
 	}
 	body := map[string]any{"items": items, "page": page, "limit": limit, "total": total, "groups": groups}
@@ -111,6 +111,7 @@ type groupHead struct {
 	Title     string        `json:"title"`
 	Kind      overview.Kind `json:"kind"`
 	TicketKey string        `json:"ticket_key,omitempty"`
+	Board     string        `json:"board,omitempty"`
 	URL       string        `json:"url,omitempty"`
 }
 
@@ -126,10 +127,12 @@ type launchBody struct {
 	Prompt         string               `json:"prompt"`
 	Label          string               `json:"label"`
 	TicketKey      string               `json:"ticket_key"`
-	Group          string               `json:"group"`
-	Action         string               `json:"action"`
-	Recovery       store.Recovery       `json:"recovery"`
-	ParentID       string               `json:"parent_id"`
+	// TicketBoard is where the ticket is, which decides the folder if none is given.
+	TicketBoard string         `json:"ticket_board"`
+	Group       string         `json:"group"`
+	Action      string         `json:"action"`
+	Recovery    store.Recovery `json:"recovery"`
+	ParentID    string         `json:"parent_id"`
 	// ByUser is what the app says when a person starts the session there.
 	ByUser bool `json:"by_user"`
 }
@@ -213,7 +216,7 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		req.ParentSessionID = ""
 	}
 	if req.Cwd == "" {
-		req.Cwd = cmp.Or(s.projectFolder(body.TicketKey), parent.Cwd)
+		req.Cwd = cmp.Or(s.ticketFolder(body.TicketBoard, body.TicketKey), parent.Cwd)
 	}
 	if req.Cwd == "" {
 		return req, invalidRequest("cwd is required")
@@ -278,15 +281,21 @@ func (s *Server) liveParent(id string) (store.Session, error) {
 	return parent, nil
 }
 
-// project is the part of a ticket's key before its number.
+// project is the part of a ticket's key before its number, as in AB-12 and owner/repo#12.
 func project(key string) string {
-	if i := strings.LastIndexByte(key, '-'); i >= 0 {
+	if i := strings.LastIndexAny(key, "-#"); i >= 0 {
 		return key[:i]
 	}
 	return ""
 }
 
-func (s *Server) projectFolder(key string) string {
+// ticketFolder is where a session about the ticket opens, "" when nothing says it.
+func (s *Server) ticketFolder(board, key string) string {
+	if s.cfg.Tickets != nil && board != "" {
+		if home, _ := s.cfg.Tickets.Home(board, key, ""); home.Folder != "" {
+			return home.Folder
+		}
+	}
 	return s.cfg.Config.Projects[project(key)].Folder
 }
 

@@ -120,7 +120,11 @@ func Run(ctx context.Context, o Options) []Check {
 	}
 	r.add(Check{Area: "daemon", Level: OK, Message: "runs, version " + running.Version})
 	r.environment(told.Env)
-	if r.jiraOn() {
+	switch {
+	case o.Config == nil:
+	case o.Config.Tasks.Mode == config.TasksGitHub || o.Config.Tasks.Mode == config.TasksBuiltin:
+		r.tickets(ctx)
+	case r.jiraOn():
 		r.jira(ctx)
 	}
 	r.unusedDefault(told.DefaultMissing)

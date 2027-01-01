@@ -595,6 +595,9 @@ func (s *Source) Home(_, key, _ string) (tracker.Home, bool) {
 	}
 	home, ok := s.names.known[key]
 	home.Board = board
+	if home.Ticket.URL == "" {
+		home.Ticket.URL = k.url()
+	}
 	return home, ok
 }
 

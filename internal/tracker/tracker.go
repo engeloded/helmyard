@@ -172,8 +172,6 @@ type Board struct {
 	WhyNot string `json:"why_not,omitempty"`
 	// Problem is why this board cannot be used, while others can.
 	Problem string `json:"problem,omitempty"`
-	// Folder is where its sessions open unless the configuration says otherwise.
-	Folder string `json:"-"`
 }
 
 // Field returns the board's field of that id.
@@ -302,10 +300,11 @@ type Source interface {
 type Home struct {
 	Board string
 	// Space is where the key is unique, "" if it is in the whole source.
-	Space  string
+	Space string
+	// Ticket has only its URL, if there is one, while the ticket is not known.
 	Ticket Ticket
 	Epic   Ref
-	// Folder is where a session about it opens unless the configuration says otherwise.
+	// Folder is where a session about it opens. "" leaves that to the configuration.
 	Folder string
 	// Missing says that the source was asked and has no such ticket.
 	Missing bool

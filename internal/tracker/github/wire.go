@@ -1,6 +1,7 @@
 package github
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -27,6 +28,10 @@ type issueKey struct {
 }
 
 func (k issueKey) repo() string { return k.owner + "/" + k.name }
+
+func (k issueKey) url() string {
+	return fmt.Sprintf("https://github.com/%s/issues/%d", k.repo(), k.number)
+}
 
 func parseKey(key string) (issueKey, error) {
 	parts := keyShape.FindStringSubmatch(key)

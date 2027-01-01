@@ -109,7 +109,7 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	}
 	out := []tracker.Board{}
 	for _, p := range projects {
-		b := tracker.Board{ID: p.Name, Name: p.Name, Statuses: statuses, Folder: p.Root, WhyNot: p.whyNot(),
+		b := tracker.Board{ID: p.Name, Name: p.Name, Statuses: statuses, WhyNot: p.whyNot(),
 			Can: tracker.Can{Closed: true, Search: true}}
 		if p.Error != nil {
 			b.Problem = tracker.Clean(*p.Error, tracker.MaxTitle)

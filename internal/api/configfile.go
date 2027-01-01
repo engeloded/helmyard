@@ -136,16 +136,20 @@ func (s *Server) answerConfig(w http.ResponseWriter, r *http.Request, backup str
 }
 
 // configFields offers only the agents that are on this machine, or all while none is found. The
-// settings of the tickets of Jira are offered only with the experimental feature on.
+// settings of the tickets are offered only with one of the experimental features on that need them.
 func (s *Server) configFields() []config.Field {
 	fields := config.Fields()
-	if !s.cfg.Config.Experimental.Jira {
+	modes := s.cfg.Config.Experimental.Modes()
+	if len(modes) == 0 {
 		fields = slices.DeleteFunc(fields, func(f config.Field) bool {
 			top, _, _ := strings.Cut(f.Path, ".")
 			return top == "tasks" || top == "actions"
 		})
 	}
 	for i, f := range fields {
+		if f.Path == "tasks.mode" {
+			fields[i].Choices = append([]string{config.TasksOff}, modes...)
+		}
 		if f.Path != "agents.*.harness" || s.cfg.Programs == nil {
 			continue
 		}

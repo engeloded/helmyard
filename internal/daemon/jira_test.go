@@ -66,7 +66,7 @@ func TestTicketsAreLoadedAndNotStoredInTheLedger(t *testing.T) {
 		t.Error("the temporary file is still there", err)
 	}
 	r.waitFor("the tickets", func() bool {
-		_, raw := r.get(d, "/api/tickets")
+		_, raw := r.get(d, "/api/tasks/tickets?board=mine")
 		return strings.Contains(raw, "marker-title")
 	})
 	status, prompt := r.get(d, "/api/actions")
@@ -114,7 +114,7 @@ func TestOffLeavesNoTrace(t *testing.T) {
 	left := filepath.Join(r.opts.DataDir, ".jira-cache-123")
 	r.check(os.WriteFile(left, []byte("{}"), 0o600))
 	d, stop := r.serve()
-	for _, path := range []string{"/api/tickets", "/api/actions"} {
+	for _, path := range []string{"/api/tasks", "/api/tasks/tickets", "/api/actions"} {
 		if status, raw := r.get(d, path); status != 404 {
 			t.Error(path, status, raw)
 		}
@@ -148,7 +148,7 @@ func TestJiraIsOffWithoutTheExperimentalFeature(t *testing.T) {
 	}
 	d, stop := r.serve()
 	defer stop()
-	for _, path := range []string{"/api/tickets", "/api/actions"} {
+	for _, path := range []string{"/api/tasks", "/api/tasks/tickets", "/api/actions"} {
 		if status, body := r.get(d, path); status != 404 {
 			t.Errorf("%s: %d %s", path, status, body)
 		}

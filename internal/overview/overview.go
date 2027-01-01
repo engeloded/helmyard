@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tracker"
 )
 
 // Kind is what holds the sessions of a group together.
@@ -39,10 +40,9 @@ const (
 type Rules struct {
 	GroupBy []string
 	Pattern *regexp.Regexp // of a ticket's key
-	Site    string         // of the ticket tracker, "" without one
-	// Ticket is what the tracker knows of a key, all "" when it knows nothing; nil knows
-	// nothing of any.
-	Ticket func(key string) (title, epicKey, epicTitle string)
+	// Ticket is what the source of the tickets knows of a key that a session in the folder is
+	// about; nil knows nothing of any.
+	Ticket func(key, folder string) tracker.Home
 }
 
 // Group is sessions that belong together.
@@ -51,6 +51,7 @@ type Group struct {
 	Kind      Kind     `json:"kind"`
 	Title     string   `json:"title"`
 	TicketKey string   `json:"ticket_key,omitempty"`
+	Board     string   `json:"board,omitempty"` // of the ticket
 	URL       string   `json:"url,omitempty"`
 	Sessions  []string `json:"session_ids"`
 	Live      int      `json:"live"`
@@ -172,12 +173,13 @@ func (v *View) keyIn(text string) string {
 // wordRune is false for the rune that stands for "no rune".
 func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// TicketURL is the ticket's page, "" without a tracker.
-func TicketURL(site, key string) string {
-	if site == "" || key == "" {
-		return ""
+// About is the key of the session's ticket and what the source knows of it. The key is "" without one.
+func (v *View) About(row store.Session) (key string, home tracker.Home) {
+	key = v.Ticket(row)
+	if key != "" && v.rules.Ticket != nil {
+		home = v.rules.Ticket(key, row.Cwd)
 	}
-	return strings.TrimRight(site, "/") + "/browse/" + key
+	return key, home
 }
 
 // HelperOf is the outermost live session above this one, "" when there is none or when the
@@ -210,18 +212,12 @@ func (v *View) GroupOf(id string) Group {
 	for _, by := range v.ordered {
 		switch by {
 		case byEpic:
-			if key := v.Ticket(row); key != "" && v.rules.Ticket != nil {
-				if _, epic, title := v.rules.Ticket(key); epic != "" {
-					return v.ticketGroup(KindEpic, epic, title)
-				}
+			if _, home := v.About(row); home.Epic.Key != "" {
+				return ticketGroup(KindEpic, home, home.Epic.Key, home.Epic.Title, home.Epic.URL)
 			}
 		case byTicket:
-			if key := v.Ticket(row); key != "" {
-				title := ""
-				if v.rules.Ticket != nil {
-					title, _, _ = v.rules.Ticket(key)
-				}
-				return v.ticketGroup(KindTicket, key, title)
+			if key, home := v.About(row); key != "" {
+				return ticketGroup(KindTicket, home, key, home.Ticket.Title, home.Ticket.URL)
 			}
 		case byName:
 			if row.GroupName != "" && !v.IsTicket(row.GroupName) {
@@ -242,8 +238,13 @@ func (v *View) GroupOf(id string) Group {
 	return Group{}
 }
 
-func (v *View) ticketGroup(kind Kind, key, title string) Group {
-	return Group{Key: string(kind) + ":" + key, Kind: kind, Title: cmp.Or(title, key), TicketKey: key, URL: TicketURL(v.rules.Site, key)}
+// ticketGroup keeps two tickets with the same key apart, if they are in different spaces.
+func ticketGroup(kind Kind, home tracker.Home, key, title, url string) Group {
+	in := ""
+	if home.Space != "" {
+		in = home.Space + "/"
+	}
+	return Group{Key: string(kind) + ":" + in + key, Kind: kind, Title: cmp.Or(title, key), TicketKey: key, Board: home.Board, URL: url}
 }
 
 // Groups collects the members into their groups, the one with the latest activity first.
