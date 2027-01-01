@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { ChatModes } from './ChatModes'
 import type { Notice } from './chatOutbox'
 import { effortName } from './chatSetup'
+import { menuProblem } from './menuProblem'
 import { Tip } from '@/components/ui/tip'
 
 const REFUSALS: Partial<Record<ChatRefusal, string>> = {
@@ -29,7 +30,8 @@ const refusalOf = (reason: ChatRefusal | undefined) => (reason && REFUSALS[reaso
 function problemOf({ outcome, reason }: ModelChosen): string {
   if (outcome === 'refused') return refusalOf(reason)
   if (outcome === 'gone') return 'The question of the agent is no longer there, so nothing was answered. See which model the agent has.'
-  if (outcome === 'kept') return 'The menu of the agent was not as expected, or Terminal is too small for it, so nothing was changed. Change the model in Terminal.'
+  if (outcome === 'kept') return 'The menu of the agent opened, but the choice was not found in it, so nothing was changed. Change the model in Terminal.'
+  if (outcome === 'unopened' || outcome === 'typed') return menuProblem(outcome)
   if (outcome === 'open') return 'A menu of the agent may still be open in Terminal. Close it there, and see which model the agent has.'
   return 'It is not known whether the model was changed. Look in Terminal.'
 }

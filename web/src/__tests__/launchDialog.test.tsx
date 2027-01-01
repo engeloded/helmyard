@@ -6,10 +6,9 @@ import { calls, make, renderHome, resetWorld, world } from './homeHarness'
 
 const there = vi.hoisted(() => ({ servers: [] as unknown[], agents: vi.fn() }))
 vi.mock('../api/client', async () => {
-  const { world, make } = await import('./homeWorld')
+  const { world } = await import('./homeWorld')
   const { calls } = await import('./homeWorld')
   return {
-    listSessions: () => Promise.resolve({ items: [make({ cwd: '/past/work' })], page: 1, limit: 100, total: 1 }),
     listRecovery: () => Promise.resolve([]),
     getHome: () => Promise.resolve(world.home),
     getHistory: () => Promise.resolve({ items: [], page: 1, limit: 6, total: 0 }),

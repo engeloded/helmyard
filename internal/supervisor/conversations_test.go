@@ -59,6 +59,29 @@ func TestConversationOfACodex(t *testing.T) {
 	}
 }
 
+// A Codex names its conversation at the first message, which can come long after its start.
+func TestAConversationThatBeginsLaterIsLearned(t *testing.T) {
+	r := newRig(t)
+	begins := filepath.Join(r.dir, "begins")
+	req := r.request("plain-codex")
+	req.Agent.Env = map[string]string{untilEnv: begins}
+	row := r.launched(req)
+	learn := func(want string) {
+		t.Helper()
+		if err := r.LearnConversations(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.row(row.ID).ConversationID; got != want {
+			t.Fatalf("the conversation is %q, want %q", got, want)
+		}
+	}
+	learn("")
+	if err := os.WriteFile(begins, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	learn(r.started(1).Conversation)
+}
+
 // A subagent lives in the program that started it. What was running before the last start of the
 // program, or when it ended, does not run any more.
 func TestSubagentsEndWithTheirProgram(t *testing.T) {

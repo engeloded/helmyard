@@ -30,6 +30,9 @@ type modelMenuShown struct {
 	// stuck a menu that takes no Escape.
 	unclear string
 	stuck   bool
+	// silent has Claude not say on its screen what was chosen, and has is what runs then.
+	silent bool
+	has    string
 }
 
 var menuEfforts = []string{"low", "medium", "high"}
@@ -65,6 +68,9 @@ func (m *modelMenuShown) view() harness.Screen {
 	default:
 		rows = append(rows, "  Select model", "")
 		for i, name := range m.names() {
+			if name == m.has {
+				name += " ✔"
+			}
 			rows = append(rows, fmt.Sprintf("  %s %d.  %s", mark(m.at == i), i+1, name))
 		}
 		hint := ""
@@ -85,7 +91,14 @@ func (m *modelMenuShown) view() harness.Screen {
 
 func (m *modelMenuShown) press(key string) {
 	unfolds := !m.extra && m.at == 3
+	defer func() {
+		if m.silent {
+			m.said = "ok"
+		}
+	}()
 	switch {
+	case key == "M-p" && !m.open:
+		m.open = true
 	case m.asks && key == "Up":
 		m.atNo = false
 	case key == "Escape" && m.stuck:
@@ -94,6 +107,7 @@ func (m *modelMenuShown) press(key string) {
 	case key == "Escape":
 		m.open, m.said = false, "Kept model as Haiku 4"
 	case m.asks && key == "Enter":
+		m.asks, m.has = false, m.names()[m.at]
 		m.open, m.said = false, "Set model to "+m.names()[m.at]+" for this session only with "+menuEfforts[m.effort]+" effort"
 	case key == "Up":
 		m.at--
@@ -106,6 +120,7 @@ func (m *modelMenuShown) press(key string) {
 	case key == "Enter" && unfolds:
 		m.extra = true
 	case key == "s" && !m.noSession && m.quiet:
+		m.has = m.names()[m.at]
 		m.open, m.said = false, "Set model to "+m.names()[m.at]+" for this session only with "+menuEfforts[m.effort]+" effort"
 	case key == "s" && !m.noSession:
 		m.asks = true
@@ -357,14 +372,14 @@ func TestNoDialogWhileChoosing(t *testing.T) {
 func TestChooseModelNotNow(t *testing.T) {
 	side := claudeEmpty
 	side.Side = harness.SideFocused
+	shellLine := harness.Screen{Styled: "● ok\n\n────\n! ls\n────\n  ! for shell mode", CursorX: 4, CursorY: 3}
 	for _, tc := range []struct {
 		name       string
 		view       harness.Screen
 		transcript string
 		want       store.MessageRefusal
 	}{
-		{"a draft while it works", claudeDraft, claudeStarted, store.RefusedDraft},
-		{"text in the box", claudeDraft, claudeFinished, store.RefusedDraft},
+		{"a shell line", shellLine, claudeFinished, store.RefusedShellMode},
 		{"a dialog", permissionShown, claudeFinished, store.RefusedBusy},
 		{"a side pane", side, claudeFinished, store.RefusedSidePane},
 	} {
@@ -382,6 +397,61 @@ func TestChooseModelNotNow(t *testing.T) {
 	}
 }
 
+// A key opens the menu over a text in the box, which nobody has to send or delete for that.
+func TestChooseModelOverADraft(t *testing.T) {
+	for name, transcript := range map[string]string{"idle": claudeFinished, "working": claudeStarted} {
+		t.Run(name, func(t *testing.T) {
+			menu := modelMenuShown{at: 2, quiet: true}
+			sup, tap, row := choosingFixture(t, &menu)
+			if err := os.WriteFile(transcriptOf(t, sup, row), []byte(transcript), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			tap.view = claudeDraft
+			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+			if err != nil || got.Outcome != ModelChanged || len(tap.submitted) > 0 || !slices.Equal(tap.keys, []string{"M-p", "s", "M-p", "Escape"}) {
+				t.Errorf("%+v, %v; typed %q, pressed %q", got, err, tap.submitted, tap.keys)
+			}
+		})
+	}
+	t.Run("the key has another use", func(t *testing.T) {
+		sup, tap, row := choosingFixture(t, &modelMenuShown{at: 2})
+		if err := os.WriteFile(filepath.Join(sup.configDir(row), "keybindings.json"), []byte(`{"bindings":[{"context":"Chat","bindings":{"alt+p":"chat:stash"}}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		tap.view = claudeDraft
+		got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+		if err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedDraft}) || len(tap.keys) > 0 {
+			t.Errorf("%+v, %v; pressed %q", got, err, tap.keys)
+		}
+	})
+}
+
+// Claude's answer can be out of sight: behind another notice, cut off, or without the effort it had before.
+func TestMenuConfirmsWhatTheScreenDoesNot(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		runs string
+		want ModelOutcome
+	}{{"the choice runs", "", ModelChanged}, {"another one runs", "Opus 5.6", ModelUnconfirmed}} {
+		t.Run(tc.name, func(t *testing.T) {
+			menu := modelMenuShown{at: 2, silent: true}
+			sup, tap, row := choosingFixture(t, &menu)
+			modelProofWait = time.Second
+			press := tap.onKey
+			tap.onKey = func(key string) error {
+				if key == "M-p" && tc.runs != "" {
+					menu.has = tc.runs
+				}
+				return press(key)
+			}
+			got, err := chooseYes(sup, row.ID, "haiku 5.5", "")
+			if err != nil || got.Outcome != tc.want || menu.open || !slices.Equal(tap.keys, []string{"s", "Enter", "M-p", "Escape"}) {
+				t.Errorf("%+v, %v; pressed %q", got, err, tap.keys)
+			}
+		})
+	}
+}
+
 func TestChooseModelWhileWorking(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
@@ -390,7 +460,7 @@ func TestChooseModelWhileWorking(t *testing.T) {
 		keys            []string
 	}{
 		{"native command", true, false, ModelChanged, []string{"s", "Enter"}},
-		{"unrecognized slash command", false, false, ModelKept, nil},
+		{"unrecognized slash command", false, false, ModelUnopened, nil},
 		{"unrecognized screen after opening", true, true, ModelOpen, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -428,7 +498,7 @@ func TestFailedSettingsSubmitLeavesNewDialogAlone(t *testing.T) {
 	tap.pasted = harness.Screen{Styled: "────\n❯ /model\n────", CursorX: 8, CursorY: 1}
 	tap.onKey = func(string) error { tap.view = permissionShown; return nil }
 	got, err := chooseYes(sup, row.ID, "haiku 5.5", "")
-	if err != nil || got.Outcome != ModelUnconfirmed || tap.submitKey != "" || !slices.Equal(tap.keys, []string{"C-u"}) {
+	if err != nil || got.Outcome != ModelTyped || tap.submitKey != "" || !slices.Equal(tap.keys, []string{"C-u"}) {
 		t.Errorf("%+v, %v; submitted with %q; pressed %q", got, err, tap.submitKey, tap.keys)
 	}
 }

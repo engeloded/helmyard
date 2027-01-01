@@ -103,7 +103,7 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
   }
 
   /** Takes the new layout. With the first split or second tab the page moves into a frame. */
-  const change = (next: Workspace, then?: () => void) => {
+  const change = (next: Workspace, then?: () => void, replace = false) => {
     const before = getWorkspace()
     const isFirst = !now().isActive && isSplit(next)
     if (!mayLose(isFirst ? [PAGE] : now().isActive ? lostIn(next) : [])) return
@@ -116,7 +116,7 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
     }
     if (!isFirst) {
       done()
-      if (now().isActive) sendChanges(before, next)
+      if (now().isActive) sendChanges(before, next, replace)
       return
     }
     leaveLayers(() => {
@@ -165,6 +165,18 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
     if (place === 'here' && !now().isActive) return router.history.push(href)
     const target = from ?? focusedPane(ws)
     finish(openPage(ws, href, place, target, roomFor(ws, target), alongside))
+  })
+
+  /** The panes of an ended session go, and nothing brings them back. The last of the window shows Overview. */
+  const closeEnded = act((href: string) => {
+    const ws = getWorkspace()
+    const ref = sessionOf(href)?.ref
+    const shown = Object.keys(ws.panes).map(Number).filter((id) => ref && sessionOf(ws.panes[id].href)?.ref === ref)
+    if (shown.length === 0) return
+    const rest = shown.reduce(removePane, ws)
+    const next = shown.filter((id) => rest.panes[id]).reduce((left, id) => setHref(left, id, '/'), rest)
+    // The keyboard stays where it is, unless its pane went.
+    change(next, () => next.panes[focusedPane(ws)] || attend(focusedPane(next)), true)
   })
 
   const undo = { label: 'Undo', onClick: () => command('reopen') }
@@ -276,6 +288,10 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
     open,
     command,
     action,
+    ended: (href) => {
+      if (now().isActive) closeEnded(href)
+      return now().isActive
+    },
     isIdle: (asked) => idleCommands(getWorkspace(), focusedPane(getWorkspace())).includes(asked),
     step: stepTo,
     asksToStep: (href) => {
@@ -294,6 +310,7 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
       if (message.kind === 'typing') setTyping(pane, message.typing)
       if (message.kind === 'command') command(message.command, pane)
       if (message.kind === 'action') action(message.action)
+      if (message.kind === 'ended') closeEnded(message.href)
       if (message.kind === 'open') open(message, pane)
       if (message.kind === 'drag') setDragged(draggedFrom(pane, message.what))
     },

@@ -1,17 +1,16 @@
 name: Security
 
-# Part of CI, and once a week by itself: new holes become known without a change here.
+# Part of CI, which also runs every night: new holes become known without a change here.
 on:
   workflow_call:
   workflow_dispatch:
-  schedule:
-    - cron: '23 5 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: security-${{ github.workflow }}-${{ github.ref }}
+  # As in ci.yml, the nightly waits in no queue with the pushes.
+  group: security-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -58,13 +57,10 @@ jobs:
         working-directory: web
         run: |
           npm ci --ignore-scripts
-          # The registry sometimes answers without the attestation of a package. A package whose
-          # signature is wrong or missing fails each time.
-          for wait in 20 60 0; do
-            if npm audit signatures; then exit 0; fi
-            sleep "$wait"
-          done
-          exit 1
+          # The registry's cache in some regions keeps an old answer for a package, without the
+          # attestation that npm signs itself. The npm of Node 22 takes that for a missing key. This
+          # one checks what is there. Each package still needs a valid signature of the registry.
+          npx --yes npm@11.21.3 audit signatures
 
   secrets:
     name: Secret scan
@@ -79,8 +75,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # A change answers for the history it brings, which a pull request's merge commit includes, and
+      # not for the other branches. The scheduled run looks at all of them.
       - name: gitleaks, the whole history
-        run: go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --no-banner --redact --verbose .
+        env:
+          COMMITS: ${{ github.event_name == 'schedule' && '--all' || 'HEAD' }}
+        run: |
+          go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --no-banner --redact --verbose \
+            --log-opts="--full-history $COMMITS" .
 
   codeql:
     name: CodeQL / ${{ matrix.language }}

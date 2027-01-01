@@ -14,6 +14,7 @@ describe('what a window and its panes say to each other', () => {
     expect(readFromPane(from({ kind: 'command', command: 'close' }))).toEqual({ kind: 'command', command: 'close' })
     expect(readFromPane(from({ kind: 'action', action: 'login' }))).toEqual({ kind: 'action', action: 'login' })
     expect(readFromPane(from({ kind: 'focus' }))).toEqual({ kind: 'focus' })
+    expect(readFromPane(from({ kind: 'ended', href: '/sessions/a' }))).toEqual({ kind: 'ended', href: '/sessions/a' })
     expect(readFromPane(from({ kind: 'edits', within: '/settings' }))).toEqual({ kind: 'edits', within: '/settings' })
     expect(readFromPane(from({ kind: 'edits', within: null }))).toEqual({ kind: 'edits', within: null })
     expect(readFromPane(from({ kind: 'typing', typing: true }))).toEqual({ kind: 'typing', typing: true })
@@ -24,7 +25,7 @@ describe('what a window and its panes say to each other', () => {
   })
 
   it('is left alone otherwise', () => {
-    for (const bad of [null, 'open', {}, { kind: 'focus' }, from({}), from({ kind: 'open', href: 'https://evil.example', place: 'here' }), from({ kind: 'open', href: '/', place: 'left of it' }), from({ kind: 'ready', href: '/login' }), from({ kind: 'at' }), from({ kind: 'title' }), from({ kind: 'command', command: 'rm' }), from({ kind: 'action', action: 'x' }), from({ kind: 'edits', within: 'settings' }), from({ kind: 'drag' }), from({ kind: 'drag', what: 'tab' }), from({ kind: 'drag', what: { href: 'https://evil.example' } })]) {
+    for (const bad of [null, 'open', {}, { kind: 'focus' }, from({}), from({ kind: 'open', href: 'https://evil.example', place: 'here' }), from({ kind: 'open', href: '/', place: 'left of it' }), from({ kind: 'ready', href: '/login' }), from({ kind: 'at' }), from({ kind: 'ended', href: 'https://evil.example' }), from({ kind: 'title' }), from({ kind: 'command', command: 'rm' }), from({ kind: 'action', action: 'x' }), from({ kind: 'edits', within: 'settings' }), from({ kind: 'drag' }), from({ kind: 'drag', what: 'tab' }), from({ kind: 'drag', what: { href: 'https://evil.example' } })]) {
       expect(readFromPane(bad)).toBeNull()
     }
     for (const bad of [null, from({ kind: 'go', href: '//evil.example' }), from({ kind: 'place' }), from({ kind: 'open' })]) expect(readToPane(bad)).toBeNull()

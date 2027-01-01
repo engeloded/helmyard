@@ -28,7 +28,23 @@ func claudeModels() Models {
 		MenuEffort:    claudeMenuEffort,
 		Chosen:        claudeChosen,
 		Shown:         claudeShown,
+		Key:           claudeModelMenuKey,
+		MenuHas:       claudeMenuHas,
 	}
+}
+
+// claudeMenuKey opens the menu. After it Claude does not ask whether to switch, as it does after the command.
+const claudeMenuKey = "M-p"
+
+// claudeKeyRebound finds the key, or what it does, in the user's own key bindings.
+var claudeKeyRebound = regexp.MustCompile(`(?i)chat:modelPicker|"(?:alt|opt|option|meta)\+p[" ]`)
+
+func claudeModelMenuKey(configDir string) string {
+	bindings, err := os.ReadFile(filepath.Join(configDir, "keybindings.json"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) || claudeKeyRebound.Match(bindings) {
+		return ""
+	}
+	return claudeMenuKey
 }
 
 type claudeAnswer[T any] struct {
@@ -200,6 +216,12 @@ func claudeMenuEffort(rows []string, model Model) string {
 	return effort
 }
 
+// claudeMenuHas reports that the menu marks the model as the one that runs, with the effort.
+func claudeMenuHas(rows []string, want ModelChoice) bool {
+	checked := slices.DeleteFunc(menuRows(below(rows, claudeModelTitle)), func(row menuRow) bool { return !row.checked })
+	return len(checked) == 1 && isModel(checked[0], want.Model) && (want.Effort == "" || claudeMenuEffort(rows, want.Model) == want.Effort)
+}
+
 // claudeToYes is the key that brings the cursor to yes in Claude's question, "" when it is there.
 // ok is false when the rows do not have that question.
 func claudeToYes(asked []string) (key string, ok bool) {
@@ -288,7 +310,7 @@ var (
 const claudeTitleRows = 3
 
 func claudeShown(rows []string) SetupShown {
-	now := claudeModelNotice(rows)
+	now := claudeModelNotice(rows).Setup
 	var began Setup
 	for _, row := range underBox(rows) {
 		if m := claudeMode.FindStringSubmatch(row); m != nil {
@@ -347,31 +369,6 @@ func claudeAnswered(rows []string) (set Setup, sessionOnly bool) {
 	return Setup{}, false
 }
 
-// In an active turn, Claude shows the session-only choice just above its composer
-// instead of writing a /model command and its answer into the scrollback.
-func claudeModelNotice(rows []string) Setup {
-	for i, row := range slices.Backward(rows) {
-		if i == 0 || !strings.HasPrefix(row, "────") || i+1 >= len(rows) || !strings.HasPrefix(rows[i+1], "❯") {
-			continue
-		}
-		for j := i - 1; j >= max(0, i-6); j-- {
-			line := strings.TrimSpace(rows[j])
-			if strings.HasPrefix(line, "Set model to ") {
-				notice := strings.Join(strings.Fields(strings.Join(rows[j:i], " ")), " ")
-				if strings.Contains(notice, " for this session only") {
-					return ClaudeCommandSetup(notice)
-				}
-				break
-			}
-			if line == "" || !strings.HasPrefix(rows[j], "  ") {
-				break
-			}
-		}
-		break
-	}
-	return Setup{}
-}
-
 type claudeModelReply struct {
 	setup       Setup
 	sessionOnly bool
@@ -408,7 +405,11 @@ func claudeChosen(before, rows []string, want ModelChoice) bool {
 			(want.Effort == "" || set.Effort == want.Effort)
 	}
 	if live := claudeModelNotice(rows); live.Model != "" {
-		return live != claudeModelNotice(before) && matches(live)
+		isNew := live != claudeModelNotice(before)
+		if live.noEffort {
+			live.Effort = want.Effort // the menu had it when the key was pressed
+		}
+		return isNew && matches(live.Setup)
 	}
 	// Resizing can expose or reflow an older command in scrollback. In that
 	// case only the live notice above can prove the selection.

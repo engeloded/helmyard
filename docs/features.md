@@ -67,6 +67,7 @@ One window can hold several sessions, on a computer and in any window at least 7
 - The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
   with a click a window.
 - A session is in a window once, so opening it again goes to it. Closing a pane or a tab never stops a session.
+  A session that you end takes its panes with it.
 - Changes in the settings that you did not save are asked about before their page closes or loads again.
 - A reload brings the tabs and panes back. Each window of the browser has its own.
 
@@ -115,7 +116,10 @@ as diffs. You can:
 - change the model, reasoning effort and permission mode in Chat while an agent works. Models that require a restart
   are available after the turn. Claude also needs to finish the turn if its permission shortcut would pass through a
   mode more permissive than the current and requested modes. When the agent asks before it changes the model, such as
-  because the next answer would cost more, Chat shows its question and changes nothing without your yes
+  because the next answer would cost more, Chat shows its question and changes nothing without your yes.
+  A text that was typed in Terminal and not sent stays there with Claude, which then changes the model without that
+  question. With Codex, send or delete the text first
+- see the model and permission mode that the agent has now, also when you changed them in the terminal during a turn
 - use the agent's own slash commands, skills and MCP server menu
 - follow its subagents and the commands it has running
 - edit an earlier message and go on from there
@@ -208,7 +212,8 @@ your machine from the phone first. [Remote access](remote-access.md) says how.
 ## Recovery
 
 After a reboot, Helmyard reopens the sessions that were open, each in the same conversation and with the model, effort and
-permission mode that it had last, also when you changed them in the terminal. By default they wait for you.
+permission mode that it had last, also when you changed them in the terminal. A Claude session on the default model stays on that
+model when the default changes. By default they wait for you.
 You can also have them told to go on (the words are yours to edit in the Settings or as `recovery.prompt`), be asked for
 each one, or leave them closed. This can be set for everything or for one session. An agent that crashed is listed with a
 Resume button and is never restarted behind your back.
